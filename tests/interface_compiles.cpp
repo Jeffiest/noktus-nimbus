@@ -6,6 +6,9 @@ public:
     void BeginTick() override {}
     void EndTick() override {}
     void SetCamera(const noktus::Camera &) override {}
+    noktus::SurfaceId Surface(const noktus::SurfaceDesc &) override { return noktus::SurfaceId::None; }
+    void DrawTo(noktus::SurfaceId) override {}
+    void GrabScreen(noktus::SurfaceId) override {}
     void SetPass(noktus::Pass) override {}
     void Draw(const noktus::MeshDraw &) override {}
     void Draw(const noktus::Draw2D &) override {}

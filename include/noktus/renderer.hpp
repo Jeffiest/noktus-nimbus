@@ -19,6 +19,13 @@ public:
 
     virtual void SetCamera(const Camera &camera) = 0;
 
+    /** The surface of this name, made the first time it's asked for. */
+    virtual SurfaceId Surface(const SurfaceDesc &desc) = 0;
+    /** Everything drawn from now on goes to this surface, or to the screen for None. */
+    virtual void DrawTo(SurfaceId surface) = 0;
+    /** Copies what's been drawn to the screen so far into a surface. */
+    virtual void GrabScreen(SurfaceId surface) = 0;
+
     /** Everything drawn from now on belongs to this pass. */
     virtual void SetPass(Pass pass) = 0;
 

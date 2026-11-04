@@ -4,7 +4,7 @@ Updated 2026-11-03.
 
 ## Now
 
-Stage 1 step 3 is under way. Slice 1 is done. Slice 2 is part done: every draw's state goes through a Noktus material, and every mesh draw's data is proven to fit Noktus's interface. No renderer code exists yet.
+Stage 1 step 3 is under way. Slice 1 is done. Slices 1 and 2 are done. No renderer code exists yet.
 
 ## Next
 
@@ -16,7 +16,7 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
 
 | Area | Agent or tool | Since | Task |
 |---|---|---|---|
-| Step 3 game and GS | Claude | 2026-11-03 | Survey and slices on Chronicle's `noktus` branch |
+| none | | | |
 
 ## Done so far
 
@@ -41,8 +41,8 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
 - 2026-11-03: step 3 slice 2, second part: `ToMeshScene` says a mesh draw's camera, lights, fog, colours and transforms in Noktus's
   words. 1,784,689 mesh draws checked by the trace, none lost. Checked only, not routed: today's renderer gains nothing from
   it. `normal_matrix`, `clip_plane` and `specular` aren't carried: clip planes are never used, `specular` isn't used by the
-  shader, and normals follow the transform. **To verify** at step 4. Still to do: 2D vertices, render targets and frame
-  grabs, the files that use `gfx` directly.
+  shader, and normals follow the transform. **To verify** at step 4. Then the rest of slice 2: 2D vertices, surfaces in the interface, and game code calling the renderer only through
+  `port/src/render` (`render/renderer_calls.hpp`), guarded by `tools/check_boundary.sh`. `gfx` types are still used outside the seam.
 
 ## Noticed
 

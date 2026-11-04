@@ -33,6 +33,8 @@ struct Rect {
 /** Identifies something the renderer holds. 0 is none. */
 enum class TextureId : std::uint32_t { None = 0 };
 enum class MeshId : std::uint32_t { None = 0 };
+/** Something drawn into and then read. None is the screen. */
+enum class SurfaceId : std::uint32_t { None = 0 };
 
 /** Names an object across ticks, so its motion can be interpolated. 0 is an object that isn't tracked. */
 enum class ObjectKey : std::uint64_t { None = 0 };

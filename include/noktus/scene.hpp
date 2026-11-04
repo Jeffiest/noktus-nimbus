@@ -117,6 +117,16 @@ struct MeshDraw {
 
 enum class Primitive2D : std::uint8_t { Triangles, TriangleStrip, TriangleFan, Quads, Lines, LineStrip };
 
+/** A surface: depth of field, water and frame copies draw into these. */
+struct SurfaceDesc {
+    const char   *name = "";
+    std::uint32_t width = 0;
+    std::uint32_t height = 0;
+    bool          has_alpha = true;
+    bool          shares_scene_depth = false; /**< Draws here test against the scene's depth. */
+    bool          follows_window = false;     /**< Shows past the 4:3 frame on a wide window, as the screen does. */
+};
+
 /** One 2D draw this tick. */
 struct Draw2D {
     Primitive2D               primitive = Primitive2D::Quads;
