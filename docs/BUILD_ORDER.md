@@ -1,0 +1,109 @@
+# Stage 1 build order
+
+Draft, 2026-11-03. Steps 0 to 13. Sizes are relative (S, M, L, XL), not time estimates. Inventory numbers refer to
+"Renderer inventory" in `MoonSea/MoonSea-notes.md`.
+
+**How it stays safe:**
+
+- The game keeps running after every step, and each step gets a comparison before the next starts.
+- Steps 1 to 3 change structure only, so they must be **pixel identical** to Chronicle.
+- Step 4 must be **very close**. Steps 5 on change the look on purpose, so they use the side-by-side **looks correct**
+  check, on the fixed High preset.
+- Game logic doesn't change: tick timing, fishing, collision, `in_water` and everything else stay exact.
+- The old renderer stays behind a switch until step 13 removes it. It exists only for comparison and is never shipped
+  as a look.
+
+## Foundations: nothing visible changes
+
+**0. Home and comparison harness (M).**
+Extend the UI parity harness from
+menus to 3D, with a fixed scene set captured on a real GPU: town by day and night, dungeon, back floor, interior,
+fishing, a cutscene, title, opening, menus, Georama editing.
+Done when: one command captures every scene and reports differences. Captures stay on this machine.
+
+**1. Name today's passes (S).**
+Tag each stretch of today's frame with a pass name, for each mode: town, dungeon, interior, title, opening, menus.
+Produces the real map of the frame (inventory 8).
+Done when: every draw belongs to a named pass, and output is pixel identical.
+
+**2. Tag 2D (M).**
+Replace shape-based guessing with explicit layers and anchors on every 2D call (19). Convert leftover field units once
+(20).
+Done when: the guessing code is gone, and output is pixel identical.
+
+**3. Separate the game from the GS (XL, the biggest step).**
+The game stops speaking GS. It submits a scene to an adapter that still drives today's renderer:
+- materials in place of draw state, classified from frame-name codes and blend settings (5)
+- textures by name in place of TBP0/CBP keys (11)
+- opacity separated from ambient alpha
+- a retained scene with previous and current transforms in place of display list replays (21)
+- text blink as a draw-time colour, weapon icons copied by colour
+- the raw palette check tool, to settle the patch copies (see "Textures and palettes" in `MoonSea/MoonSea-notes.md`)
+
+Done when: no game code outside the adapter uses GS terms, and output is pixel identical.
+
+## New renderer: same look
+
+**4. Render graph, matching today (L).**
+New backend beside the old one: render graph, forward passes, today's gamma-space targets and per-vertex lighting. This
+proves the architecture before anything changes on purpose.
+Done when: all scenes are very close to Chronicle, on Windows, Linux and macOS.
+
+**5. Linear HDR and output (M).**
+RGBA16F scene, neutral tone map, SDR and HDR output transforms, UI target and paper-white composite, dithering. Display
+settings and a calibration screen. The settings framework starts here, so each later feature adds its own row.
+Done when: SDR is the accepted reference, and the user has checked HDR on the Windows display.
+
+## Real light
+
+**6. Materials and passes (L).**
+Real opaque, transparent and effect passes, replacing submission order. glTF PBR materials without maps yet: `__C` as
+emissive, `__APP` additive, alpha rules, texture animation with copy destinations kept uncompressed.
+Done when: every material has a class, the hand-decided ones are listed, and scenes look correct.
+
+**7. Real lighting (L).**
+Per-pixel lights from cfg presets, sun arc with moon fade, event script lights, thunder, ambient floor (GI tier 1), real
+part lamps and fires, interiors as baked lightmaps, minimum brightness on faces.
+Done when: each time of day looks correct in every scene, and dark maps stay dark.
+
+**8. Shadows (M).**
+Shadow maps, with `SHADOW_MODEL` meshes as possible proxies. Dungeon parts cast. Sun limit tuned by eye. `kage__*` and
+`_k` removed, with a per-map check for lost contact shading.
+Done when: shadows look right at every time of day, and no room has gone too dark.
+
+**9. Ambient occlusion, probes and bounce (L).**
+GI tiers 2 to 4. Probes build at load and after Georama edits. Bounce is last, and is the piece to cut if it overcomplicates
+things.
+Done when: scenes look lit outside direct light, and load time is acceptable.
+
+**10. Water (M).**
+One water pass reading the opaque scene, replacing the frame grabs. Depth colour, real reflections. Town, dungeon, title
+and attract surfaces, rivers.
+Done when: water looks better everywhere, and fishing and `in_water` behave exactly as before.
+
+## Finish
+
+**11. Effects and post (L).**
+Re-tune every 3D effect for linear colour. Depth of field with a character rule, heat haze from depth, shimmer, lens
+flare (async depth), title trails and fog, frame feedback per tick (14 to 18).
+Done when: every effect passes side by side.
+
+**12. Presets (M).**
+Low, Medium, High and Ultra filled in from real measurements, every setting exposed, translations in all four languages.
+Done when: every preset looks correct, and Ultra reaches the engine's limits.
+
+**13. Remove the old renderer (M).**
+Delete GS-shaped rendering: `draw.frag`'s GS logic, TEXA, the texture registry's VRAM identity, the adapter. Full
+playthrough check.
+Done when: no PS2 rendering remains, and Stage 1 is finished.
+
+## Risks to watch
+
+- **Step 3 touches most of the game's drawing code,** so it makes merging from upstream Chronicle harder.
+- **`noktus` sits on `testing`,** which holds work not yet in master, so steps 1 and 2 can't go upstream as they stand.
+  They would need redoing on master, or waiting until `testing`'s work has merged. `testing` also moves, so it gets
+  merged into `noktus` from time to time.
+- **Mac runs through MoltenVK:** test on it at step 4, not at the end. The user can't test Mac HDR.
+- **Step 6's material classing** may produce many hand decisions.
+- **Step 4 is throwaway-looking work,** but it is what proves the architecture before look changes begin. Skipping it
+  would mean debugging structure and appearance at once.

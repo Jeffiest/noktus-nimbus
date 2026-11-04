@@ -1,0 +1,97 @@
+# Decisions
+
+Everything here was decided by the project owner. Agents do not change this file on their own: propose a change, and
+record it only once the owner agrees. Add new decisions at the end of a section with the date.
+
+## Name
+
+"MoonSea" is private only: Moon Sea is a Dark Cloud location. Leading candidate: **Noktus Nimbus** (short form Noktus).
+An invented spelling; *nimbus* is Latin for both a dark rain cloud and a halo of light. Quick web searches found nothing
+under that name, which is not a trademark clearance. Before going public: check USPTO, Steam and GitHub, and if it ever
+goes commercial, ask a lawyer whether "night cloud" sits too close to the game's name. Runner-up: Cloudbreak.
+
+## Scope and stages
+
+Replace all PS2-style rendering with a modern renderer on desktop (Windows, Linux, macOS; x86_64 and ARM64), from assets
+converted to modern formats. Phones and Switch are not targets: nothing to test them on. Don't make them hard for
+someone to add later, but don't cater to them.
+
+- **Stage 1: a modern renderer with no PS2 rendering systems,** looking the same as retail as closely as it can, with
+  real lighting and shadows in place of faked ones, and improved water.
+- **Stage 2: enhancements.** Material maps, ambient occlusion, wind and more.
+- **Later stages:** to be decided from testing and refining stages 1 and 2.
+
+## Rendering and look
+
+- **Stage 1's bar:** it must look visually the same as Chronicle and PS2, so that it looks correct.
+- **Anything that cannot be made to look correct** gets raised and discussed one issue at a time, then we work out how
+  to overcome it. No quietly accepting a difference.
+- **The retail look can stay** as long as it doesn't get in the way of the above. No PS2 rendering wherever that can be
+  helped: the retail look is a result the modern renderer produces, not a second, PS2-style render path.
+
+- **Artist intent decides lighting.** If lighting changes can't be avoided, keep what the artist meant. Where that isn't
+  clear, it goes to the user for a decision, under "Issues to discuss".
+- **Water is in Stage 1,** as an improvement.
+- **HDR from the start, SDR by default.** High quality, so that nobody needs Special K or RenoDX.
+- **Every setting is tunable,** with Low, Medium, High and Ultra presets. Ultra is the engine's limit.
+- **Desktop only.** Windows, Linux, macOS. Phones and Switch are dropped as targets, left possible for someone else.
+- **Render passes replace the game's draw order.** A render graph: named passes with declared inputs and outputs, fed by
+  a scene the game submits, rather than draws issued in sequence.
+- **PBR standards win.** Get as close to Chronicle as possible without breaking them. That means linear HDR lighting,
+  per-pixel light and shadow maps for the 3D scene. Where a retail look can only be had by breaking PBR, PBR stays and
+  the look gets matched by tuning (lights, materials, tone map).
+- **Tints become real shadows and lighting in Stage 1, where possible.** Where retail fakes light or shade with a tint,
+  Stage 1 uses the real thing. Effects that only happen to be tints stay as a colour value, such as the monster
+  element flash, colour cycle and fade: nothing about them is lighting.
+
+- **Licence: MIT,** matching Kazarov. Noktus holds only new code, plus Kazarov code under its MIT terms, and nothing
+  copied from Chronicle, which has no licence. Decided 2026-11-03.
+- **Code layout.** Renderer code lives in this repo and plugs into Chronicle as a library, as Kazarov does.
+  Chronicle-side work is on Chronicle's `noktus` branch. Decided 2026-11-03.
+- **`noktus` is based on the owner's `testing` branch,** to carry all of those improvements. Decided 2026-11-03.
+- **Chronicle plugs in for as long as that doesn't compromise the modernisation.** If it starts to, the project changes
+  course, and that decision goes to the owner. Decided 2026-11-03.
+
+## Survey decisions
+
+1. **Interiors' painted lighting.** Morning, evening and night textures act as baked lightmaps in Stage 1; real light
+   only on characters and moving things. Revisit delighting or repainting in Stage 2.
+2. **Faces and eyes (`__C`).** Light them, with a minimum brightness so expressions stay readable.
+3. **Shadow length.** Real shadows from the real light. They can run longer than retail but not too long, and never so
+   long that they look ugly or uncanny. Tune by eye, by limiting how low the sun gets.
+4. **Light direction between presets.** A real sun arc with the presets' colours; sun fades out and moon fades in.
+5. **Fires light dungeons,** bright enough to add ambiance and lighting, never so bright they ruin the scene's artistic
+   intent. Small real lights with a limited radius.
+6. **Painted fades to black at pit bases.** Keep as a dark multiply.
+7. **`__T` plants and house parts.** Keep the flat look in Stage 1; foliage translucency in Stage 2.
+8. **`_k` shade meshes.** Remove with `kage__*` once shadow maps exist, then check each map for lost contact shading.
+9. **`__ANN` fog cards in d06.** Transparent cards in Stage 1; volumetrics later.
+10. **`CHARA_AMBIENT` ground tints.** A colour value in Stage 1.
+11. **Water.** The tint is water colour by depth, and real reflections get added.
+12. **Dungeon map parts cast shadows,** with a check that rooms don't go too dark.
+
+## Stage 2 direction
+
+#### Material maps
+
+See "Material map test" in `MoonSea/MoonSea-notes.md` for results.
+
+- Generate per player from their own disc, driven by shipped recipes (JSON: texture or group, material type,
+  strength). Recipes hold no art, so they can ship; generated maps are disc-derived and cannot.
+- Output: glTF's normal map plus combined occlusion/roughness/metal.
+- Needs real lights to show at all, and vertex tangents.
+- Ambient occlusion is best computed from model geometry rather than from textures.
+
+#### Other enhancements discussed
+
+- Ambient occlusion: new pass working from depth, on the 3D scene before 2D and PS2-style effects.
+- Wind: `port/src/game/wind.cpp` and `cloth.cpp` are CPU side. Vertex sway for plants needs the shader.
+- Enemy colour variants as material instances: shared textures, per-variant tint or gradient ramp and material
+  settings. Saves artists drawing variants, and a gold enemy can really be metallic.
+
+## Open questions
+
+- Distributing Chronicle with Noktus built in is a question for Adubbz: Chronicle has no licence.
+- How Stage 1 gets compared with Chronicle. The UI parity harness (two builds, pixel compare from a save) is the
+  likely starting point. Real lighting won't match pixel for pixel, so scenes using it need a "looks correct" check
+  (same mood, brightness and colour, side by side), with exact comparison kept for everything else.

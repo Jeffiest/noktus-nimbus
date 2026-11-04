@@ -1,0 +1,146 @@
+# Architecture
+
+How the project should work. Nothing here is built yet: this describes the target, and `STATUS.md` says what exists.
+Once something is built, this file must describe it as it really is.
+
+## Shape
+
+- Noktus Nimbus is a renderer that Chronicle plugs into. It may become its own project later; that depends on how
+  Adubbz wants to run Chronicle.
+- The game submits a scene: meshes, materials, lights, 2D layers. It does not issue draws in sequence.
+- The renderer owns a render graph: named passes with declared inputs and outputs.
+- No PS2 concepts cross into the renderer: no GS draw state, TBP0/CBP keys, TEXA, palettes or VRAM identity.
+- Game logic stays in the game and doesn't change: ticks, fishing, collision, `in_water`.
+- Logic ticks and display frames stay separate, with transforms interpolated between ticks.
+
+## Planned passes
+
+Draft, to refine. 3D runs in linear HDR; 2D and UI have their own SDR target, so they can stay exact in both modes.
+
+1. Shadow maps
+2. Depth prepass
+3. Opaque, PBR lit
+4. Sky
+5. Water (reads the opaque scene instead of grabbing the frame mid-draw)
+6. Transparent, sorted back to front
+7. Particles and effects
+8. Post: depth of field, haze, bloom
+9. Output transform: SDR or HDR tone map of the same image
+10. 2D and UI, drawn to their own SDR target
+11. Composite UI over the scene at the player's paper white, dither, present
+
+Work this creates:
+
+- **Every draw needs sorting into a pass.** Retail has no opaque/transparent split (inventory item 5), so each material
+  must be classed from its frame-name codes and blend state. Some will need a hand decision.
+- **3D effects need re-tuning.** Additive and subtractive blends in linear HDR don't look as they do in gamma space.
+- **The tone map must be neutral,** or retail's colours shift everywhere.
+- **Depth of field keeps characters sharp** in retail by running before they draw. In a post pass that needs a mask or
+  a depth rule.
+- **Migrate in steps:** first name today's order as passes and confirm nothing changed, then reorder one pass at a time
+  with a comparison after each, so the game keeps running throughout.
+- Inventory items 1, 22 and 26 rated "E if kept" no longer apply: those are now real work.
+
+## Colour
+
+3D is linear HDR under PBR rules. 2D and UI stay SDR in their own target.
+
+## HDR
+
+Today's swapchain only accepts 8-bit UNORM in `SRGB_NONLINEAR` (`renderer.cpp`), so all of this is new.
+
+Rules, each aimed at a reason people reach for Special K or RenoDX:
+
+- **Float from scene to output.** RGBA16F throughout. No 8-bit target, clamp or SDR tone map anywhere before the output
+  transform, and never an SDR image expanded afterwards.
+- **SDR is the reference.** One graded image, two output transforms. HDR matches SDR through mid-tones and only extends
+  highlights, which keeps artist intent and keeps Stage 1's comparison valid.
+- **UI at paper white.** UI gets its own SDR target and is composited at a player-set brightness, so menus don't glare.
+  Compositing must keep transparency looking as it does in SDR.
+- **True blacks.** Match SDR through gamma 2.2, not the piecewise sRGB curve; the mismatch is the usual cause of raised
+  blacks, and dark dungeons would show it.
+- **Keep colours honest.** Treat textures as Rec.709. Don't stretch them to wide gamut, or everything oversaturates.
+- **Dither before output.** Dark gradients and low-colour PS2 art will band otherwise.
+- **Settings:** peak brightness, paper white, and a calibration screen, with defaults read from the display.
+- **Screenshots and comparison tools** need an SDR path.
+
+HDR needs real highlights, or it will look like SDR. Retail art has none, so they come from real light, specular, sun,
+sky, fires, windows and other emissives. Each emissive gets an intensity in the recipes, with a cap for additive sprites.
+
+Per platform, **to verify**:
+
+- Windows: HDR10 or scRGB swapchains. **The only platform that can be tested:** the user's HDR display is on Windows.
+- Linux: needs compositor support. Depends on desktop and driver. Untested, so off until someone can test it.
+- macOS: EDR through Metal; check what MoltenVK exposes. Untested, so off until someone can test it.
+
+Testing needs a real HDR display, by the user, on Windows. Software rendering proves nothing here.
+
+## Global illumination and the lightness floor
+
+Goal: a scene never falls below a minimum lightness, and shadowed areas still feel lit, without needing ray tracing.
+
+- **The floor already exists as data.** Each map and time preset has an `AMBIENT` value (387 of them), which is what
+  retail's shading never goes below. Use it as the floor. A per-map override in the recipes covers anything that needs
+  adjusting.
+- **Apply the floor to lighting, never to the final image.** It adds light that surfaces then colour. Lifting pixels
+  after tone mapping gives grey, raised blacks: the HDR fault we're avoiding.
+- **Baked per-map GI won't work for most of the game.** Towns are built by the player, and dungeon floors are assembled
+  from parts at load. Layouts aren't known ahead of time.
+
+Planned tiers, each building on the last:
+
+1. **Ambient floor, sky above and ground below,** using the preset's colours. Cheap, runs everywhere.
+2. **Ambient occlusion** so the floor isn't flat: corners and contact points darken.
+3. **Light probes built at load.** A coarse grid over the town or floor, rendered at low resolution when the layout is
+   set, and again after a Georama edit. Store how much sky each probe sees, so time of day only changes colours and
+   needs no rebuild. Characters and props read the grid too. No ray tracing.
+4. **One-bounce colour** from sun and fires, in Stage 1 unless it overcomplicates things. Probes that capture the lit
+   scene get one bounce almost for free, at a price: lighting changes then need a re-capture. Refresh a few probes per
+   frame, since time of day moves slowly, and ignore fire flicker. Build it after tier 3, so it can be cut cleanly.
+
+Interiors, if treated as baked lightmaps, already have this painted in; probes there only matter for characters.
+
+To check: load-time cost, and how to keep near-black dungeons dark.
+
+## Graphics settings
+
+Every setting is tunable, with Low, Medium, High and Ultra presets. Ultra is whatever the limits of the engine are, with
+no holding back for today's hardware. Picking a preset sets all of them; changing one shows Custom. Settings go through
+`config.json` and the Options screen, in all four languages.
+
+Draft, to refine as each feature exists:
+
+| Setting | Low | Medium | High | Ultra |
+|---|---|---|---|---|
+| Shadow resolution and distance | Small, near | | | Engine limit |
+| Ambient occlusion | Off or cheapest | | | Full |
+| Light probes | Sparse, sky only | | | Dense, fast refresh |
+| Bounce light | Off | | On | On, fastest refresh |
+| Real light count (fires, lamps) | Nearest few | | | All |
+| Reflections | Sky only | | | Full |
+| Water quality | | | | |
+| Material maps, parallax | | | | |
+| Depth of field, haze, bloom | | | | |
+| Anisotropy, anti-aliasing | | | | |
+
+Rules:
+
+- **Every preset must look correct.** Low is simpler, never broken: artist intent holds at every level.
+- **Stage 1's comparison with Chronicle uses one fixed preset.** High, unless testing says otherwise.
+- HDR, brightness and paper white are display settings, separate from the quality presets.
+- Each setting takes effect live where possible.
+
+## Asset formats
+
+| Asset | Source (editable) | Shipped | Notes |
+|---|---|---|---|
+| Models, animation | glTF 2.0 | `.glb` | Model framework already uses glTF |
+| Textures | PNG | KTX2 | BC7 on all desktop targets. KTX2 can hold ASTC if someone adds phones later |
+| Maps | glTF plus JSON placement | same | The piece a Creation Kit-style editor would edit |
+| Game data | JSON documents | same | `schema_version` + `kind`, as ChronicleTwo |
+| Retail audio | WAV | FLAC or WAV | Already lossy on disc; don't compress again |
+| New music, voice | WAV or FLAC | Opus | |
+| Scripts | Luau | same | |
+| Packaging | folders | zip packs | Fits datapack priority |
+
+CPU architecture doesn't affect any of this: both are little-endian.
