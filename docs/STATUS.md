@@ -4,7 +4,7 @@ Updated 2026-11-03.
 
 ## Now
 
-Stage 1 step 4 is under way. Slice 1, a window, is being built.
+Stage 1 step 4 is under way. Slice 1 is done: Vulkan starts and presents. Slice 2, 2D, is being built.
 
 ## Next
 
@@ -16,7 +16,7 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
 
 | Area | Agent or tool | Since | Task |
 |---|---|---|---|
-| none | | | |
+| Step 4 slice 2 | Claude | 2026-11-03 | 2D through Noktus, as a mirror of today's renderer |
 
 ## Done so far
 
