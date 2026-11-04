@@ -137,8 +137,10 @@ Draft, to refine as each feature exists:
 
 Rules:
 
-- **Every preset must look correct.** Low is simpler, never broken: artist intent holds at every level.
-- **Stage 1's comparison with Chronicle uses one fixed preset.** High, unless testing says otherwise.
+- **Low must look the same as or better than Chronicle with Kazarov, and ideally run better.** It may turn features off to get
+  there. Chronicle is the visual benchmark, and today's frame time the budget to beat. Each step above Low must be a visible improvement, not just a cost. Artist
+  intent holds at every level.
+- **Stage 1's comparison with Chronicle uses Low.**
 - HDR, brightness and paper white are display settings, separate from the quality presets.
 - Each setting takes effect live where possible.
 

@@ -31,6 +31,7 @@
   {"name": "interior_i01h01_evening", "frames": 700, "args": ["--jump", "e01", "--town-clock", "18", "--town-interior", "i01h01"]},
   {"name": "norune_night", "frames": 240, "args": ["--jump", "e01", "--town-clock", "23"]},
   {"name": "interior_i01h01_night", "frames": 700, "args": ["--jump", "e01", "--town-clock", "23", "--town-interior", "i01h01"]},
-  {"name": "interior_i02h01", "frames": 700, "args": ["--jump", "autosave", "--town-interior", "i02h01"]}
+  {"name": "interior_i02h01", "frames": 700, "args": ["--jump", "autosave", "--town-interior", "i02h01"]},
+  {"name": "matataki_fog", "frames": 360, "args": ["--jump", "load:23"], "input": "walk_turn_right.txt"}
  ]
 }

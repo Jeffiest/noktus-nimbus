@@ -8,7 +8,7 @@ Draft, 2026-11-03. Steps 0 to 13. Sizes are relative (S, M, L, XL), not time est
 - The game keeps running after every step, and each step gets a comparison before the next starts.
 - Steps 1 to 3 change structure only, so they must be **pixel identical** to Chronicle.
 - Step 4 must be **very close**. Steps 5 on change the look on purpose, so they use the side-by-side **looks correct**
-  check, on the fixed High preset.
+  check, on the Low preset.
 - Game logic doesn't change: tick timing, fishing, collision, `in_water` and everything else stay exact.
 - The old renderer stays behind a switch until step 13 removes it. It exists only for comparison and is never shipped
   as a look.

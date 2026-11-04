@@ -27,7 +27,7 @@ difference images to `diffs/`, and exits with status 1 if any scene differs.
 - **The owner's saves and settings are never touched.** Scenes use a frozen copy of the saves from 2026-11-03 in
   `disc-derived/fixture/`, so playing the game can't change a capture, plus the fixed `config.json` here. Each scene gets
   its own throwaway copy, and game data is mounted read-only.
-- **Any difference is real.** Captures repeat exactly: two runs of the same build were identical in all 31 scenes
+- **Any difference is real.** Captures repeat exactly: two runs of the same build were identical in the 31 scenes tried
   (2026-11-03, RTX 3070, driver 595.99.02). If that stops holding, find out why before trusting a result.
 - A different GPU or driver may change pixels, so keep reference and candidate on the same machine and driver.
 
@@ -46,9 +46,16 @@ at the top of `port/src/render/passes.cpp` for that build: the trace's `kinds` t
 `llvm-symbolizer`. "Outside" is drawing done before
 any tick starts, in no display list.
 
+## Performance
+
+    tools/harness/sdk.sh "cd /mnt/Home/GitHub/noktus-nimbus/tools/harness && python3 perf.py --build <Release build> --out <file>"
+
+Measures every scene one at a time, from a Release build, with nothing else running. Results and the baseline are in
+[PERFORMANCE.md](../../docs/PERFORMANCE.md).
+
 ## Scenes
 
-`scenes.json` lists 31 at 1280x720: town at each time of day, interiors at each time of day, all seven dungeons, a back
+`scenes.json` lists 32 at 1280x720: town at each time of day, interiors at each time of day, all seven dungeons, a back
 floor, an in-engine cutscene, Georama mode, menus, floor select, title, attract and opening. They use Chronicle's test
 hooks (`docs/PC.md`, "Test hooks"), including `--town-clock`, `--town-interior` and `--dungeon-ura`, added on `noktus`.
 

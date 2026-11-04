@@ -1,0 +1,5 @@
+# Ten or so steps forward on the left stick, then the camera turned right on the right stick.
+0
+150 128 0 128 128
+270 128 128 255 128
+310

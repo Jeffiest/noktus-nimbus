@@ -34,6 +34,13 @@ someone to add later, but don't cater to them.
 - **Water is in Stage 1,** as an improvement.
 - **HDR from the start, SDR by default.** High quality, so that nobody needs Special K or RenoDX.
 - **Every setting is tunable,** with Low, Medium, High and Ultra presets. Ultra is the engine's limit.
+- **Low is the floor, and Chronicle is its visual benchmark.** Low must look the same as or better than Chronicle with Kazarov, and
+  ideally run better. It may turn features off to get there. Medium, High and Ultra are each improvements on it. Stage 1's
+  comparison uses Low. Decided 2026-11-03.
+- **Steady frames with no hitches are a requirement at every preset.** Poor frame times get ironed out in an optimisation pass later
+  in the project's life. Low's performance goal is this, not a lower average than today, which at 0.3 ms of GPU time isn't a
+  meaningful target. Decided 2026-11-03.
+- **The fog fix is accepted.** Chronicle plus the fix is the new reference. Decided 2026-11-03.
 - **Desktop only.** Windows, Linux, macOS. Phones and Switch are dropped as targets, left possible for someone else.
 - **Render passes replace the game's draw order.** A render graph: named passes with declared inputs and outputs, fed by
   a scene the game submits, rather than draws issued in sequence.
