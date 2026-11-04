@@ -1,0 +1,4 @@
+# Select once the town walks: Georama mode.
+0
+150 select
+156

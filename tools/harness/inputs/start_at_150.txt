@@ -1,0 +1,4 @@
+# Start once the town walks: the main menu.
+0
+150 start
+156

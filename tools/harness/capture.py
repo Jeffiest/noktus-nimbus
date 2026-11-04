@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""Captures every scene in scenes.json with one build. Run inside sdk.sh; see README.md."""
+import argparse, json, os, shutil, subprocess, sys, tempfile, time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+
+
+def fixture(work):
+    """A copy of the saves alone, so no scene can touch the real ones and the owner's settings can't reach a capture."""
+    seed = work / "seed"
+    shutil.copytree(Path(os.environ["DC_SAVE_SOURCE"]) / "saves", seed / "saves")
+    (seed / "config.json").write_text((HERE / "config.json").read_text())
+    return seed
+
+
+def capture(scene, build, out, seed, work, size):
+    name = scene["name"]
+    save = work / "save" / name
+    shot = out / f"{name}.png"
+    args = [str(build / "darkcloud"), "--offscreen", "--fast-load", "--data", os.environ["DC_DATA"],
+            "--save", str(save), "--seed-save", str(seed), "--width", str(size[0]), "--height", str(size[1]),
+            "--frames", str(scene["frames"]), "--screenshot", str(shot)] + scene.get("args", [])
+    if "input" in scene:
+        args += ["--input", str(HERE / "inputs" / scene["input"])]
+    started = time.time()
+    run = subprocess.run(args, capture_output=True, text=True, timeout=600,
+                         env={**os.environ, "DC_AUDIO": "off"}, cwd=build)
+    log = run.stdout + run.stderr
+    device = next((line.split("using ", 1)[1] for line in log.splitlines() if line.startswith("Vulkan: using ")), "unknown")
+    # A software device gives no error, only wrong colour: --headless falls back to llvmpipe on NVIDIA without a word.
+    real_gpu = device != "unknown" and "llvmpipe" not in device and "lavapipe" not in device
+    result = {"name": name, "status": run.returncode, "seconds": round(time.time() - started, 1),
+              "saved": shot.exists() and real_gpu, "device": device}
+    if run.returncode != 0 or not result["saved"]:
+        result["log"] = log[-1500:]
+    return result
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--build", required=True, type=Path)
+    parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--only", nargs="*")
+    parser.add_argument("--jobs", type=int, default=4)
+    options = parser.parse_args()
+    manifest = json.loads((HERE / "scenes.json").read_text())
+    scenes = [s for s in manifest["scenes"] if not options.only or s["name"] in options.only]
+    options.out.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=options.out, prefix=".work") as temp:
+        work = Path(temp)
+        seed = fixture(work)
+        with ThreadPoolExecutor(options.jobs) as pool:
+            results = list(pool.map(lambda s: capture(s, options.build.resolve(), options.out.resolve(), seed, work, manifest["size"]), scenes))
+    (options.out / "capture.json").write_text(json.dumps(results, indent=1))
+    failed = [r for r in results if r["status"] != 0 or not r["saved"]]
+    for r in results:
+        print(f'{"FAIL" if r in failed else "ok  "} {r["name"]} {r["seconds"]}s status {r["status"]} on {r["device"]}')
+        if r in failed:
+            print(r.get("log", ""))
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()

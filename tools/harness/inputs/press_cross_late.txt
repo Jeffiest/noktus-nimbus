@@ -1,0 +1,8 @@
+# Cross at 60, again at 120: a floor select, then its confirmation.
+0
+60 cross
+66
+120 cross
+126
+180 cross
+186
