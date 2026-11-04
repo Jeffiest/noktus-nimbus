@@ -39,7 +39,7 @@ pixel identical:
 1. Noktus's scene and material interface, with no PS2 types.
 2. The adapter: the game's drawing functions and the files that use `gfx` directly go through it. Materials are built
    from the game's state at each draw, and from frame-name codes and blend settings (5).
-3. Opacity separated from ambient alpha; text blink as a draw-time colour.
+3. Opacity separated from ambient alpha; text blink as a draw-time colour. Both turned out to be so already.
 4. Textures by name in place of TBP0/CBP keys (11); weapon icons copied by colour.
 5. A retained scene with previous and current transforms in place of display list replays (21); field units (20) converted
    at the boundary. The conversion already sits in one place (`MGPortLogicalX`, `MGPortLogicalY` and friends in

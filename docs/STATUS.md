@@ -4,7 +4,7 @@ Updated 2026-11-03.
 
 ## Now
 
-Stage 1 step 3 is under way. Slice 1 is done. Slices 1 and 2 are done. No renderer code exists yet.
+Stage 1 step 3 is under way. Slice 1 is done. Slices 1 to 3 are done. No renderer code exists yet.
 
 ## Next
 
@@ -16,7 +16,7 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
 
 | Area | Agent or tool | Since | Task |
 |---|---|---|---|
-| Step 3 slice 3 | Claude | 2026-11-03 | Opacity and text blink on Chronicle's `noktus` branch |
+| none | | | |
 
 ## Done so far
 
@@ -43,6 +43,11 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
   it. `normal_matrix`, `clip_plane` and `specular` aren't carried: clip planes are never used, `specular` isn't used by the
   shader, and normals follow the transform. **To verify** at step 4. Then the rest of slice 2: 2D vertices, surfaces in the interface, and game code calling the renderer only through
   `port/src/render` (`render/renderer_calls.hpp`), guarded by `tools/check_boundary.sh`. `gfx` types are still used outside the seam.
+
+- 2026-11-03: step 3 slice 3, no code needed. Opacity: `draw3d.cpp` already folds ambient alpha into `diffuse[3]`, which the adapter hands
+  over as `MeshDraw::opacity`, and the shader only reads ambient's colour. Text blink: already a draw-time colour on both text paths
+  (`dark`, through `GlyphTint` and `DrawGaijiFont`). `SetClut`'s palette write only matters to data with no baked textures,
+  and goes with the old renderer at step 13.
 
 ## Noticed
 
