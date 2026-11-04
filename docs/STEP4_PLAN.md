@@ -51,6 +51,18 @@ Each slice ends with a comparison on the Low bar: very close to Chronicle, in al
 
 Slice 5 could come earlier, right after meshes, if the stutter matters more than finishing effects first.
 
+## Needed before Noktus owns the window
+
+Found by review, 2026-11-04. The mirror draws offscreen at a fixed size, so none of it shows yet, and all of it must exist before `video.renderer` can pick Noktus.
+
+- **Resizing.** The target and surfaces keep their start-up size while the swapchain follows the window, and a minimised window gives an empty extent.
+- **Letterbox.** With `config.aspect` other than Auto, today's renderer clips to the frame and frame targets stop following the window. Noktus always extends.
+- **Interface Size.** Nothing scales `Ui` draws yet.
+- **Anchored HUD draws.** Today's renderer clamps them to their shifted frame, so a piece hidden past the frame's edge could show in Noktus. **To verify.**
+- **`render_scale`.** A configured value isn't read: surfaces use the whole multiple of the frame it defaults to.
+- **The frame's size.** 640 by 480 is fixed in `src/placement.hpp`. The game should declare it.
+- **`CopySceneDepth` refusing.** It returns false, but the game asks today's renderer whether a copy can happen.
+
 ## Decided
 
 The owner's answers, 2026-11-03, are in [DECISIONS.md](DECISIONS.md): reuse the plumbing with credit, `video.renderer` for now, optimised Vulkan only, our own render graph, and pacing wherever the code fits best.

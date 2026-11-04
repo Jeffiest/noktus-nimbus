@@ -136,7 +136,6 @@ struct TexelRect {
 
 /** A surface: depth of field, water and frame copies draw into these. */
 struct SurfaceDesc {
-    const char   *name = "";
     std::uint32_t width = 0;
     std::uint32_t height = 0;
     bool          has_alpha = true;

@@ -1,0 +1,99 @@
+#pragma once
+
+#include <vulkan/vulkan.h>
+
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <vector>
+
+#include "noktus/vulkan_renderer.hpp"
+#include "placement.hpp"
+
+namespace noktus {
+
+constexpr VkFormat           kColorFormat = VK_FORMAT_R8G8B8A8_UNORM;
+constexpr VkFormat           kDepthFormat = VK_FORMAT_D32_SFLOAT_S8_UINT;
+constexpr VkImageAspectFlags kDepthAspects = VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
+
+struct Buffer {
+    VkBuffer       buffer = VK_NULL_HANDLE;
+    VkDeviceMemory memory = VK_NULL_HANDLE;
+    void          *mapped = nullptr;
+};
+
+struct Image : Placement {
+    VkImage        image = VK_NULL_HANDLE;
+    VkDeviceMemory memory = VK_NULL_HANDLE;
+    VkImageView    view = VK_NULL_HANDLE;
+    std::uint32_t  levels = 1;
+    bool           has_alpha = true;
+    // Surfaces stay in one layout, so they can be drawn to and read from in order within a tick.
+    bool           surface = false;
+    VkImage        depth = VK_NULL_HANDLE;
+    VkDeviceMemory depth_memory = VK_NULL_HANDLE;
+    VkImageView    depth_view = VK_NULL_HANDLE;
+};
+
+void Check(VkResult result, const char *call);
+
+void Barrier(VkCommandBuffer commands, VkImage image, VkImageLayout from, VkImageLayout to, VkPipelineStageFlags2 src_stage, VkAccessFlags2 src_access,
+             VkPipelineStageFlags2 dst_stage, VkAccessFlags2 dst_access, std::uint32_t levels = 1, VkImageAspectFlags aspects = VK_IMAGE_ASPECT_COLOR_BIT);
+
+/** The Vulkan device and what hangs off it: start-up, memory and the swapchain. Knows nothing of ticks or draws. */
+class Gpu {
+public:
+    explicit Gpu(const VulkanHost &host);
+    ~Gpu();
+    Gpu(const Gpu &) = delete;
+    Gpu &operator=(const Gpu &) = delete;
+
+    VkDevice                        Device() const { return device_; }
+    VkQueue                         Queue() const { return queue_; }
+    VkCommandPool                   Pool() const { return pool_; }
+    const std::string              &Name() const { return device_name_; }
+    const VkSwapchainKHR           &Swapchain() const { return swapchain_; }
+    VkExtent2D                      Extent() const { return extent_; }
+    bool                            CanBlitDepth() const { return can_blit_depth_; }
+    const std::vector<VkImage>     &Images() const { return images_; }
+    const std::vector<VkSemaphore> &Rendered() const { return rendered_; }
+
+    Buffer MakeBuffer(VkDeviceSize size, VkBufferUsageFlags usage) const;
+    void   DestroyBuffer(Buffer &buffer) const;
+    Image  MakeImage(std::uint32_t width, std::uint32_t height, std::uint32_t levels, VkImageUsageFlags usage) const;
+    void   DestroyImage(Image &image) const;
+    void   MakeDepth(std::uint32_t width, std::uint32_t height, VkImage *image, VkDeviceMemory *memory, VkImageView *view) const;
+
+    /** Records and runs commands, and waits for them. */
+    void OneShot(const std::function<void(VkCommandBuffer)> &record);
+
+    void CreateSwapchain();
+
+private:
+    std::uint32_t      MemoryType(std::uint32_t allowed, VkMemoryPropertyFlags wanted) const;
+    VkDeviceMemory     BindMemory(VkImage image) const;
+    void               CreateInstance();
+    bool               QueueThatPresents(VkPhysicalDevice device, std::uint32_t *family) const;
+    static bool        AnyGraphicsQueue(VkPhysicalDevice device, std::uint32_t *family);
+    void               PickDevice();
+    void               CreateDevice();
+    VkSurfaceFormatKHR PickFormat() const;
+    void               DestroySwapchain();
+
+    VulkanHost               host_;
+    VkInstance               instance_ = VK_NULL_HANDLE;
+    VkSurfaceKHR             surface_ = VK_NULL_HANDLE;
+    VkPhysicalDevice         physical_ = VK_NULL_HANDLE;
+    std::uint32_t            queue_family_ = 0;
+    VkDevice                 device_ = VK_NULL_HANDLE;
+    VkQueue                  queue_ = VK_NULL_HANDLE;
+    VkCommandPool            pool_ = VK_NULL_HANDLE;
+    VkSwapchainKHR           swapchain_ = VK_NULL_HANDLE;
+    VkExtent2D               extent_ = {};
+    std::vector<VkImage>     images_;
+    std::vector<VkSemaphore> rendered_;
+    std::string              device_name_;
+    bool                     can_blit_depth_ = false;
+};
+
+} // namespace noktus

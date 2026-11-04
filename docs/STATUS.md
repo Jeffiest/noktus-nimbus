@@ -69,13 +69,37 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
   Chronicle's suite: 5 of 853 fail, all in Kazarov's own tests, with Kazarov unchanged. The validation layer is missing from the SDK, `PipelineCache` trips on the
   timestamp, and `GEqualFiltersAroundQuantizedReferences` swaps two pixels on llvmpipe. No baseline run exists. **To verify** on CI.
 
+- 2026-11-04: quality pass before slice 5, at the owner's request. Coordinates, edges and copy rectangles moved to `src/placement`, with unit tests. The renderer split into
+  `gpu` (device plumbing, Kazarov's credit), `pipelines` and `renderer`. Layers are declared off the screen too, so Noktus no longer guesses them: the trace checks 797,981 draws,
+  none wrong. Copies now keep their place in a tick and work within one image, which they silently didn't before, and no longer stall the GPU. Plain surfaces draw at a whole
+  multiple of the frame, as today's renderer does, which took all 32 scenes to 99.98% or better within 8 of 255, interiors within 1. Every code change now gets a second reader: see
+  [AGENTS.md](../AGENTS.md).
+
+- 2026-11-04: first second-reader review, with its fixes: retiring between ticks freed what the GPU could still be using, textures couldn't legally be copied from, the shaders used a feature never
+  enabled, and the copy into the last frame wasn't visible to the next tick. `tools/validate.sh` now runs the tests under the validation layer, clean. Six game scenes under it, mirror on and off, give the same
+  count, so Noktus adds none; a planted error shows up 6,321 times, so the check reaches it.
+  What must exist before Noktus owns the window is in [STEP4_PLAN.md](STEP4_PLAN.md).
+
+- 2026-11-04: second review, with its fixes: `BeginTick` hung when the game left a tick unended, as Load and Title from the battle menu do, and a mesh update reached draws already recorded. Clips now cover every
+  pixel they touch, lines stay on the frame's pixels, and `tools/validate.sh` fails on a failed test or a layer that didn't load.
+  A third and fourth review closed the gap in copies made between ticks, tightened the tests and made `tools/validate.sh` count what it runs and check across submissions, where removing the
+  last-frame barrier now fails it. A fifth, of those last fixes, found a texture update whose end wrapped past the bounds check, and `tools/validate.sh` passing on stale or renamed tests: it now builds first and
+  runs the tests by name.
+
 ## Noticed
 
 Problems found outside someone's claim, for the owner to sort.
 
-- Copies within one image and mirrored copy rectangles aren't handled yet: Kazarov goes through a scratch image for the first, and the mirror drops negative sizes.
-  Whether the game does either is **to verify**.
-- Interior speech bubbles differ along their outline, the largest difference left: max 212 of 255 on those few pixels, 99.7% within 8.
+- No scene shows a texture animation: `dungeon_sun_moon` runs 1,206 copies within one texture, but it isn't in the shot, so dropping them changed no pixels. Only
+  `tests/copies.cpp` covers this. Add a scene.
+- Copies with flipped rectangles, or starting outside their image, aren't handled. Every `MGStretchMoveImage` caller passes positive sizes and `MGMoveImage` refuses others. The trace counts both, and
+  `passes.py` fails on one.
+- A copy at one scale that runs past an image's edge is cut here. Today's renderer does that for `CopyTexture` but squeezes a `BlitTexture`. Cutting is deliberate: nothing means to squeeze.
+- Today's renderer forces alpha to 1 when drawing on a surface without alpha, and Noktus doesn't. No caller draws on one and then reads its alpha. **To verify** if one appears.
+- Colours on an edge-carried quad stretch with it, where Kazarov stops them at the frame's edge. It matters only to a gradient reaching the frame's edge. **To verify** if one shows.
+- `UpdateTexture` allocates a staging buffer per call during a tick, with no cap such as `UpdateMesh` has, and they live until the frame's fence. A load inside an unended tick could gather many. Measure before
+  Noktus takes over, on a driver with a low allocation limit.
+- `tools/validate.sh` checks the layer loaded at least once, not once per test, and doesn't prove the synchronisation setting took. All the tests share one environment, and the removed barrier shows it working.
 - `--jump edit:99` crashes Chronicle (segfault): the interior has no room to load. `--town-interior` avoids it.
 - Chronicle's truncation report needs regenerating before any PR from `noktus`: the hooks moved lines in
   `editloop.cpp` and `movechara.cpp`.
@@ -86,8 +110,8 @@ Problems found outside someone's claim, for the owner to sort.
   applies only the clip bit; it should be `0x44`. Reference renewed to include it; `reference/testing-407e52ca` kept.
 - Fake shadows take no fog either: step 8 replaces them.
 - `cloth.cpp` turns fog off for cloth outright, so cloth on a distant character may now stand out. **To verify.**
-- Title, attract and opening are one pass each so far. Their inner stretches (trails, fog, water) need splitting before
-  step 11.
+- Title, attract and opening are one pass each so far, except depth of field, which now names its own pass. Their other inner stretches (trails, fog, water) need
+  splitting before step 11.
 - Town `DepthOfField` includes the port's far drawing (`EdDrawBeyondRetailReach`), so it covers characters and parts, not
   just blur. Split it when step 6 sorts materials into passes.
 - Dungeon `Effects` includes lock-on cursors and other 3D sprites.

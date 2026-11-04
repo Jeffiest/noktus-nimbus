@@ -21,15 +21,39 @@ foreach(shader draw2d.vert draw2d.frag mesh.vert)
     list(APPEND NOKTUS_SHADERS ${NOKTUS_SHADER_DIR}/${symbol}.h)
 endforeach()
 
-add_library(noktus_vulkan STATIC src/vulkan/renderer.cpp ${NOKTUS_SHADERS})
-target_include_directories(noktus_vulkan PRIVATE ${NOKTUS_SHADER_DIR})
+add_library(noktus_vulkan STATIC src/vulkan/renderer.cpp src/vulkan/gpu.cpp src/vulkan/pipelines.cpp src/placement.cpp ${NOKTUS_SHADERS})
+target_include_directories(noktus_vulkan PRIVATE src ${NOKTUS_SHADER_DIR})
 target_link_libraries(noktus_vulkan PUBLIC noktus PRIVATE Vulkan::Vulkan)
 
 if(PROJECT_IS_TOP_LEVEL)
+    enable_testing()
+
     add_executable(noktus_interface_compiles tests/interface_compiles.cpp)
     target_link_libraries(noktus_interface_compiles PRIVATE noktus)
+
+    add_executable(noktus_placement tests/placement.cpp src/placement.cpp)
+    target_include_directories(noktus_placement PRIVATE src)
+    target_link_libraries(noktus_placement PRIVATE noktus)
+    add_test(NAME noktus_placement COMMAND noktus_placement)
 
     find_package(SDL3 REQUIRED)
     add_executable(noktus_window_clears tests/window_clears.cpp)
     target_link_libraries(noktus_window_clears PRIVATE noktus_vulkan SDL3::SDL3 Vulkan::Vulkan)
+    add_test(NAME noktus_window_clears COMMAND noktus_window_clears)
+
+    add_executable(noktus_scene_depth tests/scene_depth.cpp)
+    target_link_libraries(noktus_scene_depth PRIVATE noktus_vulkan SDL3::SDL3 Vulkan::Vulkan)
+    add_test(NAME noktus_scene_depth COMMAND noktus_scene_depth)
+
+    add_executable(noktus_copies tests/copies.cpp)
+    target_link_libraries(noktus_copies PRIVATE noktus_vulkan SDL3::SDL3 Vulkan::Vulkan)
+    add_test(NAME noktus_copies COMMAND noktus_copies)
+
+    add_executable(noktus_surfaces tests/surfaces.cpp)
+    target_link_libraries(noktus_surfaces PRIVATE noktus_vulkan SDL3::SDL3 Vulkan::Vulkan)
+    add_test(NAME noktus_surfaces COMMAND noktus_surfaces)
+
+    add_executable(noktus_meshes tests/meshes.cpp)
+    target_link_libraries(noktus_meshes PRIVATE noktus_vulkan SDL3::SDL3 Vulkan::Vulkan)
+    add_test(NAME noktus_meshes COMMAND noktus_meshes)
 endif()

@@ -1,0 +1,93 @@
+#pragma once
+
+#include <vulkan/vulkan.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <map>
+#include <tuple>
+
+#include "noktus/material.hpp"
+
+namespace noktus {
+
+constexpr VkDeviceSize kObjectStride = 512;
+
+// What 2D's shaders take: position in clip space, uv normalised.
+struct GpuVertex {
+    float x, y, z, u, v, r, g, b, a, fog;
+};
+
+struct GpuVertex3D {
+    float px, py, pz, nx, ny, nz, u, v, r, g, b, a;
+};
+
+// Matches mesh.vert's Object.
+struct ObjectConstants {
+    float         mvp[16];
+    float         normal_axes[3][4];
+    float         light_direction[4][4];
+    float         light_color[4][4];
+    float         ambient[4];
+    float         tint[4];
+    float         ambient_tint[4];
+    float         fog[4];
+    float         world_u[4];
+    float         world_v[4];
+    float         pixel[2];
+    std::uint32_t flags;
+    std::uint32_t light_count;
+};
+static_assert(sizeof(ObjectConstants) <= kObjectStride);
+
+constexpr std::uint32_t kObjectLit = 1;
+constexpr std::uint32_t kObjectVertexColors = 2;
+constexpr std::uint32_t kObjectFogged = 4;
+constexpr std::uint32_t kObjectTextured = 8;
+constexpr std::uint32_t kObjectScreenUv = 16;
+constexpr std::uint32_t kObjectWorldUv = 32;
+
+struct SurfaceConstants {
+    float         fog_color[4];
+    float         missing_alpha;
+    float         alpha_reference;
+    std::uint32_t flags;
+    std::uint32_t alpha_test;
+};
+
+constexpr std::uint32_t kTextured = 1;
+constexpr std::uint32_t kNoTextureAlpha = 2;
+constexpr std::uint32_t kBlackIsClear = 4;
+constexpr std::uint32_t kFog = 8;
+
+/** The pipelines and samplers materials need, made as they're first asked for. */
+class Pipelines {
+public:
+    explicit Pipelines(VkDevice device);
+    ~Pipelines();
+    Pipelines(const Pipelines &) = delete;
+    Pipelines &operator=(const Pipelines &) = delete;
+
+    VkPipeline                    For(const Material &material, bool lines, bool mesh);
+    VkSampler                     SamplerFor(const Material &material);
+    VkPipelineLayout              Layout() const { return pipeline_layout_; }
+    PFN_vkCmdPushDescriptorSetKHR PushDescriptors() const { return push_descriptors_; }
+
+private:
+    using PipelineKey = std::tuple<Blend, bool, bool, bool, DepthTest, bool, Cull, ShadowVolume>;
+    using SamplerKey = std::tuple<Filter, Wrap, Wrap>;
+
+    VkShaderModule Module(const std::uint32_t *code, std::size_t bytes) const;
+
+    VkDevice                          device_ = VK_NULL_HANDLE;
+    VkShaderModule                    vertex_module_ = VK_NULL_HANDLE;
+    VkShaderModule                    mesh_module_ = VK_NULL_HANDLE;
+    VkShaderModule                    fragment_module_ = VK_NULL_HANDLE;
+    VkDescriptorSetLayout             set_layout_ = VK_NULL_HANDLE;
+    VkPipelineLayout                  pipeline_layout_ = VK_NULL_HANDLE;
+    PFN_vkCmdPushDescriptorSetKHR     push_descriptors_ = nullptr;
+    std::map<PipelineKey, VkPipeline> pipelines_;
+    std::map<SamplerKey, VkSampler>   samplers_;
+};
+
+} // namespace noktus

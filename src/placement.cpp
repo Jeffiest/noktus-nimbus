@@ -1,0 +1,218 @@
+#include "placement.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <ranges>
+
+namespace noktus {
+namespace {
+
+std::int32_t Rounded(float value) { return static_cast<std::int32_t>(std::lround(value)); }
+
+std::int32_t Pixel(float value, float scale, float offset, std::uint32_t size) {
+    return std::clamp(Rounded(value * scale + offset), 0, static_cast<std::int32_t>(size));
+}
+
+float FrameScale(std::uint32_t window_width, std::uint32_t window_height) {
+    return std::min(static_cast<float>(window_height) / kFrameHeight, static_cast<float>(window_width) / kFrameWidth);
+}
+
+// Every pixel a rectangle touches, kept inside the image.
+PixelRect Touched(const Placement &image, const Rect &rect) {
+    const auto low = [](float value, float scale, float offset, std::uint32_t size) { return std::clamp(static_cast<std::int32_t>(std::floor(value * scale + offset)), 0, static_cast<std::int32_t>(size)); };
+    const auto high = [](float value, float scale, float offset, std::uint32_t size) { return std::clamp(static_cast<std::int32_t>(std::ceil(value * scale + offset)), 0, static_cast<std::int32_t>(size)); };
+    return {low(rect.x, image.scale_x, image.offset_x, image.width), low(rect.y, image.scale_y, image.offset_y, image.height),
+            high(rect.x + rect.w, image.scale_x, image.offset_x, image.width), high(rect.y + rect.h, image.scale_y, image.offset_y, image.height)};
+}
+
+// A whole multiple of the frame, at or past the window's scale where it can be: what's drawn on it is scaled down to the window
+// rather than showing its steps.
+float SurfaceScale(std::uint32_t window_height) { return std::max(1.0f, std::round(static_cast<float>(window_height) / kFrameHeight)); }
+
+std::uint32_t SurfacePixels(float logical, float scale) { return std::max(static_cast<std::uint32_t>(std::ceil(logical * scale)), 1u); }
+
+// Whole pixels, so that the frame's edges don't fall between them.
+float Margin(std::uint32_t window_size, float frame_size, float scale) { return std::floor((static_cast<float>(window_size) - frame_size * scale) * 0.5f); }
+
+} // namespace
+
+Placement ScreenPlacement(std::uint32_t window_width, std::uint32_t window_height) {
+    const float scale = FrameScale(window_width, window_height);
+    Placement   placement;
+    placement.width = window_width;
+    placement.height = window_height;
+    placement.logical_width = static_cast<std::uint32_t>(kFrameWidth);
+    placement.logical_height = static_cast<std::uint32_t>(kFrameHeight);
+    placement.scale_x = placement.scale_y = scale;
+    placement.offset_x = Margin(window_width, kFrameWidth, scale);
+    placement.offset_y = Margin(window_height, kFrameHeight, scale);
+    placement.extends_x = placement.extends_y = true;
+    return placement;
+}
+
+Placement SurfacePlacement(const SurfaceDesc &desc, std::uint32_t window_width, std::uint32_t window_height) {
+    if (desc.shares_scene_depth) {
+        return ScreenPlacement(window_width, window_height);
+    }
+    const float scale = FrameScale(window_width, window_height);
+    Placement   placement;
+    placement.logical_width = std::max(desc.width, 1u);
+    placement.logical_height = std::max(desc.height, 1u);
+    const float logical_width = static_cast<float>(placement.logical_width);
+    const float logical_height = static_cast<float>(placement.logical_height);
+    placement.extends_x = desc.follows_window;
+    placement.extends_y = desc.follows_window && logical_height >= kFrameHeight;
+    const float own_scale = SurfaceScale(window_height);
+    placement.width = placement.extends_x ? window_width : SurfacePixels(logical_width, own_scale);
+    // A short image of the frame keeps the frame's rows.
+    placement.height = placement.extends_y ? window_height : SurfacePixels(logical_height, placement.extends_x ? scale : own_scale);
+    placement.scale_x = placement.extends_x ? scale * kFrameWidth / logical_width : static_cast<float>(placement.width) / logical_width;
+    placement.scale_y = placement.extends_y ? scale : static_cast<float>(placement.height) / logical_height;
+    placement.offset_x = placement.extends_x ? Margin(window_width, kFrameWidth, scale) : 0.0f;
+    placement.offset_y = placement.extends_y ? Margin(window_height, kFrameHeight, scale) : 0.0f;
+    return placement;
+}
+
+bool IsRectangle(const std::array<Vertex2D, 4> &quad) {
+    const auto [low_x, high_x] = std::ranges::minmax(quad | std::views::transform(&Vertex2D::x));
+    const auto [low_y, high_y] = std::ranges::minmax(quad | std::views::transform(&Vertex2D::y));
+    if (!(high_x > low_x) || !(high_y > low_y)) {
+        return false;
+    }
+    std::uint32_t seen = 0;
+    for (const Vertex2D &vertex : quad) {
+        if ((vertex.x != low_x && vertex.x != high_x) || (vertex.y != low_y && vertex.y != high_y)) {
+            return false;
+        }
+        seen |= 1u << ((vertex.x == high_x ? 1u : 0u) + (vertex.y == high_y ? 2u : 0u));
+    }
+    return seen == 0xFu;
+}
+
+void PlaceQuad(std::array<Vertex2D, 4> &quad, Layer2D layer, const Placement &target, const Placement *source) {
+    if ((!target.extends_x && !target.extends_y) || (layer != Layer2D::Window && layer != Layer2D::Cover) || !IsRectangle(quad)) {
+        return;
+    }
+    const auto [low_x, high_x] = std::ranges::minmax(quad | std::views::transform(&Vertex2D::x));
+    const auto [low_y, high_y] = std::ranges::minmax(quad | std::views::transform(&Vertex2D::y));
+    const std::array<Vertex2D, 4>   before = quad;
+    std::array<const Vertex2D *, 4> corner = {}; // top left, top right, bottom left, bottom right
+    for (const Vertex2D &vertex : before) {
+        corner[(vertex.x == high_x ? 1u : 0u) + (vertex.y == high_y ? 2u : 0u)] = &vertex;
+    }
+    const float frame_w = static_cast<float>(target.logical_width);
+    const float frame_h = static_cast<float>(target.logical_height);
+    const float left = -target.offset_x / target.scale_x;
+    const float right = left + static_cast<float>(target.width) / target.scale_x;
+    const float top = -target.offset_y / target.scale_y;
+    const float bottom = top + static_cast<float>(target.height) / target.scale_y;
+    if (layer == Layer2D::Cover) {
+        for (Vertex2D &vertex : quad) {
+            if (target.extends_x) {
+                vertex.x = left + (vertex.x - low_x) / (high_x - low_x) * (right - left);
+            }
+            if (target.extends_y) {
+                vertex.y = top + (vertex.y - low_y) / (high_y - low_y) * (bottom - top);
+            }
+        }
+        return;
+    }
+    const bool along_x = target.extends_x && (source == nullptr || source->extends_x);
+    const bool along_y = target.extends_y && (source == nullptr || source->extends_y);
+    for (Vertex2D &vertex : quad) {
+        if (along_x && vertex.x == low_x && low_x <= 0.0f && high_x > 0.0f) {
+            vertex.x = std::min(vertex.x, left);
+        }
+        if (along_x && vertex.x == high_x && high_x >= frame_w && low_x < frame_w) {
+            vertex.x = std::max(vertex.x, right);
+        }
+        if (along_y && vertex.y == low_y && low_y <= 0.0f && high_y > 0.0f) {
+            vertex.y = std::min(vertex.y, top);
+        }
+        if (along_y && vertex.y == high_y && high_y >= frame_h && low_y < frame_h) {
+            vertex.y = std::max(vertex.y, bottom);
+        }
+        const float tx = (vertex.x - low_x) / (high_x - low_x);
+        const float ty = (vertex.y - low_y) / (high_y - low_y);
+        const auto  across = [&](float a, float b, float c, float d) { return (a * (1.0f - tx) + b * tx) * (1.0f - ty) + (c * (1.0f - tx) + d * tx) * ty; };
+        vertex.u = across(corner[0]->u, corner[1]->u, corner[2]->u, corner[3]->u);
+        vertex.v = across(corner[0]->v, corner[1]->v, corner[2]->v, corner[3]->v);
+    }
+}
+
+CopyPixels PlaceCopy(const Placement &from, const TexelRect &from_rect, const Placement &to, const TexelRect &to_rect) {
+    const auto covers = [](std::uint32_t start, std::uint32_t length, std::uint32_t frame) { return start == 0 && length >= frame; };
+    const bool along_x = from.extends_x && to.extends_x && covers(from_rect.x, from_rect.width, from.logical_width) && covers(to_rect.x, to_rect.width, to.logical_width);
+    const bool along_y = from.extends_y && to.extends_y && covers(from_rect.y, from_rect.height, from.logical_height) && covers(to_rect.y, to_rect.height, to.logical_height);
+    const auto place = [&](const Placement &image, const TexelRect &rect) {
+        PixelRect pixels = PlaceRect(image, {static_cast<float>(rect.x), static_cast<float>(rect.y), static_cast<float>(rect.width), static_cast<float>(rect.height)});
+        if (along_x) {
+            pixels.left = 0;
+            pixels.right = static_cast<std::int32_t>(image.width);
+        }
+        if (along_y) {
+            pixels.top = 0;
+            pixels.bottom = static_cast<std::int32_t>(image.height);
+        }
+        return pixels;
+    };
+    CopyPixels pixels = {place(from, from_rect), place(to, to_rect)};
+    if (from_rect.width == to_rect.width && from_rect.height == to_rect.height && from.scale_x == to.scale_x && from.scale_y == to.scale_y) {
+        const std::int32_t width = std::min(pixels.from.right - pixels.from.left, pixels.to.right - pixels.to.left);
+        const std::int32_t height = std::min(pixels.from.bottom - pixels.from.top, pixels.to.bottom - pixels.to.top);
+        pixels.from.right = pixels.from.left + width;
+        pixels.from.bottom = pixels.from.top + height;
+        pixels.to.right = pixels.to.left + width;
+        pixels.to.bottom = pixels.to.top + height;
+    }
+    return pixels;
+}
+
+PixelRect PlaceClip(const Placement &target, const Rect &clip) {
+    PixelRect  pixels = Touched(target, clip);
+    const auto reaches_low = [](float low, float high, float edge) { return low <= edge && high > edge; };
+    const auto reaches_high = [](float low, float high, float edge) { return high >= edge && low < edge; };
+    const float right = clip.x + clip.w;
+    const float bottom = clip.y + clip.h;
+    if (target.extends_x && reaches_low(clip.x, right, 0.0f)) {
+        pixels.left = 0;
+    }
+    if (target.extends_x && reaches_high(clip.x, right, static_cast<float>(target.logical_width))) {
+        pixels.right = static_cast<std::int32_t>(target.width);
+    }
+    if (target.extends_y && reaches_low(clip.y, bottom, 0.0f)) {
+        pixels.top = 0;
+    }
+    if (target.extends_y && reaches_high(clip.y, bottom, static_cast<float>(target.logical_height))) {
+        pixels.bottom = static_cast<std::int32_t>(target.height);
+    }
+    return pixels;
+}
+
+PixelRect PlaceLines(const Placement &target, std::span<const Vertex2D> vertices) {
+    PixelRect   area = {0, 0, static_cast<std::int32_t>(target.width), static_cast<std::int32_t>(target.height)};
+    const float frame_w = static_cast<float>(target.logical_width);
+    const float frame_h = static_cast<float>(target.logical_height);
+    for (const Vertex2D &vertex : vertices) {
+        if (vertex.x < 0.0f || vertex.x > frame_w || vertex.y < 0.0f || vertex.y > frame_h) {
+            return area;
+        }
+    }
+    const PixelRect frame = Touched(target, {0.0f, 0.0f, frame_w, frame_h});
+    if (target.extends_x) {
+        area.left = frame.left;
+        area.right = frame.right;
+    }
+    if (target.extends_y) {
+        area.top = frame.top;
+        area.bottom = frame.bottom;
+    }
+    return area;
+}
+
+PixelRect PlaceRect(const Placement &image, const Rect &rect) {
+    return {Pixel(rect.x, image.scale_x, image.offset_x, image.width), Pixel(rect.y, image.scale_y, image.offset_y, image.height),
+            Pixel(rect.x + rect.w, image.scale_x, image.offset_x, image.width), Pixel(rect.y + rect.h, image.scale_y, image.offset_y, image.height)};
+}
+
+} // namespace noktus

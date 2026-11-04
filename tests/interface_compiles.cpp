@@ -5,7 +5,6 @@ class NoRenderer final : public noktus::Renderer {
 public:
     noktus::TextureId CreateTexture(const noktus::TextureDesc &) override { return noktus::TextureId::None; }
     void UpdateTexture(noktus::TextureId, std::uint32_t, const noktus::TexelRect &, std::span<const std::uint8_t>) override {}
-    void CopyTexture(noktus::TextureId, const noktus::TexelRect &, noktus::TextureId, std::uint32_t, std::uint32_t) override {}
     void DestroyTexture(noktus::TextureId) override {}
     noktus::MeshId CreateMesh(std::span<const noktus::Vertex3D>, std::span<const std::uint32_t>) override { return noktus::MeshId::None; }
     void UpdateMesh(noktus::MeshId, std::uint32_t, std::span<const noktus::Vertex3D>) override {}
@@ -16,13 +15,14 @@ public:
     noktus::SurfaceId Surface(const noktus::SurfaceDesc &) override { return noktus::SurfaceId::None; }
     void DrawTo(noktus::SurfaceId) override {}
     void GrabScreen(noktus::SurfaceId) override {}
-    void CopySceneDepth(const noktus::Rect &) override {}
+    bool CopySceneDepth(const noktus::Rect &) override { return false; }
     noktus::TextureId SurfaceTexture(noktus::SurfaceId) override { return noktus::TextureId::None; }
     noktus::TextureId LastFrame() override { return noktus::TextureId::None; }
     void Blit(noktus::TextureId, const noktus::TexelRect &, noktus::TextureId, const noktus::TexelRect &, noktus::Filter) override {}
     void SetPass(noktus::Pass) override {}
-    void Clear(const noktus::Color &, bool, float, bool) override {}
+    void Clear(const noktus::Color &, bool, float, bool, const std::optional<noktus::Rect> &) override {}
     void ClearShadowVolumes() override {}
+    std::uint64_t DroppedDraws() const override { return 0; }
     void Draw(const noktus::MeshDraw &) override {}
     void Draw(const noktus::Draw2D &) override {}
     void Draw(std::span<const noktus::Vertex3D>, std::span<const std::uint32_t>, const noktus::MeshDraw &) override {}

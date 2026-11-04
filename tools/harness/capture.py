@@ -40,6 +40,8 @@ def capture(scene, build, out, seed, work, size):
     for line in log.splitlines():
         if line.startswith("noktus mirror:"):
             result["mirror"] = line
+            # A draw the renderer had no room for is a difference, whatever the picture shows.
+            result["saved"] = result["saved"] and ", 0 dropped" in line
     return result
 
 

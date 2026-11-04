@@ -1,71 +1,27 @@
-// Instance creation, device choice and swapchain setup derive from Kazarov's gfx/renderer.cpp and gfx/requirements.cpp, by
-// TheMoonPeople, under the MIT licence: see CREDITS.md.
-
 #include <vulkan/vulkan.h>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstring>
-#include <format>
+#include <functional>
 #include <map>
 #include <stdexcept>
-#include <tuple>
-#include <unordered_map>
 #include <vector>
 
-#include "draw2d_frag.h"
-#include "draw2d_vert.h"
-#include "mesh_vert.h"
 #include "noktus/vulkan_renderer.hpp"
+#include "placement.hpp"
+#include "vulkan/gpu.hpp"
+#include "vulkan/pipelines.hpp"
 
 namespace noktus {
 
 namespace {
 
 constexpr std::uint32_t kFramesInFlight = 2;
-constexpr float         kFrameWidth = 640.0f; // the 4:3 space 2D is laid out in
-constexpr float         kFrameHeight = 480.0f;
 constexpr VkDeviceSize  kVertexBytes = 16u << 20;
-constexpr VkFormat      kColorFormat = VK_FORMAT_R8G8B8A8_UNORM;
-constexpr VkFormat      kDepthFormat = VK_FORMAT_D32_SFLOAT_S8_UINT;
-constexpr VkDeviceSize  kObjectStride = 512;
 constexpr VkDeviceSize  kObjectBytes = kObjectStride * 16384;
 constexpr VkDeviceSize  kMeshDataBytes = 32u << 20;
-
-// What 2D's shaders take: position in clip space, uv normalised.
-struct GpuVertex {
-    float x, y, z, u, v, r, g, b, a, fog;
-};
-
-struct GpuVertex3D {
-    float px, py, pz, nx, ny, nz, u, v, r, g, b, a;
-};
-
-// Matches mesh.vert's Object.
-struct ObjectConstants {
-    float         mvp[16];
-    float         normal_axes[3][4];
-    float         light_direction[4][4];
-    float         light_color[4][4];
-    float         ambient[4];
-    float         tint[4];
-    float         ambient_tint[4];
-    float         fog[4];
-    float         world_u[4];
-    float         world_v[4];
-    float         pixel[2];
-    std::uint32_t flags;
-    std::uint32_t light_count;
-};
-static_assert(sizeof(ObjectConstants) <= kObjectStride);
-
-constexpr std::uint32_t kObjectLit = 1;
-constexpr std::uint32_t kObjectVertexColors = 2;
-constexpr std::uint32_t kObjectFogged = 4;
-constexpr std::uint32_t kObjectTextured = 8;
-constexpr std::uint32_t kObjectScreenUv = 16;
-constexpr std::uint32_t kObjectWorldUv = 32;
 
 Mat4 Multiply(const Mat4 &a, const Mat4 &b) {
     Mat4 out{};
@@ -81,137 +37,47 @@ Mat4 Multiply(const Mat4 &a, const Mat4 &b) {
     return out;
 }
 
-struct SurfaceConstants {
-    float         fog_color[4];
-    float         missing_alpha;
-    float         alpha_reference;
-    std::uint32_t flags;
-    std::uint32_t alpha_test;
-};
-
-constexpr std::uint32_t kTextured = 1;
-constexpr std::uint32_t kNoTextureAlpha = 2;
-constexpr std::uint32_t kBlackIsClear = 4;
-constexpr std::uint32_t kFog = 8;
-
-struct Buffer {
-    VkBuffer       buffer = VK_NULL_HANDLE;
-    VkDeviceMemory memory = VK_NULL_HANDLE;
-    void          *mapped = nullptr;
-};
-
-struct Image {
-    VkImage        image = VK_NULL_HANDLE;
-    VkDeviceMemory memory = VK_NULL_HANDLE;
-    VkImageView    view = VK_NULL_HANDLE;
-    std::uint32_t  width = 0;
-    std::uint32_t  height = 0;
-    std::uint32_t  levels = 1;
-    bool           has_alpha = true;
-    // Surfaces stay in one layout, so they can be drawn to and read from in order within a tick.
-    bool           surface = false;
-    // How a game's coordinates for this image land on its pixels.
-    float          scale_x = 1.0f;
-    float          scale_y = 1.0f;
-    float          offset_x = 0.0f;
-    float          offset_y = 0.0f;
-    bool           shares_depth = false;
-    // The size the game gives this image, and the axes along which it shows past that frame, as the window does.
-    std::uint32_t  logical_width = 0;
-    std::uint32_t  logical_height = 0;
-    bool           extends_x = false;
-    bool           extends_y = false;
-    VkImage        depth = VK_NULL_HANDLE;
-    VkDeviceMemory depth_memory = VK_NULL_HANDLE;
-    VkImageView    depth_view = VK_NULL_HANDLE;
-};
-
-void Check(VkResult result, const char *call) {
-    if (result != VK_SUCCESS) {
-        throw std::runtime_error(std::format("{} failed: {}", call, static_cast<int>(result)));
-    }
-}
-
-bool HasExtension(VkPhysicalDevice device, const char *name) {
-    std::uint32_t count = 0;
-    vkEnumerateDeviceExtensionProperties(device, nullptr, &count, nullptr);
-    std::vector<VkExtensionProperties> extensions(count);
-    vkEnumerateDeviceExtensionProperties(device, nullptr, &count, extensions.data());
-    return std::ranges::any_of(extensions, [&](const VkExtensionProperties &extension) { return std::strcmp(extension.extensionName, name) == 0; });
-}
-
-bool InstanceHasExtension(const char *name) {
-    std::uint32_t count = 0;
-    vkEnumerateInstanceExtensionProperties(nullptr, &count, nullptr);
-    std::vector<VkExtensionProperties> extensions(count);
-    vkEnumerateInstanceExtensionProperties(nullptr, &count, extensions.data());
-    return std::ranges::any_of(extensions, [&](const VkExtensionProperties &extension) { return std::strcmp(extension.extensionName, name) == 0; });
-}
-
 class VulkanRenderer final : public Renderer {
 public:
-    explicit VulkanRenderer(const VulkanHost &host) : host_(host) {
-        CreateInstance();
-        if (host_.create_surface) {
-            void *surface = nullptr;
-            if (!host_.create_surface(instance_, &surface)) {
-                throw std::runtime_error("the host could not make a surface");
-            }
-            surface_ = static_cast<VkSurfaceKHR>(surface);
-        }
-        PickDevice();
-        CreateDevice();
+    explicit VulkanRenderer(const VulkanHost &host) : host_(host), gpu_(host), pipelines_(gpu_.Device()) {
         CreateFrames();
-        if (surface_ != VK_NULL_HANDLE) {
-            CreateSwapchain();
-        }
         host_.pixel_size(&target_width_, &target_height_);
         CreateTarget();
         CreateDrawing();
     }
 
     ~VulkanRenderer() override {
-        if (device_ != VK_NULL_HANDLE) {
-            vkDeviceWaitIdle(device_);
-            DestroyDrawing();
-            DestroySwapchain();
-            if (swapchain_ != VK_NULL_HANDLE) {
-                vkDestroySwapchainKHR(device_, swapchain_, nullptr);
+        vkDeviceWaitIdle(gpu_.Device());
+        DestroyDrawing();
+        for (Frame &frame : frames_) {
+            for (Image &image : frame.retired) {
+                gpu_.DestroyImage(image);
             }
-            for (Frame &frame : frames_) {
-                for (Image &image : frame.retired) {
-                    DestroyImage(image);
-                }
-                for (Mesh &mesh : frame.retired_meshes) {
-                    DestroyBuffer(mesh.vertices);
-                    DestroyBuffer(mesh.indices);
-                }
-                DestroyBuffer(frame.vertices);
-                DestroyBuffer(frame.objects);
-                DestroyBuffer(frame.mesh_data);
-                vkDestroyFence(device_, frame.done, nullptr);
-                vkDestroySemaphore(device_, frame.acquired, nullptr);
+            for (Buffer &buffer : frame.retired_buffers) {
+                gpu_.DestroyBuffer(buffer);
             }
-            vkDestroyCommandPool(device_, pool_, nullptr);
-            vkDestroyDevice(device_, nullptr);
-        }
-        if (surface_ != VK_NULL_HANDLE) {
-            vkDestroySurfaceKHR(instance_, surface_, nullptr);
-        }
-        if (instance_ != VK_NULL_HANDLE) {
-            vkDestroyInstance(instance_, nullptr);
+            gpu_.DestroyBuffer(frame.vertices);
+            gpu_.DestroyBuffer(frame.objects);
+            gpu_.DestroyBuffer(frame.mesh_data);
+            vkDestroyFence(gpu_.Device(), frame.done, nullptr);
+            vkDestroySemaphore(gpu_.Device(), frame.acquired, nullptr);
         }
     }
 
-    const std::string &DeviceName() const { return device_name_; }
+    const std::string &DeviceName() const { return gpu_.Name(); }
 
     TextureId CreateTexture(const TextureDesc &desc) override {
-        Image image = MakeImage(desc.width, desc.height, desc.levels, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
+        Image image = gpu_.MakeImage(desc.width, desc.height, desc.levels, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
         image.has_alpha = desc.has_alpha;
         const auto id = static_cast<TextureId>(++next_texture_);
-        OneShot([&](VkCommandBuffer commands) {
-            Barrier(commands, image.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_NONE, 0,
-                    VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_READ_BIT, image.levels);
+        gpu_.OneShot([&](VkCommandBuffer commands) {
+            Barrier(commands, image.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+                    VK_ACCESS_2_TRANSFER_WRITE_BIT, image.levels);
+            const VkClearColorValue       nothing = {};
+            const VkImageSubresourceRange range = {VK_IMAGE_ASPECT_COLOR_BIT, 0, image.levels, 0, 1};
+            vkCmdClearColorImage(commands, image.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &nothing, 1, &range);
+            Barrier(commands, image.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+                    VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_READ_BIT, image.levels);
         });
         textures_[id] = image;
         return id;
@@ -219,13 +85,22 @@ public:
 
     void UpdateTexture(TextureId texture, std::uint32_t level, const TexelRect &rect, std::span<const std::uint8_t> pixels) override {
         const auto found = textures_.find(texture);
-        if (found == textures_.end() || pixels.empty()) {
+        if (found == textures_.end() || found->second.surface || level >= found->second.levels || rect.width == 0 || rect.height == 0) {
             return;
         }
-        Buffer staging = MakeBuffer(pixels.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
+        // Compared by subtraction, because a far-off rectangle's end would wrap round to a small number.
+        const std::uint32_t width = std::max(found->second.width >> level, 1u);
+        const std::uint32_t height = std::max(found->second.height >> level, 1u);
+        if (rect.x >= width || rect.width > width - rect.x || rect.y >= height || rect.height > height - rect.y) {
+            return;
+        }
+        if (pixels.size() < static_cast<std::size_t>(rect.width) * rect.height * 4) {
+            return;
+        }
+        Buffer staging = gpu_.MakeBuffer(pixels.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
         std::memcpy(staging.mapped, pixels.data(), pixels.size());
         const Image &image = found->second;
-        OneShot([&](VkCommandBuffer commands) {
+        Recording([&](VkCommandBuffer commands) {
             Barrier(commands, image.image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                     VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_READ_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
                     VK_ACCESS_2_TRANSFER_WRITE_BIT, image.levels);
@@ -238,55 +113,30 @@ public:
                     VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
                     VK_ACCESS_2_SHADER_READ_BIT, image.levels);
         });
-        DestroyBuffer(staging);
-    }
-
-    void CopyTexture(TextureId from, const TexelRect &rect, TextureId to, std::uint32_t x, std::uint32_t y) override {
-        const auto source = textures_.find(from);
-        const auto target = textures_.find(to);
-        if (source == textures_.end() || target == textures_.end() || from == to) {
-            return;
+        if (in_tick_) {
+            Retiring().retired_buffers.push_back(staging);
+        } else {
+            gpu_.DestroyBuffer(staging);
         }
-        OneShot([&](VkCommandBuffer commands) {
-            Barrier(commands, source->second.image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-                    VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_READ_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-                    VK_ACCESS_2_TRANSFER_READ_BIT, source->second.levels);
-            Barrier(commands, target->second.image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                    VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_READ_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-                    VK_ACCESS_2_TRANSFER_WRITE_BIT, target->second.levels);
-            VkImageCopy copy = {};
-            copy.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-            copy.srcOffset = {static_cast<std::int32_t>(rect.x), static_cast<std::int32_t>(rect.y), 0};
-            copy.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-            copy.dstOffset = {static_cast<std::int32_t>(x), static_cast<std::int32_t>(y), 0};
-            copy.extent = {rect.width, rect.height, 1};
-            vkCmdCopyImage(commands, source->second.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, target->second.image,
-                           VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
-            Barrier(commands, source->second.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-                    VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-                    VK_ACCESS_2_SHADER_READ_BIT, source->second.levels);
-            Barrier(commands, target->second.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-                    VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-                    VK_ACCESS_2_SHADER_READ_BIT, target->second.levels);
-        });
     }
 
     void DestroyTexture(TextureId texture) override {
         const auto found = textures_.find(texture);
-        if (found != textures_.end()) {
+        if (found != textures_.end() && texture != last_frame_ && texture != white_) {
             if (texture == drawing_to_) {
                 DrawTo(SurfaceId::None);
             }
-            // The tick being recorded may already draw with it, so it lives until the GPU is done with this frame.
-            frames_[frame_index_].retired.push_back(found->second);
+            // A tick may already draw with it, so it lives until the GPU is done with that frame.
+            Retiring().retired.push_back(found->second);
             textures_.erase(found);
         }
     }
 
     MeshId CreateMesh(std::span<const Vertex3D> vertices, std::span<const std::uint32_t> indices) override {
         Mesh mesh;
-        mesh.vertices = MakeBuffer(std::max<VkDeviceSize>(vertices.size() * sizeof(GpuVertex3D), 16), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
-        mesh.indices = MakeBuffer(std::max<VkDeviceSize>(indices.size_bytes(), 16), VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
+        mesh.vertices = gpu_.MakeBuffer(std::max<VkDeviceSize>(vertices.size() * sizeof(GpuVertex3D), 16), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+        mesh.vertex_count = vertices.size();
+        mesh.indices = gpu_.MakeBuffer(std::max<VkDeviceSize>(indices.size_bytes(), 16), VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
         WriteVertices(static_cast<GpuVertex3D *>(mesh.vertices.mapped), vertices);
         std::memcpy(mesh.indices.mapped, indices.data(), indices.size_bytes());
         const auto id = static_cast<MeshId>(++next_mesh_);
@@ -296,58 +146,69 @@ public:
 
     void UpdateMesh(MeshId id, std::uint32_t first, std::span<const Vertex3D> vertices) override {
         const auto found = meshes_.find(id);
-        if (found != meshes_.end()) {
-            // In a real frame this needs double buffering: recorded draws read this memory when the GPU reaches them.
-            WriteVertices(static_cast<GpuVertex3D *>(found->second.vertices.mapped) + first, vertices);
+        if (found == meshes_.end() || vertices.empty() || first + vertices.size() > found->second.vertex_count) {
+            return;
         }
+        // Draws already recorded, and the tick still on the GPU, read this mesh as it was: a copy takes its place among them.
+        const VkDeviceSize bytes = vertices.size() * sizeof(GpuVertex3D);
+        VkBufferCopy       copy = {0, first * sizeof(GpuVertex3D), bytes};
+        const VkBuffer     mesh = found->second.vertices.buffer;
+        if (!in_tick_) {
+            Buffer staging = gpu_.MakeBuffer(bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
+            WriteVertices(static_cast<GpuVertex3D *>(staging.mapped), vertices);
+            Recording([&](VkCommandBuffer commands) { vkCmdCopyBuffer(commands, staging.buffer, mesh, 1, &copy); });
+            gpu_.DestroyBuffer(staging);
+            return;
+        }
+        Frame &frame = frames_[frame_index_];
+        if (mesh_data_used_ + bytes > kMeshDataBytes) {
+            dropped_++;
+            return;
+        }
+        WriteVertices(reinterpret_cast<GpuVertex3D *>(static_cast<std::uint8_t *>(frame.mesh_data.mapped) + mesh_data_used_), vertices);
+        copy.srcOffset = mesh_data_used_;
+        mesh_data_used_ += bytes;
+        Recording([&](VkCommandBuffer commands) {
+            vkCmdCopyBuffer(commands, frame.mesh_data.buffer, mesh, 1, &copy);
+            CopiesDone(commands);
+        });
     }
 
     void DestroyMesh(MeshId id) override {
         const auto found = meshes_.find(id);
         if (found != meshes_.end()) {
-            frames_[frame_index_].retired_meshes.push_back(found->second);
+            Retiring().retired_buffers.push_back(found->second.vertices);
+            Retiring().retired_buffers.push_back(found->second.indices);
             meshes_.erase(found);
         }
     }
 
     SurfaceId Surface(const SurfaceDesc &desc) override {
-        const std::uint32_t logical_width = desc.shares_scene_depth ? static_cast<std::uint32_t>(kFrameWidth) : std::max(desc.width, 1u);
-        const std::uint32_t logical_height = desc.shares_scene_depth ? static_cast<std::uint32_t>(kFrameHeight) : std::max(desc.height, 1u);
-        const bool          full_height = desc.shares_scene_depth || (desc.follows_window && static_cast<float>(logical_height) >= kFrameHeight);
-        const bool          follows = desc.shares_scene_depth || desc.follows_window;
-        // Whatever its logical width, an image that follows the window lays it over the 4:3 frame and keeps the sides.
-        std::uint32_t width = follows ? target_width_ : static_cast<std::uint32_t>(std::lround(static_cast<float>(logical_width) * Scale()));
-        std::uint32_t height = full_height ? target_height_ : static_cast<std::uint32_t>(std::lround(static_cast<float>(logical_height) * Scale()));
-        width = std::max(width, 1u);
-        height = std::max(height, 1u);
-        const float scale_x = follows ? Scale() * kFrameWidth / static_cast<float>(logical_width) : static_cast<float>(width) / static_cast<float>(logical_width);
-        const float scale_y = full_height ? Scale() : static_cast<float>(height) / static_cast<float>(logical_height);
-        const float offset_x = follows ? OffsetX() : 0.0f;
-        const float offset_y = full_height ? OffsetY() : 0.0f;
-        Image image = MakeImage(width, height, 1,
-                                VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
+        const Placement placement = SurfacePlacement(desc, target_width_, target_height_);
+        Image           image = gpu_.MakeImage(placement.width, placement.height, 1,
+                                          VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
+        static_cast<Placement &>(image) = placement;
         image.surface = true;
         image.has_alpha = desc.has_alpha;
-        image.scale_x = scale_x;
-        image.scale_y = scale_y;
-        image.offset_x = offset_x;
-        image.offset_y = offset_y;
-        image.shares_depth = desc.shares_scene_depth;
-        image.logical_width = logical_width;
-        image.logical_height = logical_height;
-        image.extends_x = follows;
-        image.extends_y = full_height;
         if (!desc.shares_scene_depth) {
-            MakeDepth(image.width, image.height, &image.depth, &image.depth_memory, &image.depth_view);
+            gpu_.MakeDepth(image.width, image.height, &image.depth, &image.depth_memory, &image.depth_view);
         }
-        OneShot([&](VkCommandBuffer commands) {
+        gpu_.OneShot([&](VkCommandBuffer commands) {
             Barrier(commands, image.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
                     VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
             VkClearColorValue black = {{0.0f, 0.0f, 0.0f, 1.0f}};
             VkImageSubresourceRange range = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
             vkCmdClearColorImage(commands, image.image, VK_IMAGE_LAYOUT_GENERAL, &black, 1, &range);
+            CopiesDone(commands);
             if (image.depth != VK_NULL_HANDLE) {
-                BarrierDepth(commands, image.depth);
+                Barrier(commands, image.depth, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+                        VK_ACCESS_2_TRANSFER_WRITE_BIT, 1, kDepthAspects);
+                const VkClearDepthStencilValue far = {0.0f, 0}; // reverse depth: 0 is far
+                const VkImageSubresourceRange  depth_range = {kDepthAspects, 0, 1, 0, 1};
+                vkCmdClearDepthStencilImage(commands, image.depth, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &far, 1, &depth_range);
+                Barrier(commands, image.depth, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+                        VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+                        VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, 1, kDepthAspects);
             }
         });
         const auto id = static_cast<TextureId>(++next_texture_);
@@ -366,44 +227,30 @@ public:
 
     void GrabScreen(SurfaceId surface) override {
         const auto found = textures_.find(static_cast<TextureId>(surface));
-        if (found == textures_.end()) {
+        if (found == textures_.end() || !in_tick_) {
             return;
         }
         const Image &image = found->second;
         Copy(target_, {0, 0, target_.logical_width, target_.logical_height}, image, {0, 0, image.logical_width, image.logical_height}, VK_FILTER_LINEAR);
     }
 
-    void CopySceneDepth(const Rect &source) override {
+    bool CopySceneDepth(const Rect &source) override {
         const Image &target = Drawing();
-        if (target.depth == VK_NULL_HANDLE) {
-            return;
+        if (target.depth == VK_NULL_HANDLE || !in_tick_ || !gpu_.CanBlitDepth()) {
+            return false;
         }
         Frame &frame = frames_[frame_index_];
-        EnsureRendering(); // a first pass's clear has to come before the depth is read
         PauseRendering();
         const auto move = [&](VkImage image, VkImageLayout from, VkImageLayout to) {
-            VkImageMemoryBarrier2 barrier = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
-            barrier.srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
-            barrier.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT;
-            barrier.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
-            barrier.dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT;
-            barrier.oldLayout = from;
-            barrier.newLayout = to;
-            barrier.image = image;
-            barrier.subresourceRange = {VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT, 0, 1, 0, 1};
-            VkDependencyInfo dependency = {VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
-            dependency.imageMemoryBarrierCount = 1;
-            dependency.pImageMemoryBarriers = &barrier;
-            vkCmdPipelineBarrier2(frame.commands, &dependency);
+            Barrier(frame.commands, image, from, to, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                    VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT, 1, kDepthAspects);
         };
         constexpr VkImageLayout kAttachment = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-        const auto              pixel = [](float value, float scale, float offset, std::uint32_t size) {
-            return std::clamp(static_cast<std::int32_t>(std::lround(value * scale + offset)), 0, static_cast<std::int32_t>(size));
-        };
-        VkImageBlit blit = {};
+        const PixelRect         area = PlaceRect(target_, source);
+        VkImageBlit             blit = {};
         blit.srcSubresource = {VK_IMAGE_ASPECT_DEPTH_BIT, 0, 0, 1};
-        blit.srcOffsets[0] = {pixel(source.x, target_.scale_x, target_.offset_x, target_.width), pixel(source.y, target_.scale_y, target_.offset_y, target_.height), 0};
-        blit.srcOffsets[1] = {pixel(source.x + source.w, target_.scale_x, target_.offset_x, target_.width), pixel(source.y + source.h, target_.scale_y, target_.offset_y, target_.height), 1};
+        blit.srcOffsets[0] = {area.left, area.top, 0};
+        blit.srcOffsets[1] = {area.right, area.bottom, 1};
         blit.dstSubresource = {VK_IMAGE_ASPECT_DEPTH_BIT, 0, 0, 1};
         blit.dstOffsets[1] = {static_cast<std::int32_t>(target.width), static_cast<std::int32_t>(target.height), 1};
         move(depth_image_, kAttachment, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
@@ -411,6 +258,7 @@ public:
         vkCmdBlitImage(frame.commands, depth_image_, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, target.depth, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_NEAREST);
         move(depth_image_, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, kAttachment);
         move(target.depth, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, kAttachment);
+        return true;
     }
 
     TextureId SurfaceTexture(SurfaceId surface) override { return static_cast<TextureId>(surface); }
@@ -425,14 +273,22 @@ public:
         if ((!from_screen && source == textures_.end()) || (!to_screen && target == textures_.end())) {
             return;
         }
+        if (!in_tick_ && (from_screen || to_screen)) {
+            return; // the screen only holds a picture during a tick
+        }
         const Image &a = from_screen ? target_ : source->second;
         const Image &b = to_screen ? target_ : target->second;
         Copy(a, from_rect, b, to_rect, filter == Filter::Nearest ? VK_FILTER_NEAREST : VK_FILTER_LINEAR);
     }
 
+    std::uint64_t DroppedDraws() const override { return dropped_; }
+
     void SetCamera(const Camera &camera) override { camera_ = camera; }
     void SetPass(Pass) override {}
-    void Clear(const Color &color, bool clear_color, float depth, bool clear_depth) override {
+    void Clear(const Color &color, bool clear_color, float depth, bool clear_depth, const std::optional<Rect> &area) override {
+        if (!in_tick_) {
+            return;
+        }
         Frame                                &frame = frames_[frame_index_];
         EnsureRendering();
         std::array<VkClearAttachment, 2> attachments = {};
@@ -447,13 +303,18 @@ public:
             attachments[count].clearValue.depthStencil = {depth, 0};
             count++;
         }
-        if (count != 0) {
-            VkClearRect rect = {{{0, 0}, {Drawing().width, Drawing().height}}, 0, 1};
+        const Image    &drawing = Drawing();
+        const PixelRect pixels = area ? PlaceClip(drawing, *area) : PixelRect{0, 0, static_cast<std::int32_t>(drawing.width), static_cast<std::int32_t>(drawing.height)};
+        if (count != 0 && pixels.right > pixels.left && pixels.bottom > pixels.top) {
+            VkClearRect rect = {{{pixels.left, pixels.top}, {static_cast<std::uint32_t>(pixels.right - pixels.left), static_cast<std::uint32_t>(pixels.bottom - pixels.top)}}, 0, 1};
             vkCmdClearAttachments(frame.commands, count, attachments.data(), 1, &rect);
         }
     }
 
     void ClearShadowVolumes() override {
+        if (!in_tick_) {
+            return;
+        }
         EnsureRendering();
         VkClearAttachment attachment = {};
         attachment.aspectMask = VK_IMAGE_ASPECT_STENCIL_BIT;
@@ -464,15 +325,23 @@ public:
 
     void Draw(const MeshDraw &draw) override {
         const auto found = meshes_.find(draw.mesh);
-        if (found != meshes_.end()) {
+        if (in_tick_ && found != meshes_.end()) {
             RecordMesh(draw, found->second.vertices.buffer, 0, found->second.indices.buffer, 0);
         }
     }
-    void Draw(const Draw2D &draw) override { Record2D(draw); }
+    void Draw(const Draw2D &draw) override {
+        if (in_tick_) {
+            Record2D(draw);
+        }
+    }
     void Draw(std::span<const Vertex3D> vertices, std::span<const std::uint32_t> indices, const MeshDraw &draw) override {
+        if (!in_tick_) {
+            return;
+        }
         Frame             &frame = frames_[frame_index_];
         const VkDeviceSize vertex_bytes = vertices.size() * sizeof(GpuVertex3D);
         if (mesh_data_used_ + vertex_bytes + indices.size_bytes() + 16 > kMeshDataBytes) {
+            dropped_++;
             return;
         }
         auto             *base = static_cast<std::uint8_t *>(frame.mesh_data.mapped);
@@ -485,28 +354,30 @@ public:
     }
 
     void BeginTick() override {
+        if (in_tick_) {
+            return; // the game can leave a tick without ending it, and carries on with it
+        }
         Frame &frame = frames_[frame_index_];
-        Check(vkWaitForFences(device_, 1, &frame.done, VK_TRUE, UINT64_MAX), "vkWaitForFences");
+        Check(vkWaitForFences(gpu_.Device(), 1, &frame.done, VK_TRUE, UINT64_MAX), "vkWaitForFences");
         for (Image &image : frame.retired) {
-            DestroyImage(image);
+            gpu_.DestroyImage(image);
         }
         frame.retired.clear();
-        for (Mesh &mesh : frame.retired_meshes) {
-            DestroyBuffer(mesh.vertices);
-            DestroyBuffer(mesh.indices);
+        for (Buffer &buffer : frame.retired_buffers) {
+            gpu_.DestroyBuffer(buffer);
         }
-        frame.retired_meshes.clear();
-        if (swapchain_ != VK_NULL_HANDLE) {
-            VkResult result = vkAcquireNextImageKHR(device_, swapchain_, UINT64_MAX, frame.acquired, VK_NULL_HANDLE, &image_index_);
+        frame.retired_buffers.clear();
+        if (gpu_.Swapchain() != VK_NULL_HANDLE) {
+            VkResult result = vkAcquireNextImageKHR(gpu_.Device(), gpu_.Swapchain(), UINT64_MAX, frame.acquired, VK_NULL_HANDLE, &image_index_);
             if (result == VK_ERROR_OUT_OF_DATE_KHR) {
-                CreateSwapchain();
-                result = vkAcquireNextImageKHR(device_, swapchain_, UINT64_MAX, frame.acquired, VK_NULL_HANDLE, &image_index_);
+                gpu_.CreateSwapchain();
+                result = vkAcquireNextImageKHR(gpu_.Device(), gpu_.Swapchain(), UINT64_MAX, frame.acquired, VK_NULL_HANDLE, &image_index_);
             }
             if (result != VK_SUBOPTIMAL_KHR) {
                 Check(result, "vkAcquireNextImageKHR");
             }
         }
-        Check(vkResetFences(device_, 1, &frame.done), "vkResetFences");
+        Check(vkResetFences(gpu_.Device(), 1, &frame.done), "vkResetFences");
         Check(vkResetCommandBuffer(frame.commands, 0), "vkResetCommandBuffer");
         VkCommandBufferBeginInfo begin = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
         begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
@@ -521,12 +392,18 @@ public:
         drawing_to_ = TextureId::None;
         rendering_ = false;
         first_pass_ = true;
+        in_tick_ = true;
+        EnsureRendering(); // clears the screen, whatever the tick draws to first
     }
 
     void EndTick() override {
+        if (!in_tick_) {
+            return;
+        }
         Frame &frame = frames_[frame_index_];
-        EnsureRendering();
         PauseRendering();
+        in_tick_ = false;
+        has_picture_ = true;
         Barrier(frame.commands, target_.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
                 VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
         // The finished picture stays readable for the next tick's feedback effects.
@@ -537,18 +414,19 @@ public:
             copy.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
             copy.extent = {target_width_, target_height_, 1};
             vkCmdCopyImage(frame.commands, target_.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, last.image, VK_IMAGE_LAYOUT_GENERAL, 1, &copy);
+            CopiesDone(frame.commands);
         }
-        if (swapchain_ != VK_NULL_HANDLE) {
-            Barrier(frame.commands, images_[image_index_], VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+        if (gpu_.Swapchain() != VK_NULL_HANDLE) {
+            Barrier(frame.commands, gpu_.Images()[image_index_], VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                     VK_PIPELINE_STAGE_2_TRANSFER_BIT, 0, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
             VkImageBlit blit = {};
             blit.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
             blit.srcOffsets[1] = {static_cast<std::int32_t>(target_width_), static_cast<std::int32_t>(target_height_), 1};
             blit.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-            blit.dstOffsets[1] = {static_cast<std::int32_t>(extent_.width), static_cast<std::int32_t>(extent_.height), 1};
-            vkCmdBlitImage(frame.commands, target_.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, images_[image_index_],
+            blit.dstOffsets[1] = {static_cast<std::int32_t>(gpu_.Extent().width), static_cast<std::int32_t>(gpu_.Extent().height), 1};
+            vkCmdBlitImage(frame.commands, target_.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, gpu_.Images()[image_index_],
                            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_LINEAR);
-            Barrier(frame.commands, images_[image_index_], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
+            Barrier(frame.commands, gpu_.Images()[image_index_], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
                     VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT, 0);
         }
         Check(vkEndCommandBuffer(frame.commands), "vkEndCommandBuffer");
@@ -562,26 +440,26 @@ public:
         VkSubmitInfo2 submit = {VK_STRUCTURE_TYPE_SUBMIT_INFO_2};
         submit.commandBufferInfoCount = 1;
         submit.pCommandBufferInfos = &commands;
-        if (swapchain_ != VK_NULL_HANDLE) {
-            signal.semaphore = rendered_[image_index_];
+        if (gpu_.Swapchain() != VK_NULL_HANDLE) {
+            signal.semaphore = gpu_.Rendered()[image_index_];
             signal.stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
             submit.waitSemaphoreInfoCount = 1;
             submit.pWaitSemaphoreInfos = &wait;
             submit.signalSemaphoreInfoCount = 1;
             submit.pSignalSemaphoreInfos = &signal;
         }
-        Check(vkQueueSubmit2(queue_, 1, &submit, frame.done), "vkQueueSubmit2");
+        Check(vkQueueSubmit2(gpu_.Queue(), 1, &submit, frame.done), "vkQueueSubmit2");
 
-        if (swapchain_ != VK_NULL_HANDLE) {
+        if (gpu_.Swapchain() != VK_NULL_HANDLE) {
             VkPresentInfoKHR present = {VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
             present.waitSemaphoreCount = 1;
-            present.pWaitSemaphores = &rendered_[image_index_];
+            present.pWaitSemaphores = &gpu_.Rendered()[image_index_];
             present.swapchainCount = 1;
-            present.pSwapchains = &swapchain_;
+            present.pSwapchains = &gpu_.Swapchain();
             present.pImageIndices = &image_index_;
-            const VkResult result = vkQueuePresentKHR(queue_, &present);
+            const VkResult result = vkQueuePresentKHR(gpu_.Queue(), &present);
             if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR) {
-                CreateSwapchain();
+                gpu_.CreateSwapchain();
             } else {
                 Check(result, "vkQueuePresentKHR");
             }
@@ -590,18 +468,23 @@ public:
     }
 
     std::vector<std::uint8_t> Read(std::uint32_t *width, std::uint32_t *height) {
-        vkDeviceWaitIdle(device_);
+        *width = *height = 0;
+        if (!has_picture_ || in_tick_) {
+            return {};
+        }
+        vkDeviceWaitIdle(gpu_.Device());
         const VkDeviceSize bytes = static_cast<VkDeviceSize>(target_width_) * target_height_ * 4;
-        Buffer             readback = MakeBuffer(bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
-        OneShot([&](VkCommandBuffer commands) {
+        Buffer             readback = gpu_.MakeBuffer(bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+        gpu_.OneShot([&](VkCommandBuffer commands) {
             VkBufferImageCopy copy = {};
             copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
             copy.imageExtent = {target_width_, target_height_, 1};
             vkCmdCopyImageToBuffer(commands, target_.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback.buffer, 1, &copy);
+            CopiesDone(commands, VK_PIPELINE_STAGE_2_HOST_BIT, VK_ACCESS_2_HOST_READ_BIT);
         });
         const auto *data = static_cast<const std::uint8_t *>(readback.mapped);
         std::vector<std::uint8_t> pixels(data, data + bytes);
-        DestroyBuffer(readback);
+        gpu_.DestroyBuffer(readback);
         *width = target_width_;
         *height = target_height_;
         return pixels;
@@ -609,8 +492,9 @@ public:
 
 private:
     struct Mesh {
-        Buffer vertices;
-        Buffer indices;
+        Buffer      vertices;
+        Buffer      indices;
+        std::size_t vertex_count = 0;
     };
 
     struct Frame {
@@ -621,144 +505,14 @@ private:
         Buffer          objects;
         Buffer          mesh_data;
         std::vector<Image> retired;
-        std::vector<Mesh>  retired_meshes;
+        std::vector<Buffer> retired_buffers;
     };
 
-    std::uint32_t MemoryType(std::uint32_t allowed, VkMemoryPropertyFlags wanted) const {
-        VkPhysicalDeviceMemoryProperties memory;
-        vkGetPhysicalDeviceMemoryProperties(physical_, &memory);
-        for (std::uint32_t i = 0; i < memory.memoryTypeCount; i++) {
-            if ((allowed & (1u << i)) != 0 && (memory.memoryTypes[i].propertyFlags & wanted) == wanted) {
-                return i;
-            }
-        }
-        throw std::runtime_error("no suitable GPU memory");
-    }
-
-    Buffer MakeBuffer(VkDeviceSize size, VkBufferUsageFlags usage) const {
-        Buffer             buffer;
-        VkBufferCreateInfo info = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
-        info.size = size;
-        info.usage = usage;
-        info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-        Check(vkCreateBuffer(device_, &info, nullptr, &buffer.buffer), "vkCreateBuffer");
-        VkMemoryRequirements needs;
-        vkGetBufferMemoryRequirements(device_, buffer.buffer, &needs);
-        VkMemoryAllocateInfo allocate = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
-        allocate.allocationSize = needs.size;
-        allocate.memoryTypeIndex = MemoryType(needs.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-        Check(vkAllocateMemory(device_, &allocate, nullptr, &buffer.memory), "vkAllocateMemory");
-        Check(vkBindBufferMemory(device_, buffer.buffer, buffer.memory, 0), "vkBindBufferMemory");
-        Check(vkMapMemory(device_, buffer.memory, 0, VK_WHOLE_SIZE, 0, &buffer.mapped), "vkMapMemory");
-        return buffer;
-    }
-
-    void DestroyBuffer(Buffer &buffer) const {
-        vkDestroyBuffer(device_, buffer.buffer, nullptr);
-        vkFreeMemory(device_, buffer.memory, nullptr);
-        buffer = {};
-    }
-
-    Image MakeImage(std::uint32_t width, std::uint32_t height, std::uint32_t levels, VkImageUsageFlags usage) const {
-        Image image;
-        image.width = width;
-        image.height = height;
-        image.levels = levels;
-        VkImageCreateInfo info = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
-        info.imageType = VK_IMAGE_TYPE_2D;
-        info.format = kColorFormat;
-        info.extent = {width, height, 1};
-        info.mipLevels = levels;
-        info.arrayLayers = 1;
-        info.samples = VK_SAMPLE_COUNT_1_BIT;
-        info.tiling = VK_IMAGE_TILING_OPTIMAL;
-        info.usage = usage;
-        Check(vkCreateImage(device_, &info, nullptr, &image.image), "vkCreateImage");
-        VkMemoryRequirements needs;
-        vkGetImageMemoryRequirements(device_, image.image, &needs);
-        VkMemoryAllocateInfo allocate = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
-        allocate.allocationSize = needs.size;
-        allocate.memoryTypeIndex = MemoryType(needs.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-        Check(vkAllocateMemory(device_, &allocate, nullptr, &image.memory), "vkAllocateMemory");
-        Check(vkBindImageMemory(device_, image.image, image.memory, 0), "vkBindImageMemory");
-        VkImageViewCreateInfo view = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
-        view.image = image.image;
-        view.viewType = VK_IMAGE_VIEW_TYPE_2D;
-        view.format = kColorFormat;
-        view.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, levels, 0, 1};
-        Check(vkCreateImageView(device_, &view, nullptr, &image.view), "vkCreateImageView");
-        return image;
-    }
-
-    void DestroyImage(Image &image) const {
-        if (image.depth != VK_NULL_HANDLE) {
-            vkDestroyImageView(device_, image.depth_view, nullptr);
-            vkDestroyImage(device_, image.depth, nullptr);
-            vkFreeMemory(device_, image.depth_memory, nullptr);
-        }
-        vkDestroyImageView(device_, image.view, nullptr);
-        vkDestroyImage(device_, image.image, nullptr);
-        vkFreeMemory(device_, image.memory, nullptr);
-        image = {};
-    }
-
-    template <typename Record>
-    void OneShot(Record record) {
-        VkCommandBufferAllocateInfo allocate = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
-        allocate.commandPool = pool_;
-        allocate.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-        allocate.commandBufferCount = 1;
-        VkCommandBuffer commands = VK_NULL_HANDLE;
-        Check(vkAllocateCommandBuffers(device_, &allocate, &commands), "vkAllocateCommandBuffers");
-        VkCommandBufferBeginInfo begin = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
-        begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-        Check(vkBeginCommandBuffer(commands, &begin), "vkBeginCommandBuffer");
-        record(commands);
-        Check(vkEndCommandBuffer(commands), "vkEndCommandBuffer");
-        VkSubmitInfo submit = {VK_STRUCTURE_TYPE_SUBMIT_INFO};
-        submit.commandBufferCount = 1;
-        submit.pCommandBuffers = &commands;
-        Check(vkQueueSubmit(queue_, 1, &submit, VK_NULL_HANDLE), "vkQueueSubmit");
-        Check(vkQueueWaitIdle(queue_), "vkQueueWaitIdle");
-        vkFreeCommandBuffers(device_, pool_, 1, &commands);
-    }
-
     void CreateTarget() {
-        target_ = MakeImage(target_width_, target_height_, 1,
-                            VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
-        target_.scale_x = target_.scale_y = Scale();
-        target_.offset_x = OffsetX();
-        target_.offset_y = OffsetY();
-        target_.logical_width = static_cast<std::uint32_t>(kFrameWidth);
-        target_.logical_height = static_cast<std::uint32_t>(kFrameHeight);
-        target_.extends_x = target_.extends_y = true;
-        MakeDepth(target_width_, target_height_, &depth_image_, &depth_memory_, &depth_view_);
-    }
-
-    void MakeDepth(std::uint32_t width, std::uint32_t height, VkImage *image, VkDeviceMemory *memory, VkImageView *view) const {
-        VkImageCreateInfo info = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
-        info.imageType = VK_IMAGE_TYPE_2D;
-        info.format = kDepthFormat;
-        info.extent = {width, height, 1};
-        info.mipLevels = 1;
-        info.arrayLayers = 1;
-        info.samples = VK_SAMPLE_COUNT_1_BIT;
-        info.tiling = VK_IMAGE_TILING_OPTIMAL;
-        info.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-        Check(vkCreateImage(device_, &info, nullptr, image), "vkCreateImage");
-        VkMemoryRequirements needs;
-        vkGetImageMemoryRequirements(device_, *image, &needs);
-        VkMemoryAllocateInfo allocate = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
-        allocate.allocationSize = needs.size;
-        allocate.memoryTypeIndex = MemoryType(needs.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-        Check(vkAllocateMemory(device_, &allocate, nullptr, memory), "vkAllocateMemory");
-        Check(vkBindImageMemory(device_, *image, *memory, 0), "vkBindImageMemory");
-        VkImageViewCreateInfo depth_view = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
-        depth_view.image = *image;
-        depth_view.viewType = VK_IMAGE_VIEW_TYPE_2D;
-        depth_view.format = kDepthFormat;
-        depth_view.subresourceRange = {VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT, 0, 1, 0, 1};
-        Check(vkCreateImageView(device_, &depth_view, nullptr, view), "vkCreateImageView");
+        target_ = gpu_.MakeImage(target_width_, target_height_, 1,
+                            VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
+        static_cast<Placement &>(target_) = ScreenPlacement(target_width_, target_height_);
+        gpu_.MakeDepth(target_width_, target_height_, &depth_image_, &depth_memory_, &depth_view_);
     }
 
     const Image &Drawing() const { return drawing_to_ == TextureId::None ? target_ : textures_.at(drawing_to_); }
@@ -767,16 +521,7 @@ private:
         if (rendering_) {
             vkCmdEndRendering(frames_[frame_index_].commands);
             rendering_ = false;
-            // Whatever comes next may read what was just drawn.
-            VkMemoryBarrier2 memory = {VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
-            memory.srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
-            memory.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT;
-            memory.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
-            memory.dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT;
-            VkDependencyInfo dependency = {VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
-            dependency.memoryBarrierCount = 1;
-            dependency.pMemoryBarriers = &memory;
-            vkCmdPipelineBarrier2(frames_[frame_index_].commands, &dependency);
+            CopiesDone(frames_[frame_index_].commands); // whatever comes next may read what was just drawn
         }
     }
 
@@ -786,8 +531,7 @@ private:
         }
         Frame       &frame = frames_[frame_index_];
         const Image &target = Drawing();
-        const bool   screen = drawing_to_ == TextureId::None;
-        const bool   clear = screen && first_pass_;
+        const bool   clear = first_pass_; // BeginTick starts on the screen
         VkRenderingAttachmentInfo color = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
         color.imageView = target.view;
         color.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
@@ -798,7 +542,7 @@ private:
         VkRenderingAttachmentInfo depth = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
         depth.imageView = own_depth ? target.depth_view : depth_view_;
         depth.imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-        depth.loadOp = screen && first_pass_ ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
+        depth.loadOp = clear ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
         depth.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
         depth.clearValue.depthStencil = {0.0f, 0}; // reverse depth: 0 is far
         VkRenderingInfo rendering = {VK_STRUCTURE_TYPE_RENDERING_INFO};
@@ -812,93 +556,110 @@ private:
         VkViewport viewport = {0.0f, 0.0f, static_cast<float>(target.width), static_cast<float>(target.height), 0.0f, 1.0f};
         vkCmdSetViewport(frame.commands, 0, 1, &viewport);
         rendering_ = true;
-        if (screen) {
-            first_pass_ = false;
+        first_pass_ = false;
+    }
+
+    // What's retired waits for the GPU to finish the frame that may use it: between ticks, that's the one just submitted.
+    Frame &Retiring() { return frames_[in_tick_ ? frame_index_ : (frame_index_ + kFramesInFlight - 1) % kFramesInFlight]; }
+
+    // Commands that keep their place among what's drawn this tick; outside a tick they run at once.
+    void Recording(const std::function<void(VkCommandBuffer)> &record) {
+        if (!in_tick_) {
+            // The tick just submitted may still be reading or writing the same things.
+            gpu_.OneShot([&](VkCommandBuffer commands) {
+                CopiesDone(commands);
+                record(commands);
+                CopiesDone(commands);
+            });
+            return;
         }
-    }
-
-    // A copy edge to edge takes what both images keep past their frames too.
-    void Copy(const Image &from, const TexelRect &from_rect, const Image &to, const TexelRect &to_rect, VkFilter filter) {
-        const auto covers = [](std::uint32_t start, std::uint32_t length, std::uint32_t frame) { return start == 0 && length >= frame; };
-        const bool along_x = from.extends_x && to.extends_x && covers(from_rect.x, from_rect.width, from.logical_width) && covers(to_rect.x, to_rect.width, to.logical_width);
-        const bool along_y = from.extends_y && to.extends_y && covers(from_rect.y, from_rect.height, from.logical_height) && covers(to_rect.y, to_rect.height, to.logical_height);
-        const auto point = [](const Image &image, std::uint32_t x, std::uint32_t y) {
-            return VkOffset2D{std::clamp(static_cast<std::int32_t>(std::lround(static_cast<float>(x) * image.scale_x + image.offset_x)), 0, static_cast<std::int32_t>(image.width)),
-                              std::clamp(static_cast<std::int32_t>(std::lround(static_cast<float>(y) * image.scale_y + image.offset_y)), 0, static_cast<std::int32_t>(image.height))};
-        };
-        const auto corners = [&](const Image &image, const TexelRect &rect, VkOffset2D *low, VkOffset2D *high) {
-            *low = point(image, rect.x, rect.y);
-            *high = point(image, rect.x + rect.width, rect.y + rect.height);
-            if (along_x) {
-                low->x = 0;
-                high->x = static_cast<std::int32_t>(image.width);
-            }
-            if (along_y) {
-                low->y = 0;
-                high->y = static_cast<std::int32_t>(image.height);
-            }
-        };
-        VkOffset2D from_low, from_high, to_low, to_high;
-        corners(from, from_rect, &from_low, &from_high);
-        corners(to, to_rect, &to_low, &to_high);
-        RecordBlit(from, from_low, from_high, to, to_low, to_high, filter);
-    }
-
-    void RecordBlit(const Image &from, VkOffset2D from_low, VkOffset2D from_high, const Image &to, VkOffset2D to_low, VkOffset2D to_high, VkFilter filter) {
-        Frame &frame = frames_[frame_index_];
-        EnsureRendering(); // a first pass's clear has to come before anything reads the screen
         PauseRendering();
+        record(frames_[frame_index_].commands);
+    }
+
+    void Copy(const Image &from, const TexelRect &from_rect, const Image &to, const TexelRect &to_rect, VkFilter filter) {
+        const CopyPixels pixels = PlaceCopy(from, from_rect, to, to_rect);
+        const std::int32_t width = pixels.from.right - pixels.from.left;
+        const std::int32_t height = pixels.from.bottom - pixels.from.top;
+        if (width <= 0 || height <= 0 || pixels.to.right <= pixels.to.left || pixels.to.bottom <= pixels.to.top) {
+            return;
+        }
+        Recording([&](VkCommandBuffer commands) {
+            if (from.image != to.image) {
+                RecordBlit(commands, from, pixels.from, to, pixels.to, filter);
+                return;
+            }
+            // The rectangles may overlap, which a copy within one image can't do: texture animations slide frames along a sheet.
+            const Image    &scratch = Scratch(commands, static_cast<std::uint32_t>(width), static_cast<std::uint32_t>(height));
+            const PixelRect middle = {0, 0, width, height};
+            RecordBlit(commands, from, pixels.from, scratch, middle, VK_FILTER_NEAREST);
+            RecordBlit(commands, scratch, middle, to, pixels.to, filter);
+        });
+    }
+
+    // Kept between copies, since texture animations make them every tick. Grows to the largest asked for.
+    const Image &Scratch(VkCommandBuffer commands, std::uint32_t width, std::uint32_t height) {
+        if (scratch_.width >= width && scratch_.height >= height) {
+            return scratch_;
+        }
+        if (scratch_.image != VK_NULL_HANDLE) {
+            Retiring().retired.push_back(scratch_);
+        }
+        scratch_ = gpu_.MakeImage(std::max(width, scratch_.width), std::max(height, scratch_.height), 1, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
+        scratch_.surface = true;
+        Barrier(commands, scratch_.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
+        return scratch_;
+    }
+
+    void RecordBlit(VkCommandBuffer commands, const Image &from, const PixelRect &from_pixels, const Image &to, const PixelRect &to_pixels, VkFilter filter) {
         const bool plain_from = !from.surface && from.image != target_.image;
         const bool plain_to = !to.surface && to.image != target_.image;
         if (plain_from) {
-            Barrier(frame.commands, from.image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+            Barrier(commands, from.image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
                     VK_ACCESS_2_MEMORY_READ_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT, from.levels);
         }
         if (plain_to) {
-            Barrier(frame.commands, to.image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+            Barrier(commands, to.image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
                     VK_ACCESS_2_MEMORY_READ_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, to.levels);
         }
         VkImageBlit blit = {};
         blit.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-        blit.srcOffsets[0] = {from_low.x, from_low.y, 0};
-        blit.srcOffsets[1] = {from_high.x, from_high.y, 1};
+        blit.srcOffsets[0] = {from_pixels.left, from_pixels.top, 0};
+        blit.srcOffsets[1] = {from_pixels.right, from_pixels.bottom, 1};
         blit.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-        blit.dstOffsets[0] = {to_low.x, to_low.y, 0};
-        blit.dstOffsets[1] = {to_high.x, to_high.y, 1};
-        vkCmdBlitImage(frame.commands, from.image, VK_IMAGE_LAYOUT_GENERAL, to.image, VK_IMAGE_LAYOUT_GENERAL, 1, &blit, filter);
-        VkMemoryBarrier2 memory = {VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
-        memory.srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
-        memory.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT;
-        memory.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
-        memory.dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT;
-        VkDependencyInfo dependency = {VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
-        dependency.memoryBarrierCount = 1;
-        dependency.pMemoryBarriers = &memory;
-        vkCmdPipelineBarrier2(frame.commands, &dependency);
+        blit.dstOffsets[0] = {to_pixels.left, to_pixels.top, 0};
+        blit.dstOffsets[1] = {to_pixels.right, to_pixels.bottom, 1};
+        vkCmdBlitImage(commands, from.image, VK_IMAGE_LAYOUT_GENERAL, to.image, VK_IMAGE_LAYOUT_GENERAL, 1, &blit, filter);
+        CopiesDone(commands);
         if (plain_from) {
-            Barrier(frame.commands, from.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0,
+            Barrier(commands, from.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0,
                     VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT, from.levels);
         }
         if (plain_to) {
-            Barrier(frame.commands, to.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+            Barrier(commands, to.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
                     VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT, to.levels);
         }
     }
 
-    static void BarrierDepth(VkCommandBuffer commands, VkImage image) {
-        VkImageMemoryBarrier2 barrier = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
-        barrier.srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
-        barrier.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT;
-        barrier.dstStageMask = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
-        barrier.dstAccessMask = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
-        barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-        barrier.newLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-        barrier.image = image;
-        barrier.subresourceRange = {VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT, 0, 1, 0, 1};
+    // Makes what's been copied visible to everything after it.
+    static void CopiesDone(VkCommandBuffer commands, VkPipelineStageFlags2 next_stage = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                           VkAccessFlags2 next_access = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT) {
+        VkMemoryBarrier2 memory = {VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
+        memory.srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+        memory.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT;
+        memory.dstStageMask = next_stage;
+        memory.dstAccessMask = next_access;
         VkDependencyInfo dependency = {VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
-        dependency.imageMemoryBarrierCount = 1;
-        dependency.pImageMemoryBarriers = &barrier;
+        dependency.memoryBarrierCount = 1;
+        dependency.pMemoryBarriers = &memory;
         vkCmdPipelineBarrier2(commands, &dependency);
+    }
+
+    static void BarrierDepth(VkCommandBuffer commands, VkImage image) {
+        Barrier(commands, image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT,
+                VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+                VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, 1, kDepthAspects);
     }
 
     static void WriteVertices(GpuVertex3D *out, std::span<const Vertex3D> vertices) {
@@ -908,48 +669,13 @@ private:
         }
     }
 
-    VkShaderModule Module(const std::uint32_t *code, std::size_t bytes) const {
-        VkShaderModuleCreateInfo info = {VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
-        info.codeSize = bytes;
-        info.pCode = code;
-        VkShaderModule module = VK_NULL_HANDLE;
-        Check(vkCreateShaderModule(device_, &info, nullptr, &module), "vkCreateShaderModule");
-        return module;
-    }
-
     void CreateDrawing() {
         for (Frame &frame : frames_) {
-            frame.vertices = MakeBuffer(kVertexBytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
-            frame.objects = MakeBuffer(kObjectBytes, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
-            frame.mesh_data = MakeBuffer(kMeshDataBytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
+            frame.vertices = gpu_.MakeBuffer(kVertexBytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+            frame.objects = gpu_.MakeBuffer(kObjectBytes, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+            frame.mesh_data = gpu_.MakeBuffer(kMeshDataBytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
         }
-        vertex_module_ = Module(k_draw2d_vert, sizeof(k_draw2d_vert));
-        mesh_module_ = Module(k_mesh_vert, sizeof(k_mesh_vert));
-        fragment_module_ = Module(k_draw2d_frag, sizeof(k_draw2d_frag));
-
-        std::array<VkDescriptorSetLayoutBinding, 2> bindings = {};
-        bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-        bindings[0].descriptorCount = 1;
-        bindings[0].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
-        bindings[1].binding = 1;
-        bindings[1].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-        bindings[1].descriptorCount = 1;
-        bindings[1].stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
-        VkDescriptorSetLayoutCreateInfo layout = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
-        layout.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
-        layout.bindingCount = static_cast<std::uint32_t>(bindings.size());
-        layout.pBindings = bindings.data();
-        Check(vkCreateDescriptorSetLayout(device_, &layout, nullptr, &set_layout_), "vkCreateDescriptorSetLayout");
-        VkPushConstantRange push = {VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(SurfaceConstants)};
-        VkPipelineLayoutCreateInfo pipeline = {VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
-        pipeline.setLayoutCount = 1;
-        pipeline.pSetLayouts = &set_layout_;
-        pipeline.pushConstantRangeCount = 1;
-        pipeline.pPushConstantRanges = &push;
-        Check(vkCreatePipelineLayout(device_, &pipeline, nullptr, &pipeline_layout_), "vkCreatePipelineLayout");
-        push_descriptors_ = reinterpret_cast<PFN_vkCmdPushDescriptorSetKHR>(vkGetDeviceProcAddr(device_, "vkCmdPushDescriptorSetKHR"));
-
-        last_frame_ = static_cast<TextureId>(Surface({.name = "last frame", .width = target_width_, .height = target_height_, .shares_scene_depth = true}));
+        last_frame_ = static_cast<TextureId>(Surface({.width = target_width_, .height = target_height_, .shares_scene_depth = true}));
         // Draws without a texture still bind one.
         white_ = CreateTexture({.name = "white", .width = 1, .height = 1});
         const std::array<std::uint8_t, 4> white = {255, 255, 255, 255};
@@ -957,264 +683,28 @@ private:
     }
 
     void DestroyDrawing() {
-        for (auto &[key, pipeline] : pipelines_) {
-            vkDestroyPipeline(device_, pipeline, nullptr);
-        }
-        for (auto &[key, sampler] : samplers_) {
-            vkDestroySampler(device_, sampler, nullptr);
-        }
         for (auto &[id, image] : textures_) {
-            DestroyImage(image);
+            gpu_.DestroyImage(image);
         }
         for (auto &[id, mesh] : meshes_) {
-            DestroyBuffer(mesh.vertices);
-            DestroyBuffer(mesh.indices);
+            gpu_.DestroyBuffer(mesh.vertices);
+            gpu_.DestroyBuffer(mesh.indices);
         }
-        DestroyImage(target_);
-        vkDestroyImageView(device_, depth_view_, nullptr);
-        vkDestroyImage(device_, depth_image_, nullptr);
-        vkFreeMemory(device_, depth_memory_, nullptr);
-        vkDestroyPipelineLayout(device_, pipeline_layout_, nullptr);
-        vkDestroyDescriptorSetLayout(device_, set_layout_, nullptr);
-        vkDestroyShaderModule(device_, vertex_module_, nullptr);
-        vkDestroyShaderModule(device_, mesh_module_, nullptr);
-        vkDestroyShaderModule(device_, fragment_module_, nullptr);
+        gpu_.DestroyImage(target_);
+        if (scratch_.image != VK_NULL_HANDLE) {
+            gpu_.DestroyImage(scratch_);
+        }
+        vkDestroyImageView(gpu_.Device(), depth_view_, nullptr);
+        vkDestroyImage(gpu_.Device(), depth_image_, nullptr);
+        vkFreeMemory(gpu_.Device(), depth_memory_, nullptr);
     }
 
-    VkSampler SamplerFor(const Material &material) {
-        const auto key = std::make_tuple(material.filter, material.wrap_u, material.wrap_v);
-        const auto found = samplers_.find(key);
-        if (found != samplers_.end()) {
-            return found->second;
+    static bool StripRectangle(std::span<const Vertex2D> strip, Layer2D layer, std::array<Vertex2D, 4> *quad) {
+        if (strip.size() != 4 || (layer != Layer2D::Window && layer != Layer2D::Cover)) {
+            return false;
         }
-        const VkFilter filter = material.filter == Filter::Nearest ? VK_FILTER_NEAREST : VK_FILTER_LINEAR;
-        const auto     address = [](Wrap wrap) { return wrap == Wrap::Repeat ? VK_SAMPLER_ADDRESS_MODE_REPEAT : VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE; };
-        VkSamplerCreateInfo info = {VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
-        info.magFilter = filter;
-        info.minFilter = filter;
-        info.mipmapMode = material.filter == Filter::Nearest ? VK_SAMPLER_MIPMAP_MODE_NEAREST : VK_SAMPLER_MIPMAP_MODE_LINEAR;
-        info.addressModeU = address(material.wrap_u);
-        info.addressModeV = address(material.wrap_v);
-        info.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-        info.maxLod = VK_LOD_CLAMP_NONE;
-        VkSampler sampler = VK_NULL_HANDLE;
-        Check(vkCreateSampler(device_, &info, nullptr, &sampler), "vkCreateSampler");
-        samplers_[key] = sampler;
-        return sampler;
-    }
-
-    VkPipeline PipelineFor(const Material &material, bool lines, bool mesh) {
-        const auto key = std::make_tuple(material.blend, material.writes_color, lines, mesh, material.depth_test, material.depth_write, material.cull,
-                                         material.shadow_volume);
-        const auto found = pipelines_.find(key);
-        if (found != pipelines_.end()) {
-            return found->second;
-        }
-        std::array<VkPipelineShaderStageCreateInfo, 2> stages = {};
-        stages[0] = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
-        stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
-        stages[0].module = mesh ? mesh_module_ : vertex_module_;
-        stages[0].pName = "main";
-        stages[1] = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
-        stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
-        stages[1].module = fragment_module_;
-        stages[1].pName = "main";
-        VkVertexInputBindingDescription binding = {0, static_cast<std::uint32_t>(mesh ? sizeof(GpuVertex3D) : sizeof(GpuVertex)), VK_VERTEX_INPUT_RATE_VERTEX};
-        const std::array<VkVertexInputAttributeDescription, 4> attributes =
-            mesh ? std::array<VkVertexInputAttributeDescription, 4>{{{0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(GpuVertex3D, px)},
-                                                                     {1, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(GpuVertex3D, nx)},
-                                                                     {2, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(GpuVertex3D, u)},
-                                                                     {3, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(GpuVertex3D, r)}}}
-                 : std::array<VkVertexInputAttributeDescription, 4>{{{0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(GpuVertex, x)},
-                                                                     {1, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(GpuVertex, u)},
-                                                                     {2, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(GpuVertex, r)},
-                                                                     {3, 0, VK_FORMAT_R32_SFLOAT, offsetof(GpuVertex, fog)}}};
-        VkPipelineVertexInputStateCreateInfo input = {VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
-        input.vertexBindingDescriptionCount = 1;
-        input.pVertexBindingDescriptions = &binding;
-        input.vertexAttributeDescriptionCount = static_cast<std::uint32_t>(attributes.size());
-        input.pVertexAttributeDescriptions = attributes.data();
-        VkPipelineInputAssemblyStateCreateInfo assembly = {VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
-        assembly.topology = lines ? VK_PRIMITIVE_TOPOLOGY_LINE_LIST : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
-        VkPipelineViewportStateCreateInfo viewport = {VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
-        viewport.viewportCount = 1;
-        viewport.scissorCount = 1;
-        VkPipelineRasterizationStateCreateInfo raster = {VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
-        raster.polygonMode = VK_POLYGON_MODE_FILL;
-        raster.cullMode = material.cull == Cull::Back ? VK_CULL_MODE_BACK_BIT : material.cull == Cull::Front ? VK_CULL_MODE_FRONT_BIT : VK_CULL_MODE_NONE;
-        raster.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
-        raster.lineWidth = 1.0f;
-        VkPipelineDepthStencilStateCreateInfo depth = {VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
-        depth.depthTestEnable = VK_TRUE;
-        depth.depthWriteEnable = material.depth_write ? VK_TRUE : VK_FALSE;
-        depth.depthCompareOp = material.depth_test == DepthTest::Never           ? VK_COMPARE_OP_NEVER
-                               : material.depth_test == DepthTest::Always        ? VK_COMPARE_OP_ALWAYS
-                               : material.depth_test == DepthTest::NearerOrEqual ? VK_COMPARE_OP_GREATER_OR_EQUAL
-                                                                                 : VK_COMPARE_OP_GREATER;
-        if (material.shadow_volume != ShadowVolume::None) {
-            VkStencilOpState stencil = {};
-            stencil.failOp = VK_STENCIL_OP_KEEP;
-            stencil.depthFailOp = VK_STENCIL_OP_KEEP;
-            stencil.compareMask = 0xFF;
-            if (material.shadow_volume == ShadowVolume::InShadow) {
-                stencil.passOp = VK_STENCIL_OP_KEEP;
-                stencil.compareOp = VK_COMPARE_OP_NOT_EQUAL;
-            } else {
-                stencil.passOp = material.shadow_volume == ShadowVolume::Enter ? VK_STENCIL_OP_INCREMENT_AND_CLAMP : VK_STENCIL_OP_DECREMENT_AND_CLAMP;
-                stencil.compareOp = VK_COMPARE_OP_ALWAYS;
-                stencil.writeMask = 0xFF;
-            }
-            depth.stencilTestEnable = VK_TRUE;
-            depth.front = stencil;
-            depth.back = stencil;
-        }
-        VkPipelineMultisampleStateCreateInfo multisample = {VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
-        multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
-
-        VkPipelineColorBlendAttachmentState blend = {};
-        blend.colorWriteMask = material.writes_color ? 0xFu : 0u;
-        blend.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
-        blend.dstAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
-        blend.alphaBlendOp = VK_BLEND_OP_ADD;
-        blend.colorBlendOp = VK_BLEND_OP_ADD;
-        blend.blendEnable = material.blend == Blend::Opaque ? VK_FALSE : VK_TRUE;
-        switch (material.blend) {
-            case Blend::Opaque:
-                break;
-            case Blend::Alpha:
-                blend.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
-                blend.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
-                break;
-            case Blend::Additive:
-                blend.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
-                blend.dstColorBlendFactor = VK_BLEND_FACTOR_ONE;
-                break;
-            case Blend::AddFixed:
-                blend.srcColorBlendFactor = VK_BLEND_FACTOR_CONSTANT_COLOR;
-                blend.dstColorBlendFactor = VK_BLEND_FACTOR_ONE;
-                break;
-            case Blend::Subtractive:
-                blend.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
-                blend.dstColorBlendFactor = VK_BLEND_FACTOR_ONE;
-                blend.colorBlendOp = VK_BLEND_OP_REVERSE_SUBTRACT;
-                break;
-            case Blend::Darken:
-                blend.srcColorBlendFactor = VK_BLEND_FACTOR_ZERO;
-                blend.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
-                break;
-            case Blend::Screen:
-                blend.srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
-                blend.dstColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
-                break;
-            case Blend::AlphaOnly:
-                blend.srcColorBlendFactor = VK_BLEND_FACTOR_ZERO;
-                blend.dstColorBlendFactor = VK_BLEND_FACTOR_ONE;
-                break;
-        }
-        VkPipelineColorBlendStateCreateInfo color_blend = {VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
-        color_blend.attachmentCount = 1;
-        color_blend.pAttachments = &blend;
-        const std::array<VkDynamicState, 3> dynamics = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR, VK_DYNAMIC_STATE_BLEND_CONSTANTS};
-        VkPipelineDynamicStateCreateInfo dynamic = {VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
-        dynamic.dynamicStateCount = static_cast<std::uint32_t>(dynamics.size());
-        dynamic.pDynamicStates = dynamics.data();
-        VkPipelineRenderingCreateInfo rendering = {VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO};
-        rendering.colorAttachmentCount = 1;
-        rendering.pColorAttachmentFormats = &kColorFormat;
-        rendering.depthAttachmentFormat = kDepthFormat;
-        rendering.stencilAttachmentFormat = kDepthFormat;
-        VkGraphicsPipelineCreateInfo info = {VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
-        info.pNext = &rendering;
-        info.stageCount = static_cast<std::uint32_t>(stages.size());
-        info.pStages = stages.data();
-        info.pVertexInputState = &input;
-        info.pInputAssemblyState = &assembly;
-        info.pViewportState = &viewport;
-        info.pRasterizationState = &raster;
-        info.pMultisampleState = &multisample;
-        info.pDepthStencilState = &depth;
-        info.pColorBlendState = &color_blend;
-        info.pDynamicState = &dynamic;
-        info.layout = pipeline_layout_;
-        VkPipeline pipeline = VK_NULL_HANDLE;
-        Check(vkCreateGraphicsPipelines(device_, VK_NULL_HANDLE, 1, &info, nullptr, &pipeline), "vkCreateGraphicsPipelines");
-        pipelines_[key] = pipeline;
-        return pipeline;
-    }
-
-    // The window's pixels for a point of the 4:3 frame, as the frame sits centred at the window's height.
-    float Scale() const { return std::min(static_cast<float>(target_height_) / kFrameHeight, static_cast<float>(target_width_) / kFrameWidth); }
-    float OffsetX() const { return (static_cast<float>(target_width_) - kFrameWidth * Scale()) * 0.5f; }
-    float OffsetY() const { return (static_cast<float>(target_height_) - kFrameHeight * Scale()) * 0.5f; }
-
-    // What a layer does to a rectangle of the frame: Window carries edges on the frame's edge out to the target's, and what it samples
-    // carries on with them, Cover stretches. Nothing declares a layer off the screen, so there the rectangle and its texture decide.
-    void PlaceQuad(std::array<Vertex2D, 4> &quad, Layer2D layer, const Image *source) const {
-        const Image &target = Drawing();
-        if (!target.extends_x && !target.extends_y) {
-            return;
-        }
-        float low_x = quad[0].x, high_x = quad[0].x, low_y = quad[0].y, high_y = quad[0].y;
-        for (const Vertex2D &vertex : quad) {
-            low_x = std::min(low_x, vertex.x);
-            high_x = std::max(high_x, vertex.x);
-            low_y = std::min(low_y, vertex.y);
-            high_y = std::max(high_y, vertex.y);
-        }
-        std::array<const Vertex2D *, 4> at = {};
-        const std::array<Vertex2D, 4>   before = quad;
-        for (const Vertex2D &vertex : before) {
-            if ((vertex.x != low_x && vertex.x != high_x) || (vertex.y != low_y && vertex.y != high_y)) {
-                return;
-            }
-            at[(vertex.x == high_x ? 1u : 0u) + (vertex.y == high_y ? 2u : 0u)] = &vertex;
-        }
-        if (!(high_x > low_x) || !(high_y > low_y) || std::ranges::find(at, nullptr) != at.end()) {
-            return;
-        }
-        const float frame_w = static_cast<float>(target.logical_width);
-        const float frame_h = static_cast<float>(target.logical_height);
-        const float left = -target.offset_x / target.scale_x;
-        const float right = left + static_cast<float>(target.width) / target.scale_x;
-        const float top = -target.offset_y / target.scale_y;
-        const float bottom = top + static_cast<float>(target.height) / target.scale_y;
-        const bool  plain = source != nullptr && !source->extends_x && !source->extends_y;
-        if (target.surface) {
-            const bool covers = low_x <= 0.0f && high_x >= frame_w && low_y <= 0.0f && high_y >= frame_h;
-            layer = !plain ? Layer2D::Window : covers ? Layer2D::Cover : Layer2D::Ui;
-        }
-        if (layer == Layer2D::Cover) {
-            for (Vertex2D &vertex : quad) {
-                if (target.extends_x) {
-                    vertex.x = left + (vertex.x - low_x) / (high_x - low_x) * (right - left);
-                }
-                if (target.extends_y) {
-                    vertex.y = top + (vertex.y - low_y) / (high_y - low_y) * (bottom - top);
-                }
-            }
-        } else if (layer == Layer2D::Window) {
-            const bool along_x = target.extends_x && (source == nullptr || source->extends_x);
-            const bool along_y = target.extends_y && (source == nullptr || source->extends_y);
-            for (Vertex2D &vertex : quad) {
-                if (along_x && vertex.x == low_x && low_x <= 0.0f && high_x > 0.0f) {
-                    vertex.x = std::min(vertex.x, left);
-                }
-                if (along_x && vertex.x == high_x && high_x >= frame_w && low_x < frame_w) {
-                    vertex.x = std::max(vertex.x, right);
-                }
-                if (along_y && vertex.y == low_y && low_y <= 0.0f && high_y > 0.0f) {
-                    vertex.y = std::min(vertex.y, top);
-                }
-                if (along_y && vertex.y == high_y && high_y >= frame_h && low_y < frame_h) {
-                    vertex.y = std::max(vertex.y, bottom);
-                }
-                const float tx = (vertex.x - low_x) / (high_x - low_x);
-                const float ty = (vertex.y - low_y) / (high_y - low_y);
-                const auto  across = [&](float a, float b, float c, float d) { return (a * (1.0f - tx) + b * tx) * (1.0f - ty) + (c * (1.0f - tx) + d * tx) * ty; };
-                vertex.u = across(at[0]->u, at[1]->u, at[2]->u, at[3]->u);
-                vertex.v = across(at[0]->v, at[1]->v, at[2]->v, at[3]->v);
-            }
-        }
+        *quad = {strip[0], strip[1], strip[3], strip[2]};
+        return IsRectangle(*quad);
     }
 
     GpuVertex ToGpu(const Vertex2D &vertex, const Image &source, bool textured, const Anchor &anchor) const {
@@ -1236,30 +726,25 @@ private:
                 vertex.fog};
     }
 
-    void BindSurface(Frame &frame, const Material &material, bool textured, const Image &image, VkDescriptorBufferInfo *object = nullptr) {
+    void BindSurface(Frame &frame, const Material &material, bool textured, const Image &image, VkDescriptorBufferInfo *object = nullptr, const PixelRect *limit = nullptr) {
         const Image &drawing = Drawing();
         VkRect2D     scissor = {{0, 0}, {drawing.width, drawing.height}};
-        if (material.clip && std::isfinite(material.clip->w) && std::isfinite(material.clip->h)) {
-            const float x = material.clip->x * drawing.scale_x + drawing.offset_x;
-            const float y = material.clip->y * drawing.scale_y + drawing.offset_y;
-            const float right = x + material.clip->w * drawing.scale_x;
-            const float bottom = y + material.clip->h * drawing.scale_y;
-            // A clip that reaches the frame's edge reaches the window's.
-            const bool to_left = drawing.extends_x && material.clip->x <= 0.0f;
-            const bool to_right = drawing.extends_x && material.clip->x + material.clip->w >= static_cast<float>(drawing.logical_width);
-            const bool to_top = drawing.extends_y && material.clip->y <= 0.0f;
-            const bool to_bottom = drawing.extends_y && material.clip->y + material.clip->h >= static_cast<float>(drawing.logical_height);
-            const std::int32_t px = to_left ? 0 : std::max(0, static_cast<std::int32_t>(std::lround(x)));
-            const std::int32_t py = to_top ? 0 : std::max(0, static_cast<std::int32_t>(std::lround(y)));
-            const std::int32_t pr = to_right ? static_cast<std::int32_t>(drawing.width) : std::min(static_cast<std::int32_t>(drawing.width), static_cast<std::int32_t>(std::lround(right)));
-            const std::int32_t pb = to_bottom ? static_cast<std::int32_t>(drawing.height) : std::min(static_cast<std::int32_t>(drawing.height), static_cast<std::int32_t>(std::lround(bottom)));
-            scissor = {{px, py}, {static_cast<std::uint32_t>(std::max(0, pr - px)), static_cast<std::uint32_t>(std::max(0, pb - py))}};
+        if (material.clip) {
+            const PixelRect clip = PlaceClip(drawing, *material.clip);
+            scissor = {{clip.left, clip.top}, {static_cast<std::uint32_t>(std::max(0, clip.right - clip.left)), static_cast<std::uint32_t>(std::max(0, clip.bottom - clip.top))}};
+        }
+        if (limit != nullptr) {
+            const std::int32_t left = std::max(scissor.offset.x, limit->left);
+            const std::int32_t top = std::max(scissor.offset.y, limit->top);
+            const std::int32_t right = std::min(scissor.offset.x + static_cast<std::int32_t>(scissor.extent.width), limit->right);
+            const std::int32_t bottom = std::min(scissor.offset.y + static_cast<std::int32_t>(scissor.extent.height), limit->bottom);
+            scissor = {{left, top}, {static_cast<std::uint32_t>(std::max(0, right - left)), static_cast<std::uint32_t>(std::max(0, bottom - top))}};
         }
         vkCmdSetScissor(frame.commands, 0, 1, &scissor);
         const float factor[4] = {material.blend_factor, material.blend_factor, material.blend_factor, material.blend_factor};
         vkCmdSetBlendConstants(frame.commands, factor);
 
-        VkDescriptorImageInfo descriptor = {SamplerFor(material), image.view, image.surface ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        VkDescriptorImageInfo descriptor = {pipelines_.SamplerFor(material), image.view, image.surface ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         std::array<VkWriteDescriptorSet, 2> writes = {};
         writes[0] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
         writes[0].descriptorCount = 1;
@@ -1270,7 +755,7 @@ private:
         writes[1].descriptorCount = 1;
         writes[1].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
         writes[1].pBufferInfo = object;
-        push_descriptors_(frame.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_layout_, 0, object != nullptr ? 2 : 1, writes.data());
+        pipelines_.PushDescriptors()(frame.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.Layout(), 0, object != nullptr ? 2 : 1, writes.data());
 
         SurfaceConstants constants = {};
         constants.fog_color[0] = material.fog_color.r;
@@ -1281,12 +766,16 @@ private:
         constants.alpha_test = static_cast<std::uint32_t>(material.alpha_test);
         constants.flags = (textured ? kTextured : 0u) | (material.black_is_clear ? kBlackIsClear : 0u) | (material.fogged ? kFog : 0u) |
                           (textured && (!image.has_alpha || material.ignore_texture_alpha) ? kNoTextureAlpha : 0u);
-        vkCmdPushConstants(frame.commands, pipeline_layout_, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(constants), &constants);
+        vkCmdPushConstants(frame.commands, pipelines_.Layout(), VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(constants), &constants);
     }
 
     void RecordMesh(const MeshDraw &draw, VkBuffer vertices, VkDeviceSize vertex_offset, VkBuffer indices, VkDeviceSize index_offset) {
         Frame &frame = frames_[frame_index_];
-        if (draw.index_count == 0 || object_used_ + kObjectStride > kObjectBytes) {
+        if (draw.index_count == 0) {
+            return;
+        }
+        if (object_used_ + kObjectStride > kObjectBytes) {
+            dropped_++;
             return;
         }
         const Material &material = draw.material;
@@ -1342,7 +831,7 @@ private:
         VkDescriptorBufferInfo binding = {frame.objects.buffer, object_used_, sizeof(ObjectConstants)};
         object_used_ += kObjectStride;
 
-        vkCmdBindPipeline(frame.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, PipelineFor(material, false, true));
+        vkCmdBindPipeline(frame.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.For(material, false, true));
         vkCmdBindVertexBuffers(frame.commands, 0, 1, &vertices, &vertex_offset);
         vkCmdBindIndexBuffer(frame.commands, indices, index_offset, VK_INDEX_TYPE_UINT32);
         BindSurface(frame, material, textured, image, &binding);
@@ -1385,10 +874,9 @@ private:
                 }
                 break;
             case Primitive2D::TriangleStrip:
-                if (v.size() == 4 && (Drawing().surface || (draw.layer != Layer2D::World && draw.layer != Layer2D::Ui))) {
-                    // A strip of four is a rectangle, with its corners in strip order.
-                    std::array<Vertex2D, 4> quad = {v[0], v[1], v[3], v[2]};
-                    PlaceQuad(quad, draw.layer, textured ? &image : nullptr);
+                // Four corners in strip order may be a rectangle for a layer to place.
+                if (std::array<Vertex2D, 4> quad; StripRectangle(v, draw.layer, &quad)) {
+                    PlaceQuad(quad, draw.layer, Drawing(), textured ? &image : nullptr);
                     add(quad[0]);
                     add(quad[1]);
                     add(quad[2]);
@@ -1406,7 +894,7 @@ private:
             case Primitive2D::Quads:
                 for (std::size_t i = 0; i + 3 < v.size(); i += 4) {
                     std::array<Vertex2D, 4> quad = {v[i], v[i + 1], v[i + 2], v[i + 3]};
-                    PlaceQuad(quad, draw.layer, textured ? &image : nullptr);
+                    PlaceQuad(quad, draw.layer, Drawing(), textured ? &image : nullptr);
                     add(quad[0]);
                     add(quad[1]);
                     add(quad[2]);
@@ -1417,270 +905,47 @@ private:
                 break;
         }
         const VkDeviceSize bytes = out.size() * sizeof(GpuVertex);
-        if (out.empty() || vertex_used_ + bytes > kVertexBytes) {
+        if (out.empty()) {
+            return;
+        }
+        if (vertex_used_ + bytes > kVertexBytes) {
+            dropped_++;
             return;
         }
         std::memcpy(static_cast<std::uint8_t *>(frame.vertices.mapped) + vertex_used_, out.data(), bytes);
 
-        vkCmdBindPipeline(frame.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, PipelineFor(material, lines, false));
+        vkCmdBindPipeline(frame.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.For(material, lines, false));
         vkCmdBindVertexBuffers(frame.commands, 0, 1, &frame.vertices.buffer, &vertex_used_);
         vertex_used_ += bytes;
 
-        BindSurface(frame, material, textured, image);
+        // Anchored draws belong to the window's edges, not the frame's.
+        const bool      frame_lines = lines && draw.anchor.x == 0 && draw.anchor.y == 0;
+        const PixelRect line_area = frame_lines ? PlaceLines(Drawing(), draw.vertices) : PixelRect{};
+        BindSurface(frame, material, textured, image, nullptr, frame_lines ? &line_area : nullptr);
         vkCmdDraw(frame.commands, static_cast<std::uint32_t>(out.size()), 1, 0, 0);
     }
 
-    void CreateInstance() {
-        std::uint32_t loader_version = VK_API_VERSION_1_0;
-        vkEnumerateInstanceVersion(&loader_version);
-        if (loader_version < VK_API_VERSION_1_3) {
-            throw std::runtime_error("the Vulkan loader does not support Vulkan 1.3");
-        }
-        std::vector<const char *> extensions = host_.instance_extensions;
-        // Drivers that implement Vulkan on another API (MoltenVK on Metal) only appear for an instance that asks for them.
-        const bool portability = InstanceHasExtension(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME);
-        if (portability) {
-            extensions.push_back(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME);
-        }
-        VkApplicationInfo app = {VK_STRUCTURE_TYPE_APPLICATION_INFO};
-        app.pApplicationName = host_.app_name.c_str();
-        app.pEngineName = "Noktus Nimbus";
-        app.apiVersion = VK_API_VERSION_1_3;
-        VkInstanceCreateInfo info = {VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
-        info.flags = portability ? VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR : 0;
-        info.pApplicationInfo = &app;
-        info.enabledExtensionCount = static_cast<std::uint32_t>(extensions.size());
-        info.ppEnabledExtensionNames = extensions.data();
-        Check(vkCreateInstance(&info, nullptr, &instance_), "vkCreateInstance");
-    }
-
-    bool QueueThatPresents(VkPhysicalDevice device, std::uint32_t *family) const {
-        std::uint32_t count = 0;
-        vkGetPhysicalDeviceQueueFamilyProperties(device, &count, nullptr);
-        std::vector<VkQueueFamilyProperties> families(count);
-        vkGetPhysicalDeviceQueueFamilyProperties(device, &count, families.data());
-        for (std::uint32_t i = 0; i < count; i++) {
-            VkBool32 present = VK_FALSE;
-            vkGetPhysicalDeviceSurfaceSupportKHR(device, i, surface_, &present);
-            if ((families[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) != 0 && present == VK_TRUE) {
-                *family = i;
-                return true;
-            }
-        }
-        return false;
-    }
-
-    static bool AnyGraphicsQueue(VkPhysicalDevice device, std::uint32_t *family) {
-        std::uint32_t count = 0;
-        vkGetPhysicalDeviceQueueFamilyProperties(device, &count, nullptr);
-        std::vector<VkQueueFamilyProperties> families(count);
-        vkGetPhysicalDeviceQueueFamilyProperties(device, &count, families.data());
-        for (std::uint32_t i = 0; i < count; i++) {
-            if ((families[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) != 0) {
-                *family = i;
-                return true;
-            }
-        }
-        return false;
-    }
-
-    void PickDevice() {
-        std::uint32_t count = 0;
-        vkEnumeratePhysicalDevices(instance_, &count, nullptr);
-        std::vector<VkPhysicalDevice> devices(count);
-        vkEnumeratePhysicalDevices(instance_, &count, devices.data());
-        // The kind of GPU first: a software rasteriser is never picked over real hardware, and never at all unless it's alone.
-        int best = -1;
-        for (VkPhysicalDevice device : devices) {
-            VkPhysicalDeviceProperties properties;
-            vkGetPhysicalDeviceProperties(device, &properties);
-            std::uint32_t family = 0;
-            const bool usable = surface_ == VK_NULL_HANDLE ? AnyGraphicsQueue(device, &family)
-                                                           : HasExtension(device, VK_KHR_SWAPCHAIN_EXTENSION_NAME) && QueueThatPresents(device, &family);
-            if (properties.apiVersion < VK_API_VERSION_1_3 || !HasExtension(device, VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME) || !usable) {
-                continue;
-            }
-            const int score = properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU     ? 4
-                              : properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 2
-                                                                                                : 0;
-            if (score > best) {
-                best = score;
-                physical_ = device;
-                queue_family_ = family;
-                device_name_ = properties.deviceName;
-            }
-        }
-        if (best < 0) {
-            throw std::runtime_error("no Vulkan 1.3 device has what the renderer needs");
-        }
-    }
-
-    void CreateDevice() {
-        const float             priority = 1.0f;
-        VkDeviceQueueCreateInfo queue = {VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
-        queue.queueFamilyIndex = queue_family_;
-        queue.queueCount = 1;
-        queue.pQueuePriorities = &priority;
-
-        VkPhysicalDeviceVulkan13Features features13 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
-        features13.dynamicRendering = VK_TRUE;
-        features13.synchronization2 = VK_TRUE;
-
-        std::vector<const char *> extensions = {VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME};
-        if (surface_ != VK_NULL_HANDLE) {
-            extensions.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
-        }
-        // The spec requires enabling this wherever it's offered.
-        if (HasExtension(physical_, "VK_KHR_portability_subset")) {
-            extensions.push_back("VK_KHR_portability_subset");
-        }
-        VkDeviceCreateInfo info = {VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
-        info.pNext = &features13;
-        info.queueCreateInfoCount = 1;
-        info.pQueueCreateInfos = &queue;
-        info.enabledExtensionCount = static_cast<std::uint32_t>(extensions.size());
-        info.ppEnabledExtensionNames = extensions.data();
-        Check(vkCreateDevice(physical_, &info, nullptr, &device_), "vkCreateDevice");
-        vkGetDeviceQueue(device_, queue_family_, 0, &queue_);
-    }
-
     void CreateFrames() {
-        VkCommandPoolCreateInfo pool = {VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
-        pool.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
-        pool.queueFamilyIndex = queue_family_;
-        Check(vkCreateCommandPool(device_, &pool, nullptr, &pool_), "vkCreateCommandPool");
         for (Frame &frame : frames_) {
             VkCommandBufferAllocateInfo allocate = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
-            allocate.commandPool = pool_;
+            allocate.commandPool = gpu_.Pool();
             allocate.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
             allocate.commandBufferCount = 1;
-            Check(vkAllocateCommandBuffers(device_, &allocate, &frame.commands), "vkAllocateCommandBuffers");
+            Check(vkAllocateCommandBuffers(gpu_.Device(), &allocate, &frame.commands), "vkAllocateCommandBuffers");
             VkFenceCreateInfo fence = {VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
             fence.flags = VK_FENCE_CREATE_SIGNALED_BIT;
-            Check(vkCreateFence(device_, &fence, nullptr, &frame.done), "vkCreateFence");
+            Check(vkCreateFence(gpu_.Device(), &fence, nullptr, &frame.done), "vkCreateFence");
             VkSemaphoreCreateInfo semaphore = {VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
-            Check(vkCreateSemaphore(device_, &semaphore, nullptr, &frame.acquired), "vkCreateSemaphore");
+            Check(vkCreateSemaphore(gpu_.Device(), &semaphore, nullptr, &frame.acquired), "vkCreateSemaphore");
         }
-    }
-
-    VkSurfaceFormatKHR PickFormat() const {
-        std::uint32_t count = 0;
-        vkGetPhysicalDeviceSurfaceFormatsKHR(physical_, surface_, &count, nullptr);
-        std::vector<VkSurfaceFormatKHR> formats(count);
-        vkGetPhysicalDeviceSurfaceFormatsKHR(physical_, surface_, &count, formats.data());
-        for (const VkSurfaceFormatKHR &format : formats) {
-            if ((format.format == VK_FORMAT_B8G8R8A8_UNORM || format.format == VK_FORMAT_R8G8B8A8_UNORM) &&
-                format.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) {
-                return format;
-            }
-        }
-        return formats[0];
-    }
-
-    void DestroySwapchain() {
-        for (VkImageView view : views_) {
-            vkDestroyImageView(device_, view, nullptr);
-        }
-        for (VkSemaphore semaphore : rendered_) {
-            vkDestroySemaphore(device_, semaphore, nullptr);
-        }
-        views_.clear();
-        rendered_.clear();
-    }
-
-    void CreateSwapchain() {
-        vkDeviceWaitIdle(device_);
-        DestroySwapchain();
-        VkSurfaceCapabilitiesKHR capabilities;
-        Check(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physical_, surface_, &capabilities), "vkGetPhysicalDeviceSurfaceCapabilitiesKHR");
-        VkExtent2D extent = capabilities.currentExtent;
-        if (extent.width == UINT32_MAX) {
-            std::uint32_t width = 0;
-            std::uint32_t height = 0;
-            host_.pixel_size(&width, &height);
-            extent.width = std::clamp(width, capabilities.minImageExtent.width, capabilities.maxImageExtent.width);
-            extent.height = std::clamp(height, capabilities.minImageExtent.height, capabilities.maxImageExtent.height);
-        }
-        std::uint32_t image_count = capabilities.minImageCount + 1;
-        if (capabilities.maxImageCount != 0) {
-            image_count = std::min(image_count, capabilities.maxImageCount);
-        }
-        const VkSurfaceFormatKHR format = PickFormat();
-        VkSwapchainCreateInfoKHR info = {VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR};
-        info.surface = surface_;
-        info.minImageCount = image_count;
-        info.imageFormat = format.format;
-        info.imageColorSpace = format.colorSpace;
-        info.imageExtent = extent;
-        info.imageArrayLayers = 1;
-        info.imageUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-        info.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
-        info.preTransform = capabilities.currentTransform;
-        info.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
-        info.presentMode = VK_PRESENT_MODE_FIFO_KHR;
-        info.clipped = VK_TRUE;
-        const VkSwapchainKHR old = swapchain_;
-        info.oldSwapchain = old;
-        Check(vkCreateSwapchainKHR(device_, &info, nullptr, &swapchain_), "vkCreateSwapchainKHR");
-        if (old != VK_NULL_HANDLE) {
-            vkDestroySwapchainKHR(device_, old, nullptr);
-        }
-        extent_ = extent;
-        std::uint32_t count = 0;
-        vkGetSwapchainImagesKHR(device_, swapchain_, &count, nullptr);
-        images_.resize(count);
-        vkGetSwapchainImagesKHR(device_, swapchain_, &count, images_.data());
-        views_.resize(count);
-        rendered_.resize(count);
-        for (std::uint32_t i = 0; i < count; i++) {
-            VkImageViewCreateInfo view = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
-            view.image = images_[i];
-            view.viewType = VK_IMAGE_VIEW_TYPE_2D;
-            view.format = format.format;
-            view.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-            Check(vkCreateImageView(device_, &view, nullptr, &views_[i]), "vkCreateImageView");
-            VkSemaphoreCreateInfo semaphore = {VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
-            Check(vkCreateSemaphore(device_, &semaphore, nullptr, &rendered_[i]), "vkCreateSemaphore");
-        }
-    }
-
-    static void Barrier(VkCommandBuffer commands, VkImage image, VkImageLayout from, VkImageLayout to, VkPipelineStageFlags2 src_stage,
-                        VkAccessFlags2 src_access, VkPipelineStageFlags2 dst_stage, VkAccessFlags2 dst_access, std::uint32_t levels = 1) {
-        VkImageMemoryBarrier2 barrier = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
-        barrier.srcStageMask = src_stage;
-        barrier.srcAccessMask = src_access;
-        barrier.dstStageMask = dst_stage;
-        barrier.dstAccessMask = dst_access;
-        barrier.oldLayout = from;
-        barrier.newLayout = to;
-        barrier.image = image;
-        barrier.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, levels, 0, 1};
-        VkDependencyInfo dependency = {VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
-        dependency.imageMemoryBarrierCount = 1;
-        dependency.pImageMemoryBarriers = &barrier;
-        vkCmdPipelineBarrier2(commands, &dependency);
     }
 
     VulkanHost                            host_;
-    VkInstance                            instance_ = VK_NULL_HANDLE;
-    VkSurfaceKHR                          surface_ = VK_NULL_HANDLE;
-    VkPhysicalDevice                      physical_ = VK_NULL_HANDLE;
-    std::uint32_t                         queue_family_ = 0;
-    VkDevice                              device_ = VK_NULL_HANDLE;
-    VkQueue                               queue_ = VK_NULL_HANDLE;
-    VkCommandPool                         pool_ = VK_NULL_HANDLE;
-    VkSwapchainKHR                        swapchain_ = VK_NULL_HANDLE;
-    VkExtent2D                            extent_ = {};
-    std::vector<VkImage>                  images_;
-    std::vector<VkImageView>              views_;
-    std::vector<VkSemaphore>              rendered_;
+    Gpu                                   gpu_;
+    Pipelines                             pipelines_;
     std::array<Frame, kFramesInFlight>    frames_;
     std::uint32_t                         frame_index_ = 0;
     std::uint32_t                         image_index_ = 0;
-    std::string                           device_name_;
-
-    using PipelineKey = std::tuple<Blend, bool, bool, bool, DepthTest, bool, Cull, ShadowVolume>;
-    using SamplerKey = std::tuple<Filter, Wrap, Wrap>;
     std::uint32_t                         target_width_ = 0;
     std::uint32_t                         target_height_ = 0;
     Image                                 target_;
@@ -1693,18 +958,14 @@ private:
     TextureId                             drawing_to_ = TextureId::None;
     TextureId                             last_frame_ = TextureId::None;
     bool                                  rendering_ = false;
+    bool                                  in_tick_ = false;
+    bool                                  has_picture_ = false;
+    std::uint64_t                         dropped_ = 0;
+    Image                                 scratch_;
     bool                                  first_pass_ = true;
-    VkShaderModule                        mesh_module_ = VK_NULL_HANDLE;
     Camera                                camera_;
     std::map<MeshId, Mesh>                meshes_;
     std::uint32_t                         next_mesh_ = 0;
-    VkShaderModule                        vertex_module_ = VK_NULL_HANDLE;
-    VkShaderModule                        fragment_module_ = VK_NULL_HANDLE;
-    VkDescriptorSetLayout                 set_layout_ = VK_NULL_HANDLE;
-    VkPipelineLayout                      pipeline_layout_ = VK_NULL_HANDLE;
-    PFN_vkCmdPushDescriptorSetKHR         push_descriptors_ = nullptr;
-    std::map<PipelineKey, VkPipeline>     pipelines_;
-    std::map<SamplerKey, VkSampler>       samplers_;
     std::map<TextureId, Image>            textures_;
     std::uint32_t                         next_texture_ = 0;
     TextureId                             white_ = TextureId::None;

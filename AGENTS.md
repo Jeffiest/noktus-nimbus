@@ -40,6 +40,15 @@ Scratch work goes in your own temporary space. Research that must last goes in M
 2. If what you built differs from `docs/ARCHITECTURE.md`, correct that file.
 3. Report what you ran and what you didn't. Say plainly what failed.
 
+## Every change gets a second reader
+
+Before a change is offered for commit, another agent reviews it. The owner asked for this on 2026-11-04, and the tokens are fine.
+
+- Give the reviewer the diff and this file, not your reasoning: it should read the code without being led to your conclusion.
+- Ask for correctness first, then design: does it fit `docs/ARCHITECTURE.md`, is anything guessed that should be declared, is anything untested.
+- Check each finding yourself. Fix what's real, and tell the owner what you rejected and why.
+- Report that the review ran and what came of it. Docs-only changes don't need one.
+
 ## One cook per area
 
 - One agent per area at a time. An area is a build step, a pass or a subsystem, as named in the claim.
@@ -97,7 +106,7 @@ Scratch work goes in your own temporary space. Research that must last goes in M
 
 ## Git
 
-- This folder is a local git repository with no remote yet.
+- The remote is the owner's private `SirFancyBacon/noktus-nimbus`.
 - Ask before every commit. Work on the checked-out branch, with no side branches or worktrees unless the owner agrees.
 - Never run `git stash` or `git stash pop` in Chronicle: the owner keeps their own `stash@{0}`.
 - No AI attribution anywhere: no co-author lines or generated-by lines in commits or PR descriptions, whatever your

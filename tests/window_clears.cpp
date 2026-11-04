@@ -1,37 +1,15 @@
-#include <SDL3/SDL.h>
-#include <SDL3/SDL_vulkan.h>
-
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <vector>
 
-#include "noktus/vulkan_renderer.hpp"
+#include "test_window.hpp"
 
 // Starts the renderer on a hidden window and presents a run of cleared frames.
 int main() {
-    if (!SDL_Init(SDL_INIT_VIDEO)) {
-        std::fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
-        return 1;
-    }
-    SDL_Window *window = SDL_CreateWindow("Noktus Nimbus", 640, 480, SDL_WINDOW_VULKAN | SDL_WINDOW_HIDDEN);
-    if (window == nullptr) {
-        std::fprintf(stderr, "SDL_CreateWindow: %s\n", SDL_GetError());
-        return 1;
-    }
-    noktus::VulkanHost host;
-    std::uint32_t      count = 0;
-    const char *const *names = SDL_Vulkan_GetInstanceExtensions(&count);
-    host.instance_extensions.assign(names, names + count);
-    host.create_surface = [&](void *instance, void **surface) {
-        return SDL_Vulkan_CreateSurface(window, static_cast<VkInstance>(instance), nullptr, reinterpret_cast<VkSurfaceKHR *>(surface));
-    };
-    host.pixel_size = [&](std::uint32_t *width, std::uint32_t *height) {
-        int w = 0;
-        int h = 0;
-        SDL_GetWindowSizeInPixels(window, &w, &h);
-        *width = static_cast<std::uint32_t>(w);
-        *height = static_cast<std::uint32_t>(h);
-    };
+    TestWindow         window;
+    noktus::VulkanHost host = window.Host();
+    bool passed = false;
     host.clear_color = {0.1f, 0.2f, 0.3f, 1.0f};
     {
         auto renderer = noktus::CreateVulkanRenderer(host);
@@ -64,9 +42,9 @@ int main() {
         const std::uint8_t             *inside = pixels.data() + (static_cast<std::size_t>(10) * width + 10) * 4;
         const std::uint8_t             *outside = pixels.data() + (static_cast<std::size_t>(400) * width + 600) * 4;
         std::printf("inside %d %d %d, outside %d %d %d\n", inside[0], inside[1], inside[2], outside[0], outside[1], outside[2]);
+        const auto near = [](const std::uint8_t *pixel, int r, int g, int b) { return std::abs(pixel[0] - r) <= 2 && std::abs(pixel[1] - g) <= 2 && std::abs(pixel[2] - b) <= 2; };
+        passed = near(inside, 140, 26, 38) && near(outside, 25, 51, 76);
     }
-    SDL_DestroyWindow(window);
-    SDL_Quit();
-    std::puts("clean shutdown");
-    return 0;
+    std::puts(passed ? "clean shutdown" : "window clears: FAILED");
+    return passed ? 0 : 1;
 }

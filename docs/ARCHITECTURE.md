@@ -1,6 +1,6 @@
 # Architecture
 
-How the project should work. Nothing here is built yet: this describes the target, and `STATUS.md` says what exists.
+How the project should work. Most of this is the target, not what exists yet: `STATUS.md` says what's built.
 Once something is built, this file must describe it as it really is.
 
 ## Shape
@@ -60,7 +60,7 @@ Work this creates:
 
 ## HDR
 
-Today's swapchain only accepts 8-bit UNORM in `SRGB_NONLINEAR` (`renderer.cpp`), so all of this is new.
+Today's swapchain asks for 8-bit UNORM in `SRGB_NONLINEAR` (`src/vulkan/gpu.cpp`), so all of this is new.
 
 Rules, each aimed at a reason people reach for Special K or RenoDX:
 
