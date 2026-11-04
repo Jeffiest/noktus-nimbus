@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+MIRROR = False
 
 
 def fixture(work):
@@ -25,8 +26,9 @@ def capture(scene, build, out, seed, work, size):
     if "input" in scene:
         args += ["--input", str(HERE / "inputs" / scene["input"])]
     started = time.time()
+    extra = {"DC_NOKTUS_MIRROR": str(out / f"{name}.noktus.png")} if MIRROR else {}
     run = subprocess.run(args, capture_output=True, text=True, timeout=600,
-                         env={**os.environ, "DC_AUDIO": "off", "DC_PASS_TRACE": str(out / f"{name}.passes.json")}, cwd=build)
+                         env={**os.environ, "DC_AUDIO": "off", "DC_PASS_TRACE": str(out / f"{name}.passes.json"), **extra}, cwd=build)
     log = run.stdout + run.stderr
     device = next((line.split("using ", 1)[1] for line in log.splitlines() if line.startswith("Vulkan: using ")), "unknown")
     # A software device gives no error, only wrong colour: --headless falls back to llvmpipe on NVIDIA without a word.
@@ -35,6 +37,9 @@ def capture(scene, build, out, seed, work, size):
               "saved": shot.exists() and real_gpu, "device": device}
     if run.returncode != 0 or not result["saved"]:
         result["log"] = log[-1500:]
+    for line in log.splitlines():
+        if line.startswith("noktus mirror:"):
+            result["mirror"] = line
     return result
 
 
@@ -44,7 +49,10 @@ def main():
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--only", nargs="*")
     parser.add_argument("--jobs", type=int, default=4)
+    parser.add_argument("--mirror", action="store_true", help="also draw through Noktus, for mirror.py")
     options = parser.parse_args()
+    global MIRROR
+    MIRROR = options.mirror
     manifest = json.loads((HERE / "scenes.json").read_text())
     scenes = [s for s in manifest["scenes"] if not options.only or s["name"] in options.only]
     options.out.mkdir(parents=True, exist_ok=True)

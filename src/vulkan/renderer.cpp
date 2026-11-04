@@ -115,6 +115,9 @@ public:
                 vkDestroySwapchainKHR(device_, swapchain_, nullptr);
             }
             for (Frame &frame : frames_) {
+                for (Image &image : frame.retired) {
+                    DestroyImage(image);
+                }
                 DestroyBuffer(frame.vertices);
                 vkDestroyFence(device_, frame.done, nullptr);
                 vkDestroySemaphore(device_, frame.acquired, nullptr);
@@ -173,8 +176,8 @@ public:
     void DestroyTexture(TextureId texture) override {
         const auto found = textures_.find(texture);
         if (found != textures_.end()) {
-            vkDeviceWaitIdle(device_);
-            DestroyImage(found->second);
+            // The tick being recorded may already draw with it, so it lives until the GPU is done with this frame.
+            frames_[frame_index_].retired.push_back(found->second);
             textures_.erase(found);
         }
     }
@@ -196,6 +199,10 @@ public:
     void BeginTick() override {
         Frame &frame = frames_[frame_index_];
         Check(vkWaitForFences(device_, 1, &frame.done, VK_TRUE, UINT64_MAX), "vkWaitForFences");
+        for (Image &image : frame.retired) {
+            DestroyImage(image);
+        }
+        frame.retired.clear();
         if (swapchain_ != VK_NULL_HANDLE) {
             VkResult result = vkAcquireNextImageKHR(device_, swapchain_, UINT64_MAX, frame.acquired, VK_NULL_HANDLE, &image_index_);
             if (result == VK_ERROR_OUT_OF_DATE_KHR) {
@@ -313,6 +320,7 @@ private:
         VkFence         done = VK_NULL_HANDLE;
         VkSemaphore     acquired = VK_NULL_HANDLE;
         Buffer          vertices;
+        std::vector<Image> retired;
     };
 
     std::uint32_t MemoryType(std::uint32_t allowed, VkMemoryPropertyFlags wanted) const {

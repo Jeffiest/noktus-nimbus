@@ -4,7 +4,7 @@ Updated 2026-11-03.
 
 ## Now
 
-Stage 1 step 4 is under way. Slice 1 is done: Vulkan starts and presents. Slice 2, 2D, is being built.
+Stage 1 step 4 is under way. Slice 1 is done. Slice 2 is working as a mirror beside today's renderer.
 
 ## Next
 
@@ -55,6 +55,9 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
 
 - 2026-11-03: step 3 slice 6, step 3 finished. Raw palette check: flattening is safe. Results under "Textures and palettes" in
   `MoonSea/MoonSea-notes.md`. `gfx` types still appear in game code, and `app`, `main` and `platform` still call `gfx` directly.
+
+- 2026-11-03: step 4 slice 2: Noktus draws 2D from materials. `DC_NOKTUS_MIRROR=<path>` runs it offscreen beside today's renderer and writes its picture, so
+  it's built up without breaking the game. `floor_select`, the one pure 2D scene, matches to within 1 of 255 everywhere. All 32 scenes run.
 
 ## Noticed
 

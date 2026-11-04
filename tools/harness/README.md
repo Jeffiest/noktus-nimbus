@@ -53,6 +53,11 @@ any tick starts, in no display list.
 Measures every scene one at a time, from a Release build, with nothing else running. Results and the baseline are in
 [PERFORMANCE.md](../../docs/PERFORMANCE.md).
 
+## Mirror
+
+`capture.py --mirror` also draws each scene through Noktus, offscreen, and `mirror.py <folder>` compares the two pictures. Today's renderer still
+runs the game. Render targets are never read across, or the mirror would show today's renderer's own drawing and prove nothing.
+
 ## Scenes
 
 `scenes.json` lists 32 at 1280x720: town at each time of day, interiors at each time of day, all seven dungeons, a back
