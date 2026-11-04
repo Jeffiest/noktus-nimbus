@@ -32,17 +32,21 @@ say so. Kazarov's guessing stays until step 13, since Kazarov isn't changed; a t
 Done when: no draw in the scene set disagrees with its declared layer, and output is pixel identical.
 
 **3. Separate the game from the GS (XL, the biggest step).**
-The game stops speaking GS. It submits a scene to an adapter that still drives today's renderer:
-- materials in place of draw state, classified from frame-name codes and blend settings (5)
-- textures by name in place of TBP0/CBP keys (11)
-- opacity separated from ambient alpha
-- a retained scene with previous and current transforms in place of display list replays (21)
-- text blink as a draw-time colour, weapon icons copied by colour
-- field units (20): the conversion already sits in one place (`MGPortLogicalX`, `MGPortLogicalY` and friends in
-  `gs_state.cpp`); the new interface takes logical units, so the game's calls convert as they move to it
-- the raw palette check tool, to settle the patch copies (see "Textures and palettes" in `MoonSea/MoonSea-notes.md`)
+The game's drawing goes through one adapter onto Noktus's own interface, still driving today's renderer. The game's calls
+keep their PS2 terms, as arguments to its own drawing functions; nothing past the adapter sees them. In slices, each proven
+pixel identical:
 
-Done when: no game code outside the adapter uses GS terms, and output is pixel identical.
+1. Noktus's scene and material interface, with no PS2 types.
+2. The adapter: the game's drawing functions and the files that use `gfx` directly go through it. Materials are built
+   from the game's state at each draw, and from frame-name codes and blend settings (5).
+3. Opacity separated from ambient alpha; text blink as a draw-time colour.
+4. Textures by name in place of TBP0/CBP keys (11); weapon icons copied by colour.
+5. A retained scene with previous and current transforms in place of display list replays (21); field units (20) converted
+   at the boundary. The conversion already sits in one place (`MGPortLogicalX`, `MGPortLogicalY` and friends in
+   `gs_state.cpp`). The riskiest slice.
+6. The raw palette check tool, to settle the patch copies (see "Textures and palettes" in `MoonSea/MoonSea-notes.md`).
+
+Done when: only the adapter talks to the renderer, nothing past it uses GS terms, and output is pixel identical.
 
 ## New renderer: same look
 
@@ -96,8 +100,8 @@ Low, Medium, High and Ultra filled in from real measurements, every setting expo
 Done when: every preset looks correct, and Ultra reaches the engine's limits.
 
 **13. Remove the old renderer (M).**
-Delete GS-shaped rendering: `draw.frag`'s GS logic, TEXA, the texture registry's VRAM identity, the adapter. Full
-playthrough check.
+Delete GS-shaped rendering: `draw.frag`'s GS logic, TEXA, the texture registry's VRAM identity. The adapter stays for as long
+as Chronicle's game code is the game, since its calls still use PS2 terms. Full playthrough check.
 Done when: no PS2 rendering remains, and Stage 1 is finished.
 
 ## Risks to watch

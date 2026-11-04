@@ -18,6 +18,13 @@ Once something is built, this file must describe it as it really is.
 - Game logic stays in the game and doesn't change: ticks, fishing, collision, `in_water`.
 - Logic ticks and display frames stay separate, with transforms interpolated between ticks.
 
+## Interface
+
+The public headers are in `include/noktus/`: `types.hpp`, `material.hpp`, `scene.hpp` and `renderer.hpp`. A game describes each tick
+through `noktus::Renderer`; `tools/check_interface.sh` keeps PS2 terms out. Materials say how a surface looks, never how
+hardware once drew it. Opacity is its own value, separate from light. First draft, 2026-11-03: expect it to grow as the
+adapter needs more.
+
 ## Planned passes
 
 Draft, to refine. 3D runs in linear HDR; 2D and UI have their own SDR target, so they can stay exact in both modes.

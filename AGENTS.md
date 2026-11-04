@@ -62,6 +62,7 @@ Scratch work goes in your own temporary space. Research that must last goes in M
 
 - No PS2 rendering if it can be helped. No GS draw state, TEXA, VRAM identity or palette logic in the renderer. No PS2
   emulation of any kind, and nothing copied from PCSX2: read it for understanding only.
+- Noktus's public headers hold no PS2 terms and no Chronicle or Kazarov types: `tools/check_interface.sh` must pass.
 - PBR standards win. Get as close to Chronicle as possible without breaking them.
 - The look target is today's Chronicle, not raw PS2 output.
 - If lighting must change, keep artist intent. If you're unsure of the intent, ask.

@@ -4,7 +4,7 @@ Updated 2026-11-03.
 
 ## Now
 
-Stage 1 step 3 is under way. No renderer code exists yet.
+Stage 1 step 3 is under way: slice 1, the interface, is written. No renderer code exists yet.
 
 ## Next
 
@@ -16,7 +16,7 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
 
 | Area | Agent or tool | Since | Task |
 |---|---|---|---|
-| none | | | |
+| Step 3 game and GS | Claude | 2026-11-03 | Survey and slices on Chronicle's `noktus` branch |
 
 ## Done so far
 

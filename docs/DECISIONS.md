@@ -52,6 +52,10 @@ someone to add later, but don't cater to them.
   its design may rely on staying attached to them. Decided 2026-11-03.
 - **The renderer is written fresh.** Kazarov's code may be used where it helps, under its MIT terms with its notice kept.
   PS2-shaped code stays behind. Decided 2026-11-03.
+- **Step 3 puts the boundary at the game's drawing functions** (`set2DSprite`, `MGDraw`, `MGFillBox`, `MGMoveImage`, `MGSetGs*`),
+  rather than rewriting about 1,400 call sites. The renderer sees no PS2 concepts, but PS2 terms stay in the game's calls
+  until they're moved or the game logic is replaced. **To be revisited when the decision about Chronicle has to be made.**
+  Decided 2026-11-03.
 - **`noktus` is based on the owner's `testing` branch,** to carry all of those improvements. Decided 2026-11-03.
 - **Chronicle plugs in for now, as a bridge.** It's how the game runs while Noktus is built, for as long as that doesn't
   compromise the modernisation. Decided 2026-11-03.
