@@ -26,7 +26,7 @@ def capture(scene, build, out, seed, work, size):
         args += ["--input", str(HERE / "inputs" / scene["input"])]
     started = time.time()
     run = subprocess.run(args, capture_output=True, text=True, timeout=600,
-                         env={**os.environ, "DC_AUDIO": "off"}, cwd=build)
+                         env={**os.environ, "DC_AUDIO": "off", "DC_PASS_TRACE": str(out / f"{name}.passes.json")}, cwd=build)
     log = run.stdout + run.stderr
     device = next((line.split("using ", 1)[1] for line in log.splitlines() if line.startswith("Vulkan: using ")), "unknown")
     # A software device gives no error, only wrong colour: --headless falls back to llvmpipe on NVIDIA without a word.

@@ -5,8 +5,13 @@ Once something is built, this file must describe it as it really is.
 
 ## Shape
 
-- Noktus Nimbus is a renderer that Chronicle plugs into. It may become its own project later; that depends on how
-  Adubbz wants to run Chronicle.
+- Noktus Nimbus is planned as its own project. For now Chronicle plugs into it as a bridge, because the game code lives
+  there. Nothing here may rely on that lasting.
+- Noktus exposes its own interfaces. Chronicle adapts to them, never the other way round: no Chronicle or Kazarov types in
+  Noktus's public headers.
+- The renderer is written fresh. Kazarov's code may be used under its MIT licence with the notice kept, and PS2-shaped parts
+  stay behind. Copied code belongs to this project: fixes in Kazarov don't arrive by themselves.
+- No Chronicle code is copied into this repo. Chronicle has no licence.
 - The game submits a scene: meshes, materials, lights, 2D layers. It does not issue draws in sequence.
 - The renderer owns a render graph: named passes with declared inputs and outputs.
 - No PS2 concepts cross into the renderer: no GS draw state, TBP0/CBP keys, TEXA, palettes or VRAM identity.

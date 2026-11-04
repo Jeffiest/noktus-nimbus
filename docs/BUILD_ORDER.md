@@ -45,6 +45,7 @@ Done when: no game code outside the adapter uses GS terms, and output is pixel i
 ## New renderer: same look
 
 **4. Render graph, matching today (L).**
+Start by listing what is written fresh, what is reused from Kazarov and what stays behind, for the owner to review.
 New backend beside the old one: render graph, forward passes, today's gamma-space targets and per-vertex lighting. This
 proves the architecture before anything changes on purpose.
 Done when: all scenes are very close to Chronicle, on Windows, Linux and macOS.

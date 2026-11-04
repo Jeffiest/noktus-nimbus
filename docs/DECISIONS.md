@@ -48,9 +48,13 @@ someone to add later, but don't cater to them.
   copied from Chronicle, which has no licence. Decided 2026-11-03.
 - **Code layout.** Renderer code lives in this repo and plugs into Chronicle as a library, as Kazarov does.
   Chronicle-side work is on Chronicle's `noktus` branch. Decided 2026-11-03.
+- **Assume a divorce from Chronicle and Kazarov.** Noktus is planned as its own project, not a part of either. Nothing in
+  its design may rely on staying attached to them. Decided 2026-11-03.
+- **The renderer is written fresh.** Kazarov's code may be used where it helps, under its MIT terms with its notice kept.
+  PS2-shaped code stays behind. Decided 2026-11-03.
 - **`noktus` is based on the owner's `testing` branch,** to carry all of those improvements. Decided 2026-11-03.
-- **Chronicle plugs in for as long as that doesn't compromise the modernisation.** If it starts to, the project changes
-  course, and that decision goes to the owner. Decided 2026-11-03.
+- **Chronicle plugs in for now, as a bridge.** It's how the game runs while Noktus is built, for as long as that doesn't
+  compromise the modernisation. Decided 2026-11-03.
 
 ## Survey decisions
 
@@ -91,7 +95,13 @@ See "Material map test" in `MoonSea/MoonSea-notes.md` for results.
 
 ## Open questions
 
-- Distributing Chronicle with Noktus built in is a question for Adubbz: Chronicle has no licence.
+- **What a divorce can take from Chronicle.** Chronicle has no licence, so its code can't be copied into a distributed
+  project without its authors' permission. The game code is also derived from the retail game, which a licence from
+  them can't settle. Neither blocks work on this machine; both block distribution.
+  On Discord (2026-09-29), asked by drkm43 about cloning to a private repo given the missing licence, Adubbz said "You can
+  if you wanna" and "go for your life". That covers private clones, from one author. It isn't a licence to distribute,
+  but it suggests asking for one would be well received.
+- Which of Kazarov's non-rendering parts to reuse and which to rewrite: data, platform, audio.
 - How Stage 1 gets compared with Chronicle. The UI parity harness (two builds, pixel compare from a save) is the
   likely starting point. Real lighting won't match pixel for pixel, so scenes using it need a "looks correct" check
   (same mood, brightness and colour, side by side), with exact comparison kept for everything else.

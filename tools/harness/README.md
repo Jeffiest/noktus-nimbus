@@ -31,6 +31,17 @@ difference images to `diffs/`, and exits with status 1 if any scene differs.
   (2026-11-03, RTX 3070, driver 595.99.02). If that stops holding, find out why before trusting a result.
 - A different GPU or driver may change pixels, so keep reference and candidate on the same machine and driver.
 
+## Passes
+
+Every capture also writes a pass trace beside each picture (`DC_PASS_TRACE`). Then:
+
+    python3 tools/harness/passes.py <folder>     # fails on unnamed or uncounted draws
+    python3 tools/harness/framemap.py <folder> docs/FRAME_MAP.md
+
+Draws are counted in Chronicle's `render::` wrappers and checked each tick against the display list's own count, so a
+draw that skips the wrappers shows up as a mismatch. New draw code must use the wrappers. "Outside" is drawing done before
+any tick starts, in no display list.
+
 ## Scenes
 
 `scenes.json` lists 31 at 1280x720: town at each time of day, interiors at each time of day, all seven dungeons, a back
