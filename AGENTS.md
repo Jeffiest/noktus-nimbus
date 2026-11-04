@@ -99,7 +99,8 @@ Before a change is offered for commit, another agent reviews it. The owner asked
 - Don't change `tools/kazarov`. Kazarov belongs to Adubbz and is shared with ChronicleTwo. Noktus may use its code, keeping
   its MIT notice and leaving PS2-shaped code behind.
 - Plan for a divorce from both. Noktus's interfaces must not depend on them.
-- Never copy Chronicle code into this repo. Chronicle has no licence.
+- Never copy Chronicle code into this repo: see "What a divorce can take from Chronicle" in `docs/DECISIONS.md`.
+- Credit the Chronicle project and its contributors in `CREDITS.md`. Nothing here is ever sold.
 - If a Kazarov change would help Adubbz, add it to `kazarov-suggestions.md` and tell the owner. The owner decides what
   to bring to Adubbz.
 - Never contact upstream yourself: no issues, PRs or comments.

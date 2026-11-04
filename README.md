@@ -3,6 +3,8 @@
 A modern renderer for the Chronicle port of Dark Cloud, replacing every PS2-style rendering system: physically based
 lighting, real shadows, HDR, and better water, while keeping the game's look and the artists' intent.
 
+Noktus Nimbus comes from the Chronicle project and is built on its contributors' work: see [CREDITS.md](CREDITS.md). It is not for sale, and never will be.
+
 Early work: Noktus draws the game as a mirror beside today's renderer, and doesn't yet replace it. "Noktus Nimbus" is the leading name, not yet final.
 
 - [AGENTS.md](AGENTS.md): rules for AI agents, read first

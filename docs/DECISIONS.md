@@ -7,8 +7,7 @@ record it only once the owner agrees. Add new decisions at the end of a section 
 
 "MoonSea" is private only: Moon Sea is a Dark Cloud location. Leading candidate: **Noktus Nimbus** (short form Noktus).
 An invented spelling; *nimbus* is Latin for both a dark rain cloud and a halo of light. Quick web searches found nothing
-under that name, which is not a trademark clearance. Before going public: check USPTO, Steam and GitHub, and if it ever
-goes commercial, ask a lawyer whether "night cloud" sits too close to the game's name. Runner-up: Cloudbreak.
+under that name, which is not a trademark clearance. Before going public: check USPTO, Steam and GitHub. Runner-up: Cloudbreak.
 
 ## Scope and stages
 
@@ -47,6 +46,8 @@ someone to add later, but don't cater to them.
 - **`video.renderer` chooses the renderer for now,** defaulting to the old one until step 13. Decided 2026-11-03.
 - **Frame pacing goes wherever the code fits best.** Decided 2026-11-03.
 - **Modern frame pacing.** Frames are paced to the display, however current practice does it best. Decided 2026-11-03.
+- **Variable frame rates and variable refresh displays are supported, if possible.** A frame's motion is sampled for when it will really be shown, so nothing assumes a fixed interval. Decided 2026-11-04.
+- **Rendering and game logic run on separate threads: at least 2, scaling to as many as 8 where the work allows.** Game logic itself stays one thread, since it's retail code that doesn't change; the rest of the threads go to rendering and loading. Decided 2026-11-04.
 - **Desktop only.** Windows, Linux, macOS. Phones and Switch are dropped as targets, left possible for someone else.
 - **Render passes replace the game's draw order.** A render graph: named passes with declared inputs and outputs, fed by
   a scene the game submits, rather than draws issued in sequence.
@@ -59,6 +60,9 @@ someone to add later, but don't cater to them.
 
 - **Licence: MIT,** matching Kazarov. Noktus holds only new code, plus Kazarov code under its MIT terms, and nothing
   copied from Chronicle, which has no licence. Decided 2026-11-03.
+- **Minimum hardware: RTX 20 series and its AMD equivalent, at the lowest settings.** GTX 10 series is welcome if it works, but nothing gets rewritten for it. Nothing above Low has to run on the minimum. Decided 2026-11-04.
+- **Credit, and never sold.** Noktus comes from the Chronicle project and says so, crediting its contributors (`CREDITS.md`). Adubbz gave the owner permission to base this work on theirs,
+  reported by the owner 2026-11-04, and it can't be sold. The project will never go commercial. Decided 2026-11-04.
 - **Code layout.** Renderer code lives in this repo and plugs into Chronicle as a library, as Kazarov does.
   Chronicle-side work is on Chronicle's `noktus` branch. Decided 2026-11-03.
 - **Assume a divorce from Chronicle and Kazarov.** Noktus is planned as its own project, not a part of either. Nothing in
@@ -131,6 +135,9 @@ Fire and smoke textures get replaced with proper particles, where that can be do
   On Discord (2026-09-29), asked by drkm43 about cloning to a private repo given the missing licence, Adubbz said "You can
   if you wanna" and "go for your life". That covers private clones, from one author. It isn't a licence to distribute,
   but it suggests asking for one would be well received.
+  On 2026-11-04 the owner reported Adubbz's permission to base this work on theirs, with credit and no sale, and that Adubbz may step away from Chronicle for an unknown time. **Still open:** that speaks for
+  Adubbz's own work. carrdylan52 has more commits than Adubbz, and others have real work there. MIT would let anyone sell what's in this repo, so copying Chronicle code here would break "can't be sold".
+  Until the owner decides otherwise, nothing is copied from Chronicle.
 - Which of Kazarov's non-rendering parts to reuse and which to rewrite: data, platform, audio.
 - How Stage 1 gets compared with Chronicle. The UI parity harness (two builds, pixel compare from a save) is the
   likely starting point. Real lighting won't match pixel for pixel, so scenes using it need a "looks correct" check

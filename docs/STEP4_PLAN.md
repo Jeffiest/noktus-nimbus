@@ -56,8 +56,11 @@ Slice 5 could come earlier, right after meshes, if the stutter matters more than
 Worked out 2026-11-04. Each step is proven before the next starts.
 
 - **5a. Keep the tick.** Noktus records a tick as plain data (`src/tick.hpp`) and plays it at `EndTick`, in place of recording Vulkan commands as the game calls. Nothing changes on screen: all 32 scenes stay as they are.
-- **5b. Display frames.** Objects are matched between the last two ticks, so a tick can be drawn at any moment between them, with moved transforms, the camera, and vertices for what blends. Proven against today's renderer at the same moment, not by eye.
+- **5b. Display frames.** Objects are matched between the last two ticks, so a tick can be drawn at any moment between them, with moved transforms, the camera, and vertices for what blends. Proven against today's renderer at the same moment, not by eye: `capture.py --mirror --moment 0.5`, then `between.py`.
 - **5c. Pacing.** A render thread, a clock that follows the display, and motion sampled for when a frame will be shown. Needs a real window: a second window beside the game comes first, so the owner can judge it before the takeover list below is finished.
+  Display timing comes from the best a driver has: `VK_EXT_present_timing`, then `VK_KHR_present_wait`, then the frames' own timing. Frames wait before they're drawn, never after presenting, and how much latency to trade for steadiness is a setting.
+  The clock assumes no fixed interval between frames, so an unlocked frame rate and variable refresh displays work the same way as a fixed one.
+  A pool of up to 8 worker threads comes after the render thread, for recording commands, matching and uploads, sized by what's measured to help.
 
 ## Needed before Noktus owns the window
 

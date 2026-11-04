@@ -11,9 +11,10 @@ Once something is built, this file must describe it as it really is.
   Noktus's public headers.
 - The renderer is written fresh. Kazarov's code may be used under its MIT licence with the notice kept, and PS2-shaped parts
   stay behind. Copied code belongs to this project: fixes in Kazarov don't arrive by themselves.
-- No Chronicle code is copied into this repo. Chronicle has no licence.
+- No Chronicle code is copied into this repo: see "What a divorce can take from Chronicle" in [DECISIONS.md](DECISIONS.md).
 - The game submits a scene: meshes, materials, lights, 2D layers. It does not issue draws in sequence.
 - A tick is kept as plain data (`src/tick.hpp`) and played when it ends. Its draws wait for that; making textures and surfaces, and anything done between ticks, still reaches the GPU at once.
+- The last two ticks are kept, and each draw is linked to the one it continues (`src/motion`). A frame between ticks plays the last tick again with what moved moved, leaving out its updates and copies. It draws surfaces into stand-ins, so what later ticks read stays as the tick left it, and sees the picture the tick itself saw as the previous frame.
 - The renderer owns a render graph: named passes with declared inputs and outputs.
 - No PS2 concepts cross into the renderer: no GS draw state, TBP0/CBP keys, TEXA, palettes or VRAM identity.
 - Game logic stays in the game and doesn't change: ticks, fishing, collision, `in_water`.

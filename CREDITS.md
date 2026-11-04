@@ -1,9 +1,25 @@
 # Credits
 
+## Chronicle
+
+Noktus Nimbus comes from the Chronicle project, the native PC port of Dark Cloud, at https://github.com/TheMoonPeople/Chronicle. It wouldn't exist without
+the work of everyone below: the game it draws, the study of how that game works and the picture it's measured against are all theirs.
+
+Adubbz has given permission for this work to be based on theirs, on the understanding that Chronicle is credited and that their work isn't sold. Noktus Nimbus
+will never be sold.
+
+Chronicle's own credits:
+
+- **Developers:** carrdylan52, Adubbz, Alessandro Suha, Thomas Cantwell, Jeffiest, drkm9743
+- **Artists:** Carbon, SirFancyBacon
+- **Text font, Chronicle Sharp:** Tororoi, after the Dark Cloud Compendium Community Font by Dayuppy and Moonbunny
+
+Also in its history: anxiousintrovert, Vincent Lucero, columna1, IvanPerrella.
+
 ## Kazarov
 
-Noktus Nimbus reuses parts of Kazarov's Vulkan plumbing: device choice, swapchains, GPU memory and readback. Kazarov is by
-TheMoonPeople, at https://github.com/TheMoonPeople/Kazarov, and its licence follows. Source files that came from it say so at the top.
+Noktus Nimbus reuses parts of Kazarov's Vulkan plumbing: device choice, swapchains, GPU memory and readback. `src/motion.cpp` closely follows the matrix maths and matching rules of its
+display list. Kazarov is by TheMoonPeople, at https://github.com/TheMoonPeople/Kazarov, and its licence follows. Source files that came from it say so at the top.
 
 ```
 MIT License
