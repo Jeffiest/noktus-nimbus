@@ -16,7 +16,7 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
 
 | Area | Agent or tool | Since | Task |
 |---|---|---|---|
-| none | | | |
+| Step 3 slice 3 | Claude | 2026-11-03 | Opacity and text blink on Chronicle's `noktus` branch |
 
 ## Done so far
 
@@ -52,8 +52,8 @@ Problems found outside someone's claim, for the owner to sort.
 - Chronicle's truncation report needs regenerating before any PR from `noktus`: the hooks moved lines in
   `editloop.cpp` and `movechara.cpp`.
 - Frame pacing, reported by the owner 2026-11-03: interpolated frames are very unstable, and 60 fps is steadier but not as steady
-  as PCSX2. For step 3 slice 5 and the optimisation pass. **To verify:** measured on a real window; the harness runs offscreen
-  and can't see this.
+  as PCSX2. Real-window logs point at pacing, not logic or GPU load: see "Frame pacing" in `MoonSea/MoonSea-notes.md`. For step 3
+  slice 5. Causes inferred, **to verify**.
 - Fixed on `noktus`: villagers, event NPCs and the player took no fog. A retail bug: `SetAttr(attr, 1, 4)` sets the fog value then
   applies only the clip bit; it should be `0x44`. Reference renewed to include it; `reference/testing-407e52ca` kept.
 - Fake shadows take no fog either: step 8 replaces them.

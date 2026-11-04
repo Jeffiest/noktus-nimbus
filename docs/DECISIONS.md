@@ -41,6 +41,7 @@ someone to add later, but don't cater to them.
   in the project's life. Low's performance goal is this, not a lower average than today, which at 0.3 ms of GPU time isn't a
   meaningful target. Decided 2026-11-03.
 - **The fog fix is accepted.** Chronicle plus the fix is the new reference. Decided 2026-11-03.
+- **Modern frame pacing.** Frames are paced to the display, however current practice does it best. Decided 2026-11-03.
 - **Desktop only.** Windows, Linux, macOS. Phones and Switch are dropped as targets, left possible for someone else.
 - **Render passes replace the game's draw order.** A render graph: named passes with declared inputs and outputs, fed by
   a scene the game submits, rather than draws issued in sequence.

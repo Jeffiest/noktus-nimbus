@@ -17,6 +17,7 @@ Once something is built, this file must describe it as it really is.
 - No PS2 concepts cross into the renderer: no GS draw state, TBP0/CBP keys, TEXA, palettes or VRAM identity.
 - Game logic stays in the game and doesn't change: ticks, fishing, collision, `in_water`.
 - Logic ticks and display frames stay separate, with transforms interpolated between ticks.
+- Display frames are paced to the display, motion is sampled for when a frame will be shown, and a tick boundary never stalls.
 
 ## Interface
 
