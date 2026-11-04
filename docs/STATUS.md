@@ -4,12 +4,11 @@ Updated 2026-11-03.
 
 ## Now
 
-Stage 1 step 3 is finished. No renderer code exists yet.
+Stage 1 step 4 is under way. Slice 1, a window, is being built.
 
 ## Next
 
-Step 4 of [BUILD_ORDER.md](BUILD_ORDER.md): render graph, matching today, starting with the list of what's written fresh, what's reused
-from Kazarov and what stays behind, for the owner to review.
+The slices in [STEP4_PLAN.md](STEP4_PLAN.md).
 
 ## Claims
 

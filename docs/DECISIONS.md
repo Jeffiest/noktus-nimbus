@@ -41,6 +41,11 @@ someone to add later, but don't cater to them.
   in the project's life. Low's performance goal is this, not a lower average than today, which at 0.3 ms of GPU time isn't a
   meaningful target. Decided 2026-11-03.
 - **The fog fix is accepted.** Chronicle plus the fix is the new reference. Decided 2026-11-03.
+- **Reuse Kazarov's Vulkan plumbing, with credit** (`CREDITS.md`). Everything PS2-shaped is written fresh. Decided 2026-11-03.
+- **Optimised Vulkan only,** with MoltenVK on Mac. Decided 2026-11-03.
+- **Our own render graph,** kept small. Decided 2026-11-03.
+- **`video.renderer` chooses the renderer for now,** defaulting to the old one until step 13. Decided 2026-11-03.
+- **Frame pacing goes wherever the code fits best.** Decided 2026-11-03.
 - **Modern frame pacing.** Frames are paced to the display, however current practice does it best. Decided 2026-11-03.
 - **Desktop only.** Windows, Linux, macOS. Phones and Switch are dropped as targets, left possible for someone else.
 - **Render passes replace the game's draw order.** A render graph: named passes with declared inputs and outputs, fed by
