@@ -6,11 +6,14 @@
 #include <cstring>
 #include <functional>
 #include <map>
+#include <set>
 #include <stdexcept>
+#include <variant>
 #include <vector>
 
 #include "noktus/vulkan_renderer.hpp"
 #include "placement.hpp"
+#include "tick.hpp"
 #include "vulkan/gpu.hpp"
 #include "vulkan/pipelines.hpp"
 
@@ -21,7 +24,7 @@ namespace {
 constexpr std::uint32_t kFramesInFlight = 2;
 constexpr VkDeviceSize  kVertexBytes = 16u << 20;
 constexpr VkDeviceSize  kObjectBytes = kObjectStride * 16384;
-constexpr VkDeviceSize  kMeshDataBytes = 32u << 20;
+constexpr VkDeviceSize  kUploadBytes = 32u << 20;
 
 Mat4 Multiply(const Mat4 &a, const Mat4 &b) {
     Mat4 out{};
@@ -58,7 +61,10 @@ public:
             }
             gpu_.DestroyBuffer(frame.vertices);
             gpu_.DestroyBuffer(frame.objects);
-            gpu_.DestroyBuffer(frame.mesh_data);
+            gpu_.DestroyBuffer(frame.uploads);
+            if (frame.pixels.buffer != VK_NULL_HANDLE) {
+                gpu_.DestroyBuffer(frame.pixels);
+            }
             vkDestroyFence(gpu_.Device(), frame.done, nullptr);
             vkDestroySemaphore(gpu_.Device(), frame.acquired, nullptr);
         }
@@ -84,52 +90,45 @@ public:
     }
 
     void UpdateTexture(TextureId texture, std::uint32_t level, const TexelRect &rect, std::span<const std::uint8_t> pixels) override {
-        const auto found = textures_.find(texture);
-        if (found == textures_.end() || found->second.surface || level >= found->second.levels || rect.width == 0 || rect.height == 0) {
+        const Image *image = LiveTexture(texture);
+        if (image == nullptr || image->surface || level >= image->levels || rect.width == 0 || rect.height == 0) {
             return;
         }
         // Compared by subtraction, because a far-off rectangle's end would wrap round to a small number.
-        const std::uint32_t width = std::max(found->second.width >> level, 1u);
-        const std::uint32_t height = std::max(found->second.height >> level, 1u);
+        const std::uint32_t width = std::max(image->width >> level, 1u);
+        const std::uint32_t height = std::max(image->height >> level, 1u);
         if (rect.x >= width || rect.width > width - rect.x || rect.y >= height || rect.height > height - rect.y) {
             return;
         }
-        if (pixels.size() < static_cast<std::size_t>(rect.width) * rect.height * 4) {
+        const std::size_t bytes = static_cast<std::size_t>(rect.width) * rect.height * 4;
+        if (pixels.size() < bytes) {
             return;
         }
-        Buffer staging = gpu_.MakeBuffer(pixels.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
-        std::memcpy(staging.mapped, pixels.data(), pixels.size());
-        const Image &image = found->second;
-        Recording([&](VkCommandBuffer commands) {
-            Barrier(commands, image.image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                    VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_READ_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-                    VK_ACCESS_2_TRANSFER_WRITE_BIT, image.levels);
-            VkBufferImageCopy copy = {};
-            copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, level, 0, 1};
-            copy.imageOffset = {static_cast<std::int32_t>(rect.x), static_cast<std::int32_t>(rect.y), 0};
-            copy.imageExtent = {rect.width, rect.height, 1};
-            vkCmdCopyBufferToImage(commands, staging.buffer, image.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
-            Barrier(commands, image.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-                    VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-                    VK_ACCESS_2_SHADER_READ_BIT, image.levels);
-        });
         if (in_tick_) {
-            Retiring().retired_buffers.push_back(staging);
-        } else {
-            gpu_.DestroyBuffer(staging);
+            const std::size_t first_byte = tick_.pixels.size();
+            tick_.pixels.insert(tick_.pixels.end(), pixels.begin(), pixels.begin() + static_cast<std::ptrdiff_t>(bytes));
+            tick_.commands.emplace_back(Tick::UpdateTexture{texture, level, rect, first_byte});
+            return;
         }
+        Buffer staging = gpu_.MakeBuffer(bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
+        std::memcpy(staging.mapped, pixels.data(), bytes);
+        Recording([&](VkCommandBuffer commands) { UploadTexture(commands, *image, level, rect, staging.buffer, 0); });
+        gpu_.DestroyBuffer(staging);
     }
 
     void DestroyTexture(TextureId texture) override {
-        const auto found = textures_.find(texture);
-        if (found != textures_.end() && texture != last_frame_ && texture != white_) {
-            if (texture == drawing_to_) {
+        if (LiveTexture(texture) == nullptr || texture == last_frame_ || texture == white_) {
+            return;
+        }
+        if (in_tick_) {
+            // The tick may already draw with it, and it hasn't been played yet.
+            if (texture == recording_to_) {
                 DrawTo(SurfaceId::None);
             }
-            // A tick may already draw with it, so it lives until the GPU is done with that frame.
-            Retiring().retired.push_back(found->second);
-            textures_.erase(found);
+            doomed_textures_.insert(texture);
+            return;
         }
+        RetireTexture(texture);
     }
 
     MeshId CreateMesh(std::span<const Vertex3D> vertices, std::span<const std::uint32_t> indices) override {
@@ -145,42 +144,33 @@ public:
     }
 
     void UpdateMesh(MeshId id, std::uint32_t first, std::span<const Vertex3D> vertices) override {
-        const auto found = meshes_.find(id);
-        if (found == meshes_.end() || vertices.empty() || first + vertices.size() > found->second.vertex_count) {
+        const Mesh *mesh = LiveMesh(id);
+        if (mesh == nullptr || vertices.empty() || first + vertices.size() > mesh->vertex_count) {
             return;
         }
-        // Draws already recorded, and the tick still on the GPU, read this mesh as it was: a copy takes its place among them.
+        if (in_tick_) {
+            const auto first_vertex = static_cast<std::uint32_t>(tick_.vertices.size());
+            tick_.vertices.insert(tick_.vertices.end(), vertices.begin(), vertices.end());
+            tick_.commands.emplace_back(Tick::UpdateMesh{id, first, first_vertex, static_cast<std::uint32_t>(vertices.size())});
+            return;
+        }
         const VkDeviceSize bytes = vertices.size() * sizeof(GpuVertex3D);
-        VkBufferCopy       copy = {0, first * sizeof(GpuVertex3D), bytes};
-        const VkBuffer     mesh = found->second.vertices.buffer;
-        if (!in_tick_) {
-            Buffer staging = gpu_.MakeBuffer(bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
-            WriteVertices(static_cast<GpuVertex3D *>(staging.mapped), vertices);
-            Recording([&](VkCommandBuffer commands) { vkCmdCopyBuffer(commands, staging.buffer, mesh, 1, &copy); });
-            gpu_.DestroyBuffer(staging);
-            return;
-        }
-        Frame &frame = frames_[frame_index_];
-        if (mesh_data_used_ + bytes > kMeshDataBytes) {
-            dropped_++;
-            return;
-        }
-        WriteVertices(reinterpret_cast<GpuVertex3D *>(static_cast<std::uint8_t *>(frame.mesh_data.mapped) + mesh_data_used_), vertices);
-        copy.srcOffset = mesh_data_used_;
-        mesh_data_used_ += bytes;
-        Recording([&](VkCommandBuffer commands) {
-            vkCmdCopyBuffer(commands, frame.mesh_data.buffer, mesh, 1, &copy);
-            CopiesDone(commands);
-        });
+        const VkBufferCopy copy = {0, first * sizeof(GpuVertex3D), bytes};
+        Buffer             staging = gpu_.MakeBuffer(bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
+        WriteVertices(static_cast<GpuVertex3D *>(staging.mapped), vertices);
+        Recording([&](VkCommandBuffer commands) { vkCmdCopyBuffer(commands, staging.buffer, mesh->vertices.buffer, 1, &copy); });
+        gpu_.DestroyBuffer(staging);
     }
 
     void DestroyMesh(MeshId id) override {
-        const auto found = meshes_.find(id);
-        if (found != meshes_.end()) {
-            Retiring().retired_buffers.push_back(found->second.vertices);
-            Retiring().retired_buffers.push_back(found->second.indices);
-            meshes_.erase(found);
+        if (LiveMesh(id) == nullptr) {
+            return;
         }
+        if (in_tick_) {
+            doomed_meshes_.insert(id); // the tick may already draw it, and it hasn't been played yet
+            return;
+        }
+        RetireMesh(id);
     }
 
     SurfaceId Surface(const SurfaceDesc &desc) override {
@@ -218,35 +208,345 @@ public:
 
     void DrawTo(SurfaceId surface) override {
         const auto id = static_cast<TextureId>(surface);
-        if (id == drawing_to_) {
+        if (!in_tick_ || id == recording_to_) {
             return;
         }
-        PauseRendering();
-        drawing_to_ = id;
+        if (const Image *image = LiveTexture(id); id != TextureId::None && (image == nullptr || !image->surface)) {
+            throw std::invalid_argument("DrawTo: no such surface");
+        }
+        recording_to_ = id;
+        tick_.commands.emplace_back(Tick::DrawTo{id});
     }
 
     void GrabScreen(SurfaceId surface) override {
-        const auto found = textures_.find(static_cast<TextureId>(surface));
-        if (found == textures_.end() || !in_tick_) {
-            return;
+        const auto id = static_cast<TextureId>(surface);
+        if (in_tick_ && LiveTexture(id) != nullptr) {
+            tick_.commands.emplace_back(Tick::GrabScreen{id});
         }
-        const Image &image = found->second;
-        Copy(target_, {0, 0, target_.logical_width, target_.logical_height}, image, {0, 0, image.logical_width, image.logical_height}, VK_FILTER_LINEAR);
     }
 
     bool CopySceneDepth(const Rect &source) override {
-        const Image &target = Drawing();
-        if (target.depth == VK_NULL_HANDLE || !in_tick_ || !gpu_.CanBlitDepth()) {
+        const Image *target = recording_to_ == TextureId::None ? &target_ : LiveTexture(recording_to_);
+        if (target == nullptr || target->depth == VK_NULL_HANDLE || !in_tick_ || !gpu_.CanBlitDepth()) {
             return false;
         }
+        tick_.commands.emplace_back(Tick::CopySceneDepth{source});
+        return true;
+    }
+
+    TextureId SurfaceTexture(SurfaceId surface) override { return static_cast<TextureId>(surface); }
+
+    TextureId LastFrame() override { return last_frame_; }
+
+    void Blit(TextureId from, const TexelRect &from_rect, TextureId to, const TexelRect &to_rect, Filter filter) override {
+        const bool from_screen = from == TextureId::None;
+        const bool to_screen = to == TextureId::None;
+        if ((!from_screen && LiveTexture(from) == nullptr) || (!to_screen && LiveTexture(to) == nullptr)) {
+            return;
+        }
+        if (in_tick_) {
+            tick_.commands.emplace_back(Tick::Blit{from, from_rect, to, to_rect, filter});
+        } else if (!from_screen && !to_screen) { // the screen only holds a picture during a tick
+            Copy(textures_.at(from), from_rect, textures_.at(to), to_rect, ToFilter(filter));
+        }
+    }
+
+    std::uint64_t DroppedDraws() const override { return dropped_; }
+
+    void SetCamera(const Camera &camera) override { camera_ = camera; }
+    void SetPass(Pass) override {}
+
+    void Clear(const Color &color, bool clear_color, float depth, bool clear_depth, const std::optional<Rect> &area) override {
+        if (in_tick_) {
+            tick_.commands.emplace_back(Tick::Clear{color, clear_color, depth, clear_depth, area});
+        }
+    }
+
+    void ClearShadowVolumes() override {
+        if (in_tick_) {
+            tick_.commands.emplace_back(Tick::ClearShadowVolumes{});
+        }
+    }
+
+    void Draw(const MeshDraw &draw) override {
+        if (!in_tick_ || LiveMesh(draw.mesh) == nullptr || draw.index_count == 0) {
+            return;
+        }
+        Tick::MeshRecord record;
+        record.draw = draw;
+        AddMesh(std::move(record));
+    }
+
+    void Draw(const Draw2D &draw) override {
+        if (!in_tick_ || draw.vertices.empty()) {
+            return;
+        }
+        Tick::FlatRecord record;
+        record.primitive = draw.primitive;
+        record.material = draw.material;
+        record.material.albedo = Sampled(draw.material.albedo);
+        record.layer = draw.layer;
+        record.anchor = draw.anchor;
+        record.first_vertex = static_cast<std::uint32_t>(tick_.flat_vertices.size());
+        record.vertex_count = static_cast<std::uint32_t>(draw.vertices.size());
+        tick_.flat_vertices.insert(tick_.flat_vertices.end(), draw.vertices.begin(), draw.vertices.end());
+        tick_.flats.push_back(std::move(record));
+        tick_.commands.emplace_back(Tick::Flat{static_cast<std::uint32_t>(tick_.flats.size() - 1)});
+    }
+
+    void Draw(std::span<const Vertex3D> vertices, std::span<const std::uint32_t> indices, const MeshDraw &draw) override {
+        if (!in_tick_ || draw.index_count == 0) {
+            return;
+        }
+        Tick::MeshRecord record;
+        record.draw = draw;
+        record.immediate = true;
+        record.first_vertex = static_cast<std::uint32_t>(tick_.vertices.size());
+        record.vertex_count = static_cast<std::uint32_t>(vertices.size());
+        record.first_index = static_cast<std::uint32_t>(tick_.indices.size());
+        record.index_count = static_cast<std::uint32_t>(indices.size());
+        tick_.vertices.insert(tick_.vertices.end(), vertices.begin(), vertices.end());
+        tick_.indices.insert(tick_.indices.end(), indices.begin(), indices.end());
+        AddMesh(std::move(record));
+    }
+
+    void BeginTick() override {
+        if (in_tick_) {
+            return; // the game can leave a tick without ending it, and carries on with it
+        }
+        tick_.Reset();
+        recording_to_ = TextureId::None;
+        in_tick_ = true;
+    }
+
+    void EndTick() override {
+        if (!in_tick_) {
+            return;
+        }
+        in_tick_ = false;
+        try {
+            Play(tick_);
+        } catch (...) {
+            RetireDoomed();
+            throw;
+        }
+        RetireDoomed();
+    }
+
+    std::vector<std::uint8_t> Read(std::uint32_t *width, std::uint32_t *height) {
+        *width = *height = 0;
+        if (!has_picture_ || in_tick_) {
+            return {};
+        }
+        vkDeviceWaitIdle(gpu_.Device());
+        const VkDeviceSize bytes = static_cast<VkDeviceSize>(target_width_) * target_height_ * 4;
+        Buffer             readback = gpu_.MakeBuffer(bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+        gpu_.OneShot([&](VkCommandBuffer commands) {
+            VkBufferImageCopy copy = {};
+            copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+            copy.imageExtent = {target_width_, target_height_, 1};
+            vkCmdCopyImageToBuffer(commands, target_.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback.buffer, 1, &copy);
+            CopiesDone(commands, VK_PIPELINE_STAGE_2_HOST_BIT, VK_ACCESS_2_HOST_READ_BIT);
+        });
+        const auto *data = static_cast<const std::uint8_t *>(readback.mapped);
+        std::vector<std::uint8_t> pixels(data, data + bytes);
+        gpu_.DestroyBuffer(readback);
+        *width = target_width_;
+        *height = target_height_;
+        return pixels;
+    }
+
+private:
+    struct Mesh {
+        Buffer      vertices;
+        Buffer      indices;
+        std::size_t vertex_count = 0;
+    };
+
+    struct Frame {
+        VkCommandBuffer commands = VK_NULL_HANDLE;
+        VkFence         done = VK_NULL_HANDLE;
+        VkSemaphore     acquired = VK_NULL_HANDLE;
+        Buffer          vertices;
+        Buffer          objects;
+        Buffer          uploads;
+        Buffer          pixels;
+        VkDeviceSize    pixels_size = 0;
+        std::vector<Image> retired;
+        std::vector<Buffer> retired_buffers;
+    };
+
+    static VkFilter ToFilter(Filter filter) { return filter == Filter::Nearest ? VK_FILTER_NEAREST : VK_FILTER_LINEAR; }
+
+    // What the game may still use: what it has destroyed this tick only waits to be played.
+    const Image *LiveTexture(TextureId id) const {
+        const auto found = textures_.find(id);
+        return found == textures_.end() || doomed_textures_.contains(id) ? nullptr : &found->second;
+    }
+
+    const Mesh *LiveMesh(MeshId id) const {
+        const auto found = meshes_.find(id);
+        return found == meshes_.end() || doomed_meshes_.contains(id) ? nullptr : &found->second;
+    }
+
+    // A texture destroyed earlier in the tick draws as no texture, as it would have had the tick been drawn as it went.
+    TextureId Sampled(TextureId texture) const { return LiveTexture(texture) != nullptr ? texture : TextureId::None; }
+
+    void RetireTexture(TextureId texture) {
+        const auto found = textures_.find(texture);
+        Retiring().retired.push_back(found->second);
+        textures_.erase(found);
+    }
+
+    void RetireMesh(MeshId id) {
+        const auto found = meshes_.find(id);
+        Retiring().retired_buffers.push_back(found->second.vertices);
+        Retiring().retired_buffers.push_back(found->second.indices);
+        meshes_.erase(found);
+    }
+
+    void RetireDoomed() {
+        for (const TextureId texture : doomed_textures_) {
+            RetireTexture(texture);
+        }
+        doomed_textures_.clear();
+        for (const MeshId mesh : doomed_meshes_) {
+            RetireMesh(mesh);
+        }
+        doomed_meshes_.clear();
+    }
+
+    void AddMesh(Tick::MeshRecord &&record) {
+        record.draw.material.albedo = Sampled(record.draw.material.albedo);
+        record.camera = tick_.CameraIndex(camera_);
+        tick_.meshes.push_back(std::move(record));
+        tick_.commands.emplace_back(Tick::Mesh{static_cast<std::uint32_t>(tick_.meshes.size() - 1)});
+    }
+
+    // Draws a tick as one frame.
+    void Play(const Tick &tick) {
+        BeginFrame(tick);
+        try {
+            for (const Tick::Command &command : tick.commands) {
+                std::visit([&](const auto &step) { Run(tick, step); }, command);
+            }
+        } catch (...) {
+            // Submitted half-drawn, the frame's fence and semaphores end as the next frame expects them. If that fails too, frame_unfinished_ stops the renderer.
+            EndFrame();
+            throw;
+        }
+        EndFrame();
+    }
+
+    void Run(const Tick &, const Tick::DrawTo &step) {
+        PauseRendering();
+        drawing_to_ = step.target;
+    }
+
+    void Run(const Tick &, const Tick::Clear &step) {
         Frame &frame = frames_[frame_index_];
+        EnsureRendering();
+        std::array<VkClearAttachment, 2> attachments = {};
+        std::uint32_t                    count = 0;
+        if (step.clear_color) {
+            const Color &color = step.color;
+            attachments[count].aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+            attachments[count].clearValue.color = {{color.r, color.g, color.b, Drawing().has_alpha ? color.a : 1.0f}};
+            count++;
+        }
+        if (step.clear_depth) {
+            attachments[count].aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
+            attachments[count].clearValue.depthStencil = {step.depth, 0};
+            count++;
+        }
+        const Image    &drawing = Drawing();
+        const PixelRect pixels = step.area ? PlaceClip(drawing, *step.area) : PixelRect{0, 0, static_cast<std::int32_t>(drawing.width), static_cast<std::int32_t>(drawing.height)};
+        if (count != 0 && pixels.right > pixels.left && pixels.bottom > pixels.top) {
+            VkClearRect rect = {{{pixels.left, pixels.top}, {static_cast<std::uint32_t>(pixels.right - pixels.left), static_cast<std::uint32_t>(pixels.bottom - pixels.top)}}, 0, 1};
+            vkCmdClearAttachments(frame.commands, count, attachments.data(), 1, &rect);
+        }
+    }
+
+    void Run(const Tick &, const Tick::ClearShadowVolumes &) {
+        EnsureRendering();
+        VkClearAttachment attachment = {};
+        attachment.aspectMask = VK_IMAGE_ASPECT_STENCIL_BIT;
+        attachment.clearValue.depthStencil = {0.0f, 0};
+        VkClearRect rect = {{{0, 0}, {Drawing().width, Drawing().height}}, 0, 1};
+        vkCmdClearAttachments(frames_[frame_index_].commands, 1, &attachment, 1, &rect);
+    }
+
+    void Run(const Tick &tick, const Tick::Mesh &step) {
+        const Tick::MeshRecord &record = tick.meshes[step.index];
+        const Camera           &camera = tick.cameras[record.camera];
+        if (!record.immediate) {
+            const Mesh &mesh = meshes_.at(record.draw.mesh);
+            RecordMesh(record.draw, camera, mesh.vertices.buffer, 0, mesh.indices.buffer, 0);
+            return;
+        }
+        Frame             &frame = frames_[frame_index_];
+        const auto         vertices = tick.Vertices(record.first_vertex, record.vertex_count);
+        const auto         indices = tick.Indices(record);
+        const VkDeviceSize vertex_bytes = vertices.size() * sizeof(GpuVertex3D);
+        if (uploads_used_ + vertex_bytes + indices.size_bytes() + 16 > kUploadBytes) {
+            dropped_++;
+            return;
+        }
+        auto              *base = static_cast<std::uint8_t *>(frame.uploads.mapped);
+        const VkDeviceSize vertex_offset = uploads_used_;
+        WriteVertices(reinterpret_cast<GpuVertex3D *>(base + vertex_offset), vertices);
+        const VkDeviceSize index_offset = (vertex_offset + vertex_bytes + 3) & ~VkDeviceSize{3};
+        std::memcpy(base + index_offset, indices.data(), indices.size_bytes());
+        uploads_used_ = (index_offset + indices.size_bytes() + 15) & ~VkDeviceSize{15};
+        RecordMesh(record.draw, camera, frame.uploads.buffer, vertex_offset, frame.uploads.buffer, index_offset);
+    }
+
+    void Run(const Tick &tick, const Tick::Flat &step) { Record2D(tick.flats[step.index], tick.FlatVertices(tick.flats[step.index])); }
+
+    void Run(const Tick &tick, const Tick::UpdateMesh &step) {
+        // Draws already played, and the tick still on the GPU, read this mesh as it was: a copy takes its place among them.
+        Frame             &frame = frames_[frame_index_];
+        const VkDeviceSize bytes = step.vertex_count * sizeof(GpuVertex3D);
+        if (uploads_used_ + bytes > kUploadBytes) {
+            dropped_++;
+            return;
+        }
+        WriteVertices(reinterpret_cast<GpuVertex3D *>(static_cast<std::uint8_t *>(frame.uploads.mapped) + uploads_used_), tick.Vertices(step.first_vertex, step.vertex_count));
+        const VkBufferCopy copy = {uploads_used_, step.first * sizeof(GpuVertex3D), bytes};
+        uploads_used_ = (uploads_used_ + bytes + 15) & ~VkDeviceSize{15};
+        const VkBuffer mesh = meshes_.at(step.mesh).vertices.buffer;
+        Recording([&](VkCommandBuffer commands) {
+            vkCmdCopyBuffer(commands, frame.uploads.buffer, mesh, 1, &copy);
+            CopiesDone(commands);
+        });
+    }
+
+    void Run(const Tick &, const Tick::UpdateTexture &step) {
+        const VkBuffer pixels = frames_[frame_index_].pixels.buffer;
+        Recording([&](VkCommandBuffer commands) { UploadTexture(commands, textures_.at(step.texture), step.level, step.rect, pixels, step.first_byte); });
+    }
+
+    void Run(const Tick &, const Tick::Blit &step) {
+        const Image &from = step.from == TextureId::None ? target_ : textures_.at(step.from);
+        const Image &to = step.to == TextureId::None ? target_ : textures_.at(step.to);
+        Copy(from, step.from_rect, to, step.to_rect, ToFilter(step.filter));
+    }
+
+    void Run(const Tick &, const Tick::GrabScreen &step) {
+        const Image &image = textures_.at(step.surface);
+        Copy(target_, {0, 0, target_.logical_width, target_.logical_height}, image, {0, 0, image.logical_width, image.logical_height}, VK_FILTER_LINEAR);
+    }
+
+    void Run(const Tick &, const Tick::CopySceneDepth &step) {
+        const Image &target = Drawing();
+        Frame       &frame = frames_[frame_index_];
         PauseRendering();
         const auto move = [&](VkImage image, VkImageLayout from, VkImageLayout to) {
             Barrier(frame.commands, image, from, to, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
                     VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT, 1, kDepthAspects);
         };
         constexpr VkImageLayout kAttachment = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-        const PixelRect         area = PlaceRect(target_, source);
+        const PixelRect         area = PlaceRect(target_, step.source);
         VkImageBlit             blit = {};
         blit.srcSubresource = {VK_IMAGE_ASPECT_DEPTH_BIT, 0, 0, 1};
         blit.srcOffsets[0] = {area.left, area.top, 0};
@@ -258,104 +558,43 @@ public:
         vkCmdBlitImage(frame.commands, depth_image_, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, target.depth, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_NEAREST);
         move(depth_image_, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, kAttachment);
         move(target.depth, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, kAttachment);
-        return true;
     }
 
-    TextureId SurfaceTexture(SurfaceId surface) override { return static_cast<TextureId>(surface); }
-
-    TextureId LastFrame() override { return last_frame_; }
-
-    void Blit(TextureId from, const TexelRect &from_rect, TextureId to, const TexelRect &to_rect, Filter filter) override {
-        const auto source = textures_.find(from);
-        const auto target = textures_.find(to);
-        const bool from_screen = from == TextureId::None;
-        const bool to_screen = to == TextureId::None;
-        if ((!from_screen && source == textures_.end()) || (!to_screen && target == textures_.end())) {
-            return;
-        }
-        if (!in_tick_ && (from_screen || to_screen)) {
-            return; // the screen only holds a picture during a tick
-        }
-        const Image &a = from_screen ? target_ : source->second;
-        const Image &b = to_screen ? target_ : target->second;
-        Copy(a, from_rect, b, to_rect, filter == Filter::Nearest ? VK_FILTER_NEAREST : VK_FILTER_LINEAR);
+    static void UploadTexture(VkCommandBuffer commands, const Image &image, std::uint32_t level, const TexelRect &rect, VkBuffer source, VkDeviceSize offset) {
+        Barrier(commands, image.image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                VK_ACCESS_2_SHADER_READ_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, image.levels);
+        VkBufferImageCopy copy = {};
+        copy.bufferOffset = offset;
+        copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, level, 0, 1};
+        copy.imageOffset = {static_cast<std::int32_t>(rect.x), static_cast<std::int32_t>(rect.y), 0};
+        copy.imageExtent = {rect.width, rect.height, 1};
+        vkCmdCopyBufferToImage(commands, source, image.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
+        Barrier(commands, image.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+                VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_READ_BIT, image.levels);
     }
 
-    std::uint64_t DroppedDraws() const override { return dropped_; }
-
-    void SetCamera(const Camera &camera) override { camera_ = camera; }
-    void SetPass(Pass) override {}
-    void Clear(const Color &color, bool clear_color, float depth, bool clear_depth, const std::optional<Rect> &area) override {
-        if (!in_tick_) {
-            return;
+    // Texture updates have a buffer of their own, sized to the tick: the uploads can't spill, so nothing else may use them up.
+    void StagePixels(Frame &frame, std::span<const std::uint8_t> pixels) {
+        const VkDeviceSize bytes = pixels.size();
+        if (frame.pixels_size < bytes || (frame.pixels_size > Tick::kKeptPixelBytes && bytes <= Tick::kKeptPixelBytes)) {
+            if (frame.pixels.buffer != VK_NULL_HANDLE) {
+                gpu_.DestroyBuffer(frame.pixels);
+            }
+            frame.pixels_size = 0;
+            if (bytes != 0) {
+                frame.pixels = gpu_.MakeBuffer(bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
+                frame.pixels_size = bytes;
+            }
         }
-        Frame                                &frame = frames_[frame_index_];
-        EnsureRendering();
-        std::array<VkClearAttachment, 2> attachments = {};
-        std::uint32_t                         count = 0;
-        if (clear_color) {
-            attachments[count].aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-            attachments[count].clearValue.color = {{color.r, color.g, color.b, Drawing().has_alpha ? color.a : 1.0f}};
-            count++;
-        }
-        if (clear_depth) {
-            attachments[count].aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
-            attachments[count].clearValue.depthStencil = {depth, 0};
-            count++;
-        }
-        const Image    &drawing = Drawing();
-        const PixelRect pixels = area ? PlaceClip(drawing, *area) : PixelRect{0, 0, static_cast<std::int32_t>(drawing.width), static_cast<std::int32_t>(drawing.height)};
-        if (count != 0 && pixels.right > pixels.left && pixels.bottom > pixels.top) {
-            VkClearRect rect = {{{pixels.left, pixels.top}, {static_cast<std::uint32_t>(pixels.right - pixels.left), static_cast<std::uint32_t>(pixels.bottom - pixels.top)}}, 0, 1};
-            vkCmdClearAttachments(frame.commands, count, attachments.data(), 1, &rect);
+        if (bytes != 0) {
+            std::memcpy(frame.pixels.mapped, pixels.data(), pixels.size());
         }
     }
 
-    void ClearShadowVolumes() override {
-        if (!in_tick_) {
-            return;
-        }
-        EnsureRendering();
-        VkClearAttachment attachment = {};
-        attachment.aspectMask = VK_IMAGE_ASPECT_STENCIL_BIT;
-        attachment.clearValue.depthStencil = {0.0f, 0};
-        VkClearRect rect = {{{0, 0}, {Drawing().width, Drawing().height}}, 0, 1};
-        vkCmdClearAttachments(frames_[frame_index_].commands, 1, &attachment, 1, &rect);
-    }
-
-    void Draw(const MeshDraw &draw) override {
-        const auto found = meshes_.find(draw.mesh);
-        if (in_tick_ && found != meshes_.end()) {
-            RecordMesh(draw, found->second.vertices.buffer, 0, found->second.indices.buffer, 0);
-        }
-    }
-    void Draw(const Draw2D &draw) override {
-        if (in_tick_) {
-            Record2D(draw);
-        }
-    }
-    void Draw(std::span<const Vertex3D> vertices, std::span<const std::uint32_t> indices, const MeshDraw &draw) override {
-        if (!in_tick_) {
-            return;
-        }
-        Frame             &frame = frames_[frame_index_];
-        const VkDeviceSize vertex_bytes = vertices.size() * sizeof(GpuVertex3D);
-        if (mesh_data_used_ + vertex_bytes + indices.size_bytes() + 16 > kMeshDataBytes) {
-            dropped_++;
-            return;
-        }
-        auto             *base = static_cast<std::uint8_t *>(frame.mesh_data.mapped);
-        const VkDeviceSize vertex_offset = mesh_data_used_;
-        WriteVertices(reinterpret_cast<GpuVertex3D *>(base + vertex_offset), vertices);
-        const VkDeviceSize index_offset = (vertex_offset + vertex_bytes + 3) & ~VkDeviceSize{3};
-        std::memcpy(base + index_offset, indices.data(), indices.size_bytes());
-        mesh_data_used_ = (index_offset + indices.size_bytes() + 15) & ~VkDeviceSize{15};
-        RecordMesh(draw, frame.mesh_data.buffer, vertex_offset, frame.mesh_data.buffer, index_offset);
-    }
-
-    void BeginTick() override {
-        if (in_tick_) {
-            return; // the game can leave a tick without ending it, and carries on with it
+    void BeginFrame(const Tick &tick) {
+        if (frame_unfinished_) {
+            // Its fence would never signal, and its semaphore can't be used again.
+            throw std::runtime_error("a frame failed before reaching the GPU, and the renderer can't go on");
         }
         Frame &frame = frames_[frame_index_];
         Check(vkWaitForFences(gpu_.Device(), 1, &frame.done, VK_TRUE, UINT64_MAX), "vkWaitForFences");
@@ -367,6 +606,8 @@ public:
             gpu_.DestroyBuffer(buffer);
         }
         frame.retired_buffers.clear();
+        StagePixels(frame, tick.pixels); // before anything is begun, so running out of memory leaves the frame as it was
+        frame_unfinished_ = true;
         if (gpu_.Swapchain() != VK_NULL_HANDLE) {
             VkResult result = vkAcquireNextImageKHR(gpu_.Device(), gpu_.Swapchain(), UINT64_MAX, frame.acquired, VK_NULL_HANDLE, &image_index_);
             if (result == VK_ERROR_OUT_OF_DATE_KHR) {
@@ -377,14 +618,13 @@ public:
                 Check(result, "vkAcquireNextImageKHR");
             }
         }
-        Check(vkResetFences(gpu_.Device(), 1, &frame.done), "vkResetFences");
         Check(vkResetCommandBuffer(frame.commands, 0), "vkResetCommandBuffer");
         VkCommandBufferBeginInfo begin = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
         begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
         Check(vkBeginCommandBuffer(frame.commands, &begin), "vkBeginCommandBuffer");
         vertex_used_ = 0;
         object_used_ = 0;
-        mesh_data_used_ = 0;
+        uploads_used_ = 0;
 
         Barrier(frame.commands, target_.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0,
                 VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
@@ -392,18 +632,14 @@ public:
         drawing_to_ = TextureId::None;
         rendering_ = false;
         first_pass_ = true;
-        in_tick_ = true;
+        playing_ = true;
         EnsureRendering(); // clears the screen, whatever the tick draws to first
     }
 
-    void EndTick() override {
-        if (!in_tick_) {
-            return;
-        }
+    void EndFrame() {
         Frame &frame = frames_[frame_index_];
         PauseRendering();
-        in_tick_ = false;
-        has_picture_ = true;
+        playing_ = false;
         Barrier(frame.commands, target_.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
                 VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
         // The finished picture stays readable for the next tick's feedback effects.
@@ -448,7 +684,10 @@ public:
             submit.signalSemaphoreInfoCount = 1;
             submit.pSignalSemaphoreInfos = &signal;
         }
+        Check(vkResetFences(gpu_.Device(), 1, &frame.done), "vkResetFences");
         Check(vkQueueSubmit2(gpu_.Queue(), 1, &submit, frame.done), "vkQueueSubmit2");
+        frame_unfinished_ = false;
+        has_picture_ = true;
 
         if (gpu_.Swapchain() != VK_NULL_HANDLE) {
             VkPresentInfoKHR present = {VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
@@ -466,47 +705,6 @@ public:
         }
         frame_index_ = (frame_index_ + 1) % kFramesInFlight;
     }
-
-    std::vector<std::uint8_t> Read(std::uint32_t *width, std::uint32_t *height) {
-        *width = *height = 0;
-        if (!has_picture_ || in_tick_) {
-            return {};
-        }
-        vkDeviceWaitIdle(gpu_.Device());
-        const VkDeviceSize bytes = static_cast<VkDeviceSize>(target_width_) * target_height_ * 4;
-        Buffer             readback = gpu_.MakeBuffer(bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
-        gpu_.OneShot([&](VkCommandBuffer commands) {
-            VkBufferImageCopy copy = {};
-            copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-            copy.imageExtent = {target_width_, target_height_, 1};
-            vkCmdCopyImageToBuffer(commands, target_.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback.buffer, 1, &copy);
-            CopiesDone(commands, VK_PIPELINE_STAGE_2_HOST_BIT, VK_ACCESS_2_HOST_READ_BIT);
-        });
-        const auto *data = static_cast<const std::uint8_t *>(readback.mapped);
-        std::vector<std::uint8_t> pixels(data, data + bytes);
-        gpu_.DestroyBuffer(readback);
-        *width = target_width_;
-        *height = target_height_;
-        return pixels;
-    }
-
-private:
-    struct Mesh {
-        Buffer      vertices;
-        Buffer      indices;
-        std::size_t vertex_count = 0;
-    };
-
-    struct Frame {
-        VkCommandBuffer commands = VK_NULL_HANDLE;
-        VkFence         done = VK_NULL_HANDLE;
-        VkSemaphore     acquired = VK_NULL_HANDLE;
-        Buffer          vertices;
-        Buffer          objects;
-        Buffer          mesh_data;
-        std::vector<Image> retired;
-        std::vector<Buffer> retired_buffers;
-    };
 
     void CreateTarget() {
         target_ = gpu_.MakeImage(target_width_, target_height_, 1,
@@ -559,13 +757,13 @@ private:
         first_pass_ = false;
     }
 
-    // What's retired waits for the GPU to finish the frame that may use it: between ticks, that's the one just submitted.
-    Frame &Retiring() { return frames_[in_tick_ ? frame_index_ : (frame_index_ + kFramesInFlight - 1) % kFramesInFlight]; }
+    // What's retired waits for the GPU to finish the frame that may use it: between frames, that's the one just submitted.
+    Frame &Retiring() { return frames_[playing_ ? frame_index_ : (frame_index_ + kFramesInFlight - 1) % kFramesInFlight]; }
 
-    // Commands that keep their place among what's drawn this tick; outside a tick they run at once.
+    // Commands that keep their place among what's being played; outside a frame they run at once.
     void Recording(const std::function<void(VkCommandBuffer)> &record) {
-        if (!in_tick_) {
-            // The tick just submitted may still be reading or writing the same things.
+        if (!playing_) {
+            // The frame just submitted may still be reading or writing the same things.
             gpu_.OneShot([&](VkCommandBuffer commands) {
                 CopiesDone(commands);
                 record(commands);
@@ -602,10 +800,11 @@ private:
         if (scratch_.width >= width && scratch_.height >= height) {
             return scratch_;
         }
+        Image larger = gpu_.MakeImage(std::max(width, scratch_.width), std::max(height, scratch_.height), 1, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
         if (scratch_.image != VK_NULL_HANDLE) {
             Retiring().retired.push_back(scratch_);
         }
-        scratch_ = gpu_.MakeImage(std::max(width, scratch_.width), std::max(height, scratch_.height), 1, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
+        scratch_ = larger;
         scratch_.surface = true;
         Barrier(commands, scratch_.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
                 VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
@@ -673,7 +872,7 @@ private:
         for (Frame &frame : frames_) {
             frame.vertices = gpu_.MakeBuffer(kVertexBytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
             frame.objects = gpu_.MakeBuffer(kObjectBytes, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
-            frame.mesh_data = gpu_.MakeBuffer(kMeshDataBytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
+            frame.uploads = gpu_.MakeBuffer(kUploadBytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
         }
         last_frame_ = static_cast<TextureId>(Surface({.width = target_width_, .height = target_height_, .shares_scene_depth = true}));
         // Draws without a texture still bind one.
@@ -769,11 +968,8 @@ private:
         vkCmdPushConstants(frame.commands, pipelines_.Layout(), VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(constants), &constants);
     }
 
-    void RecordMesh(const MeshDraw &draw, VkBuffer vertices, VkDeviceSize vertex_offset, VkBuffer indices, VkDeviceSize index_offset) {
+    void RecordMesh(const MeshDraw &draw, const Camera &camera, VkBuffer vertices, VkDeviceSize vertex_offset, VkBuffer indices, VkDeviceSize index_offset) {
         Frame &frame = frames_[frame_index_];
-        if (draw.index_count == 0) {
-            return;
-        }
         if (object_used_ + kObjectStride > kObjectBytes) {
             dropped_++;
             return;
@@ -785,7 +981,7 @@ private:
         EnsureRendering();
 
         ObjectConstants object = {};
-        const Mat4      mvp = Multiply(Multiply(Multiply(Multiply(camera_.projection, camera_.view), draw.projection), draw.transform), draw.local);
+        const Mat4      mvp = Multiply(Multiply(Multiply(Multiply(camera.projection, camera.view), draw.projection), draw.transform), draw.local);
         std::memcpy(object.mvp, mvp.data(), sizeof(object.mvp));
         for (std::size_t axis = 0; axis < 3; axis++) {
             // The object's axes at unit length: its normals turn with it, whatever its scale.
@@ -838,10 +1034,7 @@ private:
         vkCmdDrawIndexed(frame.commands, draw.index_count, 1, draw.first_index, 0, 0);
     }
 
-    void Record2D(const Draw2D &draw) {
-        if (draw.vertices.empty()) {
-            return;
-        }
+    void Record2D(const Tick::FlatRecord &draw, std::span<const Vertex2D> v) {
         Frame             &frame = frames_[frame_index_];
         const Material    &material = draw.material;
         const auto         found = textures_.find(material.albedo);
@@ -850,9 +1043,8 @@ private:
         EnsureRendering();
         const bool         lines = draw.primitive == Primitive2D::Lines || draw.primitive == Primitive2D::LineStrip;
         std::vector<GpuVertex> out;
-        out.reserve(draw.vertices.size() * 2);
+        out.reserve(v.size() * 2);
         const auto add = [&](const Vertex2D &vertex) { out.push_back(ToGpu(vertex, image, textured, draw.anchor)); };
-        const std::span<const Vertex2D> v = draw.vertices;
         switch (draw.primitive) {
             case Primitive2D::Triangles:
             case Primitive2D::Lines:
@@ -920,7 +1112,7 @@ private:
 
         // Anchored draws belong to the window's edges, not the frame's.
         const bool      frame_lines = lines && draw.anchor.x == 0 && draw.anchor.y == 0;
-        const PixelRect line_area = frame_lines ? PlaceLines(Drawing(), draw.vertices) : PixelRect{};
+        const PixelRect line_area = frame_lines ? PlaceLines(Drawing(), v) : PixelRect{};
         BindSurface(frame, material, textured, image, nullptr, frame_lines ? &line_area : nullptr);
         vkCmdDraw(frame.commands, static_cast<std::uint32_t>(out.size()), 1, 0, 0);
     }
@@ -951,14 +1143,20 @@ private:
     Image                                 target_;
     VkDeviceSize                          vertex_used_ = 0;
     VkDeviceSize                          object_used_ = 0;
-    VkDeviceSize                          mesh_data_used_ = 0;
+    VkDeviceSize                          uploads_used_ = 0;
     VkImage                               depth_image_ = VK_NULL_HANDLE;
     VkDeviceMemory                        depth_memory_ = VK_NULL_HANDLE;
     VkImageView                           depth_view_ = VK_NULL_HANDLE;
-    TextureId                             drawing_to_ = TextureId::None;
+    TextureId                             drawing_to_ = TextureId::None;   // while playing
+    TextureId                             recording_to_ = TextureId::None; // while the game describes a tick
     TextureId                             last_frame_ = TextureId::None;
     bool                                  rendering_ = false;
     bool                                  in_tick_ = false;
+    bool                                  playing_ = false;
+    bool                                  frame_unfinished_ = false; // begun on the GPU's fence and semaphores, and not submitted
+    Tick                                  tick_;
+    std::set<TextureId>                   doomed_textures_;
+    std::set<MeshId>                      doomed_meshes_;
     bool                                  has_picture_ = false;
     std::uint64_t                         dropped_ = 0;
     Image                                 scratch_;

@@ -87,7 +87,42 @@ int main() {
         pixels = noktus::ReadScreen(*renderer, &width, &height);
         const std::array<char, 5> columns = {Colour(pixels, width, 80), Colour(pixels, width, 240), Colour(pixels, width, 400), Colour(pixels, width, 560), 0};
         std::printf("several in a tick: %s\n", columns.data());
-        passed = before == 'W' && after == 'W' && moved == 'W' && left_behind == '.' && std::string_view(columns.data()) == "WWWW";
+
+        // Destroyed during a tick, a mesh still shows in what's drawn before, and what's drawn after is lost.
+        const noktus::MeshId doomed = renderer->CreateMesh(left, indices);
+        noktus::MeshDraw     doomed_draw = draw;
+        doomed_draw.mesh = doomed;
+        noktus::MeshDraw lost_draw = doomed_draw;
+        lost_draw.transform[12] = 1.0f; // on the right, where only this draw could show
+        renderer->BeginTick();
+        renderer->Draw(doomed_draw);
+        renderer->DestroyMesh(doomed);
+        renderer->Draw(lost_draw);
+        renderer->EndTick();
+        pixels = noktus::ReadScreen(*renderer, &width, &height);
+        const char kept = Colour(pixels, width, 160);
+        const char lost = Colour(pixels, width, 480);
+        std::printf("destroyed during a tick: before %c, after %c\n", kept, lost);
+
+        // Texture updates can't use up what meshes need: these two alone would fill the uploads.
+        std::vector<std::uint8_t> full(std::size_t{2048} * 2048 * 4, 255);
+        const noktus::TextureId   one = renderer->CreateTexture({.width = 2048, .height = 2048});
+        const noktus::TextureId   two = renderer->CreateTexture({.width = 2048, .height = 2048});
+        const std::uint64_t       dropped = renderer->DroppedDraws();
+        renderer->BeginTick();
+        renderer->UpdateTexture(one, 0, {0, 0, 2048, 2048}, full);
+        renderer->UpdateTexture(two, 0, {0, 0, 2048, 2048}, full);
+        renderer->Draw(left, indices, draw);
+        renderer->UpdateMesh(mesh, 0, right);
+        renderer->Draw(draw);
+        renderer->EndTick();
+        pixels = noktus::ReadScreen(*renderer, &width, &height);
+        const char immediate = Colour(pixels, width, 160);
+        const char updated = Colour(pixels, width, 480);
+        std::printf("beside large texture updates: immediate %c, updated %c, dropped %llu\n", immediate, updated, static_cast<unsigned long long>(renderer->DroppedDraws() - dropped));
+
+        passed = before == 'W' && after == 'W' && moved == 'W' && left_behind == '.' && std::string_view(columns.data()) == "WWWW" && kept == 'W' && lost == '.' && immediate == 'W' &&
+                 updated == 'W' && renderer->DroppedDraws() == dropped;
     }
     std::puts(passed ? "meshes: passed" : "meshes: FAILED");
     return passed ? 0 : 1;

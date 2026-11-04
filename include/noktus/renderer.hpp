@@ -31,7 +31,7 @@ public:
 
     /** Makes a surface. DestroyTexture of its SurfaceTexture ends it. */
     virtual SurfaceId Surface(const SurfaceDesc &desc) = 0;
-    /** Everything drawn from now on goes to this surface, or to the screen for None. */
+    /** Everything drawn from now on goes to this surface, or to the screen for None. During a tick, throws std::invalid_argument for anything else; between ticks, does nothing. */
     virtual void DrawTo(SurfaceId surface) = 0;
     /** Copies the 4:3 frame drawn to the screen so far over the whole of a surface. */
     virtual void GrabScreen(SurfaceId surface) = 0;

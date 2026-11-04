@@ -51,6 +51,14 @@ Each slice ends with a comparison on the Low bar: very close to Chronicle, in al
 
 Slice 5 could come earlier, right after meshes, if the stutter matters more than finishing effects first.
 
+## Slice 5 in steps
+
+Worked out 2026-11-04. Each step is proven before the next starts.
+
+- **5a. Keep the tick.** Noktus records a tick as plain data (`src/tick.hpp`) and plays it at `EndTick`, in place of recording Vulkan commands as the game calls. Nothing changes on screen: all 32 scenes stay as they are.
+- **5b. Display frames.** Objects are matched between the last two ticks, so a tick can be drawn at any moment between them, with moved transforms, the camera, and vertices for what blends. Proven against today's renderer at the same moment, not by eye.
+- **5c. Pacing.** A render thread, a clock that follows the display, and motion sampled for when a frame will be shown. Needs a real window: a second window beside the game comes first, so the owner can judge it before the takeover list below is finished.
+
 ## Needed before Noktus owns the window
 
 Found by review, 2026-11-04. The mirror draws offscreen at a fixed size, so none of it shows yet, and all of it must exist before `video.renderer` can pick Noktus.

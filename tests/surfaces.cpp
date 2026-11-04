@@ -1,5 +1,6 @@
 #include <array>
 #include <cstdio>
+#include <stdexcept>
 #include <vector>
 
 #include "test_window.hpp"
@@ -193,6 +194,28 @@ int main() {
         renderer->EndTick();
         Expect(*renderer, "behind the scene", 400, '.');
         Expect(*renderer, "clear of it", 900, 'R');
+
+        // Drawing to a surface that's gone is the caller's mistake, and says so.
+        {
+            const noktus::SurfaceId gone = renderer->Surface({.width = 640, .height = 480});
+            renderer->DestroyTexture(renderer->SurfaceTexture(gone));
+            const noktus::TextureId plain = renderer->CreateTexture({.width = 4, .height = 4});
+            const auto refused = [&](noktus::SurfaceId surface) {
+                try {
+                    renderer->DrawTo(surface);
+                } catch (const std::invalid_argument &) {
+                    return true;
+                }
+                return false;
+            };
+            renderer->BeginTick();
+            const bool gone_refused = refused(gone);
+            const bool plain_refused = refused(static_cast<noktus::SurfaceId>(plain));
+            Fill(*renderer, 0, 640, kRed, noktus::Layer2D::Window);
+            renderer->EndTick();
+            std::printf("drawing to a surface that's gone: %s, to a plain texture: %s\n", gone_refused ? "refused" : "allowed", plain_refused ? "refused" : "allowed");
+            g_failures += gone_refused && plain_refused ? 0 : 1;
+        }
 
         // Drawing between ticks does nothing, and costs nothing.
         Fill(*renderer, 0, 640, kRed, noktus::Layer2D::Window);

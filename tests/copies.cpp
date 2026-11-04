@@ -120,6 +120,40 @@ int main() {
         renderer->EndTick();
         Expect("after updates outside the texture", Columns(*renderer, 0, 640), "RGBW");
 
+        // Destroyed during a tick, a texture still shows in what's drawn before, and not in what's drawn after.
+        const noktus::TextureId doomed = Stripes(*renderer);
+        renderer->BeginTick();
+        DrawTexture(*renderer, doomed, 0, 320);
+        renderer->DestroyTexture(doomed);
+        DrawTexture(*renderer, doomed, 320, 640);
+        renderer->EndTick();
+        Expect("drawn before it was destroyed", Columns(*renderer, 0, 320), "RGBW");
+        Expect("drawn after it was destroyed", Columns(*renderer, 320, 640), "WWWW");
+
+        // Destroyed during a tick, a texture's copies and updates still happen first, and later ones are refused.
+        const noktus::TextureId source = Stripes(*renderer);
+        const noktus::TextureId copied = Stripes(*renderer);
+        renderer->BeginTick();
+        renderer->UpdateTexture(source, 0, {0, 0, 1, 1}, black);
+        renderer->Blit(source, {0, 0, 1, 1}, copied, {3, 0, 1, 1}, noktus::Filter::Nearest);
+        renderer->DestroyTexture(source);
+        renderer->Blit(source, {1, 0, 1, 1}, copied, {0, 0, 1, 1}, noktus::Filter::Nearest);
+        DrawTexture(*renderer, copied, 0, 640);
+        renderer->EndTick();
+        Expect("copied from a texture destroyed later", Columns(*renderer, 0, 640), "RGB.");
+
+        // Updates during a tick share a buffer made to fit, however large.
+        const noktus::TextureId large = renderer->CreateTexture({.width = 4096, .height = 2100});
+        std::vector<std::uint8_t> blue(std::size_t{4096} * 2100 * 4);
+        for (std::size_t i = 0; i < blue.size(); i += 4) {
+            blue[i + 2] = blue[i + 3] = 255;
+        }
+        renderer->BeginTick();
+        renderer->UpdateTexture(large, 0, {0, 0, 4096, 2100}, blue);
+        DrawTexture(*renderer, large, 0, 640);
+        renderer->EndTick();
+        Expect("after a very large update", Columns(*renderer, 0, 640), "BBBB");
+
         // A larger copy after a smaller one replaces the scratch image, which the tick may still be using.
         const noktus::TextureId warm = renderer->CreateTexture({.width = 16, .height = 16});
         const noktus::TextureId wide = renderer->CreateTexture({.width = 256, .height = 256});

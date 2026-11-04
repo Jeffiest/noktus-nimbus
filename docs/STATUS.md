@@ -16,7 +16,7 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
 
 | Area | Agent or tool | Since | Task |
 |---|---|---|---|
-| Step 4 | Claude | 2026-11-04 | The first real renderer, as a mirror of today's |
+| Step 4 | Claude | 2026-11-04 | Slice 5: retained scene and frame pacing |
 
 ## Done so far
 
@@ -86,6 +86,9 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
   last-frame barrier now fails it. A fifth, of those last fixes, found a texture update whose end wrapped past the bounds check, and `tools/validate.sh` passing on stale or renamed tests: it now builds first and
   runs the tests by name.
 
+- 2026-11-04: step 4 slice 5a: the retained tick. A tick is now plain data (`src/tick.hpp`), played at `EndTick`. All 32 Noktus pictures are byte-identical to the build before it.
+  What the game destroys during a tick waits for the tick to be played. A tick's texture updates share one buffer, sized to the tick. Reviewed: that buffer, a frame that survives an exception, and `DrawTo` refusing a dead surface came from it.
+
 ## Noticed
 
 Problems found outside someone's claim, for the owner to sort.
@@ -97,8 +100,7 @@ Problems found outside someone's claim, for the owner to sort.
 - A copy at one scale that runs past an image's edge is cut here. Today's renderer does that for `CopyTexture` but squeezes a `BlitTexture`. Cutting is deliberate: nothing means to squeeze.
 - Today's renderer forces alpha to 1 when drawing on a surface without alpha, and Noktus doesn't. No caller draws on one and then reads its alpha. **To verify** if one appears.
 - Colours on an edge-carried quad stretch with it, where Kazarov stops them at the frame's edge. It matters only to a gradient reaching the frame's edge. **To verify** if one shows.
-- `UpdateTexture` allocates a staging buffer per call during a tick, with no cap such as `UpdateMesh` has, and they live until the frame's fence. A load inside an unended tick could gather many. Measure before
-  Noktus takes over, on a driver with a low allocation limit.
+- A tick left unended grows without a cap, since nothing is played until it ends: a load inside one holds all its texture updates, and the mirror's `ReadAcross` adds to them. Pixels are given back after, but measure a real load before Noktus takes over.
 - `tools/validate.sh` checks the layer loaded at least once, not once per test, and doesn't prove the synchronisation setting took. All the tests share one environment, and the removed barrier shows it working.
 - `--jump edit:99` crashes Chronicle (segfault): the interior has no room to load. `--town-interior` avoids it.
 - Chronicle's truncation report needs regenerating before any PR from `noktus`: the hooks moved lines in
