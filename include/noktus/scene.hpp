@@ -117,6 +117,23 @@ struct MeshDraw {
 
 enum class Primitive2D : std::uint8_t { Triangles, TriangleStrip, TriangleFan, Quads, Lines, LineStrip };
 
+/** A texture. Its name is how recipes find it, so it stays the same from run to run. Pixels are RGBA, 8 bits a channel. */
+struct TextureDesc {
+    const char   *name = "";
+    std::uint32_t width = 0;
+    std::uint32_t height = 0;
+    std::uint32_t levels = 1; /**< Mip levels. */
+    bool          has_alpha = true;
+};
+
+/** A rectangle of texels. */
+struct TexelRect {
+    std::uint32_t x = 0;
+    std::uint32_t y = 0;
+    std::uint32_t width = 0;
+    std::uint32_t height = 0;
+};
+
 /** A surface: depth of field, water and frame copies draw into these. */
 struct SurfaceDesc {
     const char   *name = "";

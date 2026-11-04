@@ -4,7 +4,7 @@ Updated 2026-11-03.
 
 ## Now
 
-Stage 1 step 3 is under way. Slice 1 is done. Slices 1 to 3 are done. No renderer code exists yet.
+Stage 1 step 3 is under way. Slice 1 is done. Slices 1 to 4 are done. No renderer code exists yet.
 
 ## Next
 
@@ -16,7 +16,7 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
 
 | Area | Agent or tool | Since | Task |
 |---|---|---|---|
-| none | | | |
+| Step 3 slice 6 | Claude | 2026-11-03 | Raw palette check, in `tools/` here |
 
 ## Done so far
 
@@ -48,6 +48,10 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
   over as `MeshDraw::opacity`, and the shader only reads ambient's colour. Text blink: already a draw-time colour on both text paths
   (`dark`, through `GlyphTint` and `DrawGaijiFont`). `SetClut`'s palette write only matters to data with no baked textures,
   and goes with the old renderer at step 13.
+
+- 2026-11-03: step 3 slice 4, interface only. VRAM keys already stop in `port/src/render`, and baked textures are RGBA, so moves already copy
+  colours. Added textures and meshes to the interface, with names for recipes. `MakeNoneIcon` still edits raw sheet bytes, which
+  matters only once raw files go. Texture names reaching Noktus is step 4's work.
 
 ## Noticed
 

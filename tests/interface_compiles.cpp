@@ -3,6 +3,13 @@
 // Each public header stands alone, and a game can implement the interface.
 class NoRenderer final : public noktus::Renderer {
 public:
+    noktus::TextureId CreateTexture(const noktus::TextureDesc &) override { return noktus::TextureId::None; }
+    void UpdateTexture(noktus::TextureId, std::uint32_t, const noktus::TexelRect &, std::span<const std::uint8_t>) override {}
+    void CopyTexture(noktus::TextureId, const noktus::TexelRect &, noktus::TextureId, std::uint32_t, std::uint32_t) override {}
+    void DestroyTexture(noktus::TextureId) override {}
+    noktus::MeshId CreateMesh(std::span<const noktus::Vertex3D>, std::span<const std::uint32_t>) override { return noktus::MeshId::None; }
+    void UpdateMesh(noktus::MeshId, std::uint32_t, std::span<const noktus::Vertex3D>) override {}
+    void DestroyMesh(noktus::MeshId) override {}
     void BeginTick() override {}
     void EndTick() override {}
     void SetCamera(const noktus::Camera &) override {}

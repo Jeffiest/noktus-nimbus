@@ -40,10 +40,9 @@ pixel identical:
 2. The adapter: the game's drawing functions and the files that use `gfx` directly go through it. Materials are built
    from the game's state at each draw, and from frame-name codes and blend settings (5).
 3. Opacity separated from ambient alpha; text blink as a draw-time colour. Both turned out to be so already.
-4. Textures by name in place of TBP0/CBP keys (11); weapon icons copied by colour.
-5. A retained scene with previous and current transforms in place of display list replays (21); field units (20) converted
-   at the boundary. The conversion already sits in one place (`MGPortLogicalX`, `MGPortLogicalY` and friends in
-   `gs_state.cpp`). The riskiest slice.
+4. Textures by name in place of TBP0/CBP keys (11); weapon icons copied by colour. Mostly so already; the interface gained textures
+   and meshes.
+5. Moved to step 4: today's display lists are inside Kazarov, so a retained scene here would be a copy to throw away.
 6. The raw palette check tool, to settle the patch copies (see "Textures and palettes" in `MoonSea/MoonSea-notes.md`).
 
 Done when: only the adapter talks to the renderer, nothing past it uses GS terms, and output is pixel identical.
@@ -54,6 +53,9 @@ Done when: only the adapter talks to the renderer, nothing past it uses GS terms
 Start by listing what is written fresh, what is reused from Kazarov and what stays behind, for the owner to review.
 New backend beside the old one: render graph, forward passes, today's gamma-space targets and per-vertex lighting. This
 proves the architecture before anything changes on purpose.
+Also here, from step 3: a retained scene with previous and current transforms in place of display list replays (21), modern frame
+pacing to the display (see "Frame pacing" in `MoonSea/MoonSea-notes.md`), and field units (20) converted at the boundary. Their
+conversion already sits in one place (`MGPortLogicalX`, `MGPortLogicalY` and friends in `gs_state.cpp`).
 Done when: all scenes are very close to Chronicle, on Windows, Linux and macOS.
 
 **5. Linear HDR and output (M).**
