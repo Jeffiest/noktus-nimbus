@@ -33,8 +33,16 @@ public:
     virtual SurfaceId Surface(const SurfaceDesc &desc) = 0;
     /** Everything drawn from now on goes to this surface, or to the screen for None. */
     virtual void DrawTo(SurfaceId surface) = 0;
-    /** Copies what's been drawn to the screen so far into a surface. */
+    /** Copies the 4:3 frame drawn to the screen so far over the whole of a surface. */
     virtual void GrabScreen(SurfaceId surface) = 0;
+    /** Copies the scene's depth under this part of the frame over the whole of the surface being drawn to, which has its own depth. */
+    virtual void CopySceneDepth(const Rect &source) = 0;
+    /** The texture a surface's picture can be drawn from. */
+    virtual TextureId SurfaceTexture(SurfaceId surface) = 0;
+    /** The texture holding the last tick's finished picture. */
+    virtual TextureId LastFrame() = 0;
+    /** Copies a rectangle between textures and surfaces, scaling, in order with what's drawn. None is the screen. */
+    virtual void Blit(TextureId from, const TexelRect &from_rect, TextureId to, const TexelRect &to_rect, Filter filter) = 0;
 
     /** Everything drawn from now on belongs to this pass. */
     virtual void SetPass(Pass pass) = 0;

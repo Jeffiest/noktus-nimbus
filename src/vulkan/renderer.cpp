@@ -108,6 +108,22 @@ struct Image {
     std::uint32_t  height = 0;
     std::uint32_t  levels = 1;
     bool           has_alpha = true;
+    // Surfaces stay in one layout, so they can be drawn to and read from in order within a tick.
+    bool           surface = false;
+    // How a game's coordinates for this image land on its pixels.
+    float          scale_x = 1.0f;
+    float          scale_y = 1.0f;
+    float          offset_x = 0.0f;
+    float          offset_y = 0.0f;
+    bool           shares_depth = false;
+    // The size the game gives this image, and the axes along which it shows past that frame, as the window does.
+    std::uint32_t  logical_width = 0;
+    std::uint32_t  logical_height = 0;
+    bool           extends_x = false;
+    bool           extends_y = false;
+    VkImage        depth = VK_NULL_HANDLE;
+    VkDeviceMemory depth_memory = VK_NULL_HANDLE;
+    VkImageView    depth_view = VK_NULL_HANDLE;
 };
 
 void Check(VkResult result, const char *call) {
@@ -258,6 +274,9 @@ public:
     void DestroyTexture(TextureId texture) override {
         const auto found = textures_.find(texture);
         if (found != textures_.end()) {
+            if (texture == drawing_to_) {
+                DrawTo(SurfaceId::None);
+            }
             // The tick being recorded may already draw with it, so it lives until the GPU is done with this frame.
             frames_[frame_index_].retired.push_back(found->second);
             textures_.erase(found);
@@ -291,19 +310,136 @@ public:
         }
     }
 
-    SurfaceId Surface(const SurfaceDesc &) override { return SurfaceId::None; }
-    void      DrawTo(SurfaceId) override {}
-    void      GrabScreen(SurfaceId) override {}
+    SurfaceId Surface(const SurfaceDesc &desc) override {
+        const std::uint32_t logical_width = desc.shares_scene_depth ? static_cast<std::uint32_t>(kFrameWidth) : std::max(desc.width, 1u);
+        const std::uint32_t logical_height = desc.shares_scene_depth ? static_cast<std::uint32_t>(kFrameHeight) : std::max(desc.height, 1u);
+        const bool          full_height = desc.shares_scene_depth || (desc.follows_window && static_cast<float>(logical_height) >= kFrameHeight);
+        const bool          follows = desc.shares_scene_depth || desc.follows_window;
+        // Whatever its logical width, an image that follows the window lays it over the 4:3 frame and keeps the sides.
+        std::uint32_t width = follows ? target_width_ : static_cast<std::uint32_t>(std::lround(static_cast<float>(logical_width) * Scale()));
+        std::uint32_t height = full_height ? target_height_ : static_cast<std::uint32_t>(std::lround(static_cast<float>(logical_height) * Scale()));
+        width = std::max(width, 1u);
+        height = std::max(height, 1u);
+        const float scale_x = follows ? Scale() * kFrameWidth / static_cast<float>(logical_width) : static_cast<float>(width) / static_cast<float>(logical_width);
+        const float scale_y = full_height ? Scale() : static_cast<float>(height) / static_cast<float>(logical_height);
+        const float offset_x = follows ? OffsetX() : 0.0f;
+        const float offset_y = full_height ? OffsetY() : 0.0f;
+        Image image = MakeImage(width, height, 1,
+                                VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
+        image.surface = true;
+        image.has_alpha = desc.has_alpha;
+        image.scale_x = scale_x;
+        image.scale_y = scale_y;
+        image.offset_x = offset_x;
+        image.offset_y = offset_y;
+        image.shares_depth = desc.shares_scene_depth;
+        image.logical_width = logical_width;
+        image.logical_height = logical_height;
+        image.extends_x = follows;
+        image.extends_y = full_height;
+        if (!desc.shares_scene_depth) {
+            MakeDepth(image.width, image.height, &image.depth, &image.depth_memory, &image.depth_view);
+        }
+        OneShot([&](VkCommandBuffer commands) {
+            Barrier(commands, image.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                    VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
+            VkClearColorValue black = {{0.0f, 0.0f, 0.0f, 1.0f}};
+            VkImageSubresourceRange range = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+            vkCmdClearColorImage(commands, image.image, VK_IMAGE_LAYOUT_GENERAL, &black, 1, &range);
+            if (image.depth != VK_NULL_HANDLE) {
+                BarrierDepth(commands, image.depth);
+            }
+        });
+        const auto id = static_cast<TextureId>(++next_texture_);
+        textures_[id] = image;
+        return static_cast<SurfaceId>(id);
+    }
+
+    void DrawTo(SurfaceId surface) override {
+        const auto id = static_cast<TextureId>(surface);
+        if (id == drawing_to_) {
+            return;
+        }
+        PauseRendering();
+        drawing_to_ = id;
+    }
+
+    void GrabScreen(SurfaceId surface) override {
+        const auto found = textures_.find(static_cast<TextureId>(surface));
+        if (found == textures_.end()) {
+            return;
+        }
+        const Image &image = found->second;
+        Copy(target_, {0, 0, target_.logical_width, target_.logical_height}, image, {0, 0, image.logical_width, image.logical_height}, VK_FILTER_LINEAR);
+    }
+
+    void CopySceneDepth(const Rect &source) override {
+        const Image &target = Drawing();
+        if (target.depth == VK_NULL_HANDLE) {
+            return;
+        }
+        Frame &frame = frames_[frame_index_];
+        EnsureRendering(); // a first pass's clear has to come before the depth is read
+        PauseRendering();
+        const auto move = [&](VkImage image, VkImageLayout from, VkImageLayout to) {
+            VkImageMemoryBarrier2 barrier = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
+            barrier.srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+            barrier.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT;
+            barrier.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+            barrier.dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT;
+            barrier.oldLayout = from;
+            barrier.newLayout = to;
+            barrier.image = image;
+            barrier.subresourceRange = {VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT, 0, 1, 0, 1};
+            VkDependencyInfo dependency = {VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+            dependency.imageMemoryBarrierCount = 1;
+            dependency.pImageMemoryBarriers = &barrier;
+            vkCmdPipelineBarrier2(frame.commands, &dependency);
+        };
+        constexpr VkImageLayout kAttachment = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+        const auto              pixel = [](float value, float scale, float offset, std::uint32_t size) {
+            return std::clamp(static_cast<std::int32_t>(std::lround(value * scale + offset)), 0, static_cast<std::int32_t>(size));
+        };
+        VkImageBlit blit = {};
+        blit.srcSubresource = {VK_IMAGE_ASPECT_DEPTH_BIT, 0, 0, 1};
+        blit.srcOffsets[0] = {pixel(source.x, target_.scale_x, target_.offset_x, target_.width), pixel(source.y, target_.scale_y, target_.offset_y, target_.height), 0};
+        blit.srcOffsets[1] = {pixel(source.x + source.w, target_.scale_x, target_.offset_x, target_.width), pixel(source.y + source.h, target_.scale_y, target_.offset_y, target_.height), 1};
+        blit.dstSubresource = {VK_IMAGE_ASPECT_DEPTH_BIT, 0, 0, 1};
+        blit.dstOffsets[1] = {static_cast<std::int32_t>(target.width), static_cast<std::int32_t>(target.height), 1};
+        move(depth_image_, kAttachment, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+        move(target.depth, kAttachment, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+        vkCmdBlitImage(frame.commands, depth_image_, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, target.depth, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_NEAREST);
+        move(depth_image_, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, kAttachment);
+        move(target.depth, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, kAttachment);
+    }
+
+    TextureId SurfaceTexture(SurfaceId surface) override { return static_cast<TextureId>(surface); }
+
+    TextureId LastFrame() override { return last_frame_; }
+
+    void Blit(TextureId from, const TexelRect &from_rect, TextureId to, const TexelRect &to_rect, Filter filter) override {
+        const auto source = textures_.find(from);
+        const auto target = textures_.find(to);
+        const bool from_screen = from == TextureId::None;
+        const bool to_screen = to == TextureId::None;
+        if ((!from_screen && source == textures_.end()) || (!to_screen && target == textures_.end())) {
+            return;
+        }
+        const Image &a = from_screen ? target_ : source->second;
+        const Image &b = to_screen ? target_ : target->second;
+        Copy(a, from_rect, b, to_rect, filter == Filter::Nearest ? VK_FILTER_NEAREST : VK_FILTER_LINEAR);
+    }
 
     void SetCamera(const Camera &camera) override { camera_ = camera; }
     void SetPass(Pass) override {}
     void Clear(const Color &color, bool clear_color, float depth, bool clear_depth) override {
         Frame                                &frame = frames_[frame_index_];
+        EnsureRendering();
         std::array<VkClearAttachment, 2> attachments = {};
         std::uint32_t                         count = 0;
         if (clear_color) {
             attachments[count].aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-            attachments[count].clearValue.color = {{color.r, color.g, color.b, color.a}};
+            attachments[count].clearValue.color = {{color.r, color.g, color.b, Drawing().has_alpha ? color.a : 1.0f}};
             count++;
         }
         if (clear_depth) {
@@ -312,16 +448,17 @@ public:
             count++;
         }
         if (count != 0) {
-            VkClearRect rect = {{{0, 0}, {target_width_, target_height_}}, 0, 1};
+            VkClearRect rect = {{{0, 0}, {Drawing().width, Drawing().height}}, 0, 1};
             vkCmdClearAttachments(frame.commands, count, attachments.data(), 1, &rect);
         }
     }
 
     void ClearShadowVolumes() override {
+        EnsureRendering();
         VkClearAttachment attachment = {};
         attachment.aspectMask = VK_IMAGE_ASPECT_STENCIL_BIT;
         attachment.clearValue.depthStencil = {0.0f, 0};
-        VkClearRect rect = {{{0, 0}, {target_width_, target_height_}}, 0, 1};
+        VkClearRect rect = {{{0, 0}, {Drawing().width, Drawing().height}}, 0, 1};
         vkCmdClearAttachments(frames_[frame_index_].commands, 1, &attachment, 1, &rect);
     }
 
@@ -378,40 +515,29 @@ public:
         object_used_ = 0;
         mesh_data_used_ = 0;
 
-        Barrier(frame.commands, target_.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-                VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-                VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT);
-        BarrierDepth(frame.commands);
-        VkRenderingAttachmentInfo color = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
-        color.imageView = target_.view;
-        color.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-        color.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-        color.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-        color.clearValue.color = {{host_.clear_color.r, host_.clear_color.g, host_.clear_color.b, host_.clear_color.a}};
-        VkRenderingInfo rendering = {VK_STRUCTURE_TYPE_RENDERING_INFO};
-        rendering.renderArea.extent = {target_width_, target_height_};
-        rendering.layerCount = 1;
-        rendering.colorAttachmentCount = 1;
-        rendering.pColorAttachments = &color;
-        VkRenderingAttachmentInfo depth = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
-        depth.imageView = depth_view_;
-        depth.imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-        depth.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-        depth.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-        depth.clearValue.depthStencil = {0.0f, 0}; // reverse depth: 0 is far
-        rendering.pDepthAttachment = &depth;
-        rendering.pStencilAttachment = &depth;
-        vkCmdBeginRendering(frame.commands, &rendering);
-        VkViewport viewport = {0.0f, 0.0f, static_cast<float>(target_width_), static_cast<float>(target_height_), 0.0f, 1.0f};
-        vkCmdSetViewport(frame.commands, 0, 1, &viewport);
+        Barrier(frame.commands, target_.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0,
+                VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
+        BarrierDepth(frame.commands, depth_image_);
+        drawing_to_ = TextureId::None;
+        rendering_ = false;
+        first_pass_ = true;
     }
 
     void EndTick() override {
         Frame &frame = frames_[frame_index_];
-        vkCmdEndRendering(frame.commands);
-        Barrier(frame.commands, target_.image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-                VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-                VK_ACCESS_2_TRANSFER_READ_BIT);
+        EnsureRendering();
+        PauseRendering();
+        Barrier(frame.commands, target_.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+        // The finished picture stays readable for the next tick's feedback effects.
+        {
+            const Image &last = textures_.at(last_frame_);
+            VkImageCopy  copy = {};
+            copy.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+            copy.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+            copy.extent = {target_width_, target_height_, 1};
+            vkCmdCopyImage(frame.commands, target_.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, last.image, VK_IMAGE_LAYOUT_GENERAL, 1, &copy);
+        }
         if (swapchain_ != VK_NULL_HANDLE) {
             Barrier(frame.commands, images_[image_index_], VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                     VK_PIPELINE_STAGE_2_TRANSFER_BIT, 0, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
@@ -565,6 +691,11 @@ private:
     }
 
     void DestroyImage(Image &image) const {
+        if (image.depth != VK_NULL_HANDLE) {
+            vkDestroyImageView(device_, image.depth_view, nullptr);
+            vkDestroyImage(device_, image.depth, nullptr);
+            vkFreeMemory(device_, image.depth_memory, nullptr);
+        }
         vkDestroyImageView(device_, image.view, nullptr);
         vkDestroyImage(device_, image.image, nullptr);
         vkFreeMemory(device_, image.memory, nullptr);
@@ -595,39 +726,174 @@ private:
     void CreateTarget() {
         target_ = MakeImage(target_width_, target_height_, 1,
                             VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
+        target_.scale_x = target_.scale_y = Scale();
+        target_.offset_x = OffsetX();
+        target_.offset_y = OffsetY();
+        target_.logical_width = static_cast<std::uint32_t>(kFrameWidth);
+        target_.logical_height = static_cast<std::uint32_t>(kFrameHeight);
+        target_.extends_x = target_.extends_y = true;
+        MakeDepth(target_width_, target_height_, &depth_image_, &depth_memory_, &depth_view_);
+    }
+
+    void MakeDepth(std::uint32_t width, std::uint32_t height, VkImage *image, VkDeviceMemory *memory, VkImageView *view) const {
         VkImageCreateInfo info = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
         info.imageType = VK_IMAGE_TYPE_2D;
         info.format = kDepthFormat;
-        info.extent = {target_width_, target_height_, 1};
+        info.extent = {width, height, 1};
         info.mipLevels = 1;
         info.arrayLayers = 1;
         info.samples = VK_SAMPLE_COUNT_1_BIT;
         info.tiling = VK_IMAGE_TILING_OPTIMAL;
-        info.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
-        Check(vkCreateImage(device_, &info, nullptr, &depth_image_), "vkCreateImage");
+        info.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+        Check(vkCreateImage(device_, &info, nullptr, image), "vkCreateImage");
         VkMemoryRequirements needs;
-        vkGetImageMemoryRequirements(device_, depth_image_, &needs);
+        vkGetImageMemoryRequirements(device_, *image, &needs);
         VkMemoryAllocateInfo allocate = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
         allocate.allocationSize = needs.size;
         allocate.memoryTypeIndex = MemoryType(needs.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-        Check(vkAllocateMemory(device_, &allocate, nullptr, &depth_memory_), "vkAllocateMemory");
-        Check(vkBindImageMemory(device_, depth_image_, depth_memory_, 0), "vkBindImageMemory");
-        VkImageViewCreateInfo view = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
-        view.image = depth_image_;
-        view.viewType = VK_IMAGE_VIEW_TYPE_2D;
-        view.format = kDepthFormat;
-        view.subresourceRange = {VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT, 0, 1, 0, 1};
-        Check(vkCreateImageView(device_, &view, nullptr, &depth_view_), "vkCreateImageView");
+        Check(vkAllocateMemory(device_, &allocate, nullptr, memory), "vkAllocateMemory");
+        Check(vkBindImageMemory(device_, *image, *memory, 0), "vkBindImageMemory");
+        VkImageViewCreateInfo depth_view = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+        depth_view.image = *image;
+        depth_view.viewType = VK_IMAGE_VIEW_TYPE_2D;
+        depth_view.format = kDepthFormat;
+        depth_view.subresourceRange = {VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT, 0, 1, 0, 1};
+        Check(vkCreateImageView(device_, &depth_view, nullptr, view), "vkCreateImageView");
     }
 
-    void BarrierDepth(VkCommandBuffer commands) const {
+    const Image &Drawing() const { return drawing_to_ == TextureId::None ? target_ : textures_.at(drawing_to_); }
+
+    void PauseRendering() {
+        if (rendering_) {
+            vkCmdEndRendering(frames_[frame_index_].commands);
+            rendering_ = false;
+            // Whatever comes next may read what was just drawn.
+            VkMemoryBarrier2 memory = {VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
+            memory.srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+            memory.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT;
+            memory.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+            memory.dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT;
+            VkDependencyInfo dependency = {VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+            dependency.memoryBarrierCount = 1;
+            dependency.pMemoryBarriers = &memory;
+            vkCmdPipelineBarrier2(frames_[frame_index_].commands, &dependency);
+        }
+    }
+
+    void EnsureRendering() {
+        if (rendering_) {
+            return;
+        }
+        Frame       &frame = frames_[frame_index_];
+        const Image &target = Drawing();
+        const bool   screen = drawing_to_ == TextureId::None;
+        const bool   clear = screen && first_pass_;
+        VkRenderingAttachmentInfo color = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+        color.imageView = target.view;
+        color.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+        color.loadOp = clear ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
+        color.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        color.clearValue.color = {{host_.clear_color.r, host_.clear_color.g, host_.clear_color.b, host_.clear_color.a}};
+        const bool own_depth = target.depth_view != VK_NULL_HANDLE;
+        VkRenderingAttachmentInfo depth = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+        depth.imageView = own_depth ? target.depth_view : depth_view_;
+        depth.imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+        depth.loadOp = screen && first_pass_ ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
+        depth.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        depth.clearValue.depthStencil = {0.0f, 0}; // reverse depth: 0 is far
+        VkRenderingInfo rendering = {VK_STRUCTURE_TYPE_RENDERING_INFO};
+        rendering.renderArea.extent = {target.width, target.height};
+        rendering.layerCount = 1;
+        rendering.colorAttachmentCount = 1;
+        rendering.pColorAttachments = &color;
+        rendering.pDepthAttachment = &depth;
+        rendering.pStencilAttachment = &depth;
+        vkCmdBeginRendering(frame.commands, &rendering);
+        VkViewport viewport = {0.0f, 0.0f, static_cast<float>(target.width), static_cast<float>(target.height), 0.0f, 1.0f};
+        vkCmdSetViewport(frame.commands, 0, 1, &viewport);
+        rendering_ = true;
+        if (screen) {
+            first_pass_ = false;
+        }
+    }
+
+    // A copy edge to edge takes what both images keep past their frames too.
+    void Copy(const Image &from, const TexelRect &from_rect, const Image &to, const TexelRect &to_rect, VkFilter filter) {
+        const auto covers = [](std::uint32_t start, std::uint32_t length, std::uint32_t frame) { return start == 0 && length >= frame; };
+        const bool along_x = from.extends_x && to.extends_x && covers(from_rect.x, from_rect.width, from.logical_width) && covers(to_rect.x, to_rect.width, to.logical_width);
+        const bool along_y = from.extends_y && to.extends_y && covers(from_rect.y, from_rect.height, from.logical_height) && covers(to_rect.y, to_rect.height, to.logical_height);
+        const auto point = [](const Image &image, std::uint32_t x, std::uint32_t y) {
+            return VkOffset2D{std::clamp(static_cast<std::int32_t>(std::lround(static_cast<float>(x) * image.scale_x + image.offset_x)), 0, static_cast<std::int32_t>(image.width)),
+                              std::clamp(static_cast<std::int32_t>(std::lround(static_cast<float>(y) * image.scale_y + image.offset_y)), 0, static_cast<std::int32_t>(image.height))};
+        };
+        const auto corners = [&](const Image &image, const TexelRect &rect, VkOffset2D *low, VkOffset2D *high) {
+            *low = point(image, rect.x, rect.y);
+            *high = point(image, rect.x + rect.width, rect.y + rect.height);
+            if (along_x) {
+                low->x = 0;
+                high->x = static_cast<std::int32_t>(image.width);
+            }
+            if (along_y) {
+                low->y = 0;
+                high->y = static_cast<std::int32_t>(image.height);
+            }
+        };
+        VkOffset2D from_low, from_high, to_low, to_high;
+        corners(from, from_rect, &from_low, &from_high);
+        corners(to, to_rect, &to_low, &to_high);
+        RecordBlit(from, from_low, from_high, to, to_low, to_high, filter);
+    }
+
+    void RecordBlit(const Image &from, VkOffset2D from_low, VkOffset2D from_high, const Image &to, VkOffset2D to_low, VkOffset2D to_high, VkFilter filter) {
+        Frame &frame = frames_[frame_index_];
+        EnsureRendering(); // a first pass's clear has to come before anything reads the screen
+        PauseRendering();
+        const bool plain_from = !from.surface && from.image != target_.image;
+        const bool plain_to = !to.surface && to.image != target_.image;
+        if (plain_from) {
+            Barrier(frame.commands, from.image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                    VK_ACCESS_2_MEMORY_READ_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT, from.levels);
+        }
+        if (plain_to) {
+            Barrier(frame.commands, to.image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                    VK_ACCESS_2_MEMORY_READ_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, to.levels);
+        }
+        VkImageBlit blit = {};
+        blit.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        blit.srcOffsets[0] = {from_low.x, from_low.y, 0};
+        blit.srcOffsets[1] = {from_high.x, from_high.y, 1};
+        blit.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        blit.dstOffsets[0] = {to_low.x, to_low.y, 0};
+        blit.dstOffsets[1] = {to_high.x, to_high.y, 1};
+        vkCmdBlitImage(frame.commands, from.image, VK_IMAGE_LAYOUT_GENERAL, to.image, VK_IMAGE_LAYOUT_GENERAL, 1, &blit, filter);
+        VkMemoryBarrier2 memory = {VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
+        memory.srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+        memory.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT;
+        memory.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+        memory.dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT;
+        VkDependencyInfo dependency = {VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+        dependency.memoryBarrierCount = 1;
+        dependency.pMemoryBarriers = &memory;
+        vkCmdPipelineBarrier2(frame.commands, &dependency);
+        if (plain_from) {
+            Barrier(frame.commands, from.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0,
+                    VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT, from.levels);
+        }
+        if (plain_to) {
+            Barrier(frame.commands, to.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                    VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT, to.levels);
+        }
+    }
+
+    static void BarrierDepth(VkCommandBuffer commands, VkImage image) {
         VkImageMemoryBarrier2 barrier = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
         barrier.srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+        barrier.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT;
         barrier.dstStageMask = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
         barrier.dstAccessMask = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
         barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
         barrier.newLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-        barrier.image = depth_image_;
+        barrier.image = image;
         barrier.subresourceRange = {VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT, 0, 1, 0, 1};
         VkDependencyInfo dependency = {VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
         dependency.imageMemoryBarrierCount = 1;
@@ -683,6 +949,7 @@ private:
         Check(vkCreatePipelineLayout(device_, &pipeline, nullptr, &pipeline_layout_), "vkCreatePipelineLayout");
         push_descriptors_ = reinterpret_cast<PFN_vkCmdPushDescriptorSetKHR>(vkGetDeviceProcAddr(device_, "vkCmdPushDescriptorSetKHR"));
 
+        last_frame_ = static_cast<TextureId>(Surface({.name = "last frame", .width = target_width_, .height = target_height_, .shares_scene_depth = true}));
         // Draws without a texture still bind one.
         white_ = CreateTexture({.name = "white", .width = 1, .height = 1});
         const std::array<std::uint8_t, 4> white = {255, 255, 255, 255};
@@ -880,12 +1147,13 @@ private:
     float OffsetX() const { return (static_cast<float>(target_width_) - kFrameWidth * Scale()) * 0.5f; }
     float OffsetY() const { return (static_cast<float>(target_height_) - kFrameHeight * Scale()) * 0.5f; }
 
-    // What a layer does to a rectangle of the frame: Window carries edges on the frame's edge out to the window's, Cover stretches.
-    void PlaceQuad(std::array<Vertex2D, 4> &quad, Layer2D layer) const {
-        const float left = -OffsetX() / Scale();
-        const float right = kFrameWidth + OffsetX() / Scale();
-        const float top = -OffsetY() / Scale();
-        const float bottom = kFrameHeight + OffsetY() / Scale();
+    // What a layer does to a rectangle of the frame: Window carries edges on the frame's edge out to the target's, and what it samples
+    // carries on with them, Cover stretches. Nothing declares a layer off the screen, so there the rectangle and its texture decide.
+    void PlaceQuad(std::array<Vertex2D, 4> &quad, Layer2D layer, const Image *source) const {
+        const Image &target = Drawing();
+        if (!target.extends_x && !target.extends_y) {
+            return;
+        }
         float low_x = quad[0].x, high_x = quad[0].x, low_y = quad[0].y, high_y = quad[0].y;
         for (const Vertex2D &vertex : quad) {
             low_x = std::min(low_x, vertex.x);
@@ -893,36 +1161,74 @@ private:
             low_y = std::min(low_y, vertex.y);
             high_y = std::max(high_y, vertex.y);
         }
-        for (Vertex2D &vertex : quad) {
-            if (layer == Layer2D::Cover) {
-                vertex.x = left + (vertex.x - low_x) / (high_x - low_x) * (right - left);
-                vertex.y = top + (vertex.y - low_y) / (high_y - low_y) * (bottom - top);
-            } else if (layer == Layer2D::Window) {
-                if (vertex.x == low_x && low_x <= 0.0f) {
+        std::array<const Vertex2D *, 4> at = {};
+        const std::array<Vertex2D, 4>   before = quad;
+        for (const Vertex2D &vertex : before) {
+            if ((vertex.x != low_x && vertex.x != high_x) || (vertex.y != low_y && vertex.y != high_y)) {
+                return;
+            }
+            at[(vertex.x == high_x ? 1u : 0u) + (vertex.y == high_y ? 2u : 0u)] = &vertex;
+        }
+        if (!(high_x > low_x) || !(high_y > low_y) || std::ranges::find(at, nullptr) != at.end()) {
+            return;
+        }
+        const float frame_w = static_cast<float>(target.logical_width);
+        const float frame_h = static_cast<float>(target.logical_height);
+        const float left = -target.offset_x / target.scale_x;
+        const float right = left + static_cast<float>(target.width) / target.scale_x;
+        const float top = -target.offset_y / target.scale_y;
+        const float bottom = top + static_cast<float>(target.height) / target.scale_y;
+        const bool  plain = source != nullptr && !source->extends_x && !source->extends_y;
+        if (target.surface) {
+            const bool covers = low_x <= 0.0f && high_x >= frame_w && low_y <= 0.0f && high_y >= frame_h;
+            layer = !plain ? Layer2D::Window : covers ? Layer2D::Cover : Layer2D::Ui;
+        }
+        if (layer == Layer2D::Cover) {
+            for (Vertex2D &vertex : quad) {
+                if (target.extends_x) {
+                    vertex.x = left + (vertex.x - low_x) / (high_x - low_x) * (right - left);
+                }
+                if (target.extends_y) {
+                    vertex.y = top + (vertex.y - low_y) / (high_y - low_y) * (bottom - top);
+                }
+            }
+        } else if (layer == Layer2D::Window) {
+            const bool along_x = target.extends_x && (source == nullptr || source->extends_x);
+            const bool along_y = target.extends_y && (source == nullptr || source->extends_y);
+            for (Vertex2D &vertex : quad) {
+                if (along_x && vertex.x == low_x && low_x <= 0.0f && high_x > 0.0f) {
                     vertex.x = std::min(vertex.x, left);
                 }
-                if (vertex.x == high_x && high_x >= kFrameWidth) {
+                if (along_x && vertex.x == high_x && high_x >= frame_w && low_x < frame_w) {
                     vertex.x = std::max(vertex.x, right);
                 }
-                if (vertex.y == low_y && low_y <= 0.0f) {
+                if (along_y && vertex.y == low_y && low_y <= 0.0f && high_y > 0.0f) {
                     vertex.y = std::min(vertex.y, top);
                 }
-                if (vertex.y == high_y && high_y >= kFrameHeight) {
+                if (along_y && vertex.y == high_y && high_y >= frame_h && low_y < frame_h) {
                     vertex.y = std::max(vertex.y, bottom);
                 }
+                const float tx = (vertex.x - low_x) / (high_x - low_x);
+                const float ty = (vertex.y - low_y) / (high_y - low_y);
+                const auto  across = [&](float a, float b, float c, float d) { return (a * (1.0f - tx) + b * tx) * (1.0f - ty) + (c * (1.0f - tx) + d * tx) * ty; };
+                vertex.u = across(at[0]->u, at[1]->u, at[2]->u, at[3]->u);
+                vertex.v = across(at[0]->v, at[1]->v, at[2]->v, at[3]->v);
             }
         }
     }
 
-    GpuVertex ToGpu(const Vertex2D &vertex, float u_scale, float v_scale, const Anchor &anchor) const {
+    GpuVertex ToGpu(const Vertex2D &vertex, const Image &source, bool textured, const Anchor &anchor) const {
+        const Image &target = Drawing();
         // An anchored draw keeps its distance from the window's edge rather than the frame's.
-        const float x = vertex.x * Scale() + OffsetX() + static_cast<float>(anchor.x) * OffsetX();
-        const float y = vertex.y * Scale() + OffsetY() + static_cast<float>(anchor.y) * OffsetY();
-        return {x / static_cast<float>(target_width_) * 2.0f - 1.0f,
-                y / static_cast<float>(target_height_) * 2.0f - 1.0f,
+        const float x = vertex.x * target.scale_x + target.offset_x + (target.surface ? 0.0f : static_cast<float>(anchor.x) * target.offset_x);
+        const float y = vertex.y * target.scale_y + target.offset_y + (target.surface ? 0.0f : static_cast<float>(anchor.y) * target.offset_y);
+        const float u = textured ? (vertex.u * source.scale_x + source.offset_x) / static_cast<float>(source.width) : 0.0f;
+        const float v = textured ? (vertex.v * source.scale_y + source.offset_y) / static_cast<float>(source.height) : 0.0f;
+        return {x / static_cast<float>(target.width) * 2.0f - 1.0f,
+                y / static_cast<float>(target.height) * 2.0f - 1.0f,
                 vertex.depth,
-                vertex.u * u_scale,
-                vertex.v * v_scale,
+                u,
+                v,
                 vertex.color.r,
                 vertex.color.g,
                 vertex.color.b,
@@ -931,26 +1237,29 @@ private:
     }
 
     void BindSurface(Frame &frame, const Material &material, bool textured, const Image &image, VkDescriptorBufferInfo *object = nullptr) {
-        VkRect2D scissor = {{0, 0}, {target_width_, target_height_}};
+        const Image &drawing = Drawing();
+        VkRect2D     scissor = {{0, 0}, {drawing.width, drawing.height}};
         if (material.clip && std::isfinite(material.clip->w) && std::isfinite(material.clip->h)) {
-            const float x = material.clip->x * Scale() + OffsetX();
-            const float y = material.clip->y * Scale() + OffsetY();
-            const float right = x + material.clip->w * Scale();
-            const float bottom = y + material.clip->h * Scale();
+            const float x = material.clip->x * drawing.scale_x + drawing.offset_x;
+            const float y = material.clip->y * drawing.scale_y + drawing.offset_y;
+            const float right = x + material.clip->w * drawing.scale_x;
+            const float bottom = y + material.clip->h * drawing.scale_y;
             // A clip that reaches the frame's edge reaches the window's.
-            const bool to_left = material.clip->x <= 0.0f;
-            const bool to_right = material.clip->x + material.clip->w >= kFrameWidth;
-            const std::int32_t px = to_left ? 0 : static_cast<std::int32_t>(std::lround(x));
-            const std::int32_t py = std::max(0, static_cast<std::int32_t>(std::lround(y)));
-            const std::int32_t pr = to_right ? static_cast<std::int32_t>(target_width_) : static_cast<std::int32_t>(std::lround(right));
-            const std::int32_t pb = std::min(static_cast<std::int32_t>(target_height_), static_cast<std::int32_t>(std::lround(bottom)));
+            const bool to_left = drawing.extends_x && material.clip->x <= 0.0f;
+            const bool to_right = drawing.extends_x && material.clip->x + material.clip->w >= static_cast<float>(drawing.logical_width);
+            const bool to_top = drawing.extends_y && material.clip->y <= 0.0f;
+            const bool to_bottom = drawing.extends_y && material.clip->y + material.clip->h >= static_cast<float>(drawing.logical_height);
+            const std::int32_t px = to_left ? 0 : std::max(0, static_cast<std::int32_t>(std::lround(x)));
+            const std::int32_t py = to_top ? 0 : std::max(0, static_cast<std::int32_t>(std::lround(y)));
+            const std::int32_t pr = to_right ? static_cast<std::int32_t>(drawing.width) : std::min(static_cast<std::int32_t>(drawing.width), static_cast<std::int32_t>(std::lround(right)));
+            const std::int32_t pb = to_bottom ? static_cast<std::int32_t>(drawing.height) : std::min(static_cast<std::int32_t>(drawing.height), static_cast<std::int32_t>(std::lround(bottom)));
             scissor = {{px, py}, {static_cast<std::uint32_t>(std::max(0, pr - px)), static_cast<std::uint32_t>(std::max(0, pb - py))}};
         }
         vkCmdSetScissor(frame.commands, 0, 1, &scissor);
         const float factor[4] = {material.blend_factor, material.blend_factor, material.blend_factor, material.blend_factor};
         vkCmdSetBlendConstants(frame.commands, factor);
 
-        VkDescriptorImageInfo descriptor = {SamplerFor(material), image.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        VkDescriptorImageInfo descriptor = {SamplerFor(material), image.view, image.surface ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         std::array<VkWriteDescriptorSet, 2> writes = {};
         writes[0] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
         writes[0].descriptorCount = 1;
@@ -984,6 +1293,7 @@ private:
         const auto      found = textures_.find(material.albedo);
         const bool      textured = found != textures_.end();
         const Image    &image = textured ? found->second : textures_.at(white_);
+        EnsureRendering();
 
         ObjectConstants object = {};
         const Mat4      mvp = Multiply(Multiply(Multiply(Multiply(camera_.projection, camera_.view), draw.projection), draw.transform), draw.local);
@@ -1023,8 +1333,8 @@ private:
         object.fog[3] = lighting.fog.maximum;
         std::copy(draw.world_u.begin(), draw.world_u.end(), object.world_u);
         std::copy(draw.world_v.begin(), draw.world_v.end(), object.world_v);
-        object.pixel[0] = 2.0f * Scale() / static_cast<float>(target_width_) / 16.0f;
-        object.pixel[1] = 2.0f * Scale() / static_cast<float>(target_height_) / 16.0f;
+        object.pixel[0] = 2.0f * Drawing().scale_x / static_cast<float>(Drawing().width) / 16.0f;
+        object.pixel[1] = 2.0f * Drawing().scale_y / static_cast<float>(Drawing().height) / 16.0f;
         object.flags = (material.lit ? kObjectLit : 0u) | (draw.vertex_colors ? kObjectVertexColors : 0u) | (material.fogged ? kObjectFogged : 0u) |
                        (textured ? kObjectTextured : 0u) | (draw.uv_source == UvSource::Screen ? kObjectScreenUv : 0u) |
                        (draw.uv_source == UvSource::World ? kObjectWorldUv : 0u);
@@ -1048,12 +1358,11 @@ private:
         const auto         found = textures_.find(material.albedo);
         const bool         textured = found != textures_.end();
         const Image       &image = textured ? found->second : textures_.at(white_);
-        const float        u_scale = textured ? 1.0f / static_cast<float>(image.width) : 0.0f;
-        const float        v_scale = textured ? 1.0f / static_cast<float>(image.height) : 0.0f;
+        EnsureRendering();
         const bool         lines = draw.primitive == Primitive2D::Lines || draw.primitive == Primitive2D::LineStrip;
         std::vector<GpuVertex> out;
         out.reserve(draw.vertices.size() * 2);
-        const auto add = [&](const Vertex2D &vertex) { out.push_back(ToGpu(vertex, u_scale, v_scale, draw.anchor)); };
+        const auto add = [&](const Vertex2D &vertex) { out.push_back(ToGpu(vertex, image, textured, draw.anchor)); };
         const std::span<const Vertex2D> v = draw.vertices;
         switch (draw.primitive) {
             case Primitive2D::Triangles:
@@ -1076,10 +1385,10 @@ private:
                 }
                 break;
             case Primitive2D::TriangleStrip:
-                if (v.size() == 4 && draw.layer != Layer2D::World && draw.layer != Layer2D::Ui) {
+                if (v.size() == 4 && (Drawing().surface || (draw.layer != Layer2D::World && draw.layer != Layer2D::Ui))) {
                     // A strip of four is a rectangle, with its corners in strip order.
                     std::array<Vertex2D, 4> quad = {v[0], v[1], v[3], v[2]};
-                    PlaceQuad(quad, draw.layer);
+                    PlaceQuad(quad, draw.layer, textured ? &image : nullptr);
                     add(quad[0]);
                     add(quad[1]);
                     add(quad[2]);
@@ -1097,7 +1406,7 @@ private:
             case Primitive2D::Quads:
                 for (std::size_t i = 0; i + 3 < v.size(); i += 4) {
                     std::array<Vertex2D, 4> quad = {v[i], v[i + 1], v[i + 2], v[i + 3]};
-                    PlaceQuad(quad, draw.layer);
+                    PlaceQuad(quad, draw.layer, textured ? &image : nullptr);
                     add(quad[0]);
                     add(quad[1]);
                     add(quad[2]);
@@ -1381,6 +1690,10 @@ private:
     VkImage                               depth_image_ = VK_NULL_HANDLE;
     VkDeviceMemory                        depth_memory_ = VK_NULL_HANDLE;
     VkImageView                           depth_view_ = VK_NULL_HANDLE;
+    TextureId                             drawing_to_ = TextureId::None;
+    TextureId                             last_frame_ = TextureId::None;
+    bool                                  rendering_ = false;
+    bool                                  first_pass_ = true;
     VkShaderModule                        mesh_module_ = VK_NULL_HANDLE;
     Camera                                camera_;
     std::map<MeshId, Mesh>                meshes_;

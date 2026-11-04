@@ -16,6 +16,10 @@ public:
     noktus::SurfaceId Surface(const noktus::SurfaceDesc &) override { return noktus::SurfaceId::None; }
     void DrawTo(noktus::SurfaceId) override {}
     void GrabScreen(noktus::SurfaceId) override {}
+    void CopySceneDepth(const noktus::Rect &) override {}
+    noktus::TextureId SurfaceTexture(noktus::SurfaceId) override { return noktus::TextureId::None; }
+    noktus::TextureId LastFrame() override { return noktus::TextureId::None; }
+    void Blit(noktus::TextureId, const noktus::TexelRect &, noktus::TextureId, const noktus::TexelRect &, noktus::Filter) override {}
     void SetPass(noktus::Pass) override {}
     void Clear(const noktus::Color &, bool, float, bool) override {}
     void ClearShadowVolumes() override {}

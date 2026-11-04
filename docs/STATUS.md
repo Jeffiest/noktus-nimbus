@@ -1,10 +1,10 @@
 # Status
 
-Updated 2026-11-03.
+Updated 2026-11-04.
 
 ## Now
 
-Stage 1 step 4 is under way. Slices 1 to 3 and shadows work as a mirror beside today's renderer: Noktus draws the game's 2D and 3D.
+Stage 1 step 4 is under way. Slices 1 to 4 work as a mirror beside today's renderer: Noktus draws the game's 2D, 3D and surfaces.
 
 ## Next
 
@@ -16,7 +16,7 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
 
 | Area | Agent or tool | Since | Task |
 |---|---|---|---|
-| Step 4 slice 2 | Claude | 2026-11-03 | 2D through Noktus, as a mirror of today's renderer |
+| Step 4 | Claude | 2026-11-04 | The first real renderer, as a mirror of today's |
 
 ## Done so far
 
@@ -64,10 +64,18 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
   attract and opening are off. `normal_matrix` proved to be
   the transform's axes at unit length, as the mesh shader now derives it.
 
+- 2026-11-04: step 4 slice 4: surfaces, frame grabs, copies between them and the scene's depth. All 32 scenes are 99.7% or better within 8 of 255 of
+  today's picture, `title` and `opening` within 4 everywhere. With the mirror off, 32 of 32 are pixel identical. `CopySceneDepth` hasn't run: no scene takes that path.
+  Chronicle's suite: 5 of 853 fail, all in Kazarov's own tests, with Kazarov unchanged. The validation layer is missing from the SDK, `PipelineCache` trips on the
+  timestamp, and `GEqualFiltersAroundQuantizedReferences` swaps two pixels on llvmpipe. No baseline run exists. **To verify** on CI.
+
 ## Noticed
 
 Problems found outside someone's claim, for the owner to sort.
 
+- Copies within one image and mirrored copy rectangles aren't handled yet: Kazarov goes through a scratch image for the first, and the mirror drops negative sizes.
+  Whether the game does either is **to verify**.
+- Interior speech bubbles differ along their outline, the largest difference left: max 212 of 255 on those few pixels, 99.7% within 8.
 - `--jump edit:99` crashes Chronicle (segfault): the interior has no room to load. `--town-interior` avoids it.
 - Chronicle's truncation report needs regenerating before any PR from `noktus`: the hooks moved lines in
   `editloop.cpp` and `movechara.cpp`.
