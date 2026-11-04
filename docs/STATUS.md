@@ -4,7 +4,7 @@ Updated 2026-11-03.
 
 ## Now
 
-Stage 1 step 3 is under way: slice 1, the interface, is written. No renderer code exists yet.
+Stage 1 step 3 is under way. Slice 1 is done. Slice 2 has its first part done: every draw's state goes through a Noktus material. No renderer code exists yet.
 
 ## Next
 
@@ -32,6 +32,11 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
 - 2026-11-03: step 2: every 2D draw on the main screen declares a layer (`render::Layer2D`). In the scene set, 761,003 draws
   checked against Kazarov's rule, none wrong, 24 deliberately different, all pixel identical. Goal changed from deleting
   the guessing, which is in Kazarov, to making it unnecessary. Field units moved to step 3.
+
+- 2026-11-03: step 3 slice 1: Noktus's interface. Slice 2, first part: the adapter in Chronicle's `port/src/render/noktus_adapter`
+  takes every draw's state through a material and back. 2,546,532 draws in the scene set, none lost, all pixel identical.
+  A draw a material can't say yet goes on unchanged, and a trace counts it. Still to do in slice 2: vertices,
+  `MeshConstants`, render targets and frame grabs, and the 36 files that use `gfx` directly.
 
 ## Noticed
 

@@ -11,4 +11,7 @@ Early planning. No renderer code exists yet. "Noktus Nimbus" is the leading name
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how it should work
 - [docs/BUILD_ORDER.md](docs/BUILD_ORDER.md): Stage 1, step by step
 
+To build the game with Noktus and install it for testing: `./compile-n-install.sh`. There is nothing new to see yet: Stage 1 keeps the
+picture the same until the new renderer arrives.
+
 Research lives outside this folder in `/mnt/Home/GitHub/MoonSea`.
