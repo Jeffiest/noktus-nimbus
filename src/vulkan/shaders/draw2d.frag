@@ -1,0 +1,54 @@
+#version 450
+
+layout(set = 0, binding = 0) uniform sampler2D albedo;
+
+layout(push_constant) uniform Surface {
+    vec4 fog_color;
+    float missing_alpha;
+    float alpha_reference;
+    uint flags;
+    uint alpha_test;
+} surface;
+
+const uint kTextured = 1u;
+const uint kNoTextureAlpha = 2u; // the texture's alpha doesn't count: missing_alpha stands in
+const uint kBlackIsClear = 4u;
+const uint kFog = 8u;
+
+layout(location = 0) in vec2 v_uv;
+layout(location = 1) in vec4 v_color;
+layout(location = 2) in float v_fog;
+
+layout(location = 0) out vec4 out_color;
+
+bool Passes(float alpha) {
+    switch (surface.alpha_test) {
+        case 1u: return false;
+        case 2u: return alpha < surface.alpha_reference;
+        case 3u: return alpha <= surface.alpha_reference;
+        case 4u: return alpha == surface.alpha_reference;
+        case 5u: return alpha >= surface.alpha_reference;
+        case 6u: return alpha > surface.alpha_reference;
+        case 7u: return alpha != surface.alpha_reference;
+    }
+    return true;
+}
+
+void main() {
+    vec4 color = v_color;
+    if ((surface.flags & kTextured) != 0u) {
+        vec4 texel = texture(albedo, v_uv);
+        if ((surface.flags & kNoTextureAlpha) != 0u) {
+            bool black = texel.r + texel.g + texel.b == 0.0;
+            texel.a = (surface.flags & kBlackIsClear) != 0u && black ? 0.0 : surface.missing_alpha;
+        }
+        color *= texel;
+    }
+    if (!Passes(color.a)) {
+        discard;
+    }
+    if ((surface.flags & kFog) != 0u) {
+        color.rgb = mix(surface.fog_color.rgb, color.rgb, v_fog);
+    }
+    out_color = color;
+}

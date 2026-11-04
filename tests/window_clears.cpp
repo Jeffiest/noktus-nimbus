@@ -45,6 +45,25 @@ int main() {
         }
         const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
         std::printf("%d frames in %.3f s\n", kFrames, seconds);
+
+        // A red rectangle over the top left, half see-through over the clear colour.
+        const noktus::Vertex2D quad[4] = {{.x = 0, .y = 0, .color = {1, 0, 0, 0.5f}},
+                                          {.x = 320, .y = 0, .color = {1, 0, 0, 0.5f}},
+                                          {.x = 320, .y = 240, .color = {1, 0, 0, 0.5f}},
+                                          {.x = 0, .y = 240, .color = {1, 0, 0, 0.5f}}};
+        noktus::Draw2D draw;
+        draw.vertices = quad;
+        draw.material.blend = noktus::Blend::Alpha;
+        draw.material.fogged = false;
+        renderer->BeginTick();
+        renderer->Draw(draw);
+        renderer->EndTick();
+        std::uint32_t width = 0;
+        std::uint32_t height = 0;
+        const std::vector<std::uint8_t> pixels = noktus::ReadScreen(*renderer, &width, &height);
+        const std::uint8_t             *inside = pixels.data() + (static_cast<std::size_t>(10) * width + 10) * 4;
+        const std::uint8_t             *outside = pixels.data() + (static_cast<std::size_t>(400) * width + 600) * 4;
+        std::printf("inside %d %d %d, outside %d %d %d\n", inside[0], inside[1], inside[2], outside[0], outside[1], outside[2]);
     }
     SDL_DestroyWindow(window);
     SDL_Quit();
