@@ -4,11 +4,12 @@ Updated 2026-11-03.
 
 ## Now
 
-Stage 1 step 3 is under way. Slice 1 is done. Slices 1 to 4 are done. No renderer code exists yet.
+Stage 1 step 3 is finished. No renderer code exists yet.
 
 ## Next
 
-Step 4 of [BUILD_ORDER.md](BUILD_ORDER.md): render graph, matching today. Starts when the owner says so.
+Step 4 of [BUILD_ORDER.md](BUILD_ORDER.md): render graph, matching today, starting with the list of what's written fresh, what's reused
+from Kazarov and what stays behind, for the owner to review.
 
 ## Claims
 
@@ -16,7 +17,7 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
 
 | Area | Agent or tool | Since | Task |
 |---|---|---|---|
-| Step 3 slice 6 | Claude | 2026-11-03 | Raw palette check, in `tools/` here |
+| none | | | |
 
 ## Done so far
 
@@ -52,6 +53,9 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
 - 2026-11-03: step 3 slice 4, interface only. VRAM keys already stop in `port/src/render`, and baked textures are RGBA, so moves already copy
   colours. Added textures and meshes to the interface, with names for recipes. `MakeNoneIcon` still edits raw sheet bytes, which
   matters only once raw files go. Texture names reaching Noktus is step 4's work.
+
+- 2026-11-03: step 3 slice 6, step 3 finished. Raw palette check: flattening is safe. Results under "Textures and palettes" in
+  `MoonSea/MoonSea-notes.md`. `gfx` types still appear in game code, and `app`, `main` and `platform` still call `gfx` directly.
 
 ## Noticed
 
