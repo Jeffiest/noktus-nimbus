@@ -18,7 +18,6 @@ public:
     virtual void EndTick() = 0;
 
     virtual void SetCamera(const Camera &camera) = 0;
-    virtual void SetLighting(const Lighting &lighting) = 0;
 
     /** Everything drawn from now on belongs to this pass. */
     virtual void SetPass(Pass pass) = 0;

@@ -49,13 +49,16 @@ struct DirectionalLight {
     Color color;
 };
 
+/** Fog's strength at a depth: offset + scale / depth, held between minimum and maximum. 1 is clear, 0 all fog. */
 struct Fog {
     Color color;
-    float near_distance = 0.0f;
-    float far_distance = 0.0f;
+    float offset = 1.0f;
+    float scale = 0.0f;
+    float minimum = 0.0f;
+    float maximum = 1.0f;
 };
 
-/** The light a scene is in for a tick. Ambient is the floor nothing falls below. */
+/** The light something is in. Ambient is the floor nothing falls below. */
 struct Lighting {
     Color                                               ambient;
     std::array<DirectionalLight, kMaxDirectionalLights> lights;
@@ -79,20 +82,37 @@ struct Vertex3D {
 struct Vertex2D {
     float x = 0.0f;
     float y = 0.0f;
+    float depth = 0.0f; /**< 1 near, 0 far, for 2D placed among the scene. */
     float u = 0.0f;
     float v = 0.0f;
+    float fog = 1.0f; /**< 1 clear, 0 all fog. */
     Color color;
 };
 
-/** One object drawn this tick. */
+/** Where a mesh's texture coordinates come from. */
+enum class UvSource : std::uint8_t {
+    Mesh,   /**< Its vertices. */
+    Screen, /**< Where each point lands on screen. */
+    World,  /**< Its world position, across map cells: see MeshDraw::world_u and world_v. */
+};
+
+/** One object drawn this tick. Lights can differ from object to object, so each draw carries the light it's in. */
 struct MeshDraw {
-    MeshId          mesh = MeshId::None;
-    ObjectKey       key = ObjectKey::None;
-    Mat4            transform{};
-    Material        material;
-    float           opacity = 1.0f; /**< Fades the object whole. Not a kind of light. */
-    std::uint32_t   first_index = 0;
-    std::uint32_t   index_count = 0;
+    MeshId        mesh = MeshId::None;
+    ObjectKey     key = ObjectKey::None;
+    Mat4          transform{};  /**< Object to world. */
+    Mat4          local{};      /**< Applied before transform: fixed adjustments to the object. */
+    Mat4          projection{}; /**< Applied after transform: flattens an object onto a plane, as a cast shadow. */
+    Material      material;
+    Lighting      lighting;
+    Color         ambient_tint;           /**< What the ambient light is multiplied by, apart from Material::tint. */
+    float         opacity = 1.0f;         /**< Fades the object whole. Not a kind of light. */
+    bool          vertex_colors = false;  /**< Whether its vertices' colours count. */
+    UvSource      uv_source = UvSource::Mesh;
+    std::array<float, 4> world_u{};
+    std::array<float, 4> world_v{};
+    std::uint32_t first_index = 0;
+    std::uint32_t index_count = 0;
 };
 
 enum class Primitive2D : std::uint8_t { Triangles, TriangleStrip, TriangleFan, Quads, Lines, LineStrip };
