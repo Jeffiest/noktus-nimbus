@@ -6,11 +6,12 @@
 #include <cstring>
 #include <functional>
 #include <map>
-#include <set>
+#include <optional>
 #include <stdexcept>
 #include <variant>
 #include <vector>
 
+#include "motion.hpp"
 #include "noktus/vulkan_renderer.hpp"
 #include "placement.hpp"
 #include "tick.hpp"
@@ -25,20 +26,6 @@ constexpr std::uint32_t kFramesInFlight = 2;
 constexpr VkDeviceSize  kVertexBytes = 16u << 20;
 constexpr VkDeviceSize  kObjectBytes = kObjectStride * 16384;
 constexpr VkDeviceSize  kUploadBytes = 32u << 20;
-
-Mat4 Multiply(const Mat4 &a, const Mat4 &b) {
-    Mat4 out{};
-    for (std::size_t column = 0; column < 4; column++) {
-        for (std::size_t row = 0; row < 4; row++) {
-            float sum = 0.0f;
-            for (std::size_t i = 0; i < 4; i++) {
-                sum += a[i * 4 + row] * b[column * 4 + i];
-            }
-            out[column * 4 + row] = sum;
-        }
-    }
-    return out;
-}
 
 class VulkanRenderer final : public Renderer {
 public:
@@ -105,9 +92,9 @@ public:
             return;
         }
         if (in_tick_) {
-            const std::size_t first_byte = tick_.pixels.size();
-            tick_.pixels.insert(tick_.pixels.end(), pixels.begin(), pixels.begin() + static_cast<std::ptrdiff_t>(bytes));
-            tick_.commands.emplace_back(Tick::UpdateTexture{texture, level, rect, first_byte});
+            const std::size_t first_byte = tick_->pixels.size();
+            tick_->pixels.insert(tick_->pixels.end(), pixels.begin(), pixels.begin() + static_cast<std::ptrdiff_t>(bytes));
+            tick_->commands.emplace_back(Tick::UpdateTexture{texture, level, rect, first_byte});
             return;
         }
         Buffer staging = gpu_.MakeBuffer(bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
@@ -120,15 +107,10 @@ public:
         if (LiveTexture(texture) == nullptr || texture == last_frame_ || texture == white_) {
             return;
         }
-        if (in_tick_) {
-            // The tick may already draw with it, and it hasn't been played yet.
-            if (texture == recording_to_) {
-                DrawTo(SurfaceId::None);
-            }
-            doomed_textures_.insert(texture);
-            return;
+        if (texture == recording_to_ && in_tick_) {
+            DrawTo(SurfaceId::None);
         }
-        RetireTexture(texture);
+        doomed_textures_[texture] = TicksStillUsing();
     }
 
     MeshId CreateMesh(std::span<const Vertex3D> vertices, std::span<const std::uint32_t> indices) override {
@@ -149,9 +131,10 @@ public:
             return;
         }
         if (in_tick_) {
-            const auto first_vertex = static_cast<std::uint32_t>(tick_.vertices.size());
-            tick_.vertices.insert(tick_.vertices.end(), vertices.begin(), vertices.end());
-            tick_.commands.emplace_back(Tick::UpdateMesh{id, first, first_vertex, static_cast<std::uint32_t>(vertices.size())});
+            const auto first_vertex = static_cast<std::uint32_t>(tick_->vertices.size());
+            tick_->vertices.insert(tick_->vertices.end(), vertices.begin(), vertices.end());
+            tick_->mesh_updates.push_back({id, first, first_vertex, static_cast<std::uint32_t>(vertices.size())});
+            tick_->commands.emplace_back(Tick::UpdateMesh{static_cast<std::uint32_t>(tick_->mesh_updates.size() - 1)});
             return;
         }
         const VkDeviceSize bytes = vertices.size() * sizeof(GpuVertex3D);
@@ -166,42 +149,12 @@ public:
         if (LiveMesh(id) == nullptr) {
             return;
         }
-        if (in_tick_) {
-            doomed_meshes_.insert(id); // the tick may already draw it, and it hasn't been played yet
-            return;
-        }
-        RetireMesh(id);
+        doomed_meshes_[id] = TicksStillUsing();
     }
 
     SurfaceId Surface(const SurfaceDesc &desc) override {
-        const Placement placement = SurfacePlacement(desc, target_width_, target_height_);
-        Image           image = gpu_.MakeImage(placement.width, placement.height, 1,
-                                          VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
-        static_cast<Placement &>(image) = placement;
-        image.surface = true;
-        image.has_alpha = desc.has_alpha;
-        if (!desc.shares_scene_depth) {
-            gpu_.MakeDepth(image.width, image.height, &image.depth, &image.depth_memory, &image.depth_view);
-        }
-        gpu_.OneShot([&](VkCommandBuffer commands) {
-            Barrier(commands, image.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
-                    VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
-            VkClearColorValue black = {{0.0f, 0.0f, 0.0f, 1.0f}};
-            VkImageSubresourceRange range = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-            vkCmdClearColorImage(commands, image.image, VK_IMAGE_LAYOUT_GENERAL, &black, 1, &range);
-            CopiesDone(commands);
-            if (image.depth != VK_NULL_HANDLE) {
-                Barrier(commands, image.depth, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-                        VK_ACCESS_2_TRANSFER_WRITE_BIT, 1, kDepthAspects);
-                const VkClearDepthStencilValue far = {0.0f, 0}; // reverse depth: 0 is far
-                const VkImageSubresourceRange  depth_range = {kDepthAspects, 0, 1, 0, 1};
-                vkCmdClearDepthStencilImage(commands, image.depth, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &far, 1, &depth_range);
-                Barrier(commands, image.depth, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-                        VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
-                        VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, 1, kDepthAspects);
-            }
-        });
-        const auto id = static_cast<TextureId>(++next_texture_);
+        const Image image = MakeSurface(SurfacePlacement(desc, target_width_, target_height_), desc.has_alpha, !desc.shares_scene_depth);
+        const auto  id = static_cast<TextureId>(++next_texture_);
         textures_[id] = image;
         return static_cast<SurfaceId>(id);
     }
@@ -211,17 +164,19 @@ public:
         if (!in_tick_ || id == recording_to_) {
             return;
         }
-        if (const Image *image = LiveTexture(id); id != TextureId::None && (image == nullptr || !image->surface)) {
+        if (const Image *image = LiveTexture(id); id != TextureId::None && (image == nullptr || !image->surface || id == last_frame_)) {
             throw std::invalid_argument("DrawTo: no such surface");
         }
         recording_to_ = id;
-        tick_.commands.emplace_back(Tick::DrawTo{id});
+        const auto scene = target_scenes_.find(id);
+        scene_ = scene != target_scenes_.end() ? scene->second : -1;
+        tick_->commands.emplace_back(Tick::DrawTo{id});
     }
 
     void GrabScreen(SurfaceId surface) override {
         const auto id = static_cast<TextureId>(surface);
-        if (in_tick_ && LiveTexture(id) != nullptr) {
-            tick_.commands.emplace_back(Tick::GrabScreen{id});
+        if (in_tick_ && LiveTexture(id) != nullptr && id != last_frame_) {
+            tick_->commands.emplace_back(Tick::GrabScreen{id});
         }
     }
 
@@ -230,7 +185,7 @@ public:
         if (target == nullptr || target->depth == VK_NULL_HANDLE || !in_tick_ || !gpu_.CanBlitDepth()) {
             return false;
         }
-        tick_.commands.emplace_back(Tick::CopySceneDepth{source});
+        tick_->commands.emplace_back(Tick::CopySceneDepth{source});
         return true;
     }
 
@@ -241,11 +196,11 @@ public:
     void Blit(TextureId from, const TexelRect &from_rect, TextureId to, const TexelRect &to_rect, Filter filter) override {
         const bool from_screen = from == TextureId::None;
         const bool to_screen = to == TextureId::None;
-        if ((!from_screen && LiveTexture(from) == nullptr) || (!to_screen && LiveTexture(to) == nullptr)) {
+        if ((!from_screen && LiveTexture(from) == nullptr) || (!to_screen && LiveTexture(to) == nullptr) || to == last_frame_) {
             return;
         }
         if (in_tick_) {
-            tick_.commands.emplace_back(Tick::Blit{from, from_rect, to, to_rect, filter});
+            tick_->commands.emplace_back(Tick::Blit{from, from_rect, to, to_rect, filter});
         } else if (!from_screen && !to_screen) { // the screen only holds a picture during a tick
             Copy(textures_.at(from), from_rect, textures_.at(to), to_rect, ToFilter(filter));
         }
@@ -258,13 +213,13 @@ public:
 
     void Clear(const Color &color, bool clear_color, float depth, bool clear_depth, const std::optional<Rect> &area) override {
         if (in_tick_) {
-            tick_.commands.emplace_back(Tick::Clear{color, clear_color, depth, clear_depth, area});
+            tick_->commands.emplace_back(Tick::Clear{color, clear_color, depth, clear_depth, area});
         }
     }
 
     void ClearShadowVolumes() override {
         if (in_tick_) {
-            tick_.commands.emplace_back(Tick::ClearShadowVolumes{});
+            tick_->commands.emplace_back(Tick::ClearShadowVolumes{});
         }
     }
 
@@ -287,11 +242,12 @@ public:
         record.material.albedo = Sampled(draw.material.albedo);
         record.layer = draw.layer;
         record.anchor = draw.anchor;
-        record.first_vertex = static_cast<std::uint32_t>(tick_.flat_vertices.size());
+        record.scene = draw.material.depth_test != DepthTest::Always ? scene_ : -1;
+        record.first_vertex = static_cast<std::uint32_t>(tick_->flat_vertices.size());
         record.vertex_count = static_cast<std::uint32_t>(draw.vertices.size());
-        tick_.flat_vertices.insert(tick_.flat_vertices.end(), draw.vertices.begin(), draw.vertices.end());
-        tick_.flats.push_back(std::move(record));
-        tick_.commands.emplace_back(Tick::Flat{static_cast<std::uint32_t>(tick_.flats.size() - 1)});
+        tick_->flat_vertices.insert(tick_->flat_vertices.end(), draw.vertices.begin(), draw.vertices.end());
+        tick_->flats.push_back(std::move(record));
+        tick_->commands.emplace_back(Tick::Flat{static_cast<std::uint32_t>(tick_->flats.size() - 1)});
     }
 
     void Draw(std::span<const Vertex3D> vertices, std::span<const std::uint32_t> indices, const MeshDraw &draw) override {
@@ -301,12 +257,12 @@ public:
         Tick::MeshRecord record;
         record.draw = draw;
         record.immediate = true;
-        record.first_vertex = static_cast<std::uint32_t>(tick_.vertices.size());
+        record.first_vertex = static_cast<std::uint32_t>(tick_->vertices.size());
         record.vertex_count = static_cast<std::uint32_t>(vertices.size());
-        record.first_index = static_cast<std::uint32_t>(tick_.indices.size());
+        record.first_index = static_cast<std::uint32_t>(tick_->indices.size());
         record.index_count = static_cast<std::uint32_t>(indices.size());
-        tick_.vertices.insert(tick_.vertices.end(), vertices.begin(), vertices.end());
-        tick_.indices.insert(tick_.indices.end(), indices.begin(), indices.end());
+        tick_->vertices.insert(tick_->vertices.end(), vertices.begin(), vertices.end());
+        tick_->indices.insert(tick_->indices.end(), indices.begin(), indices.end());
         AddMesh(std::move(record));
     }
 
@@ -314,8 +270,10 @@ public:
         if (in_tick_) {
             return; // the game can leave a tick without ending it, and carries on with it
         }
-        tick_.Reset();
+        tick_->Reset();
         recording_to_ = TextureId::None;
+        scene_ = -1;
+        target_scenes_.clear();
         in_tick_ = true;
     }
 
@@ -324,13 +282,43 @@ public:
             return;
         }
         in_tick_ = false;
-        try {
-            Play(tick_);
-        } catch (...) {
-            RetireDoomed();
-            throw;
-        }
+        Play(*tick_, nullptr);
         RetireDoomed();
+        // The tick just played is now the last, and what it follows is only read for where things were.
+        std::swap(before_, newest_);
+        std::swap(newest_, tick_);
+        linked_ = false;
+        rewrites_known_ = false;
+    }
+
+    void CutMotion() override {
+        if (in_tick_) {
+            tick_->cut = true;
+        }
+        tracker_.Cut();
+    }
+
+    void CutCameraMotion() override {
+        if (in_tick_) {
+            tick_->camera_cut = true;
+        }
+    }
+
+    void DrawBetweenTicks(float moment) override {
+        if (in_tick_ || !has_picture_) {
+            return;
+        }
+        if (!rewrites_known_) {
+            rewrites_ = FindRewrites(*newest_);
+            rewrites_known_ = true;
+        }
+        const Moment between = {std::max(moment, 0.0f), moment < 1.0f && !newest_->cut};
+        // Only then: linking a tick after a cut would bring back what the cut forgot.
+        if (between.moving && !linked_) {
+            link_ = tracker_.Link(*before_, *newest_);
+            linked_ = true;
+        }
+        Play(*newest_, &between);
     }
 
     std::vector<std::uint8_t> Read(std::uint32_t *width, std::uint32_t *height) {
@@ -376,9 +364,51 @@ private:
         std::vector<Buffer> retired_buffers;
     };
 
+    Image MakeSurface(const Placement &placement, bool has_alpha, bool own_depth) {
+        Image image = gpu_.MakeImage(placement.width, placement.height, 1,
+                                          VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
+        static_cast<Placement &>(image) = placement;
+        image.surface = true;
+        image.has_alpha = has_alpha;
+        if (own_depth) {
+            gpu_.MakeDepth(image.width, image.height, &image.depth, &image.depth_memory, &image.depth_view);
+        }
+        gpu_.OneShot([&](VkCommandBuffer commands) {
+            Barrier(commands, image.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                    VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
+            VkClearColorValue black = {{0.0f, 0.0f, 0.0f, 1.0f}};
+            VkImageSubresourceRange range = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+            vkCmdClearColorImage(commands, image.image, VK_IMAGE_LAYOUT_GENERAL, &black, 1, &range);
+            CopiesDone(commands);
+            if (image.depth != VK_NULL_HANDLE) {
+                Barrier(commands, image.depth, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+                        VK_ACCESS_2_TRANSFER_WRITE_BIT, 1, kDepthAspects);
+                const VkClearDepthStencilValue far = {0.0f, 0}; // reverse depth: 0 is far
+                const VkImageSubresourceRange  depth_range = {kDepthAspects, 0, 1, 0, 1};
+                vkCmdClearDepthStencilImage(commands, image.depth, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &far, 1, &depth_range);
+                Barrier(commands, image.depth, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+                        VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+                        VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, 1, kDepthAspects);
+            }
+        });
+        return image;
+    }
+
     static VkFilter ToFilter(Filter filter) { return filter == Filter::Nearest ? VK_FILTER_NEAREST : VK_FILTER_LINEAR; }
 
-    // What the game may still use: what it has destroyed this tick only waits to be played.
+    // Where a frame drawn between ticks stands. None for a tick's own first playing.
+    struct Moment {
+        float at = 1.0f;
+        bool  moving = false; // false draws the last tick as it ended
+    };
+
+    // A stand-in a frame drawn between ticks uses for a texture or surface, so that what the last tick left in it stays for the next.
+    struct Twin {
+        Image image;
+        bool  active = false;
+    };
+
+    // What the game may still use: what it has destroyed only waits for the ticks that drew with it.
     const Image *LiveTexture(TextureId id) const {
         const auto found = textures_.find(id);
         return found == textures_.end() || doomed_textures_.contains(id) ? nullptr : &found->second;
@@ -392,10 +422,17 @@ private:
     // A texture destroyed earlier in the tick draws as no texture, as it would have had the tick been drawn as it went.
     TextureId Sampled(TextureId texture) const { return LiveTexture(texture) != nullptr ? texture : TextureId::None; }
 
+    // The last tick can be drawn until the next one ends, and one being described after that.
+    int TicksStillUsing() const { return in_tick_ ? 2 : 1; }
+
     void RetireTexture(TextureId texture) {
         const auto found = textures_.find(texture);
         Retiring().retired.push_back(found->second);
         textures_.erase(found);
+        if (const auto twin = twins_.find(texture); twin != twins_.end()) {
+            Retiring().retired.push_back(twin->second.image);
+            twins_.erase(twin);
+        }
     }
 
     void RetireMesh(MeshId id) {
@@ -406,29 +443,54 @@ private:
     }
 
     void RetireDoomed() {
-        for (const TextureId texture : doomed_textures_) {
-            RetireTexture(texture);
+        for (auto doomed = doomed_textures_.begin(); doomed != doomed_textures_.end();) {
+            if (--doomed->second > 0) {
+                ++doomed;
+                continue;
+            }
+            RetireTexture(doomed->first);
+            doomed = doomed_textures_.erase(doomed);
         }
-        doomed_textures_.clear();
-        for (const MeshId mesh : doomed_meshes_) {
-            RetireMesh(mesh);
+        for (auto doomed = doomed_meshes_.begin(); doomed != doomed_meshes_.end();) {
+            if (--doomed->second > 0) {
+                ++doomed;
+                continue;
+            }
+            RetireMesh(doomed->first);
+            doomed = doomed_meshes_.erase(doomed);
         }
-        doomed_meshes_.clear();
     }
 
     void AddMesh(Tick::MeshRecord &&record) {
         record.draw.material.albedo = Sampled(record.draw.material.albedo);
-        record.camera = tick_.CameraIndex(camera_);
-        tick_.meshes.push_back(std::move(record));
-        tick_.commands.emplace_back(Tick::Mesh{static_cast<std::uint32_t>(tick_.meshes.size() - 1)});
+        record.view = tick_->ViewIndex(camera_.view);
+        record.projection = camera_.projection;
+        NoteScene(record);
+        tick_->meshes.push_back(std::move(record));
+        tick_->commands.emplace_back(Tick::Mesh{static_cast<std::uint32_t>(tick_->meshes.size() - 1)});
     }
 
-    // Draws a tick as one frame.
-    void Play(const Tick &tick) {
+    // Sprites drawn after this mesh stand in its scene.
+    void NoteScene(const Tick::MeshRecord &record) {
+        if (scene_ < 0 || tick_->scenes[static_cast<std::size_t>(scene_)].view != record.view || tick_->scenes[static_cast<std::size_t>(scene_)].projection != record.projection) {
+            tick_->scenes.push_back({record.view, record.projection});
+            scene_ = static_cast<std::int32_t>(tick_->scenes.size() - 1);
+        }
+        target_scenes_[recording_to_] = scene_;
+    }
+
+    // Draws a tick as one frame: for the first time, or for a moment between ticks.
+    void Play(const Tick &tick, const Moment *moment) {
+        moment_ = moment;
+        restoring_bytes_ = RestoringBytes(tick);
+        PrepareViews(tick);
         BeginFrame(tick);
         try {
             for (const Tick::Command &command : tick.commands) {
                 std::visit([&](const auto &step) { Run(tick, step); }, command);
+            }
+            if (moment_ != nullptr) {
+                RestorePoses(tick);
             }
         } catch (...) {
             // Submitted half-drawn, the frame's fence and semaphores end as the next frame expects them. If that fails too, frame_unfinished_ stops the renderer.
@@ -438,8 +500,86 @@ private:
         EndFrame();
     }
 
+    bool Moving() const { return moment_ != nullptr && moment_->moving; }
+
+    // The last write to a range, if a frame between ticks may have left anything else there.
+    bool NeedsRestoring(std::size_t update) const { return rewrites_.last[update] != 0 && (link_.poses[update] >= 0 || rewrites_.repeated[update] != 0); }
+
+    // Putting a pose back can't be the thing that doesn't fit, or the mesh would keep a pose between ticks for good.
+    VkDeviceSize RestoringBytes(const Tick &tick) const {
+        VkDeviceSize bytes = 0;
+        for (std::size_t i = 0; Moving() && i < tick.mesh_updates.size(); i++) {
+            if (NeedsRestoring(i)) {
+                bytes += (tick.mesh_updates[i].vertex_count * sizeof(GpuVertex3D) + 15) & ~VkDeviceSize{15};
+            }
+        }
+        return bytes;
+    }
+
+    // Where each camera stands for this frame, and what carries a sprite from where its tick saw it to there.
+    void PrepareViews(const Tick &tick) {
+        views_ = tick.views;
+        carries_.assign(tick.scenes.size(), std::nullopt);
+        if (!Moving()) {
+            return;
+        }
+        std::vector<bool> moved(tick.views.size(), false);
+        for (std::size_t i = 0; i < tick.views.size(); i++) {
+            const std::int32_t earlier = link_.views[i];
+            if (earlier >= 0 && before_->views[static_cast<std::size_t>(earlier)] != tick.views[i]) {
+                moved[i] = InterpolateView(before_->views[static_cast<std::size_t>(earlier)], tick.views[i], moment_->at, &views_[i]);
+            }
+        }
+        for (std::size_t i = 0; i < tick.scenes.size(); i++) {
+            const Tick::SpriteScene &scene = tick.scenes[i];
+            Mat4                     unproject;
+            Mat4                     place;
+            if (moved[scene.view] && Invert(scene.projection, &unproject) && Invert(tick.views[scene.view], &place)) {
+                carries_[i] = Multiply(Multiply(scene.projection, views_[scene.view]), Multiply(place, unproject));
+            }
+        }
+    }
+
+    // A texture or surface as this frame sees it.
+    const Image &Current(TextureId id) const {
+        if (moment_ != nullptr) {
+            if (id == last_frame_) {
+                return older_frame_; // what the tick saw when it was played, which feedback effects build on
+            }
+            const auto twin = twins_.find(id);
+            if (twin != twins_.end() && twin->second.active) {
+                return twin->second.image;
+            }
+        }
+        return textures_.at(id);
+    }
+
+    bool TwinActive(TextureId id) const {
+        const auto twin = twins_.find(id);
+        return twin != twins_.end() && twin->second.active;
+    }
+
+    void ActivateTwin(TextureId id, bool keep_contents) {
+        const Image &image = textures_.at(id);
+        auto         twin = twins_.find(id);
+        if (twin == twins_.end()) {
+            twin = twins_.emplace(id, Twin{MakeSurface(image, image.has_alpha, image.depth != VK_NULL_HANDLE)}).first;
+        }
+        if (!twin->second.active) {
+            twin->second.active = true;
+            if (keep_contents) {
+                // A plain texture has no logical size of its own: its rectangles are texels.
+                const TexelRect all = {0, 0, image.surface ? image.logical_width : image.width, image.surface ? image.logical_height : image.height};
+                Copy(image, all, twin->second.image, all, VK_FILTER_NEAREST);
+            }
+        }
+    }
+
     void Run(const Tick &, const Tick::DrawTo &step) {
         PauseRendering();
+        if (moment_ != nullptr && step.target != TextureId::None) {
+            ActivateTwin(step.target, true);
+        }
         drawing_to_ = step.target;
     }
 
@@ -478,17 +618,27 @@ private:
 
     void Run(const Tick &tick, const Tick::Mesh &step) {
         const Tick::MeshRecord &record = tick.meshes[step.index];
-        const Camera           &camera = tick.cameras[record.camera];
+        const std::int32_t      match = Moving() ? link_.meshes[step.index] : -1;
+        Mat4                    transform = record.draw.transform;
+        if (match >= 0 && before_->meshes[static_cast<std::size_t>(match)].draw.transform != transform) {
+            Interpolate(before_->meshes[static_cast<std::size_t>(match)].draw.transform, record.draw.transform, moment_->at, &transform);
+        }
+        const Camera camera = {views_[record.view], record.projection};
         if (!record.immediate) {
             const Mesh &mesh = meshes_.at(record.draw.mesh);
-            RecordMesh(record.draw, camera, mesh.vertices.buffer, 0, mesh.indices.buffer, 0);
+            RecordMesh(record.draw, transform, camera, mesh.vertices.buffer, 0, mesh.indices.buffer, 0);
             return;
         }
-        Frame             &frame = frames_[frame_index_];
-        const auto         vertices = tick.Vertices(record.first_vertex, record.vertex_count);
+        Frame                    &frame = frames_[frame_index_];
+        std::span<const Vertex3D> vertices = tick.Vertices(record.first_vertex, record.vertex_count);
+        if (match >= 0 && link_.blend[step.index] != 0) {
+            const Tick::MeshRecord &earlier = before_->meshes[static_cast<std::size_t>(match)];
+            BlendVertices(before_->Vertices(earlier.first_vertex, earlier.vertex_count), vertices, moment_->at, &blended_);
+            vertices = blended_;
+        }
         const auto         indices = tick.Indices(record);
         const VkDeviceSize vertex_bytes = vertices.size() * sizeof(GpuVertex3D);
-        if (uploads_used_ + vertex_bytes + indices.size_bytes() + 16 > kUploadBytes) {
+        if (uploads_used_ + vertex_bytes + indices.size_bytes() + 16 + restoring_bytes_ > kUploadBytes) {
             dropped_++;
             return;
         }
@@ -498,42 +648,98 @@ private:
         const VkDeviceSize index_offset = (vertex_offset + vertex_bytes + 3) & ~VkDeviceSize{3};
         std::memcpy(base + index_offset, indices.data(), indices.size_bytes());
         uploads_used_ = (index_offset + indices.size_bytes() + 15) & ~VkDeviceSize{15};
-        RecordMesh(record.draw, camera, frame.uploads.buffer, vertex_offset, frame.uploads.buffer, index_offset);
+        RecordMesh(record.draw, transform, camera, frame.uploads.buffer, vertex_offset, frame.uploads.buffer, index_offset);
     }
 
-    void Run(const Tick &tick, const Tick::Flat &step) { Record2D(tick.flats[step.index], tick.FlatVertices(tick.flats[step.index])); }
+    void Run(const Tick &tick, const Tick::Flat &step) {
+        const Tick::FlatRecord   &record = tick.flats[step.index];
+        std::span<const Vertex2D> vertices = tick.FlatVertices(record);
+        if (record.scene >= 0 && carries_[static_cast<std::size_t>(record.scene)]) {
+            const Image      &drawing = Drawing();
+            const ClipMapping mapping = {2.0f * drawing.scale_x / static_cast<float>(drawing.width), 2.0f * drawing.scale_y / static_cast<float>(drawing.height),
+                                         2.0f * drawing.offset_x / static_cast<float>(drawing.width) - 1.0f, 2.0f * drawing.offset_y / static_cast<float>(drawing.height) - 1.0f};
+            carried_.assign(vertices.begin(), vertices.end());
+            if (CarrySprite(carried_, mapping, *carries_[static_cast<std::size_t>(record.scene)])) {
+                vertices = carried_;
+            }
+        }
+        Record2D(record, vertices);
+    }
 
     void Run(const Tick &tick, const Tick::UpdateMesh &step) {
-        // Draws already played, and the tick still on the GPU, read this mesh as it was: a copy takes its place among them.
+        const Tick::MeshUpdateRecord &update = tick.mesh_updates[step.index];
+        std::span<const Vertex3D>     vertices = tick.Vertices(update.first_vertex, update.vertex_count);
+        if (moment_ != nullptr) {
+            const std::int32_t pose = Moving() ? link_.poses[step.index] : -1;
+            if (pose >= 0) {
+                const Tick::MeshUpdateRecord &earlier = before_->mesh_updates[static_cast<std::size_t>(pose)];
+                BlendVertices(before_->Vertices(earlier.first_vertex, earlier.vertex_count), vertices, moment_->at, &blended_);
+                vertices = blended_;
+            } else if (rewrites_.repeated[step.index] == 0) {
+                return; // the mesh already holds it, and only a range rewritten during the tick needs each rewrite again
+            }
+        }
+        PlaceInMesh(update, vertices);
+    }
+
+    // Draws already played, and the tick still on the GPU, read this mesh as it was: a copy takes its place among them.
+    void PlaceInMesh(const Tick::MeshUpdateRecord &update, std::span<const Vertex3D> vertices) {
         Frame             &frame = frames_[frame_index_];
-        const VkDeviceSize bytes = step.vertex_count * sizeof(GpuVertex3D);
-        if (uploads_used_ + bytes > kUploadBytes) {
+        const VkDeviceSize bytes = vertices.size() * sizeof(GpuVertex3D);
+        if (uploads_used_ + bytes + restoring_bytes_ > kUploadBytes) {
             dropped_++;
             return;
         }
-        WriteVertices(reinterpret_cast<GpuVertex3D *>(static_cast<std::uint8_t *>(frame.uploads.mapped) + uploads_used_), tick.Vertices(step.first_vertex, step.vertex_count));
-        const VkBufferCopy copy = {uploads_used_, step.first * sizeof(GpuVertex3D), bytes};
+        WriteVertices(reinterpret_cast<GpuVertex3D *>(static_cast<std::uint8_t *>(frame.uploads.mapped) + uploads_used_), vertices);
+        const VkBufferCopy copy = {uploads_used_, update.first * sizeof(GpuVertex3D), bytes};
         uploads_used_ = (uploads_used_ + bytes + 15) & ~VkDeviceSize{15};
-        const VkBuffer mesh = meshes_.at(step.mesh).vertices.buffer;
+        const VkBuffer mesh = meshes_.at(update.mesh).vertices.buffer;
         Recording([&](VkCommandBuffer commands) {
             vkCmdCopyBuffer(commands, frame.uploads.buffer, mesh, 1, &copy);
             CopiesDone(commands);
         });
     }
 
+    // Meshes hold the tick's own pose again for whoever draws them next.
+    void RestorePoses(const Tick &tick) {
+        if (!Moving()) {
+            return;
+        }
+        restoring_bytes_ = 0;
+        for (std::size_t i = 0; i < tick.mesh_updates.size(); i++) {
+            if (NeedsRestoring(i)) {
+                const Tick::MeshUpdateRecord &update = tick.mesh_updates[i];
+                PlaceInMesh(update, tick.Vertices(update.first_vertex, update.vertex_count));
+            }
+        }
+    }
+
     void Run(const Tick &, const Tick::UpdateTexture &step) {
+        if (moment_ != nullptr) {
+            return;
+        }
         const VkBuffer pixels = frames_[frame_index_].pixels.buffer;
         Recording([&](VkCommandBuffer commands) { UploadTexture(commands, textures_.at(step.texture), step.level, step.rect, pixels, step.first_byte); });
     }
 
     void Run(const Tick &, const Tick::Blit &step) {
-        const Image &from = step.from == TextureId::None ? target_ : textures_.at(step.from);
-        const Image &to = step.to == TextureId::None ? target_ : textures_.at(step.to);
+        if (moment_ != nullptr && step.to != TextureId::None) {
+            // What came from the frame is taken again from this frame; what came from anywhere else already stands where the tick put it.
+            if (step.from != TextureId::None && !TwinActive(step.from) && !TwinActive(step.to)) {
+                return;
+            }
+            ActivateTwin(step.to, true);
+        }
+        const Image &from = step.from == TextureId::None ? target_ : Current(step.from);
+        const Image &to = step.to == TextureId::None ? target_ : Current(step.to);
         Copy(from, step.from_rect, to, step.to_rect, ToFilter(step.filter));
     }
 
     void Run(const Tick &, const Tick::GrabScreen &step) {
-        const Image &image = textures_.at(step.surface);
+        if (moment_ != nullptr) {
+            ActivateTwin(step.surface, false);
+        }
+        const Image &image = Current(step.surface);
         Copy(target_, {0, 0, target_.logical_width, target_.logical_height}, image, {0, 0, image.logical_width, image.logical_height}, VK_FILTER_LINEAR);
     }
 
@@ -606,7 +812,11 @@ private:
             gpu_.DestroyBuffer(buffer);
         }
         frame.retired_buffers.clear();
-        StagePixels(frame, tick.pixels); // before anything is begun, so running out of memory leaves the frame as it was
+        // Before anything is begun, so running out of memory leaves the frame as it was.
+        StagePixels(frame, moment_ == nullptr ? std::span(tick.pixels) : std::span<const std::uint8_t>{});
+        for (auto &[id, twin] : twins_) {
+            twin.active = false;
+        }
         frame_unfinished_ = true;
         if (gpu_.Swapchain() != VK_NULL_HANDLE) {
             VkResult result = vkAcquireNextImageKHR(gpu_.Device(), gpu_.Swapchain(), UINT64_MAX, frame.acquired, VK_NULL_HANDLE, &image_index_);
@@ -642,8 +852,9 @@ private:
         playing_ = false;
         Barrier(frame.commands, target_.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
                 VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
-        // The finished picture stays readable for the next tick's feedback effects.
-        {
+        // The finished picture stays readable for the next tick's feedback effects. A frame between ticks isn't that picture.
+        if (moment_ == nullptr) {
+            std::swap(textures_.at(last_frame_), older_frame_);
             const Image &last = textures_.at(last_frame_);
             VkImageCopy  copy = {};
             copy.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
@@ -713,7 +924,7 @@ private:
         gpu_.MakeDepth(target_width_, target_height_, &depth_image_, &depth_memory_, &depth_view_);
     }
 
-    const Image &Drawing() const { return drawing_to_ == TextureId::None ? target_ : textures_.at(drawing_to_); }
+    const Image &Drawing() const { return drawing_to_ == TextureId::None ? target_ : Current(drawing_to_); }
 
     void PauseRendering() {
         if (rendering_) {
@@ -875,6 +1086,7 @@ private:
             frame.uploads = gpu_.MakeBuffer(kUploadBytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
         }
         last_frame_ = static_cast<TextureId>(Surface({.width = target_width_, .height = target_height_, .shares_scene_depth = true}));
+        older_frame_ = MakeSurface(textures_.at(last_frame_), true, false);
         // Draws without a texture still bind one.
         white_ = CreateTexture({.name = "white", .width = 1, .height = 1});
         const std::array<std::uint8_t, 4> white = {255, 255, 255, 255};
@@ -885,10 +1097,14 @@ private:
         for (auto &[id, image] : textures_) {
             gpu_.DestroyImage(image);
         }
+        for (auto &[id, twin] : twins_) {
+            gpu_.DestroyImage(twin.image);
+        }
         for (auto &[id, mesh] : meshes_) {
             gpu_.DestroyBuffer(mesh.vertices);
             gpu_.DestroyBuffer(mesh.indices);
         }
+        gpu_.DestroyImage(older_frame_);
         gpu_.DestroyImage(target_);
         if (scratch_.image != VK_NULL_HANDLE) {
             gpu_.DestroyImage(scratch_);
@@ -968,24 +1184,23 @@ private:
         vkCmdPushConstants(frame.commands, pipelines_.Layout(), VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(constants), &constants);
     }
 
-    void RecordMesh(const MeshDraw &draw, const Camera &camera, VkBuffer vertices, VkDeviceSize vertex_offset, VkBuffer indices, VkDeviceSize index_offset) {
+    void RecordMesh(const MeshDraw &draw, const Mat4 &transform, const Camera &camera, VkBuffer vertices, VkDeviceSize vertex_offset, VkBuffer indices, VkDeviceSize index_offset) {
         Frame &frame = frames_[frame_index_];
         if (object_used_ + kObjectStride > kObjectBytes) {
             dropped_++;
             return;
         }
         const Material &material = draw.material;
-        const auto      found = textures_.find(material.albedo);
-        const bool      textured = found != textures_.end();
-        const Image    &image = textured ? found->second : textures_.at(white_);
+        const bool      textured = material.albedo != TextureId::None;
+        const Image    &image = Current(textured ? material.albedo : white_);
         EnsureRendering();
 
         ObjectConstants object = {};
-        const Mat4      mvp = Multiply(Multiply(Multiply(Multiply(camera.projection, camera.view), draw.projection), draw.transform), draw.local);
+        const Mat4      mvp = Multiply(Multiply(Multiply(Multiply(camera.projection, camera.view), draw.projection), transform), draw.local);
         std::memcpy(object.mvp, mvp.data(), sizeof(object.mvp));
         for (std::size_t axis = 0; axis < 3; axis++) {
             // The object's axes at unit length: its normals turn with it, whatever its scale.
-            const float *column = draw.transform.data() + axis * 4;
+            const float *column = transform.data() + axis * 4;
             const float  length2 = column[0] * column[0] + column[1] * column[1] + column[2] * column[2];
             const float  inverse = length2 > 0.0f ? 1.0f / std::sqrt(length2) : 0.0f;
             for (std::size_t row = 0; row < 3; row++) {
@@ -1037,9 +1252,8 @@ private:
     void Record2D(const Tick::FlatRecord &draw, std::span<const Vertex2D> v) {
         Frame             &frame = frames_[frame_index_];
         const Material    &material = draw.material;
-        const auto         found = textures_.find(material.albedo);
-        const bool         textured = found != textures_.end();
-        const Image       &image = textured ? found->second : textures_.at(white_);
+        const bool         textured = material.albedo != TextureId::None;
+        const Image       &image = Current(textured ? material.albedo : white_);
         EnsureRendering();
         const bool         lines = draw.primitive == Primitive2D::Lines || draw.primitive == Primitive2D::LineStrip;
         std::vector<GpuVertex> out;
@@ -1150,13 +1364,31 @@ private:
     TextureId                             drawing_to_ = TextureId::None;   // while playing
     TextureId                             recording_to_ = TextureId::None; // while the game describes a tick
     TextureId                             last_frame_ = TextureId::None;
+    Image                                 older_frame_; // the finished picture before last_frame_'s
     bool                                  rendering_ = false;
     bool                                  in_tick_ = false;
     bool                                  playing_ = false;
     bool                                  frame_unfinished_ = false; // begun on the GPU's fence and semaphores, and not submitted
-    Tick                                  tick_;
-    std::set<TextureId>                   doomed_textures_;
-    std::set<MeshId>                      doomed_meshes_;
+    std::array<Tick, 3>                   ticks_;
+    Tick                                 *tick_ = &ticks_[0];   // being described
+    Tick                                 *newest_ = &ticks_[1]; // the last to end
+    Tick                                 *before_ = &ticks_[2]; // the one before that
+    MotionTracker                         tracker_;
+    TickLink                              link_;
+    bool                                  linked_ = false;
+    TickRewrites                          rewrites_;
+    bool                                  rewrites_known_ = false;
+    VkDeviceSize                          restoring_bytes_ = 0; // kept in the uploads for putting poses back
+    const Moment                         *moment_ = nullptr; // while playing a frame between ticks
+    std::vector<Mat4>                     views_;
+    std::vector<std::optional<Mat4>>      carries_;
+    std::vector<Vertex3D>                 blended_;
+    std::vector<Vertex2D>                 carried_;
+    std::map<TextureId, Twin>             twins_;
+    std::int32_t                          scene_ = -1;
+    std::map<TextureId, std::int32_t>     target_scenes_;
+    std::map<TextureId, int>              doomed_textures_; // and the ticks to wait
+    std::map<MeshId, int>                 doomed_meshes_;
     bool                                  has_picture_ = false;
     std::uint64_t                         dropped_ = 0;
     Image                                 scratch_;

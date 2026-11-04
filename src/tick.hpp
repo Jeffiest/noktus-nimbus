@@ -11,8 +11,8 @@
 namespace noktus {
 
 /**
- * What the game drew and changed in a tick, in order. Plain data with no GPU state. Playing it also applies its updates and copies, which can only
- * happen once, and it names what existed when it was recorded, so it can't simply be played a second time.
+ * What the game drew and changed in a tick, in order. Plain data with no GPU state. Its updates and copies happen once, when it's first played; drawing it again
+ * between ticks skips them, as the renderer's DrawBetweenTicks says.
  */
 struct Tick {
     struct DrawTo {
@@ -33,10 +33,7 @@ struct Tick {
         std::uint32_t index = 0; /**< Into flats. */
     };
     struct UpdateMesh {
-        MeshId        mesh = MeshId::None;
-        std::uint32_t first = 0;
-        std::uint32_t first_vertex = 0; /**< Into vertices. */
-        std::uint32_t vertex_count = 0;
+        std::uint32_t index = 0; /**< Into mesh_updates. */
     };
     struct UpdateTexture {
         TextureId     texture = TextureId::None;
@@ -59,10 +56,18 @@ struct Tick {
     };
     using Command = std::variant<DrawTo, Clear, ClearShadowVolumes, Mesh, Flat, UpdateMesh, UpdateTexture, Blit, GrabScreen, CopySceneDepth>;
 
+    struct MeshUpdateRecord {
+        MeshId        mesh = MeshId::None;
+        std::uint32_t first = 0;
+        std::uint32_t first_vertex = 0; /**< Into vertices. */
+        std::uint32_t vertex_count = 0;
+    };
+
     /** A mesh draw, and where to find what's particular to it. */
     struct MeshRecord {
         MeshDraw      draw;
-        std::uint32_t camera = 0;       /**< Into cameras. */
+        std::uint32_t view = 0;          /**< Into views. */
+        Mat4          projection{};      /**< Eye to clip. */
         bool          immediate = false; /**< Its vertices and indices live in this tick. */
         std::uint32_t first_vertex = 0;
         std::uint32_t vertex_count = 0;
@@ -76,42 +81,60 @@ struct Tick {
         Material      material;
         Layer2D       layer = Layer2D::Ui;
         Anchor        anchor;
+        std::int32_t  scene = -1; /**< Into scenes, for a draw standing among the 3D scene. */
         std::uint32_t first_vertex = 0;
         std::uint32_t vertex_count = 0;
+    };
+
+    /** The camera the meshes around a sprite were drawn with, which carries it along when the camera moves between ticks. */
+    struct SpriteScene {
+        std::uint32_t view = 0;
+        Mat4          projection{};
     };
 
     static constexpr std::size_t kKeptPixelBytes = 32u << 20; // a load can need far more, once
 
     std::vector<Command>       commands;
-    std::vector<Camera>        cameras;
+    std::vector<Mat4>          views; /**< Each camera position once, in the order first seen: a tick's views pair with the last tick's in that order. */
     std::vector<MeshRecord>    meshes;
+    std::vector<MeshUpdateRecord> mesh_updates;
     std::vector<FlatRecord>    flats;
+    std::vector<SpriteScene>   scenes;
     std::vector<Vertex3D>      vertices;
     std::vector<std::uint32_t> indices;
     std::vector<Vertex2D>      flat_vertices;
     std::vector<std::uint8_t>  pixels;
+    bool                       cut = false;        /**< Doesn't follow from the tick before: nothing moves into it. */
+    bool                       camera_cut = false; /**< Its camera doesn't, though its objects do. */
 
     /** Empties it, keeping the memory for the next tick, unless a load made its pixels far larger than a tick needs. */
     void Reset() {
         commands.clear();
-        cameras.clear();
+        views.clear();
         meshes.clear();
+        mesh_updates.clear();
         flats.clear();
+        scenes.clear();
         vertices.clear();
         indices.clear();
         flat_vertices.clear();
         pixels.clear();
+        cut = false;
+        camera_cut = false;
         if (pixels.capacity() > 2 * kKeptPixelBytes) { // a vector can overshoot what it holds by double
             pixels.shrink_to_fit();
         }
     }
 
-    /** The camera in force, added if it differs from the last. */
-    std::uint32_t CameraIndex(const Camera &camera) {
-        if (cameras.empty() || cameras.back().view != camera.view || cameras.back().projection != camera.projection) {
-            cameras.push_back(camera);
+    /** A camera position's place in views, added if it's new. */
+    std::uint32_t ViewIndex(const Mat4 &view) {
+        for (std::size_t i = views.size(); i-- > 0;) {
+            if (views[i] == view) {
+                return static_cast<std::uint32_t>(i);
+            }
         }
-        return static_cast<std::uint32_t>(cameras.size() - 1);
+        views.push_back(view);
+        return static_cast<std::uint32_t>(views.size() - 1);
     }
 
     std::span<const Vertex3D> Vertices(std::uint32_t first, std::uint32_t count) const { return std::span(vertices).subspan(first, count); }

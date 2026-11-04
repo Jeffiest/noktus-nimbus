@@ -27,6 +27,17 @@ public:
     virtual void BeginTick() = 0;
     virtual void EndTick() = 0;
 
+    /** The tick being described doesn't follow from the one before: nothing moves into it. */
+    virtual void CutMotion() = 0;
+    /** As CutMotion, for its camera alone: its objects still move. */
+    virtual void CutCameraMotion() = 0;
+    /**
+     * Draws the last tick as things stood a part of the way from the tick before: 0 is the tick before, 1 the last tick. Its updates and copies aren't made again,
+     * so the textures and surfaces later ticks read keep what the last tick left in them. Does nothing during a tick, or before the first has ended.
+     * Motion needs the last tick to have followed on: see CutMotion.
+     */
+    virtual void DrawBetweenTicks(float moment) = 0;
+
     virtual void SetCamera(const Camera &camera) = 0;
 
     /** Makes a surface. DestroyTexture of its SurfaceTexture ends it. */
@@ -39,7 +50,7 @@ public:
     virtual bool CopySceneDepth(const Rect &source) = 0;
     /** The texture a surface's picture can be drawn from. */
     virtual TextureId SurfaceTexture(SurfaceId surface) = 0;
-    /** The texture holding the last tick's finished picture. */
+    /** The texture holding the last tick's finished picture, for reading. Between ticks, it's the picture the last tick saw as this. */
     virtual TextureId LastFrame() = 0;
     /** Copies a rectangle between textures and surfaces, scaling, even within one, in order with what's drawn. None is the screen, which only holds a picture during a tick. */
     virtual void Blit(TextureId from, const TexelRect &from_rect, TextureId to, const TexelRect &to_rect, Filter filter) = 0;

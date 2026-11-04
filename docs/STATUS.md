@@ -89,6 +89,9 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
 - 2026-11-04: step 4 slice 5a: the retained tick. A tick is now plain data (`src/tick.hpp`), played at `EndTick`. All 32 Noktus pictures are byte-identical to the build before it.
   What the game destroys during a tick waits for the tick to be played. A tick's texture updates share one buffer, sized to the tick. Reviewed: that buffer, a frame that survives an exception, and `DrawTo` refusing a dead surface came from it.
 
+- 2026-11-04: step 4 slice 5b: display frames. `DrawBetweenTicks` draws the last tick at any moment since the one before, with objects, the camera, poses, cloth and sprites moved. The rules for what continues what are in `src/motion`.
+  Compared with today's renderer at the same moment through `tools/harness/between.py`: all 32 scenes are 99.98% or better within 8 of 255, at moments 0.5 and 0.25, in scenes where up to 35% of the picture moves. Nothing reaches the screen yet: 5c paces these.
+
 ## Noticed
 
 Problems found outside someone's claim, for the owner to sort.
@@ -100,6 +103,14 @@ Problems found outside someone's claim, for the owner to sort.
 - A copy at one scale that runs past an image's edge is cut here. Today's renderer does that for `CopyTexture` but squeezes a `BlitTexture`. Cutting is deliberate: nothing means to squeeze.
 - Today's renderer forces alpha to 1 when drawing on a surface without alpha, and Noktus doesn't. No caller draws on one and then reads its alpha. **To verify** if one appears.
 - Colours on an edge-carried quad stretch with it, where Kazarov stops them at the frame's edge. It matters only to a gradient reaching the frame's edge. **To verify** if one shows.
+- Where display frames differ from today's on purpose. Today's renderer drops a copy to the screen in a display frame, which would flicker against the tick's picture, so Noktus keeps it. Surfaces sharing the scene's depth get a stand-in too, where today's draws over the tick's picture. Chronicle tags no 2D for motion, so `Interp2D` isn't carried: a draw that would need it stays where its tick put it.
+- Today's renderer starts a display frame from the tick's picture when the tick draws before clearing. Noktus starts from a clear, as it does for the tick itself. No scene shows a difference. **To verify** if a tick that doesn't clear turns up.
+- A plain texture's stand-in has one mip level where today's keeps them all. Only level 0 is ever copied, so it matters only to a mipmapped texture written from the frame. **To verify** if one shows.
+- A 2D draw follows the camera between ticks if it tests depth, which is a guess from its shape. Going by `Layer2D::World` instead was tried, and took `dungeon_sun_moon` to 99.71%: effects such as the heat shimmer are declared `Ui` to match today. Use the layer once they're declared correctly.
+- Things the game could declare and doesn't yet: views pair by order of first appearance, so a camera culled in one tick would swing another, and the 25 units a place of an instanced object may step is a game distance held in `src/motion.cpp`. Both match today's. A camera's identity in the interface would settle the first.
+- Rewrites of a mesh during a tick are told apart by where they start. Ranges that overlap from different starts would be drawn wrongly between ticks. Chronicle only ever rewrites whole meshes.
+- An `UpdateMesh` between ticks on a range with a blended pose is lost when the pose is put back. Today's renderer does the same, and nothing does this.
+- A display frame works out each draw's transform, with no shortcut for a model's parts sharing one, and copies a surface's whole picture to its stand-in on first use. **Measure** at high frame rates in 5c.
 - A tick left unended grows without a cap, since nothing is played until it ends: a load inside one holds all its texture updates, and the mirror's `ReadAcross` adds to them. Pixels are given back after, but measure a real load before Noktus takes over.
 - `tools/validate.sh` checks the layer loaded at least once, not once per test, and doesn't prove the synchronisation setting took. All the tests share one environment, and the removed barrier shows it working.
 - `--jump edit:99` crashes Chronicle (segfault): the interior has no room to load. `--town-interior` avoids it.

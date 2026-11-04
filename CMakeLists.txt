@@ -21,7 +21,7 @@ foreach(shader draw2d.vert draw2d.frag mesh.vert)
     list(APPEND NOKTUS_SHADERS ${NOKTUS_SHADER_DIR}/${symbol}.h)
 endforeach()
 
-add_library(noktus_vulkan STATIC src/vulkan/renderer.cpp src/vulkan/gpu.cpp src/vulkan/pipelines.cpp src/placement.cpp ${NOKTUS_SHADERS})
+add_library(noktus_vulkan STATIC src/vulkan/renderer.cpp src/vulkan/gpu.cpp src/vulkan/pipelines.cpp src/placement.cpp src/motion.cpp ${NOKTUS_SHADERS})
 target_include_directories(noktus_vulkan PRIVATE src ${NOKTUS_SHADER_DIR})
 target_link_libraries(noktus_vulkan PUBLIC noktus PRIVATE Vulkan::Vulkan)
 
@@ -56,4 +56,13 @@ if(PROJECT_IS_TOP_LEVEL)
     add_executable(noktus_meshes tests/meshes.cpp)
     target_link_libraries(noktus_meshes PRIVATE noktus_vulkan SDL3::SDL3 Vulkan::Vulkan)
     add_test(NAME noktus_meshes COMMAND noktus_meshes)
+
+    add_executable(noktus_motion tests/motion.cpp src/motion.cpp)
+    target_include_directories(noktus_motion PRIVATE src)
+    target_link_libraries(noktus_motion PRIVATE noktus)
+    add_test(NAME noktus_motion COMMAND noktus_motion)
+
+    add_executable(noktus_display_frames tests/display_frames.cpp)
+    target_link_libraries(noktus_display_frames PRIVATE noktus_vulkan SDL3::SDL3)
+    add_test(NAME noktus_display_frames COMMAND noktus_display_frames)
 endif()

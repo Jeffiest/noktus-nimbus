@@ -1,0 +1,296 @@
+#include <cmath>
+#include <cstdio>
+#include <numbers>
+
+#include "motion.hpp"
+
+// Which draw continues which between two ticks, and the maths of moving between them.
+namespace {
+
+using noktus::Mat4;
+using noktus::Tick;
+
+constexpr Mat4 kIdentity = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+
+int g_failures = 0;
+
+void Check(const char *what, bool passed) {
+    if (!passed) {
+        std::printf("FAILED: %s\n", what);
+        g_failures++;
+    }
+}
+
+bool Near(float a, float b) { return std::fabs(a - b) < 1e-4f; }
+
+Mat4 At(float x, float y = 0, float z = 0) {
+    Mat4 m = kIdentity;
+    m[12] = x;
+    m[13] = y;
+    m[14] = z;
+    return m;
+}
+
+Mat4 TurnedAboutZ(float radians) {
+    Mat4 m = kIdentity;
+    m[0] = m[5] = std::cos(radians);
+    m[1] = std::sin(radians);
+    m[4] = -m[1];
+    return m;
+}
+
+Tick::MeshRecord Record(std::uint64_t key, const Mat4 &transform) {
+    Tick::MeshRecord record;
+    record.draw.mesh = static_cast<noktus::MeshId>(1);
+    record.draw.key = static_cast<noktus::ObjectKey>(key);
+    record.draw.transform = transform;
+    record.draw.index_count = 6;
+    return record;
+}
+
+void Add(Tick &tick, Tick::MeshRecord record) {
+    tick.meshes.push_back(std::move(record));
+    tick.commands.emplace_back(Tick::Mesh{static_cast<std::uint32_t>(tick.meshes.size() - 1)});
+}
+
+void AddImmediate(Tick &tick, Tick::MeshRecord record, float x) {
+    record.draw.mesh = noktus::MeshId::None;
+    record.immediate = true;
+    record.first_vertex = static_cast<std::uint32_t>(tick.vertices.size());
+    record.vertex_count = 1;
+    record.first_index = static_cast<std::uint32_t>(tick.indices.size());
+    record.index_count = 1;
+    tick.vertices.push_back({.position = {x, 0, 0}, .normal = {0, 0, 1}});
+    tick.indices.push_back(0);
+    Add(tick, std::move(record));
+}
+
+void Update(Tick &tick, std::uint32_t mesh, std::uint32_t first, float x) {
+    tick.mesh_updates.push_back({static_cast<noktus::MeshId>(mesh), first, static_cast<std::uint32_t>(tick.vertices.size()), 1});
+    tick.vertices.push_back({.position = {x, 0, 0}});
+    tick.commands.emplace_back(Tick::UpdateMesh{static_cast<std::uint32_t>(tick.mesh_updates.size() - 1)});
+}
+
+noktus::TickLink Link(const Tick &before, const Tick &now) {
+    noktus::MotionTracker tracker;
+    return tracker.Link(before, now);
+}
+
+void Maths() {
+    Mat4 out;
+    Check("moves halfway", noktus::Interpolate(At(0), At(10, 20, 30), 0.5f, &out) && Near(out[12], 5) && Near(out[13], 10) && Near(out[14], 15));
+
+    const float quarter = std::numbers::pi_v<float> / 2;
+    Check("turns rather than shrinks", noktus::Interpolate(kIdentity, TurnedAboutZ(quarter), 0.5f, &out) && Near(out[0], std::cos(quarter / 2)) && Near(out[1], std::sin(quarter / 2)));
+
+    Mat4 larger = kIdentity;
+    larger[0] = larger[5] = larger[10] = 3;
+    Check("scales", noktus::Interpolate(kIdentity, larger, 0.5f, &out) && Near(out[0], 2) && Near(out[5], 2));
+
+    Mat4 mirrored = kIdentity;
+    mirrored[0] = -1;
+    Check("a mirrored matrix can't be reached", !noktus::Interpolate(kIdentity, mirrored, 0.5f, &out) && out == mirrored);
+
+    Mat4 flat = kIdentity;
+    flat[5] = 0;
+    Check("nor a flattened one", !noktus::Interpolate(kIdentity, flat, 0.5f, &out) && out == flat);
+
+    // A camera turning on the spot stays on the spot: blending the views themselves would swing it.
+    const Mat4 eye = At(-5);
+    const Mat4 turned = noktus::Multiply(TurnedAboutZ(quarter), At(-5));
+    Mat4       inverse;
+    Check("a camera stays put as it turns", noktus::InterpolateView(eye, turned, 0.5f, &out) && noktus::Invert(out, &inverse) && Near(inverse[12], 5) && Near(inverse[13], 0));
+
+    const Mat4 some = noktus::Multiply(At(1, 2, 3), TurnedAboutZ(0.7f));
+    Check("inverts", noktus::Invert(some, &inverse));
+    const Mat4 product = noktus::Multiply(some, inverse);
+    bool       identity = true;
+    for (std::size_t i = 0; i < 16; i++) {
+        identity = identity && Near(product[i], kIdentity[i]);
+    }
+    Check("an inverse undoes", identity);
+    Check("a flat matrix has no inverse", !noktus::Invert(flat, &inverse));
+
+    const std::array<noktus::Vertex3D, 1> from = {noktus::Vertex3D{.position = {0, 0, 0}, .normal = {1, 0, 0}, .u = 1}};
+    const std::array<noktus::Vertex3D, 1> to = {noktus::Vertex3D{.position = {2, 0, 0}, .normal = {0, 1, 0}, .u = 9}};
+    std::vector<noktus::Vertex3D>         blended;
+    noktus::BlendVertices(from, to, 0.5f, &blended);
+    Check("vertices move, and the rest is the newest's", Near(blended[0].position.x, 1) && Near(blended[0].normal.x, std::sqrt(0.5f)) && Near(blended[0].u, 9));
+
+    std::array<noktus::Vertex2D, 1> sprite = {noktus::Vertex2D{.x = 320, .y = 240, .depth = 0.5f}};
+    const noktus::ClipMapping       mapping = {2.0f / 640, 2.0f / 480, -1, -1};
+    Check("a sprite carried by nothing stays", noktus::CarrySprite(sprite, mapping, kIdentity) && Near(sprite[0].x, 320) && Near(sprite[0].y, 240));
+    Check("carried, it moves", noktus::CarrySprite(sprite, mapping, At(1)) && Near(sprite[0].x, 640));
+    Mat4 behind = kIdentity;
+    behind[15] = -1;
+    Check("behind the camera, it's left as it was", !noktus::CarrySprite(sprite, mapping, behind) && Near(sprite[0].x, 640));
+}
+
+void Links() {
+    {
+        Tick before, now;
+        Add(before, Record(1, At(0)));
+        Add(now, Record(1, At(5)));
+        Add(now, Record(2, At(5)));
+        Add(now, Record(0, At(5)));
+        const auto link = Link(before, now);
+        Check("an object continues itself", link.meshes[0] == 0);
+        Check("a new object has no past", link.meshes[1] == -1);
+        Check("an untracked draw has no past", link.meshes[2] == -1);
+    }
+    {
+        Tick before, now;
+        Add(before, Record(1, At(0)));
+        auto still = Record(1, At(5));
+        still.draw.still = true;
+        Add(now, still);
+        Check("a still draw stays where it's put", Link(before, now).meshes[0] == -1);
+    }
+    {
+        Tick before, now;
+        Add(before, Record(1, At(0)));
+        auto far = Record(1, At(300));
+        far.draw.jump_distance = 200;
+        Add(now, far);
+        Check("too far is a jump", Link(before, now).meshes[0] == -1);
+    }
+    {
+        Tick before, now;
+        Add(before, Record(1, At(0)));
+        auto other = Record(1, At(5));
+        other.draw.material.albedo = static_cast<noktus::TextureId>(7);
+        Add(now, other);
+        Check("another surface isn't the same draw", Link(before, now).meshes[0] == -1);
+    }
+    {
+        // Parts of one object keep their own surface, though one before them has gone.
+        Tick before, now;
+        auto first = Record(1, At(0));
+        auto second = Record(1, At(0));
+        second.draw.first_index = 6;
+        Add(before, first);
+        Add(before, second);
+        auto moved = second;
+        moved.draw.transform = At(5);
+        Add(now, moved);
+        Check("a part follows its own predecessor", Link(before, now).meshes[0] == 1);
+    }
+    {
+        // One model in many places: which of them is drawn changes, so each goes by where it stood.
+        Tick before, now;
+        Add(before, Record(1, At(0)));
+        Add(before, Record(1, At(100)));
+        Add(before, Record(1, At(200)));
+        Add(now, Record(1, At(200)));
+        Add(now, Record(1, At(103)));
+        const auto link = Link(before, now);
+        Check("a place stays with what stood there", link.meshes[0] == 2);
+        Check("or the nearest within a step", link.meshes[1] == 1);
+    }
+    {
+        Tick before, now;
+        Add(before, Record(1, At(0)));
+        Add(before, Record(1, At(100)));
+        Add(now, Record(1, At(50)));
+        Add(now, Record(1, At(150)));
+        const auto link = Link(before, now);
+        Check("further than a step, a place is new", link.meshes[0] == -1 && link.meshes[1] == -1);
+    }
+    {
+        // Having once been seen in several places, an object still counts as that when it's only drawn in one.
+        noktus::MotionTracker tracker;
+        Tick                  many, one, later;
+        Add(many, Record(1, At(0)));
+        Add(many, Record(1, At(100)));
+        Add(one, Record(1, At(100)));
+        Add(later, Record(1, At(50)));
+        tracker.Link(many, one);
+        Check("it's remembered between ticks", tracker.Link(one, later).meshes[0] == -1);
+        tracker.Cut();
+        Check("until a cut", tracker.Link(one, later).meshes[0] == 0);
+    }
+    {
+        Tick before, now;
+        auto cloth = Record(1, At(0));
+        cloth.draw.vertices_move = true;
+        AddImmediate(before, cloth, 0);
+        AddImmediate(now, cloth, 2);
+        const auto link = Link(before, now);
+        Check("vertices that say so move", link.meshes[0] == 0 && link.blend[0] != 0);
+    }
+    {
+        Tick before, now;
+        auto plain = Record(1, At(0));
+        AddImmediate(before, plain, 0);
+        AddImmediate(now, plain, 2);
+        Check("vertices that don't aren't the same points", Link(before, now).meshes[0] == -1);
+    }
+    {
+        Tick before, now;
+        auto cloth = Record(1, At(0));
+        cloth.draw.vertices_move = true;
+        cloth.draw.jump_distance = 1;
+        AddImmediate(before, cloth, 0);
+        AddImmediate(now, cloth, 2);
+        Check("a vertex jumping stops the blend", Link(before, now).blend[0] == 0);
+    }
+    {
+        Tick before, now;
+        Update(before, 1, 0, 0);
+        Add(before, Record(1, At(0)));
+        Update(now, 1, 0, 3);
+        Add(now, Record(1, At(0)));
+        Check("a pose moves on from the one its draw's match saw", Link(before, now).poses[0] == 0);
+    }
+    {
+        Tick before, now;
+        Update(before, 1, 0, 3);
+        Add(before, Record(1, At(0)));
+        Update(now, 1, 0, 3);
+        Add(now, Record(1, At(0)));
+        Check("an unchanged pose needs nothing", Link(before, now).poses[0] == -1);
+    }
+    {
+        Tick before, now;
+        Update(before, 1, 0, 0);
+        Add(before, Record(1, At(0)));
+        Update(now, 1, 0, 300);
+        auto draw = Record(1, At(0));
+        draw.draw.jump_distance = 200;
+        Add(now, draw);
+        Check("a pose that jumps isn't blended", Link(before, now).poses[0] == -1);
+    }
+    {
+        Tick before;
+        Tick now;
+        Update(now, 1, 0, 1);
+        Update(now, 2, 0, 1);
+        Update(now, 1, 0, 2);
+        Update(now, 1, 8, 2);
+        const auto rewrites = noktus::FindRewrites(now);
+        Check("a range written twice is repeated", rewrites.repeated[0] != 0 && rewrites.repeated[2] != 0 && rewrites.repeated[1] == 0 && rewrites.repeated[3] == 0);
+        Check("and only the last write is last", rewrites.last[0] == 0 && rewrites.last[2] != 0 && rewrites.last[1] != 0 && rewrites.last[3] != 0);
+    }
+    {
+        Tick before, now;
+        before.views = {At(0), At(1)};
+        now.views = {At(2), At(3), At(4)};
+        auto link = Link(before, now);
+        Check("views pair in order", link.views[0] == 0 && link.views[1] == 1 && link.views[2] == -1);
+        Add(before, Record(1, At(0)));
+        Add(now, Record(1, At(5)));
+        now.camera_cut = true;
+        link = Link(before, now);
+        Check("not across a camera cut", link.views[0] == -1);
+        Check("though objects still continue", link.meshes[0] == 0);
+    }
+}
+
+} // namespace
+
+int main() {
+    Maths();
+    Links();
+    std::puts(g_failures == 0 ? "motion: passed" : "motion: FAILED");
+    return g_failures == 0 ? 0 : 1;
+}

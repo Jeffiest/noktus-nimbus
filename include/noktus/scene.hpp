@@ -1,5 +1,6 @@
 #pragma once
 
+#include <limits>
 #include <span>
 
 #include "noktus/material.hpp"
@@ -99,7 +100,10 @@ enum class UvSource : std::uint8_t {
 /** One object drawn this tick. Lights can differ from object to object, so each draw carries the light it's in. */
 struct MeshDraw {
     MeshId        mesh = MeshId::None;
-    ObjectKey     key = ObjectKey::None;
+    ObjectKey     key = ObjectKey::None;  /**< Who this is from tick to tick. Several draws can share one: an object's parts, or one model placed many times. */
+    bool          still = false;          /**< Between ticks, stays where this tick put it. */
+    float         jump_distance = std::numeric_limits<float>::infinity(); /**< Moving further than this in a tick is a jump, shown at once. */
+    bool          vertices_move = false;  /**< Its vertices are the same points from tick to tick, so they move between ticks too. */
     Mat4          transform{};  /**< Object to world. */
     Mat4          local{};      /**< Applied before transform: fixed adjustments to the object. */
     Mat4          projection{}; /**< Applied after transform: flattens an object onto a plane, as a cast shadow. */

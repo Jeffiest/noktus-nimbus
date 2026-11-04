@@ -22,7 +22,7 @@ struct VulkanHost {
 /** Starts Vulkan on the best GPU that can draw to the window. Throws std::runtime_error if none can. */
 std::unique_ptr<Renderer> CreateVulkanRenderer(const VulkanHost &host);
 
-/** The last tick's picture as RGBA, for comparing and screenshots. Empty before the first tick ends, or during a tick. */
+/** The picture last drawn as RGBA, for comparing and screenshots. Empty before the first tick ends, or during a tick. */
 std::vector<std::uint8_t> ReadScreen(Renderer &renderer, std::uint32_t *width, std::uint32_t *height);
 
 /** The GPU a renderer from CreateVulkanRenderer chose. */

@@ -6,6 +6,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 MIRROR = False
+MOMENT = None
 
 
 def fixture(work):
@@ -27,6 +28,8 @@ def capture(scene, build, out, seed, work, size):
         args += ["--input", str(HERE / "inputs" / scene["input"])]
     started = time.time()
     extra = {"DC_NOKTUS_MIRROR": str(out / f"{name}.noktus.png")} if MIRROR else {}
+    if MOMENT is not None:
+        extra["DC_NOKTUS_MOMENT"] = str(MOMENT)
     run = subprocess.run(args, capture_output=True, text=True, timeout=600,
                          env={**os.environ, "DC_AUDIO": "off", "DC_PASS_TRACE": str(out / f"{name}.passes.json"), **extra}, cwd=build)
     log = run.stdout + run.stderr
@@ -52,9 +55,11 @@ def main():
     parser.add_argument("--only", nargs="*")
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--mirror", action="store_true", help="also draw through Noktus, for mirror.py")
+    parser.add_argument("--moment", type=float, help="with --mirror, also draw that far between the last two ticks, for between.py")
     options = parser.parse_args()
-    global MIRROR
+    global MIRROR, MOMENT
     MIRROR = options.mirror
+    MOMENT = options.moment
     manifest = json.loads((HERE / "scenes.json").read_text())
     scenes = [s for s in manifest["scenes"] if not options.only or s["name"] in options.only]
     options.out.mkdir(parents=True, exist_ok=True)

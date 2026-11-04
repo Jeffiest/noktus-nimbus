@@ -5,6 +5,9 @@ class NoRenderer final : public noktus::Renderer {
 public:
     noktus::TextureId CreateTexture(const noktus::TextureDesc &) override { return noktus::TextureId::None; }
     void UpdateTexture(noktus::TextureId, std::uint32_t, const noktus::TexelRect &, std::span<const std::uint8_t>) override {}
+    void CutMotion() override {}
+    void CutCameraMotion() override {}
+    void DrawBetweenTicks(float) override {}
     void DestroyTexture(noktus::TextureId) override {}
     noktus::MeshId CreateMesh(std::span<const noktus::Vertex3D>, std::span<const std::uint32_t>) override { return noktus::MeshId::None; }
     void UpdateMesh(noktus::MeshId, std::uint32_t, std::span<const noktus::Vertex3D>) override {}

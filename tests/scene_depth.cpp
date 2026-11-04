@@ -65,6 +65,13 @@ int main() {
         const std::uint8_t             *right = pixels.data() + (static_cast<std::size_t>(240) * width + 480) * 4;
         std::printf("device: %s\nleft %d %d %d, right %d %d %d\n", noktus::RendererDeviceName(*renderer).c_str(), left[0], left[1], left[2], right[0], right[1], right[2]);
         passed = left[0] < 8 && right[0] > 100;
+
+        // A frame between ticks copies depth into its stand-in for the surface, and comes out the same.
+        renderer->DrawBetweenTicks(1);
+        const std::vector<std::uint8_t> again = noktus::ReadScreen(*renderer, &width, &height);
+        const bool                      same = again == pixels;
+        std::printf("between ticks: %s\n", same ? "the same" : "different");
+        passed = passed && same;
     }
     std::puts(passed ? "scene depth: passed" : "scene depth: FAILED");
     return passed ? 0 : 1;
