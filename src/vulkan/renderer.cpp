@@ -317,6 +317,14 @@ public:
         }
     }
 
+    void ClearShadowVolumes() override {
+        VkClearAttachment attachment = {};
+        attachment.aspectMask = VK_IMAGE_ASPECT_STENCIL_BIT;
+        attachment.clearValue.depthStencil = {0.0f, 0};
+        VkClearRect rect = {{{0, 0}, {target_width_, target_height_}}, 0, 1};
+        vkCmdClearAttachments(frames_[frame_index_].commands, 1, &attachment, 1, &rect);
+    }
+
     void Draw(const MeshDraw &draw) override {
         const auto found = meshes_.find(draw.mesh);
         if (found != meshes_.end()) {
@@ -729,7 +737,8 @@ private:
     }
 
     VkPipeline PipelineFor(const Material &material, bool lines, bool mesh) {
-        const auto key = std::make_tuple(material.blend, material.writes_color, lines, mesh, material.depth_test, material.depth_write, material.cull);
+        const auto key = std::make_tuple(material.blend, material.writes_color, lines, mesh, material.depth_test, material.depth_write, material.cull,
+                                         material.shadow_volume);
         const auto found = pipelines_.find(key);
         if (found != pipelines_.end()) {
             return found->second;
@@ -775,6 +784,23 @@ private:
                                : material.depth_test == DepthTest::Always        ? VK_COMPARE_OP_ALWAYS
                                : material.depth_test == DepthTest::NearerOrEqual ? VK_COMPARE_OP_GREATER_OR_EQUAL
                                                                                  : VK_COMPARE_OP_GREATER;
+        if (material.shadow_volume != ShadowVolume::None) {
+            VkStencilOpState stencil = {};
+            stencil.failOp = VK_STENCIL_OP_KEEP;
+            stencil.depthFailOp = VK_STENCIL_OP_KEEP;
+            stencil.compareMask = 0xFF;
+            if (material.shadow_volume == ShadowVolume::InShadow) {
+                stencil.passOp = VK_STENCIL_OP_KEEP;
+                stencil.compareOp = VK_COMPARE_OP_NOT_EQUAL;
+            } else {
+                stencil.passOp = material.shadow_volume == ShadowVolume::Enter ? VK_STENCIL_OP_INCREMENT_AND_CLAMP : VK_STENCIL_OP_DECREMENT_AND_CLAMP;
+                stencil.compareOp = VK_COMPARE_OP_ALWAYS;
+                stencil.writeMask = 0xFF;
+            }
+            depth.stencilTestEnable = VK_TRUE;
+            depth.front = stencil;
+            depth.back = stencil;
+        }
         VkPipelineMultisampleStateCreateInfo multisample = {VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
         multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
 
@@ -888,9 +914,10 @@ private:
         }
     }
 
-    GpuVertex ToGpu(const Vertex2D &vertex, float u_scale, float v_scale) const {
-        const float x = vertex.x * Scale() + OffsetX();
-        const float y = vertex.y * Scale() + OffsetY();
+    GpuVertex ToGpu(const Vertex2D &vertex, float u_scale, float v_scale, const Anchor &anchor) const {
+        // An anchored draw keeps its distance from the window's edge rather than the frame's.
+        const float x = vertex.x * Scale() + OffsetX() + static_cast<float>(anchor.x) * OffsetX();
+        const float y = vertex.y * Scale() + OffsetY() + static_cast<float>(anchor.y) * OffsetY();
         return {x / static_cast<float>(target_width_) * 2.0f - 1.0f,
                 y / static_cast<float>(target_height_) * 2.0f - 1.0f,
                 vertex.depth,
@@ -1026,7 +1053,7 @@ private:
         const bool         lines = draw.primitive == Primitive2D::Lines || draw.primitive == Primitive2D::LineStrip;
         std::vector<GpuVertex> out;
         out.reserve(draw.vertices.size() * 2);
-        const auto add = [&](const Vertex2D &vertex) { out.push_back(ToGpu(vertex, u_scale, v_scale)); };
+        const auto add = [&](const Vertex2D &vertex) { out.push_back(ToGpu(vertex, u_scale, v_scale, draw.anchor)); };
         const std::span<const Vertex2D> v = draw.vertices;
         switch (draw.primitive) {
             case Primitive2D::Triangles:
@@ -1343,7 +1370,7 @@ private:
     std::uint32_t                         image_index_ = 0;
     std::string                           device_name_;
 
-    using PipelineKey = std::tuple<Blend, bool, bool, bool, DepthTest, bool, Cull>;
+    using PipelineKey = std::tuple<Blend, bool, bool, bool, DepthTest, bool, Cull, ShadowVolume>;
     using SamplerKey = std::tuple<Filter, Wrap, Wrap>;
     std::uint32_t                         target_width_ = 0;
     std::uint32_t                         target_height_ = 0;

@@ -41,6 +41,8 @@ public:
 
     /** Clears the surface being drawn to. */
     virtual void Clear(const Color &color, bool clear_color, float depth, bool clear_depth) = 0;
+    /** Forgets what shadow volumes have marked, before drawing a new set. */
+    virtual void ClearShadowVolumes() = 0;
 
     virtual void Draw(const MeshDraw &draw) = 0;
     virtual void Draw(const Draw2D &draw) = 0;
