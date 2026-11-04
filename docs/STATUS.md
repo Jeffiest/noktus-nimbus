@@ -4,11 +4,11 @@ Updated 2026-11-03.
 
 ## Now
 
-Stage 1 step 1 is finished. No renderer code exists yet.
+Stage 1 step 3 is under way. No renderer code exists yet.
 
 ## Next
 
-Step 2 of [BUILD_ORDER.md](BUILD_ORDER.md): tag 2D. Starts when the owner says so.
+Step 4 of [BUILD_ORDER.md](BUILD_ORDER.md): render graph, matching today. Starts when the owner says so.
 
 ## Claims
 
@@ -29,6 +29,10 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
   on 31 scenes: no unnamed or uncounted draws, all pixel identical. The measured frames are in
   [FRAME_MAP.md](FRAME_MAP.md).
 
+- 2026-11-03: step 2: every 2D draw on the main screen declares a layer (`render::Layer2D`). In the scene set, 761,003 draws
+  checked against Kazarov's rule, none wrong, 24 deliberately different, all pixel identical. Goal changed from deleting
+  the guessing, which is in Kazarov, to making it unnecessary. Field units moved to step 3.
+
 ## Noticed
 
 Problems found outside someone's claim, for the owner to sort.
@@ -41,4 +45,12 @@ Problems found outside someone's claim, for the owner to sort.
 - Town `DepthOfField` includes the port's far drawing (`EdDrawBeyondRetailReach`), so it covers characters and parts, not
   just blur. Split it when step 6 sorts materials into passes.
 - Dungeon `Effects` includes lock-on cursors and other 3D sprites.
+- The layer check only covers 2D that the scene set draws. Shops, the save screen and Options aren't in it, and a draw
+  there could be in the wrong layer. **To verify** when step 4 needs them: add scenes.
+- The check's copy of Kazarov's rule was written from reading `draw.cpp`, and not compared against its output.
+- Confirmed bug in Chronicle: the dungeon's heat shimmer (`CFireOmni::DrawRaster`) is drawn as UI, so at an Interface Size
+  other than 100% it lands away from its fire, as stray patches. Declared `Ui` to match today; World in the new renderer.
+  Comparison in `MoonSea/disc-derived/shimmer/`. Report given to the owner for Adubbz, 2026-11-03.
+- HUD status bars briefly count as reaching the frame's edge as they slide in. Marked as differing from the rule on
+  purpose; they stay UI in the new renderer.
 - `interior_i01h01_night` lights the characters more brightly than day. Possibly lamp light from the cfg; not checked.

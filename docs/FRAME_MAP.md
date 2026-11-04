@@ -6,26 +6,26 @@ shapes while loading and fading. Averages are rounded down.
 
 ## Towns
 
-- **e02_day**: Sky 5 > Ground 165 > Water 11 (+7 copies) > DepthOfField 65 > Characters 44 (+1 copies) > Shadows 2 > Effects 46 > Overlay 10
-- **e02_evening**: Sky 6 > Ground 165 > Water 11 (+7 copies) > DepthOfField 65 > Characters 44 (+1 copies) > Shadows 2 > Effects 46 > Overlay 10
-- **e02_morning**: Sky 6 > Ground 165 > Water 11 (+7 copies) > DepthOfField 65 > Characters 44 (+1 copies) > Shadows 2 > Effects 46 > Overlay 10
-- **e02_night**: Sky 6 > Ground 166 > Water 11 (+7 copies) > DepthOfField 65 > Characters 44 (+1 copies) > Shadows 2 > Effects 35 > Overlay 10
-- **fishing_sign**: Sky 6 > Ground 165 > Water 11 (+7 copies) > DepthOfField 65 > Characters 44 (+1 copies) > Shadows 2 > Effects 29 > Overlay 14
+- **e02_day**: Sky 5 > Ground 165 > Water 11 (+7 copies) > Shadows 25 > DepthOfField 40 > Shadows 19 > Characters 25 (+1 copies) > Shadows 2 > Effects 46 > Overlay 10
+- **e02_evening**: Sky 6 > Ground 165 > Water 11 (+7 copies) > Shadows 25 > DepthOfField 40 > Shadows 19 > Characters 25 (+1 copies) > Shadows 2 > Effects 46 > Overlay 10
+- **e02_morning**: Sky 6 > Ground 165 > Water 11 (+7 copies) > Shadows 25 > DepthOfField 40 > Shadows 19 > Characters 25 (+1 copies) > Shadows 2 > Effects 46 > Overlay 10
+- **e02_night**: Sky 6 > Ground 166 > Water 11 (+7 copies) > Shadows 25 > DepthOfField 40 > Shadows 19 > Characters 25 (+1 copies) > Shadows 2 > Effects 35 > Overlay 10
+- **fishing_sign**: Sky 6 > Ground 165 > Water 11 (+7 copies) > Shadows 25 > DepthOfField 40 > Shadows 19 > Characters 25 (+1 copies) > Shadows 2 > Effects 29 > Overlay 14
 - **georama**: Ground 149 > Water 0 (+7 copies) > Shadows 1 > Effects 34 > Overlay 16
-- **norune_day**: Sky 6 > Ground 7 > Water 5 (+4 copies) > DepthOfField 28 > Characters 44 (+1 copies) > Shadows 2 > Effects 3 > Overlay 9
-- **norune_evening**: Sky 6 > Ground 7 > Water 5 (+4 copies) > DepthOfField 28 > Characters 44 (+1 copies) > Shadows 2 > Effects 3 > Overlay 9
-- **norune_night**: Sky 6 > Ground 8 > Water 5 (+4 copies) > DepthOfField 28 > Characters 44 (+1 copies) > Shadows 2 > Effects 9 > Overlay 9
-- **town_map4**: Sky 3 > Ground 22 > Water 0 (+1 copies) > DepthOfField 12 > Characters 44 (+1 copies) > Shadows 1 > Overlay 11
-- **town_matataki**: Sky 6 > Ground 28 > Water 0 (+7 copies) > DepthOfField 11 > Characters 10 (+1 copies) > Shadows 2 > Effects 20 > Fade 80
-- **town_muska**: Sky 6 > Ground 200 > Water 6 (+4 copies) > DepthOfField 66 > Characters 44 (+1 copies) > Shadows 2 > Effects 3 > Overlay 9
-- **town_queens**: Sky 6 > Ground 13 (+1 copies) > Water 4 (+7 copies) > DepthOfField 11 > Characters 44 (+1 copies) > Shadows 2 > Effects 3
+- **norune_day**: Sky 6 > Ground 7 > Water 5 (+4 copies) > Shadows 3 > DepthOfField 25 > Shadows 19 > Characters 25 (+1 copies) > Shadows 2 > Effects 3 > Overlay 9
+- **norune_evening**: Sky 6 > Ground 7 > Water 5 (+4 copies) > Shadows 3 > DepthOfField 25 > Shadows 19 > Characters 25 (+1 copies) > Shadows 2 > Effects 3 > Overlay 9
+- **norune_night**: Sky 6 > Ground 8 > Water 5 (+4 copies) > Shadows 3 > DepthOfField 25 > Shadows 19 > Characters 25 (+1 copies) > Shadows 2 > Effects 9 > Overlay 9
+- **town_map4**: Sky 3 > Ground 22 > Water 0 (+1 copies) > Shadows 1 > DepthOfField 11 > Shadows 19 > Characters 25 (+1 copies) > Shadows 1 > Overlay 11
+- **town_matataki**: Sky 6 > Ground 28 > Water 0 (+7 copies) > DepthOfField 11 > Shadows 3 > Characters 7 (+1 copies) > Shadows 2 > Effects 20 > Fade 80
+- **town_muska**: Sky 6 > Ground 200 > Water 6 (+4 copies) > Shadows 23 > DepthOfField 43 > Shadows 19 > Characters 25 (+1 copies) > Shadows 2 > Effects 3 > Overlay 9
+- **town_queens**: Sky 6 > Ground 13 (+1 copies) > Water 4 (+7 copies) > DepthOfField 11 > Shadows 19 > Characters 25 (+1 copies) > Shadows 2 > Effects 3
 
 ## Interiors
 
-- **interior_i01h01_day**: Ground 44 > Water 0 (+1 copies) > Characters 46 > Overlay 22
-- **interior_i01h01_evening**: Ground 44 > Water 0 (+1 copies) > Characters 46 > Overlay 22
-- **interior_i01h01_night**: Ground 44 (+1 copies) > Water 0 (+1 copies) > Characters 46 > Overlay 22
-- **interior_i02h01**: Ground 23 > Water 0 (+1 copies) > Characters 47 (+1 copies)
+- **interior_i01h01_day**: Ground 44 > Water 0 (+1 copies) > Shadows 1 > Characters 45 > Overlay 22
+- **interior_i01h01_evening**: Ground 44 > Water 0 (+1 copies) > Shadows 1 > Characters 45 > Overlay 22
+- **interior_i01h01_night**: Ground 44 (+1 copies) > Water 0 (+1 copies) > Shadows 1 > Characters 45 > Overlay 22
+- **interior_i02h01**: Ground 23 > Water 0 (+1 copies) > Shadows 19 > Characters 28 (+1 copies)
 
 ## Dungeons
 
@@ -40,12 +40,12 @@ shapes while loading and fading. Averages are rounded down.
 
 ## Menus
 
-- **bait_board**: Menu 63
+- **bait_board**: Menu 54
 - **floor_select**: Menu 138
-- **main_menu**: Sky 6 > Ground 165 > Water 11 (+7 copies) > DepthOfField 64 > Characters 44 (+1 copies) > Shadows 2 > Effects 29 > Overlay 9
+- **main_menu**: Sky 6 > Ground 165 > Water 11 (+7 copies) > Shadows 24 > DepthOfField 39 > Shadows 19 > Characters 25 (+1 copies) > Shadows 2 > Effects 29 > Overlay 9
 
 ## Title, attract and opening
 
-- **attract**: Attract 99
-- **opening**: Opening 443 (+3 copies)
+- **attract**: Attract 88
+- **opening**: Opening 416 (+3 copies)
 - **title**: Title 209

@@ -39,7 +39,11 @@ Every capture also writes a pass trace beside each picture (`DC_PASS_TRACE`). Th
     python3 tools/harness/framemap.py <folder> docs/FRAME_MAP.md
 
 Draws are counted in Chronicle's `render::` wrappers and checked each tick against the display list's own count, so a
-draw that skips the wrappers shows up as a mismatch. New draw code must use the wrappers. "Outside" is drawing done before
+draw that skips the wrappers shows up as a mismatch. New draw code must use the wrappers.
+
+Each 2D draw's declared layer is checked against Kazarov's rule too. To find a disagreeing caller, define `DC_PASS_STACKS`
+at the top of `port/src/render/passes.cpp` for that build: the trace's `kinds` then holds call stacks, as offsets for
+`llvm-symbolizer`. "Outside" is drawing done before
 any tick starts, in no display list.
 
 ## Scenes

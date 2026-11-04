@@ -27,9 +27,9 @@ Produces the real map of the frame (inventory 8).
 Done when: every draw belongs to a named pass, and output is pixel identical.
 
 **2. Tag 2D (M).**
-Replace shape-based guessing with explicit layers and anchors on every 2D call (19). Convert leftover field units once
-(20).
-Done when: the guessing code is gone, and output is pixel identical.
+Every 2D draw declares its layer, so the new renderer never has to guess (19): each pass has a usual layer, and exceptions
+say so. Kazarov's guessing stays until step 13, since Kazarov isn't changed; a trace checks each declaration against it.
+Done when: no draw in the scene set disagrees with its declared layer, and output is pixel identical.
 
 **3. Separate the game from the GS (XL, the biggest step).**
 The game stops speaking GS. It submits a scene to an adapter that still drives today's renderer:
@@ -38,6 +38,8 @@ The game stops speaking GS. It submits a scene to an adapter that still drives t
 - opacity separated from ambient alpha
 - a retained scene with previous and current transforms in place of display list replays (21)
 - text blink as a draw-time colour, weapon icons copied by colour
+- field units (20): the conversion already sits in one place (`MGPortLogicalX`, `MGPortLogicalY` and friends in
+  `gs_state.cpp`); the new interface takes logical units, so the game's calls convert as they move to it
 - the raw palette check tool, to settle the patch copies (see "Textures and palettes" in `MoonSea/MoonSea-notes.md`)
 
 Done when: no game code outside the adapter uses GS terms, and output is pixel identical.
