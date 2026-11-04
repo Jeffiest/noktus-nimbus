@@ -39,6 +39,9 @@ public:
     /** Everything drawn from now on belongs to this pass. */
     virtual void SetPass(Pass pass) = 0;
 
+    /** Clears the surface being drawn to. */
+    virtual void Clear(const Color &color, bool clear_color, float depth, bool clear_depth) = 0;
+
     virtual void Draw(const MeshDraw &draw) = 0;
     virtual void Draw(const Draw2D &draw) = 0;
     /** A mesh that lives for this tick alone: cloth, water, anything rebuilt each tick. */

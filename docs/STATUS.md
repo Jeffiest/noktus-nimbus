@@ -4,7 +4,7 @@ Updated 2026-11-03.
 
 ## Now
 
-Stage 1 step 4 is under way. Slice 1 is done. Slice 2 is working as a mirror beside today's renderer.
+Stage 1 step 4 is under way. Slices 1 to 3 work as a mirror beside today's renderer: Noktus draws the game's 2D and 3D.
 
 ## Next
 
@@ -58,6 +58,10 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
 
 - 2026-11-03: step 4 slice 2: Noktus draws 2D from materials. `DC_NOKTUS_MIRROR=<path>` runs it offscreen beside today's renderer and writes its picture, so
   it's built up without breaking the game. `floor_select`, the one pure 2D scene, matches to within 1 of 255 everywhere. All 32 scenes run.
+
+- 2026-11-03: step 4 slice 3: meshes, depth, today's per-vertex lighting and fog, clears and texture copies. Most scenes are 92 to 99.9% within 8 of 255 of
+  today's picture. Not yet: shadows, surfaces and frame grabs, so water, depth of field, `bait_board` and `title` are off. `normal_matrix` proved to be
+  the transform's axes at unit length, as the mesh shader now derives it.
 
 ## Noticed
 

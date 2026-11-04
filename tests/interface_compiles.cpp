@@ -17,6 +17,7 @@ public:
     void DrawTo(noktus::SurfaceId) override {}
     void GrabScreen(noktus::SurfaceId) override {}
     void SetPass(noktus::Pass) override {}
+    void Clear(const noktus::Color &, bool, float, bool) override {}
     void Draw(const noktus::MeshDraw &) override {}
     void Draw(const noktus::Draw2D &) override {}
     void Draw(std::span<const noktus::Vertex3D>, std::span<const std::uint32_t>, const noktus::MeshDraw &) override {}

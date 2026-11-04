@@ -17,7 +17,7 @@ const uint kFog = 8u;
 
 layout(location = 0) in vec2 v_uv;
 layout(location = 1) in vec4 v_color;
-layout(location = 2) in float v_fog;
+layout(location = 2) noperspective in float v_fog;
 
 layout(location = 0) out vec4 out_color;
 
