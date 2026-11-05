@@ -327,6 +327,22 @@ void Gpu::CreateDevice() {
     if (surface_ != VK_NULL_HANDLE) {
         extensions.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
     }
+    // Wanted, not needed: without it pacing falls back on the frames' own timing.
+    VkPhysicalDevicePresentWaitFeaturesKHR present_wait = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_WAIT_FEATURES_KHR};
+    VkPhysicalDevicePresentIdFeaturesKHR   present_id = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_ID_FEATURES_KHR};
+    present_id.pNext = &present_wait;
+    if (surface_ != VK_NULL_HANDLE && HasExtension(physical_, VK_KHR_PRESENT_ID_EXTENSION_NAME) && HasExtension(physical_, VK_KHR_PRESENT_WAIT_EXTENSION_NAME)) {
+        VkPhysicalDeviceFeatures2 offered = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+        offered.pNext = &present_id;
+        vkGetPhysicalDeviceFeatures2(physical_, &offered);
+    }
+    const bool can_wait = present_id.presentId == VK_TRUE && present_wait.presentWait == VK_TRUE;
+    if (can_wait) {
+        extensions.push_back(VK_KHR_PRESENT_ID_EXTENSION_NAME);
+        extensions.push_back(VK_KHR_PRESENT_WAIT_EXTENSION_NAME);
+        present_wait.pNext = nullptr;
+        features13.pNext = &present_id;
+    }
     // The spec requires enabling this wherever it's offered.
     if (HasExtension(physical_, "VK_KHR_portability_subset")) {
         extensions.push_back("VK_KHR_portability_subset");
@@ -339,6 +355,13 @@ void Gpu::CreateDevice() {
     info.ppEnabledExtensionNames = extensions.data();
     Check(vkCreateDevice(physical_, &info, nullptr, &device_), "vkCreateDevice");
     vkGetDeviceQueue(device_, queue_family_, 0, &queue_);
+    if (can_wait) {
+        wait_for_present_ = reinterpret_cast<PFN_vkWaitForPresentKHR>(vkGetDeviceProcAddr(device_, "vkWaitForPresentKHR"));
+    }
+}
+
+VkResult Gpu::WaitForPresent(std::uint64_t id, std::uint64_t timeout_nanoseconds) const {
+    return wait_for_present_(device_, swapchain_, id, timeout_nanoseconds);
 }
 
 VkSurfaceFormatKHR Gpu::PickFormat() const {

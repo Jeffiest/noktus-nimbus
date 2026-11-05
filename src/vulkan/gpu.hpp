@@ -55,6 +55,9 @@ public:
     const VkSwapchainKHR           &Swapchain() const { return swapchain_; }
     VkExtent2D                      Extent() const { return extent_; }
     bool                            CanBlitDepth() const { return can_blit_depth_; }
+    bool                            CanWaitForPresent() const { return wait_for_present_ != nullptr; }
+    /** Waits for the frame presented with this id to reach the display. VK_TIMEOUT if it hasn't. */
+    VkResult                        WaitForPresent(std::uint64_t id, std::uint64_t timeout_nanoseconds) const;
     const std::vector<VkImage>     &Images() const { return images_; }
     const std::vector<VkSemaphore> &Rendered() const { return rendered_; }
 
@@ -94,6 +97,7 @@ private:
     std::vector<VkSemaphore> rendered_;
     std::string              device_name_;
     bool                     can_blit_depth_ = false;
+    PFN_vkWaitForPresentKHR  wait_for_present_ = nullptr;
 };
 
 } // namespace noktus

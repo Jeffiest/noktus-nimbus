@@ -104,6 +104,9 @@ struct Tick {
     std::vector<std::uint32_t> indices;
     std::vector<Vertex2D>      flat_vertices;
     std::vector<std::uint8_t>  pixels;
+    std::vector<TextureId>     retire_textures; /**< No tick after this one uses these, so they go once it's played. */
+    std::vector<MeshId>        retire_meshes;
+    bool                       forget_places = false; /**< Forget which objects are drawn in several places, before linking this tick. */
     bool                       cut = false;        /**< Doesn't follow from the tick before: nothing moves into it. */
     bool                       camera_cut = false; /**< Its camera doesn't, though its objects do. */
 
@@ -119,6 +122,9 @@ struct Tick {
         indices.clear();
         flat_vertices.clear();
         pixels.clear();
+        retire_textures.clear();
+        retire_meshes.clear();
+        forget_places = false;
         cut = false;
         camera_cut = false;
         if (pixels.capacity() > 2 * kKeptPixelBytes) { // a vector can overshoot what it holds by double

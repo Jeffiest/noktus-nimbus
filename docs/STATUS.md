@@ -92,6 +92,11 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
 - 2026-11-04: step 4 slice 5b: display frames. `DrawBetweenTicks` draws the last tick at any moment since the one before, with objects, the camera, poses, cloth and sprites moved. The rules for what continues what are in `src/motion`.
   Compared with today's renderer at the same moment through `tools/harness/between.py`: all 32 scenes are 99.98% or better within 8 of 255, at moments 0.5 and 0.25, in scenes where up to 35% of the picture moves. Nothing reaches the screen yet: 5c paces these.
 
+- 2026-11-04: step 4 slice 5c: pacing, first part. With `VulkanHost::paced`, ticks hand over to a render thread, which plays each when frames reach it and draws every frame for the moment it will be seen (`src/pacing`, tested against a simulated display). `DC_NOKTUS_WINDOW=1` shows this in a second window. ThreadSanitizer found no races, on the software driver: NVIDIA's own threads crash it.
+  Measured 2026-11-04 on the owner's 240 Hz display, Release build, Kazarov running beside it, walking in Matataki, seven runs: most 5 second stretches held 1,200 frames, mean 4.17 ms, worst about 4.3 ms, nothing held or missed, once settled after the load. Some had 5 to 16 refreshes missed, with a worst of about 14 ms, and recovered. Why isn't known: sharing the GPU with Kazarov is a guess. Today's renderer in the owner's logs: 233 to 236 frames a second, worst 13.6 ms, 4 to 6 missed a second. Different runs and scenes, so a strong sign rather than a controlled comparison.
+  The tick length is measured from arrivals, so a game running behind its clock stays smooth: simulated from 30 to 70 ticks a second.
+  Not done: variable refresh is simulated only, and `VK_EXT_present_timing`, the worker pool and a frame cap aren't built.
+
 ## Noticed
 
 Problems found outside someone's claim, for the owner to sort.
@@ -110,6 +115,12 @@ Problems found outside someone's claim, for the owner to sort.
 - Things the game could declare and doesn't yet: views pair by order of first appearance, so a camera culled in one tick would swing another, and the 25 units a place of an instanced object may step is a game distance held in `src/motion.cpp`. Both match today's. A camera's identity in the interface would settle the first.
 - Rewrites of a mesh during a tick are told apart by where they start. Ranges that overlap from different starts would be drawn wrongly between ticks. Chronicle only ever rewrites whole meshes.
 - An `UpdateMesh` between ticks on a range with a blended pose is lost when the pose is put back. Today's renderer does the same, and nothing does this.
+- `vkQueuePresentKHR` has no timeout, and runs under the lock: a driver that blocked there would hold up the game's thread. Acquiring and waiting for a frame are bounded. **To verify** on Wayland and Windows, along with a minimised window: a zero-size swapchain is on the takeover list.
+- Small things left in pacing, all self-correcting or only in reports: a frame placed by the fallback in `NextShow` can be a refresh out for one frame, stepping back from two frames ahead counts one false miss, and a window giving no images overcounts `held`.
+- A game loop that catches up in bursts, with most gaps short and some long, would have the long ones left out of the tick length. Chronicle ticks more slowly when behind, so this doesn't arise.
+- Frames that take two refreshes from the very first can't be told from a display half as fast, so the clock settles there and nothing queues ahead. The host should say the display's refresh rate when Noktus takes the window.
+- Closing the Noktus test window quits the game, since Kazarov's window code takes any close as the game's. With `DC_NOKTUS_WINDOW` and `DC_NOKTUS_MIRROR` both set, the pictures written are whatever moment was last drawn.
+- All of a paced frame's Vulkan work is under one lock, and anything done between ticks waits for the GPU to go idle. Measured: a texture update between every tick cost 60 missed refreshes a second, and slowed the game to 57 ticks. The mirror now reads textures across once in a window. Before takeover, such updates must queue with the next tick instead.
 - A display frame works out each draw's transform, with no shortcut for a model's parts sharing one, and copies a surface's whole picture to its stand-in on first use. **Measure** at high frame rates in 5c.
 - A tick left unended grows without a cap, since nothing is played until it ends: a load inside one holds all its texture updates, and the mirror's `ReadAcross` adds to them. Pixels are given back after, but measure a real load before Noktus takes over.
 - `tools/validate.sh` checks the layer loaded at least once, not once per test, and doesn't prove the synchronisation setting took. All the tests share one environment, and the removed barrier shows it working.

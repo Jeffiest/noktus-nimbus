@@ -2,17 +2,24 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
+#include <chrono>
 #include <cmath>
+#include <condition_variable>
 #include <cstring>
+#include <exception>
 #include <functional>
 #include <map>
+#include <mutex>
 #include <optional>
 #include <stdexcept>
+#include <thread>
 #include <variant>
 #include <vector>
 
 #include "motion.hpp"
 #include "noktus/vulkan_renderer.hpp"
+#include "pacing.hpp"
 #include "placement.hpp"
 #include "tick.hpp"
 #include "vulkan/gpu.hpp"
@@ -27,6 +34,27 @@ constexpr VkDeviceSize  kVertexBytes = 16u << 20;
 constexpr VkDeviceSize  kObjectBytes = kObjectStride * 16384;
 constexpr VkDeviceSize  kUploadBytes = 32u << 20;
 
+// How long the render thread waits on the display at a stretch: it looks up between waits, since a game can be waiting on it, and gives up on a frame after the longest.
+constexpr std::uint64_t kDisplayWait = 2'000'000;
+constexpr double        kLongestDisplayWait = 0.05;
+// A window that isn't being shown may never give an image back. A frame is skipped, not waited for.
+constexpr std::uint64_t kAcquireWait = 5'000'000;
+// Without display timing the swapchain is what sets the pace, so it has to be given longer than the slowest refresh.
+constexpr std::uint64_t kAcquireWaitForPace = 50'000'000;
+
+constexpr std::size_t kIntervalsKept = 1 << 16;
+
+constexpr double kFastestFrame = 1.0 / 1000.0;
+
+constexpr std::uint64_t kFramesPerCheck = 64;
+constexpr int           kMostFramesAhead = 2;
+// Clean checks before a frame stops queueing ahead, doubled each time that proves too soon.
+constexpr int kFirstCleanChecks = 16;
+
+double Now() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+
+// Two threads share this when paced. The game's thread describes ticks, and knows what exists through known_textures_ and known_meshes_, so it never touches what the render
+// thread is using. The render thread plays ticks. Everything Vulkan, and the maps behind it, is under gpu_lock_; handing ticks over is under hand_lock_.
 class VulkanRenderer final : public Renderer {
 public:
     explicit VulkanRenderer(const VulkanHost &host) : host_(host), gpu_(host), pipelines_(gpu_.Device()) {
@@ -34,9 +62,25 @@ public:
         host_.pixel_size(&target_width_, &target_height_);
         CreateTarget();
         CreateDrawing();
+        if (host_.paced) {
+            if (gpu_.Swapchain() == VK_NULL_HANDLE) {
+                throw std::runtime_error("pacing needs a window");
+            }
+            tick_clock_.SetTickLength(1.0 / host_.tick_rate);
+            tick_clock_.SetCushion(host_.cushion);
+            render_thread_ = std::thread([this] { RenderThread(); });
+        }
     }
 
     ~VulkanRenderer() override {
+        if (render_thread_.joinable()) {
+            {
+                const std::scoped_lock hand(hand_lock_);
+                stop_ = true;
+            }
+            hand_changed_.notify_all();
+            render_thread_.join();
+        }
         vkDeviceWaitIdle(gpu_.Device());
         DestroyDrawing();
         for (Frame &frame : frames_) {
@@ -60,6 +104,7 @@ public:
     const std::string &DeviceName() const { return gpu_.Name(); }
 
     TextureId CreateTexture(const TextureDesc &desc) override {
+        const std::scoped_lock gpu(gpu_lock_);
         Image image = gpu_.MakeImage(desc.width, desc.height, desc.levels, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
         image.has_alpha = desc.has_alpha;
         const auto id = static_cast<TextureId>(++next_texture_);
@@ -73,11 +118,12 @@ public:
                     VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_READ_BIT, image.levels);
         });
         textures_[id] = image;
+        known_textures_[id] = {image.width, image.height, image.levels, false, false};
         return id;
     }
 
     void UpdateTexture(TextureId texture, std::uint32_t level, const TexelRect &rect, std::span<const std::uint8_t> pixels) override {
-        const Image *image = LiveTexture(texture);
+        const TextureFacts *image = LiveTexture(texture);
         if (image == nullptr || image->surface || level >= image->levels || rect.width == 0 || rect.height == 0) {
             return;
         }
@@ -97,9 +143,11 @@ public:
             tick_->commands.emplace_back(Tick::UpdateTexture{texture, level, rect, first_byte});
             return;
         }
-        Buffer staging = gpu_.MakeBuffer(bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
+        Settle();
+        const std::scoped_lock gpu(gpu_lock_);
+        Buffer                 staging = gpu_.MakeBuffer(bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
         std::memcpy(staging.mapped, pixels.data(), bytes);
-        Recording([&](VkCommandBuffer commands) { UploadTexture(commands, *image, level, rect, staging.buffer, 0); });
+        Recording([&](VkCommandBuffer commands) { UploadTexture(commands, textures_.at(texture), level, rect, staging.buffer, 0); });
         gpu_.DestroyBuffer(staging);
     }
 
@@ -110,10 +158,12 @@ public:
         if (texture == recording_to_ && in_tick_) {
             DrawTo(SurfaceId::None);
         }
+        known_textures_.erase(texture);
         doomed_textures_[texture] = TicksStillUsing();
     }
 
     MeshId CreateMesh(std::span<const Vertex3D> vertices, std::span<const std::uint32_t> indices) override {
+        const std::scoped_lock gpu(gpu_lock_);
         Mesh mesh;
         mesh.vertices = gpu_.MakeBuffer(std::max<VkDeviceSize>(vertices.size() * sizeof(GpuVertex3D), 16), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT);
         mesh.vertex_count = vertices.size();
@@ -122,12 +172,13 @@ public:
         std::memcpy(mesh.indices.mapped, indices.data(), indices.size_bytes());
         const auto id = static_cast<MeshId>(++next_mesh_);
         meshes_[id] = mesh;
+        known_meshes_[id] = vertices.size();
         return id;
     }
 
     void UpdateMesh(MeshId id, std::uint32_t first, std::span<const Vertex3D> vertices) override {
-        const Mesh *mesh = LiveMesh(id);
-        if (mesh == nullptr || vertices.empty() || first + vertices.size() > mesh->vertex_count) {
+        const std::size_t *vertex_count = LiveMesh(id);
+        if (vertex_count == nullptr || vertices.empty() || first + vertices.size() > *vertex_count) {
             return;
         }
         if (in_tick_) {
@@ -137,11 +188,14 @@ public:
             tick_->commands.emplace_back(Tick::UpdateMesh{static_cast<std::uint32_t>(tick_->mesh_updates.size() - 1)});
             return;
         }
-        const VkDeviceSize bytes = vertices.size() * sizeof(GpuVertex3D);
-        const VkBufferCopy copy = {0, first * sizeof(GpuVertex3D), bytes};
-        Buffer             staging = gpu_.MakeBuffer(bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
+        Settle();
+        const std::scoped_lock gpu(gpu_lock_);
+        const VkDeviceSize     bytes = vertices.size() * sizeof(GpuVertex3D);
+        const VkBufferCopy     copy = {0, first * sizeof(GpuVertex3D), bytes};
+        Buffer                 staging = gpu_.MakeBuffer(bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
         WriteVertices(static_cast<GpuVertex3D *>(staging.mapped), vertices);
-        Recording([&](VkCommandBuffer commands) { vkCmdCopyBuffer(commands, staging.buffer, mesh->vertices.buffer, 1, &copy); });
+        const VkBuffer target = meshes_.at(id).vertices.buffer;
+        Recording([&](VkCommandBuffer commands) { vkCmdCopyBuffer(commands, staging.buffer, target, 1, &copy); });
         gpu_.DestroyBuffer(staging);
     }
 
@@ -149,13 +203,16 @@ public:
         if (LiveMesh(id) == nullptr) {
             return;
         }
+        known_meshes_.erase(id);
         doomed_meshes_[id] = TicksStillUsing();
     }
 
     SurfaceId Surface(const SurfaceDesc &desc) override {
+        const std::scoped_lock gpu(gpu_lock_);
         const Image image = MakeSurface(SurfacePlacement(desc, target_width_, target_height_), desc.has_alpha, !desc.shares_scene_depth);
         const auto  id = static_cast<TextureId>(++next_texture_);
         textures_[id] = image;
+        known_textures_[id] = {image.width, image.height, 1, true, image.depth != VK_NULL_HANDLE};
         return static_cast<SurfaceId>(id);
     }
 
@@ -164,7 +221,7 @@ public:
         if (!in_tick_ || id == recording_to_) {
             return;
         }
-        if (const Image *image = LiveTexture(id); id != TextureId::None && (image == nullptr || !image->surface || id == last_frame_)) {
+        if (const TextureFacts *image = LiveTexture(id); id != TextureId::None && (image == nullptr || !image->surface || id == last_frame_)) {
             throw std::invalid_argument("DrawTo: no such surface");
         }
         recording_to_ = id;
@@ -181,8 +238,8 @@ public:
     }
 
     bool CopySceneDepth(const Rect &source) override {
-        const Image *target = recording_to_ == TextureId::None ? &target_ : LiveTexture(recording_to_);
-        if (target == nullptr || target->depth == VK_NULL_HANDLE || !in_tick_ || !gpu_.CanBlitDepth()) {
+        const TextureFacts *target = LiveTexture(recording_to_);
+        if (target == nullptr || !target->own_depth || !in_tick_ || !gpu_.CanBlitDepth()) {
             return false;
         }
         tick_->commands.emplace_back(Tick::CopySceneDepth{source});
@@ -202,11 +259,13 @@ public:
         if (in_tick_) {
             tick_->commands.emplace_back(Tick::Blit{from, from_rect, to, to_rect, filter});
         } else if (!from_screen && !to_screen) { // the screen only holds a picture during a tick
+            Settle();
+            const std::scoped_lock gpu(gpu_lock_);
             Copy(textures_.at(from), from_rect, textures_.at(to), to_rect, ToFilter(filter));
         }
     }
 
-    std::uint64_t DroppedDraws() const override { return dropped_; }
+    std::uint64_t DroppedDraws() const override { return dropped_.load(); }
 
     void SetCamera(const Camera &camera) override { camera_ = camera; }
     void SetPass(Pass) override {}
@@ -282,20 +341,29 @@ public:
             return;
         }
         in_tick_ = false;
-        Play(*tick_, nullptr);
-        RetireDoomed();
-        // The tick just played is now the last, and what it follows is only read for where things were.
-        std::swap(before_, newest_);
-        std::swap(newest_, tick_);
-        linked_ = false;
-        rewrites_known_ = false;
+        CountDownDoomed();
+        tick_->forget_places = forget_places_;
+        forget_places_ = false;
+        if (!host_.paced) {
+            const std::scoped_lock gpu(gpu_lock_);
+            tick_ = Advance(tick_);
+            return;
+        }
+        std::unique_lock hand(hand_lock_);
+        WaitForRenderThread(hand);
+        pending_ = tick_;
+        tick_ = spare_;
+        spare_ = nullptr;
+        tick_clock_.NoteTick(Now());
+        hand.unlock();
+        hand_changed_.notify_all();
     }
 
     void CutMotion() override {
         if (in_tick_) {
             tick_->cut = true;
         }
-        tracker_.Cut();
+        forget_places_ = true;
     }
 
     void CutCameraMotion() override {
@@ -305,25 +373,53 @@ public:
     }
 
     void DrawBetweenTicks(float moment) override {
-        if (in_tick_ || !has_picture_) {
+        if (in_tick_) {
             return;
         }
-        if (!rewrites_known_) {
-            rewrites_ = FindRewrites(*newest_);
-            rewrites_known_ = true;
+        Settle();
+        const std::scoped_lock gpu(gpu_lock_);
+        DrawMoment(moment, !host_.paced);
+    }
+
+    PaceReport TakePace() {
+        const std::scoped_lock hand(hand_lock_);
+        PaceReport             report = pace_;
+        report.display_timing = gpu_.CanWaitForPresent();
+        report.held = tick_clock_.Held() - reported_.held;
+        report.missed = display_.Missed() - reported_.missed;
+        report.frames -= reported_.frames;
+        report.ticks -= reported_.ticks;
+        report.variable = display_.Variable();
+        report.frames_ahead = frames_ahead_;
+        reported_ = {.frames = pace_.frames, .ticks = pace_.ticks, .held = tick_clock_.Held(), .missed = display_.Missed()};
+        if (!intervals_.empty()) {
+            std::vector<float> sorted = intervals_;
+            std::ranges::sort(sorted);
+            double sum = 0.0;
+            for (const float interval : sorted) {
+                sum += interval;
+            }
+            report.mean_interval = sum / static_cast<double>(sorted.size());
+            report.worst_interval = sorted.back();
+            const std::size_t slowest = sorted.size() / 100 + 1;
+            double            tail = 0.0;
+            for (std::size_t i = sorted.size() - slowest; i < sorted.size(); i++) {
+                tail += sorted[i];
+            }
+            report.slowest_1_percent = tail / static_cast<double>(slowest);
+            intervals_.clear();
         }
-        const Moment between = {std::max(moment, 0.0f), moment < 1.0f && !newest_->cut};
-        // Only then: linking a tick after a cut would bring back what the cut forgot.
-        if (between.moving && !linked_) {
-            link_ = tracker_.Link(*before_, *newest_);
-            linked_ = true;
-        }
-        Play(*newest_, &between);
+        return report;
     }
 
     std::vector<std::uint8_t> Read(std::uint32_t *width, std::uint32_t *height) {
         *width = *height = 0;
-        if (!has_picture_ || in_tick_) {
+        if (in_tick_) {
+            return {};
+        }
+        Settle();
+        const std::scoped_lock gpu(gpu_lock_);
+        if (!has_picture_) {
             return {};
         }
         vkDeviceWaitIdle(gpu_.Device());
@@ -408,15 +504,23 @@ private:
         bool  active = false;
     };
 
-    // What the game may still use: what it has destroyed only waits for the ticks that drew with it.
-    const Image *LiveTexture(TextureId id) const {
-        const auto found = textures_.find(id);
-        return found == textures_.end() || doomed_textures_.contains(id) ? nullptr : &found->second;
+    // What the game's thread knows of a texture.
+    struct TextureFacts {
+        std::uint32_t width = 0;
+        std::uint32_t height = 0;
+        std::uint32_t levels = 1;
+        bool          surface = false;
+        bool          own_depth = false;
+    };
+
+    const TextureFacts *LiveTexture(TextureId id) const {
+        const auto found = known_textures_.find(id);
+        return found == known_textures_.end() ? nullptr : &found->second;
     }
 
-    const Mesh *LiveMesh(MeshId id) const {
-        const auto found = meshes_.find(id);
-        return found == meshes_.end() || doomed_meshes_.contains(id) ? nullptr : &found->second;
+    const std::size_t *LiveMesh(MeshId id) const {
+        const auto found = known_meshes_.find(id);
+        return found == known_meshes_.end() ? nullptr : &found->second;
     }
 
     // A texture destroyed earlier in the tick draws as no texture, as it would have had the tick been drawn as it went.
@@ -442,13 +546,14 @@ private:
         meshes_.erase(found);
     }
 
-    void RetireDoomed() {
+    // What no later tick can use goes with this one, to be retired once it's played.
+    void CountDownDoomed() {
         for (auto doomed = doomed_textures_.begin(); doomed != doomed_textures_.end();) {
             if (--doomed->second > 0) {
                 ++doomed;
                 continue;
             }
-            RetireTexture(doomed->first);
+            tick_->retire_textures.push_back(doomed->first);
             doomed = doomed_textures_.erase(doomed);
         }
         for (auto doomed = doomed_meshes_.begin(); doomed != doomed_meshes_.end();) {
@@ -456,9 +561,207 @@ private:
                 ++doomed;
                 continue;
             }
-            RetireMesh(doomed->first);
+            tick_->retire_meshes.push_back(doomed->first);
             doomed = doomed_meshes_.erase(doomed);
         }
+    }
+
+    // Plays a tick for the first time, making it the last tick, and gives back the one no longer needed.
+    Tick *Advance(Tick *tick) {
+        Play(*tick, nullptr, !host_.paced);
+        for (const TextureId texture : tick->retire_textures) {
+            RetireTexture(texture);
+        }
+        for (const MeshId mesh : tick->retire_meshes) {
+            RetireMesh(mesh);
+        }
+        if (tick->forget_places) {
+            tracker_.Cut();
+        }
+        Tick *freed = before_;
+        before_ = newest_;
+        newest_ = tick;
+        linked_ = false;
+        rewrites_known_ = false;
+        return freed;
+    }
+
+    // False if the window had no image to draw on.
+    bool DrawMoment(float moment, bool show) {
+        if (!has_picture_) {
+            return false;
+        }
+        if (!rewrites_known_) {
+            rewrites_ = FindRewrites(*newest_);
+            rewrites_known_ = true;
+        }
+        const Moment between = {std::max(moment, 0.0f), moment < 1.0f && !newest_->cut};
+        // Only then: linking a tick after a cut would bring back what the cut forgot.
+        if (between.moving && !linked_) {
+            link_ = tracker_.Link(*before_, *newest_);
+            linked_ = true;
+        }
+        return Play(*newest_, &between, show);
+    }
+
+    // Waits for the render thread to take what it's been handed, telling it not to hold it for its moment.
+    void WaitForRenderThread(std::unique_lock<std::mutex> &hand) {
+        game_waiting_ = true;
+        hand_changed_.notify_all();
+        hand_changed_.wait(hand, [&] { return pending_ == nullptr || stop_; });
+        game_waiting_ = false;
+        if (failure_) {
+            std::rethrow_exception(failure_);
+        }
+    }
+
+    // What's done between ticks comes after the tick before it, so that tick has to have been played.
+    void Settle() {
+        if (host_.paced) {
+            std::unique_lock hand(hand_lock_);
+            WaitForRenderThread(hand);
+        }
+    }
+
+    void RenderThread() {
+        try {
+            while (PacedFrame()) {
+            }
+        } catch (...) {
+            const std::scoped_lock hand(hand_lock_);
+            failure_ = std::current_exception();
+            stop_ = true;
+        }
+        hand_changed_.notify_all();
+    }
+
+    // Plays each tick that the frame needs, or only one the game is waiting on.
+    void PlayWanted(double show, double lead, bool only_if_waiting = false) {
+        while (true) {
+            Tick *tick = nullptr;
+            {
+                const std::scoped_lock hand(hand_lock_);
+                if (pending_ == nullptr || (!game_waiting_ && (only_if_waiting || !tick_clock_.WantsNextTick(show, lead)))) {
+                    return;
+                }
+                tick = pending_;
+            }
+            Tick *freed = nullptr;
+            {
+                const std::scoped_lock gpu(gpu_lock_);
+                freed = Advance(tick);
+            }
+            {
+                const std::scoped_lock hand(hand_lock_);
+                pending_ = nullptr;
+                spare_ = freed;
+                tick_clock_.NotePlayed();
+                pace_.ticks++;
+            }
+            hand_changed_.notify_all();
+        }
+    }
+
+    bool PacedFrame() {
+        {
+            std::unique_lock hand(hand_lock_);
+            hand_changed_.wait(hand, [&] { return stop_ || pending_ != nullptr || pace_.ticks > 0; });
+            if (stop_) {
+                return false;
+            }
+        }
+        const double started = Now();
+        const double interval = display_.Interval();
+        const double lead = interval * frames_ahead_;
+        const double show = display_.NextShow(started, draw_time_, frames_ahead_);
+        PlayWanted(show, lead);
+        float moment = 1.0f;
+        {
+            const std::scoped_lock hand(hand_lock_);
+            if (pace_.ticks == 0) {
+                return true;
+            }
+            const TickMoment at = tick_clock_.MomentAt(show, lead);
+            moment = host_.interpolate ? at.moment : 1.0f;
+        }
+        std::uint64_t id = 0;
+        bool          drawn = false;
+        {
+            const std::scoped_lock gpu(gpu_lock_);
+            drawn = DrawMoment(moment, true);
+            id = present_id_;
+        }
+        if (!drawn) {
+            PlayWanted(show, lead, true);
+            return true;
+        }
+        display_.NoteDrawn(show, id);
+        draw_time_ += (Now() - started - draw_time_) * 0.05;
+        std::uint64_t awaited = id;
+        if (gpu_.CanWaitForPresent()) {
+            // Waiting for the frame before leaves this one queued behind it, so it has longer than a refresh to be ready.
+            awaited = id - static_cast<std::uint64_t>(frames_ahead_ - 1);
+            // Moving to a frame ahead asks after one already reported.
+            if (awaited <= reported_id_ || awaited <= presented_before_swapchain_ || !WaitUntilShown(awaited, show, lead)) {
+                return true;
+            }
+            reported_id_ = awaited;
+        } else {
+            // A driver with no display timing normally holds us back at the swapchain. If it doesn't, this keeps the thread from running flat out.
+            std::this_thread::sleep_until(std::chrono::steady_clock::now() + std::chrono::duration<double>(std::max(0.0, kFastestFrame - (Now() - started))));
+        }
+        const double shown = Now();
+        const std::scoped_lock hand(hand_lock_);
+        if (last_shown_ > 0.0) {
+            if (intervals_.size() == kIntervalsKept) {
+                intervals_.erase(intervals_.begin(), intervals_.begin() + static_cast<std::ptrdiff_t>(kIntervalsKept / 2));
+            }
+            intervals_.push_back(static_cast<float>((shown - last_shown_) * 1000.0));
+        }
+        last_shown_ = shown;
+        pace_.frames++;
+        display_.NoteShown(shown, awaited);
+        // Missing refreshes costs more than a refresh of latency, so a frame queues ahead once they're being missed, and stops once they've long stopped.
+        if (pace_.frames % kFramesPerCheck == 0 && gpu_.CanWaitForPresent()) {
+            if (display_.Missed() - missed_at_check_ > kFramesPerCheck / 16) {
+                if (backed_off_ && clean_checks_ < clean_checks_needed_) {
+                    clean_checks_needed_ *= 2; // it had only just stopped
+                }
+                backed_off_ = false;
+                frames_ahead_ = kMostFramesAhead;
+                clean_checks_ = 0;
+            } else if (++clean_checks_ >= clean_checks_needed_ && frames_ahead_ > 1) {
+                frames_ahead_ = 1;
+                backed_off_ = true;
+                clean_checks_ = 0;
+            }
+            missed_at_check_ = display_.Missed();
+        }
+        return true;
+    }
+
+    std::uint64_t TicksPlayed() const {
+        const std::scoped_lock hand(hand_lock_);
+        return pace_.ticks;
+    }
+
+    // False if it hasn't arrived after a long while, as with a window nobody can see, or there's nothing to learn from when it did.
+    bool WaitUntilShown(std::uint64_t id, double show, double lead) {
+        const double gave_up = Now() + kLongestDisplayWait;
+        VkResult     result = gpu_.WaitForPresent(id, kDisplayWait);
+        while (result == VK_TIMEOUT) {
+            // The display doesn't get to hold up a tick. Playing one takes long enough that the time this returns says nothing about when the frame was seen.
+            const std::uint64_t ticks_before = TicksPlayed();
+            PlayWanted(show, lead, true);
+            {
+                const std::scoped_lock hand(hand_lock_);
+                if (stop_ || Now() > gave_up || pace_.ticks != ticks_before) {
+                    return false;
+                }
+            }
+            result = gpu_.WaitForPresent(id, kDisplayWait);
+        }
+        return result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR; // anything else, the next frame finds out about the swapchain
     }
 
     void AddMesh(Tick::MeshRecord &&record) {
@@ -480,11 +783,14 @@ private:
     }
 
     // Draws a tick as one frame: for the first time, or for a moment between ticks.
-    void Play(const Tick &tick, const Moment *moment) {
+    bool Play(const Tick &tick, const Moment *moment, bool show) {
         moment_ = moment;
+        showing_ = show && gpu_.Swapchain() != VK_NULL_HANDLE;
         restoring_bytes_ = RestoringBytes(tick);
         PrepareViews(tick);
-        BeginFrame(tick);
+        if (!BeginFrame(tick)) {
+            return false;
+        }
         try {
             for (const Tick::Command &command : tick.commands) {
                 std::visit([&](const auto &step) { Run(tick, step); }, command);
@@ -498,6 +804,7 @@ private:
             throw;
         }
         EndFrame();
+        return true;
     }
 
     bool Moving() const { return moment_ != nullptr && moment_->moving; }
@@ -797,7 +1104,16 @@ private:
         }
     }
 
-    void BeginFrame(const Tick &tick) {
+    bool Acquire(Frame &frame, VkResult *result) {
+        // Paced, a window that gives nothing back mustn't hold the lock the game's thread needs.
+        const std::uint64_t wait = !host_.paced ? UINT64_MAX : gpu_.CanWaitForPresent() ? kAcquireWait : kAcquireWaitForPace;
+        *result = vkAcquireNextImageKHR(gpu_.Device(), gpu_.Swapchain(), wait, frame.acquired, VK_NULL_HANDLE, &image_index_);
+        return *result != VK_TIMEOUT && *result != VK_NOT_READY;
+    }
+
+    void NoteNewSwapchain() { presented_before_swapchain_ = present_id_; }
+
+    bool BeginFrame(const Tick &tick) {
         if (frame_unfinished_) {
             // Its fence would never signal, and its semaphore can't be used again.
             throw std::runtime_error("a frame failed before reaching the GPU, and the renderer can't go on");
@@ -817,17 +1133,23 @@ private:
         for (auto &[id, twin] : twins_) {
             twin.active = false;
         }
-        frame_unfinished_ = true;
-        if (gpu_.Swapchain() != VK_NULL_HANDLE) {
-            VkResult result = vkAcquireNextImageKHR(gpu_.Device(), gpu_.Swapchain(), UINT64_MAX, frame.acquired, VK_NULL_HANDLE, &image_index_);
+        if (showing_) {
+            VkResult result = VK_SUCCESS;
+            if (!Acquire(frame, &result)) {
+                return false;
+            }
             if (result == VK_ERROR_OUT_OF_DATE_KHR) {
                 gpu_.CreateSwapchain();
-                result = vkAcquireNextImageKHR(gpu_.Device(), gpu_.Swapchain(), UINT64_MAX, frame.acquired, VK_NULL_HANDLE, &image_index_);
+                NoteNewSwapchain();
+                if (!Acquire(frame, &result)) {
+                    return false;
+                }
             }
             if (result != VK_SUBOPTIMAL_KHR) {
                 Check(result, "vkAcquireNextImageKHR");
             }
         }
+        frame_unfinished_ = true;
         Check(vkResetCommandBuffer(frame.commands, 0), "vkResetCommandBuffer");
         VkCommandBufferBeginInfo begin = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
         begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
@@ -844,6 +1166,7 @@ private:
         first_pass_ = true;
         playing_ = true;
         EnsureRendering(); // clears the screen, whatever the tick draws to first
+        return true;
     }
 
     void EndFrame() {
@@ -863,7 +1186,7 @@ private:
             vkCmdCopyImage(frame.commands, target_.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, last.image, VK_IMAGE_LAYOUT_GENERAL, 1, &copy);
             CopiesDone(frame.commands);
         }
-        if (gpu_.Swapchain() != VK_NULL_HANDLE) {
+        if (showing_) {
             Barrier(frame.commands, gpu_.Images()[image_index_], VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                     VK_PIPELINE_STAGE_2_TRANSFER_BIT, 0, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
             VkImageBlit blit = {};
@@ -887,7 +1210,7 @@ private:
         VkSubmitInfo2 submit = {VK_STRUCTURE_TYPE_SUBMIT_INFO_2};
         submit.commandBufferInfoCount = 1;
         submit.pCommandBufferInfos = &commands;
-        if (gpu_.Swapchain() != VK_NULL_HANDLE) {
+        if (showing_) {
             signal.semaphore = gpu_.Rendered()[image_index_];
             signal.stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
             submit.waitSemaphoreInfoCount = 1;
@@ -900,8 +1223,15 @@ private:
         frame_unfinished_ = false;
         has_picture_ = true;
 
-        if (gpu_.Swapchain() != VK_NULL_HANDLE) {
+        if (showing_) {
             VkPresentInfoKHR present = {VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
+            VkPresentIdKHR   timing = {VK_STRUCTURE_TYPE_PRESENT_ID_KHR};
+            present_id_++;
+            timing.swapchainCount = 1;
+            timing.pPresentIds = &present_id_;
+            if (gpu_.CanWaitForPresent()) {
+                present.pNext = &timing;
+            }
             present.waitSemaphoreCount = 1;
             present.pWaitSemaphores = &gpu_.Rendered()[image_index_];
             present.swapchainCount = 1;
@@ -910,6 +1240,7 @@ private:
             const VkResult result = vkQueuePresentKHR(gpu_.Queue(), &present);
             if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR) {
                 gpu_.CreateSwapchain();
+                NoteNewSwapchain();
             } else {
                 Check(result, "vkQueuePresentKHR");
             }
@@ -1369,10 +1700,38 @@ private:
     bool                                  in_tick_ = false;
     bool                                  playing_ = false;
     bool                                  frame_unfinished_ = false; // begun on the GPU's fence and semaphores, and not submitted
-    std::array<Tick, 3>                   ticks_;
+    std::array<Tick, 4>                   ticks_;
     Tick                                 *tick_ = &ticks_[0];   // being described
-    Tick                                 *newest_ = &ticks_[1]; // the last to end
+    Tick                                 *newest_ = &ticks_[1]; // the last played
     Tick                                 *before_ = &ticks_[2]; // the one before that
+    Tick                                 *spare_ = &ticks_[3];  // free for the game's next tick, when paced
+    Tick                                 *pending_ = nullptr;   // handed over and not yet played
+    std::mutex                            gpu_lock_;
+    mutable std::mutex                    hand_lock_;
+    std::condition_variable               hand_changed_;
+    std::thread                           render_thread_;
+    bool                                  stop_ = false;
+    bool                                  game_waiting_ = false;
+    std::exception_ptr                    failure_;
+    DisplayClock                          display_;
+    TickClock                             tick_clock_;
+    double                                draw_time_ = 0.002;
+    double                                last_shown_ = 0.0;
+    PaceReport                            pace_;
+    PaceReport                            reported_;
+    int                                   frames_ahead_ = 1;
+    std::uint64_t                         missed_at_check_ = 0;
+    int                                   clean_checks_ = 0;
+    bool                                  backed_off_ = false;
+    int                                   clean_checks_needed_ = kFirstCleanChecks;
+    std::uint64_t                         presented_before_swapchain_ = 0; // ids up to this belong to a swapchain that's gone
+    std::uint64_t                         reported_id_ = 0;
+    std::vector<float>                    intervals_;
+    std::uint64_t                         present_id_ = 0;
+    bool                                  showing_ = false;
+    bool                                  forget_places_ = false;
+    std::map<TextureId, TextureFacts>     known_textures_;
+    std::map<MeshId, std::size_t>         known_meshes_;
     MotionTracker                         tracker_;
     TickLink                              link_;
     bool                                  linked_ = false;
@@ -1390,7 +1749,7 @@ private:
     std::map<TextureId, int>              doomed_textures_; // and the ticks to wait
     std::map<MeshId, int>                 doomed_meshes_;
     bool                                  has_picture_ = false;
-    std::uint64_t                         dropped_ = 0;
+    std::atomic<std::uint64_t>            dropped_ = 0;
     Image                                 scratch_;
     bool                                  first_pass_ = true;
     Camera                                camera_;
@@ -1405,6 +1764,10 @@ private:
 
 std::unique_ptr<Renderer> CreateVulkanRenderer(const VulkanHost &host) {
     return std::make_unique<VulkanRenderer>(host);
+}
+
+PaceReport TakePace(Renderer &renderer) {
+    return static_cast<VulkanRenderer &>(renderer).TakePace();
 }
 
 std::vector<std::uint8_t> ReadScreen(Renderer &renderer, std::uint32_t *width, std::uint32_t *height) {
