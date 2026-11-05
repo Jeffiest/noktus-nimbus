@@ -60,7 +60,7 @@ Worked out 2026-11-04. Each step is proven before the next starts.
 - **5c. Pacing.** A render thread, a clock that follows the display, and motion sampled for when a frame will be shown. Needs a real window: a second window beside the game comes first, so the owner can judge it before the takeover list below is finished.
   Display timing comes from the best a driver has: `VK_EXT_present_timing`, then `VK_KHR_present_wait`, then the frames' own timing. Frames wait before they're drawn, never after presenting, and how much latency to trade for steadiness is a setting.
   The clock assumes no fixed interval between frames, so an unlocked frame rate and variable refresh displays work the same way as a fixed one.
-  A pool of up to 8 worker threads comes after the render thread, for recording commands, matching and uploads, sized by what's measured to help.
+  Worker threads share out matching ticks, alongside the tick's playing, and per-draw maths on large ticks, which measurably helps from about 1,000 draws. Recording commands in parallel isn't built: nothing needs it yet.
 
 ## Needed before Noktus owns the window
 

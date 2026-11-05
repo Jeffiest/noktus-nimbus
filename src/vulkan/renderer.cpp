@@ -24,6 +24,7 @@
 #include "tick.hpp"
 #include "vulkan/gpu.hpp"
 #include "vulkan/pipelines.hpp"
+#include "workers.hpp"
 
 namespace noktus {
 
@@ -31,7 +32,8 @@ namespace {
 
 constexpr std::uint32_t kFramesInFlight = 2;
 constexpr VkDeviceSize  kVertexBytes = 16u << 20;
-constexpr VkDeviceSize  kObjectBytes = kObjectStride * 16384;
+constexpr std::size_t   kMostObjects = 16384;
+constexpr VkDeviceSize  kObjectBytes = kObjectStride * kMostObjects;
 constexpr VkDeviceSize  kUploadBytes = 32u << 20;
 
 // How long the render thread waits on the display at a stretch: it looks up between waits, since a game can be waiting on it, and gives up on a frame after the longest.
@@ -57,7 +59,8 @@ double Now() { return std::chrono::duration<double>(std::chrono::steady_clock::n
 // thread is using. The render thread plays ticks. Everything Vulkan, and the maps behind it, is under gpu_lock_; handing ticks over is under hand_lock_.
 class VulkanRenderer final : public Renderer {
 public:
-    explicit VulkanRenderer(const VulkanHost &host) : host_(host), gpu_(host), pipelines_(gpu_.Device()) {
+    explicit VulkanRenderer(const VulkanHost &host)
+        : host_(host), gpu_(host), pipelines_(gpu_.Device()), workers_(host.workers >= 0 ? std::min(host.workers, kMostWorkers) : DefaultWorkers(std::thread::hardware_concurrency())) {
         CreateFrames();
         host_.pixel_size(&target_width_, &target_height_);
         CreateTarget();
@@ -80,6 +83,11 @@ public:
             }
             hand_changed_.notify_all();
             render_thread_.join();
+        }
+        try {
+            FinishLinking();
+        } catch (const std::exception &) {
+            // Going away: nothing is left to tell, and nothing more depends on it.
         }
         vkDeviceWaitIdle(gpu_.Device());
         DestroyDrawing();
@@ -391,6 +399,11 @@ public:
         report.ticks -= reported_.ticks;
         report.variable = display_.Variable();
         report.frames_ahead = frames_ahead_;
+        report.workers = workers_.Threads();
+        report.mean_frame_work = report.frames != 0 ? frame_work_ * 1000.0 / static_cast<double>(report.frames) : 0.0;
+        report.mean_tick_work = report.ticks != 0 ? tick_work_ * 1000.0 / static_cast<double>(report.ticks) : 0.0;
+        report.mean_link_work = report.ticks != 0 ? link_work_ * 1000.0 / static_cast<double>(report.ticks) : 0.0;
+        frame_work_ = tick_work_ = link_work_ = 0.0;
         reported_ = {.frames = pace_.frames, .ticks = pace_.ticks, .held = tick_clock_.Held(), .missed = display_.Missed()};
         if (!intervals_.empty()) {
             std::vector<float> sorted = intervals_;
@@ -412,7 +425,7 @@ public:
         return report;
     }
 
-    std::vector<std::uint8_t> Read(std::uint32_t *width, std::uint32_t *height) {
+    std::vector<std::uint8_t> Read(std::uint32_t *width, std::uint32_t *height, std::optional<float> moment = std::nullopt) {
         *width = *height = 0;
         if (in_tick_) {
             return {};
@@ -421,6 +434,9 @@ public:
         const std::scoped_lock gpu(gpu_lock_);
         if (!has_picture_) {
             return {};
+        }
+        if (moment) {
+            DrawMoment(*moment, !host_.paced);
         }
         vkDeviceWaitIdle(gpu_.Device());
         const VkDeviceSize bytes = static_cast<VkDeviceSize>(target_width_) * target_height_ * 4;
@@ -568,6 +584,23 @@ private:
 
     // Plays a tick for the first time, making it the last tick, and gives back the one no longer needed.
     Tick *Advance(Tick *tick) {
+        FinishLinking();
+        if (tick->forget_places) {
+            tracker_.Cut();
+        }
+        // Frames will need this next, and a tick's first playing doesn't, so a worker can do it alongside.
+        const bool link_now = host_.paced && host_.interpolate && !tick->cut;
+        linked_ = false;
+        rewrites_known_ = false;
+        if (link_now) {
+            linked_ = true;
+            linking_ = true;
+            workers_.Start([this, before = newest_, now = tick] {
+                const double started = Now();
+                link_ = tracker_.Link(*before, *now);
+                link_seconds_ += Now() - started;
+            });
+        }
         Play(*tick, nullptr, !host_.paced);
         for (const TextureId texture : tick->retire_textures) {
             RetireTexture(texture);
@@ -575,15 +608,22 @@ private:
         for (const MeshId mesh : tick->retire_meshes) {
             RetireMesh(mesh);
         }
-        if (tick->forget_places) {
-            tracker_.Cut();
-        }
         Tick *freed = before_;
         before_ = newest_;
         newest_ = tick;
-        linked_ = false;
-        rewrites_known_ = false;
         return freed;
+    }
+
+    void FinishLinking() {
+        if (linking_) {
+            linking_ = false;
+            try {
+                workers_.Finish();
+            } catch (...) {
+                linked_ = false; // what's there is the last tick's
+                throw;
+            }
+        }
     }
 
     // False if the window had no image to draw on.
@@ -597,6 +637,7 @@ private:
         }
         const Moment between = {std::max(moment, 0.0f), moment < 1.0f && !newest_->cut};
         // Only then: linking a tick after a cut would bring back what the cut forgot.
+        FinishLinking();
         if (between.moving && !linked_) {
             link_ = tracker_.Link(*before_, *newest_);
             linked_ = true;
@@ -646,13 +687,17 @@ private:
                 }
                 tick = pending_;
             }
-            Tick *freed = nullptr;
+            Tick  *freed = nullptr;
+            double spent = 0.0;
             {
                 const std::scoped_lock gpu(gpu_lock_);
+                const double           started = Now();
                 freed = Advance(tick);
+                spent = Now() - started;
             }
             {
                 const std::scoped_lock hand(hand_lock_);
+                tick_work_ += spent;
                 pending_ = nullptr;
                 spare_ = freed;
                 tick_clock_.NotePlayed();
@@ -686,10 +731,21 @@ private:
         }
         std::uint64_t id = 0;
         bool          drawn = false;
+        double        spent = 0.0;
+        double        linking = 0.0;
         {
             const std::scoped_lock gpu(gpu_lock_);
+            const double           before = Now();
             drawn = DrawMoment(moment, true);
+            spent = Now() - before;
             id = present_id_;
+            linking = link_seconds_;
+            link_seconds_ = 0.0;
+        }
+        {
+            const std::scoped_lock hand(hand_lock_);
+            frame_work_ += drawn ? spent : 0.0;
+            link_work_ += linking;
         }
         if (!drawn) {
             PlayWanted(show, lead, true);
@@ -792,6 +848,7 @@ private:
             return false;
         }
         try {
+            PrepareObjects(tick);
             for (const Tick::Command &command : tick.commands) {
                 std::visit([&](const auto &step) { Run(tick, step); }, command);
             }
@@ -808,6 +865,84 @@ private:
     }
 
     bool Moving() const { return moment_ != nullptr && moment_->moving; }
+
+    // What each mesh draw needs on the GPU is plain maths, and nothing in it depends on the others, so this is what's shared out. Only the render thread records commands.
+    void PrepareObjects(const Tick &tick) {
+        object_pixels_.resize(tick.meshes.size());
+        const Image *target = &target_;
+        for (const Tick::Command &command : tick.commands) {
+            if (const auto *draw_to = std::get_if<Tick::DrawTo>(&command)) {
+                target = draw_to->target == TextureId::None ? &target_ : &textures_.at(draw_to->target);
+            } else if (const auto *mesh = std::get_if<Tick::Mesh>(&command)) {
+                object_pixels_[mesh->index] = {2.0f * target->scale_x / static_cast<float>(target->width) / 16.0f, 2.0f * target->scale_y / static_cast<float>(target->height) / 16.0f};
+            }
+        }
+        const std::size_t count = std::min(tick.meshes.size(), kMostObjects);
+        const auto        fill = [&](std::size_t index) { FillObject(tick, index); };
+        if (count >= host_.parallel_from) {
+            workers_.ForEach(count, fill);
+        } else {
+            for (std::size_t index = 0; index < count; index++) {
+                fill(index);
+            }
+        }
+    }
+
+    // On a worker, so it only reads what the frame has already settled.
+    void FillObject(const Tick &tick, std::size_t index) const {
+        const Tick::MeshRecord &record = tick.meshes[index];
+        const MeshDraw         &draw = record.draw;
+        const Material         &material = draw.material;
+        const std::int32_t      match = Moving() ? link_.meshes[index] : -1;
+        Mat4                    transform = draw.transform;
+        if (match >= 0 && before_->meshes[static_cast<std::size_t>(match)].draw.transform != transform) {
+            Interpolate(before_->meshes[static_cast<std::size_t>(match)].draw.transform, draw.transform, moment_->at, &transform);
+        }
+        ObjectConstants object = {};
+        const Mat4      mvp = Multiply(Multiply(Multiply(Multiply(record.projection, views_[record.view]), draw.projection), transform), draw.local);
+        std::memcpy(object.mvp, mvp.data(), sizeof(object.mvp));
+        for (std::size_t axis = 0; axis < 3; axis++) {
+            // The object's axes at unit length: its normals turn with it, whatever its scale.
+            const float *column = transform.data() + axis * 4;
+            const float  length2 = column[0] * column[0] + column[1] * column[1] + column[2] * column[2];
+            const float  inverse = length2 > 0.0f ? 1.0f / std::sqrt(length2) : 0.0f;
+            for (std::size_t row = 0; row < 3; row++) {
+                object.normal_axes[axis][row] = column[row] * inverse;
+            }
+        }
+        const Lighting &lighting = draw.lighting;
+        for (std::size_t i = 0; i < kMaxDirectionalLights; i++) {
+            const DirectionalLight &light = lighting.lights[i];
+            object.light_direction[i][0] = light.direction.x;
+            object.light_direction[i][1] = light.direction.y;
+            object.light_direction[i][2] = light.direction.z;
+            object.light_color[i][0] = light.color.r;
+            object.light_color[i][1] = light.color.g;
+            object.light_color[i][2] = light.color.b;
+        }
+        object.light_count = static_cast<std::uint32_t>(lighting.light_count);
+        const auto put = [](float *to, const Color &color, float alpha) {
+            to[0] = color.r;
+            to[1] = color.g;
+            to[2] = color.b;
+            to[3] = alpha;
+        };
+        put(object.ambient, lighting.ambient, 1.0f);
+        put(object.tint, material.tint, draw.opacity);
+        put(object.ambient_tint, draw.ambient_tint, 1.0f);
+        object.fog[0] = lighting.fog.offset;
+        object.fog[1] = lighting.fog.scale;
+        object.fog[2] = lighting.fog.minimum;
+        object.fog[3] = lighting.fog.maximum;
+        std::copy(draw.world_u.begin(), draw.world_u.end(), object.world_u);
+        std::copy(draw.world_v.begin(), draw.world_v.end(), object.world_v);
+        object.pixel[0] = object_pixels_[index][0];
+        object.pixel[1] = object_pixels_[index][1];
+        object.flags = (material.lit ? kObjectLit : 0u) | (draw.vertex_colors ? kObjectVertexColors : 0u) | (material.fogged ? kObjectFogged : 0u) |
+                       (material.albedo != TextureId::None ? kObjectTextured : 0u) | (draw.uv_source == UvSource::Screen ? kObjectScreenUv : 0u) |
+                       (draw.uv_source == UvSource::World ? kObjectWorldUv : 0u);
+        std::memcpy(static_cast<std::uint8_t *>(frames_[frame_index_].objects.mapped) + index * kObjectStride, &object, sizeof(object));
+    }
 
     // The last write to a range, if a frame between ticks may have left anything else there.
     bool NeedsRestoring(std::size_t update) const { return rewrites_.last[update] != 0 && (link_.poses[update] >= 0 || rewrites_.repeated[update] != 0); }
@@ -926,14 +1061,13 @@ private:
     void Run(const Tick &tick, const Tick::Mesh &step) {
         const Tick::MeshRecord &record = tick.meshes[step.index];
         const std::int32_t      match = Moving() ? link_.meshes[step.index] : -1;
-        Mat4                    transform = record.draw.transform;
-        if (match >= 0 && before_->meshes[static_cast<std::size_t>(match)].draw.transform != transform) {
-            Interpolate(before_->meshes[static_cast<std::size_t>(match)].draw.transform, record.draw.transform, moment_->at, &transform);
+        if (step.index >= kMostObjects) {
+            dropped_++;
+            return;
         }
-        const Camera camera = {views_[record.view], record.projection};
         if (!record.immediate) {
             const Mesh &mesh = meshes_.at(record.draw.mesh);
-            RecordMesh(record.draw, transform, camera, mesh.vertices.buffer, 0, mesh.indices.buffer, 0);
+            RecordMesh(record.draw, step.index, mesh.vertices.buffer, 0, mesh.indices.buffer, 0);
             return;
         }
         Frame                    &frame = frames_[frame_index_];
@@ -955,7 +1089,7 @@ private:
         const VkDeviceSize index_offset = (vertex_offset + vertex_bytes + 3) & ~VkDeviceSize{3};
         std::memcpy(base + index_offset, indices.data(), indices.size_bytes());
         uploads_used_ = (index_offset + indices.size_bytes() + 15) & ~VkDeviceSize{15};
-        RecordMesh(record.draw, transform, camera, frame.uploads.buffer, vertex_offset, frame.uploads.buffer, index_offset);
+        RecordMesh(record.draw, step.index, frame.uploads.buffer, vertex_offset, frame.uploads.buffer, index_offset);
     }
 
     void Run(const Tick &tick, const Tick::Flat &step) {
@@ -1155,7 +1289,6 @@ private:
         begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
         Check(vkBeginCommandBuffer(frame.commands, &begin), "vkBeginCommandBuffer");
         vertex_used_ = 0;
-        object_used_ = 0;
         uploads_used_ = 0;
 
         Barrier(frame.commands, target_.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0,
@@ -1515,63 +1648,13 @@ private:
         vkCmdPushConstants(frame.commands, pipelines_.Layout(), VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(constants), &constants);
     }
 
-    void RecordMesh(const MeshDraw &draw, const Mat4 &transform, const Camera &camera, VkBuffer vertices, VkDeviceSize vertex_offset, VkBuffer indices, VkDeviceSize index_offset) {
-        Frame &frame = frames_[frame_index_];
-        if (object_used_ + kObjectStride > kObjectBytes) {
-            dropped_++;
-            return;
-        }
+    void RecordMesh(const MeshDraw &draw, std::size_t object, VkBuffer vertices, VkDeviceSize vertex_offset, VkBuffer indices, VkDeviceSize index_offset) {
+        Frame          &frame = frames_[frame_index_];
         const Material &material = draw.material;
         const bool      textured = material.albedo != TextureId::None;
         const Image    &image = Current(textured ? material.albedo : white_);
         EnsureRendering();
-
-        ObjectConstants object = {};
-        const Mat4      mvp = Multiply(Multiply(Multiply(Multiply(camera.projection, camera.view), draw.projection), transform), draw.local);
-        std::memcpy(object.mvp, mvp.data(), sizeof(object.mvp));
-        for (std::size_t axis = 0; axis < 3; axis++) {
-            // The object's axes at unit length: its normals turn with it, whatever its scale.
-            const float *column = transform.data() + axis * 4;
-            const float  length2 = column[0] * column[0] + column[1] * column[1] + column[2] * column[2];
-            const float  inverse = length2 > 0.0f ? 1.0f / std::sqrt(length2) : 0.0f;
-            for (std::size_t row = 0; row < 3; row++) {
-                object.normal_axes[axis][row] = column[row] * inverse;
-            }
-        }
-        const Lighting &lighting = draw.lighting;
-        for (std::size_t i = 0; i < kMaxDirectionalLights; i++) {
-            const DirectionalLight &light = lighting.lights[i];
-            object.light_direction[i][0] = light.direction.x;
-            object.light_direction[i][1] = light.direction.y;
-            object.light_direction[i][2] = light.direction.z;
-            object.light_color[i][0] = light.color.r;
-            object.light_color[i][1] = light.color.g;
-            object.light_color[i][2] = light.color.b;
-        }
-        object.light_count = static_cast<std::uint32_t>(lighting.light_count);
-        const auto put = [](float *to, const Color &color, float alpha) {
-            to[0] = color.r;
-            to[1] = color.g;
-            to[2] = color.b;
-            to[3] = alpha;
-        };
-        put(object.ambient, lighting.ambient, 1.0f);
-        put(object.tint, material.tint, draw.opacity);
-        put(object.ambient_tint, draw.ambient_tint, 1.0f);
-        object.fog[0] = lighting.fog.offset;
-        object.fog[1] = lighting.fog.scale;
-        object.fog[2] = lighting.fog.minimum;
-        object.fog[3] = lighting.fog.maximum;
-        std::copy(draw.world_u.begin(), draw.world_u.end(), object.world_u);
-        std::copy(draw.world_v.begin(), draw.world_v.end(), object.world_v);
-        object.pixel[0] = 2.0f * Drawing().scale_x / static_cast<float>(Drawing().width) / 16.0f;
-        object.pixel[1] = 2.0f * Drawing().scale_y / static_cast<float>(Drawing().height) / 16.0f;
-        object.flags = (material.lit ? kObjectLit : 0u) | (draw.vertex_colors ? kObjectVertexColors : 0u) | (material.fogged ? kObjectFogged : 0u) |
-                       (textured ? kObjectTextured : 0u) | (draw.uv_source == UvSource::Screen ? kObjectScreenUv : 0u) |
-                       (draw.uv_source == UvSource::World ? kObjectWorldUv : 0u);
-        std::memcpy(static_cast<std::uint8_t *>(frame.objects.mapped) + object_used_, &object, sizeof(object));
-        VkDescriptorBufferInfo binding = {frame.objects.buffer, object_used_, sizeof(ObjectConstants)};
-        object_used_ += kObjectStride;
+        VkDescriptorBufferInfo binding = {frame.objects.buffer, object * kObjectStride, sizeof(ObjectConstants)};
 
         vkCmdBindPipeline(frame.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.For(material, false, true));
         vkCmdBindVertexBuffers(frame.commands, 0, 1, &vertices, &vertex_offset);
@@ -1687,7 +1770,6 @@ private:
     std::uint32_t                         target_height_ = 0;
     Image                                 target_;
     VkDeviceSize                          vertex_used_ = 0;
-    VkDeviceSize                          object_used_ = 0;
     VkDeviceSize                          uploads_used_ = 0;
     VkImage                               depth_image_ = VK_NULL_HANDLE;
     VkDeviceMemory                        depth_memory_ = VK_NULL_HANDLE;
@@ -1716,6 +1798,12 @@ private:
     DisplayClock                          display_;
     TickClock                             tick_clock_;
     double                                draw_time_ = 0.002;
+    double                                frame_work_ = 0.0;
+    double                                tick_work_ = 0.0;
+    double                                link_work_ = 0.0;
+    double                                link_seconds_ = 0.0; // set on a worker, read once it's finished
+    bool                                  linking_ = false;
+    std::vector<std::array<float, 2>>     object_pixels_;
     double                                last_shown_ = 0.0;
     PaceReport                            pace_;
     PaceReport                            reported_;
@@ -1732,6 +1820,7 @@ private:
     bool                                  forget_places_ = false;
     std::map<TextureId, TextureFacts>     known_textures_;
     std::map<MeshId, std::size_t>         known_meshes_;
+    Workers                               workers_;
     MotionTracker                         tracker_;
     TickLink                              link_;
     bool                                  linked_ = false;
@@ -1768,6 +1857,10 @@ std::unique_ptr<Renderer> CreateVulkanRenderer(const VulkanHost &host) {
 
 PaceReport TakePace(Renderer &renderer) {
     return static_cast<VulkanRenderer &>(renderer).TakePace();
+}
+
+std::vector<std::uint8_t> ReadMoment(Renderer &renderer, float moment, std::uint32_t *width, std::uint32_t *height) {
+    return static_cast<VulkanRenderer &>(renderer).Read(width, height, moment);
 }
 
 std::vector<std::uint8_t> ReadScreen(Renderer &renderer, std::uint32_t *width, std::uint32_t *height) {

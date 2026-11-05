@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -25,6 +26,8 @@ struct VulkanHost {
     double tick_rate = 60.0;  /**< Ticks a second, when paced. */
     double cushion = 0.1;     /**< How far behind the newest tick to stand, in ticks, when paced: more is steadier when ticks arrive unevenly, less answers input sooner. */
     bool   interpolate = true; /**< Moves things between ticks, when paced. Off, each frame shows the last tick as it ended. */
+    int    workers = -1;      /**< Threads sharing out the drawing work, beside the game's and the render thread, up to 6. Below 0, as many as the machine has to spare. */
+    std::size_t parallel_from = 512; /**< Mesh draws in a tick before they're shared out. Measured: no gain at 330, about 30% at 1,000. */
 };
 
 /** How paced frames have gone. Times are milliseconds between frames reaching the display. */
@@ -39,13 +42,20 @@ struct PaceReport {
     bool          display_timing = false; /**< Whether the driver says when frames reach the display. Otherwise these are the renderer's own timings. */
     bool          variable = false;       /**< Whether frames were being shown as they finished, not on a fixed grid. */
     int           frames_ahead = 1;       /**< Frames queued for the display: more when a frame can't be finished in one refresh, at the cost of that much latency. */
+    double        mean_frame_work = 0.0;  /**< Milliseconds the render thread spent on a frame between ticks, waits for the GPU and the swapchain included. */
+    double        mean_tick_work = 0.0;   /**< And on a tick's first playing. */
+    double        mean_link_work = 0.0;   /**< Milliseconds matching a tick to the last, alongside its playing, on a worker where there is one. */
+    int           workers = 0;            /**< Threads sharing the work, beside the game's and the render thread. */
 };
 
 /** Starts Vulkan on the best GPU that can draw to the window. Throws std::runtime_error if none can. */
 std::unique_ptr<Renderer> CreateVulkanRenderer(const VulkanHost &host);
 
-/** The picture last drawn as RGBA, for comparing and screenshots. Empty before the first tick ends, or during a tick. */
+/** The picture last drawn as RGBA, for comparing and screenshots. Empty before the first tick ends, or during a tick. When paced that's whatever frame the render thread drew last: see ReadMoment. */
 std::vector<std::uint8_t> ReadScreen(Renderer &renderer, std::uint32_t *width, std::uint32_t *height);
+
+/** Draws the last tick at a moment, as DrawBetweenTicks does, and reads that picture, with no frame coming between the two. */
+std::vector<std::uint8_t> ReadMoment(Renderer &renderer, float moment, std::uint32_t *width, std::uint32_t *height);
 
 /** How paced frames have gone since the last report, starting a new one. */
 PaceReport TakePace(Renderer &renderer);

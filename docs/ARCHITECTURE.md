@@ -20,6 +20,7 @@ Once something is built, this file must describe it as it really is.
 - Game logic stays in the game and doesn't change: ticks, fishing, collision, `in_water`.
 - Logic ticks and display frames stay separate, with transforms interpolated between ticks.
 - Display frames are paced to the display, motion is sampled for when a frame will be shown, and a tick boundary never stalls. Paced, a render thread plays ticks and draws frames while the game's thread only describes ticks (`src/pacing`, `VulkanHost::paced`). A frame stands behind the newest tick by one tick, a cushion and the frames queued, and a tick waits to be played until frames reach it. Off, each tick is drawn in `EndTick`, which picture comparisons depend on.
+- Up to 6 workers (`src/workers`) sit beside those two threads. When paced they match ticks, and on large ticks they share out per-draw maths. Commands are only recorded on the render thread, and sharing work doesn't change the picture.
 
 ## Interface
 

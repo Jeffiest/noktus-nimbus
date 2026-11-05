@@ -21,7 +21,7 @@ foreach(shader draw2d.vert draw2d.frag mesh.vert)
     list(APPEND NOKTUS_SHADERS ${NOKTUS_SHADER_DIR}/${symbol}.h)
 endforeach()
 
-add_library(noktus_vulkan STATIC src/vulkan/renderer.cpp src/vulkan/gpu.cpp src/vulkan/pipelines.cpp src/placement.cpp src/motion.cpp src/pacing.cpp ${NOKTUS_SHADERS})
+add_library(noktus_vulkan STATIC src/vulkan/renderer.cpp src/vulkan/gpu.cpp src/vulkan/pipelines.cpp src/placement.cpp src/motion.cpp src/pacing.cpp src/workers.cpp ${NOKTUS_SHADERS})
 target_include_directories(noktus_vulkan PRIVATE src ${NOKTUS_SHADER_DIR})
 target_link_libraries(noktus_vulkan PUBLIC noktus PRIVATE Vulkan::Vulkan)
 
@@ -66,6 +66,15 @@ if(PROJECT_IS_TOP_LEVEL)
     target_include_directories(noktus_pacing PRIVATE src)
     target_link_libraries(noktus_pacing PRIVATE noktus)
     add_test(NAME noktus_pacing COMMAND noktus_pacing)
+
+    add_executable(noktus_workers tests/workers.cpp src/workers.cpp)
+    target_include_directories(noktus_workers PRIVATE src)
+    target_link_libraries(noktus_workers PRIVATE noktus)
+    add_test(NAME noktus_workers COMMAND noktus_workers)
+
+    add_executable(noktus_shared_frames tests/shared_frames.cpp)
+    target_link_libraries(noktus_shared_frames PRIVATE noktus_vulkan SDL3::SDL3)
+    add_test(NAME noktus_shared_frames COMMAND noktus_shared_frames)
 
     add_executable(noktus_paced tests/paced.cpp)
     target_link_libraries(noktus_paced PRIVATE noktus_vulkan SDL3::SDL3)

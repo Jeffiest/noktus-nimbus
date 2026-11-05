@@ -59,19 +59,16 @@ void Show(noktus::Renderer &renderer, noktus::TextureId texture, float width, fl
     renderer.Draw(draw);
 }
 
-char Middle(noktus::Renderer &renderer) {
+// The picture at a moment, as a letter for each eighth of the frame across the middle. Read in one go, since the render thread is drawing frames all the while.
+std::array<char, 9> Eighths(noktus::Renderer &renderer, float moment) {
     std::uint32_t                   width = 0;
     std::uint32_t                   height = 0;
-    const std::vector<std::uint8_t> pixels = noktus::ReadScreen(renderer, &width, &height);
-    return pixels.empty() ? '?' : pixels[(static_cast<std::size_t>(height / 2) * width + width / 2) * 4] > 64 ? 'W' : '.';
-}
-
-// Eighths of the frame, across the middle.
-char Column(noktus::Renderer &renderer, std::uint32_t eighth) {
-    std::uint32_t                   width = 0;
-    std::uint32_t                   height = 0;
-    const std::vector<std::uint8_t> pixels = noktus::ReadScreen(renderer, &width, &height);
-    return pixels.empty() ? '?' : pixels[(static_cast<std::size_t>(height / 2) * width + width * (eighth * 2 + 1) / 16) * 4] > 64 ? 'W' : '.';
+    const std::vector<std::uint8_t> pixels = noktus::ReadMoment(renderer, moment, &width, &height);
+    std::array<char, 9>             out = {};
+    for (std::uint32_t eighth = 0; eighth < 8; eighth++) {
+        out[eighth] = pixels.empty() ? '?' : pixels[(static_cast<std::size_t>(height / 2) * width + width * (eighth * 2 + 1) / 16) * 4] > 64 ? 'W' : '.';
+    }
+    return out;
 }
 
 } // namespace
@@ -106,8 +103,7 @@ int main() {
             renderer->EndTick();
             std::this_thread::sleep_for(std::chrono::milliseconds(i % 50 == 49 ? 20 : 2));
         }
-        renderer->DrawBetweenTicks(1);
-        Check("the last tick's picture", Middle(*renderer) == 'W');
+        Check("the last tick's picture", Eighths(*renderer, 1)[3] == 'W');
         const noktus::PaceReport report = noktus::TakePace(*renderer);
         std::printf("frames %llu, ticks %llu, held %llu, missed %llu, display timing %d\n", static_cast<unsigned long long>(report.frames), static_cast<unsigned long long>(report.ticks),
                     static_cast<unsigned long long>(report.held), static_cast<unsigned long long>(report.missed), report.display_timing);
@@ -126,8 +122,7 @@ int main() {
             renderer->BeginTick();
             Show(*renderer, renderer->LastFrame(), 640, 480);
             renderer->EndTick();
-            renderer->DrawBetweenTicks(1);
-            if (Middle(*renderer) != 'W') {
+            if (Eighths(*renderer, 1)[3] != 'W') {
                 Check("an update between ticks waits for the tick before it", false);
                 break;
             }
@@ -155,8 +150,8 @@ int main() {
                 renderer->Draw(draw);
                 renderer->EndTick();
             }
-            renderer->DrawBetweenTicks(1);
-            if (Column(*renderer, 3) != '.' || Column(*renderer, 5) != 'W' || Column(*renderer, 7) != '.') {
+            const auto picture = Eighths(*renderer, 1);
+            if (picture[3] != '.' || picture[5] != 'W' || picture[7] != '.') {
                 Check("ticks are played in order, once each", false);
                 break;
             }
@@ -182,6 +177,40 @@ int main() {
         g_failures += renderer->DroppedDraws() == 0 ? 0 : 1;
     }
     Check("stopped with a tick in hand", true); // getting here is the check: a render thread that won't stop hangs in the destructor
+
+    // Motion matched on a worker, or on the render thread with none: the same moment comes out, and draws shared among workers in a paced frame too.
+    for (const int workers : {0, 2}) {
+        noktus::VulkanHost moving = host;
+        moving.workers = workers;
+        moving.parallel_from = 1;
+        auto                                  renderer = noktus::CreateVulkanRenderer(moving);
+        const noktus::Color                   white = {1, 1, 1, 1};
+        const std::array<noktus::Vertex3D, 4> quad = {noktus::Vertex3D{.position = {-0.25f, -1, 0.5f}, .color = white}, noktus::Vertex3D{.position = {0.25f, -1, 0.5f}, .color = white},
+                                                      noktus::Vertex3D{.position = {0.25f, 1, 0.5f}, .color = white}, noktus::Vertex3D{.position = {-0.25f, 1, 0.5f}, .color = white}};
+        const noktus::MeshId                  mesh = renderer->CreateMesh(quad, kIndices);
+        renderer->SetCamera({kIdentity, kIdentity});
+        bool right = true;
+        for (int trial = 0; trial < 20; trial++) {
+            // The two ticks differ in what's in them, and each pair from the last: a link from the wrong pair of ticks lands the wrong draws.
+            const int extra = trial % 5;
+            for (int side = 0; side < 2; side++) {
+                renderer->BeginTick();
+                for (int i = 0; i < 10 + extra + side * 3; i++) {
+                    noktus::MeshDraw other = Draw(mesh, 5.0f); // well off the frame
+                    other.key = static_cast<noktus::ObjectKey>(100 + i + side * 7 + trial);
+                    renderer->Draw(other);
+                }
+                renderer->Draw(Draw(mesh, side == 0 ? -0.75f : 0.25f));
+                renderer->EndTick();
+            }
+            const auto picture = Eighths(*renderer, 0.5f); // halfway from the first quarter to the third: the second
+            right = right && picture[1] == '.' && picture[2] == 'W' && picture[3] == 'W' && picture[5] == '.';
+        }
+        const noktus::PaceReport pace = noktus::TakePace(*renderer);
+        right = right && pace.workers == workers && (workers == 0 || pace.mean_link_work > 0.0);
+        std::printf("with %d workers: ", workers);
+        Check("a moment between ticks comes out right, paced", right);
+    }
 
     // Each tick as it ended, with motion off.
     host.interpolate = false;
