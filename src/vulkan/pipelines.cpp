@@ -61,8 +61,9 @@ VkShaderModule Pipelines::Module(const std::uint32_t *code, std::size_t bytes) c
     return module;
 }
 
-VkSampler Pipelines::SamplerFor(const Material &material) {
-    const auto key = std::make_tuple(material.filter, material.wrap_u, material.wrap_v);
+VkSampler Pipelines::SamplerFor(const Material &material, int anisotropy) {
+    const int  samples = material.filter == Filter::Linear && anisotropy > 1 ? anisotropy : 0;
+    const auto key = std::make_tuple(material.filter, material.wrap_u, material.wrap_v, samples);
     const auto found = samplers_.find(key);
     if (found != samplers_.end()) {
         return found->second;
@@ -77,6 +78,8 @@ VkSampler Pipelines::SamplerFor(const Material &material) {
     info.addressModeV = address(material.wrap_v);
     info.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
     info.maxLod = VK_LOD_CLAMP_NONE;
+    info.anisotropyEnable = samples != 0 ? VK_TRUE : VK_FALSE;
+    info.maxAnisotropy = static_cast<float>(std::max(samples, 1));
     VkSampler sampler = VK_NULL_HANDLE;
     Check(vkCreateSampler(device_, &info, nullptr, &sampler), "vkCreateSampler");
     samplers_[key] = sampler;

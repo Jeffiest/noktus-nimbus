@@ -69,13 +69,14 @@ public:
     Pipelines &operator=(const Pipelines &) = delete;
 
     VkPipeline                    For(const Material &material, bool lines, bool mesh);
-    VkSampler                     SamplerFor(const Material &material);
+    /** Samples above 1 filter at an angle, for a material that's filtered at all. */
+    VkSampler                     SamplerFor(const Material &material, int anisotropy = 0);
     VkPipelineLayout              Layout() const { return pipeline_layout_; }
     PFN_vkCmdPushDescriptorSetKHR PushDescriptors() const { return push_descriptors_; }
 
 private:
     using PipelineKey = std::tuple<Blend, bool, bool, bool, DepthTest, bool, Cull, ShadowVolume>;
-    using SamplerKey = std::tuple<Filter, Wrap, Wrap>;
+    using SamplerKey = std::tuple<Filter, Wrap, Wrap, int>;
 
     VkShaderModule Module(const std::uint32_t *code, std::size_t bytes) const;
 

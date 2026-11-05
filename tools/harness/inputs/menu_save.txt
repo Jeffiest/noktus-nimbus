@@ -1,0 +1,16 @@
+# The full menu, then its save row.
+0
+150 triangle
+156
+210 down
+216
+224 down
+230
+238 down
+244
+252 down
+258
+266 down
+272
+290 cross
+296

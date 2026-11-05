@@ -62,7 +62,9 @@ runs the game. Render targets are never read across, or the mirror would show to
 
 ## Scenes
 
-`scenes.json` lists 32 at 1280x720: town at each time of day, interiors at each time of day, all seven dungeons, a back
+The scene `main_menu` only reaches the PAUSE screen; the menu itself is `town_menu` and the `menu_*` scenes, one for each of its rows. A scene proves nothing about a screen it doesn't reach, so look at a new one before trusting its number.
+
+`scenes.json` lists 43 at 1280x720: town at each time of day, interiors at each time of day, all seven dungeons, a back
 floor, an in-engine cutscene, Georama mode, menus, floor select, title, attract and opening. They use Chronicle's test
 hooks (`docs/PC.md`, "Test hooks"), including `--town-clock`, `--town-interior` and `--dungeon-ura`, added on `noktus`.
 

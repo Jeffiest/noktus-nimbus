@@ -28,7 +28,7 @@ def capture(scene, build, out, seed, work, size):
     if "input" in scene:
         args += ["--input", str(HERE / "inputs" / scene["input"])]
     started = time.time()
-    extra = {"DC_NOKTUS_MIRROR": str(out / f"{name}.noktus.png")} if MIRROR else {}
+    extra = {"DC_NOKTUS_MIRROR": str(out / f"{name}.noktus.png"), "DC_NOKTUS_DEPTH_PROBE": "1"} if MIRROR else {}
     if MOMENT is not None:
         extra["DC_NOKTUS_MOMENT"] = str(MOMENT)
     run = subprocess.run(args, capture_output=True, text=True, timeout=600,
@@ -42,6 +42,8 @@ def capture(scene, build, out, seed, work, size):
     if run.returncode != 0 or not result["saved"]:
         result["log"] = log[-1500:]
     for line in log.splitlines():
+        if line.startswith("noktus depth:"):
+            result["depth"] = line
         if line.startswith("noktus mirror:"):
             result["mirror"] = line
             # A draw the renderer had no room for is a difference, whatever the picture shows.

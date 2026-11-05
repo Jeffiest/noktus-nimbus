@@ -32,6 +32,17 @@
   {"name": "norune_night", "frames": 240, "args": ["--jump", "e01", "--town-clock", "23"]},
   {"name": "interior_i01h01_night", "frames": 700, "args": ["--jump", "e01", "--town-clock", "23", "--town-interior", "i01h01"]},
   {"name": "interior_i02h01", "frames": 700, "args": ["--jump", "autosave", "--town-interior", "i02h01"]},
-  {"name": "matataki_fog", "frames": 360, "args": ["--jump", "load:23"], "input": "walk_turn_right.txt"}
+  {"name": "matataki_fog", "frames": 360, "args": ["--jump", "load:23"], "input": "walk_turn_right.txt"},
+  {"name": "town_menu", "frames": 260, "args": ["--jump", "autosave"], "input": "menu_at_150.txt"},
+  {"name": "menu_item", "frames": 310, "args": ["--jump", "autosave"], "input": "menu_item.txt"},
+  {"name": "menu_weapon", "frames": 324, "args": ["--jump", "autosave"], "input": "menu_weapon.txt"},
+  {"name": "menu_allies", "frames": 338, "args": ["--jump", "autosave"], "input": "menu_allies.txt"},
+  {"name": "menu_georama", "frames": 352, "args": ["--jump", "autosave"], "input": "menu_georama.txt"},
+  {"name": "menu_map", "frames": 366, "args": ["--jump", "autosave"], "input": "menu_map.txt"},
+  {"name": "menu_save", "frames": 380, "args": ["--jump", "autosave"], "input": "menu_save.txt"},
+  {"name": "menu_options", "frames": 394, "args": ["--jump", "autosave"], "input": "menu_options.txt"},
+  {"name": "menu_journal", "frames": 408, "args": ["--jump", "autosave"], "input": "menu_journal.txt"},
+  {"name": "menu_quit", "frames": 422, "args": ["--jump", "autosave"], "input": "menu_quit.txt"},
+  {"name": "dungeon_menu", "frames": 680, "args": ["--jump", "dungeon:1"], "input": "dungeon_menu.txt"}
  ]
 }

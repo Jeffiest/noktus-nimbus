@@ -2,6 +2,7 @@
 
 #include <vulkan/vulkan.h>
 
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -56,6 +57,10 @@ public:
     VkExtent2D                      Extent() const { return extent_; }
     bool                            CanBlitDepth() const { return can_blit_depth_; }
     bool                            CanWaitForPresent() const { return wait_for_present_ != nullptr; }
+    /** Whether each frame waits its turn at a refresh, so that waiting for one to be shown means something. */
+    bool                            HoldsFrames() const { return holds_frames_.load(); }
+    /** The most samples a sampler can take, or 0 if it can't filter that way at all. */
+    int                             MostAnisotropy() const { return most_anisotropy_; }
     /** Waits for the frame presented with this id to reach the display. VK_TIMEOUT if it hasn't. */
     VkResult                        WaitForPresent(std::uint64_t id, std::uint64_t timeout_nanoseconds) const;
     const std::vector<VkImage>     &Images() const { return images_; }
@@ -72,6 +77,10 @@ public:
 
     /** Makes the swapchain for the window as it is now. A window with no size, as when minimised, has none to show on until this is called again. */
     void CreateSwapchain();
+
+    /** Makes the swapchain again to show frames this way. */
+    void SetPresentMode(PresentMode mode);
+    PresentMode WantedPresentMode() const { return present_mode_; }
     bool CanShow() const { return can_show_; }
     /** Whether there's a window at all, whether or not it can be shown on just now. */
     bool HasWindow() const { return surface_ != VK_NULL_HANDLE; }
@@ -87,6 +96,7 @@ private:
     void               CreateDevice();
     VkSurfaceFormatKHR PickFormat() const;
     void               DestroySwapchain();
+    VkPresentModeKHR   PickPresentMode() const;
 
     VulkanHost               host_;
     VkInstance               instance_ = VK_NULL_HANDLE;
@@ -105,6 +115,9 @@ private:
     bool                     can_show_ = false;
     std::uint32_t            largest_image_ = 4096;
     PFN_vkWaitForPresentKHR  wait_for_present_ = nullptr;
+    PresentMode              present_mode_ = PresentMode::VSync;
+    std::atomic<bool>        holds_frames_ = true;
+    int                      most_anisotropy_ = 0;
 };
 
 } // namespace noktus

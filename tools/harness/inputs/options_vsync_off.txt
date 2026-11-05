@@ -1,0 +1,28 @@
+# The Options screen's Display page, V-Sync moved from On to Off while the game runs.
+0
+150 triangle
+156
+210 down
+216
+224 down
+230
+238 down
+244
+252 down
+258
+266 down
+272
+280 down
+286
+300 cross
+306
+420 r1
+426
+480 down
+486
+500 down
+506
+540 right
+546
+600 right
+606

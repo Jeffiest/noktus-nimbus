@@ -11,6 +11,13 @@
 
 namespace noktus {
 
+/** How frames reach the display. What's asked for and can't be done falls back towards VSync. */
+enum class PresentMode : std::uint8_t {
+    VSync, /**< Each frame waits its turn at a refresh. Nothing tears. */
+    Fast,  /**< Frames run ahead, and each refresh shows the newest. Nothing tears, with less delay. */
+    Off,   /**< Each frame is shown as it's ready, which can tear. */
+};
+
 /** What the program hosting a renderer provides. Handles are untyped so that a game needs no Vulkan or window headers of its own. */
 struct VulkanHost {
     std::string                                  app_name = "Noktus Nimbus";
@@ -28,6 +35,9 @@ struct VulkanHost {
     bool   interpolate = true; /**< Moves things between ticks, when paced. Off, each frame shows the last tick as it ended. */
     int    workers = -1;      /**< Threads sharing out the drawing work, beside the game's and the render thread, up to 6. Below 0, as many as the machine has to spare. */
     std::size_t parallel_from = 512; /**< Mesh draws in a tick before they're shared out. Measured: no gain at 330, about 30% at 1,000. */
+    PresentMode present_mode = PresentMode::VSync; /**< With a window. */
+    double      frame_limit = 0.0;                 /**< Most frames a second, when paced. 0 is no limit. */
+    int         anisotropy = 0;                    /**< Samples for meshes' filtered textures. Below 2 is none. */
 };
 
 /** How paced frames have gone. Times are milliseconds between frames reaching the display. */
@@ -59,6 +69,18 @@ std::vector<std::uint8_t> ReadMoment(Renderer &renderer, float moment, std::uint
 
 /** Moves things between ticks when paced, or not: each frame then shows the last tick as it ended. */
 void SetInterpolation(Renderer &renderer, bool interpolate);
+
+/** How frames reach the display from the next frame on. */
+void SetPresentMode(Renderer &renderer, PresentMode mode);
+
+/** The most frames a second from the next frame on, when paced. 0 is no limit. */
+void SetFrameLimit(Renderer &renderer, double frames_per_second);
+
+/** Samples for meshes' filtered textures from the next frame on. Below 2 is none, and the GPU's limit is the most. */
+void SetAnisotropy(Renderer &renderer, int samples);
+
+/** How many ticks a second to expect, when paced. */
+void SetTickRate(Renderer &renderer, double ticks_per_second);
 
 /** Paced frames shown so far. */
 std::uint64_t FramesShown(const Renderer &renderer);

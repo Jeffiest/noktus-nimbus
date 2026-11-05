@@ -1,0 +1,12 @@
+# The full menu, then its georama row.
+0
+150 triangle
+156
+210 down
+216
+224 down
+230
+238 down
+244
+262 cross
+268

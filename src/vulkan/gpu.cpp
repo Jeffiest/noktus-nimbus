@@ -53,7 +53,7 @@ void Barrier(VkCommandBuffer commands, VkImage image, VkImageLayout from, VkImag
     vkCmdPipelineBarrier2(commands, &dependency);
 }
 
-Gpu::Gpu(const VulkanHost &host) : host_(host) {
+Gpu::Gpu(const VulkanHost &host) : host_(host), present_mode_(host.present_mode) {
     CreateInstance();
     if (host_.create_surface) {
         void *surface = nullptr;
@@ -304,6 +304,9 @@ void Gpu::PickDevice() {
             queue_family_ = family;
             device_name_ = properties.deviceName;
             largest_image_ = properties.limits.maxImageDimension2D;
+            VkPhysicalDeviceFeatures features = {};
+            vkGetPhysicalDeviceFeatures(device, &features);
+            most_anisotropy_ = features.samplerAnisotropy == VK_TRUE ? static_cast<int>(properties.limits.maxSamplerAnisotropy) : 0;
             can_blit_depth_ = (depth.optimalTilingFeatures & VK_FORMAT_FEATURE_BLIT_SRC_BIT) != 0 && (depth.optimalTilingFeatures & VK_FORMAT_FEATURE_BLIT_DST_BIT) != 0;
         }
     }
@@ -348,8 +351,11 @@ void Gpu::CreateDevice() {
     if (HasExtension(physical_, "VK_KHR_portability_subset")) {
         extensions.push_back("VK_KHR_portability_subset");
     }
+    VkPhysicalDeviceFeatures features = {};
+    features.samplerAnisotropy = most_anisotropy_ > 0 ? VK_TRUE : VK_FALSE;
     VkDeviceCreateInfo info = {VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
     info.pNext = &features13;
+    info.pEnabledFeatures = &features;
     info.queueCreateInfoCount = 1;
     info.pQueueCreateInfos = &queue;
     info.enabledExtensionCount = static_cast<std::uint32_t>(extensions.size());
@@ -386,6 +392,25 @@ void Gpu::DestroySwapchain() {
     rendered_.clear();
 }
 
+VkPresentModeKHR Gpu::PickPresentMode() const {
+    std::uint32_t count = 0;
+    vkGetPhysicalDeviceSurfacePresentModesKHR(physical_, surface_, &count, nullptr);
+    std::vector<VkPresentModeKHR> modes(count);
+    vkGetPhysicalDeviceSurfacePresentModesKHR(physical_, surface_, &count, modes.data());
+    if (present_mode_ == PresentMode::Off && std::ranges::contains(modes, VK_PRESENT_MODE_IMMEDIATE_KHR)) {
+        return VK_PRESENT_MODE_IMMEDIATE_KHR;
+    }
+    if (present_mode_ != PresentMode::VSync && std::ranges::contains(modes, VK_PRESENT_MODE_MAILBOX_KHR)) {
+        return VK_PRESENT_MODE_MAILBOX_KHR;
+    }
+    return VK_PRESENT_MODE_FIFO_KHR; // the one every driver has
+}
+
+void Gpu::SetPresentMode(PresentMode mode) {
+    present_mode_ = mode;
+    CreateSwapchain();
+}
+
 void Gpu::CreateSwapchain() {
     vkDeviceWaitIdle(device_);
     DestroySwapchain();
@@ -419,7 +444,8 @@ void Gpu::CreateSwapchain() {
     info.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
     info.preTransform = capabilities.currentTransform;
     info.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
-    info.presentMode = VK_PRESENT_MODE_FIFO_KHR;
+    info.presentMode = PickPresentMode();
+    holds_frames_.store(info.presentMode == VK_PRESENT_MODE_FIFO_KHR);
     info.clipped = VK_TRUE;
     const VkSwapchainKHR old = swapchain_;
     info.oldSwapchain = old;

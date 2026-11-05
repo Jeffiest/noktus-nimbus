@@ -42,6 +42,12 @@ constexpr double kLostTicks = 2.0;
 
 } // namespace
 
+void DisplayClock::ForgetTiming() {
+    const std::uint64_t missed = missed_;
+    *this = DisplayClock{};
+    missed_ = missed;
+}
+
 void DisplayClock::NoteShown(double at, std::uint64_t frame) {
     const auto found = std::ranges::find_if(waiting_, [&](const Promise &promise) { return frame != 0 && promise.frame == frame; });
     if (found != waiting_.end() && interval_ > 0.0 && !variable_) {

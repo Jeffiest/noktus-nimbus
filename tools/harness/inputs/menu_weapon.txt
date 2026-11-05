@@ -1,0 +1,8 @@
+# The full menu, then its weapon row.
+0
+150 triangle
+156
+210 down
+216
+234 cross
+240

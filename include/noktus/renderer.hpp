@@ -13,6 +13,8 @@ namespace noktus {
  */
 class Renderer {
 public:
+    static constexpr std::uint32_t kDepthReads = 16; /**< Slots for ReadDepth. */
+
     virtual ~Renderer() = default;
 
     virtual TextureId CreateTexture(const TextureDesc &desc) = 0;
@@ -72,6 +74,14 @@ public:
     virtual void Draw(const Draw2D &draw) = 0;
     /** A mesh that lives for this tick alone: cloth, water, anything rebuilt each tick. */
     virtual void Draw(std::span<const Vertex3D> vertices, std::span<const std::uint32_t> indices, const MeshDraw &draw) = 0;
+
+    /**
+     * Asks how far away the scene is under this part of the frame, as the tick being described stands now: the farthest depth there, 1 near and 0 far. Drawn on a thread of its own, a tick
+     * can't answer before it ends, so the answer comes some ticks later, into this slot, below kDepthReads.
+     */
+    virtual void ReadDepth(std::uint32_t slot, const Rect &area) = 0;
+    /** The latest answer in a slot, if one has come. */
+    virtual std::optional<float> DepthResult(std::uint32_t slot) const = 0;
 
     /** Draws lost so far because a tick asked for more than the renderer holds. */
     virtual std::uint64_t DroppedDraws() const = 0;

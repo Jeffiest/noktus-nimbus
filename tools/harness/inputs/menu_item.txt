@@ -1,0 +1,6 @@
+# The full menu, then its item row.
+0
+150 triangle
+156
+220 cross
+226

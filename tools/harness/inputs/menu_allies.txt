@@ -1,0 +1,10 @@
+# The full menu, then its allies row.
+0
+150 triangle
+156
+210 down
+216
+224 down
+230
+248 cross
+254

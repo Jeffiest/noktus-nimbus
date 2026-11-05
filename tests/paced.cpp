@@ -276,6 +276,38 @@ int main() {
         }
         Check("motion off still shows ticks", noktus::TakePace(*renderer).ticks > 0);
     }
+    {
+        // Frames follow the limit, and the display's mode can change under running ticks.
+        host.interpolate = true;
+        host.tick_rate = 60.0;
+        auto       renderer = noktus::CreateVulkanRenderer(host);
+        const auto ticks_for = [&](double seconds) {
+            const std::uint64_t before = noktus::FramesShown(*renderer);
+            const auto          until = std::chrono::steady_clock::now() + std::chrono::duration<double>(seconds);
+            while (std::chrono::steady_clock::now() < until) {
+                renderer->BeginTick();
+                renderer->Clear({0, 0, 0, 1}, true, 0.0f, true);
+                renderer->EndTick();
+                std::this_thread::sleep_for(std::chrono::milliseconds(16));
+            }
+            return noktus::FramesShown(*renderer) - before;
+        };
+        ticks_for(0.3);
+        noktus::SetFrameLimit(*renderer, 20.0);
+        ticks_for(0.2); // to settle
+        const std::uint64_t limited = ticks_for(1.0);
+        std::printf("limited to 20: %llu frames in a second\n", static_cast<unsigned long long>(limited));
+        Check("frames follow the limit", limited >= 15 && limited <= 24);
+        noktus::SetFrameLimit(*renderer, 0.0);
+        for (const noktus::PresentMode mode : {noktus::PresentMode::Fast, noktus::PresentMode::Off, noktus::PresentMode::VSync}) {
+            noktus::SetPresentMode(*renderer, mode);
+            ticks_for(0.1);
+            Check("frames go on after changing how they're shown", ticks_for(0.2) > 0);
+        }
+        noktus::SetTickRate(*renderer, 30.0);
+        noktus::SetAnisotropy(*renderer, 16);
+        Check("the tick rate and filtering can change while running", ticks_for(0.2) > 0);
+    }
     std::puts(g_failures == 0 ? "paced: passed" : "paced: FAILED");
     return g_failures == 0 ? 0 : 1;
 }

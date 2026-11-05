@@ -47,6 +47,8 @@ constexpr std::uint64_t kAcquireWaitForPace = 50'000'000;
 constexpr std::size_t kIntervalsKept = 1 << 16;
 
 constexpr double kFastestFrame = 1.0 / 1000.0;
+constexpr std::int32_t kDepthReadSide = 64;
+constexpr std::size_t  kDepthReadBytes = static_cast<std::size_t>(kDepthReadSide) * kDepthReadSide * sizeof(float);
 constexpr std::chrono::milliseconds kNothingToShowOn{5};
 
 constexpr std::uint64_t kFramesPerCheck = 64;
@@ -62,6 +64,10 @@ class VulkanRenderer final : public Renderer {
 public:
     explicit VulkanRenderer(const VulkanHost &host)
         : host_(host), gpu_(host), pipelines_(gpu_.Device()), workers_(host.workers >= 0 ? std::min(host.workers, kMostWorkers) : DefaultWorkers(std::thread::hardware_concurrency())) {
+        present_mode_.store(host.present_mode);
+        frame_limit_.store(host.frame_limit);
+        anisotropy_.store(host.anisotropy);
+        limit_followed_ = host.frame_limit;
         CreateFrames();
         host_.pixel_size(&target_width_, &target_height_);
         wanted_width_ = target_width_;
@@ -107,6 +113,9 @@ public:
             gpu_.DestroyBuffer(frame.vertices);
             gpu_.DestroyBuffer(frame.objects);
             gpu_.DestroyBuffer(frame.uploads);
+            if (frame.depth_reads.buffer != VK_NULL_HANDLE) {
+                gpu_.DestroyBuffer(frame.depth_reads);
+            }
             if (frame.pixels.buffer != VK_NULL_HANDLE) {
                 gpu_.DestroyBuffer(frame.pixels);
             }
@@ -280,6 +289,20 @@ public:
         Copy(textures_.at(from), from_rect, textures_.at(to), to_rect, ToFilter(filter));
     }
 
+    void ReadDepth(std::uint32_t slot, const Rect &area) override {
+        if (in_tick_ && slot < kDepthReads) {
+            tick_->commands.emplace_back(Tick::ReadDepth{slot, area});
+        }
+    }
+
+    std::optional<float> DepthResult(std::uint32_t slot) const override {
+        if (slot >= kDepthReads) {
+            return std::nullopt;
+        }
+        const std::scoped_lock answers(depth_lock_);
+        return depth_results_[slot];
+    }
+
     std::uint64_t DroppedDraws() const override { return dropped_.load(); }
 
     void SetCamera(const Camera &camera) override { camera_ = camera; }
@@ -419,12 +442,19 @@ public:
     }
 
     void          SetInterpolation(bool interpolate) { interpolate_.store(interpolate); }
+    void          SetPresentMode(PresentMode mode) { present_mode_.store(mode); }
+    void          SetFrameLimit(double frames_per_second) { frame_limit_.store(frames_per_second); }
+    void          SetAnisotropy(int samples) { anisotropy_.store(samples); }
+    void          SetTickRate(double ticks_per_second) {
+        const std::scoped_lock hand(hand_lock_);
+        tick_clock_.SetTickLength(1.0 / ticks_per_second);
+    }
     std::uint64_t FramesShown() const { return frames_shown_.load(); }
 
     PaceReport TakePace() {
         const std::scoped_lock hand(hand_lock_);
         PaceReport             report = pace_;
-        report.display_timing = gpu_.CanWaitForPresent();
+        report.display_timing = gpu_.CanWaitForPresent() && gpu_.HoldsFrames();
         report.held = tick_clock_.Held() - reported_.held;
         report.missed = display_.Missed() - reported_.missed;
         report.frames -= reported_.frames;
@@ -495,6 +525,11 @@ private:
         std::size_t vertex_count = 0;
     };
 
+    struct DepthRead {
+        std::uint32_t slot = 0;
+        std::uint32_t texels = 0;
+    };
+
     struct Frame {
         VkCommandBuffer commands = VK_NULL_HANDLE;
         VkFence         done = VK_NULL_HANDLE;
@@ -504,6 +539,8 @@ private:
         Buffer          uploads;
         Buffer          pixels;
         VkDeviceSize    pixels_size = 0;
+        Buffer          depth_reads; // made when first needed: most of the game never asks
+        std::vector<DepthRead> depth_waiting;
         std::vector<Image> retired;
         std::vector<Buffer> retired_buffers;
     };
@@ -797,6 +834,64 @@ private:
         }
     }
 
+    // What frames did under the old way says nothing about the new one, and judged by it they'd all look late.
+    void StartPacingAgain() {
+        const std::scoped_lock hand(hand_lock_);
+        display_.ForgetTiming();
+        missed_at_check_ = display_.Missed();
+        frames_ahead_ = 1;
+        clean_checks_ = 0;
+        backed_off_ = false;
+        // A first frame reported late would have it learn too short a refresh, until enough have come to put that right: a whole check's worth.
+        skip_check_ = true;
+        frames_since_check_ = 0;
+    }
+
+    void FollowPresentMode() {
+        const PresentMode wanted = present_mode_.load();
+        if (wanted == gpu_.WantedPresentMode()) {
+            return;
+        }
+        {
+            const std::scoped_lock gpu(gpu_lock_);
+            gpu_.SetPresentMode(wanted);
+            NoteNewSwapchain();
+        }
+        StartPacingAgain();
+    }
+
+    // Frames are spaced from when the last was due, so the rate holds on average even when a refresh grid can't land on it. One running late doesn't earn the next ones an early start.
+    // False once it's time to stop.
+    bool HoldToFrameLimit() {
+        const double limit = frame_limit_.load();
+        if (limit != limit_followed_) {
+            limit_followed_ = limit;
+            StartPacingAgain();
+        }
+        if (limit <= 0.0) {
+            next_frame_due_ = 0.0;
+            return true;
+        }
+        const double spacing = 1.0 / limit;
+        next_frame_due_ = std::max(next_frame_due_ + spacing, Now() - spacing);
+        while (true) {
+            const double left = next_frame_due_ - Now();
+            if (left <= 0.0) {
+                return true;
+            }
+            PlayWanted(0.0, 0.0, true);
+            std::unique_lock hand(hand_lock_);
+            // Only a limit that's holding frames back explains refreshes going by. One above what the display does holds nothing, and they count as ever.
+            skip_check_ = true;
+            frames_ahead_ = 1; // frames have longer than a refresh to be ready
+            // Playing that tick took some of the time.
+            hand_changed_.wait_for(hand, std::chrono::duration<double>(std::max(0.0, next_frame_due_ - Now())), [&] { return stop_ || (game_waiting_ && pending_ != nullptr); });
+            if (stop_) {
+                return false;
+            }
+        }
+    }
+
     bool PacedFrame() {
         {
             std::unique_lock hand(hand_lock_);
@@ -804,6 +899,10 @@ private:
             if (stop_) {
                 return false;
             }
+        }
+        FollowPresentMode();
+        if (!HoldToFrameLimit()) {
+            return false;
         }
         const double started = Now();
         const double interval = display_.Interval();
@@ -836,6 +935,7 @@ private:
             const std::scoped_lock hand(hand_lock_);
             frame_work_ += drawn ? spent : 0.0;
             link_work_ += linking;
+            pace_.frames += drawn ? 1 : 0;
         }
         if (drawn) {
             frames_shown_.fetch_add(1);
@@ -848,11 +948,14 @@ private:
         display_.NoteDrawn(show, id);
         draw_time_ += (Now() - started - draw_time_) * 0.05;
         std::uint64_t awaited = id;
-        if (gpu_.CanWaitForPresent()) {
+        const bool    holds_frames = gpu_.HoldsFrames();
+        if (gpu_.CanWaitForPresent() && holds_frames) {
             // Waiting for the frame before leaves this one queued behind it, so it has longer than a refresh to be ready.
             awaited = id - static_cast<std::uint64_t>(frames_ahead_ - 1);
             // Moving to a frame ahead asks after one already reported.
             if (awaited <= reported_id_ || awaited <= presented_before_swapchain_ || !WaitUntilShown(awaited, show, lead)) {
+                const std::scoped_lock hand(hand_lock_);
+                last_shown_ = 0.0; // when this one was seen isn't known, so the next can't say how long it took
                 return true;
             }
             reported_id_ = awaited;
@@ -869,10 +972,15 @@ private:
             intervals_.push_back(static_cast<float>((shown - last_shown_) * 1000.0));
         }
         last_shown_ = shown;
-        pace_.frames++;
         display_.NoteShown(shown, awaited);
         // Missing refreshes costs more than a refresh of latency, so a frame queues ahead once they're being missed, and stops once they've long stopped.
-        if (pace_.frames % kFramesPerCheck == 0 && gpu_.CanWaitForPresent()) {
+        frames_since_check_++;
+        if (frames_since_check_ >= kFramesPerCheck && (!gpu_.CanWaitForPresent() || !holds_frames || skip_check_)) {
+            frames_since_check_ = 0;
+            skip_check_ = false;
+            missed_at_check_ = display_.Missed();
+        } else if (frames_since_check_ >= kFramesPerCheck) {
+            frames_since_check_ = 0;
             if (display_.Missed() - missed_at_check_ > kFramesPerCheck / 16) {
                 if (backed_off_ && clean_checks_ < clean_checks_needed_) {
                     clean_checks_needed_ *= 2; // it had only just stopped
@@ -1293,6 +1401,48 @@ private:
         Copy(target_, {0, 0, target_.logical_width, target_.logical_height}, image, {0, 0, image.logical_width, image.logical_height}, VK_FILTER_LINEAR);
     }
 
+    void Run(const Tick &, const Tick::ReadDepth &step) {
+        if (moment_ != nullptr) {
+            return; // a tick's question is asked once, the first time it's played
+        }
+        Frame          &frame = frames_[frame_index_];
+        const PixelRect area = TouchedPixels(target_, step.area);
+        const std::int32_t width = std::min<std::int32_t>(area.right - area.left, kDepthReadSide);
+        const std::int32_t height = std::min<std::int32_t>(area.bottom - area.top, kDepthReadSide);
+        if (width <= 0 || height <= 0) {
+            return;
+        }
+        if (frame.depth_reads.buffer == VK_NULL_HANDLE) {
+            frame.depth_reads = gpu_.MakeBuffer(static_cast<VkDeviceSize>(kDepthReads) * kDepthReadBytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+        }
+        PauseRendering();
+        constexpr VkImageLayout kAttachment = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+        Barrier(frame.commands, depth_image_, kAttachment, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+                VK_ACCESS_2_TRANSFER_READ_BIT, 1, kDepthAspects);
+        VkBufferImageCopy copy = {};
+        copy.bufferOffset = static_cast<VkDeviceSize>(step.slot) * kDepthReadBytes;
+        copy.imageSubresource = {VK_IMAGE_ASPECT_DEPTH_BIT, 0, 0, 1};
+        // A larger area than's kept is judged by its middle.
+        copy.imageOffset = {(area.left + area.right - width) / 2, (area.top + area.bottom - height) / 2, 0};
+        copy.imageExtent = {static_cast<std::uint32_t>(width), static_cast<std::uint32_t>(height), 1};
+        vkCmdCopyImageToBuffer(frame.commands, depth_image_, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, frame.depth_reads.buffer, 1, &copy);
+        CopiesDone(frame.commands, VK_PIPELINE_STAGE_2_HOST_BIT, VK_ACCESS_2_HOST_READ_BIT);
+        Barrier(frame.commands, depth_image_, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, kAttachment, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT, 1, kDepthAspects);
+        frame.depth_waiting.push_back({step.slot, static_cast<std::uint32_t>(width * height)});
+    }
+
+    // The depth aspect copies out as floats.
+    void CollectDepthReads(Frame &frame) {
+        for (const DepthRead &read : frame.depth_waiting) {
+            const auto *values = reinterpret_cast<const float *>(static_cast<const std::uint8_t *>(frame.depth_reads.mapped) + static_cast<std::size_t>(read.slot) * kDepthReadBytes);
+            const float farthest = *std::ranges::min_element(std::span(values, read.texels));
+            const std::scoped_lock answers(depth_lock_);
+            depth_results_[read.slot] = farthest;
+        }
+        frame.depth_waiting.clear();
+    }
+
     void Run(const Tick &, const Tick::CopySceneDepth &step) {
         const Image &target = Drawing();
         Frame       &frame = frames_[frame_index_];
@@ -1389,6 +1539,7 @@ private:
         }
         Frame &frame = frames_[frame_index_];
         Check(vkWaitForFences(gpu_.Device(), 1, &frame.done, VK_TRUE, UINT64_MAX), "vkWaitForFences");
+        CollectDepthReads(frame);
         for (Image &image : frame.retired) {
             gpu_.DestroyImage(image);
         }
@@ -1750,7 +1901,7 @@ private:
         const float factor[4] = {material.blend_factor, material.blend_factor, material.blend_factor, material.blend_factor};
         vkCmdSetBlendConstants(frame.commands, factor);
 
-        VkDescriptorImageInfo descriptor = {pipelines_.SamplerFor(material), image.view, image.surface ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        VkDescriptorImageInfo descriptor = {pipelines_.SamplerFor(material, object != nullptr ? std::min(anisotropy_.load(), gpu_.MostAnisotropy()) : 0), image.view, image.surface ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         std::array<VkWriteDescriptorSet, 2> writes = {};
         writes[0] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
         writes[0].descriptorCount = 1;
@@ -1811,6 +1962,24 @@ private:
             shift = PlaceAnchor(target_, place, draw.anchor);
         }
         const auto add = [&](const Vertex2D &vertex) { out.push_back(ToGpu(vertex, image, textured, place, shift)); };
+        const auto add_corners = [&](const std::array<Vertex2D, 4> &quad) {
+            add(quad[0]);
+            add(quad[1]);
+            add(quad[2]);
+            add(quad[0]);
+            add(quad[2]);
+            add(quad[3]);
+        };
+        const auto add_rectangle = [&](const std::array<Vertex2D, 4> &quad) {
+            if (anchored || (draw.layer != Layer2D::Window && draw.layer != Layer2D::Cover)) { // a piece of the HUD is never the frame's cover
+                add_corners(quad);
+                return;
+            }
+            const PlacedQuads placed = PlaceQuads(quad, draw.layer, place, textured ? &image : nullptr);
+            for (const std::array<Vertex2D, 4> &piece : placed.Placed()) {
+                add_corners(piece);
+            }
+        };
         switch (draw.primitive) {
             case Primitive2D::Triangles:
             case Primitive2D::Lines:
@@ -1834,15 +2003,7 @@ private:
             case Primitive2D::TriangleStrip:
                 // Four corners in strip order may be a rectangle for a layer to place.
                 if (std::array<Vertex2D, 4> quad; StripRectangle(v, draw.layer, &quad)) {
-                    if (!anchored) { // a piece of the HUD, never the frame's cover
-                        PlaceQuad(quad, draw.layer, place, textured ? &image : nullptr);
-                    }
-                    add(quad[0]);
-                    add(quad[1]);
-                    add(quad[2]);
-                    add(quad[0]);
-                    add(quad[2]);
-                    add(quad[3]);
+                    add_rectangle(quad);
                     break;
                 }
                 for (std::size_t i = 0; i + 2 < v.size(); i++) {
@@ -1853,16 +2014,7 @@ private:
                 break;
             case Primitive2D::Quads:
                 for (std::size_t i = 0; i + 3 < v.size(); i += 4) {
-                    std::array<Vertex2D, 4> quad = {v[i], v[i + 1], v[i + 2], v[i + 3]};
-                    if (!anchored) { // a piece of the HUD, never the frame's cover
-                        PlaceQuad(quad, draw.layer, place, textured ? &image : nullptr);
-                    }
-                    add(quad[0]);
-                    add(quad[1]);
-                    add(quad[2]);
-                    add(quad[0]);
-                    add(quad[2]);
-                    add(quad[3]);
+                    add_rectangle({v[i], v[i + 1], v[i + 2], v[i + 3]});
                 }
                 break;
         }
@@ -1943,6 +2095,15 @@ private:
     mutable std::mutex                    hand_lock_;
     std::condition_variable               hand_changed_;
     std::thread                           render_thread_;
+    std::atomic<PresentMode>              present_mode_;
+    std::atomic<double>                   frame_limit_;
+    std::atomic<int>                      anisotropy_;
+    double                                next_frame_due_ = 0.0; // render thread
+    double                                limit_followed_ = 0.0; // render thread
+    bool                                  skip_check_ = true;     // under hand_lock_
+    std::uint64_t                         frames_since_check_ = 0; // under hand_lock_: frames whose showing was seen, which is what a check has to go on
+    mutable std::mutex                    depth_lock_;           // taken alone, for as long as an answer takes to copy
+    std::array<std::optional<float>, kDepthReads> depth_results_;
     bool                                  stop_ = false;
     bool                                  game_waiting_ = false;
     std::exception_ptr                    failure_;
@@ -2034,6 +2195,22 @@ std::vector<std::uint8_t> ReadMoment(Renderer &renderer, float moment, std::uint
 
 std::vector<std::uint8_t> ReadScreen(Renderer &renderer, std::uint32_t *width, std::uint32_t *height) {
     return static_cast<VulkanRenderer &>(renderer).Read(width, height);
+}
+
+void SetPresentMode(Renderer &renderer, PresentMode mode) {
+    static_cast<VulkanRenderer &>(renderer).SetPresentMode(mode);
+}
+
+void SetFrameLimit(Renderer &renderer, double frames_per_second) {
+    static_cast<VulkanRenderer &>(renderer).SetFrameLimit(frames_per_second);
+}
+
+void SetAnisotropy(Renderer &renderer, int samples) {
+    static_cast<VulkanRenderer &>(renderer).SetAnisotropy(samples);
+}
+
+void SetTickRate(Renderer &renderer, double ticks_per_second) {
+    static_cast<VulkanRenderer &>(renderer).SetTickRate(ticks_per_second);
 }
 
 std::string RendererDeviceName(const Renderer &renderer) {

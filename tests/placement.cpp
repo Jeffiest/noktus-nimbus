@@ -62,6 +62,33 @@ void Placements() {
     CHECK(Near(odd.offset_x, 106.0f));
 }
 
+// A read of depth takes in every pixel its area touches, kept inside the image.
+void TouchedPixelsRoundOutward() {
+    const PixelRect inside = TouchedPixels(kScreen, {100.2f, 100.2f, 8.0f, 16.0f}); // scale 1.5, 160 in
+    CHECK(inside.left == 310 && inside.top == 150 && inside.right == 323 && inside.bottom == 175);
+    const PixelRect past = TouchedPixels(kScreen, {-200.0f, 470.0f, 100.0f, 100.0f});
+    CHECK(past.left == 0 && past.right == 10 && past.top == 705 && past.bottom == 720);
+}
+
+// A gradient reaching the frame's edge keeps its width: stretched to the window it would fade in the wrong place.
+void WindowKeepsAGradientAndHoldsItsEdge() {
+    auto quad = Quad(430, 0, 640, 480);
+    quad[0].color.a = quad[3].color.a = 0.0f; // the left side, fading in
+    quad[1].color.a = quad[2].color.a = 1.0f;
+    const PlacedQuads placed = PlaceQuads(quad, Layer2D::Window, kScreen, &kFrameImage);
+    CHECK(placed.count == 2);
+    const auto &kept = placed.quads[0];
+    CHECK(Near(kept[0].x, 430.0f) && Near(kept[1].x, 640.0f) && Near(kept[0].color.a, 0.0f) && Near(kept[1].color.a, 1.0f));
+    const auto &past = placed.quads[1];
+    CHECK(Near(past[0].x, 640.0f) && Near(past[1].x, 640.0f + kPast));
+    CHECK(Near(past[0].color.a, 1.0f) && Near(past[1].color.a, 1.0f));
+    CHECK(Near(past[0].u, 640.0f) && Near(past[1].u, 640.0f + kPast)); // and what it samples carries on
+
+    // One colour all over has nothing to keep, so it stays a single rectangle.
+    const auto flat = Quad(0, 0, 640, 480);
+    CHECK(PlaceQuads(flat, Layer2D::Window, kScreen, nullptr).count == 1);
+}
+
 // An image of the frame drawn over the frame shows its own sides, not its 4:3 middle stretched by 4/3.
 void WindowCarriesWhatItSamples() {
     auto quad = Quad(0, 0, 640, 480);
@@ -243,6 +270,8 @@ void Layouts() {
 int main() {
     Layouts();
     Placements();
+    TouchedPixelsRoundOutward();
+    WindowKeepsAGradientAndHoldsItsEdge();
     WindowCarriesWhatItSamples();
     WindowMovesOnlyTheEdgesThatReachTheFrame();
     WindowKeepsAPlainTextureInPlace();

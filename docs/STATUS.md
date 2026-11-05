@@ -1,10 +1,10 @@
 # Status
 
-Updated 2026-11-04.
+Updated 2026-11-05.
 
 ## Now
 
-Stage 1 step 4 is under way. Slices 1 to 4 work as a mirror beside today's renderer: Noktus draws the game's 2D, 3D and surfaces.
+Stage 1 step 4 is under way. With `video.renderer` noktus, Noktus draws the game in its own window and today's renderer draws nothing: it holds the textures and runs empty frames.
 
 ## Next
 
@@ -16,7 +16,7 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
 
 | Area | Agent or tool | Since | Task |
 |---|---|---|---|
-| Step 4 | Claude | 2026-11-04 | Taking over the window: `video.renderer`, with the owner's go-ahead |
+| Step 4 | Claude | 2026-11-05 | Options and removing today's drawing, with the owner's go-ahead |
 
 ## Done so far
 
@@ -104,6 +104,8 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
 
 - 2026-11-04: takeover, second part. `video.renderer` noktus, or `DC_RENDERER=noktus`, puts Noktus in the game's own window: Kazarov runs offscreen, since the game still reads depth and other results from it, and draws each tick once. Checked on the owner's display by capturing the real window: loading cards, the FPS counter, text, resizing, fullscreen and minimising all work, and steady play holds 1,200 frames in 5 seconds with a worst of about 4.3 ms, text on screen included. A failure shows a dialog and ends the game, since nothing else would be showing it.
 
+- 2026-11-05: today's drawing removed. With `video.renderer` noktus nothing reaches Kazarov but textures, meshes and empty frames. V-Sync, Frame Limit and Anisotropic Filter reach Noktus and change as the game runs, and the lens flare's depth reads come from Noktus. The bars beside menus are gone: 2D left in the interface layer takes Kazarov's rule for its shape, and a gradient reaching the frame's edge keeps its width with its colour held past it. New scenes reach the full menu and each of its rows: "main_menu" only ever reached PAUSE, so none of this had been compared. 43 of 43 scenes at 99.97% or better within 8 at 1280x720, 1920x1080, 2560x1080 and 800x600, letterboxed, at interface sizes of 0.6, 0.75 and 0.85, and with 16x filtering, which changes up to a third of a scene's pixels. The 32 older scenes are byte-identical to the pinned pictures. Depth compared on every tick of every scene (`DC_NOKTUS_DEPTH_PROBE`): 16,920 reads, 12,621 on something, 32 differing, in the World Map and Georama, where the flare never runs. Noktus's answers come a tick before Kazarov's. On the owner's display with Noktus alone: 240 FPS with 0 missed, Off about 940 FPS, limits of 30, 60 and 120 held to within a fraction of a millisecond. V-Sync changed through the real Options screen in a running game. A level load takes the same with V-Sync On and Off. Thread sanitizer: no races.
+
 ## Noticed
 
 Problems found outside someone's claim, for the owner to sort.
@@ -123,7 +125,10 @@ Problems found outside someone's claim, for the owner to sort.
 - Rewrites of a mesh during a tick are told apart by where they start. Ranges that overlap from different starts would be drawn wrongly between ticks. Chronicle only ever rewrites whole meshes.
 - An `UpdateMesh` between ticks on a range with a blended pose is lost when the pose is put back. Today's renderer does the same, and nothing does this.
 - `vkQueuePresentKHR` has no timeout, and runs under the lock: a driver that blocked there would hold up the game's thread. Acquiring and waiting for a frame are bounded. **To verify** on Wayland and Windows, along with a minimised window: a zero-size swapchain is on the takeover list.
-- Options rows that do nothing with `video.renderer` noktus yet: VSync mode (always FIFO), Frame Limit and Anisotropic Filter.
+- A frame limit below the refresh rate spaces frames evenly as they're drawn (15.9 to 17.8 ms at 60 on 240 Hz, five runs), but a frame landing right on a refresh can show one refresh either side, which the pace report counts as missed. Lining the limit up with refreshes would stop it. Not done: 4 ms at 240 Hz, and only with a limit.
+- Fast shows as On here: this driver offers no mailbox mode on X11, so the code for it has never run. Everything so far is on a 240 Hz display; a limit of 60 stands in for a 60 Hz one.
+- With Noktus alone, Kazarov still holds its own copy of every texture and its full-size images, so video memory is spent twice. Its empty frames are cheap but not free.
+- 32 depth reads of 16,920 differ between the renderers, in the World Map and Georama. Not looked into: the flare doesn't run there.
 - A whole load's between-tick texture updates queue into one tick: memory and a hitch, not measured.
 - With `video.renderer` noktus, textures Chronicle doesn't tell the mirror about, such as the font atlases, are read back from today's renderer while they're being drawn. It goes away when Noktus has its own font code.
 - At 640x720, narrower than 4:3, 5 scenes fall to 92 to 99%: filtering differs in a thin band of ground at the bottom. Not looked into: such a window is rare.

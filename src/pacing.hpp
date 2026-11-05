@@ -21,6 +21,9 @@ public:
     /** A frame, numbered above 0, was drawn for this time, as NextShow said. The counting goes on from it, and when it's shown, any whole refreshes it's out by are put right. */
     void NoteDrawn(double show, std::uint64_t frame);
 
+    /** Frames are about to come some other way, so what's been learnt about them no longer holds. What's been counted as missed stays counted. */
+    void ForgetTiming();
+
     /** The time between frames at the moment, or 0 before it's known. */
     double Interval() const { return interval_; }
 

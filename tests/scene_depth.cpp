@@ -1,5 +1,7 @@
 #include <array>
+#include <cmath>
 #include <cstdio>
+#include <optional>
 #include <vector>
 
 #include "test_window.hpp"
@@ -56,6 +58,10 @@ int main() {
         draw.material.black_is_clear = false;
         draw.material.filter = noktus::Filter::Nearest;
         renderer->Draw(draw);
+        renderer->ReadDepth(0, {100, 100, 8, 16});
+        renderer->ReadDepth(1, {400, 100, 8, 16});
+        renderer->ReadDepth(2, {312, 100, 16, 16}); // across both: the farther wins
+        renderer->ReadDepth(noktus::Renderer::kDepthReads, {100, 100, 8, 16}); // no such slot
         renderer->EndTick();
 
         std::uint32_t                   width = 0;
@@ -72,6 +78,18 @@ int main() {
         const bool                      same = again == pixels;
         std::printf("between ticks: %s\n", same ? "the same" : "different");
         passed = passed && same;
+
+        // An answer takes as long as the GPU does, and playing the tick again doesn't ask again.
+        const bool nothing_yet = !renderer->DepthResult(3).has_value() && !renderer->DepthResult(noktus::Renderer::kDepthReads).has_value();
+        for (int i = 0; i < 3; i++) {
+            renderer->BeginTick();
+            renderer->EndTick();
+        }
+        const std::optional<float> scene_depth = renderer->DepthResult(0);
+        const std::optional<float> open_sky = renderer->DepthResult(1);
+        const std::optional<float> across = renderer->DepthResult(2);
+        std::printf("depth: %.3f, %.3f, %.3f\n", scene_depth.value_or(-1.0f), open_sky.value_or(-1.0f), across.value_or(-1.0f));
+        passed = passed && nothing_yet && scene_depth && std::abs(*scene_depth - 0.5f) < 0.001f && open_sky && *open_sky == 0.0f && across && *across == 0.0f;
     }
     std::puts(passed ? "scene depth: passed" : "scene depth: FAILED");
     return passed ? 0 : 1;

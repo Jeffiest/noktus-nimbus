@@ -104,9 +104,26 @@ bool NeverBack(const Run &run) {
     return std::ranges::all_of(run.Steps(1), [](double step) { return step >= -1e-6; });
 }
 
+// Frames coming fast and then at refreshes, as when V-Sync goes back on: judged by the fast ones, every refresh would look like several missed.
+void ForgettingTimingKeepsTheNewWayFromLookingLate() {
+    noktus::DisplayClock clock;
+    double               at = 1.0;
+    for (int i = 0; i < 200; i++) {
+        clock.NoteShown(at += 0.001);
+    }
+    const std::uint64_t missed = clock.Missed();
+    clock.ForgetTiming();
+    Check("what's been counted stays counted", clock.Missed() == missed && clock.Interval() == 0.0, clock.Interval());
+    for (int i = 0; i < 100; i++) {
+        clock.NoteShown(at += kTick);
+    }
+    Check("and the new way isn't taken for missed refreshes", clock.Missed() - missed <= 1, static_cast<double>(clock.Missed() - missed));
+}
+
 } // namespace
 
 int main() {
+    ForgettingTimingKeepsTheNewWayFromLookingLate();
     {
         Run run;
         run.Go();

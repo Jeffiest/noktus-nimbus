@@ -1,0 +1,10 @@
+# Into a floor, then the full menu.
+0
+60 cross
+66
+120 cross
+126
+180 cross
+186
+560 triangle
+566

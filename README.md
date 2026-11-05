@@ -5,7 +5,7 @@ lighting, real shadows, HDR, and better water, while keeping the game's look and
 
 Noktus Nimbus comes from the Chronicle project and is built on its contributors' work: see [CREDITS.md](CREDITS.md). It is not for sale, and never will be.
 
-Early work: Noktus can draw the game in its own window, with today's renderer still running out of sight beside it. "Noktus Nimbus" is the leading name, not yet final.
+Early work: Noktus can draw the game in its own window, with today's renderer holding the textures and drawing nothing. "Noktus Nimbus" is the leading name, not yet final.
 
 - [AGENTS.md](AGENTS.md): rules for AI agents, read first
 - [docs/STATUS.md](docs/STATUS.md): where things stand

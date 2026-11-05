@@ -54,7 +54,11 @@ struct Tick {
     struct CopySceneDepth {
         Rect source;
     };
-    using Command = std::variant<DrawTo, Clear, ClearShadowVolumes, Mesh, Flat, UpdateMesh, UpdateTexture, Blit, GrabScreen, CopySceneDepth>;
+    struct ReadDepth {
+        std::uint32_t slot = 0;
+        Rect          area;
+    };
+    using Command = std::variant<DrawTo, Clear, ClearShadowVolumes, Mesh, Flat, UpdateMesh, UpdateTexture, Blit, GrabScreen, CopySceneDepth, ReadDepth>;
 
     struct MeshUpdateRecord {
         MeshId        mesh = MeshId::None;

@@ -191,6 +191,64 @@ void PlaceQuad(std::array<Vertex2D, 4> &quad, Layer2D layer, const Placement &ta
     }
 }
 
+PlacedQuads PlaceQuads(const std::array<Vertex2D, 4> &quad, Layer2D layer, const Placement &target, const Placement *source) {
+    PlacedQuads placed;
+    std::array<Vertex2D, 4> whole = quad;
+    PlaceQuad(whole, layer, target, source);
+    const auto same_look = [&](const Vertex2D &vertex) {
+        const Vertex2D &first = quad[0];
+        return vertex.color.r == first.color.r && vertex.color.g == first.color.g && vertex.color.b == first.color.b && vertex.color.a == first.color.a && vertex.fog == first.fog &&
+               vertex.depth == first.depth;
+    };
+    if (layer != Layer2D::Window || !IsRectangle(quad) || std::ranges::all_of(quad, same_look)) {
+        placed.quads[0] = whole;
+        placed.count = 1;
+        return placed;
+    }
+    const auto [low_x, high_x] = std::ranges::minmax(quad | std::views::transform(&Vertex2D::x));
+    const auto [low_y, high_y] = std::ranges::minmax(quad | std::views::transform(&Vertex2D::y));
+    const auto [out_left, out_right] = std::ranges::minmax(whole | std::views::transform(&Vertex2D::x));
+    const auto [out_top, out_bottom] = std::ranges::minmax(whole | std::views::transform(&Vertex2D::y));
+    std::array<const Vertex2D *, 4> corner = {}; // top left, top right, bottom left, bottom right
+    for (const Vertex2D &vertex : quad) {
+        corner[(vertex.x == high_x ? 1u : 0u) + (vertex.y == high_y ? 2u : 0u)] = &vertex;
+    }
+    const auto across = [&](float tx, float ty, auto field) {
+        return (field(*corner[0]) * (1.0f - tx) + field(*corner[1]) * tx) * (1.0f - ty) + (field(*corner[2]) * (1.0f - tx) + field(*corner[3]) * tx) * ty;
+    };
+    const auto at = [&](float x, float y) {
+        const float tx = (x - low_x) / (high_x - low_x);
+        const float ty = (y - low_y) / (high_y - low_y);
+        const float held_x = std::clamp(tx, 0.0f, 1.0f);
+        const float held_y = std::clamp(ty, 0.0f, 1.0f);
+        Vertex2D    vertex;
+        vertex.x = x;
+        vertex.y = y;
+        vertex.u = across(tx, ty, [](const Vertex2D &v) { return v.u; });
+        vertex.v = across(tx, ty, [](const Vertex2D &v) { return v.v; });
+        vertex.depth = across(held_x, held_y, [](const Vertex2D &v) { return v.depth; });
+        vertex.fog = across(held_x, held_y, [](const Vertex2D &v) { return v.fog; });
+        vertex.color.r = across(held_x, held_y, [](const Vertex2D &v) { return v.color.r; });
+        vertex.color.g = across(held_x, held_y, [](const Vertex2D &v) { return v.color.g; });
+        vertex.color.b = across(held_x, held_y, [](const Vertex2D &v) { return v.color.b; });
+        vertex.color.a = across(held_x, held_y, [](const Vertex2D &v) { return v.color.a; });
+        return vertex;
+    };
+    const std::array<float, 4> columns = {out_left, low_x, high_x, out_right};
+    const std::array<float, 4> rows = {out_top, low_y, high_y, out_bottom};
+    for (std::size_t row = 0; row < 3; row++) {
+        for (std::size_t column = 0; column < 3; column++) {
+            if (columns[column] == columns[column + 1] || rows[row] == rows[row + 1]) {
+                continue;
+            }
+            placed.quads[placed.count++] = row == 1 && column == 1 ? quad
+                                                                   : std::array<Vertex2D, 4>{at(columns[column], rows[row]), at(columns[column + 1], rows[row]),
+                                                                                             at(columns[column + 1], rows[row + 1]), at(columns[column], rows[row + 1])};
+        }
+    }
+    return placed;
+}
+
 CopyPixels PlaceCopy(const Placement &from, const TexelRect &from_rect, const Placement &to, const TexelRect &to_rect) {
     const auto covers = [](std::uint32_t start, std::uint32_t length, std::uint32_t frame) { return start == 0 && length >= frame; };
     const bool along_x = from.extends_x && to.extends_x && covers(from_rect.x, from_rect.width, from.logical_width) && covers(to_rect.x, to_rect.width, to.logical_width);
@@ -264,6 +322,13 @@ PixelRect PlaceLines(const Placement &target, std::span<const Vertex2D> vertices
 PixelRect PlaceRect(const Placement &image, const Rect &rect) {
     return {Pixel(rect.x, image.scale_x, image.offset_x, image.width), Pixel(rect.y, image.scale_y, image.offset_y, image.height),
             Pixel(rect.x + rect.w, image.scale_x, image.offset_x, image.width), Pixel(rect.y + rect.h, image.scale_y, image.offset_y, image.height)};
+}
+
+PixelRect TouchedPixels(const Placement &image, const Rect &rect) {
+    const auto low = [](float at, float scale, float offset) { return std::max(0, static_cast<std::int32_t>(std::floor(at * scale + offset))); };
+    const auto high = [](float at, float scale, float offset, std::uint32_t size) { return std::min(static_cast<std::int32_t>(size), static_cast<std::int32_t>(std::ceil(at * scale + offset))); };
+    return {low(rect.x, image.scale_x, image.offset_x), low(rect.y, image.scale_y, image.offset_y), high(rect.x + rect.w, image.scale_x, image.offset_x, image.width),
+            high(rect.y + rect.h, image.scale_y, image.offset_y, image.height)};
 }
 
 } // namespace noktus

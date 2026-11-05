@@ -1,0 +1,14 @@
+# The full menu, then its map row.
+0
+150 triangle
+156
+210 down
+216
+224 down
+230
+238 down
+244
+252 down
+258
+276 cross
+282

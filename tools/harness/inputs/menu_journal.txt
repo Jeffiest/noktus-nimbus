@@ -1,0 +1,20 @@
+# The full menu, then its journal row.
+0
+150 triangle
+156
+210 down
+216
+224 down
+230
+238 down
+244
+252 down
+258
+266 down
+272
+280 down
+286
+294 down
+300
+318 cross
+324

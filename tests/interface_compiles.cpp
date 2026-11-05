@@ -27,6 +27,8 @@ public:
     void SetPass(noktus::Pass) override {}
     void Clear(const noktus::Color &, bool, float, bool, const std::optional<noktus::Rect> &) override {}
     void ClearShadowVolumes() override {}
+    void ReadDepth(std::uint32_t, const noktus::Rect &) override {}
+    std::optional<float> DepthResult(std::uint32_t) const override { return std::nullopt; }
     std::uint64_t DroppedDraws() const override { return 0; }
     void Draw(const noktus::MeshDraw &) override {}
     void Draw(const noktus::Draw2D &) override {}

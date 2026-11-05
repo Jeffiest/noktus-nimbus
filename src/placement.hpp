@@ -63,6 +63,20 @@ bool IsRectangle(const std::array<Vertex2D, 4> &quad);
  */
 void PlaceQuad(std::array<Vertex2D, 4> &quad, Layer2D layer, const Placement &target, const Placement *source);
 
+/** Up to a rectangle with something past each of its sides and corners. */
+struct PlacedQuads {
+    std::array<std::array<Vertex2D, 4>, 9> quads;
+    std::size_t                            count = 0;
+
+    std::span<const std::array<Vertex2D, 4>> Placed() const { return std::span(quads).first(count); }
+};
+
+/**
+ * PlaceQuad, for drawing. Stretching a rectangle whose corners differ would stretch its gradient too, so one carried out to the target's edges stays as it was, and what's past it
+ * is added around it, with its colour held at the edge and what it samples carrying on.
+ */
+PlacedQuads PlaceQuads(const std::array<Vertex2D, 4> &quad, Layer2D layer, const Placement &target, const Placement *source);
+
 /**
  * Where a copy lands on both images. A copy edge to edge takes what both images keep past their frames too. A copy that doesn't scale
  * is cut by whichever image's edge comes first, rather than squeezed.
@@ -77,5 +91,8 @@ PixelRect PlaceLines(const Placement &target, std::span<const Vertex2D> vertices
 
 /** The pixels a rectangle's corners land nearest to on an image, kept inside it. */
 PixelRect PlaceRect(const Placement &image, const Rect &rect);
+
+/** Every pixel a rectangle touches on an image, even in part, kept inside it. */
+PixelRect TouchedPixels(const Placement &image, const Rect &rect);
 
 } // namespace noktus
