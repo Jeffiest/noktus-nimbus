@@ -70,7 +70,12 @@ public:
     /** Records and runs commands, and waits for them. */
     void OneShot(const std::function<void(VkCommandBuffer)> &record);
 
+    /** Makes the swapchain for the window as it is now. A window with no size, as when minimised, has none to show on until this is called again. */
     void CreateSwapchain();
+    bool CanShow() const { return can_show_; }
+    /** Whether there's a window at all, whether or not it can be shown on just now. */
+    bool HasWindow() const { return surface_ != VK_NULL_HANDLE; }
+    std::uint32_t LargestImage() const { return largest_image_; }
 
 private:
     std::uint32_t      MemoryType(std::uint32_t allowed, VkMemoryPropertyFlags wanted) const;
@@ -97,6 +102,8 @@ private:
     std::vector<VkSemaphore> rendered_;
     std::string              device_name_;
     bool                     can_blit_depth_ = false;
+    bool                     can_show_ = false;
+    std::uint32_t            largest_image_ = 4096;
     PFN_vkWaitForPresentKHR  wait_for_present_ = nullptr;
 };
 

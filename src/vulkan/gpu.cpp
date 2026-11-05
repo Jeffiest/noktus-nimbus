@@ -303,6 +303,7 @@ void Gpu::PickDevice() {
             physical_ = device;
             queue_family_ = family;
             device_name_ = properties.deviceName;
+            largest_image_ = properties.limits.maxImageDimension2D;
             can_blit_depth_ = (depth.optimalTilingFeatures & VK_FORMAT_FEATURE_BLIT_SRC_BIT) != 0 && (depth.optimalTilingFeatures & VK_FORMAT_FEATURE_BLIT_DST_BIT) != 0;
         }
     }
@@ -397,6 +398,10 @@ void Gpu::CreateSwapchain() {
         host_.pixel_size(&width, &height);
         extent.width = std::clamp(width, capabilities.minImageExtent.width, capabilities.maxImageExtent.width);
         extent.height = std::clamp(height, capabilities.minImageExtent.height, capabilities.maxImageExtent.height);
+    }
+    can_show_ = extent.width != 0 && extent.height != 0;
+    if (!can_show_) {
+        return;
     }
     std::uint32_t image_count = capabilities.minImageCount + 1;
     if (capabilities.maxImageCount != 0) {

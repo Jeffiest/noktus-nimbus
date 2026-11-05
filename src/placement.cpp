@@ -36,7 +36,7 @@ float Margin(std::uint32_t window_size, float frame_size, float scale) { return 
 
 } // namespace
 
-Placement ScreenPlacement(std::uint32_t window_width, std::uint32_t window_height) {
+Placement ScreenPlacement(std::uint32_t window_width, std::uint32_t window_height, FrameFit fit) {
     const float scale = FrameScale(window_width, window_height);
     Placement   placement;
     placement.width = window_width;
@@ -46,13 +46,63 @@ Placement ScreenPlacement(std::uint32_t window_width, std::uint32_t window_heigh
     placement.scale_x = placement.scale_y = scale;
     placement.offset_x = Margin(window_width, kFrameWidth, scale);
     placement.offset_y = Margin(window_height, kFrameHeight, scale);
-    placement.extends_x = placement.extends_y = true;
+    placement.extends_x = placement.extends_y = fit == FrameFit::Fill;
     return placement;
 }
 
-Placement SurfacePlacement(const SurfaceDesc &desc, std::uint32_t window_width, std::uint32_t window_height) {
+Placement InterfacePlacement(const Placement &screen, float scale) {
+    if (scale == 1.0f) {
+        return screen;
+    }
+    Placement   placement = screen;
+    const float centre_x = kFrameWidth * 0.5f * screen.scale_x + screen.offset_x;
+    const float centre_y = kFrameHeight * 0.5f * screen.scale_y + screen.offset_y;
+    placement.scale_x = screen.scale_x * scale;
+    placement.scale_y = screen.scale_y * scale;
+    placement.offset_x = std::round(centre_x - kFrameWidth * 0.5f * placement.scale_x);
+    placement.offset_y = std::round(centre_y - kFrameHeight * 0.5f * placement.scale_y);
+    return placement;
+}
+
+AnchorShift PlaceAnchor(const Placement &screen, const Placement &interface, const Anchor &anchor) {
+    float left = 0.0f;
+    float width = kFrameWidth;
+    float top = 0.0f;
+    float height = kFrameHeight;
+    if (screen.extends_x) {
+        left = -screen.offset_x / screen.scale_x;
+        width = static_cast<float>(screen.width) / screen.scale_x;
+    }
+    if (screen.extends_y) {
+        top = -screen.offset_y / screen.scale_y;
+        height = static_cast<float>(screen.height) / screen.scale_y;
+    }
+    if (anchor.max_aspect > 0.0f) {
+        const float widest = kFrameHeight * anchor.max_aspect;
+        if (width > widest) {
+            left += (width - widest) * 0.5f;
+            width = widest;
+        }
+    }
+    AnchorShift shift;
+    if (anchor.x < 0) {
+        shift.x = left * screen.scale_x + screen.offset_x - interface.offset_x;
+    } else if (anchor.x > 0) {
+        shift.x = (left + width) * screen.scale_x + screen.offset_x - (kFrameWidth * interface.scale_x + interface.offset_x);
+    }
+    if (anchor.y < 0) {
+        shift.y = top * screen.scale_y + screen.offset_y - interface.offset_y;
+    } else if (anchor.y > 0) {
+        shift.y = (top + height) * screen.scale_y + screen.offset_y - (kFrameHeight * interface.scale_y + interface.offset_y);
+    }
+    shift.x = std::round(shift.x);
+    shift.y = std::round(shift.y);
+    return shift;
+}
+
+Placement SurfacePlacement(const SurfaceDesc &desc, std::uint32_t window_width, std::uint32_t window_height, FrameFit fit) {
     if (desc.shares_scene_depth) {
-        return ScreenPlacement(window_width, window_height);
+        return ScreenPlacement(window_width, window_height, fit);
     }
     const float scale = FrameScale(window_width, window_height);
     Placement   placement;
@@ -60,8 +110,9 @@ Placement SurfacePlacement(const SurfaceDesc &desc, std::uint32_t window_width, 
     placement.logical_height = std::max(desc.height, 1u);
     const float logical_width = static_cast<float>(placement.logical_width);
     const float logical_height = static_cast<float>(placement.logical_height);
-    placement.extends_x = desc.follows_window;
-    placement.extends_y = desc.follows_window && logical_height >= kFrameHeight;
+    const bool follows = desc.follows_window && fit == FrameFit::Fill;
+    placement.extends_x = follows;
+    placement.extends_y = follows && logical_height >= kFrameHeight;
     const float own_scale = SurfaceScale(window_height);
     placement.width = placement.extends_x ? window_width : SurfacePixels(logical_width, own_scale);
     // A short image of the frame keeps the frame's rows.

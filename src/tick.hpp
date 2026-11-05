@@ -81,6 +81,8 @@ struct Tick {
         Material      material;
         Layer2D       layer = Layer2D::Ui;
         Anchor        anchor;
+        bool          follows_interface_size = false;
+        bool          over_the_window = false;
         std::int32_t  scene = -1; /**< Into scenes, for a draw standing among the 3D scene. */
         std::uint32_t first_vertex = 0;
         std::uint32_t vertex_count = 0;
@@ -104,6 +106,14 @@ struct Tick {
     std::vector<std::uint32_t> indices;
     std::vector<Vertex2D>      flat_vertices;
     std::vector<std::uint8_t>  pixels;
+    /** The window as it should be before this tick is played. */
+    struct Reshape {
+        std::uint32_t width = 0;
+        std::uint32_t height = 0;
+        FrameFit      fit = FrameFit::Fill;
+    };
+    FrameLayout                layout;
+    std::optional<Reshape>     reshape;
     std::vector<TextureId>     retire_textures; /**< No tick after this one uses these, so they go once it's played. */
     std::vector<MeshId>        retire_meshes;
     bool                       forget_places = false; /**< Forget which objects are drawn in several places, before linking this tick. */
@@ -122,6 +132,7 @@ struct Tick {
         indices.clear();
         flat_vertices.clear();
         pixels.clear();
+        reshape.reset();
         retire_textures.clear();
         retire_meshes.clear();
         forget_places = false;

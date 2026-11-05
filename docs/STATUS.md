@@ -16,7 +16,7 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
 
 | Area | Agent or tool | Since | Task |
 |---|---|---|---|
-| Step 4 | Claude | 2026-11-04 | Slice 5: retained scene and frame pacing |
+| Step 4 | Claude | 2026-11-04 | Taking over the window: `video.renderer`, with the owner's go-ahead |
 
 ## Done so far
 
@@ -100,6 +100,10 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
 - 2026-11-04: step 4 slice 5c: worker pool. `src/workers` holds up to 6 threads beside the game's and the render thread, 8 in all, none on a machine with nothing to spare. When paced, matching a tick runs on one alongside the tick's first playing, and a tick of 512 mesh draws or more shares out their per-draw maths (`PrepareObjects`). Only the render thread records commands.
   With every draw forced onto workers, all 32 scenes are byte-identical, tick and between ticks. Frame time without a window, none against 4 workers: 0.55 to 0.38 ms at 1,000 draws, 1.6 to 1.08 ms at 4,000, about 4.5 to 2.9 ms at 12,000, and no better with 6, since what's left is recording commands. Today's scenes have about 330 draws and stay on one thread: forcing workers there gained nothing and made the slowest frames worse, so 512 sits between what was measured. Workers will matter when later steps add work, and recording commands in parallel is what comes next if it does. ThreadSanitizer found no races in the workers, on the software driver.
 
+- 2026-11-04: takeover, first part. Updates and copies between ticks queue with the next tick when paced. `Renderer::Resize` and `SetLayout` rebuild what's sized from the window at a tick boundary, a minimised window skips showing, and letterboxing, Interface Size and anchored HUD pieces work. `capture.py --size --settings` compares both renderers at any shape: 32 of 32 at 99.98% or better within 8 at 1280x720, 1920x1080, 2560x1080 and 800x600, letterboxed, and with interface sizes of 0.6, 0.75 and 0.85.
+
+- 2026-11-04: takeover, second part. `video.renderer` noktus, or `DC_RENDERER=noktus`, puts Noktus in the game's own window: Kazarov runs offscreen, since the game still reads depth and other results from it, and draws each tick once. Checked on the owner's display by capturing the real window: loading cards, the FPS counter, text, resizing, fullscreen and minimising all work, and steady play holds 1,200 frames in 5 seconds with a worst of about 4.3 ms, text on screen included. A failure shows a dialog and ends the game, since nothing else would be showing it.
+
 ## Noticed
 
 Problems found outside someone's claim, for the owner to sort.
@@ -119,11 +123,15 @@ Problems found outside someone's claim, for the owner to sort.
 - Rewrites of a mesh during a tick are told apart by where they start. Ranges that overlap from different starts would be drawn wrongly between ticks. Chronicle only ever rewrites whole meshes.
 - An `UpdateMesh` between ticks on a range with a blended pose is lost when the pose is put back. Today's renderer does the same, and nothing does this.
 - `vkQueuePresentKHR` has no timeout, and runs under the lock: a driver that blocked there would hold up the game's thread. Acquiring and waiting for a frame are bounded. **To verify** on Wayland and Windows, along with a minimised window: a zero-size swapchain is on the takeover list.
+- Options rows that do nothing with `video.renderer` noktus yet: VSync mode (always FIFO), Frame Limit and Anisotropic Filter.
+- A whole load's between-tick texture updates queue into one tick: memory and a hitch, not measured.
+- With `video.renderer` noktus, textures Chronicle doesn't tell the mirror about, such as the font atlases, are read back from today's renderer while they're being drawn. It goes away when Noktus has its own font code.
+- At 640x720, narrower than 4:3, 5 scenes fall to 92 to 99%: filtering differs in a thin band of ground at the bottom. Not looked into: such a window is rare.
 - Small things left in pacing, all self-correcting or only in reports: a frame placed by the fallback in `NextShow` can be a refresh out for one frame, stepping back from two frames ahead counts one false miss, and a window giving no images overcounts `held`.
 - A game loop that catches up in bursts, with most gaps short and some long, would have the long ones left out of the tick length. Chronicle ticks more slowly when behind, so this doesn't arise.
 - Frames that take two refreshes from the very first can't be told from a display half as fast, so the clock settles there and nothing queues ahead. The host should say the display's refresh rate when Noktus takes the window.
 - Closing the Noktus test window quits the game, since Kazarov's window code takes any close as the game's. With `DC_NOKTUS_WINDOW` and `DC_NOKTUS_MIRROR` both set, the pictures written are whatever moment was last drawn.
-- All of a paced frame's Vulkan work is under one lock, and anything done between ticks waits for the GPU to go idle. Measured: a texture update between every tick cost 60 missed refreshes a second, and slowed the game to 57 ticks. The mirror now reads textures across once in a window. Before takeover, such updates must queue with the next tick instead.
+- All of a paced frame's Vulkan work is under one lock. Making a texture or surface still waits for the GPU to go idle, so a load can cost refreshes. Updates and copies between ticks queue with the next tick, since doing them at once cost 60 missed refreshes a second and slowed the game to 57 ticks.
 - A display frame works out each draw's transform, with no shortcut for a model's parts sharing one, and copies a surface's whole picture to its stand-in on first use. **Measure** at high frame rates in 5c.
 - A tick left unended grows without a cap, since nothing is played until it ends: a load inside one holds all its texture updates, and the mirror's `ReadAcross` adds to them. Pixels are given back after, but measure a real load before Noktus takes over.
 - `tools/validate.sh` checks the layer loaded at least once, not once per test, and doesn't prove the synchronisation setting took. All the tests share one environment, and the removed barrier shows it working.

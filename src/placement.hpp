@@ -37,11 +37,21 @@ struct CopyPixels {
     PixelRect to;
 };
 
-/** The screen in a window this size: the 4:3 frame, centred, with the sides past it. */
-Placement ScreenPlacement(std::uint32_t window_width, std::uint32_t window_height);
+/** The screen in a window this size: the 4:3 frame, centred, with the sides past it when it fills the window. */
+Placement ScreenPlacement(std::uint32_t window_width, std::uint32_t window_height, FrameFit fit = FrameFit::Fill);
 
 /** A surface in a window this size. Whatever its logical width, one that follows the window lays it over the 4:3 frame and keeps the sides. */
-Placement SurfacePlacement(const SurfaceDesc &desc, std::uint32_t window_width, std::uint32_t window_height);
+Placement SurfacePlacement(const SurfaceDesc &desc, std::uint32_t window_width, std::uint32_t window_height, FrameFit fit = FrameFit::Fill);
+
+/** The screen as interface draws see it, scaled about the frame's centre. */
+Placement InterfacePlacement(const Placement &screen, float scale);
+
+/** How far an anchored draw moves in pixels, from its place on the interface to the same place by the edge of what the screen shows. */
+struct AnchorShift {
+    float x = 0.0f;
+    float y = 0.0f;
+};
+AnchorShift PlaceAnchor(const Placement &screen, const Placement &interface, const Anchor &anchor);
 
 /** Whether four corners, in order around, make an axis-aligned rectangle with some size to it. */
 bool IsRectangle(const std::array<Vertex2D, 4> &quad);

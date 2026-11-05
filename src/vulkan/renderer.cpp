@@ -47,6 +47,7 @@ constexpr std::uint64_t kAcquireWaitForPace = 50'000'000;
 constexpr std::size_t kIntervalsKept = 1 << 16;
 
 constexpr double kFastestFrame = 1.0 / 1000.0;
+constexpr std::chrono::milliseconds kNothingToShowOn{5};
 
 constexpr std::uint64_t kFramesPerCheck = 64;
 constexpr int           kMostFramesAhead = 2;
@@ -63,14 +64,19 @@ public:
         : host_(host), gpu_(host), pipelines_(gpu_.Device()), workers_(host.workers >= 0 ? std::min(host.workers, kMostWorkers) : DefaultWorkers(std::thread::hardware_concurrency())) {
         CreateFrames();
         host_.pixel_size(&target_width_, &target_height_);
+        wanted_width_ = target_width_;
+        wanted_height_ = target_height_;
+        shaped_width_ = target_width_;
+        shaped_height_ = target_height_;
         CreateTarget();
         CreateDrawing();
         if (host_.paced) {
-            if (gpu_.Swapchain() == VK_NULL_HANDLE) {
+            if (!gpu_.HasWindow()) {
                 throw std::runtime_error("pacing needs a window");
             }
             tick_clock_.SetTickLength(1.0 / host_.tick_rate);
             tick_clock_.SetCushion(host_.cushion);
+            interpolate_.store(host_.interpolate);
             render_thread_ = std::thread([this] { RenderThread(); });
         }
     }
@@ -145,13 +151,12 @@ public:
         if (pixels.size() < bytes) {
             return;
         }
-        if (in_tick_) {
+        if (Describing()) {
             const std::size_t first_byte = tick_->pixels.size();
             tick_->pixels.insert(tick_->pixels.end(), pixels.begin(), pixels.begin() + static_cast<std::ptrdiff_t>(bytes));
             tick_->commands.emplace_back(Tick::UpdateTexture{texture, level, rect, first_byte});
             return;
         }
-        Settle();
         const std::scoped_lock gpu(gpu_lock_);
         Buffer                 staging = gpu_.MakeBuffer(bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
         std::memcpy(staging.mapped, pixels.data(), bytes);
@@ -189,14 +194,13 @@ public:
         if (vertex_count == nullptr || vertices.empty() || first + vertices.size() > *vertex_count) {
             return;
         }
-        if (in_tick_) {
+        if (Describing()) {
             const auto first_vertex = static_cast<std::uint32_t>(tick_->vertices.size());
             tick_->vertices.insert(tick_->vertices.end(), vertices.begin(), vertices.end());
             tick_->mesh_updates.push_back({id, first, first_vertex, static_cast<std::uint32_t>(vertices.size())});
             tick_->commands.emplace_back(Tick::UpdateMesh{static_cast<std::uint32_t>(tick_->mesh_updates.size() - 1)});
             return;
         }
-        Settle();
         const std::scoped_lock gpu(gpu_lock_);
         const VkDeviceSize     bytes = vertices.size() * sizeof(GpuVertex3D);
         const VkBufferCopy     copy = {0, first * sizeof(GpuVertex3D), bytes};
@@ -217,9 +221,10 @@ public:
 
     SurfaceId Surface(const SurfaceDesc &desc) override {
         const std::scoped_lock gpu(gpu_lock_);
-        const Image image = MakeSurface(SurfacePlacement(desc, target_width_, target_height_), desc.has_alpha, !desc.shares_scene_depth);
+        const Image image = MakeSurface(SurfacePlacement(desc, target_width_, target_height_, fit_), desc.has_alpha, !desc.shares_scene_depth);
         const auto  id = static_cast<TextureId>(++next_texture_);
         textures_[id] = image;
+        surface_descs_[id] = desc;
         known_textures_[id] = {image.width, image.height, 1, true, image.depth != VK_NULL_HANDLE};
         return static_cast<SurfaceId>(id);
     }
@@ -264,13 +269,15 @@ public:
         if ((!from_screen && LiveTexture(from) == nullptr) || (!to_screen && LiveTexture(to) == nullptr) || to == last_frame_) {
             return;
         }
-        if (in_tick_) {
-            tick_->commands.emplace_back(Tick::Blit{from, from_rect, to, to_rect, filter});
-        } else if (!from_screen && !to_screen) { // the screen only holds a picture during a tick
-            Settle();
-            const std::scoped_lock gpu(gpu_lock_);
-            Copy(textures_.at(from), from_rect, textures_.at(to), to_rect, ToFilter(filter));
+        if (!in_tick_ && (from_screen || to_screen)) {
+            return; // the screen only holds a picture during a tick
         }
+        if (Describing()) {
+            tick_->commands.emplace_back(Tick::Blit{from, from_rect, to, to_rect, filter});
+            return;
+        }
+        const std::scoped_lock gpu(gpu_lock_);
+        Copy(textures_.at(from), from_rect, textures_.at(to), to_rect, ToFilter(filter));
     }
 
     std::uint64_t DroppedDraws() const override { return dropped_.load(); }
@@ -309,6 +316,8 @@ public:
         record.material.albedo = Sampled(draw.material.albedo);
         record.layer = draw.layer;
         record.anchor = draw.anchor;
+        record.follows_interface_size = draw.follows_interface_size;
+        record.over_the_window = draw.over_the_window;
         record.scene = draw.material.depth_test != DepthTest::Always ? scene_ : -1;
         record.first_vertex = static_cast<std::uint32_t>(tick_->flat_vertices.size());
         record.vertex_count = static_cast<std::uint32_t>(draw.vertices.size());
@@ -337,7 +346,9 @@ public:
         if (in_tick_) {
             return; // the game can leave a tick without ending it, and carries on with it
         }
-        tick_->Reset();
+        if (!host_.paced) {
+            tick_->Reset();
+        }
         recording_to_ = TextureId::None;
         scene_ = -1;
         target_scenes_.clear();
@@ -350,6 +361,13 @@ public:
         }
         in_tick_ = false;
         CountDownDoomed();
+        tick_->layout = layout_;
+        if (wanted_width_ != shaped_width_ || wanted_height_ != shaped_height_ || layout_.fit != shaped_fit_) {
+            tick_->reshape = Tick::Reshape{wanted_width_, wanted_height_, layout_.fit};
+            shaped_width_ = wanted_width_;
+            shaped_height_ = wanted_height_;
+            shaped_fit_ = layout_.fit;
+        }
         tick_->forget_places = forget_places_;
         forget_places_ = false;
         if (!host_.paced) {
@@ -362,10 +380,21 @@ public:
         pending_ = tick_;
         tick_ = spare_;
         spare_ = nullptr;
+        tick_->Reset();
         tick_clock_.NoteTick(Now());
         hand.unlock();
         hand_changed_.notify_all();
     }
+
+    void Resize(std::uint32_t width, std::uint32_t height) override {
+        // Nothing to draw on while minimised, and what's there stays. Past what the GPU can make, the last size stays too.
+        if (width != 0 && height != 0 && width <= gpu_.LargestImage() && height <= gpu_.LargestImage()) {
+            wanted_width_ = width;
+            wanted_height_ = height;
+        }
+    }
+
+    void SetLayout(const FrameLayout &layout) override { layout_ = layout; }
 
     void CutMotion() override {
         if (in_tick_) {
@@ -388,6 +417,9 @@ public:
         const std::scoped_lock gpu(gpu_lock_);
         DrawMoment(moment, !host_.paced);
     }
+
+    void          SetInterpolation(bool interpolate) { interpolate_.store(interpolate); }
+    std::uint64_t FramesShown() const { return frames_shown_.load(); }
 
     PaceReport TakePace() {
         const std::scoped_lock hand(hand_lock_);
@@ -543,9 +575,14 @@ private:
     TextureId Sampled(TextureId texture) const { return LiveTexture(texture) != nullptr ? texture : TextureId::None; }
 
     // The last tick can be drawn until the next one ends, and one being described after that.
-    int TicksStillUsing() const { return in_tick_ ? 2 : 1; }
+    int TicksStillUsing() const { return in_tick_ || !tick_->commands.empty() ? 2 : 1; }
+
+    // Whether what's asked for goes in the tick being described. When paced, that goes for updates and copies between ticks too: done at once, they'd wait for the tick before and then
+    // for the GPU to go idle, stalling the game and costing the display a refresh. Kept for the next tick they stay in order, and what the last tick drew keeps its picture.
+    bool Describing() const { return in_tick_ || host_.paced; }
 
     void RetireTexture(TextureId texture) {
+        surface_descs_.erase(texture);
         const auto found = textures_.find(texture);
         Retiring().retired.push_back(found->second);
         textures_.erase(found);
@@ -585,11 +622,14 @@ private:
     // Plays a tick for the first time, making it the last tick, and gives back the one no longer needed.
     Tick *Advance(Tick *tick) {
         FinishLinking();
+        if (tick->reshape) {
+            Reshape(*tick->reshape);
+        }
         if (tick->forget_places) {
             tracker_.Cut();
         }
         // Frames will need this next, and a tick's first playing doesn't, so a worker can do it alongside.
-        const bool link_now = host_.paced && host_.interpolate && !tick->cut;
+        const bool link_now = host_.paced && interpolate_.load() && !tick->cut;
         linked_ = false;
         rewrites_known_ = false;
         if (link_now) {
@@ -612,6 +652,56 @@ private:
         before_ = newest_;
         newest_ = tick;
         return freed;
+    }
+
+    // Everything sized from the window, made again. What's in the surfaces comes across, for a surface written once and only read since.
+    void Reshape(const Tick::Reshape &shape) {
+        Check(vkDeviceWaitIdle(gpu_.Device()), "vkDeviceWaitIdle");
+        target_width_ = shape.width;
+        target_height_ = shape.height;
+        fit_ = shape.fit;
+        for (auto &[id, twin] : twins_) {
+            gpu_.DestroyImage(twin.image);
+        }
+        twins_.clear();
+        gpu_.DestroyImage(older_frame_);
+        gpu_.DestroyImage(target_);
+        DestroyDepth();
+        CreateTarget();
+        std::vector<Image> old;
+        for (auto &[id, desc] : surface_descs_) {
+            Image &image = textures_.at(id);
+            Image  made = MakeSurface(SurfacePlacement(desc, target_width_, target_height_, fit_), desc.has_alpha, !desc.shares_scene_depth);
+            old.push_back(image);
+            image = made;
+        }
+        gpu_.OneShot([&](VkCommandBuffer commands) {
+            std::size_t next = 0;
+            for (auto &[id, desc] : surface_descs_) {
+                const Image &from = old[next++];
+                const Image &to = textures_.at(id);
+                // Frame to frame: where the frame lies in an image that follows the window depends on the window, and what's past it may not have anywhere to go.
+                const Rect all = {0.0f, 0.0f, static_cast<float>(from.logical_width), static_cast<float>(from.logical_height)};
+                RecordBlit(commands, from, PlaceRect(from, all), to, PlaceRect(to, all), VK_FILTER_LINEAR);
+            }
+        });
+        for (Image &image : old) {
+            gpu_.DestroyImage(image);
+        }
+        older_frame_ = MakeSurface(textures_.at(last_frame_), true, false);
+        if (gpu_.HasWindow()) {
+            gpu_.CreateSwapchain();
+            NoteNewSwapchain();
+        }
+    }
+
+    void DestroyDepth() {
+        vkDestroyImageView(gpu_.Device(), depth_view_, nullptr);
+        vkDestroyImage(gpu_.Device(), depth_image_, nullptr);
+        vkFreeMemory(gpu_.Device(), depth_memory_, nullptr);
+        depth_view_ = VK_NULL_HANDLE;
+        depth_image_ = VK_NULL_HANDLE;
+        depth_memory_ = VK_NULL_HANDLE;
     }
 
     void FinishLinking() {
@@ -727,7 +817,7 @@ private:
                 return true;
             }
             const TickMoment at = tick_clock_.MomentAt(show, lead);
-            moment = host_.interpolate ? at.moment : 1.0f;
+            moment = interpolate_.load() ? at.moment : 1.0f;
         }
         std::uint64_t id = 0;
         bool          drawn = false;
@@ -747,8 +837,12 @@ private:
             frame_work_ += drawn ? spent : 0.0;
             link_work_ += linking;
         }
-        if (!drawn) {
+        if (drawn) {
+            frames_shown_.fetch_add(1);
+        } else {
             PlayWanted(show, lead, true);
+            // Nothing to show on, as when minimised: ticks still have to be played, but there's no hurry to look again.
+            std::this_thread::sleep_for(kNothingToShowOn);
             return true;
         }
         display_.NoteDrawn(show, id);
@@ -841,7 +935,7 @@ private:
     // Draws a tick as one frame: for the first time, or for a moment between ticks.
     bool Play(const Tick &tick, const Moment *moment, bool show) {
         moment_ = moment;
-        showing_ = show && gpu_.Swapchain() != VK_NULL_HANDLE;
+        showing_ = show && gpu_.HasWindow();
         restoring_bytes_ = RestoringBytes(tick);
         PrepareViews(tick);
         if (!BeginFrame(tick)) {
@@ -1041,8 +1135,11 @@ private:
             attachments[count].clearValue.depthStencil = {step.depth, 0};
             count++;
         }
-        const Image    &drawing = Drawing();
-        const PixelRect pixels = step.area ? PlaceClip(drawing, *step.area) : PixelRect{0, 0, static_cast<std::int32_t>(drawing.width), static_cast<std::int32_t>(drawing.height)};
+        const Image &drawing = Drawing();
+        PixelRect    pixels = step.area ? PlaceClip(drawing, *step.area) : PixelRect{0, 0, static_cast<std::int32_t>(drawing.width), static_cast<std::int32_t>(drawing.height)};
+        if (LetterboxedHere()) {
+            pixels = Both(pixels, FramePixels());
+        }
         if (count != 0 && pixels.right > pixels.left && pixels.bottom > pixels.top) {
             VkClearRect rect = {{{pixels.left, pixels.top}, {static_cast<std::uint32_t>(pixels.right - pixels.left), static_cast<std::uint32_t>(pixels.bottom - pixels.top)}}, 0, 1};
             vkCmdClearAttachments(frame.commands, count, attachments.data(), 1, &rect);
@@ -1104,7 +1201,7 @@ private:
                 vertices = carried_;
             }
         }
-        Record2D(record, vertices);
+        Record2D(tick, record, vertices);
     }
 
     void Run(const Tick &tick, const Tick::UpdateMesh &step) {
@@ -1127,14 +1224,26 @@ private:
     void PlaceInMesh(const Tick::MeshUpdateRecord &update, std::span<const Vertex3D> vertices) {
         Frame             &frame = frames_[frame_index_];
         const VkDeviceSize bytes = vertices.size() * sizeof(GpuVertex3D);
+        const VkBuffer     mesh = meshes_.at(update.mesh).vertices.buffer;
         if (uploads_used_ + bytes + restoring_bytes_ > kUploadBytes) {
-            dropped_++;
+            if (moment_ != nullptr) {
+                dropped_++; // a frame between ticks can go without, since the mesh keeps the tick's own pose
+                return;
+            }
+            // Lost here, the mesh would stay wrong until something happened to write it again.
+            const Buffer staging = gpu_.MakeBuffer(bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
+            frame.retired_buffers.push_back(staging);
+            WriteVertices(static_cast<GpuVertex3D *>(staging.mapped), vertices);
+            const VkBufferCopy copy = {0, update.first * sizeof(GpuVertex3D), bytes};
+            Recording([&](VkCommandBuffer commands) {
+                vkCmdCopyBuffer(commands, staging.buffer, mesh, 1, &copy);
+                CopiesDone(commands);
+            });
             return;
         }
         WriteVertices(reinterpret_cast<GpuVertex3D *>(static_cast<std::uint8_t *>(frame.uploads.mapped) + uploads_used_), vertices);
         const VkBufferCopy copy = {uploads_used_, update.first * sizeof(GpuVertex3D), bytes};
         uploads_used_ = (uploads_used_ + bytes + 15) & ~VkDeviceSize{15};
-        const VkBuffer mesh = meshes_.at(update.mesh).vertices.buffer;
         Recording([&](VkCommandBuffer commands) {
             vkCmdCopyBuffer(commands, frame.uploads.buffer, mesh, 1, &copy);
             CopiesDone(commands);
@@ -1247,6 +1356,32 @@ private:
 
     void NoteNewSwapchain() { presented_before_swapchain_ = present_id_; }
 
+    // False if there's nothing to show on just now: a minimised window, or one that gave nothing back in time.
+    bool AcquireImage(Frame &frame) {
+        for (int attempt = 0; attempt < 2; attempt++) {
+            if (!gpu_.CanShow()) {
+                gpu_.CreateSwapchain(); // it may be back
+                NoteNewSwapchain();
+                if (!gpu_.CanShow()) {
+                    return false;
+                }
+            }
+            VkResult result = VK_SUCCESS;
+            if (!Acquire(frame, &result)) {
+                return false;
+            }
+            if (result != VK_ERROR_OUT_OF_DATE_KHR) {
+                if (result != VK_SUBOPTIMAL_KHR) {
+                    Check(result, "vkAcquireNextImageKHR");
+                }
+                return true;
+            }
+            gpu_.CreateSwapchain();
+            NoteNewSwapchain();
+        }
+        return false;
+    }
+
     bool BeginFrame(const Tick &tick) {
         if (frame_unfinished_) {
             // Its fence would never signal, and its semaphore can't be used again.
@@ -1267,21 +1402,11 @@ private:
         for (auto &[id, twin] : twins_) {
             twin.active = false;
         }
-        if (showing_) {
-            VkResult result = VK_SUCCESS;
-            if (!Acquire(frame, &result)) {
+        if (showing_ && !AcquireImage(frame)) {
+            if (moment_ != nullptr) {
                 return false;
             }
-            if (result == VK_ERROR_OUT_OF_DATE_KHR) {
-                gpu_.CreateSwapchain();
-                NoteNewSwapchain();
-                if (!Acquire(frame, &result)) {
-                    return false;
-                }
-            }
-            if (result != VK_SUBOPTIMAL_KHR) {
-                Check(result, "vkAcquireNextImageKHR");
-            }
+            showing_ = false; // a tick's first playing still has to happen
         }
         frame_unfinished_ = true;
         Check(vkResetCommandBuffer(frame.commands, 0), "vkResetCommandBuffer");
@@ -1384,7 +1509,7 @@ private:
     void CreateTarget() {
         target_ = gpu_.MakeImage(target_width_, target_height_, 1,
                             VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
-        static_cast<Placement &>(target_) = ScreenPlacement(target_width_, target_height_);
+        static_cast<Placement &>(target_) = ScreenPlacement(target_width_, target_height_, fit_);
         gpu_.MakeDepth(target_width_, target_height_, &depth_image_, &depth_memory_, &depth_view_);
     }
 
@@ -1573,9 +1698,7 @@ private:
         if (scratch_.image != VK_NULL_HANDLE) {
             gpu_.DestroyImage(scratch_);
         }
-        vkDestroyImageView(gpu_.Device(), depth_view_, nullptr);
-        vkDestroyImage(gpu_.Device(), depth_image_, nullptr);
-        vkFreeMemory(gpu_.Device(), depth_memory_, nullptr);
+        DestroyDepth();
     }
 
     static bool StripRectangle(std::span<const Vertex2D> strip, Layer2D layer, std::array<Vertex2D, 4> *quad) {
@@ -1586,13 +1709,12 @@ private:
         return IsRectangle(*quad);
     }
 
-    GpuVertex ToGpu(const Vertex2D &vertex, const Image &source, bool textured, const Anchor &anchor) const {
+    GpuVertex ToGpu(const Vertex2D &vertex, const Image &source, bool textured, const Placement &place, const AnchorShift &shift) const {
         const Image &target = Drawing();
-        // An anchored draw keeps its distance from the window's edge rather than the frame's.
-        const float x = vertex.x * target.scale_x + target.offset_x + (target.surface ? 0.0f : static_cast<float>(anchor.x) * target.offset_x);
-        const float y = vertex.y * target.scale_y + target.offset_y + (target.surface ? 0.0f : static_cast<float>(anchor.y) * target.offset_y);
-        const float u = textured ? (vertex.u * source.scale_x + source.offset_x) / static_cast<float>(source.width) : 0.0f;
-        const float v = textured ? (vertex.v * source.scale_y + source.offset_y) / static_cast<float>(source.height) : 0.0f;
+        const float  x = vertex.x * place.scale_x + place.offset_x + shift.x;
+        const float  y = vertex.y * place.scale_y + place.offset_y + shift.y;
+        const float  u = textured ? (vertex.u * source.scale_x + source.offset_x) / static_cast<float>(source.width) : 0.0f;
+        const float  v = textured ? (vertex.v * source.scale_y + source.offset_y) / static_cast<float>(source.height) : 0.0f;
         return {x / static_cast<float>(target.width) * 2.0f - 1.0f,
                 y / static_cast<float>(target.height) * 2.0f - 1.0f,
                 vertex.depth,
@@ -1605,20 +1727,25 @@ private:
                 vertex.fog};
     }
 
-    void BindSurface(Frame &frame, const Material &material, bool textured, const Image &image, VkDescriptorBufferInfo *object = nullptr, const PixelRect *limit = nullptr) {
+    // With the frame letterboxed, nothing drawn on the screen shows past it.
+    bool      LetterboxedHere() const { return drawing_to_ == TextureId::None && fit_ == FrameFit::Letterbox; }
+    PixelRect FramePixels() const { return PlaceClip(target_, {0.0f, 0.0f, kFrameWidth, kFrameHeight}); }
+
+    static PixelRect Both(const PixelRect &a, const PixelRect &b) { return {std::max(a.left, b.left), std::max(a.top, b.top), std::min(a.right, b.right), std::min(a.bottom, b.bottom)}; }
+
+    void BindSurface(Frame &frame, const Material &material, bool textured, const Image &image, VkDescriptorBufferInfo *object = nullptr, const PixelRect *limit = nullptr, const Placement *place = nullptr, bool over_the_window = false) {
         const Image &drawing = Drawing();
-        VkRect2D     scissor = {{0, 0}, {drawing.width, drawing.height}};
+        PixelRect    area = {0, 0, static_cast<std::int32_t>(drawing.width), static_cast<std::int32_t>(drawing.height)};
         if (material.clip) {
-            const PixelRect clip = PlaceClip(drawing, *material.clip);
-            scissor = {{clip.left, clip.top}, {static_cast<std::uint32_t>(std::max(0, clip.right - clip.left)), static_cast<std::uint32_t>(std::max(0, clip.bottom - clip.top))}};
+            area = PlaceClip(place != nullptr ? *place : drawing, *material.clip);
         }
         if (limit != nullptr) {
-            const std::int32_t left = std::max(scissor.offset.x, limit->left);
-            const std::int32_t top = std::max(scissor.offset.y, limit->top);
-            const std::int32_t right = std::min(scissor.offset.x + static_cast<std::int32_t>(scissor.extent.width), limit->right);
-            const std::int32_t bottom = std::min(scissor.offset.y + static_cast<std::int32_t>(scissor.extent.height), limit->bottom);
-            scissor = {{left, top}, {static_cast<std::uint32_t>(std::max(0, right - left)), static_cast<std::uint32_t>(std::max(0, bottom - top))}};
+            area = Both(area, *limit);
         }
+        if (LetterboxedHere() && !over_the_window) {
+            area = Both(area, FramePixels());
+        }
+        const VkRect2D scissor = {{area.left, area.top}, {static_cast<std::uint32_t>(std::max(0, area.right - area.left)), static_cast<std::uint32_t>(std::max(0, area.bottom - area.top))}};
         vkCmdSetScissor(frame.commands, 0, 1, &scissor);
         const float factor[4] = {material.blend_factor, material.blend_factor, material.blend_factor, material.blend_factor};
         vkCmdSetBlendConstants(frame.commands, factor);
@@ -1663,7 +1790,7 @@ private:
         vkCmdDrawIndexed(frame.commands, draw.index_count, 1, draw.first_index, 0, 0);
     }
 
-    void Record2D(const Tick::FlatRecord &draw, std::span<const Vertex2D> v) {
+    void Record2D(const Tick &tick, const Tick::FlatRecord &draw, std::span<const Vertex2D> v) {
         Frame             &frame = frames_[frame_index_];
         const Material    &material = draw.material;
         const bool         textured = material.albedo != TextureId::None;
@@ -1672,7 +1799,18 @@ private:
         const bool         lines = draw.primitive == Primitive2D::Lines || draw.primitive == Primitive2D::LineStrip;
         std::vector<GpuVertex> out;
         out.reserve(v.size() * 2);
-        const auto add = [&](const Vertex2D &vertex) { out.push_back(ToGpu(vertex, image, textured, draw.anchor)); };
+        // Only on the screen does anything follow the interface size and the window's edges.
+        const bool  on_screen = drawing_to_ == TextureId::None;
+        const bool  anchored = on_screen && (draw.anchor.x != 0 || draw.anchor.y != 0);
+        Placement   place = Drawing();
+        AnchorShift shift;
+        if (on_screen && (draw.follows_interface_size || anchored)) {
+            place = InterfacePlacement(target_, tick.layout.interface_scale);
+        }
+        if (anchored) {
+            shift = PlaceAnchor(target_, place, draw.anchor);
+        }
+        const auto add = [&](const Vertex2D &vertex) { out.push_back(ToGpu(vertex, image, textured, place, shift)); };
         switch (draw.primitive) {
             case Primitive2D::Triangles:
             case Primitive2D::Lines:
@@ -1696,7 +1834,9 @@ private:
             case Primitive2D::TriangleStrip:
                 // Four corners in strip order may be a rectangle for a layer to place.
                 if (std::array<Vertex2D, 4> quad; StripRectangle(v, draw.layer, &quad)) {
-                    PlaceQuad(quad, draw.layer, Drawing(), textured ? &image : nullptr);
+                    if (!anchored) { // a piece of the HUD, never the frame's cover
+                        PlaceQuad(quad, draw.layer, place, textured ? &image : nullptr);
+                    }
                     add(quad[0]);
                     add(quad[1]);
                     add(quad[2]);
@@ -1714,7 +1854,9 @@ private:
             case Primitive2D::Quads:
                 for (std::size_t i = 0; i + 3 < v.size(); i += 4) {
                     std::array<Vertex2D, 4> quad = {v[i], v[i + 1], v[i + 2], v[i + 3]};
-                    PlaceQuad(quad, draw.layer, Drawing(), textured ? &image : nullptr);
+                    if (!anchored) { // a piece of the HUD, never the frame's cover
+                        PlaceQuad(quad, draw.layer, place, textured ? &image : nullptr);
+                    }
                     add(quad[0]);
                     add(quad[1]);
                     add(quad[2]);
@@ -1738,10 +1880,19 @@ private:
         vkCmdBindVertexBuffers(frame.commands, 0, 1, &frame.vertices.buffer, &vertex_used_);
         vertex_used_ += bytes;
 
-        // Anchored draws belong to the window's edges, not the frame's.
-        const bool      frame_lines = lines && draw.anchor.x == 0 && draw.anchor.y == 0;
-        const PixelRect line_area = frame_lines ? PlaceLines(Drawing(), v) : PixelRect{};
-        BindSurface(frame, material, textured, image, nullptr, frame_lines ? &line_area : nullptr);
+        // An anchored draw can slide past its frame to hide, so that moved frame bounds it, and the wider window doesn't show it. Others keep lines on the frame's pixels.
+        Placement moved = place;
+        moved.offset_x += shift.x;
+        moved.offset_y += shift.y;
+        PixelRect limit = {};
+        if (anchored) {
+            Placement frame = moved;
+            frame.extends_x = frame.extends_y = false;
+            limit = PlaceClip(frame, {0.0f, 0.0f, kFrameWidth, kFrameHeight});
+        } else if (lines) {
+            limit = PlaceLines(place, v);
+        }
+        BindSurface(frame, material, textured, image, nullptr, anchored || lines ? &limit : nullptr, draw.anchor.moves_clip ? &moved : &place, draw.over_the_window);
         vkCmdDraw(frame.commands, static_cast<std::uint32_t>(out.size()), 1, 0, 0);
     }
 
@@ -1809,6 +1960,8 @@ private:
     PaceReport                            reported_;
     int                                   frames_ahead_ = 1;
     std::uint64_t                         missed_at_check_ = 0;
+    std::atomic<bool>                     interpolate_ = true;
+    std::atomic<std::uint64_t>            frames_shown_ = 0;
     int                                   clean_checks_ = 0;
     bool                                  backed_off_ = false;
     int                                   clean_checks_needed_ = kFirstCleanChecks;
@@ -1820,6 +1973,14 @@ private:
     bool                                  forget_places_ = false;
     std::map<TextureId, TextureFacts>     known_textures_;
     std::map<MeshId, std::size_t>         known_meshes_;
+    FrameLayout                           layout_;      // as the game last said
+    std::uint32_t                         wanted_width_ = 0;
+    std::uint32_t                         wanted_height_ = 0;
+    std::uint32_t                         shaped_width_ = 0; // as the last tick handed over will leave it
+    std::uint32_t                         shaped_height_ = 0;
+    FrameFit                              shaped_fit_ = FrameFit::Fill;
+    FrameFit                              fit_ = FrameFit::Fill; // as the images are now
+    std::map<TextureId, SurfaceDesc>      surface_descs_;
     Workers                               workers_;
     MotionTracker                         tracker_;
     TickLink                              link_;
@@ -1853,6 +2014,14 @@ private:
 
 std::unique_ptr<Renderer> CreateVulkanRenderer(const VulkanHost &host) {
     return std::make_unique<VulkanRenderer>(host);
+}
+
+void SetInterpolation(Renderer &renderer, bool interpolate) {
+    static_cast<VulkanRenderer &>(renderer).SetInterpolation(interpolate);
+}
+
+std::uint64_t FramesShown(const Renderer &renderer) {
+    return static_cast<const VulkanRenderer &>(renderer).FramesShown();
 }
 
 PaceReport TakePace(Renderer &renderer) {

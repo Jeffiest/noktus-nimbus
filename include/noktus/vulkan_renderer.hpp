@@ -57,6 +57,12 @@ std::vector<std::uint8_t> ReadScreen(Renderer &renderer, std::uint32_t *width, s
 /** Draws the last tick at a moment, as DrawBetweenTicks does, and reads that picture, with no frame coming between the two. */
 std::vector<std::uint8_t> ReadMoment(Renderer &renderer, float moment, std::uint32_t *width, std::uint32_t *height);
 
+/** Moves things between ticks when paced, or not: each frame then shows the last tick as it ended. */
+void SetInterpolation(Renderer &renderer, bool interpolate);
+
+/** Paced frames shown so far. */
+std::uint64_t FramesShown(const Renderer &renderer);
+
 /** How paced frames have gone since the last report, starting a new one. */
 PaceReport TakePace(Renderer &renderer);
 

@@ -9,7 +9,7 @@ namespace noktus {
 
 /**
  * What a game talks to. A tick describes a scene; the renderer decides how to draw it, and in what order within each pass.
- * Calls between BeginTick and EndTick keep their order; nothing reaches the screen until EndTick.
+ * Calls between BeginTick and EndTick keep their order; nothing reaches the screen until EndTick. Updates and copies between ticks come after the tick before and before the tick after.
  */
 class Renderer {
 public:
@@ -26,6 +26,11 @@ public:
     /** Starts a tick, or carries on with one that was never ended. */
     virtual void BeginTick() = 0;
     virtual void EndTick() = 0;
+
+    /** The window's size in pixels from the next tick to end. Surfaces are made again at the new size, with what's in them scaled across. No size at all, or more than the GPU can make, changes nothing. */
+    virtual void Resize(std::uint32_t width, std::uint32_t height) = 0;
+    /** How the frame sits in the window, from the next tick to end. */
+    virtual void SetLayout(const FrameLayout &layout) = 0;
 
     /** The tick being described doesn't follow from the one before: nothing moves into it. */
     virtual void CutMotion() = 0;

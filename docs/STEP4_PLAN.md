@@ -62,14 +62,14 @@ Worked out 2026-11-04. Each step is proven before the next starts.
   The clock assumes no fixed interval between frames, so an unlocked frame rate and variable refresh displays work the same way as a fixed one.
   Worker threads share out matching ticks, alongside the tick's playing, and per-draw maths on large ticks, which measurably helps from about 1,000 draws. Recording commands in parallel isn't built: nothing needs it yet.
 
-## Needed before Noktus owns the window
+## Still needed for Noktus to stand alone
 
-Found by review, 2026-11-04. The mirror draws offscreen at a fixed size, so none of it shows yet, and all of it must exist before `video.renderer` can pick Noktus.
+`video.renderer` noktus works, with Kazarov running offscreen beside it. To drop Kazarov, or to make Noktus the default:
 
-- **Resizing.** The target and surfaces keep their start-up size while the swapchain follows the window, and a minimised window gives an empty extent.
-- **Letterbox.** With `config.aspect` other than Auto, today's renderer clips to the frame and frame targets stop following the window. Noktus always extends.
-- **Interface Size.** Nothing scales `Ui` draws yet.
-- **Anchored HUD draws.** Today's renderer clamps them to their shifted frame, so a piece hidden past the frame's edge could show in Noktus. **To verify.**
+- **Kazarov's offscreen work.** It still draws every tick, because the game reads depth picks and textures from it.
+- **The font and glyph code,** which draws through `gfx`. Noktus reads their textures back for now: see STATUS.
+- **Options rows:** VSync mode, Frame Limit and Anisotropic Filter do nothing yet.
+
 - **`render_scale`.** A configured value isn't read: surfaces use the whole multiple of the frame it defaults to.
 - **The frame's size.** 640 by 480 is fixed in `src/placement.hpp`. The game should declare it.
 - **`CopySceneDepth` refusing.** It returns false, but the game asks today's renderer whether a copy can happen.

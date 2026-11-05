@@ -7,13 +7,14 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 MIRROR = False
 MOMENT = None
+SETTINGS = {}
 
 
 def fixture(work):
     """A copy of the saves alone, so no scene can touch the real ones and the owner's settings can't reach a capture."""
     seed = work / "seed"
     shutil.copytree(Path(os.environ["DC_SAVE_SOURCE"]) / "saves", seed / "saves")
-    (seed / "config.json").write_text((HERE / "config.json").read_text())
+    (seed / "config.json").write_text(json.dumps({**json.loads((HERE / "config.json").read_text()), **SETTINGS}))
     return seed
 
 
@@ -56,11 +57,16 @@ def main():
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--mirror", action="store_true", help="also draw through Noktus, for mirror.py")
     parser.add_argument("--moment", type=float, help="with --mirror, also draw that far between the last two ticks, for between.py")
+    parser.add_argument("--size", help="a window size other than the scenes', as WIDTHxHEIGHT")
+    parser.add_argument("--settings", default="{}", help="settings as JSON, laid over config.json")
     options = parser.parse_args()
-    global MIRROR, MOMENT
+    global MIRROR, MOMENT, SETTINGS
     MIRROR = options.mirror
     MOMENT = options.moment
+    SETTINGS = json.loads(options.settings)
     manifest = json.loads((HERE / "scenes.json").read_text())
+    if options.size:
+        manifest["size"] = [int(side) for side in options.size.split("x")]
     scenes = [s for s in manifest["scenes"] if not options.only or s["name"] in options.only]
     options.out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=options.out, prefix=".work") as temp:

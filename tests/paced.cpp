@@ -178,6 +178,53 @@ int main() {
     }
     Check("stopped with a tick in hand", true); // getting here is the check: a render thread that won't stop hangs in the destructor
 
+    // Everything that can be done between ticks queues for the next, in order, and things destroyed just after still arrive.
+    {
+        auto                                  renderer = noktus::CreateVulkanRenderer(host);
+        const noktus::Color                   white = {1, 1, 1, 1};
+        const std::array<noktus::Vertex3D, 4> left = {noktus::Vertex3D{.position = {-1, -1, 0.5f}, .color = white}, noktus::Vertex3D{.position = {-0.5f, -1, 0.5f}, .color = white},
+                                                      noktus::Vertex3D{.position = {-0.5f, 1, 0.5f}, .color = white}, noktus::Vertex3D{.position = {-1, 1, 0.5f}, .color = white}};
+        const std::array<noktus::Vertex3D, 4> right = {noktus::Vertex3D{.position = {0.5f, -1, 0.5f}, .color = white}, noktus::Vertex3D{.position = {1, -1, 0.5f}, .color = white},
+                                                       noktus::Vertex3D{.position = {1, 1, 0.5f}, .color = white}, noktus::Vertex3D{.position = {0.5f, 1, 0.5f}, .color = white}};
+        const noktus::MeshId                  mesh = renderer->CreateMesh(left, kIndices);
+        renderer->SetCamera({kIdentity, kIdentity});
+        noktus::MeshDraw still = Draw(mesh, 0);
+        still.key = noktus::ObjectKey::None;
+        renderer->BeginTick();
+        renderer->Draw(still);
+        renderer->EndTick();
+        renderer->UpdateMesh(mesh, 0, right);
+        renderer->BeginTick();
+        renderer->Draw(still);
+        renderer->EndTick();
+        auto picture = Eighths(*renderer, 1);
+        Check("a mesh updated between ticks", picture[0] == '.' && picture[7] == 'W');
+
+        const noktus::TextureId from = renderer->CreateTexture({.width = 1, .height = 1});
+        const noktus::TextureId to = renderer->CreateTexture({.width = 1, .height = 1});
+        renderer->UpdateTexture(from, 0, {0, 0, 1, 1}, kWhite);
+        renderer->UpdateTexture(to, 0, {0, 0, 1, 1}, kBlack);
+        renderer->Blit(from, {0, 0, 1, 1}, to, {0, 0, 1, 1}, noktus::Filter::Nearest);
+        renderer->DestroyTexture(from);
+        renderer->BeginTick();
+        Show(*renderer, to, 1, 1);
+        renderer->EndTick();
+        Check("a copy between ticks, from a texture destroyed straight after", Eighths(*renderer, 1)[3] == 'W');
+
+        // Resizing while frames are being paced.
+        for (int i = 0; i < 8; i++) {
+            renderer->Resize(320 + static_cast<std::uint32_t>(i) * 40, 240 + static_cast<std::uint32_t>(i) * 30);
+            renderer->BeginTick();
+            Show(*renderer, to, 1, 1);
+            renderer->EndTick();
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        std::uint32_t width = 0;
+        std::uint32_t height = 0;
+        noktus::ReadMoment(*renderer, 1, &width, &height);
+        Check("resized while paced", width == 600 && height == 450 && Eighths(*renderer, 1)[3] == 'W');
+    }
+
     // Motion matched on a worker, or on the render thread with none: the same moment comes out, and draws shared among workers in a paced frame too.
     for (const int workers : {0, 2}) {
         noktus::VulkanHost moving = host;

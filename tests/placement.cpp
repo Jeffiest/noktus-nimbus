@@ -196,9 +196,52 @@ void Clips() {
     CHECK(kept.left == 0 && kept.top == 0 && kept.right == 640 && kept.bottom == 480);
 }
 
+void Layouts() {
+    // Letterboxed, nothing shows past the frame, and images of it stop following the window.
+    const Placement box = ScreenPlacement(1280, 720, FrameFit::Letterbox);
+    CHECK(!box.extends_x && !box.extends_y && Near(box.offset_x, 160.0f) && Near(box.scale_x, 1.5f));
+    const Placement image = SurfacePlacement({.width = 640, .height = 480, .follows_window = true}, 1280, 720, FrameFit::Letterbox);
+    CHECK(!image.extends_x && !image.extends_y);
+    const Placement scene = SurfacePlacement({.width = 640, .height = 480, .shares_scene_depth = true}, 1280, 720, FrameFit::Letterbox);
+    CHECK(!scene.extends_x && Near(scene.offset_x, 160.0f));
+
+    // The interface scales about the frame's centre, which stays put.
+    const Placement same = InterfacePlacement(kScreen, 1.0f);
+    CHECK(Near(same.offset_x, kScreen.offset_x) && Near(same.scale_x, kScreen.scale_x));
+    const Placement small = InterfacePlacement(kScreen, 0.5f);
+    CHECK(Near(small.scale_x, 0.75f) && Near(small.offset_x, 400.0f) && Near(small.offset_y, 180.0f));
+    CHECK(Near(320.0f * small.scale_x + small.offset_x, 640.0f) && Near(240.0f * small.scale_y + small.offset_y, 360.0f));
+
+    // An anchored draw keeps its distance from the window's edge, at any interface size.
+    const AnchorShift none = PlaceAnchor(kScreen, kScreen, {});
+    CHECK(Near(none.x, 0.0f) && Near(none.y, 0.0f));
+    const AnchorShift left = PlaceAnchor(kScreen, kScreen, {.x = -1});
+    CHECK(Near(left.x, -160.0f) && Near(left.y, 0.0f));
+    const AnchorShift right = PlaceAnchor(kScreen, kScreen, {.x = 1});
+    CHECK(Near(right.x, 160.0f));
+    const AnchorShift small_left = PlaceAnchor(kScreen, small, {.x = -1, .y = -1});
+    CHECK(Near(small_left.x, -400.0f) && Near(small_left.y, -180.0f));
+    const AnchorShift small_right = PlaceAnchor(kScreen, small, {.x = 1, .y = 1});
+    CHECK(Near(small_right.x, 400.0f) && Near(small_right.y, 180.0f));
+
+    // A layout made for a narrower area stays together on a wider window: 4:3 here, so it doesn't move at all.
+    const AnchorShift held = PlaceAnchor(kScreen, kScreen, {.x = 1, .max_aspect = 4.0f / 3.0f});
+    CHECK(Near(held.x, 0.0f));
+    const AnchorShift wider = PlaceAnchor(kScreen, kScreen, {.x = 1, .max_aspect = 1.5f});
+    CHECK(Near(wider.x, 60.0f));
+
+    // In a letterbox the edges are the frame's.
+    const AnchorShift boxed = PlaceAnchor(box, box, {.x = -1});
+    CHECK(Near(boxed.x, 0.0f));
+    const Placement   box_small = InterfacePlacement(box, 0.5f);
+    const AnchorShift boxed_small = PlaceAnchor(box, box_small, {.x = 1});
+    CHECK(Near(boxed_small.x, 240.0f));
+}
+
 } // namespace
 
 int main() {
+    Layouts();
     Placements();
     WindowCarriesWhatItSamples();
     WindowMovesOnlyTheEdgesThatReachTheFrame();

@@ -39,8 +39,21 @@ enum class Layer2D : std::uint8_t {
 
 /** How the window's edges pull an interface draw towards them, on wide windows: -1 left or top, 1 right or bottom. */
 struct Anchor {
-    int x = 0;
-    int y = 0;
+    int   x = 0;
+    int   y = 0;
+    float max_aspect = 0.0f;  /**< Above 0, the edges are those of a centred area no wider than this, so a layout made for that width stays together. */
+    bool  moves_clip = false; /**< Its clip moves with it. */
+};
+
+/** How the 4:3 frame sits in the window. */
+enum class FrameFit : std::uint8_t {
+    Fill,      /**< The frame keeps its place, and the scene and what covers the frame fill the window. */
+    Letterbox, /**< Everything stays in the frame. */
+};
+
+struct FrameLayout {
+    FrameFit fit = FrameFit::Fill;
+    float    interface_scale = 1.0f; /**< Interface draws, scaled about the frame's centre. */
 };
 
 inline constexpr int kMaxDirectionalLights = 4;
@@ -154,6 +167,8 @@ struct Draw2D {
     Material                  material;
     Layer2D                   layer = Layer2D::Ui;
     Anchor                    anchor;
+    bool                      follows_interface_size = false; /**< Scales with FrameLayout::interface_scale, on the screen. */
+    bool                      over_the_window = false;        /**< Not part of the game's picture, so a letterbox doesn't hold it in: an FPS counter in the window's corner. */
 };
 
 } // namespace noktus

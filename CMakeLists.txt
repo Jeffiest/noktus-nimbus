@@ -76,6 +76,10 @@ if(PROJECT_IS_TOP_LEVEL)
     target_link_libraries(noktus_shared_frames PRIVATE noktus_vulkan SDL3::SDL3)
     add_test(NAME noktus_shared_frames COMMAND noktus_shared_frames)
 
+    add_executable(noktus_window_shapes tests/window_shapes.cpp)
+    target_link_libraries(noktus_window_shapes PRIVATE noktus_vulkan SDL3::SDL3)
+    add_test(NAME noktus_window_shapes COMMAND noktus_window_shapes)
+
     add_executable(noktus_paced tests/paced.cpp)
     target_link_libraries(noktus_paced PRIVATE noktus_vulkan SDL3::SDL3)
     add_test(NAME noktus_paced COMMAND noktus_paced)
