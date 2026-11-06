@@ -4,11 +4,11 @@ Updated 2026-11-06.
 
 ## Now
 
-Stage 1 step 4 is under way. With `video.renderer` noktus, Noktus draws the game in its own window and today's renderer draws nothing: it holds the textures and runs empty frames.
+Stage 1 step 5 is under way beside the end of step 4, which waits on Windows and macOS: see [STEP5_PLAN.md](STEP5_PLAN.md). In step 4, with `video.renderer` noktus, Noktus draws the game in its own window and today's renderer draws nothing: it holds the textures and runs empty frames.
 
 ## Next
 
-The slices in [STEP4_PLAN.md](STEP4_PLAN.md).
+The slices in [STEP5_PLAN.md](STEP5_PLAN.md), and Windows and macOS for [STEP4_PLAN.md](STEP4_PLAN.md).
 
 ## Claims
 
@@ -17,6 +17,7 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
 | Area | Agent or tool | Since | Task |
 |---|---|---|---|
 | Step 4 | Claude | 2026-11-06 | Finishing the step, with the owner's go-ahead: Windows and macOS next |
+| Step 5 | Claude | 2026-11-06 | Linear HDR and output, with the owner's go-ahead, beside the owner's Windows build |
 
 ## Done so far
 
@@ -119,6 +120,8 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
 
 - 2026-11-06: step 4 tidied. The message font and button glyphs moved from Kazarov to Chronicle (`port/src/text/ttffont`, `glyphs`, with Kazarov's MIT notice), so their textures go through the renderer's calls and Noktus gets new letters as they're made. That ended reading the 2048 by 2048 atlas back, which cost 2 ms and up to 17 ms on the game's thread in a menu, and the "2 skipped for a texture it lacks": nothing else ever used it, across all scenes and live runs, so it's gone from the mirror. The game declares the frame's size through `VulkanHost::frame_width` and `frame_height`, with no default, and most of the maths reads it from the screen's placement. Noktus answers a scene depth copy when it's drawing alone, though `PrepareLowHaze` still asks Kazarov first whether to try one, which has to move when Kazarov goes. Everything in `port/src` but `render`, `app`, `platform`, `main.cpp` and the tests names the renderer's types through `render/types.hpp`, and `check_boundary.sh` keeps it that way. All 44 tick pictures and 88 between-tick pictures are byte-identical to before. Field units already convert in one place, so that needed nothing. Kazarov's `glyphs.cpp` still provides stb_image for `png_image.cpp` and the copy, and is linked for that.
 
+- 2026-11-06: step 5, slice 1: an output pass. Everything shown goes through `output.frag` in place of a copy, and reading a picture does too. All 44 tick and 88 between-tick pictures are byte-identical. The read path doesn't reach the window, so a temporary check copied real swapchain images back: all 31 comparisons on a B8G8R8A8 window matched their pictures with no pixel different, 12 of a new picture, with target times and without, and 19 of a repeated one, which only happens without. A window at another size filters, which nothing has compared.
+
 ## Noticed
 
 Problems found outside someone's claim, for the owner to sort.
@@ -139,7 +142,7 @@ Problems found outside someone's claim, for the owner to sort.
 - Rewrites of a mesh during a tick are told apart by where they start. Ranges that overlap from different starts would be drawn wrongly between ticks. Chronicle only ever rewrites whole meshes.
 - An `UpdateMesh` between ticks on a range with a blended pose is lost when the pose is put back. Today's renderer does the same, and nothing does this.
 - `vkQueuePresentKHR` has no timeout, and runs under the lock: a driver that blocked there would hold up the game's thread. Acquiring and waiting for a frame are bounded. **To verify** on Wayland and Windows, along with a minimised window: a zero-size swapchain is on the takeover list.
-- A frame limit below the refresh rate gives every refresh a frame, as with no limit, and only some are new: the rest show the last picture again, which is one small copy. Aiming a frame at a refresh some way off can't be done reliably: how early it has to be ready depends on the GPU, which sleeps between frames at low rates, and on whatever stands before the display. A limit that isn't a whole number of refreshes holds on average, taking turns. Displays found to show frames as they finish, and modes with no display timing, are spaced by the clock instead. A variable refresh display given a frame every refresh can look like a grid at its top rate, so it may stay on refresh counting, where a slow picture rounds down and the limit runs a little low. Real VRR is untested. A limit within 2% of a whole number of refreshes is taken as that number, since the measured refresh wobbles by about 1%. A window moved to a display of another rate is followed, unless frames are going unreported in a steady pattern at that moment: then the old refresh stands until reports come back, and the limit can be off for as long as that lasts.
+- A frame limit below the refresh rate gives every refresh a frame, as with no limit, and only some are new: the rest show the last picture again, which is one small pass. Aiming a frame at a refresh some way off can't be done reliably: how early it has to be ready depends on the GPU, which sleeps between frames at low rates, and on whatever stands before the display. A limit that isn't a whole number of refreshes holds on average, taking turns. Displays found to show frames as they finish, and modes with no display timing, are spaced by the clock instead. A variable refresh display given a frame every refresh can look like a grid at its top rate, so it may stay on refresh counting, where a slow picture rounds down and the limit runs a little low. Real VRR is untested. A limit within 2% of a whole number of refreshes is taken as that number, since the measured refresh wobbles by about 1%. A window moved to a display of another rate is followed, unless frames are going unreported in a steady pattern at that moment: then the old refresh stands until reports come back, and the limit can be off for as long as that lasts.
 - Frames between ticks no longer double the world. A sprite among the 3D scene showing a picture of the screen, taken again for that frame, was carried along with the camera a second time, leaving a faint copy beside the world wherever the camera moved. Today's renderer still does this, so four scenes differ from it between ticks by design: `between.py` holds them to their tick's sharpness instead.
 - Unused buffers and images go half a millisecond's worth a frame, or faster once over 8192 are waiting. Freeing a town's meshes all at once held the driver, and so the game's thread, for 600 ms. Each mesh still has its own allocation, which makes leaving a town about 80 ms slower than today's renderer: a pool would fix both.
 - Fast shows as On here: this driver offers no mailbox mode on X11, so the code for it has never run. Everything so far is on a 240 Hz display; a limit of 60 stands in for a 60 Hz one.

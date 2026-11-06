@@ -69,6 +69,8 @@ public:
     Pipelines &operator=(const Pipelines &) = delete;
 
     VkPipeline                    For(const Material &material, bool lines, bool mesh);
+    /** Draws a finished picture over the whole of an image of this format. */
+    VkPipeline                    Output(VkFormat format);
     /** Samples above 1 filter at an angle, for a material that's filtered at all. */
     VkSampler                     SamplerFor(const Material &material, int anisotropy = 0);
     VkPipelineLayout              Layout() const { return pipeline_layout_; }
@@ -84,10 +86,13 @@ private:
     VkShaderModule                    vertex_module_ = VK_NULL_HANDLE;
     VkShaderModule                    mesh_module_ = VK_NULL_HANDLE;
     VkShaderModule                    fragment_module_ = VK_NULL_HANDLE;
+    VkShaderModule                    output_vertex_module_ = VK_NULL_HANDLE;
+    VkShaderModule                    output_fragment_module_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout             set_layout_ = VK_NULL_HANDLE;
     VkPipelineLayout                  pipeline_layout_ = VK_NULL_HANDLE;
     PFN_vkCmdPushDescriptorSetKHR     push_descriptors_ = nullptr;
     std::map<PipelineKey, VkPipeline> pipelines_;
+    std::map<VkFormat, VkPipeline>    output_pipelines_;
     std::map<SamplerKey, VkSampler>   samplers_;
 };
 

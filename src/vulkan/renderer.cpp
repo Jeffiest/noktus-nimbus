@@ -520,16 +520,23 @@ public:
         vkDeviceWaitIdle(gpu_.Device());
         const VkDeviceSize bytes = static_cast<VkDeviceSize>(target_width_) * target_height_ * 4;
         Buffer             readback = gpu_.MakeBuffer(bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+        Image              output = gpu_.MakeImage(target_width_, target_height_, 1, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, kReadFormat);
         gpu_.OneShot([&](VkCommandBuffer commands) {
+            Barrier(commands, output.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, 0,
+                    VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+            DrawOutput(commands, target_, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, output.view, kReadFormat, {target_width_, target_height_});
+            Barrier(commands, output.image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                    VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
             VkBufferImageCopy copy = {};
             copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
             copy.imageExtent = {target_width_, target_height_, 1};
-            vkCmdCopyImageToBuffer(commands, target_.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback.buffer, 1, &copy);
+            vkCmdCopyImageToBuffer(commands, output.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback.buffer, 1, &copy);
             CopiesDone(commands, VK_PIPELINE_STAGE_2_HOST_BIT, VK_ACCESS_2_HOST_READ_BIT);
         });
         const auto *data = static_cast<const std::uint8_t *>(readback.mapped);
         std::vector<std::uint8_t> pixels(data, data + bytes);
         gpu_.DestroyBuffer(readback);
+        gpu_.DestroyImage(output);
         *width = target_width_;
         *height = target_height_;
         return pixels;
@@ -1808,7 +1815,7 @@ private:
             // A tick played after this draws over the target, and the refreshes until the next new picture show this one.
             has_shown_ = keep_shown_;
             if (keep_shown_) {
-                Barrier(frame.commands, shown_.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT, 0, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+                Barrier(frame.commands, shown_.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, 0, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
                         VK_ACCESS_2_TRANSFER_WRITE_BIT);
                 VkImageCopy copy = {};
                 copy.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
@@ -1817,22 +1824,61 @@ private:
                 vkCmdCopyImage(frame.commands, target_.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, shown_.image, VK_IMAGE_LAYOUT_GENERAL, 1, &copy);
                 CopiesDone(frame.commands);
             }
-            CopyToWindow(frame, target_.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+            ShowOnWindow(frame, target_, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
         }
         SendFrame(frame);
     }
 
-    void CopyToWindow(Frame &frame, VkImage picture, VkImageLayout layout) {
-        Barrier(frame.commands, gpu_.Images()[image_index_], VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT, 0,
-                VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
-        VkImageBlit blit = {};
-        blit.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-        blit.srcOffsets[1] = {static_cast<std::int32_t>(target_width_), static_cast<std::int32_t>(target_height_), 1};
-        blit.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-        blit.dstOffsets[1] = {static_cast<std::int32_t>(gpu_.Extent().width), static_cast<std::int32_t>(gpu_.Extent().height), 1};
-        vkCmdBlitImage(frame.commands, picture, layout, gpu_.Images()[image_index_], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_LINEAR);
-        Barrier(frame.commands, gpu_.Images()[image_index_], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-                VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT, 0);
+    void ShowOnWindow(Frame &frame, const Image &picture, VkImageLayout layout) {
+        const VkImage window = gpu_.Images()[image_index_];
+        Barrier(frame.commands, window, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT, 0,
+                VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+        DrawOutput(frame.commands, picture, layout, gpu_.ImageViews()[image_index_], gpu_.ImageFormat(), gpu_.Extent());
+        Barrier(frame.commands, window, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT, 0);
+    }
+
+    // Everything shown goes through here, and so does reading a picture back. A read is what a window of the target's size gets, in 8 bits.
+    void DrawOutput(VkCommandBuffer commands, const Image &picture, VkImageLayout layout, VkImageView to, VkFormat format, VkExtent2D extent) {
+        const bool move = layout != VK_IMAGE_LAYOUT_GENERAL;
+        if (move) {
+            Barrier(commands, picture.image, layout, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT,
+                    VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+        }
+        VkRenderingAttachmentInfo attachment = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+        attachment.imageView = to;
+        attachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        attachment.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+        attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        VkRenderingInfo rendering = {VK_STRUCTURE_TYPE_RENDERING_INFO};
+        rendering.renderArea.extent = extent;
+        rendering.layerCount = 1;
+        rendering.colorAttachmentCount = 1;
+        rendering.pColorAttachments = &attachment;
+        const VkPipeline pipeline = pipelines_.Output(format);
+        vkCmdBeginRendering(commands, &rendering);
+        vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+        const VkViewport viewport = {0.0f, 0.0f, static_cast<float>(extent.width), static_cast<float>(extent.height), 0.0f, 1.0f};
+        const VkRect2D   scissor = {{0, 0}, extent};
+        vkCmdSetViewport(commands, 0, 1, &viewport);
+        vkCmdSetScissor(commands, 0, 1, &scissor);
+        // At the same size each pixel is its texel exactly, which filtering could only blur by rounding.
+        Material material;
+        material.filter = extent.width == target_width_ && extent.height == target_height_ ? Filter::Nearest : Filter::Linear;
+        material.wrap_u = material.wrap_v = Wrap::Clamp;
+        VkDescriptorImageInfo image = {pipelines_.SamplerFor(material), picture.view, move ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_GENERAL};
+        VkWriteDescriptorSet  write = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+        write.dstBinding = 0;
+        write.descriptorCount = 1;
+        write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        write.pImageInfo = &image;
+        pipelines_.PushDescriptors()(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.Layout(), 0, 1, &write);
+        vkCmdDraw(commands, 3, 1, 0, 0);
+        vkCmdEndRendering(commands);
+        if (move) {
+            Barrier(commands, picture.image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, layout, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
+                    VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
+        }
     }
 
     // Gives a refresh the picture already up, for far less than drawing it. False if the window had no image to draw on.
@@ -1848,7 +1894,7 @@ private:
         VkCommandBufferBeginInfo begin = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
         begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
         Check(vkBeginCommandBuffer(frame.commands, &begin), "vkBeginCommandBuffer");
-        CopyToWindow(frame, shown_.image, VK_IMAGE_LAYOUT_GENERAL);
+        ShowOnWindow(frame, shown_, VK_IMAGE_LAYOUT_GENERAL);
         SendFrame(frame);
         return true;
     }
@@ -1858,7 +1904,7 @@ private:
 
         VkSemaphoreSubmitInfo wait = {VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO};
         wait.semaphore = frame.acquired;
-        wait.stageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
+        wait.stageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT; // nothing in the frame touches the window before its last pass, whose barrier goes on from here
         VkSemaphoreSubmitInfo signal = {VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO};
         VkCommandBufferSubmitInfo commands = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO};
         commands.commandBuffer = frame.commands;

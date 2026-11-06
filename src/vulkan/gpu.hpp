@@ -15,6 +15,7 @@
 namespace noktus {
 
 constexpr VkFormat           kColorFormat = VK_FORMAT_R8G8B8A8_UNORM;
+constexpr VkFormat           kReadFormat = VK_FORMAT_R8G8B8A8_UNORM; // pictures read back, whatever the scene is held in: four bytes a pixel
 constexpr VkFormat           kDepthFormat = VK_FORMAT_D32_SFLOAT_S8_UINT;
 constexpr VkImageAspectFlags kDepthAspects = VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
 
@@ -94,11 +95,13 @@ public:
     /** Waits for the frame presented with this id to reach the display. VK_TIMEOUT if it hasn't. */
     VkResult                        WaitForPresent(std::uint64_t id, std::uint64_t timeout_nanoseconds) const;
     const std::vector<VkImage>     &Images() const { return images_; }
+    const std::vector<VkImageView> &ImageViews() const { return image_views_; }
+    VkFormat                        ImageFormat() const { return image_format_; }
     const std::vector<VkSemaphore> &Rendered() const { return rendered_; }
 
     Buffer MakeBuffer(VkDeviceSize size, VkBufferUsageFlags usage) const;
     void   DestroyBuffer(Buffer &buffer) const;
-    Image  MakeImage(std::uint32_t width, std::uint32_t height, std::uint32_t levels, VkImageUsageFlags usage) const;
+    Image  MakeImage(std::uint32_t width, std::uint32_t height, std::uint32_t levels, VkImageUsageFlags usage, VkFormat format = kColorFormat) const;
     void   DestroyImage(Image &image) const;
     void   MakeDepth(std::uint32_t width, std::uint32_t height, VkImage *image, VkDeviceMemory *memory, VkImageView *view) const;
 
@@ -141,6 +144,8 @@ private:
     VkSwapchainKHR           swapchain_ = VK_NULL_HANDLE;
     VkExtent2D               extent_ = {};
     std::vector<VkImage>     images_;
+    std::vector<VkImageView> image_views_;
+    VkFormat                 image_format_ = VK_FORMAT_UNDEFINED;
     std::vector<VkSemaphore> rendered_;
     std::string              device_name_;
     bool                     can_blit_depth_ = false;

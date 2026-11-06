@@ -61,11 +61,11 @@ Work this creates:
 
 ## Colour
 
-3D is linear HDR under PBR rules. 2D and UI stay SDR in their own target.
+3D is linear HDR under PBR rules from step 7. Until then the scene holds today's gamma values, in float from step 5. 2D and UI stay SDR in their own target.
 
 ## HDR
 
-Today's swapchain asks for 8-bit UNORM in `SRGB_NONLINEAR` (`src/vulkan/gpu.cpp`), so all of this is new.
+Today's swapchain asks for 8-bit UNORM in `SRGB_NONLINEAR` (`src/vulkan/gpu.cpp`), so all of this is new, apart from the output pass everything shown already goes through (`output.frag`). See [STEP5_PLAN.md](STEP5_PLAN.md).
 
 Rules, each aimed at a reason people reach for Special K or RenoDX:
 

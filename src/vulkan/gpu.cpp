@@ -147,14 +147,14 @@ void Gpu::DestroyBuffer(Buffer &buffer) const {
     buffer = {};
 }
 
-Image Gpu::MakeImage(std::uint32_t width, std::uint32_t height, std::uint32_t levels, VkImageUsageFlags usage) const {
+Image Gpu::MakeImage(std::uint32_t width, std::uint32_t height, std::uint32_t levels, VkImageUsageFlags usage, VkFormat format) const {
     Image image;
     image.width = width;
     image.height = height;
     image.levels = levels;
     VkImageCreateInfo info = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
     info.imageType = VK_IMAGE_TYPE_2D;
-    info.format = kColorFormat;
+    info.format = format;
     info.extent = {width, height, 1};
     info.mipLevels = levels;
     info.arrayLayers = 1;
@@ -166,7 +166,7 @@ Image Gpu::MakeImage(std::uint32_t width, std::uint32_t height, std::uint32_t le
     VkImageViewCreateInfo view = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
     view.image = image.image;
     view.viewType = VK_IMAGE_VIEW_TYPE_2D;
-    view.format = kColorFormat;
+    view.format = format;
     view.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, levels, 0, 1};
     Check(vkCreateImageView(device_, &view, nullptr, &image.view), "vkCreateImageView");
     return image;
@@ -561,6 +561,10 @@ void Gpu::DestroySwapchain() {
         vkDestroySemaphore(device_, semaphore, nullptr);
     }
     rendered_.clear();
+    for (VkImageView view : image_views_) {
+        vkDestroyImageView(device_, view, nullptr);
+    }
+    image_views_.clear();
 }
 
 VkPresentModeKHR Gpu::PickPresentMode() const {
@@ -612,7 +616,7 @@ void Gpu::CreateSwapchain() {
     info.imageColorSpace = format.colorSpace;
     info.imageExtent = extent;
     info.imageArrayLayers = 1;
-    info.imageUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    info.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
     info.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
     info.preTransform = capabilities.currentTransform;
     info.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
@@ -641,6 +645,16 @@ void Gpu::CreateSwapchain() {
     vkGetSwapchainImagesKHR(device_, swapchain_, &count, nullptr);
     images_.resize(count);
     vkGetSwapchainImagesKHR(device_, swapchain_, &count, images_.data());
+    image_format_ = format.format;
+    image_views_.resize(count);
+    for (std::uint32_t i = 0; i < count; i++) {
+        VkImageViewCreateInfo view = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+        view.image = images_[i];
+        view.viewType = VK_IMAGE_VIEW_TYPE_2D;
+        view.format = format.format;
+        view.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        Check(vkCreateImageView(device_, &view, nullptr, &image_views_[i]), "vkCreateImageView");
+    }
     rendered_.resize(count);
     for (std::uint32_t i = 0; i < count; i++) {
         VkSemaphoreCreateInfo semaphore = {VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};

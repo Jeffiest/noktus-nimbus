@@ -58,10 +58,12 @@ pacing to the display (see "Frame pacing" in `MoonSea/MoonSea-notes.md`), and fi
 conversion already sits in one place (`MGPortLogicalX`, `MGPortLogicalY` and friends in `gs_state.cpp`).
 Done when: all scenes are very close to Chronicle, on Windows, Linux and macOS.
 
-**5. Linear HDR and output (M).**
-RGBA16F scene, neutral tone map, SDR and HDR output transforms, UI target and paper-white composite, dithering. Display
-settings and a calibration screen. The settings framework starts here, so each later feature adds its own row.
-Done when: SDR is the accepted reference, and the user has checked HDR on the Windows display.
+**5. Float output and HDR (M).**
+RGBA16F scene still holding today's gamma values, SDR and HDR output transforms, UI target and paper-white composite,
+dithering. Display settings and a calibration screen. The settings framework starts here, so each later feature adds its
+own row. Side-by-side pictures of a linear scene, for the owner, ahead of step 7. Plan: [STEP5_PLAN.md](STEP5_PLAN.md).
+Done when: SDR is the accepted reference, and the user has checked HDR on the Windows display. HDR looks like SDR until
+real light gives it highlights: what's checked here is the path, paper white and the blacks.
 
 ## Real light
 
@@ -74,8 +76,9 @@ on those vectors, before the interface goes on: which kind is an open question i
 Done when: every material has a class, the hand-decided ones are listed, scenes look correct, and edges are smooth
 without softening the game's textures.
 
-**7. Real lighting (L).**
-Per-pixel lights from cfg presets, sun arc with moon fade, event script lights, thunder, ambient floor (GI tier 1), real
+**7. Linear and real lighting (L).**
+The scene goes linear with a neutral tone map, and a first pass over the game's blends follows at once, so nothing stays
+wrong until step 11. Then per-pixel lights from cfg presets, sun arc with moon fade, event script lights, thunder, ambient floor (GI tier 1), real
 part lamps and fires, interiors as baked lightmaps, minimum brightness on faces.
 Done when: each time of day looks correct in every scene, and dark maps stay dark.
 
@@ -97,7 +100,7 @@ Done when: water looks better everywhere, and fishing and `in_water` behave exac
 ## Finish
 
 **11. Effects and post (L).**
-Re-tune every 3D effect for linear colour. Depth of field with a character rule, heat haze from depth, shimmer, lens
+The final re-tuning of every 3D effect for linear colour, on top of step 7's first pass. Depth of field with a character rule, heat haze from depth, shimmer, lens
 flare (async depth), title trails and fog, frame feedback per tick (14 to 18).
 Done when: every effect passes side by side.
 
