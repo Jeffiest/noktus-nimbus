@@ -24,6 +24,24 @@ public:
     /** Frames are about to come some other way, so what's been learnt about them no longer holds. What's been counted as missed stays counted. */
     void ForgetTiming();
 
+    /** Whether enough frames have been seen to tell the refresh, and frames land on a grid of them rather than as they finish. */
+    bool Measured() const { return gap_count_ >= kGapsToMeasure && !variable_; }
+
+    /** For pictures this far apart, whether this refresh brings a new one rather than showing the last again. Once a refresh, when Measured. */
+    bool NewPicture(double spacing);
+
+    /** The next refresh brings a new picture, however long since the last. */
+    void StopHolding() {
+        refreshes_owed_ = 0.0;
+        refreshes_gone_ = 0.0;
+    }
+
+    /** A frame went to the display and when it got there will never be known. The gap to the next one seen covers it, so that gap says nothing of the refresh, and it isn't counted twice. */
+    void NoteUnseen() {
+        refreshes_gone_ += 1.0;
+        unseen_ += 1.0;
+    }
+
     /** The time between frames at the moment, or 0 before it's known. */
     double Interval() const { return interval_; }
 
@@ -34,6 +52,8 @@ public:
     bool Variable() const { return variable_; }
 
 private:
+    static constexpr std::size_t kGapsToMeasure = 16;
+
     double        shown_ = 0.0; // smoothed: a timestamp read after waking carries the scheduler's noise
     double        interval_ = 0.0;
     void   NoteGap(double gap);
@@ -50,6 +70,9 @@ private:
     };
     std::array<Promise, 4> waiting_{}; // the latest frames drawn, going round: a frame may never be reported, so they're found by number, not by order
     int           count_ = 0;
+    double        refreshes_owed_ = 0.0; // before the next new picture
+    double        refreshes_gone_ = 0.0; // seen since NewPicture last asked
+    double        unseen_ = 0.0;         // frames since the last seen, already in that
     std::uint64_t missed_ = 0;
 };
 

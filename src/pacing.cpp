@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <span>
 
 namespace noktus {
 
@@ -33,6 +34,9 @@ constexpr double kTimestampNoise = 0.0006;
 // How far past a refresh a frame may be ready and still be counted on to make it, and how many refreshes ahead of the frame the count may run, as parts of an interval.
 constexpr double kLateBy = 0.25;
 constexpr double kFarAhead = 1.0;
+
+// How close a spacing must be to a whole number of refreshes to be that number, as a part of it: a limit of 60 on a display really running at 60.06 shouldn't skip a picture now and then.
+constexpr double kNearlyWhole = 0.02;
 
 // How much faster than real time motion may run to catch up.
 constexpr double kCatchUp = 1.5;
@@ -74,12 +78,16 @@ void DisplayClock::NoteShown(double at, std::uint64_t frame) {
         count_ = 2;
         return;
     }
-    NoteGap(gap);
+    if (unseen_ == 0.0) {
+        NoteGap(gap);
+    }
     // On a grid, a gap of about two intervals is a refresh missed, not a slower display. Off it, a long gap is a stall, and says nothing about the interval.
     const double refreshes = variable_ ? 1.0 : std::max(1.0, std::round(gap / interval_));
-    if (refreshes > 1.0) {
+    if (refreshes > 1.0 + unseen_) {
         missed_++;
     }
+    refreshes_gone_ += std::max(refreshes - unseen_, 0.0);
+    unseen_ = 0.0;
     interval_ += (std::min(gap / refreshes, interval_ * 2.0) - interval_) * kIntervalFollow;
     const double expected = shown_ + interval_ * refreshes;
     shown_ = expected + (at - expected) * kPhaseFollow;
@@ -90,18 +98,19 @@ void DisplayClock::NoteShown(double at, std::uint64_t frame) {
 // they aren't. It's also how the interval gets put right: a first reading, or a window moved to another display, can leave it at a fraction of the truth, where every gap looks whole.
 void DisplayClock::NoteGap(double gap) {
     gaps_[gap_count_++ % gaps_.size()] = gap;
-    if (gap_count_ < gaps_.size()) {
+    if (gap_count_ < kGapsToMeasure) {
         return;
     }
     std::array<double, 64> sorted = gaps_;
-    const auto             quarter = sorted.begin() + static_cast<std::ptrdiff_t>(sorted.size() / 4);
-    std::ranges::nth_element(sorted, quarter);
+    const std::span        seen(sorted.data(), std::min(gap_count_, sorted.size()));
+    const auto             quarter = seen.begin() + static_cast<std::ptrdiff_t>(seen.size() / 4);
+    std::ranges::nth_element(seen, quarter);
     const double refresh = *quarter;
-    for (double &value : sorted) {
+    for (double &value : seen) {
         value = std::fabs(value - std::max(1.0, std::round(value / refresh)) * refresh);
     }
-    const auto middle = sorted.begin() + static_cast<std::ptrdiff_t>(sorted.size() / 2);
-    std::ranges::nth_element(sorted, middle);
+    const auto middle = seen.begin() + static_cast<std::ptrdiff_t>(seen.size() / 2);
+    std::ranges::nth_element(seen, middle);
     // A change of mind takes many frames, because each one moves when frames are expected.
     votes_ = std::clamp(votes_ + (*middle > std::max(refresh * kVariableFrom, kTimestampNoise) ? 1 : -1), 0, kMostVotes);
     if (votes_ == kMostVotes) {
@@ -128,6 +137,28 @@ double DisplayClock::NextShow(double now, double draw_time, int frames_ahead) co
         next = shown_ + std::ceil((ready - shown_) / interval_) * interval_;
     }
     return next;
+}
+
+// A frame shows on the refresh after it's handed over, and how long before that it has to be, which depends on the GPU and whatever stands before the display, can't be seen from here and
+// moves: aiming a frame at a refresh some way off misses. So every refresh is given a frame, as with no limit at all, and all that's limited is how many of them are new. It goes by the
+// refreshes really seen, not the frames, so a picture that takes a while doesn't slow the rate, and a frame never reported still counts, or pictures would stop. A spacing that isn't a whole number of refreshes can only be held on average, and takes turns.
+bool DisplayClock::NewPicture(double spacing) {
+    double       refreshes = spacing / interval_;
+    const double whole = std::round(refreshes);
+    if (std::fabs(refreshes - whole) < whole * kNearlyWhole) {
+        refreshes = whole;
+    }
+    if (refreshes <= 1.0) {
+        StopHolding();
+        return true;
+    }
+    refreshes_owed_ -= refreshes_gone_;
+    refreshes_gone_ = 0.0;
+    if (refreshes_owed_ > 0.5) {
+        return false;
+    }
+    refreshes_owed_ = std::max(refreshes_owed_, -refreshes) + refreshes; // after a stop, there's no catching up on what was lost
+    return true;
 }
 
 void DisplayClock::NoteDrawn(double show, std::uint64_t frame) {

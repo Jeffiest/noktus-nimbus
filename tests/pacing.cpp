@@ -2,6 +2,7 @@
 #include <cmath>
 #include <cstdio>
 #include <random>
+#include <utility>
 #include <vector>
 
 #include "pacing.hpp"
@@ -120,10 +121,110 @@ void ForgettingTimingKeepsTheNewWayFromLookingLate() {
     Check("and the new way isn't taken for missed refreshes", clock.Missed() - missed <= 1, static_cast<double>(clock.Missed() - missed));
 }
 
+// How many refreshes each new picture stays up for, with a frame given to every refresh of a display running a little off its stated rate, as real ones do.
+std::vector<int> PictureLengths(double refresh, double limit, int refreshes, int lost_to_each_picture = 0) {
+    noktus::DisplayClock clock;
+    double               at = 1.0;
+    std::vector<int>     lengths;
+    int                  since = 0;
+    int                  lost = 0;
+    for (int i = 0; i < refreshes; i++) {
+        clock.NoteShown(at += refresh * (1 + lost));
+        since += 1 + lost;
+        lost = 0;
+        if (clock.Measured() && clock.NewPicture(1.0 / limit)) {
+            lengths.push_back(since);
+            since = 0;
+            lost = lost_to_each_picture;
+        }
+    }
+    lengths.erase(lengths.begin(), lengths.begin() + 3); // the refreshes before it was measured count against the first
+    return lengths;
+}
+
+void LimitsCountRefreshes() {
+    for (const auto [limit, refreshes] : {std::pair{60.0, 4}, {120.0, 2}, {30.0, 8}, {20.0, 12}}) {
+        const std::vector<int> lengths = PictureLengths(1.0 / 239.96, limit, 20000);
+        Check("a limit that divides the refresh gives every picture the same time", std::ranges::all_of(lengths, [&](int length) { return length == refreshes; }), limit);
+    }
+    {
+        const std::vector<int> lengths = PictureLengths(1.0 / 240.0, 144.0, 20000);
+        double                 total = 0.0;
+        for (const int length : lengths) {
+            total += length;
+        }
+        Check("one that doesn't holds on average", std::fabs(static_cast<double>(lengths.size()) * 240.0 / total - 144.0) < 0.1, total);
+        Check("taking turns between the two nearest", std::ranges::all_of(lengths, [](int length) { return length == 1 || length == 2; }));
+    }
+    Check("a limit just below the refresh shows every frame new", std::ranges::all_of(PictureLengths(1.0 / 60.06, 60.0, 2000), [](int length) { return length == 1; }));
+    {
+        // A heavy picture holds the next frame up, and the refreshes it costs are part of its time.
+        const std::vector<int> lengths = PictureLengths(1.0 / 239.96, 60.0, 20000, 1);
+        Check("a picture that costs a refresh doesn't slow the rate", std::ranges::all_of(lengths, [](int length) { return length == 4; }), static_cast<double>(lengths.size()));
+    }
+    Check("as does one above it", std::ranges::all_of(PictureLengths(1.0 / 240.0, 300.0, 2000), [](int length) { return length == 1; }));
+    {
+        // Every frame's report can go missing, when ticks and frames keep the same time: pictures can't stop for it.
+        noktus::DisplayClock clock;
+        double               at = 1.0;
+        for (int i = 0; i < 100; i++) {
+            clock.NoteShown(at += 1.0 / 240.0);
+        }
+        int pictures = 0;
+        for (int i = 0; i < 2000; i++) {
+            pictures += clock.NewPicture(1.0 / 60.0) ? 1 : 0;
+            clock.NoteUnseen();
+        }
+        Check("frames never reported still count", pictures >= 499 && pictures <= 501, pictures);
+        // Half reported: the gap to each one seen covers the one before, which mustn't count again.
+        pictures = 0;
+        for (int i = 0; i < 2000; i += 2) {
+            pictures += clock.NewPicture(1.0 / 60.0) ? 1 : 0;
+            clock.NoteUnseen();
+            pictures += clock.NewPicture(1.0 / 60.0) ? 1 : 0;
+            clock.NoteShown(at += 2.0 / 240.0);
+        }
+        Check("and aren't counted twice", pictures >= 499 && pictures <= 501, pictures);
+        Check("nor do gaps across them change the refresh", std::fabs(clock.Interval() - 1.0 / 240.0) < 0.0002, clock.Interval() * 1000.0);
+        pictures = 0;
+        for (int i = 0; i < 2000; i += 2) {
+            pictures += clock.NewPicture(1.0 / 120.0) ? 1 : 0;
+            clock.NoteUnseen();
+            pictures += clock.NewPicture(1.0 / 120.0) ? 1 : 0;
+            clock.NoteShown(at += 2.0 / 240.0);
+        }
+        Check("so a limit near the refresh holds with half unreported", pictures >= 999 && pictures <= 1001, pictures);
+    }
+    {
+        // A first reading far too short: every later gap looks like a whole number of them.
+        noktus::DisplayClock clock;
+        double               at = 1.0;
+        clock.NoteShown(at);
+        clock.NoteShown(at += 0.001);
+        for (int i = 0; i < 40 && !clock.Measured(); i++) {
+            clock.NoteShown(at += 1.0 / 240.0);
+        }
+        Check("a bad first reading is put right before a limit goes by it", clock.Measured() && std::fabs(clock.Interval() - 1.0 / 240.0) < 0.0003, clock.Interval() * 1000.0);
+    }
+    {
+        // The refresh goes on being measured, since every refresh has a frame.
+        noktus::DisplayClock clock;
+        double               at = 1.0;
+        for (int i = 0; i < 500; i++) {
+            clock.NoteShown(at += 1.0 / 240.0);
+        }
+        for (int i = 0; i < 500; i++) {
+            clock.NoteShown(at += 1.0 / 100.0);
+        }
+        Check("a window moved to a slower display is followed", std::fabs(clock.Interval() - 0.01) < 0.0005, clock.Interval() * 1000.0);
+    }
+}
+
 } // namespace
 
 int main() {
     ForgettingTimingKeepsTheNewWayFromLookingLate();
+    LimitsCountRefreshes();
     {
         Run run;
         run.Go();

@@ -39,6 +39,8 @@ constexpr VkDeviceSize  kUploadBytes = 32u << 20;
 // How long the render thread waits on the display at a stretch: it looks up between waits, since a game can be waiting on it, and gives up on a frame after the longest.
 constexpr std::uint64_t kDisplayWait = 2'000'000;
 constexpr double        kLongestDisplayWait = 0.05;
+constexpr double        kLongestMeasuring = 0.5; // frames that aren't being reported can't hold off a limit for longer
+constexpr double        kPlayingTooLong = 0.001; // longer, and when a frame was seen can't be told from when the wait ended
 // A window that isn't being shown may never give an image back. A frame is skipped, not waited for.
 constexpr std::uint64_t kAcquireWait = 5'000'000;
 // Without display timing the swapchain is what sets the pace, so it has to be given longer than the slowest refresh.
@@ -703,6 +705,7 @@ private:
         twins_.clear();
         gpu_.DestroyImage(older_frame_);
         gpu_.DestroyImage(target_);
+        gpu_.DestroyImage(shown_);
         DestroyDepth();
         CreateTarget();
         std::vector<Image> old;
@@ -834,10 +837,16 @@ private:
         }
     }
 
-    // What frames did under the old way says nothing about the new one, and judged by it they'd all look late.
-    void StartPacingAgain() {
+    // What frames did under the old way says nothing about the new one, and judged by it they'd all look late. A refresh that's been measured still stands if only the limit changed.
+    void StartPacingAgain(bool keep_refresh = false) {
         const std::scoped_lock hand(hand_lock_);
-        display_.ForgetTiming();
+        if (keep_refresh) {
+            display_.StopHolding();
+        } else {
+            display_.ForgetTiming();
+            measuring_since_ = 0.0;
+            spaced_by_clock_ = false;
+        }
         missed_at_check_ = display_.Missed();
         frames_ahead_ = 1;
         clean_checks_ = 0;
@@ -860,20 +869,39 @@ private:
         StartPacingAgain();
     }
 
-    // Frames are spaced from when the last was due, so the rate holds on average even when a refresh grid can't land on it. One running late doesn't earn the next ones an early start.
-    // False once it's time to stop.
+    // On a display with a grid, every refresh gets a frame and only some of them are new, once they've run free for long enough to measure one: see DisplayClock::NewPicture. Otherwise, or if
+    // that can't be measured, frames are spaced from when the last was due, and one running late doesn't earn the next ones an early start. False once it's time to stop.
     bool HoldToFrameLimit() {
         const double limit = frame_limit_.load();
+        // Frames spaced evenly by the clock look like a grid, and would have it decide there was no need for a limit. A variable display running flat out looks like one too, until it's found.
+        spaced_by_clock_ = limit > 0.0 && (spaced_by_clock_ || display_.Variable());
+        const bool on_grid = gpu_.CanWaitForPresent() && gpu_.HoldsFrames() && !spaced_by_clock_;
+        new_picture_ = true;
+        keep_shown_ = limit > 0.0 && on_grid;
         if (limit != limit_followed_) {
             limit_followed_ = limit;
-            StartPacingAgain();
+            StartPacingAgain(on_grid || spaced_by_clock_);
         }
         if (limit <= 0.0) {
             next_frame_due_ = 0.0;
             return true;
         }
         const double spacing = 1.0 / limit;
-        next_frame_due_ = std::max(next_frame_due_ + spacing, Now() - spacing);
+        if (measuring_since_ == 0.0) {
+            measuring_since_ = Now();
+        }
+        if (on_grid && display_.Measured()) {
+            new_picture_ = display_.NewPicture(spacing);
+            return true;
+        }
+        if (on_grid && Now() - measuring_since_ < kLongestMeasuring) {
+            return true;
+        }
+        {
+            const std::scoped_lock hand(hand_lock_);
+            display_.StopHolding();
+            next_frame_due_ = std::max(next_frame_due_ + spacing, Now() - spacing);
+        }
         while (true) {
             const double left = next_frame_due_ - Now();
             if (left <= 0.0) {
@@ -909,14 +937,17 @@ private:
         const double lead = interval * frames_ahead_;
         const double show = display_.NextShow(started, draw_time_, frames_ahead_);
         PlayWanted(show, lead);
-        float moment = 1.0f;
+        const bool new_picture = new_picture_ || !has_shown_;
+        float      moment = 1.0f;
         {
             const std::scoped_lock hand(hand_lock_);
             if (pace_.ticks == 0) {
                 return true;
             }
-            const TickMoment at = tick_clock_.MomentAt(show, lead);
-            moment = interpolate_.load() ? at.moment : 1.0f;
+            if (new_picture) {
+                const TickMoment at = tick_clock_.MomentAt(show, lead);
+                moment = interpolate_.load() ? at.moment : 1.0f;
+            }
         }
         std::uint64_t id = 0;
         bool          drawn = false;
@@ -925,7 +956,7 @@ private:
         {
             const std::scoped_lock gpu(gpu_lock_);
             const double           before = Now();
-            drawn = DrawMoment(moment, true);
+            drawn = new_picture ? DrawMoment(moment, true) : ShowAgain();
             spent = Now() - before;
             id = present_id_;
             linking = link_seconds_;
@@ -933,12 +964,12 @@ private:
         }
         {
             const std::scoped_lock hand(hand_lock_);
-            frame_work_ += drawn ? spent : 0.0;
+            frame_work_ += drawn && new_picture ? spent : 0.0;
             link_work_ += linking;
-            pace_.frames += drawn ? 1 : 0;
+            pace_.frames += drawn && new_picture ? 1 : 0;
         }
         if (drawn) {
-            frames_shown_.fetch_add(1);
+            frames_shown_.fetch_add(new_picture ? 1 : 0);
         } else {
             PlayWanted(show, lead, true);
             // Nothing to show on, as when minimised: ticks still have to be played, but there's no hurry to look again.
@@ -946,7 +977,9 @@ private:
             return true;
         }
         display_.NoteDrawn(show, id);
-        draw_time_ += (Now() - started - draw_time_) * 0.05;
+        if (new_picture) {
+            draw_time_ += (Now() - started - draw_time_) * 0.05;
+        }
         std::uint64_t awaited = id;
         const bool    holds_frames = gpu_.HoldsFrames();
         if (gpu_.CanWaitForPresent() && holds_frames) {
@@ -955,7 +988,8 @@ private:
             // Moving to a frame ahead asks after one already reported.
             if (awaited <= reported_id_ || awaited <= presented_before_swapchain_ || !WaitUntilShown(awaited, show, lead)) {
                 const std::scoped_lock hand(hand_lock_);
-                last_shown_ = 0.0; // when this one was seen isn't known, so the next can't say how long it took
+                last_shown_ = new_picture ? 0.0 : last_shown_; // when this one was seen isn't known, so the next can't say how long it took
+                display_.NoteUnseen();
                 return true;
             }
             reported_id_ = awaited;
@@ -965,13 +999,15 @@ private:
         }
         const double shown = Now();
         const std::scoped_lock hand(hand_lock_);
-        if (last_shown_ > 0.0) {
-            if (intervals_.size() == kIntervalsKept) {
-                intervals_.erase(intervals_.begin(), intervals_.begin() + static_cast<std::ptrdiff_t>(kIntervalsKept / 2));
+        if (new_picture) { // what's seen is how long each new picture stays up
+            if (last_shown_ > 0.0) {
+                if (intervals_.size() == kIntervalsKept) {
+                    intervals_.erase(intervals_.begin(), intervals_.begin() + static_cast<std::ptrdiff_t>(kIntervalsKept / 2));
+                }
+                intervals_.push_back(static_cast<float>((shown - last_shown_) * 1000.0));
             }
-            intervals_.push_back(static_cast<float>((shown - last_shown_) * 1000.0));
+            last_shown_ = shown;
         }
-        last_shown_ = shown;
         display_.NoteShown(shown, awaited);
         // Missing refreshes costs more than a refresh of latency, so a frame queues ahead once they're being missed, and stops once they've long stopped.
         frames_since_check_++;
@@ -998,22 +1034,19 @@ private:
         return true;
     }
 
-    std::uint64_t TicksPlayed() const {
-        const std::scoped_lock hand(hand_lock_);
-        return pace_.ticks;
-    }
-
     // False if it hasn't arrived after a long while, as with a window nobody can see, or there's nothing to learn from when it did.
     bool WaitUntilShown(std::uint64_t id, double show, double lead) {
         const double gave_up = Now() + kLongestDisplayWait;
         VkResult     result = gpu_.WaitForPresent(id, kDisplayWait);
         while (result == VK_TIMEOUT) {
-            // The display doesn't get to hold up a tick. Playing one takes long enough that the time this returns says nothing about when the frame was seen.
-            const std::uint64_t ticks_before = TicksPlayed();
+            // The display doesn't get to hold up a tick. Playing a long one means the time this returns says nothing about when the frame was seen; giving up after every short one could
+            // lose every frame, when ticks and frames keep the same time.
+            const double before_playing = Now();
             PlayWanted(show, lead, true);
+            const double playing = Now() - before_playing;
             {
                 const std::scoped_lock hand(hand_lock_);
-                if (stop_ || Now() > gave_up || pace_.ticks != ticks_before) {
+                if (stop_ || Now() > gave_up || playing > kPlayingTooLong) {
                     return false;
                 }
             }
@@ -1532,12 +1565,11 @@ private:
         return false;
     }
 
-    bool BeginFrame(const Tick &tick) {
+    void ReclaimFrame(Frame &frame) {
         if (frame_unfinished_) {
             // Its fence would never signal, and its semaphore can't be used again.
             throw std::runtime_error("a frame failed before reaching the GPU, and the renderer can't go on");
         }
-        Frame &frame = frames_[frame_index_];
         Check(vkWaitForFences(gpu_.Device(), 1, &frame.done, VK_TRUE, UINT64_MAX), "vkWaitForFences");
         CollectDepthReads(frame);
         for (Image &image : frame.retired) {
@@ -1548,6 +1580,11 @@ private:
             gpu_.DestroyBuffer(buffer);
         }
         frame.retired_buffers.clear();
+    }
+
+    bool BeginFrame(const Tick &tick) {
+        Frame &frame = frames_[frame_index_];
+        ReclaimFrame(frame);
         // Before anything is begun, so running out of memory leaves the frame as it was.
         StagePixels(frame, moment_ == nullptr ? std::span(tick.pixels) : std::span<const std::uint8_t>{});
         for (auto &[id, twin] : twins_) {
@@ -1596,18 +1633,55 @@ private:
             CopiesDone(frame.commands);
         }
         if (showing_) {
-            Barrier(frame.commands, gpu_.Images()[image_index_], VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                    VK_PIPELINE_STAGE_2_TRANSFER_BIT, 0, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
-            VkImageBlit blit = {};
-            blit.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-            blit.srcOffsets[1] = {static_cast<std::int32_t>(target_width_), static_cast<std::int32_t>(target_height_), 1};
-            blit.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-            blit.dstOffsets[1] = {static_cast<std::int32_t>(gpu_.Extent().width), static_cast<std::int32_t>(gpu_.Extent().height), 1};
-            vkCmdBlitImage(frame.commands, target_.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, gpu_.Images()[image_index_],
-                           VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_LINEAR);
-            Barrier(frame.commands, gpu_.Images()[image_index_], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
-                    VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT, 0);
+            // A tick played after this draws over the target, and the refreshes until the next new picture show this one.
+            has_shown_ = keep_shown_;
+            if (keep_shown_) {
+                Barrier(frame.commands, shown_.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT, 0, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+                        VK_ACCESS_2_TRANSFER_WRITE_BIT);
+                VkImageCopy copy = {};
+                copy.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+                copy.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+                copy.extent = {target_width_, target_height_, 1};
+                vkCmdCopyImage(frame.commands, target_.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, shown_.image, VK_IMAGE_LAYOUT_GENERAL, 1, &copy);
+                CopiesDone(frame.commands);
+            }
+            CopyToWindow(frame, target_.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
         }
+        SendFrame(frame);
+    }
+
+    void CopyToWindow(Frame &frame, VkImage picture, VkImageLayout layout) {
+        Barrier(frame.commands, gpu_.Images()[image_index_], VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT, 0,
+                VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+        VkImageBlit blit = {};
+        blit.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        blit.srcOffsets[1] = {static_cast<std::int32_t>(target_width_), static_cast<std::int32_t>(target_height_), 1};
+        blit.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        blit.dstOffsets[1] = {static_cast<std::int32_t>(gpu_.Extent().width), static_cast<std::int32_t>(gpu_.Extent().height), 1};
+        vkCmdBlitImage(frame.commands, picture, layout, gpu_.Images()[image_index_], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_LINEAR);
+        Barrier(frame.commands, gpu_.Images()[image_index_], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+                VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT, 0);
+    }
+
+    // Gives a refresh the picture already up, for far less than drawing it. False if the window had no image to draw on.
+    bool ShowAgain() {
+        Frame &frame = frames_[frame_index_];
+        ReclaimFrame(frame);
+        showing_ = gpu_.HasWindow();
+        if (!showing_ || !AcquireImage(frame)) {
+            return false;
+        }
+        frame_unfinished_ = true;
+        Check(vkResetCommandBuffer(frame.commands, 0), "vkResetCommandBuffer");
+        VkCommandBufferBeginInfo begin = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+        begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+        Check(vkBeginCommandBuffer(frame.commands, &begin), "vkBeginCommandBuffer");
+        CopyToWindow(frame, shown_.image, VK_IMAGE_LAYOUT_GENERAL);
+        SendFrame(frame);
+        return true;
+    }
+
+    void SendFrame(Frame &frame) {
         Check(vkEndCommandBuffer(frame.commands), "vkEndCommandBuffer");
 
         VkSemaphoreSubmitInfo wait = {VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO};
@@ -1661,6 +1735,8 @@ private:
         target_ = gpu_.MakeImage(target_width_, target_height_, 1,
                             VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
         static_cast<Placement &>(target_) = ScreenPlacement(target_width_, target_height_, fit_);
+        shown_ = gpu_.MakeImage(target_width_, target_height_, 1, VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
+        has_shown_ = false;
         gpu_.MakeDepth(target_width_, target_height_, &depth_image_, &depth_memory_, &depth_view_);
     }
 
@@ -1846,6 +1922,7 @@ private:
         }
         gpu_.DestroyImage(older_frame_);
         gpu_.DestroyImage(target_);
+        gpu_.DestroyImage(shown_);
         if (scratch_.image != VK_NULL_HANDLE) {
             gpu_.DestroyImage(scratch_);
         }
@@ -2097,6 +2174,7 @@ private:
     std::thread                           render_thread_;
     std::atomic<PresentMode>              present_mode_;
     std::atomic<double>                   frame_limit_;
+    double                                measuring_since_ = 0.0; // render thread: when a limit began waiting for the refresh to be measured
     std::atomic<int>                      anisotropy_;
     double                                next_frame_due_ = 0.0; // render thread
     double                                limit_followed_ = 0.0; // render thread
@@ -2160,6 +2238,11 @@ private:
     std::map<TextureId, int>              doomed_textures_; // and the ticks to wait
     std::map<MeshId, int>                 doomed_meshes_;
     bool                                  has_picture_ = false;
+    Image                                 shown_;              // the picture last shown new, when frames are limited
+    bool                                  has_shown_ = false;
+    bool                                  keep_shown_ = false; // render thread
+    bool                                  new_picture_ = true; // render thread: whether this refresh brings one
+    bool                                  spaced_by_clock_ = false; // render thread: a limit found frames shown as they finish
     std::atomic<std::uint64_t>            dropped_ = 0;
     Image                                 scratch_;
     bool                                  first_pass_ = true;
