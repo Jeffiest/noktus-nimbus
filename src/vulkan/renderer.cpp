@@ -39,6 +39,8 @@ constexpr VkDeviceSize  kUploadBytes = 32u << 20;
 // How long the render thread waits on the display at a stretch: it looks up between waits, since a game can be waiting on it, and gives up on a frame after the longest.
 constexpr std::uint64_t kDisplayWait = 2'000'000;
 constexpr double        kLongestDisplayWait = 0.05;
+constexpr double        kFreeingPerFrame = 0.0005;
+constexpr std::size_t   kMostUnused = 8192; // past this, memory matters more than the moment it takes
 constexpr double        kLongestMeasuring = 0.5; // frames that aren't being reported can't hold off a limit for longer
 constexpr double        kPlayingTooLong = 0.001; // longer, and when a frame was seen can't be told from when the wait ended
 // A window that isn't being shown may never give an image back. A frame is skipped, not waited for.
@@ -105,6 +107,12 @@ public:
         }
         vkDeviceWaitIdle(gpu_.Device());
         DestroyDrawing();
+        for (Image &image : unused_images_) {
+            gpu_.DestroyImage(image);
+        }
+        for (Buffer &buffer : unused_buffers_) {
+            gpu_.DestroyBuffer(buffer);
+        }
         for (Frame &frame : frames_) {
             for (Image &image : frame.retired) {
                 gpu_.DestroyImage(image);
@@ -589,6 +597,7 @@ private:
     struct Twin {
         Image image;
         bool  active = false;
+        bool  of_screen = false; // what was last put in it this frame is a picture of this frame's screen
     };
 
     // What the game's thread knows of a texture.
@@ -1231,6 +1240,18 @@ private:
         return textures_.at(id);
     }
 
+    // Being drawn to this frame says nothing of this: a flame's glow is put together in a surface from plain textures, and moves with the camera like anything else.
+    bool OfScreen(TextureId id) const {
+        const auto twin = twins_.find(id);
+        return twin != twins_.end() && twin->second.active && twin->second.of_screen;
+    }
+
+    void NoteOfScreen(TextureId id, bool of_screen) {
+        if (const auto twin = twins_.find(id); twin != twins_.end()) {
+            twin->second.of_screen = of_screen;
+        }
+    }
+
     bool TwinActive(TextureId id) const {
         const auto twin = twins_.find(id);
         return twin != twins_.end() && twin->second.active;
@@ -1333,7 +1354,12 @@ private:
     void Run(const Tick &tick, const Tick::Flat &step) {
         const Tick::FlatRecord   &record = tick.flats[step.index];
         std::span<const Vertex2D> vertices = tick.FlatVertices(record);
-        if (record.scene >= 0 && carries_[static_cast<std::size_t>(record.scene)]) {
+        // A picture of the screen, taken again for this frame, already stands where this frame's camera put things: carrying it would move it twice.
+        const bool of_screen = OfScreen(record.material.albedo);
+        if (moment_ != nullptr && drawing_to_ != TextureId::None) {
+            NoteOfScreen(drawing_to_, of_screen);
+        }
+        if (record.scene >= 0 && carries_[static_cast<std::size_t>(record.scene)] && !of_screen) {
             const Image      &drawing = Drawing();
             const ClipMapping mapping = {2.0f * drawing.scale_x / static_cast<float>(drawing.width), 2.0f * drawing.scale_y / static_cast<float>(drawing.height),
                                          2.0f * drawing.offset_x / static_cast<float>(drawing.width) - 1.0f, 2.0f * drawing.offset_y / static_cast<float>(drawing.height) - 1.0f};
@@ -1420,6 +1446,7 @@ private:
                 return;
             }
             ActivateTwin(step.to, true);
+            NoteOfScreen(step.to, step.from == TextureId::None || OfScreen(step.from));
         }
         const Image &from = step.from == TextureId::None ? target_ : Current(step.from);
         const Image &to = step.to == TextureId::None ? target_ : Current(step.to);
@@ -1429,6 +1456,7 @@ private:
     void Run(const Tick &, const Tick::GrabScreen &step) {
         if (moment_ != nullptr) {
             ActivateTwin(step.surface, false);
+            NoteOfScreen(step.surface, true);
         }
         const Image &image = Current(step.surface);
         Copy(target_, {0, 0, target_.logical_width, target_.logical_height}, image, {0, 0, image.logical_width, image.logical_height}, VK_FILTER_LINEAR);
@@ -1572,14 +1600,25 @@ private:
         }
         Check(vkWaitForFences(gpu_.Device(), 1, &frame.done, VK_TRUE, UINT64_MAX), "vkWaitForFences");
         CollectDepthReads(frame);
-        for (Image &image : frame.retired) {
-            gpu_.DestroyImage(image);
-        }
+        unused_images_.insert(unused_images_.end(), frame.retired.begin(), frame.retired.end());
         frame.retired.clear();
-        for (Buffer &buffer : frame.retired_buffers) {
-            gpu_.DestroyBuffer(buffer);
-        }
+        unused_buffers_.insert(unused_buffers_.end(), frame.retired_buffers.begin(), frame.retired_buffers.end());
         frame.retired_buffers.clear();
+        FreeSomeUnused();
+    }
+
+    // Leaving a town frees thousands of meshes, each its own allocation, and while the driver frees them it holds up everything else that goes to it, the game's thread among them, for over
+    // half a second. Nothing's waiting for that memory, so it goes a little at a time.
+    void FreeSomeUnused() {
+        const double until = Now() + kFreeingPerFrame;
+        while (!unused_images_.empty() && (Now() < until || unused_images_.size() > kMostUnused)) {
+            gpu_.DestroyImage(unused_images_.back());
+            unused_images_.pop_back();
+        }
+        while (!unused_buffers_.empty() && (Now() < until || unused_buffers_.size() > kMostUnused)) {
+            gpu_.DestroyBuffer(unused_buffers_.back());
+            unused_buffers_.pop_back();
+        }
     }
 
     bool BeginFrame(const Tick &tick) {
@@ -1589,6 +1628,7 @@ private:
         StagePixels(frame, moment_ == nullptr ? std::span(tick.pixels) : std::span<const std::uint8_t>{});
         for (auto &[id, twin] : twins_) {
             twin.active = false;
+            twin.of_screen = false;
         }
         if (showing_ && !AcquireImage(frame)) {
             if (moment_ != nullptr) {
@@ -2237,6 +2277,8 @@ private:
     std::map<TextureId, std::int32_t>     target_scenes_;
     std::map<TextureId, int>              doomed_textures_; // and the ticks to wait
     std::map<MeshId, int>                 doomed_meshes_;
+    std::vector<Image>                    unused_images_;  // the GPU has finished with them
+    std::vector<Buffer>                   unused_buffers_;
     bool                                  has_picture_ = false;
     Image                                 shown_;              // the picture last shown new, when frames are limited
     bool                                  has_shown_ = false;

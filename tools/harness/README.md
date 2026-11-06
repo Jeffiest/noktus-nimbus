@@ -58,7 +58,7 @@ Measures every scene one at a time, from a Release build, with nothing else runn
 `capture.py --mirror` also draws each scene through Noktus, offscreen, and `mirror.py <folder>` compares the two pictures. Today's renderer still
 runs the game. Render targets are never read across, or the mirror would show today's renderer's own drawing and prove nothing.
 
-`capture.py --mirror --moment 0.5` also draws each scene between its last two ticks, and `between.py <folder>` compares the two renderers there. It fails if a scene is missing or falls below 99.9% within 8. Its "moved" column says how much the scene moved at all: near 0, a row proves little about motion.
+`capture.py --mirror --moment 0.5` also draws each scene between its last two ticks, and `between.py <folder>` compares the two renderers there. Scenes where today's renderer doubles the world are held to their tick's sharpness instead, and `matataki_turning` stops mid-turn to show it. It fails if a scene is missing or falls below 99.9% within 8. Its "moved" column says how much the scene moved at all: near 0, a row proves little about motion.
 
 ## Scenes
 

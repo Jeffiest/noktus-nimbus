@@ -33,6 +33,7 @@
   {"name": "interior_i01h01_night", "frames": 700, "args": ["--jump", "e01", "--town-clock", "23", "--town-interior", "i01h01"]},
   {"name": "interior_i02h01", "frames": 700, "args": ["--jump", "autosave", "--town-interior", "i02h01"]},
   {"name": "matataki_fog", "frames": 360, "args": ["--jump", "load:23"], "input": "walk_turn_right.txt"},
+  {"name": "matataki_turning", "frames": 300, "args": ["--jump", "load:23"], "input": "walk_turn_right.txt"},
   {"name": "town_menu", "frames": 260, "args": ["--jump", "autosave"], "input": "menu_at_150.txt"},
   {"name": "menu_item", "frames": 310, "args": ["--jump", "autosave"], "input": "menu_item.txt"},
   {"name": "menu_weapon", "frames": 324, "args": ["--jump", "autosave"], "input": "menu_weapon.txt"},

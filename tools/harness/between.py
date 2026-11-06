@@ -13,13 +13,22 @@ def load(path):
     return np.asarray(Image.open(path).convert("RGB"), np.int16)
 
 
+def edges(picture):
+    return np.abs(np.diff(picture.mean(-1), axis=1)).mean()
+
+
 BAR = 99.9
+
+# Today's renderer carries a picture of the screen along with the camera, though it was taken for this very moment, which leaves a second copy of the world beside the first. Noktus doesn't, so
+# these differ from it wherever the camera moves. Each should match its tick for sharpness instead.
+DOUBLED_TODAY = {"attract", "dungeon_sun_moon", "matataki_turning", "town_matataki"}
 
 folder = Path(sys.argv[1])
 scenes = {r["name"] for r in json.loads((folder / "capture.json").read_text())}
 compared = set()
 print(f'{"scene":24} {"moved %":>8} {"same %":>7} {"within 8 %":>10} {"max":>4}   {"tick within 8 %":>15}')
 worst = 100.0
+doubled = False
 for path in sorted(folder.glob("*.noktus.between.png")):
     name = path.name.split(".")[0]
     compared.add(name)
@@ -31,9 +40,16 @@ for path in sorted(folder.glob("*.noktus.between.png")):
     # Against the tick itself: a renderer that ignored motion would score this much anyway.
     still = np.abs(noktus - tick).max(-1)
     within = 100 * (d <= 8).mean()
-    worst = min(worst, within)
+    if name in DOUBLED_TODAY:
+        sharpness = edges(noktus) / edges(tick)
+        stirred = 100 * (still > 8).mean()
+        print(f"{name:24} differs from today by design: {sharpness:.3f} of its tick's sharpness, {stirred:.2f}% away from it")
+        # A renderer that didn't move at all would draw the tick and be exactly as sharp. Written so that nothing to compare fails too.
+        doubled = doubled or not (0.97 <= sharpness <= 1.05 and stirred >= 0.5)
+    else:
+        worst = min(worst, within)
     print(f'{name:24} {100 * (moved > 8).mean():8.2f} {100 * (d == 0).mean():7.2f} {within:10.2f} {int(d.max()):4}   {100 * (still <= 8).mean():15.2f}')
 print(f"lowest within 8: {worst:.2f}, {len(compared)} of {len(scenes)} scenes")
-if compared != scenes or worst < BAR:
+if compared != scenes or worst < BAR or doubled:
     print("missing:", sorted(scenes - compared))
     sys.exit(1)
