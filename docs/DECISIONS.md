@@ -118,6 +118,12 @@ See "Material map test" in `MoonSea/MoonSea-notes.md` for results.
 - Enemy colour variants as material instances: shared textures, per-variant tint or gradient ramp and material
   settings. Saves artists drawing variants, and a gold enemy can really be metallic.
 
+#### Detail normal maps from ambientCG
+
+A research option, not a decision, added 2026-11-06. ambientCG's 2,040 CC0 materials could give detail normal maps: a fine surface tiled over the original texture, so the art stays and only how it catches light changes, with nothing needing to line up. A recipe could name a material as well as a type, and being CC0 they could ship, with credit given though it isn't required. Whole replacements aren't the aim, since they'd change the art style. Matching could be suggested by comparing ambientCG's previews with the game's textures on the player's own machine, so nothing from the disc goes anywhere.
+
+Needs per-pixel light, so step 7 comes first. Try one town by hand before building anything, and judge it beside the maps made from the disc. See "ambientCG" in `MoonSea/MoonSea-notes.md`.
+
 #### Fire and smoke
 
 Fire and smoke textures get replaced with proper particles, where that can be done. Decided 2026-11-03.

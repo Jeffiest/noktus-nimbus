@@ -76,3 +76,5 @@ hooks (`docs/PC.md`, "Test hooks"), including `--town-clock`, `--town-interior` 
   valid, since both sides share it.
 - **Aspect ratio:** 16:9 only.
 - **Display frames:** captures are the tick's canonical image, so interpolation isn't covered. Needed by step 3.
+
+`DC_TEXTURES_RAW=1` makes Chronicle decode the raw textures even on baked data, the path data extracted without baking takes, where most paletted textures reach Noktus. Comparing a capture made with it against one made without is the test of that path. It skips datapack overrides, so it's for testing only.

@@ -128,6 +128,7 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
 
 Problems found outside someone's claim, for the owner to sort.
 
+- Paletted textures, nearly all of them on data extracted without baking, with a few placeholder and canvas textures on baked data too. The first draw of each pair stalls the game's thread while it's made. A scrolling texture or a palette that really changes every tick costs a full expansion per pair per tick, and a pair rewritten twice in one tick shows its last contents between ticks. Filtered ones use mips where today's renderer stays on the top level, so they're softer at a distance, as baked textures are, and an animated one shows a stale frame there, since only the top level is updated. A paletted texture drawn with its alpha switched off (TCC 0) ignores alpha here and uses the palette's today; they default to on, so it shows only if game code clears that. **To verify** whether either case reaches the screen.
 - Every run has one slip about 1.1 s after a load, even with the frame ready in time.
 - No scene shows a texture animation: `dungeon_sun_moon` runs 1,206 copies within one texture, but it isn't in the shot, so dropping them changed no pixels. Only
   `tests/copies.cpp` covers this. Add a scene.
