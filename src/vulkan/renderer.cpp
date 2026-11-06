@@ -571,7 +571,7 @@ private:
 
     Image MakeSurface(const Placement &placement, bool has_alpha, bool own_depth) {
         Image image = gpu_.MakeImage(placement.width, placement.height, 1,
-                                          VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
+                                          VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, kSceneFormat);
         static_cast<Placement &>(image) = placement;
         image.surface = true;
         image.has_alpha = has_alpha;
@@ -1873,6 +1873,8 @@ private:
         write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
         write.pImageInfo = &image;
         pipelines_.PushDescriptors()(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.Layout(), 0, 1, &write);
+        const float step = format == VK_FORMAT_B8G8R8A8_UNORM || format == VK_FORMAT_R8G8B8A8_UNORM ? 1.0f / 255.0f : 0.0f; // the only formats its noise is sized for
+        vkCmdPushConstants(commands, pipelines_.Layout(), VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(step), &step);
         vkCmdDraw(commands, 3, 1, 0, 0);
         vkCmdEndRendering(commands);
         if (move) {
@@ -1960,9 +1962,9 @@ private:
 
     void CreateTarget() {
         target_ = gpu_.MakeImage(target_width_, target_height_, 1,
-                            VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
+                            VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, kSceneFormat);
         static_cast<Placement &>(target_) = ScreenPlacement(frame_, target_width_, target_height_, fit_);
-        shown_ = gpu_.MakeImage(target_width_, target_height_, 1, VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
+        shown_ = gpu_.MakeImage(target_width_, target_height_, 1, VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, kSceneFormat);
         has_shown_ = false;
         gpu_.MakeDepth(target_width_, target_height_, &depth_image_, &depth_memory_, &depth_view_);
     }
@@ -2054,7 +2056,7 @@ private:
         if (scratch_.width >= width && scratch_.height >= height) {
             return scratch_;
         }
-        Image larger = gpu_.MakeImage(std::max(width, scratch_.width), std::max(height, scratch_.height), 1, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
+        Image larger = gpu_.MakeImage(std::max(width, scratch_.width), std::max(height, scratch_.height), 1, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, kSceneFormat);
         if (scratch_.image != VK_NULL_HANDLE) {
             Retiring().retired.push_back(scratch_);
         }
@@ -2202,7 +2204,8 @@ private:
         }
         const VkRect2D scissor = {{area.left, area.top}, {static_cast<std::uint32_t>(std::max(0, area.right - area.left)), static_cast<std::uint32_t>(std::max(0, area.bottom - area.top))}};
         vkCmdSetScissor(frame.commands, 0, 1, &scissor);
-        const float factor[4] = {material.blend_factor, material.blend_factor, material.blend_factor, material.blend_factor};
+        const float blend_factor = std::min(material.blend_factor, 1.0f); // as an 8-bit target takes it
+        const float factor[4] = {blend_factor, blend_factor, blend_factor, blend_factor};
         vkCmdSetBlendConstants(frame.commands, factor);
 
         VkDescriptorImageInfo descriptor = {pipelines_.SamplerFor(material, object != nullptr ? std::min(anisotropy_.load(), gpu_.MostAnisotropy()) : 0), image.view, image.surface ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};

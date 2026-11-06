@@ -14,7 +14,8 @@
 
 namespace noktus {
 
-constexpr VkFormat           kColorFormat = VK_FORMAT_R8G8B8A8_UNORM;
+constexpr VkFormat           kColorFormat = VK_FORMAT_R8G8B8A8_UNORM; // textures
+constexpr VkFormat           kSceneFormat = VK_FORMAT_R16G16B16A16_SFLOAT; // whatever's drawn on
 constexpr VkFormat           kReadFormat = VK_FORMAT_R8G8B8A8_UNORM; // pictures read back, whatever the scene is held in: four bytes a pixel
 constexpr VkFormat           kDepthFormat = VK_FORMAT_D32_SFLOAT_S8_UINT;
 constexpr VkImageAspectFlags kDepthAspects = VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;

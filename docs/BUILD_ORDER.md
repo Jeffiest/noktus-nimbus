@@ -59,8 +59,7 @@ conversion already sits in one place (`MGPortLogicalX`, `MGPortLogicalY` and fri
 Done when: all scenes are very close to Chronicle, on Windows, Linux and macOS.
 
 **5. Float output and HDR (M).**
-RGBA16F scene still holding today's gamma values, SDR and HDR output transforms, UI target and paper-white composite,
-dithering. Display settings and a calibration screen. The settings framework starts here, so each later feature adds its
+RGBA16F scene still holding today's gamma values, SDR and HDR output transforms, dithering. Display settings and a calibration screen. The settings framework starts here, so each later feature adds its
 own row. Side-by-side pictures of a linear scene, for the owner, ahead of step 7. Plan: [STEP5_PLAN.md](STEP5_PLAN.md).
 Done when: SDR is the accepted reference, and the user has checked HDR on the Windows display. HDR looks like SDR until
 real light gives it highlights: what's checked here is the path, paper white and the blacks.
@@ -70,6 +69,7 @@ real light gives it highlights: what's checked here is the path, paper white and
 **6. Materials and passes (L).**
 Real opaque, transparent and effect passes, replacing submission order. glTF PBR materials without maps yet: `__C` as
 emissive, `__APP` additive, alpha rules, texture animation with copy destinations kept uncompressed.
+The interface and HUD move to their own target, composited at paper white, and never touch the scene's depth.
 Each pass writes motion vectors as it draws, from the previous and current places already matched between ticks, with
 what has no earlier place (new effects, rebuilt draws, transparent surfaces) settled pass by pass. Anti-aliasing follows
 on those vectors, before the interface goes on: which kind is an open question in `docs/DECISIONS.md`.

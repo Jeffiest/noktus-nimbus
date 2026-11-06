@@ -14,7 +14,8 @@ def load(path):
 
 
 def edges(picture):
-    return np.abs(np.diff(picture.mean(-1), axis=1)).mean()
+    steps = np.abs(np.diff(picture.mean(-1), axis=1))
+    return steps[steps > 2].sum() / steps.size  # dithering's noise is no edge, and only one renderer has it
 
 
 BAR = 99.9

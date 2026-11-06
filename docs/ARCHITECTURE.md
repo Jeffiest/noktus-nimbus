@@ -65,15 +65,16 @@ Work this creates:
 
 ## HDR
 
-Today's swapchain asks for 8-bit UNORM in `SRGB_NONLINEAR` (`src/vulkan/gpu.cpp`), so all of this is new, apart from the output pass everything shown already goes through (`output.frag`). See [STEP5_PLAN.md](STEP5_PLAN.md).
+Today's swapchain asks for 8-bit UNORM in `SRGB_NONLINEAR` (`src/vulkan/gpu.cpp`), so what's here so far is the output pass everything shown goes through (`output.frag`), with dithering, and a float scene. See [STEP5_PLAN.md](STEP5_PLAN.md).
 
 Rules, each aimed at a reason people reach for Special K or RenoDX:
 
 - **Float from scene to output.** RGBA16F throughout. No 8-bit target, clamp or SDR tone map anywhere before the output
   transform, and never an SDR image expanded afterwards.
+  Until the scene goes linear in step 7, what a draw writes is clamped as an 8-bit target would, though not what blends make of it: see STEP5_PLAN.md.
 - **SDR is the reference.** One graded image, two output transforms. HDR matches SDR through mid-tones and only extends
   highlights, which keeps artist intent and keeps Stage 1's comparison valid.
-- **UI at paper white.** UI gets its own SDR target and is composited at a player-set brightness, so menus don't glare.
+- **UI at paper white.** From step 6, UI gets its own SDR target and is composited at a player-set brightness, so menus don't glare. It never touches the scene's depth, which stays a clean picture of the 3D world for tools such as ReShade.
   Compositing must keep transparency looking as it does in SDR.
 - **True blacks.** Match SDR through gamma 2.2, not the piecewise sRGB curve; the mismatch is the usual cause of raised
   blacks, and dark dungeons would show it.

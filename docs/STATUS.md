@@ -122,6 +122,8 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
 
 - 2026-11-06: step 5, slice 1: an output pass. Everything shown goes through `output.frag` in place of a copy, and reading a picture does too. All 44 tick and 88 between-tick pictures are byte-identical. The read path doesn't reach the window, so a temporary check copied real swapchain images back: all 31 comparisons on a B8G8R8A8 window matched their pictures with no pixel different, 12 of a new picture, with target times and without, and 19 of a repeated one, which only happens without. A window at another size filters, which nothing has compared.
 
+- 2026-11-06: step 5, slices 2 and 3: a float scene, still in gamma, and dithering. What each changed, and what to verify, is in [STEP5_PLAN.md](STEP5_PLAN.md). The interface target can't go in as planned, and the plan says why.
+
 ## Noticed
 
 Problems found outside someone's claim, for the owner to sort.

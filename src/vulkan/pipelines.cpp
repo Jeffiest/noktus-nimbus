@@ -268,7 +268,7 @@ VkPipeline Pipelines::For(const Material &material, bool lines, bool mesh) {
     dynamic.pDynamicStates = dynamics.data();
     VkPipelineRenderingCreateInfo rendering = {VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO};
     rendering.colorAttachmentCount = 1;
-    rendering.pColorAttachmentFormats = &kColorFormat;
+    rendering.pColorAttachmentFormats = &kSceneFormat;
     rendering.depthAttachmentFormat = kDepthFormat;
     rendering.stencilAttachmentFormat = kDepthFormat;
     VkGraphicsPipelineCreateInfo info = {VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};

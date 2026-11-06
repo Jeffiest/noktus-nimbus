@@ -50,5 +50,7 @@ void main() {
     if ((surface.flags & kFog) != 0u) {
         color.rgb = mix(surface.fog_color.rgb, color.rgb, v_fog);
     }
-    out_color = color;
+    // As an 8-bit target would, which is what everything drawn here was made for: colours and alpha run to nearly 2, and past 1 they'd
+    // change how a blend works, not just how bright it is. Goes when the scene goes linear.
+    out_color = clamp(color, 0.0, 1.0);
 }

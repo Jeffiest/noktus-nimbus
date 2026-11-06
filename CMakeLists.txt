@@ -41,6 +41,10 @@ if(PROJECT_IS_TOP_LEVEL)
     target_link_libraries(noktus_window_clears PRIVATE noktus_vulkan SDL3::SDL3 Vulkan::Vulkan)
     add_test(NAME noktus_window_clears COMMAND noktus_window_clears)
 
+    add_executable(noktus_output tests/output.cpp)
+    target_link_libraries(noktus_output PRIVATE noktus_vulkan SDL3::SDL3 Vulkan::Vulkan)
+    add_test(NAME noktus_output COMMAND noktus_output)
+
     add_executable(noktus_scene_depth tests/scene_depth.cpp)
     target_link_libraries(noktus_scene_depth PRIVATE noktus_vulkan SDL3::SDL3 Vulkan::Vulkan)
     add_test(NAME noktus_scene_depth COMMAND noktus_scene_depth)
