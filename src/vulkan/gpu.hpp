@@ -5,6 +5,7 @@
 #include <atomic>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -41,6 +42,23 @@ void Check(VkResult result, const char *call);
 void Barrier(VkCommandBuffer commands, VkImage image, VkImageLayout from, VkImageLayout to, VkPipelineStageFlags2 src_stage, VkAccessFlags2 src_access,
              VkPipelineStageFlags2 dst_stage, VkAccessFlags2 dst_access, std::uint32_t levels = 1, VkImageAspectFlags aspects = VK_IMAGE_ASPECT_COLOR_BIT);
 
+/** A frame that reached the display, on the clock frames are timed on, in nanoseconds. 0 is a time that isn't known. */
+struct ShownFrame {
+    std::uint64_t target = 0;
+    std::uint64_t ready = 0;
+    std::uint64_t shown = 0;
+};
+
+/** Reports a swapchain holds until they're taken. Frames beyond that don't ask for one: asking with none free fails the present. */
+constexpr std::uint32_t kPresentReports = 64;
+
+/** Chained onto a present by TimePresent. */
+struct TimedPresent {
+    VkPresentId2KHR         id = {VK_STRUCTURE_TYPE_PRESENT_ID_2_KHR};
+    VkPresentTimingInfoEXT  timing = {VK_STRUCTURE_TYPE_PRESENT_TIMING_INFO_EXT};
+    VkPresentTimingsInfoEXT timings = {VK_STRUCTURE_TYPE_PRESENT_TIMINGS_INFO_EXT};
+};
+
 /** The Vulkan device and what hangs off it: start-up, memory and the swapchain. Knows nothing of ticks or draws. */
 class Gpu {
 public:
@@ -57,6 +75,18 @@ public:
     VkExtent2D                      Extent() const { return extent_; }
     bool                            CanBlitDepth() const { return can_blit_depth_; }
     bool                            CanWaitForPresent() const { return wait_for_present_ != nullptr; }
+    /** Whether frames go to this swapchain with the time they should be seen, and say afterwards when they were. Nothing can wait for one of its frames. */
+    bool                            TimesPresents() const { return times_presents_.load(); }
+    /** A fixed refresh's length in seconds, 0 if the display hasn't said yet, and nothing if it isn't fixed. */
+    std::optional<double>           FixedRefresh() const;
+    /** The clock frames are timed on, in nanoseconds, or 0 if it can't be read. */
+    std::uint64_t                   PresentClock() const;
+    /** Frames that have reached the display since the last call, oldest first. False if the display's timing has changed. Clock lost says the clock frames are timed on no longer applies. */
+    bool                            TakeShown(std::vector<ShownFrame> *frames, bool *clock_lost);
+    /** What a present needs, to be aimed at this time on the clock, 0 being the next refresh, and to report back if asked. */
+    void                            TimePresent(TimedPresent *timed, const std::uint64_t *id, std::uint64_t target, bool report) const;
+    /** Makes the swapchain again without timing frames. For good if the display can't work that way; otherwise the next swapchain made for any other reason tries again. */
+    void                            StopTimingPresents(bool for_good);
     /** Whether each frame waits its turn at a refresh, so that waiting for one to be shown means something. */
     bool                            HoldsFrames() const { return holds_frames_.load(); }
     /** The most samples a sampler can take, or 0 if it can't filter that way at all. */
@@ -90,6 +120,8 @@ private:
     std::uint32_t      MemoryType(std::uint32_t allowed, VkMemoryPropertyFlags wanted) const;
     VkDeviceMemory     BindMemory(VkImage image) const;
     void               CreateInstance();
+    bool               CanTimePresents();
+    bool               ChooseTimeDomain();
     bool               QueueThatPresents(VkPhysicalDevice device, std::uint32_t *family) const;
     static bool        AnyGraphicsQueue(VkPhysicalDevice device, std::uint32_t *family);
     void               PickDevice();
@@ -115,6 +147,18 @@ private:
     bool                     can_show_ = false;
     std::uint32_t            largest_image_ = 4096;
     PFN_vkWaitForPresentKHR  wait_for_present_ = nullptr;
+    bool                     can_time_presents_ = false;
+    std::atomic<bool>        times_presents_ = false;
+    std::uint64_t            present_domain_ = 0;
+    VkTimeDomainKHR          present_clock_ = VK_TIME_DOMAIN_DEVICE_KHR;
+    VkPresentStageFlagsEXT   shown_stage_ = 0;
+    bool                     skip_timing_ = false;
+    std::optional<std::uint64_t> timing_counter_;
+    PFN_vkSetSwapchainPresentTimingQueueSizeEXT set_timing_queue_size_ = nullptr;
+    PFN_vkGetSwapchainTimingPropertiesEXT       get_timing_properties_ = nullptr;
+    PFN_vkGetSwapchainTimeDomainPropertiesEXT   get_time_domains_ = nullptr;
+    PFN_vkGetPastPresentationTimingEXT          get_past_timing_ = nullptr;
+    PFN_vkGetCalibratedTimestampsKHR            get_calibrated_timestamps_ = nullptr;
     PresentMode              present_mode_ = PresentMode::VSync;
     std::atomic<bool>        holds_frames_ = true;
     int                      most_anisotropy_ = 0;

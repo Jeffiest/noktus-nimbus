@@ -43,6 +43,11 @@ constexpr double        kFreeingPerFrame = 0.0005;
 constexpr std::size_t   kMostUnused = 8192; // past this, memory matters more than the moment it takes
 constexpr double        kLongestMeasuring = 0.5; // frames that aren't being reported can't hold off a limit for longer
 constexpr double        kPlayingTooLong = 0.001; // longer, and when a frame was seen can't be told from when the wait ended
+constexpr double        kFastestUntimedFrame = 0.004; // until the display has said anything: it soon does
+constexpr double        kLongestTimingWait = 2.0;     // for a display to say anything, once it has frames: a change of mode can take a second
+constexpr double        kClockReadingEvery = 1.0;
+constexpr double        kSlowestClockReading = 0.0001;
+constexpr double        kClockFollow = 0.1;
 // A window that isn't being shown may never give an image back. A frame is skipped, not waited for.
 constexpr std::uint64_t kAcquireWait = 5'000'000;
 // Without display timing the swapchain is what sets the pace, so it has to be given longer than the slowest refresh.
@@ -464,9 +469,11 @@ public:
     PaceReport TakePace() {
         const std::scoped_lock hand(hand_lock_);
         PaceReport             report = pace_;
-        report.display_timing = gpu_.CanWaitForPresent() && gpu_.HoldsFrames();
+        report.display_timing = (gpu_.CanWaitForPresent() && gpu_.HoldsFrames()) || gpu_.TimesPresents();
+        report.targeted = gpu_.TimesPresents() && schedule_seen_.ready;
+        report.lead = report.targeted ? schedule_seen_.lead * 1000.0 : 0.0;
         report.held = tick_clock_.Held() - reported_.held;
-        report.missed = display_.Missed() - reported_.missed;
+        report.missed = Missed() - reported_.missed;
         report.frames -= reported_.frames;
         report.ticks -= reported_.ticks;
         report.variable = display_.Variable();
@@ -476,7 +483,7 @@ public:
         report.mean_tick_work = report.ticks != 0 ? tick_work_ * 1000.0 / static_cast<double>(report.ticks) : 0.0;
         report.mean_link_work = report.ticks != 0 ? link_work_ * 1000.0 / static_cast<double>(report.ticks) : 0.0;
         frame_work_ = tick_work_ = link_work_ = 0.0;
-        reported_ = {.frames = pace_.frames, .ticks = pace_.ticks, .held = tick_clock_.Held(), .missed = display_.Missed()};
+        reported_ = {.frames = pace_.frames, .ticks = pace_.ticks, .held = tick_clock_.Held(), .missed = Missed()};
         if (!intervals_.empty()) {
             std::vector<float> sorted = intervals_;
             std::ranges::sort(sorted);
@@ -878,10 +885,108 @@ private:
         StartPacingAgain();
     }
 
+    std::uint64_t Missed() const { return display_.Missed() + schedule_seen_.missed; }
+
+    double TargetFromClock(std::uint64_t time) const { return static_cast<double>(time) * 1e-9 + present_clock_offset_; }
+
+    // The two clocks are read together only roughly, so a reading that took a while is left out, and the rest only nudge what's known: how far apart they are moves slowly, if at all.
+    void FollowPresentClock() {
+        const double now = Now();
+        if (now < next_clock_reading_) {
+            return;
+        }
+        const std::uint64_t time = gpu_.PresentClock();
+        const double        after = Now();
+        if (time == 0 || after - now > kSlowestClockReading) {
+            return;
+        }
+        next_clock_reading_ = after + kClockReadingEvery;
+        const double offset = (now + after) * 0.5 - static_cast<double>(time) * 1e-9;
+        present_clock_offset_ += present_clock_known_ ? (offset - present_clock_offset_) * kClockFollow : offset - present_clock_offset_;
+        present_clock_known_ = true;
+    }
+
+    // What's been heard from the display. False if it turns out frames can't be timed on it.
+    bool FollowDisplay() {
+        const std::scoped_lock gpu(gpu_lock_);
+        FollowPresentClock();
+        bool       clock_lost = false;
+        const bool same = gpu_.TakeShown(&shown_frames_, &clock_lost);
+        reports_awaited_ -= std::min<std::size_t>(reports_awaited_, shown_frames_.size());
+        if (clock_lost) {
+            return false;
+        }
+        if (!same) {
+            schedule_.SetRefresh(0.0); // moved to another display, perhaps
+            first_timed_frame_ = Now(); // which gets as long to say so as any
+        }
+        if (schedule_.Refresh() == 0.0) {
+            const std::optional<double> refresh = gpu_.FixedRefresh();
+            if (!refresh) {
+                return false;
+            }
+            schedule_.SetRefresh(*refresh);
+            schedule_.SetImages(gpu_.Images().size());
+        }
+        const std::scoped_lock hand(hand_lock_);
+        for (const ShownFrame &frame : shown_frames_) {
+            if (frame.shown == 0 || !present_clock_known_ || schedule_.Refresh() == 0.0) {
+                continue;
+            }
+            const double shown = TargetFromClock(frame.shown);
+            schedule_.NoteShown(frame.target != 0 ? TargetFromClock(frame.target) : 0.0, shown, frame.ready != 0 ? TargetFromClock(frame.ready) : 0.0);
+            if (last_shown_ > 0.0) {
+                if (intervals_.size() == kIntervalsKept) {
+                    intervals_.erase(intervals_.begin(), intervals_.begin() + static_cast<std::ptrdiff_t>(kIntervalsKept / 2));
+                }
+                intervals_.push_back(static_cast<float>((shown - last_shown_) * 1000.0));
+            }
+            last_shown_ = shown;
+        }
+        shown_frames_.clear();
+        schedule_seen_ = {.ready = schedule_.Ready(), .lead = schedule_.Lead(), .missed = schedule_.Missed()};
+        return true;
+    }
+
+    // Each frame is sent with the time it should be seen and begun no earlier than it has to be, so that no frame waits to be shown, and how long one takes can't move when it's seen.
+    bool HoldForTarget(double limit) {
+        new_picture_ = true;
+        keep_shown_ = false;
+        limit_followed_ = limit;
+        const bool works = FollowDisplay();
+        // Going by the frames sent: a slow first tick, or a change of display mode, says nothing about the display.
+        if (!works || (!schedule_.Ready() && first_timed_frame_ > 0.0 && Now() - first_timed_frame_ > kLongestTimingWait)) {
+            StopTimingFrames(!works);
+            return HoldToFrameLimit();
+        }
+        const double spacing = limit > 0.0 ? 1.0 / limit : 0.0;
+        if (schedule_.Ready()) {
+            aimed_at_ = schedule_.Next(Now(), spacing);
+            next_frame_due_ = aimed_at_ - schedule_.Lead();
+        } else {
+            // The display says nothing until it's been shown a frame or two.
+            next_frame_due_ = std::max(next_frame_due_ + std::max(spacing, kFastestUntimedFrame), Now() - spacing);
+        }
+        return WaitForFrameDue();
+    }
+
+    void StopTimingFrames(bool for_good) {
+        {
+            const std::scoped_lock gpu(gpu_lock_);
+            gpu_.StopTimingPresents(for_good);
+            NoteNewSwapchain();
+        }
+        StartPacingAgain();
+    }
+
     // On a display with a grid, every refresh gets a frame and only some of them are new, once they've run free for long enough to measure one: see DisplayClock::NewPicture. Otherwise, or if
     // that can't be measured, frames are spaced from when the last was due, and one running late doesn't earn the next ones an early start. False once it's time to stop.
     bool HoldToFrameLimit() {
         const double limit = frame_limit_.load();
+        aimed_at_ = 0.0;
+        if (gpu_.TimesPresents()) {
+            return HoldForTarget(limit);
+        }
         // Frames spaced evenly by the clock look like a grid, and would have it decide there was no need for a limit. A variable display running flat out looks like one too, until it's found.
         spaced_by_clock_ = limit > 0.0 && (spaced_by_clock_ || display_.Variable());
         const bool on_grid = gpu_.CanWaitForPresent() && gpu_.HoldsFrames() && !spaced_by_clock_;
@@ -911,6 +1016,10 @@ private:
             display_.StopHolding();
             next_frame_due_ = std::max(next_frame_due_ + spacing, Now() - spacing);
         }
+        return WaitForFrameDue();
+    }
+
+    bool WaitForFrameDue() {
         while (true) {
             const double left = next_frame_due_ - Now();
             if (left <= 0.0) {
@@ -942,15 +1051,18 @@ private:
             return false;
         }
         const double started = Now();
-        const double interval = display_.Interval();
-        const double lead = interval * frames_ahead_;
-        const double show = display_.NextShow(started, draw_time_, frames_ahead_);
+        const bool   targeted = aimed_at_ > 0.0;
+        const double lead = targeted ? schedule_.Lead() : display_.Interval() * frames_ahead_;
+        const double show = targeted ? aimed_at_ : display_.NextShow(started, draw_time_, frames_ahead_);
         PlayWanted(show, lead);
         const bool new_picture = new_picture_ || !has_shown_;
         float      moment = 1.0f;
         {
             const std::scoped_lock hand(hand_lock_);
             if (pace_.ticks == 0) {
+                if (targeted) {
+                    schedule_.TakeBack();
+                }
                 return true;
             }
             if (new_picture) {
@@ -980,10 +1092,16 @@ private:
         if (drawn) {
             frames_shown_.fetch_add(new_picture ? 1 : 0);
         } else {
+            if (targeted) {
+                schedule_.TakeBack();
+            }
             PlayWanted(show, lead, true);
             // Nothing to show on, as when minimised: ticks still have to be played, but there's no hurry to look again.
             std::this_thread::sleep_for(kNothingToShowOn);
             return true;
+        }
+        if (gpu_.TimesPresents()) {
+            return true; // its report comes when it comes
         }
         display_.NoteDrawn(show, id);
         if (new_picture) {
@@ -1565,7 +1683,16 @@ private:
         return *result != VK_TIMEOUT && *result != VK_NOT_READY;
     }
 
-    void NoteNewSwapchain() { presented_before_swapchain_ = present_id_; }
+    void NoteNewSwapchain() {
+        presented_before_swapchain_ = present_id_;
+        schedule_.Forget();
+        shown_frames_.clear();
+        reports_awaited_ = 0;
+        first_timed_frame_ = 0.0;
+        // It may time frames on another clock.
+        present_clock_known_ = false;
+        next_clock_reading_ = 0.0;
+    }
 
     // False if there's nothing to show on just now: a minimised window, or one that gave nothing back in time.
     bool AcquireImage(Frame &frame) {
@@ -1749,10 +1876,19 @@ private:
         if (showing_) {
             VkPresentInfoKHR present = {VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
             VkPresentIdKHR   timing = {VK_STRUCTURE_TYPE_PRESENT_ID_KHR};
+            TimedPresent     timed;
             present_id_++;
             timing.swapchainCount = 1;
             timing.pPresentIds = &present_id_;
-            if (gpu_.CanWaitForPresent()) {
+            if (gpu_.TimesPresents()) {
+                // One free for the frame after, whatever comes back meanwhile.
+                const bool report = reports_awaited_ + 1 < kPresentReports;
+                reports_awaited_ += report ? 1 : 0;
+                const double on_clock = aimed_at_ > 0.0 && present_clock_known_ ? (aimed_at_ - present_clock_offset_) * 1e9 : 0.0;
+                first_timed_frame_ = first_timed_frame_ > 0.0 ? first_timed_frame_ : Now();
+                gpu_.TimePresent(&timed, &present_id_, static_cast<std::uint64_t>(on_clock), report);
+                present.pNext = &timed.timings;
+            } else if (gpu_.CanWaitForPresent()) {
                 present.pNext = &timing;
             }
             present.waitSemaphoreCount = 1;
@@ -2282,6 +2418,19 @@ private:
     bool                                  has_picture_ = false;
     Image                                 shown_;              // the picture last shown new, when frames are limited
     bool                                  has_shown_ = false;
+    PresentSchedule                       schedule_;           // render thread
+    struct {
+        bool          ready = false;
+        double        lead = 0.0;
+        std::uint64_t missed = 0;
+    } schedule_seen_; // what reports see of it: hand_lock_
+    double                                aimed_at_ = 0.0;     // render thread: when this frame should be seen, or 0 for no particular time
+    double                                present_clock_offset_ = 0.0; // render thread: from the clock frames are timed on to this one
+    bool                                  present_clock_known_ = false;
+    double                                next_clock_reading_ = 0.0;
+    std::size_t                           reports_awaited_ = 0; // render thread
+    double                                first_timed_frame_ = 0.0; // render thread: on this swapchain
+    std::vector<ShownFrame>               shown_frames_;       // render thread
     bool                                  keep_shown_ = false; // render thread
     bool                                  new_picture_ = true; // render thread: whether this refresh brings one
     bool                                  spaced_by_clock_ = false; // render thread: a limit found frames shown as they finish

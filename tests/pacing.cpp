@@ -222,7 +222,227 @@ void LimitsCountRefreshes() {
 
 } // namespace
 
+// Frames aimed at a display that shows each on the refresh asked for, or the first it can make if the frame wasn't ready.
+struct Scheduled {
+    double              refresh = 1.0 / 240.0;
+    double              spacing = 1.0 / 60.0;
+    double              draw = 0.001;        // how long a frame takes to be ready, from its start
+    double              slow_at = -1.0;      // a frame begun around this time takes this long
+    double              slow_draw = 0.0;
+    double              duration = 4.0;
+    double              stop_at = -1.0;      // the display shows nothing from here
+    double              stop_for = 0.0;
+    double              slow_for = 0.01;     // how long around slow_at frames are slow
+    noktus::PresentSchedule schedule;
+    std::size_t         reported_after = 3; // frames sent before one's report comes back
+    std::vector<double> shown;
+    std::vector<double> targets;
+
+    void Go() {
+        double now = 1.0;
+        schedule.SetRefresh(refresh);
+        schedule.NoteShown(0.0, now, 0.0);
+        std::vector<double> readies;
+        std::size_t         reported = 0;
+        while (now < 1.0 + duration) {
+            const double target = schedule.Next(now, spacing);
+            const double start = std::max(now, target - schedule.Lead());
+            const double ready = start + (slow_at >= 0.0 && std::fabs(start - slow_at) < slow_for ? slow_draw : draw);
+            // One frame a refresh at most, as a real queue, so a late one pushes back those behind it.
+            double seen = target + std::max(0.0, std::ceil((ready - target) / refresh)) * refresh;
+            seen = shown.empty() ? seen : std::max(seen, shown.back() + refresh);
+            if (stop_at >= 0.0 && seen >= stop_at && seen < stop_at + stop_for) {
+                seen = std::ceil((stop_at + stop_for) / refresh) * refresh;
+                seen = std::max(seen, shown.back() + refresh);
+            }
+            shown.push_back(seen);
+            targets.push_back(target);
+            readies.push_back(ready);
+            while (reported + reported_after < shown.size()) {
+                schedule.NoteShown(targets[reported], shown[reported], readies[reported]);
+                reported++;
+            }
+            now = ready;
+        }
+    }
+
+    double LargestGapAfter(double time) const {
+        double largest = 0.0;
+        for (std::size_t i = 1; i < shown.size(); i++) {
+            largest = shown[i - 1] >= time ? std::max(largest, shown[i] - shown[i - 1]) : largest;
+        }
+        return largest;
+    }
+
+    std::vector<int> Gaps() const {
+        std::vector<int> gaps;
+        for (std::size_t i = 1; i < shown.size(); i++) {
+            gaps.push_back(static_cast<int>(std::lround((shown[i] - shown[i - 1]) / refresh)));
+        }
+        return gaps;
+    }
+};
+
+void TargetsHoldTheRate() {
+    {
+        Scheduled run;
+        run.Go();
+        const auto gaps = run.Gaps();
+        Check("targets: 60 on 240 is always four refreshes", std::ranges::all_of(gaps, [](int gap) { return gap == 4; }), static_cast<double>(gaps.size()));
+        Check("and none are missed", run.schedule.Missed() == 0, static_cast<double>(run.schedule.Missed()));
+        Check("and begins with time in hand, however fast frames have been", std::fabs(run.schedule.Lead() - 0.0125) < 1e-6, run.schedule.Lead());
+    }
+    {
+        Scheduled run;
+        run.refresh = 1.0 / 239.9;
+        run.Go();
+        const auto gaps = run.Gaps();
+        Check("targets: a display a little off doesn't skip a picture now and then", std::ranges::all_of(gaps, [](int gap) { return gap == 4; }), run.refresh);
+    }
+    {
+        Scheduled run;
+        run.spacing = 0.0;
+        run.Go();
+        const auto gaps = run.Gaps();
+        Check("targets: no limit is every refresh", std::ranges::all_of(gaps, [](int gap) { return gap == 1; }), static_cast<double>(gaps.size()));
+        Check("and lets go of what it doesn't need", run.schedule.Lead() < 0.0105, run.schedule.Lead());
+    }
+    {
+        Scheduled run;
+        run.spacing = 0.0;
+        run.slow_at = 3.0;
+        run.slow_draw = 0.015;
+        run.Go();
+        const double behind = run.shown.back() - run.targets.back();
+        Check("targets: frames every refresh don't stay behind after a late one", std::fabs(behind) < run.refresh * 0.5, behind);
+        Check("and that's counted, but not for every frame behind it", run.schedule.Missed() > 0 && run.schedule.Missed() < 8, static_cast<double>(run.schedule.Missed()));
+    }
+    {
+        Scheduled run;
+        run.spacing = 1.0 / 100.0;
+        run.Go();
+        const auto gaps = run.Gaps();
+        double     mean = 0.0;
+        for (const int gap : gaps) {
+            mean += gap;
+        }
+        mean /= static_cast<double>(gaps.size());
+        Check("targets: a spacing between refreshes averages out", std::fabs(mean - 2.4) < 0.01, mean);
+        Check("using only the refreshes either side", std::ranges::all_of(gaps, [](int gap) { return gap == 2 || gap == 3; }), mean);
+    }
+    {
+        Scheduled run;
+        run.draw = 0.01;
+        run.Go();
+        const auto gaps = run.Gaps();
+        std::size_t off = 0;
+        for (std::size_t i = gaps.size() / 2; i < gaps.size(); i++) {
+            off += gaps[i] != 4 ? 1 : 0;
+        }
+        Check("targets: slow frames begin earlier and settle", off == 0 && run.schedule.Lead() > 0.01, run.schedule.Lead());
+    }
+    {
+        Scheduled run;
+        run.slow_at = 3.0;
+        run.slow_draw = 0.03;
+        run.Go();
+        const auto gaps = run.Gaps();
+        std::size_t off = 0;
+        for (const int gap : gaps) {
+            off += gap != 4 ? 1 : 0;
+        }
+        Check("targets: one slow frame costs a few frames, then the rate is back", off > 0 && off < 6, static_cast<double>(off));
+        Check("and its lateness is counted", run.schedule.Missed() > 0 && run.schedule.Missed() < 6, static_cast<double>(run.schedule.Missed()));
+        const auto tail = std::vector<int>(gaps.end() - 60, gaps.end());
+        Check("and stays on the refreshes", std::ranges::all_of(tail, [](int gap) { return gap == 4; }), 0.0);
+    }
+    for (const std::size_t images : {4u, 5u, 8u}) {
+        Scheduled run;
+        run.spacing = 0.0;
+        run.draw = 0.002;
+        run.stop_at = 3.0;
+        run.stop_for = 0.01;
+        run.schedule.SetImages(images);
+        run.Go();
+        const double behind = run.shown.back() - run.targets.back();
+        Check("targets: frames every refresh get back on time after a short stop", std::fabs(behind) < run.refresh * 0.5, behind);
+    }
+    for (const double spacing : {0.0, 1.0 / 60.0}) {
+        Scheduled run;
+        run.spacing = spacing;
+        run.stop_at = 3.0;
+        run.stop_for = 1.0;
+        run.duration = 6.0;
+        run.Go();
+        Check("targets: a stop in the display isn't followed by another", run.LargestGapAfter(4.05) < 0.05, run.LargestGapAfter(4.05));
+    }
+    {
+        Scheduled run;
+        run.spacing = 0.0;
+        run.slow_at = 3.0;
+        run.slow_for = 0.1;
+        run.slow_draw = 0.02;
+        run.schedule.SetImages(4);
+        run.Go();
+        Check("targets: a slow patch can't push the lead past what the images allow", run.schedule.Lead() <= 3 * run.refresh + 1e-9, run.schedule.Lead());
+        const auto gaps = run.Gaps();
+        const auto tail = std::vector<int>(gaps.end() - 120, gaps.end());
+        Check("and frames are back at every refresh", std::ranges::all_of(tail, [](int gap) { return gap == 1; }), 0.0);
+    }
+    {
+        Scheduled run;
+        run.slow_at = 2.0;
+        run.slow_for = 0.15;
+        run.slow_draw = 0.1;
+        const double before = run.schedule.Lead();
+        run.Go();
+        Check("targets: a burst like a load doesn't leave frames starting early", run.schedule.Lead() <= before + 0.002, run.schedule.Lead());
+    }
+    {
+        noktus::PresentSchedule schedule;
+        schedule.SetRefresh(1.0 / 240.0);
+        schedule.NoteShown(0.0, 1.0, 0.0);
+        const double first = schedule.Next(1.0, 1.0 / 60.0);
+        schedule.Next(1.1, 1.0 / 60.0);
+        schedule.Forget();
+        schedule.TakeBack();
+        schedule.SetRefresh(1.0 / 240.0);
+        schedule.NoteShown(0.0, 2.0, 0.0);
+        const double after = schedule.Next(2.0, 1.0 / 60.0);
+        Check("targets: nothing comes back from before a new swapchain", after > first && schedule.Missed() <= 1, static_cast<double>(schedule.Missed()));
+    }
+    {
+        Scheduled run;
+        run.slow_at = 2.0;
+        run.slow_for = 2.0;
+        run.slow_draw = 0.04;
+        run.Go();
+        Check("targets: frames that stay slow are learnt from, however slow", run.schedule.Lead() > 0.03, run.schedule.Lead());
+    }
+    {
+        noktus::PresentSchedule schedule;
+        schedule.SetRefresh(1.0 / 240.0);
+        schedule.NoteShown(0.0, 1.0, 0.0);
+        const double first = schedule.Next(1.0, 1.0 / 30.0);
+        const double second = schedule.Next(1.0, 1.0 / 30.0);
+        schedule.TakeBack();
+        const double again = schedule.Next(1.0, 1.0 / 30.0);
+        Check("targets: a frame never sent doesn't cost a picture", second > first && again == second, again - first);
+        schedule.Forget();
+        Check("targets: a new swapchain has to be heard from again", !schedule.Ready(), 0.0);
+    }
+    {
+        Scheduled run;
+        run.slow_at = 3.0;
+        run.slow_draw = 0.5;
+        const double before = run.schedule.Lead();
+        run.Go();
+        Check("targets: a stop says nothing about how long frames take", run.schedule.Lead() <= before, run.schedule.Lead());
+    }
+}
+
 int main() {
+    TargetsHoldTheRate();
     ForgettingTimingKeepsTheNewWayFromLookingLate();
     LimitsCountRefreshes();
     {

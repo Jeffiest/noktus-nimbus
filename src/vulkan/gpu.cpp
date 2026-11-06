@@ -4,8 +4,10 @@
 #include "vulkan/gpu.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <format>
+#include <span>
 #include <stdexcept>
 
 namespace noktus {
@@ -234,6 +236,10 @@ void Gpu::CreateInstance() {
     if (portability) {
         extensions.push_back(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME);
     }
+    const auto has = [&](const char *name) { return std::ranges::any_of(extensions, [&](const char *extension) { return std::strcmp(extension, name) == 0; }); };
+    if (host_.paced && host_.create_surface && InstanceHasExtension(VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME) && !has(VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME)) {
+        extensions.push_back(VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME);
+    }
     VkApplicationInfo app = {VK_STRUCTURE_TYPE_APPLICATION_INFO};
     app.pApplicationName = host_.app_name.c_str();
     app.pEngineName = "Noktus Nimbus";
@@ -347,6 +353,20 @@ void Gpu::CreateDevice() {
         present_wait.pNext = nullptr;
         features13.pNext = &present_id;
     }
+    VkPhysicalDevicePresentId2FeaturesKHR    present_id2 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_ID_2_FEATURES_KHR};
+    VkPhysicalDevicePresentTimingFeaturesEXT present_timing = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_TIMING_FEATURES_EXT};
+    can_time_presents_ = CanTimePresents();
+    if (can_time_presents_) {
+        extensions.push_back(VK_EXT_PRESENT_TIMING_EXTENSION_NAME);
+        extensions.push_back(VK_KHR_PRESENT_ID_2_EXTENSION_NAME);
+        extensions.push_back(VK_KHR_CALIBRATED_TIMESTAMPS_EXTENSION_NAME);
+        present_id2.presentId2 = VK_TRUE;
+        present_timing.presentTiming = VK_TRUE;
+        present_timing.presentAtAbsoluteTime = VK_TRUE;
+        present_id2.pNext = features13.pNext;
+        present_timing.pNext = &present_id2;
+        features13.pNext = &present_timing;
+    }
     // The spec requires enabling this wherever it's offered.
     if (HasExtension(physical_, "VK_KHR_portability_subset")) {
         extensions.push_back("VK_KHR_portability_subset");
@@ -365,6 +385,157 @@ void Gpu::CreateDevice() {
     if (can_wait) {
         wait_for_present_ = reinterpret_cast<PFN_vkWaitForPresentKHR>(vkGetDeviceProcAddr(device_, "vkWaitForPresentKHR"));
     }
+    if (can_time_presents_) {
+        set_timing_queue_size_ = reinterpret_cast<PFN_vkSetSwapchainPresentTimingQueueSizeEXT>(vkGetDeviceProcAddr(device_, "vkSetSwapchainPresentTimingQueueSizeEXT"));
+        get_timing_properties_ = reinterpret_cast<PFN_vkGetSwapchainTimingPropertiesEXT>(vkGetDeviceProcAddr(device_, "vkGetSwapchainTimingPropertiesEXT"));
+        get_time_domains_ = reinterpret_cast<PFN_vkGetSwapchainTimeDomainPropertiesEXT>(vkGetDeviceProcAddr(device_, "vkGetSwapchainTimeDomainPropertiesEXT"));
+        get_past_timing_ = reinterpret_cast<PFN_vkGetPastPresentationTimingEXT>(vkGetDeviceProcAddr(device_, "vkGetPastPresentationTimingEXT"));
+        get_calibrated_timestamps_ = reinterpret_cast<PFN_vkGetCalibratedTimestampsKHR>(vkGetDeviceProcAddr(device_, "vkGetCalibratedTimestampsKHR"));
+    }
+}
+
+bool Gpu::CanTimePresents() {
+    if (!host_.paced || !host_.target_present_times || surface_ == VK_NULL_HANDLE || !InstanceHasExtension(VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME) ||
+        !HasExtension(physical_, VK_EXT_PRESENT_TIMING_EXTENSION_NAME) || !HasExtension(physical_, VK_KHR_PRESENT_ID_2_EXTENSION_NAME) ||
+        !HasExtension(physical_, VK_KHR_CALIBRATED_TIMESTAMPS_EXTENSION_NAME)) {
+        return false;
+    }
+    VkPhysicalDevicePresentId2FeaturesKHR    id2 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_ID_2_FEATURES_KHR};
+    VkPhysicalDevicePresentTimingFeaturesEXT timing = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_TIMING_FEATURES_EXT};
+    timing.pNext = &id2;
+    VkPhysicalDeviceFeatures2 offered = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+    offered.pNext = &timing;
+    vkGetPhysicalDeviceFeatures2(physical_, &offered);
+    if (id2.presentId2 != VK_TRUE || timing.presentTiming != VK_TRUE || timing.presentAtAbsoluteTime != VK_TRUE) {
+        return false;
+    }
+    VkPresentTimingSurfaceCapabilitiesEXT surface_timing = {VK_STRUCTURE_TYPE_PRESENT_TIMING_SURFACE_CAPABILITIES_EXT};
+    VkSurfaceCapabilitiesPresentId2KHR    surface_id = {VK_STRUCTURE_TYPE_SURFACE_CAPABILITIES_PRESENT_ID_2_KHR};
+    surface_timing.pNext = &surface_id;
+    VkSurfaceCapabilities2KHR             capabilities = {VK_STRUCTURE_TYPE_SURFACE_CAPABILITIES_2_KHR};
+    capabilities.pNext = &surface_timing;
+    VkPhysicalDeviceSurfaceInfo2KHR surface = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SURFACE_INFO_2_KHR};
+    surface.surface = surface_;
+    const auto get_capabilities = reinterpret_cast<PFN_vkGetPhysicalDeviceSurfaceCapabilities2KHR>(vkGetInstanceProcAddr(instance_, "vkGetPhysicalDeviceSurfaceCapabilities2KHR"));
+    if (get_capabilities == nullptr || get_capabilities(physical_, &surface, &capabilities) != VK_SUCCESS || surface_id.presentId2Supported != VK_TRUE) {
+        return false;
+    }
+    // Times are aimed at the first pixel being seen, so that's the best to hear back about.
+    for (const VkPresentStageFlagsEXT stage : {VK_PRESENT_STAGE_IMAGE_FIRST_PIXEL_VISIBLE_BIT_EXT, VK_PRESENT_STAGE_IMAGE_FIRST_PIXEL_OUT_BIT_EXT}) {
+        if ((surface_timing.presentStageQueries & stage) != 0) {
+            shown_stage_ = stage;
+            return surface_timing.presentTimingSupported == VK_TRUE && surface_timing.presentAtAbsoluteTimeSupported == VK_TRUE;
+        }
+    }
+    return false;
+}
+
+// False if none of its clocks can be read against this one.
+bool Gpu::ChooseTimeDomain() {
+    std::array<VkTimeDomainKHR, 16> domains;
+    std::array<std::uint64_t, 16>   ids;
+    VkSwapchainTimeDomainPropertiesEXT properties = {VK_STRUCTURE_TYPE_SWAPCHAIN_TIME_DOMAIN_PROPERTIES_EXT};
+    properties.timeDomainCount = static_cast<std::uint32_t>(domains.size());
+    properties.pTimeDomains = domains.data();
+    properties.pTimeDomainIds = ids.data();
+    std::uint64_t counter = 0;
+    if (get_time_domains_(device_, swapchain_, &properties, &counter) < 0) {
+        return false;
+    }
+    VkPhysicalDeviceProperties device;
+    vkGetPhysicalDeviceProperties(physical_, &device);
+    const auto get_readable = reinterpret_cast<PFN_vkGetPhysicalDeviceCalibrateableTimeDomainsKHR>(vkGetInstanceProcAddr(instance_, "vkGetPhysicalDeviceCalibrateableTimeDomainsKHR"));
+    std::array<VkTimeDomainKHR, 16> readable;
+    std::uint32_t                   readable_count = static_cast<std::uint32_t>(readable.size());
+    if (get_readable == nullptr || get_readable(physical_, &readable_count, readable.data()) < 0) {
+        return false;
+    }
+    const auto can_read = [&](VkTimeDomainKHR domain) { return std::ranges::contains(std::span(readable).first(readable_count), domain); };
+    bool found = false;
+    for (std::uint32_t i = 0; i < properties.timeDomainCount; i++) {
+        // Device time counts in ticks of the GPU's timestamps, and targets in nanoseconds, so the two only agree when one is the other.
+        const bool usable = domains[i] == VK_TIME_DOMAIN_CLOCK_MONOTONIC_KHR || (domains[i] == VK_TIME_DOMAIN_DEVICE_KHR && device.limits.timestampPeriod == 1.0f && !found);
+        if (usable && can_read(domains[i])) {
+            present_clock_ = domains[i];
+            present_domain_ = ids[i];
+            found = true;
+        }
+    }
+    return found;
+}
+
+std::optional<double> Gpu::FixedRefresh() const {
+    VkSwapchainTimingPropertiesEXT properties = {VK_STRUCTURE_TYPE_SWAPCHAIN_TIMING_PROPERTIES_EXT};
+    std::uint64_t                  counter = 0;
+    if (get_timing_properties_(device_, swapchain_, &properties, &counter) != VK_SUCCESS || properties.refreshDuration == 0 || properties.refreshInterval == 0) {
+        return 0.0;
+    }
+    if (properties.refreshInterval != properties.refreshDuration) {
+        return std::nullopt;
+    }
+    return static_cast<double>(properties.refreshDuration) * 1e-9;
+}
+
+std::uint64_t Gpu::PresentClock() const {
+    VkCalibratedTimestampInfoKHR info = {VK_STRUCTURE_TYPE_CALIBRATED_TIMESTAMP_INFO_KHR};
+    info.timeDomain = present_clock_;
+    std::uint64_t time = 0;
+    std::uint64_t deviation = 0;
+    return get_calibrated_timestamps_(device_, 1, &info, &time, &deviation) == VK_SUCCESS ? time : 0;
+}
+
+bool Gpu::TakeShown(std::vector<ShownFrame> *frames, bool *clock_lost) {
+    std::array<std::array<VkPresentStageTimeEXT, 2>, kPresentReports> stages;
+    std::array<VkPastPresentationTimingEXT, kPresentReports>          timings;
+    for (std::size_t i = 0; i < timings.size(); i++) {
+        timings[i] = {VK_STRUCTURE_TYPE_PAST_PRESENTATION_TIMING_EXT};
+        timings[i].presentStageCount = static_cast<std::uint32_t>(stages[i].size());
+        timings[i].pPresentStages = stages[i].data();
+    }
+    VkPastPresentationTimingInfoEXT info = {VK_STRUCTURE_TYPE_PAST_PRESENTATION_TIMING_INFO_EXT};
+    info.swapchain = swapchain_;
+    VkPastPresentationTimingPropertiesEXT past = {VK_STRUCTURE_TYPE_PAST_PRESENTATION_TIMING_PROPERTIES_EXT};
+    past.presentationTimingCount = kPresentReports;
+    past.pPresentationTimings = timings.data();
+    if (get_past_timing_(device_, &info, &past) < 0) {
+        return true; // the next present finds out about the swapchain
+    }
+    const bool same = !timing_counter_ || past.timingPropertiesCounter == *timing_counter_;
+    timing_counter_ = past.timingPropertiesCounter;
+    for (std::uint32_t i = 0; i < past.presentationTimingCount; i++) {
+        const VkPastPresentationTimingEXT &timing = timings[i];
+        *clock_lost = *clock_lost || timing.timeDomainId != present_domain_;
+        if (timing.reportComplete != VK_TRUE) {
+            continue;
+        }
+        ShownFrame frame;
+        frame.target = timing.targetTime;
+        for (std::uint32_t stage = 0; stage < timing.presentStageCount; stage++) {
+            (timing.pPresentStages[stage].stage == shown_stage_ ? frame.shown : frame.ready) = timing.pPresentStages[stage].time;
+        }
+        frames->push_back(frame);
+    }
+    return same;
+}
+
+void Gpu::TimePresent(TimedPresent *timed, const std::uint64_t *id, std::uint64_t target, bool report) const {
+    timed->id.swapchainCount = 1;
+    timed->id.pPresentIds = id;
+    // Aimed at a refresh, and rounding either way mustn't move it to the next.
+    timed->timing.flags = target != 0 ? VK_PRESENT_TIMING_INFO_PRESENT_AT_NEAREST_REFRESH_CYCLE_BIT_EXT : 0;
+    timed->timing.targetTime = target;
+    timed->timing.timeDomainId = present_domain_;
+    timed->timing.presentStageQueries = report ? VK_PRESENT_STAGE_QUEUE_OPERATIONS_END_BIT_EXT | shown_stage_ : 0;
+    timed->timings.pNext = &timed->id;
+    timed->timings.swapchainCount = 1;
+    timed->timings.pTimingInfos = &timed->timing;
+}
+
+void Gpu::StopTimingPresents(bool for_good) {
+    can_time_presents_ = can_time_presents_ && !for_good;
+    skip_timing_ = true;
+    CreateSwapchain();
+    skip_timing_ = false;
 }
 
 VkResult Gpu::WaitForPresent(std::uint64_t id, std::uint64_t timeout_nanoseconds) const {
@@ -425,6 +596,7 @@ void Gpu::CreateSwapchain() {
         extent.height = std::clamp(height, capabilities.minImageExtent.height, capabilities.maxImageExtent.height);
     }
     can_show_ = extent.width != 0 && extent.height != 0;
+    times_presents_.store(false);
     if (!can_show_) {
         return;
     }
@@ -446,12 +618,23 @@ void Gpu::CreateSwapchain() {
     info.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
     info.presentMode = PickPresentMode();
     holds_frames_.store(info.presentMode == VK_PRESENT_MODE_FIFO_KHR);
+    // Only these modes take a time, and of them FIFO is the one asked for here.
+    times_presents_.store(can_time_presents_ && !skip_timing_ && info.presentMode == VK_PRESENT_MODE_FIFO_KHR);
+    info.flags = TimesPresents() ? VK_SWAPCHAIN_CREATE_PRESENT_TIMING_BIT_EXT | VK_SWAPCHAIN_CREATE_PRESENT_ID_2_BIT_KHR : 0;
     info.clipped = VK_TRUE;
     const VkSwapchainKHR old = swapchain_;
     info.oldSwapchain = old;
     Check(vkCreateSwapchainKHR(device_, &info, nullptr, &swapchain_), "vkCreateSwapchainKHR");
     if (old != VK_NULL_HANDLE) {
         vkDestroySwapchainKHR(device_, old, nullptr);
+    }
+    if (TimesPresents()) {
+        timing_counter_.reset();
+        if (set_timing_queue_size_(device_, swapchain_, kPresentReports) != VK_SUCCESS || !ChooseTimeDomain()) {
+            can_time_presents_ = false;
+            CreateSwapchain();
+            return;
+        }
     }
     extent_ = extent;
     std::uint32_t count = 0;

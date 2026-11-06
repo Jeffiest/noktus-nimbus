@@ -44,6 +44,23 @@ constexpr double kCatchUp = 1.5;
 // Further from the clock than this many ticks isn't noise: something stopped, and the clock starts again from here.
 constexpr double kLostTicks = 2.0;
 
+// How long before it's due a frame should be ready, how early its drawing may begin, and how much of what's spare comes off that with each frame. Letting go slowly: a frame that's late
+// costs far more than one that started a little too early, and the frames that take longest come seconds apart. Measured in Matataki on an RTX 3070: frames take about 3 ms, and up to 9.
+constexpr double kSpareWanted = 0.002;
+constexpr double kLeastLead = 0.004;
+constexpr double kLeastLeadOfStep = 0.75;
+constexpr double kSteadyLead = 0.0125;
+constexpr double kMostLead = 0.05;
+constexpr double kLeadRelax = 0.001;
+
+// Frames late one after another, before that's taken for how things are now.
+constexpr int kLateRun = 3;
+
+// A frame this late was held up by something that stopped, not by how long frames take, and it says nothing about when the next should begin, unless this many in a row are. Frames every
+// refresh never get that far, since their times move first: being late costs them a refresh, not a picture, and they keep their rate.
+constexpr double kStoppedBy = 0.02;
+constexpr int    kSlowRun = 8;
+
 } // namespace
 
 void DisplayClock::ForgetTiming() {
@@ -159,6 +176,81 @@ bool DisplayClock::NewPicture(double spacing) {
     }
     refreshes_owed_ = std::max(refreshes_owed_, -refreshes) + refreshes; // after a stop, there's no catching up on what was lost
     return true;
+}
+
+double PresentSchedule::Lead() const {
+    // Pictures far apart can afford to begin early, and it's what keeps them clear of a frame slower than any seen lately: in Matataki at 60, the lead settling at 9 ms made 3 to 5 late events in
+    // 35 s, and 12.5 ms 0 or 1, at the load.
+    const double least = std::clamp(step_ * kLeastLeadOfStep, kLeastLead, kSteadyLead);
+    return std::min(std::max(lead_, least), MostLead());
+}
+
+// A frame can't begin until an image is free, and those ahead of it hold theirs until the frame after them is shown.
+double PresentSchedule::MostLead() const {
+    return images_ > 1 ? std::min(static_cast<double>(images_ - 1) * std::max(step_, refresh_), kMostLead) : kMostLead;
+}
+
+double PresentSchedule::Next(double now, double spacing) {
+    double refreshes = std::max(spacing / refresh_, 1.0);
+    const double whole = std::round(refreshes);
+    if (std::fabs(refreshes - whole) < whole * kNearlyWhole) {
+        refreshes = whole;
+    }
+    step_ = refreshes * refresh_;
+    previous_wanted_ = last_wanted_;
+    const double earliest = now + Lead();
+    const double wanted = last_wanted_ + step_;
+    const bool   behind = wanted < earliest;
+    // As far ahead as a full queue of images can be: frames behind it have had their times moved on by that much.
+    const bool   far_ahead = wanted > earliest + step_ + refresh_ * static_cast<double>(std::max<std::size_t>(images_, 1));
+    if (last_wanted_ > 0.0 && !behind && !far_ahead) {
+        gave_up_ = false;
+        last_wanted_ = wanted;
+        return refresh_seen_ + std::round((wanted - refresh_seen_) / refresh_) * refresh_;
+    }
+    // It can't make that refresh, or it's the first, or times have run ahead of the display: the first it can make. What was lost isn't caught up, which would only make a second jump.
+    gave_up_ = last_wanted_ > 0.0 && behind;
+    missed_ += gave_up_ ? 1 : 0;
+    last_wanted_ = refresh_seen_ + std::ceil((earliest - refresh_seen_) / refresh_) * refresh_;
+    return last_wanted_;
+}
+
+void PresentSchedule::TakeBack() {
+    last_wanted_ = previous_wanted_;
+    missed_ -= gave_up_ ? 1 : 0;
+    gave_up_ = false;
+}
+
+void PresentSchedule::NoteShown(double target, double shown, double ready) {
+    refresh_seen_ = shown;
+    // Sent before the times moved, so what happened to it is already known.
+    if (target <= 0.0 || target <= moved_after_ + refresh_ * 0.5) {
+        return;
+    }
+    const bool missed = shown - target > refresh_ * 0.5;
+    late_run_ = missed ? late_run_ + 1 : 0;
+    missed_ += late_run_ == 1 ? 1 : 0;
+    // Frames coming every refresh have none to spare, so one that's late leaves those behind it late for good. Frames further apart catch up by themselves, and moving their times as well
+    // would only make a second jump, since the next is already on its way. Next puts right anything too far ahead, so a long stop can't turn into a second one.
+    if (late_run_ >= kLateRun && step_ < refresh_ * 1.5) {
+        moved_after_ = last_wanted_;
+        last_wanted_ += std::round((shown - target) / refresh_) * refresh_;
+        late_run_ = 0;
+    }
+    if (ready > 0.0) {
+        const double spare = target - ready;
+        if (spare >= kSpareWanted) {
+            lead_ += (kSpareWanted - spare) * kLeadRelax;
+        } else if (target > lead_raised_after_ + refresh_ * 0.5 && (spare > -kStoppedBy || late_run_ >= kSlowRun)) {
+            // Once for what's been learnt: the frames on their way were begun before it, and will all say the same.
+            lead_ = Lead() + kSpareWanted - spare;
+            lead_raised_after_ = last_wanted_;
+        }
+    } else if (missed && target > lead_raised_after_ + refresh_ * 0.5) {
+        lead_ = Lead() + refresh_;
+        lead_raised_after_ = last_wanted_;
+    }
+    lead_ = std::clamp(lead_, kLeastLead, std::max(kLeastLead, MostLead()));
 }
 
 void DisplayClock::NoteDrawn(double show, std::uint64_t frame) {

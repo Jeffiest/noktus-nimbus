@@ -76,6 +76,66 @@ private:
     std::uint64_t missed_ = 0;
 };
 
+/**
+ * Picks when each frame should be seen, for a display told the time it should show a frame, and how early its drawing has to begin. A fixed refresh only, whose length it's told: where the
+ * refreshes fall comes from when frames really reached the display. Every time is seconds on one clock.
+ */
+class PresentSchedule {
+public:
+    /** How long a refresh lasts. */
+    void SetRefresh(double seconds) { refresh_ = seconds; }
+    double Refresh() const { return refresh_; }
+
+    /** Whether a frame has been seen, so that where the refreshes fall is known. */
+    bool Ready() const { return refresh_ > 0.0 && refresh_seen_ > 0.0; }
+
+    /** When a frame begun now should be seen, for pictures this far apart. 0, or anything less than a refresh, is every refresh. Each frame asks once, in order. */
+    double Next(double now, double spacing);
+
+    /** How many images the display has. Frames can only be so far ahead of it. */
+    void SetImages(std::size_t images) { images_ = images; }
+
+    /** The frame Next was last asked about was never sent. */
+    void TakeBack();
+
+    /** How long before it's seen a frame's drawing has to begin. */
+    double Lead() const;
+
+    /** A frame reached the display, having been ready at that time, or 0 if that isn't known. Target is what it was aimed at, or 0 if it wasn't aimed. In the order they were shown. */
+    void NoteShown(double target, double shown, double ready);
+
+    /** Frames are about to go to another swapchain. What's been counted stays counted, and so does how long drawing takes. */
+    void Forget() {
+        refresh_ = 0.0;
+        refresh_seen_ = 0.0;
+        last_wanted_ = 0.0;
+        moved_after_ = 0.0;
+        lead_raised_after_ = 0.0;
+        previous_wanted_ = 0.0;
+        gave_up_ = false;
+        late_run_ = 0;
+    }
+
+    /** Times frames began to be seen on a later refresh than they were aimed at, or gave up on the one due. */
+    std::uint64_t Missed() const { return missed_; }
+
+private:
+    double MostLead() const;
+
+    double        refresh_ = 0.0;
+    double        refresh_seen_ = 0.0; // when a refresh began, from the latest frame seen
+    double        last_wanted_ = 0.0;  // not rounded to a refresh, so that a spacing that isn't a whole number of them keeps its average
+    double        lead_ = 0.0125; // what a town has been seen to need: it's the frames before the first slow one that this saves
+    double        previous_wanted_ = 0.0;
+    double        step_ = 0.0;         // between pictures, as last asked
+    bool          gave_up_ = false;    // the frame last asked about gave up on the refresh due
+    std::size_t   images_ = 0;
+    double        moved_after_ = 0.0;  // frames aimed at this or sooner were sent before times last moved
+    double        lead_raised_after_ = 0.0; // and before the lead last rose, so they can't say it needs to rise again
+    int           late_run_ = 0;
+    std::uint64_t missed_ = 0;
+};
+
 /** Where a frame stands between the last two ticks played. */
 struct TickMoment {
     float moment = 1.0f; /**< 0 is the tick before, 1 the last tick. */

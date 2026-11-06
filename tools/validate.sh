@@ -12,6 +12,8 @@ OUT=$("$HERE/tools/harness/sdk.sh" "export PATH=/usr/lib/sdk/llvm22/bin:\$PATH L
         echo 'BUILD FAILED'
         exit 1
     fi
+    # The layer is older than VK_EXT_present_timing and can't follow it, so frames sent with a time aren't checked here.
+    export NOKTUS_NO_TARGET_TIMES=1
     export VK_LAYER_PATH=$LAYER VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation \
         VK_LAYER_ENABLES='VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT:VALIDATION_CHECK_ENABLE_SYNCHRONIZATION_VALIDATION_QUEUE_SUBMIT' VK_LOADER_DEBUG=layer
     for test in $NAMES; do

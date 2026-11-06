@@ -37,6 +37,7 @@ struct VulkanHost {
     std::size_t parallel_from = 512; /**< Mesh draws in a tick before they're shared out. Measured: no gain at 330, about 30% at 1,000. */
     PresentMode present_mode = PresentMode::VSync; /**< With a window. */
     double      frame_limit = 0.0;                 /**< Most frames a second, when paced. 0 is no limit. */
+    bool        target_present_times = true;       /**< Tells the display when each frame should be seen, when paced, where the driver and display allow it. */
     int         anisotropy = 0;                    /**< Samples for meshes' filtered textures. Below 2 is none. */
 };
 
@@ -45,11 +46,13 @@ struct PaceReport {
     std::uint64_t frames = 0;
     std::uint64_t ticks = 0;
     std::uint64_t held = 0;           /**< Frames that stopped at the last tick because the next was late. */
-    std::uint64_t missed = 0;         /**< Frames that took more than one refresh. */
+    std::uint64_t missed = 0;         /**< Frames that took more than one refresh. With target times, how many times frames began to arrive late or gave up on the refresh due: events, not frames. */
     double        mean_interval = 0.0;
     double        slowest_1_percent = 0.0;
     double        worst_interval = 0.0;
     bool          display_timing = false; /**< Whether the driver says when frames reach the display. Otherwise these are the renderer's own timings. */
+    bool          targeted = false;       /**< Whether frames were sent with the time they should be seen. */
+    double        lead = 0.0;             /**< With those, milliseconds before that time a frame's drawing began. */
     bool          variable = false;       /**< Whether frames were being shown as they finished, not on a fixed grid. */
     int           frames_ahead = 1;       /**< Frames queued for the display: more when a frame can't be finished in one refresh, at the cost of that much latency. */
     double        mean_frame_work = 0.0;  /**< Milliseconds the render thread spent on a frame between ticks, waits for the GPU and the swapchain included. */
