@@ -126,6 +126,17 @@ void Maths() {
     Check("behind the camera, it's left as it was", !noktus::CarrySprite(sprite, mapping, behind) && Near(sprite[0].x, 640));
 }
 
+void Places() {
+    const Mat4 turned = [] { Mat4 m = TurnedAboutZ(1.0f); m[12] = 4; return m; }();
+    const Mat4 between = noktus::InterpolatePlace(At(0, 2), turned, 0.25f);
+    Check("a place moves a part of the way", Near(between[12], 1) && Near(between[13], 1.5f));
+    bool kept = true;
+    for (std::size_t i = 0; i < 12; i++) {
+        kept = kept && between[i] == turned[i];
+    }
+    Check("and keeps the later turn", kept);
+}
+
 void Links() {
     {
         Tick before, now;
@@ -226,6 +237,65 @@ void Links() {
         Check("vertices that don't aren't the same points", Link(before, now).meshes[0] == -1);
     }
     {
+        // A shadow volume: this tick's vertices and triangles have nothing to do with the last's, but it goes where its object goes.
+        Tick before, now;
+        auto volume = Record(1, At(0));
+        volume.draw.rebuilt = true;
+        volume.draw.vertices_move = true;
+        volume.draw.index_count = 30;
+        AddImmediate(before, volume, 0);
+        AddImmediate(before, volume, 1);
+        volume.draw.transform = At(2);
+        volume.draw.index_count = 24;
+        AddImmediate(now, volume, 7);
+        now.vertices.push_back({.position = {9, 0, 0}});
+        now.meshes.back().vertex_count = 2;
+        AddImmediate(now, volume, 8);
+        const auto link = Link(before, now);
+        Check("a rebuilt draw follows its object, whatever its vertices", link.meshes[0] == 0 && link.meshes[1] == 1);
+        Check("but they're not blended, not being the same points", link.blend[0] == 0 && link.blend[1] == 0);
+    }
+    {
+        Tick before, now;
+        auto volume = Record(1, At(0));
+        volume.draw.rebuilt = true;
+        AddImmediate(before, volume, 0);
+        volume.draw.jump_distance = 1.0f;
+        volume.draw.transform = At(5);
+        AddImmediate(now, volume, 0);
+        Check("a rebuilt draw can still jump", Link(before, now).meshes[0] == -1);
+    }
+    {
+        Tick before, now;
+        auto volume = Record(1, At(0));
+        AddImmediate(before, volume, 0);
+        volume.draw.rebuilt = true;
+        AddImmediate(now, volume, 7);
+        Check("it takes both ticks to say so", Link(before, now).meshes[0] == -1);
+    }
+    {
+        // Only part of a volume moving would leave it open.
+        Tick before, now;
+        auto volume = Record(1, At(0));
+        volume.draw.rebuilt = true;
+        AddImmediate(before, volume, 0);
+        volume.draw.transform = At(2);
+        AddImmediate(now, volume, 0);
+        AddImmediate(now, volume, 0);
+        const auto link = Link(before, now);
+        Check("rebuilt draws move together or not at all", link.meshes[0] == -1 && link.meshes[1] == -1);
+    }
+    {
+        Tick before, now;
+        auto volume = Record(1, At(0));
+        volume.draw.rebuilt = true;
+        volume.draw.material.shadow_volume = noktus::ShadowVolume::Enter;
+        AddImmediate(before, volume, 0);
+        volume.draw.material.shadow_volume = noktus::ShadowVolume::Leave;
+        AddImmediate(now, volume, 0);
+        Check("marking a volume and unmarking it aren't the same draw", Link(before, now).meshes[0] == -1);
+    }
+    {
         Tick before, now;
         auto cloth = Record(1, At(0));
         cloth.draw.vertices_move = true;
@@ -289,6 +359,7 @@ void Links() {
 } // namespace
 
 int main() {
+    Places();
     Maths();
     Links();
     std::puts(g_failures == 0 ? "motion: passed" : "motion: FAILED");

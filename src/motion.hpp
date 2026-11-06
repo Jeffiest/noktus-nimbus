@@ -20,6 +20,9 @@ bool Invert(const Mat4 &matrix, Mat4 *out);
 /** A matrix a way from a to b, with rotation and scale taken apart so a turn stays a turn. False, and b, if they can't be taken apart or one is mirrored. */
 bool Interpolate(const Mat4 &a, const Mat4 &b, float moment, Mat4 *out);
 
+/** A matrix with b's rotation and scale, standing a way from a's place to b's. */
+Mat4 InterpolatePlace(const Mat4 &a, const Mat4 &b, float moment);
+
 /** As Interpolate, for world-to-eye matrices: a camera moves as it stands in the world, not as the world seen from it. */
 bool InterpolateView(const Mat4 &a, const Mat4 &b, float moment, Mat4 *out);
 

@@ -1258,7 +1258,12 @@ private:
         const std::int32_t      match = Moving() ? link_.meshes[index] : -1;
         Mat4                    transform = draw.transform;
         if (match >= 0 && before_->meshes[static_cast<std::size_t>(match)].draw.transform != transform) {
-            Interpolate(before_->meshes[static_cast<std::size_t>(match)].draw.transform, draw.transform, moment_->at, &transform);
+            const Mat4 &earlier = before_->meshes[static_cast<std::size_t>(match)].draw.transform;
+            if (draw.rebuilt) {
+                transform = InterpolatePlace(earlier, draw.transform, moment_->at); // what it was built from may not turn with the object, as light doesn't
+            } else {
+                Interpolate(earlier, draw.transform, moment_->at, &transform);
+            }
         }
         ObjectConstants object = {};
         const Mat4      mvp = Multiply(Multiply(Multiply(Multiply(record.projection, views_[record.view]), draw.projection), transform), draw.local);

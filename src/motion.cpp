@@ -146,7 +146,7 @@ bool SameHandedness(const Mat4 &a, const Mat4 &b) {
 
 bool SameSurface(const MeshDraw &a, const MeshDraw &b) {
     return a.material.albedo == b.material.albedo && a.material.filter == b.material.filter && a.material.wrap_u == b.material.wrap_u && a.material.wrap_v == b.material.wrap_v &&
-           a.material.ignore_texture_alpha == b.material.ignore_texture_alpha && a.first_index == b.first_index && a.index_count == b.index_count;
+           a.material.ignore_texture_alpha == b.material.ignore_texture_alpha && a.material.shadow_volume == b.material.shadow_volume && ((a.rebuilt && b.rebuilt) || (a.first_index == b.first_index && a.index_count == b.index_count));
 }
 
 // The draws of each tracked object, in order. A draw's place in its object's list is its occurrence.
@@ -190,6 +190,10 @@ struct Linking {
         }
         if (!a.immediate) {
             return true;
+        }
+        // Nothing to compare: only its place in the object says it's the same part.
+        if (a.draw.rebuilt && b.draw.rebuilt) {
+            return now_keys.occurrence[index] == before_keys.occurrence[candidate];
         }
         const auto a_indices = now.Indices(a);
         const auto b_indices = before.Indices(b);
@@ -298,7 +302,7 @@ struct Linking {
                 const MeshDraw &old = before.meshes[candidate].draw;
                 if (!draw.still && !(Moved(old.transform, draw.transform) > draw.jump_distance)) {
                     link->meshes[i] = earlier.records[e];
-                    link->blend[i] = draw.vertices_move && old.vertices_move && VerticesBlend(i, candidate);
+                    link->blend[i] = draw.vertices_move && old.vertices_move && !draw.rebuilt && !old.rebuilt && VerticesBlend(i, candidate);
                 }
                 break;
             }
@@ -460,6 +464,14 @@ bool InterpolateView(const Mat4 &a, const Mat4 &b, float moment, Mat4 *out) {
     return true;
 }
 
+Mat4 InterpolatePlace(const Mat4 &a, const Mat4 &b, float moment) {
+    Mat4 out = b;
+    for (std::size_t i = 12; i < 15; i++) {
+        out[i] = a[i] + (b[i] - a[i]) * moment;
+    }
+    return out;
+}
+
 void BlendVertices(std::span<const Vertex3D> a, std::span<const Vertex3D> b, float moment, std::vector<Vertex3D> *out) {
     out->assign(b.begin(), b.end());
     for (std::size_t i = 0; i < out->size(); i++) {
@@ -512,6 +524,10 @@ TickLink MotionTracker::Link(const Tick &before, const Tick &now) {
     for (const auto &[key, draws] : now_keys.keys) {
         const auto earlier = before_keys.keys.find(key);
         if (earlier == before_keys.keys.end()) {
+            continue;
+        }
+        // Rebuilt draws can be parts of one shape, which only stays whole if they all move together.
+        if (now.meshes[static_cast<std::size_t>(draws.records.front())].draw.rebuilt && draws.records.size() != earlier->second.records.size()) {
             continue;
         }
         if (instanced_.contains(key)) {

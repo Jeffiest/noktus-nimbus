@@ -117,6 +117,7 @@ struct MeshDraw {
     bool          still = false;          /**< Between ticks, stays where this tick put it. */
     float         jump_distance = std::numeric_limits<float>::infinity(); /**< Moving further than this in a tick is a jump, shown at once. */
     bool          vertices_move = false;  /**< Its vertices are the same points from tick to tick, so they move between ticks too. */
+    bool          rebuilt = false;        /**< Its vertices are made anew each tick, and aren't the same points from one to the next. Between ticks it keeps this tick's shape and turn, and only moves with its object. */
     Mat4          transform{};  /**< Object to world. */
     Mat4          local{};      /**< Applied before transform: fixed adjustments to the object. */
     Mat4          projection{}; /**< Applied after transform: flattens an object onto a plane, as a cast shadow. */
