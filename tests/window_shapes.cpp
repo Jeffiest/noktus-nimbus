@@ -50,6 +50,8 @@ char At(noktus::Renderer &renderer, std::uint32_t x, std::uint32_t *width_out = 
 
 int main() {
     noktus::VulkanHost host;
+    host.frame_width = 640.0f;
+    host.frame_height = 480.0f;
     host.pixel_size = [](std::uint32_t *width, std::uint32_t *height) {
         *width = 640;
         *height = 480;

@@ -22,7 +22,7 @@ struct Vec3 {
 /** Column-major. */
 using Mat4 = std::array<float, 16>;
 
-/** A rectangle in the 640 by 480 screen space 2D is laid out in. */
+/** A rectangle in the screen space 2D is laid out in: see VulkanHost::frame_width. */
 struct Rect {
     float x = 0.0f;
     float y = 0.0f;

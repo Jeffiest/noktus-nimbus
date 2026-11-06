@@ -32,6 +32,8 @@ public:
     noktus::VulkanHost Host() const {
         noktus::VulkanHost host;
         host.target_present_times = std::getenv("NOKTUS_NO_TARGET_TIMES") == nullptr;
+        host.frame_width = 640.0f;
+        host.frame_height = 480.0f;
         std::uint32_t      count = 0;
         const char *const *names = SDL_Vulkan_GetInstanceExtensions(&count);
         host.instance_extensions.assign(names, names + count);

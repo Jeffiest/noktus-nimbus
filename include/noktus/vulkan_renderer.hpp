@@ -25,6 +25,8 @@ struct VulkanHost {
     std::function<bool(void *instance, void **)> create_surface; /**< Makes the window's surface. Left empty, nothing is shown. */
     std::function<void(std::uint32_t *width, std::uint32_t *height)> pixel_size; /**< When paced, may be called on the render thread. */
     Color                                        clear_color = {0.0f, 0.0f, 0.0f, 1.0f};
+    float                                        frame_width = 0.0f;  /**< The space the game lays its 2D out in, which is fitted to the window. Needed: there's no default. */
+    float                                        frame_height = 0.0f;
     /**
      * Draws on a thread of its own, paced to the display, needing a surface. Ticks only hand over, so a slow tick can't hold up the display, or the display a tick.
      * Left off, each tick is drawn in EndTick: what comparing pictures needs, since nothing depends on timing.

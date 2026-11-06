@@ -1,6 +1,6 @@
 # Status
 
-Updated 2026-11-05.
+Updated 2026-11-06.
 
 ## Now
 
@@ -16,7 +16,7 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
 
 | Area | Agent or tool | Since | Task |
 |---|---|---|---|
-| Step 4 | Claude | 2026-11-05 | Options and removing today's drawing, with the owner's go-ahead |
+| Step 4 | Claude | 2026-11-06 | Finishing the step, with the owner's go-ahead: Windows and macOS next |
 
 ## Done so far
 
@@ -117,6 +117,8 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
 
 - 2026-11-06: shadow volumes move with their object between ticks, characters', monsters' and map objects' alike. A volume is rebuilt each tick in camera space, one prism per triangle, so its vertices mean nothing from one tick to the next and can't be blended: `MeshDraw::rebuilt` keeps this tick's shape and turn, and only its place moves. Turning it as well would turn the light with it. A key's draws link only if both ticks have the same number, so where a key holds one volume, which is every character and monster, half of it can't move without the rest. Today's renderer leaves shadows at the tick, so scenes with moving shadows differ from it between ticks on purpose, as the owner asked (2026-11-06). The shadow's shape still steps at ticks. Measured in Matataki, tick against moment 0 of the next: running and turning, pixels off by more than 8 fell from 0.345% to 0.170%, and what's left is the shadow's shape and foot dust, which is new that tick; spinning on the spot is unchanged at 0.001%. All 44 scenes pass `between.py`, lowest 99.94, and all tick pictures are byte-identical. **To verify:** a low sun, jumps, monsters and map objects. Step 8 replaces these volumes.
 
+- 2026-11-06: step 4 tidied. The message font and button glyphs moved from Kazarov to Chronicle (`port/src/text/ttffont`, `glyphs`, with Kazarov's MIT notice), so their textures go through the renderer's calls and Noktus gets new letters as they're made. That ended reading the 2048 by 2048 atlas back, which cost 2 ms and up to 17 ms on the game's thread in a menu, and the "2 skipped for a texture it lacks": nothing else ever used it, across all scenes and live runs, so it's gone from the mirror. The game declares the frame's size through `VulkanHost::frame_width` and `frame_height`, with no default, and most of the maths reads it from the screen's placement. Noktus answers a scene depth copy when it's drawing alone, though `PrepareLowHaze` still asks Kazarov first whether to try one, which has to move when Kazarov goes. Everything in `port/src` but `render`, `app`, `platform`, `main.cpp` and the tests names the renderer's types through `render/types.hpp`, and `check_boundary.sh` keeps it that way. All 44 tick pictures and 88 between-tick pictures are byte-identical to before. Field units already convert in one place, so that needed nothing. Kazarov's `glyphs.cpp` still provides stb_image for `png_image.cpp` and the copy, and is linked for that.
+
 ## Noticed
 
 Problems found outside someone's claim, for the owner to sort.
@@ -144,7 +146,6 @@ Problems found outside someone's claim, for the owner to sort.
 - With Noktus alone, Kazarov still holds its own copy of every texture and its full-size images, so video memory is spent twice. Its empty frames are cheap but not free.
 - 32 depth reads of 16,920 differ between the renderers, in the World Map and Georama. Not looked into: the flare doesn't run there.
 - A whole load's between-tick texture updates queue into one tick: memory and a hitch, not measured.
-- With `video.renderer` noktus, textures Chronicle doesn't tell the mirror about, such as the font atlases, are read back from today's renderer while they're being drawn. It goes away when Noktus has its own font code.
 - At 640x720, narrower than 4:3, 5 scenes fall to 92 to 99%: filtering differs in a thin band of ground at the bottom. Not looked into: such a window is rare.
 - Small things left in pacing, all self-correcting or only in reports: a frame placed by the fallback in `NextShow` can be a refresh out for one frame, stepping back from two frames ahead counts one false miss, and a window giving no images overcounts `held`.
 - A game loop that catches up in bursts, with most gaps short and some long, would have the long ones left out of the tick length. Chronicle ticks more slowly when behind, so this doesn't arise.
@@ -152,7 +153,7 @@ Problems found outside someone's claim, for the owner to sort.
 - Closing the Noktus test window quits the game, since Kazarov's window code takes any close as the game's. With `DC_NOKTUS_WINDOW` and `DC_NOKTUS_MIRROR` both set, the pictures written are whatever moment was last drawn.
 - All of a paced frame's Vulkan work is under one lock. Making a texture or surface still waits for the GPU to go idle, so a load can cost refreshes. Updates and copies between ticks queue with the next tick, since doing them at once cost 60 missed refreshes a second and slowed the game to 57 ticks.
 - A display frame works out each draw's transform, with no shortcut for a model's parts sharing one, and copies a surface's whole picture to its stand-in on first use. **Measure** at high frame rates in 5c.
-- A tick left unended grows without a cap, since nothing is played until it ends: a load inside one holds all its texture updates, and the mirror's `ReadAcross` adds to them. Pixels are given back after, but measure a real load before Noktus takes over.
+- A tick left unended grows without a cap, since nothing is played until it ends: a load inside one holds all its texture updates. Pixels are given back after, but measure a real load before Noktus takes over.
 - `tools/validate.sh` checks the layer loaded at least once, not once per test, and doesn't prove the synchronisation setting took. All the tests share one environment, and the removed barrier shows it working.
 - `--jump edit:99` crashes Chronicle (segfault): the interior has no room to load. `--town-interior` avoids it.
 - Chronicle's truncation report needs regenerating before any PR from `noktus`: the hooks moved lines in

@@ -33,7 +33,7 @@ enum class Pass : std::uint8_t {
 enum class Layer2D : std::uint8_t {
     World,  /**< Among the 3D scene, and placed by it. */
     Ui,     /**< Interface: follows the interface size, and stays where it's put. */
-    Window, /**< Reaches the window's edges, past the 4:3 frame. */
+    Window, /**< Reaches the window's edges, past the frame. */
     Cover,  /**< A full-frame picture, stretched to fill the window. */
 };
 
@@ -45,7 +45,7 @@ struct Anchor {
     bool  moves_clip = false; /**< Its clip moves with it. */
 };
 
-/** How the 4:3 frame sits in the window. */
+/** How the frame sits in the window. */
 enum class FrameFit : std::uint8_t {
     Fill,      /**< The frame keeps its place, and the scene and what covers the frame fill the window. */
     Letterbox, /**< Everything stays in the frame. */
@@ -158,7 +158,7 @@ struct SurfaceDesc {
     std::uint32_t height = 0;
     bool          has_alpha = true;
     bool          shares_scene_depth = false; /**< Draws here test against the scene's depth. */
-    bool          follows_window = false;     /**< Shows past the 4:3 frame on a wide window, as the screen does. */
+    bool          follows_window = false;     /**< Shows past the frame on a wide window, as the screen does. */
 };
 
 /** One 2D draw this tick. */

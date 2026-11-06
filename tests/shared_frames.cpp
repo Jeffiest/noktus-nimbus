@@ -119,6 +119,8 @@ int main(int count, char **arguments) {
     }
     // No window: presenting would make every frame wait for the display, and hide what the work costs.
     noktus::VulkanHost host;
+    host.frame_width = 640.0f;
+    host.frame_height = 480.0f;
     host.pixel_size = [](std::uint32_t *width, std::uint32_t *height) {
         *width = 640;
         *height = 480;

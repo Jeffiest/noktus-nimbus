@@ -8,8 +8,11 @@
 
 namespace noktus {
 
-constexpr float kFrameWidth = 640.0f; // the 4:3 space 2D is laid out in
-constexpr float kFrameHeight = 480.0f;
+/** The space a game lays its 2D out in. */
+struct FrameSize {
+    float width = 0.0f;
+    float height = 0.0f;
+};
 
 /** Where a game's coordinates for an image land on its pixels. Plain textures keep the defaults. */
 struct Placement {
@@ -37,11 +40,11 @@ struct CopyPixels {
     PixelRect to;
 };
 
-/** The screen in a window this size: the 4:3 frame, centred, with the sides past it when it fills the window. */
-Placement ScreenPlacement(std::uint32_t window_width, std::uint32_t window_height, FrameFit fit = FrameFit::Fill);
+/** The screen in a window this size: the frame, centred, with the sides past it when it fills the window. */
+Placement ScreenPlacement(const FrameSize &frame, std::uint32_t window_width, std::uint32_t window_height, FrameFit fit = FrameFit::Fill);
 
-/** A surface in a window this size. Whatever its logical width, one that follows the window lays it over the 4:3 frame and keeps the sides. */
-Placement SurfacePlacement(const SurfaceDesc &desc, std::uint32_t window_width, std::uint32_t window_height, FrameFit fit = FrameFit::Fill);
+/** A surface in a window this size. Whatever its logical width, one that follows the window lays it over the frame and keeps the sides. */
+Placement SurfacePlacement(const FrameSize &frame, const SurfaceDesc &desc, std::uint32_t window_width, std::uint32_t window_height, FrameFit fit = FrameFit::Fill);
 
 /** The screen as interface draws see it, scaled about the frame's centre. */
 Placement InterfacePlacement(const Placement &screen, float scale);

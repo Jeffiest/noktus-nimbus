@@ -72,7 +72,7 @@ double Now() { return std::chrono::duration<double>(std::chrono::steady_clock::n
 class VulkanRenderer final : public Renderer {
 public:
     explicit VulkanRenderer(const VulkanHost &host)
-        : host_(host), gpu_(host), pipelines_(gpu_.Device()), workers_(host.workers >= 0 ? std::min(host.workers, kMostWorkers) : DefaultWorkers(std::thread::hardware_concurrency())) {
+        : host_(host), frame_{host.frame_width, host.frame_height}, gpu_(host), pipelines_(gpu_.Device()), workers_(host.workers >= 0 ? std::min(host.workers, kMostWorkers) : DefaultWorkers(std::thread::hardware_concurrency())) {
         present_mode_.store(host.present_mode);
         frame_limit_.store(host.frame_limit);
         anisotropy_.store(host.anisotropy);
@@ -245,7 +245,7 @@ public:
 
     SurfaceId Surface(const SurfaceDesc &desc) override {
         const std::scoped_lock gpu(gpu_lock_);
-        const Image image = MakeSurface(SurfacePlacement(desc, target_width_, target_height_, fit_), desc.has_alpha, !desc.shares_scene_depth);
+        const Image image = MakeSurface(SurfacePlacement(frame_, desc, target_width_, target_height_, fit_), desc.has_alpha, !desc.shares_scene_depth);
         const auto  id = static_cast<TextureId>(++next_texture_);
         textures_[id] = image;
         surface_descs_[id] = desc;
@@ -727,7 +727,7 @@ private:
         std::vector<Image> old;
         for (auto &[id, desc] : surface_descs_) {
             Image &image = textures_.at(id);
-            Image  made = MakeSurface(SurfacePlacement(desc, target_width_, target_height_, fit_), desc.has_alpha, !desc.shares_scene_depth);
+            Image  made = MakeSurface(SurfacePlacement(frame_, desc, target_width_, target_height_, fit_), desc.has_alpha, !desc.shares_scene_depth);
             old.push_back(image);
             image = made;
         }
@@ -1915,7 +1915,7 @@ private:
     void CreateTarget() {
         target_ = gpu_.MakeImage(target_width_, target_height_, 1,
                             VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
-        static_cast<Placement &>(target_) = ScreenPlacement(target_width_, target_height_, fit_);
+        static_cast<Placement &>(target_) = ScreenPlacement(frame_, target_width_, target_height_, fit_);
         shown_ = gpu_.MakeImage(target_width_, target_height_, 1, VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
         has_shown_ = false;
         gpu_.MakeDepth(target_width_, target_height_, &depth_image_, &depth_memory_, &depth_view_);
@@ -2138,7 +2138,7 @@ private:
 
     // With the frame letterboxed, nothing drawn on the screen shows past it.
     bool      LetterboxedHere() const { return drawing_to_ == TextureId::None && fit_ == FrameFit::Letterbox; }
-    PixelRect FramePixels() const { return PlaceClip(target_, {0.0f, 0.0f, kFrameWidth, kFrameHeight}); }
+    PixelRect FramePixels() const { return PlaceClip(target_, {0.0f, 0.0f, frame_.width, frame_.height}); }
 
     static PixelRect Both(const PixelRect &a, const PixelRect &b) { return {std::max(a.left, b.left), std::max(a.top, b.top), std::min(a.right, b.right), std::min(a.bottom, b.bottom)}; }
 
@@ -2298,7 +2298,7 @@ private:
         if (anchored) {
             Placement frame = moved;
             frame.extends_x = frame.extends_y = false;
-            limit = PlaceClip(frame, {0.0f, 0.0f, kFrameWidth, kFrameHeight});
+            limit = PlaceClip(frame, {0.0f, 0.0f, frame_.width, frame_.height});
         } else if (lines) {
             limit = PlaceLines(place, v);
         }
@@ -2322,6 +2322,7 @@ private:
     }
 
     VulkanHost                            host_;
+    FrameSize                             frame_;
     Gpu                                   gpu_;
     Pipelines                             pipelines_;
     std::array<Frame, kFramesInFlight>    frames_;
@@ -2453,6 +2454,9 @@ private:
 } // namespace
 
 std::unique_ptr<Renderer> CreateVulkanRenderer(const VulkanHost &host) {
+    if (!(host.frame_width > 0.0f) || !(host.frame_height > 0.0f)) {
+        throw std::invalid_argument("the host gave no frame size");
+    }
     return std::make_unique<VulkanRenderer>(host);
 }
 

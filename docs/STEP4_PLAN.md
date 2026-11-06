@@ -28,14 +28,9 @@ with its notice kept.
 
 ## A gap the plan had missed
 
-Three parts of Kazarov's `platform` call `gfx` directly: `overlay.cpp` (the FPS counter, 16 uses), `ttffont.cpp` (the text font's atlas, 14)
-and `glyphs.cpp` (button symbols, 11). `window.cpp` has 4 uses. Kazarov can't be changed, and two renderers can't share a device, so
-these have to move to the new renderer.
+Three parts of Kazarov's `platform` called `gfx` directly: `overlay.cpp` (the FPS counter), `ttffont.cpp` (the text font's atlas) and `glyphs.cpp` (button symbols). Kazarov can't be changed. The font and glyphs moved to Chronicle (`port/src/text`), where their textures go through the renderer's calls, and the FPS counter reaches Noktus through `GameDrawFpsForNoktus`. `window.cpp` has 4 uses, which still need a closer look.
 
-**Recommendation:** write Noktus versions of those three, and draw them through Noktus's interface. They're small. `window.cpp` needs a
-closer look.
-
-`port/src/app`, `main.cpp` and `port/src/platform` also call `gfx` for start-up and presenting, and they move over in the first slice.
+`port/src/app`, `main.cpp` and `port/src/platform` still call `gfx` for start-up and presenting, and go with Kazarov.
 
 ## Order of work
 
@@ -64,15 +59,12 @@ Worked out 2026-11-04. Each step is proven before the next starts.
 
 ## Still needed for Noktus to stand alone
 
-`video.renderer` noktus works, with Kazarov running offscreen beside it. To drop Kazarov, or to make Noktus the default:
+Updated 2026-11-06. `video.renderer` noktus draws everything, with Kazarov offscreen beside it holding textures and running empty frames. Slices 1 to 6 are built. To finish the step:
 
-- **Kazarov's offscreen work.** It still draws every tick, because the game reads depth picks and textures from it.
-- **The font and glyph code,** which draws through `gfx`. Noktus reads their textures back for now: see STATUS.
-- **Options rows:** VSync mode, Frame Limit and Anisotropic Filter do nothing yet.
+- **Windows and macOS.** Step 4 isn't done until scenes match there too. Neither has been built with Noktus: `tools/windows/chronicle-windows.ps1` sets up and builds on Windows.
+- **Making Noktus the default** waits for that, and for Kazarov's textures and empty frames to go, since video memory is spent twice until then.
 
-- **`render_scale`.** A configured value isn't read: surfaces use the whole multiple of the frame it defaults to.
-- **The frame's size.** 640 by 480 is fixed in `src/placement.hpp`. The game should declare it.
-- **`CopySceneDepth` refusing.** It returns false, but the game asks today's renderer whether a copy can happen.
+`render_scale` is Android and Switch only, so it isn't needed for this step.
 
 ## Decided
 

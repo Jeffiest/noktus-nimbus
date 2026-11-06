@@ -27,10 +27,11 @@ std::array<Vertex2D, 4> Quad(float x0, float y0, float x1, float y1) {
 
 // A 16:9 window: the frame is 960 wide, with 160 pixels past it on each side, which is 106.67 of the frame's units.
 constexpr float kPast = 160.0f / 1.5f;
-const Placement kScreen = ScreenPlacement(1280, 720);
-const Placement kFrameImage = SurfacePlacement({.width = 640, .height = 480, .follows_window = true}, 1280, 720);
-const Placement kShortFrame = SurfacePlacement({.width = 640, .height = 224, .follows_window = true}, 1280, 720);
-const Placement kPlain = SurfacePlacement({.width = 320, .height = 240}, 1280, 720);
+constexpr FrameSize kFrame = {640.0f, 480.0f};
+const Placement kScreen = ScreenPlacement(kFrame, 1280, 720);
+const Placement kFrameImage = SurfacePlacement(kFrame, {.width = 640, .height = 480, .follows_window = true}, 1280, 720);
+const Placement kShortFrame = SurfacePlacement(kFrame, {.width = 640, .height = 224, .follows_window = true}, 1280, 720);
+const Placement kPlain = SurfacePlacement(kFrame, {.width = 320, .height = 240}, 1280, 720);
 const Placement kTexture = {};
 
 void Placements() {
@@ -42,27 +43,43 @@ void Placements() {
     CHECK(Near(kPlain.scale_x, 2.0f));
 
     // Drawn at a whole multiple of the frame, even where the window's scale isn't one.
-    const Placement small = SurfacePlacement({.width = 320, .height = 240}, 640, 480);
+    const Placement small = SurfacePlacement(kFrame, {.width = 320, .height = 240}, 640, 480);
     CHECK(small.width == 320 && Near(small.scale_x, 1.0f));
-    const Placement uneven = SurfacePlacement({.width = 33, .height = 7}, 1280, 720);
+    const Placement uneven = SurfacePlacement(kFrame, {.width = 33, .height = 7}, 1280, 720);
     CHECK(uneven.width == 66 && uneven.height == 14);
 
     // Whatever the logical width, an image that follows the window lays it over the whole 4:3 frame.
-    const Placement narrow = SurfacePlacement({.width = 512, .height = 480, .follows_window = true}, 1280, 720);
+    const Placement narrow = SurfacePlacement(kFrame, {.width = 512, .height = 480, .follows_window = true}, 1280, 720);
     CHECK(Near(512.0f * narrow.scale_x, 960.0f) && Near(narrow.offset_x, 160.0f));
 
-    const Placement scene = SurfacePlacement({.width = 7, .height = 9, .shares_scene_depth = true}, 1280, 720);
+    const Placement scene = SurfacePlacement(kFrame, {.width = 7, .height = 9, .shares_scene_depth = true}, 1280, 720);
     CHECK(scene.logical_width == 640 && scene.width == 1280 && scene.extends_y);
 
-    const Placement tall = ScreenPlacement(640, 720);
+    const Placement tall = ScreenPlacement(kFrame, 640, 720);
     CHECK(Near(tall.scale_x, 1.0f) && Near(tall.offset_y, 120.0f));
 
     // The frame's edge falls on a whole pixel, whatever the window.
-    const Placement odd = ScreenPlacement(1280, 800);
+    const Placement odd = ScreenPlacement(kFrame, 1280, 800);
     CHECK(Near(odd.offset_x, 106.0f));
 }
 
 // A read of depth takes in every pixel its area touches, kept inside the image.
+// Nothing in here may be left assuming the one frame size the game happens to use.
+void OtherFrames() {
+    constexpr FrameSize wide = {800.0f, 400.0f};
+    const Placement     screen = ScreenPlacement(wide, 1600, 1000);
+    CHECK(screen.logical_width == 800 && screen.logical_height == 400);
+    CHECK(screen.scale_x == 2.0f && screen.offset_x == 0.0f && screen.offset_y == 100.0f);
+    const Placement interface = InterfacePlacement(screen, 0.5f);
+    CHECK(interface.scale_x == 1.0f && interface.offset_x == 400.0f && interface.offset_y == 300.0f);
+    const AnchorShift right = PlaceAnchor(screen, interface, {.x = 1});
+    CHECK(right.x == 400.0f);
+    const Placement surface = SurfacePlacement(wide, {.width = 800, .height = 400, .follows_window = true}, 1600, 1000);
+    CHECK(surface.width == 1600 && surface.height == 1000 && surface.extends_y);
+    const Placement short_surface = SurfacePlacement(wide, {.width = 800, .height = 300, .follows_window = true}, 1600, 1000);
+    CHECK(!short_surface.extends_y);
+}
+
 void TouchedPixelsRoundOutward() {
     const PixelRect inside = TouchedPixels(kScreen, {100.2f, 100.2f, 8.0f, 16.0f}); // scale 1.5, 160 in
     CHECK(inside.left == 310 && inside.top == 150 && inside.right == 323 && inside.bottom == 175);
@@ -117,7 +134,7 @@ void WindowKeepsAPlainTextureInPlace() {
 
 void WindowFollowsOnlyTheAxesBothShare() {
     auto quad = Quad(0, 0, 640, 480);
-    const Placement tall = ScreenPlacement(640, 720);
+    const Placement tall = ScreenPlacement(kFrame, 640, 720);
     PlaceQuad(quad, Layer2D::Window, tall, &kShortFrame);
     CHECK(Near(quad[0].y, 0.0f));
 }
@@ -131,7 +148,7 @@ void CoverStretchesWithoutMovingWhatItSamples() {
 
 void TheFrameIsTheTargets() {
     // A surface's frame is its own logical size, not 640 by 480.
-    const Placement narrow = SurfacePlacement({.width = 512, .height = 480, .follows_window = true}, 1280, 720);
+    const Placement narrow = SurfacePlacement(kFrame, {.width = 512, .height = 480, .follows_window = true}, 1280, 720);
     auto            quad = Quad(0, 0, 512, 480);
     PlaceQuad(quad, Layer2D::Window, narrow, nullptr);
     CHECK(Near(quad[0].x * narrow.scale_x + narrow.offset_x, 0.0f));
@@ -168,8 +185,8 @@ void OtherShapesAreLeftAlone() {
 
 void Copies() {
     // Unscaled, and running past the destination: cut, not squeezed.
-    const Placement small = SurfacePlacement({.width = 100, .height = 100}, 1280, 720);
-    const Placement large = SurfacePlacement({.width = 200, .height = 200}, 1280, 720);
+    const Placement small = SurfacePlacement(kFrame, {.width = 100, .height = 100}, 1280, 720);
+    const Placement large = SurfacePlacement(kFrame, {.width = 200, .height = 200}, 1280, 720);
     const CopyPixels cut = PlaceCopy(large, {0, 0, 150, 150}, small, {50, 50, 150, 150});
     CHECK(cut.to.left == 100 && cut.to.right == 200 && cut.from.left == 0 && cut.from.right == 100);
 
@@ -225,11 +242,11 @@ void Clips() {
 
 void Layouts() {
     // Letterboxed, nothing shows past the frame, and images of it stop following the window.
-    const Placement box = ScreenPlacement(1280, 720, FrameFit::Letterbox);
+    const Placement box = ScreenPlacement(kFrame, 1280, 720, FrameFit::Letterbox);
     CHECK(!box.extends_x && !box.extends_y && Near(box.offset_x, 160.0f) && Near(box.scale_x, 1.5f));
-    const Placement image = SurfacePlacement({.width = 640, .height = 480, .follows_window = true}, 1280, 720, FrameFit::Letterbox);
+    const Placement image = SurfacePlacement(kFrame, {.width = 640, .height = 480, .follows_window = true}, 1280, 720, FrameFit::Letterbox);
     CHECK(!image.extends_x && !image.extends_y);
-    const Placement scene = SurfacePlacement({.width = 640, .height = 480, .shares_scene_depth = true}, 1280, 720, FrameFit::Letterbox);
+    const Placement scene = SurfacePlacement(kFrame, {.width = 640, .height = 480, .shares_scene_depth = true}, 1280, 720, FrameFit::Letterbox);
     CHECK(!scene.extends_x && Near(scene.offset_x, 160.0f));
 
     // The interface scales about the frame's centre, which stays put.
@@ -270,6 +287,7 @@ void Layouts() {
 int main() {
     Layouts();
     Placements();
+    OtherFrames();
     TouchedPixelsRoundOutward();
     WindowKeepsAGradientAndHoldsItsEdge();
     WindowCarriesWhatItSamples();
