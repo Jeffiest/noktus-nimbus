@@ -646,6 +646,7 @@ void Gpu::CreateSwapchain() {
     images_.resize(count);
     vkGetSwapchainImagesKHR(device_, swapchain_, &count, images_.data());
     image_format_ = format.format;
+    image_color_space_ = format.colorSpace;
     image_views_.resize(count);
     for (std::uint32_t i = 0; i < count; i++) {
         VkImageViewCreateInfo view = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};

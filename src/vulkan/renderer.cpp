@@ -8,6 +8,7 @@
 #include <condition_variable>
 #include <cstring>
 #include <exception>
+#include <format>
 #include <functional>
 #include <map>
 #include <mutex>
@@ -140,6 +141,15 @@ public:
     }
 
     const std::string &DeviceName() const { return gpu_.Name(); }
+
+    std::string WindowDescription() {
+        const std::scoped_lock gpu(gpu_lock_);
+        if (!gpu_.HasWindow()) {
+            return "none";
+        }
+        return std::format("{}x{}, format {}, colour space {}, {} images, {}, target times {}", gpu_.Extent().width, gpu_.Extent().height, static_cast<int>(gpu_.ImageFormat()),
+                           static_cast<int>(gpu_.ImageColorSpace()), gpu_.Images().size(), gpu_.HoldsFrames() ? "FIFO" : "not FIFO", gpu_.TimesPresents() ? "on" : "off");
+    }
 
     TextureId CreateTexture(const TextureDesc &desc) override {
         const std::scoped_lock gpu(gpu_lock_);
@@ -1833,13 +1843,13 @@ private:
         const VkImage window = gpu_.Images()[image_index_];
         Barrier(frame.commands, window, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT, 0,
                 VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
-        DrawOutput(frame.commands, picture, layout, gpu_.ImageViews()[image_index_], gpu_.ImageFormat(), gpu_.Extent());
+        DrawOutput(frame.commands, picture, layout, gpu_.ImageViews()[image_index_], gpu_.ImageFormat(), gpu_.Extent(), host_.paint_window);
         Barrier(frame.commands, window, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                 VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT, 0);
     }
 
     // Everything shown goes through here, and so does reading a picture back. A read is what a window of the target's size gets, in 8 bits.
-    void DrawOutput(VkCommandBuffer commands, const Image &picture, VkImageLayout layout, VkImageView to, VkFormat format, VkExtent2D extent) {
+    void DrawOutput(VkCommandBuffer commands, const Image &picture, VkImageLayout layout, VkImageView to, VkFormat format, VkExtent2D extent, bool solid = false) {
         const bool move = layout != VK_IMAGE_LAYOUT_GENERAL;
         if (move) {
             Barrier(commands, picture.image, layout, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT,
@@ -1874,7 +1884,8 @@ private:
         write.pImageInfo = &image;
         pipelines_.PushDescriptors()(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.Layout(), 0, 1, &write);
         const float step = format == VK_FORMAT_B8G8R8A8_UNORM || format == VK_FORMAT_R8G8B8A8_UNORM ? 1.0f / 255.0f : 0.0f; // the only formats its noise is sized for
-        vkCmdPushConstants(commands, pipelines_.Layout(), VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(step), &step);
+        const std::array<float, 2> constants = {step, solid ? 1.0f : 0.0f};
+        vkCmdPushConstants(commands, pipelines_.Layout(), VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(constants), constants.data());
         vkCmdDraw(commands, 3, 1, 0, 0);
         vkCmdEndRendering(commands);
         if (move) {
@@ -2543,6 +2554,10 @@ void SetAnisotropy(Renderer &renderer, int samples) {
 
 void SetTickRate(Renderer &renderer, double ticks_per_second) {
     static_cast<VulkanRenderer &>(renderer).SetTickRate(ticks_per_second);
+}
+
+std::string DescribeWindow(Renderer &renderer) {
+    return static_cast<VulkanRenderer &>(renderer).WindowDescription();
 }
 
 std::string RendererDeviceName(const Renderer &renderer) {

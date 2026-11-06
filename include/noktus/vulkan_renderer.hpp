@@ -39,6 +39,7 @@ struct VulkanHost {
     std::size_t parallel_from = 512; /**< Mesh draws in a tick before they're shared out. Measured: no gain at 330, about 30% at 1,000. */
     PresentMode present_mode = PresentMode::VSync; /**< With a window. */
     double      frame_limit = 0.0;                 /**< Most frames a second, when paced. 0 is no limit. */
+    bool        paint_window = false;              /**< Paints the window magenta in place of the picture, to tell a window that shows nothing from a picture that's black. */
     bool        target_present_times = true;       /**< Tells the display when each frame should be seen, when paced, where the driver and display allow it. */
     int         anisotropy = 0;                    /**< Samples for meshes' filtered textures. Below 2 is none. */
 };
@@ -92,6 +93,9 @@ std::uint64_t FramesShown(const Renderer &renderer);
 
 /** How paced frames have gone since the last report, starting a new one. */
 PaceReport TakePace(Renderer &renderer);
+
+/** What the window was given, in words, for reports: "none" without one. */
+std::string DescribeWindow(Renderer &renderer);
 
 /** The GPU a renderer from CreateVulkanRenderer chose. */
 std::string RendererDeviceName(const Renderer &renderer);

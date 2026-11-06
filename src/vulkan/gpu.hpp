@@ -98,6 +98,7 @@ public:
     const std::vector<VkImage>     &Images() const { return images_; }
     const std::vector<VkImageView> &ImageViews() const { return image_views_; }
     VkFormat                        ImageFormat() const { return image_format_; }
+    VkColorSpaceKHR                 ImageColorSpace() const { return image_color_space_; }
     const std::vector<VkSemaphore> &Rendered() const { return rendered_; }
 
     Buffer MakeBuffer(VkDeviceSize size, VkBufferUsageFlags usage) const;
@@ -147,6 +148,7 @@ private:
     std::vector<VkImage>     images_;
     std::vector<VkImageView> image_views_;
     VkFormat                 image_format_ = VK_FORMAT_UNDEFINED;
+    VkColorSpaceKHR          image_color_space_ = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
     std::vector<VkSemaphore> rendered_;
     std::string              device_name_;
     bool                     can_blit_depth_ = false;

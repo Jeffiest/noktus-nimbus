@@ -6,6 +6,7 @@ layout(set = 0, binding = 0) uniform sampler2D picture;
 
 layout(push_constant) uniform Output {
     float step; // between one displayable level and the next, or 0 for an image that needs no dithering
+    float solid; // above 0, paints the whole image, to tell a window that shows nothing from a picture that's black
 } output_;
 
 layout(location = 0) in vec2 v_uv;
@@ -18,6 +19,10 @@ float Noise(vec2 pixel) {
 }
 
 void main() {
+    if (output_.solid > 0.0) {
+        out_color = vec4(1.0, 0.0, 1.0, 1.0);
+        return;
+    }
     vec4 color = texture(picture, v_uv);
     // Well under half a step either way: a colour that reaches here exactly displayable can't round to another, so untouched art and true black stay as they are, and only what falls
     // between levels spreads across the two. A value within a sixth of a step of a level doesn't reach the next, so banding is softened, not removed. The rest of the half step is
