@@ -99,20 +99,40 @@ if (-not (Test-Path "$Checkout\.git")) {
     New-Item -ItemType Directory -Force -Path (Split-Path $Checkout) | Out-Null
     & git clone --branch $Branch git@github.com:SirFancyBacon/Chronicle.git $Checkout
     if ($LASTEXITCODE -ne 0) {
-        throw 'Cloning failed. Both Chronicle and tools/noktus are private and use SSH, so this machine needs a key on your GitHub account: see "ssh -T git@github.com".'
+        throw 'Cloning failed. Chronicle is cloned over SSH, so this machine needs a key on your GitHub account: see "ssh -T git@github.com".'
     }
 } else {
-    & git -C $Checkout fetch origin
+    # Not into the submodules: tools/noktus is filled below, from the clone this script is in.
+    & git -C $Checkout fetch --no-recurse-submodules origin
     & git -C $Checkout checkout $Branch
-    & git -C $Checkout pull --ff-only origin $Branch
+    & git -C $Checkout pull --no-recurse-submodules --ff-only origin $Branch
     if ($LASTEXITCODE -ne 0) {
         throw "Couldn't bring $Checkout up to date. Check 'git status' there: this script won't touch local changes."
     }
 }
 
-& git -C $Checkout submodule update --init --recursive
+# This script sits in a clone of Noktus, so that's where tools/noktus comes from, rather than asking GitHub for the same thing again.
+# Only this checkout's own settings change: nothing here touches .gitmodules. A first try that failed may have left a module pointing at GitHub.
+$noktus = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path.Replace('\', '/')
+$pinned = ((& git -C $Checkout ls-tree HEAD tools/noktus) -split '\s+')[2]
+& git -C $noktus cat-file -e "$pinned^{commit}"
 if ($LASTEXITCODE -ne 0) {
-    throw 'Fetching the submodules failed. tools/noktus needs SSH access to your private repository.'
+    throw "Your Noktus clone doesn't have $pinned, which Chronicle needs. Run 'git pull' in $noktus, then run this again."
+}
+& git -C $Checkout submodule init tools/noktus
+& git -C $Checkout config submodule.tools/noktus.url $noktus
+$module = Join-Path $Checkout '.git\modules\tools\noktus'
+if (Test-Path $module) {
+    & git -C $module remote set-url origin $noktus
+}
+& git -C $Checkout -c protocol.file.allow=always submodule update --init tools/noktus
+if ($LASTEXITCODE -ne 0) {
+    throw "Couldn't fill tools/noktus from $noktus."
+}
+
+& git -C $Checkout submodule update --init --recursive tools/kazarov
+if ($LASTEXITCODE -ne 0) {
+    throw 'Fetching tools/kazarov failed.'
 }
 
 $log = Join-Path $Checkout 'build-windows.log'
