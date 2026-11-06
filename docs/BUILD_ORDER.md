@@ -68,7 +68,11 @@ Done when: SDR is the accepted reference, and the user has checked HDR on the Wi
 **6. Materials and passes (L).**
 Real opaque, transparent and effect passes, replacing submission order. glTF PBR materials without maps yet: `__C` as
 emissive, `__APP` additive, alpha rules, texture animation with copy destinations kept uncompressed.
-Done when: every material has a class, the hand-decided ones are listed, and scenes look correct.
+Each pass writes motion vectors as it draws, from the previous and current places already matched between ticks, with
+what has no earlier place (new effects, rebuilt draws, transparent surfaces) settled pass by pass. Anti-aliasing follows
+on those vectors, before the interface goes on: which kind is an open question in `docs/DECISIONS.md`.
+Done when: every material has a class, the hand-decided ones are listed, scenes look correct, and edges are smooth
+without softening the game's textures.
 
 **7. Real lighting (L).**
 Per-pixel lights from cfg presets, sun arc with moon fade, event script lights, thunder, ambient floor (GI tier 1), real

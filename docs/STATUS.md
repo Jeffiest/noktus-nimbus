@@ -121,7 +121,6 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
 
 Problems found outside someone's claim, for the owner to sort.
 
-- Matataki, running: the game stops for about 200 ms some 20 s into `wiggle` runs, at the same point each time, whatever the pacing. Not traced yet.
 - Every run has one slip about 1.1 s after a load, even with the frame ready in time.
 - No scene shows a texture animation: `dungeon_sun_moon` runs 1,206 copies within one texture, but it isn't in the shot, so dropping them changed no pixels. Only
   `tests/copies.cpp` covers this. Add a scene.

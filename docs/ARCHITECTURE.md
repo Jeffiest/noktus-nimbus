@@ -36,14 +36,15 @@ Draft, to refine. 3D runs in linear HDR; 2D and UI have their own SDR target, so
 
 1. Shadow maps
 2. Depth prepass
-3. Opaque, PBR lit
+3. Opaque, PBR lit, with motion vectors from here on
 4. Sky
 5. Water (reads the opaque scene instead of grabbing the frame mid-draw)
 6. Transparent, sorted back to front
 7. Particles and effects
-8. Post: depth of field, haze, bloom
-9. Output transform: SDR or HDR tone map of the same image
-10. 2D and UI, drawn to their own SDR target
+8. Anti-aliasing, from the motion vectors
+9. Post: depth of field, haze, bloom
+10. Output transform: SDR or HDR tone map of the same image
+11. 2D and UI, drawn to their own SDR target
 11. Composite UI over the scene at the player's paper white, dither, present
 
 Work this creates:
