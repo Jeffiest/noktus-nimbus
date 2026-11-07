@@ -37,6 +37,7 @@ someone to add later, but don't cater to them.
   ideally run better. It may turn features off to get there. Medium, High and Ultra are each improvements on it. Stage 1's
   comparison uses Low. Decided 2026-11-03.
 - **Steady frames with no hitches are a requirement at every preset.** Poor frame times get ironed out in an optimisation pass later
+- **Modern, low-latency, smoothly paced, and 1080p on a laptop GPU.** The pipeline is built to modern practice for latency and pacing. The goal: without the improved rendering, the game runs smoothly at 1080p on the owner's laptop GPU (an NVIDIA T1200), as the owner believes PCSX2 manages there. Code quality and features aren't given up for it, and it can be improved on later. Decided 2026-11-07.
   in the project's life. Low's performance goal is this, not a lower average than today, which at 0.3 ms of GPU time isn't a
   meaningful target. Decided 2026-11-03.
 - **The fog fix is accepted.** Chronicle plus the fix is the new reference. Decided 2026-11-03.
@@ -52,6 +53,7 @@ someone to add later, but don't cater to them.
 - **The interface and HUD get their own layer in step 6, and never touch the scene's depth.** It needs real passes, since the game draws 3D, grabs and other 2D after interface draws today. Depth stays a clean picture of the 3D world, because tools such as ReShade read it for their effects and a layer in it would spoil them. Decided 2026-11-06.
 - **What's drawn is clamped as an 8-bit target would until the scene goes linear in step 7.** A stopgap against "no clamp before the output transform", without which the game stops looking like today's. Decided 2026-11-06.
 - **Motion vectors are built with the real passes, and anti-aliasing follows as soon as they're ready.** The owner calls anti-aliasing badly needed, once the renderer can take it. Each pass writes its motion as it draws, in step 6, from the previous and current places Noktus already tracks. The interface goes on after anti-aliasing, so the game's 2D stays sharp. Decided 2026-11-06.
+- **TAA first, and only TAA for now.** Our own, on the motion vectors from step 6. FSR is planned at the least, and likely DLSS and DLAA as well, so the motion vectors, depth and jitter are built to the conventions those take, and they can be added later as settings. Decided 2026-11-07.
 - **Rendering and game logic run on separate threads: at least 2, scaling to as many as 8 where the work allows.** Game logic itself stays one thread, since it's retail code that doesn't change; the rest of the threads go to rendering and loading. Decided 2026-11-04.
 - **Desktop only.** Windows, Linux, macOS. Phones and Switch are dropped as targets, left possible for someone else.
 - **Render passes replace the game's draw order.** A render graph: named passes with declared inputs and outputs, fed by
@@ -138,8 +140,6 @@ Fire and smoke textures get replaced with proper particles, where that can be do
 - Particle count is a graphics setting. Low must still look the same as or better than Chronicle.
 
 ## Open questions
-
-- **Which anti-aliasing.** TAA, FSR, or DLSS as well. Recommended: FSR or plain TAA first, since FSR is open source and runs on the minimum GPUs. DLSS would be a new dependency under NVIDIA's own licence, so it's the owner's call. Judge TAA against how soft it leaves the game's sharp textures. Frame generation isn't planned: it adds latency, and real frames already reach 240.
 
 - **What a divorce can take from Chronicle.** Chronicle has no licence, so its code can't be copied into a distributed
   project without its authors' permission. The game code is also derived from the retail game, which a licence from

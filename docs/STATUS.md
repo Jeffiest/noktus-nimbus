@@ -1,14 +1,14 @@
 # Status
 
-Updated 2026-11-06.
+Updated 2026-11-07.
 
 ## Now
 
-Stage 1 step 5 is under way beside the end of step 4, which waits on Windows and macOS: see [STEP5_PLAN.md](STEP5_PLAN.md). Noktus draws the game: the old renderer only runs if `DC_RENDERER=kazarov` asks.
+Stage 1 step 6 has begun, on the owner's go-ahead of 2026-11-07, to the plan they agreed: see [STEP6_PLAN.md](STEP6_PLAN.md). Step 5 is done: HDR, its settings and calibration were confirmed on the owner's TV. Step 4 still waits on Windows and macOS. Noktus draws the game: the old renderer only runs if `DC_RENDERER=kazarov` asks.
 
 ## Next
 
-The slices in [STEP5_PLAN.md](STEP5_PLAN.md), and Windows and macOS for [STEP4_PLAN.md](STEP4_PLAN.md).
+The slices in [STEP6_PLAN.md](STEP6_PLAN.md). Windows and macOS for [STEP4_PLAN.md](STEP4_PLAN.md). Left from step 5: scRGB stutters on the owner's 4090 where HDR10 doesn't, and HDR on a laptop whose panel Intel drives.
 
 ## Claims
 
@@ -17,7 +17,7 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
 | Area | Agent or tool | Since | Task |
 |---|---|---|---|
 | Step 4 | Claude | 2026-11-06 | Finishing the step, with the owner's go-ahead: Windows and macOS next |
-| Step 5 | Claude | 2026-11-06 | Linear HDR and output, with the owner's go-ahead, beside the owner's Windows build |
+| Step 6 | Claude | 2026-11-07 | Materials and passes, on the owner's go-ahead: [STEP6_PLAN.md](STEP6_PLAN.md), slice 1 |
 | Old renderer | Claude | 2026-11-07 | Off by default, with a toggle for testing, on the owner's order: [REMOVAL_PLAN.md](REMOVAL_PLAN.md) |
 
 ## Done so far
