@@ -10,6 +10,9 @@ layout(push_constant) uniform Output {
     float encoding; // 0 sends the picture as it is, 1 is HDR10, 2 is scRGB
     float paper_white; // nits that the picture's 1 is shown at, in HDR
     float peak; // the most nits to send, in HDR, never under paper white
+    float patch_count; // patches shown over the picture, in HDR
+    vec2  patch_nits;
+    vec4  patch_rects[2]; // in the output's pixels: left, top, right, bottom
 } output_;
 
 layout(location = 0) in vec2 v_uv;
@@ -42,11 +45,22 @@ vec3 Pq(vec3 nits) {
     return pow((c1 + c2 * power) / (1.0 + c3 * power), vec3(m2));
 }
 
+vec3 Encode(vec3 nits) {
+    return output_.encoding < 1.5 ? Pq(Rec709ToRec2020(nits)) : nits / 80.0; // scRGB's 1 is 80 nits
+}
+
 // Decoded with gamma 2.2, what an SDR display does with this picture, and not the piecewise sRGB curve, which would lift the darkest colours off black. Until the scene goes linear, this is
 // also the only place it's linear.
 vec3 Hdr(vec3 color) {
-    const vec3 nits = Shoulder(pow(max(color, vec3(0.0)), vec3(2.2))) * output_.paper_white;
-    return output_.encoding < 1.5 ? Pq(Rec709ToRec2020(nits)) : nits / 80.0; // scRGB's 1 is 80 nits
+    vec3 nits = Shoulder(pow(max(color, vec3(0.0)), vec3(2.2))) * output_.paper_white;
+    // A patch skips the shoulder and the peak, so that how bright the display can go is what's seen.
+    for (int i = 0; i < int(output_.patch_count); i++) {
+        const vec4 rect = output_.patch_rects[i];
+        if (all(greaterThanEqual(gl_FragCoord.xy, rect.xy)) && all(lessThan(gl_FragCoord.xy, rect.zw))) {
+            nits = vec3(output_.patch_nits[i]);
+        }
+    }
+    return Encode(nits);
 }
 
 void main() {

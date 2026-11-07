@@ -5,7 +5,9 @@
 #include <cstring>
 #include <format>
 #include <map>
+#include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "test_window.hpp"
@@ -97,6 +99,23 @@ std::array<float, 3> ScRgb(noktus::Renderer &renderer, noktus::Color color) {
     std::array<std::uint16_t, 4>    halves = {};
     std::memcpy(halves.data(), pixels.data(), sizeof(halves));
     return {FromHalf(halves[0]), FromHalf(halves[1]), FromHalf(halves[2])};
+}
+
+// The red code HDR10 sends at a point of the window, given as a share of its width and height.
+int Hdr10At(noktus::Renderer &renderer, float across, float down) {
+    std::uint32_t                   width = 0;
+    std::uint32_t                   height = 0;
+    const std::vector<std::uint8_t> pixels = noktus::ReadOutput(renderer, noktus::DisplayOutput::Hdr10, &width, &height);
+    const std::size_t               at = (static_cast<std::size_t>(static_cast<float>(height) * down) * width + static_cast<std::size_t>(static_cast<float>(width) * across)) * 4;
+    std::uint32_t                   word = 0;
+    if (at + 4 <= pixels.size()) {
+        std::memcpy(&word, &pixels[at], sizeof(word));
+    }
+    return static_cast<int>(word & 1023u);
+}
+
+bool NearPq(int code, double nits) {
+    return std::fabs(code - PqFromNits(nits) * 1023.0) <= 1.0;
 }
 
 double Mean(const std::map<int, std::size_t> &levels) {
@@ -204,6 +223,28 @@ int main() {
         const Codes held = Hdr10Codes(*renderer, {1.0f, 1.0f, 1.0f, 1.0f});
         Check("paper white is held to the peak", NearCode(held, 0, 400.0));
 
+        // Patches, for setting the peak by eye: the whole frame at the most HDR10 holds, and a square in the middle past the peak.
+        noktus::SetHdrBrightness(*renderer, 100.0f, 400.0f);
+        const noktus::HdrPatch patches[2] = {{.x = 0.0f, .y = 0.0f, .width = 640.0f, .height = 480.0f, .nits = 10000.0f}, {.x = 300.0f, .y = 220.0f, .width = 40.0f, .height = 40.0f, .nits = 600.0f}};
+        noktus::SetHdrPatches(*renderer, patches);
+        Fill(*renderer, {0.5f, 0.5f, 0.5f, 1.0f});
+        Check("a patch is sent at its own nits, past the peak", NearPq(Hdr10At(*renderer, 0.5f, 0.5f), 600.0));
+        Check("and a later one goes over an earlier one, which shows round it", Hdr10At(*renderer, 0.5f, 0.25f) == 1023);
+        Check("SDR shows no patches", Levels(*renderer, 128.0f).size() == 1);
+        const std::array<float, 3> scrgb_patch = ScRgb(*renderer, {0.5f, 0.5f, 0.5f, 1.0f});
+        Check("scRGB sends a patch's nits too", std::fabs(scrgb_patch[0] - 10000.0f / 80.0f) < 0.1f);
+        noktus::SetHdrPatches(*renderer, {});
+        Fill(*renderer, {1.0f, 1.0f, 1.0f, 1.0f});
+        Check("taken away, the picture is back", NearPq(Hdr10At(*renderer, 0.5f, 0.5f), 100.0) && NearPq(Hdr10At(*renderer, 0.5f, 0.25f), 100.0));
+        const noktus::HdrPatch three[3] = {};
+        bool refused = false;
+        try {
+            noktus::SetHdrPatches(*renderer, three);
+        } catch (const std::invalid_argument &) {
+            refused = true;
+        }
+        Check("more patches than can be shown are refused", refused);
+
         std::uint32_t read_width = 0;
         std::uint32_t read_height = 0;
         Fill(*renderer, {0.3f, 0.5f, 0.7f, 1.0f});
@@ -236,6 +277,24 @@ int main() {
                                      metadata.displayPrimaryBlue.x == 0.131f && metadata.displayPrimaryBlue.y == 0.046f && metadata.whitePoint.x == 0.3127f && metadata.whitePoint.y == 0.3290f);
 
     {
+        // A wider window than the frame: the frame is scaled to its height and centred, and a patch goes with it.
+        noktus::VulkanHost wide_host = window.Host();
+        wide_host.create_surface = {}; // drawn and read with no window, at the size it says
+        wide_host.pixel_size = [](std::uint32_t *width, std::uint32_t *height) {
+            *width = 1280;
+            *height = 720;
+        };
+        auto               renderer = noktus::CreateVulkanRenderer(wide_host);
+        noktus::SetHdrBrightness(*renderer, 100.0f, 400.0f);
+        const noktus::HdrPatch left_half = {.x = 0.0f, .y = 0.0f, .width = 320.0f, .height = 480.0f, .nits = 10000.0f};
+        noktus::SetHdrPatches(*renderer, std::span(&left_half, 1));
+        Fill(*renderer, {1.0f, 1.0f, 1.0f, 1.0f});
+        // The frame runs from 160 to 1120 across, so its left half is 160 to 640.
+        Check("on a wider window, a patch is placed on the frame, not the window", Hdr10At(*renderer, 0.1f, 0.5f) != 1023 && Hdr10At(*renderer, 0.25f, 0.5f) == 1023 &&
+                                                                                     Hdr10At(*renderer, 0.48f, 0.5f) == 1023 && Hdr10At(*renderer, 0.52f, 0.5f) != 1023);
+    }
+
+    {
         noktus::VulkanHost hdr_host = window.Host();
         hdr_host.display_output = noktus::DisplayOutput::Hdr10;
         auto               renderer = noktus::CreateVulkanRenderer(hdr_host);
@@ -245,6 +304,9 @@ int main() {
         const bool  has_hdr10 = offered(VK_FORMAT_A2B10G10R10_UNORM_PACK32, VK_COLOR_SPACE_HDR10_ST2084_EXT) || offered(VK_FORMAT_A2R10G10B10_UNORM_PACK32, VK_COLOR_SPACE_HDR10_ST2084_EXT);
         const char *expected = has_hdr10 ? ", HDR10," : offered(VK_FORMAT_R16G16B16A16_SFLOAT, VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT) ? ", scRGB," : ", SDR,";
         Check("a window gets the best that's offered, and says so", described.find(expected) != std::string::npos);
+        const noktus::DisplayOutput shown = noktus::ShownOutput(*renderer);
+        Check("and what it's sent is told apart from what was asked for",
+              shown == (has_hdr10 ? noktus::DisplayOutput::Hdr10 : std::string_view(expected) == ", scRGB," ? noktus::DisplayOutput::ScRgb : noktus::DisplayOutput::Sdr));
     }
     std::puts(g_failures == 0 ? "output: passed" : "output: FAILED");
     return g_failures == 0 ? 0 : 1;

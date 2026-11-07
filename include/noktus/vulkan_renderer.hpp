@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -55,6 +56,18 @@ struct VulkanHost {
     float         peak_brightness = 1000.0f;           /**< The most nits to send, in HDR. What's past SDR's white eases towards it. */
 };
 
+/** A rectangle of the frame shown at a brightness of its own, for setting HDR by eye. Its nits go to the display as they are, with nothing eased towards the peak, so what can't be shown is the display's own limit. */
+struct HdrPatch {
+    float x = 0.0f; /**< In the frame's 2D space, as interface draws at their own size are. */
+    float y = 0.0f;
+    float width = 0.0f;
+    float height = 0.0f;
+    float nits = 0.0f;
+};
+
+/** How many patches can be shown at once. */
+constexpr std::size_t kMostHdrPatches = 2;
+
 /** How paced frames have gone. Times are milliseconds between frames reaching the display. */
 struct PaceReport {
     std::uint64_t frames = 0;
@@ -100,6 +113,9 @@ void SetDisplayOutput(Renderer &renderer, DisplayOutput output);
 /** How bright HDR is from the next frame on, in nits. Paper white is held to the peak. The display's HDR metadata only follows when paced. */
 void SetHdrBrightness(Renderer &renderer, float paper_white, float peak_brightness);
 
+/** Patches drawn over the picture from the next frame on, later ones over earlier ones, in HDR only: SDR has nothing past its white to show. Empty takes them away. Throws std::invalid_argument past kMostHdrPatches. */
+void SetHdrPatches(Renderer &renderer, std::span<const HdrPatch> patches);
+
 /** The most frames a second from the next frame on, when paced. 0 is no limit. */
 void SetFrameLimit(Renderer &renderer, double frames_per_second);
 
@@ -114,6 +130,9 @@ std::uint64_t FramesShown(const Renderer &renderer);
 
 /** How paced frames have gone since the last report, starting a new one. */
 PaceReport TakePace(Renderer &renderer);
+
+/** What the window is being sent now, which may be less than was asked for: SDR without a window. A change asked for shows here once the frame after it has begun. */
+DisplayOutput ShownOutput(Renderer &renderer);
 
 /** What the window was given, in words, for reports: "none" without one. */
 std::string DescribeWindow(Renderer &renderer);

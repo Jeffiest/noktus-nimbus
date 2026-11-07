@@ -1,5 +1,6 @@
 #include "vulkan/pipelines.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 
@@ -32,7 +33,7 @@ Pipelines::Pipelines(VkDevice device) : device_(device) {
     layout.bindingCount = static_cast<std::uint32_t>(bindings.size());
     layout.pBindings = bindings.data();
     Check(vkCreateDescriptorSetLayout(device_, &layout, nullptr, &set_layout_), "vkCreateDescriptorSetLayout");
-    VkPushConstantRange push = {VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(SurfaceConstants)};
+    VkPushConstantRange push = {VK_SHADER_STAGE_FRAGMENT_BIT, 0, static_cast<std::uint32_t>(std::max(sizeof(SurfaceConstants), sizeof(OutputConstants)))};
     VkPipelineLayoutCreateInfo pipeline = {VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
     pipeline.setLayoutCount = 1;
     pipeline.pSetLayouts = &set_layout_;

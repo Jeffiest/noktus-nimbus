@@ -154,6 +154,15 @@ public:
 
     const std::string &DeviceName() const { return gpu_.Name(); }
 
+    DisplayOutput ShownOutput() {
+        const std::scoped_lock gpu(gpu_lock_);
+        if (!gpu_.HasWindow()) {
+            return DisplayOutput::Sdr;
+        }
+        const VkColorSpaceKHR space = gpu_.ImageColorSpace();
+        return space == VK_COLOR_SPACE_HDR10_ST2084_EXT ? DisplayOutput::Hdr10 : space == VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT ? DisplayOutput::ScRgb : DisplayOutput::Sdr;
+    }
+
     std::string WindowDescription() {
         const std::scoped_lock gpu(gpu_lock_);
         if (!gpu_.HasWindow()) {
@@ -483,6 +492,13 @@ public:
     void          SetHdrBrightness(float paper_white, float peak) {
         paper_white_.store(paper_white);
         peak_brightness_.store(peak);
+    }
+    void          SetHdrPatches(std::span<const HdrPatch> patches) {
+        if (patches.size() > kMostHdrPatches) {
+            throw std::invalid_argument(std::format("{} HDR patches, past the {} that can be shown", patches.size(), kMostHdrPatches));
+        }
+        const std::scoped_lock patching(patches_lock_);
+        patches_.assign(patches.begin(), patches.end());
     }
     void          SetFrameLimit(double frames_per_second) { frame_limit_.store(frames_per_second); }
     void          SetAnisotropy(int samples) { anisotropy_.store(samples); }
@@ -1961,14 +1977,32 @@ private:
                                                                                                                           : 0.0f;
         const float encoding = space == VK_COLOR_SPACE_HDR10_ST2084_EXT ? 1.0f : space == VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT ? 2.0f : 0.0f;
         const HdrBrightness brightness = HeldBrightness(paper_white_.load(), peak_brightness_.load());
-        const std::array<float, 5> constants = {step, solid ? 1.0f : 0.0f, encoding, brightness.paper_white, brightness.peak};
-        vkCmdPushConstants(commands, pipelines_.Layout(), VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(constants), constants.data());
+        OutputConstants     constants = {.step = step, .solid = solid ? 1.0f : 0.0f, .encoding = encoding, .paper_white = brightness.paper_white, .peak = brightness.peak};
+        PlacePatches(constants, extent);
+        vkCmdPushConstants(commands, pipelines_.Layout(), VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(constants), &constants);
         vkCmdDraw(commands, 3, 1, 0, 0);
         vkCmdEndRendering(commands);
         if (move) {
             Barrier(commands, picture.image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, layout, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
                     VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
         }
+    }
+
+    // The patches in the output's pixels. The picture is laid out at its own size and stretched to the output, so the frame is placed on it and carried over.
+    void PlacePatches(OutputConstants &constants, VkExtent2D extent) {
+        const std::scoped_lock patching(patches_lock_);
+        const Placement        screen = ScreenPlacement(frame_, target_width_, target_height_, fit_);
+        const float            across = static_cast<float>(extent.width) / static_cast<float>(std::max(target_width_, 1u));
+        const float            down = static_cast<float>(extent.height) / static_cast<float>(std::max(target_height_, 1u));
+        for (std::size_t i = 0; i < patches_.size(); i++) {
+            const HdrPatch &patch = patches_[i];
+            constants.patch_rects[i][0] = (screen.offset_x + patch.x * screen.scale_x) * across;
+            constants.patch_rects[i][1] = (screen.offset_y + patch.y * screen.scale_y) * down;
+            constants.patch_rects[i][2] = (screen.offset_x + (patch.x + patch.width) * screen.scale_x) * across;
+            constants.patch_rects[i][3] = (screen.offset_y + (patch.y + patch.height) * screen.scale_y) * down;
+            constants.patch_nits[i] = patch.nits;
+        }
+        constants.patch_count = static_cast<float>(patches_.size());
     }
 
     // Gives a refresh the picture already up, for far less than drawing it. False if the window had no image to draw on.
@@ -2496,6 +2530,8 @@ private:
     std::atomic<DisplayOutput>            display_output_;
     std::atomic<float>                    paper_white_;
     std::atomic<float>                    peak_brightness_;
+    std::mutex                            patches_lock_; // nothing is taken under it
+    std::vector<HdrPatch>                 patches_;
     std::atomic<double>                   frame_limit_;
     double                                measuring_since_ = 0.0; // render thread: when a limit began waiting for the refresh to be measured
     std::atomic<int>                      anisotropy_;
@@ -2640,6 +2676,10 @@ void SetHdrBrightness(Renderer &renderer, float paper_white, float peak_brightne
     static_cast<VulkanRenderer &>(renderer).SetHdrBrightness(paper_white, peak_brightness);
 }
 
+void SetHdrPatches(Renderer &renderer, std::span<const HdrPatch> patches) {
+    static_cast<VulkanRenderer &>(renderer).SetHdrPatches(patches);
+}
+
 void SetFrameLimit(Renderer &renderer, double frames_per_second) {
     static_cast<VulkanRenderer &>(renderer).SetFrameLimit(frames_per_second);
 }
@@ -2650,6 +2690,10 @@ void SetAnisotropy(Renderer &renderer, int samples) {
 
 void SetTickRate(Renderer &renderer, double ticks_per_second) {
     static_cast<VulkanRenderer &>(renderer).SetTickRate(ticks_per_second);
+}
+
+DisplayOutput ShownOutput(Renderer &renderer) {
+    return static_cast<VulkanRenderer &>(renderer).ShownOutput();
 }
 
 std::string DescribeWindow(Renderer &renderer) {

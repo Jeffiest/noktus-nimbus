@@ -8,6 +8,7 @@
 #include <tuple>
 
 #include "noktus/material.hpp"
+#include "noktus/vulkan_renderer.hpp"
 
 namespace noktus {
 
@@ -54,6 +55,20 @@ struct SurfaceConstants {
     std::uint32_t flags;
     std::uint32_t alpha_test;
 };
+
+// What the output pass is pushed, laid out as output.frag's block is. Patches are in the output's pixels: left, top, right, bottom.
+struct OutputConstants {
+    float step;
+    float solid;
+    float encoding;
+    float paper_white;
+    float peak;
+    float patch_count;
+    float patch_nits[2];
+    float patch_rects[2][4];
+};
+static_assert(sizeof(OutputConstants) == 64);
+static_assert(kMostHdrPatches == 2, "OutputConstants and output.frag hold two patches");
 
 constexpr std::uint32_t kTextured = 1;
 constexpr std::uint32_t kNoTextureAlpha = 2;
