@@ -22,8 +22,6 @@ difference images to `diffs/`, and exits with status 1 if any scene differs.
 - **Captures are disc-derived.** They stay in `MoonSea/disc-derived/`, never in this repo.
 - **Scenes run on a real GPU, or the capture fails.** `capture.py` reads the device from the game's log and refuses
   software rendering.
-- **Never use `--headless` here.** NVIDIA can't present to a headless surface, so the game drops to llvmpipe with no
-  error. `--offscreen` keeps the real GPU.
 - **The owner's saves and settings are never touched.** Scenes use a frozen copy of the saves from 2026-11-03 in
   `disc-derived/fixture/`, so playing the game can't change a capture, plus the fixed `config.json` here. Each scene gets
   its own throwaway copy, and game data is mounted read-only.
@@ -38,27 +36,19 @@ Every capture also writes a pass trace beside each picture (`DC_PASS_TRACE`). Th
     python3 tools/harness/passes.py <folder>     # fails on unnamed or uncounted draws
     python3 tools/harness/framemap.py <folder> docs/FRAME_MAP.md
 
-Draws are counted in Chronicle's `render::` wrappers and checked each tick against the display list's own count, so a
+Draws are counted in Chronicle's `render::` wrappers and checked each tick against what Noktus says it was given, so a
 draw that skips the wrappers shows up as a mismatch. New draw code must use the wrappers.
 
 Each 2D draw's declared layer is checked against Kazarov's rule too. To find a disagreeing caller, define `DC_PASS_STACKS`
 at the top of `port/src/render/passes.cpp` for that build: the trace's `kinds` then holds call stacks, as offsets for
 `llvm-symbolizer`. "Outside" is drawing done before
-any tick starts, in no display list.
-
-## Performance
-
-    tools/harness/sdk.sh "cd /mnt/Home/GitHub/noktus-nimbus/tools/harness && python3 perf.py --build <Release build> --out <file>"
-
-Measures every scene one at a time, from a Release build, with nothing else running. Results and the baseline are in
-[PERFORMANCE.md](../../docs/PERFORMANCE.md).
+any tick starts, outside any tick.
 
 ## Mirror
 
-`capture.py --mirror` also draws each scene through Noktus, offscreen, and `mirror.py <folder>` compares the two pictures. Today's renderer still
-runs the game. Render targets are never read across, or the mirror would show today's renderer's own drawing and prove nothing.
+The default reference, `reference/noktus-frozen`, holds the last pictures Noktus made with the old renderer beside it, and scenes are compared with those.
 
-`capture.py --mirror --moment 0.5` also draws each scene between its last two ticks, and `between.py <folder>` compares the two renderers there. Scenes where today's renderer doubles the world are held to their tick's sharpness instead, and `matataki_turning` stops mid-turn to show it. It fails if a scene is missing or falls below 99.9% within 8. Its "moved" column says how much the scene moved at all: near 0, a row proves little about motion.
+`capture.py --mirror --moment 0.5` also writes each scene between its last two ticks, as `<scene>.noktus.between.png`.
 
 ## Scenes
 

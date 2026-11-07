@@ -43,10 +43,10 @@ someone to add later, but don't cater to them.
 - **Reuse Kazarov's Vulkan plumbing, with credit** (`CREDITS.md`). Everything PS2-shaped is written fresh. Decided 2026-11-03.
 - **Optimised Vulkan only,** with MoltenVK on Mac. Decided 2026-11-03.
 - **Our own render graph,** kept small. Decided 2026-11-03.
-- **`video.renderer` chooses the renderer for now,** defaulting to the old one until step 13. Decided 2026-11-03.
 - **Frame pacing goes wherever the code fits best.** Decided 2026-11-03.
 - **Modern frame pacing.** Frames are paced to the display, however current practice does it best. Decided 2026-11-03.
 - **Variable frame rates and variable refresh displays are supported, if possible.** A frame's motion is sampled for when it will really be shown, so nothing assumes a fixed interval. Decided 2026-11-04.
+- **The old renderer goes before steps 6 to 12.** The owner's order: nothing of Kazarov's renderer runs, and comparisons use frozen pictures from then on. See [REMOVAL_PLAN.md](REMOVAL_PLAN.md). Decided 2026-11-06.
 - **The scene stays in gamma through step 5 and goes linear with real lighting in step 7.** Every blend in the game was made for gamma colour, and nothing can be tuned for linear until the passes and lights it sits on exist. So step 5 builds float targets, output and HDR around today's values, the switch comes with the first thing that needs it, and a first pass over the blends follows at once, so the game doesn't stay wrong until step 11. Side-by-side pictures of linear are still made in step 5, so surprises come early. Decided 2026-11-06.
 - **The interface and HUD get their own layer in step 6, and never touch the scene's depth.** It needs real passes, since the game draws 3D, grabs and other 2D after interface draws today. Depth stays a clean picture of the 3D world, because tools such as ReShade read it for their effects and a layer in it would spoil them. Decided 2026-11-06.
 - **What's drawn is clamped as an 8-bit target would until the scene goes linear in step 7.** A stopgap against "no clamp before the output transform", without which the game stops looking like today's. Decided 2026-11-06.

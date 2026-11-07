@@ -155,7 +155,5 @@ if ($status -ne 0) {
 }
 
 Write-Host ''
-Write-Host 'Built. Put your own disc at rom\pal\Dark Cloud (PAL).iso in the checkout, then run it with Noktus:'
-Write-Host "  cd '$Checkout'"
-Write-Host "  `$env:DC_RENDERER = 'noktus'"
-Write-Host "  .\run.bat $Config"
+Write-Host "Built. Copy release\$Config from '$Checkout' wherever it's wanted, and start Play.bat in it, or Play HDR.bat with HDR on in Windows."
+Write-Host 'The first start asks for your disc.'

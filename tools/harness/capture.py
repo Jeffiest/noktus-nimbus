@@ -34,8 +34,8 @@ def capture(scene, build, out, seed, work, size):
     run = subprocess.run(args, capture_output=True, text=True, timeout=600,
                          env={**os.environ, "DC_AUDIO": "off", "DC_PASS_TRACE": str(out / f"{name}.passes.json"), **extra}, cwd=build)
     log = run.stdout + run.stderr
-    device = next((line.split("using ", 1)[1] for line in log.splitlines() if line.startswith("Vulkan: using ")), "unknown")
-    # A software device gives no error, only wrong colour: --headless falls back to llvmpipe on NVIDIA without a word.
+    device = next((line.split("drawing on ", 1)[1].split(", window:", 1)[0] for line in log.splitlines() if line.startswith("noktus: drawing on ")), "unknown")
+    # A software device gives no error, only wrong colour.
     real_gpu = device != "unknown" and "llvmpipe" not in device and "lavapipe" not in device
     result = {"name": name, "status": run.returncode, "seconds": round(time.time() - started, 1),
               "saved": shot.exists() and real_gpu, "device": device}
@@ -57,8 +57,8 @@ def main():
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--only", nargs="*")
     parser.add_argument("--jobs", type=int, default=4)
-    parser.add_argument("--mirror", action="store_true", help="also draw through Noktus, for mirror.py")
-    parser.add_argument("--moment", type=float, help="with --mirror, also draw that far between the last two ticks, for between.py")
+    parser.add_argument("--mirror", action="store_true", help="also write the picture DC_NOKTUS_MIRROR writes, as <scene>.noktus.png")
+    parser.add_argument("--moment", type=float, help="with --mirror, also write the last tick drawn that far from the one before")
     parser.add_argument("--size", help="a window size other than the scenes', as WIDTHxHEIGHT")
     parser.add_argument("--settings", default="{}", help="settings as JSON, laid over config.json")
     options = parser.parse_args()

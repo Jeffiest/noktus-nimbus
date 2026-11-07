@@ -64,7 +64,7 @@ function Get-PictureSummary([string]$Path) {
 }
 
 function Clear-Settings {
-    foreach ($name in 'DC_RENDERER', 'DC_NOKTUS_MIRROR', 'DC_NOKTUS_WINDOW', 'DC_NOKTUS_TARGET_TIMES', 'DC_NOKTUS_PAINT_WINDOW', 'DC_NOKTUS_HDR') {
+    foreach ($name in 'DC_NOKTUS_MIRROR', 'DC_NOKTUS_TARGET_TIMES', 'DC_NOKTUS_PAINT_WINDOW', 'DC_NOKTUS_HDR') {
         Remove-Item "Env:$name" -ErrorAction SilentlyContinue
     }
 }
@@ -132,21 +132,17 @@ Push-Location $Checkout
 Add-Line "getting ready: exit code $LASTEXITCODE"
 Pop-Location
 
-Invoke-Test '1. Today''s renderer' 'Does the game show on this machine at all?' @{ DC_RENDERER = 'kazarov' } 'Did you see the title screen? (yes / black / other)'
-
 Remove-Item $picture -ErrorAction SilentlyContinue
-Invoke-Test '2. Noktus' 'The case that goes black. It also saves what Noktus drew.' @{ DC_RENDERER = 'noktus'; DC_NOKTUS_MIRROR = $picture } 'Did you see the title screen? (yes / black / other)'
+Invoke-Test '1. The game' 'Does it show on this machine? It also saves what Noktus drew.' @{ DC_NOKTUS_MIRROR = $picture } 'Did you see the title screen? (yes / black / other)'
 Add-Line "what Noktus drew: $(Get-PictureSummary $picture)"
 
-Invoke-Test '3. Noktus, painting the window' 'The window should go solid magenta. That says whether anything Noktus sends reaches the screen.' @{ DC_RENDERER = 'noktus'; DC_NOKTUS_PAINT_WINDOW = '1' } 'What colour was the window? (magenta / black / other)'
+Invoke-Test '2. Painting the window' 'The window should go solid magenta. That says whether anything Noktus sends reaches the screen.' @{ DC_NOKTUS_PAINT_WINDOW = '1' } 'What colour was the window? (magenta / black / other)'
 
-Invoke-Test '4. Noktus, without target times' 'The same as 2, on the older pacing.' @{ DC_RENDERER = 'noktus'; DC_NOKTUS_TARGET_TIMES = '0' } 'Did you see the title screen? (yes / black / other)'
+Invoke-Test '3. Without target times' 'The same as 1, on the older pacing.' @{ DC_NOKTUS_TARGET_TIMES = '0' } 'Did you see the title screen? (yes / black / other)'
 
-Invoke-Test '5. Noktus in a second window' 'Today''s renderer draws the game, and Noktus draws beside it in a window of its own.' @{ DC_RENDERER = 'kazarov'; DC_NOKTUS_WINDOW = '1' } 'What did each window show? (for example: game yes, noktus black)'
+Invoke-Test '4. HDR10' 'Turn on HDR in Windows display settings first. The picture should look the same as in test 1, with black as black.' @{ DC_NOKTUS_HDR = 'hdr10' } 'Against test 1, how did it look? (same / too bright / too dark / washed out / other)'
 
-Invoke-Test '6. Noktus in HDR10' 'Turn on HDR in Windows display settings first. The picture should look the same as in test 2, with black as black.' @{ DC_RENDERER = 'noktus'; DC_NOKTUS_HDR = 'hdr10' } 'Against test 2, how did it look? (same / too bright / too dark / washed out / other)'
-
-Invoke-Test '7. Noktus in scRGB' 'HDR on in Windows again. This should look the same as test 6.' @{ DC_RENDERER = 'noktus'; DC_NOKTUS_HDR = 'scrgb' } 'Against test 6, how did it look? (same / too bright / too dark / washed out / other)'
+Invoke-Test '5. scRGB' 'HDR on in Windows again. This should look the same as test 4.' @{ DC_NOKTUS_HDR = 'scrgb' } 'Against test 4, how did it look? (same / too bright / too dark / washed out / other)'
 
 Clear-Settings
 Write-Host ''
