@@ -64,13 +64,14 @@ function Get-PictureSummary([string]$Path) {
 }
 
 function Clear-Settings {
-    foreach ($name in 'DC_NOKTUS_MIRROR', 'DC_NOKTUS_TARGET_TIMES', 'DC_NOKTUS_PAINT_WINDOW', 'DC_NOKTUS_HDR') {
+    foreach ($name in 'DC_NOKTUS_MIRROR', 'DC_NOKTUS_TARGET_TIMES', 'DC_NOKTUS_PAINT_WINDOW', 'DC_NOKTUS_HDR', 'DC_NOKTUS_HDR_FORCE') {
         Remove-Item "Env:$name" -ErrorAction SilentlyContinue
     }
 }
 
 function Invoke-Test([string]$Name, [string]$Why, [hashtable]$Settings, [string]$Question) {
     Clear-Settings
+    $env:DC_NOKTUS_HDR = 'off' # HDR saved in Options mustn't change tests 1 to 3
     foreach ($key in $Settings.Keys) {
         Set-Item "Env:$key" $Settings[$key]
     }
@@ -140,7 +141,7 @@ Invoke-Test '2. Painting the window' 'The window should go solid magenta. That s
 
 Invoke-Test '3. Without target times' 'The same as 1, on the older pacing.' @{ DC_NOKTUS_TARGET_TIMES = '0' } 'Did you see the title screen? (yes / black / other)'
 
-Invoke-Test '4. HDR10' 'Turn on HDR in Windows display settings first. The picture should look the same as in test 1, with black as black.' @{ DC_NOKTUS_HDR = 'hdr10' } 'Against test 1, how did it look? (same / too bright / too dark / washed out / other)'
+Invoke-Test '4. HDR10' 'Turn on HDR in Windows display settings first, and leave Paper White and Peak Brightness on Auto in Options. The picture should look the same as in test 1, with black as black.' @{ DC_NOKTUS_HDR = 'hdr10' } 'Against test 1, how did it look? (same / too bright / too dark / washed out / other)'
 
 Invoke-Test '5. scRGB' 'HDR on in Windows again. This should look the same as test 4.' @{ DC_NOKTUS_HDR = 'scrgb' } 'Against test 4, how did it look? (same / too bright / too dark / washed out / other)'
 

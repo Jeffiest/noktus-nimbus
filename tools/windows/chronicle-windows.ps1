@@ -155,5 +155,5 @@ if ($status -ne 0) {
 }
 
 Write-Host ''
-Write-Host "Built. Copy release\$Config from '$Checkout' wherever it's wanted, and start Play.bat in it, or Play HDR.bat with HDR on in Windows."
+Write-Host "Built. Copy release\$Config from '$Checkout' wherever it's wanted, and start Play.bat in it. HDR is on the Display page of Options, with HDR on in Windows."
 Write-Host 'The first start asks for your disc.'
