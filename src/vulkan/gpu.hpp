@@ -5,6 +5,7 @@
 #include <atomic>
 #include <cstdint>
 #include <functional>
+#include <mutex>
 #include <optional>
 #include <span>
 #include <string>
@@ -127,6 +128,9 @@ public:
     /** Records and runs commands, and waits for them. */
     void OneShot(const std::function<void(VkCommandBuffer)> &record);
 
+    /** Shows a frame. It may block for a refresh, so it can't share a lock with everything else, and OneShot is what could reach the queue meanwhile: anything a load makes many of can't use that. */
+    VkResult Present(const VkPresentInfoKHR &present);
+
     /** Makes the swapchain for the window as it is now. A window with no size, as when minimised, has none to show on until this is called again. */
     void CreateSwapchain();
 
@@ -170,6 +174,7 @@ private:
     std::uint32_t            queue_family_ = 0;
     VkDevice                 device_ = VK_NULL_HANDLE;
     VkQueue                  queue_ = VK_NULL_HANDLE;
+    std::mutex               queue_lock_; // between Present and OneShot, the only two that can use the queue at once
     VkCommandPool            pool_ = VK_NULL_HANDLE;
     VkSwapchainKHR           swapchain_ = VK_NULL_HANDLE;
     VkExtent2D               extent_ = {};

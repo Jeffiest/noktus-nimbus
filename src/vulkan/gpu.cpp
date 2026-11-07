@@ -200,9 +200,20 @@ void Gpu::OneShot(const std::function<void(VkCommandBuffer)> &record) {
     VkSubmitInfo submit = {VK_STRUCTURE_TYPE_SUBMIT_INFO};
     submit.commandBufferCount = 1;
     submit.pCommandBuffers = &commands;
-    Check(vkQueueSubmit(queue_, 1, &submit, VK_NULL_HANDLE), "vkQueueSubmit");
-    Check(vkQueueWaitIdle(queue_), "vkQueueWaitIdle");
+    {
+        const std::scoped_lock queue(queue_lock_);
+        Check(vkQueueSubmit(queue_, 1, &submit, VK_NULL_HANDLE), "vkQueueSubmit");
+        Check(vkQueueWaitIdle(queue_), "vkQueueWaitIdle");
+    }
     vkFreeCommandBuffers(device_, pool_, 1, &commands);
+}
+
+VkResult Gpu::Present(const VkPresentInfoKHR &present) {
+    const std::scoped_lock queue(queue_lock_);
+    if (host_.before_present) {
+        host_.before_present();
+    }
+    return vkQueuePresentKHR(queue_, &present);
 }
 
 void Gpu::MakeDepth(std::uint32_t width, std::uint32_t height, VkImage *image, VkDeviceMemory *memory, VkImageView *view) const {

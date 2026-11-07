@@ -15,6 +15,7 @@
 #include <optional>
 #include <stdexcept>
 #include <thread>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -70,6 +71,10 @@ double Now() { return std::chrono::duration<double>(std::chrono::steady_clock::n
 
 // Two threads share this when paced. The game's thread describes ticks, and knows what exists through known_textures_ and known_meshes_, so it never touches what the render
 // thread is using. The render thread plays ticks. Everything Vulkan, and the maps behind it, is under gpu_lock_; handing ticks over is under hand_lock_.
+// A driver can spend a whole refresh inside a frame's waits, and a load makes the game's thread ask for gpu_lock_ hundreds of times, so the render thread lets it go for them: see
+// WithoutGpuLock. drawing_lock_ stays held from a frame's start to its end, for anything else that would draw.
+thread_local bool t_render_thread = false;
+
 const char *OutputName(VkColorSpaceKHR space) {
     return space == VK_COLOR_SPACE_HDR10_ST2084_EXT ? "HDR10" : space == VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT ? "scRGB" : "SDR";
 }
@@ -164,15 +169,12 @@ public:
         Image image = gpu_.MakeImage(desc.width, desc.height, desc.levels, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
         image.has_alpha = desc.has_alpha;
         const auto id = static_cast<TextureId>(++next_texture_);
-        gpu_.OneShot([&](VkCommandBuffer commands) {
-            Barrier(commands, image.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-                    VK_ACCESS_2_TRANSFER_WRITE_BIT, image.levels);
-            const VkClearColorValue       nothing = {};
-            const VkImageSubresourceRange range = {VK_IMAGE_ASPECT_COLOR_BIT, 0, image.levels, 0, 1};
-            vkCmdClearColorImage(commands, image.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &nothing, 1, &range);
-            Barrier(commands, image.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-                    VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_READ_BIT, image.levels);
-        });
+        // A load makes hundreds, and the queue may be busy showing a frame for a whole refresh. Paced, only a tick after this one can use it, and that's played by a frame that clears it first.
+        if (host_.paced) {
+            uncleared_textures_.push_back(id);
+        } else {
+            gpu_.OneShot([&](VkCommandBuffer commands) { ClearNewTexture(commands, image); });
+        }
         textures_[id] = image;
         known_textures_[id] = {image.width, image.height, image.levels, false, false};
         return id;
@@ -470,6 +472,7 @@ public:
             return;
         }
         Settle();
+        const std::scoped_lock drawing(drawing_lock_);
         const std::scoped_lock gpu(gpu_lock_);
         DrawMoment(moment, !host_.paced);
     }
@@ -503,9 +506,10 @@ public:
         report.frames_ahead = frames_ahead_;
         report.workers = workers_.Threads();
         report.mean_frame_work = report.frames != 0 ? frame_work_ * 1000.0 / static_cast<double>(report.frames) : 0.0;
+        report.mean_frame_wait = report.frames != 0 ? frame_wait_ * 1000.0 / static_cast<double>(report.frames) : 0.0;
         report.mean_tick_work = report.ticks != 0 ? tick_work_ * 1000.0 / static_cast<double>(report.ticks) : 0.0;
         report.mean_link_work = report.ticks != 0 ? link_work_ * 1000.0 / static_cast<double>(report.ticks) : 0.0;
-        frame_work_ = tick_work_ = link_work_ = 0.0;
+        frame_work_ = frame_wait_ = tick_work_ = link_work_ = 0.0;
         reported_ = {.frames = pace_.frames, .ticks = pace_.ticks, .held = tick_clock_.Held(), .missed = Missed()};
         if (!intervals_.empty()) {
             std::vector<float> sorted = intervals_;
@@ -533,6 +537,7 @@ public:
             return {};
         }
         Settle();
+        const std::scoped_lock drawing(drawing_lock_);
         const std::scoped_lock gpu(gpu_lock_);
         if (!has_picture_) {
             return {};
@@ -593,6 +598,16 @@ private:
         std::vector<Image> retired;
         std::vector<Buffer> retired_buffers;
     };
+
+    void ClearNewTexture(VkCommandBuffer commands, const Image &image) {
+        Barrier(commands, image.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+                VK_ACCESS_2_TRANSFER_WRITE_BIT, image.levels);
+        const VkClearColorValue       nothing = {};
+        const VkImageSubresourceRange range = {VK_IMAGE_ASPECT_COLOR_BIT, 0, image.levels, 0, 1};
+        vkCmdClearColorImage(commands, image.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &nothing, 1, &range);
+        Barrier(commands, image.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+                VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_READ_BIT, image.levels);
+    }
 
     Image MakeSurface(const Placement &placement, bool has_alpha, bool own_depth) {
         Image image = gpu_.MakeImage(placement.width, placement.height, 1,
@@ -843,6 +858,7 @@ private:
     }
 
     void RenderThread() {
+        t_render_thread = true;
         try {
             while (PacedFrame()) {
             }
@@ -868,10 +884,12 @@ private:
             Tick  *freed = nullptr;
             double spent = 0.0;
             {
+                const std::scoped_lock drawing(drawing_lock_);
                 const std::scoped_lock gpu(gpu_lock_);
                 const double           started = Now();
                 freed = Advance(tick);
                 spent = Now() - started;
+                lock_free_ = 0.0;
             }
             {
                 const std::scoped_lock hand(hand_lock_);
@@ -1117,11 +1135,14 @@ private:
         bool          drawn = false;
         double        spent = 0.0;
         double        linking = 0.0;
+        double        waited = 0.0;
         {
+            const std::scoped_lock drawing(drawing_lock_);
             const std::scoped_lock gpu(gpu_lock_);
             const double           before = Now();
             drawn = new_picture ? DrawMoment(moment, true) : ShowAgain();
             spent = Now() - before;
+            waited = std::exchange(lock_free_, 0.0);
             id = present_id_;
             linking = link_seconds_;
             link_seconds_ = 0.0;
@@ -1129,6 +1150,7 @@ private:
         {
             const std::scoped_lock hand(hand_lock_);
             frame_work_ += drawn && new_picture ? spent : 0.0;
+            frame_wait_ += drawn && new_picture ? waited : 0.0;
             link_work_ += linking;
             pace_.frames += drawn && new_picture ? 1 : 0;
         }
@@ -1724,10 +1746,30 @@ private:
         }
     }
 
+    // A wait the render thread makes outside any recording, with gpu_lock_ let go so that the game's thread can get on. Only what a wait needs alone can go in it: the swapchain's only
+    // ever touched on this thread, a frame's fence and semaphores too, and the queue has Gpu::Present. Elsewhere there's no one to let in, and the lock isn't this thread's to let go.
+    template <typename Wait>
+    auto WithoutGpuLock(Wait wait) {
+        if (!t_render_thread) {
+            return wait();
+        }
+        struct Regained {
+            VulkanRenderer *renderer;
+            double          started;
+            ~Regained() {
+                renderer->gpu_lock_.lock();
+                renderer->lock_free_ += Now() - started; // getting it back counts: that's the game's thread at work, not this one
+            }
+        };
+        gpu_lock_.unlock();
+        const Regained regained = {this, Now()};
+        return wait();
+    }
+
     bool Acquire(Frame &frame, VkResult *result) {
-        // Paced, a window that gives nothing back mustn't hold the lock the game's thread needs.
+        // Paced, a window that gives nothing back mustn't stop ticks being played.
         const std::uint64_t wait = !host_.paced ? UINT64_MAX : gpu_.CanWaitForPresent() ? kAcquireWait : kAcquireWaitForPace;
-        *result = vkAcquireNextImageKHR(gpu_.Device(), gpu_.Swapchain(), wait, frame.acquired, VK_NULL_HANDLE, &image_index_);
+        *result = WithoutGpuLock([&] { return vkAcquireNextImageKHR(gpu_.Device(), gpu_.Swapchain(), wait, frame.acquired, VK_NULL_HANDLE, &image_index_); });
         return *result != VK_TIMEOUT && *result != VK_NOT_READY;
     }
 
@@ -1773,7 +1815,7 @@ private:
             // Its fence would never signal, and its semaphore can't be used again.
             throw std::runtime_error("a frame failed before reaching the GPU, and the renderer can't go on");
         }
-        Check(vkWaitForFences(gpu_.Device(), 1, &frame.done, VK_TRUE, UINT64_MAX), "vkWaitForFences");
+        Check(WithoutGpuLock([&] { return vkWaitForFences(gpu_.Device(), 1, &frame.done, VK_TRUE, UINT64_MAX); }), "vkWaitForFences");
         CollectDepthReads(frame);
         unused_images_.insert(unused_images_.end(), frame.retired.begin(), frame.retired.end());
         frame.retired.clear();
@@ -1818,6 +1860,10 @@ private:
         Check(vkBeginCommandBuffer(frame.commands, &begin), "vkBeginCommandBuffer");
         vertex_used_ = 0;
         uploads_used_ = 0;
+        for (const TextureId texture : uncleared_textures_) {
+            ClearNewTexture(frame.commands, textures_.at(texture)); // retired only after a tick's first playing, which is this at the latest
+        }
+        uncleared_textures_.clear();
 
         Barrier(frame.commands, target_.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0,
                 VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
@@ -1991,7 +2037,7 @@ private:
             present.swapchainCount = 1;
             present.pSwapchains = &gpu_.Swapchain();
             present.pImageIndices = &image_index_;
-            const VkResult result = vkQueuePresentKHR(gpu_.Queue(), &present);
+            const VkResult result = WithoutGpuLock([&] { return gpu_.Present(present); });
             if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR) {
                 gpu_.CreateSwapchain();
                 NoteNewSwapchain();
@@ -2442,6 +2488,7 @@ private:
     Tick                                 *spare_ = &ticks_[3];  // free for the game's next tick, when paced
     Tick                                 *pending_ = nullptr;   // handed over and not yet played
     std::mutex                            gpu_lock_;
+    std::mutex                            drawing_lock_;         // before gpu_lock_
     mutable std::mutex                    hand_lock_;
     std::condition_variable               hand_changed_;
     std::thread                           render_thread_;
@@ -2465,6 +2512,8 @@ private:
     TickClock                             tick_clock_;
     double                                draw_time_ = 0.002;
     double                                frame_work_ = 0.0;
+    double                                frame_wait_ = 0.0;
+    double                                lock_free_ = 0.0;      // the render thread's, since the last frame or tick asked
     double                                tick_work_ = 0.0;
     double                                link_work_ = 0.0;
     double                                link_seconds_ = 0.0; // set on a worker, read once it's finished
@@ -2512,6 +2561,7 @@ private:
     std::int32_t                          scene_ = -1;
     std::map<TextureId, std::int32_t>     target_scenes_;
     std::map<TextureId, int>              doomed_textures_; // and the ticks to wait
+    std::vector<TextureId>                uncleared_textures_; // made since the last frame began
     std::map<MeshId, int>                 doomed_meshes_;
     std::vector<Image>                    unused_images_;  // the GPU has finished with them
     std::vector<Buffer>                   unused_buffers_;

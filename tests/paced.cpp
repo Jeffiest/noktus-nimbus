@@ -1,4 +1,5 @@
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <string_view>
@@ -258,6 +259,47 @@ int main() {
         std::printf("with %d workers: ", workers);
         Check("a moment between ticks comes out right, paced", right);
     }
+
+    // A driver can block for a whole refresh as a frame goes to be shown, and a load makes hundreds of calls like these, with work between them. Each waiting for that would take seconds.
+    {
+        std::atomic<int> presents = 0;
+        host.before_present = [&presents] {
+            presents++;
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        };
+        auto                                  renderer = noktus::CreateVulkanRenderer(host);
+        const std::array<noktus::Vertex3D, 4> quad = {noktus::Vertex3D{.position = {-1, -1, 0.5f}}, noktus::Vertex3D{.position = {1, -1, 0.5f}}, noktus::Vertex3D{.position = {1, 1, 0.5f}},
+                                                      noktus::Vertex3D{.position = {-1, 1, 0.5f}}};
+        const auto                            tick = [&] {
+            renderer->BeginTick();
+            renderer->Clear({0, 0, 0, 1}, true, 0.0f, true);
+            renderer->EndTick();
+        };
+        const auto beside_presents = [&](const char *what, const auto &call) {
+            for (int i = 0; i < 5; i++) {
+                tick();
+            }
+            const int  shown_before = presents.load();
+            const auto started = std::chrono::steady_clock::now();
+            for (int i = 0; i < 50; i++) {
+                call();
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+            const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+            const int    shown = presents.load() - shown_before;
+            std::printf("50 %s beside a 20 ms present: %.3f s, %d shown\n", what, seconds, shown);
+            return seconds < 0.2 && shown >= 1; // with none shown it hasn't been tried
+        };
+        Check("a present that blocks leaves meshes free", beside_presents("meshes", [&] { renderer->DestroyMesh(renderer->CreateMesh(quad, kIndices)); }));
+        std::vector<noktus::TextureId> textures;
+        Check("and textures", beside_presents("textures", [&] { textures.push_back(renderer->CreateTexture({.width = 4, .height = 4, .levels = 1, .has_alpha = true})); }));
+        renderer->BeginTick();
+        Show(*renderer, textures.front(), 4, 4);
+        renderer->EndTick();
+        // Fresh memory may be zero anyway: it's the validation layer that sees a clear missed, from this drawing.
+        Check("a new texture starts clear", Eighths(*renderer, 1.0f)[3] == '.');
+    }
+    host.before_present = nullptr;
 
     // Each tick as it ended, with motion off.
     host.interpolate = false;

@@ -46,6 +46,7 @@ struct VulkanHost {
     std::size_t parallel_from = 512; /**< Mesh draws in a tick before they're shared out. Measured: no gain at 330, about 30% at 1,000. */
     PresentMode present_mode = PresentMode::VSync; /**< With a window. */
     double      frame_limit = 0.0;                 /**< Most frames a second, when paced. 0 is no limit. */
+    std::function<void()> before_present;          /**< Called on the render thread as each frame goes to be shown, holding the queue. For tests, to stand in for a driver that blocks there. */
     bool        paint_window = false;              /**< Paints the window magenta in place of the picture, to tell a window that shows nothing from a picture that's black. */
     bool        target_present_times = true;       /**< Tells the display when each frame should be seen, when paced, where the driver and display allow it. */
     int         anisotropy = 0;                    /**< Samples for meshes' filtered textures. Below 2 is none. */
@@ -69,6 +70,7 @@ struct PaceReport {
     bool          variable = false;       /**< Whether frames were being shown as they finished, not on a fixed grid. */
     int           frames_ahead = 1;       /**< Frames queued for the display: more when a frame can't be finished in one refresh, at the cost of that much latency. */
     double        mean_frame_work = 0.0;  /**< Milliseconds the render thread spent on a frame between ticks, waits for the GPU and the swapchain included. */
+    double        mean_frame_wait = 0.0;  /**< How much of mean_frame_work was those waits, which leave the game's thread free. What's left is what can hold it up. */
     double        mean_tick_work = 0.0;   /**< And on a tick's first playing. */
     double        mean_link_work = 0.0;   /**< Milliseconds matching a tick to the last, alongside its playing, on a worker where there is one. */
     int           workers = 0;            /**< Threads sharing the work, beside the game's and the render thread. */
