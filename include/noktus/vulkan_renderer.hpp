@@ -18,6 +18,13 @@ enum class PresentMode : std::uint8_t {
     Off,   /**< Each frame is shown as it's ready, which can tear. */
 };
 
+/** What the window is sent. What's asked for and can't be done falls back: HDR10 to scRGB, and either to SDR. */
+enum class DisplayOutput : std::uint8_t {
+    Sdr,   /**< 8 bits, as a display without HDR takes it. */
+    Hdr10, /**< 10 bits in Rec.2020 with the PQ curve, at half the memory traffic of scRGB. */
+    ScRgb, /**< 16-bit float, linear, in Rec.709's colours. */
+};
+
 /** What the program hosting a renderer provides. Handles are untyped so that a game needs no Vulkan or window headers of its own. */
 struct VulkanHost {
     std::string                                  app_name = "Noktus Nimbus";
@@ -42,6 +49,9 @@ struct VulkanHost {
     bool        paint_window = false;              /**< Paints the window magenta in place of the picture, to tell a window that shows nothing from a picture that's black. */
     bool        target_present_times = true;       /**< Tells the display when each frame should be seen, when paced, where the driver and display allow it. */
     int         anisotropy = 0;                    /**< Samples for meshes' filtered textures. Below 2 is none. */
+    DisplayOutput display_output = DisplayOutput::Sdr; /**< With a window. */
+    float         paper_white = 203.0f;                /**< Nits that SDR's white is shown at, in HDR. */
+    float         peak_brightness = 1000.0f;           /**< The most nits to send, in HDR. What's past SDR's white eases towards it. */
 };
 
 /** How paced frames have gone. Times are milliseconds between frames reaching the display. */
@@ -73,11 +83,20 @@ std::vector<std::uint8_t> ReadScreen(Renderer &renderer, std::uint32_t *width, s
 /** Draws the last tick at a moment, as DrawBetweenTicks does, and reads that picture, with no frame coming between the two. */
 std::vector<std::uint8_t> ReadMoment(Renderer &renderer, float moment, std::uint32_t *width, std::uint32_t *height);
 
+/** What the picture last drawn looks like sent to a display this way, in that output's own format: a 32-bit A2B10G10R10 word a pixel for HDR10, four 16-bit floats for scRGB, and RGBA bytes for SDR. Empty as ReadScreen is. */
+std::vector<std::uint8_t> ReadOutput(Renderer &renderer, DisplayOutput output, std::uint32_t *width, std::uint32_t *height);
+
 /** Moves things between ticks when paced, or not: each frame then shows the last tick as it ended. */
 void SetInterpolation(Renderer &renderer, bool interpolate);
 
 /** How frames reach the display from the next frame on. */
 void SetPresentMode(Renderer &renderer, PresentMode mode);
+
+/** What the window is sent from the next frame on, when paced. */
+void SetDisplayOutput(Renderer &renderer, DisplayOutput output);
+
+/** How bright HDR is from the next frame on, in nits. Paper white is held to the peak. The display's HDR metadata only follows when paced. */
+void SetHdrBrightness(Renderer &renderer, float paper_white, float peak_brightness);
 
 /** The most frames a second from the next frame on, when paced. 0 is no limit. */
 void SetFrameLimit(Renderer &renderer, double frames_per_second);

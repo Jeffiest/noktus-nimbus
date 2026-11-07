@@ -1,9 +1,15 @@
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
+#include <format>
 #include <map>
+#include <string>
 #include <vector>
 
 #include "test_window.hpp"
+#include "vulkan/gpu.hpp"
 
 // What the output pass does to a finished picture, read as a window gets it.
 namespace {
@@ -29,6 +35,68 @@ std::map<int, std::size_t> Levels(noktus::Renderer &renderer, float level) {
         levels[pixels[i]]++;
     }
     return levels;
+}
+
+void Fill(noktus::Renderer &renderer, noktus::Color color) {
+    renderer.BeginTick();
+    renderer.Clear(color, true, 0.0f, true, std::nullopt);
+    renderer.EndTick();
+}
+
+// A picture of one colour as HDR10 sends it: each channel's 10-bit codes, lowest and highest.
+struct Codes {
+    std::array<int, 3> lowest = {1023, 1023, 1023};
+    std::array<int, 3> highest = {0, 0, 0};
+};
+
+Codes Hdr10Codes(noktus::Renderer &renderer, noktus::Color color) {
+    Fill(renderer, color);
+    std::uint32_t                   width = 0;
+    std::uint32_t                   height = 0;
+    const std::vector<std::uint8_t> pixels = noktus::ReadOutput(renderer, noktus::DisplayOutput::Hdr10, &width, &height);
+    Codes                           codes;
+    for (std::size_t i = 0; i + 4 <= pixels.size(); i += 4) {
+        std::uint32_t word = 0;
+        std::memcpy(&word, &pixels[i], sizeof(word));
+        for (std::size_t channel = 0; channel < 3; channel++) {
+            const int code = static_cast<int>((word >> (channel * 10)) & 1023u);
+            codes.lowest[channel] = std::min(codes.lowest[channel], code);
+            codes.highest[channel] = std::max(codes.highest[channel], code);
+        }
+    }
+    return codes;
+}
+
+double PqFromNits(double nits) {
+    const double power = std::pow(nits / 10000.0, 2610.0 / 16384.0);
+    return std::pow((3424.0 / 4096.0 + 2413.0 / 128.0 * power) / (1.0 + 2392.0 / 128.0 * power), 2523.0 / 32.0);
+}
+
+double NitsFromPq(double signal) {
+    const double power = std::pow(signal, 32.0 / 2523.0);
+    return 10000.0 * std::pow(std::max(power - 3424.0 / 4096.0, 0.0) / (2413.0 / 128.0 - 2392.0 / 128.0 * power), 16384.0 / 2610.0);
+}
+
+bool NearCode(const Codes &codes, std::size_t channel, double nits) {
+    const double code = PqFromNits(nits) * 1023.0;
+    return std::fabs(codes.lowest[channel] - code) <= 1.0 && std::fabs(codes.highest[channel] - code) <= 1.0;
+}
+
+float FromHalf(std::uint16_t half) {
+    const int exponent = (half >> 10) & 31;
+    const int mantissa = half & 1023;
+    const float value = exponent == 0 ? std::ldexp(static_cast<float>(mantissa), -24) : std::ldexp(static_cast<float>(mantissa + 1024), exponent - 25);
+    return (half & 0x8000) != 0 ? -value : value;
+}
+
+std::array<float, 3> ScRgb(noktus::Renderer &renderer, noktus::Color color) {
+    Fill(renderer, color);
+    std::uint32_t                   width = 0;
+    std::uint32_t                   height = 0;
+    const std::vector<std::uint8_t> pixels = noktus::ReadOutput(renderer, noktus::DisplayOutput::ScRgb, &width, &height);
+    std::array<std::uint16_t, 4>    halves = {};
+    std::memcpy(halves.data(), pixels.data(), sizeof(halves));
+    return {FromHalf(halves[0]), FromHalf(halves[1]), FromHalf(halves[2])};
 }
 
 double Mean(const std::map<int, std::size_t> &levels) {
@@ -81,6 +149,102 @@ int main() {
 
         const auto too_bright = Levels(*renderer, 300.0f);
         Check("past white is white", too_bright.size() == 1 && too_bright.begin()->first == 255);
+
+        // HDR. The default brightness: SDR's white at 203 nits, the peak at 1000.
+        const Codes black = Hdr10Codes(*renderer, {0.0f, 0.0f, 0.0f, 1.0f});
+        Check("HDR10's black is code 0, everywhere", black.highest == std::array<int, 3>{0, 0, 0});
+        const Codes below_black = Hdr10Codes(*renderer, {-0.5f, -0.5f, -0.5f, 1.0f});
+        Check("and so is what falls below black", below_black.highest == std::array<int, 3>{0, 0, 0});
+        const Codes white = Hdr10Codes(*renderer, {1.0f, 1.0f, 1.0f, 1.0f});
+        Check("SDR's white is paper white", NearCode(white, 0, 203.0) && NearCode(white, 1, 203.0) && NearCode(white, 2, 203.0));
+        const Codes grey = Hdr10Codes(*renderer, {0.5f, 0.5f, 0.5f, 1.0f});
+        Check("mid-tones decode with gamma 2.2", NearCode(grey, 0, 203.0 * std::pow(0.5, 2.2)));
+        const Codes red = Hdr10Codes(*renderer, {1.0f, 0.0f, 0.0f, 1.0f});
+        Check("Rec.709's red stays that red in Rec.2020's colours", NearCode(red, 0, 203.0 * 0.627403896) && NearCode(red, 1, 203.0 * 0.069097289) && NearCode(red, 2, 203.0 * 0.016391439));
+        const Codes green = Hdr10Codes(*renderer, {0.0f, 1.0f, 0.0f, 1.0f});
+        Check("and its green", NearCode(green, 0, 203.0 * 0.329283038) && NearCode(green, 1, 203.0 * 0.919540395) && NearCode(green, 2, 203.0 * 0.088013308));
+        const Codes blue = Hdr10Codes(*renderer, {0.0f, 0.0f, 1.0f, 1.0f});
+        Check("and its blue", NearCode(blue, 0, 203.0 * 0.043313066) && NearCode(blue, 1, 203.0 * 0.011362316) && NearCode(blue, 2, 203.0 * 0.895595253));
+
+        bool matches_sdr = true;
+        double most_off = 0.0;
+        for (int level = 1; level < 256; level++) {
+            const float value = static_cast<float>(level) / 255.0f;
+            const Codes codes = Hdr10Codes(*renderer, {value, value, value, 1.0f});
+            const double shown = std::pow(NitsFromPq(codes.lowest[0] / 1023.0) / 203.0, 1.0 / 2.2) * 255.0;
+            most_off = std::max(most_off, std::fabs(shown - level));
+            matches_sdr = matches_sdr && std::fabs(shown - level) < 1.0;
+        }
+        std::printf("       every SDR level through HDR10 and back: off by at most %.3f of a level\n", most_off);
+        Check("every SDR level looks as it does in SDR, to within a level", matches_sdr);
+
+        const Codes bright = Hdr10Codes(*renderer, {1.3f, 1.3f, 1.3f, 1.0f});
+        const Codes brighter = Hdr10Codes(*renderer, {2.0f, 2.0f, 2.0f, 1.0f});
+        const Codes brightest = Hdr10Codes(*renderer, {1000.0f, 1000.0f, 1000.0f, 1.0f});
+        Check("past white gets brighter", bright.lowest[0] > white.highest[0] && brighter.lowest[0] > bright.highest[0]);
+        Check("up to the peak, and never past it", NearCode(brightest, 0, 1000.0));
+
+        // Halfway between two codes, where dithering has to show and can't reach a third.
+        const float between_value = static_cast<float>(std::pow(NitsFromPq(400.5 / 1023.0) / 203.0, 1.0 / 2.2));
+        const Codes between_codes = Hdr10Codes(*renderer, {between_value, between_value, between_value, 1.0f});
+        Check("10 bits dither across two levels, and no more", between_codes.lowest[0] == 400 && between_codes.highest[0] == 401);
+
+        const std::array<float, 3> scrgb_black = ScRgb(*renderer, {0.0f, 0.0f, 0.0f, 1.0f});
+        Check("scRGB's black is 0", scrgb_black == std::array<float, 3>{0.0f, 0.0f, 0.0f});
+        const std::array<float, 3> scrgb_white = ScRgb(*renderer, {1.0f, 1.0f, 1.0f, 1.0f});
+        Check("scRGB's 1 is 80 nits", std::fabs(scrgb_white[0] - 203.0f / 80.0f) < 0.005f);
+        const std::array<float, 3> scrgb_red = ScRgb(*renderer, {1.0f, 0.0f, 0.0f, 1.0f});
+        Check("and it keeps Rec.709's colours", std::fabs(scrgb_red[0] - 203.0f / 80.0f) < 0.005f && scrgb_red[1] == 0.0f && scrgb_red[2] == 0.0f);
+
+        noktus::SetHdrBrightness(*renderer, 100.0f, 400.0f);
+        const Codes dimmer = Hdr10Codes(*renderer, {1.0f, 1.0f, 1.0f, 1.0f});
+        const Codes dimmer_peak = Hdr10Codes(*renderer, {1000.0f, 1000.0f, 1000.0f, 1.0f});
+        Check("paper white and peak follow what's set", NearCode(dimmer, 0, 100.0) && NearCode(dimmer_peak, 0, 400.0));
+        noktus::SetHdrBrightness(*renderer, 500.0f, 400.0f);
+        const Codes held = Hdr10Codes(*renderer, {1.0f, 1.0f, 1.0f, 1.0f});
+        Check("paper white is held to the peak", NearCode(held, 0, 400.0));
+
+        std::uint32_t read_width = 0;
+        std::uint32_t read_height = 0;
+        Fill(*renderer, {0.3f, 0.5f, 0.7f, 1.0f});
+        Check("reading SDR is reading the screen", noktus::ReadOutput(*renderer, noktus::DisplayOutput::Sdr, &read_width, &read_height) == noktus::ReadScreen(*renderer, &read_width, &read_height));
+    }
+
+    using noktus::ChooseSurfaceFormat;
+    using noktus::DisplayOutput;
+    const VkSurfaceFormatKHR sdr = {VK_FORMAT_B8G8R8A8_UNORM, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR};
+    const VkSurfaceFormatKHR srgb = {VK_FORMAT_B8G8R8A8_SRGB, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR};
+    const VkSurfaceFormatKHR hdr10 = {VK_FORMAT_A2B10G10R10_UNORM_PACK32, VK_COLOR_SPACE_HDR10_ST2084_EXT};
+    const VkSurfaceFormatKHR scrgb = {VK_FORMAT_R16G16B16A16_SFLOAT, VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT};
+    const VkSurfaceFormatKHR wrong_hdr10 = {VK_FORMAT_R16G16B16A16_SFLOAT, VK_COLOR_SPACE_HDR10_ST2084_EXT};
+    const auto same = [](VkSurfaceFormatKHR a, VkSurfaceFormatKHR b) { return a.format == b.format && a.colorSpace == b.colorSpace; };
+    const std::vector<VkSurfaceFormatKHR> everything = {srgb, sdr, scrgb, hdr10};
+    Check("HDR10 is taken when it's offered", same(ChooseSurfaceFormat(everything, DisplayOutput::Hdr10), hdr10));
+    Check("scRGB is taken when it's asked for", same(ChooseSurfaceFormat(everything, DisplayOutput::ScRgb), scrgb));
+    Check("SDR stays SDR with HDR on offer", same(ChooseSurfaceFormat(everything, DisplayOutput::Sdr), sdr));
+    Check("HDR10 falls back to scRGB", same(ChooseSurfaceFormat(std::vector{srgb, sdr, scrgb}, DisplayOutput::Hdr10), scrgb));
+    Check("and to SDR", same(ChooseSurfaceFormat(std::vector{srgb, sdr}, DisplayOutput::Hdr10), sdr));
+    Check("scRGB doesn't fall to HDR10", same(ChooseSurfaceFormat(std::vector{sdr, hdr10}, DisplayOutput::ScRgb), sdr));
+    Check("a colour space in a format it can't use isn't taken", same(ChooseSurfaceFormat(std::vector{wrong_hdr10, sdr}, DisplayOutput::Hdr10), sdr));
+
+    const noktus::HdrBrightness brightness = noktus::HeldBrightness(500.0f, 400.0f);
+    Check("brightness is held to the peak", brightness.paper_white == 400.0f && brightness.peak == 400.0f);
+    const VkHdrMetadataEXT metadata = noktus::MakeHdrMetadata({203.0f, 750.0f});
+    Check("the display is told the peak, and that black is black", metadata.maxLuminance == 750.0f && metadata.maxContentLightLevel == 750.0f && metadata.minLuminance == 0.0f);
+    Check("and how bright a whole frame gets", metadata.maxFrameAverageLightLevel == 203.0f);
+    Check("in Rec.2020 and D65", metadata.displayPrimaryRed.x == 0.708f && metadata.displayPrimaryRed.y == 0.292f && metadata.displayPrimaryGreen.x == 0.170f && metadata.displayPrimaryGreen.y == 0.797f &&
+                                     metadata.displayPrimaryBlue.x == 0.131f && metadata.displayPrimaryBlue.y == 0.046f && metadata.whitePoint.x == 0.3127f && metadata.whitePoint.y == 0.3290f);
+
+    {
+        noktus::VulkanHost hdr_host = window.Host();
+        hdr_host.display_output = noktus::DisplayOutput::Hdr10;
+        auto               renderer = noktus::CreateVulkanRenderer(hdr_host);
+        const std::string  described = noktus::DescribeWindow(*renderer);
+        std::printf("       asked for HDR10, got: %s\n", described.c_str());
+        const auto offered = [&](VkFormat format, VkColorSpaceKHR space) { return described.find(std::format(" {}/{}", static_cast<int>(format), static_cast<int>(space))) != std::string::npos; };
+        const bool  has_hdr10 = offered(VK_FORMAT_A2B10G10R10_UNORM_PACK32, VK_COLOR_SPACE_HDR10_ST2084_EXT) || offered(VK_FORMAT_A2R10G10B10_UNORM_PACK32, VK_COLOR_SPACE_HDR10_ST2084_EXT);
+        const char *expected = has_hdr10 ? ", HDR10," : offered(VK_FORMAT_R16G16B16A16_SFLOAT, VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT) ? ", scRGB," : ", SDR,";
+        Check("a window gets the best that's offered, and says so", described.find(expected) != std::string::npos);
     }
     std::puts(g_failures == 0 ? "output: passed" : "output: FAILED");
     return g_failures == 0 ? 0 : 1;

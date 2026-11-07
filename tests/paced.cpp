@@ -304,6 +304,12 @@ int main() {
             ticks_for(0.1);
             Check("frames go on after changing how they're shown", ticks_for(0.2) > 0);
         }
+        for (const noktus::DisplayOutput output : {noktus::DisplayOutput::Hdr10, noktus::DisplayOutput::ScRgb, noktus::DisplayOutput::Sdr}) {
+            noktus::SetDisplayOutput(*renderer, output);
+            noktus::SetHdrBrightness(*renderer, 150.0f, 600.0f);
+            ticks_for(0.1);
+            Check("frames go on after changing what the window is sent", ticks_for(0.2) > 0);
+        }
         noktus::SetTickRate(*renderer, 30.0);
         noktus::SetAnisotropy(*renderer, 16);
         Check("the tick rate and filtering can change while running", ticks_for(0.2) > 0);

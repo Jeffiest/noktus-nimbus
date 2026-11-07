@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -60,6 +61,22 @@ struct TimedPresent {
     VkPresentTimingInfoEXT  timing = {VK_STRUCTURE_TYPE_PRESENT_TIMING_INFO_EXT};
     VkPresentTimingsInfoEXT timings = {VK_STRUCTURE_TYPE_PRESENT_TIMINGS_INFO_EXT};
 };
+
+/** How bright HDR is, in nits. */
+struct HdrBrightness {
+    float paper_white = 0.0f;
+    float peak = 0.0f;
+    bool  operator==(const HdrBrightness &) const = default;
+};
+
+/** What's asked for, kept to what can be shown: paper white can't pass the peak, and neither can go under a nit. */
+HdrBrightness HeldBrightness(float paper_white, float peak);
+
+/** What a display that tone maps is told about HDR10 from here. */
+VkHdrMetadataEXT MakeHdrMetadata(HdrBrightness brightness);
+
+/** The best of what a window offers for this output: the one asked for, then what it falls back to. */
+VkSurfaceFormatKHR ChooseSurfaceFormat(std::span<const VkSurfaceFormatKHR> offered, DisplayOutput output);
 
 /** The Vulkan device and what hangs off it: start-up, memory and the swapchain. Knows nothing of ticks or draws. */
 class Gpu {
@@ -116,6 +133,15 @@ public:
     /** Makes the swapchain again to show frames this way. */
     void SetPresentMode(PresentMode mode);
     PresentMode WantedPresentMode() const { return present_mode_; }
+    /** Makes the swapchain again to send the window this. */
+    void SetDisplayOutput(DisplayOutput output);
+    DisplayOutput WantedDisplayOutput() const { return display_output_; }
+    /** Tells the display about this brightness, where it can be told. */
+    void SetHdrBrightness(HdrBrightness brightness);
+    HdrBrightness WantedHdrBrightness() const { return hdr_brightness_; }
+    bool SendsHdrMetadata() const { return set_hdr_metadata_ != nullptr; }
+    /** Every format and colour space the window offers, in words, for reports. */
+    std::string OfferedFormats() const;
     bool CanShow() const { return can_show_; }
     /** Whether there's a window at all, whether or not it can be shown on just now. */
     bool HasWindow() const { return surface_ != VK_NULL_HANDLE; }
@@ -131,7 +157,9 @@ private:
     static bool        AnyGraphicsQueue(VkPhysicalDevice device, std::uint32_t *family);
     void               PickDevice();
     void               CreateDevice();
+    std::vector<VkSurfaceFormatKHR> SurfaceFormats() const;
     VkSurfaceFormatKHR PickFormat() const;
+    void               SendHdrMetadata() const;
     void               DestroySwapchain();
     VkPresentModeKHR   PickPresentMode() const;
 
@@ -168,6 +196,9 @@ private:
     PFN_vkGetPastPresentationTimingEXT          get_past_timing_ = nullptr;
     PFN_vkGetCalibratedTimestampsKHR            get_calibrated_timestamps_ = nullptr;
     PresentMode              present_mode_ = PresentMode::VSync;
+    DisplayOutput            display_output_ = DisplayOutput::Sdr;
+    HdrBrightness            hdr_brightness_;
+    PFN_vkSetHdrMetadataEXT  set_hdr_metadata_ = nullptr;
     std::atomic<bool>        holds_frames_ = true;
     int                      most_anisotropy_ = 0;
 };

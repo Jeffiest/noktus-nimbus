@@ -7,6 +7,9 @@ layout(set = 0, binding = 0) uniform sampler2D picture;
 layout(push_constant) uniform Output {
     float step; // between one displayable level and the next, or 0 for an image that needs no dithering
     float solid; // above 0, paints the whole image, to tell a window that shows nothing from a picture that's black
+    float encoding; // 0 sends the picture as it is, 1 is HDR10, 2 is scRGB
+    float paper_white; // nits that the picture's 1 is shown at, in HDR
+    float peak; // the most nits to send, in HDR, never under paper white
 } output_;
 
 layout(location = 0) in vec2 v_uv;
@@ -18,13 +21,44 @@ float Noise(vec2 pixel) {
     return fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715))));
 }
 
+// Past white, light eases towards the peak. It leaves white at the slope it arrived with, so nothing up to white changes and nothing past it ends in a hard edge.
+vec3 Shoulder(vec3 light) {
+    const float headroom = max(output_.peak / output_.paper_white - 1.0, 1e-4);
+    return mix(light, 1.0 + headroom * (1.0 - exp((1.0 - light) / headroom)), greaterThan(light, vec3(1.0)));
+}
+
+vec3 Rec709ToRec2020(vec3 color) {
+    return mat3(0.627403896, 0.069097289, 0.016391439, 0.329283038, 0.919540395, 0.088013308, 0.043313066, 0.011362316, 0.895595253) * color;
+}
+
+// SMPTE ST 2084, from nits.
+vec3 Pq(vec3 nits) {
+    const float m1 = 2610.0 / 16384.0;
+    const float m2 = 2523.0 / 32.0;
+    const float c1 = 3424.0 / 4096.0;
+    const float c2 = 2413.0 / 128.0;
+    const float c3 = 2392.0 / 128.0;
+    const vec3  power = pow(clamp(nits / 10000.0, 0.0, 1.0), vec3(m1));
+    return pow((c1 + c2 * power) / (1.0 + c3 * power), vec3(m2));
+}
+
+// Decoded with gamma 2.2, what an SDR display does with this picture, and not the piecewise sRGB curve, which would lift the darkest colours off black. Until the scene goes linear, this is
+// also the only place it's linear.
+vec3 Hdr(vec3 color) {
+    const vec3 nits = Shoulder(pow(max(color, vec3(0.0)), vec3(2.2))) * output_.paper_white;
+    return output_.encoding < 1.5 ? Pq(Rec709ToRec2020(nits)) : nits / 80.0; // scRGB's 1 is 80 nits
+}
+
 void main() {
     if (output_.solid > 0.0) {
         out_color = vec4(1.0, 0.0, 1.0, 1.0);
         return;
     }
     vec4 color = texture(picture, v_uv);
-    // Well under half a step either way: a colour that reaches here exactly displayable can't round to another, so untouched art and true black stay as they are, and only what falls
+    if (output_.encoding > 0.5) {
+        color = vec4(Hdr(color.rgb), 1.0);
+    }
+    // Well under half a step either way, after encoding, since a step is an encoded one: a colour that reaches here exactly displayable can't round to another, so untouched art and true black stay as they are, and only what falls
     // between levels spreads across the two. A value within a sixth of a step of a level doesn't reach the next, so banding is softened, not removed. The rest of the half step is
     // room for a level's rounding in the scene's float, and for how a driver rounds to 8 bits, which the spec leaves it some choice in.
     color.rgb += (Noise(gl_FragCoord.xy) - 0.5) * 0.68 * output_.step;

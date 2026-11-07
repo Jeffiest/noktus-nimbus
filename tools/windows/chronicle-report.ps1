@@ -64,7 +64,7 @@ function Get-PictureSummary([string]$Path) {
 }
 
 function Clear-Settings {
-    foreach ($name in 'DC_RENDERER', 'DC_NOKTUS_MIRROR', 'DC_NOKTUS_WINDOW', 'DC_NOKTUS_TARGET_TIMES', 'DC_NOKTUS_PAINT_WINDOW') {
+    foreach ($name in 'DC_RENDERER', 'DC_NOKTUS_MIRROR', 'DC_NOKTUS_WINDOW', 'DC_NOKTUS_TARGET_TIMES', 'DC_NOKTUS_PAINT_WINDOW', 'DC_NOKTUS_HDR') {
         Remove-Item "Env:$name" -ErrorAction SilentlyContinue
     }
 }
@@ -143,6 +143,10 @@ Invoke-Test '3. Noktus, painting the window' 'The window should go solid magenta
 Invoke-Test '4. Noktus, without target times' 'The same as 2, on the older pacing.' @{ DC_RENDERER = 'noktus'; DC_NOKTUS_TARGET_TIMES = '0' } 'Did you see the title screen? (yes / black / other)'
 
 Invoke-Test '5. Noktus in a second window' 'Today''s renderer draws the game, and Noktus draws beside it in a window of its own.' @{ DC_RENDERER = 'kazarov'; DC_NOKTUS_WINDOW = '1' } 'What did each window show? (for example: game yes, noktus black)'
+
+Invoke-Test '6. Noktus in HDR10' 'Turn on HDR in Windows display settings first. The picture should look the same as in test 2, with black as black.' @{ DC_RENDERER = 'noktus'; DC_NOKTUS_HDR = 'hdr10' } 'Against test 2, how did it look? (same / too bright / too dark / washed out / other)'
+
+Invoke-Test '7. Noktus in scRGB' 'HDR on in Windows again. This should look the same as test 6.' @{ DC_RENDERER = 'noktus'; DC_NOKTUS_HDR = 'scrgb' } 'Against test 6, how did it look? (same / too bright / too dark / washed out / other)'
 
 Clear-Settings
 Write-Host ''

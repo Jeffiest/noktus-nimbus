@@ -70,11 +70,18 @@ double Now() { return std::chrono::duration<double>(std::chrono::steady_clock::n
 
 // Two threads share this when paced. The game's thread describes ticks, and knows what exists through known_textures_ and known_meshes_, so it never touches what the render
 // thread is using. The render thread plays ticks. Everything Vulkan, and the maps behind it, is under gpu_lock_; handing ticks over is under hand_lock_.
+const char *OutputName(VkColorSpaceKHR space) {
+    return space == VK_COLOR_SPACE_HDR10_ST2084_EXT ? "HDR10" : space == VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT ? "scRGB" : "SDR";
+}
+
 class VulkanRenderer final : public Renderer {
 public:
     explicit VulkanRenderer(const VulkanHost &host)
         : host_(host), frame_{host.frame_width, host.frame_height}, gpu_(host), pipelines_(gpu_.Device()), workers_(host.workers >= 0 ? std::min(host.workers, kMostWorkers) : DefaultWorkers(std::thread::hardware_concurrency())) {
         present_mode_.store(host.present_mode);
+        display_output_.store(host.display_output);
+        paper_white_.store(host.paper_white);
+        peak_brightness_.store(host.peak_brightness);
         frame_limit_.store(host.frame_limit);
         anisotropy_.store(host.anisotropy);
         limit_followed_ = host.frame_limit;
@@ -147,8 +154,9 @@ public:
         if (!gpu_.HasWindow()) {
             return "none";
         }
-        return std::format("{}x{}, format {}, colour space {}, {} images, {}, target times {}", gpu_.Extent().width, gpu_.Extent().height, static_cast<int>(gpu_.ImageFormat()),
-                           static_cast<int>(gpu_.ImageColorSpace()), gpu_.Images().size(), gpu_.HoldsFrames() ? "FIFO" : "not FIFO", gpu_.TimesPresents() ? "on" : "off");
+        return std::format("{}x{}, {}, format {}, colour space {}, {} images, {}, target times {}, HDR metadata {}, offered {}", gpu_.Extent().width, gpu_.Extent().height, OutputName(gpu_.ImageColorSpace()),
+                           static_cast<int>(gpu_.ImageFormat()), static_cast<int>(gpu_.ImageColorSpace()), gpu_.Images().size(), gpu_.HoldsFrames() ? "FIFO" : "not FIFO",
+                           gpu_.TimesPresents() ? "on" : "off", gpu_.SendsHdrMetadata() ? "can be sent" : "can't be sent", gpu_.OfferedFormats());
     }
 
     TextureId CreateTexture(const TextureDesc &desc) override {
@@ -468,6 +476,11 @@ public:
 
     void          SetInterpolation(bool interpolate) { interpolate_.store(interpolate); }
     void          SetPresentMode(PresentMode mode) { present_mode_.store(mode); }
+    void          SetDisplayOutput(DisplayOutput output) { display_output_.store(output); }
+    void          SetHdrBrightness(float paper_white, float peak) {
+        paper_white_.store(paper_white);
+        peak_brightness_.store(peak);
+    }
     void          SetFrameLimit(double frames_per_second) { frame_limit_.store(frames_per_second); }
     void          SetAnisotropy(int samples) { anisotropy_.store(samples); }
     void          SetTickRate(double ticks_per_second) {
@@ -514,7 +527,7 @@ public:
         return report;
     }
 
-    std::vector<std::uint8_t> Read(std::uint32_t *width, std::uint32_t *height, std::optional<float> moment = std::nullopt) {
+    std::vector<std::uint8_t> Read(std::uint32_t *width, std::uint32_t *height, std::optional<float> moment = std::nullopt, DisplayOutput sent = DisplayOutput::Sdr) {
         *width = *height = 0;
         if (in_tick_) {
             return {};
@@ -528,13 +541,15 @@ public:
             DrawMoment(*moment, !host_.paced);
         }
         vkDeviceWaitIdle(gpu_.Device());
-        const VkDeviceSize bytes = static_cast<VkDeviceSize>(target_width_) * target_height_ * 4;
-        Buffer             readback = gpu_.MakeBuffer(bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
-        Image              output = gpu_.MakeImage(target_width_, target_height_, 1, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, kReadFormat);
+        const VkFormat        format = sent == DisplayOutput::Hdr10 ? VK_FORMAT_A2B10G10R10_UNORM_PACK32 : sent == DisplayOutput::ScRgb ? VK_FORMAT_R16G16B16A16_SFLOAT : kReadFormat;
+        const VkColorSpaceKHR space = sent == DisplayOutput::Hdr10 ? VK_COLOR_SPACE_HDR10_ST2084_EXT : sent == DisplayOutput::ScRgb ? VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT : VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
+        const VkDeviceSize    bytes = static_cast<VkDeviceSize>(target_width_) * target_height_ * (sent == DisplayOutput::ScRgb ? 8 : 4);
+        Buffer                readback = gpu_.MakeBuffer(bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+        Image                 output = gpu_.MakeImage(target_width_, target_height_, 1, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, format);
         gpu_.OneShot([&](VkCommandBuffer commands) {
             Barrier(commands, output.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, 0,
                     VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
-            DrawOutput(commands, target_, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, output.view, kReadFormat, {target_width_, target_height_});
+            DrawOutput(commands, target_, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, output.view, format, space, {target_width_, target_height_});
             Barrier(commands, output.image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                     VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
             VkBufferImageCopy copy = {};
@@ -889,14 +904,25 @@ private:
         frames_since_check_ = 0;
     }
 
-    void FollowPresentMode() {
-        const PresentMode wanted = present_mode_.load();
-        if (wanted == gpu_.WantedPresentMode()) {
+    void FollowWindowSettings() {
+        const HdrBrightness brightness = HeldBrightness(paper_white_.load(), peak_brightness_.load());
+        if (brightness != gpu_.WantedHdrBrightness()) {
+            const std::scoped_lock gpu(gpu_lock_);
+            gpu_.SetHdrBrightness(brightness);
+        }
+        const PresentMode   mode = present_mode_.load();
+        const DisplayOutput output = display_output_.load();
+        if (mode == gpu_.WantedPresentMode() && output == gpu_.WantedDisplayOutput()) {
             return;
         }
         {
             const std::scoped_lock gpu(gpu_lock_);
-            gpu_.SetPresentMode(wanted);
+            if (mode != gpu_.WantedPresentMode()) {
+                gpu_.SetPresentMode(mode);
+            }
+            if (output != gpu_.WantedDisplayOutput()) {
+                gpu_.SetDisplayOutput(output);
+            }
             NoteNewSwapchain();
         }
         StartPacingAgain();
@@ -1063,7 +1089,7 @@ private:
                 return false;
             }
         }
-        FollowPresentMode();
+        FollowWindowSettings();
         if (!HoldToFrameLimit()) {
             return false;
         }
@@ -1843,13 +1869,13 @@ private:
         const VkImage window = gpu_.Images()[image_index_];
         Barrier(frame.commands, window, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT, 0,
                 VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
-        DrawOutput(frame.commands, picture, layout, gpu_.ImageViews()[image_index_], gpu_.ImageFormat(), gpu_.Extent(), host_.paint_window);
+        DrawOutput(frame.commands, picture, layout, gpu_.ImageViews()[image_index_], gpu_.ImageFormat(), gpu_.ImageColorSpace(), gpu_.Extent(), host_.paint_window);
         Barrier(frame.commands, window, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                 VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT, 0);
     }
 
-    // Everything shown goes through here, and so does reading a picture back. A read is what a window of the target's size gets, in 8 bits.
-    void DrawOutput(VkCommandBuffer commands, const Image &picture, VkImageLayout layout, VkImageView to, VkFormat format, VkExtent2D extent, bool solid = false) {
+    // Everything shown goes through here, and so does reading a picture back. A read is what a window of the target's size gets, in that format and colour space.
+    void DrawOutput(VkCommandBuffer commands, const Image &picture, VkImageLayout layout, VkImageView to, VkFormat format, VkColorSpaceKHR space, VkExtent2D extent, bool solid = false) {
         const bool move = layout != VK_IMAGE_LAYOUT_GENERAL;
         if (move) {
             Barrier(commands, picture.image, layout, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT,
@@ -1883,8 +1909,13 @@ private:
         write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
         write.pImageInfo = &image;
         pipelines_.PushDescriptors()(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.Layout(), 0, 1, &write);
-        const float step = format == VK_FORMAT_B8G8R8A8_UNORM || format == VK_FORMAT_R8G8B8A8_UNORM ? 1.0f / 255.0f : 0.0f; // the only formats its noise is sized for
-        const std::array<float, 2> constants = {step, solid ? 1.0f : 0.0f};
+        // The only formats its noise is sized for. Float needs none.
+        const float step = format == VK_FORMAT_B8G8R8A8_UNORM || format == VK_FORMAT_R8G8B8A8_UNORM                     ? 1.0f / 255.0f
+                           : format == VK_FORMAT_A2B10G10R10_UNORM_PACK32 || format == VK_FORMAT_A2R10G10B10_UNORM_PACK32 ? 1.0f / 1023.0f
+                                                                                                                          : 0.0f;
+        const float encoding = space == VK_COLOR_SPACE_HDR10_ST2084_EXT ? 1.0f : space == VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT ? 2.0f : 0.0f;
+        const HdrBrightness brightness = HeldBrightness(paper_white_.load(), peak_brightness_.load());
+        const std::array<float, 5> constants = {step, solid ? 1.0f : 0.0f, encoding, brightness.paper_white, brightness.peak};
         vkCmdPushConstants(commands, pipelines_.Layout(), VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(constants), constants.data());
         vkCmdDraw(commands, 3, 1, 0, 0);
         vkCmdEndRendering(commands);
@@ -2415,6 +2446,9 @@ private:
     std::condition_variable               hand_changed_;
     std::thread                           render_thread_;
     std::atomic<PresentMode>              present_mode_;
+    std::atomic<DisplayOutput>            display_output_;
+    std::atomic<float>                    paper_white_;
+    std::atomic<float>                    peak_brightness_;
     std::atomic<double>                   frame_limit_;
     double                                measuring_since_ = 0.0; // render thread: when a limit began waiting for the refresh to be measured
     std::atomic<int>                      anisotropy_;
@@ -2540,8 +2574,20 @@ std::vector<std::uint8_t> ReadScreen(Renderer &renderer, std::uint32_t *width, s
     return static_cast<VulkanRenderer &>(renderer).Read(width, height);
 }
 
+std::vector<std::uint8_t> ReadOutput(Renderer &renderer, DisplayOutput output, std::uint32_t *width, std::uint32_t *height) {
+    return static_cast<VulkanRenderer &>(renderer).Read(width, height, std::nullopt, output);
+}
+
 void SetPresentMode(Renderer &renderer, PresentMode mode) {
     static_cast<VulkanRenderer &>(renderer).SetPresentMode(mode);
+}
+
+void SetDisplayOutput(Renderer &renderer, DisplayOutput output) {
+    static_cast<VulkanRenderer &>(renderer).SetDisplayOutput(output);
+}
+
+void SetHdrBrightness(Renderer &renderer, float paper_white, float peak_brightness) {
+    static_cast<VulkanRenderer &>(renderer).SetHdrBrightness(paper_white, peak_brightness);
 }
 
 void SetFrameLimit(Renderer &renderer, double frames_per_second) {

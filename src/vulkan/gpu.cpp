@@ -7,6 +7,7 @@
 #include <array>
 #include <cstring>
 #include <format>
+#include <initializer_list>
 #include <span>
 #include <stdexcept>
 
@@ -55,7 +56,7 @@ void Barrier(VkCommandBuffer commands, VkImage image, VkImageLayout from, VkImag
     vkCmdPipelineBarrier2(commands, &dependency);
 }
 
-Gpu::Gpu(const VulkanHost &host) : host_(host), present_mode_(host.present_mode) {
+Gpu::Gpu(const VulkanHost &host) : host_(host), present_mode_(host.present_mode), display_output_(host.display_output), hdr_brightness_(HeldBrightness(host.paper_white, host.peak_brightness)) {
     CreateInstance();
     if (host_.create_surface) {
         void *surface = nullptr;
@@ -240,6 +241,10 @@ void Gpu::CreateInstance() {
     if (host_.paced && host_.create_surface && InstanceHasExtension(VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME) && !has(VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME)) {
         extensions.push_back(VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME);
     }
+    // HDR's colour spaces belong to this one.
+    if (host_.create_surface && InstanceHasExtension(VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME) && !has(VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME)) {
+        extensions.push_back(VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME);
+    }
     VkApplicationInfo app = {VK_STRUCTURE_TYPE_APPLICATION_INFO};
     app.pApplicationName = host_.app_name.c_str();
     app.pEngineName = "Noktus Nimbus";
@@ -337,6 +342,11 @@ void Gpu::CreateDevice() {
     if (surface_ != VK_NULL_HANDLE) {
         extensions.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
     }
+    // Wanted, not needed: without it a display tone maps as if it knew nothing of the picture.
+    const bool hdr_metadata = surface_ != VK_NULL_HANDLE && HasExtension(physical_, VK_EXT_HDR_METADATA_EXTENSION_NAME);
+    if (hdr_metadata) {
+        extensions.push_back(VK_EXT_HDR_METADATA_EXTENSION_NAME);
+    }
     // Wanted, not needed: without it pacing falls back on the frames' own timing.
     VkPhysicalDevicePresentWaitFeaturesKHR present_wait = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_WAIT_FEATURES_KHR};
     VkPhysicalDevicePresentIdFeaturesKHR   present_id = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_ID_FEATURES_KHR};
@@ -384,6 +394,9 @@ void Gpu::CreateDevice() {
     vkGetDeviceQueue(device_, queue_family_, 0, &queue_);
     if (can_wait) {
         wait_for_present_ = reinterpret_cast<PFN_vkWaitForPresentKHR>(vkGetDeviceProcAddr(device_, "vkWaitForPresentKHR"));
+    }
+    if (hdr_metadata) {
+        set_hdr_metadata_ = reinterpret_cast<PFN_vkSetHdrMetadataEXT>(vkGetDeviceProcAddr(device_, "vkSetHdrMetadataEXT"));
     }
     if (can_time_presents_) {
         set_timing_queue_size_ = reinterpret_cast<PFN_vkSetSwapchainPresentTimingQueueSizeEXT>(vkGetDeviceProcAddr(device_, "vkSetSwapchainPresentTimingQueueSizeEXT"));
@@ -542,18 +555,63 @@ VkResult Gpu::WaitForPresent(std::uint64_t id, std::uint64_t timeout_nanoseconds
     return wait_for_present_(device_, swapchain_, id, timeout_nanoseconds);
 }
 
-VkSurfaceFormatKHR Gpu::PickFormat() const {
+HdrBrightness HeldBrightness(float paper_white, float peak) {
+    const float held_peak = std::max(peak, 1.0f);
+    return {std::clamp(paper_white, 1.0f, held_peak), held_peak};
+}
+
+VkHdrMetadataEXT MakeHdrMetadata(HdrBrightness brightness) {
+    VkHdrMetadataEXT metadata = {VK_STRUCTURE_TYPE_HDR_METADATA_EXT};
+    // Rec.2020 and D65, what HDR10 is sent in.
+    metadata.displayPrimaryRed = {0.708f, 0.292f};
+    metadata.displayPrimaryGreen = {0.170f, 0.797f};
+    metadata.displayPrimaryBlue = {0.131f, 0.046f};
+    metadata.whitePoint = {0.3127f, 0.3290f};
+    metadata.maxLuminance = brightness.peak;
+    metadata.minLuminance = 0.0f;
+    metadata.maxContentLightLevel = brightness.peak;
+    metadata.maxFrameAverageLightLevel = brightness.paper_white; // a whole frame past SDR's white is rare in this game, and nothing measures it
+    return metadata;
+}
+
+VkSurfaceFormatKHR ChooseSurfaceFormat(std::span<const VkSurfaceFormatKHR> offered, DisplayOutput output) {
+    const auto find = [&](VkColorSpaceKHR space, std::initializer_list<VkFormat> wanted) {
+        return std::ranges::find_if(offered, [&](const VkSurfaceFormatKHR &format) { return format.colorSpace == space && std::ranges::contains(wanted, format.format); });
+    };
+    if (output == DisplayOutput::Hdr10) {
+        const auto found = find(VK_COLOR_SPACE_HDR10_ST2084_EXT, {VK_FORMAT_A2B10G10R10_UNORM_PACK32, VK_FORMAT_A2R10G10B10_UNORM_PACK32});
+        if (found != offered.end()) {
+            return *found;
+        }
+    }
+    if (output != DisplayOutput::Sdr) {
+        const auto found = find(VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT, {VK_FORMAT_R16G16B16A16_SFLOAT});
+        if (found != offered.end()) {
+            return *found;
+        }
+    }
+    const auto found = find(VK_COLOR_SPACE_SRGB_NONLINEAR_KHR, {VK_FORMAT_B8G8R8A8_UNORM, VK_FORMAT_R8G8B8A8_UNORM});
+    return found != offered.end() ? *found : offered.front();
+}
+
+std::vector<VkSurfaceFormatKHR> Gpu::SurfaceFormats() const {
     std::uint32_t count = 0;
     vkGetPhysicalDeviceSurfaceFormatsKHR(physical_, surface_, &count, nullptr);
     std::vector<VkSurfaceFormatKHR> formats(count);
     vkGetPhysicalDeviceSurfaceFormatsKHR(physical_, surface_, &count, formats.data());
-    for (const VkSurfaceFormatKHR &format : formats) {
-        if ((format.format == VK_FORMAT_B8G8R8A8_UNORM || format.format == VK_FORMAT_R8G8B8A8_UNORM) &&
-            format.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) {
-            return format;
-        }
+    return formats;
+}
+
+VkSurfaceFormatKHR Gpu::PickFormat() const {
+    return ChooseSurfaceFormat(SurfaceFormats(), display_output_);
+}
+
+std::string Gpu::OfferedFormats() const {
+    std::string offered;
+    for (const VkSurfaceFormatKHR &format : SurfaceFormats()) {
+        offered += std::format("{}{}/{}", offered.empty() ? "" : " ", static_cast<int>(format.format), static_cast<int>(format.colorSpace));
     }
-    return formats[0];
+    return offered;
 }
 
 void Gpu::DestroySwapchain() {
@@ -584,6 +642,24 @@ VkPresentModeKHR Gpu::PickPresentMode() const {
 void Gpu::SetPresentMode(PresentMode mode) {
     present_mode_ = mode;
     CreateSwapchain();
+}
+
+void Gpu::SetDisplayOutput(DisplayOutput output) {
+    display_output_ = output;
+    CreateSwapchain();
+}
+
+void Gpu::SetHdrBrightness(HdrBrightness brightness) {
+    hdr_brightness_ = brightness;
+    SendHdrMetadata();
+}
+
+void Gpu::SendHdrMetadata() const {
+    if (set_hdr_metadata_ == nullptr || !can_show_ || image_color_space_ != VK_COLOR_SPACE_HDR10_ST2084_EXT) {
+        return;
+    }
+    const VkHdrMetadataEXT metadata = MakeHdrMetadata(hdr_brightness_);
+    set_hdr_metadata_(device_, 1, &swapchain_, &metadata);
 }
 
 void Gpu::CreateSwapchain() {
@@ -647,6 +723,7 @@ void Gpu::CreateSwapchain() {
     vkGetSwapchainImagesKHR(device_, swapchain_, &count, images_.data());
     image_format_ = format.format;
     image_color_space_ = format.colorSpace;
+    SendHdrMetadata();
     image_views_.resize(count);
     for (std::uint32_t i = 0; i < count; i++) {
         VkImageViewCreateInfo view = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};

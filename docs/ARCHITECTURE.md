@@ -65,7 +65,7 @@ Work this creates:
 
 ## HDR
 
-Today's swapchain asks for 8-bit UNORM in `SRGB_NONLINEAR` (`src/vulkan/gpu.cpp`), so what's here so far is the output pass everything shown goes through (`output.frag`), with dithering, and a float scene. See [STEP5_PLAN.md](STEP5_PLAN.md).
+Everything shown goes through the output pass (`output.frag`), from a float scene. By default the window gets 8-bit UNORM in `SRGB_NONLINEAR`, dithered. Asked for, it gets HDR10 or scRGB where it's offered: see [STEP5_PLAN.md](STEP5_PLAN.md).
 
 Rules, each aimed at a reason people reach for Special K or RenoDX:
 
@@ -88,7 +88,7 @@ sky, fires, windows and other emissives. Each emissive gets an intensity in the 
 
 Per platform, **to verify**:
 
-- Windows: HDR10 or scRGB swapchains. **The only platform that can be tested:** the user's HDR display is on Windows.
+- Windows: HDR10, then scRGB swapchains. **The only platform that can be tested:** the user's HDR display is on Windows.
 - Linux: needs compositor support. Depends on desktop and driver. Untested, so off until someone can test it.
 - macOS: EDR through Metal; check what MoltenVK exposes. Untested, so off until someone can test it.
 

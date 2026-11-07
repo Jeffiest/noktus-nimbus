@@ -42,6 +42,7 @@ if(PROJECT_IS_TOP_LEVEL)
     add_test(NAME noktus_window_clears COMMAND noktus_window_clears)
 
     add_executable(noktus_output tests/output.cpp)
+    target_include_directories(noktus_output PRIVATE src)
     target_link_libraries(noktus_output PRIVATE noktus_vulkan SDL3::SDL3 Vulkan::Vulkan)
     add_test(NAME noktus_output COMMAND noktus_output)
 
