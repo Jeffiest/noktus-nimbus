@@ -44,11 +44,20 @@ at the top of `port/src/render/passes.cpp` for that build: the trace's `kinds` t
 `llvm-symbolizer`. "Outside" is drawing done before
 any tick starts, outside any tick.
 
+## Performance
+
+    tools/harness/sdk.sh "cd /mnt/Home/GitHub/noktus-nimbus/tools/harness && python3 perf.py --build <Release build> --out <file>"
+
+Measures the old renderer in every scene, one at a time, from a Release build, with nothing else running. Results and the baseline are in
+[PERFORMANCE.md](../../docs/PERFORMANCE.md).
+
 ## Mirror
 
-The default reference, `reference/noktus-frozen`, holds the last pictures Noktus made with the old renderer beside it, and scenes are compared with those.
+The default reference, `reference/noktus-frozen`, holds the last pictures Noktus made with the old renderer beside it, and `run.sh` compares scenes with those.
 
-`capture.py --mirror --moment 0.5` also writes each scene between its last two ticks, as `<scene>.noktus.between.png`.
+`capture.py --renderer kazarov` has the old renderer draw each scene. Add `--mirror` and Noktus draws it too, offscreen, and `mirror.py <folder>` compares the two pictures. Render targets are never read across, or the mirror would show the old renderer's own drawing and prove nothing.
+
+`capture.py --renderer kazarov --mirror --moment 0.5` also draws each scene between its last two ticks, and `between.py <folder>` compares the two renderers there.
 
 ## Scenes
 

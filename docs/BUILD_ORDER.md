@@ -10,7 +10,7 @@ Draft, 2026-11-03. Steps 0 to 13. Sizes are relative (S, M, L, XL), not time est
 - Step 4 must be **very close**. Steps 5 on change the look on purpose, so they use the side-by-side **looks correct**
   check, on the Low preset.
 - Game logic doesn't change: tick timing, fishing, collision, `in_water` and everything else stay exact.
-- The old renderer goes ahead of steps 6 to 12, by the owner's decision of 2026-11-06: see [REMOVAL_PLAN.md](REMOVAL_PLAN.md). From then on, comparisons are against frozen pictures.
+- The old renderer stops running ahead of steps 6 to 12, by the owner's decision of 2026-11-06, and stays behind `DC_RENDERER=kazarov` for testing, by their decision of 2026-11-07: see [REMOVAL_PLAN.md](REMOVAL_PLAN.md). Comparisons are against frozen pictures, or against it live.
 
 ## Foundations: nothing visible changes
 
@@ -108,7 +108,7 @@ Low, Medium, High and Ultra filled in from real measurements, every setting expo
 Done when: every preset looks correct, and Ultra reaches the engine's limits.
 
 **13. Remove the old renderer (M).**
-Kazarov's renderer itself goes early: see [REMOVAL_PLAN.md](REMOVAL_PLAN.md). What's left for this step is deleting GS-shaped rendering: `draw.frag`'s GS logic, TEXA, the texture registry's VRAM identity. The adapter stays for as long
+Kazarov's renderer stops running early, and its code leaves the build here: see [REMOVAL_PLAN.md](REMOVAL_PLAN.md). What's left for this step is deleting GS-shaped rendering: `draw.frag`'s GS logic, TEXA, the texture registry's VRAM identity. The adapter stays for as long
 as Chronicle's game code is the game, since its calls still use PS2 terms. Full playthrough check.
 Done when: no PS2 rendering remains, and Stage 1 is finished.
 
