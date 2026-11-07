@@ -68,6 +68,13 @@ struct HdrPatch {
 /** How many patches can be shown at once. */
 constexpr std::size_t kMostHdrPatches = 2;
 
+/** A run of a tick's draws and copies in one pass, in the order they came. */
+struct PassStretch {
+    Pass          pass = Pass::Screen;
+    std::uint32_t draws = 0;
+    std::uint32_t copies = 0; /**< Blits between textures and surfaces. */
+};
+
 /** How paced frames have gone. Times are milliseconds between frames reaching the display. */
 struct PaceReport {
     std::uint64_t frames = 0;
@@ -130,6 +137,9 @@ std::uint64_t FramesShown(const Renderer &renderer);
 
 /** How paced frames have gone since the last report, starting a new one. */
 PaceReport TakePace(Renderer &renderer);
+
+/** The passes of the last tick ended, in order, as the game named them: commands that are neither draws nor blits aren't counted, nor blits made between ticks. Call it from the thread describing ticks. */
+std::vector<PassStretch> TickPasses(Renderer &renderer);
 
 /** What the window is being sent now, which may be less than was asked for: SDR without a window. A change asked for shows here once the frame after it has begun. */
 DisplayOutput ShownOutput(Renderer &renderer);

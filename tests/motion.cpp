@@ -50,7 +50,7 @@ Tick::MeshRecord Record(std::uint64_t key, const Mat4 &transform) {
 
 void Add(Tick &tick, Tick::MeshRecord record) {
     tick.meshes.push_back(std::move(record));
-    tick.commands.emplace_back(Tick::Mesh{static_cast<std::uint32_t>(tick.meshes.size() - 1)});
+    tick.Record(Tick::Mesh{static_cast<std::uint32_t>(tick.meshes.size() - 1)}, noktus::Pass::Ground);
 }
 
 void AddImmediate(Tick &tick, Tick::MeshRecord record, float x) {
@@ -68,7 +68,7 @@ void AddImmediate(Tick &tick, Tick::MeshRecord record, float x) {
 void Update(Tick &tick, std::uint32_t mesh, std::uint32_t first, float x) {
     tick.mesh_updates.push_back({static_cast<noktus::MeshId>(mesh), first, static_cast<std::uint32_t>(tick.vertices.size()), 1});
     tick.vertices.push_back({.position = {x, 0, 0}});
-    tick.commands.emplace_back(Tick::UpdateMesh{static_cast<std::uint32_t>(tick.mesh_updates.size() - 1)});
+    tick.Record(Tick::UpdateMesh{static_cast<std::uint32_t>(tick.mesh_updates.size() - 1)}, noktus::Pass::Ground);
 }
 
 noktus::TickLink Link(const Tick &before, const Tick &now) {
@@ -358,10 +358,33 @@ void Links() {
 
 } // namespace
 
+// A tick's draws and blits run together by pass, in order, and nothing else counts.
+void Passes() {
+    Tick tick;
+    tick.Record(Tick::Blit{}, std::nullopt); // given between ticks
+    tick.Record(Tick::Clear{}, noktus::Pass::Sky);
+    tick.Record(Tick::Blit{}, noktus::Pass::TextureAnimation);
+    tick.Record(Tick::Mesh{}, noktus::Pass::Ground);
+    tick.Record(Tick::Flat{}, noktus::Pass::Ground);
+    tick.Record(Tick::UpdateTexture{}, noktus::Pass::Water);
+    tick.Record(Tick::Mesh{}, noktus::Pass::Characters);
+    tick.Record(Tick::Blit{}, noktus::Pass::Characters);
+    tick.Record(Tick::Flat{}, noktus::Pass::Ground);
+    std::vector<noktus::PassStretch> stretches = {{.pass = noktus::Pass::Fade, .draws = 9}};
+    noktus::PassStretches(tick, stretches);
+    const auto is = [&](std::size_t i, noktus::Pass pass, std::uint32_t draws, std::uint32_t copies) {
+        return i < stretches.size() && stretches[i].pass == pass && stretches[i].draws == draws && stretches[i].copies == copies;
+    };
+    Check("a tick's passes run in order, with draws and blits counted", stretches.size() == 4 && is(0, noktus::Pass::TextureAnimation, 0, 1) &&
+                                                                            is(1, noktus::Pass::Ground, 2, 0) && is(2, noktus::Pass::Characters, 1, 1) && is(3, noktus::Pass::Ground, 1, 0));
+    Check("each command keeps its pass beside it, and one given between ticks has none", tick.passes.size() == tick.commands.size() && !tick.passes[0]);
+}
+
 int main() {
     Places();
     Maths();
     Links();
+    Passes();
     std::puts(g_failures == 0 ? "motion: passed" : "motion: FAILED");
     return g_failures == 0 ? 0 : 1;
 }

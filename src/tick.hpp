@@ -2,11 +2,13 @@
 
 #include <cstdint>
 #include <optional>
+#include <utility>
 #include <span>
 #include <variant>
 #include <vector>
 
 #include "noktus/scene.hpp"
+#include "noktus/vulkan_renderer.hpp"
 
 namespace noktus {
 
@@ -101,6 +103,8 @@ struct Tick {
     static constexpr std::size_t kKeptPixelBytes = 32u << 20; // a load can need far more, once
 
     std::vector<Command>       commands;
+    /** The pass each command was given in, beside commands. None for updates and copies given between ticks, which are no pass's and come before the tick's own drawing. */
+    std::vector<std::optional<Pass>> passes;
     std::vector<Mat4>          views; /**< Each camera position once, in the order first seen: a tick's views pair with the last tick's in that order. */
     std::vector<MeshRecord>    meshes;
     std::vector<MeshUpdateRecord> mesh_updates;
@@ -127,6 +131,7 @@ struct Tick {
     /** Empties it, keeping the memory for the next tick, unless a load made its pixels far larger than a tick needs. */
     void Reset() {
         commands.clear();
+        passes.clear();
         views.clear();
         meshes.clear();
         mesh_updates.clear();
@@ -147,6 +152,11 @@ struct Tick {
         }
     }
 
+    void Record(Command command, std::optional<Pass> pass) {
+        commands.push_back(std::move(command));
+        passes.push_back(pass);
+    }
+
     /** A camera position's place in views, added if it's new. */
     std::uint32_t ViewIndex(const Mat4 &view) {
         for (std::size_t i = views.size(); i-- > 0;) {
@@ -162,5 +172,22 @@ struct Tick {
     std::span<const std::uint32_t> Indices(const MeshRecord &record) const { return std::span(indices).subspan(record.first_index, record.index_count); }
     std::span<const Vertex2D> FlatVertices(const FlatRecord &record) const { return std::span(flat_vertices).subspan(record.first_vertex, record.vertex_count); }
 };
+
+/** A tick's draws and blits as runs in one pass each, in order, into stretches. What was given between ticks isn't counted. */
+inline void PassStretches(const Tick &tick, std::vector<PassStretch> &stretches) {
+    stretches.clear();
+    for (std::size_t i = 0; i < tick.commands.size(); i++) {
+        const bool draw = std::holds_alternative<Tick::Mesh>(tick.commands[i]) || std::holds_alternative<Tick::Flat>(tick.commands[i]);
+        const bool copy = std::holds_alternative<Tick::Blit>(tick.commands[i]);
+        if ((!draw && !copy) || !tick.passes[i]) {
+            continue;
+        }
+        if (stretches.empty() || stretches.back().pass != *tick.passes[i]) {
+            stretches.push_back({.pass = *tick.passes[i]});
+        }
+        stretches.back().draws += draw ? 1 : 0;
+        stretches.back().copies += copy ? 1 : 0;
+    }
+}
 
 } // namespace noktus

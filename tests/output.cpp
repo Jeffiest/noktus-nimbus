@@ -245,6 +245,24 @@ int main() {
         }
         Check("more patches than can be shown are refused", refused);
 
+        // The pass each draw was given in reaches the tick, and is kept from tick to tick until another is named.
+        renderer->BeginTick();
+        renderer->SetPass(noktus::Pass::Ground);
+        renderer->Clear({0.0f, 0.0f, 0.0f, 1.0f}, true, 0.0f, true, std::nullopt);
+        renderer->Draw(draw);
+        renderer->Draw(draw);
+        renderer->SetPass(noktus::Pass::Overlay);
+        renderer->Draw(draw);
+        renderer->EndTick();
+        const std::vector<noktus::PassStretch> named = noktus::TickPasses(*renderer);
+        Check("a tick's passes are the ones it was drawn in", named.size() == 2 && named[0].pass == noktus::Pass::Ground && named[0].draws == 2 && named[1].pass == noktus::Pass::Overlay &&
+                                                               named[1].draws == 1);
+        renderer->BeginTick();
+        renderer->Draw(draw);
+        renderer->EndTick();
+        const std::vector<noktus::PassStretch> kept = noktus::TickPasses(*renderer);
+        Check("and the last one named carries on into the next tick", kept.size() == 1 && kept[0].pass == noktus::Pass::Overlay);
+
         std::uint32_t read_width = 0;
         std::uint32_t read_height = 0;
         Fill(*renderer, {0.3f, 0.5f, 0.7f, 1.0f});

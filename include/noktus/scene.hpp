@@ -9,6 +9,7 @@ namespace noktus {
 
 /** The stages of a frame, in the words of what's drawn. */
 enum class Pass : std::uint8_t {
+    TextureAnimation,
     Sky,
     Ground,
     Fishing,

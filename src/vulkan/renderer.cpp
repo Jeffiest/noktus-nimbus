@@ -207,7 +207,7 @@ public:
         if (Describing()) {
             const std::size_t first_byte = tick_->pixels.size();
             tick_->pixels.insert(tick_->pixels.end(), pixels.begin(), pixels.begin() + static_cast<std::ptrdiff_t>(bytes));
-            tick_->commands.emplace_back(Tick::UpdateTexture{texture, level, rect, first_byte});
+            tick_->Record(Tick::UpdateTexture{texture, level, rect, first_byte}, PassNow());
             return;
         }
         const std::scoped_lock gpu(gpu_lock_);
@@ -251,7 +251,7 @@ public:
             const auto first_vertex = static_cast<std::uint32_t>(tick_->vertices.size());
             tick_->vertices.insert(tick_->vertices.end(), vertices.begin(), vertices.end());
             tick_->mesh_updates.push_back({id, first, first_vertex, static_cast<std::uint32_t>(vertices.size())});
-            tick_->commands.emplace_back(Tick::UpdateMesh{static_cast<std::uint32_t>(tick_->mesh_updates.size() - 1)});
+            tick_->Record(Tick::UpdateMesh{static_cast<std::uint32_t>(tick_->mesh_updates.size() - 1)}, PassNow());
             return;
         }
         const std::scoped_lock gpu(gpu_lock_);
@@ -293,13 +293,13 @@ public:
         recording_to_ = id;
         const auto scene = target_scenes_.find(id);
         scene_ = scene != target_scenes_.end() ? scene->second : -1;
-        tick_->commands.emplace_back(Tick::DrawTo{id});
+        tick_->Record(Tick::DrawTo{id}, PassNow());
     }
 
     void GrabScreen(SurfaceId surface) override {
         const auto id = static_cast<TextureId>(surface);
         if (in_tick_ && LiveTexture(id) != nullptr && id != last_frame_) {
-            tick_->commands.emplace_back(Tick::GrabScreen{id});
+            tick_->Record(Tick::GrabScreen{id}, PassNow());
         }
     }
 
@@ -308,7 +308,7 @@ public:
         if (target == nullptr || !target->own_depth || !in_tick_ || !gpu_.CanBlitDepth()) {
             return false;
         }
-        tick_->commands.emplace_back(Tick::CopySceneDepth{source});
+        tick_->Record(Tick::CopySceneDepth{source}, PassNow());
         return true;
     }
 
@@ -326,7 +326,7 @@ public:
             return; // the screen only holds a picture during a tick
         }
         if (Describing()) {
-            tick_->commands.emplace_back(Tick::Blit{from, from_rect, to, to_rect, filter});
+            tick_->Record(Tick::Blit{from, from_rect, to, to_rect, filter}, PassNow());
             return;
         }
         const std::scoped_lock gpu(gpu_lock_);
@@ -335,7 +335,7 @@ public:
 
     void ReadDepth(std::uint32_t slot, const Rect &area) override {
         if (in_tick_ && slot < kDepthReads) {
-            tick_->commands.emplace_back(Tick::ReadDepth{slot, area});
+            tick_->Record(Tick::ReadDepth{slot, area}, PassNow());
         }
     }
 
@@ -350,17 +350,17 @@ public:
     std::uint64_t DroppedDraws() const override { return dropped_.load(); }
 
     void SetCamera(const Camera &camera) override { camera_ = camera; }
-    void SetPass(Pass) override {}
+    void SetPass(Pass pass) override { pass_ = pass; }
 
     void Clear(const Color &color, bool clear_color, float depth, bool clear_depth, const std::optional<Rect> &area) override {
         if (in_tick_) {
-            tick_->commands.emplace_back(Tick::Clear{color, clear_color, depth, clear_depth, area});
+            tick_->Record(Tick::Clear{color, clear_color, depth, clear_depth, area}, PassNow());
         }
     }
 
     void ClearShadowVolumes() override {
         if (in_tick_) {
-            tick_->commands.emplace_back(Tick::ClearShadowVolumes{});
+            tick_->Record(Tick::ClearShadowVolumes{}, PassNow());
         }
     }
 
@@ -390,7 +390,7 @@ public:
         record.vertex_count = static_cast<std::uint32_t>(draw.vertices.size());
         tick_->flat_vertices.insert(tick_->flat_vertices.end(), draw.vertices.begin(), draw.vertices.end());
         tick_->flats.push_back(std::move(record));
-        tick_->commands.emplace_back(Tick::Flat{static_cast<std::uint32_t>(tick_->flats.size() - 1)});
+        tick_->Record(Tick::Flat{static_cast<std::uint32_t>(tick_->flats.size() - 1)}, PassNow());
     }
 
     void Draw(std::span<const Vertex3D> vertices, std::span<const std::uint32_t> indices, const MeshDraw &draw) override {
@@ -427,6 +427,7 @@ public:
             return;
         }
         in_tick_ = false;
+        PassStretches(*tick_, last_passes_);
         CountDownDoomed();
         tick_->layout = layout_;
         if (wanted_width_ != shaped_width_ || wanted_height_ != shaped_height_ || layout_.fit != shaped_fit_) {
@@ -501,6 +502,7 @@ public:
         patches_.assign(patches.begin(), patches.end());
     }
     void          SetFrameLimit(double frames_per_second) { frame_limit_.store(frames_per_second); }
+    std::vector<PassStretch> TickPasses() const { return last_passes_; }
     void          SetAnisotropy(int samples) { anisotropy_.store(samples); }
     void          SetTickRate(double ticks_per_second) {
         const std::scoped_lock hand(hand_lock_);
@@ -698,6 +700,9 @@ private:
     // Whether what's asked for goes in the tick being described. When paced, that goes for updates and copies between ticks too: done at once, they'd wait for the tick before and then
     // for the GPU to go idle, stalling the game and costing the display a refresh. Kept for the next tick they stay in order, and what the last tick drew keeps its picture.
     bool Describing() const { return in_tick_ || host_.paced; }
+
+    // When paced, updates and copies between ticks go in the next tick, ahead of its drawing, and belong to no pass.
+    std::optional<Pass> PassNow() const { return in_tick_ ? std::optional(pass_) : std::nullopt; }
 
     void RetireTexture(TextureId texture) {
         surface_descs_.erase(texture);
@@ -1269,7 +1274,7 @@ private:
         record.projection = camera_.projection;
         NoteScene(record);
         tick_->meshes.push_back(std::move(record));
-        tick_->commands.emplace_back(Tick::Mesh{static_cast<std::uint32_t>(tick_->meshes.size() - 1)});
+        tick_->Record(Tick::Mesh{static_cast<std::uint32_t>(tick_->meshes.size() - 1)}, PassNow());
     }
 
     // Sprites drawn after this mesh stand in its scene.
@@ -2513,6 +2518,8 @@ private:
     Image                                 older_frame_; // the finished picture before last_frame_'s
     bool                                  rendering_ = false;
     bool                                  in_tick_ = false;
+    Pass                                  pass_ = Pass::Screen; // game thread: kept from tick to tick until the game names another
+    std::vector<PassStretch>              last_passes_;         // game thread
     bool                                  playing_ = false;
     bool                                  frame_unfinished_ = false; // begun on the GPU's fence and semaphores, and not submitted
     std::array<Tick, 4>                   ticks_;
@@ -2646,6 +2653,10 @@ void SetInterpolation(Renderer &renderer, bool interpolate) {
 
 std::uint64_t FramesShown(const Renderer &renderer) {
     return static_cast<const VulkanRenderer &>(renderer).FramesShown();
+}
+
+std::vector<PassStretch> TickPasses(Renderer &renderer) {
+    return static_cast<VulkanRenderer &>(renderer).TickPasses();
 }
 
 PaceReport TakePace(Renderer &renderer) {

@@ -205,12 +205,16 @@ int main() {
         const noktus::TextureId to = renderer->CreateTexture({.width = 1, .height = 1});
         renderer->UpdateTexture(from, 0, {0, 0, 1, 1}, kWhite);
         renderer->UpdateTexture(to, 0, {0, 0, 1, 1}, kBlack);
+        renderer->SetPass(noktus::Pass::Effects);
         renderer->Blit(from, {0, 0, 1, 1}, to, {0, 0, 1, 1}, noktus::Filter::Nearest);
         renderer->DestroyTexture(from);
         renderer->BeginTick();
+        renderer->SetPass(noktus::Pass::Overlay);
         Show(*renderer, to, 1, 1);
         renderer->EndTick();
+        const std::vector<noktus::PassStretch> stretches = noktus::TickPasses(*renderer);
         Check("a copy between ticks, from a texture destroyed straight after", Eighths(*renderer, 1)[3] == 'W');
+        Check("and it goes in the next tick as no pass's", stretches.size() == 1 && stretches[0].pass == noktus::Pass::Overlay && stretches[0].copies == 0);
 
         // Resizing while frames are being paced.
         for (int i = 0; i < 8; i++) {
