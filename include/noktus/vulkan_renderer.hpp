@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <span>
@@ -54,6 +55,7 @@ struct VulkanHost {
     DisplayOutput display_output = DisplayOutput::Sdr; /**< With a window. */
     float         paper_white = 203.0f;                /**< Nits that SDR's white is shown at, in HDR. */
     float         peak_brightness = 1000.0f;           /**< The most nits to send, in HDR. What's past SDR's white eases towards it. */
+    std::filesystem::path pipeline_cache;              /**< A file to keep made pipelines in between runs, so that starting is quicker. Empty, none is kept. */
 };
 
 /** A rectangle of the frame shown at a brightness of its own, for setting HDR by eye. Its nits go to the display as they are, with nothing eased towards the peak, so what can't be shown is the display's own limit. */
@@ -94,6 +96,7 @@ struct PaceReport {
     double        mean_tick_work = 0.0;   /**< And on a tick's first playing. */
     double        mean_link_work = 0.0;   /**< Milliseconds matching a tick to the last, alongside its playing, on a worker where there is one. */
     int           workers = 0;            /**< Threads sharing the work, beside the game's and the render thread. */
+    std::uint64_t late_pipelines = 0;     /**< Pipelines made while drawing since the last report. Every one is made ahead, so any here is a hitch to find. */
 };
 
 /** Starts Vulkan on the best GPU that can draw to the window. Throws std::runtime_error if none can. */

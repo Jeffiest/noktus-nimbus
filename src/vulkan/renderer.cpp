@@ -82,7 +82,7 @@ const char *OutputName(VkColorSpaceKHR space) {
 class VulkanRenderer final : public Renderer {
 public:
     explicit VulkanRenderer(const VulkanHost &host)
-        : host_(host), frame_{host.frame_width, host.frame_height}, gpu_(host), pipelines_(gpu_.Device()), workers_(host.workers >= 0 ? std::min(host.workers, kMostWorkers) : DefaultWorkers(std::thread::hardware_concurrency())) {
+        : host_(host), frame_{host.frame_width, host.frame_height}, gpu_(host), pipelines_(gpu_.Device(), gpu_.Physical(), host.pipeline_cache), workers_(host.workers >= 0 ? std::min(host.workers, kMostWorkers) : DefaultWorkers(std::thread::hardware_concurrency())) {
         present_mode_.store(host.present_mode);
         display_output_.store(host.display_output);
         paper_white_.store(host.paper_white);
@@ -98,6 +98,7 @@ public:
         shaped_height_ = target_height_;
         CreateTarget();
         CreateDrawing();
+        PrepareOutputs();
         if (host_.paced) {
             if (!gpu_.HasWindow()) {
                 throw std::runtime_error("pacing needs a window");
@@ -153,6 +154,22 @@ public:
     }
 
     const std::string &DeviceName() const { return gpu_.Name(); }
+
+    // The output pass's pipelines for every format ChooseSurfaceFormat names and each a picture is read in, so that none is made while drawing, even when the window
+    // is made again on another display. A format the GPU can't draw to can't be given either. A window offered none of them gets its first offer, made here as it's taken.
+    void PrepareOutputs() {
+        if (gpu_.HasWindow() && gpu_.ImageFormat() != VK_FORMAT_UNDEFINED) {
+            pipelines_.PrepareOutput(gpu_.ImageFormat());
+        }
+        for (const VkFormat format : {VK_FORMAT_B8G8R8A8_UNORM, VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_A2B10G10R10_UNORM_PACK32, VK_FORMAT_A2R10G10B10_UNORM_PACK32,
+                                      VK_FORMAT_R16G16B16A16_SFLOAT}) {
+            VkFormatProperties properties;
+            vkGetPhysicalDeviceFormatProperties(gpu_.Physical(), format, &properties);
+            if ((properties.optimalTilingFeatures & VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT) != 0) {
+                pipelines_.PrepareOutput(format);
+            }
+        }
+    }
 
     DisplayOutput ShownOutput() {
         const std::scoped_lock gpu(gpu_lock_);
@@ -523,6 +540,9 @@ public:
         report.variable = display_.Variable();
         report.frames_ahead = frames_ahead_;
         report.workers = workers_.Threads();
+        const std::uint64_t late = pipelines_.MadeLate();
+        report.late_pipelines = late - reported_late_pipelines_;
+        reported_late_pipelines_ = late;
         report.mean_frame_work = report.frames != 0 ? frame_work_ * 1000.0 / static_cast<double>(report.frames) : 0.0;
         report.mean_frame_wait = report.frames != 0 ? frame_wait_ * 1000.0 / static_cast<double>(report.frames) : 0.0;
         report.mean_tick_work = report.ticks != 0 ? tick_work_ * 1000.0 / static_cast<double>(report.ticks) : 0.0;
@@ -961,6 +981,7 @@ private:
             }
             if (output != gpu_.WantedDisplayOutput()) {
                 gpu_.SetDisplayOutput(output);
+                PrepareOutputs();
             }
             NoteNewSwapchain();
         }
@@ -2369,6 +2390,7 @@ private:
         VkDescriptorBufferInfo binding = {frame.objects.buffer, object * kObjectStride, sizeof(ObjectConstants)};
 
         vkCmdBindPipeline(frame.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.For(material, false, true));
+        Pipelines::SetDrawState(frame.commands, material);
         vkCmdBindVertexBuffers(frame.commands, 0, 1, &vertices, &vertex_offset);
         vkCmdBindIndexBuffer(frame.commands, indices, index_offset, VK_INDEX_TYPE_UINT32);
         BindSurface(frame, material, textured, image, &binding);
@@ -2463,6 +2485,7 @@ private:
         std::memcpy(static_cast<std::uint8_t *>(frame.vertices.mapped) + vertex_used_, out.data(), bytes);
 
         vkCmdBindPipeline(frame.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.For(material, lines, false));
+        Pipelines::SetDrawState(frame.commands, material);
         vkCmdBindVertexBuffers(frame.commands, 0, 1, &frame.vertices.buffer, &vertex_used_);
         vertex_used_ += bytes;
 
@@ -2520,6 +2543,7 @@ private:
     bool                                  in_tick_ = false;
     Pass                                  pass_ = Pass::Screen; // game thread: kept from tick to tick until the game names another
     std::vector<PassStretch>              last_passes_;         // game thread
+    std::uint64_t                         reported_late_pipelines_ = 0; // with hand_lock_
     bool                                  playing_ = false;
     bool                                  frame_unfinished_ = false; // begun on the GPU's fence and semaphores, and not submitted
     std::array<Tick, 4>                   ticks_;

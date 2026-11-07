@@ -1,4 +1,8 @@
 #include <algorithm>
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <array>
 #include <cmath>
 #include <cstdio>
@@ -262,6 +266,7 @@ int main() {
         renderer->EndTick();
         const std::vector<noktus::PassStretch> kept = noktus::TickPasses(*renderer);
         Check("and the last one named carries on into the next tick", kept.size() == 1 && kept[0].pass == noktus::Pass::Overlay);
+        Check("every pipeline drawn with here was made ahead", noktus::TakePace(*renderer).late_pipelines == 0);
 
         std::uint32_t read_width = 0;
         std::uint32_t read_height = 0;
@@ -293,6 +298,40 @@ int main() {
     Check("and how bright a whole frame gets", metadata.maxFrameAverageLightLevel == 203.0f);
     Check("in Rec.2020 and D65", metadata.displayPrimaryRed.x == 0.708f && metadata.displayPrimaryRed.y == 0.292f && metadata.displayPrimaryGreen.x == 0.170f && metadata.displayPrimaryGreen.y == 0.797f &&
                                      metadata.displayPrimaryBlue.x == 0.131f && metadata.displayPrimaryBlue.y == 0.046f && metadata.whitePoint.x == 0.3127f && metadata.whitePoint.y == 0.3290f);
+
+    {
+        // Pipelines kept in a file between runs. One that isn't this GPU's is left unused and replaced, rather than trusted.
+        const std::filesystem::path cache = std::filesystem::temp_directory_path() / std::format("noktus-output-test-{}.cache", static_cast<long long>(std::chrono::steady_clock::now().time_since_epoch().count()));
+        std::ofstream(cache, std::ios::binary) << "not a pipeline cache at all, and long enough to have a header's room";
+        noktus::VulkanHost cached_host = window.Host();
+        cached_host.pipeline_cache = cache;
+        {
+            auto renderer = noktus::CreateVulkanRenderer(cached_host);
+            Fill(*renderer, {0.5f, 0.5f, 0.5f, 1.0f});
+        }
+        std::vector<char> written;
+        {
+            std::ifstream file(cache, std::ios::binary);
+            written.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+        }
+        VkPipelineCacheHeaderVersionOne header = {};
+        if (written.size() >= sizeof(header)) {
+            std::memcpy(&header, written.data(), sizeof(header));
+        }
+        // Software drivers can have nothing to keep, and then the file is left alone.
+        const std::string_view kept(written.data(), written.size());
+        Check("a cache that isn't this GPU's is replaced with one that is, if the driver has one to give",
+              (written.size() > sizeof(header) && header.headerVersion == VK_PIPELINE_CACHE_HEADER_VERSION_ONE) || kept.starts_with("not a pipeline cache"));
+        const auto first_written = std::filesystem::last_write_time(cache);
+        {
+            auto renderer = noktus::CreateVulkanRenderer(cached_host);
+            Fill(*renderer, {0.5f, 0.5f, 0.5f, 1.0f});
+            Check("and the next start finds every pipeline in it", noktus::TakePace(*renderer).late_pipelines == 0);
+        }
+        Check("which isn't written again when nothing was added to it", std::filesystem::last_write_time(cache) == first_written);
+        std::error_code removed;
+        std::filesystem::remove(cache, removed);
+    }
 
     {
         // A wider window than the frame: the frame is scaled to its height and centred, and a patch goes with it.

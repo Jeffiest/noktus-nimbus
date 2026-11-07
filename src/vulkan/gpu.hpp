@@ -88,6 +88,7 @@ public:
     Gpu &operator=(const Gpu &) = delete;
 
     VkDevice                        Device() const { return device_; }
+    VkPhysicalDevice                Physical() const { return physical_; }
     VkQueue                         Queue() const { return queue_; }
     VkCommandPool                   Pool() const { return pool_; }
     const std::string              &Name() const { return device_name_; }
