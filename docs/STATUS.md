@@ -162,7 +162,7 @@ Problems found outside someone's claim, for the owner to sort.
 - With Noktus alone, Kazarov still holds its own copy of every texture and its full-size images, so video memory is spent twice. Its empty frames are cheap but not free.
 - 32 depth reads of 16,920 differ between the renderers, in the World Map and Georama. Not looked into: the flare doesn't run there.
 - A whole load's between-tick texture updates queue into one tick: memory and a hitch, not measured.
-- Opening Options for the first time, from the title menu, lags briefly (owner, 2026-11-07, on the 4090 PC). Measured in step 6's slice 1: first-use text on the game's thread, the button symbols' atlas decoded from PNG above all. To fix in step 6.
+- Opening Options for the first time, from the title menu, lagged briefly (owner, 2026-11-07, on the 4090 PC). Measured in step 6's slice 1: about 6 ms of first-use text on the game's thread in Release, and pipelines made on the render thread. Pipelines are now made at start and the symbols decoded then too. **To verify** on the owner's PC that it's gone.
 - At 640x720, narrower than 4:3, 5 scenes fall to 92 to 99%: filtering differs in a thin band of ground at the bottom. Not looked into: such a window is rare.
 - Small things left in pacing, all self-correcting or only in reports: a frame placed by the fallback in `NextShow` can be a refresh out for one frame, stepping back from two frames ahead counts one false miss, and a window giving no images overcounts `held`.
 - A game loop that catches up in bursts, with most gaps short and some long, would have the long ones left out of the tick length. Chronicle ticks more slowly when behind, so this doesn't arise.
