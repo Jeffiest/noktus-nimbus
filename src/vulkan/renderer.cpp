@@ -22,6 +22,7 @@
 
 #include "classes.hpp"
 #include "motion.hpp"
+#include "order.hpp"
 #include "noktus/vulkan_renderer.hpp"
 #include "pacing.hpp"
 #include "placement.hpp"
@@ -1420,8 +1421,8 @@ private:
         }
         try {
             PrepareObjects(tick);
-            for (const Tick::Command &command : tick.commands) {
-                std::visit([&](const auto &step) { Run(tick, step); }, command);
+            for (const std::uint32_t index : order_.Plan(tick)) {
+                std::visit([&](const auto &step) { Run(tick, step); }, tick.commands[index]);
             }
             if (moment_ != nullptr) {
                 RestorePoses(tick);
@@ -2953,6 +2954,7 @@ private:
     std::atomic<std::uint64_t>            dropped_ = 0;
     Image                                 scratch_;
     bool                                  first_pass_ = true;
+    OrderPlan                             order_; // render thread: the order the tick being played is played in
     Image                                 interface_;                 // the interface's own target, the screen's size
     bool                                  drawing_interface_ = false; // while playing: interface draws are going into it
     bool                                  interface_holds_ = false;   // while playing: it holds what hasn't been laid on the screen yet
