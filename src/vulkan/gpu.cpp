@@ -330,6 +330,12 @@ void Gpu::PickDevice() {
             vkGetPhysicalDeviceFeatures(device, &features);
             most_anisotropy_ = features.samplerAnisotropy == VK_TRUE ? static_cast<int>(properties.limits.maxSamplerAnisotropy) : 0;
             can_blit_depth_ = (depth.optimalTilingFeatures & VK_FORMAT_FEATURE_BLIT_SRC_BIT) != 0 && (depth.optimalTilingFeatures & VK_FORMAT_FEATURE_BLIT_DST_BIT) != 0;
+            std::uint32_t families = 0;
+            vkGetPhysicalDeviceQueueFamilyProperties(device, &families, nullptr);
+            std::vector<VkQueueFamilyProperties> family_properties(families);
+            vkGetPhysicalDeviceQueueFamilyProperties(device, &families, family_properties.data());
+            timestamp_bits_ = family < families ? family_properties[family].timestampValidBits : 0;
+            timestamp_period_ = properties.limits.timestampPeriod;
         }
     }
     if (best < 0) {

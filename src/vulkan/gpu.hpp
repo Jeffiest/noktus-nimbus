@@ -112,6 +112,10 @@ public:
     bool                            HoldsFrames() const { return holds_frames_.load(); }
     /** The most samples a sampler can take, or 0 if it can't filter that way at all. */
     int                             MostAnisotropy() const { return most_anisotropy_; }
+    /** How many bits of the queue's timestamps count, 0 when it can't time its work. */
+    std::uint32_t                   TimestampBits() const { return timestamp_bits_; }
+    /** Nanoseconds a timestamp counts. */
+    float                           TimestampPeriod() const { return timestamp_period_; }
     /** Waits for the frame presented with this id to reach the display. VK_TIMEOUT if it hasn't. */
     VkResult                        WaitForPresent(std::uint64_t id, std::uint64_t timeout_nanoseconds) const;
     const std::vector<VkImage>     &Images() const { return images_; }
@@ -207,6 +211,8 @@ private:
     PFN_vkSetHdrMetadataEXT  set_hdr_metadata_ = nullptr;
     std::atomic<bool>        holds_frames_ = true;
     int                      most_anisotropy_ = 0;
+    std::uint32_t            timestamp_bits_ = 0;
+    float                    timestamp_period_ = 0.0f;
 };
 
 } // namespace noktus

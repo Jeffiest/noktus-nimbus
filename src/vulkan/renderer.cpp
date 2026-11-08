@@ -36,6 +36,12 @@ namespace noktus {
 namespace {
 
 constexpr std::uint32_t kFramesInFlight = 2;
+// Timestamps a frame can write. The game's ticks change pass a dozen times at most; past this, later passes count towards the one before.
+constexpr std::uint32_t kMostTimestamps = 128;
+// What a span of a frame's GPU time counts towards, beside the passes.
+constexpr std::uint8_t  kStarting = 254; // before the first pass, which takes it over
+constexpr std::uint8_t  kFinishing = 255;
+static_assert(static_cast<std::size_t>(Pass::Count) < kStarting);
 constexpr VkDeviceSize  kVertexBytes = 16u << 20;
 constexpr std::size_t   kMostObjects = 16384;
 constexpr VkDeviceSize  kObjectBytes = kObjectStride * kMostObjects;
@@ -153,6 +159,9 @@ public:
             }
             vkDestroyFence(gpu_.Device(), frame.done, nullptr);
             vkDestroySemaphore(gpu_.Device(), frame.acquired, nullptr);
+            if (frame.timestamps != VK_NULL_HANDLE) {
+                vkDestroyQueryPool(gpu_.Device(), frame.timestamps, nullptr);
+            }
         }
     }
 
@@ -568,6 +577,24 @@ public:
         const std::uint64_t late = pipelines_.MadeLate();
         report.late_pipelines = late - reported_late_pipelines_;
         reported_late_pipelines_ = late;
+        {
+            const std::scoped_lock times_hand(gpu_times_lock_);
+            GpuTimes              &gpu = report.gpu;
+            gpu.measured = gpu_.TimestampBits() != 0;
+            gpu.frames = gpu_frames_;
+            if (gpu_frames_ != 0) {
+                const auto frames = static_cast<double>(gpu_frames_);
+                gpu.mean_frame = gpu_frame_ / frames;
+                gpu.worst_frame = gpu_worst_;
+                for (std::size_t i = 0; i < gpu_pass_.size(); i++) {
+                    gpu.mean_pass[i] = gpu_pass_[i] / frames;
+                }
+                gpu.mean_finish = gpu_finish_ / frames;
+            }
+            gpu_frames_ = 0;
+            gpu_frame_ = gpu_worst_ = gpu_finish_ = 0.0;
+            gpu_pass_.fill(0.0);
+        }
         report.mean_frame_work = report.frames != 0 ? frame_work_ * 1000.0 / static_cast<double>(report.frames) : 0.0;
         report.mean_frame_wait = report.frames != 0 ? frame_wait_ * 1000.0 / static_cast<double>(report.frames) : 0.0;
         report.mean_tick_work = report.ticks != 0 ? tick_work_ * 1000.0 / static_cast<double>(report.ticks) : 0.0;
@@ -660,6 +687,9 @@ private:
         std::vector<DepthRead> depth_waiting;
         std::vector<Image> retired;
         std::vector<Buffer> retired_buffers;
+        VkQueryPool     timestamps = VK_NULL_HANDLE; // none where the GPU can't time its work
+        std::uint32_t   stamped = 0;
+        std::array<std::uint8_t, kMostTimestamps> spans{}; // what the time from each timestamp to the next counts towards
     };
 
     void ClearNewTexture(VkCommandBuffer commands, const Image &image) {
@@ -1422,6 +1452,7 @@ private:
         try {
             PrepareObjects(tick);
             for (const std::uint32_t index : order_.Plan(tick)) {
+                TimePass(tick.passes[index]);
                 std::visit([&](const auto &step) { Run(tick, step); }, tick.commands[index]);
             }
             if (moment_ != nullptr) {
@@ -2013,11 +2044,66 @@ private:
         }
         Check(WithoutGpuLock([&] { return vkWaitForFences(gpu_.Device(), 1, &frame.done, VK_TRUE, UINT64_MAX); }), "vkWaitForFences");
         CollectDepthReads(frame);
+        CollectGpuTimes(frame);
         unused_images_.insert(unused_images_.end(), frame.retired.begin(), frame.retired.end());
         frame.retired.clear();
         unused_buffers_.insert(unused_buffers_.end(), frame.retired_buffers.begin(), frame.retired_buffers.end());
         frame.retired_buffers.clear();
         FreeSomeUnused();
+    }
+
+    // Begins a span of the frame's GPU time. The last two timestamps are kept for the frame's finishing and its end.
+    void Stamp(std::uint8_t span) {
+        Frame &frame = frames_[frame_index_];
+        if (frame.timestamps == VK_NULL_HANDLE || (span != kFinishing && frame.stamped >= kMostTimestamps - 2)) {
+            return;
+        }
+        vkCmdWriteTimestamp2(frame.commands, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, frame.timestamps, frame.stamped);
+        frame.spans[frame.stamped++] = span;
+    }
+
+    void TimePass(const std::optional<Pass> &pass) {
+        Frame &frame = frames_[frame_index_];
+        if (frame.stamped == 0 || !pass) {
+            return;
+        }
+        const auto    span = static_cast<std::uint8_t>(*pass);
+        std::uint8_t &current = frame.spans[frame.stamped - 1];
+        if (current == kStarting) {
+            current = span;
+        } else if (current != span) {
+            Stamp(span);
+        }
+    }
+
+    // Once the frame's fence has signalled, so its timestamps are all there.
+    void CollectGpuTimes(Frame &frame) {
+        const std::uint32_t stamped = std::exchange(frame.stamped, 0);
+        if (stamped < 2) {
+            return;
+        }
+        std::array<std::uint64_t, kMostTimestamps> times{};
+        if (vkGetQueryPoolResults(gpu_.Device(), frame.timestamps, 0, stamped, stamped * sizeof(std::uint64_t), times.data(), sizeof(std::uint64_t), VK_QUERY_RESULT_64_BIT) !=
+            VK_SUCCESS) {
+            return;
+        }
+        const std::uint32_t bits = gpu_.TimestampBits();
+        const std::uint64_t valid = bits >= 64 ? ~std::uint64_t{0} : (std::uint64_t{1} << bits) - 1; // the counter may wrap at its width
+        const double        to_ms = static_cast<double>(gpu_.TimestampPeriod()) / 1e6;
+        const auto          between = [&](std::uint32_t from, std::uint32_t to) { return static_cast<double>((times[to] - times[from]) & valid) * to_ms; };
+        const std::scoped_lock times_hand(gpu_times_lock_);
+        for (std::uint32_t i = 0; i + 1 < stamped; i++) {
+            const std::uint8_t span = frame.spans[i];
+            if (span == kFinishing || span == kStarting) { // a start no pass took over: nothing played named one
+                gpu_finish_ += between(i, i + 1);
+            } else if (span < gpu_pass_.size()) {
+                gpu_pass_[span] += between(i, i + 1);
+            }
+        }
+        const double whole = between(0, stamped - 1);
+        gpu_frames_++;
+        gpu_frame_ += whole;
+        gpu_worst_ = std::max(gpu_worst_, whole);
     }
 
     // Leaving a town frees thousands of meshes, each its own allocation, and while the driver frees them it holds up everything else that goes to it, the game's thread among them, for over
@@ -2054,6 +2140,10 @@ private:
         VkCommandBufferBeginInfo begin = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
         begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
         Check(vkBeginCommandBuffer(frame.commands, &begin), "vkBeginCommandBuffer");
+        if (frame.timestamps != VK_NULL_HANDLE) {
+            vkCmdResetQueryPool(frame.commands, frame.timestamps, 0, kMostTimestamps);
+        }
+        Stamp(kStarting);
         vertex_used_ = 0;
         uploads_used_ = 0;
         for (const TextureId texture : uncleared_textures_) {
@@ -2082,6 +2172,7 @@ private:
 
     void EndFrame() {
         Frame &frame = frames_[frame_index_];
+        Stamp(kFinishing);
         LayInterface();
         PauseRendering();
         playing_ = false;
@@ -2113,6 +2204,7 @@ private:
             }
             ShowOnWindow(frame, target_, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
         }
+        Stamp(kFinishing); // the frame's end
         SendFrame(frame);
     }
 
@@ -2816,6 +2908,12 @@ private:
             Check(vkCreateFence(gpu_.Device(), &fence, nullptr, &frame.done), "vkCreateFence");
             VkSemaphoreCreateInfo semaphore = {VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
             Check(vkCreateSemaphore(gpu_.Device(), &semaphore, nullptr, &frame.acquired), "vkCreateSemaphore");
+            if (gpu_.TimestampBits() != 0) {
+                VkQueryPoolCreateInfo timestamps = {VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
+                timestamps.queryType = VK_QUERY_TYPE_TIMESTAMP;
+                timestamps.queryCount = kMostTimestamps;
+                Check(vkCreateQueryPool(gpu_.Device(), &timestamps, nullptr, &frame.timestamps), "vkCreateQueryPool");
+            }
         }
     }
 
@@ -2861,6 +2959,12 @@ private:
     std::atomic<float>                    paper_white_;
     std::atomic<float>                    peak_brightness_;
     std::mutex                            patches_lock_; // nothing is taken under it
+    std::mutex                            gpu_times_lock_; // nothing is taken under it
+    std::uint64_t                         gpu_frames_ = 0; // these with gpu_times_lock_, from the frames timed since the last report
+    double                                gpu_frame_ = 0.0;
+    double                                gpu_worst_ = 0.0;
+    double                                gpu_finish_ = 0.0;
+    std::array<double, static_cast<std::size_t>(Pass::Count)> gpu_pass_{};
     std::vector<HdrPatch>                 patches_;
     std::atomic<double>                   frame_limit_;
     double                                measuring_since_ = 0.0; // render thread: when a limit began waiting for the refresh to be measured

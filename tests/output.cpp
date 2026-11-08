@@ -268,6 +268,32 @@ int main() {
         Check("and the last one named carries on into the next tick", kept.size() == 1 && kept[0].pass == noktus::Pass::Overlay);
         Check("every pipeline drawn with here was made ahead", noktus::TakePace(*renderer).late_pipelines == 0);
 
+        // The GPU's time by pass: a frame's spans add up to the whole, and a pass that drew nothing took none of it.
+        for (int i = 0; i < 4; i++) {
+            renderer->BeginTick();
+            renderer->SetPass(noktus::Pass::Ground);
+            renderer->Clear({0.0f, 0.0f, 0.0f, 1.0f}, true, 0.0f, true, std::nullopt);
+            renderer->Draw(draw);
+            renderer->SetPass(noktus::Pass::Overlay);
+            renderer->Draw(draw);
+            renderer->EndTick();
+        }
+        const noktus::GpuTimes gpu = noktus::TakePace(*renderer).gpu;
+        if (gpu.measured) {
+            double spans = gpu.mean_finish;
+            for (const double pass : gpu.mean_pass) {
+                spans += pass;
+            }
+            const auto of = [&](noktus::Pass pass) { return gpu.mean_pass[static_cast<std::size_t>(pass)]; };
+            Check("frames drawn are timed on the GPU", gpu.frames >= 2 && gpu.mean_frame > 0.0 && gpu.worst_frame >= gpu.mean_frame);
+            Check("and their passes and finishing add up to the whole", std::fabs(spans - gpu.mean_frame) < 1e-6);
+            Check("a pass that drew took some of it, and one that didn't took none", of(noktus::Pass::Ground) > 0.0 && of(noktus::Pass::Sky) == 0.0 && of(noktus::Pass::Menu) == 0.0);
+            const noktus::GpuTimes again = noktus::TakePace(*renderer).gpu;
+            Check("a report starts a new count", again.frames == 0 && again.mean_frame == 0.0 && again.mean_pass[static_cast<std::size_t>(noktus::Pass::Ground)] == 0.0);
+        } else {
+            Check("a GPU that can't time its work reports nothing", gpu.frames == 0 && gpu.mean_frame == 0.0);
+        }
+
         // The interface goes to a target of its own, laid over the screen: alpha, additive and opaque draws there give what drawing straight on gives, to within
         // rounding, and a fade after them still covers them.
         const auto quad_of = [](float left, float top, float right, float bottom, noktus::Color color) {

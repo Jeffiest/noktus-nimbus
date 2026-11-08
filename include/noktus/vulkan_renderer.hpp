@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -99,6 +100,20 @@ struct ClassTally {
     std::uint64_t draws = 0;
 };
 
+/**
+ * Where the GPU's time went in the frames drawn since the last report, from timestamps it writes as it goes. A span ends when the next begins, which the GPU
+ * marks once everything before it is done, so work running alongside a change of pass counts towards the pass before. A frame is counted once its slot comes round
+ * again, so the last one or two before a report fall in the next.
+ */
+struct GpuTimes {
+    bool          measured = false; /**< Whether the GPU can time its work. Without it, everything here is 0. */
+    std::uint64_t frames = 0;       /**< Frames timed: every one drawn, a tick's first playing among them, and not a picture shown again. */
+    double        mean_frame = 0.0; /**< Milliseconds from a frame's first command to its last. */
+    double        worst_frame = 0.0;
+    std::array<double, static_cast<std::size_t>(Pass::Count)> mean_pass{}; /**< Of mean_frame, each pass's commands as played, the frame's start counted in the first. */
+    double        mean_finish = 0.0; /**< And the rest: the interface laid over the screen, the picture kept, the output pass to the window, and a frame's start when nothing in it named a pass. */
+};
+
 /** How paced frames have gone. Times are milliseconds between frames reaching the display. */
 struct PaceReport {
     std::uint64_t frames = 0;
@@ -119,6 +134,7 @@ struct PaceReport {
     double        mean_link_work = 0.0;   /**< Milliseconds matching a tick to the last, alongside its playing, on a worker where there is one. */
     int           workers = 0;            /**< Threads sharing the work, beside the game's and the render thread. */
     std::uint64_t late_pipelines = 0;     /**< Pipelines made while drawing since the last report. Every one is made ahead, so any here is a hitch to find. */
+    GpuTimes      gpu;                    /**< Paced or not. */
 };
 
 /** Starts Vulkan on the best GPU that can draw to the window. Throws std::runtime_error if none can. */
