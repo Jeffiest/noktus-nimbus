@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "noktus/scene.hpp"
+#include "classes.hpp"
 #include "noktus/vulkan_renderer.hpp"
 
 namespace noktus {
@@ -72,6 +73,7 @@ struct Tick {
     /** A mesh draw, and where to find what's particular to it. */
     struct MeshRecord {
         MeshDraw      draw;
+        Classed       classed;           /**< What kind of surface it is, from the draw alone. */
         std::uint32_t view = 0;          /**< Into views. */
         Mat4          projection{};      /**< Eye to clip. */
         bool          immediate = false; /**< Its vertices and indices live in this tick. */
@@ -89,6 +91,7 @@ struct Tick {
         Anchor        anchor;
         bool          follows_interface_size = false;
         bool          over_the_window = false;
+        Classed       classed;           /**< What kind of surface it is, from the draw alone. */
         std::int32_t  scene = -1; /**< Into scenes, for a draw standing among the 3D scene. */
         std::uint32_t first_vertex = 0;
         std::uint32_t vertex_count = 0;

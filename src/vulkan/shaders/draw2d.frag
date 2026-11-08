@@ -8,6 +8,7 @@ layout(push_constant) uniform Surface {
     float alpha_reference;
     uint flags;
     uint alpha_test;
+    vec4 class_color; // its class's colour, alpha 1, when showing classes
 } surface;
 
 const uint kTextured = 1u;
@@ -46,6 +47,10 @@ void main() {
     }
     if (!Passes(color.a)) {
         discard;
+    }
+    if (surface.class_color.a > 0.0) {
+        out_color = vec4(surface.class_color.rgb, clamp(color.a, 0.0, 1.0));
+        return;
     }
     if ((surface.flags & kFog) != 0u) {
         color.rgb = mix(surface.fog_color.rgb, color.rgb, v_fog);

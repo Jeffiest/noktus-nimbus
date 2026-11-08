@@ -56,6 +56,7 @@ struct VulkanHost {
     float         paper_white = 203.0f;                /**< Nits that SDR's white is shown at, in HDR. */
     float         peak_brightness = 1000.0f;           /**< The most nits to send, in HDR. What's past SDR's white eases towards it. */
     std::filesystem::path pipeline_cache;              /**< A file to keep made pipelines in between runs, so that starting is quicker. Empty, none is kept. */
+    bool          class_view = false;                  /**< Draws each draw in its class's colour, keeping its alpha and blend: see DrawClass. For checking classes by eye. */
 };
 
 /** A rectangle of the frame shown at a brightness of its own, for setting HDR by eye. Its nits go to the display as they are, with nothing eased towards the peak, so what can't be shown is the display's own limit. */
@@ -75,6 +76,27 @@ struct PassStretch {
     Pass          pass = Pass::Screen;
     std::uint32_t draws = 0;
     std::uint32_t copies = 0; /**< Blits between textures and surfaces. */
+};
+
+/** What kind of surface a draw is, which decides the pass it can go in. Classed from the draw alone, never from its place in the game's order. */
+enum class DrawClass : std::uint8_t {
+    Opaque,       /**< Solid wherever it draws, and writes depth. */
+    Cutout,       /**< As opaque, with clear texels thrown away. Filtered edges count, by the owner's choice: their pixels may differ where order changes. */
+    Transparent,  /**< Lets what's behind it show. */
+    Decal,        /**< Writes no depth, so drawn after what's under it, in the game's own order: ground decals, and sky, water and title layers. */
+    Effect,       /**< Adds, takes away or otherwise works on what's there. */
+    ShadowVolume, /**< Marks or darkens what's in shadow. */
+    Screen,       /**< Covers the frame, or ignores depth. */
+    Interface,    /**< The interface's 2D. */
+    Count,
+};
+
+/** How many draws of a pass fell in a class, by the rule that put them there. */
+struct ClassTally {
+    Pass          pass = Pass::Screen;
+    DrawClass     draw_class = DrawClass::Transparent;
+    const char   *rule = ""; /**< Lives as long as the program. */
+    std::uint64_t draws = 0;
 };
 
 /** How paced frames have gone. Times are milliseconds between frames reaching the display. */
@@ -140,6 +162,9 @@ std::uint64_t FramesShown(const Renderer &renderer);
 
 /** How paced frames have gone since the last report, starting a new one. */
 PaceReport TakePace(Renderer &renderer);
+
+/** Every draw's class since the last call, counted by pass, class and rule, starting a new count. Call it from the thread describing ticks. */
+std::vector<ClassTally> TakeClassTally(Renderer &renderer);
 
 /** The passes of the last tick ended, in order, as the game named them: commands that are neither draws nor blits aren't counted, nor blits made between ticks. Call it from the thread describing ticks. */
 std::vector<PassStretch> TickPasses(Renderer &renderer);

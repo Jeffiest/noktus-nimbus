@@ -15,10 +15,12 @@
 #include <optional>
 #include <stdexcept>
 #include <thread>
+#include <tuple>
 #include <utility>
 #include <variant>
 #include <vector>
 
+#include "classes.hpp"
 #include "motion.hpp"
 #include "noktus/vulkan_renderer.hpp"
 #include "pacing.hpp"
@@ -202,7 +204,7 @@ public:
             gpu_.OneShot([&](VkCommandBuffer commands) { ClearNewTexture(commands, image); });
         }
         textures_[id] = image;
-        known_textures_[id] = {image.width, image.height, image.levels, false, false};
+        known_textures_[id] = {.width = image.width, .height = image.height, .levels = image.levels, .has_alpha = desc.has_alpha};
         return id;
     }
 
@@ -221,6 +223,7 @@ public:
         if (pixels.size() < bytes) {
             return;
         }
+        NoteAlpha(known_textures_.at(texture), level, rect, pixels.first(bytes));
         if (Describing()) {
             const std::size_t first_byte = tick_->pixels.size();
             tick_->pixels.insert(tick_->pixels.end(), pixels.begin(), pixels.begin() + static_cast<std::ptrdiff_t>(bytes));
@@ -255,15 +258,16 @@ public:
         std::memcpy(mesh.indices.mapped, indices.data(), indices.size_bytes());
         const auto id = static_cast<MeshId>(++next_mesh_);
         meshes_[id] = mesh;
-        known_meshes_[id] = vertices.size();
+        known_meshes_[id] = {vertices.size(), LeastAlpha(vertices)};
         return id;
     }
 
     void UpdateMesh(MeshId id, std::uint32_t first, std::span<const Vertex3D> vertices) override {
-        const std::size_t *vertex_count = LiveMesh(id);
-        if (vertex_count == nullptr || vertices.empty() || first + vertices.size() > *vertex_count) {
+        const MeshFacts *facts = LiveMesh(id);
+        if (facts == nullptr || vertices.empty() || first + vertices.size() > facts->vertices) {
             return;
         }
+        known_meshes_.at(id).min_alpha = std::min(facts->min_alpha, LeastAlpha(vertices));
         if (Describing()) {
             const auto first_vertex = static_cast<std::uint32_t>(tick_->vertices.size());
             tick_->vertices.insert(tick_->vertices.end(), vertices.begin(), vertices.end());
@@ -295,7 +299,7 @@ public:
         const auto  id = static_cast<TextureId>(++next_texture_);
         textures_[id] = image;
         surface_descs_[id] = desc;
-        known_textures_[id] = {image.width, image.height, 1, true, image.depth != VK_NULL_HANDLE};
+        known_textures_[id] = {.width = image.width, .height = image.height, .levels = 1, .surface = true, .own_depth = image.depth != VK_NULL_HANDLE, .has_alpha = desc.has_alpha};
         return static_cast<SurfaceId>(id);
     }
 
@@ -342,6 +346,12 @@ public:
         if (!in_tick_ && (from_screen || to_screen)) {
             return; // the screen only holds a picture during a tick
         }
+        if (!to_screen) {
+            TextureFacts &copied = known_textures_.at(to); // copied into, so its pixels are no longer seen
+            copied.alpha = {};
+            copied.seen = {};
+            copied.whole_levels = 0;
+        }
         if (Describing()) {
             tick_->Record(Tick::Blit{from, from_rect, to, to_rect, filter}, PassNow());
             return;
@@ -382,11 +392,13 @@ public:
     }
 
     void Draw(const MeshDraw &draw) override {
-        if (!in_tick_ || LiveMesh(draw.mesh) == nullptr || draw.index_count == 0) {
+        const MeshFacts *mesh = LiveMesh(draw.mesh);
+        if (!in_tick_ || mesh == nullptr || draw.index_count == 0) {
             return;
         }
         Tick::MeshRecord record;
         record.draw = draw;
+        record.classed = ClassOf(draw.material, false, Layer2D::World, false, MeshAlpha(draw.opacity * (draw.vertex_colors ? mesh->min_alpha : 1.0f)));
         AddMesh(std::move(record));
     }
 
@@ -402,6 +414,7 @@ public:
         record.anchor = draw.anchor;
         record.follows_interface_size = draw.follows_interface_size;
         record.over_the_window = draw.over_the_window;
+        record.classed = ClassOf(draw.material, true, draw.layer, draw.over_the_window, LeastAlpha(draw.vertices));
         record.scene = draw.material.depth_test != DepthTest::Always ? scene_ : -1;
         record.first_vertex = static_cast<std::uint32_t>(tick_->flat_vertices.size());
         record.vertex_count = static_cast<std::uint32_t>(draw.vertices.size());
@@ -416,6 +429,7 @@ public:
         }
         Tick::MeshRecord record;
         record.draw = draw;
+        record.classed = ClassOf(draw.material, false, Layer2D::World, false, MeshAlpha(draw.opacity * (draw.vertex_colors ? LeastAlpha(vertices) : 1.0f)));
         record.immediate = true;
         record.first_vertex = static_cast<std::uint32_t>(tick_->vertices.size());
         record.vertex_count = static_cast<std::uint32_t>(vertices.size());
@@ -520,6 +534,14 @@ public:
     }
     void          SetFrameLimit(double frames_per_second) { frame_limit_.store(frames_per_second); }
     std::vector<PassStretch> TickPasses() const { return last_passes_; }
+    std::vector<ClassTally>  TakeClassTally() {
+        std::vector<ClassTally> tally;
+        for (const auto &[key, draws] : class_tally_) {
+            tally.push_back({.pass = std::get<0>(key), .draw_class = std::get<1>(key), .rule = std::get<2>(key), .draws = draws});
+        }
+        class_tally_.clear();
+        return tally;
+    }
     void          SetAnisotropy(int samples) { anisotropy_.store(samples); }
     void          SetTickRate(double ticks_per_second) {
         const std::scoped_lock hand(hand_lock_);
@@ -699,6 +721,15 @@ private:
         std::uint32_t levels = 1;
         bool          surface = false;
         bool          own_depth = false;
+        AlphaFacts    alpha = {};     // what its pixels hold, for classing draws: known once every level has had a whole picture
+        AlphaFacts    seen = {};      // every update's pixels, merged
+        std::uint32_t whole_levels = 0; // a bit for each level that's had a whole picture since the texture was made or copied into
+        bool          has_alpha = true;
+    };
+
+    struct MeshFacts {
+        std::size_t vertices = 0;
+        float       min_alpha = 1.0f; // the least vertex alpha it has held
     };
 
     const TextureFacts *LiveTexture(TextureId id) const {
@@ -706,13 +737,55 @@ private:
         return found == known_textures_.end() ? nullptr : &found->second;
     }
 
-    const std::size_t *LiveMesh(MeshId id) const {
+    const MeshFacts *LiveMesh(MeshId id) const {
         const auto found = known_meshes_.find(id);
         return found == known_meshes_.end() ? nullptr : &found->second;
     }
 
     // A texture destroyed earlier in the tick draws as no texture, as it would have had the tick been drawn as it went.
     TextureId Sampled(TextureId texture) const { return LiveTexture(texture) != nullptr ? texture : TextureId::None; }
+
+    // As mesh.vert holds it, before the texel's alpha multiplies it.
+    static float MeshAlpha(float alpha) { return std::clamp(alpha, 0.0f, 255.0f / 128.0f); }
+
+    template <typename Vertex>
+    static float LeastAlpha(std::span<const Vertex> vertices) {
+        float least = 1.0f;
+        for (const Vertex &vertex : vertices) {
+            least = std::min(least, vertex.color.a);
+        }
+        return least;
+    }
+
+    // A texture starts clear, at every level, so what it holds is only known once each level has had a whole picture. Until then it's taken to be unseen.
+    static void NoteAlpha(TextureFacts &facts, std::uint32_t level, const TexelRect &rect, std::span<const std::uint8_t> pixels) {
+        Merge(facts.seen, ScanAlpha(pixels));
+        const std::uint32_t width = std::max(facts.width >> level, 1u);
+        const std::uint32_t height = std::max(facts.height >> level, 1u);
+        if (rect.x == 0 && rect.y == 0 && rect.width == width && rect.height == height && level < 32) {
+            facts.whole_levels |= 1u << level;
+        }
+        const std::uint32_t every = facts.levels >= 32 ? ~0u : (1u << facts.levels) - 1u;
+        facts.alpha = facts.seen;
+        facts.alpha.known = facts.seen.known && (facts.whole_levels & every) == every;
+    }
+
+    // Classes a draw on the game's thread as it's given, and counts it.
+    Classed ClassOf(const Material &material, bool flat, Layer2D layer, bool over_the_window, float min_vertex_alpha) {
+        const TextureFacts *texture = material.albedo != TextureId::None ? LiveTexture(material.albedo) : nullptr;
+        ClassInput input;
+        input.material = &material;
+        input.flat = flat;
+        input.layer = layer;
+        input.over_the_window = over_the_window;
+        input.min_vertex_alpha = min_vertex_alpha;
+        static const AlphaFacts unseen;
+        input.texture = material.albedo == TextureId::None ? nullptr : texture != nullptr ? &texture->alpha : &unseen;
+        input.texture_has_alpha = texture == nullptr || texture->has_alpha;
+        const Classed classed = Classify(input);
+        class_tally_[{pass_, classed.draw_class, RuleText(classed.rule)}]++;
+        return classed;
+    }
 
     // The last tick can be drawn until the next one ends, and one being described after that.
     int TicksStillUsing() const { return in_tick_ || !tick_->commands.empty() ? 2 : 1; }
@@ -1556,7 +1629,7 @@ private:
         }
         if (!record.immediate) {
             const Mesh &mesh = meshes_.at(record.draw.mesh);
-            RecordMesh(record.draw, step.index, mesh.vertices.buffer, 0, mesh.indices.buffer, 0);
+            RecordMesh(record.draw, record.classed, step.index, mesh.vertices.buffer, 0, mesh.indices.buffer, 0);
             return;
         }
         Frame                    &frame = frames_[frame_index_];
@@ -1578,7 +1651,7 @@ private:
         const VkDeviceSize index_offset = (vertex_offset + vertex_bytes + 3) & ~VkDeviceSize{3};
         std::memcpy(base + index_offset, indices.data(), indices.size_bytes());
         uploads_used_ = (index_offset + indices.size_bytes() + 15) & ~VkDeviceSize{15};
-        RecordMesh(record.draw, step.index, frame.uploads.buffer, vertex_offset, frame.uploads.buffer, index_offset);
+        RecordMesh(record.draw, record.classed, step.index, frame.uploads.buffer, vertex_offset, frame.uploads.buffer, index_offset);
     }
 
     void Run(const Tick &tick, const Tick::Flat &step) {
@@ -2338,7 +2411,40 @@ private:
 
     static PixelRect Both(const PixelRect &a, const PixelRect &b) { return {std::max(a.left, b.left), std::max(a.top, b.top), std::min(a.right, b.right), std::min(a.bottom, b.bottom)}; }
 
-    void BindSurface(Frame &frame, const Material &material, bool textured, const Image &image, VkDescriptorBufferInfo *object = nullptr, const PixelRect *limit = nullptr, const Placement *place = nullptr, bool over_the_window = false) {
+    // With class_view, each class has a colour. Soft-edged cutouts and transparency are split by why, since those are the ones to judge by eye.
+    static std::array<float, 4> ClassColor(const Classed &classed) {
+        switch (classed.draw_class) {
+            case DrawClass::Opaque:
+                return {0.25f, 0.55f, 1.0f, 1.0f};
+            case DrawClass::Cutout:
+                return classed.rule == ClassRule::SoftEdges ? std::array{1.0f, 0.55f, 0.0f, 1.0f} : std::array{0.0f, 1.0f, 1.0f, 1.0f};
+            case DrawClass::Decal:
+                return {1.0f, 0.0f, 0.0f, 1.0f};
+            case DrawClass::Transparent:
+                switch (classed.rule) {
+                    case ClassRule::PartAlphaTexture:
+                        return {1.0f, 0.6f, 0.8f, 1.0f};
+                    case ClassRule::PartAlphaVertices:
+                        return {0.65f, 0.4f, 1.0f, 1.0f};
+                    default:
+                        return {0.55f, 0.35f, 0.15f, 1.0f};
+                }
+            case DrawClass::Effect:
+                return {1.0f, 0.0f, 1.0f, 1.0f};
+            case DrawClass::ShadowVolume:
+                return {0.35f, 0.0f, 0.55f, 1.0f};
+            case DrawClass::Screen:
+                return {1.0f, 1.0f, 0.0f, 1.0f};
+            case DrawClass::Interface:
+                return {0.4f, 1.0f, 0.3f, 1.0f};
+            case DrawClass::Count:
+                break;
+        }
+        return {0.0f, 0.0f, 0.0f, 0.0f};
+    }
+
+    void BindSurface(Frame &frame, const Material &material, bool textured, const Image &image, const Classed &classed, VkDescriptorBufferInfo *object = nullptr, const PixelRect *limit = nullptr,
+                     const Placement *place = nullptr, bool over_the_window = false) {
         const Image &drawing = Drawing();
         PixelRect    area = {0, 0, static_cast<std::int32_t>(drawing.width), static_cast<std::int32_t>(drawing.height)};
         if (material.clip) {
@@ -2378,10 +2484,13 @@ private:
         constants.alpha_test = static_cast<std::uint32_t>(material.alpha_test);
         constants.flags = (textured ? kTextured : 0u) | (material.black_is_clear ? kBlackIsClear : 0u) | (material.fogged ? kFog : 0u) |
                           (textured && (!image.has_alpha || material.ignore_texture_alpha) ? kNoTextureAlpha : 0u);
+        if (host_.class_view) {
+            std::ranges::copy(ClassColor(classed), constants.class_color);
+        }
         vkCmdPushConstants(frame.commands, pipelines_.Layout(), VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(constants), &constants);
     }
 
-    void RecordMesh(const MeshDraw &draw, std::size_t object, VkBuffer vertices, VkDeviceSize vertex_offset, VkBuffer indices, VkDeviceSize index_offset) {
+    void RecordMesh(const MeshDraw &draw, const Classed &classed, std::size_t object, VkBuffer vertices, VkDeviceSize vertex_offset, VkBuffer indices, VkDeviceSize index_offset) {
         Frame          &frame = frames_[frame_index_];
         const Material &material = draw.material;
         const bool      textured = material.albedo != TextureId::None;
@@ -2393,7 +2502,7 @@ private:
         Pipelines::SetDrawState(frame.commands, material);
         vkCmdBindVertexBuffers(frame.commands, 0, 1, &vertices, &vertex_offset);
         vkCmdBindIndexBuffer(frame.commands, indices, index_offset, VK_INDEX_TYPE_UINT32);
-        BindSurface(frame, material, textured, image, &binding);
+        BindSurface(frame, material, textured, image, classed, &binding);
         vkCmdDrawIndexed(frame.commands, draw.index_count, 1, draw.first_index, 0, 0);
     }
 
@@ -2501,7 +2610,7 @@ private:
         } else if (lines) {
             limit = PlaceLines(place, v);
         }
-        BindSurface(frame, material, textured, image, nullptr, anchored || lines ? &limit : nullptr, draw.anchor.moves_clip ? &moved : &place, draw.over_the_window);
+        BindSurface(frame, material, textured, image, draw.classed, nullptr, anchored || lines ? &limit : nullptr, draw.anchor.moves_clip ? &moved : &place, draw.over_the_window);
         vkCmdDraw(frame.commands, static_cast<std::uint32_t>(out.size()), 1, 0, 0);
     }
 
@@ -2603,7 +2712,8 @@ private:
     bool                                  showing_ = false;
     bool                                  forget_places_ = false;
     std::map<TextureId, TextureFacts>     known_textures_;
-    std::map<MeshId, std::size_t>         known_meshes_;
+    std::map<MeshId, MeshFacts>           known_meshes_;
+    std::map<std::tuple<Pass, DrawClass, const char *>, std::uint64_t> class_tally_; // game thread
     FrameLayout                           layout_;      // as the game last said
     std::uint32_t                         wanted_width_ = 0;
     std::uint32_t                         wanted_height_ = 0;
@@ -2677,6 +2787,10 @@ void SetInterpolation(Renderer &renderer, bool interpolate) {
 
 std::uint64_t FramesShown(const Renderer &renderer) {
     return static_cast<const VulkanRenderer &>(renderer).FramesShown();
+}
+
+std::vector<ClassTally> TakeClassTally(Renderer &renderer) {
+    return static_cast<VulkanRenderer &>(renderer).TakeClassTally();
 }
 
 std::vector<PassStretch> TickPasses(Renderer &renderer) {

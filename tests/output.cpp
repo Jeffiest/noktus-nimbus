@@ -268,6 +268,30 @@ int main() {
         Check("and the last one named carries on into the next tick", kept.size() == 1 && kept[0].pass == noktus::Pass::Overlay);
         Check("every pipeline drawn with here was made ahead", noktus::TakePace(*renderer).late_pipelines == 0);
 
+        // A draw's class takes what its texture holds at every level, and a texture copied into is no longer known.
+        const auto class_of = [&](noktus::TextureId texture) {
+            noktus::TakeClassTally(*renderer);
+            noktus::Draw2D solid_draw = draw;
+            solid_draw.layer = noktus::Layer2D::World;
+            solid_draw.material.albedo = texture;
+            solid_draw.material.filter = noktus::Filter::Nearest;
+            solid_draw.material.depth_write = true;
+            renderer->BeginTick();
+            renderer->Draw(solid_draw);
+            renderer->EndTick();
+            const std::vector<noktus::ClassTally> tally = noktus::TakeClassTally(*renderer);
+            return tally.size() == 1 ? tally[0].draw_class : noktus::DrawClass::Count;
+        };
+        const std::vector<std::uint8_t> solid_pixels(4 * 4 * 4, 255);
+        const noktus::TextureId          mipped = renderer->CreateTexture({.width = 4, .height = 4, .levels = 2});
+        renderer->UpdateTexture(mipped, 0, {0, 0, 4, 4}, solid_pixels);
+        Check("a texture is unseen while a level of it is still clear", class_of(mipped) == noktus::DrawClass::Transparent);
+        renderer->UpdateTexture(mipped, 1, {0, 0, 2, 2}, std::span(solid_pixels).first(16));
+        Check("and known once every level has had a whole picture", class_of(mipped) == noktus::DrawClass::Opaque);
+        renderer->Blit(mipped, {0, 0, 1, 1}, mipped, {1, 1, 1, 1}, noktus::Filter::Nearest);
+        Check("and unseen again once it's copied into", class_of(mipped) == noktus::DrawClass::Transparent);
+        renderer->DestroyTexture(mipped);
+
         std::uint32_t read_width = 0;
         std::uint32_t read_height = 0;
         Fill(*renderer, {0.3f, 0.5f, 0.7f, 1.0f});
@@ -298,6 +322,28 @@ int main() {
     Check("and how bright a whole frame gets", metadata.maxFrameAverageLightLevel == 203.0f);
     Check("in Rec.2020 and D65", metadata.displayPrimaryRed.x == 0.708f && metadata.displayPrimaryRed.y == 0.292f && metadata.displayPrimaryGreen.x == 0.170f && metadata.displayPrimaryGreen.y == 0.797f &&
                                      metadata.displayPrimaryBlue.x == 0.131f && metadata.displayPrimaryBlue.y == 0.046f && metadata.whitePoint.x == 0.3127f && metadata.whitePoint.y == 0.3290f);
+
+    {
+        // Each draw in its class's colour, for checking classes by eye: opaque is blue.
+        noktus::VulkanHost class_host = window.Host();
+        class_host.class_view = true;
+        auto                   renderer = noktus::CreateVulkanRenderer(class_host);
+        const noktus::Color    white = {1.0f, 1.0f, 1.0f, 1.0f};
+        const noktus::Vertex2D quad[4] = {{.x = 0, .y = 0, .color = white}, {.x = 640, .y = 0, .color = white}, {.x = 640, .y = 480, .color = white}, {.x = 0, .y = 480, .color = white}};
+        noktus::Draw2D         solid;
+        solid.vertices = quad;
+        solid.layer = noktus::Layer2D::World;
+        solid.material.fogged = false;
+        renderer->BeginTick();
+        renderer->Clear({0.0f, 0.0f, 0.0f, 1.0f}, true, 0.0f, true, std::nullopt);
+        renderer->Draw(solid);
+        renderer->EndTick();
+        std::uint32_t                   width = 0;
+        std::uint32_t                   height = 0;
+        const std::vector<std::uint8_t> pixels = noktus::ReadScreen(*renderer, &width, &height);
+        const std::size_t               middle = (static_cast<std::size_t>(height / 2) * width + width / 2) * 4;
+        Check("the class view draws an opaque draw blue", middle + 2 < pixels.size() && pixels[middle] == 64 && pixels[middle + 1] == 140 && pixels[middle + 2] == 255);
+    }
 
     {
         // Pipelines kept in a file between runs. One that isn't this GPU's is left unused and replaced, rather than trusted.

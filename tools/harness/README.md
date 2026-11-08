@@ -34,6 +34,7 @@ difference images to `diffs/`, and exits with status 1 if any scene differs.
 Every capture also writes a pass trace beside each picture (`DC_PASS_TRACE`). Then:
 
     python3 tools/harness/passes.py <folder>     # fails on unnamed or uncounted draws
+    python3 tools/harness/classes.py <folder>    # totals the class Noktus gave each draw, by class, rule and pass
     python3 tools/harness/framemap.py <folder> docs/FRAME_MAP.md
 
 Draws are counted in Chronicle's `render::` wrappers and checked each tick against what Noktus says it was given, so a

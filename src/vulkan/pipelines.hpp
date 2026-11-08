@@ -57,6 +57,7 @@ struct SurfaceConstants {
     float         alpha_reference;
     std::uint32_t flags;
     std::uint32_t alpha_test;
+    float         class_color[4]; // with VulkanHost::class_view, the colour of the draw's class, alpha 1; otherwise all 0
 };
 
 // What the output pass is pushed, laid out as output.frag's block is. Patches are in the output's pixels: left, top, right, bottom.
