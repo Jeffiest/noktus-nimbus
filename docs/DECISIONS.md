@@ -151,7 +151,11 @@ Fire and smoke textures get replaced with proper particles, where that can be do
   On 2026-11-04 the owner reported Adubbz's permission to base this work on theirs, with credit and no sale, and that Adubbz may step away from Chronicle for an unknown time. **Still open:** that speaks for
   Adubbz's own work. carrdylan52 has more commits than Adubbz, and others have real work there. MIT would let anyone sell what's in this repo, so copying Chronicle code here would break "can't be sold".
   Until the owner decides otherwise, nothing is copied from Chronicle.
-- Which of Kazarov's non-rendering parts to reuse and which to rewrite: data, platform, audio.
+- Which of Kazarov's non-rendering parts to reuse and which to rewrite: platform and audio. **Data decided** (the owner,
+  2026-11-08): rewritten, not reused. A converter of Noktus's own replaces `dcdata` for unpacking the disc and converting
+  its data, since Adubbz is folding `dcdata` into Kazarov and the less of Chronicle's and Kazarov's code this project
+  uses the better. Written from what the disc's formats are, as with PCSX2: read for understanding, never copied. The
+  launcher (planned in Chronicle's roadmap/LAUNCHER.md for now) calls it directly, and it has a command line too.
 - How Stage 1 gets compared with Chronicle. The UI parity harness (two builds, pixel compare from a save) is the
   likely starting point. Real lighting won't match pixel for pixel, so scenes using it need a "looks correct" check
   (same mood, brightness and colour, side by side), with exact comparison kept for everything else.
