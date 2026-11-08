@@ -479,6 +479,9 @@ void Pipelines::MakeAhead() {
                 }
                 if (InterfaceHolds(static_cast<Blend>(blend))) {
                     keys.emplace_back(static_cast<Blend>(blend), writes_color, lines, false, true);
+                    if (!lines) {
+                        keys.emplace_back(static_cast<Blend>(blend), writes_color, false, true, true); // the interface's own 3D
+                    }
                 }
             }
         }

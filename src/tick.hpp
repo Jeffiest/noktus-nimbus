@@ -27,8 +27,11 @@ struct Tick {
         float               depth = 0.0f;
         bool                clear_depth = false;
         std::optional<Rect> area;
+        bool                interface_depth = false; /**< Its depth part clears the interface's own depth, in a pass of the interface. */
     };
-    struct ClearShadowVolumes {};
+    struct ClearShadowVolumes {
+        bool interface_depth = false; /**< The stencil to clear is the interface's own, in a pass of the interface. */
+    };
     struct Mesh {
         std::uint32_t index = 0; /**< Into meshes. */
     };
@@ -74,6 +77,8 @@ struct Tick {
     struct MeshRecord {
         MeshDraw      draw;
         Classed       classed;           /**< What kind of surface it is, from the draw alone. */
+        bool          interface_target = false; /**< 3D of the interface, drawn into its own target against its own depth. */
+        bool          interface_depth = false;  /**< In a pass of the interface, but drawn on the screen: it still tests against the interface's depth. */
         std::uint32_t view = 0;          /**< Into views. */
         Mat4          projection{};      /**< Eye to clip. */
         bool          immediate = false; /**< Its vertices and indices live in this tick. */
@@ -93,6 +98,7 @@ struct Tick {
         bool          over_the_window = false;
         Classed       classed;           /**< What kind of surface it is, from the draw alone. */
         bool          interface_target = false; /**< Drawn into the interface's own target, which is laid over the screen before anything else touches it. */
+        bool          interface_depth = false;  /**< In a pass of the interface, but drawn on the screen: it still tests against the interface's depth. */
         std::int32_t  scene = -1; /**< Into scenes, for a draw standing among the 3D scene. */
         std::uint32_t first_vertex = 0;
         std::uint32_t vertex_count = 0;

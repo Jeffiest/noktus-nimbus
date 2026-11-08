@@ -381,13 +381,13 @@ public:
 
     void Clear(const Color &color, bool clear_color, float depth, bool clear_depth, const std::optional<Rect> &area) override {
         if (in_tick_) {
-            tick_->Record(Tick::Clear{color, clear_color, depth, clear_depth, area}, PassNow());
+            tick_->Record(Tick::Clear{color, clear_color, depth, clear_depth, area, clear_depth && InInterfacePass()}, PassNow());
         }
     }
 
     void ClearShadowVolumes() override {
         if (in_tick_) {
-            tick_->Record(Tick::ClearShadowVolumes{}, PassNow());
+            tick_->Record(Tick::ClearShadowVolumes{InInterfacePass()}, PassNow());
         }
     }
 
@@ -416,6 +416,7 @@ public:
         record.over_the_window = draw.over_the_window;
         record.classed = ClassOf(draw.material, true, draw.layer, draw.over_the_window, LeastAlpha(draw.vertices));
         record.interface_target = OnInterfaceTarget(record);
+        record.interface_depth = InInterfacePass() && !record.interface_target && UsesDepth(record.material);
         record.scene = draw.material.depth_test != DepthTest::Always ? scene_ : -1;
         record.first_vertex = static_cast<std::uint32_t>(tick_->flat_vertices.size());
         record.vertex_count = static_cast<std::uint32_t>(draw.vertices.size());
@@ -780,6 +781,14 @@ private:
                pass_ != Pass::Opening && pass_ != Pass::Attract;
     }
 
+    // The pass whose 3D is the interface's own, the menus' models, drawn on the screen. Its depth is the interface's, so the scene's holds only the world.
+    // Not Overlay: some of its 3D stands in the world, hidden behind it by the scene's depth.
+    bool InInterfacePass() const { return recording_to_ == TextureId::None && pass_ == Pass::Menu; }
+
+    static bool UsesDepth(const Material &material) {
+        return material.depth_test != DepthTest::Always || material.depth_write || material.shadow_volume != ShadowVolume::None;
+    }
+
     // Classes a draw on the game's thread as it's given, and counts it.
     Classed ClassOf(const Material &material, bool flat, Layer2D layer, bool over_the_window, float min_vertex_alpha) {
         const TextureFacts *texture = material.albedo != TextureId::None ? LiveTexture(material.albedo) : nullptr;
@@ -930,6 +939,12 @@ private:
         depth_view_ = VK_NULL_HANDLE;
         depth_image_ = VK_NULL_HANDLE;
         depth_memory_ = VK_NULL_HANDLE;
+        vkDestroyImageView(gpu_.Device(), interface_depth_view_, nullptr);
+        vkDestroyImage(gpu_.Device(), interface_depth_image_, nullptr);
+        vkFreeMemory(gpu_.Device(), interface_depth_memory_, nullptr);
+        interface_depth_view_ = VK_NULL_HANDLE;
+        interface_depth_image_ = VK_NULL_HANDLE;
+        interface_depth_memory_ = VK_NULL_HANDLE;
     }
 
     void FinishLinking() {
@@ -1374,6 +1389,9 @@ private:
     }
 
     void AddMesh(Tick::MeshRecord &&record) {
+        const Material &material = record.draw.material;
+        record.interface_target = InInterfacePass() && Pipelines::InterfaceHolds(material.blend) && material.shadow_volume == ShadowVolume::None;
+        record.interface_depth = InInterfacePass() && !record.interface_target && UsesDepth(material);
         record.draw.material.albedo = Sampled(record.draw.material.albedo);
         record.view = tick_->ViewIndex(camera_.view);
         record.projection = camera_.projection;
@@ -1597,10 +1615,32 @@ private:
     }
 
     void Run(const Tick &, const Tick::Clear &step) {
-        Frame &frame = frames_[frame_index_];
+        if (drawing_to_ == TextureId::None && step.interface_depth) {
+            // The depth part is the interface's; a colour part still clears the screen, after what the interface has drawn so far is laid on it.
+            if (step.clear_color) {
+                Tick::Clear colour = step;
+                colour.clear_depth = false;
+                LayInterface();
+                ClearHere(colour);
+            }
+            EnsureInterfaceDepth();
+            UseInterface();
+            Tick::Clear depth = step;
+            depth.clear_color = false;
+            depth.interface_depth = false;
+            ClearHere(depth);
+            return;
+        }
         if (drawing_to_ == TextureId::None) {
             LayInterface();
+            ScreenDepth(false);
         }
+        ClearHere(step);
+    }
+
+    // Clears what's being drawn to, or that part of it.
+    void ClearHere(const Tick::Clear &step) {
+        Frame &frame = frames_[frame_index_];
         EnsureRendering();
         std::array<VkClearAttachment, 2> attachments = {};
         std::uint32_t                    count = 0;
@@ -1626,9 +1666,10 @@ private:
         }
     }
 
-    void Run(const Tick &, const Tick::ClearShadowVolumes &) {
+    void Run(const Tick &, const Tick::ClearShadowVolumes &step) {
         if (drawing_to_ == TextureId::None) {
             LayInterface();
+            ScreenDepth(step.interface_depth);
         }
         EnsureRendering();
         VkClearAttachment attachment = {};
@@ -1641,7 +1682,13 @@ private:
     void Run(const Tick &tick, const Tick::Mesh &step) {
         const Tick::MeshRecord &record = tick.meshes[step.index];
         if (drawing_to_ == TextureId::None) {
-            LayInterface();
+            if (record.interface_target) {
+                EnsureInterfaceDepth();
+                DrawIntoInterface();
+            } else {
+                LayInterface();
+                ScreenDepth(record.interface_depth);
+            }
         }
         const std::int32_t      match = Moving() ? link_.meshes[step.index] : -1;
         if (step.index >= kMostObjects) {
@@ -1682,6 +1729,7 @@ private:
                 DrawIntoInterface();
             } else {
                 LayInterface();
+                ScreenDepth(record.interface_depth);
             }
         }
         std::span<const Vertex2D> vertices = tick.FlatVertices(record);
@@ -2017,12 +2065,15 @@ private:
         Barrier(frame.commands, interface_.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0,
                 VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT); // cleared before it's first drawn into
         BarrierDepth(frame.commands, depth_image_);
+        BarrierDepth(frame.commands, interface_depth_image_); // copied from the scene's before it's first needed
         drawing_to_ = TextureId::None;
         rendering_ = false;
         first_pass_ = true;
         drawing_interface_ = false;
         interface_holds_ = false;
         interface_clear_ = true;
+        interface_depth_ready_ = false;
+        screen_on_interface_depth_ = false;
         playing_ = true;
         EnsureRendering(); // clears the screen, whatever the tick draws to first
         return true;
@@ -2228,6 +2279,7 @@ private:
         shown_ = gpu_.MakeImage(target_width_, target_height_, 1, VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, kSceneFormat);
         has_shown_ = false;
         gpu_.MakeDepth(target_width_, target_height_, &depth_image_, &depth_memory_, &depth_view_);
+        gpu_.MakeDepth(target_width_, target_height_, &interface_depth_image_, &interface_depth_memory_, &interface_depth_view_);
     }
 
     const Image &Drawing() const { return drawing_to_ != TextureId::None ? Current(drawing_to_) : drawing_interface_ ? interface_ : target_; }
@@ -2235,6 +2287,51 @@ private:
     // Interface draws go into its own target, which starts each frame clear, until something else touches the screen.
     void DrawIntoInterface() {
         interface_holds_ = true;
+        UseInterface();
+    }
+
+    // The interface's depth starts each frame as the scene's, copied the first time something needs it, so a menu's draw sees the depth it saw when the two
+    // were one; the scene's then keeps the world, whatever the menu clears or draws.
+    void EnsureInterfaceDepth() {
+        if (interface_depth_ready_) {
+            return;
+        }
+        PauseRendering();
+        Frame                  &frame = frames_[frame_index_];
+        constexpr VkImageLayout kAttachment = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+        Barrier(frame.commands, depth_image_, kAttachment, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+                VK_ACCESS_2_TRANSFER_READ_BIT, 1, kDepthAspects);
+        Barrier(frame.commands, interface_depth_image_, kAttachment, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, 1, kDepthAspects);
+        std::array<VkImageCopy, 2> copies = {};
+        copies[0].srcSubresource = {VK_IMAGE_ASPECT_DEPTH_BIT, 0, 0, 1};
+        copies[0].dstSubresource = {VK_IMAGE_ASPECT_DEPTH_BIT, 0, 0, 1};
+        copies[0].extent = {target_width_, target_height_, 1};
+        copies[1] = copies[0];
+        copies[1].srcSubresource.aspectMask = VK_IMAGE_ASPECT_STENCIL_BIT;
+        copies[1].dstSubresource.aspectMask = VK_IMAGE_ASPECT_STENCIL_BIT;
+        vkCmdCopyImage(frame.commands, depth_image_, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, interface_depth_image_, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, static_cast<std::uint32_t>(copies.size()),
+                       copies.data());
+        Barrier(frame.commands, depth_image_, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, kAttachment, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT, 1, kDepthAspects);
+        Barrier(frame.commands, interface_depth_image_, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, kAttachment, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
+                VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT, 1, kDepthAspects);
+        interface_depth_ready_ = true;
+    }
+
+    // Which depth the screen is drawn against: the scene's, or for a draw of the interface's pass that stays on the screen, the interface's.
+    void ScreenDepth(bool interface_depth) {
+        if (interface_depth) {
+            EnsureInterfaceDepth();
+        }
+        if (screen_on_interface_depth_ != interface_depth) {
+            PauseRendering();
+            screen_on_interface_depth_ = interface_depth;
+        }
+    }
+
+    // Draws into the interface's target from here, without saying it holds anything: a clear of its depth alone doesn't.
+    void UseInterface() {
         if (drawing_interface_) {
             return;
         }
@@ -2304,9 +2401,10 @@ private:
         interface_clear_ = interface_clear_ && !clear_interface;
         const bool own_depth = target.depth_view != VK_NULL_HANDLE;
         VkRenderingAttachmentInfo depth = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
-        depth.imageView = own_depth ? target.depth_view : depth_view_;
+        const bool interface_depth = drawing_to_ == TextureId::None && (drawing_interface_ || screen_on_interface_depth_);
+        depth.imageView = interface_depth ? interface_depth_view_ : own_depth ? target.depth_view : depth_view_;
         depth.imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-        depth.loadOp = clear ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
+        depth.loadOp = clear && !interface_depth ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
         depth.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
         depth.clearValue.depthStencil = {0.0f, 0}; // reverse depth: 0 is far
         VkRenderingInfo rendering = {VK_STRUCTURE_TYPE_RENDERING_INFO};
@@ -2589,7 +2687,7 @@ private:
         EnsureRendering();
         VkDescriptorBufferInfo binding = {frame.objects.buffer, object * kObjectStride, sizeof(ObjectConstants)};
 
-        vkCmdBindPipeline(frame.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.For(material, false, true));
+        vkCmdBindPipeline(frame.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.For(material, false, true, drawing_interface_ && drawing_to_ == TextureId::None));
         Pipelines::SetDrawState(frame.commands, material);
         vkCmdBindVertexBuffers(frame.commands, 0, 1, &vertices, &vertex_offset);
         vkCmdBindIndexBuffer(frame.commands, indices, index_offset, VK_INDEX_TYPE_UINT32);
@@ -2859,6 +2957,11 @@ private:
     bool                                  drawing_interface_ = false; // while playing: interface draws are going into it
     bool                                  interface_holds_ = false;   // while playing: it holds what hasn't been laid on the screen yet
     bool                                  interface_clear_ = true;    // while playing: it's to be cleared the next time it's drawn into
+    bool                                  interface_depth_ready_ = false; // while playing: the interface's depth has been copied from the scene's this frame
+    bool                                  screen_on_interface_depth_ = false; // while playing: drawing on the screen against the interface's depth
+    VkImage                               interface_depth_image_ = VK_NULL_HANDLE; // the interface's own 3D tests against this, not the scene's depth
+    VkDeviceMemory                        interface_depth_memory_ = VK_NULL_HANDLE;
+    VkImageView                           interface_depth_view_ = VK_NULL_HANDLE;
     Camera                                camera_;
     std::map<MeshId, Mesh>                meshes_;
     std::uint32_t                         next_mesh_ = 0;

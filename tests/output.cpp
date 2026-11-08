@@ -322,6 +322,96 @@ int main() {
         Check("interface draws through their own target look as drawn straight on", within_a_level(interface_picture(noktus::Layer2D::Ui, false), interface_picture(noktus::Layer2D::World, false)));
         Check("and a fade after them still covers them", within_a_level(interface_picture(noktus::Layer2D::Ui, true), interface_picture(noktus::Layer2D::World, true)));
         {
+            // The menus' depth is the interface's own: a depth clear in the Menu pass leaves the scene's depth holding the world.
+            const auto     near_red = quad_of(0, 0, 640, 480, {1.0f, 0.0f, 0.0f, 1.0f});
+            auto           far_blue = quad_of(0, 0, 640, 480, {0.0f, 0.0f, 1.0f, 1.0f});
+            auto           red = near_red;
+            for (auto &vertex : red) {
+                vertex.depth = 1.0f;
+            }
+            for (auto &vertex : far_blue) {
+                vertex.depth = 0.5f;
+            }
+            noktus::Draw2D world;
+            world.layer = noktus::Layer2D::World;
+            world.material.fogged = false;
+            world.material.depth_test = noktus::DepthTest::NearerOrEqual;
+            world.material.depth_write = true;
+            renderer->BeginTick();
+            renderer->SetPass(noktus::Pass::Ground);
+            renderer->Clear({0.0f, 0.0f, 0.0f, 1.0f}, true, 0.0f, true, std::nullopt);
+            world.vertices = red;
+            renderer->Draw(world);
+            renderer->SetPass(noktus::Pass::Menu);
+            renderer->Clear({}, false, 0.0f, true, std::nullopt);
+            renderer->SetPass(noktus::Pass::Ground);
+            world.vertices = far_blue;
+            renderer->Draw(world);
+            renderer->EndTick();
+            std::uint32_t                   width = 0;
+            std::uint32_t                   height = 0;
+            const std::vector<std::uint8_t> shown = noktus::ReadScreen(*renderer, &width, &height);
+            const std::size_t               at = (static_cast<std::size_t>(height / 2) * width + width / 2) * 4;
+            Check("a depth clear in the Menu pass leaves the scene's depth as the world left it", at + 2 < shown.size() && shown[at] == 255 && shown[at + 2] == 0);
+
+            // The interface's depth starts as the scene's: a menu's model drawn before any of its clears is still hidden by the world. A draw of the Menu pass that
+            // stays on the screen tests against the interface's depth, which the menu cleared, while the world's next draw still sees the world.
+            constexpr noktus::Mat4 identity = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+            renderer->SetCamera({identity, identity});
+            const noktus::Color                 green = {0.0f, 1.0f, 0.0f, 1.0f};
+            const std::array<noktus::Vertex3D, 4> plane = {{{.position = {-1, -1, 0.5f}, .color = green},
+                                                            {.position = {1, -1, 0.5f}, .color = green},
+                                                            {.position = {1, 1, 0.5f}, .color = green},
+                                                            {.position = {-1, 1, 0.5f}, .color = green}}};
+            constexpr std::array<std::uint32_t, 6> indices = {0, 1, 2, 0, 2, 3};
+            noktus::MeshDraw                      model;
+            model.transform = model.local = model.projection = identity;
+            model.material.lit = false;
+            model.material.fogged = false;
+            model.material.depth_test = noktus::DepthTest::NearerOrEqual;
+            model.material.depth_write = true;
+            model.vertex_colors = true;
+            model.index_count = 6;
+            auto blue_menu = quad_of(0, 0, 640, 480, {0.0f, 0.0f, 1.0f, 1.0f});
+            auto yellow = quad_of(0, 0, 640, 480, {1.0f, 1.0f, 0.0f, 1.0f});
+            for (auto &vertex : blue_menu) {
+                vertex.depth = 0.5f;
+            }
+            for (auto &vertex : yellow) {
+                vertex.depth = 0.5f;
+            }
+            const auto picture_middle = [&] {
+                std::uint32_t                   w = 0;
+                std::uint32_t                   h = 0;
+                const std::vector<std::uint8_t> read = noktus::ReadScreen(*renderer, &w, &h);
+                const std::size_t               middle = (static_cast<std::size_t>(h / 2) * w + w / 2) * 4;
+                return middle + 2 < read.size() ? std::array<int, 3>{read[middle], read[middle + 1], read[middle + 2]} : std::array<int, 3>{-1, -1, -1};
+            };
+            renderer->BeginTick();
+            renderer->SetPass(noktus::Pass::Ground);
+            renderer->Clear({0.0f, 0.0f, 0.0f, 1.0f}, true, 0.0f, true, std::nullopt);
+            world.vertices = red;
+            renderer->Draw(world);
+            renderer->SetPass(noktus::Pass::Menu);
+            renderer->Draw(plane, indices, model);
+            renderer->EndTick();
+            Check("a menu's model before any of its clears is still hidden by the world", picture_middle() == std::array<int, 3>{255, 0, 0});
+            renderer->BeginTick();
+            renderer->SetPass(noktus::Pass::Ground);
+            renderer->Clear({0.0f, 0.0f, 0.0f, 1.0f}, true, 0.0f, true, std::nullopt);
+            world.vertices = red;
+            renderer->Draw(world);
+            renderer->SetPass(noktus::Pass::Menu);
+            renderer->Clear({}, false, 0.0f, true, std::nullopt);
+            world.vertices = blue_menu;
+            renderer->Draw(world);
+            renderer->SetPass(noktus::Pass::Ground);
+            world.vertices = yellow;
+            renderer->Draw(world);
+            renderer->EndTick();
+            Check("a Menu draw on the screen tests against the menu's depth, and the world's next against the world's", picture_middle() == std::array<int, 3>{0, 0, 255});
+        }
+        {
             // Laid on the screen, never on a surface being drawn to when the frame ends.
             const noktus::SurfaceId aside = renderer->Surface({.width = 64, .height = 64});
             const auto              mark = quad_of(0, 0, 640, 480, {0.0f, 0.0f, 1.0f, 1.0f});
