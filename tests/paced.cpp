@@ -302,6 +302,12 @@ int main() {
         renderer->EndTick();
         // Fresh memory may be zero anyway: it's the validation layer that sees a clear missed, from this drawing.
         Check("a new texture starts clear", Eighths(*renderer, 1.0f)[3] == '.');
+        std::vector<noktus::SurfaceId> surfaces;
+        Check("and surfaces", beside_presents("surfaces", [&] { surfaces.push_back(renderer->Surface({.width = 64, .height = 64})); }));
+        renderer->BeginTick();
+        Show(*renderer, static_cast<noktus::TextureId>(surfaces.front()), 64, 64);
+        renderer->EndTick();
+        Check("a new surface starts black", Eighths(*renderer, 1.0f)[3] == '.');
     }
     host.before_present = nullptr;
 

@@ -305,8 +305,14 @@ public:
 
     SurfaceId Surface(const SurfaceDesc &desc) override {
         const std::scoped_lock gpu(gpu_lock_);
-        const Image image = MakeSurface(SurfacePlacement(frame_, desc, target_width_, target_height_, fit_), desc.has_alpha, !desc.shares_scene_depth);
+        const Image image = MakeSurfaceImage(SurfacePlacement(frame_, desc, target_width_, target_height_, fit_), desc.has_alpha, !desc.shares_scene_depth);
         const auto  id = static_cast<TextureId>(++next_texture_);
+        // As a new texture is: a menu opening makes several, and waiting for the queue each time held the game's thread up for a refresh or more.
+        if (host_.paced) {
+            uncleared_textures_.push_back(id);
+        } else {
+            gpu_.OneShot([&](VkCommandBuffer commands) { ClearNewSurface(commands, image); });
+        }
         textures_[id] = image;
         surface_descs_[id] = desc;
         known_textures_[id] = {.width = image.width, .height = image.height, .levels = 1, .surface = true, .own_depth = image.depth != VK_NULL_HANDLE, .has_alpha = desc.has_alpha};
@@ -702,7 +708,8 @@ private:
                 VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_READ_BIT, image.levels);
     }
 
-    Image MakeSurface(const Placement &placement, bool has_alpha, bool own_depth) {
+    // A surface's image, which ClearNewSurface readies before anything uses it.
+    Image MakeSurfaceImage(const Placement &placement, bool has_alpha, bool own_depth) {
         Image image = gpu_.MakeImage(placement.width, placement.height, 1,
                                           VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, kSceneFormat);
         static_cast<Placement &>(image) = placement;
@@ -711,25 +718,33 @@ private:
         if (own_depth) {
             gpu_.MakeDepth(image.width, image.height, &image.depth, &image.depth_memory, &image.depth_view);
         }
-        gpu_.OneShot([&](VkCommandBuffer commands) {
-            Barrier(commands, image.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
-                    VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
-            VkClearColorValue black = {{0.0f, 0.0f, 0.0f, 1.0f}};
-            VkImageSubresourceRange range = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-            vkCmdClearColorImage(commands, image.image, VK_IMAGE_LAYOUT_GENERAL, &black, 1, &range);
-            CopiesDone(commands);
-            if (image.depth != VK_NULL_HANDLE) {
-                Barrier(commands, image.depth, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-                        VK_ACCESS_2_TRANSFER_WRITE_BIT, 1, kDepthAspects);
-                const VkClearDepthStencilValue far = {0.0f, 0}; // reverse depth: 0 is far
-                const VkImageSubresourceRange  depth_range = {kDepthAspects, 0, 1, 0, 1};
-                vkCmdClearDepthStencilImage(commands, image.depth, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &far, 1, &depth_range);
-                Barrier(commands, image.depth, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-                        VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
-                        VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, 1, kDepthAspects);
-            }
-        });
         return image;
+    }
+
+    Image MakeSurface(const Placement &placement, bool has_alpha, bool own_depth) {
+        Image image = MakeSurfaceImage(placement, has_alpha, own_depth);
+        gpu_.OneShot([&](VkCommandBuffer commands) { ClearNewSurface(commands, image); });
+        return image;
+    }
+
+    // Black, with far depth where it has its own, in the layouts drawing expects.
+    void ClearNewSurface(VkCommandBuffer commands, const Image &image) {
+        Barrier(commands, image.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
+        VkClearColorValue black = {{0.0f, 0.0f, 0.0f, 1.0f}};
+        VkImageSubresourceRange range = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        vkCmdClearColorImage(commands, image.image, VK_IMAGE_LAYOUT_GENERAL, &black, 1, &range);
+        CopiesDone(commands);
+        if (image.depth != VK_NULL_HANDLE) {
+            Barrier(commands, image.depth, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+                    VK_ACCESS_2_TRANSFER_WRITE_BIT, 1, kDepthAspects);
+            const VkClearDepthStencilValue far = {0.0f, 0}; // reverse depth: 0 is far
+            const VkImageSubresourceRange  depth_range = {kDepthAspects, 0, 1, 0, 1};
+            vkCmdClearDepthStencilImage(commands, image.depth, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &far, 1, &depth_range);
+            Barrier(commands, image.depth, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+                    VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+                    VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, 1, kDepthAspects);
+        }
     }
 
     static VkFilter ToFilter(Filter filter) { return filter == Filter::Nearest ? VK_FILTER_NEAREST : VK_FILTER_LINEAR; }
@@ -948,6 +963,10 @@ private:
             for (auto &[id, desc] : surface_descs_) {
                 const Image &from = old[next++];
                 const Image &to = textures_.at(id);
+                // Made since the last frame began, it holds nothing yet, and the next frame clears what replaces it.
+                if (std::ranges::contains(uncleared_textures_, id)) {
+                    continue;
+                }
                 // Frame to frame: where the frame lies in an image that follows the window depends on the window, and what's past it may not have anywhere to go.
                 const Rect all = {0.0f, 0.0f, static_cast<float>(from.logical_width), static_cast<float>(from.logical_height)};
                 RecordBlit(commands, from, PlaceRect(from, all), to, PlaceRect(to, all), VK_FILTER_LINEAR);
@@ -1625,7 +1644,8 @@ private:
         const Image &image = textures_.at(id);
         auto         twin = twins_.find(id);
         if (twin == twins_.end()) {
-            twin = twins_.emplace(id, Twin{MakeSurface(image, image.has_alpha, image.depth != VK_NULL_HANDLE)}).first;
+            twin = twins_.emplace(id, Twin{MakeSurfaceImage(image, image.has_alpha, image.depth != VK_NULL_HANDLE)}).first;
+            Recording([&](VkCommandBuffer commands) { ClearNewSurface(commands, twin->second.image); }); // in the frame being drawn, not waiting on the queue
         }
         if (!twin->second.active) {
             twin->second.active = true;
@@ -2147,7 +2167,17 @@ private:
         vertex_used_ = 0;
         uploads_used_ = 0;
         for (const TextureId texture : uncleared_textures_) {
-            ClearNewTexture(frame.commands, textures_.at(texture)); // retired only after a tick's first playing, which is this at the latest
+            // One made and destroyed between ticks can be retired before a frame begins, when the frames between are a picture shown again.
+            const auto found = textures_.find(texture);
+            if (found == textures_.end()) {
+                continue;
+            }
+            const Image &image = found->second;
+            if (image.surface) {
+                ClearNewSurface(frame.commands, image);
+            } else {
+                ClearNewTexture(frame.commands, image);
+            }
         }
         uncleared_textures_.clear();
 
@@ -3032,7 +3062,7 @@ private:
     std::int32_t                          scene_ = -1;
     std::map<TextureId, std::int32_t>     target_scenes_;
     std::map<TextureId, int>              doomed_textures_; // and the ticks to wait
-    std::vector<TextureId>                uncleared_textures_; // made since the last frame began
+    std::vector<TextureId>                uncleared_textures_; // textures and surfaces made since the last frame began
     std::map<MeshId, int>                 doomed_meshes_;
     std::vector<Image>                    unused_images_;  // the GPU has finished with them
     std::vector<Buffer>                   unused_buffers_;
