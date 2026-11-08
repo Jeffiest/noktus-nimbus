@@ -436,6 +436,35 @@ int main() {
             renderer->Draw(world);
             renderer->EndTick();
             Check("a Menu draw on the screen tests against the menu's depth, and the world's next against the world's", picture_middle() == std::array<int, 3>{0, 0, 255});
+
+            // A town's frame starts with the game's clear in the Menu pass, before anything is drawn: the interface's depth is then the frame's clear, made by clearing
+            // rather than copying the scene's, and a menu model after the world still draws over it.
+            renderer->BeginTick();
+            renderer->SetPass(noktus::Pass::Menu);
+            renderer->Clear({0.0f, 0.0f, 0.0f, 1.0f}, true, 0.0f, true, std::nullopt);
+            renderer->SetPass(noktus::Pass::Ground);
+            world.vertices = red;
+            renderer->Draw(world);
+            renderer->SetPass(noktus::Pass::Menu);
+            renderer->Draw(plane, indices, model);
+            renderer->EndTick();
+            const auto start_middle = picture_middle();
+            Check("a Menu clear before anything's drawn gives the interface the frame's own clear", start_middle[0] == 0 && start_middle[1] > 0 && start_middle[2] == 0); // the model's green over the world's red
+
+            // The world drawn into a surface sharing the scene's depth changes that depth too, so a menu model after it is hidden as on the screen.
+            const noktus::SurfaceId shared = renderer->Surface({.width = 640, .height = 480, .shares_scene_depth = true});
+            renderer->BeginTick();
+            renderer->DrawTo(shared);
+            renderer->SetPass(noktus::Pass::Ground);
+            world.vertices = red;
+            renderer->Draw(world);
+            renderer->DrawTo(noktus::SurfaceId::None);
+            renderer->SetPass(noktus::Pass::Menu);
+            renderer->Draw(plane, indices, model);
+            renderer->EndTick();
+            const auto shared_middle = picture_middle();
+            Check("a menu model after the world drawn into a surface sharing the scene's depth is still hidden", shared_middle[1] == 0);
+            renderer->DestroyTexture(renderer->SurfaceTexture(shared));
         }
         {
             // Laid on the screen, never on a surface being drawn to when the frame ends.

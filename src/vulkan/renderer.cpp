@@ -39,6 +39,7 @@ constexpr std::uint32_t kFramesInFlight = 2;
 // Timestamps a frame can write. The game's ticks change pass a dozen times at most; past this, later passes count towards the one before.
 constexpr std::uint32_t kMostTimestamps = 128;
 // What a span of a frame's GPU time counts towards, beside the passes.
+constexpr VkClearDepthStencilValue kFrameDepthClear = {0.0f, 0}; // what a frame's depth starts as: reverse depth, so 0 is far
 constexpr std::uint8_t  kStarting = 254; // before the first pass, which takes it over
 constexpr std::uint8_t  kFinishing = 255;
 static_assert(static_cast<std::size_t>(Pass::Count) < kStarting);
@@ -1720,6 +1721,7 @@ private:
             pixels = Both(pixels, FramePixels());
         }
         if (count != 0 && pixels.right > pixels.left && pixels.bottom > pixels.top) {
+            scene_depth_touched_ = scene_depth_touched_ || (step.clear_depth && rendering_scene_depth_);
             VkClearRect rect = {{{pixels.left, pixels.top}, {static_cast<std::uint32_t>(pixels.right - pixels.left), static_cast<std::uint32_t>(pixels.bottom - pixels.top)}}, 0, 1};
             vkCmdClearAttachments(frame.commands, count, attachments.data(), 1, &rect);
         }
@@ -1735,6 +1737,7 @@ private:
         attachment.aspectMask = VK_IMAGE_ASPECT_STENCIL_BIT;
         attachment.clearValue.depthStencil = {0.0f, 0};
         VkClearRect rect = {{{0, 0}, {Drawing().width, Drawing().height}}, 0, 1};
+        scene_depth_touched_ = scene_depth_touched_ || rendering_scene_depth_;
         vkCmdClearAttachments(frames_[frame_index_].commands, 1, &attachment, 1, &rect);
     }
 
@@ -2201,6 +2204,7 @@ private:
         interface_holds_ = false;
         interface_clear_ = true;
         interface_depth_ready_ = false;
+        scene_depth_touched_ = false;
         screen_on_interface_depth_ = false;
         playing_ = true;
         EnsureRendering(); // clears the screen, whatever the tick draws to first
@@ -2429,6 +2433,18 @@ private:
         PauseRendering();
         Frame                  &frame = frames_[frame_index_];
         constexpr VkImageLayout kAttachment = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+        if (!scene_depth_touched_) {
+            // The scene's depth is still the frame's clear, so the same clear gives what a copy would, without copying the screen's depth and stencil (milliseconds at 4K).
+            Barrier(frame.commands, interface_depth_image_, kAttachment, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                    VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, 1, kDepthAspects);
+            const VkClearDepthStencilValue far = kFrameDepthClear;
+            const VkImageSubresourceRange  range = {kDepthAspects, 0, 1, 0, 1};
+            vkCmdClearDepthStencilImage(frame.commands, interface_depth_image_, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &far, 1, &range);
+            Barrier(frame.commands, interface_depth_image_, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, kAttachment, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
+                    VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT, 1, kDepthAspects);
+            interface_depth_ready_ = true;
+            return;
+        }
         Barrier(frame.commands, depth_image_, kAttachment, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
                 VK_ACCESS_2_TRANSFER_READ_BIT, 1, kDepthAspects);
         Barrier(frame.commands, interface_depth_image_, kAttachment, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
@@ -2533,10 +2549,11 @@ private:
         VkRenderingAttachmentInfo depth = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
         const bool interface_depth = drawing_to_ == TextureId::None && (drawing_interface_ || screen_on_interface_depth_);
         depth.imageView = interface_depth ? interface_depth_view_ : own_depth ? target.depth_view : depth_view_;
+        rendering_scene_depth_ = depth.imageView == depth_view_;
         depth.imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
         depth.loadOp = clear && !interface_depth ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
         depth.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-        depth.clearValue.depthStencil = {0.0f, 0}; // reverse depth: 0 is far
+        depth.clearValue.depthStencil = kFrameDepthClear;
         VkRenderingInfo rendering = {VK_STRUCTURE_TYPE_RENDERING_INFO};
         rendering.renderArea.extent = {target.width, target.height};
         rendering.layerCount = 1;
@@ -2815,6 +2832,7 @@ private:
         const bool      textured = material.albedo != TextureId::None;
         const Image    &image = Current(textured ? material.albedo : white_);
         EnsureRendering();
+        scene_depth_touched_ = scene_depth_touched_ || rendering_scene_depth_;
         VkDescriptorBufferInfo binding = {frame.objects.buffer, object * kObjectStride, sizeof(ObjectConstants)};
 
         vkCmdBindPipeline(frame.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.For(material, false, true, drawing_interface_ && drawing_to_ == TextureId::None));
@@ -2831,6 +2849,7 @@ private:
         const bool         textured = material.albedo != TextureId::None;
         const Image       &image = Current(textured ? material.albedo : white_);
         EnsureRendering();
+        scene_depth_touched_ = scene_depth_touched_ || rendering_scene_depth_;
         const bool         lines = draw.primitive == Primitive2D::Lines || draw.primitive == Primitive2D::LineStrip;
         std::vector<GpuVertex> out;
         out.reserve(v.size() * 2);
@@ -3102,6 +3121,8 @@ private:
     bool                                  interface_clear_ = true;    // while playing: it's to be cleared the next time it's drawn into
     bool                                  interface_depth_ready_ = false; // while playing: the interface's depth has been copied from the scene's this frame
     bool                                  screen_on_interface_depth_ = false; // while playing: drawing on the screen against the interface's depth
+    bool                                  scene_depth_touched_ = false;   // while playing: something may have changed the scene's depth or stencil since the frame's clear
+    bool                                  rendering_scene_depth_ = false; // the rendering under way has the scene's depth attached
     VkImage                               interface_depth_image_ = VK_NULL_HANDLE; // the interface's own 3D tests against this, not the scene's depth
     VkDeviceMemory                        interface_depth_memory_ = VK_NULL_HANDLE;
     VkImageView                           interface_depth_view_ = VK_NULL_HANDLE;

@@ -17,7 +17,7 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
 | Area | Agent or tool | Since | Task |
 |---|---|---|---|
 | Step 4 | Claude | 2026-11-06 | Finishing the step, with the owner's go-ahead: Windows and macOS next |
-| Step 6 | Claude | 2026-11-07 | Materials and passes, on the owner's go-ahead: [STEP6_PLAN.md](STEP6_PLAN.md), slice 4 built (nearest first); the Menu pass's cost at 4K next, then slice 5 |
+| Step 6 | Claude | 2026-11-07 | Materials and passes, on the owner's go-ahead: [STEP6_PLAN.md](STEP6_PLAN.md), slice 4 built (nearest first), the Menu pass's 4K cost fixed; slice 5 next |
 | Old renderer | Claude | 2026-11-07 | Off by default, with a toggle for testing, on the owner's order: [REMOVAL_PLAN.md](REMOVAL_PLAN.md) |
 
 ## Done so far
