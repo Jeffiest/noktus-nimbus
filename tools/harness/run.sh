@@ -5,7 +5,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT=/mnt/Home/GitHub/MoonSea/disc-derived
 LABEL="${1:?usage: run.sh <label> [reference]}"
-REFERENCE="$ROOT/reference/${2:-noktus-interface}"
+REFERENCE="$ROOT/reference/${2:-noktus-opaque-first}"
 OUT="$ROOT/runs/$LABEL"
 BUILD=/mnt/Home/GitHub/Chronicle/port/build/sdk-test
 rm -rf "$OUT"
