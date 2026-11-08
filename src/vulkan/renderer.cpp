@@ -268,7 +268,7 @@ public:
         std::memcpy(mesh.indices.mapped, indices.data(), indices.size_bytes());
         const auto id = static_cast<MeshId>(++next_mesh_);
         meshes_[id] = mesh;
-        known_meshes_[id] = {vertices.size(), LeastAlpha(vertices)};
+        known_meshes_[id] = {vertices.size(), LeastAlpha(vertices), BoundsOf(vertices)};
         return id;
     }
 
@@ -278,6 +278,7 @@ public:
             return;
         }
         known_meshes_.at(id).min_alpha = std::min(facts->min_alpha, LeastAlpha(vertices));
+        known_meshes_.at(id).bounds.Merge(BoundsOf(vertices));
         if (Describing()) {
             const auto first_vertex = static_cast<std::uint32_t>(tick_->vertices.size());
             tick_->vertices.insert(tick_->vertices.end(), vertices.begin(), vertices.end());
@@ -415,6 +416,7 @@ public:
         Tick::MeshRecord record;
         record.draw = draw;
         record.classed = ClassOf(draw.material, false, Layer2D::World, false, MeshAlpha(draw.opacity * (draw.vertex_colors ? mesh->min_alpha : 1.0f)));
+        record.nearness = record.classed.draw_class == DrawClass::Opaque ? Nearness(EyeFrom(draw), mesh->bounds) : 0.0f; // only the opaque are sorted by it
         AddMesh(std::move(record));
     }
 
@@ -448,6 +450,7 @@ public:
         Tick::MeshRecord record;
         record.draw = draw;
         record.classed = ClassOf(draw.material, false, Layer2D::World, false, MeshAlpha(draw.opacity * (draw.vertex_colors ? LeastAlpha(vertices) : 1.0f)));
+        record.nearness = record.classed.draw_class == DrawClass::Opaque ? Nearness(EyeFrom(draw), BoundsOf(vertices)) : 0.0f;
         record.immediate = true;
         record.first_vertex = static_cast<std::uint32_t>(tick_->vertices.size());
         record.vertex_count = static_cast<std::uint32_t>(vertices.size());
@@ -778,6 +781,7 @@ private:
     struct MeshFacts {
         std::size_t vertices = 0;
         float       min_alpha = 1.0f; // the least vertex alpha it has held
+        Bounds      bounds;           // every point it has held
     };
 
     const TextureFacts *LiveTexture(TextureId id) const {
@@ -1437,6 +1441,9 @@ private:
         }
         return result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR; // anything else, the next frame finds out about the swapchain
     }
+
+    // Object to eye, as the camera stands for this draw: what the mesh shader takes it through before projecting.
+    Mat4 EyeFrom(const MeshDraw &draw) const { return Multiply(Multiply(Multiply(camera_.view, draw.projection), draw.transform), draw.local); }
 
     void AddMesh(Tick::MeshRecord &&record) {
         const Material &material = record.draw.material;

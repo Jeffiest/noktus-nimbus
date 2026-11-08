@@ -81,6 +81,7 @@ struct Tick {
         bool          interface_depth = false;  /**< In a pass of the interface, but drawn on the screen: it still tests against the interface's depth. */
         std::uint32_t view = 0;          /**< Into views. */
         Mat4          projection{};      /**< Eye to clip. */
+        float         nearness = 0.0f;   /**< How near the eye its mesh's box comes (Nearness). */
         bool          immediate = false; /**< Its vertices and indices live in this tick. */
         std::uint32_t first_vertex = 0;
         std::uint32_t vertex_count = 0;

@@ -1,15 +1,36 @@
 #pragma once
 
 #include <cstdint>
+#include <limits>
+#include <span>
 #include <vector>
 
 #include "tick.hpp"
 
 namespace noktus {
 
+/** The box a mesh's points fill. Empty until one is added. */
+struct Bounds {
+    Vec3 low{std::numeric_limits<float>::infinity(), std::numeric_limits<float>::infinity(), std::numeric_limits<float>::infinity()};
+    Vec3 high{-std::numeric_limits<float>::infinity(), -std::numeric_limits<float>::infinity(), -std::numeric_limits<float>::infinity()};
+
+    bool Empty() const { return low.x > high.x; }
+    void Add(const Vec3 &point);
+    void Merge(const Bounds &other);
+};
+
+Bounds BoundsOf(std::span<const Vertex3D> vertices);
+
 /**
- * The order a tick's commands are played in. Within each stretch of drawing on the screen, the world's opaque and cutout meshes go first, in the order the game
- * gave them, so that what's drawn after them is tested against their depth rather than drawn over: the start of drawing by pass, not by the game's order.
+ * How near the eye a box comes, placed in eye space by eye_from_object: the distance from the eye to the box its corners make there, 0 when the eye is inside it.
+ * Infinite for an empty box. What the world's opaque surfaces are played nearest first by.
+ */
+float Nearness(const Mat4 &eye_from_object, const Bounds &bounds);
+
+/**
+ * The order a tick's commands are played in. Within each stretch of drawing on the screen, the world's opaque meshes go first, nearest first, then its cutouts in
+ * the order the game gave them, so that what's drawn after them is tested against their depth rather than drawn over, and each cutout's soft edge blends with the
+ * solid world behind it: the start of drawing by pass, not by the game's order. Equally near opaque meshes keep the game's order.
  *
  * Nothing moves past a fence: the sky, which a cutout's soft edge has to blend with, a change of target, a clear, a grab or copy, an update to a texture or mesh,
  * a depth read, a shadow volume (characters stay after the shadows they mustn't be darkened by), anything covering the frame or ignoring depth (depth of field is
