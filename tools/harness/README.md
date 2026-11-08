@@ -54,7 +54,7 @@ Measures the old renderer in every scene, one at a time, from a Release build, w
 
 ## Mirror
 
-The default reference, `reference/noktus-frozen`, holds the last pictures Noktus made with the old renderer beside it, and `run.sh` compares scenes with those.
+The default reference, `reference/noktus-interface`, holds the pictures Noktus made once the interface had a target of its own (step 6, slice 3), which the owner accepted on 2026-11-07, one level of rounding and all: `run.sh` compares scenes with those. `reference/noktus-frozen` holds the last pictures Noktus made with the old renderer beside it.
 
 `capture.py --renderer kazarov` has the old renderer draw each scene. Add `--mirror` and Noktus draws it too, offscreen, and `mirror.py <folder>` compares the two pictures. Render targets are never read across, or the mirror would show the old renderer's own drawing and prove nothing.
 
