@@ -268,6 +268,82 @@ int main() {
         Check("and the last one named carries on into the next tick", kept.size() == 1 && kept[0].pass == noktus::Pass::Overlay);
         Check("every pipeline drawn with here was made ahead", noktus::TakePace(*renderer).late_pipelines == 0);
 
+        // The interface goes to a target of its own, laid over the screen: alpha, additive and opaque draws there give what drawing straight on gives, to within
+        // rounding, and a fade after them still covers them.
+        const auto quad_of = [](float left, float top, float right, float bottom, noktus::Color color) {
+            return std::array<noktus::Vertex2D, 4>{{{.x = left, .y = top, .color = color}, {.x = right, .y = top, .color = color}, {.x = right, .y = bottom, .color = color},
+                                                    {.x = left, .y = bottom, .color = color}}};
+        };
+        const auto interface_picture = [&](noktus::Layer2D layer, bool fade) {
+            const auto     back = quad_of(0, 0, 640, 480, {0.2f, 0.5f, 0.3f, 1.0f});
+            const auto     glass = quad_of(100, 100, 400, 300, {0.9f, 0.3f, 0.1f, 0.6f});
+            const auto     glow = quad_of(200, 150, 500, 350, {0.2f, 0.2f, 0.6f, 0.5f});
+            const auto     solid = quad_of(300, 250, 350, 280, {0.1f, 0.7f, 0.9f, 0.4f});
+            const auto     dark = quad_of(0, 0, 640, 480, {0.0f, 0.0f, 0.0f, 0.5f});
+            noktus::Draw2D draw2d;
+            draw2d.material.fogged = false;
+            draw2d.material.depth_test = noktus::DepthTest::Always;
+            draw2d.material.depth_write = false;
+            draw2d.material.blend = noktus::Blend::Alpha;
+            renderer->BeginTick();
+            renderer->Clear({0.0f, 0.0f, 0.0f, 1.0f}, true, 0.0f, true, std::nullopt);
+            draw2d.layer = noktus::Layer2D::World;
+            draw2d.vertices = back;
+            renderer->Draw(draw2d);
+            draw2d.layer = layer;
+            draw2d.vertices = glass;
+            renderer->Draw(draw2d);
+            draw2d.material.blend = noktus::Blend::Additive;
+            draw2d.vertices = glow;
+            renderer->Draw(draw2d);
+            draw2d.material.blend = noktus::Blend::Opaque;
+            draw2d.vertices = solid;
+            renderer->Draw(draw2d);
+            if (fade) {
+                draw2d.layer = noktus::Layer2D::Cover;
+                draw2d.material.blend = noktus::Blend::Alpha;
+                draw2d.vertices = dark;
+                renderer->Draw(draw2d);
+            }
+            renderer->EndTick();
+            std::uint32_t width = 0;
+            std::uint32_t height = 0;
+            return noktus::ReadScreen(*renderer, &width, &height);
+        };
+        const auto within_a_level = [](const std::vector<std::uint8_t> &a, const std::vector<std::uint8_t> &b) {
+            bool close = a.size() == b.size() && !a.empty();
+            for (std::size_t i = 0; close && i < a.size(); i += 4) {
+                for (std::size_t c = 0; c < 3; c++) {
+                    close = close && std::abs(static_cast<int>(a[i + c]) - static_cast<int>(b[i + c])) <= 1;
+                }
+            }
+            return close;
+        };
+        Check("interface draws through their own target look as drawn straight on", within_a_level(interface_picture(noktus::Layer2D::Ui, false), interface_picture(noktus::Layer2D::World, false)));
+        Check("and a fade after them still covers them", within_a_level(interface_picture(noktus::Layer2D::Ui, true), interface_picture(noktus::Layer2D::World, true)));
+        {
+            // Laid on the screen, never on a surface being drawn to when the frame ends.
+            const noktus::SurfaceId aside = renderer->Surface({.width = 64, .height = 64});
+            const auto              mark = quad_of(0, 0, 640, 480, {0.0f, 0.0f, 1.0f, 1.0f});
+            noktus::Draw2D          over;
+            over.material.fogged = false;
+            over.material.depth_test = noktus::DepthTest::Always;
+            over.material.depth_write = false;
+            over.layer = noktus::Layer2D::Ui;
+            over.vertices = mark;
+            renderer->BeginTick();
+            renderer->Clear({0.0f, 0.0f, 0.0f, 1.0f}, true, 0.0f, true, std::nullopt);
+            renderer->Draw(over);
+            renderer->DrawTo(aside);
+            renderer->EndTick();
+            std::uint32_t                   width = 0;
+            std::uint32_t                   height = 0;
+            const std::vector<std::uint8_t> shown = noktus::ReadScreen(*renderer, &width, &height);
+            const std::size_t               at = (static_cast<std::size_t>(height / 2) * width + width / 2) * 4;
+            Check("the interface goes on the screen even when a surface is being drawn to as the frame ends", at + 2 < shown.size() && shown[at + 2] == 255 && shown[at] == 0);
+            renderer->DestroyTexture(renderer->SurfaceTexture(aside));
+        }
+
         // A draw's class takes what its texture holds at every level, and a texture copied into is no longer known.
         const auto class_of = [&](noktus::TextureId texture) {
             noktus::TakeClassTally(*renderer);

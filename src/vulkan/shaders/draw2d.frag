@@ -15,6 +15,7 @@ const uint kTextured = 1u;
 const uint kNoTextureAlpha = 2u; // the texture's alpha doesn't count: missing_alpha stands in
 const uint kBlackIsClear = 4u;
 const uint kFog = 8u;
+const uint kSolidAlpha = 16u; // drawn into the interface's target, where an opaque draw covers what's under it whole
 
 layout(location = 0) in vec2 v_uv;
 layout(location = 1) in vec4 v_color;
@@ -49,7 +50,7 @@ void main() {
         discard;
     }
     if (surface.class_color.a > 0.0) {
-        out_color = vec4(surface.class_color.rgb, clamp(color.a, 0.0, 1.0));
+        out_color = vec4(surface.class_color.rgb, (surface.flags & kSolidAlpha) != 0u ? 1.0 : clamp(color.a, 0.0, 1.0));
         return;
     }
     if ((surface.flags & kFog) != 0u) {
@@ -58,4 +59,7 @@ void main() {
     // As an 8-bit target would, which is what everything drawn here was made for: colours and alpha run to nearly 2, and past 1 they'd
     // change how a blend works, not just how bright it is. Goes when the scene goes linear.
     out_color = clamp(color, 0.0, 1.0);
+    if ((surface.flags & kSolidAlpha) != 0u) {
+        out_color.a = 1.0;
+    }
 }

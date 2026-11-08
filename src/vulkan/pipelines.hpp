@@ -78,6 +78,7 @@ constexpr std::uint32_t kTextured = 1;
 constexpr std::uint32_t kNoTextureAlpha = 2;
 constexpr std::uint32_t kBlackIsClear = 4;
 constexpr std::uint32_t kFog = 8;
+constexpr std::uint32_t kSolidAlpha = 16;
 
 /**
  * The pipelines and samplers materials need. Every material's pipeline is made when this starts, on threads of its own, so that drawing never waits for one;
@@ -91,8 +92,15 @@ public:
     Pipelines(const Pipelines &) = delete;
     Pipelines &operator=(const Pipelines &) = delete;
 
-    /** Depth, culling and the stencil come from the material with each draw: see SetDrawState. */
-    VkPipeline                    For(const Material &material, bool lines, bool mesh);
+    /**
+     * Depth, culling and the stencil come from the material with each draw: see SetDrawState. In the interface's target (interface) alpha adds up as
+     * coverage, so that the target can be laid over the scene; only the blends InterfaceHolds says can go there.
+     */
+    VkPipeline                    For(const Material &material, bool lines, bool mesh, bool interface = false);
+    /** Whether a blend can be drawn into the interface's target and give, laid over the scene, what drawing onto the scene gives. */
+    static bool                   InterfaceHolds(Blend blend);
+    /** Lays the interface's target over the scene, leaving the scene's alpha. */
+    VkPipeline                    Composite() const { return composite_; }
     /** Sets what a material says of depth, culling and the stencil, after binding its pipeline. */
     static void                   SetDrawState(VkCommandBuffer commands, const Material &material);
     /** Draws a finished picture over the whole of an image of this format. */
@@ -107,13 +115,14 @@ public:
     PFN_vkCmdPushDescriptorSetKHR PushDescriptors() const { return push_descriptors_; }
 
 private:
-    using PipelineKey = std::tuple<Blend, bool, bool, bool>; // blend, writes colour, lines, mesh
+    using PipelineKey = std::tuple<Blend, bool, bool, bool, bool>; // blend, writes colour, lines, mesh, the interface's target
     static constexpr unsigned kMostMakers = 8;
     using SamplerKey = std::tuple<Filter, Wrap, Wrap, int>;
 
     VkShaderModule Module(const std::uint32_t *code, std::size_t bytes) const;
     VkPipeline     MakeMaterial(const PipelineKey &key) const;
     VkPipeline     MakeOutput(VkFormat format) const;
+    VkPipeline     MakeComposite() const;
     void           MakeAhead();
     bool           Ours(std::span<const char> data) const;
     void           OpenCache(VkPhysicalDevice physical);
@@ -131,6 +140,8 @@ private:
     VkShaderModule                    fragment_module_ = VK_NULL_HANDLE;
     VkShaderModule                    output_vertex_module_ = VK_NULL_HANDLE;
     VkShaderModule                    output_fragment_module_ = VK_NULL_HANDLE;
+    VkShaderModule                    interface_module_ = VK_NULL_HANDLE;
+    VkPipeline                        composite_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout             set_layout_ = VK_NULL_HANDLE;
     VkPipelineLayout                  pipeline_layout_ = VK_NULL_HANDLE;
     PFN_vkCmdPushDescriptorSetKHR     push_descriptors_ = nullptr;

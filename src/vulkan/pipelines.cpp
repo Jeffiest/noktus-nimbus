@@ -19,6 +19,7 @@
 #include "mesh_vert.h"
 #include "output_frag.h"
 #include "output_vert.h"
+#include "interface_frag.h"
 #include "vulkan/gpu.hpp"
 
 namespace noktus {
@@ -30,6 +31,7 @@ Pipelines::Pipelines(VkDevice device, VkPhysicalDevice physical, std::filesystem
     fragment_module_ = Module(k_draw2d_frag, sizeof(k_draw2d_frag));
     output_vertex_module_ = Module(k_output_vert, sizeof(k_output_vert));
     output_fragment_module_ = Module(k_output_frag, sizeof(k_output_frag));
+    interface_module_ = Module(k_interface_frag, sizeof(k_interface_frag));
 
     std::array<VkDescriptorSetLayoutBinding, 2> bindings = {};
     bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
@@ -53,6 +55,7 @@ Pipelines::Pipelines(VkDevice device, VkPhysicalDevice physical, std::filesystem
     Check(vkCreatePipelineLayout(device_, &pipeline, nullptr, &pipeline_layout_), "vkCreatePipelineLayout");
     push_descriptors_ = reinterpret_cast<PFN_vkCmdPushDescriptorSetKHR>(vkGetDeviceProcAddr(device_, "vkCmdPushDescriptorSetKHR"));
     MakeAhead();
+    composite_ = MakeComposite();
     SaveCache();
 }
 
@@ -64,6 +67,7 @@ Pipelines::~Pipelines() {
     for (auto &[format, pipeline] : output_pipelines_) {
         vkDestroyPipeline(device_, pipeline, nullptr);
     }
+    vkDestroyPipeline(device_, composite_, nullptr);
     for (auto &[key, sampler] : samplers_) {
         vkDestroySampler(device_, sampler, nullptr);
     }
@@ -75,6 +79,7 @@ Pipelines::~Pipelines() {
     vkDestroyShaderModule(device_, fragment_module_, nullptr);
     vkDestroyShaderModule(device_, output_vertex_module_, nullptr);
     vkDestroyShaderModule(device_, output_fragment_module_, nullptr);
+    vkDestroyShaderModule(device_, interface_module_, nullptr);
 }
 
 VkShaderModule Pipelines::Module(const std::uint32_t *code, std::size_t bytes) const {
@@ -242,8 +247,72 @@ VkPipeline Pipelines::MakeOutput(VkFormat format) const {
     return pipeline;
 }
 
-VkPipeline Pipelines::For(const Material &material, bool lines, bool mesh) {
-    const PipelineKey key = {material.blend, material.writes_color, lines, mesh};
+VkPipeline Pipelines::MakeComposite() const {
+    std::array<VkPipelineShaderStageCreateInfo, 2> stages = {};
+    stages[0] = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
+    stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
+    stages[0].module = output_vertex_module_;
+    stages[0].pName = "main";
+    stages[1] = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
+    stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+    stages[1].module = interface_module_;
+    stages[1].pName = "main";
+    VkPipelineVertexInputStateCreateInfo input = {VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
+    VkPipelineInputAssemblyStateCreateInfo assembly = {VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
+    assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+    VkPipelineViewportStateCreateInfo viewport = {VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
+    viewport.viewportCount = 1;
+    viewport.scissorCount = 1;
+    VkPipelineRasterizationStateCreateInfo raster = {VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
+    raster.polygonMode = VK_POLYGON_MODE_FILL;
+    raster.cullMode = VK_CULL_MODE_NONE;
+    raster.lineWidth = 1.0f;
+    VkPipelineMultisampleStateCreateInfo multisample = {VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
+    multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+    VkPipelineColorBlendAttachmentState blend = {};
+    // Over, with the interface's colour already weighted by its alpha. The scene's alpha stays as the scene left it.
+    blend.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT;
+    blend.blendEnable = VK_TRUE;
+    blend.srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
+    blend.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+    blend.colorBlendOp = VK_BLEND_OP_ADD;
+    VkPipelineColorBlendStateCreateInfo color_blend = {VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
+    color_blend.attachmentCount = 1;
+    color_blend.pAttachments = &blend;
+    const std::array<VkDynamicState, 2> dynamics = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
+    VkPipelineDynamicStateCreateInfo dynamic = {VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
+    dynamic.dynamicStateCount = static_cast<std::uint32_t>(dynamics.size());
+    dynamic.pDynamicStates = dynamics.data();
+    VkPipelineRenderingCreateInfo rendering = {VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO};
+    rendering.colorAttachmentCount = 1;
+    rendering.pColorAttachmentFormats = &kSceneFormat;
+    rendering.depthAttachmentFormat = kDepthFormat; // laid on while the scene is being drawn, its depth attached and left alone
+    rendering.stencilAttachmentFormat = kDepthFormat;
+    VkPipelineDepthStencilStateCreateInfo depth = {VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
+    VkGraphicsPipelineCreateInfo info = {VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
+    info.pNext = &rendering;
+    info.stageCount = static_cast<std::uint32_t>(stages.size());
+    info.pStages = stages.data();
+    info.pVertexInputState = &input;
+    info.pInputAssemblyState = &assembly;
+    info.pViewportState = &viewport;
+    info.pRasterizationState = &raster;
+    info.pMultisampleState = &multisample;
+    info.pColorBlendState = &color_blend;
+    info.pDepthStencilState = &depth;
+    info.pDynamicState = &dynamic;
+    info.layout = pipeline_layout_;
+    VkPipeline pipeline = VK_NULL_HANDLE;
+    Check(vkCreateGraphicsPipelines(device_, cache_, 1, &info, nullptr, &pipeline), "vkCreateGraphicsPipelines");
+    return pipeline;
+}
+
+bool Pipelines::InterfaceHolds(Blend blend) {
+    return blend == Blend::Opaque || blend == Blend::Alpha || blend == Blend::Additive || blend == Blend::AddFixed;
+}
+
+VkPipeline Pipelines::For(const Material &material, bool lines, bool mesh, bool interface) {
+    const PipelineKey key = {material.blend, material.writes_color, lines, mesh, interface};
     const auto        found = pipelines_.find(key);
     if (found != pipelines_.end()) {
         return found->second;
@@ -271,7 +340,7 @@ void Pipelines::SetDrawState(VkCommandBuffer commands, const Material &material)
 }
 
 VkPipeline Pipelines::MakeMaterial(const PipelineKey &key) const {
-    const auto [blend_mode, writes_color, lines, mesh] = key;
+    const auto [blend_mode, writes_color, lines, mesh, interface] = key;
     std::array<VkPipelineShaderStageCreateInfo, 2> stages = {};
     stages[0] = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
     stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
@@ -351,6 +420,22 @@ VkPipeline Pipelines::MakeMaterial(const PipelineKey &key) const {
             blend.dstColorBlendFactor = VK_BLEND_FACTOR_ONE;
             break;
     }
+    // In the interface's target alpha is how much is covered: an alpha blend covers by its alpha more, what's added covers nothing more, and an opaque draw (kSolidAlpha) covers it all.
+    if (interface) {
+        blend.blendEnable = VK_TRUE;
+        if (blend_mode == Blend::Opaque) {
+            blend.srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
+            blend.dstColorBlendFactor = VK_BLEND_FACTOR_ZERO;
+            blend.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+            blend.dstAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
+        } else if (blend_mode == Blend::Alpha) {
+            blend.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+            blend.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+        } else {
+            blend.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
+            blend.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+        }
+    }
     VkPipelineColorBlendStateCreateInfo color_blend = {VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
     color_blend.attachmentCount = 1;
     color_blend.pAttachments = &blend;
@@ -390,7 +475,10 @@ void Pipelines::MakeAhead() {
         for (const bool writes_color : {false, true}) {
             for (const bool lines : {false, true}) {
                 for (const bool mesh : {false, true}) {
-                    keys.emplace_back(static_cast<Blend>(blend), writes_color, lines, mesh);
+                    keys.emplace_back(static_cast<Blend>(blend), writes_color, lines, mesh, false);
+                }
+                if (InterfaceHolds(static_cast<Blend>(blend))) {
+                    keys.emplace_back(static_cast<Blend>(blend), writes_color, lines, false, true);
                 }
             }
         }

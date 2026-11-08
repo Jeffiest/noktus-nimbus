@@ -415,6 +415,7 @@ public:
         record.follows_interface_size = draw.follows_interface_size;
         record.over_the_window = draw.over_the_window;
         record.classed = ClassOf(draw.material, true, draw.layer, draw.over_the_window, LeastAlpha(draw.vertices));
+        record.interface_target = OnInterfaceTarget(record);
         record.scene = draw.material.depth_test != DepthTest::Always ? scene_ : -1;
         record.first_vertex = static_cast<std::uint32_t>(tick_->flat_vertices.size());
         record.vertex_count = static_cast<std::uint32_t>(draw.vertices.size());
@@ -770,6 +771,15 @@ private:
         facts.alpha.known = facts.seen.known && (facts.whole_levels & every) == every;
     }
 
+    // The interface's 2D goes to a target of its own when that target, laid over the screen, gives what drawing onto the screen would. Draws using depth, and
+    // the title, opening and attract movie, which are whole pictures and read their own alpha back, stay on the screen.
+    bool OnInterfaceTarget(const Tick::FlatRecord &record) const {
+        const Material &material = record.material;
+        return recording_to_ == TextureId::None && record.classed.draw_class == DrawClass::Interface && Pipelines::InterfaceHolds(material.blend) &&
+               material.depth_test == DepthTest::Always && !material.depth_write && material.shadow_volume == ShadowVolume::None && pass_ != Pass::Title &&
+               pass_ != Pass::Opening && pass_ != Pass::Attract;
+    }
+
     // Classes a draw on the game's thread as it's given, and counts it.
     Classed ClassOf(const Material &material, bool flat, Layer2D layer, bool over_the_window, float min_vertex_alpha) {
         const TextureFacts *texture = material.albedo != TextureId::None ? LiveTexture(material.albedo) : nullptr;
@@ -882,6 +892,7 @@ private:
         twins_.clear();
         gpu_.DestroyImage(older_frame_);
         gpu_.DestroyImage(target_);
+        gpu_.DestroyImage(interface_);
         gpu_.DestroyImage(shown_);
         DestroyDepth();
         CreateTarget();
@@ -1578,6 +1589,7 @@ private:
 
     void Run(const Tick &, const Tick::DrawTo &step) {
         PauseRendering();
+        drawing_interface_ = false; // what it holds waits for the screen
         if (moment_ != nullptr && step.target != TextureId::None) {
             ActivateTwin(step.target, true);
         }
@@ -1586,6 +1598,9 @@ private:
 
     void Run(const Tick &, const Tick::Clear &step) {
         Frame &frame = frames_[frame_index_];
+        if (drawing_to_ == TextureId::None) {
+            LayInterface();
+        }
         EnsureRendering();
         std::array<VkClearAttachment, 2> attachments = {};
         std::uint32_t                    count = 0;
@@ -1612,6 +1627,9 @@ private:
     }
 
     void Run(const Tick &, const Tick::ClearShadowVolumes &) {
+        if (drawing_to_ == TextureId::None) {
+            LayInterface();
+        }
         EnsureRendering();
         VkClearAttachment attachment = {};
         attachment.aspectMask = VK_IMAGE_ASPECT_STENCIL_BIT;
@@ -1622,6 +1640,9 @@ private:
 
     void Run(const Tick &tick, const Tick::Mesh &step) {
         const Tick::MeshRecord &record = tick.meshes[step.index];
+        if (drawing_to_ == TextureId::None) {
+            LayInterface();
+        }
         const std::int32_t      match = Moving() ? link_.meshes[step.index] : -1;
         if (step.index >= kMostObjects) {
             dropped_++;
@@ -1656,6 +1677,13 @@ private:
 
     void Run(const Tick &tick, const Tick::Flat &step) {
         const Tick::FlatRecord   &record = tick.flats[step.index];
+        if (drawing_to_ == TextureId::None) {
+            if (record.interface_target) {
+                DrawIntoInterface();
+            } else {
+                LayInterface();
+            }
+        }
         std::span<const Vertex2D> vertices = tick.FlatVertices(record);
         // A picture of the screen, taken again for this frame, already stands where this frame's camera put things: carrying it would move it twice.
         const bool of_screen = OfScreen(record.material.albedo);
@@ -1751,6 +1779,9 @@ private:
             ActivateTwin(step.to, true);
             NoteOfScreen(step.to, step.from == TextureId::None || OfScreen(step.from));
         }
+        if (step.from == TextureId::None || step.to == TextureId::None) {
+            LayInterface();
+        }
         const Image &from = step.from == TextureId::None ? target_ : Current(step.from);
         const Image &to = step.to == TextureId::None ? target_ : Current(step.to);
         Copy(from, step.from_rect, to, step.to_rect, ToFilter(step.filter));
@@ -1761,6 +1792,7 @@ private:
             ActivateTwin(step.surface, false);
             NoteOfScreen(step.surface, true);
         }
+        LayInterface();
         const Image &image = Current(step.surface);
         Copy(target_, {0, 0, target_.logical_width, target_.logical_height}, image, {0, 0, image.logical_width, image.logical_height}, VK_FILTER_LINEAR);
     }
@@ -1982,10 +2014,15 @@ private:
 
         Barrier(frame.commands, target_.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0,
                 VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
+        Barrier(frame.commands, interface_.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0,
+                VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT); // cleared before it's first drawn into
         BarrierDepth(frame.commands, depth_image_);
         drawing_to_ = TextureId::None;
         rendering_ = false;
         first_pass_ = true;
+        drawing_interface_ = false;
+        interface_holds_ = false;
+        interface_clear_ = true;
         playing_ = true;
         EnsureRendering(); // clears the screen, whatever the tick draws to first
         return true;
@@ -1993,6 +2030,7 @@ private:
 
     void EndFrame() {
         Frame &frame = frames_[frame_index_];
+        LayInterface();
         PauseRendering();
         playing_ = false;
         Barrier(frame.commands, target_.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
@@ -2185,12 +2223,61 @@ private:
         target_ = gpu_.MakeImage(target_width_, target_height_, 1,
                             VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, kSceneFormat);
         static_cast<Placement &>(target_) = ScreenPlacement(frame_, target_width_, target_height_, fit_);
+        interface_ = gpu_.MakeImage(target_width_, target_height_, 1, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, kSceneFormat);
+        static_cast<Placement &>(interface_) = static_cast<const Placement &>(target_);
         shown_ = gpu_.MakeImage(target_width_, target_height_, 1, VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, kSceneFormat);
         has_shown_ = false;
         gpu_.MakeDepth(target_width_, target_height_, &depth_image_, &depth_memory_, &depth_view_);
     }
 
-    const Image &Drawing() const { return drawing_to_ == TextureId::None ? target_ : Current(drawing_to_); }
+    const Image &Drawing() const { return drawing_to_ != TextureId::None ? Current(drawing_to_) : drawing_interface_ ? interface_ : target_; }
+
+    // Interface draws go into its own target, which starts each frame clear, until something else touches the screen.
+    void DrawIntoInterface() {
+        interface_holds_ = true;
+        if (drawing_interface_) {
+            return;
+        }
+        if (first_pass_) {
+            EnsureRendering(); // the screen's clear at the start of a frame comes first
+        }
+        PauseRendering();
+        drawing_interface_ = true;
+    }
+
+    // Lays what the interface's target holds over the screen, and empties it, so that what comes next covers or reads it as it did when drawn straight on.
+    // Onto the screen even while a surface is being drawn to, which carries on after.
+    void LayInterface() {
+        if (drawing_interface_) {
+            PauseRendering();
+            drawing_interface_ = false;
+        }
+        if (!interface_holds_) {
+            return;
+        }
+        PauseRendering();
+        const TextureId drawing_to = std::exchange(drawing_to_, TextureId::None);
+        EnsureRendering();
+        Frame &frame = frames_[frame_index_];
+        vkCmdBindPipeline(frame.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.Composite());
+        const VkRect2D scissor = {{0, 0}, {target_.width, target_.height}};
+        vkCmdSetScissor(frame.commands, 0, 1, &scissor);
+        Material nearest;
+        nearest.filter = Filter::Nearest;
+        VkDescriptorImageInfo image = {pipelines_.SamplerFor(nearest), interface_.view, VK_IMAGE_LAYOUT_GENERAL};
+        VkWriteDescriptorSet  write = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+        write.descriptorCount = 1;
+        write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        write.pImageInfo = &image;
+        pipelines_.PushDescriptors()(frame.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.Layout(), 0, 1, &write);
+        vkCmdDraw(frame.commands, 3, 1, 0, 0);
+        interface_holds_ = false;
+        interface_clear_ = true;
+        if (drawing_to != TextureId::None) {
+            PauseRendering();
+            drawing_to_ = drawing_to;
+        }
+    }
 
     void PauseRendering() {
         if (rendering_) {
@@ -2206,13 +2293,15 @@ private:
         }
         Frame       &frame = frames_[frame_index_];
         const Image &target = Drawing();
-        const bool   clear = first_pass_; // BeginTick starts on the screen
+        const bool   clear = first_pass_ && !drawing_interface_; // BeginTick starts on the screen
+        const bool   clear_interface = drawing_interface_ && interface_clear_;
         VkRenderingAttachmentInfo color = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
         color.imageView = target.view;
         color.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
-        color.loadOp = clear ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
+        color.loadOp = clear || clear_interface ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
         color.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-        color.clearValue.color = {{host_.clear_color.r, host_.clear_color.g, host_.clear_color.b, host_.clear_color.a}};
+        color.clearValue.color = clear_interface ? VkClearColorValue{{0.0f, 0.0f, 0.0f, 0.0f}} : VkClearColorValue{{host_.clear_color.r, host_.clear_color.g, host_.clear_color.b, host_.clear_color.a}};
+        interface_clear_ = interface_clear_ && !clear_interface;
         const bool own_depth = target.depth_view != VK_NULL_HANDLE;
         VkRenderingAttachmentInfo depth = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
         depth.imageView = own_depth ? target.depth_view : depth_view_;
@@ -2231,7 +2320,7 @@ private:
         VkViewport viewport = {0.0f, 0.0f, static_cast<float>(target.width), static_cast<float>(target.height), 0.0f, 1.0f};
         vkCmdSetViewport(frame.commands, 0, 1, &viewport);
         rendering_ = true;
-        first_pass_ = false;
+        first_pass_ = first_pass_ && drawing_interface_;
     }
 
     // What's retired waits for the GPU to finish the frame that may use it: between frames, that's the one just submitted.
@@ -2372,6 +2461,7 @@ private:
         }
         gpu_.DestroyImage(older_frame_);
         gpu_.DestroyImage(target_);
+        gpu_.DestroyImage(interface_);
         gpu_.DestroyImage(shown_);
         if (scratch_.image != VK_NULL_HANDLE) {
             gpu_.DestroyImage(scratch_);
@@ -2483,7 +2573,8 @@ private:
         constants.alpha_reference = material.alpha_reference;
         constants.alpha_test = static_cast<std::uint32_t>(material.alpha_test);
         constants.flags = (textured ? kTextured : 0u) | (material.black_is_clear ? kBlackIsClear : 0u) | (material.fogged ? kFog : 0u) |
-                          (textured && (!image.has_alpha || material.ignore_texture_alpha) ? kNoTextureAlpha : 0u);
+                          (textured && (!image.has_alpha || material.ignore_texture_alpha) ? kNoTextureAlpha : 0u) |
+                          (drawing_interface_ && drawing_to_ == TextureId::None && material.blend == Blend::Opaque ? kSolidAlpha : 0u);
         if (host_.class_view) {
             std::ranges::copy(ClassColor(classed), constants.class_color);
         }
@@ -2593,7 +2684,7 @@ private:
         }
         std::memcpy(static_cast<std::uint8_t *>(frame.vertices.mapped) + vertex_used_, out.data(), bytes);
 
-        vkCmdBindPipeline(frame.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.For(material, lines, false));
+        vkCmdBindPipeline(frame.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.For(material, lines, false, drawing_interface_ && drawing_to_ == TextureId::None));
         Pipelines::SetDrawState(frame.commands, material);
         vkCmdBindVertexBuffers(frame.commands, 0, 1, &frame.vertices.buffer, &vertex_used_);
         vertex_used_ += bytes;
@@ -2764,6 +2855,10 @@ private:
     std::atomic<std::uint64_t>            dropped_ = 0;
     Image                                 scratch_;
     bool                                  first_pass_ = true;
+    Image                                 interface_;                 // the interface's own target, the screen's size
+    bool                                  drawing_interface_ = false; // while playing: interface draws are going into it
+    bool                                  interface_holds_ = false;   // while playing: it holds what hasn't been laid on the screen yet
+    bool                                  interface_clear_ = true;    // while playing: it's to be cleared the next time it's drawn into
     Camera                                camera_;
     std::map<MeshId, Mesh>                meshes_;
     std::uint32_t                         next_mesh_ = 0;

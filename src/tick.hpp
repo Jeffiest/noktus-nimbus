@@ -92,6 +92,7 @@ struct Tick {
         bool          follows_interface_size = false;
         bool          over_the_window = false;
         Classed       classed;           /**< What kind of surface it is, from the draw alone. */
+        bool          interface_target = false; /**< Drawn into the interface's own target, which is laid over the screen before anything else touches it. */
         std::int32_t  scene = -1; /**< Into scenes, for a draw standing among the 3D scene. */
         std::uint32_t first_vertex = 0;
         std::uint32_t vertex_count = 0;
