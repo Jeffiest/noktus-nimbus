@@ -52,9 +52,13 @@ any tick starts, outside any tick.
 Measures the old renderer in every scene, one at a time, from a Release build, with nothing else running. Results and the baseline are in
 [PERFORMANCE.md](../../docs/PERFORMANCE.md).
 
+## Which Noktus is compared
+
+`port/build/sdk-test` compiles Chronicle's pinned `tools/noktus`, not this checkout. To compare work not yet pinned, copy it into `tools/noktus` or move the pin first, then check the build has it (`nm -C darkcloud | grep` a new name): otherwise the old Noktus is compared with itself, which happened on 2026-11-08.
+
 ## Mirror
 
-The default reference, `reference/noktus-opaque-first`, holds the pictures Noktus made once the world's opaque surfaces were drawn first (step 6, slice 4), which the owner accepted on 2026-11-08, soft cutout edges and all: `run.sh` compares scenes with those. `reference/noktus-interface` holds those from slice 3, when the interface got a target of its own. `reference/noktus-frozen` holds the last pictures Noktus made with the old renderer beside it.
+The default reference, `reference/noktus-nearest`, holds the pictures Noktus made once the world's opaque surfaces were drawn nearest first and its cutouts after them (step 6, slice 4), which the owner accepted on 2026-11-08: `run.sh` compares scenes with those. `reference/noktus-opaque-first` holds those from before, opaque first in the game's order. `reference/noktus-interface` holds those from slice 3, when the interface got a target of its own. `reference/noktus-frozen` holds the last pictures Noktus made with the old renderer beside it.
 
 `capture.py --renderer kazarov` has the old renderer draw each scene. Add `--mirror` and Noktus draws it too, offscreen, and `mirror.py <folder>` compares the two pictures. Render targets are never read across, or the mirror would show the old renderer's own drawing and prove nothing.
 
