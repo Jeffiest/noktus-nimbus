@@ -284,8 +284,9 @@ int main() {
             Check("a tick's steps are reported in order, each ended by the next or by the tick",
                   steps.size() == 3 && steps[0].step == noktus::Step::Water && steps[0].commands == 1 && steps[1].step == noktus::Step::DepthReads && steps[1].commands == 0 &&
                       steps[2].step == noktus::Step::DepthOfField && steps[2].commands == 1);
+            // The draw is an alpha blend, which reads what it blends onto.
             Check("with what they were found to read and write",
-                  steps[0].reads_screen && steps[0].textures_written == 1 && !steps[0].writes_screen && steps[2].writes_screen && !steps[2].reads_screen);
+                  steps[0].reads_screen && steps[0].textures_written == 1 && !steps[0].writes_screen && steps[2].writes_screen && steps[2].reads_screen);
             renderer->BeginTick();
             renderer->Draw(draw);
             renderer->EndTick();
