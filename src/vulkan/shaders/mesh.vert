@@ -4,6 +4,9 @@ layout(location = 0) in vec3 a_position;
 layout(location = 1) in vec3 a_normal;
 layout(location = 2) in vec2 a_uv;
 layout(location = 3) in vec4 a_color;
+#ifdef MOTION
+layout(location = 4) in vec3 a_previous_position; // where this frame's frame before drew the vertex, in the object
+#endif
 
 layout(set = 0, binding = 1) uniform Object {
     mat4 mvp;
@@ -19,6 +22,7 @@ layout(set = 0, binding = 1) uniform Object {
     vec2 pixel; // a sixteenth of the frame's pixel, in clip space
     uint flags;
     uint light_count;
+    mat4 previous_mvp; // the frame before's: object to clip
 } object;
 
 const uint kLit = 1u;
@@ -34,10 +38,18 @@ const float kBrightest = 255.0 / 128.0;
 layout(location = 0) out vec2 v_uv;
 layout(location = 1) out vec4 v_color;
 layout(location = 2) noperspective out float v_fog;
+#ifdef MOTION
+layout(location = 3) out vec4 v_current;  // clip, unsnapped and unjittered
+layout(location = 4) out vec4 v_previous; // the frame before's clip
+#endif
 
 void main() {
     vec4 position = vec4(a_position, 1.0);
     vec4 clip = object.mvp * position;
+#ifdef MOTION
+    v_current = clip;
+    v_previous = object.previous_mvp * vec4(a_previous_position, 1.0);
+#endif
     // Ground cells reach the same screen edge through different transforms: snapping closes the seams between them.
     if (clip.w != 0.0) {
         vec2 ndc = clip.xy / clip.w;

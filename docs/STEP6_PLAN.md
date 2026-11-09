@@ -63,6 +63,20 @@ From what changes nothing towards what changes the picture. Every slice ends wit
      - (a) the two images, the classes' writes, cameras, rigid meshes, immediate meshes, the view and the checks;
      - (b) posed meshes' previous positions;
      - (c) sprites in the scene, and jitter's place for slice 8.
+   **Part (a) built.** `VulkanHost::motion` writes motion (RG16F) and reactive (R8) beside the screen, read back with `ReadMotion`; off, nothing is written or made. Each frame keeps what it drew (`History`); a frame follows the one before through the tick's serial and link, and only frames that count are kept: unpaced every frame, paced only those shown, so a tick's first playing, drawn but never shown, and frames drawn to be read don't stand in for the frame shown before. What a draw does by its class, and for frame-covering draws by their rule and pass:
+   - opaque and cutout write motion;
+   - transparent and effects raise reactive by how much they change what's under them, by their blend (an alpha blend by its alpha, what adds by its colour, so added black counts for nothing);
+   - decals, shadow volumes and AlphaOnly blends keep what's there;
+   - a draw ignoring depth goes by its blend, as the world's do;
+   - depth of field's and haze's lay-backs and fades keep what's there, since they lay the scene's own pixels back;
+   - the title's, opening's and attract movie's pictures write still motion with reactive 1, since they change on their own;
+   - interface draws left on the screen, and the interface laid over it, raise reactive where they cover;
+   - a colour clear clears both.
+   Rigid meshes get the frame before's matrix as a second matrix, immediate meshes their earlier positions as a second vertex stream; a static or posed mesh binds its own buffer again for now, which part (b) replaces. Posed meshes, and sprites in the scene, have no motion of their own yet. Checks:
+   - `tests/motion_vectors.cpp`, under validation: a camera's move, an object's, a frame between ticks, vertices that move, see-through and added surfaces, a clear and a cut each give the vectors and reactive they should;
+   - with motion on, all 44 scenes' pictures are identical to motion off;
+   - `tools/harness/motion.py` moves each scene's frame halfway through its last tick along the vectors of the frame at its end. Where things move by half a pixel or more, every scene matches better than with no vectors: Queens 8.2 to 1.4, the Sun and Moon Temple 4.0 to 0.6, Matataki turning 3.0 to 0.9, the Forest's back floor 4.7 to 3.0, in mean levels. Each scene's motion is drawn as `<scene>.motion.png`, which stands in for the in-game view, now part (c)'s.
+   Toan's face, a see-through layer over his head, raises reactive in full where its alpha is 1: a see-through draw solid in places could write motion there instead, a refinement to measure once there's anti-aliasing to judge it by.
 8. **Anti-aliasing.** Our own TAA, on the motion vectors, before the interface goes on, so the game's 2D stays sharp. Judged on edges and on how soft the game's textures get.
 
 ## Speed

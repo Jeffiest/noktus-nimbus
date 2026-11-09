@@ -8,9 +8,17 @@ layout(location = 3) in float fog;
 layout(location = 0) out vec2 v_uv;
 layout(location = 1) out vec4 v_color;
 layout(location = 2) noperspective out float v_fog;
+#ifdef MOTION
+layout(location = 3) out vec4 v_current;
+layout(location = 4) out vec4 v_previous; // 2D stands still on the screen
+#endif
 
 void main() {
     gl_Position = vec4(position, 1.0);
+#ifdef MOTION
+    v_current = gl_Position;
+    v_previous = gl_Position;
+#endif
     v_uv = uv;
     v_color = color;
     v_fog = fog;

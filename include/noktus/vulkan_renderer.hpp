@@ -58,6 +58,7 @@ struct VulkanHost {
     float         peak_brightness = 1000.0f;           /**< The most nits to send, in HDR. What's past SDR's white eases towards it. */
     std::filesystem::path pipeline_cache;              /**< A file to keep made pipelines in between runs, so that starting is quicker. Empty, none is kept. */
     bool          class_view = false;                  /**< Draws each draw in its class's colour, keeping its alpha and blend: see DrawClass. For checking classes by eye. */
+    bool          motion = false;                      /**< Writes motion and reactive beside the scene, for anti-aliasing: see ReadMotion. Off, nothing is written and nothing made for it. */
 };
 
 /** A rectangle of the frame shown at a brightness of its own, for setting HDR by eye. Its nits go to the display as they are, with nothing eased towards the peak, so what can't be shown is the display's own limit. */
@@ -160,6 +161,22 @@ std::vector<std::uint8_t> ReadMoment(Renderer &renderer, float moment, std::uint
 
 /** What the picture last drawn looks like sent to a display this way, in that output's own format: a 32-bit A2B10G10R10 word a pixel for HDR10, four 16-bit floats for scRGB, and RGBA bytes for SDR. Empty as ReadScreen is. */
 std::vector<std::uint8_t> ReadOutput(Renderer &renderer, DisplayOutput output, std::uint32_t *width, std::uint32_t *height);
+
+/**
+ * Where each pixel of the picture last drawn was in the frame drawn before it, and how little its history counts, as FSR and DLSS take them. Motion is the
+ * earlier place less the current one, in fractions of the picture's width and height (FSR's motion vector scale is the picture's size), with no camera
+ * jitter; reactive is 0 to 1, as FSR's reactive mask. The depth that goes with them is reversed, 1 near and 0 far.
+ */
+struct MotionPicture {
+    std::uint32_t      width = 0;
+    std::uint32_t      height = 0;
+    std::vector<float> motion;   /**< Two a pixel, x then y, rows from the top. */
+    std::vector<float> reactive; /**< One a pixel. */
+    bool               continues = false; /**< The frame follows the one drawn before it: false after a cut, a resize, ticks skipped or the first frame, when history is to be dropped. */
+};
+
+/** Empty without VulkanHost::motion, and as ReadScreen is. */
+MotionPicture ReadMotion(Renderer &renderer);
 
 /** Moves things between ticks when paced, or not: each frame then shows the last tick as it ended. */
 void SetInterpolation(Renderer &renderer, bool interpolate);

@@ -9,6 +9,8 @@ layout(push_constant) uniform Surface {
     uint flags;
     uint alpha_test;
     vec4 class_color; // its class's colour, alpha 1, when showing classes
+    float reactive;    // with motion: how little its history counts, 0 to 1
+    uint motion_flags;
 } surface;
 
 const uint kTextured = 1u;
@@ -17,11 +19,41 @@ const uint kBlackIsClear = 4u;
 const uint kFog = 8u;
 const uint kSolidAlpha = 16u; // drawn into the interface's target, where an opaque draw covers what's under it whole
 
+const uint kStill = 1u;              // motion: drawn where it was, whatever its vertices say
+const uint kCoverAlpha = 2u;         // reactive: its alpha, times reactive
+const uint kCoverColour = 4u;        // reactive: its brightest channel, times reactive
+const uint kCoverColourByAlpha = 8u; // reactive: its brightest channel times its alpha, times reactive
+const uint kCoverScreen = 16u;       // reactive: its brightest channel or how much it darkens, whichever's more, times reactive
+
 layout(location = 0) in vec2 v_uv;
 layout(location = 1) in vec4 v_color;
 layout(location = 2) noperspective in float v_fog;
 
 layout(location = 0) out vec4 out_color;
+#ifdef MOTION
+layout(location = 3) in vec4 v_current;
+layout(location = 4) in vec4 v_previous;
+// Where it was in the frame shown before, less where it is, in fractions of the image (FSR's and DLSS's direction), and how little its history counts. A
+// pipeline writes neither, motion and reactive, or reactive alone, by the draw's class.
+layout(location = 1) out vec2 out_motion;
+layout(location = 2) out float out_reactive;
+
+void WriteMotion(vec4 color) {
+    vec2 now = v_current.xy / v_current.w;
+    vec2 before = v_previous.w > 0.0 ? v_previous.xy / v_previous.w : now; // what was behind the camera has no place to have been
+    out_motion = (surface.motion_flags & kStill) != 0u ? vec2(0.0) : (before - now) * 0.5;
+    // How much of what's under it a blended draw changes: an alpha blend by its alpha, what adds by its colour.
+    float brightest = max(color.r, max(color.g, color.b));
+    float cover = (surface.motion_flags & kCoverAlpha) != 0u          ? color.a
+                : (surface.motion_flags & kCoverColour) != 0u         ? brightest
+                : (surface.motion_flags & kCoverColourByAlpha) != 0u  ? brightest * color.a
+                : (surface.motion_flags & kCoverScreen) != 0u         ? max(brightest, 1.0 - color.a)
+                                                                       : 1.0;
+    out_reactive = clamp(cover, 0.0, 1.0) * surface.reactive;
+}
+#else
+void WriteMotion(vec4 color) {}
+#endif
 
 bool Passes(float alpha) {
     switch (surface.alpha_test) {
@@ -51,6 +83,7 @@ void main() {
     }
     if (surface.class_color.a > 0.0) {
         out_color = vec4(surface.class_color.rgb, (surface.flags & kSolidAlpha) != 0u ? 1.0 : clamp(color.a, 0.0, 1.0));
+        WriteMotion(out_color);
         return;
     }
     if ((surface.flags & kFog) != 0u) {
@@ -62,4 +95,5 @@ void main() {
     if ((surface.flags & kSolidAlpha) != 0u) {
         out_color.a = 1.0;
     }
+    WriteMotion(out_color);
 }

@@ -17,6 +17,19 @@ namespace noktus {
 
 constexpr VkDeviceSize kObjectStride = 512;
 
+// Beside the scene when motion is asked for (VulkanHost::motion): where each pixel was in the frame shown before less where it is, in fractions of the
+// image, and how little its history counts.
+constexpr VkFormat kMotionFormat = VK_FORMAT_R16G16_SFLOAT;
+constexpr VkFormat kReactiveFormat = VK_FORMAT_R8_UNORM;
+
+/** What a draw does to motion and reactive. None draws where there are none: surfaces, the interface's target, or without motion. */
+enum class MotionRole : std::uint8_t {
+    None,
+    Writes,   /**< Replaces both: the surface seen there now. */
+    Keeps,    /**< Touches neither, leaving the surface under it. */
+    Reactive, /**< Raises reactive to what it covers, leaving motion. */
+};
+
 // What 2D's shaders take: position in clip space, uv normalised.
 struct GpuVertex {
     float x, y, z, u, v, r, g, b, a, fog;
@@ -41,6 +54,7 @@ struct ObjectConstants {
     float         pixel[2];
     std::uint32_t flags;
     std::uint32_t light_count;
+    float         previous_mvp[16]; // the frame shown before's object to clip
 };
 static_assert(sizeof(ObjectConstants) <= kObjectStride);
 
@@ -58,7 +72,15 @@ struct SurfaceConstants {
     std::uint32_t flags;
     std::uint32_t alpha_test;
     float         class_color[4]; // with VulkanHost::class_view, the colour of the draw's class, alpha 1; otherwise all 0
+    float         reactive;       // with motion, how little the history counts: written so, or times what's covered (kCover...)
+    std::uint32_t motion_flags;
 };
+
+constexpr std::uint32_t kStill = 1;              // motion: none, whatever the vertices say
+constexpr std::uint32_t kCoverAlpha = 2;         // reactive: the draw's alpha, times SurfaceConstants::reactive
+constexpr std::uint32_t kCoverColour = 4;        // reactive: its brightest channel, times reactive (what adds, by a fixed amount)
+constexpr std::uint32_t kCoverColourByAlpha = 8; // reactive: its brightest channel times its alpha, times reactive (what adds by its alpha)
+constexpr std::uint32_t kCoverScreen = 16;       // reactive: its brightest channel or how much it darkens (1 - alpha), whichever's more, times reactive
 
 // What the output pass is pushed, laid out as output.frag's block is. Patches are in the output's pixels: left, top, right, bottom.
 struct OutputConstants {
@@ -86,8 +108,8 @@ constexpr std::uint32_t kSolidAlpha = 16;
  */
 class Pipelines {
 public:
-    /** cache_file may be empty, for none. A file made by another GPU or driver is left unused and replaced. */
-    Pipelines(VkDevice device, VkPhysicalDevice physical, std::filesystem::path cache_file);
+    /** cache_file may be empty, for none. A file made by another GPU or driver is left unused and replaced. With motion, the screen's pipelines are made too. */
+    Pipelines(VkDevice device, VkPhysicalDevice physical, std::filesystem::path cache_file, bool motion = false);
     ~Pipelines();
     Pipelines(const Pipelines &) = delete;
     Pipelines &operator=(const Pipelines &) = delete;
@@ -96,11 +118,11 @@ public:
      * Depth, culling and the stencil come from the material with each draw: see SetDrawState. In the interface's target (interface) alpha adds up as
      * coverage, so that the target can be laid over the scene; only the blends InterfaceHolds says can go there.
      */
-    VkPipeline                    For(const Material &material, bool lines, bool mesh, bool interface = false);
+    VkPipeline                    For(const Material &material, bool lines, bool mesh, bool interface = false, MotionRole motion = MotionRole::None);
     /** Whether a blend can be drawn into the interface's target and give, laid over the scene, what drawing onto the scene gives. */
     static bool                   InterfaceHolds(Blend blend);
-    /** Lays the interface's target over the scene, leaving the scene's alpha. */
-    VkPipeline                    Composite() const { return composite_; }
+    /** Lays the interface's target over the scene, leaving the scene's alpha; with motion, raising reactive where it covers. */
+    VkPipeline                    Composite(bool motion = false) const { return motion ? composite_motion_ : composite_; }
     /** Sets what a material says of depth, culling and the stencil, after binding its pipeline. */
     static void                   SetDrawState(VkCommandBuffer commands, const Material &material);
     /** Draws a finished picture over the whole of an image of this format. */
@@ -115,14 +137,14 @@ public:
     PFN_vkCmdPushDescriptorSetKHR PushDescriptors() const { return push_descriptors_; }
 
 private:
-    using PipelineKey = std::tuple<Blend, bool, bool, bool, bool>; // blend, writes colour, lines, mesh, the interface's target
+    using PipelineKey = std::tuple<Blend, bool, bool, bool, bool, MotionRole>; // blend, writes colour, lines, mesh, the interface's target, motion
     static constexpr unsigned kMostMakers = 8;
     using SamplerKey = std::tuple<Filter, Wrap, Wrap, int>;
 
     VkShaderModule Module(const std::uint32_t *code, std::size_t bytes) const;
     VkPipeline     MakeMaterial(const PipelineKey &key) const;
     VkPipeline     MakeOutput(VkFormat format) const;
-    VkPipeline     MakeComposite() const;
+    VkPipeline     MakeComposite(bool motion) const;
     void           MakeAhead();
     bool           Ours(std::span<const char> data) const;
     void           OpenCache(VkPhysicalDevice physical);
@@ -141,7 +163,13 @@ private:
     VkShaderModule                    output_vertex_module_ = VK_NULL_HANDLE;
     VkShaderModule                    output_fragment_module_ = VK_NULL_HANDLE;
     VkShaderModule                    interface_module_ = VK_NULL_HANDLE;
+    VkShaderModule                    vertex_motion_module_ = VK_NULL_HANDLE; // the same, writing motion
+    VkShaderModule                    mesh_motion_module_ = VK_NULL_HANDLE;
+    VkShaderModule                    fragment_motion_module_ = VK_NULL_HANDLE;
+    VkShaderModule                    interface_motion_module_ = VK_NULL_HANDLE;
+    bool                              motion_ = false;
     VkPipeline                        composite_ = VK_NULL_HANDLE;
+    VkPipeline                        composite_motion_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout             set_layout_ = VK_NULL_HANDLE;
     VkPipelineLayout                  pipeline_layout_ = VK_NULL_HANDLE;
     PFN_vkCmdPushDescriptorSetKHR     push_descriptors_ = nullptr;

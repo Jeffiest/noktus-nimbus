@@ -20,6 +20,16 @@ foreach(shader draw2d.vert draw2d.frag mesh.vert output.vert output.frag interfa
         DEPENDS src/vulkan/shaders/${shader})
     list(APPEND NOKTUS_SHADERS ${NOKTUS_SHADER_DIR}/${symbol}.h)
 endforeach()
+# The same shaders writing motion as well, for drawing on the screen when motion is asked for.
+foreach(shader draw2d.vert draw2d.frag mesh.vert interface.frag)
+    string(REPLACE "." "_" symbol ${shader})
+    add_custom_command(
+        OUTPUT ${NOKTUS_SHADER_DIR}/${symbol}_motion.h
+        COMMAND ${GLSLANG_VALIDATOR} -V --target-env vulkan1.3 --quiet -DMOTION --vn k_${symbol}_motion -o ${NOKTUS_SHADER_DIR}/${symbol}_motion.h
+                ${CMAKE_CURRENT_SOURCE_DIR}/src/vulkan/shaders/${shader}
+        DEPENDS src/vulkan/shaders/${shader})
+    list(APPEND NOKTUS_SHADERS ${NOKTUS_SHADER_DIR}/${symbol}_motion.h)
+endforeach()
 
 add_library(noktus_vulkan STATIC src/vulkan/renderer.cpp src/vulkan/gpu.cpp src/vulkan/pipelines.cpp src/classes.cpp src/order.cpp src/steps.cpp src/placement.cpp src/motion.cpp src/pacing.cpp src/workers.cpp ${NOKTUS_SHADERS})
 target_include_directories(noktus_vulkan PRIVATE src ${NOKTUS_SHADER_DIR})
@@ -61,6 +71,10 @@ if(PROJECT_IS_TOP_LEVEL)
     add_executable(noktus_meshes tests/meshes.cpp)
     target_link_libraries(noktus_meshes PRIVATE noktus_vulkan SDL3::SDL3 Vulkan::Vulkan)
     add_test(NAME noktus_meshes COMMAND noktus_meshes)
+
+    add_executable(noktus_motion_vectors tests/motion_vectors.cpp)
+    target_link_libraries(noktus_motion_vectors PRIVATE noktus_vulkan SDL3::SDL3 Vulkan::Vulkan)
+    add_test(NAME noktus_motion_vectors COMMAND noktus_motion_vectors)
 
     add_executable(noktus_steps tests/steps.cpp src/steps.cpp src/classes.cpp)
     target_include_directories(noktus_steps PRIVATE src)

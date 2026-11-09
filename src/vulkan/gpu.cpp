@@ -329,6 +329,7 @@ void Gpu::PickDevice() {
             VkPhysicalDeviceFeatures features = {};
             vkGetPhysicalDeviceFeatures(device, &features);
             most_anisotropy_ = features.samplerAnisotropy == VK_TRUE ? static_cast<int>(properties.limits.maxSamplerAnisotropy) : 0;
+            independent_blend_ = features.independentBlend == VK_TRUE;
             can_blit_depth_ = (depth.optimalTilingFeatures & VK_FORMAT_FEATURE_BLIT_SRC_BIT) != 0 && (depth.optimalTilingFeatures & VK_FORMAT_FEATURE_BLIT_DST_BIT) != 0;
             std::uint32_t families = 0;
             vkGetPhysicalDeviceQueueFamilyProperties(device, &families, nullptr);
@@ -400,6 +401,7 @@ void Gpu::CreateDevice() {
     }
     VkPhysicalDeviceFeatures features = {};
     features.samplerAnisotropy = most_anisotropy_ > 0 ? VK_TRUE : VK_FALSE;
+    features.independentBlend = independent_blend_ ? VK_TRUE : VK_FALSE; // motion's images blend apart from the scene
     VkDeviceCreateInfo info = {VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
     info.pNext = &features13;
     info.pEnabledFeatures = &features;

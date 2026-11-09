@@ -158,6 +158,7 @@ struct Tick {
     bool                       forget_places = false; /**< Forget which objects are drawn in several places, before linking this tick. */
     bool                       cut = false;        /**< Doesn't follow from the tick before: nothing moves into it. */
     bool                       camera_cut = false; /**< Its camera doesn't, though its objects do. */
+    std::uint64_t              serial = 0;         /**< Which tick it is, counted as each is first played: a frame tells by it what the frame before played. */
 
     /** Empties it, keeping the memory for the next tick, unless a load made its pixels far larger than a tick needs. */
     void Reset() {

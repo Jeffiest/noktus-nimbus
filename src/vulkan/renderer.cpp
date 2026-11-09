@@ -90,10 +90,20 @@ const char *OutputName(VkColorSpaceKHR space) {
     return space == VK_COLOR_SPACE_HDR10_ST2084_EXT ? "HDR10" : space == VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT ? "scRGB" : "SDR";
 }
 
+// What a draw does to motion and reactive, by its class, and what's written for it.
+struct MotionUse {
+    MotionRole    role = MotionRole::None;
+    float         reactive = 0.0f;
+    std::uint32_t flags = 0;
+};
+
 class VulkanRenderer final : public Renderer {
 public:
     explicit VulkanRenderer(const VulkanHost &host)
-        : host_(host), frame_{host.frame_width, host.frame_height}, gpu_(host), pipelines_(gpu_.Device(), gpu_.Physical(), host.pipeline_cache), workers_(host.workers >= 0 ? std::min(host.workers, kMostWorkers) : DefaultWorkers(std::thread::hardware_concurrency())) {
+        : host_(host), frame_{host.frame_width, host.frame_height}, gpu_(host), pipelines_(gpu_.Device(), gpu_.Physical(), host.pipeline_cache, host.motion && gpu_.IndependentBlend()), workers_(host.workers >= 0 ? std::min(host.workers, kMostWorkers) : DefaultWorkers(std::thread::hardware_concurrency())) {
+        if (host.motion && !gpu_.IndependentBlend()) {
+            throw std::runtime_error("motion needs a GPU that blends its attachments each their own way (independentBlend)");
+        }
         present_mode_.store(host.present_mode);
         display_output_.store(host.display_output);
         paper_white_.store(host.paper_white);
@@ -722,7 +732,64 @@ public:
         return pixels;
     }
 
+    MotionPicture ReadMotionPicture() {
+        MotionPicture picture;
+        if (!host_.motion || in_tick_) {
+            return picture;
+        }
+        Settle();
+        const std::scoped_lock drawing(drawing_lock_);
+        const std::scoped_lock gpu(gpu_lock_);
+        if (!has_picture_) {
+            return picture;
+        }
+        vkDeviceWaitIdle(gpu_.Device());
+        const VkDeviceSize pixels = static_cast<VkDeviceSize>(target_width_) * target_height_;
+        Buffer             motion = gpu_.MakeBuffer(pixels * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+        Buffer             reactive = gpu_.MakeBuffer(pixels, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+        gpu_.OneShot([&](VkCommandBuffer commands) {
+            VkBufferImageCopy copy = {};
+            copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+            copy.imageExtent = {target_width_, target_height_, 1};
+            for (const auto &[image, buffer] : {std::pair{&motion_image_, &motion}, std::pair{&reactive_image_, &reactive}}) {
+                Barrier(commands, image->image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT,
+                        VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+                vkCmdCopyImageToBuffer(commands, image->image, VK_IMAGE_LAYOUT_GENERAL, buffer->buffer, 1, &copy);
+            }
+            CopiesDone(commands, VK_PIPELINE_STAGE_2_HOST_BIT, VK_ACCESS_2_HOST_READ_BIT);
+        });
+        const auto *halves = static_cast<const std::uint16_t *>(motion.mapped);
+        const auto *bytes = static_cast<const std::uint8_t *>(reactive.mapped);
+        picture.motion.resize(pixels * 2);
+        picture.reactive.resize(pixels);
+        for (VkDeviceSize i = 0; i < pixels * 2; i++) {
+            picture.motion[i] = HalfToFloat(halves[i]);
+        }
+        for (VkDeviceSize i = 0; i < pixels; i++) {
+            picture.reactive[i] = static_cast<float>(bytes[i]) / 255.0f;
+        }
+        gpu_.DestroyBuffer(motion);
+        gpu_.DestroyBuffer(reactive);
+        picture.width = target_width_;
+        picture.height = target_height_;
+        picture.continues = frame_continues_;
+        return picture;
+    }
+
 private:
+    static float HalfToFloat(std::uint16_t half) {
+        const int   exponent = (half >> 10) & 0x1F;
+        const int   mantissa = half & 0x3FF;
+        const float sign = (half & 0x8000) != 0 ? -1.0f : 1.0f;
+        if (exponent == 0) {
+            return sign * std::ldexp(static_cast<float>(mantissa), -24);
+        }
+        if (exponent == 31) {
+            return mantissa == 0 ? sign * INFINITY : NAN;
+        }
+        return sign * std::ldexp(static_cast<float>(mantissa | 0x400), exponent - 25);
+    }
+
     struct Mesh {
         Buffer      vertices;
         Buffer      indices;
@@ -964,11 +1031,18 @@ private:
         if (tick->forget_places) {
             tracker_.Cut();
         }
-        // Frames will need this next, and a tick's first playing doesn't, so a worker can do it alongside.
+        tick->serial = ++serial_;
+        // Frames will need this next, and a tick's first playing doesn't, so a worker can do it alongside. Unpaced with motion, the first playing is the frame
+        // shown, and needs it.
         const bool link_now = host_.paced && interpolate_.load() && !tick->cut;
         linked_ = false;
         rewrites_known_ = false;
-        if (link_now) {
+        if (host_.motion && !host_.paced && !tick->cut) {
+            const double started = Now();
+            link_ = tracker_.Link(*newest_, *tick);
+            link_seconds_ += Now() - started;
+            linked_ = true;
+        } else if (link_now) {
             linked_ = true;
             linking_ = true;
             workers_.Start([this, before = newest_, now = tick] {
@@ -1004,6 +1078,7 @@ private:
         gpu_.DestroyImage(target_);
         gpu_.DestroyImage(interface_);
         gpu_.DestroyImage(shown_);
+        DestroyMotion();
         DestroyDepth();
         CreateTarget();
         std::vector<Image> old;
@@ -1076,7 +1151,7 @@ private:
         const Moment between = {std::max(moment, 0.0f), moment < 1.0f && !newest_->cut};
         // Only then: linking a tick after a cut would bring back what the cut forgot.
         FinishLinking();
-        if (between.moving && !linked_) {
+        if ((between.moving || host_.motion) && !linked_ && !newest_->cut) {
             link_ = tracker_.Link(*before_, *newest_);
             linked_ = true;
         }
@@ -1524,6 +1599,7 @@ private:
         moment_ = moment;
         showing_ = show && gpu_.HasWindow();
         restoring_bytes_ = RestoringBytes(tick);
+        FindHistory(tick);
         PrepareViews(tick);
         if (!BeginFrame(tick)) {
             return false;
@@ -1532,6 +1608,7 @@ private:
             PrepareObjects(tick);
             for (const std::uint32_t index : order_.Plan(tick)) {
                 TimePass(tick.passes[index]);
+                playing_pass_ = tick.passes[index];
                 std::visit([&](const auto &step) { Run(tick, step); }, tick.commands[index]);
             }
             if (moment_ != nullptr) {
@@ -1540,10 +1617,61 @@ private:
         } catch (...) {
             // Submitted half-drawn, the frame's fence and semaphores end as the next frame expects them. If that fails too, frame_unfinished_ stops the renderer.
             EndFrame();
+            history_[0].serial = history_[1].serial = 0; // nothing is to follow a frame half drawn
             throw;
         }
         EndFrame();
+        frame_continues_ = follows_ != Follows::Nothing; // what ReadMotion says of the images this frame left
+        // Paced, a tick's first playing is drawn but never shown, and nor are frames drawn to be read: what's shown follows the frame shown before it.
+        if (host_.motion && (!host_.paced || show)) {
+            history_[history_now_].serial = tick.serial;
+            history_now_ ^= 1;
+        }
         return true;
+    }
+
+    // How this frame follows the one drawn before it: playing the same tick, the one after it (linked to it), or nothing it can follow.
+    void FindHistory(const Tick &tick) {
+        follows_ = Follows::Nothing;
+        starts_tick_ = moment_ == nullptr;
+        if (!host_.motion) {
+            return;
+        }
+        const History &before = history_[history_now_ ^ 1];
+        const Tick    *previous_tick = &tick == newest_ ? before_ : newest_; // a tick's first playing comes before it's the newest
+        if (before.serial == 0) {
+        } else if (before.serial == tick.serial) {
+            follows_ = Follows::SameTick;
+        } else if (before.serial == previous_tick->serial && linked_ && !linking_ && !tick.cut && !tick.camera_cut) { // a worker may still be making the link
+            follows_ = Follows::NextTick;
+            starts_tick_ = true;
+        }
+        History &now = history_[history_now_];
+        now.clips.assign(tick.meshes.size(), Mat4{});
+        now.drawn.assign(tick.meshes.size(), 0);
+        now.first_position.assign(tick.meshes.size(), 0);
+        now.position_count.assign(tick.meshes.size(), 0);
+        now.positions.clear();
+    }
+
+    // Where the frame before found what this frame's record (or view) is, or -1.
+    std::int32_t Earlier(std::span<const std::int32_t> links, std::size_t index) const {
+        switch (follows_) {
+            case Follows::SameTick:
+                return static_cast<std::int32_t>(index);
+            case Follows::NextTick:
+                return index < links.size() ? links[index] : -1;
+            case Follows::Nothing:
+                break;
+        }
+        return -1;
+    }
+
+    // Where the frame before placed this view, or where this frame does if it didn't.
+    const Mat4 &EarlierView(std::uint32_t view) const {
+        const History     &before = history_[history_now_ ^ 1];
+        const std::int32_t earlier = Earlier(link_.views, view);
+        return earlier >= 0 && static_cast<std::size_t>(earlier) < before.views.size() ? before.views[static_cast<std::size_t>(earlier)] : views_[view];
     }
 
     bool Moving() const { return moment_ != nullptr && moment_->moving; }
@@ -1551,6 +1679,8 @@ private:
     // What each mesh draw needs on the GPU is plain maths, and nothing in it depends on the others, so this is what's shared out. Only the render thread records commands.
     void PrepareObjects(const Tick &tick) {
         object_pixels_.resize(tick.meshes.size());
+        frame_clips_ = host_.motion ? history_[history_now_].clips.data() : nullptr;
+        frame_drawn_ = host_.motion ? history_[history_now_].drawn.data() : nullptr;
         const Image *target = &target_;
         for (const Tick::Command &command : tick.commands) {
             if (const auto *draw_to = std::get_if<Tick::DrawTo>(&command)) {
@@ -1588,6 +1718,20 @@ private:
         ObjectConstants object = {};
         const Mat4      mvp = Multiply(Multiply(Multiply(Multiply(record.projection, views_[record.view]), draw.projection), transform), draw.local);
         std::memcpy(object.mvp, mvp.data(), sizeof(object.mvp));
+        if (frame_clips_ != nullptr) {
+            // Where the frame before drew it, or with nothing to say, where it would have stood still in the world.
+            Mat4               previous = mvp;
+            const History     &before = history_[history_now_ ^ 1];
+            const std::int32_t earlier = Earlier(link_.meshes, index);
+            if (earlier >= 0 && static_cast<std::size_t>(earlier) < before.drawn.size() && before.drawn[static_cast<std::size_t>(earlier)] != 0) {
+                previous = before.clips[static_cast<std::size_t>(earlier)];
+            } else if (follows_ != Follows::Nothing) {
+                previous = Multiply(Multiply(Multiply(Multiply(record.projection, EarlierView(record.view)), draw.projection), transform), draw.local);
+            }
+            std::memcpy(object.previous_mvp, previous.data(), sizeof(object.previous_mvp));
+            frame_clips_[index] = mvp;
+            frame_drawn_[index] = 1;
+        }
         for (std::size_t axis = 0; axis < 3; axis++) {
             // The object's axes at unit length: its normals turn with it, whatever its scale.
             const float *column = transform.data() + axis * 4;
@@ -1650,6 +1794,9 @@ private:
         views_ = tick.views;
         carries_.assign(tick.scenes.size(), std::nullopt);
         if (!Moving()) {
+            if (host_.motion) {
+                history_[history_now_].views = views_;
+            }
             return;
         }
         std::vector<bool> moved(tick.views.size(), false);
@@ -1666,6 +1813,9 @@ private:
             if (moved[scene.view] && Invert(scene.projection, &unproject) && Invert(tick.views[scene.view], &place)) {
                 carries_[i] = Multiply(Multiply(scene.projection, views_[scene.view]), Multiply(place, unproject));
             }
+        }
+        if (host_.motion) {
+            history_[history_now_].views = views_;
         }
     }
 
@@ -1754,13 +1904,20 @@ private:
     void ClearHere(const Tick::Clear &step) {
         Frame &frame = frames_[frame_index_];
         EnsureRendering();
-        std::array<VkClearAttachment, 2> attachments = {};
+        std::array<VkClearAttachment, 4> attachments = {};
         std::uint32_t                    count = 0;
         if (step.clear_color) {
             const Color &color = step.color;
             attachments[count].aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
             attachments[count].clearValue.color = {{color.r, color.g, color.b, Drawing().has_alpha ? color.a : 1.0f}};
             count++;
+            // What was there goes, and its motion with it: a cleared colour stands still.
+            for (std::uint32_t attachment = 1; MotionHere() && attachment < 3; attachment++) {
+                attachments[count].aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+                attachments[count].colorAttachment = attachment;
+                attachments[count].clearValue.color = {{0.0f, 0.0f, 0.0f, 0.0f}};
+                count++;
+            }
         }
         if (step.clear_depth) {
             attachments[count].aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
@@ -1811,7 +1968,7 @@ private:
         }
         if (!record.immediate) {
             const Mesh &mesh = meshes_.at(record.draw.mesh);
-            RecordMesh(record.draw, record.classed, step.index, mesh.vertices.buffer, 0, mesh.indices.buffer, 0);
+            RecordMesh(record.draw, record.classed, step.index, mesh.vertices.buffer, 0, mesh.indices.buffer, 0, {mesh.vertices.buffer, 0, sizeof(GpuVertex3D)});
             return;
         }
         Frame                    &frame = frames_[frame_index_];
@@ -1823,7 +1980,9 @@ private:
         }
         const auto         indices = tick.Indices(record);
         const VkDeviceSize vertex_bytes = vertices.size() * sizeof(GpuVertex3D);
-        if (uploads_used_ + vertex_bytes + indices.size_bytes() + 16 + restoring_bytes_ > kUploadBytes) {
+        const bool         motion = MotionHere(); // only the screen has motion
+        const VkDeviceSize previous_bytes = motion ? vertices.size() * sizeof(Vec3) + 16 : 0;
+        if (uploads_used_ + vertex_bytes + indices.size_bytes() + 16 + previous_bytes + restoring_bytes_ > kUploadBytes) {
             dropped_++;
             return;
         }
@@ -1833,7 +1992,26 @@ private:
         const VkDeviceSize index_offset = (vertex_offset + vertex_bytes + 3) & ~VkDeviceSize{3};
         std::memcpy(base + index_offset, indices.data(), indices.size_bytes());
         uploads_used_ = (index_offset + indices.size_bytes() + 15) & ~VkDeviceSize{15};
-        RecordMesh(record.draw, record.classed, step.index, frame.uploads.buffer, vertex_offset, frame.uploads.buffer, index_offset);
+        Previous previous = {frame.uploads.buffer, vertex_offset, sizeof(GpuVertex3D)};
+        if (motion) {
+            // Kept as drawn, for the next frame; and where the frame before drew the same points, packed beside them.
+            History &now = history_[history_now_];
+            now.first_position[step.index] = static_cast<std::uint32_t>(now.positions.size());
+            now.position_count[step.index] = static_cast<std::uint32_t>(vertices.size());
+            for (const Vertex3D &vertex : vertices) {
+                now.positions.push_back(vertex.position);
+            }
+            const History     &before = history_[history_now_ ^ 1];
+            const std::int32_t earlier = record.draw.rebuilt ? -1 : Earlier(link_.meshes, step.index);
+            if (earlier >= 0 && static_cast<std::size_t>(earlier) < before.position_count.size() &&
+                before.position_count[static_cast<std::size_t>(earlier)] == vertices.size()) {
+                const VkDeviceSize previous_offset = uploads_used_;
+                std::memcpy(base + previous_offset, before.positions.data() + before.first_position[static_cast<std::size_t>(earlier)], vertices.size() * sizeof(Vec3));
+                uploads_used_ = (previous_offset + vertices.size() * sizeof(Vec3) + 15) & ~VkDeviceSize{15};
+                previous = {frame.uploads.buffer, previous_offset, sizeof(Vec3)};
+            }
+        }
+        RecordMesh(record.draw, record.classed, step.index, frame.uploads.buffer, vertex_offset, frame.uploads.buffer, index_offset, previous);
     }
 
     void Run(const Tick &tick, const Tick::Flat &step) {
@@ -2249,6 +2427,12 @@ private:
                 VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT); // cleared before it's first drawn into
         BarrierDepth(frame.commands, depth_image_);
         BarrierDepth(frame.commands, interface_depth_image_); // copied from the scene's before it's first needed
+        if (host_.motion) {
+            for (const VkImage image : {motion_image_.image, reactive_image_.image}) {
+                Barrier(frame.commands, image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0,
+                        VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT); // cleared as the screen first is
+            }
+        }
         drawing_to_ = TextureId::None;
         rendering_ = false;
         first_pass_ = true;
@@ -2466,6 +2650,84 @@ private:
         has_shown_ = false;
         gpu_.MakeDepth(target_width_, target_height_, &depth_image_, &depth_memory_, &depth_view_);
         gpu_.MakeDepth(target_width_, target_height_, &interface_depth_image_, &interface_depth_memory_, &interface_depth_view_);
+        if (host_.motion) {
+            const VkImageUsageFlags usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+            motion_image_ = gpu_.MakeImage(target_width_, target_height_, 1, usage, kMotionFormat);
+            reactive_image_ = gpu_.MakeImage(target_width_, target_height_, 1, usage, kReactiveFormat);
+        }
+        history_[0] = {};
+        history_[1] = {}; // a new size follows nothing
+    }
+
+    void DestroyMotion() {
+        if (motion_image_.image != VK_NULL_HANDLE) {
+            gpu_.DestroyImage(motion_image_);
+            gpu_.DestroyImage(reactive_image_);
+            motion_image_ = {};
+            reactive_image_ = {};
+        }
+    }
+
+    // Whether this frame draws motion where it's drawing now: on the screen, outside the interface's own target.
+    bool MotionHere() const { return host_.motion && drawing_to_ == TextureId::None && !drawing_interface_; }
+
+    // How much of what's under a blended draw it covers, by its blend, times reactive: an alpha blend by its alpha, what adds by its colour.
+    static MotionUse Covering(const Material &material, float reactive = 1.0f) {
+        switch (material.blend) {
+            case Blend::Alpha:
+            case Blend::Darken:
+                return {.role = MotionRole::Reactive, .reactive = reactive, .flags = kCoverAlpha};
+            case Blend::AlphaOnly:
+                return {.role = MotionRole::Keeps}; // changes no colour that's seen
+            case Blend::Additive:
+            case Blend::Subtractive:
+                return {.role = MotionRole::Reactive, .reactive = reactive, .flags = kCoverColourByAlpha};
+            case Blend::AddFixed:
+                return {.role = MotionRole::Reactive, .reactive = reactive * std::min(material.blend_factor, 1.0f), .flags = kCoverColour};
+            case Blend::Screen:
+                return {.role = MotionRole::Reactive, .reactive = reactive, .flags = kCoverScreen}; // adds its colour and darkens by its alpha
+            case Blend::Opaque:
+                break;
+        }
+        return {.role = MotionRole::Writes, .reactive = reactive};
+    }
+
+    MotionUse MotionFor(const Classed &classed, const Material &material, bool rebuilt = false) const {
+        if (!MotionHere()) {
+            return {};
+        }
+        const Pass pass = playing_pass_.value_or(Pass::Screen);
+        switch (classed.draw_class) {
+            case DrawClass::Opaque:
+            case DrawClass::Cutout:
+                // A rebuilt shape jumps as a tick begins, which no motion can say.
+                return {.role = MotionRole::Writes, .reactive = rebuilt && starts_tick_ ? 1.0f : 0.0f};
+            case DrawClass::Transparent:
+            case DrawClass::Effect:
+                return Covering(material);
+            case DrawClass::Screen:
+                if (classed.rule == ClassRule::IgnoresDepth) {
+                    // Something in the world drawn over whatever's there: it moves as the world does.
+                    return material.blend == Blend::Opaque ? MotionUse{.role = MotionRole::Writes, .reactive = rebuilt && starts_tick_ ? 1.0f : 0.0f} : Covering(material);
+                }
+                // Covering the frame. Depth of field and haze lay the scene's own pixels back, blurred, and a fade darkens it all: the scene's history holds.
+                if (pass == Pass::DepthOfField || pass == Pass::Fade) {
+                    return {.role = MotionRole::Keeps};
+                }
+                // The title's, the opening's and the attract movie's pictures change each frame on their own, which history can't follow.
+                if (pass == Pass::Title || pass == Pass::Opening || pass == Pass::Attract) {
+                    return material.blend == Blend::Opaque ? MotionUse{.role = MotionRole::Writes, .reactive = 1.0f, .flags = kStill} : Covering(material);
+                }
+                return material.blend == Blend::Opaque ? MotionUse{.role = MotionRole::Writes, .flags = kStill} : Covering(material);
+            case DrawClass::Interface:
+                // To stay sharp, as anti-aliasing comes before the interface: where it covers, the history doesn't count.
+                return material.blend == Blend::Opaque ? MotionUse{.role = MotionRole::Writes, .reactive = 1.0f, .flags = kStill} : Covering(material);
+            case DrawClass::Decal:
+            case DrawClass::ShadowVolume:
+            case DrawClass::Count:
+                break;
+        }
+        return {.role = MotionRole::Keeps};
     }
 
     const Image &Drawing() const { return drawing_to_ != TextureId::None ? Current(drawing_to_) : drawing_interface_ ? interface_ : target_; }
@@ -2554,7 +2816,7 @@ private:
         const TextureId drawing_to = std::exchange(drawing_to_, TextureId::None);
         EnsureRendering();
         Frame &frame = frames_[frame_index_];
-        vkCmdBindPipeline(frame.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.Composite());
+        vkCmdBindPipeline(frame.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.Composite(MotionHere()));
         const VkRect2D scissor = {{0, 0}, {target_.width, target_.height}};
         vkCmdSetScissor(frame.commands, 0, 1, &scissor);
         Material nearest;
@@ -2606,11 +2868,23 @@ private:
         depth.loadOp = clear && !interface_depth ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
         depth.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
         depth.clearValue.depthStencil = kFrameDepthClear;
+        // The screen's motion and reactive beside it: still and history counting, until something says otherwise.
+        std::array<VkRenderingAttachmentInfo, 3> colors = {color, {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO}, {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO}};
+        const bool                               motion = MotionHere();
+        if (motion) {
+            for (std::size_t i = 1; i < 3; i++) {
+                colors[i].imageView = i == 1 ? motion_image_.view : reactive_image_.view;
+                colors[i].imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+                colors[i].loadOp = clear ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
+                colors[i].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+                colors[i].clearValue.color = VkClearColorValue{{0.0f, 0.0f, 0.0f, 0.0f}};
+            }
+        }
         VkRenderingInfo rendering = {VK_STRUCTURE_TYPE_RENDERING_INFO};
         rendering.renderArea.extent = {target.width, target.height};
         rendering.layerCount = 1;
-        rendering.colorAttachmentCount = 1;
-        rendering.pColorAttachments = &color;
+        rendering.colorAttachmentCount = motion ? 3u : 1u;
+        rendering.pColorAttachments = colors.data();
         rendering.pDepthAttachment = &depth;
         rendering.pStencilAttachment = &depth;
         vkCmdBeginRendering(frame.commands, &rendering);
@@ -2760,6 +3034,7 @@ private:
         gpu_.DestroyImage(target_);
         gpu_.DestroyImage(interface_);
         gpu_.DestroyImage(shown_);
+        DestroyMotion();
         if (scratch_.image != VK_NULL_HANDLE) {
             gpu_.DestroyImage(scratch_);
         }
@@ -2831,7 +3106,7 @@ private:
     }
 
     void BindSurface(Frame &frame, const Material &material, bool textured, const Image &image, const Classed &classed, VkDescriptorBufferInfo *object = nullptr, const PixelRect *limit = nullptr,
-                     const Placement *place = nullptr, bool over_the_window = false) {
+                     const Placement *place = nullptr, bool over_the_window = false, const MotionUse &motion = {}) {
         const Image &drawing = Drawing();
         PixelRect    area = {0, 0, static_cast<std::int32_t>(drawing.width), static_cast<std::int32_t>(drawing.height)};
         if (material.clip) {
@@ -2875,10 +3150,20 @@ private:
         if (host_.class_view) {
             std::ranges::copy(ClassColor(classed), constants.class_color);
         }
+        constants.reactive = motion.reactive;
+        constants.motion_flags = motion.flags;
         vkCmdPushConstants(frame.commands, pipelines_.Layout(), VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(constants), &constants);
     }
 
-    void RecordMesh(const MeshDraw &draw, const Classed &classed, std::size_t object, VkBuffer vertices, VkDeviceSize vertex_offset, VkBuffer indices, VkDeviceSize index_offset) {
+    // Where the frame before drew a mesh's vertices: its own buffer again for one that stands still, packed positions for an immediate mesh's that moved.
+    struct Previous {
+        VkBuffer     buffer = VK_NULL_HANDLE;
+        VkDeviceSize offset = 0;
+        VkDeviceSize stride = 0;
+    };
+
+    void RecordMesh(const MeshDraw &draw, const Classed &classed, std::size_t object, VkBuffer vertices, VkDeviceSize vertex_offset, VkBuffer indices, VkDeviceSize index_offset,
+                    const Previous &previous) {
         Frame          &frame = frames_[frame_index_];
         const Material &material = draw.material;
         const bool      textured = material.albedo != TextureId::None;
@@ -2886,12 +3171,20 @@ private:
         EnsureRendering();
         scene_depth_touched_ = scene_depth_touched_ || rendering_scene_depth_;
         VkDescriptorBufferInfo binding = {frame.objects.buffer, object * kObjectStride, sizeof(ObjectConstants)};
+        const MotionUse        motion = MotionFor(classed, material, draw.rebuilt);
 
-        vkCmdBindPipeline(frame.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.For(material, false, true, drawing_interface_ && drawing_to_ == TextureId::None));
+        vkCmdBindPipeline(frame.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.For(material, false, true, drawing_interface_ && drawing_to_ == TextureId::None, motion.role));
         Pipelines::SetDrawState(frame.commands, material);
-        vkCmdBindVertexBuffers(frame.commands, 0, 1, &vertices, &vertex_offset);
+        if (motion.role != MotionRole::None) {
+            const std::array<VkBuffer, 2>     buffers = {vertices, previous.buffer};
+            const std::array<VkDeviceSize, 2> offsets = {vertex_offset, previous.offset};
+            const std::array<VkDeviceSize, 2> strides = {sizeof(GpuVertex3D), previous.stride};
+            vkCmdBindVertexBuffers2(frame.commands, 0, 2, buffers.data(), offsets.data(), nullptr, strides.data());
+        } else {
+            vkCmdBindVertexBuffers(frame.commands, 0, 1, &vertices, &vertex_offset);
+        }
         vkCmdBindIndexBuffer(frame.commands, indices, index_offset, VK_INDEX_TYPE_UINT32);
-        BindSurface(frame, material, textured, image, classed, &binding);
+        BindSurface(frame, material, textured, image, classed, &binding, nullptr, nullptr, false, motion);
         vkCmdDrawIndexed(frame.commands, draw.index_count, 1, draw.first_index, 0, 0);
     }
 
@@ -2983,7 +3276,8 @@ private:
         }
         std::memcpy(static_cast<std::uint8_t *>(frame.vertices.mapped) + vertex_used_, out.data(), bytes);
 
-        vkCmdBindPipeline(frame.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.For(material, lines, false, drawing_interface_ && drawing_to_ == TextureId::None));
+        const MotionUse motion = MotionFor(draw.classed, material);
+        vkCmdBindPipeline(frame.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.For(material, lines, false, drawing_interface_ && drawing_to_ == TextureId::None, motion.role));
         Pipelines::SetDrawState(frame.commands, material);
         vkCmdBindVertexBuffers(frame.commands, 0, 1, &frame.vertices.buffer, &vertex_used_);
         vertex_used_ += bytes;
@@ -3000,7 +3294,7 @@ private:
         } else if (lines) {
             limit = PlaceLines(place, v);
         }
-        BindSurface(frame, material, textured, image, draw.classed, nullptr, anchored || lines ? &limit : nullptr, draw.anchor.moves_clip ? &moved : &place, draw.over_the_window);
+        BindSurface(frame, material, textured, image, draw.classed, nullptr, anchored || lines ? &limit : nullptr, draw.anchor.moves_clip ? &moved : &place, draw.over_the_window, motion);
         vkCmdDraw(frame.commands, static_cast<std::uint32_t>(out.size()), 1, 0, 0);
     }
 
@@ -3057,6 +3351,28 @@ private:
     Tick                                 *before_ = &ticks_[2]; // the one before that
     Tick                                 *spare_ = &ticks_[3];  // free for the game's next tick, when paced
     Tick                                 *pending_ = nullptr;   // handed over and not yet played
+    std::uint64_t                         serial_ = 0;           // the last tick's serial
+    // With motion: what each frame drew, kept for the next to find where things were. Render thread.
+    struct History {
+        std::uint64_t              serial = 0;  // the tick it played; 0 for none
+        std::vector<Mat4>          clips;       // per mesh record: object to clip, as drawn
+        std::vector<std::uint8_t>  drawn;       // per mesh record: whether clips holds it
+        std::vector<Mat4>          views;       // per view, as placed
+        std::vector<std::uint32_t> first_position; // per mesh record, into positions, for an immediate mesh's vertices as drawn
+        std::vector<std::uint32_t> position_count;
+        std::vector<Vec3>          positions;
+    };
+    enum class Follows : std::uint8_t { Nothing, SameTick, NextTick };
+    std::array<History, 2>                history_;          // the frame being drawn, and the one before
+    std::size_t                           history_now_ = 0;
+    Follows                               follows_ = Follows::Nothing; // how this frame follows the one before
+    bool                                  starts_tick_ = false;        // this frame is the first of its tick
+    bool                                  frame_continues_ = false;    // the last frame drawn followed the one before it
+    std::optional<Pass>                   playing_pass_;               // render thread: the pass of the command being played
+    Mat4                                 *frame_clips_ = nullptr;      // the frame's history, which workers fill in place
+    std::uint8_t                         *frame_drawn_ = nullptr;
+    Image                                 motion_image_;
+    Image                                 reactive_image_;
     std::mutex                            gpu_lock_;
     std::mutex                            drawing_lock_;         // before gpu_lock_
     mutable std::mutex                    hand_lock_;
@@ -3227,6 +3543,10 @@ std::vector<std::uint8_t> ReadMoment(Renderer &renderer, float moment, std::uint
 
 std::vector<std::uint8_t> ReadScreen(Renderer &renderer, std::uint32_t *width, std::uint32_t *height) {
     return static_cast<VulkanRenderer &>(renderer).Read(width, height);
+}
+
+MotionPicture ReadMotion(Renderer &renderer) {
+    return static_cast<VulkanRenderer &>(renderer).ReadMotionPicture();
 }
 
 std::vector<std::uint8_t> ReadOutput(Renderer &renderer, DisplayOutput output, std::uint32_t *width, std::uint32_t *height) {

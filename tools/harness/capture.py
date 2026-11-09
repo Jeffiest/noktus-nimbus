@@ -7,6 +7,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 MIRROR = False
 MOMENT = None
+MOTION = False
 RENDERER = "noktus"
 SETTINGS = {}
 
@@ -35,6 +36,9 @@ def capture(scene, build, out, seed, work, size):
     extra["DC_RENDERER"] = RENDERER
     if MOMENT is not None:
         extra["DC_NOKTUS_MOMENT"] = str(MOMENT)
+    if MOTION:
+        extra["DC_NOKTUS_MOTION"] = "1"
+        extra["DC_NOKTUS_MOTION_OUT"] = str(out / name)
     run = subprocess.run(args, capture_output=True, text=True, timeout=600,
                          env={**os.environ, "DC_AUDIO": "off", "DC_PASS_TRACE": str(out / f"{name}.passes.json"), **extra}, cwd=build)
     log = run.stdout + run.stderr
@@ -68,8 +72,10 @@ def main():
     parser.add_argument("--moment", type=float, help="with --mirror, also write the last tick drawn that far from the one before, for between.py with --renderer kazarov")
     parser.add_argument("--size", help="a window size other than the scenes', as WIDTHxHEIGHT")
     parser.add_argument("--settings", default="{}", help="settings as JSON, laid over config.json")
+    parser.add_argument("--motion", action="store_true", help="with motion written, also each scene's last tick halfway and at its end, and the second's motion, for motion.py")
     options = parser.parse_args()
-    global MIRROR, MOMENT, RENDERER, SETTINGS
+    global MIRROR, MOMENT, MOTION, RENDERER, SETTINGS
+    MOTION = options.motion
     MIRROR = options.mirror
     RENDERER = options.renderer
     MOMENT = options.moment
