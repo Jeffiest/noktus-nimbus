@@ -33,6 +33,7 @@ enum class AntiAliasing : std::uint8_t {
     Off,  /**< Drawn as it always was. */
     Smaa, /**< Of each frame alone: SMAA 1x, its edges found by colour where depth says the geometry steps, so texture detail isn't blurred. */
     Taa,  /**< Over frames, along motion, with a light sharpen after: needs VulkanHost::taa_ready, or Taa at start. */
+    SmaaT2x, /**< SMAA on frames jittered between two places, each blended with the one before along motion: sharper than TAA, steadier than SMAA. */
 };
 
 /** What the program hosting a renderer provides. Handles are untyped so that a game needs no Vulkan or window headers of its own. */

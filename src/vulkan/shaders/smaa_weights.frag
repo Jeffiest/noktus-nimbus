@@ -19,5 +19,5 @@ void main() {
     vec2 pixel;
     vec4 offsets[3];
     SMAABlendingWeightCalculationVS(v_uv, pixel, offsets);
-    out_weights = SMAABlendingWeightCalculationPS(v_uv, pixel, offsets, edges_image, area, search, vec4(0.0));
+    out_weights = SMAABlendingWeightCalculationPS(v_uv, pixel, offsets, edges_image, area, search, vec4(vec3(smaa_.subsample), 0.0));
 }

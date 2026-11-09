@@ -12,7 +12,7 @@ set(NOKTUS_SHADER_DIR ${CMAKE_CURRENT_BINARY_DIR}/noktus_shaders)
 file(MAKE_DIRECTORY ${NOKTUS_SHADER_DIR})
 set(NOKTUS_SHADERS)
 foreach(shader draw2d.vert draw2d.frag mesh.vert output.vert output.frag interface.frag motion_view.frag taa_resolve.frag taa_sharpen.frag
-               smaa_edges.frag smaa_weights.frag smaa_blend.frag)
+               smaa_edges.frag smaa_weights.frag smaa_blend.frag smaa_resolve.frag)
     string(REPLACE "." "_" symbol ${shader})
     add_custom_command(
         OUTPUT ${NOKTUS_SHADER_DIR}/${symbol}.h

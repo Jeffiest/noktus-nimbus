@@ -98,6 +98,8 @@ constexpr VkFormat kSmaaWeightsFormat = VK_FORMAT_R8G8B8A8_UNORM;
 struct SmaaConstants {
     float metrics[4]; // 1 / width, 1 / height, width, height
     float use_depth;  // 0: no depth to read, so edges by colour alone
+    float subsample;  // T2x: which of its two jitters the frame took (1 or 2), for the area table; 0 for SMAA 1x
+    float restart;    // T2x's resolve: 1 with no frame before to blend with
 };
 static_assert(sizeof(SmaaConstants) <= kFullFrameConstantBytes);
 
@@ -161,6 +163,7 @@ public:
     VkPipeline                    SmaaEdges() const { return smaa_edges_; }
     VkPipeline                    SmaaWeights() const { return smaa_weights_; }
     VkPipeline                    SmaaBlend() const { return smaa_blend_; }
+    VkPipeline                    SmaaResolve() const { return smaa_resolve_; } // T2x: the frame blended with the one before
     VkPipelineLayout              FullFrameLayout() const { return full_frame_layout_; }
     /** Sets what a material says of depth, culling and the stencil, after binding its pipeline. */
     static void                   SetDrawState(VkCommandBuffer commands, const Material &material);
@@ -214,6 +217,7 @@ private:
     VkShaderModule                    smaa_edges_module_ = VK_NULL_HANDLE;
     VkShaderModule                    smaa_weights_module_ = VK_NULL_HANDLE;
     VkShaderModule                    smaa_blend_module_ = VK_NULL_HANDLE;
+    VkShaderModule                    smaa_resolve_module_ = VK_NULL_HANDLE;
     bool                              motion_ = false;
     VkPipeline                        composite_ = VK_NULL_HANDLE;
     VkPipeline                        composite_motion_ = VK_NULL_HANDLE;
@@ -223,6 +227,7 @@ private:
     VkPipeline                        smaa_edges_ = VK_NULL_HANDLE;
     VkPipeline                        smaa_weights_ = VK_NULL_HANDLE;
     VkPipeline                        smaa_blend_ = VK_NULL_HANDLE;
+    VkPipeline                        smaa_resolve_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout             full_frame_set_layout_ = VK_NULL_HANDLE;
     VkPipelineLayout                  full_frame_layout_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout             set_layout_ = VK_NULL_HANDLE;

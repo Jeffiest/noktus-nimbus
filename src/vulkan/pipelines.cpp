@@ -25,6 +25,7 @@
 #include "taa_sharpen_frag.h"
 #include "smaa_blend_frag.h"
 #include "smaa_edges_frag.h"
+#include "smaa_resolve_frag.h"
 #include "smaa_weights_frag.h"
 #include "draw2d_frag_motion.h"
 #include "draw2d_vert_motion.h"
@@ -54,6 +55,7 @@ Pipelines::Pipelines(VkDevice device, VkPhysicalDevice physical, std::filesystem
         smaa_edges_module_ = Module(k_smaa_edges_frag, sizeof(k_smaa_edges_frag));
         smaa_weights_module_ = Module(k_smaa_weights_frag, sizeof(k_smaa_weights_frag));
         smaa_blend_module_ = Module(k_smaa_blend_frag, sizeof(k_smaa_blend_frag));
+        smaa_resolve_module_ = Module(k_smaa_resolve_frag, sizeof(k_smaa_resolve_frag));
     }
 
     std::array<VkDescriptorSetLayoutBinding, 2> bindings = {};
@@ -106,6 +108,7 @@ Pipelines::Pipelines(VkDevice device, VkPhysicalDevice physical, std::filesystem
         smaa_edges_ = MakeFullFrame(smaa_edges_module_, full_frame_layout_, false, kSmaaEdgesFormat);
         smaa_weights_ = MakeFullFrame(smaa_weights_module_, full_frame_layout_, false, kSmaaWeightsFormat);
         smaa_blend_ = MakeFullFrame(smaa_blend_module_, full_frame_layout_, false, kSceneFormat);
+        smaa_resolve_ = MakeFullFrame(smaa_resolve_module_, full_frame_layout_, false, kSceneFormat);
     }
     SaveCache();
 }
@@ -126,6 +129,7 @@ Pipelines::~Pipelines() {
     vkDestroyPipeline(device_, smaa_edges_, nullptr);
     vkDestroyPipeline(device_, smaa_weights_, nullptr);
     vkDestroyPipeline(device_, smaa_blend_, nullptr);
+    vkDestroyPipeline(device_, smaa_resolve_, nullptr);
     for (auto &[key, sampler] : samplers_) {
         vkDestroySampler(device_, sampler, nullptr);
     }
@@ -150,6 +154,7 @@ Pipelines::~Pipelines() {
     vkDestroyShaderModule(device_, smaa_edges_module_, nullptr);
     vkDestroyShaderModule(device_, smaa_weights_module_, nullptr);
     vkDestroyShaderModule(device_, smaa_blend_module_, nullptr);
+    vkDestroyShaderModule(device_, smaa_resolve_module_, nullptr);
 }
 
 VkShaderModule Pipelines::Module(const std::uint32_t *code, std::size_t bytes) const {

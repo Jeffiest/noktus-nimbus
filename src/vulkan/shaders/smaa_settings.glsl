@@ -4,7 +4,9 @@
 
 layout(push_constant) uniform Smaa {
     vec4  metrics;
-    float use_depth; // edges only: 0 where the GPU can't read depth, so every edge is found by colour alone
+    float use_depth; // edges and T2x's resolve: 0 where the GPU can't read depth
+    float subsample; // weights: T2x's jitter this frame (1 or 2), which picks the area table's part; 0 for SMAA 1x
+    float restart;   // T2x's resolve: 1 when there's no frame before to blend with
 } smaa_;
 
 #define SMAA_RT_METRICS smaa_.metrics
