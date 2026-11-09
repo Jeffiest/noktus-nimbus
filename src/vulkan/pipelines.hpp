@@ -82,6 +82,25 @@ constexpr std::uint32_t kCoverColour = 4;        // reactive: its brightest chan
 constexpr std::uint32_t kCoverColourByAlpha = 8; // reactive: its brightest channel times its alpha, times reactive (what adds by its alpha)
 constexpr std::uint32_t kCoverScreen = 16;       // reactive: its brightest channel or how much it darkens (1 - alpha), whichever's more, times reactive
 
+// Where TAA's jitter goes among the push constants, after what fragment shaders take, for the vertex shaders of pipelines that write motion.
+constexpr std::uint32_t kJitterOffset = 64;
+static_assert(sizeof(SurfaceConstants) <= kJitterOffset);
+
+// The full-frame passes after the scene (TAA's resolve and sharpen): the images each reads, at bindings from 0, and the constants each is pushed.
+constexpr std::uint32_t kFullFrameImages = 5;
+constexpr std::uint32_t kFullFrameConstantBytes = 16;
+
+struct ResolveConstants {
+    float restart;   // 1: no history to follow
+    float use_depth; // 0: no depth to read, so each pixel's own motion
+};
+static_assert(sizeof(ResolveConstants) <= kFullFrameConstantBytes);
+
+struct SharpenConstants {
+    float strength;
+};
+static_assert(sizeof(SharpenConstants) <= kFullFrameConstantBytes);
+
 // What the output pass is pushed, laid out as output.frag's block is. Patches are in the output's pixels: left, top, right, bottom.
 struct OutputConstants {
     float step;
@@ -124,6 +143,10 @@ public:
     /** Lays the interface's target over the scene, leaving the scene's alpha; with motion, raising reactive where it covers. */
     VkPipeline                    Composite(bool motion = false) const { return motion ? composite_motion_ : composite_; }
     VkPipeline                    MotionView() const { return motion_view_; } // with motion: draws it over the screen, see motion_view.frag
+    /** With motion: TAA's resolve into the next history, and its sharpen from there onto the screen. Both take FullFrameLayout. */
+    VkPipeline                    TaaResolve() const { return taa_resolve_; }
+    VkPipeline                    TaaSharpen() const { return taa_sharpen_; }
+    VkPipelineLayout              FullFrameLayout() const { return full_frame_layout_; }
     /** Sets what a material says of depth, culling and the stencil, after binding its pipeline. */
     static void                   SetDrawState(VkCommandBuffer commands, const Material &material);
     /** Draws a finished picture over the whole of an image of this format. */
@@ -135,6 +158,7 @@ public:
     /** Samples above 1 filter at an angle, for a material that's filtered at all. */
     VkSampler                     SamplerFor(const Material &material, int anisotropy = 0);
     VkPipelineLayout              Layout() const { return pipeline_layout_; }
+    bool                          Motion() const { return motion_; } // the screen's pipelines writing motion were made
     PFN_vkCmdPushDescriptorSetKHR PushDescriptors() const { return push_descriptors_; }
 
 private:
@@ -146,7 +170,7 @@ private:
     VkPipeline     MakeMaterial(const PipelineKey &key) const;
     VkPipeline     MakeOutput(VkFormat format) const;
     VkPipeline     MakeComposite(bool motion) const;
-    VkPipeline     MakeMotionView() const;
+    VkPipeline     MakeFullFrame(VkShaderModule fragment, VkPipelineLayout layout, bool blended) const; // of kSceneFormat
     void           MakeAhead();
     bool           Ours(std::span<const char> data) const;
     void           OpenCache(VkPhysicalDevice physical);
@@ -170,10 +194,16 @@ private:
     VkShaderModule                    fragment_motion_module_ = VK_NULL_HANDLE;
     VkShaderModule                    interface_motion_module_ = VK_NULL_HANDLE;
     VkShaderModule                    motion_view_module_ = VK_NULL_HANDLE;
+    VkShaderModule                    taa_resolve_module_ = VK_NULL_HANDLE;
+    VkShaderModule                    taa_sharpen_module_ = VK_NULL_HANDLE;
     bool                              motion_ = false;
     VkPipeline                        composite_ = VK_NULL_HANDLE;
     VkPipeline                        composite_motion_ = VK_NULL_HANDLE;
     VkPipeline                        motion_view_ = VK_NULL_HANDLE;
+    VkPipeline                        taa_resolve_ = VK_NULL_HANDLE;
+    VkPipeline                        taa_sharpen_ = VK_NULL_HANDLE;
+    VkDescriptorSetLayout             full_frame_set_layout_ = VK_NULL_HANDLE;
+    VkPipelineLayout                  full_frame_layout_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout             set_layout_ = VK_NULL_HANDLE;
     VkPipelineLayout                  pipeline_layout_ = VK_NULL_HANDLE;
     PFN_vkCmdPushDescriptorSetKHR     push_descriptors_ = nullptr;

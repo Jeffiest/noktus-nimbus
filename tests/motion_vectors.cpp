@@ -290,6 +290,25 @@ int main() {
         picture = noktus::ReadMotion(*renderer);
         Check("a clear takes the motion of what it cleared", At(picture, 320, 240).x == 0.0f && At(picture, 320, 240).reactive == 0.0f);
 
+        // The sky writes no depth, a decal's rule, but nothing under it said where it was: under a camera moving a fifth of the screen, it says so
+        // itself, or anti-aliasing would take the sky as standing still and smear it.
+        noktus::MeshDraw sky = Solid(mesh);
+        sky.material.depth_write = false;
+        renderer->SetCamera({kIdentity, kIdentity});
+        renderer->BeginTick();
+        renderer->SetPass(noktus::Pass::Sky);
+        renderer->Draw(sky);
+        renderer->EndTick();
+        renderer->SetCamera({At(0.2f), kIdentity});
+        renderer->BeginTick();
+        renderer->SetPass(noktus::Pass::Sky);
+        renderer->Draw(sky);
+        renderer->EndTick();
+        const Pixel sky_seen = At(noktus::ReadMotion(*renderer), 320, 240);
+        std::printf("       the sky: %.4f\n", sky_seen.x);
+        Check("the sky says where it was, though it writes no depth", Near(sky_seen.x, -0.1f));
+        renderer->SetPass(noktus::Pass::Screen);
+
         // A cut: its tick's first frame follows nothing, and the frames between its ticks follow each other again.
         renderer->BeginTick();
         renderer->CutMotion();

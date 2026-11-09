@@ -11,7 +11,7 @@ find_program(GLSLANG_VALIDATOR NAMES glslangValidator REQUIRED)
 set(NOKTUS_SHADER_DIR ${CMAKE_CURRENT_BINARY_DIR}/noktus_shaders)
 file(MAKE_DIRECTORY ${NOKTUS_SHADER_DIR})
 set(NOKTUS_SHADERS)
-foreach(shader draw2d.vert draw2d.frag mesh.vert output.vert output.frag interface.frag motion_view.frag)
+foreach(shader draw2d.vert draw2d.frag mesh.vert output.vert output.frag interface.frag motion_view.frag taa_resolve.frag taa_sharpen.frag)
     string(REPLACE "." "_" symbol ${shader})
     add_custom_command(
         OUTPUT ${NOKTUS_SHADER_DIR}/${symbol}.h
@@ -75,6 +75,10 @@ if(PROJECT_IS_TOP_LEVEL)
     add_executable(noktus_motion_vectors tests/motion_vectors.cpp)
     target_link_libraries(noktus_motion_vectors PRIVATE noktus_vulkan SDL3::SDL3 Vulkan::Vulkan)
     add_test(NAME noktus_motion_vectors COMMAND noktus_motion_vectors)
+
+    add_executable(noktus_anti_aliasing tests/anti_aliasing.cpp)
+    target_link_libraries(noktus_anti_aliasing PRIVATE noktus_vulkan SDL3::SDL3 Vulkan::Vulkan)
+    add_test(NAME noktus_anti_aliasing COMMAND noktus_anti_aliasing)
 
     add_executable(noktus_steps tests/steps.cpp src/steps.cpp src/classes.cpp)
     target_include_directories(noktus_steps PRIVATE src)

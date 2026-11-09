@@ -225,7 +225,7 @@ void Gpu::MakeDepth(std::uint32_t width, std::uint32_t height, VkImage *image, V
     info.arrayLayers = 1;
     info.samples = VK_SAMPLE_COUNT_1_BIT;
     info.tiling = VK_IMAGE_TILING_OPTIMAL;
-    info.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    info.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | (DepthReadable() ? VK_IMAGE_USAGE_SAMPLED_BIT : 0u);
     Check(vkCreateImage(device_, &info, nullptr, image), "vkCreateImage");
     *memory = BindMemory(*image);
     VkImageViewCreateInfo depth_view = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
@@ -234,6 +234,23 @@ void Gpu::MakeDepth(std::uint32_t width, std::uint32_t height, VkImage *image, V
     depth_view.format = kDepthFormat;
     depth_view.subresourceRange = {kDepthAspects, 0, 1, 0, 1};
     Check(vkCreateImageView(device_, &depth_view, nullptr, view), "vkCreateImageView");
+}
+
+bool Gpu::DepthReadable() const {
+    VkFormatProperties properties = {};
+    vkGetPhysicalDeviceFormatProperties(physical_, kDepthFormat, &properties);
+    return (properties.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT) != 0;
+}
+
+VkImageView Gpu::DepthReadView(VkImage image) const {
+    VkImageViewCreateInfo info = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+    info.image = image;
+    info.viewType = VK_IMAGE_VIEW_TYPE_2D;
+    info.format = kDepthFormat;
+    info.subresourceRange = {VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1, 0, 1};
+    VkImageView view = VK_NULL_HANDLE;
+    Check(vkCreateImageView(device_, &info, nullptr, &view), "vkCreateImageView");
+    return view;
 }
 
 void Gpu::CreateInstance() {

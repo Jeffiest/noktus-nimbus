@@ -35,6 +35,13 @@ const uint kWorldUv = 32u;
 // The most a colour can multiply by, as light saturates at twice a texture's own brightness.
 const float kBrightest = 255.0 / 128.0;
 
+#ifdef MOTION
+// TAA's jitter for this draw, in clip space per w: none for what isn't in the world. After the fragment shader's constants.
+layout(push_constant) uniform Jitter {
+    layout(offset = 64) vec2 offset;
+} jitter_;
+#endif
+
 layout(location = 0) out vec2 v_uv;
 layout(location = 1) out vec4 v_color;
 layout(location = 2) noperspective out float v_fog;
@@ -55,6 +62,10 @@ void main() {
         vec2 ndc = clip.xy / clip.w;
         clip.xy = round(ndc / object.pixel) * object.pixel * clip.w;
     }
+#ifdef MOTION
+    // The very last thing, so motion and the snap above stay unjittered.
+    clip.xy += jitter_.offset * clip.w;
+#endif
     gl_Position = clip;
 
     vec3 color = object.tint.rgb;

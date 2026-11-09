@@ -28,6 +28,13 @@ enum class DisplayOutput : std::uint8_t {
     ScRgb, /**< 16-bit float, linear, in Rec.709's colours. */
 };
 
+/** How edges are smoothed, always at the picture's own size, before the interface goes on, so the game's 2D stays sharp. */
+enum class AntiAliasing : std::uint8_t {
+    Off,  /**< Drawn as it always was. */
+    Smaa, /**< Of each frame alone. Not built yet: drawn as Off. */
+    Taa,  /**< Over frames, along motion, with a light sharpen after: needs VulkanHost::taa_ready, or Taa at start. */
+};
+
 /** What the program hosting a renderer provides. Handles are untyped so that a game needs no Vulkan or window headers of its own. */
 struct VulkanHost {
     std::string                                  app_name = "Noktus Nimbus";
@@ -59,6 +66,8 @@ struct VulkanHost {
     std::filesystem::path pipeline_cache;              /**< A file to keep made pipelines in between runs, so that starting is quicker. Empty, none is kept. */
     bool          class_view = false;                  /**< Draws each draw in its class's colour, keeping its alpha and blend: see DrawClass. For checking classes by eye. */
     bool          motion = false;                      /**< Writes motion and reactive beside the scene, for anti-aliasing: see ReadMotion. Off, nothing is written and nothing made for it. */
+    AntiAliasing  anti_aliasing = AntiAliasing::Off;   /**< At start: see SetAntiAliasing. */
+    bool          taa_ready = false;                   /**< Makes TAA's pipelines at start (as motion does), so SetAntiAliasing can turn it on without a pause. */
     bool          motion_view = false;                 /**< With motion, the window shows it in place of the picture, and so does a picture read back: direction as hue, length as brightness (full at a hundredth of the picture), reactive in magenta. For checking by eye. Feedback effects still see the picture. */
 };
 
@@ -199,6 +208,9 @@ void SetFrameLimit(Renderer &renderer, double frames_per_second);
 
 /** Samples for meshes' filtered textures from the next frame on. Below 2 is none, and the GPU's limit is the most. */
 void SetAnisotropy(Renderer &renderer, int samples);
+
+/** How edges are smoothed from the next frame on. TAA writes motion as VulkanHost::motion does, and needs it or taa_ready, or a GPU that can, else it's drawn as Off. */
+void SetAntiAliasing(Renderer &renderer, AntiAliasing mode);
 
 /** How many ticks a second to expect, when paced. */
 void SetTickRate(Renderer &renderer, double ticks_per_second);

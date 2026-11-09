@@ -114,6 +114,10 @@ public:
     int                             MostAnisotropy() const { return most_anisotropy_; }
     /** Whether attachments can blend each their own way, as drawing motion beside the scene needs. */
     bool                            IndependentBlend() const { return independent_blend_; }
+    /** Whether depth images can be sampled (their depth alone, through DepthReadView), for TAA's nearest motion. */
+    bool                            DepthReadable() const;
+    /** A view of a depth image's depth alone, for sampling. Only with DepthReadable. */
+    VkImageView                     DepthReadView(VkImage image) const;
     /** How many bits of the queue's timestamps count, 0 when it can't time its work. */
     std::uint32_t                   TimestampBits() const { return timestamp_bits_; }
     /** Nanoseconds a timestamp counts. */

@@ -95,12 +95,37 @@ struct MotionUse {
     MotionRole    role = MotionRole::None;
     float         reactive = 0.0f;
     std::uint32_t flags = 0;
+    bool          world = false; // in the world, so it takes TAA's jitter
 };
+
+// TAA's jitter: the Halton (2, 3) points, a new one each frame that counts, in pixels about the pixel's middle.
+constexpr std::uint32_t kJitterPhases = 8;
+constexpr float Halton(std::uint32_t index, std::uint32_t base) {
+    float result = 0.0f;
+    float fraction = 1.0f;
+    for (; index > 0; index /= base) {
+        fraction /= static_cast<float>(base);
+        result += fraction * static_cast<float>(index % base);
+    }
+    return result;
+}
+
+// Where the phases' middle is, so the jitter is centred on the pixel and the picture doesn't sit a little to one side.
+constexpr float HaltonMean(std::uint32_t base) {
+    float sum = 0.0f;
+    for (std::uint32_t phase = 1; phase <= kJitterPhases; phase++) {
+        sum += Halton(phase, base);
+    }
+    return sum / static_cast<float>(kJitterPhases);
+}
+
+// How much TAA's sharpen gives back, of the most it allows: light, as the owner chose.
+constexpr float kTaaSharpness = 0.5f;
 
 class VulkanRenderer final : public Renderer {
 public:
     explicit VulkanRenderer(const VulkanHost &host)
-        : host_(host), frame_{host.frame_width, host.frame_height}, gpu_(host), pipelines_(gpu_.Device(), gpu_.Physical(), host.pipeline_cache, host.motion && gpu_.IndependentBlend()), workers_(host.workers >= 0 ? std::min(host.workers, kMostWorkers) : DefaultWorkers(std::thread::hardware_concurrency())) {
+        : host_(host), frame_{host.frame_width, host.frame_height}, gpu_(host), pipelines_(gpu_.Device(), gpu_.Physical(), host.pipeline_cache, (host.motion || host.taa_ready || host.anti_aliasing == AntiAliasing::Taa) && gpu_.IndependentBlend()), workers_(host.workers >= 0 ? std::min(host.workers, kMostWorkers) : DefaultWorkers(std::thread::hardware_concurrency())) {
         if (host.motion && !gpu_.IndependentBlend()) {
             throw std::runtime_error("motion needs a GPU that blends its attachments each their own way (independentBlend)");
         }
@@ -110,6 +135,7 @@ public:
         peak_brightness_.store(host.peak_brightness);
         frame_limit_.store(host.frame_limit);
         anisotropy_.store(host.anisotropy);
+        anti_aliasing_.store(host.anti_aliasing);
         limit_followed_ = host.frame_limit;
         CreateFrames();
         host_.pixel_size(&target_width_, &target_height_);
@@ -274,7 +300,7 @@ public:
         const std::scoped_lock gpu(gpu_lock_);
         Mesh mesh;
         mesh.vertices = gpu_.MakeBuffer(std::max<VkDeviceSize>(vertices.size() * sizeof(GpuVertex3D), 16),
-                                        VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | (host_.motion ? VK_BUFFER_USAGE_TRANSFER_SRC_BIT : 0u));
+                                        VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | (pipelines_.Motion() ? VK_BUFFER_USAGE_TRANSFER_SRC_BIT : 0u));
         mesh.vertex_count = vertices.size();
         mesh.indices = gpu_.MakeBuffer(std::max<VkDeviceSize>(indices.size_bytes(), 16), VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
         WriteVertices(static_cast<GpuVertex3D *>(mesh.vertices.mapped), vertices);
@@ -628,6 +654,7 @@ public:
         return tally;
     }
     void          SetAnisotropy(int samples) { anisotropy_.store(samples); }
+    void          SetAntiAliasing(AntiAliasing mode) { anti_aliasing_.store(mode); }
     void          SetTickRate(double ticks_per_second) {
         const std::scoped_lock hand(hand_lock_);
         tick_clock_.SetTickLength(1.0 / ticks_per_second);
@@ -737,13 +764,13 @@ public:
 
     MotionPicture ReadMotionPicture() {
         MotionPicture picture;
-        if (!host_.motion || in_tick_) {
+        if (in_tick_) {
             return picture;
         }
         Settle();
         const std::scoped_lock drawing(drawing_lock_);
         const std::scoped_lock gpu(gpu_lock_);
-        if (!has_picture_) {
+        if (!motion_ || !has_picture_) { // motion_ is the render thread's, read once it's settled
             return picture;
         }
         vkDeviceWaitIdle(gpu_.Device());
@@ -1045,7 +1072,7 @@ private:
         const bool link_now = host_.paced && interpolate_.load() && !tick->cut;
         linked_ = false;
         rewrites_known_ = false;
-        if (host_.motion && !host_.paced && !tick->cut) {
+        if (MotionWanted() && !host_.paced && !tick->cut) {
             const double started = Now();
             link_ = tracker_.Link(*newest_, *tick);
             link_seconds_ += Now() - started;
@@ -1121,6 +1148,8 @@ private:
     }
 
     void DestroyDepth() {
+        vkDestroyImageView(gpu_.Device(), depth_read_view_, nullptr);
+        depth_read_view_ = VK_NULL_HANDLE;
         vkDestroyImageView(gpu_.Device(), depth_view_, nullptr);
         vkDestroyImage(gpu_.Device(), depth_image_, nullptr);
         vkFreeMemory(gpu_.Device(), depth_memory_, nullptr);
@@ -1159,7 +1188,7 @@ private:
         const Moment between = {std::max(moment, 0.0f), moment < 1.0f && !newest_->cut};
         // Only then: linking a tick after a cut would bring back what the cut forgot.
         FinishLinking();
-        if ((between.moving || host_.motion) && !linked_ && !newest_->cut) {
+        if ((between.moving || MotionWanted()) && !linked_ && !newest_->cut) {
             link_ = tracker_.Link(*before_, *newest_);
             linked_ = true;
         }
@@ -1607,7 +1636,17 @@ private:
         moment_ = moment;
         showing_ = show && gpu_.HasWindow();
         restoring_bytes_ = RestoringBytes(tick);
-        keeps_history_ = host_.motion && (!host_.paced || show); // paced, frames not shown don't count
+        const bool motion = MotionWanted();
+        if (motion != motion_) {
+            motion_ = motion;
+            history_[0].serial = history_[1].serial = 0; // nothing drawn without motion can be followed
+        }
+        if (motion_) {
+            EnsureMotionImages();
+        }
+        taa_ = motion_ && anti_aliasing_.load() == AntiAliasing::Taa;
+        keeps_history_ = motion_ && (!host_.paced || show); // paced, frames not shown don't count
+        PlaceJitter();
         FindHistory(tick);
         PrepareViews(tick);
         if (!BeginFrame(tick)) {
@@ -1638,6 +1677,9 @@ private:
         if (keeps_history_) {
             history_[history_now_].serial = tick.serial;
             history_now_ ^= 1;
+            // TAA's history is this frame's resolve, or nothing to follow.
+            taa_follows_ = taa_;
+            taa_now_ ^= taa_ ? 1u : 0u;
         }
         return true;
     }
@@ -1646,7 +1688,7 @@ private:
     void FindHistory(const Tick &tick) {
         follows_ = Follows::Nothing;
         starts_tick_ = moment_ == nullptr;
-        if (!host_.motion) {
+        if (!motion_) {
             return;
         }
         const History &before = history_[history_now_ ^ 1];
@@ -1693,8 +1735,8 @@ private:
     // What each mesh draw needs on the GPU is plain maths, and nothing in it depends on the others, so this is what's shared out. Only the render thread records commands.
     void PrepareObjects(const Tick &tick) {
         object_pixels_.resize(tick.meshes.size());
-        frame_clips_ = host_.motion ? history_[history_now_].clips.data() : nullptr;
-        frame_drawn_ = host_.motion ? history_[history_now_].drawn.data() : nullptr;
+        frame_clips_ = motion_ ? history_[history_now_].clips.data() : nullptr;
+        frame_drawn_ = motion_ ? history_[history_now_].drawn.data() : nullptr;
         const Image *target = &target_;
         for (const Tick::Command &command : tick.commands) {
             if (const auto *draw_to = std::get_if<Tick::DrawTo>(&command)) {
@@ -1808,7 +1850,7 @@ private:
         views_ = tick.views;
         carries_.assign(tick.scenes.size(), std::nullopt);
         if (!Moving()) {
-            if (host_.motion) {
+            if (motion_) {
                 history_[history_now_].views = views_;
                 PrepareEarlierCarries(tick);
             }
@@ -1829,7 +1871,7 @@ private:
                 carries_[i] = Multiply(Multiply(scene.projection, views_[scene.view]), Multiply(place, unproject));
             }
         }
-        if (host_.motion) {
+        if (motion_) {
             history_[history_now_].views = views_;
             PrepareEarlierCarries(tick);
         }
@@ -2546,7 +2588,7 @@ private:
                 VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT); // cleared before it's first drawn into
         BarrierDepth(frame.commands, depth_image_);
         BarrierDepth(frame.commands, interface_depth_image_); // copied from the scene's before it's first needed
-        if (host_.motion) {
+        if (motion_) {
             for (const VkImage image : {motion_image_.image, reactive_image_.image}) {
                 Barrier(frame.commands, image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0,
                         VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT); // cleared as the screen first is
@@ -2569,6 +2611,9 @@ private:
     void EndFrame() {
         Frame &frame = frames_[frame_index_];
         Stamp(kFinishing);
+        if (taa_ && pipelines_.TaaResolve() != VK_NULL_HANDLE) {
+            ResolveTaa(frame.commands); // before the interface goes on
+        }
         LayInterface();
         PauseRendering();
         playing_ = false;
@@ -2587,7 +2632,7 @@ private:
         }
         // Every frame, so a picture read back is painted as one shown: after the feedback copy, which keeps the picture, and before the shown one,
         // so a repeat shows it too.
-        if (host_.motion_view && pipelines_.MotionView() != VK_NULL_HANDLE) {
+        if (host_.motion_view && motion_ && pipelines_.MotionView() != VK_NULL_HANDLE) {
             PaintMotionView(frame.commands);
         }
         if (showing_) {
@@ -2607,6 +2652,88 @@ private:
         }
         Stamp(kFinishing); // the frame's end
         SendFrame(frame);
+    }
+
+    // TAA: the screen as drawn folded into the history along its motion, into the next history, then sharpened from there back onto the screen.
+    void ResolveTaa(VkCommandBuffer commands) {
+        PauseRendering();
+        CopiesDone(commands); // the screen, motion and reactive, just drawn, are read
+        for (Image &history : taa_history_) {
+            if (history.image == VK_NULL_HANDLE) {
+                history = gpu_.MakeImage(target_width_, target_height_, 1, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, kSceneFormat);
+                Barrier(commands, history.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                        VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
+                taa_follows_ = false;
+            }
+        }
+        const Image &earlier = taa_history_[taa_now_ ^ 1];
+        const Image &next = taa_history_[taa_now_];
+        const bool   depth = depth_read_view_ != VK_NULL_HANDLE;
+        constexpr VkImageLayout kAttachment = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+        constexpr VkImageLayout kReading = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
+        if (depth) {
+            Barrier(commands, depth_image_, kAttachment, kReading, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                    VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, 1, kDepthAspects);
+        }
+        Material point;
+        point.filter = Filter::Nearest;
+        point.wrap_u = point.wrap_v = Wrap::Clamp;
+        Material smooth = point;
+        smooth.filter = Filter::Linear;
+        const VkSampler nearest = pipelines_.SamplerFor(point);
+        // Without depth, reactive stands in where depth would be bound: it isn't read.
+        const std::array<VkDescriptorImageInfo, kFullFrameImages> resolve_reads = {{
+            {nearest, target_.view, VK_IMAGE_LAYOUT_GENERAL},
+            {pipelines_.SamplerFor(smooth), earlier.view, VK_IMAGE_LAYOUT_GENERAL},
+            {nearest, motion_image_.view, VK_IMAGE_LAYOUT_GENERAL},
+            {nearest, reactive_image_.view, VK_IMAGE_LAYOUT_GENERAL},
+            depth ? VkDescriptorImageInfo{nearest, depth_read_view_, kReading} : VkDescriptorImageInfo{nearest, reactive_image_.view, VK_IMAGE_LAYOUT_GENERAL},
+        }};
+        const ResolveConstants resolve = {.restart = taa_follows_ && follows_ != Follows::Nothing ? 0.0f : 1.0f, .use_depth = depth ? 1.0f : 0.0f};
+        FullFramePass(commands, next, pipelines_.TaaResolve(), resolve_reads, &resolve, sizeof(resolve));
+        if (depth) {
+            Barrier(commands, depth_image_, kReading, kAttachment, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                    VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT, 1, kDepthAspects);
+        }
+        const std::array<VkDescriptorImageInfo, 2> sharpen_reads = {{
+            {nearest, next.view, VK_IMAGE_LAYOUT_GENERAL},
+            {nearest, reactive_image_.view, VK_IMAGE_LAYOUT_GENERAL},
+        }};
+        const SharpenConstants sharpen = {.strength = kTaaSharpness};
+        FullFramePass(commands, target_, pipelines_.TaaSharpen(), sharpen_reads, &sharpen, sizeof(sharpen));
+    }
+
+    // Draws one of the full-frame passes over the whole of an image, reading others: see Pipelines::FullFrameLayout.
+    void FullFramePass(VkCommandBuffer commands, const Image &to, VkPipeline pipeline, std::span<const VkDescriptorImageInfo> reads, const void *constants, std::uint32_t bytes) {
+        VkRenderingAttachmentInfo attachment = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+        attachment.imageView = to.view;
+        attachment.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+        attachment.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE; // every pixel is written
+        attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        VkRenderingInfo rendering = {VK_STRUCTURE_TYPE_RENDERING_INFO};
+        rendering.renderArea.extent = {target_width_, target_height_};
+        rendering.layerCount = 1;
+        rendering.colorAttachmentCount = 1;
+        rendering.pColorAttachments = &attachment;
+        vkCmdBeginRendering(commands, &rendering);
+        vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+        const VkViewport viewport = {0.0f, 0.0f, static_cast<float>(target_width_), static_cast<float>(target_height_), 0.0f, 1.0f};
+        const VkRect2D   scissor = {{0, 0}, {target_width_, target_height_}};
+        vkCmdSetViewport(commands, 0, 1, &viewport);
+        vkCmdSetScissor(commands, 0, 1, &scissor);
+        std::array<VkWriteDescriptorSet, kFullFrameImages> writes = {};
+        for (std::uint32_t i = 0; i < reads.size(); i++) {
+            writes[i] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+            writes[i].dstBinding = i;
+            writes[i].descriptorCount = 1;
+            writes[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            writes[i].pImageInfo = &reads[i];
+        }
+        pipelines_.PushDescriptors()(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.FullFrameLayout(), 0, static_cast<std::uint32_t>(reads.size()), writes.data());
+        vkCmdPushConstants(commands, pipelines_.FullFrameLayout(), VK_SHADER_STAGE_FRAGMENT_BIT, 0, bytes, constants);
+        vkCmdDraw(commands, 3, 1, 0, 0);
+        vkCmdEndRendering(commands);
+        CopiesDone(commands); // what's next reads what was just written
     }
 
     // The screen, finished and waiting to be shown, painted over with its motion and reactive.
@@ -2815,11 +2942,10 @@ private:
         has_shown_ = false;
         gpu_.MakeDepth(target_width_, target_height_, &depth_image_, &depth_memory_, &depth_view_);
         gpu_.MakeDepth(target_width_, target_height_, &interface_depth_image_, &interface_depth_memory_, &interface_depth_view_);
-        if (host_.motion) {
-            const VkImageUsageFlags usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
-            motion_image_ = gpu_.MakeImage(target_width_, target_height_, 1, usage, kMotionFormat);
-            reactive_image_ = gpu_.MakeImage(target_width_, target_height_, 1, usage, kReactiveFormat);
+        if (pipelines_.Motion() && gpu_.DepthReadable()) {
+            depth_read_view_ = gpu_.DepthReadView(depth_image_);
         }
+        // Motion's images and TAA's are made when they're first wanted.
         history_[0] = {};
         history_[1] = {}; // a new size follows nothing
     }
@@ -2831,10 +2957,43 @@ private:
             motion_image_ = {};
             reactive_image_ = {};
         }
+        for (Image &history : taa_history_) {
+            if (history.image != VK_NULL_HANDLE) {
+                gpu_.DestroyImage(history);
+                history = {};
+            }
+        }
+        taa_follows_ = false;
     }
 
     // Whether this frame draws motion where it's drawing now: on the screen, outside the interface's own target.
-    bool MotionHere() const { return host_.motion && drawing_to_ == TextureId::None && !drawing_interface_; }
+    bool MotionHere() const { return motion_ && drawing_to_ == TextureId::None && !drawing_interface_; }
+
+    // Whether frames are to write motion: asked for, or TAA's, where the pipelines were made.
+    bool MotionWanted() const { return pipelines_.Motion() && (host_.motion || anti_aliasing_.load() == AntiAliasing::Taa); }
+
+    void EnsureMotionImages() {
+        if (motion_image_.image != VK_NULL_HANDLE) {
+            return;
+        }
+        const VkImageUsageFlags usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+        motion_image_ = gpu_.MakeImage(target_width_, target_height_, 1, usage, kMotionFormat);
+        reactive_image_ = gpu_.MakeImage(target_width_, target_height_, 1, usage, kReactiveFormat);
+    }
+
+    // This frame's jitter, in clip space: a new phase for a frame that counts, the last one again for one that doesn't.
+    void PlaceJitter() {
+        if (!taa_) {
+            jitter_ = {0.0f, 0.0f};
+            return;
+        }
+        if (keeps_history_) {
+            jitter_phase_ = jitter_phase_ % kJitterPhases + 1;
+        }
+        const float x = Halton(jitter_phase_, 2) - HaltonMean(2);
+        const float y = Halton(jitter_phase_, 3) - HaltonMean(3);
+        jitter_ = {2.0f * x / static_cast<float>(target_width_), 2.0f * y / static_cast<float>(target_height_)};
+    }
 
     // How much of what's under a blended draw it covers, by its blend, times reactive: an alpha blend by its alpha, what adds by its colour.
     static MotionUse Covering(const Material &material, float reactive = 1.0f) {
@@ -2858,6 +3017,13 @@ private:
     }
 
     MotionUse MotionFor(const Classed &classed, const Material &material, bool rebuilt = false) const {
+        MotionUse use = Motion(classed, material, rebuilt);
+        // Frame-covering pictures lay back what's already jittered (a grab) or stand still on the screen (the title), and the interface stays sharp.
+        use.world = use.role != MotionRole::None && classed.draw_class != DrawClass::Interface && (classed.draw_class != DrawClass::Screen || classed.rule == ClassRule::IgnoresDepth);
+        return use;
+    }
+
+    MotionUse Motion(const Classed &classed, const Material &material, bool rebuilt) const {
         if (!MotionHere()) {
             return {};
         }
@@ -2879,15 +3045,18 @@ private:
                 if (pass == Pass::DepthOfField || pass == Pass::Fade) {
                     return {.role = MotionRole::Keeps};
                 }
-                // The title's, the opening's and the attract movie's pictures change each frame on their own, which history can't follow.
-                if (pass == Pass::Title || pass == Pass::Opening || pass == Pass::Attract) {
-                    return material.blend == Blend::Opaque ? MotionUse{.role = MotionRole::Writes, .reactive = 1.0f, .flags = kStill} : Covering(material);
-                }
-                return material.blend == Blend::Opaque ? MotionUse{.role = MotionRole::Writes, .flags = kStill} : Covering(material);
+                // A picture over the frame stands still on the screen, unjittered, and may change on its own (the title's, the opening's and the attract
+                // movie's, a menu's backdrop), which history can't follow: it's shown as drawn.
+                return material.blend == Blend::Opaque ? MotionUse{.role = MotionRole::Writes, .reactive = 1.0f, .flags = kStill} : Covering(material);
             case DrawClass::Interface:
                 // To stay sharp, as anti-aliasing comes before the interface: where it covers, the history doesn't count.
                 return material.blend == Blend::Opaque ? MotionUse{.role = MotionRole::Writes, .reactive = 1.0f, .flags = kStill} : Covering(material);
             case DrawClass::Decal:
+                // The sky has nothing under it that wrote motion: it says its own, which with no earlier place is the camera's turn.
+                if (pass == Pass::Sky) {
+                    return {.role = MotionRole::Writes, .reactive = rebuilt && starts_tick_ ? 1.0f : 0.0f};
+                }
+                break;
             case DrawClass::ShadowVolume:
             case DrawClass::Count:
                 break;
@@ -3321,6 +3490,10 @@ private:
         constants.reactive = motion.reactive;
         constants.motion_flags = motion.flags;
         vkCmdPushConstants(frame.commands, pipelines_.Layout(), VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(constants), &constants);
+        if (motion.role != MotionRole::None) {
+            const std::array<float, 2> jitter = motion.world ? jitter_ : std::array<float, 2>{};
+            vkCmdPushConstants(frame.commands, pipelines_.Layout(), VK_SHADER_STAGE_VERTEX_BIT, kJitterOffset, sizeof(jitter), jitter.data());
+        }
     }
 
     // Where the frame before drew a mesh's vertices: its own buffer again for one that stands still, packed positions for an immediate mesh's that moved.
@@ -3569,6 +3742,15 @@ private:
     std::uint8_t                         *frame_drawn_ = nullptr;
     Image                                 motion_image_;
     Image                                 reactive_image_;
+    std::atomic<AntiAliasing>             anti_aliasing_ = AntiAliasing::Off;
+    bool                                  motion_ = false;        // render thread: frames write motion
+    bool                                  taa_ = false;           // render thread: this frame is resolved by TAA
+    std::array<Image, 2>                  taa_history_;           // TAA's resolves: the one being written, and the last that counted
+    std::uint32_t                         taa_now_ = 0;           // render thread: which of taa_history_ this frame writes
+    bool                                  taa_follows_ = false;   // render thread: the other holds the resolve of the frame that counted last
+    std::uint32_t                         jitter_phase_ = 0;      // render thread
+    std::array<float, 2>                  jitter_ = {};           // render thread: this frame's, in clip space
+    VkImageView                           depth_read_view_ = VK_NULL_HANDLE; // the scene's depth alone, for TAA, where the GPU can sample it
     std::mutex                            gpu_lock_;
     std::mutex                            drawing_lock_;         // before gpu_lock_
     mutable std::mutex                    hand_lock_;
@@ -3769,6 +3951,10 @@ void SetHdrPatches(Renderer &renderer, std::span<const HdrPatch> patches) {
 
 void SetFrameLimit(Renderer &renderer, double frames_per_second) {
     static_cast<VulkanRenderer &>(renderer).SetFrameLimit(frames_per_second);
+}
+
+void SetAntiAliasing(Renderer &renderer, AntiAliasing mode) {
+    static_cast<VulkanRenderer &>(renderer).SetAntiAliasing(mode);
 }
 
 void SetAnisotropy(Renderer &renderer, int samples) {

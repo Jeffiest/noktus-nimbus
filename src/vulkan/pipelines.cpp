@@ -21,6 +21,8 @@
 #include "output_vert.h"
 #include "interface_frag.h"
 #include "motion_view_frag.h"
+#include "taa_resolve_frag.h"
+#include "taa_sharpen_frag.h"
 #include "draw2d_frag_motion.h"
 #include "draw2d_vert_motion.h"
 #include "interface_frag_motion.h"
@@ -44,6 +46,8 @@ Pipelines::Pipelines(VkDevice device, VkPhysicalDevice physical, std::filesystem
         fragment_motion_module_ = Module(k_draw2d_frag_motion, sizeof(k_draw2d_frag_motion));
         interface_motion_module_ = Module(k_interface_frag_motion, sizeof(k_interface_frag_motion));
         motion_view_module_ = Module(k_motion_view_frag, sizeof(k_motion_view_frag));
+        taa_resolve_module_ = Module(k_taa_resolve_frag, sizeof(k_taa_resolve_frag));
+        taa_sharpen_module_ = Module(k_taa_sharpen_frag, sizeof(k_taa_sharpen_frag));
     }
 
     std::array<VkDescriptorSetLayoutBinding, 2> bindings = {};
@@ -59,19 +63,40 @@ Pipelines::Pipelines(VkDevice device, VkPhysicalDevice physical, std::filesystem
     layout.bindingCount = static_cast<std::uint32_t>(bindings.size());
     layout.pBindings = bindings.data();
     Check(vkCreateDescriptorSetLayout(device_, &layout, nullptr, &set_layout_), "vkCreateDescriptorSetLayout");
-    VkPushConstantRange push = {VK_SHADER_STAGE_FRAGMENT_BIT, 0, static_cast<std::uint32_t>(std::max(sizeof(SurfaceConstants), sizeof(OutputConstants)))};
+    const std::array<VkPushConstantRange, 2> pushes = {{{VK_SHADER_STAGE_FRAGMENT_BIT, 0, static_cast<std::uint32_t>(std::max(sizeof(SurfaceConstants), sizeof(OutputConstants)))},
+                                                        {VK_SHADER_STAGE_VERTEX_BIT, kJitterOffset, sizeof(float) * 2}}};
     VkPipelineLayoutCreateInfo pipeline = {VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
     pipeline.setLayoutCount = 1;
     pipeline.pSetLayouts = &set_layout_;
-    pipeline.pushConstantRangeCount = 1;
-    pipeline.pPushConstantRanges = &push;
+    pipeline.pushConstantRangeCount = static_cast<std::uint32_t>(pushes.size());
+    pipeline.pPushConstantRanges = pushes.data();
     Check(vkCreatePipelineLayout(device_, &pipeline, nullptr, &pipeline_layout_), "vkCreatePipelineLayout");
+    // The full-frame passes after the scene, which read several images at once.
+    std::array<VkDescriptorSetLayoutBinding, kFullFrameImages> reads = {};
+    for (std::uint32_t i = 0; i < kFullFrameImages; i++) {
+        reads[i].binding = i;
+        reads[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        reads[i].descriptorCount = 1;
+        reads[i].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+    }
+    VkDescriptorSetLayoutCreateInfo full_frame = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+    full_frame.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
+    full_frame.bindingCount = static_cast<std::uint32_t>(reads.size());
+    full_frame.pBindings = reads.data();
+    Check(vkCreateDescriptorSetLayout(device_, &full_frame, nullptr, &full_frame_set_layout_), "vkCreateDescriptorSetLayout");
+    const VkPushConstantRange full_frame_push = {VK_SHADER_STAGE_FRAGMENT_BIT, 0, kFullFrameConstantBytes};
+    pipeline.pSetLayouts = &full_frame_set_layout_;
+    pipeline.pushConstantRangeCount = 1;
+    pipeline.pPushConstantRanges = &full_frame_push;
+    Check(vkCreatePipelineLayout(device_, &pipeline, nullptr, &full_frame_layout_), "vkCreatePipelineLayout");
     push_descriptors_ = reinterpret_cast<PFN_vkCmdPushDescriptorSetKHR>(vkGetDeviceProcAddr(device_, "vkCmdPushDescriptorSetKHR"));
     MakeAhead();
     composite_ = MakeComposite(false);
     if (motion_) {
         composite_motion_ = MakeComposite(true);
-        motion_view_ = MakeMotionView();
+        motion_view_ = MakeFullFrame(motion_view_module_, pipeline_layout_, true);
+        taa_resolve_ = MakeFullFrame(taa_resolve_module_, full_frame_layout_, false);
+        taa_sharpen_ = MakeFullFrame(taa_sharpen_module_, full_frame_layout_, false);
     }
     SaveCache();
 }
@@ -87,12 +112,16 @@ Pipelines::~Pipelines() {
     vkDestroyPipeline(device_, composite_, nullptr);
     vkDestroyPipeline(device_, composite_motion_, nullptr);
     vkDestroyPipeline(device_, motion_view_, nullptr);
+    vkDestroyPipeline(device_, taa_resolve_, nullptr);
+    vkDestroyPipeline(device_, taa_sharpen_, nullptr);
     for (auto &[key, sampler] : samplers_) {
         vkDestroySampler(device_, sampler, nullptr);
     }
     vkDestroyPipelineCache(device_, cache_, nullptr);
     vkDestroyPipelineLayout(device_, pipeline_layout_, nullptr);
     vkDestroyDescriptorSetLayout(device_, set_layout_, nullptr);
+    vkDestroyPipelineLayout(device_, full_frame_layout_, nullptr);
+    vkDestroyDescriptorSetLayout(device_, full_frame_set_layout_, nullptr);
     vkDestroyShaderModule(device_, vertex_module_, nullptr);
     vkDestroyShaderModule(device_, mesh_module_, nullptr);
     vkDestroyShaderModule(device_, fragment_module_, nullptr);
@@ -104,6 +133,8 @@ Pipelines::~Pipelines() {
     vkDestroyShaderModule(device_, fragment_motion_module_, nullptr);
     vkDestroyShaderModule(device_, interface_motion_module_, nullptr);
     vkDestroyShaderModule(device_, motion_view_module_, nullptr);
+    vkDestroyShaderModule(device_, taa_resolve_module_, nullptr);
+    vkDestroyShaderModule(device_, taa_sharpen_module_, nullptr);
 }
 
 VkShaderModule Pipelines::Module(const std::uint32_t *code, std::size_t bytes) const {
@@ -345,7 +376,7 @@ VkPipeline Pipelines::MakeComposite(bool motion) const {
 }
 
 // Over the finished screen, alone: the first draw's alpha is 1, so motion replaces the picture, and reactive goes over it by how much. The screen's alpha stays.
-VkPipeline Pipelines::MakeMotionView() const {
+VkPipeline Pipelines::MakeFullFrame(VkShaderModule fragment, VkPipelineLayout layout, bool blended) const {
     std::array<VkPipelineShaderStageCreateInfo, 2> stages = {};
     stages[0] = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
     stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
@@ -353,7 +384,7 @@ VkPipeline Pipelines::MakeMotionView() const {
     stages[0].pName = "main";
     stages[1] = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
     stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
-    stages[1].module = motion_view_module_;
+    stages[1].module = fragment;
     stages[1].pName = "main";
     VkPipelineVertexInputStateCreateInfo   input = {VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
     VkPipelineInputAssemblyStateCreateInfo assembly = {VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
@@ -368,8 +399,9 @@ VkPipeline Pipelines::MakeMotionView() const {
     VkPipelineMultisampleStateCreateInfo multisample = {VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
     multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
     VkPipelineColorBlendAttachmentState blend = {};
-    blend.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT;
-    blend.blendEnable = VK_TRUE;
+    // Blended, over the picture by alpha, which it leaves; otherwise replacing all of it.
+    blend.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | (blended ? 0u : VK_COLOR_COMPONENT_A_BIT);
+    blend.blendEnable = blended ? VK_TRUE : VK_FALSE;
     blend.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
     blend.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
     blend.colorBlendOp = VK_BLEND_OP_ADD;
@@ -394,7 +426,7 @@ VkPipeline Pipelines::MakeMotionView() const {
     info.pMultisampleState = &multisample;
     info.pColorBlendState = &color_blend;
     info.pDynamicState = &dynamic;
-    info.layout = pipeline_layout_;
+    info.layout = layout;
     VkPipeline pipeline = VK_NULL_HANDLE;
     Check(vkCreateGraphicsPipelines(device_, cache_, 1, &info, nullptr, &pipeline), "vkCreateGraphicsPipelines");
     return pipeline;
