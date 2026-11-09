@@ -418,6 +418,7 @@ public:
         record.draw = draw;
         record.classed = ClassOf(draw.material, false, Layer2D::World, false, MeshAlpha(draw.opacity * (draw.vertex_colors ? mesh->min_alpha : 1.0f)));
         record.nearness = record.classed.draw_class == DrawClass::Opaque ? Nearness(EyeFrom(draw), mesh->bounds) : 0.0f; // only the opaque are sorted by it
+        record.depth_key = Blended(record.classed) ? CentreDepth(Multiply(camera_.projection, EyeFrom(draw)), mesh->bounds) : 0.0f;
         AddMesh(std::move(record));
     }
 
@@ -437,6 +438,14 @@ public:
         record.interface_target = OnInterfaceTarget(record);
         record.interface_depth = InInterfacePass() && !record.interface_target && UsesDepth(record.material);
         record.scene = draw.material.depth_test != DepthTest::Always ? scene_ : -1;
+        if (Blended(record.classed)) {
+            float sum = 0.0f;
+            for (const Vertex2D &vertex : draw.vertices) {
+                sum += vertex.depth;
+            }
+            const float mean = sum / static_cast<float>(draw.vertices.size());
+            record.depth_key = std::isnan(mean) ? 0.0f : mean;
+        }
         record.first_vertex = static_cast<std::uint32_t>(tick_->flat_vertices.size());
         record.vertex_count = static_cast<std::uint32_t>(draw.vertices.size());
         tick_->flat_vertices.insert(tick_->flat_vertices.end(), draw.vertices.begin(), draw.vertices.end());
@@ -452,6 +461,7 @@ public:
         record.draw = draw;
         record.classed = ClassOf(draw.material, false, Layer2D::World, false, MeshAlpha(draw.opacity * (draw.vertex_colors ? LeastAlpha(vertices) : 1.0f)));
         record.nearness = record.classed.draw_class == DrawClass::Opaque ? Nearness(EyeFrom(draw), BoundsOf(vertices)) : 0.0f;
+        record.depth_key = Blended(record.classed) ? CentreDepth(Multiply(camera_.projection, EyeFrom(draw)), BoundsOf(vertices)) : 0.0f;
         record.immediate = true;
         record.first_vertex = static_cast<std::uint32_t>(tick_->vertices.size());
         record.vertex_count = static_cast<std::uint32_t>(vertices.size());
@@ -1442,6 +1452,8 @@ private:
         }
         return result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR; // anything else, the next frame finds out about the swapchain
     }
+
+    static bool Blended(const Classed &classed) { return classed.draw_class == DrawClass::Transparent || classed.draw_class == DrawClass::Effect; }
 
     // Object to eye, as the camera stands for this draw: what the mesh shader takes it through before projecting.
     Mat4 EyeFrom(const MeshDraw &draw) const { return Multiply(Multiply(Multiply(camera_.view, draw.projection), draw.transform), draw.local); }

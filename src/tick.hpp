@@ -82,6 +82,7 @@ struct Tick {
         std::uint32_t view = 0;          /**< Into views. */
         Mat4          projection{};      /**< Eye to clip. */
         float         nearness = 0.0f;   /**< How near the eye its mesh's box comes (Nearness). */
+        float         depth_key = 0.0f;  /**< Where its box's centre lands in depth, 1 near and 0 far (CentreDepth): blended draws go back to front by it. */
         bool          immediate = false; /**< Its vertices and indices live in this tick. */
         std::uint32_t first_vertex = 0;
         std::uint32_t vertex_count = 0;
@@ -101,6 +102,7 @@ struct Tick {
         bool          interface_target = false; /**< Drawn into the interface's own target, which is laid over the screen before anything else touches it. */
         bool          interface_depth = false;  /**< In a pass of the interface, but drawn on the screen: it still tests against the interface's depth. */
         std::int32_t  scene = -1; /**< Into scenes, for a draw standing among the 3D scene. */
+        float         depth_key = 0.0f; /**< Its vertices' mean depth, 1 near and 0 far: blended draws go back to front by it. */
         std::uint32_t first_vertex = 0;
         std::uint32_t vertex_count = 0;
     };

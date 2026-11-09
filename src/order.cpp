@@ -20,6 +20,35 @@ bool Movable(const Tick::MeshRecord &record, bool on_screen) {
            !record.interface_depth && material.depth_test != DepthTest::Always && material.depth_test != DepthTest::Never && material.depth_write;
 }
 
+DrawClass ClassOf(const Tick &tick, std::uint32_t index) {
+    const Tick::Command &command = tick.commands[index];
+    if (const auto *mesh = std::get_if<Tick::Mesh>(&command)) {
+        return tick.meshes[mesh->index].classed.draw_class;
+    }
+    if (const auto *flat = std::get_if<Tick::Flat>(&command)) {
+        return tick.flats[flat->index].classed.draw_class;
+    }
+    return DrawClass::Count;
+}
+
+// The passes whose blended draws are things in the world, sorted back to front. The world's own layers (its ground, sky and water, laid one over another on purpose)
+// and the title's, opening's and attract's pictures keep the order they were made in.
+bool SortedPass(const std::optional<Pass> &pass) {
+    return pass == Pass::Characters || pass == Pass::MovingParts || pass == Pass::Effects || pass == Pass::Fishing;
+}
+
+// NaN reads as far: sorting needs every key comparable, whatever a record holds.
+float DepthKey(const Tick &tick, std::uint32_t index) {
+    const Tick::Command &command = tick.commands[index];
+    float                key = 0.0f;
+    if (const auto *mesh = std::get_if<Tick::Mesh>(&command)) {
+        key = tick.meshes[mesh->index].depth_key;
+    } else if (const auto *flat = std::get_if<Tick::Flat>(&command)) {
+        key = tick.flats[flat->index].depth_key;
+    }
+    return std::isnan(key) ? 0.0f : key;
+}
+
 } // namespace
 
 void Bounds::Add(const Vec3 &point) {
@@ -66,14 +95,31 @@ float Nearness(const Mat4 &eye_from_object, const Bounds &bounds) {
     return std::isnan(nearness) ? std::numeric_limits<float>::infinity() : nearness; // sorting needs every value comparable
 }
 
+float CentreDepth(const Mat4 &m, const Bounds &bounds) {
+    if (bounds.Empty()) {
+        return 0.0f;
+    }
+    const float x = (bounds.low.x + bounds.high.x) * 0.5f;
+    const float y = (bounds.low.y + bounds.high.y) * 0.5f;
+    const float z = (bounds.low.z + bounds.high.z) * 0.5f;
+    const float w = m[3] * x + m[7] * y + m[11] * z + m[15];
+    if (!(w > 0.0f)) {
+        return std::isnan(w) ? 0.0f : 1.0f;
+    }
+    const float depth = (m[2] * x + m[6] * y + m[10] * z + m[14]) / w;
+    return std::isnan(depth) ? 0.0f : depth;
+}
+
 const std::vector<std::uint32_t> &OrderPlan::Plan(const Tick &tick) {
     std::vector<std::uint32_t> &order = order_;
     std::vector<std::uint32_t> &moved = moved_;
     std::vector<std::uint32_t> &rest = rest_;
+    std::vector<std::uint32_t> &blended = blended_;
     order.clear();
     moved.clear();
     rest.clear();
     order.reserve(tick.commands.size());
+    bool       stretch_on_screen = true; // whether the stretch being gathered draws on the screen: a tick starts there
     const auto close = [&] {
         // The opaque nearest first, so that what's behind is tested against depth already there rather than drawn and then covered; then the cutouts, in the game's
         // order, each soft edge blending with the finished solid world behind it. Equals keep the game's order.
@@ -91,7 +137,27 @@ const std::vector<std::uint32_t> &OrderPlan::Plan(const Tick &tick) {
             return first.nearness < second.nearness;
         });
         order.insert(order.end(), moved.begin(), moved.end());
-        order.insert(order.end(), rest.begin(), rest.end());
+        if (!stretch_on_screen) {
+            order.insert(order.end(), rest.begin(), rest.end());
+        } else {
+            // Decals and the world's own layers, in the game's order, then what blends in the world back to front, effects among the rest, so a glow behind a
+            // see-through surface is seen through it.
+            blended.clear();
+            for (const std::uint32_t index : rest) {
+                const DrawClass draw_class = ClassOf(tick, index);
+                if (SortedPass(tick.passes[index]) && (draw_class == DrawClass::Transparent || draw_class == DrawClass::Effect)) {
+                    blended.push_back(index);
+                } else {
+                    order.push_back(index);
+                }
+            }
+            std::ranges::sort(blended, [&](std::uint32_t a, std::uint32_t b) {
+                const float depth_a = DepthKey(tick, a);
+                const float depth_b = DepthKey(tick, b);
+                return depth_a != depth_b ? depth_a < depth_b : a < b; // far first, equals in the game's order
+            });
+            order.insert(order.end(), blended.begin(), blended.end());
+        }
         moved.clear();
         rest.clear();
     };
@@ -117,6 +183,7 @@ const std::vector<std::uint32_t> &OrderPlan::Plan(const Tick &tick) {
         } else if (fence) {
             close();
             order.push_back(i);
+            stretch_on_screen = on_screen; // a stretch starts after a fence, where a change of target is one
         } else {
             rest.push_back(i);
         }

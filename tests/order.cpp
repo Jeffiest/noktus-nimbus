@@ -29,11 +29,21 @@ void Mesh(Tick &tick, DrawClass draw_class, bool depth_write = true, bool writes
     tick.Record(Tick::Mesh{static_cast<std::uint32_t>(tick.meshes.size() - 1)}, noktus::Pass::Ground);
 }
 
-void Flat(Tick &tick, DrawClass draw_class) {
+void Blend(Tick &tick, DrawClass draw_class, float depth_key) {
+    Tick::MeshRecord record;
+    record.classed.draw_class = draw_class;
+    record.depth_key = depth_key;
+    record.draw.material.depth_write = draw_class == DrawClass::Transparent;
+    tick.meshes.push_back(record);
+    tick.Record(Tick::Mesh{static_cast<std::uint32_t>(tick.meshes.size() - 1)}, noktus::Pass::Effects);
+}
+
+void Flat(Tick &tick, DrawClass draw_class, float depth_key = 0.0f, noktus::Pass pass = noktus::Pass::Ground) {
     Tick::FlatRecord record;
+    record.depth_key = depth_key;
     record.classed.draw_class = draw_class;
     tick.flats.push_back(record);
-    tick.Record(Tick::Flat{static_cast<std::uint32_t>(tick.flats.size() - 1)}, noktus::Pass::Ground);
+    tick.Record(Tick::Flat{static_cast<std::uint32_t>(tick.flats.size() - 1)}, pass);
 }
 
 std::vector<std::uint32_t> Order(const Tick &tick) {
@@ -91,6 +101,60 @@ int main() {
     }
     {
         Tick tick;
+        Blend(tick, DrawClass::Transparent, 0.9f); // 0, near
+        Blend(tick, DrawClass::Effect, 0.2f);      // 1, far
+        Flat(tick, DrawClass::Effect, 0.5f, noktus::Pass::Effects); // 2, a sprite between
+        Blend(tick, DrawClass::Transparent, 0.2f); // 3, as far as 1
+        Mesh(tick, DrawClass::Decal, false);       // 4
+        Check("what blends goes back to front, sprites among meshes, equals in the game's order, after decals", Order(tick) == std::vector<std::uint32_t>{4, 1, 3, 2, 0});
+    }
+    {
+        Tick tick;
+        Blend(tick, DrawClass::Transparent, 0.9f);         // 0
+        Mesh(tick, DrawClass::ShadowVolume);               // 1
+        Blend(tick, DrawClass::Transparent, 0.1f);         // 2
+        tick.Record(Tick::DrawTo{noktus::TextureId{7}}, noktus::Pass::Effects); // 3
+        Blend(tick, DrawClass::Transparent, 0.9f);         // 4
+        Blend(tick, DrawClass::Transparent, 0.1f);         // 5
+        Check("nothing blended moves past a fence, and on a surface it keeps the game's order", Order(tick) == std::vector<std::uint32_t>{0, 1, 2, 3, 4, 5});
+    }
+    {
+        Tick tick;
+        Flat(tick, DrawClass::Transparent, 0.1f);                    // 0, the ground's base layer
+        Blend(tick, DrawClass::Effect, 0.5f);                        // 1
+        Flat(tick, DrawClass::Transparent, 0.9f);                    // 2, the ground's detail over it
+        Flat(tick, DrawClass::Transparent, 0.3f, noktus::Pass::Title); // 3, the title's own picture
+        Flat(tick, DrawClass::Transparent, 0.0f, noktus::Pass::Title); // 4
+        Check("the world's own layers and the title keep the game's order, before what's sorted", Order(tick) == std::vector<std::uint32_t>{0, 2, 3, 4, 1});
+    }
+    {
+        Tick tick;
+        Blend(tick, DrawClass::Transparent, 0.8f);                                      // 0
+        Flat(tick, DrawClass::Decal, 0.0f, noktus::Pass::Effects);                      // 1, a decal of the same pass
+        Blend(tick, DrawClass::Effect, std::numeric_limits<float>::quiet_NaN());        // 2, a broken key reads as far
+        Flat(tick, DrawClass::Effect, 0.4f, noktus::Pass::Effects);                     // 3
+        tick.Record(Tick::DrawTo{noktus::TextureId{7}}, noktus::Pass::Effects);         // 4
+        Blend(tick, DrawClass::Transparent, 0.1f);                                      // 5, on a surface
+        Check("a stretch ending at a change of target is sorted, its decals first, a broken key as far", Order(tick) == std::vector<std::uint32_t>{1, 2, 3, 0, 4, 5});
+    }
+    {
+        noktus::Bounds box;
+        box.Add({-1.0f, -1.0f, -3.0f});
+        box.Add({1.0f, 1.0f, -1.0f});
+        noktus::Mat4 clip = Identity();
+        clip[11] = -1.0f; // w = -z: the box is in front of the eye, its centre at z -2
+        clip[15] = 0.0f;
+        clip[14] = 1.0f;  // depth = 1 / w: 1 at the eye, smaller further away
+        clip[10] = 0.0f;
+        Check("a box's centre lands in depth as its projection puts it", Near(noktus::CentreDepth(clip, box), 0.5f));
+        noktus::Bounds behind;
+        behind.Add({-1.0f, -1.0f, 1.0f});
+        behind.Add({1.0f, 1.0f, 3.0f});
+        Check("a centre behind the eye counts as nearest", noktus::CentreDepth(clip, behind) == 1.0f);
+        Check("nothing counts as furthest", noktus::CentreDepth(clip, noktus::Bounds{}) == 0.0f);
+    }
+    {
+        Tick tick;
         Mesh(tick, DrawClass::Opaque, true, true, 5.0f);      // 0
         Mesh(tick, DrawClass::Transparent, true, true, 0.0f); // 1
         Mesh(tick, DrawClass::Cutout, true, true, 1.0f);      // 2
@@ -112,7 +176,7 @@ int main() {
         Mesh(tick, DrawClass::Opaque);      // 1
         Mesh(tick, DrawClass::Decal, false); // 2
         Mesh(tick, DrawClass::Cutout);      // 3
-        Check("opaque and cutout meshes go first, in the game's order, then the rest in theirs", Order(tick) == std::vector<std::uint32_t>{1, 3, 0, 2});
+        Check("opaque and cutout meshes go first, then the ground's decals and its own blended layers in the game's order", Order(tick) == std::vector<std::uint32_t>{1, 3, 0, 2});
     }
     {
         Tick tick;
