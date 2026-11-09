@@ -23,6 +23,9 @@
 #include "motion_view_frag.h"
 #include "taa_resolve_frag.h"
 #include "taa_sharpen_frag.h"
+#include "smaa_blend_frag.h"
+#include "smaa_edges_frag.h"
+#include "smaa_weights_frag.h"
 #include "draw2d_frag_motion.h"
 #include "draw2d_vert_motion.h"
 #include "interface_frag_motion.h"
@@ -48,6 +51,9 @@ Pipelines::Pipelines(VkDevice device, VkPhysicalDevice physical, std::filesystem
         motion_view_module_ = Module(k_motion_view_frag, sizeof(k_motion_view_frag));
         taa_resolve_module_ = Module(k_taa_resolve_frag, sizeof(k_taa_resolve_frag));
         taa_sharpen_module_ = Module(k_taa_sharpen_frag, sizeof(k_taa_sharpen_frag));
+        smaa_edges_module_ = Module(k_smaa_edges_frag, sizeof(k_smaa_edges_frag));
+        smaa_weights_module_ = Module(k_smaa_weights_frag, sizeof(k_smaa_weights_frag));
+        smaa_blend_module_ = Module(k_smaa_blend_frag, sizeof(k_smaa_blend_frag));
     }
 
     std::array<VkDescriptorSetLayoutBinding, 2> bindings = {};
@@ -94,9 +100,12 @@ Pipelines::Pipelines(VkDevice device, VkPhysicalDevice physical, std::filesystem
     composite_ = MakeComposite(false);
     if (motion_) {
         composite_motion_ = MakeComposite(true);
-        motion_view_ = MakeFullFrame(motion_view_module_, pipeline_layout_, true);
-        taa_resolve_ = MakeFullFrame(taa_resolve_module_, full_frame_layout_, false);
-        taa_sharpen_ = MakeFullFrame(taa_sharpen_module_, full_frame_layout_, false);
+        motion_view_ = MakeFullFrame(motion_view_module_, pipeline_layout_, true, kSceneFormat);
+        taa_resolve_ = MakeFullFrame(taa_resolve_module_, full_frame_layout_, false, kSceneFormat);
+        taa_sharpen_ = MakeFullFrame(taa_sharpen_module_, full_frame_layout_, false, kSceneFormat);
+        smaa_edges_ = MakeFullFrame(smaa_edges_module_, full_frame_layout_, false, kSmaaEdgesFormat);
+        smaa_weights_ = MakeFullFrame(smaa_weights_module_, full_frame_layout_, false, kSmaaWeightsFormat);
+        smaa_blend_ = MakeFullFrame(smaa_blend_module_, full_frame_layout_, false, kSceneFormat);
     }
     SaveCache();
 }
@@ -114,6 +123,9 @@ Pipelines::~Pipelines() {
     vkDestroyPipeline(device_, motion_view_, nullptr);
     vkDestroyPipeline(device_, taa_resolve_, nullptr);
     vkDestroyPipeline(device_, taa_sharpen_, nullptr);
+    vkDestroyPipeline(device_, smaa_edges_, nullptr);
+    vkDestroyPipeline(device_, smaa_weights_, nullptr);
+    vkDestroyPipeline(device_, smaa_blend_, nullptr);
     for (auto &[key, sampler] : samplers_) {
         vkDestroySampler(device_, sampler, nullptr);
     }
@@ -135,6 +147,9 @@ Pipelines::~Pipelines() {
     vkDestroyShaderModule(device_, motion_view_module_, nullptr);
     vkDestroyShaderModule(device_, taa_resolve_module_, nullptr);
     vkDestroyShaderModule(device_, taa_sharpen_module_, nullptr);
+    vkDestroyShaderModule(device_, smaa_edges_module_, nullptr);
+    vkDestroyShaderModule(device_, smaa_weights_module_, nullptr);
+    vkDestroyShaderModule(device_, smaa_blend_module_, nullptr);
 }
 
 VkShaderModule Pipelines::Module(const std::uint32_t *code, std::size_t bytes) const {
@@ -376,7 +391,7 @@ VkPipeline Pipelines::MakeComposite(bool motion) const {
 }
 
 // Over the finished screen, alone: the first draw's alpha is 1, so motion replaces the picture, and reactive goes over it by how much. The screen's alpha stays.
-VkPipeline Pipelines::MakeFullFrame(VkShaderModule fragment, VkPipelineLayout layout, bool blended) const {
+VkPipeline Pipelines::MakeFullFrame(VkShaderModule fragment, VkPipelineLayout layout, bool blended, VkFormat format) const {
     std::array<VkPipelineShaderStageCreateInfo, 2> stages = {};
     stages[0] = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
     stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
@@ -414,7 +429,7 @@ VkPipeline Pipelines::MakeFullFrame(VkShaderModule fragment, VkPipelineLayout la
     dynamic.pDynamicStates = dynamics.data();
     VkPipelineRenderingCreateInfo rendering = {VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO};
     rendering.colorAttachmentCount = 1;
-    rendering.pColorAttachmentFormats = &kSceneFormat;
+    rendering.pColorAttachmentFormats = &format;
     VkGraphicsPipelineCreateInfo info = {VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
     info.pNext = &rendering;
     info.stageCount = static_cast<std::uint32_t>(stages.size());

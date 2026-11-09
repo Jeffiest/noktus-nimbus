@@ -11,13 +11,14 @@ find_program(GLSLANG_VALIDATOR NAMES glslangValidator REQUIRED)
 set(NOKTUS_SHADER_DIR ${CMAKE_CURRENT_BINARY_DIR}/noktus_shaders)
 file(MAKE_DIRECTORY ${NOKTUS_SHADER_DIR})
 set(NOKTUS_SHADERS)
-foreach(shader draw2d.vert draw2d.frag mesh.vert output.vert output.frag interface.frag motion_view.frag taa_resolve.frag taa_sharpen.frag)
+foreach(shader draw2d.vert draw2d.frag mesh.vert output.vert output.frag interface.frag motion_view.frag taa_resolve.frag taa_sharpen.frag
+               smaa_edges.frag smaa_weights.frag smaa_blend.frag)
     string(REPLACE "." "_" symbol ${shader})
     add_custom_command(
         OUTPUT ${NOKTUS_SHADER_DIR}/${symbol}.h
-        COMMAND ${GLSLANG_VALIDATOR} -V --target-env vulkan1.3 --quiet --vn k_${symbol} -o ${NOKTUS_SHADER_DIR}/${symbol}.h
-                ${CMAKE_CURRENT_SOURCE_DIR}/src/vulkan/shaders/${shader}
-        DEPENDS src/vulkan/shaders/${shader})
+        COMMAND ${GLSLANG_VALIDATOR} -V --target-env vulkan1.3 --quiet -I${CMAKE_CURRENT_SOURCE_DIR}/third_party/smaa --vn k_${symbol}
+                -o ${NOKTUS_SHADER_DIR}/${symbol}.h ${CMAKE_CURRENT_SOURCE_DIR}/src/vulkan/shaders/${shader}
+        DEPENDS src/vulkan/shaders/${shader} src/vulkan/shaders/smaa_settings.glsl third_party/smaa/SMAA.hlsl)
     list(APPEND NOKTUS_SHADERS ${NOKTUS_SHADER_DIR}/${symbol}.h)
 endforeach()
 # The same shaders writing motion as well, for drawing on the screen when motion is asked for.
@@ -32,7 +33,7 @@ foreach(shader draw2d.vert draw2d.frag mesh.vert interface.frag)
 endforeach()
 
 add_library(noktus_vulkan STATIC src/vulkan/renderer.cpp src/vulkan/gpu.cpp src/vulkan/pipelines.cpp src/classes.cpp src/order.cpp src/steps.cpp src/placement.cpp src/motion.cpp src/pacing.cpp src/workers.cpp ${NOKTUS_SHADERS})
-target_include_directories(noktus_vulkan PRIVATE src ${NOKTUS_SHADER_DIR})
+target_include_directories(noktus_vulkan PRIVATE src ${NOKTUS_SHADER_DIR} third_party/smaa)
 target_link_libraries(noktus_vulkan PUBLIC noktus PRIVATE Vulkan::Vulkan)
 
 if(PROJECT_IS_TOP_LEVEL)

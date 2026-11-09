@@ -147,6 +147,19 @@ int main() {
         renderer->EndTick();
         Check("after a cut, the history is dropped", Read(*renderer).Between(0, 0, 640, 480) == 0);
 
+        // SMAA: one frame is enough, with nothing jittered and no history.
+        noktus::SetAntiAliasing(*renderer, noktus::AntiAliasing::Smaa);
+        renderer->SetCamera({kIdentity, kIdentity});
+        Frame(*renderer, true);
+        const Picture smaa = Read(*renderer);
+        const int     smaa_steps = smaa.Between(0, 120, 640, 480);
+        std::printf("       SMAA: %d pixels between; inside %d, outside %d\n", smaa_steps, smaa.Red(320, 300), smaa.Red(600, 450));
+        Check("SMAA smooths a slanted edge in its first frame", smaa_steps > 300);
+        Check("and flat areas keep their colour", smaa.Red(320, 300) == 255 && smaa.Red(600, 450) == 0);
+        Check("the interface laid over it is as drawn", smaa.Between(0, 0, 160, 120) == 0 && smaa.Red(70, 60) == 255);
+        Frame(*renderer, true);
+        Check("and SMAA doesn't jitter: the next frame is the same", Read(*renderer).pixels == smaa.pixels);
+
         noktus::SetAntiAliasing(*renderer, noktus::AntiAliasing::Off);
         Frame(*renderer);
         Check("turned off, edges are as drawn again", Read(*renderer).Between(0, 0, 640, 480) == 0);

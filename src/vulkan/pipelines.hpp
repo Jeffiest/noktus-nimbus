@@ -86,9 +86,20 @@ constexpr std::uint32_t kCoverScreen = 16;       // reactive: its brightest chan
 constexpr std::uint32_t kJitterOffset = 64;
 static_assert(sizeof(SurfaceConstants) <= kJitterOffset);
 
-// The full-frame passes after the scene (TAA's resolve and sharpen): the images each reads, at bindings from 0, and the constants each is pushed.
+// The full-frame passes after the scene (TAA's resolve and sharpen, SMAA's three): the images each reads, at bindings from 0, and the constants each is pushed.
 constexpr std::uint32_t kFullFrameImages = 5;
-constexpr std::uint32_t kFullFrameConstantBytes = 16;
+constexpr std::uint32_t kFullFrameConstantBytes = 32;
+
+// SMAA's images between its passes.
+constexpr VkFormat kSmaaEdgesFormat = VK_FORMAT_R8G8_UNORM;
+constexpr VkFormat kSmaaWeightsFormat = VK_FORMAT_R8G8B8A8_UNORM;
+
+// What SMAA's passes are pushed, as smaa_settings.glsl lays it out.
+struct SmaaConstants {
+    float metrics[4]; // 1 / width, 1 / height, width, height
+    float use_depth;  // 0: no depth to read, so edges by colour alone
+};
+static_assert(sizeof(SmaaConstants) <= kFullFrameConstantBytes);
 
 struct ResolveConstants {
     float restart;   // 1: no history to follow
@@ -146,6 +157,10 @@ public:
     /** With motion: TAA's resolve into the next history, and its sharpen from there onto the screen. Both take FullFrameLayout. */
     VkPipeline                    TaaResolve() const { return taa_resolve_; }
     VkPipeline                    TaaSharpen() const { return taa_sharpen_; }
+    /** With motion: SMAA's edges, weights and blending, also taking FullFrameLayout. */
+    VkPipeline                    SmaaEdges() const { return smaa_edges_; }
+    VkPipeline                    SmaaWeights() const { return smaa_weights_; }
+    VkPipeline                    SmaaBlend() const { return smaa_blend_; }
     VkPipelineLayout              FullFrameLayout() const { return full_frame_layout_; }
     /** Sets what a material says of depth, culling and the stencil, after binding its pipeline. */
     static void                   SetDrawState(VkCommandBuffer commands, const Material &material);
@@ -170,7 +185,7 @@ private:
     VkPipeline     MakeMaterial(const PipelineKey &key) const;
     VkPipeline     MakeOutput(VkFormat format) const;
     VkPipeline     MakeComposite(bool motion) const;
-    VkPipeline     MakeFullFrame(VkShaderModule fragment, VkPipelineLayout layout, bool blended) const; // of kSceneFormat
+    VkPipeline     MakeFullFrame(VkShaderModule fragment, VkPipelineLayout layout, bool blended, VkFormat format) const;
     void           MakeAhead();
     bool           Ours(std::span<const char> data) const;
     void           OpenCache(VkPhysicalDevice physical);
@@ -196,12 +211,18 @@ private:
     VkShaderModule                    motion_view_module_ = VK_NULL_HANDLE;
     VkShaderModule                    taa_resolve_module_ = VK_NULL_HANDLE;
     VkShaderModule                    taa_sharpen_module_ = VK_NULL_HANDLE;
+    VkShaderModule                    smaa_edges_module_ = VK_NULL_HANDLE;
+    VkShaderModule                    smaa_weights_module_ = VK_NULL_HANDLE;
+    VkShaderModule                    smaa_blend_module_ = VK_NULL_HANDLE;
     bool                              motion_ = false;
     VkPipeline                        composite_ = VK_NULL_HANDLE;
     VkPipeline                        composite_motion_ = VK_NULL_HANDLE;
     VkPipeline                        motion_view_ = VK_NULL_HANDLE;
     VkPipeline                        taa_resolve_ = VK_NULL_HANDLE;
     VkPipeline                        taa_sharpen_ = VK_NULL_HANDLE;
+    VkPipeline                        smaa_edges_ = VK_NULL_HANDLE;
+    VkPipeline                        smaa_weights_ = VK_NULL_HANDLE;
+    VkPipeline                        smaa_blend_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout             full_frame_set_layout_ = VK_NULL_HANDLE;
     VkPipelineLayout                  full_frame_layout_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout             set_layout_ = VK_NULL_HANDLE;

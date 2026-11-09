@@ -30,6 +30,9 @@
 #include "tick.hpp"
 #include "vulkan/gpu.hpp"
 #include "vulkan/pipelines.hpp"
+
+#include "AreaTex.h"
+#include "SearchTex.h"
 #include "workers.hpp"
 
 namespace noktus {
@@ -1644,7 +1647,9 @@ private:
         if (motion_) {
             EnsureMotionImages();
         }
-        taa_ = motion_ && anti_aliasing_.load() == AntiAliasing::Taa;
+        const AntiAliasing anti_aliasing = anti_aliasing_.load();
+        taa_ = motion_ && anti_aliasing == AntiAliasing::Taa;
+        smaa_ = motion_ && anti_aliasing == AntiAliasing::Smaa;
         keeps_history_ = motion_ && (!host_.paced || show); // paced, frames not shown don't count
         PlaceJitter();
         FindHistory(tick);
@@ -2611,8 +2616,11 @@ private:
     void EndFrame() {
         Frame &frame = frames_[frame_index_];
         Stamp(kFinishing);
+        // Before the interface goes on.
         if (taa_ && pipelines_.TaaResolve() != VK_NULL_HANDLE) {
-            ResolveTaa(frame.commands); // before the interface goes on
+            ResolveTaa(frame.commands);
+        } else if (smaa_ && pipelines_.SmaaEdges() != VK_NULL_HANDLE) {
+            ResolveSmaa(frame.commands);
         }
         LayInterface();
         PauseRendering();
@@ -2701,6 +2709,85 @@ private:
         }};
         const SharpenConstants sharpen = {.strength = kTaaSharpness};
         FullFramePass(commands, target_, pipelines_.TaaSharpen(), sharpen_reads, &sharpen, sizeof(sharpen));
+    }
+
+    // SMAA: edges found in the screen as drawn, how much to blend across each, and the blend, onto the screen. No jitter and no history.
+    void ResolveSmaa(VkCommandBuffer commands) {
+        PauseRendering();
+        CopiesDone(commands); // the screen and reactive, just drawn, are read
+        const auto make = [&](Image &image, VkFormat format) {
+            if (image.image == VK_NULL_HANDLE) {
+                image = gpu_.MakeImage(target_width_, target_height_, 1, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, format);
+                Barrier(commands, image.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                        VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
+            }
+        };
+        make(smaa_edges_, kSmaaEdgesFormat);
+        make(smaa_weights_, kSmaaWeightsFormat);
+        make(smaa_result_, kSceneFormat);
+        Material point;
+        point.filter = Filter::Nearest;
+        point.wrap_u = point.wrap_v = Wrap::Clamp;
+        Material smooth = point;
+        smooth.filter = Filter::Linear;
+        const VkSampler nearest = pipelines_.SamplerFor(point);
+        const VkSampler linear = pipelines_.SamplerFor(smooth);
+        const bool      depth = depth_read_view_ != VK_NULL_HANDLE;
+        constexpr VkImageLayout kAttachment = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+        constexpr VkImageLayout kReading = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
+        SmaaConstants constants = {.metrics = {1.0f / static_cast<float>(target_width_), 1.0f / static_cast<float>(target_height_), static_cast<float>(target_width_),
+                                               static_cast<float>(target_height_)},
+                                   .use_depth = depth ? 1.0f : 0.0f};
+        if (depth) {
+            Barrier(commands, depth_image_, kAttachment, kReading, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                    VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, 1, kDepthAspects);
+        }
+        // Without depth, reactive stands in where depth would be bound: it isn't read.
+        const std::array<VkDescriptorImageInfo, 3> edge_reads = {{
+            {nearest, target_.view, VK_IMAGE_LAYOUT_GENERAL},
+            depth ? VkDescriptorImageInfo{nearest, depth_read_view_, kReading} : VkDescriptorImageInfo{nearest, reactive_image_.view, VK_IMAGE_LAYOUT_GENERAL},
+            {nearest, reactive_image_.view, VK_IMAGE_LAYOUT_GENERAL},
+        }};
+        FullFramePass(commands, smaa_edges_, pipelines_.SmaaEdges(), edge_reads, &constants, sizeof(constants));
+        if (depth) {
+            Barrier(commands, depth_image_, kReading, kAttachment, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                    VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT, 1, kDepthAspects);
+        }
+        const std::array<VkDescriptorImageInfo, 3> weight_reads = {{
+            {linear, smaa_edges_.view, VK_IMAGE_LAYOUT_GENERAL},
+            {linear, Current(smaa_area_).view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+            {nearest, Current(smaa_search_).view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+        }};
+        FullFramePass(commands, smaa_weights_, pipelines_.SmaaWeights(), weight_reads, &constants, sizeof(constants));
+        const std::array<VkDescriptorImageInfo, 3> blend_reads = {{
+            {linear, target_.view, VK_IMAGE_LAYOUT_GENERAL},
+            {linear, smaa_weights_.view, VK_IMAGE_LAYOUT_GENERAL},
+            {nearest, reactive_image_.view, VK_IMAGE_LAYOUT_GENERAL},
+        }};
+        FullFramePass(commands, smaa_result_, pipelines_.SmaaBlend(), blend_reads, &constants, sizeof(constants));
+        VkImageCopy copy = {};
+        copy.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        copy.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        copy.extent = {target_width_, target_height_, 1};
+        vkCmdCopyImage(commands, smaa_result_.image, VK_IMAGE_LAYOUT_GENERAL, target_.image, VK_IMAGE_LAYOUT_GENERAL, 1, &copy);
+        CopiesDone(commands);
+    }
+
+    // SMAA's tables, the reference's (third_party/smaa), as textures of four bytes a texel: the area's two channels, the search's one.
+    void MakeSmaaTables() {
+        std::vector<std::uint8_t> texels(static_cast<std::size_t>(AREATEX_WIDTH) * AREATEX_HEIGHT * 4, 0);
+        for (std::size_t i = 0; i < static_cast<std::size_t>(AREATEX_WIDTH) * AREATEX_HEIGHT; i++) {
+            texels[i * 4] = areaTexBytes[i * 2];
+            texels[i * 4 + 1] = areaTexBytes[i * 2 + 1];
+        }
+        smaa_area_ = CreateTexture({.name = "smaa area", .width = AREATEX_WIDTH, .height = AREATEX_HEIGHT});
+        UpdateTexture(smaa_area_, 0, {0, 0, AREATEX_WIDTH, AREATEX_HEIGHT}, texels);
+        texels.assign(static_cast<std::size_t>(SEARCHTEX_WIDTH) * SEARCHTEX_HEIGHT * 4, 0);
+        for (std::size_t i = 0; i < static_cast<std::size_t>(SEARCHTEX_WIDTH) * SEARCHTEX_HEIGHT; i++) {
+            texels[i * 4] = searchTexBytes[i];
+        }
+        smaa_search_ = CreateTexture({.name = "smaa search", .width = SEARCHTEX_WIDTH, .height = SEARCHTEX_HEIGHT});
+        UpdateTexture(smaa_search_, 0, {0, 0, SEARCHTEX_WIDTH, SEARCHTEX_HEIGHT}, texels);
     }
 
     // Draws one of the full-frame passes over the whole of an image, reading others: see Pipelines::FullFrameLayout.
@@ -2957,10 +3044,10 @@ private:
             motion_image_ = {};
             reactive_image_ = {};
         }
-        for (Image &history : taa_history_) {
-            if (history.image != VK_NULL_HANDLE) {
-                gpu_.DestroyImage(history);
-                history = {};
+        for (Image *image : {&taa_history_[0], &taa_history_[1], &smaa_edges_, &smaa_weights_, &smaa_result_}) {
+            if (image->image != VK_NULL_HANDLE) {
+                gpu_.DestroyImage(*image);
+                *image = {};
             }
         }
         taa_follows_ = false;
@@ -2969,8 +3056,9 @@ private:
     // Whether this frame draws motion where it's drawing now: on the screen, outside the interface's own target.
     bool MotionHere() const { return motion_ && drawing_to_ == TextureId::None && !drawing_interface_; }
 
-    // Whether frames are to write motion: asked for, or TAA's, where the pipelines were made.
-    bool MotionWanted() const { return pipelines_.Motion() && (host_.motion || anti_aliasing_.load() == AntiAliasing::Taa); }
+    // Whether frames are to write motion: asked for, or for anti-aliasing (TAA's motion, and the reactive both read to leave the 2D alone), where the
+    // pipelines were made.
+    bool MotionWanted() const { return pipelines_.Motion() && (host_.motion || anti_aliasing_.load() != AntiAliasing::Off); }
 
     void EnsureMotionImages() {
         if (motion_image_.image != VK_NULL_HANDLE) {
@@ -3351,6 +3439,9 @@ private:
         white_ = CreateTexture({.name = "white", .width = 1, .height = 1});
         const std::array<std::uint8_t, 4> white = {255, 255, 255, 255};
         UpdateTexture(white_, 0, {0, 0, 1, 1}, white);
+        if (pipelines_.Motion()) {
+            MakeSmaaTables();
+        }
     }
 
     void DestroyDrawing() {
@@ -3745,6 +3836,12 @@ private:
     std::atomic<AntiAliasing>             anti_aliasing_ = AntiAliasing::Off;
     bool                                  motion_ = false;        // render thread: frames write motion
     bool                                  taa_ = false;           // render thread: this frame is resolved by TAA
+    bool                                  smaa_ = false;          // render thread: this frame is anti-aliased by SMAA
+    Image                                 smaa_edges_;            // SMAA's images between its passes, and its result before it's copied to the screen
+    Image                                 smaa_weights_;
+    Image                                 smaa_result_;
+    TextureId                             smaa_area_ = TextureId::None; // SMAA's tables, with motion's pipelines
+    TextureId                             smaa_search_ = TextureId::None;
     std::array<Image, 2>                  taa_history_;           // TAA's resolves: the one being written, and the last that counted
     std::uint32_t                         taa_now_ = 0;           // render thread: which of taa_history_ this frame writes
     bool                                  taa_follows_ = false;   // render thread: the other holds the resolve of the frame that counted last
