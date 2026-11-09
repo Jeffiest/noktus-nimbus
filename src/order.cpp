@@ -161,7 +161,8 @@ const std::vector<std::uint32_t> &OrderPlan::Plan(const Tick &tick) {
         moved.clear();
         rest.clear();
     };
-    bool on_screen = true; // a tick starts on the screen
+    bool        on_screen = true; // a tick starts on the screen
+    std::size_t next_step = 0;    // the first step not yet behind the command
     for (std::uint32_t i = 0; i < tick.commands.size(); i++) {
         const Tick::Command &command = tick.commands[i];
         bool                 fence = true;
@@ -177,6 +178,14 @@ const std::vector<std::uint32_t> &OrderPlan::Plan(const Tick &tick) {
             fence = sky || Fencing(record.classed, record.material, record.interface_target, record.interface_depth);
         } else if (const auto *draw_to = std::get_if<Tick::DrawTo>(&command)) {
             on_screen = draw_to->target == TextureId::None;
+        }
+        // A step is played as the game gave it, as one: nothing moves into it, out of it or within it.
+        while (next_step < tick.steps.size() && tick.steps[next_step].end <= i) {
+            next_step++;
+        }
+        if (next_step < tick.steps.size() && tick.steps[next_step].first <= i && i < tick.steps[next_step].end) {
+            movable = false;
+            fence = true;
         }
         if (movable) {
             moved.push_back(i);

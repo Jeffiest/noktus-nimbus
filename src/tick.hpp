@@ -66,6 +66,23 @@ struct Tick {
     };
     using Command = std::variant<DrawTo, Clear, ClearShadowVolumes, Mesh, Flat, UpdateMesh, UpdateTexture, Blit, GrabScreen, CopySceneDepth, ReadDepth>;
 
+    /** What a step touches. Textures are kept sorted, once each. */
+    struct StepUse {
+        bool                   screen = false;
+        bool                   screen_depth = false;
+        std::vector<TextureId> textures;
+        bool                   operator==(const StepUse &) const = default;
+    };
+    /** A step over commands first up to end, with what its commands read and write (src/steps). */
+    struct StepRecord {
+        Step          step = Step::Count;
+        std::uint32_t first = 0;
+        std::uint32_t end = 0;
+        TextureId     target = TextureId::None; /**< What was being drawn to as it began. */
+        StepUse       reads;
+        StepUse       writes;
+    };
+
     struct MeshUpdateRecord {
         MeshId        mesh = MeshId::None;
         std::uint32_t first = 0;
@@ -116,6 +133,7 @@ struct Tick {
     static constexpr std::size_t kKeptPixelBytes = 32u << 20; // a load can need far more, once
 
     std::vector<Command>       commands;
+    std::vector<StepRecord>    steps; /**< In order, never overlapping. */
     /** The pass each command was given in, beside commands. None for updates and copies given between ticks, which are no pass's and come before the tick's own drawing. */
     std::vector<std::optional<Pass>> passes;
     std::vector<Mat4>          views; /**< Each camera position once, in the order first seen: a tick's views pair with the last tick's in that order. */
@@ -144,6 +162,7 @@ struct Tick {
     /** Empties it, keeping the memory for the next tick, unless a load made its pixels far larger than a tick needs. */
     void Reset() {
         commands.clear();
+        steps.clear();
         passes.clear();
         views.clear();
         meshes.clear();

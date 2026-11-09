@@ -23,6 +23,7 @@
 #include "classes.hpp"
 #include "motion.hpp"
 #include "order.hpp"
+#include "steps.hpp"
 #include "noktus/vulkan_renderer.hpp"
 #include "pacing.hpp"
 #include "placement.hpp"
@@ -397,6 +398,28 @@ public:
     void SetCamera(const Camera &camera) override { camera_ = camera; }
     void SetPass(Pass pass) override { pass_ = pass; }
 
+    void BeginStep(Step step) override {
+        if (!in_tick_) {
+            return;
+        }
+        EndStep();
+        tick_->steps.push_back({.step = step, .first = static_cast<std::uint32_t>(tick_->commands.size()), .end = 0, .target = recording_to_});
+        step_open_ = true;
+    }
+
+    void EndStep() override {
+        if (!in_tick_ || !step_open_) {
+            return;
+        }
+        step_open_ = false;
+        Tick::StepRecord &step = tick_->steps.back();
+        step.end = static_cast<std::uint32_t>(tick_->commands.size());
+        DeclareUses(*tick_, step, [&](TextureId texture) {
+            const TextureFacts *facts = LiveTexture(texture);
+            return facts != nullptr && facts->surface && !facts->own_depth;
+        });
+    }
+
     void Clear(const Color &color, bool clear_color, float depth, bool clear_depth, const std::optional<Rect> &area) override {
         if (in_tick_) {
             tick_->Record(Tick::Clear{color, clear_color, depth, clear_depth, area, clear_depth && InInterfacePass()}, PassNow());
@@ -489,8 +512,10 @@ public:
         if (!in_tick_) {
             return;
         }
+        EndStep();
         in_tick_ = false;
         PassStretches(*tick_, last_passes_);
+        ReportSteps(*tick_, last_steps_);
         CountDownDoomed();
         tick_->layout = layout_;
         if (wanted_width_ != shaped_width_ || wanted_height_ != shaped_height_ || layout_.fit != shaped_fit_) {
@@ -566,6 +591,21 @@ public:
     }
     void          SetFrameLimit(double frames_per_second) { frame_limit_.store(frames_per_second); }
     std::vector<PassStretch> TickPasses() const { return last_passes_; }
+    std::vector<StepReport>  TickSteps() const { return last_steps_; }
+
+    static void ReportSteps(const Tick &tick, std::vector<StepReport> &out) {
+        out.clear();
+        for (const Tick::StepRecord &step : tick.steps) {
+            out.push_back({.step = step.step,
+                           .commands = step.end - step.first,
+                           .reads_screen = step.reads.screen,
+                           .reads_screen_depth = step.reads.screen_depth,
+                           .writes_screen = step.writes.screen,
+                           .writes_screen_depth = step.writes.screen_depth,
+                           .textures_read = static_cast<std::uint32_t>(step.reads.textures.size()),
+                           .textures_written = static_cast<std::uint32_t>(step.writes.textures.size())});
+        }
+    }
     std::vector<ClassTally>  TakeClassTally() {
         std::vector<ClassTally> tally;
         for (const auto &[key, draws] : class_tally_) {
@@ -3075,6 +3115,8 @@ private:
     bool                                  forget_places_ = false;
     std::map<TextureId, TextureFacts>     known_textures_;
     std::map<MeshId, MeshFacts>           known_meshes_;
+    bool                                  step_open_ = false; // game thread: the tick's last step hasn't ended
+    std::vector<StepReport>               last_steps_;        // game thread
     std::map<std::tuple<Pass, DrawClass, const char *>, std::uint64_t> class_tally_; // game thread
     FrameLayout                           layout_;      // as the game last said
     std::uint32_t                         wanted_width_ = 0;
@@ -3169,6 +3211,10 @@ std::vector<ClassTally> TakeClassTally(Renderer &renderer) {
 
 std::vector<PassStretch> TickPasses(Renderer &renderer) {
     return static_cast<VulkanRenderer &>(renderer).TickPasses();
+}
+
+std::vector<StepReport> TickSteps(Renderer &renderer) {
+    return static_cast<VulkanRenderer &>(renderer).TickSteps();
 }
 
 PaceReport TakePace(Renderer &renderer) {

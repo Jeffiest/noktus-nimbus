@@ -64,6 +64,9 @@ public:
 
     /** Everything drawn from now on belongs to this pass. */
     virtual void SetPass(Pass pass) = 0;
+    /** What's drawn from now until EndStep is this step, during a tick. Steps don't hold one another: beginning one ends any open, and a tick's end ends it. */
+    virtual void BeginStep(Step step) = 0;
+    virtual void EndStep() = 0;
 
     /** Clears the surface being drawn to, or this part of it. */
     virtual void Clear(const Color &color, bool clear_color, float depth, bool clear_depth, const std::optional<Rect> &area = std::nullopt) = 0;

@@ -25,6 +25,8 @@ public:
     noktus::TextureId LastFrame() override { return noktus::TextureId::None; }
     void Blit(noktus::TextureId, const noktus::TexelRect &, noktus::TextureId, const noktus::TexelRect &, noktus::Filter) override {}
     void SetPass(noktus::Pass) override {}
+    void BeginStep(noktus::Step) override {}
+    void EndStep() override {}
     void Clear(const noktus::Color &, bool, float, bool, const std::optional<noktus::Rect> &) override {}
     void ClearShadowVolumes() override {}
     void ReadDepth(std::uint32_t, const noktus::Rect &) override {}
@@ -39,6 +41,8 @@ int main() {
     NoRenderer renderer;
     renderer.BeginTick();
     renderer.SetPass(noktus::Pass::Sky);
+    renderer.BeginStep(noktus::Step::Water);
+    renderer.EndStep();
     renderer.EndTick();
     return 0;
 }

@@ -266,6 +266,32 @@ int main() {
         renderer->EndTick();
         const std::vector<noktus::PassStretch> kept = noktus::TickPasses(*renderer);
         Check("and the last one named carries on into the next tick", kept.size() == 1 && kept[0].pass == noktus::Pass::Overlay);
+
+        // Steps reach the tick with what they read and write; beginning one ends the last, and the tick's end ends one left open.
+        {
+            const noktus::SurfaceId grab = renderer->Surface({.width = 64, .height = 64});
+            renderer->BeginTick();
+            renderer->Draw(draw);
+            renderer->BeginStep(noktus::Step::Water);
+            renderer->GrabScreen(grab);
+            renderer->BeginStep(noktus::Step::DepthReads);
+            renderer->EndStep();
+            renderer->EndStep(); // none open: nothing
+            renderer->BeginStep(noktus::Step::DepthOfField);
+            renderer->Draw(draw);
+            renderer->EndTick();
+            const std::vector<noktus::StepReport> steps = noktus::TickSteps(*renderer);
+            Check("a tick's steps are reported in order, each ended by the next or by the tick",
+                  steps.size() == 3 && steps[0].step == noktus::Step::Water && steps[0].commands == 1 && steps[1].step == noktus::Step::DepthReads && steps[1].commands == 0 &&
+                      steps[2].step == noktus::Step::DepthOfField && steps[2].commands == 1);
+            Check("with what they were found to read and write",
+                  steps[0].reads_screen && steps[0].textures_written == 1 && !steps[0].writes_screen && steps[2].writes_screen && !steps[2].reads_screen);
+            renderer->BeginTick();
+            renderer->Draw(draw);
+            renderer->EndTick();
+            Check("and a tick without steps reports none", noktus::TickSteps(*renderer).empty());
+            renderer->DestroyTexture(renderer->SurfaceTexture(grab));
+        }
         Check("every pipeline drawn with here was made ahead", noktus::TakePace(*renderer).late_pipelines == 0);
 
         // The GPU's time by pass: a frame's spans add up to the whole, and a pass that drew nothing took none of it.

@@ -138,6 +138,16 @@ int main() {
         Check("a stretch ending at a change of target is sorted, its decals first, a broken key as far", Order(tick) == std::vector<std::uint32_t>{1, 2, 3, 0, 4, 5});
     }
     {
+        Tick tick;
+        Mesh(tick, DrawClass::Transparent, true, true, 0.0f);         // 0
+        Mesh(tick, DrawClass::Opaque, true, true, 1.0f);              // 1, inside a step
+        Blend(tick, DrawClass::Effect, 0.9f);                         // 2, inside it too
+        Blend(tick, DrawClass::Effect, 0.1f);                         // 3
+        Mesh(tick, DrawClass::Opaque, true, true, 2.0f);              // 4
+        tick.steps.push_back({.step = noktus::Step::DepthOfField, .first = 1, .end = 3});
+        Check("a step is played as given, nothing moving into, out of or within it", Order(tick) == std::vector<std::uint32_t>{0, 1, 2, 4, 3});
+    }
+    {
         noktus::Bounds box;
         box.Add({-1.0f, -1.0f, -3.0f});
         box.Add({1.0f, 1.0f, -1.0f});

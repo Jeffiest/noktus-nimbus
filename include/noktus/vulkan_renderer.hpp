@@ -79,6 +79,18 @@ struct PassStretch {
     std::uint32_t copies = 0; /**< Blits between textures and surfaces. */
 };
 
+/** A step of the last tick, and what the renderer found it reads and writes. */
+struct StepReport {
+    Step          step = Step::Count;
+    std::uint32_t commands = 0;
+    bool          reads_screen = false;       /**< The screen's colour. */
+    bool          reads_screen_depth = false; /**< The screen's depth, directly or through a surface sharing it. */
+    bool          writes_screen = false;
+    bool          writes_screen_depth = false;
+    std::uint32_t textures_read = 0;    /**< Textures and surfaces. */
+    std::uint32_t textures_written = 0;
+};
+
 /** What kind of surface a draw is, which decides the pass it can go in. Classed from the draw alone, never from its place in the game's order. */
 enum class DrawClass : std::uint8_t {
     Opaque,       /**< Solid wherever it draws, and writes depth. */
@@ -184,6 +196,9 @@ std::vector<ClassTally> TakeClassTally(Renderer &renderer);
 
 /** The passes of the last tick ended, in order, as the game named them: commands that are neither draws nor blits aren't counted, nor blits made between ticks. Call it from the thread describing ticks. */
 std::vector<PassStretch> TickPasses(Renderer &renderer);
+
+/** The steps of the last tick ended, in order. Call it from the thread describing ticks. */
+std::vector<StepReport> TickSteps(Renderer &renderer);
 
 /** What the window is being sent now, which may be less than was asked for: SDR without a window. A change asked for shows here once the frame after it has begun. */
 DisplayOutput ShownOutput(Renderer &renderer);

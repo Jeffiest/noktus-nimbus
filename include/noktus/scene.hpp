@@ -30,6 +30,18 @@ enum class Pass : std::uint8_t {
     Count,
 };
 
+/**
+ * A step a frame takes partway through that reads what's been drawn so far: a node of the frame's graph. The renderer learns what each reads and writes from what
+ * it does, so a later version can replace one (water reading the scene instead of grabbing it) without the others moving.
+ */
+enum class Step : std::uint8_t {
+    Water,        /**< The frame copied for water to show, and water drawn from it. */
+    DepthOfField, /**< The frame blurred and laid back beyond a depth. */
+    Haze,         /**< Depth of field's wobbling kind, the towns' heat haze. */
+    DepthReads,   /**< The frame's depth read at points, as the lens flare does. */
+    Count,
+};
+
 /** Where a 2D draw belongs on screen. The renderer never works this out from a draw's shape. */
 enum class Layer2D : std::uint8_t {
     World,  /**< Among the 3D scene, and placed by it. */

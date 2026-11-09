@@ -38,7 +38,8 @@ float CentreDepth(const Mat4 &clip_from_object, const Bounds &bounds);
  * the order the game gave them, so that what's drawn after them is tested against their depth rather than drawn over, and each cutout's soft edge blends with the
  * solid world behind it: the start of drawing by pass, not by the game's order. Equally near opaque meshes keep the game's order. Then decals and the world's own
  * layers (ground, sky and water laid one over another, and the title's, opening's and attract's pictures) in the game's order, then whatever blends among the
- * characters, moving parts, effects and fishing, back to front by where its centre lands in depth, transparent surfaces and effects alike.
+ * characters, moving parts, effects and fishing, back to front by where its centre lands in depth, transparent surfaces and effects alike. A step (Tick::steps) is
+ * played as given, a fence throughout.
  *
  * Nothing moves past a fence: the sky, which a cutout's soft edge has to blend with, a change of target, a clear, a grab or copy, an update to a texture or mesh,
  * a depth read, a shadow volume (characters stay after the shadows they mustn't be darkened by), anything covering the frame or ignoring depth (depth of field is
