@@ -134,6 +134,110 @@ int main() {
         std::printf("       vertices moved: %.4f %.4f\n", centre.x, centre.y);
         Check("vertices that move say where they were", Near(centre.x, -0.05f) && Near(centre.y, 0.0f));
 
+        // A pose: the mesh rewritten each tick, as a character's body is, a tenth of clip space further right.
+        const noktus::MeshId posed = renderer->CreateMesh(Quad(0.5f, 0.5f), kIndices);
+        noktus::MeshDraw     body = Solid(posed);
+        body.key = static_cast<noktus::ObjectKey>(11);
+        renderer->BeginTick();
+        renderer->UpdateMesh(posed, 0, Quad(0.5f, 0.5f));
+        renderer->Draw(body);
+        renderer->EndTick();
+        renderer->BeginTick();
+        renderer->UpdateMesh(posed, 0, right);
+        renderer->Draw(body);
+        renderer->EndTick();
+        picture = noktus::ReadMotion(*renderer);
+        centre = At(picture, 330, 240);
+        std::printf("       posed: %.4f %.4f\n", centre.x, centre.y);
+        Check("a pose says where it was", Near(centre.x, -0.05f) && Near(centre.y, 0.0f));
+        noktus::ReadMoment(*renderer, 0.5f, &width, &height);
+        centre = At(noktus::ReadMotion(*renderer), 330, 240);
+        std::printf("       posed, halfway after the end: %.4f\n", centre.x);
+        Check("and between ticks too", Near(centre.x, 0.025f));
+        // A pose that stops: drawn with no new pose, the mesh moves from where the frame before (halfway) drew it to where the pose left it, and then
+        // stands still.
+        renderer->BeginTick();
+        renderer->Draw(body);
+        renderer->EndTick();
+        const float stopping = At(noktus::ReadMotion(*renderer), 330, 240).x;
+        renderer->BeginTick();
+        renderer->Draw(body);
+        renderer->EndTick();
+        const float stopped = At(noktus::ReadMotion(*renderer), 330, 240).x;
+        std::printf("       a pose stopping: %.4f, then %.4f\n", stopping, stopped);
+        Check("a pose that stops arrives, then stands still", Near(stopping, -0.025f) && stopped == 0.0f);
+        // Drawn before the tick poses it, it's where the frame before left it, and after, where the pose moved it from.
+        std::array<noktus::Vertex3D, 4> further = right;
+        for (noktus::Vertex3D &vertex : further) {
+            vertex.position.x += 0.1f;
+        }
+        noktus::MeshDraw other = Solid(mesh);
+        other.key = static_cast<noktus::ObjectKey>(12);
+        renderer->BeginTick();
+        renderer->Draw(body);
+        renderer->UpdateMesh(posed, 0, further);
+        renderer->EndTick();
+        Check("drawn before the tick poses it, it stands still", At(noktus::ReadMotion(*renderer), 330, 240).x == 0.0f);
+        // Written outside a tick, as the renderer does at once when unpaced, long after its last pose: it moves once, then stands still.
+        for (int i = 0; i < 3; i++) {
+            renderer->BeginTick();
+            renderer->Draw(body);
+            renderer->EndTick();
+        }
+        std::array<noktus::Vertex3D, 4> outside = further;
+        for (noktus::Vertex3D &vertex : outside) {
+            vertex.position.x += 0.1f;
+        }
+        renderer->UpdateMesh(posed, 0, outside);
+        renderer->BeginTick();
+        renderer->Draw(body);
+        renderer->EndTick();
+        const float written = At(noktus::ReadMotion(*renderer), 400, 240).x;
+        renderer->BeginTick();
+        renderer->Draw(body);
+        renderer->EndTick();
+        const float standing = At(noktus::ReadMotion(*renderer), 400, 240).x;
+        std::printf("       written outside a tick: %.4f, then %.4f\n", written, standing);
+        Check("written outside a tick, it moves once, then stands still", Near(written, -0.05f) && standing == 0.0f);
+        renderer->BeginTick();
+        renderer->Draw(still);
+        renderer->EndTick();
+        Check("a mesh never posed stands still", At(noktus::ReadMotion(*renderer), 320, 240).x == 0.0f);
+
+        // A sprite in the scene, standing still in the world: the game places it where each tick's camera sees it, a tenth of the picture further right
+        // once the camera has moved, so it was where the camera before saw it. Left of the quad, so only the sprite says so.
+        const auto sprite = [&](float left) {
+            const noktus::Color                   white = {1, 1, 1, 1};
+            const std::array<noktus::Vertex2D, 4> corners = {noktus::Vertex2D{.x = left, .y = 200, .depth = 0.9f, .color = white},
+                                                             noktus::Vertex2D{.x = left + 60, .y = 200, .depth = 0.9f, .color = white},
+                                                             noktus::Vertex2D{.x = left + 60, .y = 280, .depth = 0.9f, .color = white},
+                                                             noktus::Vertex2D{.x = left, .y = 280, .depth = 0.9f, .color = white}};
+            noktus::Draw2D draw;
+            draw.vertices = corners;
+            draw.layer = noktus::Layer2D::World;
+            draw.material.lit = false;
+            draw.material.fogged = false;
+            draw.material.depth_test = noktus::DepthTest::NearerOrEqual;
+            draw.material.depth_write = true;
+            renderer->Draw(draw);
+        };
+        renderer->SetCamera({kIdentity, kIdentity});
+        renderer->BeginTick();
+        renderer->Draw(still);
+        sprite(40);
+        renderer->EndTick();
+        renderer->SetCamera({At(0.2f), kIdentity});
+        renderer->BeginTick();
+        renderer->Draw(still);
+        sprite(104);
+        renderer->EndTick();
+        const Pixel seen = At(noktus::ReadMotion(*renderer), 130, 240);
+        noktus::ReadMoment(*renderer, 0.5f, &width, &height);
+        const Pixel halfway = At(noktus::ReadMotion(*renderer), 110, 240);
+        std::printf("       a sprite in the scene: %.4f %.4f, halfway after the end %.4f\n", seen.x, seen.y, halfway.x);
+        Check("a sprite in the scene was where the camera before saw it", Near(seen.x, -0.1f) && Near(seen.y, 0.0f) && seen.reactive == 0.0f);
+        Check("and between ticks, where the frame before drew it", Near(halfway.x, 0.05f));
+
         // A see-through surface over the solid one leaves its motion, and says how little the history counts there. It writes depth: one that doesn't
         // is a decal, lying on what's under it, whose history is good.
         noktus::MeshDraw glass = Solid(renderer->CreateMesh(Quad(0.25f, 0.75f, 0.5f), kIndices));
@@ -195,6 +299,33 @@ int main() {
         Check("after a cut, the first frame follows nothing", !picture.continues);
         noktus::ReadMoment(*renderer, 0.5f, &width, &height);
         Check("the next frame of the same tick follows it", noktus::ReadMotion(*renderer).continues);
+    }
+    // The motion view: what's shown, and read back, is the motion as colour. Moved a tenth of the picture left, the quad was to the right of where it is,
+    // which is hue a half turn round, cyan, at full brightness; where nothing moved, black.
+    host.motion_view = true;
+    {
+        auto                   renderer = noktus::CreateVulkanRenderer(host);
+        const noktus::MeshDraw still = Solid(renderer->CreateMesh(Quad(0.5f, 0.5f), kIndices));
+        renderer->SetCamera({kIdentity, kIdentity});
+        renderer->BeginTick();
+        renderer->Draw(still);
+        renderer->EndTick();
+        renderer->SetCamera({At(0.2f), kIdentity});
+        renderer->BeginTick();
+        renderer->Draw(still);
+        renderer->EndTick();
+        std::uint32_t                   width = 0;
+        std::uint32_t                   height = 0;
+        const std::vector<std::uint8_t> shown = noktus::ReadScreen(*renderer, &width, &height);
+        const auto                      rgb = [&](std::uint32_t x, std::uint32_t y) {
+            const std::size_t at = (static_cast<std::size_t>(y) * width + x) * 4;
+            return std::array<int, 3>{shown[at], shown[at + 1], shown[at + 2]};
+        };
+        const std::array<int, 3> moved = rgb(320, 240);
+        const std::array<int, 3> still_there = rgb(10, 10);
+        std::printf("       the motion view: moved %d %d %d, still %d %d %d\n", moved[0], moved[1], moved[2], still_there[0], still_there[1], still_there[2]);
+        Check("the motion view shows a move as its colour", width == 640 && moved[0] < 8 && moved[1] > 247 && moved[2] > 247);
+        Check("and no move as black", still_there[0] < 8 && still_there[1] < 8 && still_there[2] < 8);
     }
     std::printf("motion vectors: %s\n", g_failures == 0 ? "passed" : "FAILED");
     return g_failures == 0 ? 0 : 1;

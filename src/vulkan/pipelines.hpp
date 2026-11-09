@@ -123,6 +123,7 @@ public:
     static bool                   InterfaceHolds(Blend blend);
     /** Lays the interface's target over the scene, leaving the scene's alpha; with motion, raising reactive where it covers. */
     VkPipeline                    Composite(bool motion = false) const { return motion ? composite_motion_ : composite_; }
+    VkPipeline                    MotionView() const { return motion_view_; } // with motion: draws it over the screen, see motion_view.frag
     /** Sets what a material says of depth, culling and the stencil, after binding its pipeline. */
     static void                   SetDrawState(VkCommandBuffer commands, const Material &material);
     /** Draws a finished picture over the whole of an image of this format. */
@@ -145,6 +146,7 @@ private:
     VkPipeline     MakeMaterial(const PipelineKey &key) const;
     VkPipeline     MakeOutput(VkFormat format) const;
     VkPipeline     MakeComposite(bool motion) const;
+    VkPipeline     MakeMotionView() const;
     void           MakeAhead();
     bool           Ours(std::span<const char> data) const;
     void           OpenCache(VkPhysicalDevice physical);
@@ -167,9 +169,11 @@ private:
     VkShaderModule                    mesh_motion_module_ = VK_NULL_HANDLE;
     VkShaderModule                    fragment_motion_module_ = VK_NULL_HANDLE;
     VkShaderModule                    interface_motion_module_ = VK_NULL_HANDLE;
+    VkShaderModule                    motion_view_module_ = VK_NULL_HANDLE;
     bool                              motion_ = false;
     VkPipeline                        composite_ = VK_NULL_HANDLE;
     VkPipeline                        composite_motion_ = VK_NULL_HANDLE;
+    VkPipeline                        motion_view_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout             set_layout_ = VK_NULL_HANDLE;
     VkPipelineLayout                  pipeline_layout_ = VK_NULL_HANDLE;
     PFN_vkCmdPushDescriptorSetKHR     push_descriptors_ = nullptr;

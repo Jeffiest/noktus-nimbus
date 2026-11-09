@@ -273,7 +273,8 @@ public:
     MeshId CreateMesh(std::span<const Vertex3D> vertices, std::span<const std::uint32_t> indices) override {
         const std::scoped_lock gpu(gpu_lock_);
         Mesh mesh;
-        mesh.vertices = gpu_.MakeBuffer(std::max<VkDeviceSize>(vertices.size() * sizeof(GpuVertex3D), 16), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+        mesh.vertices = gpu_.MakeBuffer(std::max<VkDeviceSize>(vertices.size() * sizeof(GpuVertex3D), 16),
+                                        VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | (host_.motion ? VK_BUFFER_USAGE_TRANSFER_SRC_BIT : 0u));
         mesh.vertex_count = vertices.size();
         mesh.indices = gpu_.MakeBuffer(std::max<VkDeviceSize>(indices.size_bytes(), 16), VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
         WriteVertices(static_cast<GpuVertex3D *>(mesh.vertices.mapped), vertices);
@@ -303,7 +304,9 @@ public:
         const VkBufferCopy     copy = {0, first * sizeof(GpuVertex3D), bytes};
         Buffer                 staging = gpu_.MakeBuffer(bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
         WriteVertices(static_cast<GpuVertex3D *>(staging.mapped), vertices);
-        const VkBuffer target = meshes_.at(id).vertices.buffer;
+        Mesh          &mesh = meshes_.at(id);
+        mesh.fresh = 2; // moved, so the frames after keep where
+        const VkBuffer target = mesh.vertices.buffer;
         Recording([&](VkCommandBuffer commands) { vkCmdCopyBuffer(commands, staging.buffer, target, 1, &copy); });
         gpu_.DestroyBuffer(staging);
     }
@@ -794,6 +797,8 @@ private:
         Buffer      vertices;
         Buffer      indices;
         std::size_t vertex_count = 0;
+        Buffer      previous; // with motion, once posed: where the frame shown before drew its vertices, laid out as vertices is
+        std::uint8_t fresh = 0; // frames that count still to keep it for: written in this one or the one before, it may have moved
     };
 
     struct DepthRead {
@@ -999,6 +1004,9 @@ private:
         const auto found = meshes_.find(id);
         Retiring().retired_buffers.push_back(found->second.vertices);
         Retiring().retired_buffers.push_back(found->second.indices);
+        if (found->second.previous.buffer != VK_NULL_HANDLE) {
+            Retiring().retired_buffers.push_back(found->second.previous);
+        }
         meshes_.erase(found);
     }
 
@@ -1599,6 +1607,7 @@ private:
         moment_ = moment;
         showing_ = show && gpu_.HasWindow();
         restoring_bytes_ = RestoringBytes(tick);
+        keeps_history_ = host_.motion && (!host_.paced || show); // paced, frames not shown don't count
         FindHistory(tick);
         PrepareViews(tick);
         if (!BeginFrame(tick)) {
@@ -1610,6 +1619,9 @@ private:
                 TimePass(tick.passes[index]);
                 playing_pass_ = tick.passes[index];
                 std::visit([&](const auto &step) { Run(tick, step); }, tick.commands[index]);
+            }
+            if (keeps_history_) {
+                KeepPoses();
             }
             if (moment_ != nullptr) {
                 RestorePoses(tick);
@@ -1623,7 +1635,7 @@ private:
         EndFrame();
         frame_continues_ = follows_ != Follows::Nothing; // what ReadMotion says of the images this frame left
         // Paced, a tick's first playing is drawn but never shown, and nor are frames drawn to be read: what's shown follows the frame shown before it.
-        if (host_.motion && (!host_.paced || show)) {
+        if (keeps_history_) {
             history_[history_now_].serial = tick.serial;
             history_now_ ^= 1;
         }
@@ -1651,6 +1663,8 @@ private:
         now.drawn.assign(tick.meshes.size(), 0);
         now.first_position.assign(tick.meshes.size(), 0);
         now.position_count.assign(tick.meshes.size(), 0);
+        now.pose_first.assign(tick.mesh_updates.size(), 0);
+        now.pose_count.assign(tick.mesh_updates.size(), 0);
         now.positions.clear();
     }
 
@@ -1796,6 +1810,7 @@ private:
         if (!Moving()) {
             if (host_.motion) {
                 history_[history_now_].views = views_;
+                PrepareEarlierCarries(tick);
             }
             return;
         }
@@ -1816,6 +1831,25 @@ private:
         }
         if (host_.motion) {
             history_[history_now_].views = views_;
+            PrepareEarlierCarries(tick);
+        }
+    }
+
+    // What carries a sprite from where its tick saw it to where the frame before's camera stood, as if it stood still in the world, as a mesh with no
+    // earlier place does. None where that camera stood as the tick's does: the sprite's own vertices say where it was.
+    void PrepareEarlierCarries(const Tick &tick) {
+        earlier_carries_.assign(tick.scenes.size(), std::nullopt);
+        if (follows_ == Follows::Nothing) {
+            return;
+        }
+        for (std::size_t i = 0; i < tick.scenes.size(); i++) {
+            const Tick::SpriteScene &scene = tick.scenes[i];
+            const Mat4              &earlier = EarlierView(scene.view);
+            Mat4                     unproject;
+            Mat4                     place;
+            if (earlier != tick.views[scene.view] && Invert(scene.projection, &unproject) && Invert(tick.views[scene.view], &place)) {
+                earlier_carries_[i] = Multiply(Multiply(scene.projection, earlier), Multiply(place, unproject));
+            }
         }
     }
 
@@ -1968,7 +2002,9 @@ private:
         }
         if (!record.immediate) {
             const Mesh &mesh = meshes_.at(record.draw.mesh);
-            RecordMesh(record.draw, record.classed, step.index, mesh.vertices.buffer, 0, mesh.indices.buffer, 0, {mesh.vertices.buffer, 0, sizeof(GpuVertex3D)});
+            // A posed mesh's previous positions are its own; one never posed stood where it is.
+            const VkBuffer previous = mesh.previous.buffer != VK_NULL_HANDLE ? mesh.previous.buffer : mesh.vertices.buffer;
+            RecordMesh(record.draw, record.classed, step.index, mesh.vertices.buffer, 0, mesh.indices.buffer, 0, {previous, 0, sizeof(GpuVertex3D)});
             return;
         }
         Frame                    &frame = frames_[frame_index_];
@@ -2024,27 +2060,42 @@ private:
                 ScreenDepth(record.interface_depth);
             }
         }
-        std::span<const Vertex2D> vertices = tick.FlatVertices(record);
+        const std::span<const Vertex2D> seen = tick.FlatVertices(record);
+        std::span<const Vertex2D>       vertices = seen;
         // A picture of the screen, taken again for this frame, already stands where this frame's camera put things: carrying it would move it twice.
         const bool of_screen = OfScreen(record.material.albedo);
         if (moment_ != nullptr && drawing_to_ != TextureId::None) {
             NoteOfScreen(drawing_to_, of_screen);
         }
-        if (record.scene >= 0 && carries_[static_cast<std::size_t>(record.scene)] && !of_screen) {
-            const Image      &drawing = Drawing();
-            const ClipMapping mapping = {2.0f * drawing.scale_x / static_cast<float>(drawing.width), 2.0f * drawing.scale_y / static_cast<float>(drawing.height),
-                                         2.0f * drawing.offset_x / static_cast<float>(drawing.width) - 1.0f, 2.0f * drawing.offset_y / static_cast<float>(drawing.height) - 1.0f};
-            carried_.assign(vertices.begin(), vertices.end());
+        const bool                carried = record.scene >= 0 && !of_screen;
+        const Image              &drawing = Drawing();
+        const ClipMapping         mapping = {2.0f * drawing.scale_x / static_cast<float>(drawing.width), 2.0f * drawing.scale_y / static_cast<float>(drawing.height),
+                                             2.0f * drawing.offset_x / static_cast<float>(drawing.width) - 1.0f, 2.0f * drawing.offset_y / static_cast<float>(drawing.height) - 1.0f};
+        if (carried && carries_[static_cast<std::size_t>(record.scene)]) {
+            carried_.assign(seen.begin(), seen.end());
             if (CarrySprite(carried_, mapping, *carries_[static_cast<std::size_t>(record.scene)])) {
                 vertices = carried_;
             }
         }
-        Record2D(tick, record, vertices);
+        // Where the frame before drew it: carried to that frame's camera, or, its camera standing as the tick's, the tick's own place.
+        std::span<const Vertex2D> earlier;
+        if (carried && MotionHere() && follows_ != Follows::Nothing) {
+            if (earlier_carries_[static_cast<std::size_t>(record.scene)]) {
+                earlier_carried_.assign(seen.begin(), seen.end());
+                if (CarrySprite(earlier_carried_, mapping, *earlier_carries_[static_cast<std::size_t>(record.scene)])) {
+                    earlier = earlier_carried_;
+                }
+            } else if (vertices.data() != seen.data()) {
+                earlier = seen;
+            }
+        }
+        Record2D(tick, record, vertices, earlier);
     }
 
     void Run(const Tick &tick, const Tick::UpdateMesh &step) {
         const Tick::MeshUpdateRecord &update = tick.mesh_updates[step.index];
         std::span<const Vertex3D>     vertices = tick.Vertices(update.first_vertex, update.vertex_count);
+        bool                          place = true;
         if (moment_ != nullptr) {
             const std::int32_t pose = Moving() ? link_.poses[step.index] : -1;
             if (pose >= 0) {
@@ -2052,27 +2103,95 @@ private:
                 BlendVertices(before_->Vertices(earlier.first_vertex, earlier.vertex_count), vertices, moment_->at, &blended_);
                 vertices = blended_;
             } else if (rewrites_.repeated[step.index] == 0) {
-                return; // the mesh already holds it, and only a range rewritten during the tick needs each rewrite again
+                place = false; // the mesh already holds it, and only a range rewritten during the tick needs each rewrite again
             }
         }
-        PlaceInMesh(update, vertices);
+        if (place) {
+            PlaceInMesh(update, vertices);
+        }
+        if (keeps_history_) {
+            PlacePrevious(update, step.index, vertices);
+        }
+    }
+
+    // With motion: keeps where the mesh holds this pose as drawn, and puts where the frame shown before had it, at the same place in the frame, in the
+    // mesh's previous positions, so that what's drawn between here and the next pose finds both.
+    void PlacePrevious(const Tick::MeshUpdateRecord &update, std::size_t index, std::span<const Vertex3D> vertices) {
+        Mesh &mesh = meshes_.at(update.mesh);
+        if (mesh.previous.buffer == VK_NULL_HANDLE) {
+            // First posed: everything else in it stands where the mesh has it.
+            const VkDeviceSize bytes = std::max<VkDeviceSize>(mesh.vertex_count * sizeof(GpuVertex3D), 16);
+            mesh.previous = gpu_.MakeBuffer(bytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+            const VkBufferCopy whole = {0, 0, bytes};
+            Recording([&](VkCommandBuffer commands) {
+                vkCmdCopyBuffer(commands, mesh.vertices.buffer, mesh.previous.buffer, 1, &whole);
+                CopiesDone(commands);
+            });
+        }
+        mesh.fresh = 2;
+        History &now = history_[history_now_];
+        now.pose_first[index] = static_cast<std::uint32_t>(now.positions.size());
+        now.pose_count[index] = static_cast<std::uint32_t>(vertices.size());
+        for (const Vertex3D &vertex : vertices) {
+            now.positions.push_back(vertex.position);
+        }
+        const History     &before = history_[history_now_ ^ 1];
+        const std::int32_t earlier = Earlier(link_.poses, index);
+        earlier_pose_.assign(vertices.begin(), vertices.end());
+        if (earlier >= 0 && static_cast<std::size_t>(earlier) < before.pose_count.size() && before.pose_count[static_cast<std::size_t>(earlier)] == vertices.size()) {
+            const Vec3 *was = before.positions.data() + before.pose_first[static_cast<std::size_t>(earlier)];
+            for (std::size_t i = 0; i < earlier_pose_.size(); i++) {
+                earlier_pose_[i].position = was[i];
+            }
+        }
+        PlaceInBuffer(mesh.previous.buffer, update.first, earlier_pose_, false);
+    }
+
+    // At the end of a frame that counts: what each posed mesh holds as the frame ends is where the next frame finds it was, for whatever's drawn before
+    // its next pose (or with none, a pose that stopped).
+    // Only meshes posed this frame or the one before: one posed long ago has stood since, as its previous positions already say.
+    void KeepPoses() {
+        std::vector<Mesh *> fresh;
+        for (auto &[id, mesh] : meshes_) {
+            if (mesh.previous.buffer != VK_NULL_HANDLE && mesh.fresh > 0) {
+                mesh.fresh--;
+                fresh.push_back(&mesh);
+            }
+        }
+        if (fresh.empty()) {
+            return;
+        }
+        Recording([&](VkCommandBuffer commands) {
+            for (const Mesh *mesh : fresh) {
+                const VkBufferCopy whole = {0, 0, std::max<VkDeviceSize>(mesh->vertex_count * sizeof(GpuVertex3D), 16)};
+                vkCmdCopyBuffer(commands, mesh->vertices.buffer, mesh->previous.buffer, 1, &whole);
+            }
+            CopiesDone(commands);
+        });
     }
 
     // Draws already played, and the tick still on the GPU, read this mesh as it was: a copy takes its place among them.
+    // Every write marks it: a tick played unseen, or restored, moves it just as surely as a frame that counts.
     void PlaceInMesh(const Tick::MeshUpdateRecord &update, std::span<const Vertex3D> vertices) {
+        Mesh &mesh = meshes_.at(update.mesh);
+        mesh.fresh = 2;
+        PlaceInBuffer(mesh.vertices.buffer, update.first, vertices);
+    }
+
+    // seen: what's written shows, so going without it is a dropped draw; motion alone isn't.
+    void PlaceInBuffer(VkBuffer mesh, std::uint32_t first, std::span<const Vertex3D> vertices, bool seen = true) {
         Frame             &frame = frames_[frame_index_];
         const VkDeviceSize bytes = vertices.size() * sizeof(GpuVertex3D);
-        const VkBuffer     mesh = meshes_.at(update.mesh).vertices.buffer;
         if (uploads_used_ + bytes + restoring_bytes_ > kUploadBytes) {
             if (moment_ != nullptr) {
-                dropped_++; // a frame between ticks can go without, since the mesh keeps the tick's own pose
+                dropped_ += seen ? 1 : 0; // a frame between ticks can go without, since the mesh keeps the tick's own pose
                 return;
             }
             // Lost here, the mesh would stay wrong until something happened to write it again.
             const Buffer staging = gpu_.MakeBuffer(bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
             frame.retired_buffers.push_back(staging);
             WriteVertices(static_cast<GpuVertex3D *>(staging.mapped), vertices);
-            const VkBufferCopy copy = {0, update.first * sizeof(GpuVertex3D), bytes};
+            const VkBufferCopy copy = {0, first * sizeof(GpuVertex3D), bytes};
             Recording([&](VkCommandBuffer commands) {
                 vkCmdCopyBuffer(commands, staging.buffer, mesh, 1, &copy);
                 CopiesDone(commands);
@@ -2080,7 +2199,7 @@ private:
             return;
         }
         WriteVertices(reinterpret_cast<GpuVertex3D *>(static_cast<std::uint8_t *>(frame.uploads.mapped) + uploads_used_), vertices);
-        const VkBufferCopy copy = {uploads_used_, update.first * sizeof(GpuVertex3D), bytes};
+        const VkBufferCopy copy = {uploads_used_, first * sizeof(GpuVertex3D), bytes};
         uploads_used_ = (uploads_used_ + bytes + 15) & ~VkDeviceSize{15};
         Recording([&](VkCommandBuffer commands) {
             vkCmdCopyBuffer(commands, frame.uploads.buffer, mesh, 1, &copy);
@@ -2466,6 +2585,11 @@ private:
             vkCmdCopyImage(frame.commands, target_.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, last.image, VK_IMAGE_LAYOUT_GENERAL, 1, &copy);
             CopiesDone(frame.commands);
         }
+        // Every frame, so a picture read back is painted as one shown: after the feedback copy, which keeps the picture, and before the shown one,
+        // so a repeat shows it too.
+        if (host_.motion_view && pipelines_.MotionView() != VK_NULL_HANDLE) {
+            PaintMotionView(frame.commands);
+        }
         if (showing_) {
             // A tick played after this draws over the target, and the refreshes until the next new picture show this one.
             has_shown_ = keep_shown_;
@@ -2483,6 +2607,47 @@ private:
         }
         Stamp(kFinishing); // the frame's end
         SendFrame(frame);
+    }
+
+    // The screen, finished and waiting to be shown, painted over with its motion and reactive.
+    void PaintMotionView(VkCommandBuffer commands) {
+        Barrier(commands, target_.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT, 0,
+                VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+        CopiesDone(commands); // motion and reactive, just drawn, are read
+        VkRenderingAttachmentInfo attachment = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+        attachment.imageView = target_.view;
+        attachment.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+        attachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+        attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        VkRenderingInfo rendering = {VK_STRUCTURE_TYPE_RENDERING_INFO};
+        rendering.renderArea.extent = {target_width_, target_height_};
+        rendering.layerCount = 1;
+        rendering.colorAttachmentCount = 1;
+        rendering.pColorAttachments = &attachment;
+        vkCmdBeginRendering(commands, &rendering);
+        vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.MotionView());
+        const VkViewport viewport = {0.0f, 0.0f, static_cast<float>(target_width_), static_cast<float>(target_height_), 0.0f, 1.0f};
+        const VkRect2D   scissor = {{0, 0}, {target_width_, target_height_}};
+        vkCmdSetViewport(commands, 0, 1, &viewport);
+        vkCmdSetScissor(commands, 0, 1, &scissor);
+        Material nearest;
+        nearest.filter = Filter::Nearest;
+        nearest.wrap_u = nearest.wrap_v = Wrap::Clamp;
+        for (const Image *image : {&motion_image_, &reactive_image_}) {
+            const VkDescriptorImageInfo info = {pipelines_.SamplerFor(nearest), image->view, VK_IMAGE_LAYOUT_GENERAL};
+            VkWriteDescriptorSet        write = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+            write.dstBinding = 0;
+            write.descriptorCount = 1;
+            write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            write.pImageInfo = &info;
+            pipelines_.PushDescriptors()(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.Layout(), 0, 1, &write);
+            const float reactive = image == &reactive_image_ ? 1.0f : 0.0f;
+            vkCmdPushConstants(commands, pipelines_.Layout(), VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(reactive), &reactive);
+            vkCmdDraw(commands, 3, 1, 0, 0);
+        }
+        vkCmdEndRendering(commands);
+        Barrier(commands, target_.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
     }
 
     void ShowOnWindow(Frame &frame, const Image &picture, VkImageLayout layout) {
@@ -3029,6 +3194,9 @@ private:
         for (auto &[id, mesh] : meshes_) {
             gpu_.DestroyBuffer(mesh.vertices);
             gpu_.DestroyBuffer(mesh.indices);
+            if (mesh.previous.buffer != VK_NULL_HANDLE) {
+                gpu_.DestroyBuffer(mesh.previous);
+            }
         }
         gpu_.DestroyImage(older_frame_);
         gpu_.DestroyImage(target_);
@@ -3188,7 +3356,8 @@ private:
         vkCmdDrawIndexed(frame.commands, draw.index_count, 1, draw.first_index, 0, 0);
     }
 
-    void Record2D(const Tick &tick, const Tick::FlatRecord &draw, std::span<const Vertex2D> v) {
+    // earlier: where the frame before drew each vertex, when that isn't where it is now.
+    void Record2D(const Tick &tick, const Tick::FlatRecord &draw, std::span<const Vertex2D> v, std::span<const Vertex2D> earlier = {}) {
         Frame             &frame = frames_[frame_index_];
         const Material    &material = draw.material;
         const bool         textured = material.albedo != TextureId::None;
@@ -3196,8 +3365,6 @@ private:
         EnsureRendering();
         scene_depth_touched_ = scene_depth_touched_ || rendering_scene_depth_;
         const bool         lines = draw.primitive == Primitive2D::Lines || draw.primitive == Primitive2D::LineStrip;
-        std::vector<GpuVertex> out;
-        out.reserve(v.size() * 2);
         // Only on the screen does anything follow the interface size and the window's edges.
         const bool  on_screen = drawing_to_ == TextureId::None;
         const bool  anchored = on_screen && (draw.anchor.x != 0 || draw.anchor.y != 0);
@@ -3209,63 +3376,68 @@ private:
         if (anchored) {
             shift = PlaceAnchor(target_, place, draw.anchor);
         }
-        const auto add = [&](const Vertex2D &vertex) { out.push_back(ToGpu(vertex, image, textured, place, shift)); };
-        const auto add_corners = [&](const std::array<Vertex2D, 4> &quad) {
-            add(quad[0]);
-            add(quad[1]);
-            add(quad[2]);
-            add(quad[0]);
-            add(quad[2]);
-            add(quad[3]);
-        };
-        const auto add_rectangle = [&](const std::array<Vertex2D, 4> &quad) {
-            if (anchored || (draw.layer != Layer2D::Window && draw.layer != Layer2D::Cover)) { // a piece of the HUD is never the frame's cover
-                add_corners(quad);
-                return;
-            }
-            const PlacedQuads placed = PlaceQuads(quad, draw.layer, place, textured ? &image : nullptr);
-            for (const std::array<Vertex2D, 4> &piece : placed.Placed()) {
-                add_corners(piece);
-            }
-        };
-        switch (draw.primitive) {
-            case Primitive2D::Triangles:
-            case Primitive2D::Lines:
-                for (const Vertex2D &vertex : v) {
-                    add(vertex);
+        const auto expand = [&](std::span<const Vertex2D> points, std::vector<GpuVertex> &out) {
+            out.reserve(points.size() * 2);
+            const auto add = [&](const Vertex2D &vertex) { out.push_back(ToGpu(vertex, image, textured, place, shift)); };
+            const auto add_corners = [&](const std::array<Vertex2D, 4> &quad) {
+                add(quad[0]);
+                add(quad[1]);
+                add(quad[2]);
+                add(quad[0]);
+                add(quad[2]);
+                add(quad[3]);
+            };
+            const auto add_rectangle = [&](const std::array<Vertex2D, 4> &quad) {
+                if (anchored || (draw.layer != Layer2D::Window && draw.layer != Layer2D::Cover)) { // a piece of the HUD is never the frame's cover
+                    add_corners(quad);
+                    return;
                 }
-                break;
-            case Primitive2D::LineStrip:
-                for (std::size_t i = 0; i + 1 < v.size(); i++) {
-                    add(v[i]);
-                    add(v[i + 1]);
+                const PlacedQuads placed = PlaceQuads(quad, draw.layer, place, textured ? &image : nullptr);
+                for (const std::array<Vertex2D, 4> &piece : placed.Placed()) {
+                    add_corners(piece);
                 }
-                break;
-            case Primitive2D::TriangleFan:
-                for (std::size_t i = 1; i + 1 < v.size(); i++) {
-                    add(v[0]);
-                    add(v[i]);
-                    add(v[i + 1]);
-                }
-                break;
-            case Primitive2D::TriangleStrip:
-                // Four corners in strip order may be a rectangle for a layer to place.
-                if (std::array<Vertex2D, 4> quad; StripRectangle(v, draw.layer, &quad)) {
-                    add_rectangle(quad);
+            };
+            switch (draw.primitive) {
+                case Primitive2D::Triangles:
+                case Primitive2D::Lines:
+                    for (const Vertex2D &vertex : points) {
+                        add(vertex);
+                    }
                     break;
-                }
-                for (std::size_t i = 0; i + 2 < v.size(); i++) {
-                    add(v[i]);
-                    add(v[i + 1]);
-                    add(v[i + 2]);
-                }
-                break;
-            case Primitive2D::Quads:
-                for (std::size_t i = 0; i + 3 < v.size(); i += 4) {
-                    add_rectangle({v[i], v[i + 1], v[i + 2], v[i + 3]});
-                }
-                break;
-        }
+                case Primitive2D::LineStrip:
+                    for (std::size_t i = 0; i + 1 < points.size(); i++) {
+                        add(points[i]);
+                        add(points[i + 1]);
+                    }
+                    break;
+                case Primitive2D::TriangleFan:
+                    for (std::size_t i = 1; i + 1 < points.size(); i++) {
+                        add(points[0]);
+                        add(points[i]);
+                        add(points[i + 1]);
+                    }
+                    break;
+                case Primitive2D::TriangleStrip:
+                    // Four corners in strip order may be a rectangle for a layer to place.
+                    if (std::array<Vertex2D, 4> quad; StripRectangle(points, draw.layer, &quad)) {
+                        add_rectangle(quad);
+                        break;
+                    }
+                    for (std::size_t i = 0; i + 2 < points.size(); i++) {
+                        add(points[i]);
+                        add(points[i + 1]);
+                        add(points[i + 2]);
+                    }
+                    break;
+                case Primitive2D::Quads:
+                    for (std::size_t i = 0; i + 3 < points.size(); i += 4) {
+                        add_rectangle({points[i], points[i + 1], points[i + 2], points[i + 3]});
+                    }
+                    break;
+            }
+        };
+        std::vector<GpuVertex> out;
+        expand(v, out);
         const VkDeviceSize bytes = out.size() * sizeof(GpuVertex);
         if (out.empty()) {
             return;
@@ -3279,8 +3451,28 @@ private:
         const MotionUse motion = MotionFor(draw.classed, material);
         vkCmdBindPipeline(frame.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.For(material, lines, false, drawing_interface_ && drawing_to_ == TextureId::None, motion.role));
         Pipelines::SetDrawState(frame.commands, material);
-        vkCmdBindVertexBuffers(frame.commands, 0, 1, &frame.vertices.buffer, &vertex_used_);
-        vertex_used_ += bytes;
+        if (motion.role != MotionRole::None) {
+            // Standing still, a draw is its own earlier place. Placed the same way, the earlier vertices come out as many, unless a layer cut them up otherwise.
+            const VkDeviceSize vertex_offset = vertex_used_;
+            vertex_used_ += bytes;
+            VkDeviceSize earlier_offset = vertex_offset;
+            if (!earlier.empty() && motion.role == MotionRole::Writes) {
+                std::vector<GpuVertex> before;
+                expand(earlier, before);
+                if (before.size() == out.size() && vertex_used_ + bytes <= kVertexBytes) {
+                    std::memcpy(static_cast<std::uint8_t *>(frame.vertices.mapped) + vertex_used_, before.data(), bytes);
+                    earlier_offset = vertex_used_;
+                    vertex_used_ += bytes;
+                }
+            }
+            const std::array<VkBuffer, 2>     buffers = {frame.vertices.buffer, frame.vertices.buffer};
+            const std::array<VkDeviceSize, 2> offsets = {vertex_offset, earlier_offset};
+            const std::array<VkDeviceSize, 2> strides = {sizeof(GpuVertex), sizeof(GpuVertex)};
+            vkCmdBindVertexBuffers2(frame.commands, 0, 2, buffers.data(), offsets.data(), nullptr, strides.data());
+        } else {
+            vkCmdBindVertexBuffers(frame.commands, 0, 1, &frame.vertices.buffer, &vertex_used_);
+            vertex_used_ += bytes;
+        }
 
         // An anchored draw can slide past its frame to hide, so that moved frame bounds it, and the wider window doesn't show it. Others keep lines on the frame's pixels.
         Placement moved = place;
@@ -3360,6 +3552,8 @@ private:
         std::vector<Mat4>          views;       // per view, as placed
         std::vector<std::uint32_t> first_position; // per mesh record, into positions, for an immediate mesh's vertices as drawn
         std::vector<std::uint32_t> position_count;
+        std::vector<std::uint32_t> pose_first;     // per mesh update, into positions, for what the mesh held there as drawn
+        std::vector<std::uint32_t> pose_count;
         std::vector<Vec3>          positions;
     };
     enum class Follows : std::uint8_t { Nothing, SameTick, NextTick };
@@ -3369,6 +3563,8 @@ private:
     bool                                  starts_tick_ = false;        // this frame is the first of its tick
     bool                                  frame_continues_ = false;    // the last frame drawn followed the one before it
     std::optional<Pass>                   playing_pass_;               // render thread: the pass of the command being played
+    std::vector<Vertex3D>                 earlier_pose_;               // render thread: a pose as the frame shown before drew it
+    bool                                  keeps_history_ = false;      // this frame counts, and is kept for the next to follow
     Mat4                                 *frame_clips_ = nullptr;      // the frame's history, which workers fill in place
     std::uint8_t                         *frame_drawn_ = nullptr;
     Image                                 motion_image_;
@@ -3452,6 +3648,8 @@ private:
     const Moment                         *moment_ = nullptr; // while playing a frame between ticks
     std::vector<Mat4>                     views_;
     std::vector<std::optional<Mat4>>      carries_;
+    std::vector<std::optional<Mat4>>      earlier_carries_; // render thread, with motion: carries to the frame before's cameras, by scene
+    std::vector<Vertex2D>                 earlier_carried_;
     std::vector<Vertex3D>                 blended_;
     std::vector<Vertex2D>                 carried_;
     std::map<TextureId, Twin>             twins_;

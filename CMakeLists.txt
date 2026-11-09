@@ -11,7 +11,7 @@ find_program(GLSLANG_VALIDATOR NAMES glslangValidator REQUIRED)
 set(NOKTUS_SHADER_DIR ${CMAKE_CURRENT_BINARY_DIR}/noktus_shaders)
 file(MAKE_DIRECTORY ${NOKTUS_SHADER_DIR})
 set(NOKTUS_SHADERS)
-foreach(shader draw2d.vert draw2d.frag mesh.vert output.vert output.frag interface.frag)
+foreach(shader draw2d.vert draw2d.frag mesh.vert output.vert output.frag interface.frag motion_view.frag)
     string(REPLACE "." "_" symbol ${shader})
     add_custom_command(
         OUTPUT ${NOKTUS_SHADER_DIR}/${symbol}.h

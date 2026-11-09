@@ -20,6 +20,7 @@
 #include "output_frag.h"
 #include "output_vert.h"
 #include "interface_frag.h"
+#include "motion_view_frag.h"
 #include "draw2d_frag_motion.h"
 #include "draw2d_vert_motion.h"
 #include "interface_frag_motion.h"
@@ -42,6 +43,7 @@ Pipelines::Pipelines(VkDevice device, VkPhysicalDevice physical, std::filesystem
         mesh_motion_module_ = Module(k_mesh_vert_motion, sizeof(k_mesh_vert_motion));
         fragment_motion_module_ = Module(k_draw2d_frag_motion, sizeof(k_draw2d_frag_motion));
         interface_motion_module_ = Module(k_interface_frag_motion, sizeof(k_interface_frag_motion));
+        motion_view_module_ = Module(k_motion_view_frag, sizeof(k_motion_view_frag));
     }
 
     std::array<VkDescriptorSetLayoutBinding, 2> bindings = {};
@@ -69,6 +71,7 @@ Pipelines::Pipelines(VkDevice device, VkPhysicalDevice physical, std::filesystem
     composite_ = MakeComposite(false);
     if (motion_) {
         composite_motion_ = MakeComposite(true);
+        motion_view_ = MakeMotionView();
     }
     SaveCache();
 }
@@ -83,6 +86,7 @@ Pipelines::~Pipelines() {
     }
     vkDestroyPipeline(device_, composite_, nullptr);
     vkDestroyPipeline(device_, composite_motion_, nullptr);
+    vkDestroyPipeline(device_, motion_view_, nullptr);
     for (auto &[key, sampler] : samplers_) {
         vkDestroySampler(device_, sampler, nullptr);
     }
@@ -99,6 +103,7 @@ Pipelines::~Pipelines() {
     vkDestroyShaderModule(device_, mesh_motion_module_, nullptr);
     vkDestroyShaderModule(device_, fragment_motion_module_, nullptr);
     vkDestroyShaderModule(device_, interface_motion_module_, nullptr);
+    vkDestroyShaderModule(device_, motion_view_module_, nullptr);
 }
 
 VkShaderModule Pipelines::Module(const std::uint32_t *code, std::size_t bytes) const {
@@ -339,6 +344,62 @@ VkPipeline Pipelines::MakeComposite(bool motion) const {
     return pipeline;
 }
 
+// Over the finished screen, alone: the first draw's alpha is 1, so motion replaces the picture, and reactive goes over it by how much. The screen's alpha stays.
+VkPipeline Pipelines::MakeMotionView() const {
+    std::array<VkPipelineShaderStageCreateInfo, 2> stages = {};
+    stages[0] = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
+    stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
+    stages[0].module = output_vertex_module_;
+    stages[0].pName = "main";
+    stages[1] = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
+    stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+    stages[1].module = motion_view_module_;
+    stages[1].pName = "main";
+    VkPipelineVertexInputStateCreateInfo   input = {VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
+    VkPipelineInputAssemblyStateCreateInfo assembly = {VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
+    assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+    VkPipelineViewportStateCreateInfo viewport = {VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
+    viewport.viewportCount = 1;
+    viewport.scissorCount = 1;
+    VkPipelineRasterizationStateCreateInfo raster = {VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
+    raster.polygonMode = VK_POLYGON_MODE_FILL;
+    raster.cullMode = VK_CULL_MODE_NONE;
+    raster.lineWidth = 1.0f;
+    VkPipelineMultisampleStateCreateInfo multisample = {VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
+    multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+    VkPipelineColorBlendAttachmentState blend = {};
+    blend.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT;
+    blend.blendEnable = VK_TRUE;
+    blend.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+    blend.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+    blend.colorBlendOp = VK_BLEND_OP_ADD;
+    VkPipelineColorBlendStateCreateInfo color_blend = {VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
+    color_blend.attachmentCount = 1;
+    color_blend.pAttachments = &blend;
+    const std::array<VkDynamicState, 2> dynamics = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
+    VkPipelineDynamicStateCreateInfo    dynamic = {VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
+    dynamic.dynamicStateCount = static_cast<std::uint32_t>(dynamics.size());
+    dynamic.pDynamicStates = dynamics.data();
+    VkPipelineRenderingCreateInfo rendering = {VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO};
+    rendering.colorAttachmentCount = 1;
+    rendering.pColorAttachmentFormats = &kSceneFormat;
+    VkGraphicsPipelineCreateInfo info = {VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
+    info.pNext = &rendering;
+    info.stageCount = static_cast<std::uint32_t>(stages.size());
+    info.pStages = stages.data();
+    info.pVertexInputState = &input;
+    info.pInputAssemblyState = &assembly;
+    info.pViewportState = &viewport;
+    info.pRasterizationState = &raster;
+    info.pMultisampleState = &multisample;
+    info.pColorBlendState = &color_blend;
+    info.pDynamicState = &dynamic;
+    info.layout = pipeline_layout_;
+    VkPipeline pipeline = VK_NULL_HANDLE;
+    Check(vkCreateGraphicsPipelines(device_, cache_, 1, &info, nullptr, &pipeline), "vkCreateGraphicsPipelines");
+    return pipeline;
+}
+
 bool Pipelines::InterfaceHolds(Blend blend) {
     return blend == Blend::Opaque || blend == Blend::Alpha || blend == Blend::Additive || blend == Blend::AddFixed;
 }
@@ -383,9 +444,9 @@ VkPipeline Pipelines::MakeMaterial(const PipelineKey &key) const {
     stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
     stages[1].module = moving ? fragment_motion_module_ : fragment_module_;
     stages[1].pName = "main";
-    // A mesh writing motion has a second stream, where the frame before drew each vertex: its own buffer again for one that stands still (its strides
+    // A draw writing motion has a second stream, where the frame before drew each vertex: its own vertices again for one that stands still (strides
     // are given with each draw, since an immediate mesh's come packed).
-    const bool                                     previous = mesh && moving;
+    const bool                                     previous = moving;
     const std::array<VkVertexInputBindingDescription, 2> bindings = {
         {{0, static_cast<std::uint32_t>(mesh ? sizeof(GpuVertex3D) : sizeof(GpuVertex)), VK_VERTEX_INPUT_RATE_VERTEX}, {1, sizeof(GpuVertex3D), VK_VERTEX_INPUT_RATE_VERTEX}}};
     const std::array<VkVertexInputAttributeDescription, 5> attributes =
@@ -398,7 +459,7 @@ VkPipeline Pipelines::MakeMaterial(const PipelineKey &key) const {
                                                                  {1, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(GpuVertex, u)},
                                                                  {2, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(GpuVertex, r)},
                                                                  {3, 0, VK_FORMAT_R32_SFLOAT, offsetof(GpuVertex, fog)},
-                                                                 {}}};
+                                                                 {4, 1, VK_FORMAT_R32G32B32_SFLOAT, offsetof(GpuVertex, x)}}};
     VkPipelineVertexInputStateCreateInfo input = {VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
     input.vertexBindingDescriptionCount = previous ? 2u : 1u;
     input.pVertexBindingDescriptions = bindings.data();
