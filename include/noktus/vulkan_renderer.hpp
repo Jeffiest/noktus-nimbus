@@ -139,6 +139,17 @@ struct GpuTimes {
     double        mean_finish = 0.0; /**< And the rest: the interface laid over the screen, the picture kept, the output pass to the window, and a frame's start when nothing in it named a pass. */
 };
 
+/** GPU memory held when the report was taken, and the most at once since the one before. */
+struct GpuMemory {
+    std::uint64_t blocks = 0;       /**< Separate allocations: drivers hand out only so many, 4096 on some. */
+    std::uint64_t most_blocks = 0;
+    std::uint64_t device_bytes = 0; /**< In the GPU's own memory. */
+    std::uint64_t most_device_bytes = 0;
+    std::uint64_t host_bytes = 0;   /**< In the host's. */
+    std::uint64_t device_budget = 0; /**< What the system lets this process have of the GPU's memory now, everything of its included. 0 if the driver can't say. */
+    std::uint64_t device_usage = 0;  /**< And what it has, by the driver's count: more than device_bytes by what the driver keeps for itself. */
+};
+
 /** How paced frames have gone. Times are milliseconds between frames reaching the display. */
 struct PaceReport {
     std::uint64_t frames = 0;
@@ -160,6 +171,7 @@ struct PaceReport {
     int           workers = 0;            /**< Threads sharing the work, beside the game's and the render thread. */
     std::uint64_t late_pipelines = 0;     /**< Pipelines made while drawing since the last report. Every one is made ahead, so any here is a hitch to find. */
     GpuTimes      gpu;                    /**< Paced or not. */
+    GpuMemory     memory;
 };
 
 /** Starts Vulkan on the best GPU that can draw to the window. Throws std::runtime_error if none can. */

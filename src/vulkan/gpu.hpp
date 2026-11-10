@@ -9,6 +9,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "noktus/vulkan_renderer.hpp"
@@ -137,6 +138,10 @@ public:
     Image  MakeImage(std::uint32_t width, std::uint32_t height, std::uint32_t levels, VkImageUsageFlags usage, VkFormat format = kColorFormat) const;
     void   DestroyImage(Image &image) const;
     void   MakeDepth(std::uint32_t width, std::uint32_t height, VkImage *image, VkDeviceMemory *memory, VkImageView *view) const;
+    /** Frees memory MakeDepth gave. */
+    void   FreeMemory(VkDeviceMemory memory) const;
+    /** What's held now, and the most since the last call, which starts the count of most again. */
+    GpuMemory TakeMemoryInUse() const;
 
     /** Records and runs commands, and waits for them. */
     void OneShot(const std::function<void(VkCommandBuffer)> &record);
@@ -166,6 +171,7 @@ public:
 
 private:
     std::uint32_t      MemoryType(std::uint32_t allowed, VkMemoryPropertyFlags wanted) const;
+    VkDeviceMemory     Allocate(const VkMemoryRequirements &needs, VkMemoryPropertyFlags wanted) const;
     VkDeviceMemory     BindMemory(VkImage image) const;
     void               CreateInstance();
     bool               CanTimePresents();
@@ -197,7 +203,16 @@ private:
     VkColorSpaceKHR          image_color_space_ = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
     std::vector<VkSemaphore> rendered_;
     std::string              device_name_;
+    struct Held {
+        VkDeviceSize size = 0;
+        bool         device = false;
+    };
+    mutable std::mutex                                  memory_lock_;
+    mutable std::unordered_map<VkDeviceMemory, Held>    held_;
+    mutable GpuMemory                                 in_use_;
     bool                     can_blit_depth_ = false;
+    bool                     knows_budget_ = false;
+    VkPhysicalDeviceMemoryProperties memory_properties_ = {};
     bool                     can_show_ = false;
     std::uint32_t            largest_image_ = 4096;
     PFN_vkWaitForPresentKHR  wait_for_present_ = nullptr;

@@ -95,8 +95,7 @@ Gpu::~Gpu() {
 }
 
 std::uint32_t Gpu::MemoryType(std::uint32_t allowed, VkMemoryPropertyFlags wanted) const {
-    VkPhysicalDeviceMemoryProperties memory;
-    vkGetPhysicalDeviceMemoryProperties(physical_, &memory);
+    const VkPhysicalDeviceMemoryProperties &memory = memory_properties_;
     for (std::uint32_t i = 0; i < memory.memoryTypeCount; i++) {
         if ((allowed & (1u << i)) != 0 && (memory.memoryTypes[i].propertyFlags & wanted) == wanted) {
             return i;
@@ -105,14 +104,75 @@ std::uint32_t Gpu::MemoryType(std::uint32_t allowed, VkMemoryPropertyFlags wante
     throw std::runtime_error("no suitable GPU memory");
 }
 
+// One place for every allocation, so a report can say what's held and a failure what there was when it failed: a driver may refuse a block for want of
+// memory or for having handed out as many as it will.
+VkDeviceMemory Gpu::Allocate(const VkMemoryRequirements &needs, VkMemoryPropertyFlags wanted) const {
+    VkMemoryAllocateInfo allocate = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+    allocate.allocationSize = needs.size;
+    allocate.memoryTypeIndex = MemoryType(needs.memoryTypeBits, wanted);
+    VkDeviceMemory memory = VK_NULL_HANDLE; // a failed call leaves its output undefined
+    const VkResult result = vkAllocateMemory(device_, &allocate, nullptr, &memory);
+    const VkPhysicalDeviceMemoryProperties &properties = memory_properties_;
+    // By the heap, not what was asked: memory the CPU writes to can be the GPU's own, as it is with resizable BAR.
+    const bool device = (properties.memoryHeaps[properties.memoryTypes[allocate.memoryTypeIndex].heapIndex].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) != 0;
+    const std::scoped_lock hand(memory_lock_);
+    if (result != VK_SUCCESS) {
+        throw std::runtime_error(std::format("vkAllocateMemory failed: {}, asking for {:.1f} MB of {} memory with {} blocks held, {:.0f} MB in the GPU's memory and {:.0f} MB in the host's",
+                                             static_cast<int>(result), static_cast<double>(needs.size) / 1048576.0, device ? "the GPU's" : "the host's", in_use_.blocks,
+                                             static_cast<double>(in_use_.device_bytes) / 1048576.0, static_cast<double>(in_use_.host_bytes) / 1048576.0));
+    }
+    held_[memory] = {needs.size, device};
+    in_use_.blocks++;
+    (device ? in_use_.device_bytes : in_use_.host_bytes) += needs.size;
+    in_use_.most_blocks = std::max(in_use_.most_blocks, in_use_.blocks);
+    in_use_.most_device_bytes = std::max(in_use_.most_device_bytes, in_use_.device_bytes);
+    return memory;
+}
+
+void Gpu::FreeMemory(VkDeviceMemory memory) const {
+    if (memory == VK_NULL_HANDLE) {
+        return;
+    }
+    {
+        // Before the memory goes, so that a handle the driver hands out again at once finds no record of this block.
+        const std::scoped_lock hand(memory_lock_);
+        const auto             found = held_.find(memory);
+        if (found != held_.end()) {
+            in_use_.blocks--;
+            (found->second.device ? in_use_.device_bytes : in_use_.host_bytes) -= found->second.size;
+            held_.erase(found);
+        }
+    }
+    vkFreeMemory(device_, memory, nullptr);
+}
+
+GpuMemory Gpu::TakeMemoryInUse() const {
+    GpuMemory budget;
+    if (knows_budget_) {
+        VkPhysicalDeviceMemoryBudgetPropertiesEXT heaps = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT};
+        VkPhysicalDeviceMemoryProperties2         properties = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2};
+        properties.pNext = &heaps;
+        vkGetPhysicalDeviceMemoryProperties2(physical_, &properties);
+        for (std::uint32_t i = 0; i < properties.memoryProperties.memoryHeapCount; i++) {
+            if ((properties.memoryProperties.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) != 0) {
+                budget.device_budget += heaps.heapBudget[i];
+                budget.device_usage += heaps.heapUsage[i];
+            }
+        }
+    }
+    const std::scoped_lock hand(memory_lock_);
+    GpuMemory              taken = in_use_;
+    taken.device_budget = budget.device_budget;
+    taken.device_usage = budget.device_usage;
+    in_use_.most_blocks = in_use_.blocks;
+    in_use_.most_device_bytes = in_use_.device_bytes;
+    return taken;
+}
+
 VkDeviceMemory Gpu::BindMemory(VkImage image) const {
     VkMemoryRequirements needs;
     vkGetImageMemoryRequirements(device_, image, &needs);
-    VkMemoryAllocateInfo allocate = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
-    allocate.allocationSize = needs.size;
-    allocate.memoryTypeIndex = MemoryType(needs.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-    VkDeviceMemory memory = VK_NULL_HANDLE;
-    Check(vkAllocateMemory(device_, &allocate, nullptr, &memory), "vkAllocateMemory");
+    const VkDeviceMemory memory = Allocate(needs, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
     Check(vkBindImageMemory(device_, image, memory, 0), "vkBindImageMemory");
     return memory;
 }
@@ -127,12 +187,7 @@ Buffer Gpu::MakeBuffer(VkDeviceSize size, VkBufferUsageFlags usage) const {
     VkMemoryRequirements needs;
     vkGetBufferMemoryRequirements(device_, buffer.buffer, &needs);
     try {
-        VkMemoryAllocateInfo allocate = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
-        allocate.allocationSize = needs.size;
-        allocate.memoryTypeIndex = MemoryType(needs.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-        VkDeviceMemory memory = VK_NULL_HANDLE; // a failed call leaves its output undefined
-        Check(vkAllocateMemory(device_, &allocate, nullptr, &memory), "vkAllocateMemory");
-        buffer.memory = memory;
+        buffer.memory = Allocate(needs, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
         Check(vkBindBufferMemory(device_, buffer.buffer, buffer.memory, 0), "vkBindBufferMemory");
         Check(vkMapMemory(device_, buffer.memory, 0, VK_WHOLE_SIZE, 0, &buffer.mapped), "vkMapMemory");
     } catch (...) {
@@ -144,7 +199,7 @@ Buffer Gpu::MakeBuffer(VkDeviceSize size, VkBufferUsageFlags usage) const {
 
 void Gpu::DestroyBuffer(Buffer &buffer) const {
     vkDestroyBuffer(device_, buffer.buffer, nullptr);
-    vkFreeMemory(device_, buffer.memory, nullptr);
+    FreeMemory(buffer.memory);
     buffer = {};
 }
 
@@ -177,11 +232,11 @@ void Gpu::DestroyImage(Image &image) const {
     if (image.depth != VK_NULL_HANDLE) {
         vkDestroyImageView(device_, image.depth_view, nullptr);
         vkDestroyImage(device_, image.depth, nullptr);
-        vkFreeMemory(device_, image.depth_memory, nullptr);
+        FreeMemory(image.depth_memory);
     }
     vkDestroyImageView(device_, image.view, nullptr);
     vkDestroyImage(device_, image.image, nullptr);
-    vkFreeMemory(device_, image.memory, nullptr);
+    FreeMemory(image.memory);
     image = {};
 }
 
@@ -363,6 +418,7 @@ void Gpu::PickDevice() {
 }
 
 void Gpu::CreateDevice() {
+    vkGetPhysicalDeviceMemoryProperties(physical_, &memory_properties_);
     const float             priority = 1.0f;
     VkDeviceQueueCreateInfo queue = {VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
     queue.queueFamilyIndex = queue_family_;
@@ -412,6 +468,11 @@ void Gpu::CreateDevice() {
         present_id2.pNext = features13.pNext;
         present_timing.pNext = &present_id2;
         features13.pNext = &present_timing;
+    }
+    // Wanted, not needed: what the system lets the game have of the GPU's memory, for reports.
+    knows_budget_ = HasExtension(physical_, VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
+    if (knows_budget_) {
+        extensions.push_back(VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
     }
     // The spec requires enabling this wherever it's offered.
     if (HasExtension(physical_, "VK_KHR_portability_subset")) {

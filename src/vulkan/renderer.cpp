@@ -727,6 +727,7 @@ public:
             gpu_frame_ = gpu_worst_ = gpu_finish_ = 0.0;
             gpu_pass_.fill(0.0);
         }
+        report.memory = gpu_.TakeMemoryInUse();
         report.mean_frame_work = report.frames != 0 ? frame_work_ * 1000.0 / static_cast<double>(report.frames) : 0.0;
         report.mean_frame_wait = report.frames != 0 ? frame_wait_ * 1000.0 / static_cast<double>(report.frames) : 0.0;
         report.mean_tick_work = report.ticks != 0 ? tick_work_ * 1000.0 / static_cast<double>(report.ticks) : 0.0;
@@ -1187,13 +1188,13 @@ private:
         depth_read_view_ = VK_NULL_HANDLE;
         vkDestroyImageView(gpu_.Device(), depth_view_, nullptr);
         vkDestroyImage(gpu_.Device(), depth_image_, nullptr);
-        vkFreeMemory(gpu_.Device(), depth_memory_, nullptr);
+        gpu_.FreeMemory(depth_memory_);
         depth_view_ = VK_NULL_HANDLE;
         depth_image_ = VK_NULL_HANDLE;
         depth_memory_ = VK_NULL_HANDLE;
         vkDestroyImageView(gpu_.Device(), interface_depth_view_, nullptr);
         vkDestroyImage(gpu_.Device(), interface_depth_image_, nullptr);
-        vkFreeMemory(gpu_.Device(), interface_depth_memory_, nullptr);
+        gpu_.FreeMemory(interface_depth_memory_);
         interface_depth_view_ = VK_NULL_HANDLE;
         interface_depth_image_ = VK_NULL_HANDLE;
         interface_depth_memory_ = VK_NULL_HANDLE;
