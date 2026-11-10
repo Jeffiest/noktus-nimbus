@@ -258,6 +258,39 @@ int main() {
         Check("and its history counts less", centre.reactive > 0.4f && centre.reactive < 1.0f);
         Check("beside the glass it counts in full", At(picture, 300, 160).reactive == 0.0f);
 
+        // A see-through surface that's solid in places (a face over a head) is a surface like any other there: it says where it was, and its history
+        // counts. Its texture is solid on the left and half clear on the right; it moves a twentieth of the picture on its own, over the still quad.
+        const noktus::TextureId               half = renderer->CreateTexture({.name = "half solid", .width = 2, .height = 1});
+        const std::array<std::uint8_t, 8>     half_pixels = {255, 255, 255, 255, 255, 255, 255, 128};
+        renderer->UpdateTexture(half, 0, {0, 0, 2, 1}, half_pixels);
+        std::array<noktus::Vertex3D, 4>       face = Quad(0.25f, 0.75f);
+        const std::array<std::array<float, 2>, 4> face_uv = {{{0, 0}, {1, 0}, {1, 1}, {0, 1}}};
+        for (std::size_t i = 0; i < face.size(); i++) {
+            face[i].u = face_uv[i][0];
+            face[i].v = face_uv[i][1];
+        }
+        noktus::MeshDraw face_draw = Solid(renderer->CreateMesh(face, kIndices));
+        face_draw.key = static_cast<noktus::ObjectKey>(13);
+        face_draw.material.blend = noktus::Blend::Alpha;
+        face_draw.material.albedo = half;
+        face_draw.material.filter = noktus::Filter::Nearest;
+        renderer->SetCamera({kIdentity, kIdentity});
+        renderer->BeginTick();
+        renderer->Draw(still);
+        renderer->Draw(face_draw);
+        renderer->EndTick();
+        face_draw.transform = At(0.1f);
+        renderer->BeginTick();
+        renderer->Draw(still);
+        renderer->Draw(face_draw);
+        renderer->EndTick();
+        picture = noktus::ReadMotion(*renderer);
+        const Pixel solid_part = At(picture, 335, 240);
+        const Pixel clear_part = At(picture, 380, 240);
+        std::printf("       half solid: solid %.4f reactive %.2f, half clear %.4f reactive %.2f\n", solid_part.x, solid_part.reactive, clear_part.x, clear_part.reactive);
+        Check("where a see-through surface is solid, it says where it was and its history counts", Near(solid_part.x, -0.05f) && solid_part.reactive == 0.0f);
+        Check("where it's half clear, what's seen through keeps its motion, its history counting less", clear_part.x == 0.0f && clear_part.reactive > 0.4f);
+
         // What adds counts by its colour: added black changes nothing, so the history there counts in full.
         noktus::MeshDraw dark = Solid(renderer->CreateMesh(Quad(0.25f, 0.75f), kIndices));
         dark.material.blend = noktus::Blend::Additive;

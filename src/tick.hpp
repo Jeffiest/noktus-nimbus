@@ -147,9 +147,11 @@ struct Tick {
     std::vector<std::uint8_t>  pixels;
     /** The window as it should be before this tick is played. */
     struct Reshape {
-        std::uint32_t width = 0;
+        std::uint32_t width = 0;  // the picture's, the window's times the render scale
         std::uint32_t height = 0;
         FrameFit      fit = FrameFit::Fill;
+        std::uint32_t window_width = 0; // what it's shown at, and read back at
+        std::uint32_t window_height = 0;
     };
     FrameLayout                layout;
     std::optional<Reshape>     reshape;

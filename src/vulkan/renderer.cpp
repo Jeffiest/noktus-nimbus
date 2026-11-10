@@ -101,6 +101,9 @@ struct MotionUse {
     bool          world = false; // in the world, so it takes TAA's jitter
 };
 
+// The most pixels a render scale may draw: 8K's.
+constexpr double kMostScaledPixels = 7680.0 * 4320.0;
+
 // TAA's jitter: the Halton (2, 3) points, a new one each frame that counts, in pixels about the pixel's middle.
 constexpr std::uint32_t kJitterPhases = 8;
 constexpr float Halton(std::uint32_t index, std::uint32_t base) {
@@ -122,8 +125,9 @@ constexpr float HaltonMean(std::uint32_t base) {
     return sum / static_cast<float>(kJitterPhases);
 }
 
-// How much TAA's sharpen gives back, of the most it allows: light, as the owner chose.
-constexpr float kTaaSharpness = 0.5f;
+// How much TAA's sharpen gives back, of the most it allows: light, as the owner chose. Rebuilding each frame at the pixels' middles softens a little,
+// which 0.8 gives back with textures' detail as drawn (measured on Queens' walls); more starts to sharpen them past it.
+constexpr float kTaaSharpness = 0.8f;
 
 class VulkanRenderer final : public Renderer {
 public:
@@ -139,9 +143,13 @@ public:
         frame_limit_.store(host.frame_limit);
         anisotropy_.store(host.anisotropy);
         anti_aliasing_.store(host.anti_aliasing);
+        render_scale_ = host.render_scale;
         limit_followed_ = host.frame_limit;
         CreateFrames();
-        host_.pixel_size(&target_width_, &target_height_);
+        host_.pixel_size(&window_width_, &window_height_);
+        out_width_ = shaped_window_width_ = window_width_;
+        out_height_ = shaped_window_height_ = window_height_;
+        Scaled(window_width_, window_height_, &target_width_, &target_height_);
         wanted_width_ = target_width_;
         wanted_height_ = target_height_;
         shaped_width_ = target_width_;
@@ -560,11 +568,14 @@ public:
         ReportSteps(*tick_, last_steps_);
         CountDownDoomed();
         tick_->layout = layout_;
-        if (wanted_width_ != shaped_width_ || wanted_height_ != shaped_height_ || layout_.fit != shaped_fit_) {
-            tick_->reshape = Tick::Reshape{wanted_width_, wanted_height_, layout_.fit};
+        if (wanted_width_ != shaped_width_ || wanted_height_ != shaped_height_ || layout_.fit != shaped_fit_ || window_width_ != shaped_window_width_ ||
+            window_height_ != shaped_window_height_) {
+            tick_->reshape = Tick::Reshape{wanted_width_, wanted_height_, layout_.fit, window_width_, window_height_};
             shaped_width_ = wanted_width_;
             shaped_height_ = wanted_height_;
             shaped_fit_ = layout_.fit;
+            shaped_window_width_ = window_width_;
+            shaped_window_height_ = window_height_;
         }
         tick_->forget_places = forget_places_;
         forget_places_ = false;
@@ -587,9 +598,27 @@ public:
     void Resize(std::uint32_t width, std::uint32_t height) override {
         // Nothing to draw on while minimised, and what's there stays. Past what the GPU can make, the last size stays too.
         if (width != 0 && height != 0 && width <= gpu_.LargestImage() && height <= gpu_.LargestImage()) {
-            wanted_width_ = width;
-            wanted_height_ = height;
+            window_width_ = width;
+            window_height_ = height;
+            Scaled(width, height, &wanted_width_, &wanted_height_);
         }
+    }
+
+    void SetRenderScale(float scale) {
+        render_scale_ = scale;
+        Scaled(window_width_, window_height_, &wanted_width_, &wanted_height_);
+    }
+
+    // The picture's size for a window's, by the render scale: 1 to 2, then less until it fits what the GPU can make and 8K.
+    void Scaled(std::uint32_t window_width, std::uint32_t window_height, std::uint32_t *width, std::uint32_t *height) const {
+        const float asked = render_scale_.load();
+        float       scale = std::isfinite(asked) ? std::clamp(asked, 1.0f, 2.0f) : 1.0f;
+        const double largest = gpu_.LargestImage();
+        scale = static_cast<float>(std::min<double>({scale, largest / std::max(window_width, 1u), largest / std::max(window_height, 1u),
+                                                      std::sqrt(kMostScaledPixels / std::max(static_cast<double>(window_width) * window_height, 1.0))}));
+        scale = std::max(scale, 1.0f);
+        *width = std::max(1u, static_cast<std::uint32_t>(std::lround(window_width * scale)));
+        *height = std::max(1u, static_cast<std::uint32_t>(std::lround(window_height * scale)));
     }
 
     void SetLayout(const FrameLayout &layout) override { layout_ = layout; }
@@ -741,18 +770,19 @@ public:
         vkDeviceWaitIdle(gpu_.Device());
         const VkFormat        format = sent == DisplayOutput::Hdr10 ? VK_FORMAT_A2B10G10R10_UNORM_PACK32 : sent == DisplayOutput::ScRgb ? VK_FORMAT_R16G16B16A16_SFLOAT : kReadFormat;
         const VkColorSpaceKHR space = sent == DisplayOutput::Hdr10 ? VK_COLOR_SPACE_HDR10_ST2084_EXT : sent == DisplayOutput::ScRgb ? VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT : VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
-        const VkDeviceSize    bytes = static_cast<VkDeviceSize>(target_width_) * target_height_ * (sent == DisplayOutput::ScRgb ? 8 : 4);
+        // At the window's size: a picture drawn larger is filtered down to it, as the window's is.
+        const VkDeviceSize    bytes = static_cast<VkDeviceSize>(out_width_) * out_height_ * (sent == DisplayOutput::ScRgb ? 8 : 4);
         Buffer                readback = gpu_.MakeBuffer(bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
-        Image                 output = gpu_.MakeImage(target_width_, target_height_, 1, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, format);
+        Image                 output = gpu_.MakeImage(out_width_, out_height_, 1, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, format);
         gpu_.OneShot([&](VkCommandBuffer commands) {
             Barrier(commands, output.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, 0,
                     VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
-            DrawOutput(commands, target_, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, output.view, format, space, {target_width_, target_height_});
+            DrawOutput(commands, target_, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, output.view, format, space, {out_width_, out_height_});
             Barrier(commands, output.image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                     VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
             VkBufferImageCopy copy = {};
             copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-            copy.imageExtent = {target_width_, target_height_, 1};
+            copy.imageExtent = {out_width_, out_height_, 1};
             vkCmdCopyImageToBuffer(commands, output.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback.buffer, 1, &copy);
             CopiesDone(commands, VK_PIPELINE_STAGE_2_HOST_BIT, VK_ACCESS_2_HOST_READ_BIT);
         });
@@ -760,8 +790,8 @@ public:
         std::vector<std::uint8_t> pixels(data, data + bytes);
         gpu_.DestroyBuffer(readback);
         gpu_.DestroyImage(output);
-        *width = target_width_;
-        *height = target_height_;
+        *width = out_width_;
+        *height = out_height_;
         return pixels;
     }
 
@@ -1107,6 +1137,8 @@ private:
         Check(vkDeviceWaitIdle(gpu_.Device()), "vkDeviceWaitIdle");
         target_width_ = shape.width;
         target_height_ = shape.height;
+        out_width_ = shape.window_width;
+        out_height_ = shape.window_height;
         fit_ = shape.fit;
         for (auto &[id, twin] : twins_) {
             gpu_.DestroyImage(twin.image);
@@ -1685,6 +1717,7 @@ private:
             history_now_ ^= 1;
             // The history is what this frame left in it, TAA's or T2x's, or nothing to follow.
             history_holds_ = taa_ ? AntiAliasing::Taa : t2x_ ? AntiAliasing::SmaaT2x : AntiAliasing::Off;
+            history_jitter_ = jitter_;
             taa_now_ ^= taa_ || t2x_ ? 1u : 0u;
         }
         return true;
@@ -2685,13 +2718,13 @@ private:
         const VkSampler nearest = pipelines_.SamplerFor(point);
         // Without depth, reactive stands in where depth would be bound: it isn't read.
         const std::array<VkDescriptorImageInfo, kFullFrameImages> resolve_reads = {{
-            {nearest, target_.view, VK_IMAGE_LAYOUT_GENERAL},
+            {pipelines_.SamplerFor(smooth), target_.view, VK_IMAGE_LAYOUT_GENERAL},
             {pipelines_.SamplerFor(smooth), earlier.view, VK_IMAGE_LAYOUT_GENERAL},
             {nearest, motion_image_.view, VK_IMAGE_LAYOUT_GENERAL},
             {nearest, reactive_image_.view, VK_IMAGE_LAYOUT_GENERAL},
             depth ? VkDescriptorImageInfo{nearest, depth_read_view_, kReading} : VkDescriptorImageInfo{nearest, reactive_image_.view, VK_IMAGE_LAYOUT_GENERAL},
         }};
-        const ResolveConstants resolve = {.restart = Continues(AntiAliasing::Taa) ? 0.0f : 1.0f, .use_depth = depth ? 1.0f : 0.0f};
+        const ResolveConstants resolve = {.restart = Continues(AntiAliasing::Taa) ? 0.0f : 1.0f, .use_depth = depth ? 1.0f : 0.0f, .jitter = {jitter_[0] * 0.5f, jitter_[1] * 0.5f}};
         FullFramePass(commands, next, pipelines_.TaaResolve(), resolve_reads, &resolve, sizeof(resolve));
         if (depth) {
             Barrier(commands, depth_image_, kReading, kAttachment, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
@@ -2752,7 +2785,9 @@ private:
                                                static_cast<float>(target_height_)},
                                    .use_depth = depth ? 1.0f : 0.0f,
                                    .subsample = t2x_ ? static_cast<float>(jitter_phase_) : 0.0f,
-                                   .restart = t2x_ && Continues(AntiAliasing::SmaaT2x) ? 0.0f : 1.0f};
+                                   .restart = t2x_ && Continues(AntiAliasing::SmaaT2x) ? 0.0f : 1.0f,
+                                   .jitter = {jitter_[0] * 0.5f, jitter_[1] * 0.5f},
+                                   .previous_jitter = {history_jitter_[0] * 0.5f, history_jitter_[1] * 0.5f}};
         if (depth) {
             Barrier(commands, depth_image_, kAttachment, kReading, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
                     VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, 1, kDepthAspects);
@@ -2780,7 +2815,7 @@ private:
             const Image &blended = taa_history_[taa_now_];
             FullFramePass(commands, blended, pipelines_.SmaaBlend(), blend_reads, &constants, sizeof(constants));
             const std::array<VkDescriptorImageInfo, kFullFrameImages> resolve_reads = {{
-                {nearest, blended.view, VK_IMAGE_LAYOUT_GENERAL},
+                {linear, blended.view, VK_IMAGE_LAYOUT_GENERAL},
                 {linear, taa_history_[taa_now_ ^ 1].view, VK_IMAGE_LAYOUT_GENERAL},
                 {nearest, motion_image_.view, VK_IMAGE_LAYOUT_GENERAL},
                 {nearest, reactive_image_.view, VK_IMAGE_LAYOUT_GENERAL},
@@ -2949,7 +2984,9 @@ private:
                                                                                                                           : 0.0f;
         const float encoding = space == VK_COLOR_SPACE_HDR10_ST2084_EXT ? 1.0f : space == VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT ? 2.0f : 0.0f;
         const HdrBrightness brightness = HeldBrightness(paper_white_.load(), peak_brightness_.load());
-        OutputConstants     constants = {.step = step, .solid = solid ? 1.0f : 0.0f, .encoding = encoding, .paper_white = brightness.paper_white, .peak = brightness.peak};
+        OutputConstants     constants = {.step = step, .solid = solid ? 1.0f : 0.0f, .encoding = encoding, .paper_white = brightness.paper_white, .peak = brightness.peak,
+                                         .footprint = {static_cast<float>(target_width_) / static_cast<float>(std::max(extent.width, 1u)),
+                                                       static_cast<float>(target_height_) / static_cast<float>(std::max(extent.height, 1u))}};
         PlacePatches(constants, extent);
         vkCmdPushConstants(commands, pipelines_.Layout(), VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(constants), &constants);
         vkCmdDraw(commands, 3, 1, 0, 0);
@@ -3146,6 +3183,12 @@ private:
         return {.role = MotionRole::Writes, .reactive = reactive};
     }
 
+    // 2D fixed on the screen: unjittered, so where it covers in full, it's shown as drawn (reactive 1, which only it gives).
+    static MotionUse Fixed(MotionUse use) {
+        use.flags |= kStill;
+        return use;
+    }
+
     MotionUse MotionFor(const Classed &classed, const Material &material, bool rebuilt = false) const {
         MotionUse use = Motion(classed, material, rebuilt);
         // Frame-covering pictures lay back what's already jittered (a grab) or stand still on the screen (the title), and the interface stays sharp.
@@ -3177,10 +3220,10 @@ private:
                 }
                 // A picture over the frame stands still on the screen, unjittered, and may change on its own (the title's, the opening's and the attract
                 // movie's, a menu's backdrop), which history can't follow: it's shown as drawn.
-                return material.blend == Blend::Opaque ? MotionUse{.role = MotionRole::Writes, .reactive = 1.0f, .flags = kStill} : Covering(material);
+                return material.blend == Blend::Opaque ? MotionUse{.role = MotionRole::Writes, .reactive = 1.0f, .flags = kStill} : Fixed(Covering(material));
             case DrawClass::Interface:
                 // To stay sharp, as anti-aliasing comes before the interface: where it covers, the history doesn't count.
-                return material.blend == Blend::Opaque ? MotionUse{.role = MotionRole::Writes, .reactive = 1.0f, .flags = kStill} : Covering(material);
+                return material.blend == Blend::Opaque ? MotionUse{.role = MotionRole::Writes, .reactive = 1.0f, .flags = kStill} : Fixed(Covering(material));
             case DrawClass::Decal:
                 // The sky has nothing under it that wrote motion: it says its own, which with no earlier place is the camera's turn.
                 if (pass == Pass::Sky) {
@@ -3757,6 +3800,11 @@ private:
         const MotionUse motion = MotionFor(draw.classed, material);
         vkCmdBindPipeline(frame.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.For(material, lines, false, drawing_interface_ && drawing_to_ == TextureId::None, motion.role));
         Pipelines::SetDrawState(frame.commands, material);
+        if (lines) {
+            // A line a pixel of the window wide, however much larger the picture is drawn, or supersampling would thin and dim it.
+            const float scale = static_cast<float>(target_width_) / static_cast<float>(std::max(out_width_, 1u));
+            vkCmdSetLineWidth(frame.commands, std::clamp(scale, 1.0f, gpu_.WidestLine()));
+        }
         if (motion.role != MotionRole::None) {
             // Standing still, a draw is its own earlier place. Placed the same way, the earlier vertices come out as many, unless a layer cut them up otherwise.
             const VkDeviceSize vertex_offset = vertex_used_;
@@ -3890,6 +3938,7 @@ private:
     AntiAliasing                          history_holds_ = AntiAliasing::Off; // render thread: what the other of taa_history_ holds of the frame that counted last: TAA's resolve, T2x's SMAA, or nothing
     std::uint32_t                         jitter_phase_ = 0;      // render thread
     std::array<float, 2>                  jitter_ = {};           // render thread: this frame's, in clip space
+    std::array<float, 2>                  history_jitter_ = {};   // render thread: the jitter of the frame whose picture the history holds
     VkImageView                           depth_read_view_ = VK_NULL_HANDLE; // the scene's depth alone, for TAA, where the GPU can sample it
     std::mutex                            gpu_lock_;
     std::mutex                            drawing_lock_;         // before gpu_lock_
@@ -3953,6 +4002,13 @@ private:
     std::vector<StepReport>               last_steps_;        // game thread
     std::map<std::tuple<Pass, DrawClass, const char *>, std::uint64_t> class_tally_; // game thread
     FrameLayout                           layout_;      // as the game last said
+    std::atomic<float>                    render_scale_ = 1.0f;   // set on the game's thread
+    std::uint32_t                         window_width_ = 0;      // game thread: the window's size, which the picture is the render scale times
+    std::uint32_t                         window_height_ = 0;
+    std::uint32_t                         shaped_window_width_ = 0; // as the last tick handed over will leave it
+    std::uint32_t                         shaped_window_height_ = 0;
+    std::uint32_t                         out_width_ = 0;         // render thread: the window's size for the picture being drawn, which reads are made at
+    std::uint32_t                         out_height_ = 0;
     std::uint32_t                         wanted_width_ = 0;
     std::uint32_t                         wanted_height_ = 0;
     std::uint32_t                         shaped_width_ = 0; // as the last tick handed over will leave it
@@ -4091,6 +4147,10 @@ void SetHdrPatches(Renderer &renderer, std::span<const HdrPatch> patches) {
 
 void SetFrameLimit(Renderer &renderer, double frames_per_second) {
     static_cast<VulkanRenderer &>(renderer).SetFrameLimit(frames_per_second);
+}
+
+void SetRenderScale(Renderer &renderer, float scale) {
+    static_cast<VulkanRenderer &>(renderer).SetRenderScale(scale);
 }
 
 void SetAntiAliasing(Renderer &renderer, AntiAliasing mode) {

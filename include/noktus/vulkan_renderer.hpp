@@ -68,6 +68,7 @@ struct VulkanHost {
     bool          class_view = false;                  /**< Draws each draw in its class's colour, keeping its alpha and blend: see DrawClass. For checking classes by eye. */
     bool          motion = false;                      /**< Writes motion and reactive beside the scene, for anti-aliasing: see ReadMotion. Off, nothing is written and nothing made for it. */
     AntiAliasing  anti_aliasing = AntiAliasing::Off;   /**< At start: see SetAntiAliasing. */
+    float         render_scale = 1.0f;                 /**< At start: see SetRenderScale. */
     bool          taa_ready = false;                   /**< Makes anti-aliasing's pipelines at start (as motion does), so SetAntiAliasing can turn it on without a pause. */
     bool          motion_view = false;                 /**< With motion, the window shows it in place of the picture, and so does a picture read back: direction as hue, length as brightness (full at a hundredth of the picture), reactive in magenta. For checking by eye. Feedback effects still see the picture. */
 };
@@ -186,7 +187,7 @@ struct MotionPicture {
     bool               continues = false; /**< The frame follows the one drawn before it: false after a cut, a resize, ticks skipped or the first frame, when history is to be dropped. */
 };
 
-/** Empty without VulkanHost::motion, and as ReadScreen is. */
+/** Empty without VulkanHost::motion, and as ReadScreen is. At the picture's own size, which a render scale above 1 makes larger than ReadScreen's. */
 MotionPicture ReadMotion(Renderer &renderer);
 
 /** Moves things between ticks when paced, or not: each frame then shows the last tick as it ended. */
@@ -212,6 +213,13 @@ void SetAnisotropy(Renderer &renderer, int samples);
 
 /** How edges are smoothed from the next frame on. Either writes motion as VulkanHost::motion does (SMAA for its reactive, to leave the 2D alone), and needs it or taa_ready made at start, and a GPU that can, else it's drawn as Off. */
 void SetAntiAliasing(Renderer &renderer, AntiAliasing mode);
+
+/**
+ * How large the picture is drawn, by the window's size, from the next tick on: above 1 supersamples, the picture drawn larger and filtered down to the
+ * window (and to pictures read back), 2 for four samples a pixel. It's held to 1 to 2, and to what the GPU can make, up to 8K. Below 1 is for an
+ * upscaler, not built.
+ */
+void SetRenderScale(Renderer &renderer, float scale);
 
 /** How many ticks a second to expect, when paced. */
 void SetTickRate(Renderer &renderer, double ticks_per_second);

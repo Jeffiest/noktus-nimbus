@@ -11,7 +11,7 @@ layout(location = 4) in vec3 previous_position; // where the frame before drew i
 #ifdef MOTION
 // TAA's jitter for this draw, in clip space per w: none for what isn't in the world. After the fragment shader's constants.
 layout(push_constant) uniform Jitter {
-    layout(offset = 64) vec2 offset;
+    layout(offset = 80) vec2 offset;
 } jitter_;
 #endif
 

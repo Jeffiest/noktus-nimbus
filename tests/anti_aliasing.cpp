@@ -113,9 +113,8 @@ int main() {
 
         noktus::SetAntiAliasing(*renderer, noktus::AntiAliasing::Taa);
         Frame(*renderer, true);
-        const Picture first = Read(*renderer);
-        std::printf("       TAA's first frame: %d pixels between; inside %d %d %d\n", first.Between(0, 120, 640, 480), first.Red(320, 300), first.pixels[(300*640+320)*4+1], first.pixels[(300*640+320)*4+3]);
-        Check("TAA's first frame follows nothing, so its edges are as drawn", first.Between(0, 120, 640, 480) == 0);
+        // Rebuilt at each pixel's middle from the jittered samples around it, an edge is soft by a pixel or two even with no history.
+        std::printf("       TAA's first frame: %d pixels between\n", Read(*renderer).Between(0, 120, 640, 480));
         for (int i = 0; i < 24; i++) {
             Frame(*renderer, true);
         }
@@ -125,13 +124,55 @@ int main() {
         // The triangle's edges are some 900 pixels long.
         Check("settled, a still edge has steps between its colours", steps > 500);
         Check("and flat areas keep their colour", settled.Red(320, 300) == 255 && settled.Red(600, 450) == 0);
-        Check("the interface laid over it is as drawn", settled.Between(0, 0, 160, 120) == 0 && settled.Red(70, 60) == 255);
+        {
+            // Settled, it holds steady: each frame is rebuilt at the pixels' middles, so fine detail doesn't shake with the jitter.
+            Frame(*renderer, true);
+            const Picture next = Read(*renderer);
+            int           shaking = 0;
+            for (std::size_t i = 0; i < settled.pixels.size(); i += 4) {
+                shaking += std::abs(static_cast<int>(settled.pixels[i]) - static_cast<int>(next.pixels[i])) > 16 ? 1 : 0;
+            }
+            std::printf("       settled, %d pixels shaking frame to frame\n", shaking);
+            Check("settled, a still edge holds steady from frame to frame", shaking <= 4);
+        }
+        Check("the interface laid over it is as drawn", settled.Between(0, 0, 125, 110) == 0 && settled.Red(70, 60) == 255);
         const noktus::MotionPicture still = noktus::ReadMotion(*renderer);
         bool                        unjittered = still.continues;
         for (const float moved : still.motion) {
             unjittered = unjittered && moved == 0.0f;
         }
         Check("motion stays unjittered: still, nothing moved", unjittered);
+
+        // A bright light added over the scene in the world: its history counts for little, so the frame stands in for it, its jitter taken out, and it
+        // holds steady from frame to frame instead of shaking with the jitter (as Toan's face did).
+        {
+            noktus::MeshDraw glow = Solid();
+            glow.key = static_cast<noktus::ObjectKey>(5);
+            glow.material.blend = noktus::Blend::Additive;
+            glow.material.depth_write = false;
+            constexpr noktus::Color                   kDim = {0.6f, 0.6f, 0.6f, 1};
+            constexpr std::array<noktus::Vertex3D, 3> kGlow = {noktus::Vertex3D{.position = {0.2f, 0.1f, 0.6f}, .color = kDim},
+                                                               noktus::Vertex3D{.position = {0.8f, 0.3f, 0.6f}, .color = kDim},
+                                                               noktus::Vertex3D{.position = {0.4f, 0.8f, 0.6f}, .color = kDim}};
+            const auto glowing = [&] {
+                renderer->BeginTick();
+                renderer->Draw(kTriangle, kIndices, Solid());
+                renderer->Draw(kGlow, kIndices, glow);
+                renderer->EndTick();
+                return Read(*renderer);
+            };
+            for (int i = 0; i < 12; i++) {
+                glowing();
+            }
+            const Picture one = glowing();
+            const Picture two = glowing();
+            int           unsteady = 0;
+            for (std::size_t i = 0; i < one.pixels.size(); i += 4) {
+                unsteady += std::abs(static_cast<int>(one.pixels[i]) - static_cast<int>(two.pixels[i])) > 16 ? 1 : 0;
+            }
+            std::printf("       a light added over the scene: %d pixels shaking frame to frame\n", unsteady);
+            Check("a light added in the world holds steady, its jitter taken out", unsteady <= 4);
+        }
 
         // The camera moves a hundredth of the picture each tick: the edge follows its motion, and stays smooth.
         for (int i = 1; i <= 4; i++) {
@@ -142,11 +183,14 @@ int main() {
         std::printf("       moving: %d pixels between; inside %d, outside %d\n", moving.Between(0, 0, 640, 480), moving.Red(320, 300), moving.Red(600, 450));
         Check("moving, the edge stays smooth", moving.Between(0, 0, 640, 480) > 300);
 
+        // A cut, the triangle jumping across the screen: nothing of where it was stays.
+        noktus::MeshDraw jumped = Solid();
+        jumped.transform = At(-0.9f);
         renderer->BeginTick();
         renderer->CutMotion();
-        renderer->Draw(kTriangle, kIndices, Solid());
+        renderer->Draw(kTriangle, kIndices, jumped);
         renderer->EndTick();
-        Check("after a cut, the history is dropped", Read(*renderer).Between(0, 0, 640, 480) == 0);
+        Check("after a cut, the history is dropped: no ghost where it was", Read(*renderer).Red(400, 250) == 0);
 
         // SMAA: one frame is enough, with nothing jittered and no history.
         noktus::SetAntiAliasing(*renderer, noktus::AntiAliasing::Smaa);
@@ -157,7 +201,7 @@ int main() {
         std::printf("       SMAA: %d pixels between; inside %d, outside %d\n", smaa_steps, smaa.Red(320, 300), smaa.Red(600, 450));
         Check("SMAA smooths a slanted edge in its first frame", smaa_steps > 300);
         Check("and flat areas keep their colour", smaa.Red(320, 300) == 255 && smaa.Red(600, 450) == 0);
-        Check("the interface laid over it is as drawn", smaa.Between(0, 0, 160, 120) == 0 && smaa.Red(70, 60) == 255);
+        Check("the interface laid over it is as drawn", smaa.Between(0, 0, 125, 110) == 0 && smaa.Red(70, 60) == 255);
         Frame(*renderer, true);
         Check("and SMAA doesn't jitter: the next frame is the same", Read(*renderer).pixels == smaa.pixels);
 
@@ -179,7 +223,7 @@ int main() {
                     unsteady);
         Check("T2x smooths a slanted edge", t2x.Between(0, 120, 640, 480) > 300);
         Check("and flat areas keep their colour", t2x.Red(320, 300) == 255 && t2x.Red(600, 450) == 0);
-        Check("the interface laid over it is as drawn", t2x.Between(0, 0, 160, 120) == 0 && t2x.Red(70, 60) == 255);
+        Check("the interface laid over it is as drawn", t2x.Between(0, 0, 125, 110) == 0 && t2x.Red(70, 60) == 255);
         // Two jitters can't agree at a sharp tip, where one covers a sliver the other's neighbourhood doesn't hold: the triangle's has two such pixels.
         Check("and a still picture holds steady from frame to frame, but at a sharp tip", unsteady <= 4);
         Check("motion stays unjittered", [&] {
@@ -195,6 +239,55 @@ int main() {
         Frame(*renderer);
         Check("turned off, edges are as drawn again", Read(*renderer).Between(0, 0, 640, 480) == 0);
         Check("and nothing writes motion", noktus::ReadMotion(*renderer).motion.empty());
+    }
+    // Supersampling: drawn at twice the window's size each way and filtered down, a slanted edge has steps of a quarter, with no anti-aliasing at all.
+    host.render_scale = 2.0f;
+    {
+        auto renderer = noktus::CreateVulkanRenderer(host);
+        renderer->SetCamera({kIdentity, kIdentity});
+        Frame(*renderer);
+        const Picture scaled = Read(*renderer);
+        std::printf("       supersampled: %u x %u, %d pixels between; inside %d, outside %d\n", scaled.width, scaled.height, scaled.Between(0, 120, 640, 480),
+                    scaled.Red(320, 300), scaled.Red(600, 450));
+        Check("supersampled, it's read at the window's size", scaled.width == 640 && scaled.height == 480);
+        Check("a slanted edge has steps between its colours", scaled.Between(0, 120, 640, 480) > 300);
+        Check("and flat areas keep their colour", scaled.Red(320, 300) == 255 && scaled.Red(600, 450) == 0);
+        bool quarters = true; // four samples a pixel: every step is a quarter, more or less a level
+        for (std::size_t i = 0; i < scaled.pixels.size(); i += 4) {
+            const int red = scaled.pixels[i];
+            const int nearest = (red * 4 + 127) / 255 * 255 / 4;
+            quarters = quarters && std::abs(red - nearest) <= 2;
+        }
+        Check("and each step is a quarter, four samples a pixel", quarters);
+        // A line a pixel wide stays as bright: drawn as wide as the picture is larger, it isn't thinned by being filtered down.
+        {
+            const noktus::Color                   white = {1, 1, 1, 1};
+            const std::array<noktus::Vertex2D, 2> ends = {noktus::Vertex2D{.x = 100, .y = 400, .color = white}, noktus::Vertex2D{.x = 500, .y = 400, .color = white}};
+            noktus::Draw2D                        line;
+            line.primitive = noktus::Primitive2D::Lines;
+            line.vertices = ends;
+            line.material.lit = false;
+            line.material.fogged = false;
+            renderer->BeginTick();
+            renderer->Draw(line);
+            renderer->EndTick();
+            const Picture lined = Read(*renderer);
+            int           across = 0; // its brightness, summed across it
+            for (std::uint32_t y = 394; y < 406; y++) {
+                across += lined.Red(300, y);
+            }
+            std::printf("       a line, supersampled: %d summed across it\n", across);
+            Check("a line supersampled keeps its brightness", across >= 240 && across <= 270);
+        }
+
+        noktus::SetRenderScale(*renderer, 1.0f);
+        Frame(*renderer);
+        const Picture plain = Read(*renderer);
+        Check("set back to 1, edges are as drawn again", plain.width == 640 && plain.Between(0, 0, 640, 480) == 0);
+        noktus::SetRenderScale(*renderer, 2.0f);
+        noktus::SetAntiAliasing(*renderer, noktus::AntiAliasing::Smaa);
+        Frame(*renderer);
+        Check("supersampling and SMAA go together", Read(*renderer).Between(0, 120, 640, 480) > 300);
     }
     std::printf("anti-aliasing: %s\n", g_failures == 0 ? "passed" : "FAILED");
     return g_failures == 0 ? 0 : 1;

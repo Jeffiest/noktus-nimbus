@@ -114,6 +114,8 @@ public:
     int                             MostAnisotropy() const { return most_anisotropy_; }
     /** Whether attachments can blend each their own way, as drawing motion beside the scene needs. */
     bool                            IndependentBlend() const { return independent_blend_; }
+    /** The widest a line can be drawn: 1 without wide lines. */
+    float                           WidestLine() const { return widest_line_; }
     /** Whether depth images can be sampled (their depth alone, through DepthReadView), for TAA's nearest motion. */
     bool                            DepthReadable() const;
     /** A view of a depth image's depth alone, for sampling. Only with DepthReadable. */
@@ -218,6 +220,7 @@ private:
     std::atomic<bool>        holds_frames_ = true;
     int                      most_anisotropy_ = 0;
     bool                     independent_blend_ = false;
+    float                    widest_line_ = 1.0f;
     std::uint32_t            timestamp_bits_ = 0;
     float                    timestamp_period_ = 0.0f;
 };

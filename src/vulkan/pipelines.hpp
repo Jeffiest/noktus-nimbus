@@ -83,12 +83,12 @@ constexpr std::uint32_t kCoverColourByAlpha = 8; // reactive: its brightest chan
 constexpr std::uint32_t kCoverScreen = 16;       // reactive: its brightest channel or how much it darkens (1 - alpha), whichever's more, times reactive
 
 // Where TAA's jitter goes among the push constants, after what fragment shaders take, for the vertex shaders of pipelines that write motion.
-constexpr std::uint32_t kJitterOffset = 64;
+constexpr std::uint32_t kJitterOffset = 80;
 static_assert(sizeof(SurfaceConstants) <= kJitterOffset);
 
 // The full-frame passes after the scene (TAA's resolve and sharpen, SMAA's three): the images each reads, at bindings from 0, and the constants each is pushed.
 constexpr std::uint32_t kFullFrameImages = 5;
-constexpr std::uint32_t kFullFrameConstantBytes = 32;
+constexpr std::uint32_t kFullFrameConstantBytes = 48;
 
 // SMAA's images between its passes.
 constexpr VkFormat kSmaaEdgesFormat = VK_FORMAT_R8G8_UNORM;
@@ -100,12 +100,16 @@ struct SmaaConstants {
     float use_depth;  // 0: no depth to read, so edges by colour alone
     float subsample;  // T2x: which of its two jitters the frame took (1 or 2), for the area table; 0 for SMAA 1x
     float restart;    // T2x's resolve: 1 with no frame before to blend with
+    float unused = 0.0f;
+    float jitter[2];  // T2x's resolve: as ResolveConstants::jitter
+    float previous_jitter[2]; // T2x's resolve: the same, of the frame the history holds
 };
 static_assert(sizeof(SmaaConstants) <= kFullFrameConstantBytes);
 
 struct ResolveConstants {
     float restart;   // 1: no history to follow
     float use_depth; // 0: no depth to read, so each pixel's own motion
+    float jitter[2]; // where this frame drew what belongs at a pixel, from it, in fractions of the picture
 };
 static_assert(sizeof(ResolveConstants) <= kFullFrameConstantBytes);
 
@@ -124,8 +128,11 @@ struct OutputConstants {
     float patch_count;
     float patch_nits[2];
     float patch_rects[2][4];
+    float footprint[2]; // texels of the picture an output pixel covers, each way: above 1, it's filtered down (a render scale above 1)
+    float unused[2] = {};
 };
-static_assert(sizeof(OutputConstants) == 64);
+static_assert(sizeof(OutputConstants) == 80);
+static_assert(sizeof(OutputConstants) <= kJitterOffset);
 static_assert(kMostHdrPatches == 2, "OutputConstants and output.frag hold two patches");
 
 constexpr std::uint32_t kTextured = 1;

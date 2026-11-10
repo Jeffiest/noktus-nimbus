@@ -19,7 +19,7 @@ const uint kBlackIsClear = 4u;
 const uint kFog = 8u;
 const uint kSolidAlpha = 16u; // drawn into the interface's target, where an opaque draw covers what's under it whole
 
-const uint kStill = 1u;              // motion: drawn where it was, whatever its vertices say
+const uint kStill = 1u;              // motion: drawn where it was, whatever its vertices say: 2D fixed on the screen, unjittered
 const uint kCoverAlpha = 2u;         // reactive: its alpha, times reactive
 const uint kCoverColour = 4u;        // reactive: its brightest channel, times reactive
 const uint kCoverColourByAlpha = 8u; // reactive: its brightest channel times its alpha, times reactive
@@ -34,14 +34,22 @@ layout(location = 0) out vec4 out_color;
 layout(location = 3) in vec4 v_current;
 layout(location = 4) in vec4 v_previous;
 // Where it was in the frame shown before, less where it is, in fractions of the image (FSR's and DLSS's direction), and how little its history counts. A
-// pipeline writes neither, motion and reactive, or reactive alone, by the draw's class.
-layout(location = 1) out vec2 out_motion;
+// pipeline writes neither, motion and reactive, or reactive alone, by the draw's class; one raising reactive also writes motion where its alpha says
+// (see below).
+layout(location = 1) out vec4 out_motion;
 layout(location = 2) out float out_reactive;
+
+// Alpha this close to 1 is solid.
+const float kSolid = 0.99;
+// The most reactive what's in the world says: reactive 1 is kept for 2D fixed on the screen, which anti-aliasing shows exactly as drawn. The world's,
+// jittered, is shown with its jitter taken out.
+const float kWorldMostReactive = 254.0 / 255.0;
 
 void WriteMotion(vec4 color) {
     vec2 now = v_current.xy / v_current.w;
     vec2 before = v_previous.w > 0.0 ? v_previous.xy / v_previous.w : now; // what was behind the camera has no place to have been
-    out_motion = (surface.motion_flags & kStill) != 0u ? vec2(0.0) : (before - now) * 0.5;
+    const bool fixed_2d = (surface.motion_flags & kStill) != 0u;
+    out_motion = vec4(fixed_2d ? vec2(0.0) : (before - now) * 0.5, 0.0, 1.0);
     // How much of what's under it a blended draw changes: an alpha blend by its alpha, what adds by its colour.
     float brightest = max(color.r, max(color.g, color.b));
     float cover = (surface.motion_flags & kCoverAlpha) != 0u          ? color.a
@@ -49,7 +57,15 @@ void WriteMotion(vec4 color) {
                 : (surface.motion_flags & kCoverColourByAlpha) != 0u  ? brightest * color.a
                 : (surface.motion_flags & kCoverScreen) != 0u         ? max(brightest, 1.0 - color.a)
                                                                        : 1.0;
+    // A see-through surface in the world that's solid here is a surface like any other: it says where it was, and its history counts. Reactive is raised
+    // by maximum, so what something drawn before raised here stays (a glow behind a face's solid part).
+    if (!fixed_2d && (surface.motion_flags & kCoverAlpha) != 0u && color.a >= kSolid) {
+        out_reactive = 0.0;
+        return;
+    }
+    out_motion.a = 0.0; // where it isn't, what's under it says where it was
     out_reactive = clamp(cover, 0.0, 1.0) * surface.reactive;
+    out_reactive = fixed_2d ? out_reactive : min(out_reactive, kWorldMostReactive);
 }
 #else
 void WriteMotion(vec4 color) {}

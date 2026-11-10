@@ -13,6 +13,7 @@ layout(push_constant) uniform Output {
     float patch_count; // patches shown over the picture, in HDR
     vec2  patch_nits;
     vec4  patch_rects[2]; // in the output's pixels: left, top, right, bottom
+    vec2  footprint; // the picture's texels an output pixel covers, each way
 } output_;
 
 layout(location = 0) in vec2 v_uv;
@@ -63,12 +64,23 @@ vec3 Hdr(vec3 color) {
     return Encode(nits);
 }
 
+// The picture under this pixel. Drawn larger than the output (supersampled), it's averaged over the pixel's whole footprint, four filtered reads a
+// quarter of the way in each way: exactly the four texels at twice the size, close to their area between.
+vec4 Picture() {
+    if (max(output_.footprint.x, output_.footprint.y) <= 1.0) {
+        return texture(picture, v_uv);
+    }
+    const vec2 reach = output_.footprint * 0.25 / vec2(textureSize(picture, 0));
+    return 0.25 * (texture(picture, v_uv + vec2(-reach.x, -reach.y)) + texture(picture, v_uv + vec2(reach.x, -reach.y)) +
+                   texture(picture, v_uv + vec2(-reach.x, reach.y)) + texture(picture, v_uv + vec2(reach.x, reach.y)));
+}
+
 void main() {
     if (output_.solid > 0.0) {
         out_color = vec4(1.0, 0.0, 1.0, 1.0);
         return;
     }
-    vec4 color = texture(picture, v_uv);
+    vec4 color = Picture();
     if (output_.encoding > 0.5) {
         color = vec4(Hdr(color.rgb), 1.0);
     }

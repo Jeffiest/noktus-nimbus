@@ -595,6 +595,15 @@ VkPipeline Pipelines::MakeMaterial(const PipelineKey &key) const {
         motion_blend.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT;
         reactive_blend.colorWriteMask = VK_COLOR_COMPONENT_R_BIT;
     } else if (motion == MotionRole::Reactive && writes_color) {
+        // Motion is written where the draw is solid, its alpha saying so (draw2d.frag), and kept elsewhere.
+        motion_blend.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT;
+        motion_blend.blendEnable = VK_TRUE;
+        motion_blend.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+        motion_blend.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+        motion_blend.colorBlendOp = VK_BLEND_OP_ADD;
+        motion_blend.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
+        motion_blend.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+        motion_blend.alphaBlendOp = VK_BLEND_OP_ADD;
         reactive_blend.colorWriteMask = VK_COLOR_COMPONENT_R_BIT;
         reactive_blend.blendEnable = VK_TRUE;
         reactive_blend.srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
@@ -608,12 +617,18 @@ VkPipeline Pipelines::MakeMaterial(const PipelineKey &key) const {
     VkPipelineColorBlendStateCreateInfo                    color_blend = {VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
     color_blend.attachmentCount = moving ? 3u : 1u;
     color_blend.pAttachments = blends.data();
-    const std::array dynamics = {VK_DYNAMIC_STATE_VIEWPORT,           VK_DYNAMIC_STATE_SCISSOR,           VK_DYNAMIC_STATE_BLEND_CONSTANTS,
-                                 VK_DYNAMIC_STATE_CULL_MODE,          VK_DYNAMIC_STATE_DEPTH_WRITE_ENABLE, VK_DYNAMIC_STATE_DEPTH_COMPARE_OP,
-                                 VK_DYNAMIC_STATE_STENCIL_TEST_ENABLE, VK_DYNAMIC_STATE_STENCIL_OP,        VK_DYNAMIC_STATE_STENCIL_COMPARE_MASK,
-                                 VK_DYNAMIC_STATE_STENCIL_WRITE_MASK, VK_DYNAMIC_STATE_STENCIL_REFERENCE, VK_DYNAMIC_STATE_VERTEX_INPUT_BINDING_STRIDE};
+    std::vector<VkDynamicState> dynamics = {VK_DYNAMIC_STATE_VIEWPORT,           VK_DYNAMIC_STATE_SCISSOR,           VK_DYNAMIC_STATE_BLEND_CONSTANTS,
+                                            VK_DYNAMIC_STATE_CULL_MODE,          VK_DYNAMIC_STATE_DEPTH_WRITE_ENABLE, VK_DYNAMIC_STATE_DEPTH_COMPARE_OP,
+                                            VK_DYNAMIC_STATE_STENCIL_TEST_ENABLE, VK_DYNAMIC_STATE_STENCIL_OP,        VK_DYNAMIC_STATE_STENCIL_COMPARE_MASK,
+                                            VK_DYNAMIC_STATE_STENCIL_WRITE_MASK, VK_DYNAMIC_STATE_STENCIL_REFERENCE};
+    if (previous) {
+        dynamics.push_back(VK_DYNAMIC_STATE_VERTEX_INPUT_BINDING_STRIDE);
+    }
+    if (lines) {
+        dynamics.push_back(VK_DYNAMIC_STATE_LINE_WIDTH); // as wide as the render scale: see VulkanRenderer's Record2D
+    }
     VkPipelineDynamicStateCreateInfo dynamic = {VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
-    dynamic.dynamicStateCount = static_cast<std::uint32_t>(dynamics.size()) - (previous ? 0u : 1u);
+    dynamic.dynamicStateCount = static_cast<std::uint32_t>(dynamics.size());
     dynamic.pDynamicStates = dynamics.data();
     VkPipelineRenderingCreateInfo rendering = {VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO};
     const std::array<VkFormat, 3> formats = {kSceneFormat, kMotionFormat, kReactiveFormat};
