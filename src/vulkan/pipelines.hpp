@@ -135,11 +135,21 @@ static_assert(sizeof(OutputConstants) == 80);
 static_assert(sizeof(OutputConstants) <= kJitterOffset);
 static_assert(kMostHdrPatches == 2, "OutputConstants and output.frag hold two patches");
 
+// What the finish is pushed, laid out as finish.comp's block is.
+struct FinishConstants {
+    std::uint32_t size[2];
+    std::uint32_t tone_map; // 1 for SDR
+    float         toe;      // Khronos PBR Neutral's offset for darks
+    std::uint32_t undo;     // 1: back from the display's encoding to linear light
+};
+
 constexpr std::uint32_t kTextured = 1;
 constexpr std::uint32_t kNoTextureAlpha = 2;
 constexpr std::uint32_t kBlackIsClear = 4;
 constexpr std::uint32_t kFog = 8;
 constexpr std::uint32_t kSolidAlpha = 16;
+constexpr std::uint32_t kTexelLinear = 32; // the texture holds linear light
+constexpr std::uint32_t kLinearOut = 64;   // drawn onto linear light
 
 /**
  * The pipelines and samplers materials need. Every material's pipeline is made when this starts, on threads of its own, so that drawing never waits for one;
@@ -172,6 +182,9 @@ public:
     VkPipeline                    SmaaBlend() const { return smaa_blend_; }
     VkPipeline                    SmaaResolve() const { return smaa_resolve_; } // T2x: the frame blended with the one before
     VkPipelineLayout              FullFrameLayout() const { return full_frame_layout_; }
+    /** The finish: the screen, in linear light, tone-mapped and encoded in place. Takes FinishLayout, with the screen as a storage image at binding 0. */
+    VkPipeline                    Finish() const { return finish_; }
+    VkPipelineLayout              FinishLayout() const { return finish_layout_; }
     /** Sets what a material says of depth, culling and the stencil, after binding its pipeline. */
     static void                   SetDrawState(VkCommandBuffer commands, const Material &material);
     /** Draws a finished picture over the whole of an image of this format. */
@@ -236,6 +249,10 @@ private:
     VkPipeline                        smaa_blend_ = VK_NULL_HANDLE;
     VkPipeline                        smaa_resolve_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout             full_frame_set_layout_ = VK_NULL_HANDLE;
+    VkShaderModule                    finish_module_ = VK_NULL_HANDLE;
+    VkPipeline                        finish_ = VK_NULL_HANDLE;
+    VkDescriptorSetLayout             finish_set_layout_ = VK_NULL_HANDLE;
+    VkPipelineLayout                  finish_layout_ = VK_NULL_HANDLE;
     VkPipelineLayout                  full_frame_layout_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout             set_layout_ = VK_NULL_HANDLE;
     VkPipelineLayout                  pipeline_layout_ = VK_NULL_HANDLE;

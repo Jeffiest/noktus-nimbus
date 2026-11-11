@@ -16,6 +16,7 @@
 
 #include "draw2d_frag.h"
 #include "draw2d_vert.h"
+#include "finish_comp.h"
 #include "mesh_vert.h"
 #include "output_frag.h"
 #include "output_vert.h"
@@ -97,6 +98,28 @@ Pipelines::Pipelines(VkDevice device, VkPhysicalDevice physical, std::filesystem
     pipeline.pushConstantRangeCount = 1;
     pipeline.pPushConstantRanges = &full_frame_push;
     Check(vkCreatePipelineLayout(device_, &pipeline, nullptr, &full_frame_layout_), "vkCreatePipelineLayout");
+    // The finish, which reads and writes the screen in place.
+    VkDescriptorSetLayoutBinding scene = {};
+    scene.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+    scene.descriptorCount = 1;
+    scene.stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+    VkDescriptorSetLayoutCreateInfo finish = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+    finish.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
+    finish.bindingCount = 1;
+    finish.pBindings = &scene;
+    Check(vkCreateDescriptorSetLayout(device_, &finish, nullptr, &finish_set_layout_), "vkCreateDescriptorSetLayout");
+    const VkPushConstantRange finish_push = {VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(FinishConstants)};
+    pipeline.pSetLayouts = &finish_set_layout_;
+    pipeline.pPushConstantRanges = &finish_push;
+    Check(vkCreatePipelineLayout(device_, &pipeline, nullptr, &finish_layout_), "vkCreatePipelineLayout");
+    finish_module_ = Module(k_finish_comp, sizeof(k_finish_comp));
+    VkComputePipelineCreateInfo compute = {VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
+    compute.stage = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
+    compute.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
+    compute.stage.module = finish_module_;
+    compute.stage.pName = "main";
+    compute.layout = finish_layout_;
+    Check(vkCreateComputePipelines(device_, cache_, 1, &compute, nullptr, &finish_), "vkCreateComputePipelines");
     push_descriptors_ = reinterpret_cast<PFN_vkCmdPushDescriptorSetKHR>(vkGetDeviceProcAddr(device_, "vkCmdPushDescriptorSetKHR"));
     MakeAhead();
     composite_ = MakeComposite(false);
@@ -130,6 +153,7 @@ Pipelines::~Pipelines() {
     vkDestroyPipeline(device_, smaa_weights_, nullptr);
     vkDestroyPipeline(device_, smaa_blend_, nullptr);
     vkDestroyPipeline(device_, smaa_resolve_, nullptr);
+    vkDestroyPipeline(device_, finish_, nullptr);
     for (auto &[key, sampler] : samplers_) {
         vkDestroySampler(device_, sampler, nullptr);
     }
@@ -138,6 +162,9 @@ Pipelines::~Pipelines() {
     vkDestroyDescriptorSetLayout(device_, set_layout_, nullptr);
     vkDestroyPipelineLayout(device_, full_frame_layout_, nullptr);
     vkDestroyDescriptorSetLayout(device_, full_frame_set_layout_, nullptr);
+    vkDestroyPipelineLayout(device_, finish_layout_, nullptr);
+    vkDestroyDescriptorSetLayout(device_, finish_set_layout_, nullptr);
+    vkDestroyShaderModule(device_, finish_module_, nullptr);
     vkDestroyShaderModule(device_, vertex_module_, nullptr);
     vkDestroyShaderModule(device_, mesh_module_, nullptr);
     vkDestroyShaderModule(device_, fragment_module_, nullptr);

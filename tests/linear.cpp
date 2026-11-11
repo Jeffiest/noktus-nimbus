@@ -1,0 +1,216 @@
+#include <array>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <vector>
+
+#include "test_window.hpp"
+
+// The scene in linear light (VulkanHost::linear): what blends in the world blends in linear, what's laid over it after the frame's finish blends as the
+// game's art always has, and art drawn untouched comes back as it went in.
+namespace {
+
+int g_failures = 0;
+
+void Check(const char *what, int got, int wanted, int within = 1) {
+    const bool passed = std::abs(got - wanted) <= within;
+    std::printf("%s %s: %d, wanted %d\n", passed ? "ok    " : "FAILED", what, got, wanted);
+    g_failures += passed ? 0 : 1;
+}
+
+double Encode(double light) { return light <= 0.0031308 ? light * 12.92 : 1.055 * std::pow(light, 1.0 / 2.4) - 0.055; }
+double Decode(double encoded) { return encoded <= 0.04045 ? encoded / 12.92 : std::pow((encoded + 0.055) / 1.055, 2.4); }
+int    Level(double encoded) { return static_cast<int>(std::lround(encoded * 255.0)); }
+
+// Texture coordinates are in texels: a texture's whole width is its own, here 1 for the art and 640 by 480 for surfaces and copies.
+void Fill(noktus::Renderer &renderer, noktus::Pass pass, noktus::Color color, noktus::Blend blend = noktus::Blend::Opaque, noktus::TextureId texture = noktus::TextureId::None,
+          noktus::Layer2D layer = noktus::Layer2D::World, float width = 640.0f, float height = 480.0f) {
+    const std::array<noktus::Vertex2D, 4> quad = {noktus::Vertex2D{.x = 0, .y = 0, .u = 0, .v = 0, .color = color}, noktus::Vertex2D{.x = 640, .y = 0, .u = width, .v = 0, .color = color},
+                                                  noktus::Vertex2D{.x = 640, .y = 480, .u = width, .v = height, .color = color}, noktus::Vertex2D{.x = 0, .y = 480, .u = 0, .v = height, .color = color}};
+    noktus::Draw2D draw;
+    draw.layer = layer;
+    draw.vertices = quad;
+    draw.material.fogged = false;
+    draw.material.lit = false;
+    draw.material.depth_test = noktus::DepthTest::Always;
+    draw.material.depth_write = false;
+    draw.material.blend = blend;
+    draw.material.albedo = texture;
+    draw.material.filter = noktus::Filter::Nearest;
+    draw.material.black_is_clear = false;
+    renderer.SetPass(pass);
+    renderer.Draw(draw);
+}
+
+// The red level at the middle of the picture.
+int Middle(noktus::Renderer &renderer) {
+    std::uint32_t                   width = 0;
+    std::uint32_t                   height = 0;
+    const std::vector<std::uint8_t> pixels = noktus::ReadScreen(renderer, &width, &height);
+    return pixels[(static_cast<std::size_t>(height / 2) * width + width / 2) * 4];
+}
+
+// Half-clear white over black in the world, then what the test adds.
+int HalfWhite(noktus::Renderer &renderer) {
+    renderer.BeginTick();
+    Fill(renderer, noktus::Pass::Characters, {1, 1, 1, 0.5f}, noktus::Blend::Alpha);
+    renderer.EndTick();
+    return Middle(renderer);
+}
+
+void Run(bool linear, float toe) {
+    TestWindow         window(640, 480);
+    noktus::VulkanHost host = window.Host();
+    host.clear_color = {0, 0, 0, 1};
+    host.linear = linear;
+    host.tone_map_toe = toe;
+    auto renderer = noktus::CreateVulkanRenderer(host);
+
+    if (!linear) {
+        Check("off: half-clear white over black mixes the encoded values", HalfWhite(*renderer), 128);
+        return;
+    }
+    if (toe > 0.0f) {
+        renderer->BeginTick();
+        Fill(*renderer, noktus::Pass::Ground, {0.5f, 0.5f, 0.5f, 1});
+        renderer->EndTick();
+        const int got = Middle(*renderer);
+        std::printf("%s with the reference's offset for darks, grey 128 comes back darker: %d\n", got < 126 ? "ok    " : "FAILED", got);
+        g_failures += got < 126 ? 0 : 1;
+        return;
+    }
+    Check("half-clear white over black mixes the light", HalfWhite(*renderer), Level(Encode(0.5)));
+
+    renderer->BeginTick();
+    Fill(*renderer, noktus::Pass::Ground, {0.5f, 0.5f, 0.5f, 1});
+    renderer->EndTick();
+    Check("grey drawn untouched comes back as it went in", Middle(*renderer), 128);
+
+    const noktus::TextureId art = renderer->CreateTexture({.name = "linear art", .width = 1, .height = 1, .has_alpha = false});
+    const std::array<std::uint8_t, 4> texel = {100, 100, 100, 255};
+    renderer->UpdateTexture(art, 0, {0, 0, 1, 1}, texel);
+    renderer->BeginTick();
+    Fill(*renderer, noktus::Pass::Ground, {1, 1, 1, 1}, noktus::Blend::Opaque, art, noktus::Layer2D::World, 1.0f, 1.0f);
+    renderer->EndTick();
+    Check("a texture drawn untouched comes back as it went in", Middle(*renderer), 100);
+
+    renderer->BeginTick();
+    Fill(*renderer, noktus::Pass::Ground, {1, 1, 1, 1});
+    renderer->EndTick();
+    Check("white eases, as Khronos PBR Neutral takes 1 to 0.88", Middle(*renderer), Level(Encode(0.88)));
+
+    renderer->BeginTick();
+    Fill(*renderer, noktus::Pass::Effects, {0.6f, 0.6f, 0.6f, 1}, noktus::Blend::AddFixed);
+    Fill(*renderer, noktus::Pass::Effects, {0.6f, 0.6f, 0.6f, 1}, noktus::Blend::AddFixed);
+    renderer->EndTick();
+    Check("light added up stays under white, unclipped", Middle(*renderer), Level(Encode(2.0 * Decode(0.6))));
+
+    renderer->BeginTick();
+    Fill(*renderer, noktus::Pass::Ground, {0.8f, 0.8f, 0.8f, 1});
+    Fill(*renderer, noktus::Pass::Fade, {0, 0, 0, 0.5f}, noktus::Blend::Alpha, noktus::TextureId::None, noktus::Layer2D::Window);
+    renderer->EndTick();
+    Check("a fade over the world blends as the game's art does", Middle(*renderer), Level(0.4));
+
+    renderer->BeginTick();
+    Fill(*renderer, noktus::Pass::Ground, {0.8f, 0.8f, 0.8f, 1});
+    Fill(*renderer, noktus::Pass::Menu, {0, 0, 0, 0.5f}, noktus::Blend::Alpha, noktus::TextureId::None, noktus::Layer2D::Ui);
+    renderer->EndTick();
+    Check("the interface over the world blends as the game's art does", Middle(*renderer), Level(0.4));
+
+    // A picture of the world taken mid-frame, drawn back: what water and depth of field do.
+    const noktus::SurfaceId grab = renderer->Surface({.width = 640, .height = 480, .has_alpha = false});
+    renderer->BeginTick();
+    Fill(*renderer, noktus::Pass::Ground, {0.3f, 0.3f, 0.3f, 1});
+    renderer->GrabScreen(grab);
+    renderer->Clear({0, 0, 0, 1}, true, 0.0f, false);
+    Fill(*renderer, noktus::Pass::Water, {1, 1, 1, 1}, noktus::Blend::Opaque, renderer->SurfaceTexture(grab));
+    renderer->EndTick();
+    Check("the world grabbed and drawn back is as it was", Middle(*renderer), Level(0.3));
+
+    // Copied into an 8-bit texture, the world is finished first, so the copy holds what the display shows.
+    const noktus::TextureId copy = renderer->CreateTexture({.name = "linear copy", .width = 640, .height = 480, .has_alpha = false});
+    renderer->BeginTick();
+    Fill(*renderer, noktus::Pass::Ground, {0.3f, 0.3f, 0.3f, 1});
+    renderer->Blit(noktus::TextureId::None, {0, 0, 640, 480}, copy, {0, 0, 640, 480}, noktus::Filter::Nearest);
+    renderer->Clear({0, 0, 0, 1}, true, 0.0f, false);
+    Fill(*renderer, noktus::Pass::Menu, {1, 1, 1, 1}, noktus::Blend::Opaque, copy, noktus::Layer2D::Ui);
+    renderer->EndTick();
+    Check("the world copied into a texture and shown is as it was", Middle(*renderer), Level(0.3));
+
+    // A grab taken while the world was linear, copied onto the screen after a fade has finished the frame: the finish took the grab with it.
+    renderer->BeginTick();
+    Fill(*renderer, noktus::Pass::Ground, {0.3f, 0.3f, 0.3f, 1});
+    renderer->GrabScreen(grab);
+    Fill(*renderer, noktus::Pass::Fade, {0, 0, 0, 0}, noktus::Blend::Alpha, noktus::TextureId::None, noktus::Layer2D::Window);
+    renderer->Clear({0, 0, 0, 1}, true, 0.0f, false);
+    renderer->Blit(renderer->SurfaceTexture(grab), {0, 0, 640, 480}, noktus::TextureId::None, {0, 0, 640, 480}, noktus::Filter::Nearest);
+    renderer->EndTick();
+    Check("a linear grab copied onto the screen after the finish is as it was", Middle(*renderer), Level(0.3));
+
+    // A grab copied into an 8-bit texture while the world is still linear: the frame finishes first.
+    renderer->BeginTick();
+    Fill(*renderer, noktus::Pass::Ground, {0.3f, 0.3f, 0.3f, 1});
+    renderer->GrabScreen(grab);
+    renderer->Blit(renderer->SurfaceTexture(grab), {0, 0, 640, 480}, copy, {0, 0, 640, 480}, noktus::Filter::Nearest);
+    renderer->Clear({0, 0, 0, 1}, true, 0.0f, false);
+    Fill(*renderer, noktus::Pass::Menu, {1, 1, 1, 1}, noktus::Blend::Opaque, copy, noktus::Layer2D::Ui);
+    renderer->EndTick();
+    Check("a linear grab copied into a texture and shown is as it was", Middle(*renderer), Level(0.3));
+
+    // A surface finished last frame, drawn on in part this frame while the world is linear: it's brought back first, so it isn't finished twice.
+    const noktus::SurfaceId kept = renderer->Surface({.width = 640, .height = 480, .has_alpha = false});
+    renderer->BeginTick();
+    renderer->DrawTo(kept);
+    Fill(*renderer, noktus::Pass::Water, {0.3f, 0.3f, 0.3f, 1});
+    renderer->DrawTo(noktus::SurfaceId::None);
+    renderer->EndTick();
+    renderer->BeginTick();
+    renderer->DrawTo(kept);
+    Fill(*renderer, noktus::Pass::Water, {1, 1, 1, 0}, noktus::Blend::Alpha);
+    renderer->DrawTo(noktus::SurfaceId::None);
+    Fill(*renderer, noktus::Pass::Water, {1, 1, 1, 1}, noktus::Blend::Opaque, renderer->SurfaceTexture(kept));
+    renderer->EndTick();
+    Check("a finished surface drawn on again isn't finished twice", Middle(*renderer), Level(0.3));
+
+    // Part of the linear screen copied into it, as water copies what it shows: the rest of it isn't finished twice either.
+    renderer->BeginTick();
+    Fill(*renderer, noktus::Pass::Ground, {0.6f, 0.6f, 0.6f, 1});
+    renderer->Blit(noktus::TextureId::None, {0, 0, 320, 480}, renderer->SurfaceTexture(kept), {0, 0, 320, 480}, noktus::Filter::Nearest);
+    Fill(*renderer, noktus::Pass::Water, {1, 1, 1, 1}, noktus::Blend::Opaque, renderer->SurfaceTexture(kept));
+    renderer->EndTick();
+    Check("a finished surface given part of the linear screen keeps the rest as it was", Middle(*renderer), Level(0.3));
+
+    // Near white, where the tone map eases: kept in a surface that's given part of the screen frame after frame, it neither brightens nor drifts.
+    renderer->BeginTick();
+    Fill(*renderer, noktus::Pass::Ground, {0.95f, 0.95f, 0.95f, 1});
+    renderer->EndTick();
+    const int bright = Middle(*renderer);
+    renderer->BeginTick();
+    renderer->DrawTo(kept);
+    Fill(*renderer, noktus::Pass::Water, {0.95f, 0.95f, 0.95f, 1});
+    renderer->DrawTo(noktus::SurfaceId::None);
+    renderer->EndTick();
+    for (int frame = 0; frame < 10; frame++) {
+        renderer->BeginTick();
+        Fill(*renderer, noktus::Pass::Ground, {0.2f, 0.2f, 0.2f, 1});
+        renderer->Blit(noktus::TextureId::None, {0, 0, 320, 480}, renderer->SurfaceTexture(kept), {0, 0, 320, 480}, noktus::Filter::Nearest);
+        Fill(*renderer, noktus::Pass::Water, {1, 1, 1, 1}, noktus::Blend::Opaque, renderer->SurfaceTexture(kept));
+        renderer->EndTick();
+    }
+    Check("near white kept in a surface given part of the screen ten frames running is as drawn", Middle(*renderer), bright);
+    renderer->DestroyTexture(renderer->SurfaceTexture(kept));
+
+    renderer->DestroyTexture(copy);
+    renderer->DestroyTexture(renderer->SurfaceTexture(grab));
+    renderer->DestroyTexture(art);
+}
+
+} // namespace
+
+int main() {
+    Run(false, 0.0f);
+    Run(true, 0.0f);
+    Run(true, 0.04f);
+    std::printf("%s\n", g_failures == 0 ? "all passed" : "FAILURES");
+    return g_failures == 0 ? 0 : 1;
+}

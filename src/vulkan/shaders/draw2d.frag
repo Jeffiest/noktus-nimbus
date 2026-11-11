@@ -1,4 +1,7 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
+
+#include "colour.glsl"
 
 layout(set = 0, binding = 0) uniform sampler2D albedo;
 
@@ -18,6 +21,8 @@ const uint kNoTextureAlpha = 2u; // the texture's alpha doesn't count: missing_a
 const uint kBlackIsClear = 4u;
 const uint kFog = 8u;
 const uint kSolidAlpha = 16u; // drawn into the interface's target, where an opaque draw covers what's under it whole
+const uint kTexelLinear = 32u; // its texture holds linear light (a surface drawn while the scene was linear): encoded to shade, as the art is
+const uint kLinearOut = 64u;   // drawn onto linear light: shaded as the art is, in the display's encoding, then decoded, so that it blends in linear
 
 const uint kStill = 1u;              // motion: drawn where it was, whatever its vertices say: 2D fixed on the screen, unjittered
 const uint kCoverAlpha = 2u;         // reactive: its alpha, times reactive
@@ -88,6 +93,9 @@ void main() {
     vec4 color = v_color;
     if ((surface.flags & kTextured) != 0u) {
         vec4 texel = texture(albedo, v_uv);
+        if ((surface.flags & kTexelLinear) != 0u) {
+            texel.rgb = Encode(texel.rgb);
+        }
         if ((surface.flags & kNoTextureAlpha) != 0u) {
             bool black = texel.r + texel.g + texel.b == 0.0;
             texel.a = (surface.flags & kBlackIsClear) != 0u && black ? 0.0 : surface.missing_alpha;
@@ -100,16 +108,22 @@ void main() {
     if (surface.class_color.a > 0.0) {
         out_color = vec4(surface.class_color.rgb, (surface.flags & kSolidAlpha) != 0u ? 1.0 : clamp(color.a, 0.0, 1.0));
         WriteMotion(out_color);
+        if ((surface.flags & kLinearOut) != 0u) {
+            out_color.rgb = Decode(out_color.rgb); // so that the finish gives the class's own colour back
+        }
         return;
     }
     if ((surface.flags & kFog) != 0u) {
         color.rgb = mix(surface.fog_color.rgb, color.rgb, v_fog);
     }
-    // As an 8-bit target would, which is what everything drawn here was made for: colours and alpha run to nearly 2, and past 1 they'd
-    // change how a blend works, not just how bright it is. Goes when the scene goes linear.
+    // As the GS's texture function saturates, which is what everything drawn here was made for: colours and alpha run to nearly 2, and past 1 they'd
+    // change how a blend works, not just how bright it is. Onto linear light, what blends adds up past white, and the frame's finish eases it.
     out_color = clamp(color, 0.0, 1.0);
     if ((surface.flags & kSolidAlpha) != 0u) {
         out_color.a = 1.0;
     }
-    WriteMotion(out_color);
+    WriteMotion(out_color); // how much it covers, judged as it's seen
+    if ((surface.flags & kLinearOut) != 0u) {
+        out_color.rgb = Decode(out_color.rgb);
+    }
 }

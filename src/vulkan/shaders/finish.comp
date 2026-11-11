@@ -1,0 +1,54 @@
+#version 450
+
+// The scene, drawn in linear light, made the display's again, in place: tone-mapped for SDR, and encoded. Everything after this point in the frame (the
+// interface, anti-aliasing, the output pass) works in that encoding, as the game's art does. Surfaces holding linear light are encoded with it but not
+// tone-mapped, so that one holding a finished picture that linear light is to be drawn onto comes back exactly (undo), however often.
+
+#extension GL_GOOGLE_include_directive : require
+#include "colour.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0, rgba16f) uniform image2D scene;
+
+layout(push_constant) uniform Finish {
+    uvec2 size;
+    uint  tone_map; // SDR: brighter than white eases into white. HDR leaves it, for the output pass to ease towards the display's peak.
+    float toe;      // Khronos PBR Neutral's offset for darks: 0.04 in the reference, which cancels the specular lift of PBR surfaces
+    uint  undo;     // 1: decoded, back to linear light
+} finish_;
+
+// Khronos PBR Neutral (https://github.com/KhronosGroup/ToneMapping), with its offset for darks as a setting.
+vec3 Neutral(vec3 color) {
+    const float start_compression = 0.8 - 0.04;
+    const float desaturation = 0.15;
+    const float x = min(color.r, min(color.g, color.b));
+    const float offset = finish_.toe <= 0.0 ? 0.0 : x < 2.0 * finish_.toe ? x - x * x / (4.0 * finish_.toe) : finish_.toe;
+    color -= offset;
+    const float peak = max(color.r, max(color.g, color.b));
+    if (peak < start_compression) {
+        return color;
+    }
+    const float d = 1.0 - start_compression;
+    const float new_peak = 1.0 - d * d / (peak + d - start_compression);
+    color *= new_peak / peak;
+    const float g = 1.0 - 1.0 / (desaturation * (peak - new_peak) + 1.0);
+    return mix(color, vec3(new_peak), g);
+}
+
+void main() {
+    const ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(uvec2(pixel), finish_.size))) {
+        return;
+    }
+    vec4 color = imageLoad(scene, pixel);
+    if (finish_.undo != 0u) {
+        imageStore(scene, pixel, vec4(Decode(color.rgb), color.a));
+        return;
+    }
+    vec3 light = max(color.rgb, vec3(0.0));
+    if (finish_.tone_map != 0u) {
+        light = Neutral(light);
+    }
+    imageStore(scene, pixel, vec4(Encode(light), color.a));
+}

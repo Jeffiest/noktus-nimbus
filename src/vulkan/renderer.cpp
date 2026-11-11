@@ -16,6 +16,7 @@
 #include <stdexcept>
 #include <thread>
 #include <tuple>
+#include <unordered_set>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -919,7 +920,9 @@ private:
     // (NeedOwnDepth), where a pass can have none: at 4K each is as large as the picture, and the game's effects, drawn flat, never use theirs.
     Image MakeSurfaceImage(const Placement &placement, bool has_alpha, bool own_depth, bool defer_depth = false) {
         Image image = gpu_.MakeImage(placement.width, placement.height, 1,
-                                          VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, kSceneFormat);
+                                          VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT |
+                                              (host_.linear ? VK_IMAGE_USAGE_STORAGE_BIT : 0u), // finished and undone in place (Convert)
+                                          kSceneFormat);
         static_cast<Placement &>(image) = placement;
         image.surface = true;
         image.has_alpha = has_alpha;
@@ -2062,11 +2065,14 @@ private:
     // Clears what's being drawn to, or that part of it.
     void ClearHere(const Tick::Clear &step) {
         Frame &frame = frames_[frame_index_];
+        if (step.clear_color) {
+            BeforeWrite(!step.area);
+        }
         EnsureRendering();
         std::array<VkClearAttachment, 4> attachments = {};
         std::uint32_t                    count = 0;
         if (step.clear_color) {
-            const Color &color = step.color;
+            const Color color = DrawingLinear() ? Decode(step.color) : step.color;
             attachments[count].aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
             attachments[count].clearValue.color = {{color.r, color.g, color.b, Drawing().has_alpha ? color.a : 1.0f}};
             count++;
@@ -2087,6 +2093,9 @@ private:
         PixelRect    pixels = step.area ? PlaceClip(drawing, *step.area) : PixelRect{0, 0, static_cast<std::int32_t>(drawing.width), static_cast<std::int32_t>(drawing.height)};
         if (LetterboxedHere()) {
             pixels = Both(pixels, FramePixels());
+        }
+        if (step.clear_color) {
+            NoteWritten();
         }
         if (count != 0 && pixels.right > pixels.left && pixels.bottom > pixels.top) {
             scene_depth_touched_ = scene_depth_touched_ || (step.clear_depth && rendering_scene_depth_);
@@ -2184,6 +2193,9 @@ private:
             if (record.interface_target) {
                 DrawIntoInterface();
             } else {
+                if (EndsLinear(record)) {
+                    FinishScene();
+                }
                 LayInterface();
                 ScreenDepth(record.interface_depth);
             }
@@ -2355,6 +2367,7 @@ private:
         }
         const VkBuffer pixels = frames_[frame_index_].pixels.buffer;
         Recording([&](VkCommandBuffer commands) { UploadTexture(commands, textures_.at(step.texture), step.level, step.rect, pixels, step.first_byte); });
+        linear_held_.erase(step.texture); // the game's art, in the display's encoding
     }
 
     void Run(const Tick &, const Tick::Blit &step) {
@@ -2366,12 +2379,27 @@ private:
             ActivateTwin(step.to, true);
             NoteOfScreen(step.to, step.from == TextureId::None || OfScreen(step.from));
         }
+        // A copy keeps to one kind of light. Linear light goes into the screen while it's linear, or a surface, brought back to linear first if it holds
+        // a finished picture the copy doesn't wholly replace (water's copy of part of the screen); never into an 8-bit texture, which would band it.
+        // Anything else finishes the frame first, after which nothing holds linear light.
+        const auto holds_linear = [&](TextureId id) { return id == TextureId::None ? scene_linear_ : linear_held_.contains(id); };
+        if (scene_linear_ && !CopyKeepsKind(step, holds_linear(step.from))) {
+            FinishScene();
+        }
+        if (scene_linear_ && holds_linear(step.from) && step.to != TextureId::None && !linear_held_.contains(step.to) && !WholeOf(step)) {
+            PauseRendering();
+            Convert(Current(step.to), true);
+            linear_held_.insert(step.to);
+        }
         if (step.from == TextureId::None || step.to == TextureId::None) {
             LayInterface();
         }
         const Image &from = step.from == TextureId::None ? target_ : Current(step.from);
         const Image &to = step.to == TextureId::None ? target_ : Current(step.to);
         Copy(from, step.from_rect, to, step.to_rect, ToFilter(step.filter));
+        if (step.to != TextureId::None) {
+            NoteHeld(step.to, holds_linear(step.from));
+        }
     }
 
     void Run(const Tick &, const Tick::GrabScreen &step) {
@@ -2380,6 +2408,7 @@ private:
             NoteOfScreen(step.surface, true);
         }
         LayInterface();
+        NoteHeld(step.surface, scene_linear_);
         const Image &image = Current(step.surface);
         Copy(target_, {0, 0, target_.logical_width, target_.logical_height}, image, {0, 0, image.logical_width, image.logical_height}, VK_FILTER_LINEAR);
     }
@@ -2700,6 +2729,9 @@ private:
         scene_depth_touched_ = false;
         screen_on_interface_depth_ = false;
         playing_ = true;
+        scene_linear_ = host_.linear;
+        // HDR leaves light past white for the output pass to ease towards the display's peak; one frame finishes all it holds one way.
+        frame_hdr_ = gpu_.HasWindow() && gpu_.ImageColorSpace() != VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
         EnsureRendering(); // clears the screen, whatever the tick draws to first
         return true;
     }
@@ -2707,6 +2739,7 @@ private:
     void EndFrame() {
         Frame &frame = frames_[frame_index_];
         Stamp(kFinishing);
+        FinishScene();
         // Before the interface goes on.
         if (taa_ && pipelines_.TaaResolve() != VK_NULL_HANDLE) {
             ResolveTaa(frame.commands);
@@ -3150,7 +3183,9 @@ private:
 
     void CreateTarget() {
         target_ = gpu_.MakeImage(target_width_, target_height_, 1,
-                            VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, kSceneFormat);
+                            VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
+                                (host_.linear ? VK_IMAGE_USAGE_STORAGE_BIT : 0u), // the finish reads and writes it in place
+                            kSceneFormat);
         static_cast<Placement &>(target_) = ScreenPlacement(frame_, target_width_, target_height_, fit_);
         interface_ = gpu_.MakeImage(target_width_, target_height_, 1, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, kSceneFormat);
         static_cast<Placement &>(interface_) = static_cast<const Placement &>(target_);
@@ -3368,6 +3403,109 @@ private:
 
     // Lays what the interface's target holds over the screen, and empties it, so that what comes next covers or reads it as it did when drawn straight on.
     // Onto the screen even while a surface is being drawn to, which carries on after.
+    // Whether what's drawn now goes onto linear light: the screen or a surface before the frame's finish. The interface's target is always in the display's encoding.
+    bool DrawingLinear() const { return scene_linear_ && !(drawing_interface_ && drawing_to_ == TextureId::None); }
+
+    // Before colour is drawn on a surface: linear light drawn onto part of one still holding a finished picture brings that picture back to linear
+    // first, so the surface holds one kind throughout. Before rendering begins, as converting needs it paused.
+    void BeforeWrite(bool whole) {
+        if (drawing_to_ != TextureId::None && DrawingLinear() && !whole && !linear_held_.contains(drawing_to_)) {
+            PauseRendering();
+            Convert(Current(drawing_to_), true);
+            linear_held_.insert(drawing_to_);
+        }
+    }
+
+    // A surface drawn on holds what it was drawn in.
+    void NoteWritten() {
+        if (drawing_to_ != TextureId::None) {
+            NoteHeld(drawing_to_, DrawingLinear());
+        }
+    }
+
+    bool CopyKeepsKind(const Tick::Blit &step, bool from_linear) const {
+        if (step.to == TextureId::None) {
+            return from_linear == scene_linear_;
+        }
+        if (!Current(step.to).surface) {
+            return !from_linear;
+        }
+        // Linear light can go into any surface, brought back to linear first; a finished picture only into one that holds one, or wholly.
+        return from_linear || WholeOf(step) || !linear_held_.contains(step.to);
+    }
+
+    bool WholeOf(const Tick::Blit &step) const {
+        const Image &to = Current(step.to);
+        return step.to_rect.x == 0 && step.to_rect.y == 0 && step.to_rect.width >= to.logical_width && step.to_rect.height >= to.logical_height;
+    }
+
+    void NoteHeld(TextureId id, bool linear) {
+        if (linear) {
+            linear_held_.insert(id);
+        } else {
+            linear_held_.erase(id);
+        }
+    }
+
+    static Color Decode(const Color &color) {
+        const auto channel = [](float c) { return c <= 0.04045f ? std::max(c, 0.0f) / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f); };
+        return {channel(color.r), channel(color.g), channel(color.b), color.a};
+    }
+
+    // 2D on the screen past the world brings the frame's finish: what's laid over the whole picture (the interface's passes, fades, the title's, opening's and
+    // attract's pictures), which the game made for the display's encoding. Depth of field and the shadow volumes' darkening are full-frame too, but are
+    // the scene's own steps.
+    bool EndsLinear(const Tick::FlatRecord &record) const {
+        switch (playing_pass_.value_or(Pass::Screen)) {
+            case Pass::Overlay:
+            case Pass::Menu:
+            case Pass::Fade:
+            case Pass::Title:
+            case Pass::Screen:
+                return true;
+            case Pass::DepthOfField:
+            case Pass::Shadows:
+                return false;
+            default:
+                return record.layer == Layer2D::Cover || record.layer == Layer2D::Window;
+        }
+    }
+
+    // The frame's finish: the screen's linear light tone-mapped for SDR and encoded, in place, once, and any surface's with it. From here the frame is
+    // drawn in the display's encoding, as the game's art is: the interface, the 2D over the frame, anti-aliasing and the output pass work as they did before
+    // the scene was linear, and nothing holds linear light until the next frame starts. Where interface draws come before some of the world (menu models,
+    // a few effects), that world is drawn in the display's encoding too.
+    void FinishScene() {
+        if (!scene_linear_) {
+            return;
+        }
+        scene_linear_ = false;
+        PauseRendering();
+        Convert(target_, false, !frame_hdr_);
+        for (const TextureId id : linear_held_) {
+            Convert(Current(id), false, false);
+        }
+        linear_held_.clear();
+    }
+
+    // Finishes an image holding linear light in place, tone-mapped or only encoded, or (undo) brings one only encoded back to linear. Surfaces are only
+    // encoded, so that undoing is exact: a surface's highlights drawn back after the finish clip where the screen's eased.
+    void Convert(const Image &image, bool undo, bool tone_map = false) {
+        const VkCommandBuffer commands = frames_[frame_index_].commands;
+        CopiesDone(commands, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+        vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_COMPUTE, pipelines_.Finish());
+        const VkDescriptorImageInfo scene = {VK_NULL_HANDLE, image.view, VK_IMAGE_LAYOUT_GENERAL};
+        VkWriteDescriptorSet        write = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+        write.descriptorCount = 1;
+        write.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+        write.pImageInfo = &scene;
+        pipelines_.PushDescriptors()(commands, VK_PIPELINE_BIND_POINT_COMPUTE, pipelines_.FinishLayout(), 0, 1, &write);
+        const FinishConstants constants = {.size = {image.width, image.height}, .tone_map = tone_map ? 1u : 0u, .toe = host_.tone_map_toe, .undo = undo ? 1u : 0u};
+        vkCmdPushConstants(commands, pipelines_.FinishLayout(), VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(constants), &constants);
+        vkCmdDispatch(commands, (image.width + 7) / 8, (image.height + 7) / 8, 1);
+        CopiesDone(commands);
+    }
+
     void LayInterface() {
         if (drawing_interface_) {
             PauseRendering();
@@ -3376,6 +3514,7 @@ private:
         if (!interface_holds_) {
             return;
         }
+        FinishScene(); // the interface is in the display's encoding
         PauseRendering();
         const TextureId drawing_to = std::exchange(drawing_to_, TextureId::None);
         EnsureRendering();
@@ -3421,7 +3560,8 @@ private:
         color.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
         color.loadOp = clear || clear_interface ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
         color.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-        color.clearValue.color = clear_interface ? VkClearColorValue{{0.0f, 0.0f, 0.0f, 0.0f}} : VkClearColorValue{{host_.clear_color.r, host_.clear_color.g, host_.clear_color.b, host_.clear_color.a}};
+        const Color frame_clear = DrawingLinear() ? Decode(host_.clear_color) : host_.clear_color;
+        color.clearValue.color = clear_interface ? VkClearColorValue{{0.0f, 0.0f, 0.0f, 0.0f}} : VkClearColorValue{{frame_clear.r, frame_clear.g, frame_clear.b, frame_clear.a}};
         interface_clear_ = interface_clear_ && !clear_interface;
         const bool own_depth = target.depth_view != VK_NULL_HANDLE;
         VkRenderingAttachmentInfo depth = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
@@ -3720,7 +3860,11 @@ private:
         constants.alpha_test = static_cast<std::uint32_t>(material.alpha_test);
         constants.flags = (textured ? kTextured : 0u) | (material.black_is_clear ? kBlackIsClear : 0u) | (material.fogged ? kFog : 0u) |
                           (textured && (!image.has_alpha || material.ignore_texture_alpha) ? kNoTextureAlpha : 0u) |
-                          (drawing_interface_ && drawing_to_ == TextureId::None && material.blend == Blend::Opaque ? kSolidAlpha : 0u);
+                          (drawing_interface_ && drawing_to_ == TextureId::None && material.blend == Blend::Opaque ? kSolidAlpha : 0u) |
+                          (DrawingLinear() ? kLinearOut : 0u) | (textured && linear_held_.contains(material.albedo) ? kTexelLinear : 0u);
+        if (material.writes_color) {
+            NoteWritten();
+        }
         if (host_.class_view) {
             std::ranges::copy(ClassColor(classed), constants.class_color);
         }
@@ -3746,6 +3890,9 @@ private:
         const Material &material = draw.material;
         const bool      textured = material.albedo != TextureId::None;
         const Image    &image = Current(textured ? material.albedo : white_);
+        if (material.writes_color) {
+            BeforeWrite(false);
+        }
         EnsureRendering();
         scene_depth_touched_ = scene_depth_touched_ || rendering_scene_depth_;
         VkDescriptorBufferInfo binding = {frame.objects.buffer, object * kObjectStride, sizeof(ObjectConstants)};
@@ -3772,6 +3919,9 @@ private:
         const Material    &material = draw.material;
         const bool         textured = material.albedo != TextureId::None;
         const Image       &image = Current(textured ? material.albedo : white_);
+        if (material.writes_color) {
+            BeforeWrite(false);
+        }
         EnsureRendering();
         scene_depth_touched_ = scene_depth_touched_ || rendering_scene_depth_;
         const bool         lines = draw.primitive == Primitive2D::Lines || draw.primitive == Primitive2D::LineStrip;
@@ -4126,6 +4276,9 @@ private:
     Image                                 interface_;                 // the interface's own target, the screen's size
     bool                                  drawing_interface_ = false; // while playing: interface draws are going into it
     bool                                  interface_holds_ = false;   // while playing: it holds what hasn't been laid on the screen yet
+    bool                                  scene_linear_ = false;      // while playing: the screen holds linear light, not yet finished (FinishScene)
+    bool                                  frame_hdr_ = false;         // while playing: the frame goes to an HDR window, so its finish leaves light past white
+    std::unordered_set<TextureId>         linear_held_;               // render thread: surfaces holding linear light, drawn or copied into before a finish
     bool                                  interface_clear_ = true;    // while playing: it's to be cleared the next time it's drawn into
     bool                                  interface_depth_ready_ = false; // while playing: the interface's depth has been copied from the scene's this frame
     bool                                  screen_on_interface_depth_ = false; // while playing: drawing on the screen against the interface's depth

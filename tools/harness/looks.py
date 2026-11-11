@@ -4,7 +4,8 @@
 For each scene it writes <out>/<scene>.png: the reference, the candidate, and where the candidate is brighter (red) or darker (blue), from SHOWN_FROM levels
 of change up. It also writes <out>/looks.md: a table with the overall brightness, the region of a 4 by 4 grid whose brightness moved most and the one whose
 colour moved most, how much of the picture is near black, and how far the reference's near-black pixels moved; then each scene's whole grid of brightness
-changes. A scene whose darks moved DARKS_MOVED levels or more is marked, lifted or crushed: "dark maps stay dark" measured rather than assumed.
+changes. A scene whose darks moved DARKS_MOVED levels or more is marked, lifted or crushed, and so is one whose near-black share grew or shrank by
+SHARE_MOVED points, which the darks' own move misses when what was lit goes dark: "dark maps stay dark" measured rather than assumed.
 Nothing here decides whether a scene looks correct; it says where to look. A region's mean can hide changes that cancel inside it, which the panel shows.
 """
 import argparse, json
@@ -21,6 +22,8 @@ NEAR_BLACK = 24
 SHOWN_FROM = 4
 # How far, on average, the reference's near-black pixels have to move for a scene to be marked.
 DARKS_MOVED = 4.0
+# Points of the picture the near-black share has to grow or shrink by for a scene to be marked.
+SHARE_MOVED = 5.0
 # How much of the reference has to be near black for its darks to be judged at all, in percent.
 DARKS_COUNTED_FROM = 1.0
 
@@ -90,6 +93,10 @@ def main():
             change = float((lit_after[dark] - lit_before[dark]).mean())
             darks = f"{change:+.1f}"
             mark = "**darks lifted**" if change >= DARKS_MOVED else "**darks crushed**" if change <= -DARKS_MOVED else ""
+        if not mark and dark_after - dark_before >= SHARE_MOVED:
+            mark = "**more near black**"
+        elif not mark and dark_before - dark_after >= SHARE_MOVED:
+            mark = "**less near black**"
         rows.append(f"| {name} | {lit_before.mean():.1f} to {lit_after.mean():.1f} | row {r + 1}, column {c + 1}: {moved[r, c]:+.1f} "
                     f"| row {cr + 1}, column {cc + 1}: {colour[cr, cc]:.1f} | {dark_before:.1f}% to {dark_after:.1f}% | {darks} | {mark} |")
         table = ["| " + " | ".join(f"column {i + 1}" for i in range(GRID)) + " |", "|---" * GRID + "|"]

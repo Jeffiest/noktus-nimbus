@@ -38,7 +38,7 @@ Where light changes on purpose (step 7 on), exact comparison can't pass, so:
 writes each scene as reference, candidate and a change panel (red brighter, blue darker, from 4 levels) to `<candidate>/looks/`, and `looks.md`: overall
 brightness, the region of a 4 by 4 grid whose brightness moved most and the one whose colour did, how much is near black, and how far the reference's
 near-black pixels moved on average, then each scene's whole grid. A scene whose darks moved 4 levels or more is marked **darks lifted** or **darks
-crushed**. It says where to look; the owner judges. Run on the host: the SDK has no numpy.
+crushed**, or **more near black** or **less near black** where that share moves 5 points. It says where to look; the owner judges. Run on the host: the SDK has no numpy.
 
 ## Passes
 
