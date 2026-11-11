@@ -146,24 +146,32 @@ void Gpu::FreeMemory(VkDeviceMemory memory) const {
     vkFreeMemory(device_, memory, nullptr);
 }
 
-GpuMemory Gpu::TakeMemoryInUse() const {
-    GpuMemory budget;
+// The largest of the GPU's own heaps: on a card, its memory; other device-local heaps are small windows the CPU writes through.
+Gpu::HeapRoom Gpu::Room() const {
+    VkPhysicalDeviceMemoryBudgetPropertiesEXT heaps = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT};
+    VkPhysicalDeviceMemoryProperties2         properties = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2};
     if (knows_budget_) {
-        VkPhysicalDeviceMemoryBudgetPropertiesEXT heaps = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT};
-        VkPhysicalDeviceMemoryProperties2         properties = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2};
         properties.pNext = &heaps;
-        vkGetPhysicalDeviceMemoryProperties2(physical_, &properties);
-        for (std::uint32_t i = 0; i < properties.memoryProperties.memoryHeapCount; i++) {
-            if ((properties.memoryProperties.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) != 0) {
-                budget.device_budget += heaps.heapBudget[i];
-                budget.device_usage += heaps.heapUsage[i];
-            }
+    }
+    vkGetPhysicalDeviceMemoryProperties2(physical_, &properties);
+    HeapRoom room;
+    for (std::uint32_t i = 0; i < properties.memoryProperties.memoryHeapCount; i++) {
+        const VkMemoryHeap &heap = properties.memoryProperties.memoryHeaps[i];
+        if ((heap.flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) != 0 && heap.size > room.size) {
+            room.size = heap.size;
+            room.budget = knows_budget_ ? heaps.heapBudget[i] : 0;
+            room.usage = knows_budget_ ? heaps.heapUsage[i] : 0;
         }
     }
+    return room;
+}
+
+GpuMemory Gpu::TakeMemoryInUse() const {
+    const HeapRoom         room = Room();
     const std::scoped_lock hand(memory_lock_);
     GpuMemory              taken = in_use_;
-    taken.device_budget = budget.device_budget;
-    taken.device_usage = budget.device_usage;
+    taken.device_budget = room.budget;
+    taken.device_usage = room.usage;
     in_use_.most_blocks = in_use_.blocks;
     in_use_.most_device_bytes = in_use_.device_bytes;
     return taken;

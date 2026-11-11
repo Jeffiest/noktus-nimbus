@@ -146,7 +146,7 @@ struct GpuMemory {
     std::uint64_t device_bytes = 0; /**< In the GPU's own memory. */
     std::uint64_t most_device_bytes = 0;
     std::uint64_t host_bytes = 0;   /**< In the host's. */
-    std::uint64_t device_budget = 0; /**< What the system lets this process have of the GPU's memory now, everything of its included. 0 if the driver can't say. */
+    std::uint64_t device_budget = 0; /**< What the system lets this process have of the GPU's memory now, everything of its included. 0 if the driver can't say. The largest device-local heap's. */
     std::uint64_t device_usage = 0;  /**< And what it has, by the driver's count: more than device_bytes by what the driver keeps for itself. */
 };
 
@@ -232,6 +232,15 @@ void SetAntiAliasing(Renderer &renderer, AntiAliasing mode);
  * upscaler, not built.
  */
 void SetRenderScale(Renderer &renderer, float scale);
+
+/** What there's room for in the GPU's memory, to choose settings that fit, and the window's size in pixels, which the render scale multiplies. */
+struct MemoryRoom {
+    std::uint64_t heap = 0;   /**< The GPU's own memory in all. */
+    std::uint64_t budget = 0; /**< What the system lets this process have of it now, everything of its own included. 0 if the driver can't say. */
+    std::uint32_t window_width = 0;
+    std::uint32_t window_height = 0;
+};
+MemoryRoom RoomFor(const Renderer &renderer);
 
 /** How many ticks a second to expect, when paced. */
 void SetTickRate(Renderer &renderer, double ticks_per_second);

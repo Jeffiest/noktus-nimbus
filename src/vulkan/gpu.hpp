@@ -140,6 +140,13 @@ public:
     void   MakeDepth(std::uint32_t width, std::uint32_t height, VkImage *image, VkDeviceMemory *memory, VkImageView *view) const;
     /** Frees memory MakeDepth gave. */
     void   FreeMemory(VkDeviceMemory memory) const;
+    /** The GPU's own memory: its size, and what the system lets this process have of it now and what it has, both 0 if the driver can't say. */
+    struct HeapRoom {
+        VkDeviceSize size = 0;
+        VkDeviceSize budget = 0;
+        VkDeviceSize usage = 0;
+    };
+    HeapRoom Room() const;
     /** What's held now, and the most since the last call, which starts the count of most again. */
     GpuMemory TakeMemoryInUse() const;
 

@@ -604,6 +604,11 @@ public:
         }
     }
 
+    MemoryRoom Room() const {
+        const Gpu::HeapRoom room = gpu_.Room();
+        return {.heap = room.size, .budget = room.budget, .window_width = window_width_, .window_height = window_height_};
+    }
+
     void SetRenderScale(float scale) {
         render_scale_ = scale;
         Scaled(window_width_, window_height_, &wanted_width_, &wanted_height_);
@@ -4148,6 +4153,10 @@ void SetHdrPatches(Renderer &renderer, std::span<const HdrPatch> patches) {
 
 void SetFrameLimit(Renderer &renderer, double frames_per_second) {
     static_cast<VulkanRenderer &>(renderer).SetFrameLimit(frames_per_second);
+}
+
+MemoryRoom RoomFor(const Renderer &renderer) {
+    return static_cast<const VulkanRenderer &>(renderer).Room();
 }
 
 void SetRenderScale(Renderer &renderer, float scale) {
