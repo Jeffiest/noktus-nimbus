@@ -1,0 +1,105 @@
+# Step 7 plan
+
+**Proposed 2026-11-11, for the owner to agree.** Nothing here is built yet.
+
+Step 7 in [BUILD_ORDER.md](BUILD_ORDER.md): the scene goes linear with a neutral tone map, a first pass over the game's blends follows at once, then per-pixel light from the game's presets, a sun arc with the moon fading in, event script lights, thunder, an ambient floor (GI tier 1), real part lamps and fires, interiors' painted light kept as lightmaps, and a minimum brightness on faces. Done when each time of day looks correct in every scene, and dark maps stay dark.
+
+## Where it starts
+
+Read from the code on 2026-11-11, and measured where it says so:
+
+- **Everything is in gamma.** The scene is RGBA16F holding today's gamma values (step 5). Textures are sampled as stored, blends happen on gamma values, and the output pass sends the picture as it is in SDR, or decodes it with gamma 2.2 for HDR.
+- **Light is per vertex and per draw.** `mesh.vert` sums up to 4 directional lights over ambient, saturating at twice a texture's brightness (`kBrightest`, 255/128), and each `MeshDraw` carries its own `Lighting`. Nothing is lit per pixel, and there are no point lights.
+- **The clamp.** `draw2d.frag` clamps what it writes to 0..1, as an 8-bit target would. That stopgap was agreed to go when the scene goes linear: see [DECISIONS.md](DECISIONS.md).
+- **Linear, measured in step 5.** Today's colours blended in linear, with no lighting or tuning, in `MoonSea/disc-derived/runs/linear-preview`. Half the scenes barely change: the median is 2.9% of pixels off by more than 16 levels. Fog and haze change a lot, mostly darker: `attract` 57%, `matataki_fog` 38%, `town_muska` 33%, `town_matataki` 28%.
+- **The game's light data** is in the survey under "Lighting, shadow and water survey" in `MoonSea/MoonSea-notes.md`. In brief:
+  - cfg presets by time;
+  - event scripts setting lights;
+  - 27 part lamp records;
+  - about 490 fire records, none of which lights anything today;
+  - `CFakePointLight` on the player near town fires;
+  - interiors with morning, evening and night textures.
+
+## Order of work
+
+From what changes least towards what changes most. Linear stays behind a switch until slice 2 is accepted, so the game never ships with blends that are wrong.
+
+Every slice ends with all 44 scenes captured, plus slice 0's time-of-day scenes. Exact comparison still holds wherever nothing should change: the interface, unlit 2D, and every slice with the switch off. Where light changes on purpose, the owner judges side by side, with slice 0's numbers beside the pictures. As in step 6, no difference passes quietly.
+
+0. **Time of day in the harness.**
+   - Each town gets scenes at morning, day, evening and night. A Chronicle hook sets the clock on a jump, in `port/src`, never `ps2/src`.
+   - Add an interior at each of its times, a dark dungeon floor, a fire-lit floor and a thunder moment.
+   - A "looks correct" report goes with the pictures:
+     - side-by-side sheets;
+     - mean brightness and colour in a grid of regions;
+     - how much of the picture is near black, against the reference, which is how "dark maps stay dark" gets checked rather than assumed.
+1. **Linear, behind `DC_NOKTUS_LINEAR`.**
+   - **Converted to linear:**
+     - textures, through sRGB views of the same images, so filtering and mips happen in linear;
+     - the colours the game gives: vertex colours, tints, light colours, fog and clear colours, and 2D in the scene.
+   - **Blending:** blends work on linear values, and the clamp goes.
+   - **Output:** a neutral tone map, then the encoding back. Untouched art comes out as it went in.
+   - **Interface:** the interface target stays in display encoding and is laid over after the tone map, in HDR too. Retail 2D therefore stays exactly as today's. Full-frame pictures (title, opening, attract) round-trip unchanged where nothing blends over them.
+   - **Surfaces:** copies of the scene that are kept (water, depth of field, the dungeon menu's backdrop) are float or sRGB, so darks don't band.
+   - **Anti-aliasing:** TAA weights its history by tone-mapped brightness, as is standard in linear. SMAA finds edges on encoded brightness, as its reference expects.
+   - **Checks:**
+     - With the switch off, all 44 scenes are identical.
+     - With it on, the pictures should match step 5's preview, and differences from it are explained.
+     - The owner checks HDR on the LG CX.
+2. **The first pass over the blends.**
+   - **Fog** is mixed in the shader. It keeps today's look by mixing in display encoding, since fog is a colour the game paints, not a medium yet. Step 11 revisits it with haze.
+   - **Blends:** alpha-blended surfaces and effects stay linear, as PBR wants.
+   - **Tuning:** where a scene goes wrong, the effect's own colour or alpha is tuned by class, and each change is listed. The preview's worst scenes come first: attract, Matataki's fog, Muska.
+   - **Effects reading the scene:** depth of field, haze and water now read linear float.
+   - **Default:** once the owner accepts the result, linear becomes the default and the switch goes.
+3. **Per-pixel light.**
+   - The same lights as today, with diffuse light worked out for each pixel in a mesh fragment shader of its own.
+   - No specular: the game's surfaces are rough, and Stage 2's material maps add it.
+   - Light past twice the texture's brightness no longer clips per channel. It reaches the tone map, which eases it, and in HDR it becomes highlights. This is the first place the look changes on purpose.
+4. **The scene's light, in Noktus's words.**
+   - **Light for the whole tick:** a sun and a moon, the ambient floor and the fog, in place of copies on every draw. Per-draw adjustments stay per draw: `CHARA_AMBIENT`, the `__T` boost, tints.
+   - **Sun arc** (survey decision 4): the sun's direction follows the time of day along an arc, with the presets' colours. The sun fades out as the moon fades in.
+   - **Scripted lights still win:** what event scripts and the title and opening set is unchanged.
+   - **Thunder** becomes a flash of light rather than a tint.
+   - **Ambient** becomes the ambient floor, from each scene's retail `AMBIENT`.
+5. **Point lights.**
+   - Small real lights with a limited radius (decision 5):
+     - fires (`CFireOmni`, `PT_FIRE`, and town and interior fire records);
+     - the 27 part lamps;
+     - the Atlamillia lamp.
+   - They're drawn by clustered forward lighting: see the owner's question 3.
+   - Each light keeps a key, so it moves between ticks like everything else. A fire's flicker comes from its own animation.
+   - `CFakePointLight` goes once the fire it faked lights the player.
+6. **Interiors, faces and the frame-name flags.**
+   - **Interiors:** their painted morning, evening and night light stays as lightmaps (decision 1). The map isn't lit a second time, and real light falls only on characters and moving things.
+   - **Faces and eyes** (`__C`) are lit, with a minimum brightness (decision 2).
+   - **`__T` and `__APP`:** `__T` keeps its flat look (decision 7). `__APP` stays additive, with a light of its own where it's a lamp.
+7. **Every time of day.** Every scene at each time, in the game, judged by the owner. The sun's lowest point, light strengths and the ambient floor are tuned by eye, and dark maps stay dark. Then step 7 is done.
+
+## Speed
+
+The speed goal in [DECISIONS.md](DECISIONS.md) stands. Per-pixel light and clustering add GPU work. Each slice measures GPU time by pass on the 44 scenes, and the owner measures the laptop at slices 3 and 5.
+
+**Not measured while the owner's other project is building (2026-11-11):** the machine isn't steady enough for timing then, so those numbers wait.
+
+## For the owner
+
+1. **This plan,** and the order of the slices.
+2. **The tone map.** Recommended: Khronos PBR Neutral.
+   - It leaves colours up to about 0.8 exactly as they are and eases only what's brighter, so most of the picture stays as today's while bright light stops clipping.
+   - ACES shifts hues and adds contrast. AgX washes out saturated colour. Neither suits "look like Chronicle".
+   - Inferred, not measured: the first pictures come in slice 1.
+3. **Point lights.** Recommended: clustered forward. A small compute pass sorts lights into a grid of the view, and each pixel reads only its own cell's lights.
+   - The alternative is a short light list per draw. It's simpler, but breaks on the large map meshes drawn piece by piece from one mesh, which would need every fire on the floor.
+   - Clustered is what modern forward renderers use, and steps 8 and 9 build on it.
+4. **The interface outside linear.** Recommended: kept in display encoding and laid over after the tone map, so retail 2D stays exact.
+   - The cost: 2D among the scene (`Layer2D::World`) is linear like the scene, so a sprite in the world may blend a little differently from one on the interface.
+5. **Fog's look kept** in slice 2 by mixing it in display encoding, until step 11. Recommended, since otherwise towns go darker, as the preview shows.
+
+## Not in this step
+
+- Shadow maps (step 8): the stencil volumes and `kage__*` stay.
+- Ambient occlusion, probes and bounce (step 9).
+- Water's own pass (step 10).
+- Final effect tuning and haze from depth (step 11).
+- Presets' numbers (step 12).

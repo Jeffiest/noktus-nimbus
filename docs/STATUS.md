@@ -1,6 +1,6 @@
 # Status
 
-Updated 2026-11-08.
+Updated 2026-11-11.
 
 ## Now
 
@@ -8,7 +8,7 @@ Stage 1 step 6 has begun, on the owner's go-ahead of 2026-11-07, to the plan the
 
 ## Next
 
-The slices in [STEP6_PLAN.md](STEP6_PLAN.md). Windows and macOS for [STEP4_PLAN.md](STEP4_PLAN.md). Left from step 5: scRGB stutters on the owner's 4090 where HDR10 doesn't, and HDR on a laptop whose panel Intel drives.
+Step 7, once the owner agrees [STEP7_PLAN.md](STEP7_PLAN.md). From step 6, the owner comparing the anti-aliasing in the game and its GPU time. Windows and macOS for [STEP4_PLAN.md](STEP4_PLAN.md). Left from step 5: scRGB stutters on the owner's 4090 where HDR10 doesn't, and HDR on a laptop whose panel Intel drives.
 
 ## Claims
 
@@ -18,6 +18,7 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
 |---|---|---|---|
 | Step 4 | Claude | 2026-11-06 | Finishing the step, with the owner's go-ahead: Windows and macOS next |
 | Step 6 | Claude | 2026-11-07 | Materials and passes, on the owner's go-ahead: [STEP6_PLAN.md](STEP6_PLAN.md), slices 1 to 6 built; slice 7 (motion vectors) built; slice 8 (anti-aliasing): TAA, SMAA, SMAA T2x and supersampling built, for the owner to compare in the game and time |
+| Step 7 | Claude | 2026-11-11 | Linear and real lighting, on the owner's go-ahead: [STEP7_PLAN.md](STEP7_PLAN.md) proposed, waiting for the owner to agree it |
 | Old renderer | Claude | 2026-11-07 | Off by default, with a toggle for testing, on the owner's order: [REMOVAL_PLAN.md](REMOVAL_PLAN.md) |
 
 ## Done so far

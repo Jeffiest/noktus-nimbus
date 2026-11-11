@@ -79,6 +79,7 @@ without softening the game's textures.
 The scene goes linear with a neutral tone map, and a first pass over the game's blends follows at once, so nothing stays
 wrong until step 11. Then per-pixel lights from cfg presets, sun arc with moon fade, event script lights, thunder, ambient floor (GI tier 1), real
 part lamps and fires, interiors as baked lightmaps, minimum brightness on faces.
+Plan: [STEP7_PLAN.md](STEP7_PLAN.md).
 Done when: each time of day looks correct in every scene, and dark maps stay dark.
 
 **8. Shadows (M).**
