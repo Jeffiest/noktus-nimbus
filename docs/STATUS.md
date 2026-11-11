@@ -18,7 +18,7 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
 |---|---|---|---|
 | Step 4 | Claude | 2026-11-06 | Finishing the step, with the owner's go-ahead: Windows and macOS next |
 | Step 6 | Claude | 2026-11-07 | Materials and passes, on the owner's go-ahead: [STEP6_PLAN.md](STEP6_PLAN.md), slices 1 to 6 built; slice 7 (motion vectors) built; slice 8 (anti-aliasing): TAA, SMAA, SMAA T2x and supersampling built, for the owner to compare in the game and time |
-| Step 7 | Claude | 2026-11-11 | Linear and real lighting, on the owner's go-ahead: [STEP7_PLAN.md](STEP7_PLAN.md) proposed, waiting for the owner to agree it |
+| Step 7 | Claude | 2026-11-11 | Linear and real lighting, on the owner's go-ahead: [STEP7_PLAN.md](STEP7_PLAN.md) the owner's four choices recorded; slice 0 (time of day in the harness, `looks.py`) built |
 | Old renderer | Claude | 2026-11-07 | Off by default, with a toggle for testing, on the owner's order: [REMOVAL_PLAN.md](REMOVAL_PLAN.md) |
 
 ## Done so far
@@ -133,6 +133,7 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
 - 2026-11-07: step 6, slice 1: passes reach Noktus, recorded beside each command and checked against Chronicle's count on every tick of the 44 scenes, offscreen, with no difference and identical pictures. The first opening of Options is first-use text on the game's thread, the button symbols' PNG above all: what was measured is in [STEP6_PLAN.md](STEP6_PLAN.md). Next: slice 2, and decoding the symbols and fonts before they're first needed.
 - 2026-11-09: step 6, slice 7 part (a): with `VulkanHost::motion`, each frame writes where each pixel was in the frame shown before, and how little its history counts, as FSR and DLSS take them; cameras, rigid and immediate meshes so far. Off by default, and nothing drawn changes either way: see [STEP6_PLAN.md](STEP6_PLAN.md).
 - 2026-11-09: step 6, slice 7 part (b) and sprites: posed meshes keep the frame before's positions in a buffer of their own, and sprites in the scene are carried to the frame before's camera, so both say where they were. `VulkanHost::motion_view` shows the motion in place of the picture, for checking by eye.
+- 2026-11-11: step 7, slice 0: ten scenes for times of day, a brazier-lit temple and a lightning flash (54 in all, each captured twice identically, added to `reference/noktus-text-once`), and `tools/harness/looks.py`, which puts two folders side by side with brightness by region and how far the darks moved, for judging light that changes on purpose: see [STEP7_PLAN.md](STEP7_PLAN.md).
 - 2026-11-09: the harness's reference is now `reference/noktus-text-once`: Chronicle painting text's edges once moved the letters' soft shadows by up to 13 levels in ten menu scenes, nothing else, accepted by the owner.
 - 2026-11-09: step 6, slice 8: TAA at the picture's own size with a light sharpen, before the interface goes on, switched live with `SetAntiAliasing` (Chronicle: Options, Display, Anti-Aliasing, off by default). Jitter goes on world draws only, as slice 7 placed it. The sky now writes its own motion, and pictures over the whole frame are shown as drawn.
 - 2026-11-09: step 6, slice 8: SMAA 1x, the reference's (MIT, in `third_party/smaa`, credited), with edges predicated on depth so texture detail isn't blurred, leaving the 2D shown as drawn alone.

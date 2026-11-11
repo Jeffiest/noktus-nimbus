@@ -29,6 +29,17 @@ difference images to `diffs/`, and exits with status 1 if any scene differs.
   (2026-11-03, RTX 3070, driver 595.99.02). If that stops holding, find out why before trusting a result.
 - A different GPU or driver may change pixels, so keep reference and candidate on the same machine and driver.
 
+## Looks correct
+
+Where light changes on purpose (step 7 on), exact comparison can't pass, so:
+
+    python3 tools/harness/looks.py <reference folder> <candidate folder>
+
+writes each scene as reference, candidate and a change panel (red brighter, blue darker, from 4 levels) to `<candidate>/looks/`, and `looks.md`: overall
+brightness, the region of a 4 by 4 grid whose brightness moved most and the one whose colour did, how much is near black, and how far the reference's
+near-black pixels moved on average, then each scene's whole grid. A scene whose darks moved 4 levels or more is marked **darks lifted** or **darks
+crushed**. It says where to look; the owner judges. Run on the host: the SDK has no numpy.
+
 ## Passes
 
 Every capture also writes a pass trace beside each picture (`DC_PASS_TRACE`). Then:
@@ -68,9 +79,12 @@ The default reference, `reference/noktus-text-once`, holds the pictures Noktus m
 
 The scene `main_menu` only reaches the PAUSE screen; the menu itself is `town_menu` and the `menu_*` scenes, one for each of its rows. A scene proves nothing about a screen it doesn't reach, so look at a new one before trusting its number.
 
-`scenes.json` lists 43 at 1280x720: town at each time of day, interiors at each time of day, all seven dungeons, a back
-floor, an in-engine cutscene, Georama mode, menus, floor select, title, attract and opening. They use Chronicle's test
-hooks (`docs/PC.md`, "Test hooks"), including `--town-clock`, `--town-interior` and `--dungeon-ura`, added on `noktus`.
+`scenes.json` lists 54 at 1280x720: town at each time of day, interiors at each time of day, all seven dungeons, a back floor, an in-engine cutscene,
+Georama mode, menus, floor select, title, attract and opening. Added for step 7 on 2026-11-11: Norune and its interior in the morning, Muska and
+Queens at morning, evening and night (Queens takes until about frame 1,000 to settle into a time, its canal lamps lit at night), and sub map 40's
+temple, lit by four braziers, calm (`temple_s40`) and in a lightning flash (`thunder_s40`, frame 256). Each was captured twice, identically, the flash
+included. Map 40 is one of the three with lightning (24, 40 and 50, `EdThunderEffect`). They use Chronicle's test hooks (`docs/PC.md`, "Test hooks"),
+including `--town-clock`, `--town-interior` and `--dungeon-ura`, added on `noktus`.
 
 ## Gaps
 

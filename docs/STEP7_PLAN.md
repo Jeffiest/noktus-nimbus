@@ -1,6 +1,6 @@
 # Step 7 plan
 
-**Proposed 2026-11-11, for the owner to agree.** Nothing here is built yet.
+**Proposed 2026-11-11.** The owner chose questions 2 to 5 the same day, as recommended: see [DECISIONS.md](DECISIONS.md). Slice 0 begun on their go-ahead.
 
 Step 7 in [BUILD_ORDER.md](BUILD_ORDER.md): the scene goes linear with a neutral tone map, a first pass over the game's blends follows at once, then per-pixel light from the game's presets, a sun arc with the moon fading in, event script lights, thunder, an ambient floor (GI tier 1), real part lamps and fires, interiors' painted light kept as lightmaps, and a minimum brightness on faces. Done when each time of day looks correct in every scene, and dark maps stay dark.
 
@@ -24,9 +24,9 @@ Read from the code on 2026-11-11, and measured where it says so:
 
 From what changes least towards what changes most. Linear stays behind a switch until slice 2 is accepted, so the game never ships with blends that are wrong.
 
-Every slice ends with all 44 scenes captured, plus slice 0's time-of-day scenes. Exact comparison still holds wherever nothing should change: the interface, unlit 2D, and every slice with the switch off. Where light changes on purpose, the owner judges side by side, with slice 0's numbers beside the pictures. As in step 6, no difference passes quietly.
+Every slice ends with all 54 scenes captured, slice 0's included. Exact comparison still holds wherever nothing should change: the interface, unlit 2D, and every slice with the switch off. Where light changes on purpose, the owner judges side by side, with slice 0's numbers beside the pictures. As in step 6, no difference passes quietly.
 
-0. **Time of day in the harness.**
+0. **Time of day in the harness.** Built 2026-11-11: what was added is in [the harness README](../tools/harness/README.md). Norune, Matataki, Queens and Muska each have morning, day, evening and night, and so does Norune's interior `i01h01`. The dark dungeon floor is `dungeon_moon_sea` (62% of it near black). **Gaps:** `town_map4` has one time, and there's no fire-lit dungeon floor: Divine Beast Cave's is still in its tutorial pages at frame 3,000, so sub map 40's braziers stand in. Run on step 5's linear preview, `looks.py` marks `main_menu` and `bait_board` as darks lifted (the pause screen's darkening, by 9.5 levels) and `attract` as darks crushed, for slice 2.
    - Each town gets scenes at morning, day, evening and night. A Chronicle hook sets the clock on a jump, in `port/src`, never `ps2/src`.
    - Add an interior at each of its times, a dark dungeon floor, a fire-lit floor and a thunder moment.
    - A "looks correct" report goes with the pictures:
@@ -43,7 +43,7 @@ Every slice ends with all 44 scenes captured, plus slice 0's time-of-day scenes.
    - **Surfaces:** copies of the scene that are kept (water, depth of field, the dungeon menu's backdrop) are float or sRGB, so darks don't band.
    - **Anti-aliasing:** TAA weights its history by tone-mapped brightness, as is standard in linear. SMAA finds edges on encoded brightness, as its reference expects.
    - **Checks:**
-     - With the switch off, all 44 scenes are identical.
+     - With the switch off, all 54 scenes are identical.
      - With it on, the pictures should match step 5's preview, and differences from it are explained.
      - The owner checks HDR on the LG CX.
 2. **The first pass over the blends.**
@@ -78,23 +78,23 @@ Every slice ends with all 44 scenes captured, plus slice 0's time-of-day scenes.
 
 ## Speed
 
-The speed goal in [DECISIONS.md](DECISIONS.md) stands. Per-pixel light and clustering add GPU work. Each slice measures GPU time by pass on the 44 scenes, and the owner measures the laptop at slices 3 and 5.
+The speed goal in [DECISIONS.md](DECISIONS.md) stands. Per-pixel light and clustering add GPU work. Each slice measures GPU time by pass on the 54 scenes, and the owner measures the laptop at slices 3 and 5.
 
 **Not measured while the owner's other project is building (2026-11-11):** the machine isn't steady enough for timing then, so those numbers wait.
 
 ## For the owner
 
 1. **This plan,** and the order of the slices.
-2. **The tone map.** Recommended: Khronos PBR Neutral.
+2. **The tone map.** Decided 2026-11-11, as recommended: Khronos PBR Neutral.
    - It leaves colours up to about 0.8 exactly as they are and eases only what's brighter, so most of the picture stays as today's while bright light stops clipping.
    - ACES shifts hues and adds contrast. AgX washes out saturated colour. Neither suits "look like Chronicle".
    - Inferred, not measured: the first pictures come in slice 1.
-3. **Point lights.** Recommended: clustered forward. A small compute pass sorts lights into a grid of the view, and each pixel reads only its own cell's lights.
+3. **Point lights.** Decided 2026-11-11: clustered forward, as recommended. A small compute pass sorts lights into a grid of the view, and each pixel reads only its own cell's lights.
    - The alternative is a short light list per draw. It's simpler, but breaks on the large map meshes drawn piece by piece from one mesh, which would need every fire on the floor.
    - Clustered is what modern forward renderers use, and steps 8 and 9 build on it.
-4. **The interface outside linear.** Recommended: kept in display encoding and laid over after the tone map, so retail 2D stays exact.
+4. **The interface outside linear.** Decided 2026-11-11, as recommended: kept in display encoding and laid over after the tone map, so retail 2D stays exact.
    - The cost: 2D among the scene (`Layer2D::World`) is linear like the scene, so a sprite in the world may blend a little differently from one on the interface.
-5. **Fog's look kept** in slice 2 by mixing it in display encoding, until step 11. Recommended, since otherwise towns go darker, as the preview shows.
+5. **Fog's look kept** in slice 2 by mixing it in display encoding, until step 11. Decided 2026-11-11, as recommended, since otherwise towns go darker, as the preview shows.
 
 ## Not in this step
 

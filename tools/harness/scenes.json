@@ -44,6 +44,16 @@
   {"name": "menu_options", "frames": 394, "args": ["--jump", "autosave"], "input": "menu_options.txt"},
   {"name": "menu_journal", "frames": 408, "args": ["--jump", "autosave"], "input": "menu_journal.txt"},
   {"name": "menu_quit", "frames": 422, "args": ["--jump", "autosave"], "input": "menu_quit.txt"},
-  {"name": "dungeon_menu", "frames": 680, "args": ["--jump", "dungeon:1"], "input": "dungeon_menu.txt"}
+  {"name": "dungeon_menu", "frames": 680, "args": ["--jump", "dungeon:1"], "input": "dungeon_menu.txt"},
+  {"name": "norune_morning", "frames": 240, "args": ["--jump", "e01", "--town-clock", "7"]},
+  {"name": "interior_i01h01_morning", "frames": 700, "args": ["--jump", "e01", "--town-clock", "7", "--town-interior", "i01h01"]},
+  {"name": "muska_night", "frames": 240, "args": ["--jump", "e04", "--town-clock", "23"]},
+  {"name": "queens_night", "frames": 1000, "args": ["--jump", "e03", "--town-clock", "23"]},
+  {"name": "temple_s40", "frames": 196, "args": ["--jump", "edit:40"]},
+  {"name": "thunder_s40", "frames": 256, "args": ["--jump", "edit:40"]},
+  {"name": "muska_morning", "frames": 240, "args": ["--jump", "e04", "--town-clock", "7"]},
+  {"name": "muska_evening", "frames": 240, "args": ["--jump", "e04", "--town-clock", "18"]},
+  {"name": "queens_morning", "frames": 1000, "args": ["--jump", "e03", "--town-clock", "7"]},
+  {"name": "queens_evening", "frames": 1000, "args": ["--jump", "e03", "--town-clock", "18"]}
  ]
 }
