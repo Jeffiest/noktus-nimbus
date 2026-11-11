@@ -2,6 +2,8 @@
 
 #include <vulkan/vulkan.h>
 
+#include "vk_mem_alloc.h"
+
 #include <atomic>
 #include <cstdint>
 #include <functional>
@@ -24,21 +26,21 @@ constexpr VkFormat           kDepthFormat = VK_FORMAT_D32_SFLOAT_S8_UINT;
 constexpr VkImageAspectFlags kDepthAspects = VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
 
 struct Buffer {
-    VkBuffer       buffer = VK_NULL_HANDLE;
-    VkDeviceMemory memory = VK_NULL_HANDLE;
-    void          *mapped = nullptr;
+    VkBuffer      buffer = VK_NULL_HANDLE;
+    VmaAllocation allocation = VK_NULL_HANDLE;
+    void         *mapped = nullptr;
 };
 
 struct Image : Placement {
     VkImage        image = VK_NULL_HANDLE;
-    VkDeviceMemory memory = VK_NULL_HANDLE;
+    VmaAllocation  allocation = VK_NULL_HANDLE;
     VkImageView    view = VK_NULL_HANDLE;
     std::uint32_t  levels = 1;
     bool           has_alpha = true;
     // Surfaces stay in one layout, so they can be drawn to and read from in order within a tick.
     bool           surface = false;
     VkImage        depth = VK_NULL_HANDLE;
-    VkDeviceMemory depth_memory = VK_NULL_HANDLE;
+    VmaAllocation  depth_allocation = VK_NULL_HANDLE;
     VkImageView    depth_view = VK_NULL_HANDLE;
 };
 
@@ -137,9 +139,9 @@ public:
     void   DestroyBuffer(Buffer &buffer) const;
     Image  MakeImage(std::uint32_t width, std::uint32_t height, std::uint32_t levels, VkImageUsageFlags usage, VkFormat format = kColorFormat) const;
     void   DestroyImage(Image &image) const;
-    void   MakeDepth(std::uint32_t width, std::uint32_t height, VkImage *image, VkDeviceMemory *memory, VkImageView *view) const;
-    /** Frees memory MakeDepth gave. */
-    void   FreeMemory(VkDeviceMemory memory) const;
+    void   MakeDepth(std::uint32_t width, std::uint32_t height, VkImage *image, VmaAllocation *allocation, VkImageView *view) const;
+    /** Destroys what MakeDepth made, and nulls it. */
+    void   DestroyDepth(VkImage *image, VmaAllocation *allocation, VkImageView *view) const;
     /** The GPU's own memory: its size, and what the system lets this process have of it now and what it has, both 0 if the driver can't say. */
     struct HeapRoom {
         VkDeviceSize size = 0;
@@ -178,8 +180,10 @@ public:
 
 private:
     std::uint32_t      MemoryType(std::uint32_t allowed, VkMemoryPropertyFlags wanted) const;
-    VkDeviceMemory     Allocate(const VkMemoryRequirements &needs, VkMemoryPropertyFlags wanted) const;
-    VkDeviceMemory     BindMemory(VkImage image) const;
+    VmaAllocation      MakeImageMemory(const VkImageCreateInfo &info, VkImage *image) const;
+    void               Held(VmaAllocation allocation) const;
+    void               Released(VmaAllocation allocation) const;
+    [[noreturn]] void  OutOfMemory(VkResult result, VkDeviceSize size, bool device) const;
     void               CreateInstance();
     bool               CanTimePresents();
     bool               ChooseTimeDomain();
@@ -210,13 +214,14 @@ private:
     VkColorSpaceKHR          image_color_space_ = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
     std::vector<VkSemaphore> rendered_;
     std::string              device_name_;
-    struct Held {
+    VmaAllocator             allocator_ = VK_NULL_HANDLE;
+    struct HeldMemory {
         VkDeviceSize size = 0;
         bool         device = false;
     };
-    mutable std::mutex                                  memory_lock_;
-    mutable std::unordered_map<VkDeviceMemory, Held>    held_;
-    mutable GpuMemory                                 in_use_;
+    mutable std::mutex                                     memory_lock_;
+    mutable std::unordered_map<VmaAllocation, HeldMemory>  held_;
+    mutable GpuMemory                                      in_use_;
     bool                     can_blit_depth_ = false;
     bool                     knows_budget_ = false;
     VkPhysicalDeviceMemoryProperties memory_properties_ = {};

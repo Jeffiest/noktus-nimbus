@@ -86,6 +86,8 @@ someone to add later, but don't cater to them.
 - **`noktus` is based on the owner's `testing` branch,** to carry all of those improvements. Decided 2026-11-03.
 - **Chronicle plugs in for now, as a bridge.** It's how the game runs while Noktus is built, for as long as that doesn't
   compromise the modernisation. Decided 2026-11-03.
+- **GPU memory through AMD's Vulkan Memory Allocator** (MIT, header in `third_party/vma`): textures, meshes and pictures share large blocks
+  instead of each taking its own from the driver. Decided 2026-11-10.
 
 ## Survey decisions
 

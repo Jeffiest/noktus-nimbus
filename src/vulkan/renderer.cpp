@@ -908,7 +908,7 @@ private:
         image.surface = true;
         image.has_alpha = has_alpha;
         if (own_depth) {
-            gpu_.MakeDepth(image.width, image.height, &image.depth, &image.depth_memory, &image.depth_view);
+            gpu_.MakeDepth(image.width, image.height, &image.depth, &image.depth_allocation, &image.depth_view);
         }
         return image;
     }
@@ -1191,18 +1191,8 @@ private:
     void DestroyDepth() {
         vkDestroyImageView(gpu_.Device(), depth_read_view_, nullptr);
         depth_read_view_ = VK_NULL_HANDLE;
-        vkDestroyImageView(gpu_.Device(), depth_view_, nullptr);
-        vkDestroyImage(gpu_.Device(), depth_image_, nullptr);
-        gpu_.FreeMemory(depth_memory_);
-        depth_view_ = VK_NULL_HANDLE;
-        depth_image_ = VK_NULL_HANDLE;
-        depth_memory_ = VK_NULL_HANDLE;
-        vkDestroyImageView(gpu_.Device(), interface_depth_view_, nullptr);
-        vkDestroyImage(gpu_.Device(), interface_depth_image_, nullptr);
-        gpu_.FreeMemory(interface_depth_memory_);
-        interface_depth_view_ = VK_NULL_HANDLE;
-        interface_depth_image_ = VK_NULL_HANDLE;
-        interface_depth_memory_ = VK_NULL_HANDLE;
+        gpu_.DestroyDepth(&depth_image_, &depth_allocation_, &depth_view_);
+        gpu_.DestroyDepth(&interface_depth_image_, &interface_depth_allocation_, &interface_depth_view_);
     }
 
     void FinishLinking() {
@@ -3105,8 +3095,8 @@ private:
         static_cast<Placement &>(interface_) = static_cast<const Placement &>(target_);
         shown_ = gpu_.MakeImage(target_width_, target_height_, 1, VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, kSceneFormat);
         has_shown_ = false;
-        gpu_.MakeDepth(target_width_, target_height_, &depth_image_, &depth_memory_, &depth_view_);
-        gpu_.MakeDepth(target_width_, target_height_, &interface_depth_image_, &interface_depth_memory_, &interface_depth_view_);
+        gpu_.MakeDepth(target_width_, target_height_, &depth_image_, &depth_allocation_, &depth_view_);
+        gpu_.MakeDepth(target_width_, target_height_, &interface_depth_image_, &interface_depth_allocation_, &interface_depth_view_);
         if (pipelines_.Motion() && gpu_.DepthReadable()) {
             depth_read_view_ = gpu_.DepthReadView(depth_image_);
         }
@@ -3884,7 +3874,7 @@ private:
     VkDeviceSize                          vertex_used_ = 0;
     VkDeviceSize                          uploads_used_ = 0;
     VkImage                               depth_image_ = VK_NULL_HANDLE;
-    VkDeviceMemory                        depth_memory_ = VK_NULL_HANDLE;
+    VmaAllocation                         depth_allocation_ = VK_NULL_HANDLE;
     VkImageView                           depth_view_ = VK_NULL_HANDLE;
     TextureId                             drawing_to_ = TextureId::None;   // while playing
     TextureId                             recording_to_ = TextureId::None; // while the game describes a tick
@@ -4076,7 +4066,7 @@ private:
     bool                                  scene_depth_touched_ = false;   // while playing: something may have changed the scene's depth or stencil since the frame's clear
     bool                                  rendering_scene_depth_ = false; // the rendering under way has the scene's depth attached
     VkImage                               interface_depth_image_ = VK_NULL_HANDLE; // the interface's own 3D tests against this, not the scene's depth
-    VkDeviceMemory                        interface_depth_memory_ = VK_NULL_HANDLE;
+    VmaAllocation                         interface_depth_allocation_ = VK_NULL_HANDLE;
     VkImageView                           interface_depth_view_ = VK_NULL_HANDLE;
     Camera                                camera_;
     std::map<MeshId, Mesh>                meshes_;

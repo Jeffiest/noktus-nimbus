@@ -141,13 +141,14 @@ struct GpuTimes {
 
 /** GPU memory held when the report was taken, and the most at once since the one before. */
 struct GpuMemory {
-    std::uint64_t blocks = 0;       /**< Separate allocations: drivers hand out only so many, 4096 on some. */
-    std::uint64_t most_blocks = 0;
-    std::uint64_t device_bytes = 0; /**< In the GPU's own memory. */
+    std::uint64_t objects = 0;      /**< Images and buffers held. */
+    std::uint64_t most_objects = 0;
+    std::uint64_t blocks = 0;       /**< The driver's allocations they share, of which drivers hand out only so many: 4096 on some. */
+    std::uint64_t device_bytes = 0; /**< Held in the GPU's own memory. */
     std::uint64_t most_device_bytes = 0;
     std::uint64_t host_bytes = 0;   /**< In the host's. */
     std::uint64_t device_budget = 0; /**< What the system lets this process have of the GPU's memory now, everything of its included. 0 if the driver can't say. The largest device-local heap's. */
-    std::uint64_t device_usage = 0;  /**< And what it has, by the driver's count: more than device_bytes by what the driver keeps for itself. */
+    std::uint64_t device_usage = 0;  /**< And what it has, by the driver's count: more than device_bytes by blocks' unused room and what the driver keeps for itself. */
 };
 
 /** How paced frames have gone. Times are milliseconds between frames reaching the display. */
