@@ -42,6 +42,8 @@ struct Image : Placement {
     VkImage        depth = VK_NULL_HANDLE;
     VmaAllocation  depth_allocation = VK_NULL_HANDLE;
     VkImageView    depth_view = VK_NULL_HANDLE;
+    // A surface wanting depth of its own, not made yet: nothing drawn on it so far has tested or written depth, and passes on it have none attached.
+    bool           depth_deferred = false;
 };
 
 void Check(VkResult result, const char *call);
@@ -117,6 +119,8 @@ public:
     int                             MostAnisotropy() const { return most_anisotropy_; }
     /** Whether attachments can blend each their own way, as drawing motion beside the scene needs. */
     bool                            IndependentBlend() const { return independent_blend_; }
+    /** Whether a pass can have no depth attached and still use pipelines made for depth: depth tests pass and nothing's written. */
+    bool                            RendersWithoutDepth() const { return renders_without_depth_; }
     /** The widest a line can be drawn: 1 without wide lines. */
     float                           WidestLine() const { return widest_line_; }
     /** Whether depth images can be sampled (their depth alone, through DepthReadView), for TAA's nearest motion. */
@@ -224,6 +228,7 @@ private:
     mutable GpuMemory                                      in_use_;
     bool                     can_blit_depth_ = false;
     bool                     knows_budget_ = false;
+    bool                     renders_without_depth_ = false;
     VkPhysicalDeviceMemoryProperties memory_properties_ = {};
     bool                     can_show_ = false;
     std::uint32_t            largest_image_ = 4096;

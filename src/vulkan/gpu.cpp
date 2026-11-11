@@ -498,6 +498,20 @@ void Gpu::CreateDevice() {
         present_timing.pNext = &present_id2;
         features13.pNext = &present_timing;
     }
+    // Wanted, not needed: a pass with no depth attached, for surfaces that haven't needed theirs yet. Without it every surface wanting depth of its own has it
+    // from the start, a picture's worth of memory each, which most never use.
+    VkPhysicalDeviceDynamicRenderingUnusedAttachmentsFeaturesEXT unused_attachments = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_UNUSED_ATTACHMENTS_FEATURES_EXT};
+    if (HasExtension(physical_, VK_EXT_DYNAMIC_RENDERING_UNUSED_ATTACHMENTS_EXTENSION_NAME)) {
+        VkPhysicalDeviceFeatures2 offered = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+        offered.pNext = &unused_attachments;
+        vkGetPhysicalDeviceFeatures2(physical_, &offered);
+        renders_without_depth_ = unused_attachments.dynamicRenderingUnusedAttachments == VK_TRUE;
+    }
+    if (renders_without_depth_) {
+        extensions.push_back(VK_EXT_DYNAMIC_RENDERING_UNUSED_ATTACHMENTS_EXTENSION_NAME);
+        unused_attachments.pNext = features13.pNext;
+        features13.pNext = &unused_attachments;
+    }
     // Wanted, not needed: what the system lets the game have of the GPU's memory, for reports.
     knows_budget_ = HasExtension(physical_, VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
     if (knows_budget_) {

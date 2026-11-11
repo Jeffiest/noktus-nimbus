@@ -358,7 +358,7 @@ public:
 
     SurfaceId Surface(const SurfaceDesc &desc) override {
         const std::scoped_lock gpu(gpu_lock_);
-        const Image image = MakeSurfaceImage(SurfacePlacement(frame_, desc, target_width_, target_height_, fit_), desc.has_alpha, !desc.shares_scene_depth);
+        const Image image = MakeSurfaceImage(SurfacePlacement(frame_, desc, target_width_, target_height_, fit_), desc.has_alpha, !desc.shares_scene_depth, true);
         const auto  id = static_cast<TextureId>(++next_texture_);
         // As a new texture is: a menu opening makes several, and waiting for the queue each time held the game's thread up for a refresh or more.
         if (host_.paced) {
@@ -368,7 +368,8 @@ public:
         }
         textures_[id] = image;
         surface_descs_[id] = desc;
-        known_textures_[id] = {.width = image.width, .height = image.height, .levels = 1, .surface = true, .own_depth = image.depth != VK_NULL_HANDLE, .has_alpha = desc.has_alpha};
+        known_textures_[id] = {.width = image.width, .height = image.height, .levels = 1, .surface = true, .own_depth = image.depth != VK_NULL_HANDLE || image.depth_deferred,
+                               .depth_deferred = image.depth_deferred, .has_alpha = desc.has_alpha};
         return static_cast<SurfaceId>(id);
     }
 
@@ -398,6 +399,7 @@ public:
         if (target == nullptr || !target->own_depth || !in_tick_ || !gpu_.CanBlitDepth()) {
             return false;
         }
+        NeedOwnDepth(recording_to_);
         tick_->Record(Tick::CopySceneDepth{source}, PassNow());
         return true;
     }
@@ -471,6 +473,9 @@ public:
     }
 
     void Clear(const Color &color, bool clear_color, float depth, bool clear_depth, const std::optional<Rect> &area) override {
+        if (in_tick_ && clear_depth) {
+            NeedOwnDepth(recording_to_);
+        }
         if (in_tick_) {
             tick_->Record(Tick::Clear{color, clear_color, depth, clear_depth, area, clear_depth && InInterfacePass()}, PassNow());
         }
@@ -478,6 +483,7 @@ public:
 
     void ClearShadowVolumes() override {
         if (in_tick_) {
+            NeedOwnDepth(recording_to_);
             tick_->Record(Tick::ClearShadowVolumes{InInterfacePass()}, PassNow());
         }
     }
@@ -486,6 +492,9 @@ public:
         const MeshFacts *mesh = LiveMesh(draw.mesh);
         if (!in_tick_ || mesh == nullptr || draw.index_count == 0) {
             return;
+        }
+        if (UsesDepth(draw.material)) {
+            NeedOwnDepth(recording_to_);
         }
         Tick::MeshRecord record;
         record.draw = draw;
@@ -498,6 +507,9 @@ public:
     void Draw(const Draw2D &draw) override {
         if (!in_tick_ || draw.vertices.empty()) {
             return;
+        }
+        if (UsesDepth(draw.material)) {
+            NeedOwnDepth(recording_to_);
         }
         Tick::FlatRecord record;
         record.primitive = draw.primitive;
@@ -529,6 +541,9 @@ public:
     void Draw(std::span<const Vertex3D> vertices, std::span<const std::uint32_t> indices, const MeshDraw &draw) override {
         if (!in_tick_ || draw.index_count == 0) {
             return;
+        }
+        if (UsesDepth(draw.material)) {
+            NeedOwnDepth(recording_to_);
         }
         Tick::MeshRecord record;
         record.draw = draw;
@@ -900,21 +915,42 @@ private:
                 VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_READ_BIT, image.levels);
     }
 
-    // A surface's image, which ClearNewSurface readies before anything uses it.
-    Image MakeSurfaceImage(const Placement &placement, bool has_alpha, bool own_depth) {
+    // A surface's image, which ClearNewSurface readies before anything uses it. Its own depth, where it wants one, can wait until something needs it
+    // (NeedOwnDepth), where a pass can have none: at 4K each is as large as the picture, and the game's effects, drawn flat, never use theirs.
+    Image MakeSurfaceImage(const Placement &placement, bool has_alpha, bool own_depth, bool defer_depth = false) {
         Image image = gpu_.MakeImage(placement.width, placement.height, 1,
                                           VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, kSceneFormat);
         static_cast<Placement &>(image) = placement;
         image.surface = true;
         image.has_alpha = has_alpha;
-        if (own_depth) {
+        if (own_depth && defer_depth && gpu_.RendersWithoutDepth()) {
+            image.depth_deferred = true;
+        } else if (own_depth) {
             gpu_.MakeDepth(image.width, image.height, &image.depth, &image.depth_allocation, &image.depth_view);
         }
         return image;
     }
 
-    Image MakeSurface(const Placement &placement, bool has_alpha, bool own_depth) {
-        Image image = MakeSurfaceImage(placement, has_alpha, own_depth);
+    // Depth for a surface that has wanted it until now, cleared before the frame that uses it.
+    void NeedOwnDepth(TextureId id) {
+        TextureFacts *facts = known_textures_.contains(id) ? &known_textures_.at(id) : nullptr;
+        if (facts == nullptr || !facts->depth_deferred) {
+            return;
+        }
+        facts->depth_deferred = false;
+        const std::scoped_lock gpu(gpu_lock_);
+        Image &image = textures_.at(id);
+        gpu_.MakeDepth(image.width, image.height, &image.depth, &image.depth_allocation, &image.depth_view);
+        image.depth_deferred = false;
+        if (host_.paced) {
+            uncleared_depths_.push_back(id);
+        } else {
+            gpu_.OneShot([&](VkCommandBuffer commands) { ClearNewDepth(commands, image); });
+        }
+    }
+
+    Image MakeSurface(const Placement &placement, bool has_alpha, bool own_depth, bool defer_depth = false) {
+        Image image = MakeSurfaceImage(placement, has_alpha, own_depth, defer_depth);
         gpu_.OneShot([&](VkCommandBuffer commands) { ClearNewSurface(commands, image); });
         return image;
     }
@@ -927,6 +963,11 @@ private:
         VkImageSubresourceRange range = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
         vkCmdClearColorImage(commands, image.image, VK_IMAGE_LAYOUT_GENERAL, &black, 1, &range);
         CopiesDone(commands);
+        ClearNewDepth(commands, image);
+    }
+
+    // Far, in the layout drawing expects, where the image has depth of its own.
+    void ClearNewDepth(VkCommandBuffer commands, const Image &image) {
         if (image.depth != VK_NULL_HANDLE) {
             Barrier(commands, image.depth, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
                     VK_ACCESS_2_TRANSFER_WRITE_BIT, 1, kDepthAspects);
@@ -961,6 +1002,7 @@ private:
         std::uint32_t levels = 1;
         bool          surface = false;
         bool          own_depth = false;
+        bool          depth_deferred = false; // own depth wanted and not made yet
         AlphaFacts    alpha = {};     // what its pixels hold, for classing draws: known once every level has had a whole picture
         AlphaFacts    seen = {};      // every update's pixels, merged
         std::uint32_t whole_levels = 0; // a bit for each level that's had a whole picture since the texture was made or copied into
@@ -1160,7 +1202,7 @@ private:
         std::vector<Image> old;
         for (auto &[id, desc] : surface_descs_) {
             Image &image = textures_.at(id);
-            Image  made = MakeSurface(SurfacePlacement(frame_, desc, target_width_, target_height_, fit_), desc.has_alpha, !desc.shares_scene_depth);
+            Image  made = MakeSurface(SurfacePlacement(frame_, desc, target_width_, target_height_, fit_), desc.has_alpha, !desc.shares_scene_depth, image.depth_deferred);
             old.push_back(image);
             image = made;
         }
@@ -1965,8 +2007,14 @@ private:
         const Image &image = textures_.at(id);
         auto         twin = twins_.find(id);
         if (twin == twins_.end()) {
-            twin = twins_.emplace(id, Twin{MakeSurfaceImage(image, image.has_alpha, image.depth != VK_NULL_HANDLE)}).first;
+            twin = twins_.emplace(id, Twin{MakeSurfaceImage(image, image.has_alpha, image.depth != VK_NULL_HANDLE || image.depth_deferred, image.depth_deferred)}).first;
             Recording([&](VkCommandBuffer commands) { ClearNewSurface(commands, twin->second.image); }); // in the frame being drawn, not waiting on the queue
+        } else if (image.depth != VK_NULL_HANDLE && twin->second.image.depth_deferred) {
+            // Its surface has needed depth since the stand-in was made.
+            Image &made = twin->second.image;
+            gpu_.MakeDepth(made.width, made.height, &made.depth, &made.depth_allocation, &made.depth_view);
+            made.depth_deferred = false;
+            Recording([&](VkCommandBuffer commands) { ClearNewDepth(commands, made); });
         }
         if (!twin->second.active) {
             twin->second.active = true;
@@ -2030,7 +2078,7 @@ private:
                 count++;
             }
         }
-        if (step.clear_depth) {
+        if (step.clear_depth && rendering_depth_) {
             attachments[count].aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
             attachments[count].clearValue.depthStencil = {step.depth, 0};
             count++;
@@ -2053,6 +2101,9 @@ private:
             ScreenDepth(step.interface_depth);
         }
         EnsureRendering();
+        if (!rendering_depth_) {
+            return;
+        }
         VkClearAttachment attachment = {};
         attachment.aspectMask = VK_IMAGE_ASPECT_STENCIL_BIT;
         attachment.clearValue.depthStencil = {0.0f, 0};
@@ -2615,6 +2666,16 @@ private:
                 ClearNewTexture(frame.commands, image);
             }
         }
+        for (const TextureId texture : uncleared_depths_) {
+            // A surface made this tick had its depth cleared with the rest of it just now.
+            if (std::ranges::contains(uncleared_textures_, texture)) {
+                continue;
+            }
+            if (const auto found = textures_.find(texture); found != textures_.end()) {
+                ClearNewDepth(frame.commands, found->second);
+            }
+        }
+        uncleared_depths_.clear();
         uncleared_textures_.clear();
 
         Barrier(frame.commands, target_.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0,
@@ -3388,8 +3449,12 @@ private:
         rendering.layerCount = 1;
         rendering.colorAttachmentCount = motion ? 3u : 1u;
         rendering.pColorAttachments = colors.data();
-        rendering.pDepthAttachment = &depth;
-        rendering.pStencilAttachment = &depth;
+        // A surface that hasn't needed its own depth yet has none: what's drawn on it neither tests nor writes depth.
+        const bool no_depth = drawing_to_ != TextureId::None && target.depth_deferred;
+        rendering_scene_depth_ = rendering_scene_depth_ && !no_depth;
+        rendering_depth_ = !no_depth;
+        rendering.pDepthAttachment = no_depth ? nullptr : &depth;
+        rendering.pStencilAttachment = no_depth ? nullptr : &depth;
         vkCmdBeginRendering(frame.commands, &rendering);
         VkViewport viewport = {0.0f, 0.0f, static_cast<float>(target.width), static_cast<float>(target.height), 0.0f, 1.0f};
         vkCmdSetViewport(frame.commands, 0, 1, &viewport);
@@ -4031,6 +4096,7 @@ private:
     std::map<TextureId, std::int32_t>     target_scenes_;
     std::map<TextureId, int>              doomed_textures_; // and the ticks to wait
     std::vector<TextureId>                uncleared_textures_; // textures and surfaces made since the last frame began
+    std::vector<TextureId>                uncleared_depths_;   // surfaces' depth made since the last frame began
     std::map<MeshId, int>                 doomed_meshes_;
     std::vector<Image>                    unused_images_;  // the GPU has finished with them
     std::vector<Buffer>                   unused_buffers_;
@@ -4065,6 +4131,7 @@ private:
     bool                                  screen_on_interface_depth_ = false; // while playing: drawing on the screen against the interface's depth
     bool                                  scene_depth_touched_ = false;   // while playing: something may have changed the scene's depth or stencil since the frame's clear
     bool                                  rendering_scene_depth_ = false; // the rendering under way has the scene's depth attached
+    bool                                  rendering_depth_ = true;        // and has depth attached at all
     VkImage                               interface_depth_image_ = VK_NULL_HANDLE; // the interface's own 3D tests against this, not the scene's depth
     VmaAllocation                         interface_depth_allocation_ = VK_NULL_HANDLE;
     VkImageView                           interface_depth_view_ = VK_NULL_HANDLE;
