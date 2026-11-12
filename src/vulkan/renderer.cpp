@@ -1736,6 +1736,9 @@ private:
             for (const std::uint32_t index : order_.Plan(tick)) {
                 TimePass(tick.passes[index]);
                 playing_pass_ = tick.passes[index];
+                if (playing_pass_ == Pass::DepthOfField) {
+                    EnterEncoding(); // the game's depth of field and haze, grabs and all, as they were made
+                }
                 std::visit([&](const auto &step) { Run(tick, step); }, tick.commands[index]);
             }
             if (keeps_history_) {
@@ -2129,6 +2132,7 @@ private:
                 DrawIntoInterface();
             } else {
                 LayInterface();
+                FollowKind(record.classed, record.draw.material);
                 ScreenDepth(record.interface_depth);
             }
         }
@@ -2197,6 +2201,7 @@ private:
                     FinishScene();
                 }
                 LayInterface();
+                FollowKind(record.classed, record.material);
                 ScreenDepth(record.interface_depth);
             }
         }
@@ -2379,17 +2384,26 @@ private:
             ActivateTwin(step.to, true);
             NoteOfScreen(step.to, step.from == TextureId::None || OfScreen(step.from));
         }
-        // A copy keeps to one kind of light. Linear light goes into the screen while it's linear, or a surface, brought back to linear first if it holds
-        // a finished picture the copy doesn't wholly replace (water's copy of part of the screen); never into an 8-bit texture, which would band it.
-        // Anything else finishes the frame first, after which nothing holds linear light.
-        const auto holds_linear = [&](TextureId id) { return id == TextureId::None ? scene_linear_ : linear_held_.contains(id); };
-        if (scene_linear_ && !CopyKeepsKind(step, holds_linear(step.from))) {
-            FinishScene();
-        }
-        if (scene_linear_ && holds_linear(step.from) && step.to != TextureId::None && !linear_held_.contains(step.to) && !WholeOf(step)) {
+        // A copy keeps to one kind: the side that differs is converted first, exactly, as only the screen's finish tone-maps. An 8-bit texture only ever
+        // takes the display's encoding, which linear light would band in. Water copies part of the screen into its surface every frame; the depth of
+        // field copies from the screen while it holds the encoding (EnterEncoding).
+        const auto holds_linear = [&](TextureId id) { return id == TextureId::None ? ScreenLinear() : linear_held_.contains(id); };
+        const bool from_linear = holds_linear(step.from);
+        if (step.to == TextureId::None ? from_linear != ScreenLinear() : !Current(step.to).surface && from_linear) {
+            // Onto the screen of the other kind, or linear light into a texture: whichever of the two is linear goes to the encoding.
+            if (step.from == TextureId::None || step.to == TextureId::None) {
+                EnterEncoding();
+            }
+            if (step.from != TextureId::None && linear_held_.contains(step.from)) {
+                PauseRendering();
+                Convert(Current(step.from), false);
+                linear_held_.erase(step.from);
+            }
+        } else if (step.to != TextureId::None && Current(step.to).surface && !WholeOf(step) && from_linear != linear_held_.contains(step.to)) {
+            // Into part of a surface of the other kind: the surface takes the copy's.
             PauseRendering();
-            Convert(Current(step.to), true);
-            linear_held_.insert(step.to);
+            Convert(Current(step.to), from_linear);
+            NoteHeld(step.to, from_linear);
         }
         if (step.from == TextureId::None || step.to == TextureId::None) {
             LayInterface();
@@ -2408,7 +2422,7 @@ private:
             NoteOfScreen(step.surface, true);
         }
         LayInterface();
-        NoteHeld(step.surface, scene_linear_);
+        NoteHeld(step.surface, ScreenLinear());
         const Image &image = Current(step.surface);
         Copy(target_, {0, 0, target_.logical_width, target_.logical_height}, image, {0, 0, image.logical_width, image.logical_height}, VK_FILTER_LINEAR);
     }
@@ -2730,6 +2744,7 @@ private:
         screen_on_interface_depth_ = false;
         playing_ = true;
         scene_linear_ = host_.linear;
+        scene_encoded_ = false;
         // HDR leaves light past white for the output pass to ease towards the display's peak; one frame finishes all it holds one way.
         frame_hdr_ = gpu_.HasWindow() && gpu_.ImageColorSpace() != VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
         EnsureRendering(); // clears the screen, whatever the tick draws to first
@@ -3403,16 +3418,61 @@ private:
 
     // Lays what the interface's target holds over the screen, and empties it, so that what comes next covers or reads it as it did when drawn straight on.
     // Onto the screen even while a surface is being drawn to, which carries on after.
-    // Whether what's drawn now goes onto linear light: the screen or a surface before the frame's finish. The interface's target is always in the display's encoding.
-    bool DrawingLinear() const { return scene_linear_ && !(drawing_interface_ && drawing_to_ == TextureId::None); }
+    // Whether the screen holds linear light now: before the frame's finish, and outside the game's own effects (EnterEncoding).
+    bool ScreenLinear() const { return scene_linear_ && !scene_encoded_; }
 
-    // Before colour is drawn on a surface: linear light drawn onto part of one still holding a finished picture brings that picture back to linear
-    // first, so the surface holds one kind throughout. Before rendering begins, as converting needs it paused.
+    // Whether what's drawn now goes onto linear light: the screen or a surface while the screen holds it. The interface's target is always in the display's encoding.
+    bool DrawingLinear() const { return ScreenLinear() && !(drawing_interface_ && drawing_to_ == TextureId::None); }
+
+    // What the game blends (its effects: glows, flames, energy and dust; its see-through surfaces; its depth of field and haze) is stacks of layers made
+    // to add up in the display's encoding, and loses its look in linear light, which no weight per layer gives back. So while it draws, the screen holds
+    // that encoding: converted exactly (Convert, only encoding) when it begins, and back when the solid world draws again. Light falls on what's solid. A bridge, the owner's choice of 2026-11-11, until each
+    // is replaced by its own modern kind: particles, emissive surfaces with bloom, real lights, and new depth of field and haze.
+    // The shadow volumes' darkening and 2D laid over the world ignoring depth are the game's too, and go with its blends, so their look never depends on
+    // what came before them. A draw writing no colour changes nothing.
+    void FollowKind(const Classed &classed, const Material &material) {
+        if (!material.writes_color) {
+            return;
+        }
+        const bool layered = classed.draw_class == DrawClass::Decal && material.blend != Blend::Opaque; // the sky's, water's and the opening's layers
+        if (classed.draw_class == DrawClass::Effect || classed.draw_class == DrawClass::Transparent || classed.draw_class == DrawClass::ShadowVolume ||
+            classed.draw_class == DrawClass::Screen || layered) {
+            EnterEncoding();
+        } else if (classed.draw_class == DrawClass::Opaque || classed.draw_class == DrawClass::Cutout || classed.draw_class == DrawClass::Decal) {
+            LeaveEncoding();
+        }
+    }
+
+    void EnterEncoding() {
+        if (!ScreenLinear()) {
+            return;
+        }
+        PauseRendering();
+        Convert(target_, false);
+        scene_encoded_ = true;
+    }
+
+    void LeaveEncoding() {
+        if (!scene_linear_ || !scene_encoded_) {
+            return;
+        }
+        PauseRendering();
+        Convert(target_, true);
+        scene_encoded_ = false;
+    }
+
+    // Before colour is drawn on part of a surface holding the other kind, the surface is converted to the draw's, exactly, so it holds one kind
+    // throughout: a finished picture back to linear, or linear light into the encoding once the screen has gone to it for the game's blends. Before
+    // rendering begins, as converting needs it paused.
     void BeforeWrite(bool whole) {
-        if (drawing_to_ != TextureId::None && DrawingLinear() && !whole && !linear_held_.contains(drawing_to_)) {
+        if (drawing_to_ == TextureId::None || whole) {
+            return;
+        }
+        const bool linear = DrawingLinear();
+        if (linear != linear_held_.contains(drawing_to_)) {
             PauseRendering();
-            Convert(Current(drawing_to_), true);
-            linear_held_.insert(drawing_to_);
+            Convert(Current(drawing_to_), linear);
+            NoteHeld(drawing_to_, linear);
         }
     }
 
@@ -3421,17 +3481,6 @@ private:
         if (drawing_to_ != TextureId::None) {
             NoteHeld(drawing_to_, DrawingLinear());
         }
-    }
-
-    bool CopyKeepsKind(const Tick::Blit &step, bool from_linear) const {
-        if (step.to == TextureId::None) {
-            return from_linear == scene_linear_;
-        }
-        if (!Current(step.to).surface) {
-            return !from_linear;
-        }
-        // Linear light can go into any surface, brought back to linear first; a finished picture only into one that holds one, or wholly.
-        return from_linear || WholeOf(step) || !linear_held_.contains(step.to);
     }
 
     bool WholeOf(const Tick::Blit &step) const {
@@ -3479,8 +3528,12 @@ private:
         if (!scene_linear_) {
             return;
         }
-        scene_linear_ = false;
         PauseRendering();
+        if (scene_encoded_) {
+            Convert(target_, true); // back to light, so the tone map works on light
+            scene_encoded_ = false;
+        }
+        scene_linear_ = false;
         Convert(target_, false, !frame_hdr_);
         for (const TextureId id : linear_held_) {
             Convert(Current(id), false, false);
@@ -4276,7 +4329,8 @@ private:
     Image                                 interface_;                 // the interface's own target, the screen's size
     bool                                  drawing_interface_ = false; // while playing: interface draws are going into it
     bool                                  interface_holds_ = false;   // while playing: it holds what hasn't been laid on the screen yet
-    bool                                  scene_linear_ = false;      // while playing: the screen holds linear light, not yet finished (FinishScene)
+    bool                                  scene_linear_ = false;      // while playing: the frame is in linear light, not yet finished (FinishScene)
+    bool                                  scene_encoded_ = false;     // while playing, before the finish: the screen holds the display's encoding for the game's own effects (EnterEncoding)
     bool                                  frame_hdr_ = false;         // while playing: the frame goes to an HDR window, so its finish leaves light past white
     std::unordered_set<TextureId>         linear_held_;               // render thread: surfaces holding linear light, drawn or copied into before a finish
     bool                                  interface_clear_ = true;    // while playing: it's to be cleared the next time it's drawn into

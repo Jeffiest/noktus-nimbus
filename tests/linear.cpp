@@ -24,15 +24,19 @@ int    Level(double encoded) { return static_cast<int>(std::lround(encoded * 255
 
 // Texture coordinates are in texels: a texture's whole width is its own, here 1 for the art and 640 by 480 for surfaces and copies.
 void Fill(noktus::Renderer &renderer, noktus::Pass pass, noktus::Color color, noktus::Blend blend = noktus::Blend::Opaque, noktus::TextureId texture = noktus::TextureId::None,
-          noktus::Layer2D layer = noktus::Layer2D::World, float width = 640.0f, float height = 480.0f) {
-    const std::array<noktus::Vertex2D, 4> quad = {noktus::Vertex2D{.x = 0, .y = 0, .u = 0, .v = 0, .color = color}, noktus::Vertex2D{.x = 640, .y = 0, .u = width, .v = 0, .color = color},
-                                                  noktus::Vertex2D{.x = 640, .y = 480, .u = width, .v = height, .color = color}, noktus::Vertex2D{.x = 0, .y = 480, .u = 0, .v = height, .color = color}};
+          noktus::Layer2D layer = noktus::Layer2D::World, float width = 640.0f, float height = 480.0f, bool tested = false, float right = 640.0f) {
+    // Tested against depth, nearest, it stands among the world, as an effect does; untested, it's the screen's.
+    const float                           z = tested ? 1.0f : 0.0f;
+    const std::array<noktus::Vertex2D, 4> quad = {noktus::Vertex2D{.x = 0, .y = 0, .depth = z, .u = 0, .v = 0, .color = color},
+                                                  noktus::Vertex2D{.x = right, .y = 0, .depth = z, .u = width, .v = 0, .color = color},
+                                                  noktus::Vertex2D{.x = right, .y = 480, .depth = z, .u = width, .v = height, .color = color},
+                                                  noktus::Vertex2D{.x = 0, .y = 480, .depth = z, .u = 0, .v = height, .color = color}};
     noktus::Draw2D draw;
     draw.layer = layer;
     draw.vertices = quad;
     draw.material.fogged = false;
     draw.material.lit = false;
-    draw.material.depth_test = noktus::DepthTest::Always;
+    draw.material.depth_test = tested ? noktus::DepthTest::NearerOrEqual : noktus::DepthTest::Always;
     draw.material.depth_write = false;
     draw.material.blend = blend;
     draw.material.albedo = texture;
@@ -79,7 +83,29 @@ void Run(bool linear, float toe) {
         g_failures += got < 126 ? 0 : 1;
         return;
     }
-    Check("half-clear white over black mixes the light", HalfWhite(*renderer), Level(Encode(0.5)));
+    // What the game blends draws in its own encoding, here 2D over the world ignoring depth: as it always did.
+    Check("half-clear white over black, 2D over the world, gives what the art gave", HalfWhite(*renderer), 128);
+
+    // The game's own effects draw in the display's encoding, as they were made: a glow adds what it always added.
+    renderer->BeginTick();
+    Fill(*renderer, noktus::Pass::Ground, {0.2f, 0.2f, 0.2f, 1});
+    Fill(*renderer, noktus::Pass::Effects, {1, 1, 1, 0.25f}, noktus::Blend::Additive, noktus::TextureId::None, noktus::Layer2D::World, 640.0f, 480.0f, true);
+    renderer->EndTick();
+    Check("an additive glow adds what it did in the game", Middle(*renderer), Level(0.45));
+
+    // So does a see-through layer among the world.
+    renderer->BeginTick();
+    Fill(*renderer, noktus::Pass::Ground, {0, 0, 0, 1}, noktus::Blend::Opaque, noktus::TextureId::None, noktus::Layer2D::World, 640.0f, 480.0f, true);
+    Fill(*renderer, noktus::Pass::Characters, {1, 1, 1, 0.5f}, noktus::Blend::Alpha, noktus::TextureId::None, noktus::Layer2D::World, 640.0f, 480.0f, true);
+    renderer->EndTick();
+    Check("a see-through layer among the world gives what the art gave", Middle(*renderer), 128);
+
+    // The solid world drawn after an effect is back in light, and the frame's finish still gives it as drawn.
+    renderer->BeginTick();
+    Fill(*renderer, noktus::Pass::Effects, {0, 0, 0, 0}, noktus::Blend::Additive, noktus::TextureId::None, noktus::Layer2D::World, 640.0f, 480.0f, true);
+    Fill(*renderer, noktus::Pass::Ground, {0.5f, 0.5f, 0.5f, 1}, noktus::Blend::Opaque, noktus::TextureId::None, noktus::Layer2D::World, 640.0f, 480.0f, true);
+    renderer->EndTick();
+    Check("the solid world after an effect comes out as drawn", Middle(*renderer), 128);
 
     renderer->BeginTick();
     Fill(*renderer, noktus::Pass::Ground, {0.5f, 0.5f, 0.5f, 1});
@@ -103,7 +129,12 @@ void Run(bool linear, float toe) {
     Fill(*renderer, noktus::Pass::Effects, {0.6f, 0.6f, 0.6f, 1}, noktus::Blend::AddFixed);
     Fill(*renderer, noktus::Pass::Effects, {0.6f, 0.6f, 0.6f, 1}, noktus::Blend::AddFixed);
     renderer->EndTick();
-    Check("light added up stays under white, unclipped", Middle(*renderer), Level(Encode(2.0 * Decode(0.6))));
+    {
+        // In the encoding 0.6 and 0.6 make 1.2, past white, which the finish eases rather than clipping.
+        const int got = Middle(*renderer);
+        std::printf("%s light added up past white eases, not clipped: %d\n", got > 241 && got < 255 ? "ok    " : "FAILED", got);
+        g_failures += got > 241 && got < 255 ? 0 : 1;
+    }
 
     renderer->BeginTick();
     Fill(*renderer, noktus::Pass::Ground, {0.8f, 0.8f, 0.8f, 1});
@@ -199,6 +230,22 @@ void Run(bool linear, float toe) {
     }
     Check("near white kept in a surface given part of the screen ten frames running is as drawn", Middle(*renderer), bright);
     renderer->DestroyTexture(renderer->SurfaceTexture(kept));
+
+    // A surface drawn in linear light, then drawn on in part after an effect has put the screen in the encoding: the rest of it is converted with it,
+    // so it holds one kind throughout.
+    const noktus::SurfaceId mixed = renderer->Surface({.width = 640, .height = 480, .has_alpha = false});
+    renderer->BeginTick();
+    renderer->DrawTo(mixed);
+    Fill(*renderer, noktus::Pass::Ground, {0.5f, 0.5f, 0.5f, 1}, noktus::Blend::Opaque, noktus::TextureId::None, noktus::Layer2D::World, 640.0f, 480.0f, true);
+    renderer->DrawTo(noktus::SurfaceId::None);
+    Fill(*renderer, noktus::Pass::Effects, {0, 0, 0, 0}, noktus::Blend::Additive, noktus::TextureId::None, noktus::Layer2D::World, 640.0f, 480.0f, true);
+    renderer->DrawTo(mixed);
+    Fill(*renderer, noktus::Pass::Effects, {0.2f, 0.2f, 0.2f, 1}, noktus::Blend::Opaque, noktus::TextureId::None, noktus::Layer2D::World, 640.0f, 480.0f, false, 320.0f);
+    renderer->DrawTo(noktus::SurfaceId::None);
+    Fill(*renderer, noktus::Pass::Effects, {1, 1, 1, 1}, noktus::Blend::Opaque, renderer->SurfaceTexture(mixed));
+    renderer->EndTick();
+    Check("a surface drawn on in part across a change of kind keeps the rest as drawn", Middle(*renderer), 128);
+    renderer->DestroyTexture(renderer->SurfaceTexture(mixed));
 
     renderer->DestroyTexture(copy);
     renderer->DestroyTexture(renderer->SurfaceTexture(grab));
