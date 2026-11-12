@@ -64,7 +64,10 @@ struct Tick {
         std::uint32_t slot = 0;
         Rect          area;
     };
-    using Command = std::variant<DrawTo, Clear, ClearShadowVolumes, Mesh, Flat, UpdateMesh, UpdateTexture, Blit, GrabScreen, CopySceneDepth, ReadDepth>;
+    struct ApplyFocus {
+        Focus focus;
+    };
+    using Command = std::variant<DrawTo, Clear, ClearShadowVolumes, Mesh, Flat, UpdateMesh, UpdateTexture, Blit, GrabScreen, CopySceneDepth, ReadDepth, ApplyFocus>;
 
     /** What a step touches. Textures are kept sorted, once each. */
     struct StepUse {

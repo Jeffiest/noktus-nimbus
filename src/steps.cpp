@@ -98,6 +98,9 @@ void DeclareUses(const Tick &tick, Tick::StepRecord &step, const std::function<b
             Add(step.writes, target);
         } else if (std::holds_alternative<Tick::ReadDepth>(command)) {
             step.reads.screen_depth = true;
+        } else if (std::holds_alternative<Tick::ApplyFocus>(command)) {
+            // Only ever on the screen: what's drawn there so far, and its depth, laid back on it.
+            step.reads.screen = step.reads.screen_depth = step.writes.screen = true;
         }
     }
     Tidy(step.reads);

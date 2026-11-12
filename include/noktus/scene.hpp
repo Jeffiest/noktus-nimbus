@@ -93,6 +93,22 @@ struct Lighting {
     Fog                                                 fog;
 };
 
+/**
+ * Depth of field and heat haze, laid on what's been drawn on the screen so far: drawn before the characters, they stay sharp and still. Distances are the eye's,
+ * as fog's are (a point's w once projected).
+ */
+struct Focus {
+    float near = 0.0f;       /**< Beyond this, a first blur begins... */
+    float near_band = 0.0f;  /**< ...reaching near_blur this much further on. */
+    float near_blur = 0.0f;  /**< 0 to 1. */
+    float far = 0.0f;        /**< Beyond this, the blur grows again... */
+    float far_band = 0.0f;   /**< ...reaching far_blur this much further on. */
+    float far_blur = 0.0f;   /**< 0 to 1, at least near_blur where both are asked for. */
+    float haze = 0.0f;       /**< Heat haze: the most it bends what's behind it, as a share of the frame's height. 0 is none. */
+    float haze_start = 0.0f; /**< Nearer than this, no haze... */
+    float haze_end = 0.0f;   /**< ...and all of it from here on. */
+};
+
 struct Camera {
     Mat4 view{};
     Mat4 projection{};

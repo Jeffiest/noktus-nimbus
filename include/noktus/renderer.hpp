@@ -72,6 +72,8 @@ public:
     virtual void Clear(const Color &color, bool clear_color, float depth, bool clear_depth, const std::optional<Rect> &area = std::nullopt) = 0;
     /** Forgets what shadow volumes have marked, before drawing a new set. */
     virtual void ClearShadowVolumes() = 0;
+    /** Lays depth of field and heat haze on the screen as drawn so far: see Focus. */
+    virtual void ApplyFocus(const Focus &focus) = 0;
 
     virtual void Draw(const MeshDraw &draw) = 0;
     virtual void Draw(const Draw2D &draw) = 0;

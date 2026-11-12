@@ -18,6 +18,10 @@
 #include "draw2d_vert.h"
 #include "finish_comp.h"
 #include "shadow_fog_frag.h"
+#include "focus_blur_frag.h"
+#include "focus_down_frag.h"
+#include "focus_lay_frag.h"
+#include "haze_frag.h"
 #include "mesh_vert.h"
 #include "output_frag.h"
 #include "output_vert.h"
@@ -124,6 +128,12 @@ Pipelines::Pipelines(VkDevice device, VkPhysicalDevice physical, std::filesystem
     push_descriptors_ = reinterpret_cast<PFN_vkCmdPushDescriptorSetKHR>(vkGetDeviceProcAddr(device_, "vkCmdPushDescriptorSetKHR"));
     shadow_fog_module_ = Module(k_shadow_fog_frag, sizeof(k_shadow_fog_frag));
     shadow_fog_ = MakeShadowFog();
+    focus_modules_ = {Module(k_focus_down_frag, sizeof(k_focus_down_frag)), Module(k_focus_blur_frag, sizeof(k_focus_blur_frag)),
+                      Module(k_focus_lay_frag, sizeof(k_focus_lay_frag)), Module(k_haze_frag, sizeof(k_haze_frag))};
+    focus_down_ = MakeFullFrame(focus_modules_[0], full_frame_layout_, false, kSceneFormat);
+    focus_blur_ = MakeFullFrame(focus_modules_[1], full_frame_layout_, false, kSceneFormat);
+    focus_lay_ = MakeFullFrame(focus_modules_[2], full_frame_layout_, true, kSceneFormat);
+    haze_ = MakeFullFrame(focus_modules_[3], full_frame_layout_, true, kSceneFormat);
     MakeAhead();
     composite_ = MakeComposite(false);
     if (motion_) {
@@ -158,6 +168,12 @@ Pipelines::~Pipelines() {
     vkDestroyPipeline(device_, smaa_resolve_, nullptr);
     vkDestroyPipeline(device_, finish_, nullptr);
     vkDestroyPipeline(device_, shadow_fog_, nullptr);
+    for (const VkPipeline pipeline : {focus_down_, focus_blur_, focus_lay_, haze_}) {
+        vkDestroyPipeline(device_, pipeline, nullptr);
+    }
+    for (const VkShaderModule module : focus_modules_) {
+        vkDestroyShaderModule(device_, module, nullptr);
+    }
     vkDestroyShaderModule(device_, shadow_fog_module_, nullptr);
     for (auto &[key, sampler] : samplers_) {
         vkDestroySampler(device_, sampler, nullptr);

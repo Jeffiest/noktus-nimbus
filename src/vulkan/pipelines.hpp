@@ -2,6 +2,7 @@
 
 #include <vulkan/vulkan.h>
 
+#include <array>
 #include <atomic>
 #include <cstddef>
 #include <filesystem>
@@ -144,6 +145,14 @@ struct ShadowFogConstants {
 };
 static_assert(sizeof(ShadowFogConstants) <= kFullFrameConstantBytes);
 
+// What the focus passes are pushed, laid out as focus.glsl's block is.
+struct FocusConstants {
+    float unproject_w[4];
+    float bands[4];
+    float extra[4];
+};
+static_assert(sizeof(FocusConstants) <= kFullFrameConstantBytes);
+
 // What the finish is pushed, laid out as finish.comp's block is.
 struct FinishConstants {
     std::uint32_t size[2];
@@ -197,6 +206,11 @@ public:
     VkPipelineLayout              FinishLayout() const { return finish_layout_; }
     /** The shadows' darkening, faded by the fog where it falls (shadow_fog.frag): FullFrameLayout, the scene's depth at binding 0, drawn with the screen alone attached and its depth and stencil read-only. */
     VkPipeline                    ShadowFog() const { return shadow_fog_; }
+    /** Depth of field (focus_down, focus_blur, focus_lay) and heat haze, all taking FullFrameLayout and FocusConstants: see ApplyFocus in renderer.cpp. */
+    VkPipeline                    FocusDown() const { return focus_down_; }
+    VkPipeline                    FocusBlur() const { return focus_blur_; }
+    VkPipeline                    FocusLay() const { return focus_lay_; }
+    VkPipeline                    Haze() const { return haze_; }
     /** Sets what a material says of depth, culling and the stencil, after binding its pipeline. */
     static void                   SetDrawState(VkCommandBuffer commands, const Material &material);
     /** Draws a finished picture over the whole of an image of this format. */
@@ -264,6 +278,11 @@ private:
     VkDescriptorSetLayout             full_frame_set_layout_ = VK_NULL_HANDLE;
     VkShaderModule                    finish_module_ = VK_NULL_HANDLE;
     VkShaderModule                    shadow_fog_module_ = VK_NULL_HANDLE;
+    std::array<VkShaderModule, 4>     focus_modules_ = {};
+    VkPipeline                        focus_down_ = VK_NULL_HANDLE;
+    VkPipeline                        focus_blur_ = VK_NULL_HANDLE;
+    VkPipeline                        focus_lay_ = VK_NULL_HANDLE;
+    VkPipeline                        haze_ = VK_NULL_HANDLE;
     VkPipeline                        shadow_fog_ = VK_NULL_HANDLE;
     VkPipeline                        finish_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout             finish_set_layout_ = VK_NULL_HANDLE;

@@ -482,6 +482,16 @@ public:
         }
     }
 
+    void ApplyFocus(const Focus &focus) override {
+        const std::array values = {focus.near, focus.near_band, focus.near_blur, focus.far, focus.far_band, focus.far_blur, focus.haze, focus.haze_start, focus.haze_end};
+        if (!std::ranges::all_of(values, [](float value) { return std::isfinite(value); })) {
+            return; // a distance that isn't one would write NaN over the screen, which anti-aliasing then keeps
+        }
+        if (in_tick_ && recording_to_ == TextureId::None) {
+            tick_->Record(Tick::ApplyFocus{focus}, PassNow());
+        }
+    }
+
     void ClearShadowVolumes() override {
         if (in_tick_) {
             NeedOwnDepth(recording_to_);
@@ -1736,7 +1746,7 @@ private:
             for (const std::uint32_t index : order_.Plan(tick)) {
                 TimePass(tick.passes[index]);
                 playing_pass_ = tick.passes[index];
-                if (playing_pass_ == Pass::DepthOfField) {
+                if (playing_pass_ == Pass::DepthOfField && !std::holds_alternative<Tick::ApplyFocus>(tick.commands[index])) {
                     EnterEncoding(); // the game's depth of field and haze, grabs and all, as they were made
                 }
                 std::visit([&](const auto &step) { Run(tick, step); }, tick.commands[index]);
@@ -2105,6 +2115,131 @@ private:
             VkClearRect rect = {{{pixels.left, pixels.top}, {static_cast<std::uint32_t>(pixels.right - pixels.left), static_cast<std::uint32_t>(pixels.bottom - pixels.top)}}, 0, 1};
             vkCmdClearAttachments(frame.commands, count, attachments.data(), 1, &rect);
         }
+    }
+
+    // Depth of field and heat haze, the game's settings given (Focus), at the point in the frame the game drew its own: before the characters, which stay
+    // sharp and still. Depth of field: the screen at half size, weighted by how blurred each pixel is to be (focus_down), blurred across and down twice
+    // (focus_blur), and laid back by each pixel's own blur (focus_lay), so nothing in focus bleeds into what isn't. Haze: a copy of the screen, bent by
+    // distance (haze). Both read the scene's depth, attached to nothing meanwhile.
+    void Run(const Tick &tick, const Tick::ApplyFocus &step) {
+        const Focus &focus = step.focus;
+        const bool   blur = focus.near_blur > 0.0f || focus.far_blur > 0.0f;
+        const bool   haze = focus.haze > 0.0f;
+        if (drawing_to_ != TextureId::None || !scene_projection_known_ || depth_read_view_ == VK_NULL_HANDLE || (!blur && !haze)) {
+            return;
+        }
+        LayInterface();
+        LeaveEncoding(); // so the blur averages light, whatever was drawn before it
+        PauseRendering();
+        const VkCommandBuffer   commands = frames_[frame_index_].commands;
+        constexpr VkImageLayout kAttachment = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+        constexpr VkImageLayout kReading = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
+        const auto make = [&](Image &image, std::uint32_t width, std::uint32_t height, VkImageUsageFlags extra) {
+            if (image.image == VK_NULL_HANDLE) {
+                image = gpu_.MakeImage(width, height, 1, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | extra, kSceneFormat);
+                Barrier(commands, image.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                        VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
+            }
+        };
+        CopiesDone(commands);
+        Barrier(commands, depth_image_, kAttachment, kReading, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, 1, kDepthAspects);
+        Material point;
+        point.filter = Filter::Nearest;
+        point.wrap_u = point.wrap_v = Wrap::Clamp;
+        Material smooth = point;
+        smooth.filter = Filter::Linear;
+        const VkSampler      nearest = pipelines_.SamplerFor(point);
+        const VkSampler      linear = pipelines_.SamplerFor(smooth);
+        const VkDescriptorImageInfo depth = {nearest, depth_read_view_, kReading};
+        FocusConstants       constants = {};
+        std::ranges::copy(scene_unproject_w_, constants.unproject_w);
+        if (blur) {
+            make(focus_half_[0], (target_width_ + 1) / 2, (target_height_ + 1) / 2, 0);
+            make(focus_half_[1], (target_width_ + 1) / 2, (target_height_ + 1) / 2, 0);
+            constants.bands[0] = focus.near;
+            constants.bands[1] = focus.near_band;
+            constants.bands[2] = focus.far;
+            constants.bands[3] = focus.far_band;
+            constants.extra[0] = focus.near_blur;
+            constants.extra[1] = focus.far_blur;
+            const std::array<VkDescriptorImageInfo, 2> down = {{{nearest, target_.view, VK_IMAGE_LAYOUT_GENERAL}, depth}};
+            FramePass(commands, focus_half_[0], pipelines_.FocusDown(), down, constants, false);
+            for (int pass = 0; pass < 4; pass++) {
+                const int from = pass % 2;
+                constants.extra[2] = from == 0 ? 1.0f : 0.0f;
+                constants.extra[3] = from == 0 ? 0.0f : 1.0f;
+                const std::array<VkDescriptorImageInfo, 1> across = {{{linear, focus_half_[from].view, VK_IMAGE_LAYOUT_GENERAL}}};
+                FramePass(commands, focus_half_[from ^ 1], pipelines_.FocusBlur(), across, constants, false);
+            }
+            const std::array<VkDescriptorImageInfo, 2> lay = {{{linear, focus_half_[0].view, VK_IMAGE_LAYOUT_GENERAL}, depth}};
+            FramePass(commands, target_, pipelines_.FocusLay(), lay, constants, true);
+        }
+        if (haze) {
+            make(haze_copy_, target_width_, target_height_, VK_IMAGE_USAGE_TRANSFER_DST_BIT);
+            VkImageCopy copy = {};
+            copy.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+            copy.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+            copy.extent = {target_width_, target_height_, 1};
+            vkCmdCopyImage(commands, target_.image, VK_IMAGE_LAYOUT_GENERAL, haze_copy_.image, VK_IMAGE_LAYOUT_GENERAL, 1, &copy);
+            CopiesDone(commands);
+            // Time from the ticks, so a capture draws the same air each run and a frame between ticks carries it on.
+            const double ticks = static_cast<double>(tick.serial) + (moment_ != nullptr ? static_cast<double>(std::min(moment_->at, 1.0f)) - 1.0 : 0.0);
+            constants.bands[0] = focus.haze_start;
+            constants.bands[1] = std::max(focus.haze_end, focus.haze_start + 1e-3f);
+            constants.bands[2] = focus.haze;
+            constants.bands[3] = static_cast<float>(std::fmod(ticks / std::max(host_.tick_rate, 1.0), 3600.0));
+            // What the bend may reach: the frame, never a letterbox's bars.
+            PixelRect frame = {0, 0, static_cast<std::int32_t>(target_width_), static_cast<std::int32_t>(target_height_)};
+            if (LetterboxedHere()) {
+                frame = Both(frame, FramePixels());
+            }
+            constants.extra[0] = (static_cast<float>(frame.left) + 0.5f) / static_cast<float>(target_width_);
+            constants.extra[1] = (static_cast<float>(frame.top) + 0.5f) / static_cast<float>(target_height_);
+            constants.extra[2] = (static_cast<float>(frame.right) - 0.5f) / static_cast<float>(target_width_);
+            constants.extra[3] = (static_cast<float>(frame.bottom) - 0.5f) / static_cast<float>(target_height_);
+            const std::array<VkDescriptorImageInfo, 2> bend = {{{linear, haze_copy_.view, VK_IMAGE_LAYOUT_GENERAL}, depth}};
+            FramePass(commands, target_, pipelines_.Haze(), bend, constants, true);
+        }
+        Barrier(commands, depth_image_, kReading, kAttachment, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT, 1, kDepthAspects);
+    }
+
+    // A full-frame pass over one image, at its own size: replacing it, or laid over what's there (keep).
+    void FramePass(VkCommandBuffer commands, const Image &to, VkPipeline pipeline, std::span<const VkDescriptorImageInfo> reads, const FocusConstants &constants, bool keep) {
+        VkRenderingAttachmentInfo attachment = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+        attachment.imageView = to.view;
+        attachment.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+        attachment.loadOp = keep ? VK_ATTACHMENT_LOAD_OP_LOAD : VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+        attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        VkRenderingInfo rendering = {VK_STRUCTURE_TYPE_RENDERING_INFO};
+        rendering.renderArea.extent = {to.width, to.height};
+        rendering.layerCount = 1;
+        rendering.colorAttachmentCount = 1;
+        rendering.pColorAttachments = &attachment;
+        vkCmdBeginRendering(commands, &rendering);
+        vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+        const VkViewport viewport = {0.0f, 0.0f, static_cast<float>(to.width), static_cast<float>(to.height), 0.0f, 1.0f};
+        PixelRect        area = {0, 0, static_cast<std::int32_t>(to.width), static_cast<std::int32_t>(to.height)};
+        if (keep && LetterboxedHere()) {
+            area = Both(area, FramePixels());
+        }
+        const VkRect2D scissor = {{area.left, area.top}, {static_cast<std::uint32_t>(std::max(0, area.right - area.left)), static_cast<std::uint32_t>(std::max(0, area.bottom - area.top))}};
+        vkCmdSetViewport(commands, 0, 1, &viewport);
+        vkCmdSetScissor(commands, 0, 1, &scissor);
+        std::array<VkWriteDescriptorSet, kFullFrameImages> writes = {};
+        for (std::uint32_t i = 0; i < reads.size(); i++) {
+            writes[i] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+            writes[i].dstBinding = i;
+            writes[i].descriptorCount = 1;
+            writes[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            writes[i].pImageInfo = &reads[i];
+        }
+        pipelines_.PushDescriptors()(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.FullFrameLayout(), 0, static_cast<std::uint32_t>(reads.size()), writes.data());
+        vkCmdPushConstants(commands, pipelines_.FullFrameLayout(), VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(constants), &constants);
+        vkCmdDraw(commands, 3, 1, 0, 0);
+        vkCmdEndRendering(commands);
+        CopiesDone(commands); // the next pass reads what this one wrote
     }
 
     void Run(const Tick &, const Tick::ClearShadowVolumes &step) {
@@ -2750,6 +2885,7 @@ private:
         scene_linear_ = host_.linear;
         scene_encoded_ = false;
         scene_fog_known_ = false;
+        scene_projection_known_ = false;
         // HDR leaves light past white for the output pass to ease towards the display's peak; one frame finishes all it holds one way.
         frame_hdr_ = gpu_.HasWindow() && gpu_.ImageColorSpace() != VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
         EnsureRendering(); // clears the screen, whatever the tick draws to first
@@ -3228,7 +3364,7 @@ private:
             motion_image_ = {};
             reactive_image_ = {};
         }
-        for (Image *image : {&taa_history_[0], &taa_history_[1], &smaa_edges_, &smaa_weights_, &smaa_result_}) {
+        for (Image *image : {&taa_history_[0], &taa_history_[1], &smaa_edges_, &smaa_weights_, &smaa_result_, &focus_half_[0], &focus_half_[1], &haze_copy_}) {
             if (image->image != VK_NULL_HANDLE) {
                 gpu_.DestroyImage(*image);
                 *image = {};
@@ -3566,10 +3702,10 @@ private:
 
     // The fog and projection the world on the screen is drawn with, for the shadows' darkening (DarkenShadowsByFog): the last fogged mesh's.
     void NoteSceneFog(const Tick::MeshRecord &record) {
-        if (!record.draw.material.fogged || record.interface_depth) {
+        if (record.interface_depth) {
             return;
         }
-        if (!scene_fog_known_ || record.projection != scene_projection_) {
+        if (!scene_projection_known_ || record.projection != scene_projection_) {
             Mat4 unproject{};
             if (!Invert(record.projection, &unproject)) {
                 return;
@@ -3578,9 +3714,14 @@ private:
             for (std::size_t c = 0; c < 4; c++) {
                 scene_unproject_w_[c] = unproject[c * 4 + 3];
             }
+            scene_projection_known_ = true;
         }
-        scene_fog_ = record.draw.lighting.fog;
-        scene_fog_known_ = true;
+        if (record.draw.material.fogged) {
+            // The shadows fade by this mesh's fog at this mesh's distances: kept together, whatever's drawn after.
+            scene_fog_ = record.draw.lighting.fog;
+            fog_unproject_w_ = scene_unproject_w_;
+            scene_fog_known_ = true;
+        }
     }
 
     // The game darkens the screen where the shadow volumes marked it by one amount, after the world's fog, so a shadow deep in the fog stays as dark as a
@@ -3639,7 +3780,7 @@ private:
         write.pImageInfo = &read;
         pipelines_.PushDescriptors()(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.FullFrameLayout(), 0, 1, &write);
         ShadowFogConstants constants = {};
-        std::ranges::copy(scene_unproject_w_, constants.unproject_w);
+        std::ranges::copy(fog_unproject_w_, constants.unproject_w);
         constants.fog[0] = scene_fog_.offset;
         constants.fog[1] = scene_fog_.scale;
         constants.fog[2] = scene_fog_.minimum;
@@ -4434,9 +4575,13 @@ private:
     bool                                  scene_encoded_ = false;     // while playing, before the finish: the screen holds the display's encoding for the game's own effects (EnterEncoding)
     bool                                  frame_hdr_ = false;         // while playing: the frame goes to an HDR window, so its finish leaves light past white
     bool                                  scene_fog_known_ = false;   // while playing: a fogged mesh has been drawn on the screen this frame (NoteSceneFog)
+    bool                                  scene_projection_known_ = false; // while playing: a mesh has been drawn on the screen this frame, giving scene_unproject_w_
+    std::array<Image, 2>                  focus_half_;                // depth of field's half-size pictures, made when first wanted
+    Image                                 haze_copy_;                 // heat haze's copy of the screen, made when first wanted
     Fog                                   scene_fog_;                 // while playing: the fog of the last fogged mesh on the screen, which the shadows fade by
     Mat4                                  scene_projection_{};        // while playing: that mesh's eye to clip
     std::array<float, 4>                  scene_unproject_w_{};       // while playing: the last row of its inverse, from (ndc, depth, 1) to 1 / w
+    std::array<float, 4>                  fog_unproject_w_{};         // while playing: the same, of the mesh scene_fog_ came from
     std::unordered_set<TextureId>         linear_held_;               // render thread: surfaces holding linear light, drawn or copied into before a finish
     bool                                  interface_clear_ = true;    // while playing: it's to be cleared the next time it's drawn into
     bool                                  interface_depth_ready_ = false; // while playing: the interface's depth has been copied from the scene's this frame
