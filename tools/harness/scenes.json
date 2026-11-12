@@ -54,6 +54,7 @@
   {"name": "muska_morning", "frames": 240, "args": ["--jump", "e04", "--town-clock", "7"]},
   {"name": "muska_evening", "frames": 240, "args": ["--jump", "e04", "--town-clock", "18"]},
   {"name": "queens_morning", "frames": 1000, "args": ["--jump", "e03", "--town-clock", "7"]},
-  {"name": "queens_evening", "frames": 1000, "args": ["--jump", "e03", "--town-clock", "18"]}
+  {"name": "queens_evening", "frames": 1000, "args": ["--jump", "e03", "--town-clock", "18"]},
+  {"name": "mayor_morning", "frames": 360, "args": ["--jump", "e01", "--town-clock", "7", "--town-place", "27.8,47.4,240,0"]}
  ]
 }

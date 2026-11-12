@@ -79,12 +79,14 @@ The default reference, `reference/noktus-text-once`, holds the pictures Noktus m
 
 The scene `main_menu` only reaches the PAUSE screen; the menu itself is `town_menu` and the `menu_*` scenes, one for each of its rows. A scene proves nothing about a screen it doesn't reach, so look at a new one before trusting its number.
 
-`scenes.json` lists 54 at 1280x720: town at each time of day, interiors at each time of day, all seven dungeons, a back floor, an in-engine cutscene,
+`scenes.json` lists 55 at 1280x720: town at each time of day, interiors at each time of day, all seven dungeons, a back floor, an in-engine cutscene,
 Georama mode, menus, floor select, title, attract and opening. Added for step 7 on 2026-11-11: Norune and its interior in the morning, Muska and
 Queens at morning, evening and night (Queens takes until about frame 1,000 to settle into a time, its canal lamps lit at night), and sub map 40's
 temple, lit by four braziers, calm (`temple_s40`) and in a lightning flash (`thunder_s40`, frame 256). Each was captured twice, identically, the flash
-included. Map 40 is one of the three with lightning (24, 40 and 50, `EdThunderEffect`). They use Chronicle's test hooks (`docs/PC.md`, "Test hooks"),
-including `--town-clock`, `--town-interior` and `--dungeon-ura`, added on `noktus`.
+included. Map 40 is one of the three with lightning (24, 40 and 50, `EdThunderEffect`). Added the same day, `mayor_morning`: Norune's Mayor's house
+(`e01h06`, the windmill up the stairs) from its approach in the 7 o'clock fog, through `--town-place`, where the shade on its stairs stayed dark
+through the fog until shadows faded with it (the owner's report). They use Chronicle's test hooks (`docs/PC.md`, "Test hooks"), including
+`--town-clock`, `--town-place`, `--town-interior` and `--dungeon-ura`, added on `noktus`.
 
 ## Gaps
 
