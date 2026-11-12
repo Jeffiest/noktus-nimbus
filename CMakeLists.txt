@@ -12,7 +12,7 @@ set(NOKTUS_SHADER_DIR ${CMAKE_CURRENT_BINARY_DIR}/noktus_shaders)
 file(MAKE_DIRECTORY ${NOKTUS_SHADER_DIR})
 set(NOKTUS_SHADERS)
 foreach(shader draw2d.vert draw2d.frag mesh.vert output.vert output.frag interface.frag motion_view.frag taa_resolve.frag taa_sharpen.frag
-               smaa_edges.frag smaa_weights.frag smaa_blend.frag smaa_resolve.frag finish.comp)
+               smaa_edges.frag smaa_weights.frag smaa_blend.frag smaa_resolve.frag finish.comp shadow_fog.frag)
     string(REPLACE "." "_" symbol ${shader})
     add_custom_command(
         OUTPUT ${NOKTUS_SHADER_DIR}/${symbol}.h
@@ -128,6 +128,10 @@ if(PROJECT_IS_TOP_LEVEL)
     add_executable(noktus_linear tests/linear.cpp)
     target_link_libraries(noktus_linear PRIVATE noktus_vulkan SDL3::SDL3)
     add_test(NAME noktus_linear COMMAND noktus_linear)
+
+    add_executable(noktus_shadow_fog tests/shadow_fog.cpp)
+    target_link_libraries(noktus_shadow_fog PRIVATE noktus_vulkan SDL3::SDL3)
+    add_test(NAME noktus_shadow_fog COMMAND noktus_shadow_fog)
 
     add_executable(noktus_display_frames tests/display_frames.cpp)
     target_link_libraries(noktus_display_frames PRIVATE noktus_vulkan SDL3::SDL3)

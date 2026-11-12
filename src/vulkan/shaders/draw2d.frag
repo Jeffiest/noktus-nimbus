@@ -22,6 +22,8 @@ const uint kBlackIsClear = 4u;
 const uint kFog = 8u;
 const uint kSolidAlpha = 16u; // drawn into the interface's target, where an opaque draw covers what's under it whole
 const uint kTexelLinear = 32u; // its texture holds linear light (a surface drawn while the scene was linear): encoded to shade, as the art is
+const uint kFogFadesAlpha = 128u; // a darkening (Darken, Subtractive): fog fades how much it darkens, rather than mixing a colour Darken never uses
+                                  // and Subtractive would take away more of deep in a light fog
 const uint kLinearOut = 64u;   // drawn onto linear light: shaded as the art is, in the display's encoding, then decoded, so that it blends in linear
 
 const uint kStill = 1u;              // motion: drawn where it was, whatever its vertices say: 2D fixed on the screen, unjittered
@@ -113,7 +115,9 @@ void main() {
         }
         return;
     }
-    if ((surface.flags & kFog) != 0u) {
+    if ((surface.flags & kFogFadesAlpha) != 0u) {
+        color.a *= v_fog; // what it darkens is in the fog: so is the darkening
+    } else if ((surface.flags & kFog) != 0u) {
         color.rgb = mix(surface.fog_color.rgb, color.rgb, v_fog);
     }
     // As the GS's texture function saturates, which is what everything drawn here was made for: colours and alpha run to nearly 2, and past 1 they'd

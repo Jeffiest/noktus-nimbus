@@ -2134,6 +2134,7 @@ private:
                 LayInterface();
                 FollowKind(record.classed, record.draw.material);
                 ScreenDepth(record.interface_depth);
+                NoteSceneFog(record);
             }
         }
         const std::int32_t      match = Moving() ? link_.meshes[step.index] : -1;
@@ -2203,6 +2204,9 @@ private:
                 LayInterface();
                 FollowKind(record.classed, record.material);
                 ScreenDepth(record.interface_depth);
+                if (DarkenShadowsByFog(tick, record)) {
+                    return;
+                }
             }
         }
         const std::span<const Vertex2D> seen = tick.FlatVertices(record);
@@ -2745,6 +2749,7 @@ private:
         playing_ = true;
         scene_linear_ = host_.linear;
         scene_encoded_ = false;
+        scene_fog_known_ = false;
         // HDR leaves light past white for the output pass to ease towards the display's peak; one frame finishes all it holds one way.
         frame_hdr_ = gpu_.HasWindow() && gpu_.ImageColorSpace() != VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
         EnsureRendering(); // clears the screen, whatever the tick draws to first
@@ -3208,8 +3213,8 @@ private:
         has_shown_ = false;
         gpu_.MakeDepth(target_width_, target_height_, &depth_image_, &depth_allocation_, &depth_view_);
         gpu_.MakeDepth(target_width_, target_height_, &interface_depth_image_, &interface_depth_allocation_, &interface_depth_view_);
-        if (pipelines_.Motion() && gpu_.DepthReadable()) {
-            depth_read_view_ = gpu_.DepthReadView(depth_image_);
+        if (gpu_.DepthReadable()) {
+            depth_read_view_ = gpu_.DepthReadView(depth_image_); // anti-aliasing's, and the shadows' darkening by fog
         }
         // Motion's images and TAA's are made when they're first wanted.
         history_[0] = {};
@@ -3557,6 +3562,99 @@ private:
         vkCmdPushConstants(commands, pipelines_.FinishLayout(), VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(constants), &constants);
         vkCmdDispatch(commands, (image.width + 7) / 8, (image.height + 7) / 8, 1);
         CopiesDone(commands);
+    }
+
+    // The fog and projection the world on the screen is drawn with, for the shadows' darkening (DarkenShadowsByFog): the last fogged mesh's.
+    void NoteSceneFog(const Tick::MeshRecord &record) {
+        if (!record.draw.material.fogged || record.interface_depth) {
+            return;
+        }
+        if (!scene_fog_known_ || record.projection != scene_projection_) {
+            Mat4 unproject{};
+            if (!Invert(record.projection, &unproject)) {
+                return;
+            }
+            scene_projection_ = record.projection;
+            for (std::size_t c = 0; c < 4; c++) {
+                scene_unproject_w_[c] = unproject[c * 4 + 3];
+            }
+        }
+        scene_fog_ = record.draw.lighting.fog;
+        scene_fog_known_ = true;
+    }
+
+    // The game darkens the screen where the shadow volumes marked it by one amount, after the world's fog, so a shadow deep in the fog stays as dark as a
+    // near one. Here it's darkened by that amount times how clear of fog the surface under it is (shadow_fog.frag), from the scene's depth, read-only
+    // while the stencil is tested: shadows fade into the fog with what they fall on. Until shadow maps (step 8) make shadow part of the light, which the
+    // fog then covers anyway. The fog is the last fogged mesh's on the screen, as every one of a scene's shares it, so far as the game sets it; a shadow
+    // falling on something unfogged in a fogged scene fades with that fog too. Without a fogged world drawn yet, or depth the GPU can read, the game's
+    // own darkening is drawn.
+    bool DarkenShadowsByFog(const Tick &tick, const Tick::FlatRecord &record) {
+        const std::span<const Vertex2D> vertices = tick.FlatVertices(record);
+        if (record.material.shadow_volume != ShadowVolume::InShadow || record.material.blend != Blend::Darken || !scene_fog_known_ || depth_read_view_ == VK_NULL_HANDLE ||
+            screen_on_interface_depth_ || vertices.empty() || pipelines_.ShadowFog() == VK_NULL_HANDLE) {
+            return false;
+        }
+        PauseRendering();
+        const VkCommandBuffer   commands = frames_[frame_index_].commands;
+        constexpr VkImageLayout kAttachment = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+        constexpr VkImageLayout kReading = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
+        Barrier(commands, depth_image_, kAttachment, kReading, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT,
+                VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+                VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT, 1, kDepthAspects);
+        VkRenderingAttachmentInfo color = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+        color.imageView = target_.view;
+        color.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+        color.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+        color.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        VkRenderingAttachmentInfo depth = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+        depth.imageView = depth_view_;
+        depth.imageLayout = kReading;
+        depth.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+        depth.storeOp = VK_ATTACHMENT_STORE_OP_NONE;
+        VkRenderingInfo rendering = {VK_STRUCTURE_TYPE_RENDERING_INFO};
+        rendering.renderArea.extent = {target_width_, target_height_};
+        rendering.layerCount = 1;
+        rendering.colorAttachmentCount = 1;
+        rendering.pColorAttachments = &color;
+        rendering.pDepthAttachment = &depth;
+        rendering.pStencilAttachment = &depth;
+        vkCmdBeginRendering(commands, &rendering);
+        vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.ShadowFog());
+        const VkViewport viewport = {0.0f, 0.0f, static_cast<float>(target_width_), static_cast<float>(target_height_), 0.0f, 1.0f};
+        PixelRect        area = {0, 0, static_cast<std::int32_t>(target_width_), static_cast<std::int32_t>(target_height_)};
+        if (LetterboxedHere()) {
+            area = Both(area, FramePixels());
+        }
+        const VkRect2D scissor = {{area.left, area.top}, {static_cast<std::uint32_t>(std::max(0, area.right - area.left)), static_cast<std::uint32_t>(std::max(0, area.bottom - area.top))}};
+        vkCmdSetViewport(commands, 0, 1, &viewport);
+        vkCmdSetScissor(commands, 0, 1, &scissor);
+        Material point;
+        point.filter = Filter::Nearest;
+        point.wrap_u = point.wrap_v = Wrap::Clamp;
+        const VkDescriptorImageInfo read = {pipelines_.SamplerFor(point), depth_read_view_, kReading};
+        VkWriteDescriptorSet        write = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+        write.descriptorCount = 1;
+        write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        write.pImageInfo = &read;
+        pipelines_.PushDescriptors()(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.FullFrameLayout(), 0, 1, &write);
+        ShadowFogConstants constants = {};
+        std::ranges::copy(scene_unproject_w_, constants.unproject_w);
+        constants.fog[0] = scene_fog_.offset;
+        constants.fog[1] = scene_fog_.scale;
+        constants.fog[2] = scene_fog_.minimum;
+        constants.fog[3] = scene_fog_.maximum;
+        constants.pixel[0] = 1.0f / static_cast<float>(target_width_);
+        constants.pixel[1] = 1.0f / static_cast<float>(target_height_);
+        constants.darkness = std::clamp(vertices.front().color.a, 0.0f, 1.0f);
+        vkCmdPushConstants(commands, pipelines_.FullFrameLayout(), VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(constants), &constants);
+        vkCmdDraw(commands, 3, 1, 0, 0);
+        vkCmdEndRendering(commands);
+        Barrier(commands, depth_image_, kReading, kAttachment, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+                VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT, 1, kDepthAspects);
+        CopiesDone(commands); // what's drawn next reads the screen just darkened
+        return true;
     }
 
     void LayInterface() {
@@ -3914,7 +4012,10 @@ private:
         constants.flags = (textured ? kTextured : 0u) | (material.black_is_clear ? kBlackIsClear : 0u) | (material.fogged ? kFog : 0u) |
                           (textured && (!image.has_alpha || material.ignore_texture_alpha) ? kNoTextureAlpha : 0u) |
                           (drawing_interface_ && drawing_to_ == TextureId::None && material.blend == Blend::Opaque ? kSolidAlpha : 0u) |
-                          (DrawingLinear() ? kLinearOut : 0u) | (textured && linear_held_.contains(material.albedo) ? kTexelLinear : 0u);
+                          (DrawingLinear() ? kLinearOut : 0u) | (textured && linear_held_.contains(material.albedo) ? kTexelLinear : 0u) |
+                          // The GS fogs a draw's colour, which Darken never uses (and Subtractive takes away more of, in a light fog), so the game's shade meshes
+                          // and shadow cards stay as dark deep in the fog as near: fog fades how much they darken instead, with or without linear light.
+                          (material.fogged && (material.blend == Blend::Darken || material.blend == Blend::Subtractive) ? kFogFadesAlpha : 0u);
         if (material.writes_color) {
             NoteWritten();
         }
@@ -4332,6 +4433,10 @@ private:
     bool                                  scene_linear_ = false;      // while playing: the frame is in linear light, not yet finished (FinishScene)
     bool                                  scene_encoded_ = false;     // while playing, before the finish: the screen holds the display's encoding for the game's own effects (EnterEncoding)
     bool                                  frame_hdr_ = false;         // while playing: the frame goes to an HDR window, so its finish leaves light past white
+    bool                                  scene_fog_known_ = false;   // while playing: a fogged mesh has been drawn on the screen this frame (NoteSceneFog)
+    Fog                                   scene_fog_;                 // while playing: the fog of the last fogged mesh on the screen, which the shadows fade by
+    Mat4                                  scene_projection_{};        // while playing: that mesh's eye to clip
+    std::array<float, 4>                  scene_unproject_w_{};       // while playing: the last row of its inverse, from (ndc, depth, 1) to 1 / w
     std::unordered_set<TextureId>         linear_held_;               // render thread: surfaces holding linear light, drawn or copied into before a finish
     bool                                  interface_clear_ = true;    // while playing: it's to be cleared the next time it's drawn into
     bool                                  interface_depth_ready_ = false; // while playing: the interface's depth has been copied from the scene's this frame

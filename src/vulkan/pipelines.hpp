@@ -135,6 +135,15 @@ static_assert(sizeof(OutputConstants) == 80);
 static_assert(sizeof(OutputConstants) <= kJitterOffset);
 static_assert(kMostHdrPatches == 2, "OutputConstants and output.frag hold two patches");
 
+// What the shadows' darkening by fog is pushed, laid out as shadow_fog.frag's block is.
+struct ShadowFogConstants {
+    float unproject_w[4];
+    float fog[4];
+    float pixel[2];
+    float darkness;
+};
+static_assert(sizeof(ShadowFogConstants) <= kFullFrameConstantBytes);
+
 // What the finish is pushed, laid out as finish.comp's block is.
 struct FinishConstants {
     std::uint32_t size[2];
@@ -150,6 +159,7 @@ constexpr std::uint32_t kFog = 8;
 constexpr std::uint32_t kSolidAlpha = 16;
 constexpr std::uint32_t kTexelLinear = 32; // the texture holds linear light
 constexpr std::uint32_t kLinearOut = 64;   // drawn onto linear light
+constexpr std::uint32_t kFogFadesAlpha = 128; // a fogged darkening: fog fades its alpha, as its colour doesn't count
 
 /**
  * The pipelines and samplers materials need. Every material's pipeline is made when this starts, on threads of its own, so that drawing never waits for one;
@@ -185,6 +195,8 @@ public:
     /** The finish: the screen, in linear light, tone-mapped and encoded in place. Takes FinishLayout, with the screen as a storage image at binding 0. */
     VkPipeline                    Finish() const { return finish_; }
     VkPipelineLayout              FinishLayout() const { return finish_layout_; }
+    /** The shadows' darkening, faded by the fog where it falls (shadow_fog.frag): FullFrameLayout, the scene's depth at binding 0, drawn with the screen alone attached and its depth and stencil read-only. */
+    VkPipeline                    ShadowFog() const { return shadow_fog_; }
     /** Sets what a material says of depth, culling and the stencil, after binding its pipeline. */
     static void                   SetDrawState(VkCommandBuffer commands, const Material &material);
     /** Draws a finished picture over the whole of an image of this format. */
@@ -209,6 +221,7 @@ private:
     VkPipeline     MakeOutput(VkFormat format) const;
     VkPipeline     MakeComposite(bool motion) const;
     VkPipeline     MakeFullFrame(VkShaderModule fragment, VkPipelineLayout layout, bool blended, VkFormat format) const;
+    VkPipeline     MakeShadowFog() const;
     void           MakeAhead();
     bool           Ours(std::span<const char> data) const;
     void           OpenCache(VkPhysicalDevice physical);
@@ -250,6 +263,8 @@ private:
     VkPipeline                        smaa_resolve_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout             full_frame_set_layout_ = VK_NULL_HANDLE;
     VkShaderModule                    finish_module_ = VK_NULL_HANDLE;
+    VkShaderModule                    shadow_fog_module_ = VK_NULL_HANDLE;
+    VkPipeline                        shadow_fog_ = VK_NULL_HANDLE;
     VkPipeline                        finish_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout             finish_set_layout_ = VK_NULL_HANDLE;
     VkPipelineLayout                  finish_layout_ = VK_NULL_HANDLE;
