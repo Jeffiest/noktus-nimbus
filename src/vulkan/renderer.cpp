@@ -483,7 +483,8 @@ public:
     }
 
     void ApplyFocus(const Focus &focus) override {
-        const std::array values = {focus.near, focus.near_band, focus.near_blur, focus.far, focus.far_band, focus.far_blur, focus.haze, focus.haze_start, focus.haze_end};
+        const std::array values = {focus.near,     focus.near_band, focus.near_blur, focus.near_spread, focus.far,        focus.far_band,
+                                   focus.far_blur, focus.far_spread, focus.haze,      focus.haze_start,  focus.haze_end};
         if (!std::ranges::all_of(values, [](float value) { return std::isfinite(value); })) {
             return; // a distance that isn't one would write NaN over the screen, which anti-aliasing then keeps
         }
@@ -2117,9 +2118,13 @@ private:
         }
     }
 
+    // The deviation of focus_blur's nine taps, in taps apart: its weights, truncated, give 1.689.
+    static constexpr float kFocusTapsDeviation = 1.689f;
+
     // Depth of field and heat haze, the game's settings given (Focus), at the point in the frame the game drew its own: before the characters, which stay
-    // sharp and still. Depth of field: the screen at half size, weighted by how blurred each pixel is to be (focus_down), blurred across and down twice
-    // (focus_blur), and laid back by each pixel's own blur (focus_lay), so nothing in focus bleeds into what isn't. Haze: a copy of the screen, bent by
+    // sharp and still. Depth of field: the screen at half size, weighted by how blurred each pixel is to be (focus_down), blurred across and down to the
+    // near spread (focus_blur) and laid back by each pixel's own near blur (focus_lay), so nothing in focus bleeds into what isn't; then blurred on to the
+    // far spread and laid over that by the far blur, as the game laid its quarter-size copy over its half-size one. Haze: a copy of the screen, bent by
     // distance (haze). Both read the scene's depth, attached to nothing meanwhile.
     void Run(const Tick &tick, const Tick::ApplyFocus &step) {
         const Focus &focus = step.focus;
@@ -2165,15 +2170,43 @@ private:
             constants.extra[1] = focus.far_blur;
             const std::array<VkDescriptorImageInfo, 2> down = {{{nearest, target_.view, VK_IMAGE_LAYOUT_GENERAL}, depth}};
             FramePass(commands, focus_half_[0], pipelines_.FocusDown(), down, constants, false);
-            for (int pass = 0; pass < 4; pass++) {
-                const int from = pass % 2;
-                constants.extra[2] = from == 0 ? 1.0f : 0.0f;
-                constants.extra[3] = from == 0 ? 0.0f : 1.0f;
-                const std::array<VkDescriptorImageInfo, 1> across = {{{linear, focus_half_[from].view, VK_IMAGE_LAYOUT_GENERAL}}};
-                FramePass(commands, focus_half_[from ^ 1], pipelines_.FocusBlur(), across, constants, false);
-            }
+            // Each spread in half-size texels of the frame's height (not a letterbox's bars), less what halving and laying back at full size already
+            // spread (about half a texel), as Gaussians add.
+            const PixelRect frame = LetterboxedHere() ? FramePixels() : PixelRect{0, 0, static_cast<std::int32_t>(target_width_), static_cast<std::int32_t>(target_height_)};
+            const float     height = static_cast<float>(std::max(frame.bottom - frame.top, 1)) * 0.5f;
+            const auto      beyond_halving = [&](float spread) { return std::sqrt(std::max(0.0f, spread * height * spread * height - 0.25f)); };
+            const float     near_deviation = beyond_halving(std::max(focus.near_spread, 0.0f));
+            const float     far_deviation = beyond_halving(std::max({focus.far_spread, focus.near_spread, 0.0f}));
+            // A blur's taps stay within a texel and a half of each other, or detail between them would come through as stripes: a wider spread is
+            // run in more passes, each of a share, as Gaussians add.
+            constexpr float kWidestPass = 1.5f * kFocusTapsDeviation;
+            const auto      spread = [&](float deviation) {
+                if (deviation <= 0.0f) {
+                    return;
+                }
+                const int   passes = std::min(16, static_cast<int>(std::ceil(deviation * deviation / (kWidestPass * kWidestPass))));
+                const float each = deviation / std::sqrt(static_cast<float>(passes));
+                for (int pass = 0; pass < passes * 2; pass++) {
+                    const int from = pass % 2;
+                    constants.extra[2] = from == 0 ? each : 0.0f;
+                    constants.extra[3] = from == 0 ? 0.0f : each;
+                    const std::array<VkDescriptorImageInfo, 1> along = {{{linear, focus_half_[from].view, VK_IMAGE_LAYOUT_GENERAL}}};
+                    FramePass(commands, focus_half_[from ^ 1], pipelines_.FocusBlur(), along, constants, false);
+                }
+            };
             const std::array<VkDescriptorImageInfo, 2> lay = {{{linear, focus_half_[0].view, VK_IMAGE_LAYOUT_GENERAL}, depth}};
-            FramePass(commands, target_, pipelines_.FocusLay(), lay, constants, true);
+            if (focus.near_blur > 0.0f) {
+                spread(near_deviation);
+                constants.extra[1] = 0.0f;
+                FramePass(commands, target_, pipelines_.FocusLay(), lay, constants, true);
+            }
+            if (focus.far_blur > 0.0f) {
+                // On from the near spread, by what makes the far one.
+                spread(focus.near_blur > 0.0f ? std::sqrt(std::max(0.0f, far_deviation * far_deviation - near_deviation * near_deviation)) : far_deviation);
+                constants.extra[0] = 0.0f;
+                constants.extra[1] = focus.far_blur;
+                FramePass(commands, target_, pipelines_.FocusLay(), lay, constants, true);
+            }
         }
         if (haze) {
             make(haze_copy_, target_width_, target_height_, VK_IMAGE_USAGE_TRANSFER_DST_BIT);

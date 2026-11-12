@@ -98,15 +98,18 @@ struct Lighting {
  * as fog's are (a point's w once projected).
  */
 struct Focus {
-    float near = 0.0f;       /**< Beyond this, a first blur begins... */
-    float near_band = 0.0f;  /**< ...reaching near_blur this much further on. */
-    float near_blur = 0.0f;  /**< 0 to 1. */
-    float far = 0.0f;        /**< Beyond this, the blur grows again... */
-    float far_band = 0.0f;   /**< ...reaching far_blur this much further on. */
-    float far_blur = 0.0f;   /**< 0 to 1, at least near_blur where both are asked for. */
-    float haze = 0.0f;       /**< Heat haze: the most it bends what's behind it, as a share of the frame's height. 0 is none. */
-    float haze_start = 0.0f; /**< Nearer than this, no haze... */
-    float haze_end = 0.0f;   /**< ...and all of it from here on. */
+    float near = 0.0f;        /**< Beyond this, a first blur begins... */
+    float near_band = 0.0f;   /**< ...reaching near_blur this much further on. */
+    float near_blur = 0.0f;   /**< 0 to 1: how much of the first blur is mixed in. */
+    float near_spread = 0.0f; /**< How far the first blur spreads, a Gaussian's deviation as a share of the frame's height. 0, or less, is the
+                                   least there is: the picture at half size. */
+    float far = 0.0f;         /**< Beyond this, a second, wider blur is laid over the first... */
+    float far_band = 0.0f;    /**< ...reaching far_blur this much further on. */
+    float far_blur = 0.0f;    /**< 0 to 1: how much of the second blur is mixed in, over what the first left. */
+    float far_spread = 0.0f;  /**< As near_spread, for the second blur: at least near_spread. */
+    float haze = 0.0f;        /**< Heat haze: the most it bends what's behind it, as a share of the frame's height. 0 is none. */
+    float haze_start = 0.0f;  /**< Nearer than this, no haze... */
+    float haze_end = 0.0f;    /**< ...and all of it from here on. */
 };
 
 struct Camera {

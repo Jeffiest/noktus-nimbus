@@ -3,7 +3,7 @@
 layout(push_constant) uniform Focus {
     vec4 unproject_w; // the scene projection's inverse, its last row: (ndc x, ndc y, depth, 1) to 1 / w
     vec4 bands;       // depth of field: near, near band, far, far band; haze: start, end, most bend (share of the height), time in seconds
-    vec4 extra;       // depth of field: near blur, far blur, and for the blur pass its direction (x, y) in z and w; haze: the frame's texels' centres, left, top, right, bottom
+    vec4 extra;       // depth of field: near blur, far blur, and for the blur pass its deviation across and down, in texels, in z and w; haze: the frame's texels' centres, left, top, right, bottom
 } focus_;
 
 // How far from the eye what's drawn at uv is, as fog counts it. Nothing drawn (depth's clear, reversed) is endlessly far.
