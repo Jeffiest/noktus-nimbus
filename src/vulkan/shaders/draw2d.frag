@@ -120,14 +120,27 @@ vec3 Light() {
     return object.ambient.rgb * object.ambient_tint.rgb + light * object.tint.rgb;
 }
 
+// How much of the ambient falls on a surface facing this way (SceneLight): more from the sky above than the ground below, a surface facing sideways
+// getting the ambient itself. Alike from every side where the scene has no up.
+float Hemisphere(vec3 normal) {
+    const vec3  up = object.hemisphere.xyz;
+    const float ground = object.hemisphere.w;
+    if (dot(up, up) < 0.5) {
+        return 1.0;
+    }
+    const float facing_up = dot(normal, up) * 0.5 + 0.5; // 1 facing up, 0 down, a half sideways (and where the normal is nothing)
+    return mix(ground, 1.0, facing_up) * 2.0 / (1.0 + ground);
+}
+
 // The light falling on this pixel in linear light, as modern games light (the owner's direction of 2026-11-13): the ambient, and each light an intensity
 // falling off with the cosine of the angle it strikes at, all added as light adds. Each of the game's lights becomes the intensity that makes a surface
-// facing it squarely, the ambient with it, as bright as the game made it (its own sum, decoded), and the ambient the game's, decoded.
+// facing it squarely, the ambient with it, as bright as the game made it (its own sum, decoded), and the ambient the game's, decoded, coming more from
+// above than below (Hemisphere).
 vec3 LinearLight() {
     const vec3 normal = Normal();
     const vec3 ambient = object.ambient.rgb * object.ambient_tint.rgb;
     const vec3 ambient_light = Decode(ambient);
-    vec3       light = ambient_light;
+    vec3       light = ambient_light * Hemisphere(normal);
     for (uint i = 0u; i < min(object.light_count, 4u); i++) {
         const vec3 intensity = Decode(ambient + object.light_color[i].rgb * object.tint.rgb) - ambient_light;
         light += max(dot(normal, -object.light_direction[i].xyz), 0.0) * intensity;

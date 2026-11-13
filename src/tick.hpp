@@ -96,6 +96,7 @@ struct Tick {
     /** A mesh draw, and where to find what's particular to it. */
     struct MeshRecord {
         MeshDraw      draw;
+        SceneLight    scene_light;       /**< The scene's light when it was drawn. */
         Classed       classed;           /**< What kind of surface it is, from the draw alone. */
         bool          interface_target = false; /**< 3D of the interface, drawn into its own target against its own depth. */
         bool          interface_depth = false;  /**< In a pass of the interface, but drawn on the screen: it still tests against the interface's depth. */

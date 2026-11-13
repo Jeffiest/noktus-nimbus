@@ -27,6 +27,8 @@ struct Lit {
     float          opacity = 1.0f; // less than 1: a see-through mesh, which blends
     noktus::Vec3   light_direction = {0, 0, 1}; // where the light shines: down the view unless asked
     float          second_light = 0.0f; // a second light, grey, shining as the first
+    noktus::Vec3   up = {0, 0, 0};      // the scene's up (SceneLight), none unless asked
+    float          ground = 1.0f;       // the scene's ambient from below, as a share of that from above
 };
 
 // A white quad over the whole frame, its left corners turned one way and its right another, lit by one light. Returns the red
@@ -38,6 +40,7 @@ std::array<int, 2> Draw(bool linear, const Lit &lit) {
     host.linear = linear;
     auto renderer = noktus::CreateVulkanRenderer(host);
     renderer->SetCamera({kIdentity, kIdentity});
+    renderer->SetSceneLight({.up = lit.up, .ground = lit.ground});
     const noktus::TextureId           white = renderer->CreateTexture({.name = "white", .width = 1, .height = 1, .has_alpha = false});
     const std::array<std::uint8_t, 4> texel = {255, 255, 255, 255};
     renderer->UpdateTexture(white, 0, {0, 0, 1, 1}, texel);
@@ -127,6 +130,15 @@ int main() {
     const int see_through_half = Draw(true, {.light = 1.0f, .left_normal = sixty, .right_normal = sixty, .opacity = 0.99f})[0];
     std::printf("lit at 60 degrees, see-through: %d, solid %d\n", see_through_half, linear_half);
     Check("what blends is lit in light as what's solid is", std::abs(see_through_half - linear_half) <= 3);
+
+    // The ambient comes more from above than below (SceneLight, ground half the sky): a surface facing up gets 4/3 of it, one facing sideways the ambient
+    // itself, one facing down 2/3. Up is towards the camera here, the quad facing it. Ambient 0.5 alone: 128 as the game drew it.
+    const int facing_up = Draw(true, {.light = 0.0f, .ambient = 0.5f, .up = {0, 0, -1}, .ground = 0.5f})[0];
+    const int sideways = Draw(true, {.light = 0.0f, .ambient = 0.5f, .up = {0, 1, 0}, .ground = 0.5f})[0];
+    const int facing_down = Draw(true, {.light = 0.0f, .ambient = 0.5f, .up = {0, 0, 1}, .ground = 0.5f})[0];
+    std::printf("ambient from above and below: facing up %d, sideways %d, facing down %d\n", facing_up, sideways, facing_down);
+    Check("the ambient comes more from above than below, a wall getting the ambient", std::abs(facing_up - 147) <= 2 && std::abs(sideways - 128) <= 1 &&
+                                                                                      std::abs(facing_down - 107) <= 2);
 
     // Corners turned apart, each 0.8 towards the light: lit at its corners alone, the face would be 0.8 throughout; lit for each pixel, it's 1 in the middle,
     // where the normal between them faces the light squarely.

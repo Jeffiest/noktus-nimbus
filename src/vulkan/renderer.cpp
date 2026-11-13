@@ -449,6 +449,16 @@ public:
     std::uint64_t DroppedDraws() const override { return dropped_.load(); }
 
     void SetCamera(const Camera &camera) override { camera_ = camera; }
+
+    void SetSceneLight(const SceneLight &light) override {
+        const float length = std::sqrt(light.up.x * light.up.x + light.up.y * light.up.y + light.up.z * light.up.z);
+        const bool  usable = std::isfinite(length) && std::isfinite(light.ground);
+        scene_light_ = {};
+        if (usable && length > 1e-6f) {
+            scene_light_.up = {light.up.x / length, light.up.y / length, light.up.z / length};
+            scene_light_.ground = std::clamp(light.ground, 0.0f, 1.0f);
+        }
+    }
     void SetPass(Pass pass) override { pass_ = pass; }
 
     void BeginStep(Step step) override {
@@ -511,6 +521,7 @@ public:
         Tick::MeshRecord record;
         record.draw = draw;
         record.classed = ClassOf(draw.material, false, Layer2D::World, false, MeshAlpha(draw.opacity * (draw.vertex_colors ? mesh->min_alpha : 1.0f)));
+        record.scene_light = scene_light_;
         record.nearness = record.classed.draw_class == DrawClass::Opaque ? Nearness(EyeFrom(draw), mesh->bounds) : 0.0f; // only the opaque are sorted by it
         record.depth_key = Blended(record.classed) ? CentreDepth(Multiply(camera_.projection, EyeFrom(draw)), mesh->bounds) : 0.0f;
         AddMesh(std::move(record));
@@ -560,6 +571,7 @@ public:
         Tick::MeshRecord record;
         record.draw = draw;
         record.classed = ClassOf(draw.material, false, Layer2D::World, false, MeshAlpha(draw.opacity * (draw.vertex_colors ? LeastAlpha(vertices) : 1.0f)));
+        record.scene_light = scene_light_;
         record.nearness = record.classed.draw_class == DrawClass::Opaque ? Nearness(EyeFrom(draw), BoundsOf(vertices)) : 0.0f;
         record.depth_key = Blended(record.classed) ? CentreDepth(Multiply(camera_.projection, EyeFrom(draw)), BoundsOf(vertices)) : 0.0f;
         record.immediate = true;
@@ -1906,6 +1918,10 @@ private:
             to[3] = alpha;
         };
         put(object.ambient, lighting.ambient, 1.0f);
+        object.hemisphere[0] = record.scene_light.up.x;
+        object.hemisphere[1] = record.scene_light.up.y;
+        object.hemisphere[2] = record.scene_light.up.z;
+        object.hemisphere[3] = record.scene_light.ground;
         put(object.tint, material.tint, draw.opacity);
         put(object.ambient_tint, draw.ambient_tint, 1.0f);
         object.fog[0] = lighting.fog.offset;
@@ -4694,6 +4710,7 @@ private:
     VmaAllocation                         interface_depth_allocation_ = VK_NULL_HANDLE;
     VkImageView                           interface_depth_view_ = VK_NULL_HANDLE;
     Camera                                camera_;
+    SceneLight                            scene_light_;               // SetSceneLight's, recorded with each mesh draw
     std::map<MeshId, Mesh>                meshes_;
     std::uint32_t                         next_mesh_ = 0;
     std::map<TextureId, Image>            textures_;

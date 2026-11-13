@@ -56,6 +56,7 @@ struct ObjectConstants {
     std::uint32_t flags;
     std::uint32_t light_count;
     float         previous_mvp[16]; // the frame shown before's object to clip
+    float         hemisphere[4];    // SceneLight: up, then the ground's share of the ambient
 };
 static_assert(sizeof(ObjectConstants) <= kObjectStride);
 
