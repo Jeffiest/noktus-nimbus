@@ -254,8 +254,61 @@ void Run(bool linear, float toe) {
 
 } // namespace
 
+// A soft-edged cutout (filtered alpha, solid inside: a fence, a leaf) blends its edges as the game's art does, whether an effect came before it or not.
+// Its texture is clear on the left and solid on the right, white, filtered, over mid grey, and the pixel read is partway across the edge between.
+int SoftEdge(noktus::Renderer &renderer, noktus::TextureId edge, bool effect_first) {
+    renderer.BeginTick();
+    Fill(renderer, noktus::Pass::Ground, {0.5f, 0.5f, 0.5f, 1}, noktus::Blend::Opaque, noktus::TextureId::None, noktus::Layer2D::World, 640, 480, true);
+    if (effect_first) {
+        // Adds nothing, but it's an effect: the screen goes to the encoding for it.
+        Fill(renderer, noktus::Pass::Ground, {0, 0, 0, 1}, noktus::Blend::Additive, noktus::TextureId::None, noktus::Layer2D::World, 640, 480, true);
+    }
+    const std::array<noktus::Vertex2D, 4> quad = {noktus::Vertex2D{.x = 0, .y = 0, .depth = 1, .u = 0, .v = 0, .color = {1, 1, 1, 1}},
+                                                  noktus::Vertex2D{.x = 640, .y = 0, .depth = 1, .u = 2, .v = 0, .color = {1, 1, 1, 1}},
+                                                  noktus::Vertex2D{.x = 640, .y = 480, .depth = 1, .u = 2, .v = 1, .color = {1, 1, 1, 1}},
+                                                  noktus::Vertex2D{.x = 0, .y = 480, .depth = 1, .u = 0, .v = 1, .color = {1, 1, 1, 1}}};
+    noktus::Draw2D draw;
+    draw.layer = noktus::Layer2D::World;
+    draw.vertices = quad;
+    draw.material.fogged = false;
+    draw.material.lit = false;
+    draw.material.depth_test = noktus::DepthTest::NearerOrEqual;
+    draw.material.depth_write = true; // as a fence does: what writes no depth is a decal
+    draw.material.blend = noktus::Blend::Alpha;
+    draw.material.albedo = edge;
+    draw.material.filter = noktus::Filter::Linear;
+    draw.material.alpha_test = noktus::AlphaTest::Greater;
+    draw.material.alpha_reference = 0.0f;
+    draw.material.black_is_clear = false;
+    renderer.SetPass(noktus::Pass::Ground);
+    renderer.Draw(draw);
+    renderer.EndTick();
+    std::uint32_t                   width = 0;
+    std::uint32_t                   height = 0;
+    const std::vector<std::uint8_t> pixels = noktus::ReadScreen(renderer, &width, &height);
+    return pixels[(static_cast<std::size_t>(height / 2) * width + width * 3 / 8) * 4]; // a quarter of the way into the edge's ramp
+}
+
+void SoftEdges() {
+    TestWindow         window(640, 480);
+    noktus::VulkanHost host = window.Host();
+    host.clear_color = {0, 0, 0, 1};
+    host.linear = true;
+    auto                              renderer = noktus::CreateVulkanRenderer(host);
+    const noktus::TextureId           edge = renderer->CreateTexture({.name = "soft edge", .width = 2, .height = 1, .has_alpha = true});
+    const std::array<std::uint8_t, 8> texels = {255, 255, 255, 0, 255, 255, 255, 255}; // white throughout, so only its alpha ramps across the edge
+    renderer->UpdateTexture(edge, 0, {0, 0, 2, 1}, texels);
+    const int alone = SoftEdge(*renderer, edge, false);
+    const int after_effect = SoftEdge(*renderer, edge, true);
+    Check("a soft edge after an effect looks as one before any", after_effect, alone);
+    // Blended in the encoding, as the art was: a quarter white over grey 128 gives the encoded mix (159), not light's (171).
+    Check("a soft edge blends as the game's art does", alone, 128 + (255 - 128) / 4, 3);
+    renderer->DestroyTexture(edge);
+}
+
 int main() {
     Run(false, 0.0f);
+    SoftEdges();
     Run(true, 0.0f);
     Run(true, 0.04f);
     std::printf("%s\n", g_failures == 0 ? "all passed" : "FAILURES");

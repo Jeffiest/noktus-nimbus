@@ -30,7 +30,7 @@ struct Seen {
 
 // A small solid square in the middle of a black frame, 64 by 48 pixels unless asked (wide and high, and moved right, in pixels): of a colour (vertex
 // colours run to 2, as the game's do: 1 is half), with light of its own. Beside is measured 16 pixels clear of the 64-pixel square's left edge.
-Seen Square(bool linear, float bloom, float grey, float emissive, float pixels_wide = 64.0f, float pixels_high = 48.0f, float moved = 0.0f) {
+Seen Square(bool linear, float bloom, float grey, float emissive, float pixels_wide = 64.0f, float pixels_high = 48.0f, float moved = 0.0f, bool effect_first = false) {
     TestWindow         window(640, 480);
     noktus::VulkanHost host = window.Host();
     host.clear_color = {0, 0, 0, 1};
@@ -56,6 +56,22 @@ Seen Square(bool linear, float bloom, float grey, float emissive, float pixels_w
     draw.vertex_colors = true;
     draw.index_count = 6;
     renderer->BeginTick();
+    if (effect_first) {
+        // An effect adding nothing, over the whole frame, in the sky (a pass before the ground's: within a pass, what's opaque draws first): the screen
+        // goes to the game's encoding for it, and the square draws onto that.
+        const std::array<noktus::Vertex2D, 4> cover = {noktus::Vertex2D{.x = 0, .y = 0, .depth = 1, .color = {0, 0, 0, 1}}, noktus::Vertex2D{.x = 640, .y = 0, .depth = 1, .color = {0, 0, 0, 1}},
+                                                       noktus::Vertex2D{.x = 640, .y = 480, .depth = 1, .color = {0, 0, 0, 1}}, noktus::Vertex2D{.x = 0, .y = 480, .depth = 1, .color = {0, 0, 0, 1}}};
+        noktus::Draw2D effect;
+        effect.layer = noktus::Layer2D::World;
+        effect.vertices = cover;
+        effect.material.blend = noktus::Blend::Additive;
+        effect.material.fogged = false;
+        effect.material.lit = false;
+        effect.material.depth_test = noktus::DepthTest::NearerOrEqual;
+        effect.material.depth_write = false;
+        renderer->SetPass(noktus::Pass::Sky);
+        renderer->Draw(effect);
+    }
     renderer->SetPass(noktus::Pass::Ground);
     renderer->Draw(square, indices, draw);
     renderer->EndTick();
@@ -84,6 +100,11 @@ int main() {
     std::printf("white giving off twice its light again: middle %d, beside %d, corner %d\n", lit.square, lit.beside, lit.corner);
     Check("light of its own past white blooms around it", lit.beside >= 8);
     Check("the bloom falls off with distance", lit.corner < lit.beside);
+
+    // Drawn while the screen holds the game's encoding (after an effect), light of its own comes out the same.
+    const Seen encoded_lit = Square(true, 1.0f, 2.0f, 2.0f, 64.0f, 48.0f, 0.0f, true);
+    std::printf("the same after an effect: middle %d, beside %d\n", encoded_lit.square, encoded_lit.beside);
+    Check("light of its own drawn onto the encoding comes out the same", std::abs(encoded_lit.square - lit.square) <= 1 && std::abs(encoded_lit.beside - lit.beside) <= 1);
 
     const Seen unbloomed = Square(true, 0.0f, 2.0f, 2.0f);
     std::printf("the same without bloom: middle %d, beside %d\n", unbloomed.square, unbloomed.beside);

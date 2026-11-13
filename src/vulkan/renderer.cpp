@@ -1747,9 +1747,6 @@ private:
             for (const std::uint32_t index : order_.Plan(tick)) {
                 TimePass(tick.passes[index]);
                 playing_pass_ = tick.passes[index];
-                if (playing_pass_ == Pass::DepthOfField && !std::holds_alternative<Tick::ApplyFocus>(tick.commands[index])) {
-                    EnterEncoding(); // the game's depth of field and haze, grabs and all, as they were made
-                }
                 std::visit([&](const auto &step) { Run(tick, step); }, tick.commands[index]);
             }
             if (keeps_history_) {
@@ -3609,20 +3606,24 @@ private:
 
     // What the game blends (its effects: glows, flames, energy and dust; its see-through surfaces; its depth of field and haze) is stacks of layers made
     // to add up in the display's encoding, and loses its look in linear light, which no weight per layer gives back. So while it draws, the screen holds
-    // that encoding: converted exactly (Convert, only encoding) when it begins, and back when the solid world draws again. Light falls on what's solid. A bridge, the owner's choice of 2026-11-11, until each
-    // is replaced by its own modern kind: particles, emissive surfaces with bloom, real lights, and new depth of field and haze.
+    // that encoding: converted exactly (Convert, only encoding) when it begins. Light falls on what's solid. A bridge, the owner's choice of 2026-11-11,
+    // until each is replaced by its own modern kind: particles, emissive surfaces with bloom, real lights, and new depth of field and haze.
     // The shadow volumes' darkening and 2D laid over the world ignoring depth are the game's too, and go with its blends, so their look never depends on
     // what came before them. A draw writing no colour changes nothing.
+    // What's solid (opaque, cutout, a decal that doesn't blend) replaces what's under it, blending nothing, so it draws onto whichever the screen holds:
+    // its light written as it is, or encoded, which the next conversion gives back exactly. The screen goes back to linear light only for what blends
+    // in it (the depth of field's blur, the frame's finish): each conversion is a pass over the whole screen, and a town switching for every solid draw
+    // after an effect spent several milliseconds a frame at 4K on them. A cutout whose edges blend (soft edges: fences, leaves, a speech bubble's
+    // outline) is the game's blending at its edges, and goes with its blends, so its edges look as drawn whatever came before.
     void FollowKind(const Classed &classed, const Material &material) {
         if (!material.writes_color) {
             return;
         }
         const bool layered = classed.draw_class == DrawClass::Decal && material.blend != Blend::Opaque; // the sky's, water's and the opening's layers
+        const bool soft_edges = classed.rule == ClassRule::SoftEdges;
         if (classed.draw_class == DrawClass::Effect || classed.draw_class == DrawClass::Transparent || classed.draw_class == DrawClass::ShadowVolume ||
-            classed.draw_class == DrawClass::Screen || layered) {
+            classed.draw_class == DrawClass::Screen || layered || soft_edges) {
             EnterEncoding();
-        } else if (classed.draw_class == DrawClass::Opaque || classed.draw_class == DrawClass::Cutout || classed.draw_class == DrawClass::Decal) {
-            LeaveEncoding();
         }
     }
 
@@ -4249,7 +4250,8 @@ private:
         }
         constants.reactive = motion.reactive;
         constants.motion_flags = motion.flags;
-        if (DrawingLinear()) {
+        // Light of its own is the linear scene's, on the screen, linear or encoded for the game's blends, until the frame's finish.
+        if (scene_linear_ && drawing_to_ == TextureId::None && !drawing_interface_) {
             const auto own = [](float share) { return std::isfinite(share) ? std::clamp(share, 0.0f, 64.0f) : 0.0f; };
             constants.emissive[0] = own(material.emissive.r);
             constants.emissive[1] = own(material.emissive.g);

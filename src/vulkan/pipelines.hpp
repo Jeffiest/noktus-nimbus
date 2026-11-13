@@ -75,7 +75,7 @@ struct SurfaceConstants {
     float         class_color[4]; // with VulkanHost::class_view, the colour of the draw's class, alpha 1; otherwise all 0
     float         reactive;       // with motion, how little the history counts: written so, or times what's covered (kCover...)
     std::uint32_t motion_flags;
-    float         emissive[3]; // Material::emissive, with linear light
+    float         emissive[3]; // Material::emissive, on the linear scene's screen until its finish
 };
 
 constexpr std::uint32_t kStill = 1;              // motion: none, whatever the vertices say

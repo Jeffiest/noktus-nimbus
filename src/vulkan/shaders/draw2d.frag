@@ -14,7 +14,7 @@ layout(push_constant) uniform Surface {
     vec4 class_color; // its class's colour, alpha 1, when showing classes
     float reactive;    // with motion: how little its history counts, 0 to 1
     uint motion_flags;
-    float emissive_r; // light of its own, as a share of the surface as drawn, onto linear light
+    float emissive_r; // light of its own, as a share of the surface as drawn, onto the linear scene's screen, linear or encoded
     float emissive_g;
     float emissive_b;
 } surface;
@@ -130,7 +130,10 @@ void main() {
         out_color.a = 1.0;
     }
     WriteMotion(out_color); // how much it covers, judged as it's seen
+    const vec3 own = vec3(surface.emissive_r, surface.emissive_g, surface.emissive_b);
     if ((surface.flags & kLinearOut) != 0u) {
-        out_color.rgb = Decode(out_color.rgb) * (1.0 + vec3(surface.emissive_r, surface.emissive_g, surface.emissive_b));
+        out_color.rgb = Decode(out_color.rgb) * (1.0 + own);
+    } else if (any(greaterThan(own, vec3(0.0)))) {
+        out_color.rgb = Encode(Decode(out_color.rgb) * (1.0 + own)); // onto the screen holding the encoding for the game's blends
     }
 }
