@@ -19,7 +19,8 @@ foreach(shader draw2d.vert draw2d.frag mesh.vert output.vert output.frag interfa
         OUTPUT ${NOKTUS_SHADER_DIR}/${symbol}.h
         COMMAND ${GLSLANG_VALIDATOR} -V --target-env vulkan1.3 --quiet -I${CMAKE_CURRENT_SOURCE_DIR}/third_party/smaa --vn k_${symbol}
                 -o ${NOKTUS_SHADER_DIR}/${symbol}.h ${CMAKE_CURRENT_SOURCE_DIR}/src/vulkan/shaders/${shader}
-        DEPENDS src/vulkan/shaders/${shader} src/vulkan/shaders/smaa_settings.glsl src/vulkan/shaders/colour.glsl src/vulkan/shaders/focus.glsl src/vulkan/shaders/bloom.glsl third_party/smaa/SMAA.hlsl)
+        DEPENDS src/vulkan/shaders/${shader} src/vulkan/shaders/smaa_settings.glsl src/vulkan/shaders/colour.glsl src/vulkan/shaders/focus.glsl src/vulkan/shaders/bloom.glsl
+                src/vulkan/shaders/object.glsl third_party/smaa/SMAA.hlsl)
     list(APPEND NOKTUS_SHADERS ${NOKTUS_SHADER_DIR}/${symbol}.h)
 endforeach()
 # The same shaders writing motion as well, for drawing on the screen when motion is asked for.
@@ -29,8 +30,21 @@ foreach(shader draw2d.vert draw2d.frag mesh.vert interface.frag)
         OUTPUT ${NOKTUS_SHADER_DIR}/${symbol}_motion.h
         COMMAND ${GLSLANG_VALIDATOR} -V --target-env vulkan1.3 --quiet -DMOTION --vn k_${symbol}_motion -o ${NOKTUS_SHADER_DIR}/${symbol}_motion.h
                 ${CMAKE_CURRENT_SOURCE_DIR}/src/vulkan/shaders/${shader}
-        DEPENDS src/vulkan/shaders/${shader} src/vulkan/shaders/colour.glsl)
+        DEPENDS src/vulkan/shaders/${shader} src/vulkan/shaders/colour.glsl src/vulkan/shaders/object.glsl)
     list(APPEND NOKTUS_SHADERS ${NOKTUS_SHADER_DIR}/${symbol}_motion.h)
+endforeach()
+# Meshes' own fragment shader, with and without motion: draw2d.frag lighting each pixel of a lit mesh.
+foreach(variant mesh_frag mesh_frag_motion)
+    set(defines -DMESH)
+    if(variant STREQUAL "mesh_frag_motion")
+        list(APPEND defines -DMOTION)
+    endif()
+    add_custom_command(
+        OUTPUT ${NOKTUS_SHADER_DIR}/${variant}.h
+        COMMAND ${GLSLANG_VALIDATOR} -V --target-env vulkan1.3 --quiet ${defines} --vn k_${variant} -o ${NOKTUS_SHADER_DIR}/${variant}.h
+                ${CMAKE_CURRENT_SOURCE_DIR}/src/vulkan/shaders/draw2d.frag
+        DEPENDS src/vulkan/shaders/draw2d.frag src/vulkan/shaders/colour.glsl src/vulkan/shaders/object.glsl)
+    list(APPEND NOKTUS_SHADERS ${NOKTUS_SHADER_DIR}/${variant}.h)
 endforeach()
 
 add_library(noktus_vulkan STATIC src/vulkan/renderer.cpp src/vulkan/gpu.cpp src/vulkan/vma.cpp src/vulkan/pipelines.cpp src/classes.cpp src/order.cpp src/steps.cpp src/placement.cpp src/motion.cpp src/pacing.cpp src/workers.cpp ${NOKTUS_SHADERS})
@@ -140,6 +154,9 @@ if(PROJECT_IS_TOP_LEVEL)
     add_executable(noktus_bloom tests/bloom.cpp)
     target_link_libraries(noktus_bloom PRIVATE noktus_vulkan SDL3::SDL3)
     add_test(NAME noktus_bloom COMMAND noktus_bloom)
+    add_executable(noktus_light tests/light.cpp)
+    target_link_libraries(noktus_light PRIVATE noktus_vulkan SDL3::SDL3)
+    add_test(NAME noktus_light COMMAND noktus_light)
 
     add_executable(noktus_display_frames tests/display_frames.cpp)
     target_link_libraries(noktus_display_frames PRIVATE noktus_vulkan SDL3::SDL3)

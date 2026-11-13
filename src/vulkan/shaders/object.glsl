@@ -1,0 +1,28 @@
+// A mesh's constants (ObjectConstants), read by mesh.vert and, for light worked out per pixel, by the mesh fragment shader (draw2d.frag with MESH).
+
+layout(set = 0, binding = 1) uniform Object {
+    mat4 mvp;
+    vec4 normal_axes[3];
+    vec4 light_direction[4];
+    vec4 light_color[4];
+    vec4 ambient;
+    vec4 tint; // alpha is opacity
+    vec4 ambient_tint;
+    vec4 fog; // offset, scale, minimum, maximum
+    vec4 world_u;
+    vec4 world_v;
+    vec2 pixel; // a sixteenth of the frame's pixel, in clip space
+    uint flags;
+    uint light_count;
+    mat4 previous_mvp; // the frame before's: object to clip
+} object;
+
+const uint kObjectLit = 1u;
+const uint kObjectVertexColors = 2u;
+const uint kObjectFogged = 4u;
+const uint kObjectTextured = 8u;
+const uint kObjectScreenUv = 16u;
+const uint kObjectWorldUv = 32u;
+
+// The most a colour can multiply by, as the game's light saturates at twice a texture's own brightness.
+const float kBrightest = 255.0 / 128.0;

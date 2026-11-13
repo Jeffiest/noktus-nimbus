@@ -25,6 +25,7 @@
 #include "bloom_down_frag.h"
 #include "bloom_up_frag.h"
 #include "mesh_vert.h"
+#include "mesh_frag.h"
 #include "output_frag.h"
 #include "output_vert.h"
 #include "interface_frag.h"
@@ -39,6 +40,7 @@
 #include "draw2d_vert_motion.h"
 #include "interface_frag_motion.h"
 #include "mesh_vert_motion.h"
+#include "mesh_frag_motion.h"
 #include "vulkan/gpu.hpp"
 
 namespace noktus {
@@ -49,6 +51,7 @@ Pipelines::Pipelines(VkDevice device, VkPhysicalDevice physical, std::filesystem
     vertex_module_ = Module(k_draw2d_vert, sizeof(k_draw2d_vert));
     mesh_module_ = Module(k_mesh_vert, sizeof(k_mesh_vert));
     fragment_module_ = Module(k_draw2d_frag, sizeof(k_draw2d_frag));
+    mesh_fragment_module_ = Module(k_mesh_frag, sizeof(k_mesh_frag));
     output_vertex_module_ = Module(k_output_vert, sizeof(k_output_vert));
     output_fragment_module_ = Module(k_output_frag, sizeof(k_output_frag));
     interface_module_ = Module(k_interface_frag, sizeof(k_interface_frag));
@@ -56,6 +59,7 @@ Pipelines::Pipelines(VkDevice device, VkPhysicalDevice physical, std::filesystem
         vertex_motion_module_ = Module(k_draw2d_vert_motion, sizeof(k_draw2d_vert_motion));
         mesh_motion_module_ = Module(k_mesh_vert_motion, sizeof(k_mesh_vert_motion));
         fragment_motion_module_ = Module(k_draw2d_frag_motion, sizeof(k_draw2d_frag_motion));
+        mesh_fragment_motion_module_ = Module(k_mesh_frag_motion, sizeof(k_mesh_frag_motion));
         interface_motion_module_ = Module(k_interface_frag_motion, sizeof(k_interface_frag_motion));
         motion_view_module_ = Module(k_motion_view_frag, sizeof(k_motion_view_frag));
         taa_resolve_module_ = Module(k_taa_resolve_frag, sizeof(k_taa_resolve_frag));
@@ -73,7 +77,7 @@ Pipelines::Pipelines(VkDevice device, VkPhysicalDevice physical, std::filesystem
     bindings[1].binding = 1;
     bindings[1].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
     bindings[1].descriptorCount = 1;
-    bindings[1].stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
+    bindings[1].stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT; // the mesh fragment shader lights each pixel from it
     VkDescriptorSetLayoutCreateInfo layout = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
     layout.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
     layout.bindingCount = static_cast<std::uint32_t>(bindings.size());
@@ -197,12 +201,14 @@ Pipelines::~Pipelines() {
     vkDestroyShaderModule(device_, vertex_module_, nullptr);
     vkDestroyShaderModule(device_, mesh_module_, nullptr);
     vkDestroyShaderModule(device_, fragment_module_, nullptr);
+    vkDestroyShaderModule(device_, mesh_fragment_module_, nullptr);
     vkDestroyShaderModule(device_, output_vertex_module_, nullptr);
     vkDestroyShaderModule(device_, output_fragment_module_, nullptr);
     vkDestroyShaderModule(device_, interface_module_, nullptr);
     vkDestroyShaderModule(device_, vertex_motion_module_, nullptr);
     vkDestroyShaderModule(device_, mesh_motion_module_, nullptr);
     vkDestroyShaderModule(device_, fragment_motion_module_, nullptr);
+    vkDestroyShaderModule(device_, mesh_fragment_motion_module_, nullptr);
     vkDestroyShaderModule(device_, interface_motion_module_, nullptr);
     vkDestroyShaderModule(device_, motion_view_module_, nullptr);
     vkDestroyShaderModule(device_, taa_resolve_module_, nullptr);
@@ -615,7 +621,7 @@ VkPipeline Pipelines::MakeMaterial(const PipelineKey &key) const {
     stages[0].pName = "main";
     stages[1] = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
     stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
-    stages[1].module = moving ? fragment_motion_module_ : fragment_module_;
+    stages[1].module = mesh ? (moving ? mesh_fragment_motion_module_ : mesh_fragment_module_) : (moving ? fragment_motion_module_ : fragment_module_);
     stages[1].pName = "main";
     // A draw writing motion has a second stream, where the frame before drew each vertex: its own vertices again for one that stands still (strides
     // are given with each draw, since an immediate mesh's come packed).

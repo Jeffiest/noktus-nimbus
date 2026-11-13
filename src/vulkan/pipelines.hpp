@@ -178,6 +178,7 @@ constexpr std::uint32_t kFog = 8;
 constexpr std::uint32_t kSolidAlpha = 16;
 constexpr std::uint32_t kTexelLinear = 32; // the texture holds linear light
 constexpr std::uint32_t kLinearOut = 64;   // drawn onto linear light
+constexpr std::uint32_t kHighlights = 256; // a solid lit mesh on the linear scene's screen: its light isn't clipped (the mesh fragment shader)
 constexpr std::uint32_t kFogFadesAlpha = 128; // a fogged darkening: fog fades its alpha, as its colour doesn't count
 
 /**
@@ -264,12 +265,14 @@ private:
     VkShaderModule                    vertex_module_ = VK_NULL_HANDLE;
     VkShaderModule                    mesh_module_ = VK_NULL_HANDLE;
     VkShaderModule                    fragment_module_ = VK_NULL_HANDLE;
+    VkShaderModule                    mesh_fragment_module_ = VK_NULL_HANDLE; // draw2d.frag lighting each pixel of a lit mesh
     VkShaderModule                    output_vertex_module_ = VK_NULL_HANDLE;
     VkShaderModule                    output_fragment_module_ = VK_NULL_HANDLE;
     VkShaderModule                    interface_module_ = VK_NULL_HANDLE;
     VkShaderModule                    vertex_motion_module_ = VK_NULL_HANDLE; // the same, writing motion
     VkShaderModule                    mesh_motion_module_ = VK_NULL_HANDLE;
     VkShaderModule                    fragment_motion_module_ = VK_NULL_HANDLE;
+    VkShaderModule                    mesh_fragment_motion_module_ = VK_NULL_HANDLE;
     VkShaderModule                    interface_motion_module_ = VK_NULL_HANDLE;
     VkShaderModule                    motion_view_module_ = VK_NULL_HANDLE;
     VkShaderModule                    taa_resolve_module_ = VK_NULL_HANDLE;

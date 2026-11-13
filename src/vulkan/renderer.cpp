@@ -4242,6 +4242,13 @@ private:
                           // The GS fogs a draw's colour, which Darken never uses (and Subtractive takes away more of, in a light fog), so the game's shade meshes
                           // and shadow cards stay as dark deep in the fog as near: fog fades how much they darken instead, with or without linear light.
                           (material.fogged && (material.blend == Blend::Darken || material.blend == Blend::Subtractive) ? kFogFadesAlpha : 0u);
+        // A solid lit mesh on the linear scene's screen keeps its light past twice the art's brightness and past white, for the tone map to ease: what
+        // blends keeps the game's saturation, which its blends were made for, and what's unlit keeps the colour the game drew it.
+        const bool solid = classed.draw_class == DrawClass::Opaque || (classed.draw_class == DrawClass::Cutout && classed.rule != ClassRule::SoftEdges) ||
+                           (classed.draw_class == DrawClass::Decal && material.blend == Blend::Opaque);
+        if (object != nullptr && material.lit && solid && scene_linear_ && drawing_to_ == TextureId::None && !drawing_interface_) {
+            constants.flags |= kHighlights;
+        }
         if (material.writes_color) {
             NoteWritten();
         }
