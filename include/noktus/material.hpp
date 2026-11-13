@@ -62,7 +62,8 @@ struct Material {
     bool  fogged = true;                       /**< Off, fog leaves it alone. */
     Color fog_color;                           /**< The fog this surface sits in. */
     Color tint;                                /**< Multiplies the surface. */
-    Color emissive = {0.0f, 0.0f, 0.0f, 0.0f}; /**< Light of its own. */
+    Color emissive = {0.0f, 0.0f, 0.0f, 0.0f}; /**< Light of its own, as a share of the surface as drawn: that much more of it is added, in linear light only
+                                                    (VulkanHost::linear), so that it can pass white and bloom. 0 is none. */
 
     bool                writes_color = true;
     ShadowVolume        shadow_volume = ShadowVolume::None;

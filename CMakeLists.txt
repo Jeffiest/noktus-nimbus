@@ -12,13 +12,14 @@ set(NOKTUS_SHADER_DIR ${CMAKE_CURRENT_BINARY_DIR}/noktus_shaders)
 file(MAKE_DIRECTORY ${NOKTUS_SHADER_DIR})
 set(NOKTUS_SHADERS)
 foreach(shader draw2d.vert draw2d.frag mesh.vert output.vert output.frag interface.frag motion_view.frag taa_resolve.frag taa_sharpen.frag
-               smaa_edges.frag smaa_weights.frag smaa_blend.frag smaa_resolve.frag finish.comp shadow_fog.frag focus_down.frag focus_blur.frag focus_lay.frag haze.frag)
+               smaa_edges.frag smaa_weights.frag smaa_blend.frag smaa_resolve.frag finish.comp shadow_fog.frag focus_down.frag focus_blur.frag focus_lay.frag haze.frag
+               bloom_down.frag bloom_up.frag)
     string(REPLACE "." "_" symbol ${shader})
     add_custom_command(
         OUTPUT ${NOKTUS_SHADER_DIR}/${symbol}.h
         COMMAND ${GLSLANG_VALIDATOR} -V --target-env vulkan1.3 --quiet -I${CMAKE_CURRENT_SOURCE_DIR}/third_party/smaa --vn k_${symbol}
                 -o ${NOKTUS_SHADER_DIR}/${symbol}.h ${CMAKE_CURRENT_SOURCE_DIR}/src/vulkan/shaders/${shader}
-        DEPENDS src/vulkan/shaders/${shader} src/vulkan/shaders/smaa_settings.glsl src/vulkan/shaders/colour.glsl src/vulkan/shaders/focus.glsl third_party/smaa/SMAA.hlsl)
+        DEPENDS src/vulkan/shaders/${shader} src/vulkan/shaders/smaa_settings.glsl src/vulkan/shaders/colour.glsl src/vulkan/shaders/focus.glsl src/vulkan/shaders/bloom.glsl third_party/smaa/SMAA.hlsl)
     list(APPEND NOKTUS_SHADERS ${NOKTUS_SHADER_DIR}/${symbol}.h)
 endforeach()
 # The same shaders writing motion as well, for drawing on the screen when motion is asked for.
@@ -136,6 +137,9 @@ if(PROJECT_IS_TOP_LEVEL)
     add_executable(noktus_focus tests/focus.cpp)
     target_link_libraries(noktus_focus PRIVATE noktus_vulkan SDL3::SDL3)
     add_test(NAME noktus_focus COMMAND noktus_focus)
+    add_executable(noktus_bloom tests/bloom.cpp)
+    target_link_libraries(noktus_bloom PRIVATE noktus_vulkan SDL3::SDL3)
+    add_test(NAME noktus_bloom COMMAND noktus_bloom)
 
     add_executable(noktus_display_frames tests/display_frames.cpp)
     target_link_libraries(noktus_display_frames PRIVATE noktus_vulkan SDL3::SDL3)

@@ -75,6 +75,7 @@ struct SurfaceConstants {
     float         class_color[4]; // with VulkanHost::class_view, the colour of the draw's class, alpha 1; otherwise all 0
     float         reactive;       // with motion, how little the history counts: written so, or times what's covered (kCover...)
     std::uint32_t motion_flags;
+    float         emissive[3]; // Material::emissive, with linear light
 };
 
 constexpr std::uint32_t kStill = 1;              // motion: none, whatever the vertices say
@@ -153,6 +154,15 @@ struct FocusConstants {
 };
 static_assert(sizeof(FocusConstants) <= kFullFrameConstantBytes);
 
+// What the bloom passes are pushed, laid out as bloom.glsl's block is.
+struct BloomConstants {
+    float threshold;
+    float knee;
+    float strength;
+    float first;
+};
+static_assert(sizeof(BloomConstants) <= kFullFrameConstantBytes);
+
 // What the finish is pushed, laid out as finish.comp's block is.
 struct FinishConstants {
     std::uint32_t size[2];
@@ -211,6 +221,9 @@ public:
     VkPipeline                    FocusBlur() const { return focus_blur_; }
     VkPipeline                    FocusLay() const { return focus_lay_; }
     VkPipeline                    Haze() const { return haze_; }
+    /** Bloom: the pyramid's levels down (bloom_down) and each added to the one above, the last to the screen (bloom_up), taking FullFrameLayout and BloomConstants: see Bloom in renderer.cpp. */
+    VkPipeline                    BloomDown() const { return bloom_down_; }
+    VkPipeline                    BloomUp() const { return bloom_up_; }
     /** Sets what a material says of depth, culling and the stencil, after binding its pipeline. */
     static void                   SetDrawState(VkCommandBuffer commands, const Material &material);
     /** Draws a finished picture over the whole of an image of this format. */
@@ -234,7 +247,7 @@ private:
     VkPipeline     MakeMaterial(const PipelineKey &key) const;
     VkPipeline     MakeOutput(VkFormat format) const;
     VkPipeline     MakeComposite(bool motion) const;
-    VkPipeline     MakeFullFrame(VkShaderModule fragment, VkPipelineLayout layout, bool blended, VkFormat format) const;
+    VkPipeline     MakeFullFrame(VkShaderModule fragment, VkPipelineLayout layout, bool blended, VkFormat format, bool adds = false) const;
     VkPipeline     MakeShadowFog() const;
     void           MakeAhead();
     bool           Ours(std::span<const char> data) const;
@@ -283,6 +296,9 @@ private:
     VkPipeline                        focus_blur_ = VK_NULL_HANDLE;
     VkPipeline                        focus_lay_ = VK_NULL_HANDLE;
     VkPipeline                        haze_ = VK_NULL_HANDLE;
+    std::array<VkShaderModule, 2>     bloom_modules_ = {};
+    VkPipeline                        bloom_down_ = VK_NULL_HANDLE;
+    VkPipeline                        bloom_up_ = VK_NULL_HANDLE;
     VkPipeline                        shadow_fog_ = VK_NULL_HANDLE;
     VkPipeline                        finish_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout             finish_set_layout_ = VK_NULL_HANDLE;

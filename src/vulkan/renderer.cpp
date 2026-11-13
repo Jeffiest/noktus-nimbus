@@ -2120,6 +2120,10 @@ private:
 
     // The deviation of focus_blur's nine taps, in taps apart: its weights, truncated, give 1.689.
     static constexpr float kFocusTapsDeviation = 1.689f;
+    // Bloom takes only light past white (1, in the scene's linear light), eased in from white and whole past 1.5, so that nothing the game's art draws
+    // as white or less blooms, however bright: only what's added past it, and surfaces giving off light of their own.
+    static constexpr float kBloomThreshold = 1.25f;
+    static constexpr float kBloomKnee = 0.25f;
 
     // Depth of field and heat haze, the game's settings given (Focus), at the point in the frame the game drew its own: before the characters, which stay
     // sharp and still. Depth of field: the screen at half size, weighted by how blurred each pixel is to be (focus_down), blurred across and down to the
@@ -2139,13 +2143,7 @@ private:
         const VkCommandBuffer   commands = frames_[frame_index_].commands;
         constexpr VkImageLayout kAttachment = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
         constexpr VkImageLayout kReading = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
-        const auto make = [&](Image &image, std::uint32_t width, std::uint32_t height, VkImageUsageFlags extra) {
-            if (image.image == VK_NULL_HANDLE) {
-                image = gpu_.MakeImage(width, height, 1, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | extra, kSceneFormat);
-                Barrier(commands, image.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
-                        VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
-            }
-        };
+        const auto make = [&](Image &image, std::uint32_t width, std::uint32_t height, VkImageUsageFlags extra) { MakeWorkImage(commands, image, width, height, extra); };
         CopiesDone(commands);
         Barrier(commands, depth_image_, kAttachment, kReading, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
                 VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, 1, kDepthAspects);
@@ -2238,8 +2236,19 @@ private:
                 VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT, 1, kDepthAspects);
     }
 
-    // A full-frame pass over one image, at its own size: replacing it, or laid over what's there (keep).
-    void FramePass(VkCommandBuffer commands, const Image &to, VkPipeline pipeline, std::span<const VkDescriptorImageInfo> reads, const FocusConstants &constants, bool keep) {
+    // An image a pass works in, at the scene's format, made the first time it's wanted (and freed with the screen's size).
+    void MakeWorkImage(VkCommandBuffer commands, Image &image, std::uint32_t width, std::uint32_t height, VkImageUsageFlags extra) {
+        if (image.image == VK_NULL_HANDLE) {
+            image = gpu_.MakeImage(width, height, 1, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | extra, kSceneFormat);
+            Barrier(commands, image.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                    VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
+        }
+    }
+
+    // A full-frame pass over one image, at its own size: replacing it, or laid over what's there (keep), on the screen only within the frame.
+    template <typename Constants>
+    void FramePass(VkCommandBuffer commands, const Image &to, VkPipeline pipeline, std::span<const VkDescriptorImageInfo> reads, const Constants &constants, bool keep) {
+        static_assert(sizeof(Constants) <= kFullFrameConstantBytes);
         VkRenderingAttachmentInfo attachment = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
         attachment.imageView = to.view;
         attachment.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
@@ -2254,7 +2263,7 @@ private:
         vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
         const VkViewport viewport = {0.0f, 0.0f, static_cast<float>(to.width), static_cast<float>(to.height), 0.0f, 1.0f};
         PixelRect        area = {0, 0, static_cast<std::int32_t>(to.width), static_cast<std::int32_t>(to.height)};
-        if (keep && LetterboxedHere()) {
+        if (keep && &to == &target_ && LetterboxedHere()) {
             area = Both(area, FramePixels());
         }
         const VkRect2D scissor = {{area.left, area.top}, {static_cast<std::uint32_t>(std::max(0, area.right - area.left)), static_cast<std::uint32_t>(std::max(0, area.bottom - area.top))}};
@@ -3397,7 +3406,7 @@ private:
             motion_image_ = {};
             reactive_image_ = {};
         }
-        for (Image *image : {&taa_history_[0], &taa_history_[1], &smaa_edges_, &smaa_weights_, &smaa_result_, &focus_half_[0], &focus_half_[1], &haze_copy_}) {
+        for (Image *image : {&taa_history_[0], &taa_history_[1], &smaa_edges_, &smaa_weights_, &smaa_result_, &focus_half_[0], &focus_half_[1], &haze_copy_, &bloom_[0], &bloom_[1], &bloom_[2], &bloom_[3], &bloom_[4], &bloom_[5], &bloom_[6], &bloom_[7]}) {
             if (image->image != VK_NULL_HANDLE) {
                 gpu_.DestroyImage(*image);
                 *image = {};
@@ -3708,11 +3717,53 @@ private:
             scene_encoded_ = false;
         }
         scene_linear_ = false;
+        Bloom();
         Convert(target_, false, !frame_hdr_);
         for (const TextureId id : linear_held_) {
             Convert(Current(id), false, false);
         }
         linear_held_.clear();
+    }
+
+    // Bloom: light past white spread around what gives it, as through a lens, at the finish, before the tone map, from the scene alone (the interface goes
+    // on after). A pyramid of levels each half the size of the one before, down to about a sixty-fourth of the frame's height, so that it spreads over the
+    // same share of the picture at any size: the first takes from the screen only what's past the threshold, and each is added, spread, to the one above
+    // it, the largest to the screen at the host's strength shared between the levels.
+    void Bloom() {
+        if (!(host_.bloom > 0.0f) || !std::isfinite(host_.bloom)) {
+            return;
+        }
+        const VkCommandBuffer commands = frames_[frame_index_].commands;
+        const PixelRect       frame = LetterboxedHere() ? FramePixels() : PixelRect{0, 0, static_cast<std::int32_t>(target_width_), static_cast<std::int32_t>(target_height_)};
+        const float           smallest = static_cast<float>(std::max(frame.bottom - frame.top, 1)) / 64.0f;
+        std::uint32_t         width = target_width_;
+        std::uint32_t         height = target_height_;
+        int                   levels = 0;
+        while (levels < static_cast<int>(bloom_.size())) {
+            width = std::max(1u, (width + 1) / 2);
+            height = std::max(1u, (height + 1) / 2);
+            if (levels > 0 && static_cast<float>(height) < smallest) {
+                break;
+            }
+            MakeWorkImage(commands, bloom_[levels], width, height, 0);
+            levels++;
+        }
+        Material smooth;
+        smooth.filter = Filter::Linear;
+        smooth.wrap_u = smooth.wrap_v = Wrap::Clamp;
+        const VkSampler linear = pipelines_.SamplerFor(smooth);
+        const auto      read = [&](const Image &image) { return std::array<VkDescriptorImageInfo, 1>{{{linear, image.view, VK_IMAGE_LAYOUT_GENERAL}}}; };
+        BloomConstants  constants = {.threshold = kBloomThreshold, .knee = kBloomKnee, .strength = 1.0f, .first = 1.0f};
+        FramePass(commands, bloom_[0], pipelines_.BloomDown(), read(target_), constants, false);
+        constants.first = 0.0f;
+        for (int level = 1; level < levels; level++) {
+            FramePass(commands, bloom_[level], pipelines_.BloomDown(), read(bloom_[level - 1]), constants, false);
+        }
+        for (int level = levels - 1; level > 0; level--) {
+            FramePass(commands, bloom_[level - 1], pipelines_.BloomUp(), read(bloom_[level]), constants, true);
+        }
+        constants.strength = host_.bloom / static_cast<float>(levels);
+        FramePass(commands, target_, pipelines_.BloomUp(), read(bloom_[0]), constants, true);
     }
 
     // Finishes an image holding linear light in place, tone-mapped or only encoded, or (undo) brings one only encoded back to linear. Surfaces are only
@@ -4198,6 +4249,12 @@ private:
         }
         constants.reactive = motion.reactive;
         constants.motion_flags = motion.flags;
+        if (DrawingLinear()) {
+            const auto own = [](float share) { return std::isfinite(share) ? std::clamp(share, 0.0f, 64.0f) : 0.0f; };
+            constants.emissive[0] = own(material.emissive.r);
+            constants.emissive[1] = own(material.emissive.g);
+            constants.emissive[2] = own(material.emissive.b);
+        }
         vkCmdPushConstants(frame.commands, pipelines_.Layout(), VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(constants), &constants);
         if (motion.role != MotionRole::None) {
             const std::array<float, 2> jitter = motion.world ? jitter_ : std::array<float, 2>{};
@@ -4609,6 +4666,7 @@ private:
     bool                                  frame_hdr_ = false;         // while playing: the frame goes to an HDR window, so its finish leaves light past white
     bool                                  scene_fog_known_ = false;   // while playing: a fogged mesh has been drawn on the screen this frame (NoteSceneFog)
     bool                                  scene_projection_known_ = false; // while playing: a mesh has been drawn on the screen this frame, giving scene_unproject_w_
+    std::array<Image, 8>                  bloom_;                     // bloom's pyramid, made when first wanted
     std::array<Image, 2>                  focus_half_;                // depth of field's half-size pictures, made when first wanted
     Image                                 haze_copy_;                 // heat haze's copy of the screen, made when first wanted
     Fog                                   scene_fog_;                 // while playing: the fog of the last fogged mesh on the screen, which the shadows fade by

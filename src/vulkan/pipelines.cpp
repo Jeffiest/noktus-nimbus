@@ -22,6 +22,8 @@
 #include "focus_down_frag.h"
 #include "focus_lay_frag.h"
 #include "haze_frag.h"
+#include "bloom_down_frag.h"
+#include "bloom_up_frag.h"
 #include "mesh_vert.h"
 #include "output_frag.h"
 #include "output_vert.h"
@@ -134,6 +136,9 @@ Pipelines::Pipelines(VkDevice device, VkPhysicalDevice physical, std::filesystem
     focus_blur_ = MakeFullFrame(focus_modules_[1], full_frame_layout_, false, kSceneFormat);
     focus_lay_ = MakeFullFrame(focus_modules_[2], full_frame_layout_, true, kSceneFormat);
     haze_ = MakeFullFrame(focus_modules_[3], full_frame_layout_, true, kSceneFormat);
+    bloom_modules_ = {Module(k_bloom_down_frag, sizeof(k_bloom_down_frag)), Module(k_bloom_up_frag, sizeof(k_bloom_up_frag))};
+    bloom_down_ = MakeFullFrame(bloom_modules_[0], full_frame_layout_, false, kSceneFormat);
+    bloom_up_ = MakeFullFrame(bloom_modules_[1], full_frame_layout_, true, kSceneFormat, true);
     MakeAhead();
     composite_ = MakeComposite(false);
     if (motion_) {
@@ -168,10 +173,13 @@ Pipelines::~Pipelines() {
     vkDestroyPipeline(device_, smaa_resolve_, nullptr);
     vkDestroyPipeline(device_, finish_, nullptr);
     vkDestroyPipeline(device_, shadow_fog_, nullptr);
-    for (const VkPipeline pipeline : {focus_down_, focus_blur_, focus_lay_, haze_}) {
+    for (const VkPipeline pipeline : {focus_down_, focus_blur_, focus_lay_, haze_, bloom_down_, bloom_up_}) {
         vkDestroyPipeline(device_, pipeline, nullptr);
     }
     for (const VkShaderModule module : focus_modules_) {
+        vkDestroyShaderModule(device_, module, nullptr);
+    }
+    for (const VkShaderModule module : bloom_modules_) {
         vkDestroyShaderModule(device_, module, nullptr);
     }
     vkDestroyShaderModule(device_, shadow_fog_module_, nullptr);
@@ -444,7 +452,7 @@ VkPipeline Pipelines::MakeComposite(bool motion) const {
 }
 
 // Over the finished screen, alone: the first draw's alpha is 1, so motion replaces the picture, and reactive goes over it by how much. The screen's alpha stays.
-VkPipeline Pipelines::MakeFullFrame(VkShaderModule fragment, VkPipelineLayout layout, bool blended, VkFormat format) const {
+VkPipeline Pipelines::MakeFullFrame(VkShaderModule fragment, VkPipelineLayout layout, bool blended, VkFormat format, bool adds) const {
     std::array<VkPipelineShaderStageCreateInfo, 2> stages = {};
     stages[0] = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
     stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
@@ -467,11 +475,11 @@ VkPipeline Pipelines::MakeFullFrame(VkShaderModule fragment, VkPipelineLayout la
     VkPipelineMultisampleStateCreateInfo multisample = {VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
     multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
     VkPipelineColorBlendAttachmentState blend = {};
-    // Blended, over the picture by alpha, which it leaves; otherwise replacing all of it.
+    // Blended, over the picture by alpha (or added to it), leaving its alpha; otherwise replacing all of it.
     blend.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | (blended ? 0u : VK_COLOR_COMPONENT_A_BIT);
     blend.blendEnable = blended ? VK_TRUE : VK_FALSE;
-    blend.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
-    blend.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+    blend.srcColorBlendFactor = adds ? VK_BLEND_FACTOR_ONE : VK_BLEND_FACTOR_SRC_ALPHA;
+    blend.dstColorBlendFactor = adds ? VK_BLEND_FACTOR_ONE : VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
     blend.colorBlendOp = VK_BLEND_OP_ADD;
     VkPipelineColorBlendStateCreateInfo color_blend = {VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
     color_blend.attachmentCount = 1;

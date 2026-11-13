@@ -14,6 +14,9 @@ layout(push_constant) uniform Surface {
     vec4 class_color; // its class's colour, alpha 1, when showing classes
     float reactive;    // with motion: how little its history counts, 0 to 1
     uint motion_flags;
+    float emissive_r; // light of its own, as a share of the surface as drawn, onto linear light
+    float emissive_g;
+    float emissive_b;
 } surface;
 
 const uint kTextured = 1u;
@@ -128,6 +131,6 @@ void main() {
     }
     WriteMotion(out_color); // how much it covers, judged as it's seen
     if ((surface.flags & kLinearOut) != 0u) {
-        out_color.rgb = Decode(out_color.rgb);
+        out_color.rgb = Decode(out_color.rgb) * (1.0 + vec3(surface.emissive_r, surface.emissive_g, surface.emissive_b));
     }
 }
