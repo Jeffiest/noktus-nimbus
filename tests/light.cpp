@@ -6,8 +6,8 @@
 
 #include "test_window.hpp"
 
-// The game's light on a lit mesh, worked out for each pixel: across a face as well as at its corners, kept past the game's clamps on a solid mesh with the
-// linear scene, and never NaN where a face's corners turn opposite ways.
+// Light on a lit mesh, worked out for each pixel: across a face as well as at its corners; on a solid mesh with the linear scene, in linear light, as modern
+// games light, and past the game's clamps; never NaN where a face's corners turn opposite ways.
 namespace {
 
 constexpr noktus::Mat4 kIdentity = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
@@ -26,6 +26,7 @@ struct Lit {
     noktus::Vec3   right_normal = {0, 0, -1};
     float          opacity = 1.0f; // less than 1: a see-through mesh, which blends
     noktus::Vec3   light_direction = {0, 0, 1}; // where the light shines: down the view unless asked
+    float          second_light = 0.0f; // a second light, grey, shining as the first
 };
 
 // A white quad over the whole frame, its left corners turned one way and its right another, lit by one light. Returns the red
@@ -63,9 +64,11 @@ std::array<int, 2> Draw(bool linear, const Lit &lit) {
     draw.vertex_colors = true;
     draw.index_count = 6;
     draw.lighting.ambient = {lit.ambient, lit.ambient, lit.ambient, 1};
-    draw.lighting.light_count = 1;
+    draw.lighting.light_count = lit.second_light > 0.0f ? 2 : 1;
     draw.lighting.lights[0].direction = lit.light_direction;
     draw.lighting.lights[0].color = {lit.light, lit.light, lit.light, 1};
+    draw.lighting.lights[1].direction = lit.light_direction;
+    draw.lighting.lights[1].color = {lit.second_light, lit.second_light, lit.second_light, 1};
 
     renderer->BeginTick();
     renderer->SetPass(noktus::Pass::Ground);
@@ -100,6 +103,30 @@ int main() {
     const int off_past = Draw(false, {.light = 1.2f})[0];
     std::printf("linear off: light 1 gives %d, light 1.2 gives %d\n", off_art, off_past);
     Check("with linear off, light past the art is clipped as the game's was", off_art >= 254 && off_past >= 254);
+
+    // Light as modern games light (the owner's direction of 2026-11-13): a surface facing its light squarely, the ambient with it, is as bright as the game
+    // made it, the light's intensity calibrated so...
+    const int game_full = Draw(true, {.light = 1.0f})[0];
+    const int squarely = Draw(true, {.light = 0.5f, .ambient = 0.5f})[0];
+    std::printf("facing squarely: ambient and light half each %d, the game's full light %d\n", squarely, game_full);
+    Check("a surface facing its light squarely is as bright as the game made it", std::abs(squarely - game_full) <= 1);
+    // ...and from there light falls off with the cosine in light: at 60 degrees, half the light (188 levels once encoded), where the game halved it in the
+    // encoding (128).
+    const noktus::Vec3 sixty = {0.8660254f, 0, -0.5f};
+    const int          linear_half = Draw(true, {.light = 1.0f, .left_normal = sixty, .right_normal = sixty})[0];
+    const int          game_half = Draw(false, {.light = 1.0f, .left_normal = sixty, .right_normal = sixty})[0];
+    std::printf("lit at 60 degrees: in light %d, as the game had it %d\n", linear_half, game_half);
+    Check("light falls off with the angle in light", std::abs(linear_half - 188) <= 2 && std::abs(game_half - 128) <= 1);
+
+    // Two lights add as light does: two halves give each half's light, together, short of one light at full (241).
+    const int two_halves = Draw(true, {.light = 0.5f, .second_light = 0.5f})[0];
+    std::printf("two lights at half each: %d, one at full %d\n", two_halves, game_full);
+    Check("lights add as light does", std::abs(two_halves - 176) <= 2);
+
+    // A see-through mesh beside a solid one, under the same light, is lit alike (a trunk and its leaves), keeping the game's clamp at white.
+    const int see_through_half = Draw(true, {.light = 1.0f, .left_normal = sixty, .right_normal = sixty, .opacity = 0.99f})[0];
+    std::printf("lit at 60 degrees, see-through: %d, solid %d\n", see_through_half, linear_half);
+    Check("what blends is lit in light as what's solid is", std::abs(see_through_half - linear_half) <= 3);
 
     // Corners turned apart, each 0.8 towards the light: lit at its corners alone, the face would be 0.8 throughout; lit for each pixel, it's 1 in the middle,
     // where the normal between them faces the light squarely.

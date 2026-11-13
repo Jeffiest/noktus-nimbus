@@ -178,7 +178,8 @@ constexpr std::uint32_t kFog = 8;
 constexpr std::uint32_t kSolidAlpha = 16;
 constexpr std::uint32_t kTexelLinear = 32; // the texture holds linear light
 constexpr std::uint32_t kLinearOut = 64;   // drawn onto linear light
-constexpr std::uint32_t kHighlights = 256; // a solid lit mesh on the linear scene's screen: its light isn't clipped (the mesh fragment shader)
+constexpr std::uint32_t kLinearLight = 256; // a lit mesh on the linear scene's screen: lit in linear light (the mesh fragment shader)
+constexpr std::uint32_t kUnclipped = 512;   // and solid: its light kept past white
 constexpr std::uint32_t kFogFadesAlpha = 128; // a fogged darkening: fog fades its alpha, as its colour doesn't count
 
 /**

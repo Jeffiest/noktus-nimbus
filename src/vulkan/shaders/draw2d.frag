@@ -31,7 +31,8 @@ const uint kTexelLinear = 32u; // its texture holds linear light (a surface draw
 const uint kFogFadesAlpha = 128u; // a darkening (Darken, Subtractive): fog fades how much it darkens, rather than mixing a colour Darken never uses
                                   // and Subtractive would take away more of deep in a light fog
 const uint kLinearOut = 64u;   // drawn onto linear light: shaded as the art is, in the display's encoding, then decoded, so that it blends in linear
-const uint kHighlights = 256u; // a solid lit mesh on the linear scene's screen: its light isn't clipped at twice the art's brightness, nor at white, and goes on to the tone map
+const uint kLinearLight = 256u; // a lit mesh on the linear scene's screen: lit in linear light (LinearLight)
+const uint kUnclipped = 512u;   // and solid: its light kept past white, for the tone map; what blends keeps the game's clamp
 
 const uint kStill = 1u;              // motion: drawn where it was, whatever its vertices say: 2D fixed on the screen, unjittered
 const uint kCoverAlpha = 2u;         // reactive: its alpha, times reactive
@@ -102,30 +103,50 @@ bool Passes(float alpha) {
 }
 
 #ifdef MESH
-// The game's light on a lit mesh, for this pixel: the ambient, and each light by how squarely the surface faces it, in the game's units (1 is the art's
-// own brightness), as its vertices had it.
-vec3 Light() {
-    // Where a triangle's corners face opposite ways its normal passes through nothing: there, the ambient alone, never NaN.
+// The pixel's normal. Where a triangle's corners face opposite ways it passes through nothing: there, none, so the ambient alone, never NaN.
+vec3 Normal() {
     const float length_ = length(v_normal);
-    const vec3  normal = length_ > 1e-6 ? v_normal / length_ : vec3(0.0);
+    return length_ > 1e-6 ? v_normal / length_ : vec3(0.0);
+}
+
+// The game's light on a lit mesh, for this pixel: the ambient, and each light by how squarely the surface faces it, in the game's units (1 is the art's
+// own brightness), summed in the display's encoding as the game summed it.
+vec3 Light() {
+    const vec3 normal = Normal();
     vec3       light = vec3(0.0);
     for (uint i = 0u; i < min(object.light_count, 4u); i++) {
         light += max(dot(normal, -object.light_direction[i].xyz), 0.0) * object.light_color[i].rgb;
     }
     return object.ambient.rgb * object.ambient_tint.rgb + light * object.tint.rgb;
 }
+
+// The light falling on this pixel in linear light, as modern games light (the owner's direction of 2026-11-13): the ambient, and each light an intensity
+// falling off with the cosine of the angle it strikes at, all added as light adds. Each of the game's lights becomes the intensity that makes a surface
+// facing it squarely, the ambient with it, as bright as the game made it (its own sum, decoded), and the ambient the game's, decoded.
+vec3 LinearLight() {
+    const vec3 normal = Normal();
+    const vec3 ambient = object.ambient.rgb * object.ambient_tint.rgb;
+    const vec3 ambient_light = Decode(ambient);
+    vec3       light = ambient_light;
+    for (uint i = 0u; i < min(object.light_count, 4u); i++) {
+        const vec3 intensity = Decode(ambient + object.light_color[i].rgb * object.tint.rgb) - ambient_light;
+        light += max(dot(normal, -object.light_direction[i].xyz), 0.0) * intensity;
+    }
+    return light;
+}
 #endif
 
 void main() {
     vec4 color = v_color;
 #ifdef MESH
-    if ((object.flags & kObjectLit) != 0u) {
-        color.rgb *= Light();
-        color.rgb = (surface.flags & kHighlights) != 0u ? max(color.rgb, 0.0) : clamp(color.rgb, 0.0, kBrightest);
-        // Without a texture there's nothing to multiply: the colour is the surface.
-        if ((object.flags & kObjectTextured) == 0u) {
-            color.rgb /= kBrightest;
-        }
+    const bool lit = (object.flags & kObjectLit) != 0u;
+    const bool linear_light = lit && (surface.flags & kLinearLight) != 0u;
+    if (lit && !linear_light) {
+        color.rgb = clamp(color.rgb * Light(), 0.0, kBrightest);
+    }
+    // Without a texture there's nothing to multiply: the colour is the surface.
+    if (lit && (object.flags & kObjectTextured) == 0u) {
+        color.rgb /= kBrightest;
     }
 #endif
     if ((surface.flags & kTextured) != 0u) {
@@ -139,6 +160,13 @@ void main() {
         }
         color *= texel;
     }
+#ifdef MESH
+    // The art's colour (texel and vertex colour) in linear light, lit there, and encoded again, so the fog, light of its own and the screen's kind follow
+    // as for everything else.
+    if (linear_light) {
+        color.rgb = Encode(Decode(max(color.rgb, 0.0)) * LinearLight());
+    }
+#endif
     if (!Passes(color.a)) {
         discard;
     }
@@ -158,7 +186,7 @@ void main() {
     // As the GS's texture function saturates, which is what everything drawn here was made for: colours and alpha run to nearly 2, and past 1 they'd
     // change how a blend works, not just how bright it is. Onto linear light, what blends adds up past white, and the frame's finish eases it.
     out_color = clamp(color, 0.0, 1.0);
-    if ((surface.flags & kHighlights) != 0u) {
+    if ((surface.flags & kUnclipped) != 0u) {
         out_color.rgb = max(color.rgb, 0.0);
     }
     if ((surface.flags & kSolidAlpha) != 0u) {
