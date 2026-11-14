@@ -1,0 +1,54 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+
+// Sorts the point lights into the cells of the view (lights.glsl): each cell, a box in the eye's space around its part of the view, keeps the lights whose
+// reach touches the box, up to what a cell holds. One invocation a cell.
+
+layout(local_size_x = 64) in;
+
+#include "lights.glsl"
+
+// The eye point along the ray through this point of the view (NDC) at this distance (clip w): the ray leaves the eye, so distance scales a point on it.
+vec3 AlongRay(vec2 ndc, float distance_) {
+    const vec4  on_ray = point_lights.inverse_projection * vec4(ndc, 0.5, 1.0);
+    const vec3  eye = on_ray.xyz / on_ray.w;
+    const float w = (point_lights.projection * vec4(eye, 1.0)).w;
+    return eye * (distance_ / w);
+}
+
+void main() {
+    const uint cell = gl_GlobalInvocationID.x;
+    if (cell >= kClusterCount) {
+        return;
+    }
+    const uint tile_x = cell % kClusterTilesX;
+    const uint tile_y = (cell / kClusterTilesX) % kClusterTilesY;
+    const uint slice = cell / (kClusterTilesX * kClusterTilesY);
+    const vec2 low = vec2(tile_x, tile_y) / vec2(kClusterTilesX, kClusterTilesY) * 2.0 - 1.0;
+    const vec2 high = vec2(tile_x + 1u, tile_y + 1u) / vec2(kClusterTilesX, kClusterTilesY) * 2.0 - 1.0;
+    // The first slice reaches back to the eye, so what's nearer than the first slice's start is in it.
+    const float nearest = slice == 0u ? 0.0 : point_lights.near * exp(float(slice) / point_lights.slice_scale);
+    const float farthest = point_lights.near * exp(float(slice + 1u) / point_lights.slice_scale);
+    vec3 box_low = vec3(1e30);
+    vec3 box_high = vec3(-1e30);
+    for (uint corner = 0u; corner < 4u; corner++) {
+        const vec2 ndc = vec2((corner & 1u) != 0u ? high.x : low.x, (corner & 2u) != 0u ? high.y : low.y);
+        const vec3 near_point = AlongRay(ndc, nearest);
+        const vec3 far_point = AlongRay(ndc, farthest);
+        box_low = min(box_low, min(near_point, far_point));
+        box_high = max(box_high, max(near_point, far_point));
+    }
+
+    const uint first = cell * kClusterStride;
+    uint       found = 0u;
+    for (uint i = 0u; i < min(point_lights.count, kMostPointLights) && found < kClusterStride - 1u; i++) {
+        const vec4  light = point_lights.lights[i * 2u];
+        const vec3  nearest_point = clamp(light.xyz, box_low, box_high);
+        const vec3  apart = light.xyz - nearest_point;
+        if (dot(apart, apart) < light.w * light.w) {
+            point_lights.clusters[first + 1u + found] = i;
+            found++;
+        }
+    }
+    point_lights.clusters[first] = found;
+}

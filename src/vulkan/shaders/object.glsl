@@ -26,6 +26,7 @@ const uint kObjectFogged = 4u;
 const uint kObjectTextured = 8u;
 const uint kObjectScreenUv = 16u;
 const uint kObjectWorldUv = 32u;
+const uint kObjectPointLights = 64u; // in the scene the point lights light (lights.glsl)
 
 // The most a colour can multiply by, as the game's light saturates at twice a texture's own brightness.
 const float kBrightest = 255.0 / 128.0;

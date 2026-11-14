@@ -128,6 +128,12 @@ struct Tick {
         std::uint32_t vertex_count = 0;
     };
 
+    /** A point light, with the camera whose scene it lights. */
+    struct PointLightRecord {
+        PointLight    light;
+        std::uint32_t view = 0;     /**< Into views. */
+        Mat4          projection{}; /**< Eye to clip. */
+    };
     /** The camera the meshes around a sprite were drawn with, which carries it along when the camera moves between ticks. */
     struct SpriteScene {
         std::uint32_t view = 0;
@@ -145,6 +151,7 @@ struct Tick {
     std::vector<MeshUpdateRecord> mesh_updates;
     std::vector<FlatRecord>    flats;
     std::vector<SpriteScene>   scenes;
+    std::vector<PointLightRecord> point_lights;
     std::vector<Vertex3D>      vertices;
     std::vector<std::uint32_t> indices;
     std::vector<Vertex2D>      flat_vertices;
@@ -176,6 +183,7 @@ struct Tick {
         mesh_updates.clear();
         flats.clear();
         scenes.clear();
+        point_lights.clear();
         vertices.clear();
         indices.clear();
         flat_vertices.clear();

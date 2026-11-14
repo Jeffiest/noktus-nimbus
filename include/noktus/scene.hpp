@@ -95,6 +95,18 @@ struct SceneLight {
                                         gets the draw's ambient whatever the share; one facing up more, one facing down less. */
 };
 
+/**
+ * A small light with a place in the world, as a fire or a lamp is: it lights lit meshes near it in linear light, falling off as light does, with the square of
+ * the distance, to nothing at its range. It lights the scene the camera stood in when it was given, and moves between ticks as meshes do, by its key.
+ */
+struct PointLight {
+    ObjectKey key = ObjectKey::None; /**< Who this is from tick to tick: one light keeps one key. None, and it's drawn where this tick put it. */
+    Vec3      position;              /**< In the world. */
+    Color     color;                 /**< Its intensity in linear light, as the light it gives a surface facing it squarely one unit away. */
+    float     range = 0.0f;          /**< Past this distance it gives nothing, its light easing to nothing on the way there. */
+    float     size = 1.0f;           /**< The light's own size: nearer than this, it gives no more than here, as a flame or a bulb isn't a point. */
+};
+
 /** The light something is in. Ambient is the floor nothing falls below. */
 struct Lighting {
     Color                                               ambient;

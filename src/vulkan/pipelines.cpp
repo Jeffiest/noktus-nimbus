@@ -17,6 +17,7 @@
 #include "draw2d_frag.h"
 #include "draw2d_vert.h"
 #include "finish_comp.h"
+#include "cluster_comp.h"
 #include "shadow_fog_frag.h"
 #include "focus_blur_frag.h"
 #include "focus_down_frag.h"
@@ -70,7 +71,7 @@ Pipelines::Pipelines(VkDevice device, VkPhysicalDevice physical, std::filesystem
         smaa_resolve_module_ = Module(k_smaa_resolve_frag, sizeof(k_smaa_resolve_frag));
     }
 
-    std::array<VkDescriptorSetLayoutBinding, 2> bindings = {};
+    std::array<VkDescriptorSetLayoutBinding, 3> bindings = {};
     bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     bindings[0].descriptorCount = 1;
     bindings[0].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
@@ -78,6 +79,10 @@ Pipelines::Pipelines(VkDevice device, VkPhysicalDevice physical, std::filesystem
     bindings[1].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
     bindings[1].descriptorCount = 1;
     bindings[1].stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT; // the mesh fragment shader lights each pixel from it
+    bindings[2].binding = 2; // the point lights and their clusters (lights.glsl), for meshes
+    bindings[2].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+    bindings[2].descriptorCount = 1;
+    bindings[2].stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
     VkDescriptorSetLayoutCreateInfo layout = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
     layout.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
     layout.bindingCount = static_cast<std::uint32_t>(bindings.size());
@@ -135,6 +140,24 @@ Pipelines::Pipelines(VkDevice device, VkPhysicalDevice physical, std::filesystem
     compute.stage.pName = "main";
     compute.layout = finish_layout_;
     Check(vkCreateComputePipelines(device_, cache_, 1, &compute, nullptr, &finish_), "vkCreateComputePipelines");
+    // The point lights' clusters, sorted into the grid of the view (lights.glsl).
+    VkDescriptorSetLayoutBinding cluster_binding = {};
+    cluster_binding.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+    cluster_binding.descriptorCount = 1;
+    cluster_binding.stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+    VkDescriptorSetLayoutCreateInfo cluster_set = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+    cluster_set.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
+    cluster_set.bindingCount = 1;
+    cluster_set.pBindings = &cluster_binding;
+    Check(vkCreateDescriptorSetLayout(device_, &cluster_set, nullptr, &cluster_set_layout_), "vkCreateDescriptorSetLayout");
+    pipeline.pSetLayouts = &cluster_set_layout_;
+    pipeline.pushConstantRangeCount = 0;
+    pipeline.pPushConstantRanges = nullptr;
+    Check(vkCreatePipelineLayout(device_, &pipeline, nullptr, &cluster_layout_), "vkCreatePipelineLayout");
+    cluster_module_ = Module(k_cluster_comp, sizeof(k_cluster_comp));
+    compute.stage.module = cluster_module_;
+    compute.layout = cluster_layout_;
+    Check(vkCreateComputePipelines(device_, cache_, 1, &compute, nullptr, &cluster_), "vkCreateComputePipelines");
     push_descriptors_ = reinterpret_cast<PFN_vkCmdPushDescriptorSetKHR>(vkGetDeviceProcAddr(device_, "vkCmdPushDescriptorSetKHR"));
     shadow_fog_module_ = Module(k_shadow_fog_frag, sizeof(k_shadow_fog_frag));
     shadow_fog_ = MakeShadowFog();
@@ -180,6 +203,7 @@ Pipelines::~Pipelines() {
     vkDestroyPipeline(device_, smaa_blend_, nullptr);
     vkDestroyPipeline(device_, smaa_resolve_, nullptr);
     vkDestroyPipeline(device_, finish_, nullptr);
+    vkDestroyPipeline(device_, cluster_, nullptr);
     vkDestroyPipeline(device_, shadow_fog_, nullptr);
     for (const VkPipeline pipeline : {focus_down_, focus_blur_, focus_lay_, haze_, bloom_down_, bloom_up_}) {
         vkDestroyPipeline(device_, pipeline, nullptr);
@@ -202,6 +226,9 @@ Pipelines::~Pipelines() {
     vkDestroyPipelineLayout(device_, finish_layout_, nullptr);
     vkDestroyDescriptorSetLayout(device_, finish_set_layout_, nullptr);
     vkDestroyShaderModule(device_, finish_module_, nullptr);
+    vkDestroyPipelineLayout(device_, cluster_layout_, nullptr);
+    vkDestroyDescriptorSetLayout(device_, cluster_set_layout_, nullptr);
+    vkDestroyShaderModule(device_, cluster_module_, nullptr);
     vkDestroyShaderModule(device_, vertex_module_, nullptr);
     vkDestroyShaderModule(device_, mesh_module_, nullptr);
     vkDestroyShaderModule(device_, fragment_module_, nullptr);

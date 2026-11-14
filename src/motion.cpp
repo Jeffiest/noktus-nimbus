@@ -360,6 +360,32 @@ void LinkPoses(const Tick &before, const Tick &now, TickLink *link) {
     }
 }
 
+// A light continues the one with its key in the tick before, where only one has it in each: lights given no key, or sharing one, are drawn where their tick put
+// them.
+void LinkLights(const Tick &before, const Tick &now, TickLink *link) {
+    link->lights.assign(now.point_lights.size(), -1);
+    const auto keyed = [](const Tick &tick) {
+        std::unordered_map<std::uint64_t, std::int32_t> found;
+        for (std::size_t i = 0; i < tick.point_lights.size(); i++) {
+            const auto key = static_cast<std::uint64_t>(tick.point_lights[i].light.key);
+            if (key != 0) {
+                const auto [at, added] = found.try_emplace(key, static_cast<std::int32_t>(i));
+                if (!added) {
+                    at->second = -1;
+                }
+            }
+        }
+        return found;
+    };
+    const auto earlier = keyed(before);
+    for (const auto &[key, index] : keyed(now)) {
+        const auto match = earlier.find(key);
+        if (index >= 0 && match != earlier.end() && match->second >= 0) {
+            link->lights[static_cast<std::size_t>(index)] = match->second;
+        }
+    }
+}
+
 } // namespace
 
 TickRewrites FindRewrites(const Tick &tick) {
@@ -542,6 +568,7 @@ TickLink MotionTracker::Link(const Tick &before, const Tick &now) {
         }
     }
     LinkPoses(before, now, &link);
+    LinkLights(before, now, &link);
     return link;
 }
 

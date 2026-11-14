@@ -49,6 +49,7 @@ struct TickLink {
     std::vector<std::uint8_t> blend;  /**< Per mesh record, whether its own vertices move too. */
     std::vector<std::int32_t> views;  /**< Per view, the view it continues. */
     std::vector<std::int32_t> poses;  /**< Per mesh update, the update it moves on from. */
+    std::vector<std::int32_t> lights; /**< Per point light, the light it continues: the one with its key, if only one has it in each tick. */
 };
 
 /** How a tick's mesh updates overlap, whatever came before it. */

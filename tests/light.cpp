@@ -86,6 +86,83 @@ std::array<int, 2> Draw(bool linear, const Lit &lit) {
     return seen;
 }
 
+// A white quad ten units in front of the eye, filling the view and facing it, through a perspective (eye distance growing along +z), lit by point lights
+// alone and an ambient. Ticks: the lights of each tick in turn; drawn at moment between the last two when there are two. Returns the red level along the
+// middle row.
+std::vector<int> PointLitRow(const std::vector<std::vector<noktus::PointLight>> &ticks, float ambient = 0.0f, float moment = 1.0f) {
+    TestWindow         window(640, 480);
+    noktus::VulkanHost host = window.Host();
+    host.clear_color = {0, 0, 0, 1};
+    host.linear = true;
+    auto renderer = noktus::CreateVulkanRenderer(host);
+    constexpr float near = 1.0f;
+    constexpr float far = 100.0f;
+    noktus::Mat4    projection = {};
+    projection[0] = 1.0f;
+    projection[5] = 1.0f;
+    projection[10] = far / (far - near);
+    projection[11] = 1.0f;
+    projection[14] = -near * far / (far - near);
+    renderer->SetCamera({kIdentity, projection});
+    const noktus::TextureId           white = renderer->CreateTexture({.name = "white", .width = 1, .height = 1, .has_alpha = false});
+    const std::array<std::uint8_t, 4> texel = {255, 255, 255, 255};
+    renderer->UpdateTexture(white, 0, {0, 0, 1, 1}, texel);
+
+    const noktus::Color                    colour = {1, 1, 1, 1};
+    const noktus::Vec3                     facing = {0, 0, -1};
+    const std::array<noktus::Vertex3D, 4>  quad = {noktus::Vertex3D{.position = {-10, -10, 10}, .normal = facing, .u = 0, .v = 0, .color = colour},
+                                                   noktus::Vertex3D{.position = {10, -10, 10}, .normal = facing, .u = 1, .v = 0, .color = colour},
+                                                   noktus::Vertex3D{.position = {10, 10, 10}, .normal = facing, .u = 1, .v = 1, .color = colour},
+                                                   noktus::Vertex3D{.position = {-10, 10, 10}, .normal = facing, .u = 0, .v = 1, .color = colour}};
+    constexpr std::array<std::uint32_t, 6> indices = {0, 1, 2, 0, 2, 3};
+    noktus::MeshDraw                       draw;
+    draw.key = static_cast<noktus::ObjectKey>(1);
+    draw.transform = draw.local = draw.projection = kIdentity;
+    draw.material.albedo = white;
+    draw.material.filter = noktus::Filter::Nearest;
+    draw.material.lit = true;
+    draw.material.fogged = false;
+    draw.material.tint = {1, 1, 1, 1};
+    draw.material.depth_test = noktus::DepthTest::NearerOrEqual;
+    draw.material.depth_write = true;
+    draw.material.blend = noktus::Blend::Opaque;
+    draw.material.cull = noktus::Cull::None;
+    draw.ambient_tint = {1, 1, 1, 1};
+    draw.vertex_colors = true;
+    draw.index_count = 6;
+    draw.lighting.ambient = {ambient, ambient, ambient, 1};
+    draw.lighting.light_count = 0;
+
+    for (const std::vector<noktus::PointLight> &lights : ticks) {
+        renderer->BeginTick();
+        renderer->SetPass(noktus::Pass::Ground);
+        for (const noktus::PointLight &light : lights) {
+            renderer->AddPointLight(light);
+        }
+        renderer->Draw(quad, indices, draw);
+        renderer->EndTick();
+    }
+    std::uint32_t                   width = 0;
+    std::uint32_t                   height = 0;
+    const std::vector<std::uint8_t> pixels = ticks.size() > 1 ? noktus::ReadMoment(*renderer, moment, &width, &height) : noktus::ReadScreen(*renderer, &width, &height);
+    std::vector<int>                row(width);
+    for (std::uint32_t x = 0; x < width; x++) {
+        row[x] = static_cast<int>(pixels[(static_cast<std::size_t>(height / 2) * width + x) * 4]);
+    }
+    renderer->DestroyTexture(white);
+    return row;
+}
+
+// The same, at the middle.
+int PointLit(const std::vector<std::vector<noktus::PointLight>> &ticks, float ambient = 0.0f, float moment = 1.0f) {
+    const std::vector<int> row = PointLitRow(ticks, ambient, moment);
+    return row[row.size() / 2];
+}
+
+// The light, in linear light, the ambient gives as the game's encoding has it: what a point light must give to match it.
+float Decoded(float encoded) { return encoded <= 0.04045f ? encoded / 12.92f : std::pow((encoded + 0.055f) / 1.055f, 2.4f); }
+float Encoded(float light) { return light <= 0.0031308f ? light * 12.92f : 1.055f * std::pow(light, 1.0f / 2.4f) - 0.055f; }
+
 } // namespace
 
 int main() {
@@ -155,6 +232,63 @@ int main() {
                                                      .light_direction = {-across_light, 0, across_light}});
     std::printf("corners turned opposite ways: middle %d\n", opposite[0]);
     Check("where the normal passes through nothing, the ambient alone", std::abs(opposite[0] - 64) <= 2);
+
+    // Point lights (slice 5): a light two units in front of the quad, giving the light an ambient of a half gives, at two units, lights the middle as that
+    // ambient does; its range far off, so it's barely eased there.
+    const int   half_ambient = PointLit({{}}, 0.5f);
+    const float at_two = Decoded(0.5f) * 4.0f;
+    const auto  light_at = [](float x, float distance_, float intensity, float range = 1000.0f, std::uint64_t key = 0) {
+        return noktus::PointLight{.key = static_cast<noktus::ObjectKey>(key), .position = {x, 0, 10 - distance_}, .color = {intensity, intensity, intensity, 1}, .range = range, .size = 0.1f};
+    };
+    const int two_units = PointLit({{light_at(0, 2, at_two)}});
+    std::printf("point light: two units off %d, the ambient it should match %d\n", two_units, half_ambient);
+    Check("a point light lights what's near it", std::abs(two_units - half_ambient) <= 2);
+    // Twice as far, a quarter of the light: as an ambient a quarter as bright in light.
+    const int four_units = PointLit({{light_at(0, 4, at_two)}});
+    const int quarter = PointLit({{}}, Encoded(Decoded(0.5f) / 4.0f));
+    std::printf("point light: four units off %d, a quarter of the light %d\n", four_units, quarter);
+    Check("a point light falls off with the square of the distance", std::abs(four_units - quarter) <= 2);
+    // Past its range, nothing; and lights add: four at four units give what one gives at two.
+    const int past_range = PointLit({{light_at(0, 4, at_two, 3.5f)}});
+    std::printf("point light: past its range %d\n", past_range);
+    Check("past its range, a point light gives nothing", past_range == 0);
+    const int two_lights = PointLit({{light_at(0, 4, at_two), light_at(0, 4, at_two), light_at(0, 4, at_two), light_at(0, 4, at_two)}});
+    std::printf("point lights: four at four units %d, one at two %d\n", two_lights, two_units);
+    Check("point lights add as light does", std::abs(two_lights - two_units) <= 2);
+    // Across the cells of the view: a light reaching over many of them lights every pixel along the middle row as the falloff says, with no seam where one
+    // cell gives way to the next. Two units off the quad, its range six: lit across the middle three-fifths of the row.
+    {
+        const std::vector<int> row = PointLitRow({{light_at(0, 2, at_two, 6.0f)}});
+        int                    worst = 0;
+        for (std::size_t x = 0; x < row.size(); x++) {
+            const float across = ((static_cast<float>(x) + 0.5f) / static_cast<float>(row.size()) * 2.0f - 1.0f) * 10.0f; // on the quad, 10 units off
+            const float down = (0.5f / 240.0f) * 10.0f;                                                                 // the row's centre, just off the middle
+            const float distance2 = across * across + down * down + 4.0f;
+            const float reach = distance2 / 36.0f;
+            const float eased = reach < 1.0f ? (1.0f - reach * reach) * (1.0f - reach * reach) : 0.0f;
+            const float light = at_two * eased / distance2 * (2.0f / std::sqrt(distance2));
+            const int   expected = static_cast<int>(std::lround(Encoded(std::min(light, 1.0f)) * 255.0f));
+            worst = std::max(worst, std::abs(row[x] - expected));
+        }
+        std::printf("point light across the cells: worst %d levels from the falloff\n", worst);
+        Check("a point light reaches every cell it touches", worst <= 3);
+    }
+    // Past the most a frame lights (256), those whose reach comes nearest the camera are kept: 300 given first, far behind it, crowd out none of the one
+    // in front.
+    {
+        std::vector<noktus::PointLight> crowd;
+        for (int i = 0; i < 300; i++) {
+            crowd.push_back(noktus::PointLight{.position = {static_cast<float>(i % 20), static_cast<float>(i / 20), -500}, .color = {1, 1, 1, 1}, .range = 5, .size = 0.1f});
+        }
+        crowd.push_back(light_at(0, 2, at_two));
+        const int crowded = PointLit({crowd});
+        std::printf("point light given after 300 far behind: %d, alone %d\n", crowded, two_units);
+        Check("the lights nearest the camera are kept", std::abs(crowded - two_units) <= 2);
+    }
+    // Between ticks, a light moves by its key: halfway from three units to its left to three to its right, it's straight ahead.
+    const int between = PointLit({{light_at(-3, 2, at_two, 1000.0f, 7)}, {light_at(3, 2, at_two, 1000.0f, 7)}}, 0.0f, 0.5f);
+    std::printf("point light halfway between ticks: %d, standing there %d\n", between, two_units);
+    Check("a point light moves between ticks by its key", std::abs(between - two_units) <= 2);
 
     std::printf("%s\n", g_failures == 0 ? "all passed" : "FAILURES");
     return g_failures == 0 ? 0 : 1;

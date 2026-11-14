@@ -200,6 +200,7 @@ public:
             }
             gpu_.DestroyBuffer(frame.vertices);
             gpu_.DestroyBuffer(frame.objects);
+            gpu_.DestroyBuffer(frame.point_lights);
             gpu_.DestroyBuffer(frame.uploads);
             if (frame.depth_reads.buffer != VK_NULL_HANDLE) {
                 gpu_.DestroyBuffer(frame.depth_reads);
@@ -459,6 +460,20 @@ public:
             scene_light_.ground = std::clamp(light.ground, 0.0f, 1.0f);
         }
     }
+    void AddPointLight(const PointLight &light) override {
+        if (!in_tick_ || tick_->point_lights.size() >= kMostGivenPointLights) {
+            return;
+        }
+        const auto finite = [](std::initializer_list<float> values) { return std::ranges::all_of(values, [](float value) { return std::isfinite(value); }); };
+        if (!finite({light.position.x, light.position.y, light.position.z, light.color.r, light.color.g, light.color.b, light.range, light.size}) || !(light.range > 0.0f)) {
+            return;
+        }
+        PointLight kept = light;
+        kept.color = {std::max(light.color.r, 0.0f), std::max(light.color.g, 0.0f), std::max(light.color.b, 0.0f), 1.0f};
+        kept.size = std::clamp(light.size, 1e-3f, light.range);
+        tick_->point_lights.push_back({kept, tick_->ViewIndex(camera_.view), camera_.projection});
+    }
+
     void SetPass(Pass pass) override { pass_ = pass; }
 
     void BeginStep(Step step) override {
@@ -917,6 +932,7 @@ private:
         VkSemaphore     acquired = VK_NULL_HANDLE;
         Buffer          vertices;
         Buffer          objects;
+        Buffer          point_lights; // PointLightHeader, the lights and their clusters
         Buffer          uploads;
         Buffer          pixels;
         VkDeviceSize    pixels_size = 0;
@@ -1836,7 +1852,126 @@ private:
     bool Moving() const { return moment_ != nullptr && moment_->moving; }
 
     // What each mesh draw needs on the GPU is plain maths, and nothing in it depends on the others, so this is what's shared out. Only the render thread records commands.
+    // The point lights for this frame (lights.glsl): each where it stands at this moment, moved between ticks as meshes are, taken into the eye's space of
+    // the scene they light, then sorted into that scene's cells by cluster.comp. They light only the scene of the first light given, and only with linear
+    // light, through a perspective (whose eye distance grows along each ray).
+    void PrepareLights(const Tick &tick) {
+        lights_on_ = false;
+        if (!host_.linear || tick.point_lights.empty()) {
+            return;
+        }
+        const Tick::PointLightRecord &first = tick.point_lights.front();
+        const Mat4                   &projection = first.projection;
+        Mat4                          inverse;
+        if (projection[15] != 0.0f || projection[11] == 0.0f || !Invert(projection, &inverse)) {
+            return;
+        }
+        // How far from the eye (clip w) the near and far planes lie.
+        const auto distance_at = [&](float depth) {
+            const float x = inverse[8] * depth + inverse[12];
+            const float y = inverse[9] * depth + inverse[13];
+            const float z = inverse[10] * depth + inverse[14];
+            const float w = inverse[11] * depth + inverse[15];
+            return w != 0.0f ? projection[3] * x / w + projection[7] * y / w + projection[11] * z / w + projection[15] : std::numeric_limits<float>::infinity();
+        };
+        const float a = distance_at(0.0f);
+        const float b = distance_at(1.0f);
+        const float near = std::min(std::abs(a), std::abs(b));
+        float       far = std::max(std::abs(a), std::abs(b));
+        if (!(near > 0.0f) || !std::isfinite(near)) {
+            return;
+        }
+        far = std::isfinite(far) ? std::min(far, near * 65536.0f) : near * 65536.0f;
+        if (!(far > near * 1.01f)) {
+            return;
+        }
+
+        auto *const      bytes = static_cast<std::uint8_t *>(frames_[frame_index_].point_lights.mapped);
+        PointLightHeader header = {};
+        const Mat4      &view = views_[first.view];
+        std::memcpy(header.projection, projection.data(), sizeof(header.projection));
+        std::memcpy(header.inverse_projection, inverse.data(), sizeof(header.inverse_projection));
+        std::memcpy(header.view, view.data(), sizeof(header.view));
+        header.near = near;
+        header.slice_scale = static_cast<float>(kClusterSlices) / std::log(far / near);
+        // Each light where it stands at this moment, in the eye's space, and how near the camera its reach comes: past the most a frame lights, the
+        // nearest are kept, so a floor's fires far behind never crowd out those beside the camera; and in that order, so a cell keeps its nearest.
+        placed_lights_.clear();
+        for (std::size_t i = 0; i < tick.point_lights.size(); i++) {
+            const Tick::PointLightRecord &record = tick.point_lights[i];
+            if (record.view != first.view || record.projection != projection) {
+                continue;
+            }
+            PointLight         light = record.light;
+            const std::int32_t earlier = Moving() && i < link_.lights.size() ? link_.lights[i] : -1;
+            if (earlier >= 0) {
+                // Moved further than its reach in a tick, it jumped: shown where it landed.
+                const PointLight &before = before_->point_lights[static_cast<std::size_t>(earlier)].light;
+                const float       dx = light.position.x - before.position.x;
+                const float       dy = light.position.y - before.position.y;
+                const float       dz = light.position.z - before.position.z;
+                if (dx * dx + dy * dy + dz * dz <= light.range * light.range) {
+                    const float at = moment_->at;
+                    const auto  mix = [at](float from, float to) { return from + (to - from) * at; };
+                    light.position = {mix(before.position.x, light.position.x), mix(before.position.y, light.position.y), mix(before.position.z, light.position.z)};
+                    light.color = {mix(before.color.r, light.color.r), mix(before.color.g, light.color.g), mix(before.color.b, light.color.b), 1.0f};
+                    light.range = mix(before.range, light.range);
+                    light.size = std::min(mix(before.size, light.size), light.range);
+                }
+            }
+            const Vec3 &p = light.position;
+            PlacedLight at = {.light = light};
+            at.eye[0] = view[0] * p.x + view[4] * p.y + view[8] * p.z + view[12];
+            at.eye[1] = view[1] * p.x + view[5] * p.y + view[9] * p.z + view[13];
+            at.eye[2] = view[2] * p.x + view[6] * p.y + view[10] * p.z + view[14];
+            at.nearness = std::max(std::sqrt(at.eye[0] * at.eye[0] + at.eye[1] * at.eye[1] + at.eye[2] * at.eye[2]) - light.range, 0.0f);
+            placed_lights_.push_back(at);
+        }
+        std::ranges::stable_sort(placed_lights_, {}, &PlacedLight::nearness);
+        auto *const lights = reinterpret_cast<float *>(bytes + kPointLightsOffset);
+        for (const PlacedLight &at : placed_lights_) {
+            if (header.count >= kMostPointLights) {
+                break;
+            }
+            float *const out = lights + static_cast<std::size_t>(header.count) * 8;
+            out[0] = at.eye[0];
+            out[1] = at.eye[1];
+            out[2] = at.eye[2];
+            out[3] = at.light.range;
+            out[4] = at.light.color.r;
+            out[5] = at.light.color.g;
+            out[6] = at.light.color.b;
+            out[7] = at.light.size * at.light.size;
+            header.count++;
+        }
+        std::memcpy(bytes, &header, sizeof(header));
+        light_view_ = first.view;
+        light_projection_ = projection;
+        lights_on_ = true;
+
+        PauseRendering(); // the frame may have begun by clearing the screen
+        const VkCommandBuffer commands = frames_[frame_index_].commands;
+        vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_COMPUTE, pipelines_.Cluster());
+        const VkDescriptorBufferInfo buffer = {frames_[frame_index_].point_lights.buffer, 0, kPointLightBytes};
+        VkWriteDescriptorSet         write = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+        write.descriptorCount = 1;
+        write.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        write.pBufferInfo = &buffer;
+        pipelines_.PushDescriptors()(commands, VK_PIPELINE_BIND_POINT_COMPUTE, pipelines_.ClusterLayout(), 0, 1, &write);
+        vkCmdDispatch(commands, (kClusterCount + 63) / 64, 1, 1);
+        VkMemoryBarrier2 memory = {VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
+        memory.srcStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+        memory.srcAccessMask = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
+        memory.dstStageMask = VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+        memory.dstAccessMask = VK_ACCESS_2_SHADER_STORAGE_READ_BIT;
+        VkDependencyInfo dependency = {VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+        dependency.memoryBarrierCount = 1;
+        dependency.pMemoryBarriers = &memory;
+        vkCmdPipelineBarrier2(commands, &dependency);
+    }
+
     void PrepareObjects(const Tick &tick) {
+        PrepareLights(tick);
         object_pixels_.resize(tick.meshes.size());
         frame_clips_ = motion_ ? history_[history_now_].clips.data() : nullptr;
         frame_drawn_ = motion_ ? history_[history_now_].drawn.data() : nullptr;
@@ -1968,7 +2103,8 @@ private:
         object.pixel[1] = object_pixels_[index][1];
         object.flags = (material.lit ? kObjectLit : 0u) | (draw.vertex_colors ? kObjectVertexColors : 0u) | (material.fogged ? kObjectFogged : 0u) |
                        (material.albedo != TextureId::None ? kObjectTextured : 0u) | (draw.uv_source == UvSource::Screen ? kObjectScreenUv : 0u) |
-                       (draw.uv_source == UvSource::World ? kObjectWorldUv : 0u);
+                       (draw.uv_source == UvSource::World ? kObjectWorldUv : 0u) |
+                       (lights_on_ && material.lit && record.view == light_view_ && record.projection == light_projection_ ? kObjectPointLights : 0u);
         std::memcpy(static_cast<std::uint8_t *>(frames_[frame_index_].objects.mapped) + index * kObjectStride, &object, sizeof(object));
     }
 
@@ -4170,6 +4306,7 @@ private:
         for (Frame &frame : frames_) {
             frame.vertices = gpu_.MakeBuffer(kVertexBytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
             frame.objects = gpu_.MakeBuffer(kObjectBytes, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+            frame.point_lights = gpu_.MakeBuffer(kPointLightBytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
             frame.uploads = gpu_.MakeBuffer(kUploadBytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
         }
         last_frame_ = static_cast<TextureId>(Surface({.width = target_width_, .height = target_height_, .shares_scene_depth = true}));
@@ -4292,7 +4429,7 @@ private:
         vkCmdSetBlendConstants(frame.commands, factor);
 
         VkDescriptorImageInfo descriptor = {pipelines_.SamplerFor(material, object != nullptr ? std::min(anisotropy_.load(), gpu_.MostAnisotropy()) : 0), image.view, image.surface ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-        std::array<VkWriteDescriptorSet, 2> writes = {};
+        std::array<VkWriteDescriptorSet, 3> writes = {};
         writes[0] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
         writes[0].descriptorCount = 1;
         writes[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
@@ -4302,7 +4439,14 @@ private:
         writes[1].descriptorCount = 1;
         writes[1].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
         writes[1].pBufferInfo = object;
-        pipelines_.PushDescriptors()(frame.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.Layout(), 0, object != nullptr ? 2 : 1, writes.data());
+        // A mesh's shaders read the point lights, whether or not any light it.
+        const VkDescriptorBufferInfo lights = {frame.point_lights.buffer, 0, kPointLightBytes};
+        writes[2] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+        writes[2].dstBinding = 2;
+        writes[2].descriptorCount = 1;
+        writes[2].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        writes[2].pBufferInfo = &lights;
+        pipelines_.PushDescriptors()(frame.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.Layout(), 0, object != nullptr ? 3 : 1, writes.data());
 
         SurfaceConstants constants = {};
         constants.fog_color[0] = material.fog_color.r;
@@ -4770,6 +4914,15 @@ private:
     VmaAllocation                         interface_depth_allocation_ = VK_NULL_HANDLE;
     VkImageView                           interface_depth_view_ = VK_NULL_HANDLE;
     Camera                                camera_;
+    struct PlacedLight {
+        PointLight light;
+        float      eye[3] = {};
+        float      nearness = 0.0f; // how near the camera its reach comes
+    };
+    std::vector<PlacedLight>              placed_lights_; // PrepareLights's, kept for its memory
+    bool                                  lights_on_ = false;  // this frame's point lights (PrepareLights): whether there are any, and the scene they light
+    std::uint32_t                         light_view_ = 0;
+    Mat4                                  light_projection_{};
     SceneLight                            scene_light_;               // SetSceneLight's, recorded with each mesh draw
     std::map<MeshId, Mesh>                meshes_;
     std::uint32_t                         next_mesh_ = 0;

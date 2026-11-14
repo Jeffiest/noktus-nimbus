@@ -87,6 +87,26 @@ Every slice ends with all 54 scenes captured, slice 0's included. Exact comparis
    - They're drawn by clustered forward lighting: see the owner's question 3.
    - Each light keeps a key, so it moves between ticks like everything else. A fire's flicker comes from its own animation.
    - `CFakePointLight` goes once the fire it faked lights the player.
+   - **5a and 5b built 2026-11-13.**
+     - **Noktus:** `Renderer::AddPointLight` (`PointLight`: a key, a place in the world, an intensity in linear light at one unit, a range, a size). The scene they light is the camera's when the first is given.
+       - Each frame, the lights move between ticks by their keys (`TickLink::lights`) and are taken into the eye's space.
+       - `cluster.comp` sorts them into a grid of the view: 16 by 9 tiles across, and 24 slices growing with distance.
+       - A lit mesh of that scene in linear light adds its own cell's lights (`PointLight` in `draw2d.frag`), each falling off with the square of the distance, eased to nothing at its range (as Frostbite's and Unreal's are), no brighter than at its size, and with the cosine of the angle it strikes at.
+       - `tests/light.cpp` checks that a light matches the ambient it should, falls off with the square, gives nothing past its range, adds, reaches every cell it touches along a row (within 1 level of the formula), and moves between ticks.
+     - **Chronicle:** `render::AddPointLight`, held by the mirror until the tick's first lit draw of the world gives the world's camera.
+       - The town's fires all light the world, not only the player near them (`EdGiveFireLights`), and `CFakePointLight` no longer lights the player from them with modern light.
+       - So do the dungeons' fires (`CDungeonMap::GiveFireLights`, grid and free-style floors) and the Atlamillia's light as it's taken.
+       - A fire's light is matched to the game's ten units from it (`GiveFireLight`), and flickers as `FireFlicker` did, from numbers of its own.
+     - **Measured:**
+       - Queens, Norune and the e02 night scenes show pools of firelight on walls and ground near their fires; the shipwreck's lanterns light the beams beside them.
+       - Characters far from a fire get less of its light than the game's straight fade gave, and those near more.
+       - The temple's braziers change nothing past 5 levels, perhaps as the dungeon's floor draws its own painted light unlit: not yet checked.
+     - **Not yet:**
+       - the interiors' fires (slice 6, so the painted interiors aren't lit twice);
+       - the coloured part lights (`EDIT_EFFECT_UNK_5`, lighting their own part), likely the part lamps;
+       - the opening's fires;
+       - event scripts' `_SET_NPC_PLIGHT`, still the game's on the character it names;
+       - halos made over as a point light and a bloom core.
 6. **Interiors, faces and the frame-name flags.**
    - **Interiors:** their painted morning, evening and night light stays as lightmaps (decision 1). The map isn't lit a second time, and real light falls only on characters and moving things.
    - **Faces and eyes** (`__C`) are lit, with a minimum brightness (decision 2).

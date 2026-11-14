@@ -4,6 +4,8 @@
 #include "colour.glsl"
 #ifdef MESH
 #include "object.glsl"
+#define POINT_LIGHTS_READ
+#include "lights.glsl"
 #endif
 
 layout(set = 0, binding = 0) uniform sampler2D albedo;
@@ -45,6 +47,8 @@ layout(location = 1) in vec4 v_color;
 layout(location = 2) noperspective in float v_fog;
 #ifdef MESH
 layout(location = 5) in vec3 v_normal;
+layout(location = 6) in vec3 v_eye;
+layout(location = 7) in vec3 v_cluster;
 #endif
 
 layout(location = 0) out vec4 out_color;
@@ -132,6 +136,35 @@ float Hemisphere(vec3 normal) {
     return mix(ground, 1.0, facing_up) * 2.0 / (1.0 + ground);
 }
 
+// The point lights falling on this pixel (lights.glsl), those of its own cell: each as modern games light it, falling off with the square of the distance
+// and eased to nothing at its range (as Frostbite's and Unreal's are), never brighter than at its own size, and with the cosine of the angle it strikes at.
+// The draw's tint colours it as it does the game's lights.
+vec3 PointLight(vec3 normal) {
+    if ((object.flags & kObjectPointLights) == 0u) {
+        return vec3(0.0);
+    }
+    const vec3 facing = mat3(point_lights.view) * normal;
+    const uint first = ClusterAt(v_cluster) * kClusterStride;
+    const uint count = min(point_lights.clusters[first], kClusterStride - 1u);
+    vec3       light = vec3(0.0);
+    for (uint i = 0u; i < count; i++) {
+        const uint  index = point_lights.clusters[first + 1u + i];
+        const vec4  place = point_lights.lights[index * 2u];
+        const vec4  colour = point_lights.lights[index * 2u + 1u];
+        const vec3  towards = place.xyz - v_eye;
+        const float distance2 = dot(towards, towards);
+        const float reach = distance2 / (place.w * place.w);
+        if (reach >= 1.0) {
+            continue;
+        }
+        const float eased = (1.0 - reach * reach) * (1.0 - reach * reach);
+        const float falloff = eased / max(distance2, colour.w);
+        const float cosine = distance2 > 0.0 ? max(dot(facing, towards * inversesqrt(distance2)), 0.0) : 1.0;
+        light += colour.rgb * (falloff * cosine);
+    }
+    return light * object.tint.rgb;
+}
+
 // The light falling on this pixel in linear light, as modern games light (the owner's direction of 2026-11-13): the ambient, and each light an intensity
 // falling off with the cosine of the angle it strikes at, all added as light adds. Each of the game's lights becomes the intensity that makes a surface
 // facing it squarely, the ambient with it, as bright as the game made it (its own sum, decoded), and the ambient the game's, decoded, coming more from
@@ -143,7 +176,7 @@ vec3 LinearLight() {
     for (uint i = 0u; i < min(object.light_count, 4u); i++) {
         light += max(dot(normal, -object.light_direction[i].xyz), 0.0) * object.linear_light[i].rgb;
     }
-    return light;
+    return light + PointLight(normal);
 }
 #endif
 

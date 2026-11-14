@@ -68,6 +68,30 @@ constexpr std::uint32_t kObjectFogged = 4;
 constexpr std::uint32_t kObjectTextured = 8;
 constexpr std::uint32_t kObjectScreenUv = 16;
 constexpr std::uint32_t kObjectWorldUv = 32;
+constexpr std::uint32_t kObjectPointLights = 64; // in the scene the point lights light, lit in linear light: the point lights of its cluster add (lights.glsl)
+
+// Point lights (lights.glsl), clustered: the view split into a grid of tiles across and slices in depth, each cell holding the lights that reach into it.
+constexpr std::uint32_t kMostPointLights = 256;       // that a frame lights: the nearest the camera
+constexpr std::uint32_t kMostGivenPointLights = 4096; // that a tick takes
+constexpr std::uint32_t kClusterTilesX = 16;
+constexpr std::uint32_t kClusterTilesY = 9;
+constexpr std::uint32_t kClusterSlices = 24;
+constexpr std::uint32_t kClusterCount = kClusterTilesX * kClusterTilesY * kClusterSlices;
+constexpr std::uint32_t kClusterStride = 32; // a cell's count, then up to 31 lights
+// The point lights' buffer begins with this, then each light as two vec4 (its eye position and range, its colour and size squared), then the cells.
+struct PointLightHeader {
+    float         projection[16];         // the scene's eye to clip
+    float         inverse_projection[16]; // its clip to eye
+    float         view[16];               // its world to eye, as this frame stands: what turns a normal into the eye's space
+    float         near;                   // where the first slice begins, in eye distance (clip w)
+    float         slice_scale;            // slices per unit of log(distance / near)
+    std::uint32_t count;                  // lights
+    std::uint32_t pad;
+};
+constexpr VkDeviceSize kPointLightsOffset = sizeof(PointLightHeader);
+constexpr VkDeviceSize kClustersOffset = kPointLightsOffset + kMostPointLights * 2 * 16;
+constexpr VkDeviceSize kPointLightBytes = kClustersOffset + kClusterCount * kClusterStride * 4;
+static_assert(sizeof(PointLightHeader) % 16 == 0);
 
 struct SurfaceConstants {
     float         fog_color[4];
@@ -221,6 +245,8 @@ public:
     VkPipelineLayout              FullFrameLayout() const { return full_frame_layout_; }
     /** The finish: the screen, in linear light, tone-mapped and encoded in place. Takes FinishLayout, with the screen as a storage image at binding 0. */
     VkPipeline                    Finish() const { return finish_; }
+    VkPipeline                    Cluster() const { return cluster_; }
+    VkPipelineLayout              ClusterLayout() const { return cluster_layout_; }
     VkPipelineLayout              FinishLayout() const { return finish_layout_; }
     /** The shadows' darkening, faded by the fog where it falls (shadow_fog.frag): FullFrameLayout, the scene's depth at binding 0, drawn with the screen alone attached and its depth and stencil read-only. */
     VkPipeline                    ShadowFog() const { return shadow_fog_; }
@@ -311,6 +337,10 @@ private:
     VkPipeline                        bloom_up_ = VK_NULL_HANDLE;
     VkPipeline                        shadow_fog_ = VK_NULL_HANDLE;
     VkPipeline                        finish_ = VK_NULL_HANDLE;
+    VkDescriptorSetLayout             cluster_set_layout_ = VK_NULL_HANDLE;
+    VkPipelineLayout                  cluster_layout_ = VK_NULL_HANDLE;
+    VkShaderModule                    cluster_module_ = VK_NULL_HANDLE;
+    VkPipeline                        cluster_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout             finish_set_layout_ = VK_NULL_HANDLE;
     VkPipelineLayout                  finish_layout_ = VK_NULL_HANDLE;
     VkPipelineLayout                  full_frame_layout_ = VK_NULL_HANDLE;

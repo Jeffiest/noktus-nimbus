@@ -10,6 +10,8 @@ layout(location = 4) in vec3 a_previous_position; // where this frame's frame be
 #endif
 
 #include "object.glsl"
+#define POINT_LIGHTS_READ
+#include "lights.glsl"
 
 #ifdef MOTION
 // TAA's jitter for this draw, in clip space per w: none for what isn't in the world. After the fragment shader's constants.
@@ -22,6 +24,8 @@ layout(location = 0) out vec2 v_uv;
 layout(location = 1) out vec4 v_color;
 layout(location = 2) noperspective out float v_fog;
 layout(location = 5) out vec3 v_normal; // lit, the normal in the light's space, unnormalised
+layout(location = 6) out vec3 v_eye;     // in the point lights' scene, where it is in the eye's space
+layout(location = 7) out vec3 v_cluster; // and its clip x, y and w, unsnapped, for the cell it's in
 #ifdef MOTION
 layout(location = 3) out vec4 v_current;  // clip, unsnapped and unjittered
 layout(location = 4) out vec4 v_previous; // the frame before's clip
@@ -34,6 +38,15 @@ void main() {
     v_current = clip;
     v_previous = object.previous_mvp * vec4(a_previous_position, 1.0);
 #endif
+    // Lit by the point lights, its place in the eye's space comes from where it lands, through the projection it was drawn with: that already holds
+    // whatever flattened it onto a plane.
+    v_eye = vec3(0.0);
+    v_cluster = vec3(0.0);
+    if ((object.flags & kObjectPointLights) != 0u) {
+        const vec4 eye = point_lights.inverse_projection * clip;
+        v_eye = eye.xyz / eye.w;
+        v_cluster = clip.xyw;
+    }
     // Ground cells reach the same screen edge through different transforms: snapping closes the seams between them.
     if (clip.w != 0.0) {
         vec2 ndc = clip.xy / clip.w;

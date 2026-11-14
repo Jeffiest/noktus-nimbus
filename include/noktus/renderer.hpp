@@ -50,6 +50,10 @@ public:
     /** The light the scene shares from here on, for the mesh draws that follow: see SceneLight. */
     virtual void SetSceneLight(const SceneLight &light) = 0;
 
+    /** Adds a point light to this tick, in the scene of the camera now set: see PointLight. A frame lights the 256 whose reach comes nearest the camera;
+     *  past 4096 in a tick, the rest are left out. */
+    virtual void AddPointLight(const PointLight &light) = 0;
+
     /** Makes a surface. DestroyTexture of its SurfaceTexture ends it. */
     virtual SurfaceId Surface(const SurfaceDesc &desc) = 0;
     /** Everything drawn from now on goes to this surface, or to the screen for None. During a tick, throws std::invalid_argument for anything else; between ticks, does nothing. */
