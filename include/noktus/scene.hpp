@@ -180,6 +180,7 @@ struct MeshDraw {
     Color         ambient_tint;           /**< What the ambient light is multiplied by, apart from Material::tint. */
     float         opacity = 1.0f;         /**< Fades the object whole. Not a kind of light. */
     bool          vertex_colors = false;  /**< Whether its vertices' colours count. */
+    bool          point_lit = true;       /**< Whether point lights reach it, when it's lit: off for surfaces whose light is painted in, so they aren't lit twice. */
     UvSource      uv_source = UvSource::Mesh;
     std::array<float, 4> world_u{};
     std::array<float, 4> world_v{};

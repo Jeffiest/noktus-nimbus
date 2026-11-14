@@ -89,7 +89,7 @@ std::array<int, 2> Draw(bool linear, const Lit &lit) {
 // A white quad ten units in front of the eye, filling the view and facing it, through a perspective (eye distance growing along +z), lit by point lights
 // alone and an ambient. Ticks: the lights of each tick in turn; drawn at moment between the last two when there are two. Returns the red level along the
 // middle row.
-std::vector<int> PointLitRow(const std::vector<std::vector<noktus::PointLight>> &ticks, float ambient = 0.0f, float moment = 1.0f) {
+std::vector<int> PointLitRow(const std::vector<std::vector<noktus::PointLight>> &ticks, float ambient = 0.0f, float moment = 1.0f, bool point_lit = true) {
     TestWindow         window(640, 480);
     noktus::VulkanHost host = window.Host();
     host.clear_color = {0, 0, 0, 1};
@@ -132,6 +132,7 @@ std::vector<int> PointLitRow(const std::vector<std::vector<noktus::PointLight>> 
     draw.index_count = 6;
     draw.lighting.ambient = {ambient, ambient, ambient, 1};
     draw.lighting.light_count = 0;
+    draw.point_lit = point_lit;
 
     for (const std::vector<noktus::PointLight> &lights : ticks) {
         renderer->BeginTick();
@@ -284,6 +285,12 @@ int main() {
         const int crowded = PointLit({crowd});
         std::printf("point light given after 300 far behind: %d, alone %d\n", crowded, two_units);
         Check("the lights nearest the camera are kept", std::abs(crowded - two_units) <= 2);
+    }
+    // A surface whose light is painted in, as an interior's map is, isn't lit by them a second time.
+    {
+        const std::vector<int> painted = PointLitRow({{light_at(0, 2, at_two)}}, 0.0f, 1.0f, false);
+        std::printf("point light on a surface they don't reach: %d\n", painted[painted.size() / 2]);
+        Check("a surface point lights don't reach stays as it is", painted[painted.size() / 2] == 0);
     }
     // Between ticks, a light moves by its key: halfway from three units to its left to three to its right, it's straight ahead.
     const int between = PointLit({{light_at(-3, 2, at_two, 1000.0f, 7)}, {light_at(3, 2, at_two, 1000.0f, 7)}}, 0.0f, 0.5f);

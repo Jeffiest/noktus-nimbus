@@ -2104,7 +2104,7 @@ private:
         object.flags = (material.lit ? kObjectLit : 0u) | (draw.vertex_colors ? kObjectVertexColors : 0u) | (material.fogged ? kObjectFogged : 0u) |
                        (material.albedo != TextureId::None ? kObjectTextured : 0u) | (draw.uv_source == UvSource::Screen ? kObjectScreenUv : 0u) |
                        (draw.uv_source == UvSource::World ? kObjectWorldUv : 0u) |
-                       (lights_on_ && material.lit && record.view == light_view_ && record.projection == light_projection_ ? kObjectPointLights : 0u);
+                       (lights_on_ && material.lit && draw.point_lit && record.view == light_view_ && record.projection == light_projection_ ? kObjectPointLights : 0u);
         std::memcpy(static_cast<std::uint8_t *>(frames_[frame_index_].objects.mapped) + index * kObjectStride, &object, sizeof(object));
     }
 
