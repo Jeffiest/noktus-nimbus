@@ -1,6 +1,7 @@
 #version 450
 
-// The scene, drawn in linear light, made the display's again, in place: tone-mapped for SDR, and encoded. Everything after this point in the frame (the
+// The scene, drawn in linear light, made the display's again, in place, in one pass: decoded first if the game's blends left it in the encoding, bloom
+// added, tone-mapped for SDR, and encoded. Everything after this point in the frame (the
 // interface, anti-aliasing, the output pass) works in that encoding, as the game's art does. Surfaces holding linear light are encoded with it but not
 // tone-mapped, so that one holding a finished picture that linear light is to be drawn onto comes back exactly (undo), however often.
 
@@ -10,13 +11,27 @@
 layout(local_size_x = 8, local_size_y = 8) in;
 
 layout(set = 0, binding = 0, rgba16f) uniform image2D scene;
+layout(set = 0, binding = 1) uniform sampler2D glow; // bloom's largest level (Bloom in renderer.cpp), when it's added; a stand-in otherwise
 
 layout(push_constant) uniform Finish {
     uvec2 size;
-    uint  tone_map; // SDR: brighter than white eases into white. HDR leaves it, for the output pass to ease towards the display's peak.
-    float toe;      // Khronos PBR Neutral's offset for darks: 0.04 in the reference, which cancels the specular lift of PBR surfaces
-    uint  undo;     // 1: decoded, back to linear light
+    uint  tone_map;     // SDR: brighter than white eases into white. HDR leaves it, for the output pass to ease towards the display's peak.
+    float toe;          // Khronos PBR Neutral's offset for darks: 0.04 in the reference, which cancels the specular lift of PBR surfaces
+    uint  undo;         // 1: decoded, back to linear light
+    uint  from_encoded; // the screen holds the display's encoding for the game's blends: decoded first, in the same pass
+    float bloom;        // how much of glow to add, spread by a three by three tent, before the tone map; 0 for none
+    uint  frame[4];     // where the frame is, in pixels (left, top, right, bottom): bloom is added within it, never on a letterbox's bars
 } finish_;
+
+vec3 Glow(ivec2 pixel) {
+    const vec2 uv = (vec2(pixel) + 0.5) / vec2(finish_.size);
+    const vec2 t = 1.0 / vec2(textureSize(glow, 0));
+    vec3       sum = texture(glow, uv).rgb * 4.0;
+    sum += (texture(glow, uv + vec2(-t.x, 0.0)).rgb + texture(glow, uv + vec2(t.x, 0.0)).rgb + texture(glow, uv + vec2(0.0, -t.y)).rgb +
+            texture(glow, uv + vec2(0.0, t.y)).rgb) * 2.0;
+    sum += texture(glow, uv - t).rgb + texture(glow, uv + t).rgb + texture(glow, uv + vec2(-t.x, t.y)).rgb + texture(glow, uv + vec2(t.x, -t.y)).rgb;
+    return sum / 16.0;
+}
 
 // Khronos PBR Neutral (https://github.com/KhronosGroup/ToneMapping), with its offset for darks as a setting and without its paling (see desaturation).
 vec3 Neutral(vec3 color) {
@@ -49,7 +64,11 @@ void main() {
         imageStore(scene, pixel, vec4(Decode(color.rgb), color.a));
         return;
     }
-    vec3 light = max(color.rgb, vec3(0.0));
+    vec3 light = finish_.from_encoded != 0u ? Decode(color.rgb) : max(color.rgb, vec3(0.0));
+    const bool in_frame = uint(pixel.x) >= finish_.frame[0] && uint(pixel.y) >= finish_.frame[1] && uint(pixel.x) < finish_.frame[2] && uint(pixel.y) < finish_.frame[3];
+    if (finish_.bloom > 0.0 && in_frame) {
+        light += Glow(pixel) * finish_.bloom;
+    }
     if (finish_.tone_map != 0u) {
         light = Neutral(light);
     }

@@ -57,6 +57,8 @@ struct ObjectConstants {
     std::uint32_t light_count;
     float         previous_mvp[16]; // the frame shown before's object to clip
     float         hemisphere[4];    // SceneLight: up, then the ground's share of the ambient
+    float         linear_ambient[4];   // the ambient in linear light (the mesh fragment shader's LinearLight), worked out once per draw
+    float         linear_light[4][4];  // each light's intensity in linear light, likewise
 };
 static_assert(sizeof(ObjectConstants) <= kObjectStride);
 
@@ -170,6 +172,9 @@ struct FinishConstants {
     std::uint32_t tone_map; // 1 for SDR
     float         toe;      // Khronos PBR Neutral's offset for darks
     std::uint32_t undo;     // 1: back from the display's encoding to linear light
+    std::uint32_t from_encoded; // decoded first, in the same pass
+    float         bloom;        // bloom's largest level added at this strength before the tone map; 0 for none
+    std::uint32_t frame[4];     // the frame in pixels, left, top, right, bottom: bloom only within it
 };
 
 constexpr std::uint32_t kTextured = 1;

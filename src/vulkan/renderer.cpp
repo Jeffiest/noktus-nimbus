@@ -1918,6 +1918,40 @@ private:
             to[3] = alpha;
         };
         put(object.ambient, lighting.ambient, 1.0f);
+        // Light in linear light, the same for the whole draw, worked out here once rather than for every pixel (LinearLight in draw2d.frag): the
+        // ambient decoded, and each light the intensity that makes a surface facing it squarely, the ambient with it, as bright as the game made it. Only
+        // what can be lit in linear light needs it; and as most of a scene's draws share their light, each worker keeps its last answer.
+        if (material.lit && host_.linear) {
+            const std::size_t lights = std::min<std::size_t>(lighting.light_count, kMaxDirectionalLights);
+            // The ambient (with its tint), the material's tint, then each light's colour; the rest zero.
+            std::array<float, 6 + 3 * kMaxDirectionalLights> in = {lighting.ambient.r * draw.ambient_tint.r, lighting.ambient.g * draw.ambient_tint.g,
+                                                                   lighting.ambient.b * draw.ambient_tint.b, material.tint.r, material.tint.g, material.tint.b};
+            for (std::size_t i = 0; i < lights; i++) {
+                std::copy_n(object.light_color[i], 3, in.begin() + static_cast<std::ptrdiff_t>(6 + i * 3));
+            }
+            struct LinearLightOf {
+                bool                  valid = false;
+                decltype(in)          in = {};
+                float                 ambient[4] = {};
+                float                 light[kMaxDirectionalLights][4] = {};
+            };
+            thread_local LinearLightOf last;
+            if (!last.valid || last.in != in) {
+                const auto decode = [](float encoded) {
+                    const float c = std::max(encoded, 0.0f);
+                    return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
+                };
+                last = {.valid = true, .in = in};
+                for (std::size_t channel = 0; channel < 3; channel++) {
+                    last.ambient[channel] = decode(in[channel]);
+                    for (std::size_t i = 0; i < lights; i++) {
+                        last.light[i][channel] = decode(in[channel] + in[6 + i * 3 + channel] * in[3 + channel]) - last.ambient[channel];
+                    }
+                }
+            }
+            std::memcpy(object.linear_ambient, last.ambient, sizeof(object.linear_ambient));
+            std::memcpy(object.linear_light, last.light, sizeof(object.linear_light));
+        }
         object.hemisphere[0] = record.scene_light.up.x;
         object.hemisphere[1] = record.scene_light.up.y;
         object.hemisphere[2] = record.scene_light.up.z;
@@ -3729,13 +3763,13 @@ private:
             return;
         }
         PauseRendering();
-        if (scene_encoded_) {
-            Convert(target_, true); // back to light, so the tone map works on light
-            scene_encoded_ = false;
-        }
+        // In one pass over the screen: back to light if the game's blends left it in the encoding, bloom added, tone-mapped and encoded. Separate,
+        // the three passes cost a millisecond and more a frame at 4K.
+        const bool from_encoded = scene_encoded_;
+        scene_encoded_ = false;
         scene_linear_ = false;
-        Bloom();
-        Convert(target_, false, !frame_hdr_);
+        const float bloom = Bloom(from_encoded);
+        Convert(target_, false, !frame_hdr_, from_encoded, bloom);
         for (const TextureId id : linear_held_) {
             Convert(Current(id), false, false);
         }
@@ -3745,13 +3779,15 @@ private:
     // Bloom: light past white spread around what gives it, as through a lens, at the finish, before the tone map, from the scene alone (the interface goes
     // on after). A pyramid of levels each half the size of the one before, down to about a sixty-fourth of the frame's height, so that it spreads over the
     // same share of the picture at any size: the first takes from the screen only what's past the threshold, and each is added, spread, to the one above
-    // it, the largest to the screen at the host's strength shared between the levels.
-    void Bloom() {
+    // it; the largest is left for the finish to add, at the strength this returns: the host's shared between the levels (0 for none). From a screen
+    // holding the encoding (from_encoded), the first level decodes as it reads.
+    float Bloom(bool from_encoded) {
         if (!(host_.bloom > 0.0f) || !std::isfinite(host_.bloom)) {
-            return;
+            return 0.0f;
         }
         const VkCommandBuffer commands = frames_[frame_index_].commands;
-        const PixelRect       frame = LetterboxedHere() ? FramePixels() : PixelRect{0, 0, static_cast<std::int32_t>(target_width_), static_cast<std::int32_t>(target_height_)};
+        // The screen's own letterbox, whatever's being drawn to now: the interface may finish the frame while a surface is.
+        const PixelRect       frame = fit_ == FrameFit::Letterbox ? FramePixels() : PixelRect{0, 0, static_cast<std::int32_t>(target_width_), static_cast<std::int32_t>(target_height_)};
         const float           smallest = static_cast<float>(std::max(frame.bottom - frame.top, 1)) / 64.0f;
         std::uint32_t         width = target_width_;
         std::uint32_t         height = target_height_;
@@ -3770,7 +3806,7 @@ private:
         smooth.wrap_u = smooth.wrap_v = Wrap::Clamp;
         const VkSampler linear = pipelines_.SamplerFor(smooth);
         const auto      read = [&](const Image &image) { return std::array<VkDescriptorImageInfo, 1>{{{linear, image.view, VK_IMAGE_LAYOUT_GENERAL}}}; };
-        BloomConstants  constants = {.threshold = kBloomThreshold, .knee = kBloomKnee, .strength = 1.0f, .first = 1.0f};
+        BloomConstants  constants = {.threshold = kBloomThreshold, .knee = kBloomKnee, .strength = 1.0f, .first = from_encoded ? 2.0f : 1.0f};
         FramePass(commands, bloom_[0], pipelines_.BloomDown(), read(target_), constants, false);
         constants.first = 0.0f;
         for (int level = 1; level < levels; level++) {
@@ -3779,23 +3815,47 @@ private:
         for (int level = levels - 1; level > 0; level--) {
             FramePass(commands, bloom_[level - 1], pipelines_.BloomUp(), read(bloom_[level]), constants, true);
         }
-        constants.strength = host_.bloom / static_cast<float>(levels);
-        FramePass(commands, target_, pipelines_.BloomUp(), read(bloom_[0]), constants, true);
+        return host_.bloom / static_cast<float>(levels);
     }
 
     // Finishes an image holding linear light in place, tone-mapped or only encoded, or (undo) brings one only encoded back to linear. Surfaces are only
     // encoded, so that undoing is exact: a surface's highlights drawn back after the finish clip where the screen's eased.
-    void Convert(const Image &image, bool undo, bool tone_map = false) {
+    void Convert(const Image &image, bool undo, bool tone_map = false, bool from_encoded = false, float bloom = 0.0f) {
         const VkCommandBuffer commands = frames_[frame_index_].commands;
         CopiesDone(commands, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
         vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_COMPUTE, pipelines_.Finish());
         const VkDescriptorImageInfo scene = {VK_NULL_HANDLE, image.view, VK_IMAGE_LAYOUT_GENERAL};
-        VkWriteDescriptorSet        write = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
-        write.descriptorCount = 1;
-        write.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
-        write.pImageInfo = &scene;
-        pipelines_.PushDescriptors()(commands, VK_PIPELINE_BIND_POINT_COMPUTE, pipelines_.FinishLayout(), 0, 1, &write);
-        const FinishConstants constants = {.size = {image.width, image.height}, .tone_map = tone_map ? 1u : 0u, .toe = host_.tone_map_toe, .undo = undo ? 1u : 0u};
+        // Bloom's largest level when it's added; otherwise the white texture stands in, never read.
+        Material smooth;
+        smooth.filter = Filter::Linear;
+        smooth.wrap_u = smooth.wrap_v = Wrap::Clamp;
+        const bool                  glows = bloom > 0.0f; // only Bloom gives one, having just made its pyramid
+        const Image                &stand_in = Current(white_);
+        const VkDescriptorImageInfo glow = glows ? VkDescriptorImageInfo{pipelines_.SamplerFor(smooth), bloom_[0].view, VK_IMAGE_LAYOUT_GENERAL}
+                                                 : VkDescriptorImageInfo{pipelines_.SamplerFor(smooth), stand_in.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        std::array<VkWriteDescriptorSet, 2> writes = {};
+        writes[0] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+        writes[0].descriptorCount = 1;
+        writes[0].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+        writes[0].pImageInfo = &scene;
+        writes[1] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+        writes[1].dstBinding = 1;
+        writes[1].descriptorCount = 1;
+        writes[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        writes[1].pImageInfo = &glow;
+        pipelines_.PushDescriptors()(commands, VK_PIPELINE_BIND_POINT_COMPUTE, pipelines_.FinishLayout(), 0, static_cast<std::uint32_t>(writes.size()), writes.data());
+        PixelRect frame = {0, 0, static_cast<std::int32_t>(image.width), static_cast<std::int32_t>(image.height)};
+        if (glows && &image == &target_ && fit_ == FrameFit::Letterbox) {
+            frame = Both(frame, FramePixels());
+        }
+        const FinishConstants constants = {.size = {image.width, image.height},
+                                           .tone_map = tone_map ? 1u : 0u,
+                                           .toe = host_.tone_map_toe,
+                                           .undo = undo ? 1u : 0u,
+                                           .from_encoded = from_encoded ? 1u : 0u,
+                                           .bloom = glows ? bloom : 0.0f,
+                                           .frame = {static_cast<std::uint32_t>(std::max(frame.left, 0)), static_cast<std::uint32_t>(std::max(frame.top, 0)),
+                                                     static_cast<std::uint32_t>(std::max(frame.right, 0)), static_cast<std::uint32_t>(std::max(frame.bottom, 0))}};
         vkCmdPushConstants(commands, pipelines_.FinishLayout(), VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(constants), &constants);
         vkCmdDispatch(commands, (image.width + 7) / 8, (image.height + 7) / 8, 1);
         CopiesDone(commands);

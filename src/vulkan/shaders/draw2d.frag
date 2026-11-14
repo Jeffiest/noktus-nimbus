@@ -137,13 +137,11 @@ float Hemisphere(vec3 normal) {
 // facing it squarely, the ambient with it, as bright as the game made it (its own sum, decoded), and the ambient the game's, decoded, coming more from
 // above than below (Hemisphere).
 vec3 LinearLight() {
+    // The ambient and each light's intensity come worked out for the draw (ObjectConstants), the same for all its pixels.
     const vec3 normal = Normal();
-    const vec3 ambient = object.ambient.rgb * object.ambient_tint.rgb;
-    const vec3 ambient_light = Decode(ambient);
-    vec3       light = ambient_light * Hemisphere(normal);
+    vec3       light = object.linear_ambient.rgb * Hemisphere(normal);
     for (uint i = 0u; i < min(object.light_count, 4u); i++) {
-        const vec3 intensity = Decode(ambient + object.light_color[i].rgb * object.tint.rgb) - ambient_light;
-        light += max(dot(normal, -object.light_direction[i].xyz), 0.0) * intensity;
+        light += max(dot(normal, -object.light_direction[i].xyz), 0.0) * object.linear_light[i].rgb;
     }
     return light;
 }

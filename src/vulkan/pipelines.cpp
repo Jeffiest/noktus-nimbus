@@ -110,14 +110,18 @@ Pipelines::Pipelines(VkDevice device, VkPhysicalDevice physical, std::filesystem
     pipeline.pPushConstantRanges = &full_frame_push;
     Check(vkCreatePipelineLayout(device_, &pipeline, nullptr, &full_frame_layout_), "vkCreatePipelineLayout");
     // The finish, which reads and writes the screen in place.
-    VkDescriptorSetLayoutBinding scene = {};
-    scene.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
-    scene.descriptorCount = 1;
-    scene.stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+    std::array<VkDescriptorSetLayoutBinding, 2> finish_bindings = {};
+    finish_bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+    finish_bindings[0].descriptorCount = 1;
+    finish_bindings[0].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+    finish_bindings[1].binding = 1; // bloom's largest level, added in the same pass
+    finish_bindings[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    finish_bindings[1].descriptorCount = 1;
+    finish_bindings[1].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
     VkDescriptorSetLayoutCreateInfo finish = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
     finish.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
-    finish.bindingCount = 1;
-    finish.pBindings = &scene;
+    finish.bindingCount = static_cast<std::uint32_t>(finish_bindings.size());
+    finish.pBindings = finish_bindings.data();
     Check(vkCreateDescriptorSetLayout(device_, &finish, nullptr, &finish_set_layout_), "vkCreateDescriptorSetLayout");
     const VkPushConstantRange finish_push = {VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(FinishConstants)};
     pipeline.pSetLayouts = &finish_set_layout_;

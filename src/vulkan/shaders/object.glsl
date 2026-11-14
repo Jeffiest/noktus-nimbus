@@ -16,6 +16,8 @@ layout(set = 0, binding = 1) uniform Object {
     uint light_count;
     mat4 previous_mvp; // the frame before's: object to clip
     vec4 hemisphere;   // the scene's light (SceneLight): up, none for ambient alike from every side, then the ground's share of the ambient
+    vec4 linear_ambient;  // the ambient in linear light (LinearLight in draw2d.frag), worked out once per draw
+    vec4 linear_light[4]; // each light's intensity in linear light, likewise
 } object;
 
 const uint kObjectLit = 1u;
