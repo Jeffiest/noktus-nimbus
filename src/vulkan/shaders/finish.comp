@@ -18,10 +18,13 @@ layout(push_constant) uniform Finish {
     uint  undo;     // 1: decoded, back to linear light
 } finish_;
 
-// Khronos PBR Neutral (https://github.com/KhronosGroup/ToneMapping), with its offset for darks as a setting.
+// Khronos PBR Neutral (https://github.com/KhronosGroup/ToneMapping), with its offset for darks as a setting and without its paling (see desaturation).
 vec3 Neutral(vec3 color) {
     const float start_compression = 0.8 - 0.04;
-    const float desaturation = 0.15;
+    // The reference pales light past its curve's start towards white (0.15). The game's art is full of strong, saturated colours, which that turns
+    // another hue as they near white (Toan's orange poncho salmon pink under a lamp, the owner's report of 2026-11-13: a twentieth paling lifts a
+    // channel near nothing by a fifth once encoded), so here none: bright light eases towards white in brightness only, keeping its colour.
+    const float desaturation = 0.0;
     const float x = min(color.r, min(color.g, color.b));
     const float offset = finish_.toe <= 0.0 ? 0.0 : x < 2.0 * finish_.toe ? x - x * x / (4.0 * finish_.toe) : finish_.toe;
     color -= offset;
