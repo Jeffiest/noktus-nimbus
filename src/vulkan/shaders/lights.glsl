@@ -16,10 +16,13 @@ layout(std430, set = 0, binding = 0) buffer PointLights {
     mat4  projection;         // the scene's eye to clip
     mat4  inverse_projection; // its clip to eye
     mat4  view;               // its world to eye, as this frame stands
+    mat4  shadow[3];          // the sun's: eye to each cascade's clip (x and y -1 to 1, depth 0 to 1 along the light)
+    vec4  shadow_far;         // where each cascade ends, in eye distance (clip w); w, where shadows end
+    vec4  shadow_texel;       // each cascade's texel, in world units
     float near;               // where the first slice begins, in eye distance (clip w)
     float slice_scale;        // slices per unit of log(distance / near)
     uint  count;
-    uint  pad;
+    uint  shadows;            // 1 when the sun casts shadows this frame
     vec4  lights[kMostPointLights * 2]; // each: its eye position and range, then its colour and size squared
     uint  clusters[kClusterCount * kClusterStride];
 } point_lights;

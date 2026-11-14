@@ -6,6 +6,7 @@
 #include "object.glsl"
 #define POINT_LIGHTS_READ
 #include "lights.glsl"
+layout(set = 0, binding = 3) uniform sampler2DArrayShadow shadow_map; // the sun's cascades
 #endif
 
 layout(set = 0, binding = 0) uniform sampler2D albedo;
@@ -118,7 +119,7 @@ vec3 Normal() {
 vec3 Light() {
     const vec3 normal = Normal();
     vec3       light = vec3(0.0);
-    for (uint i = 0u; i < min(object.light_count, 4u); i++) {
+    for (uint i = 0u; i < min(object.light_count & 0xFFu, 4u); i++) {
         light += max(dot(normal, -object.light_direction[i].xyz), 0.0) * object.light_color[i].rgb;
     }
     return object.ambient.rgb * object.ambient_tint.rgb + light * object.tint.rgb;
@@ -165,6 +166,36 @@ vec3 PointLight(vec3 normal) {
     return light * object.tint.rgb;
 }
 
+// How much of the sun's light reaches this pixel, 0 to 1: its cascade's shadow map compared across nine places a texel apart, each filtered between
+// its four nearest texels, so a shadow's edge is soft. The pixel is moved a texel or so off its surface first, so a surface doesn't shadow itself.
+// Past the shadow distance, and outside the scene, all of it; shadows fade out over the last tenth.
+float SunReaches(vec3 facing) {
+    if ((object.flags & kObjectInScene) == 0u || point_lights.shadows == 0u) {
+        return 1.0;
+    }
+    const float distance_ = v_cluster.z;
+    if (!(distance_ < point_lights.shadow_far.w)) {
+        return 1.0;
+    }
+    const int   cascade = distance_ <= point_lights.shadow_far.x ? 0 : distance_ <= point_lights.shadow_far.y ? 1 : 2;
+    const float texel_world = point_lights.shadow_texel[cascade];
+    const vec4  at = point_lights.shadow[cascade] * vec4(v_eye + facing * (texel_world * 1.5), 1.0);
+    const vec2  uv = at.xy * 0.5 + 0.5;
+    if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0))) || at.z > 1.0) {
+        return 1.0;
+    }
+    const float step_ = 1.0 / float(textureSize(shadow_map, 0).x);
+    float       reached = 0.0;
+    for (int y = -1; y <= 1; y++) {
+        for (int x = -1; x <= 1; x++) {
+            reached += texture(shadow_map, vec4(uv + vec2(x, y) * step_, float(cascade), at.z));
+        }
+    }
+    reached /= 9.0;
+    const float fade = smoothstep(point_lights.shadow_far.w * 0.9, point_lights.shadow_far.w, distance_);
+    return mix(reached, 1.0, fade);
+}
+
 // The light falling on this pixel in linear light, as modern games light (the owner's direction of 2026-11-13): the ambient, and each light an intensity
 // falling off with the cosine of the angle it strikes at, all added as light adds. Each of the game's lights becomes the intensity that makes a surface
 // facing it squarely, the ambient with it, as bright as the game made it (its own sum, decoded), and the ambient the game's, decoded, coming more from
@@ -173,8 +204,13 @@ vec3 LinearLight() {
     // The ambient and each light's intensity come worked out for the draw (ObjectConstants), the same for all its pixels.
     const vec3 normal = Normal();
     vec3       light = object.linear_ambient.rgb * Hemisphere(normal);
-    for (uint i = 0u; i < min(object.light_count, 4u); i++) {
-        light += max(dot(normal, -object.light_direction[i].xyz), 0.0) * object.linear_light[i].rgb;
+    // Each light the sun's (marked shadowed) reaches the pixel only as much as the sun's shadow map lets it.
+    const uint shadowed = object.light_count >> 8;
+    const bool any_shadowed = shadowed != 0u && (object.flags & kObjectInScene) != 0u;
+    const float sun = any_shadowed ? SunReaches(mat3(point_lights.view) * normal) : 1.0;
+    for (uint i = 0u; i < min(object.light_count & 0xFFu, 4u); i++) {
+        const float reaches = ((shadowed >> i) & 1u) != 0u ? sun : 1.0;
+        light += max(dot(normal, -object.light_direction[i].xyz), 0.0) * object.linear_light[i].rgb * reaches;
     }
     return light + PointLight(normal);
 }

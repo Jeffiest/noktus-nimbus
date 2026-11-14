@@ -42,7 +42,7 @@ void main() {
     // whatever flattened it onto a plane.
     v_eye = vec3(0.0);
     v_cluster = vec3(0.0);
-    if ((object.flags & kObjectPointLights) != 0u) {
+    if ((object.flags & kObjectInScene) != 0u) {
         const vec4 eye = point_lights.inverse_projection * clip;
         v_eye = eye.xyz / eye.w;
         v_cluster = clip.xyw;

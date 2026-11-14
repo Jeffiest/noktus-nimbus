@@ -85,6 +85,7 @@ Done when: each time of day looks correct in every scene, and dark maps stay dar
 **8. Shadows (M).**
 Shadow maps, with `SHADOW_MODEL` meshes as possible proxies. Dungeon parts cast. Sun limit tuned by eye. `kage__*` and
 `_k` removed, with a per-map check for lost contact shading.
+Plan: [STEP8_PLAN.md](STEP8_PLAN.md).
 Done when: shadows look right at every time of day, and no room has gone too dark.
 
 **9. Ambient occlusion, probes and bounce (L).**

@@ -16,6 +16,7 @@
 #include <stdexcept>
 #include <thread>
 #include <tuple>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <variant>
@@ -51,6 +52,7 @@ static_assert(static_cast<std::size_t>(Pass::Count) < kStarting);
 constexpr VkDeviceSize  kVertexBytes = 16u << 20;
 constexpr std::size_t   kMostObjects = 16384;
 constexpr VkDeviceSize  kObjectBytes = kObjectStride * kMostObjects;
+static_assert(kMostCascades == 3, "PointLightHeader and lights.glsl hold three cascades");
 constexpr VkDeviceSize  kUploadBytes = 32u << 20;
 
 // How long the render thread waits on the display at a stretch: it looks up between waits, since a game can be waiting on it, and gives up on a frame after the longest.
@@ -201,6 +203,8 @@ public:
             gpu_.DestroyBuffer(frame.vertices);
             gpu_.DestroyBuffer(frame.objects);
             gpu_.DestroyBuffer(frame.point_lights);
+            gpu_.DestroyShadowMap(shadow_map_); // once: it's emptied
+            gpu_.DestroyShadowMap(shadow_stand_in_);
             gpu_.DestroyBuffer(frame.uploads);
             if (frame.depth_reads.buffer != VK_NULL_HANDLE) {
                 gpu_.DestroyBuffer(frame.depth_reads);
@@ -472,6 +476,13 @@ public:
         kept.color = {std::max(light.color.r, 0.0f), std::max(light.color.g, 0.0f), std::max(light.color.b, 0.0f), 1.0f};
         kept.size = std::clamp(light.size, 1e-3f, light.range);
         tick_->point_lights.push_back({kept, tick_->ViewIndex(camera_.view), camera_.projection});
+    }
+
+    void SetSun(const Sun &sun) override {
+        if (!in_tick_) {
+            return;
+        }
+        tick_->sun = Tick::SunRecord{sun, tick_->ViewIndex(camera_.view), camera_.projection};
     }
 
     void SetPass(Pass pass) override { pass_ = pass; }
@@ -1772,7 +1783,13 @@ private:
         }
         try {
             PrepareObjects(tick);
-            for (const std::uint32_t index : order_.Plan(tick)) {
+            const std::vector<std::uint32_t> &plan = order_.Plan(tick);
+            PoseCastersEarly(tick, plan);
+            RenderShadows(tick);
+            for (const std::uint32_t index : plan) {
+                if (early_[index] != 0) {
+                    continue; // played already, before the sun's shadows
+                }
                 TimePass(tick.passes[index]);
                 playing_pass_ = tick.passes[index];
                 std::visit([&](const auto &step) { Run(tick, step); }, tick.commands[index]);
@@ -1855,14 +1872,108 @@ private:
     // The point lights for this frame (lights.glsl): each where it stands at this moment, moved between ticks as meshes are, taken into the eye's space of
     // the scene they light, then sorted into that scene's cells by cluster.comp. They light only the scene of the first light given, and only with linear
     // light, through a perspective (whose eye distance grows along each ray).
+    // The sun's cascades for this frame: the view out to the shadow distance cut in three, the nearer slices finer (a blend of even and growing
+    // slices, as most engines cut them), each wrapped in a sphere so its size stays as the camera turns, and its middle held to whole texels so
+    // the shadows don't crawl as the camera moves. Casters behind the slice, towards the sun, are kept out to kCasterReach. False if the view
+    // can't be cut so.
+    bool PlaceCascades(const Sun &sun, const Mat4 &view, const Mat4 &projection, const Mat4 &inverse, float near, PointLightHeader *header) {
+        constexpr float kSplitBlend = 0.75f;
+        constexpr float kCasterReach = 2000.0f;
+        const float     length = std::sqrt(sun.direction.x * sun.direction.x + sun.direction.y * sun.direction.y + sun.direction.z * sun.direction.z);
+        Mat4            world_from_eye;
+        if (!(length > 1e-6f) || !std::isfinite(length) || !std::isfinite(sun.distance) || !Invert(view, &world_from_eye)) {
+            return false;
+        }
+        const float far = std::max(sun.distance, near * 2.0f);
+        using V = std::array<float, 3>;
+        const auto dot = [](const V &a, const V &b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
+        const auto cross = [](const V &a, const V &b) { return V{a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]}; };
+        const auto normalised = [&](const V &a) {
+            const float l = std::sqrt(dot(a, a));
+            return V{a[0] / l, a[1] / l, a[2] / l};
+        };
+        const auto apply = [](const Mat4 &m, const V &p) {
+            return V{m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12], m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13], m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14]};
+        };
+        // The eye point along the ray through this point of the view at this distance (clip w), as cluster.comp finds it.
+        const auto along = [&](float x, float y, float distance_) {
+            const float ex = inverse[0] * x + inverse[4] * y + inverse[8] * 0.5f + inverse[12];
+            const float ey = inverse[1] * x + inverse[5] * y + inverse[9] * 0.5f + inverse[13];
+            const float ez = inverse[2] * x + inverse[6] * y + inverse[10] * 0.5f + inverse[14];
+            const float ew = inverse[3] * x + inverse[7] * y + inverse[11] * 0.5f + inverse[15];
+            const V     eye = {ex / ew, ey / ew, ez / ew};
+            const float w = projection[3] * eye[0] + projection[7] * eye[1] + projection[11] * eye[2] + projection[15];
+            const float scale = distance_ / w;
+            return V{eye[0] * scale, eye[1] * scale, eye[2] * scale};
+        };
+        // The sun's axes, forward along its light.
+        const V f = normalised({sun.direction.x, sun.direction.y, sun.direction.z});
+        const V r = normalised(cross(std::abs(f[1]) < 0.99f ? V{0, 1, 0} : V{1, 0, 0}, f));
+        const V u = cross(f, r);
+        float   start = near;
+        for (std::uint32_t c = 0; c < kMostCascades; c++) {
+            const float t = static_cast<float>(c + 1) / static_cast<float>(kMostCascades);
+            const float split = kSplitBlend * near * std::pow(far / near, t) + (1.0f - kSplitBlend) * (near + (far - near) * t);
+            std::array<V, 8> corners;
+            V                centre = {0, 0, 0};
+            for (int k = 0; k < 8; k++) {
+                corners[k] = apply(world_from_eye, along((k & 1) != 0 ? 1.0f : -1.0f, (k & 2) != 0 ? 1.0f : -1.0f, (k & 4) != 0 ? split : start));
+                for (int a = 0; a < 3; a++) {
+                    centre[a] += corners[k][a] / 8.0f;
+                }
+            }
+            float radius = 0.0f;
+            for (const V &corner : corners) {
+                const V apart = {corner[0] - centre[0], corner[1] - centre[1], corner[2] - centre[2]};
+                radius = std::max(radius, std::sqrt(dot(apart, apart)));
+            }
+            radius = std::ceil(radius * 16.0f) / 16.0f;
+            if (!(radius > 0.0f) || !std::isfinite(radius)) {
+                return false;
+            }
+            const float texel = 2.0f * radius / static_cast<float>(kShadowSize);
+            const float cx = std::floor(dot(centre, r) / texel) * texel;
+            const float cy = std::floor(dot(centre, u) / texel) * texel;
+            const float cz = dot(centre, f);
+            const float z_near = cz - radius - kCasterReach;
+            const float depth = 2.0f * radius + kCasterReach;
+            // World to the cascade's clip: across the sphere, and depth along the light from z_near.
+            Mat4 clip = {};
+            clip[0] = r[0] / radius;
+            clip[4] = r[1] / radius;
+            clip[8] = r[2] / radius;
+            clip[12] = -cx / radius;
+            clip[1] = u[0] / radius;
+            clip[5] = u[1] / radius;
+            clip[9] = u[2] / radius;
+            clip[13] = -cy / radius;
+            clip[2] = f[0] / depth;
+            clip[6] = f[1] / depth;
+            clip[10] = f[2] / depth;
+            clip[14] = -z_near / depth;
+            clip[15] = 1.0f;
+            cascade_clips_[c] = clip;
+            const Mat4 from_eye = Multiply(clip, world_from_eye);
+            std::memcpy(header->shadow[c], from_eye.data(), sizeof(header->shadow[c]));
+            header->shadow_far[c] = split;
+            header->shadow_texel[c] = texel;
+            start = split;
+        }
+        header->shadow_far[3] = far;
+        header->shadows = 1;
+        return true;
+    }
+
     void PrepareLights(const Tick &tick) {
         lights_on_ = false;
-        if (!host_.linear || tick.point_lights.empty()) {
+        shadows_on_ = false;
+        if (!host_.linear || (tick.point_lights.empty() && !tick.sun)) {
             return;
         }
-        const Tick::PointLightRecord &first = tick.point_lights.front();
-        const Mat4                   &projection = first.projection;
-        Mat4                          inverse;
+        // The scene lit: the sun's camera's, or with no sun the first point light's.
+        const std::uint32_t scene_view = tick.sun ? tick.sun->view : tick.point_lights.front().view;
+        const Mat4         &projection = tick.sun ? tick.sun->projection : tick.point_lights.front().projection;
+        Mat4                inverse;
         if (projection[15] != 0.0f || projection[11] == 0.0f || !Invert(projection, &inverse)) {
             return;
         }
@@ -1888,7 +1999,7 @@ private:
 
         auto *const      bytes = static_cast<std::uint8_t *>(frames_[frame_index_].point_lights.mapped);
         PointLightHeader header = {};
-        const Mat4      &view = views_[first.view];
+        const Mat4      &view = views_[scene_view];
         std::memcpy(header.projection, projection.data(), sizeof(header.projection));
         std::memcpy(header.inverse_projection, inverse.data(), sizeof(header.inverse_projection));
         std::memcpy(header.view, view.data(), sizeof(header.view));
@@ -1899,7 +2010,7 @@ private:
         placed_lights_.clear();
         for (std::size_t i = 0; i < tick.point_lights.size(); i++) {
             const Tick::PointLightRecord &record = tick.point_lights[i];
-            if (record.view != first.view || record.projection != projection) {
+            if (record.view != scene_view || record.projection != projection) {
                 continue;
             }
             PointLight         light = record.light;
@@ -1944,8 +2055,11 @@ private:
             out[7] = at.light.size * at.light.size;
             header.count++;
         }
+        if (tick.sun && tick.sun->sun.distance > 0.0f && tick.sun->view == scene_view) {
+            shadows_on_ = PlaceCascades(tick.sun->sun, view, projection, inverse, near, &header);
+        }
         std::memcpy(bytes, &header, sizeof(header));
-        light_view_ = first.view;
+        light_view_ = scene_view;
         light_projection_ = projection;
         lights_on_ = true;
 
@@ -1970,9 +2084,205 @@ private:
         vkCmdPipelineBarrier2(commands, &dependency);
     }
 
+    // A shadow map, cleared to nothing in the way, ready to sample.
+    ShadowMap MakeClearedShadowMap(std::uint32_t size) {
+        ShadowMap map = gpu_.MakeShadowMap(size, kMostCascades);
+        gpu_.OneShot([&](VkCommandBuffer commands) {
+            ShadowBarrier(commands, map, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+                          VK_ACCESS_2_TRANSFER_WRITE_BIT);
+            const VkClearDepthStencilValue far = {1.0f, 0};
+            const VkImageSubresourceRange  all = {VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1, 0, map.count};
+            vkCmdClearDepthStencilImage(commands, map.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &far, 1, &all);
+            ShadowBarrier(commands, map, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+                          VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+        });
+        return map;
+    }
+
+    static void ShadowBarrier(VkCommandBuffer commands, const ShadowMap &map, VkImageLayout from, VkImageLayout to, VkPipelineStageFlags2 src_stage, VkAccessFlags2 src_access,
+                              VkPipelineStageFlags2 dst_stage, VkAccessFlags2 dst_access) {
+        VkImageMemoryBarrier2 barrier = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
+        barrier.srcStageMask = src_stage;
+        barrier.srcAccessMask = src_access;
+        barrier.dstStageMask = dst_stage;
+        barrier.dstAccessMask = dst_access;
+        barrier.oldLayout = from;
+        barrier.newLayout = to;
+        barrier.srcQueueFamilyIndex = barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        barrier.image = map.image;
+        barrier.subresourceRange = {VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1, 0, map.count};
+        VkDependencyInfo dependency = {VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+        dependency.imageMemoryBarrierCount = 1;
+        dependency.pImageMemoryBarriers = &barrier;
+        vkCmdPipelineBarrier2(commands, &dependency);
+    }
+
+    // The shadow map the meshes sample this frame: the sun's, or one that shadows nothing.
+    const ShadowMap &SampledShadowMap() const { return shadows_on_ && shadow_map_.image != VK_NULL_HANDLE ? shadow_map_ : shadow_stand_in_; }
+
+    // Whether a mesh casts a shadow from this frame's sun: asked to, solid or a cutout, and of the sun's scene.
+    bool Casts(const Tick::MeshRecord &record, std::size_t index) const {
+        const DrawClass draw_class = record.classed.draw_class;
+        return record.draw.casts_shadow && index < kMostObjects && (draw_class == DrawClass::Opaque || draw_class == DrawClass::Cutout) &&
+               record.view == light_view_ && record.projection == light_projection_ && record.draw.index_count > 0;
+    }
+
+    // Poses before the sun's shadows the meshes that cast them, so a shadow has its body's pose: each caster's mesh posed once in the tick, and not drawn
+    // before its pose, is posed now rather than where the tick posed it, which comes to the same for everything drawn. A mesh posed several times in a
+    // tick (one model drawn in several poses) keeps the pose it holds as the frame begins.
+    void PoseCastersEarly(const Tick &tick, const std::vector<std::uint32_t> &plan) {
+        early_.assign(tick.commands.size(), 0);
+        placed_immediates_.assign(tick.meshes.size(), {}); // every frame: offsets from another frame mean nothing
+        if (!shadows_on_) {
+            return;
+        }
+        std::unordered_map<std::uint64_t, int> poses; // a mesh's poses in the tick; -1 where it's drawn before one
+        std::unordered_set<std::uint64_t>      drawn;
+        std::unordered_set<std::uint64_t>      casting;
+        for (const std::uint32_t index : plan) {
+            const Tick::Command &command = tick.commands[index];
+            if (const auto *update = std::get_if<Tick::UpdateMesh>(&command)) {
+                const auto mesh = static_cast<std::uint64_t>(tick.mesh_updates[update->index].mesh);
+                int       &count = poses[mesh];
+                count = drawn.contains(mesh) || count < 0 ? -1 : count + 1;
+            } else if (const auto *step = std::get_if<Tick::Mesh>(&command)) {
+                const Tick::MeshRecord &record = tick.meshes[step->index];
+                if (!record.immediate) {
+                    const auto mesh = static_cast<std::uint64_t>(record.draw.mesh);
+                    drawn.insert(mesh);
+                    if (Casts(record, step->index)) {
+                        casting.insert(mesh);
+                    }
+                }
+            }
+        }
+        for (const std::uint32_t index : plan) {
+            if (const auto *update = std::get_if<Tick::UpdateMesh>(&tick.commands[index])) {
+                const auto mesh = static_cast<std::uint64_t>(tick.mesh_updates[update->index].mesh);
+                if (casting.contains(mesh) && poses[mesh] == 1) {
+                    Run(tick, *update);
+                    early_[index] = 1;
+                }
+            }
+        }
+    }
+
+    // Draws this frame's sun's casters into its cascades, before anything is drawn on the screen, each where it stands at this moment. A posed mesh
+    // casts the pose its mesh holds as the frame begins; a mesh made anew each tick, its own vertices.
+    void RenderShadows(const Tick &tick) {
+        if (!shadows_on_) {
+            return;
+        }
+        if (shadow_map_.image == VK_NULL_HANDLE) {
+            shadow_map_ = gpu_.MakeShadowMap(kShadowSize, kMostCascades);
+        }
+        PauseRendering();
+        Frame                &frame = frames_[frame_index_];
+        const VkCommandBuffer commands = frame.commands;
+        // The vertices of casters made anew each tick, placed once for every cascade.
+        struct Placed {
+            std::size_t  index = 0;
+            VkBuffer     vertices = VK_NULL_HANDLE;
+            VkDeviceSize vertex_offset = 0;
+            VkBuffer     indices = VK_NULL_HANDLE;
+            VkDeviceSize index_offset = 0;
+        };
+        std::vector<Placed> casters;
+        auto *const         base = static_cast<std::uint8_t *>(frame.uploads.mapped);
+        for (std::size_t index = 0; index < tick.meshes.size(); index++) {
+            const Tick::MeshRecord &record = tick.meshes[index];
+            if (!Casts(record, index)) {
+                continue;
+            }
+            if (!record.immediate) {
+                const Mesh &mesh = meshes_.at(record.draw.mesh);
+                casters.push_back({index, mesh.vertices.buffer, 0, mesh.indices.buffer, 0});
+                continue;
+            }
+            std::span<const Vertex3D> vertices = tick.Vertices(record.first_vertex, record.vertex_count);
+            const std::int32_t        match = Moving() ? link_.meshes[index] : -1;
+            if (match >= 0 && link_.blend[index] != 0) {
+                const Tick::MeshRecord &earlier = before_->meshes[static_cast<std::size_t>(match)];
+                BlendVertices(before_->Vertices(earlier.first_vertex, earlier.vertex_count), vertices, moment_->at, &blended_);
+                vertices = blended_;
+            }
+            const auto         indices = tick.Indices(record);
+            const VkDeviceSize vertex_bytes = vertices.size() * sizeof(GpuVertex3D);
+            if (uploads_used_ + vertex_bytes + indices.size_bytes() + 16 + restoring_bytes_ > kUploadBytes) {
+                continue; // as the screen's draw would be dropped
+            }
+            const VkDeviceSize vertex_offset = uploads_used_;
+            WriteVertices(reinterpret_cast<GpuVertex3D *>(base + vertex_offset), vertices);
+            const VkDeviceSize index_offset = (vertex_offset + vertex_bytes + 3) & ~VkDeviceSize{3};
+            std::memcpy(base + index_offset, indices.data(), indices.size_bytes());
+            uploads_used_ = (index_offset + indices.size_bytes() + 15) & ~VkDeviceSize{15};
+            casters.push_back({index, frame.uploads.buffer, vertex_offset, frame.uploads.buffer, index_offset});
+            placed_immediates_[index] = {true, vertex_offset, index_offset}; // the screen draws it from the same place
+        }
+
+        // Whatever sampled it last frame is done with it before it's drawn again; nothing it held is kept.
+        ShadowBarrier(commands, shadow_map_, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, 0,
+                      VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+                      VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT);
+        const VkExtent2D extent = {shadow_map_.size, shadow_map_.size};
+        const VkViewport viewport = {0.0f, 0.0f, static_cast<float>(extent.width), static_cast<float>(extent.height), 0.0f, 1.0f};
+        const VkRect2D   scissor = {{0, 0}, extent};
+        for (std::uint32_t cascade = 0; cascade < shadow_map_.count; cascade++) {
+            VkRenderingAttachmentInfo depth = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+            depth.imageView = shadow_map_.layers[cascade];
+            depth.imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+            depth.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+            depth.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+            depth.clearValue.depthStencil = {1.0f, 0};
+            VkRenderingInfo rendering = {VK_STRUCTURE_TYPE_RENDERING_INFO};
+            rendering.renderArea = scissor;
+            rendering.layerCount = 1;
+            rendering.pDepthAttachment = &depth;
+            vkCmdBeginRendering(commands, &rendering);
+            vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.Shadow());
+            vkCmdSetViewport(commands, 0, 1, &viewport);
+            vkCmdSetScissor(commands, 0, 1, &scissor);
+            // Pushed back by a texel's worth, and more where the surface turns from the sun, so a surface doesn't shadow itself.
+            vkCmdSetDepthBias(commands, 1.0f, 0.0f, 1.5f);
+            for (const Placed &caster : casters) {
+                const Tick::MeshRecord &record = tick.meshes[caster.index];
+                const Material         &material = record.draw.material;
+                const bool              textured = material.albedo != TextureId::None;
+                const Image            &image = Current(textured ? material.albedo : white_);
+                const bool              cutout = record.classed.draw_class == DrawClass::Cutout && textured;
+                const bool              texture_alpha = image.has_alpha && !material.ignore_texture_alpha;
+                ShadowConstants         constants = {};
+                const Mat4              clip = Multiply(cascade_clips_[cascade], object_worlds_[caster.index]);
+                std::memcpy(constants.clip, clip.data(), sizeof(constants.clip));
+                constants.alpha_reference =
+                    record.classed.rule == ClassRule::SoftEdges || material.alpha_test == AlphaTest::Always ? 0.5f : material.alpha_reference;
+                constants.flags = (cutout ? kShadowCutout : 0u) | (record.draw.vertex_colors ? kShadowVertexAlpha : 0u) | (texture_alpha ? 0u : kShadowNoTextureAlpha) |
+                                  (material.black_is_clear ? kShadowBlackIsClear : 0u);
+                constants.missing_alpha = material.missing_alpha;
+                constants.opacity = record.draw.opacity;
+                const VkDescriptorImageInfo albedo = {pipelines_.SamplerFor(material), image.view,
+                                                      image.surface ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+                VkWriteDescriptorSet        write = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+                write.descriptorCount = 1;
+                write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+                write.pImageInfo = &albedo;
+                pipelines_.PushDescriptors()(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.ShadowLayout(), 0, 1, &write);
+                vkCmdPushConstants(commands, pipelines_.ShadowLayout(), VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(constants), &constants);
+                vkCmdBindVertexBuffers(commands, 0, 1, &caster.vertices, &caster.vertex_offset);
+                vkCmdBindIndexBuffer(commands, caster.indices, caster.index_offset, VK_INDEX_TYPE_UINT32);
+                vkCmdDrawIndexed(commands, record.draw.index_count, 1, record.draw.first_index, 0, 0);
+            }
+            vkCmdEndRendering(commands);
+        }
+        ShadowBarrier(commands, shadow_map_, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                      VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+                      VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+    }
+
     void PrepareObjects(const Tick &tick) {
         PrepareLights(tick);
         object_pixels_.resize(tick.meshes.size());
+        object_worlds_.resize(tick.meshes.size());
         frame_clips_ = motion_ ? history_[history_now_].clips.data() : nullptr;
         frame_drawn_ = motion_ ? history_[history_now_].drawn.data() : nullptr;
         const Image *target = &target_;
@@ -2045,7 +2355,13 @@ private:
             object.light_color[i][1] = light.color.g;
             object.light_color[i][2] = light.color.b;
         }
-        object.light_count = static_cast<std::uint32_t>(lighting.light_count);
+        // The low byte the count; above it, which lights are the sun's (shadowed), for the shader's shadow.
+        std::uint32_t shadowed = 0;
+        for (int i = 0; i < std::min(lighting.light_count, kMaxDirectionalLights); i++) {
+            shadowed |= lighting.lights[static_cast<std::size_t>(i)].shadowed ? 1u << i : 0u;
+        }
+        object.light_count = static_cast<std::uint32_t>(std::clamp(lighting.light_count, 0, kMaxDirectionalLights)) | shadowed << 8;
+        object_worlds_[index] = Multiply(transform, draw.local);
         const auto put = [](float *to, const Color &color, float alpha) {
             to[0] = color.r;
             to[1] = color.g;
@@ -2101,10 +2417,11 @@ private:
         std::copy(draw.world_v.begin(), draw.world_v.end(), object.world_v);
         object.pixel[0] = object_pixels_[index][0];
         object.pixel[1] = object_pixels_[index][1];
+        const bool in_scene = lights_on_ && material.lit && record.view == light_view_ && record.projection == light_projection_;
         object.flags = (material.lit ? kObjectLit : 0u) | (draw.vertex_colors ? kObjectVertexColors : 0u) | (material.fogged ? kObjectFogged : 0u) |
                        (material.albedo != TextureId::None ? kObjectTextured : 0u) | (draw.uv_source == UvSource::Screen ? kObjectScreenUv : 0u) |
                        (draw.uv_source == UvSource::World ? kObjectWorldUv : 0u) |
-                       (lights_on_ && material.lit && draw.point_lit && record.view == light_view_ && record.projection == light_projection_ ? kObjectPointLights : 0u);
+                       (in_scene ? kObjectInScene : 0u) | (in_scene && draw.point_lit ? kObjectPointLights : 0u);
         std::memcpy(static_cast<std::uint8_t *>(frames_[frame_index_].objects.mapped) + index * kObjectStride, &object, sizeof(object));
     }
 
@@ -2520,16 +2837,25 @@ private:
         const VkDeviceSize vertex_bytes = vertices.size() * sizeof(GpuVertex3D);
         const bool         motion = MotionHere(); // only the screen has motion
         const VkDeviceSize previous_bytes = motion ? vertices.size() * sizeof(Vec3) + 16 : 0;
-        if (uploads_used_ + vertex_bytes + indices.size_bytes() + 16 + previous_bytes + restoring_bytes_ > kUploadBytes) {
+        // Placed already for the sun's shadow, from the same vertices at the same moment: drawn from there.
+        const bool placed = step.index < placed_immediates_.size() && placed_immediates_[step.index].placed;
+        if (uploads_used_ + (placed ? 0 : vertex_bytes + indices.size_bytes() + 16) + previous_bytes + restoring_bytes_ > kUploadBytes) {
             dropped_++;
             return;
         }
         auto              *base = static_cast<std::uint8_t *>(frame.uploads.mapped);
-        const VkDeviceSize vertex_offset = uploads_used_;
-        WriteVertices(reinterpret_cast<GpuVertex3D *>(base + vertex_offset), vertices);
-        const VkDeviceSize index_offset = (vertex_offset + vertex_bytes + 3) & ~VkDeviceSize{3};
-        std::memcpy(base + index_offset, indices.data(), indices.size_bytes());
-        uploads_used_ = (index_offset + indices.size_bytes() + 15) & ~VkDeviceSize{15};
+        VkDeviceSize       vertex_offset = 0;
+        VkDeviceSize       index_offset = 0;
+        if (placed) {
+            vertex_offset = placed_immediates_[step.index].vertex_offset;
+            index_offset = placed_immediates_[step.index].index_offset;
+        } else {
+            vertex_offset = uploads_used_;
+            WriteVertices(reinterpret_cast<GpuVertex3D *>(base + vertex_offset), vertices);
+            index_offset = (vertex_offset + vertex_bytes + 3) & ~VkDeviceSize{3};
+            std::memcpy(base + index_offset, indices.data(), indices.size_bytes());
+            uploads_used_ = (index_offset + indices.size_bytes() + 15) & ~VkDeviceSize{15};
+        }
         Previous previous = {frame.uploads.buffer, vertex_offset, sizeof(GpuVertex3D)};
         if (motion) {
             // Kept as drawn, for the next frame; and where the frame before drew the same points, packed beside them.
@@ -4309,6 +4635,7 @@ private:
             frame.point_lights = gpu_.MakeBuffer(kPointLightBytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
             frame.uploads = gpu_.MakeBuffer(kUploadBytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
         }
+        shadow_stand_in_ = MakeClearedShadowMap(1);
         last_frame_ = static_cast<TextureId>(Surface({.width = target_width_, .height = target_height_, .shares_scene_depth = true}));
         older_frame_ = MakeSurface(textures_.at(last_frame_), true, false);
         // Draws without a texture still bind one.
@@ -4429,7 +4756,7 @@ private:
         vkCmdSetBlendConstants(frame.commands, factor);
 
         VkDescriptorImageInfo descriptor = {pipelines_.SamplerFor(material, object != nullptr ? std::min(anisotropy_.load(), gpu_.MostAnisotropy()) : 0), image.view, image.surface ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-        std::array<VkWriteDescriptorSet, 3> writes = {};
+        std::array<VkWriteDescriptorSet, 4> writes = {};
         writes[0] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
         writes[0].descriptorCount = 1;
         writes[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
@@ -4446,7 +4773,13 @@ private:
         writes[2].descriptorCount = 1;
         writes[2].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
         writes[2].pBufferInfo = &lights;
-        pipelines_.PushDescriptors()(frame.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.Layout(), 0, object != nullptr ? 3 : 1, writes.data());
+        const VkDescriptorImageInfo shadows = {pipelines_.ShadowSampler(), SampledShadowMap().array, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        writes[3] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+        writes[3].dstBinding = 3;
+        writes[3].descriptorCount = 1;
+        writes[3].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        writes[3].pImageInfo = &shadows;
+        pipelines_.PushDescriptors()(frame.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.Layout(), 0, object != nullptr ? 4 : 1, writes.data());
 
         SurfaceConstants constants = {};
         constants.fog_color[0] = material.fog_color.r;
@@ -4920,6 +5253,18 @@ private:
         float      nearness = 0.0f; // how near the camera its reach comes
     };
     std::vector<PlacedLight>              placed_lights_; // PrepareLights's, kept for its memory
+    bool                                  shadows_on_ = false; // this frame's sun casts shadows (PlaceCascades), into these cascades
+    std::array<Mat4, kMostCascades>       cascade_clips_{};
+    struct PlacedImmediate {
+        bool         placed = false;
+        VkDeviceSize vertex_offset = 0;
+        VkDeviceSize index_offset = 0;
+    };
+    std::vector<PlacedImmediate>          placed_immediates_;  // meshes made anew each tick, placed for the sun's shadow and drawn from there
+    std::vector<std::uint8_t>             early_;              // the commands played before the sun's shadows (PoseCastersEarly)
+    mutable std::vector<Mat4>             object_worlds_;      // each object's own world (FillObject, each worker its own), for the cascades
+    ShadowMap                             shadow_map_;         // made when the sun first casts
+    ShadowMap                             shadow_stand_in_;    // a map that shadows nothing, bound when no sun casts
     bool                                  lights_on_ = false;  // this frame's point lights (PrepareLights): whether there are any, and the scene they light
     std::uint32_t                         light_view_ = 0;
     Mat4                                  light_projection_{};

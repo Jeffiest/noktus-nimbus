@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdio>
@@ -160,6 +161,98 @@ int PointLit(const std::vector<std::vector<noktus::PointLight>> &ticks, float am
     return row[row.size() / 2];
 }
 
+// The sun's shadow: the same white quad ten units off, lit by one light shining in at 45 degrees (along +x and +z), and a small quad five units in front
+// of it, two units across, casting. Its shadow falls five units to the right of it on the far quad (from 4 to 6 across, the quad's x running -10 to 10 over
+// the frame), clear of the small quad itself on the screen. Returns the red level along the middle row.
+struct Shaded {
+    bool  sun = true;          // a sun is given
+    bool  shadowed = true;     // the light is marked the sun's
+    bool  casts = true;        // the small quad casts
+    float distance = 100.0f;   // the sun's shadow distance
+    bool  posed = false;       // the small quad is a mesh of its own, posed during the tick two units to the right (its shadow from 6 to 8)
+};
+std::vector<int> SunShadowRow(const Shaded &shaded) {
+    TestWindow         window(640, 480);
+    noktus::VulkanHost host = window.Host();
+    host.clear_color = {0, 0, 0, 1};
+    host.linear = true;
+    auto renderer = noktus::CreateVulkanRenderer(host);
+    constexpr float near = 1.0f;
+    constexpr float far = 100.0f;
+    noktus::Mat4    projection = {};
+    projection[0] = 1.0f;
+    projection[5] = 1.0f;
+    projection[10] = far / (far - near);
+    projection[11] = 1.0f;
+    projection[14] = -near * far / (far - near);
+    renderer->SetCamera({kIdentity, projection});
+    const noktus::TextureId           white = renderer->CreateTexture({.name = "white", .width = 1, .height = 1, .has_alpha = false});
+    const std::array<std::uint8_t, 4> texel = {255, 255, 255, 255};
+    renderer->UpdateTexture(white, 0, {0, 0, 1, 1}, texel);
+    const noktus::Color                    colour = {1, 1, 1, 1};
+    const noktus::Vec3                     facing = {0, 0, -1};
+    const auto                             quad = [&](float x0, float x1, float y0, float y1, float z) {
+        return std::array<noktus::Vertex3D, 4>{noktus::Vertex3D{.position = {x0, y0, z}, .normal = facing, .u = 0, .v = 0, .color = colour},
+                                               noktus::Vertex3D{.position = {x1, y0, z}, .normal = facing, .u = 1, .v = 0, .color = colour},
+                                               noktus::Vertex3D{.position = {x1, y1, z}, .normal = facing, .u = 1, .v = 1, .color = colour},
+                                               noktus::Vertex3D{.position = {x0, y1, z}, .normal = facing, .u = 0, .v = 1, .color = colour}};
+    };
+    constexpr std::array<std::uint32_t, 6> indices = {0, 1, 2, 0, 2, 3};
+    const float                            across = 1.0f / std::sqrt(2.0f);
+    noktus::MeshDraw                       draw;
+    draw.transform = draw.local = draw.projection = kIdentity;
+    draw.material.albedo = white;
+    draw.material.filter = noktus::Filter::Nearest;
+    draw.material.lit = true;
+    draw.material.fogged = false;
+    draw.material.tint = {1, 1, 1, 1};
+    draw.material.depth_test = noktus::DepthTest::NearerOrEqual;
+    draw.material.depth_write = true;
+    draw.material.blend = noktus::Blend::Opaque;
+    draw.material.cull = noktus::Cull::None;
+    draw.ambient_tint = {1, 1, 1, 1};
+    draw.vertex_colors = true;
+    draw.index_count = 6;
+    draw.lighting.ambient = {0, 0, 0, 1};
+    draw.lighting.light_count = 1;
+    draw.lighting.lights[0] = {.direction = {across, 0, across}, .color = {1, 1, 1, 1}, .shadowed = shaded.shadowed};
+
+    renderer->BeginTick();
+    renderer->SetPass(noktus::Pass::Ground);
+    if (shaded.sun) {
+        renderer->SetSun({.direction = {across, 0, across}, .distance = shaded.distance});
+    }
+    noktus::MeshDraw far_quad = draw;
+    far_quad.key = static_cast<noktus::ObjectKey>(1);
+    far_quad.casts_shadow = true;
+    renderer->Draw(quad(-10, 10, -10, 10, 10), indices, far_quad);
+    noktus::MeshDraw caster = draw;
+    caster.key = static_cast<noktus::ObjectKey>(2);
+    caster.casts_shadow = shaded.casts;
+    noktus::MeshId posed = noktus::MeshId::None;
+    if (shaded.posed) {
+        posed = renderer->CreateMesh(quad(-1, 1, -1, 1, 5), indices);
+        renderer->UpdateMesh(posed, 0, quad(1, 3, -1, 1, 5));
+        caster.mesh = posed;
+        renderer->Draw(caster);
+    } else {
+        renderer->Draw(quad(-1, 1, -1, 1, 5), indices, caster);
+    }
+    renderer->EndTick();
+    std::uint32_t                   width = 0;
+    std::uint32_t                   height = 0;
+    const std::vector<std::uint8_t> pixels = noktus::ReadScreen(*renderer, &width, &height);
+    std::vector<int>                row(width);
+    for (std::uint32_t x = 0; x < width; x++) {
+        row[x] = static_cast<int>(pixels[(static_cast<std::size_t>(height / 2) * width + x) * 4]);
+    }
+    renderer->DestroyTexture(white);
+    if (posed != noktus::MeshId::None) {
+        renderer->DestroyMesh(posed);
+    }
+    return row;
+}
+
 // The light, in linear light, the ambient gives as the game's encoding has it: what a point light must give to match it.
 float Decoded(float encoded) { return encoded <= 0.04045f ? encoded / 12.92f : std::pow((encoded + 0.055f) / 1.055f, 2.4f); }
 float Encoded(float light) { return light <= 0.0031308f ? light * 12.92f : 1.055f * std::pow(light, 1.0f / 2.4f) - 0.055f; }
@@ -296,6 +389,33 @@ int main() {
     const int between = PointLit({{light_at(-3, 2, at_two, 1000.0f, 7)}, {light_at(3, 2, at_two, 1000.0f, 7)}}, 0.0f, 0.5f);
     std::printf("point light halfway between ticks: %d, standing there %d\n", between, two_units);
     Check("a point light moves between ticks by its key", std::abs(between - two_units) <= 2);
+
+    // The sun's shadow (step 8): the far quad at x 5 (pixel 480) lies in the small quad's shadow, at x -5 (pixel 160) in the light; on either side of
+    // the shadow's edge (x 4, pixel 448) the light fades over a few pixels, not at once.
+    {
+        const std::vector<int> row = SunShadowRow({});
+        std::printf("sun's shadow: in it %d, in the light %d, across its edge:", row[480], row[160]);
+        for (int x = 440; x <= 456; x++) {
+            std::printf(" %d", row[static_cast<std::size_t>(x)]);
+        }
+        std::printf("\n");
+        Check("what casts takes the sun's light away behind it", row[480] <= 2 && row[160] >= 100);
+        const bool softened = std::any_of(row.begin() + 440, row.begin() + 457, [&](int level) { return level > 8 && level < row[160] - 8; });
+        Check("a shadow's edge is soft", row[440] > row[456] && softened);
+        const int unmarked = SunShadowRow({.shadowed = false})[480];
+        const int not_cast = SunShadowRow({.casts = false})[480];
+        const int beyond = SunShadowRow({.distance = 5.0f})[480];
+        const int no_sun = SunShadowRow({.sun = false})[480];
+        std::printf("sun's shadow: light not the sun's %d, nothing casting %d, past the shadow distance %d, no sun %d\n", unmarked, not_cast, beyond, no_sun);
+        Check("only the sun's light is shadowed", std::abs(unmarked - row[160]) <= 2);
+        Check("only what casts casts", std::abs(not_cast - row[160]) <= 2);
+        Check("past the shadow distance, no shadow", std::abs(beyond - row[160]) <= 2);
+        Check("without a sun, no shadow", std::abs(no_sun - row[160]) <= 2);
+        // A mesh posed during the tick casts its new pose: its shadow moves two units right, from 4..6 to 6..8 (pixels 448..512 to 512..576).
+        const std::vector<int> posed = SunShadowRow({.posed = true});
+        std::printf("sun's shadow of a posed mesh: where its pose went %d, where it was %d\n", posed[544], posed[470]);
+        Check("a posed mesh casts the pose it's drawn in", posed[544] <= 2 && std::abs(posed[470] - row[160]) <= 2);
+    }
 
     std::printf("%s\n", g_failures == 0 ? "all passed" : "FAILURES");
     return g_failures == 0 ? 0 : 1;

@@ -74,6 +74,17 @@ inline constexpr int kMaxDirectionalLights = 4;
 struct DirectionalLight {
     Vec3  direction; /**< The way the light travels. */
     Color color;
+    bool  shadowed = false; /**< It's the sun's or moon's light (see Sun): what casts a shadow takes it away from what lies behind. */
+};
+
+/**
+ * The light that casts shadows in a tick, the sun's or the moon's, given in the camera whose scene it lights (as point lights are). A lit mesh of that
+ * scene loses each of its lights marked shadowed where a mesh that casts a shadow stands between it and the sun, softly, out to the shadow distance;
+ * its ambient and other lights stay. Without a sun, nothing is shadowed.
+ */
+struct Sun {
+    Vec3  direction;         /**< The way its light travels. */
+    float distance = 0.0f;   /**< How far from the eye shadows reach (as fog's distances are, a point's w once projected); 0 or less is none. */
 };
 
 /** Fog's strength at a depth: offset + scale / depth, held between minimum and maximum. 1 is clear, 0 all fog. */
@@ -181,6 +192,7 @@ struct MeshDraw {
     float         opacity = 1.0f;         /**< Fades the object whole. Not a kind of light. */
     bool          vertex_colors = false;  /**< Whether its vertices' colours count. */
     bool          point_lit = true;       /**< Whether point lights reach it, when it's lit: off for surfaces whose light is painted in, so they aren't lit twice. */
+    bool          casts_shadow = false;   /**< Whether it casts a shadow from the sun (see Sun), when it's solid or a cutout in the sun's scene. */
     UvSource      uv_source = UvSource::Mesh;
     std::array<float, 4> world_u{};
     std::array<float, 4> world_v{};

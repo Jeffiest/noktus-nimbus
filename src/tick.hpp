@@ -152,6 +152,13 @@ struct Tick {
     std::vector<FlatRecord>    flats;
     std::vector<SpriteScene>   scenes;
     std::vector<PointLightRecord> point_lights;
+    /** The sun, with the camera whose scene it lights. */
+    struct SunRecord {
+        Sun           sun;
+        std::uint32_t view = 0;     /**< Into views. */
+        Mat4          projection{}; /**< Eye to clip. */
+    };
+    std::optional<SunRecord> sun;
     std::vector<Vertex3D>      vertices;
     std::vector<std::uint32_t> indices;
     std::vector<Vertex2D>      flat_vertices;
@@ -184,6 +191,7 @@ struct Tick {
         flats.clear();
         scenes.clear();
         point_lights.clear();
+        sun.reset();
         vertices.clear();
         indices.clear();
         flat_vertices.clear();

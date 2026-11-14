@@ -320,6 +320,49 @@ void Gpu::DestroyDepth(VkImage *image, VmaAllocation *allocation, VkImageView *v
     *view = VK_NULL_HANDLE;
 }
 
+ShadowMap Gpu::MakeShadowMap(std::uint32_t size, std::uint32_t layers) const {
+    ShadowMap map;
+    map.size = size;
+    map.count = std::min(layers, kMostCascades);
+    VkImageCreateInfo info = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+    info.imageType = VK_IMAGE_TYPE_2D;
+    info.format = kShadowFormat;
+    info.extent = {size, size, 1};
+    info.mipLevels = 1;
+    info.arrayLayers = map.count;
+    info.samples = VK_SAMPLE_COUNT_1_BIT;
+    info.tiling = VK_IMAGE_TILING_OPTIMAL;
+    info.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    map.allocation = MakeImageMemory(info, &map.image);
+    VkImageViewCreateInfo view = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+    view.image = map.image;
+    view.viewType = VK_IMAGE_VIEW_TYPE_2D_ARRAY;
+    view.format = kShadowFormat;
+    view.subresourceRange = {VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1, 0, map.count};
+    Check(vkCreateImageView(device_, &view, nullptr, &map.array), "vkCreateImageView");
+    for (std::uint32_t layer = 0; layer < map.count; layer++) {
+        view.viewType = VK_IMAGE_VIEW_TYPE_2D;
+        view.subresourceRange = {VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1, layer, 1};
+        Check(vkCreateImageView(device_, &view, nullptr, &map.layers[layer]), "vkCreateImageView");
+    }
+    return map;
+}
+
+void Gpu::DestroyShadowMap(ShadowMap &map) const {
+    if (map.image == VK_NULL_HANDLE) {
+        return;
+    }
+    for (std::uint32_t layer = 0; layer < map.count; layer++) {
+        vkDestroyImageView(device_, map.layers[layer], nullptr);
+    }
+    vkDestroyImageView(device_, map.array, nullptr);
+    if (map.allocation != VK_NULL_HANDLE) {
+        Released(map.allocation);
+    }
+    vmaDestroyImage(allocator_, map.image, map.allocation);
+    map = {};
+}
+
 bool Gpu::DepthReadable() const {
     VkFormatProperties properties = {};
     vkGetPhysicalDeviceFormatProperties(physical_, kDepthFormat, &properties);

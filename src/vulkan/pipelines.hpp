@@ -68,7 +68,8 @@ constexpr std::uint32_t kObjectFogged = 4;
 constexpr std::uint32_t kObjectTextured = 8;
 constexpr std::uint32_t kObjectScreenUv = 16;
 constexpr std::uint32_t kObjectWorldUv = 32;
-constexpr std::uint32_t kObjectPointLights = 64; // in the scene the point lights light, lit in linear light: the point lights of its cluster add (lights.glsl)
+constexpr std::uint32_t kObjectInScene = 64;      // in the scene the point lights and the sun light (lights.glsl): its eye position is worked out, and the sun's shadow falls on it
+constexpr std::uint32_t kObjectPointLights = 128; // and the point lights of its cluster add
 
 // Point lights (lights.glsl), clustered: the view split into a grid of tiles across and slices in depth, each cell holding the lights that reach into it.
 constexpr std::uint32_t kMostPointLights = 256;       // that a frame lights: the nearest the camera
@@ -83,11 +84,28 @@ struct PointLightHeader {
     float         projection[16];         // the scene's eye to clip
     float         inverse_projection[16]; // its clip to eye
     float         view[16];               // its world to eye, as this frame stands: what turns a normal into the eye's space
+    float         shadow[3][16];          // the sun's, a cascade each (kMostCascades): eye to each cascade's clip (x and y -1 to 1, depth 0 to 1 along the light)
+    float         shadow_far[4];          // where each cascade ends, in eye distance (clip w); the last, where shadows end
+    float         shadow_texel[4];        // each cascade's texel, in world units
     float         near;                   // where the first slice begins, in eye distance (clip w)
     float         slice_scale;            // slices per unit of log(distance / near)
     std::uint32_t count;                  // lights
-    std::uint32_t pad;
+    std::uint32_t shadows;                // 1 when the sun casts shadows this frame
 };
+// The sun's shadow map: each cascade this many texels across.
+constexpr std::uint32_t kShadowSize = 2048;
+// A shadow caster's constants (shadow.vert, shadow.frag).
+struct ShadowConstants {
+    float         clip[16];
+    float         alpha_reference;
+    std::uint32_t flags;
+    float         missing_alpha; // the alpha that stands in where the texture's doesn't count, as on the screen
+    float         opacity;       // the draw's own
+};
+constexpr std::uint32_t kShadowCutout = 1;         // casts only where its alpha passes
+constexpr std::uint32_t kShadowVertexAlpha = 2;    // its vertices' alpha counts
+constexpr std::uint32_t kShadowNoTextureAlpha = 4; // its texture's alpha doesn't: missing_alpha stands in
+constexpr std::uint32_t kShadowBlackIsClear = 8;   // and black texels are clear
 constexpr VkDeviceSize kPointLightsOffset = sizeof(PointLightHeader);
 constexpr VkDeviceSize kClustersOffset = kPointLightsOffset + kMostPointLights * 2 * 16;
 constexpr VkDeviceSize kPointLightBytes = kClustersOffset + kClusterCount * kClusterStride * 4;
@@ -245,6 +263,9 @@ public:
     VkPipelineLayout              FullFrameLayout() const { return full_frame_layout_; }
     /** The finish: the screen, in linear light, tone-mapped and encoded in place. Takes FinishLayout, with the screen as a storage image at binding 0. */
     VkPipeline                    Finish() const { return finish_; }
+    VkPipeline                    Shadow() const { return shadow_; }
+    VkPipelineLayout              ShadowLayout() const { return shadow_layout_; }
+    VkSampler                     ShadowSampler() const { return shadow_sampler_; }
     VkPipeline                    Cluster() const { return cluster_; }
     VkPipelineLayout              ClusterLayout() const { return cluster_layout_; }
     VkPipelineLayout              FinishLayout() const { return finish_layout_; }
@@ -283,6 +304,7 @@ private:
     VkPipeline     MakeComposite(bool motion) const;
     VkPipeline     MakeFullFrame(VkShaderModule fragment, VkPipelineLayout layout, bool blended, VkFormat format, bool adds = false) const;
     VkPipeline     MakeShadowFog() const;
+    void           MakeShadowPipeline(VkPhysicalDevice physical);
     void           MakeAhead();
     bool           Ours(std::span<const char> data) const;
     void           OpenCache(VkPhysicalDevice physical);
@@ -337,6 +359,12 @@ private:
     VkPipeline                        bloom_up_ = VK_NULL_HANDLE;
     VkPipeline                        shadow_fog_ = VK_NULL_HANDLE;
     VkPipeline                        finish_ = VK_NULL_HANDLE;
+    VkDescriptorSetLayout             shadow_set_layout_ = VK_NULL_HANDLE;
+    VkPipelineLayout                  shadow_layout_ = VK_NULL_HANDLE;
+    VkShaderModule                    shadow_vertex_module_ = VK_NULL_HANDLE;
+    VkShaderModule                    shadow_fragment_module_ = VK_NULL_HANDLE;
+    VkPipeline                        shadow_ = VK_NULL_HANDLE;
+    VkSampler                         shadow_sampler_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout             cluster_set_layout_ = VK_NULL_HANDLE;
     VkPipelineLayout                  cluster_layout_ = VK_NULL_HANDLE;
     VkShaderModule                    cluster_module_ = VK_NULL_HANDLE;

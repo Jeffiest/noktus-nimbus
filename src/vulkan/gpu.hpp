@@ -4,6 +4,7 @@
 
 #include "vk_mem_alloc.h"
 
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <functional>
@@ -23,7 +24,19 @@ constexpr VkFormat           kColorFormat = VK_FORMAT_R8G8B8A8_UNORM; // texture
 constexpr VkFormat           kSceneFormat = VK_FORMAT_R16G16B16A16_SFLOAT; // whatever's drawn on
 constexpr VkFormat           kReadFormat = VK_FORMAT_R8G8B8A8_UNORM; // pictures read back, whatever the scene is held in: four bytes a pixel
 constexpr VkFormat           kDepthFormat = VK_FORMAT_D32_SFLOAT_S8_UINT;
+constexpr VkFormat           kShadowFormat = VK_FORMAT_D32_SFLOAT; // the sun's shadow map: depth alone
+constexpr std::uint32_t      kMostCascades = 3;
 constexpr VkImageAspectFlags kDepthAspects = VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
+
+/** A depth image of several layers, one for each of the sun's cascades: sampled whole, drawn into a layer at a time. */
+struct ShadowMap {
+    VkImage                                  image = VK_NULL_HANDLE;
+    VmaAllocation                            allocation = VK_NULL_HANDLE;
+    VkImageView                              array = VK_NULL_HANDLE; // every layer, to sample
+    std::array<VkImageView, kMostCascades>   layers{};               // each alone, to draw into
+    std::uint32_t                            size = 0;
+    std::uint32_t                            count = 0;
+};
 
 struct Buffer {
     VkBuffer      buffer = VK_NULL_HANDLE;
@@ -146,6 +159,10 @@ public:
     void   MakeDepth(std::uint32_t width, std::uint32_t height, VkImage *image, VmaAllocation *allocation, VkImageView *view) const;
     /** Destroys what MakeDepth made, and nulls it. */
     void   DestroyDepth(VkImage *image, VmaAllocation *allocation, VkImageView *view) const;
+    /** A shadow map of this many layers, each size by size. */
+    ShadowMap MakeShadowMap(std::uint32_t size, std::uint32_t layers) const;
+    /** Destroys what MakeShadowMap made, and empties it. */
+    void      DestroyShadowMap(ShadowMap &map) const;
     /** The GPU's own memory: its size, and what the system lets this process have of it now and what it has, both 0 if the driver can't say. */
     struct HeapRoom {
         VkDeviceSize size = 0;
