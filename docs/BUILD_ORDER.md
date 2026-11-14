@@ -97,6 +97,12 @@ One water pass reading the opaque scene, replacing the frame grabs. Depth colour
 and attract surfaces, rivers.
 Done when: water looks better everywhere, and fishing and `in_water` behave exactly as before.
 
+## Audio
+
+**A1. The audio engine (XL).**
+All of the game's audio in Noktus, written fresh (the owner's decision of 2026-11-14), begun once step 7 is done. Plan: [AUDIO_PLAN.md](AUDIO_PLAN.md).
+Done when: every sound and piece of music plays as the PS2's did, in stereo, 5.1 and 7.1, and Kazarov's audio has left the build.
+
 ## Finish
 
 **11. Effects and post (L).**

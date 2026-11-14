@@ -19,6 +19,9 @@ someone to add later, but don't cater to them.
   real lighting and shadows in place of faked ones, and improved water.
 - **Stage 2: enhancements.** Material maps, ambient occlusion, wind and more.
 - **Later stages:** to be decided from testing and refining stages 1 and 2.
+- **Audio moves into Noktus** (the owner, 2026-11-14): the whole audio engine, from the output device to the game's sounds and music, written
+  fresh here as the renderer was, reading Kazarov's and PCSX2's for understanding, never copying (see "Open questions" on why nothing is copied).
+  Chronicle keeps only the bridge from the game's sound calls. It begins once step 7 is done: [AUDIO_PLAN.md](AUDIO_PLAN.md).
 
 ## Rendering and look
 
@@ -159,7 +162,8 @@ Fire and smoke textures get replaced with proper particles, where that can be do
   On 2026-11-04 the owner reported Adubbz's permission to base this work on theirs, with credit and no sale, and that Adubbz may step away from Chronicle for an unknown time. **Still open:** that speaks for
   Adubbz's own work. carrdylan52 has more commits than Adubbz, and others have real work there. MIT would let anyone sell what's in this repo, so copying Chronicle code here would break "can't be sold".
   Until the owner decides otherwise, nothing is copied from Chronicle.
-- Which of Kazarov's non-rendering parts to reuse and which to rewrite: platform and audio. **Data decided** (the owner,
+- Which of Kazarov's non-rendering parts to reuse and which to rewrite: platform and audio. **Audio decided** (the owner, 2026-11-14): rewritten
+  in Noktus, under "Scope and stages". **Data decided** (the owner,
   2026-11-08): rewritten, not reused. A converter of Noktus's own replaces `dcdata` for unpacking the disc and converting
   its data, since Adubbz is folding `dcdata` into Kazarov and the less of Chronicle's and Kazarov's code this project
   uses the better. Written from what the disc's formats are, as with PCSX2: read for understanding, never copied. The

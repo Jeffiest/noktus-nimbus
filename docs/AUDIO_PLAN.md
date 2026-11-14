@@ -1,0 +1,52 @@
+# Audio plan
+
+Draft, 2026-11-14. Build order step A1, begun once step 7 is done (the owner's decision: [DECISIONS.md](DECISIONS.md), "Scope and stages"). Nothing
+here is built yet.
+
+## What moves
+
+All of the game's audio, from the output device to the game's sounds and music. Today it all runs in Kazarov's engine inside Chronicle: the PS2
+sound library's synthesiser and sequencer playing the disc's sample banks, its mixer, a reverb, music streams, and an output that mixes everything to
+stereo and spreads it to 5.1 for surround. Chronicle's game code drives it through the retail sound calls (`Snd*`, `CSound`).
+
+In Noktus it's written fresh, as the renderer was: Kazarov's code and PCSX2's are read to understand what the PS2 did, never copied. Kazarov's audio has
+five authors, and Adubbz's permission covers only their own work, never sold, which MIT can't promise ([DECISIONS.md](DECISIONS.md), "Open questions").
+Chronicle keeps only a bridge: its replacements of the retail sound calls call Noktus.
+
+## Decisions carried over
+
+From Chronicle's audio framework (`docs/AUDIO_FRAMEWORK.md` r2 on Chronicle's `audio-framework` branch, the owner's decisions of 2026-10-25), unless
+the owner changes them:
+
+- **The PS2 is the fidelity target.** The SPU2's effects and reverb are reproduced as closely as possible; changes only where they're improvements.
+  Stereo must sound as it does now until fidelity is checked.
+- **The synthesiser model stays:** sample banks and sequences played live, not pre-rendered, so reverb follows the scene.
+- **Data:** banks as WAV samples with JSON, sequences as JSON, in the format ChronicleTwo uses, made by Noktus's own converter ([DECISIONS.md](DECISIONS.md),
+  "Open questions": data rewritten). Banks shared within Dark Cloud's data; effect sequences per game.
+- **Real 5.1 and 7.1,** placing each sound from where the game says it is (`SndGetVolPan`'s positions, the positional `SndSePlay`, footsteps, and the
+  listener from `SndSetCamera`), not a stereo mix spread afterwards. The owner tests on a 7.1 receiver.
+- **Music in surround is "all-channel stereo":** left on the whole left side, right on the whole right, no centre, with the rears decorrelated; a
+  "front" choice too.
+- **No sound in the bass channel (LFE)** (the owner, 2026-11-14): every channel carries its own bass, which a receiver's bass management sends to the
+  subwoofer. Chronicle's output was changed to this the same day, after a torch's crackle shook the owner's floor.
+
+## Draft slices
+
+Each ends with a comparison. Stereo against Kazarov's is exact enough to compare by ear and by waveform: Kazarov can already write what it plays to a
+WAV, tick for tick (`AUDIO_WAV`), and Noktus's output gets the same.
+
+0. **Survey.** What the game asks of audio: every sound call and how often, the banks, sequences and streams by mode, which sounds have positions, the
+   reverb settings per scene, and what Kazarov does that the PS2 didn't (and the reverse).
+1. **Output and mixing.** The device in stereo, 5.1 and 7.1, a mixer with buses (effects, music, voices, ambience), volumes, and capture to WAV.
+2. **Voices.** Samples from the converted banks played as the SPU2 played them: pitch, ADSR envelopes, loops, volume and pan, with the voice limit the
+   game expects.
+3. **Sequences.** The sequencer for music and effect sequences, timed to the game's tick as the PS2's was.
+4. **Positional sound.** Each sound placed in 5.1 and 7.1 from its position and the listener, falling off with distance as the game's did.
+5. **Reverb.** The SPU2's reverb modes per scene.
+6. **Streams.** Music and voice streams, and the movies' sound.
+7. **Swap-over.** Chronicle's sound calls go to Noktus, compared with Kazarov's output scene by scene; then Kazarov's audio leaves the build.
+
+## Open questions
+
+- Whether `DC_AUDIO` and Kazarov's audio settings carry over as they are, or Noktus's own settings replace them.
+- How the comparison is judged where Noktus is meant to differ: positional surround, and anything taken as an improvement.
