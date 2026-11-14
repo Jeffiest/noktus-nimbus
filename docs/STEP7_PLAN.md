@@ -101,13 +101,27 @@ Every slice ends with all 54 scenes captured, slice 0's included. Exact comparis
        - Queens, Norune and the e02 night scenes show pools of firelight on walls and ground near their fires; the shipwreck's lanterns light the beams beside them.
        - Characters far from a fire get less of its light than the game's straight fade gave, and those near more.
        - The temple's braziers change nothing past 5 levels, perhaps as the dungeon's floor draws its own painted light unlit: not yet checked.
-     - **Not yet:**
-       - the interiors' fires (slice 6, so the painted interiors aren't lit twice);
-       - the coloured part lights (`EDIT_EFFECT_UNK_5`, lighting their own part), likely the part lamps;
-       - the opening's fires;
-       - event scripts' `_SET_NPC_PLIGHT`, still the game's on the character it names;
-       - halos made over as a point light and a bloom core.
+   - **After the owner's playtest (2026-11-14).** Toan wasn't lit beneath Norune's torches, whose flames burn 35 to 55 units up: a fire's light is now
+     the game's average brightness at 15 units, reaching 80, its flame 3 units across (`DC_NOKTUS_FIRE` scales it, for tuning), flickering gently (6%
+     either way, every 8 ticks, eased). It's warm, about 2700 K at the game's luminance, where the game's light was grey: at 20 times the light, the
+     temple's braziers showed the grey washing out its purple.
+   - **Built the same day:** candles with a flame give a small, dim light (`GiveCandleLight`, `GiveEffectLight` placing fires and candles where
+     `DrawEditEffect` draws them).
+   - **The coloured part lights stay the game's.** Traced in the harness's towns (`EDIT_EFFECT_UNK_5`, the survey's 27 part lamp records): each shines
+     one colour on its own part, from its place towards the part's, at any distance. Town map 4's twelve lamp posts (`akari__s`) light their own posts
+     yellow; the temple's one light, from thousands of units away, gives its whole map its purple; an interior object lights itself faintly. As point
+     lights they would spill onto their neighbours, and the temple would lose its mood, so they stay directional lights on their part, in linear light
+     as every light is.
+   - **Not yet:** the opening's fires; halos made over as a point light and a bloom core (for the owner to judge). Event scripts' `_SET_NPC_PLIGHT`
+     stays the game's on the character it names, as scripted lights still win (4b).
 6. **Interiors, faces and the frame-name flags.**
+   - **Built 2026-11-14:**
+     - **Interiors:** the map is drawn with point lights kept off (`MeshDraw::point_lit`, Chronicle's `render::SetPointLit` around the interior's map),
+       and the room's fires and candles are given as lights, so they light the characters and what moves.
+     - **Faces and eyes:** `face__c`, `eye__cba` and `l_eye`/`r_eye` (21 and 76 or more of the characters' models, traced from the extracted data)
+       are lit as the rest of the character is, their ambient never below half the game's own colour for them (`kFaceFloor`, a first guess for the
+       owner). Other `__C` frames (skies, glows, the dungeons' self-lit pieces) keep the game's own colour, the point lights adding to it.
+     - **`__T` and `__APP`:** unchanged, as decided; an `__APP` lamp's light of its own is left for the owner's look at slice 7.
    - **Interiors:** their painted morning, evening and night light stays as lightmaps (decision 1). The map isn't lit a second time, and real light falls only on characters and moving things.
    - **Faces and eyes** (`__C`) are lit, with a minimum brightness (decision 2).
    - **`__T` and `__APP`:** `__T` keeps its flat look (decision 7). `__APP` stays additive, with a light of its own where it's a lamp.
