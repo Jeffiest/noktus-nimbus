@@ -63,6 +63,10 @@ someone to add later, but don't cater to them.
 - **Fires' heat shimmer is replaced by a modern one.** The vanilla shimmer (`CFireOmni::DrawRaster`: a copy of the screen above the flame laid back
   with each scanline shifted, at half vertical resolution, with no depth) gives way to Noktus's own heat distortion, fed by each fire's place and size.
   The owner, 2026-11-15: see [HEAT.md](HEAT.md). Built as a bridge (the owner's choice): the game's flames stay as they are until modern fire.
+- **Water looks and behaves like real water,** in a PBR way and without much cost, with a slight shift to a fantasy blue where the game's water is too
+  dull and grey. The owner, 2026-11-15 ("The water should look and behave more like real water without too much performance impact in a PBR like way.
+  with a slight shift to a "fantasy blue" if the water is too dull and grey"): water's look changes by default in Stage 1. See
+  [STEP10_PLAN.md](STEP10_PLAN.md).
 - **Render resolution, with menus at full resolution.** Fullscreen is always the screen's own size. A render scale (25% to 100%, with 720p, 1080p,
   1440p and 2160p steps) sets the world's size, and the interface and menus are drawn at the window's own size, as modern games do. FSR or DLSS
   later replace the upscale in its place. The owner, 2026-11-15: see [RENDER_SCALE.md](RENDER_SCALE.md).

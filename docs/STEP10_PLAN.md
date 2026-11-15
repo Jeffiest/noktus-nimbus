@@ -70,29 +70,34 @@ From the survey ("Water" in `MoonSea/MoonSea-notes.md`) and Chronicle's `port/sr
 
 - **Slice 1, fixed the same day:** water was marked untextured, so its colour was divided as an untextured mesh's is, which drew it at half its
   brightness. `fishing_sign`'s edge now differs from before the slice by 14 levels at most, where the copy is clamped at the screen's edge.
-- **Slice 2, the mechanism, 2026-11-15, off by default.**
-  - **How it works.** With `VulkanHost::water_clarity` above 0, water in the lit scene (`kObjectInScene`, now also given to water) tints what's
-    behind it by its own colour once more for each clarity of depth seen through it, channel by channel (Beer-Lambert). The depth seen through is the
-    eye distance from the water's surface to the scene's depth behind it, through the scene's inverse projection, held to eight clarities.
-  - **Chronicle's switch.** `DC_NOKTUS_WATER_CLARITY` sets it.
-  - **Why it's off.** The towns' water has no colour of its own: `fishing_sign`'s surfaces are 128, 128, 128, alpha 128 (the game's neutral), a
-    clear refraction. So a colour by depth needs a colour the game doesn't give (for the owner, below).
-  - **Tests:** `tests/water.cpp`. Water at half strength, seen through one clarity, halves what's behind once more.
-  - **To do before it's turned on:**
-    - It reads depth back to eye distance through the point lights' header, so it only runs in frames with a sun or a point light given, on the
-      linear scene; a pit with no torch near would flicker between tinted and flat. Water needs a way back of its own: the draw's inverse
-      projection, in its object constants, since the push block is full.
-    - The tint multiplies in the display's encoding, as the game's blends do: halving the encoded value is about a fifth in linear light, which the
-      clarity's tuning has to allow for.
+- **Slice 2, real water, 2026-11-15,** on the owner's direction that day ("more like real water ... in a PBR like way", "a slight shift to a fantasy
+  blue if the water is too dull and grey"). On by default (`VulkanHost::water_clarity` 40; 0, or Chronicle's `DC_NOKTUS_WATER_CLARITY=0`, for water as
+  the game drew it). In `draw2d.frag` with `REFRACT`, in linear light:
+  - **Placement:** the water's own projection and its inverse are carried in its unused light slots, so its depth and reflections don't depend on the
+    frame's lights. Its surface's normal comes from its pixels' places in the eye's space.
+  - **Seen through:** what's behind (shifted by the ripple, as in slice 1) loses each channel with the depth of water between, red first
+    (Beer-Lambert). The water's own colour, lit by the sky's brightness (the frame's fog colour, the horizon's), is scattered back in what's taken.
+  - **Its colour:** the game's tint where it has one. Where it's grey, a fantasy blue: the towns' water is a clear 128, 128, 128.
+  - **Reflected:** a ray from the eye bounced off the surface, marched over the screen's depth in 16 growing steps. Where it passes behind something
+    drawn, it sees that, shifted by the ripple, fading to the sky towards the screen's edges; leaving the screen, it sees the sky (the fog colour).
+    It is mixed in by Fresnel (Schlick, 0.02 square on), so water seen from above shows mostly what's under it, and at a glancing angle mirrors.
+  - **Tests:** `tests/water.cpp`. The game's look (clarity 0), and through 40 units of the game's clear water, red falls and blue rises.
+  - **Measured:**
+    - In the harness, only `fishing_sign`'s strip of water at the screen's edge changes.
+    - Run on to frame 1,000 at the fishing lake, the far water leans blue and reflects the waterfall and the sky. Judged by the owner in play.
+  - **Lit by:** the brighter of the sky (fog) and the light on what's under the water, so a dungeon's black fog doesn't leave its water without
+    colour.
+  - **Only unlit water** takes it: its light slots carry the projection.
+  - **Gaps:**
+    - No highlight from the sun yet: its light is in the world's frame, the water's normal in the eye's.
+    - What's drawn after the water (in the towns, Toan and the villagers) isn't reflected: the reflection reads the screen as it stood before.
+    - TAA may smear the ripples, since water writes no motion.
+    - The depth is in the eye's units, which follow the game's view scale, so the same clarity may read differently between maps.
+    - Cost: up to 16 steps of the march for each water pixel. To be timed on the owner's laptop.
 
 ## For the owner
 
-0. **Water's colour by depth needs a colour.** The towns' water is neutral (a clear refraction), so the decided "tint is water colour by depth" has
-   nothing to deepen. Options:
-   - **(a)** the map's fog colour, from the game's own data;
-   - **(b)** a colour chosen per map, kept in the recipes;
-   - **(c)** one deep blue-green for all.
-
-   Recommended: (a) by default, with (b) to override where it looks wrong. Until then it's off.
-1. Whether water's look may change in Stage 1 beyond today's (slices 2 to 4), as decision 11 says it does, or only behind a setting.
+0. **Decided 2026-11-15:** real water, a fantasy blue where the game's is grey (DECISIONS). The owner judges slice 2 in play: its blue, how clear it
+   is, and how strongly it reflects.
+1. **Decided 2026-11-15:** water's look changes by default (DECISIONS).
 2. Ambient occlusion appears under Stage 2 in DECISIONS.md and in Stage 1 in BUILD_ORDER.md (step 9). Which is meant?

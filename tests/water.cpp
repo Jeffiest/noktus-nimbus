@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <array>
 #include <cstdio>
 #include <vector>
@@ -91,13 +92,11 @@ Picture Scene(noktus::Renderer &renderer, noktus::TextureId stripes, bool water,
     return picture;
 }
 
-// The wall, and water half its colour's strength in front of it, with a light given so the scene the water reads its depth by is known; the water's
-// mean brightness over its middle.
-double Deep(noktus::Renderer &renderer, noktus::TextureId stripes) {
+// The wall, and the game's clear water 40 units in front of it; the water's mean red and blue over its middle.
+std::array<double, 2> Deep(noktus::Renderer &renderer, noktus::TextureId stripes) {
     const noktus::Color white = {1, 1, 1, 1};
     renderer.BeginTick();
     renderer.SetPass(noktus::Pass::Ground);
-    renderer.AddPointLight({.position = {0, 0, 1000}, .color = {0, 0, 0, 1}, .range = 1.0f});
     noktus::MeshDraw wall = Plain(stripes);
     wall.material.depth_write = true;
     const auto far = Rect(50.0f, -1.0f, 1.0f, white, 32.0f);
@@ -108,17 +107,18 @@ double Deep(noktus::Renderer &renderer, noktus::TextureId stripes) {
     surface.material.depth_write = false;
     surface.uv_source = noktus::UvSource::Screen;
     surface.refracts = true;
-    const auto plane = Rect(10.0f, -0.6f, 0.6f, {0.5f, 0.5f, 0.5f, 1}, 0.0f, 0.0f);
+    const auto plane = Rect(10.0f, -0.6f, 0.6f, {1, 1, 1, 1}, 0.0f, 0.0f); // the game's neutral water, a clear refraction
     renderer.Draw(plane, kQuad, surface);
     renderer.EndTick();
     std::uint32_t                   width = 0;
     std::uint32_t                   height = 0;
     const std::vector<std::uint8_t> pixels = noktus::ReadScreen(renderer, &width, &height);
-    double                          sum = 0.0;
+    std::array<double, 2> sum = {};
     for (std::uint32_t x = 250; x < 390; x++) {
-        sum += pixels[(static_cast<std::size_t>(240) * width + x) * 4];
+        sum[0] += pixels[(static_cast<std::size_t>(240) * width + x) * 4];
+        sum[1] += pixels[(static_cast<std::size_t>(240) * width + x) * 4 + 2];
     }
-    return sum / 140.0;
+    return {sum[0] / 140.0, sum[1] / 140.0};
 }
 
 } // namespace
@@ -128,6 +128,7 @@ int main() {
     noktus::VulkanHost host = window.Host();
     host.clear_color = {0, 0, 0, 1};
     host.tick_rate = 60.0;
+    host.water_clarity = 0.0f; // first, water as the game drew it
     {
         auto renderer = noktus::CreateVulkanRenderer(host);
         renderer->SetCamera({kIdentity, kPerspective});
@@ -170,10 +171,10 @@ int main() {
         Check("and what's drawn after it behind it stays hidden", green == 0);
         renderer->DestroyTexture(stripes);
     }
-    // Through more water, what's behind is tinted by the water's colour more: here 40 units of it, one clarity's worth, a half tint once more.
+    // As real water: seen through 40 units of it, what's behind loses red first and turns towards the water's blue, the game's clear water being grey.
     host.linear = true;
-    double shallow = 0.0;
-    double deep = 0.0;
+    std::array<double, 2> game = {};
+    std::array<double, 2> real = {};
     for (const float clarity : {0.0f, 40.0f}) {
         host.water_clarity = clarity;
         auto renderer = noktus::CreateVulkanRenderer(host);
@@ -181,11 +182,12 @@ int main() {
         const noktus::TextureId          stripes = renderer->CreateTexture({.name = "water stripes", .width = 2, .height = 1, .has_alpha = false});
         const std::array<std::uint8_t, 8> texels = {0, 0, 0, 255, 255, 255, 255, 255};
         renderer->UpdateTexture(stripes, 0, {0, 0, 2, 1}, texels);
-        (clarity == 0.0f ? shallow : deep) = Deep(*renderer, stripes);
+        (clarity == 0.0f ? game : real) = Deep(*renderer, stripes);
         renderer->DestroyTexture(stripes);
     }
-    std::printf("water's mean through 40 units: %.1f as the game drew it, %.1f by depth\n", shallow, deep);
-    Check("seen through deep water, what's behind takes on more of its colour", deep < shallow * 0.85 && deep > shallow * 0.3);
+    std::printf("through 40 units of water: red %.1f blue %.1f as the game drew it, red %.1f blue %.1f as real water\n", game[0], game[1], real[0], real[1]);
+    Check("seen through water, what's behind loses red first", real[0] < game[0] * 0.9);
+    Check("and is bluer than it", real[1] / std::max(real[0], 1.0) > game[1] / std::max(game[0], 1.0) * 1.2);
     std::printf("%s\n", g_failures == 0 ? "all passed" : "FAILURES");
     return g_failures == 0 ? 0 : 1;
 }

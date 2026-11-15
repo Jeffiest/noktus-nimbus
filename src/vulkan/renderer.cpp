@@ -2407,6 +2407,19 @@ private:
             object.light_color[i][1] = light.color.g;
             object.light_color[i][2] = light.color.b;
         }
+        // Water is unlit, so its light slots carry its way between the screen and its eye's space instead (draw2d.frag with REFRACT): the projection it was
+        // drawn with and its inverse, column by column, for its depth and reflections whatever lights the frame has.
+        if (draw.refracts && !material.lit) {
+            Mat4 unproject{};
+            if (Invert(record.projection, &unproject)) {
+                for (std::size_t column = 0; column < 4; column++) {
+                    for (std::size_t row = 0; row < 4; row++) {
+                        object.light_direction[column][row] = unproject[column * 4 + row];
+                        object.light_color[column][row] = record.projection[column * 4 + row];
+                    }
+                }
+            }
+        }
         // The low byte the count; above it, which lights are the sun's (shadowed), for the shader's shadow.
         std::uint32_t shadowed = 0;
         for (int i = 0; i < std::min(lighting.light_count, kMaxDirectionalLights); i++) {
@@ -5257,7 +5270,8 @@ private:
         if (refracting_ && ScreenLinear()) {
             constants.flags |= kUnclipped;
         }
-        constants.water_clarity = refracting_ && std::isfinite(host_.water_clarity) ? std::max(host_.water_clarity, 0.0f) : 0.0f;
+        // Real water is unlit water: its light slots carry its projection instead (ObjectConstants fill).
+        constants.water_clarity = refracting_ && !material.lit && std::isfinite(host_.water_clarity) ? std::max(host_.water_clarity, 0.0f) : 0.0f;
         if (material.writes_color) {
             NoteWritten();
         }

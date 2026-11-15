@@ -10,12 +10,6 @@ layout(set = 0, binding = 3) uniform sampler2DArrayShadow shadow_map; // the sun
 #endif
 #ifdef REFRACT
 layout(set = 0, binding = 4) uniform sampler2D scene_depth; // the scene's, attached read-only meanwhile
-
-// How far from the eye what's at this place on the screen and depth is, in the scene's camera (the point lights' header holds its inverse projection).
-float EyeDistanceAt(vec2 at, float depth) {
-    const vec4 eye = point_lights.inverse_projection * vec4(at * 2.0 - 1.0, depth, 1.0);
-    return eye.w > 1e-6 ? length(eye.xyz / eye.w) : 1e6;
-}
 #endif
 
 layout(set = 0, binding = 0) uniform sampler2D albedo;
@@ -226,6 +220,106 @@ vec3 LinearLight() {
 }
 #endif
 
+#ifdef REFRACT
+
+// Water as real water (the owner, 2026-11-15: "more like real water ... in a PBR like way", "a slight shift to a fantasy blue if the water is too dull
+// and grey"). What's behind is seen through it, taken by the water as it goes, more the deeper it is, and lit water's own colour scattered back in its
+// place; over it, what it reflects, as much as the angle it's seen at says (Fresnel). The game's tint is the water's colour where it gives one; where it's
+// grey (the towns' water is a clear 128), a fantasy blue.
+const float kWaterF0 = 0.02;                                 // water's reflectance seen square on
+const vec3  kFantasyBlue = vec3(0.020, 0.110, 0.230);       // in linear light: what deep water scatters back, lit as brightly as the sky
+const vec3  kWaterTakes = vec3(0.045, 0.016, 0.009);        // how much of each channel water takes over a unit, at a clarity of 40: red first
+
+// The water's projection and its inverse, carried in its unused light slots (ObjectConstants, for refracting draws).
+mat4 WaterUnproject() {
+    return mat4(object.light_direction[0], object.light_direction[1], object.light_direction[2], object.light_direction[3]);
+}
+
+mat4 WaterProject() {
+    return mat4(object.light_color[0], object.light_color[1], object.light_color[2], object.light_color[3]);
+}
+
+// Where what's at this place on the screen, at this depth, is in the eye's space. Nothing drawn (depth's clear) is far off.
+vec3 EyeAt(vec2 at, float depth) {
+    const vec4 eye = WaterUnproject() * vec4(at * 2.0 - 1.0, depth, 1.0);
+    return abs(eye.w) > 1e-7 ? eye.xyz / eye.w : vec3(0.0, 0.0, 1e6);
+}
+
+// How far along the eye's axis what's at this place on the screen, at this depth, is: two rows of the inverse, for the reflection's march.
+float EyeDepthAt(vec2 at, float depth) {
+    const mat4  unproject = WaterUnproject();
+    const vec4  ndc = vec4(at * 2.0 - 1.0, depth, 1.0);
+    const float w = dot(vec4(unproject[0].w, unproject[1].w, unproject[2].w, unproject[3].w), ndc);
+    return abs(w) > 1e-7 ? abs(dot(vec4(unproject[0].z, unproject[1].z, unproject[2].z, unproject[3].z), ndc) / w) : 1e6;
+}
+
+// The screen as drawn before the water, at a place, in linear light. Read at its own size: the reflection's reads come from a loop, where a filter's
+// footprint isn't known.
+vec3 SeenAt(vec2 at) {
+    const vec3 seen = textureLod(albedo, at, 0.0).rgb;
+    return (surface.flags & kTexelLinear) != 0u ? seen : Decode(seen);
+}
+
+// The water's colour at this pixel, in linear light, from what's behind it (behind_at, already shifted by the ripple) and the ripple's shift.
+vec3 Water(vec2 behind_at, vec2 ripple) {
+    const vec2 size = vec2(textureSize(scene_depth, 0));
+    const vec2 here = gl_FragCoord.xy / size;
+    const vec3 eye = EyeAt(here, gl_FragCoord.z);
+    const vec3 to_eye = normalize(-eye);
+    // The plane's own facing, from its pixels' places; seen too nearly edge on to tell, facing the eye.
+    const vec3 across = cross(dFdx(eye), dFdy(eye));
+    vec3       normal = dot(across, across) > 1e-20 ? normalize(across) : to_eye;
+    if (dot(normal, to_eye) < 0.0) {
+        normal = -normal;
+    }
+    const float facing = clamp(dot(normal, to_eye), 0.0, 1.0);
+    const float fresnel = kWaterF0 + (1.0 - kWaterF0) * pow(1.0 - facing, 5.0);
+    // The sky's light, as far as the frame says: the horizon's colour, which the game's fog is. It lights the water's own colour, and what's reflected
+    // where the reflection leaves the screen.
+    const vec3  sky = Decode(clamp(surface.fog_color.rgb, 0.0, 1.0));
+    const float sky_light = max(dot(sky, vec3(0.2126, 0.7152, 0.0722)), 0.02);
+    const vec3  tint = clamp(v_color.rgb, 0.0, 1.0);
+    const bool  grey = max(tint.r, max(tint.g, tint.b)) - min(tint.r, min(tint.g, tint.b)) < 0.04;
+    const vec3  own = grey ? kFantasyBlue : Decode(tint) * 0.25;
+    // Seen through: what's behind, kept by how much water lies between, the water's own lit colour in what's taken.
+    const float through = clamp(length(EyeAt(here, textureLod(scene_depth, here, 0.0).r)) - length(eye), 0.0, 1e4);
+    const vec3  kept = exp(-kWaterTakes * (40.0 / surface.water_clarity) * through);
+    // Lit by the sky, or where that's dark (a dungeon's black fog) by the light on what's under it, which reaches the water too.
+    const vec3  behind = SeenAt(behind_at);
+    const float lit = max(sky_light, 0.5 * dot(behind, vec3(0.2126, 0.7152, 0.0722)));
+    const vec3  under = behind * kept + own * lit * (1.0 - kept);
+    // Reflected: a ray from the eye bounced off the water, marched over the screen's depth in growing steps until it passes behind something drawn,
+    // which is what it sees, shifted by the ripple as what's behind is; leaving the screen first, the sky.
+    vec3        reflected = sky;
+    const vec3  ray = reflect(-to_eye, normal);
+    const mat4  project = WaterProject();
+    vec3        at = eye;
+    float       step_length = 2.0;
+    for (int i = 0; i < 16; i++) {
+        at += ray * step_length;
+        step_length *= 1.4;
+        const vec4 clip = project * vec4(at, 1.0);
+        if (clip.w <= 1e-4) {
+            break;
+        }
+        const vec2 on_screen = clip.xy / clip.w * 0.5 + 0.5;
+        if (any(lessThan(on_screen, vec2(0.0))) || any(greaterThan(on_screen, vec2(1.0)))) {
+            break;
+        }
+        const float drawn = EyeDepthAt(on_screen, textureLod(scene_depth, on_screen, 0.0).r);
+        const float travelled = abs(at.z);
+        if (travelled > drawn && travelled - drawn < step_length * 2.0) {
+            // Fading to the sky towards the screen's edges, where what's reflected would end at the edge.
+            const vec2  edge = min(on_screen, 1.0 - on_screen);
+            const float inside = smoothstep(0.0, 0.08, min(edge.x, edge.y));
+            reflected = mix(sky, SeenAt(clamp(on_screen + ripple, vec2(0.0), vec2(1.0))), inside);
+            break;
+        }
+    }
+    return mix(under, reflected, fresnel);
+}
+#endif
+
 void main() {
     vec4 color = v_color;
 #ifdef MESH
@@ -262,13 +356,9 @@ void main() {
         }
         color *= texel;
 #ifdef REFRACT
-        // Seen through more water, what's behind is tinted by the water's colour more: light passing through it is taken by it, channel by channel, as it
-        // goes (Beer-Lambert), the game's tint being what one clarity's depth of it takes. At the shallow edge it's as the game drew it; held to eight
-        // clarities, so water over a pit with no floor seen stays its deepest colour rather than black.
-        if (surface.water_clarity > 0.0 && (object.flags & kObjectInScene) != 0u) {
-            const vec2  here = gl_FragCoord.xy / vec2(textureSize(scene_depth, 0));
-            const float through = clamp(EyeDistanceAt(here, texture(scene_depth, here).r) - EyeDistanceAt(here, gl_FragCoord.z), 0.0, 8.0 * surface.water_clarity);
-            color.rgb *= pow(clamp(v_color.rgb, vec3(1e-3), vec3(1.0)), vec3(through / surface.water_clarity));
+        // As real water, wherever its clarity is given; with none, as the game drew it.
+        if (surface.water_clarity > 0.0) {
+            color.rgb = Encode(Water(uv, v_uv - gl_FragCoord.xy / vec2(textureSize(scene_depth, 0))));
         }
 #endif
     }
