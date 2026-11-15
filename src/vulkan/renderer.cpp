@@ -106,6 +106,7 @@ struct MotionUse {
 
 // The most pixels a render scale may draw: 8K's.
 constexpr double kMostScaledPixels = 7680.0 * 4320.0;
+constexpr float  kLeastRenderScale = 0.25f; // the smallest picture, by the window's size each way
 
 // TAA's jitter: the Halton (2, 3) points, a new one each frame that counts, in pixels about the pixel's middle.
 constexpr std::uint32_t kJitterPhases = 8;
@@ -679,14 +680,15 @@ public:
         Scaled(window_width_, window_height_, &wanted_width_, &wanted_height_);
     }
 
-    // The picture's size for a window's, by the render scale: 1 to 2, then less until it fits what the GPU can make and 8K.
+    // The picture's size for a window's, by the render scale: a quarter to 2, then less until it fits what the GPU can make and 8K. Below 1 the picture
+    // is drawn smaller and the output scales it up; supersampled, the limits never take it below the window's own size.
     void Scaled(std::uint32_t window_width, std::uint32_t window_height, std::uint32_t *width, std::uint32_t *height) const {
         const float asked = render_scale_.load();
-        float       scale = std::isfinite(asked) ? std::clamp(asked, 1.0f, 2.0f) : 1.0f;
+        float       scale = std::isfinite(asked) ? std::clamp(asked, kLeastRenderScale, 2.0f) : 1.0f;
         const double largest = gpu_.LargestImage();
         scale = static_cast<float>(std::min<double>({scale, largest / std::max(window_width, 1u), largest / std::max(window_height, 1u),
                                                       std::sqrt(kMostScaledPixels / std::max(static_cast<double>(window_width) * window_height, 1.0))}));
-        scale = std::max(scale, 1.0f);
+        scale = std::max(scale, asked >= 1.0f ? 1.0f : kLeastRenderScale);
         *width = std::max(1u, static_cast<std::uint32_t>(std::lround(window_width * scale)));
         *height = std::max(1u, static_cast<std::uint32_t>(std::lround(window_height * scale)));
     }

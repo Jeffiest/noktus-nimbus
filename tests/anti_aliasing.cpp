@@ -289,6 +289,24 @@ int main() {
         Frame(*renderer);
         Check("supersampling and SMAA go together", Read(*renderer).Between(0, 120, 640, 480) > 300);
     }
+    // Drawn smaller, for speed: at half the window's size each way, the picture is scaled up to the window, read at its size, its flat areas keeping their
+    // colour and its edge soft over a few pixels at most, as Catmull-Rom scales it.
+    host.render_scale = 0.5f;
+    {
+        auto renderer = noktus::CreateVulkanRenderer(host);
+        renderer->SetCamera({kIdentity, kIdentity});
+        Frame(*renderer);
+        const Picture small = Read(*renderer);
+        std::printf("       drawn at half: %u x %u, %d pixels between; inside %d, outside %d\n", small.width, small.height, small.Between(0, 120, 640, 480),
+                    small.Red(320, 300), small.Red(600, 450));
+        Check("drawn smaller, it's read at the window's size", small.width == 640 && small.height == 480);
+        Check("and flat areas keep their colour", small.Red(320, 300) == 255 && small.Red(600, 450) == 0);
+        // Catmull-Rom reaches two of the picture's texels either side, four of the window's at half: a slanted edge about that soft on each row.
+        Check("and its edge is soft over a few pixels, not many", small.Between(0, 120, 640, 480) > 0 && small.Between(0, 120, 640, 480) < 6 * 480);
+        noktus::SetRenderScale(*renderer, 1.0f);
+        Frame(*renderer);
+        Check("set back to 1, edges are as drawn again", Read(*renderer).Between(0, 0, 640, 480) == 0);
+    }
     std::printf("anti-aliasing: %s\n", g_failures == 0 ? "passed" : "FAILED");
     return g_failures == 0 ? 0 : 1;
 }

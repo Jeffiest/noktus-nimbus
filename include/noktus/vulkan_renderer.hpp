@@ -232,8 +232,8 @@ void SetAntiAliasing(Renderer &renderer, AntiAliasing mode);
 
 /**
  * How large the picture is drawn, by the window's size, from the next tick on: above 1 supersamples, the picture drawn larger and filtered down to the
- * window (and to pictures read back), 2 for four samples a pixel. It's held to 1 to 2, and to what the GPU can make, up to 8K. Below 1 is for an
- * upscaler, not built.
+ * window (and to pictures read back), 2 for four samples a pixel; below 1 it's drawn smaller and scaled up to the window (Catmull-Rom), for speed. It's
+ * held to a quarter to 2, and to what the GPU can make, up to 8K.
  */
 void SetRenderScale(Renderer &renderer, float scale);
 

@@ -64,9 +64,36 @@ vec3 Hdr(vec3 color) {
     return Encode(nits);
 }
 
+// The picture scaled up to the output (drawn smaller, for speed), by Catmull-Rom: sharper than filtering between two texels, as games scale a
+// smaller picture up. Nine filtered reads stand in for its sixteen texels, the weights of each pair folded into where one read falls between them.
+vec4 Upscaled() {
+    const vec2 size = vec2(textureSize(picture, 0));
+    const vec2 at = v_uv * size;
+    const vec2 middle = floor(at - 0.5) + 0.5;
+    const vec2 f = at - middle;
+    const vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
+    const vec2 w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+    const vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));
+    const vec2 w3 = f * f * (-0.5 + 0.5 * f);
+    const vec2 w12 = w1 + w2;
+    const vec2 between = w2 / w12;
+    const vec2 t0 = (middle - 1.0) / size;
+    const vec2 t3 = (middle + 2.0) / size;
+    const vec2 t12 = (middle + between) / size;
+    vec4 color = texture(picture, vec2(t0.x, t0.y)) * w0.x * w0.y + texture(picture, vec2(t12.x, t0.y)) * w12.x * w0.y +
+                 texture(picture, vec2(t3.x, t0.y)) * w3.x * w0.y + texture(picture, vec2(t0.x, t12.y)) * w0.x * w12.y +
+                 texture(picture, vec2(t12.x, t12.y)) * w12.x * w12.y + texture(picture, vec2(t3.x, t12.y)) * w3.x * w12.y +
+                 texture(picture, vec2(t0.x, t3.y)) * w0.x * w3.y + texture(picture, vec2(t12.x, t3.y)) * w12.x * w3.y +
+                 texture(picture, vec2(t3.x, t3.y)) * w3.x * w3.y;
+    return max(color, vec4(0.0)); // its overshoot at a hard edge never below black
+}
+
 // The picture under this pixel. Drawn larger than the output (supersampled), it's averaged over the pixel's whole footprint, four filtered reads a
-// quarter of the way in each way: exactly the four texels at twice the size, close to their area between.
+// quarter of the way in each way: exactly the four texels at twice the size, close to their area between. Drawn smaller, it's scaled up.
 vec4 Picture() {
+    if (max(output_.footprint.x, output_.footprint.y) < 1.0) {
+        return Upscaled();
+    }
     if (max(output_.footprint.x, output_.footprint.y) <= 1.0) {
         return texture(picture, v_uv);
     }
