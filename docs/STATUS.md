@@ -1,14 +1,41 @@
 # Status
 
-Updated 2026-11-11.
+Updated 2026-11-15.
 
 ## Now
 
-Stage 1 step 6 has begun, on the owner's go-ahead of 2026-11-07, to the plan they agreed: see [STEP6_PLAN.md](STEP6_PLAN.md). Step 5 is done: HDR, its settings and calibration were confirmed on the owner's TV. Step 4 still waits on Windows and macOS. Noktus draws the game: the old renderer only runs if `DC_RENDERER=kazarov` asks.
+Stage 1, steps 6 to 10, each built as far as it goes without the owner's eye or answer:
+
+- **Step 6:** materials, passes, motion vectors, and the anti-aliasing (TAA, SMAA, SMAA T2x, supersampling) built.
+- **Step 7:** linear and real light built (slices 0 to 6).
+- **Step 8:** the towns' sun shadows built.
+- **Step 10:** real water, planar reflections and the generic sky cube built.
+- **Also built 2026-11-15, on the owner's direction:** render scale with the interface at the window's size, and fires' heat in place of the
+  game's shimmer.
+
+Noktus draws the game: the old renderer only runs if `DC_RENDERER=kazarov` asks.
 
 ## Next
 
-Step 7, once the owner agrees [STEP7_PLAN.md](STEP7_PLAN.md). From step 6, the owner comparing the anti-aliasing in the game and its GPU time. Windows and macOS for [STEP4_PLAN.md](STEP4_PLAN.md). Left from step 5: scRGB stutters on the owner's 4090 where HDR10 doesn't, and HDR on a laptop whose panel Intel drives.
+**Waiting on the owner:**
+
+- **Step 6:** compare the anti-aliasing in play, and its GPU time.
+- **Step 7:** the time-of-day pass, by eye ([STEP7_PLAN.md](STEP7_PLAN.md)).
+- **Step 8:** shadows in dungeons and interiors, two approaches ([STEP8_PLAN.md](STEP8_PLAN.md)).
+- **Step 9:** whether ambient occlusion belongs to Stage 1 or Stage 2 (DECISIONS and BUILD_ORDER disagree).
+- **Step 10:**
+  - water in play: its blue, clarity, waves and reflections, and their cost on the laptop;
+  - whether the towns' rivers join real water ([STEP10_PLAN.md](STEP10_PLAN.md)).
+- **Step 4:** macOS. Windows runs on the owner's PCs.
+- **Left from step 5:** scRGB stutters on the 4090 where HDR10 doesn't; HDR on a laptop whose panel Intel drives.
+
+**Then:**
+
+- step 10's cube maps made from each area (4b);
+- the audio engine (A1, once step 7 is signed off);
+- step 11 (effects for linear light, modern fire in place of the heat bridge);
+- step 12 (presets);
+- step 13 (the old renderer's removal).
 
 ## Claims
 
@@ -174,6 +201,10 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
 ## Noticed
 
 Problems found outside someone's claim, for the owner to sort.
+
+- Chronicle still copies the whole screen into a water texture before water in the towns, the dungeons, the opening and the attract movie
+  (`Step::Water`, `MGMoveImage` into `water` or `water_buff`). Noktus's water doesn't read it, but other surfaces of the game's might (Queens'
+  textured water), so it's kept. A full-screen copy a frame: small, but to remove once nothing reads it.
 
 - Paletted textures, nearly all of them on data extracted without baking, with a few placeholder and canvas textures on baked data too. The first draw of each pair stalls the game's thread while it's made. A scrolling texture or a palette that really changes every tick costs a full expansion per pair per tick, and a pair rewritten twice in one tick shows its last contents between ticks. Filtered ones use mips where today's renderer stays on the top level, so they're softer at a distance, as baked textures are, and an animated one shows a stale frame there, since only the top level is updated. A paletted texture drawn with its alpha switched off (TCC 0) ignores alpha here and uses the palette's today; they default to on, so it shows only if game code clears that. **To verify** whether either case reaches the screen.
 - Every run has one slip about 1.1 s after a load, even with the frame ready in time.
