@@ -10,6 +10,12 @@ layout(set = 0, binding = 3) uniform sampler2DArrayShadow shadow_map; // the sun
 #endif
 #ifdef REFRACT
 layout(set = 0, binding = 4) uniform sampler2D scene_depth; // the scene's, attached read-only meanwhile
+
+// How far from the eye what's at this place on the screen and depth is, in the scene's camera (the point lights' header holds its inverse projection).
+float EyeDistanceAt(vec2 at, float depth) {
+    const vec4 eye = point_lights.inverse_projection * vec4(at * 2.0 - 1.0, depth, 1.0);
+    return eye.w > 1e-6 ? length(eye.xyz / eye.w) : 1e6;
+}
 #endif
 
 layout(set = 0, binding = 0) uniform sampler2D albedo;
@@ -26,6 +32,7 @@ layout(push_constant) uniform Surface {
     float emissive_r; // light of its own, as a share of the surface as drawn, onto the linear scene's screen, linear or encoded
     float emissive_g;
     float emissive_b;
+    float water_clarity; // water drawn from what's behind it: through this much of it, what's behind is tinted by the water once more; 0 for none
 } surface;
 
 const uint kTextured = 1u;
@@ -254,6 +261,16 @@ void main() {
             texel.a = (surface.flags & kBlackIsClear) != 0u && black ? 0.0 : surface.missing_alpha;
         }
         color *= texel;
+#ifdef REFRACT
+        // Seen through more water, what's behind is tinted by the water's colour more: light passing through it is taken by it, channel by channel, as it
+        // goes (Beer-Lambert), the game's tint being what one clarity's depth of it takes. At the shallow edge it's as the game drew it; held to eight
+        // clarities, so water over a pit with no floor seen stays its deepest colour rather than black.
+        if (surface.water_clarity > 0.0 && (object.flags & kObjectInScene) != 0u) {
+            const vec2  here = gl_FragCoord.xy / vec2(textureSize(scene_depth, 0));
+            const float through = clamp(EyeDistanceAt(here, texture(scene_depth, here).r) - EyeDistanceAt(here, gl_FragCoord.z), 0.0, 8.0 * surface.water_clarity);
+            color.rgb *= pow(clamp(v_color.rgb, vec3(1e-3), vec3(1.0)), vec3(through / surface.water_clarity));
+        }
+#endif
     }
 #ifdef MESH
     // The art's colour (texel and vertex colour) in linear light, lit there, and encoded again, so the fog, light of its own and the screen's kind follow

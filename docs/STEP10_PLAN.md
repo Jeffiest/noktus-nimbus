@@ -68,7 +68,31 @@ From the survey ("Water" in `MoonSea/MoonSea-notes.md`) and Chronicle's `port/sr
     - `e02_morning` draws water every frame and is identical.
     - The harness's dungeon scenes draw no `CWater` surface.
 
+- **Slice 1, fixed the same day:** water was marked untextured, so its colour was divided as an untextured mesh's is, which drew it at half its
+  brightness. `fishing_sign`'s edge now differs from before the slice by 14 levels at most, where the copy is clamped at the screen's edge.
+- **Slice 2, the mechanism, 2026-11-15, off by default.**
+  - **How it works.** With `VulkanHost::water_clarity` above 0, water in the lit scene (`kObjectInScene`, now also given to water) tints what's
+    behind it by its own colour once more for each clarity of depth seen through it, channel by channel (Beer-Lambert). The depth seen through is the
+    eye distance from the water's surface to the scene's depth behind it, through the scene's inverse projection, held to eight clarities.
+  - **Chronicle's switch.** `DC_NOKTUS_WATER_CLARITY` sets it.
+  - **Why it's off.** The towns' water has no colour of its own: `fishing_sign`'s surfaces are 128, 128, 128, alpha 128 (the game's neutral), a
+    clear refraction. So a colour by depth needs a colour the game doesn't give (for the owner, below).
+  - **Tests:** `tests/water.cpp`. Water at half strength, seen through one clarity, halves what's behind once more.
+  - **To do before it's turned on:**
+    - It reads depth back to eye distance through the point lights' header, so it only runs in frames with a sun or a point light given, on the
+      linear scene; a pit with no torch near would flicker between tinted and flat. Water needs a way back of its own: the draw's inverse
+      projection, in its object constants, since the push block is full.
+    - The tint multiplies in the display's encoding, as the game's blends do: halving the encoded value is about a fifth in linear light, which the
+      clarity's tuning has to allow for.
+
 ## For the owner
 
+0. **Water's colour by depth needs a colour.** The towns' water is neutral (a clear refraction), so the decided "tint is water colour by depth" has
+   nothing to deepen. Options:
+   - **(a)** the map's fog colour, from the game's own data;
+   - **(b)** a colour chosen per map, kept in the recipes;
+   - **(c)** one deep blue-green for all.
+
+   Recommended: (a) by default, with (b) to override where it looks wrong. Until then it's off.
 1. Whether water's look may change in Stage 1 beyond today's (slices 2 to 4), as decision 11 says it does, or only behind a setting.
 2. Ambient occlusion appears under Stage 2 in DECISIONS.md and in Stage 1 in BUILD_ORDER.md (step 9). Which is meant?

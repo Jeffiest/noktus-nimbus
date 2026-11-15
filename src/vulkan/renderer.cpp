@@ -2469,11 +2469,12 @@ private:
         std::copy(draw.world_v.begin(), draw.world_v.end(), object.world_v);
         object.pixel[0] = object_pixels_[index][0];
         object.pixel[1] = object_pixels_[index][1];
-        const bool in_scene = lights_on_ && material.lit && record.view == light_view_ && record.projection == light_projection_;
+        // In the scene the lights light: a lit mesh, for its light, and water, which reads the scene's depth by the same camera.
+        const bool in_scene = lights_on_ && (material.lit || draw.refracts) && record.view == light_view_ && record.projection == light_projection_;
         object.flags = (material.lit ? kObjectLit : 0u) | (draw.vertex_colors ? kObjectVertexColors : 0u) | (material.fogged ? kObjectFogged : 0u) |
-                       (material.albedo != TextureId::None ? kObjectTextured : 0u) | (draw.uv_source == UvSource::Screen ? kObjectScreenUv : 0u) |
+                       (material.albedo != TextureId::None || draw.refracts ? kObjectTextured : 0u) | (draw.uv_source == UvSource::Screen ? kObjectScreenUv : 0u) |
                        (draw.uv_source == UvSource::World ? kObjectWorldUv : 0u) |
-                       (in_scene ? kObjectInScene : 0u) | (in_scene && draw.point_lit ? kObjectPointLights : 0u);
+                       (in_scene ? kObjectInScene : 0u) | (in_scene && material.lit && draw.point_lit ? kObjectPointLights : 0u);
         std::memcpy(static_cast<std::uint8_t *>(frames_[frame_index_].objects.mapped) + index * kObjectStride, &object, sizeof(object));
     }
 
@@ -5256,6 +5257,7 @@ private:
         if (refracting_ && ScreenLinear()) {
             constants.flags |= kUnclipped;
         }
+        constants.water_clarity = refracting_ && std::isfinite(host_.water_clarity) ? std::max(host_.water_clarity, 0.0f) : 0.0f;
         if (material.writes_color) {
             NoteWritten();
         }

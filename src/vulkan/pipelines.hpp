@@ -122,6 +122,7 @@ struct SurfaceConstants {
     float         reactive;       // with motion, how little the history counts: written so, or times what's covered (kCover...)
     std::uint32_t motion_flags;
     float         emissive[3]; // Material::emissive, on the linear scene's screen until its finish
+    float         water_clarity; // water drawn from what's behind it: VulkanHost::water_clarity, 0 for none
 };
 
 constexpr std::uint32_t kStill = 1;              // motion: none, whatever the vertices say

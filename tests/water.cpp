@@ -75,8 +75,7 @@ Picture Scene(noktus::Renderer &renderer, noktus::TextureId stripes, bool water,
         surface.material.wrap_u = surface.material.wrap_v = noktus::Wrap::Clamp;
         surface.uv_source = noktus::UvSource::Screen;
         surface.refracts = true;
-        const noktus::Color full = {255.0f / 128.0f, 255.0f / 128.0f, 255.0f / 128.0f, 1}; // the game's 128 being the texture's own colour
-        const auto          plane = Rect(10.0f, -0.6f, 0.6f, full, 0.0f, -0.1f);
+        const auto plane = Rect(10.0f, -0.6f, 0.6f, white, 0.0f, -0.1f); // what's behind as it is
         renderer.Draw(plane, kQuad, surface);
         if (writes_depth) {
             // Drawn after the water and behind it: hidden by the depth it wrote, as on the PS2.
@@ -90,6 +89,36 @@ Picture Scene(noktus::Renderer &renderer, noktus::TextureId stripes, bool water,
     Picture picture;
     picture.pixels = noktus::ReadScreen(renderer, &picture.width, &picture.height);
     return picture;
+}
+
+// The wall, and water half its colour's strength in front of it, with a light given so the scene the water reads its depth by is known; the water's
+// mean brightness over its middle.
+double Deep(noktus::Renderer &renderer, noktus::TextureId stripes) {
+    const noktus::Color white = {1, 1, 1, 1};
+    renderer.BeginTick();
+    renderer.SetPass(noktus::Pass::Ground);
+    renderer.AddPointLight({.position = {0, 0, 1000}, .color = {0, 0, 0, 1}, .range = 1.0f});
+    noktus::MeshDraw wall = Plain(stripes);
+    wall.material.depth_write = true;
+    const auto far = Rect(50.0f, -1.0f, 1.0f, white, 32.0f);
+    renderer.Draw(far, kQuad, wall);
+    renderer.SetPass(noktus::Pass::Water);
+    noktus::MeshDraw surface = Plain(noktus::TextureId::None);
+    surface.material.blend = noktus::Blend::Alpha;
+    surface.material.depth_write = false;
+    surface.uv_source = noktus::UvSource::Screen;
+    surface.refracts = true;
+    const auto plane = Rect(10.0f, -0.6f, 0.6f, {0.5f, 0.5f, 0.5f, 1}, 0.0f, 0.0f);
+    renderer.Draw(plane, kQuad, surface);
+    renderer.EndTick();
+    std::uint32_t                   width = 0;
+    std::uint32_t                   height = 0;
+    const std::vector<std::uint8_t> pixels = noktus::ReadScreen(renderer, &width, &height);
+    double                          sum = 0.0;
+    for (std::uint32_t x = 250; x < 390; x++) {
+        sum += pixels[(static_cast<std::size_t>(240) * width + x) * 4];
+    }
+    return sum / 140.0;
 }
 
 } // namespace
@@ -141,6 +170,22 @@ int main() {
         Check("and what's drawn after it behind it stays hidden", green == 0);
         renderer->DestroyTexture(stripes);
     }
+    // Through more water, what's behind is tinted by the water's colour more: here 40 units of it, one clarity's worth, a half tint once more.
+    host.linear = true;
+    double shallow = 0.0;
+    double deep = 0.0;
+    for (const float clarity : {0.0f, 40.0f}) {
+        host.water_clarity = clarity;
+        auto renderer = noktus::CreateVulkanRenderer(host);
+        renderer->SetCamera({kIdentity, kPerspective});
+        const noktus::TextureId          stripes = renderer->CreateTexture({.name = "water stripes", .width = 2, .height = 1, .has_alpha = false});
+        const std::array<std::uint8_t, 8> texels = {0, 0, 0, 255, 255, 255, 255, 255};
+        renderer->UpdateTexture(stripes, 0, {0, 0, 2, 1}, texels);
+        (clarity == 0.0f ? shallow : deep) = Deep(*renderer, stripes);
+        renderer->DestroyTexture(stripes);
+    }
+    std::printf("water's mean through 40 units: %.1f as the game drew it, %.1f by depth\n", shallow, deep);
+    Check("seen through deep water, what's behind takes on more of its colour", deep < shallow * 0.85 && deep > shallow * 0.3);
     std::printf("%s\n", g_failures == 0 ? "all passed" : "FAILURES");
     return g_failures == 0 ? 0 : 1;
 }
