@@ -74,7 +74,7 @@ struct VulkanHost {
     float         bloom = 0.0f;                        /**< With linear, how much of the light past white spreads around what gives it, at the frame's finish (Bloom in renderer.cpp). 0 is none. */
     float         water_clarity = 60.0f;               /**< Water (MeshDraw::refracts) as real water: what's behind taken by it with depth (at 60, about a quarter of the red over 25 units),
                                                             its own colour scattered back, small waves on its surface, and what it reflects by the angle it's seen at. 0 for water as the game drew it. */
-    bool          planar_reflections = true;           /**< Water reflects the scene drawn again from a camera mirrored in its plane; off, it marches over the screen (screen-space). */
+    bool          planar_reflections = true;           /**< At start: see SetPlanarReflections. */
     float         world_units_per_metre = 1.0f;        /**< How many of the scene's units make a metre: water's waves are sized and move by it. */
     float         tone_map_toe = 0.0f;                 /**< With linear, Khronos PBR Neutral's offset for darks: the reference's 0.04 cancels PBR surfaces' specular lift, which the game's surfaces haven't, so 0 leaves its darks as they are. */
     bool          motion_view = false;                 /**< With motion, the window shows it in place of the picture, and so does a picture read back: direction as hue, length as brightness (full at a hundredth of the picture), reactive in magenta. For checking by eye. Feedback effects still see the picture. */
@@ -233,6 +233,10 @@ void SetAnisotropy(Renderer &renderer, int samples);
 
 /** How edges are smoothed from the next frame on. Either writes motion as VulkanHost::motion does (SMAA for its reactive, to leave the 2D alone), and needs it or taa_ready made at start, and a GPU that can, else it's drawn as Off. */
 void SetAntiAliasing(Renderer &renderer, AntiAliasing mode);
+
+/** Water's reflections: planar (the scene drawn again from a camera mirrored in its plane), or, off, screen-space, where they miss the area's own
+    cube map drawn by a probe at the camera. Takes effect from the next frame. */
+void SetPlanarReflections(Renderer &renderer, bool planar);
 
 /**
  * How large the picture is drawn, by the window's size, from the next tick on: above 1 supersamples, the picture drawn larger and filtered down to the

@@ -147,6 +147,7 @@ public:
         frame_limit_.store(host.frame_limit);
         anisotropy_.store(host.anisotropy);
         anti_aliasing_.store(host.anti_aliasing);
+        planar_.store(host.planar_reflections);
         render_scale_ = host.render_scale;
         limit_followed_ = host.frame_limit;
         CreateFrames();
@@ -837,6 +838,7 @@ public:
     }
     void          SetAnisotropy(int samples) { anisotropy_.store(samples); }
     void          SetAntiAliasing(AntiAliasing mode) { anti_aliasing_.store(mode); }
+    void          SetPlanarReflections(bool planar) { planar_.store(planar); }
     void          SetTickRate(double ticks_per_second) {
         const std::scoped_lock hand(hand_lock_);
         tick_clock_.SetTickLength(1.0 / ticks_per_second);
@@ -1878,6 +1880,7 @@ private:
             const std::vector<std::uint32_t> &plan = order_.Plan(tick);
             environment_made_ = false;
             probe_drawn_ = -1;
+            planar_now_ = planar_.load();
             environment_up_ = EnvironmentUp(tick);
             FindReflection(tick);
             PoseCastersEarly(tick, plan);
@@ -2229,7 +2232,7 @@ private:
     void FindReflection(const Tick &tick) {
         reflects_.assign(tick.meshes.size(), 0);
         reflection_water_ = -1;
-        if (!host_.planar_reflections || host_.water_clarity <= 0.0f || !std::isfinite(host_.water_clarity) || tick.meshes.size() >= kMostObjects) {
+        if (!planar_now_ || host_.water_clarity <= 0.0f || !std::isfinite(host_.water_clarity) || tick.meshes.size() >= kMostObjects) {
             return;
         }
         // The nearest water: the one that matters most, where the frame's water lies in more than one plane.
@@ -5744,7 +5747,7 @@ private:
     // only what the mirror missed, and the sky's cube does). Characters aren't in it, nor water. Faces not drawn yet are the sky's (MakeEnvironment).
     // As the reflection, it's drawn as the game's surfaces are: lit by the game's own lights. Only on the linear scene, as the cube holds linear light.
     void RenderProbeFace(const Tick &tick, const std::vector<std::uint32_t> &plan) {
-        if (host_.planar_reflections || !ScreenLinear() || host_.water_clarity <= 0.0f || !std::isfinite(host_.water_clarity)) {
+        if (planar_now_ || !ScreenLinear() || host_.water_clarity <= 0.0f || !std::isfinite(host_.water_clarity)) {
             probe_faces_ = 0;
             return;
         }
@@ -6435,6 +6438,8 @@ private:
     Plane                                 reflection_plane_;
     mutable std::vector<ObjectConstants>  object_copies_;             // with planar reflections: each mesh's constants as written, kept where the CPU reads fast
     bool                                  water_planar_ = false;      // the water being drawn reads the planar reflection
+    std::atomic<bool>                     planar_{true};              // SetPlanarReflections, from any thread
+    bool                                  planar_now_ = true;         // this frame's, taken as it begins
     static constexpr std::uint32_t        kEnvironmentSize = 32;      // the generic environment's faces, texels a side
     EnvironmentMap                        environment_;               // the generic environment (MakeEnvironment), made at the frame's first water
     bool                                  environment_made_ = false;  // this frame
@@ -6574,6 +6579,10 @@ void SetRenderScale(Renderer &renderer, float scale) {
 
 void SetAntiAliasing(Renderer &renderer, AntiAliasing mode) {
     static_cast<VulkanRenderer &>(renderer).SetAntiAliasing(mode);
+}
+
+void SetPlanarReflections(Renderer &renderer, bool planar) {
+    static_cast<VulkanRenderer &>(renderer).SetPlanarReflections(planar);
 }
 
 void SetAnisotropy(Renderer &renderer, int samples) {
