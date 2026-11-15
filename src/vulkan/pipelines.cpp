@@ -77,7 +77,7 @@ Pipelines::Pipelines(VkDevice device, VkPhysicalDevice physical, std::filesystem
         smaa_resolve_module_ = Module(k_smaa_resolve_frag, sizeof(k_smaa_resolve_frag));
     }
 
-    std::array<VkDescriptorSetLayoutBinding, 5> bindings = {};
+    std::array<VkDescriptorSetLayoutBinding, 6> bindings = {};
     bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     bindings[0].descriptorCount = 1;
     bindings[0].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
@@ -97,6 +97,10 @@ Pipelines::Pipelines(VkDevice device, VkPhysicalDevice physical, std::filesystem
     bindings[4].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     bindings[4].descriptorCount = 1;
     bindings[4].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+    bindings[5].binding = 5; // and its planar reflection
+    bindings[5].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    bindings[5].descriptorCount = 1;
+    bindings[5].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
     VkDescriptorSetLayoutCreateInfo layout = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
     layout.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
     layout.bindingCount = static_cast<std::uint32_t>(bindings.size());

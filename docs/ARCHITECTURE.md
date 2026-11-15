@@ -141,7 +141,7 @@ Draft, to refine as each feature exists:
 | Light probes | Sparse, sky only | | | Dense, fast refresh |
 | Bounce light | Off | | On | On, fastest refresh |
 | Real light count (fires, lamps) | Nearest few | | | All |
-| Reflections | Sky only | | | Full |
+| Reflections | Screen-space, generic cube maps where it misses | | Planar on water | Planar on water |
 | Water quality | | | | |
 | Material maps, parallax | | | | |
 | Depth of field, haze, bloom | | | | |

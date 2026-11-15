@@ -67,6 +67,14 @@ someone to add later, but don't cater to them.
   dull and grey. The owner, 2026-11-15 ("The water should look and behave more like real water without too much performance impact in a PBR like way.
   with a slight shift to a "fantasy blue" if the water is too dull and grey"): water's look changes by default in Stage 1. See
   [STEP10_PLAN.md](STEP10_PLAN.md).
+- **Water's reflections are planar at High.** The scene drawn again from a camera mirrored in the water's plane: screen-space reflections on water
+  are bad when the camera turns. Below High, screen-space reflections, with generic cube maps where they miss. Ray-traced reflections are kept in mind
+  for when FSR and DLSS are added, but not wired up. The owner, 2026-11-15 ("Lets do planar reflections; I strongly dislike screenspace reflections
+  over water when rotating the camera ... The low setting we should use generic cubemaps for the fallback of missed screenspace reflections when
+  reflections are not on high. We should also consider implemented ray tracing when we implement FSR and DLSS ... but to not outwardly wire it up").
+  See [STEP10_PLAN.md](STEP10_PLAN.md).
+  The generic cube maps are generated from the frame's sky; ideally, cube maps made from each area itself (the owner, 2026-11-15: "I approve of using
+  generated cube maps of the sky", "Ideally we would use a cubemap made from the projection of each area").
 - **Render resolution, with menus at full resolution.** Fullscreen is always the screen's own size. A render scale (25% to 100%, with 720p, 1080p,
   1440p and 2160p steps) sets the world's size, and the interface and menus are drawn at the window's own size, as modern games do. FSR or DLSS
   later replace the upscale in its place. The owner, 2026-11-15: see [RENDER_SCALE.md](RENDER_SCALE.md).

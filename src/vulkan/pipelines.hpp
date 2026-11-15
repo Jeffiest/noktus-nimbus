@@ -70,6 +70,8 @@ constexpr std::uint32_t kObjectScreenUv = 16;
 constexpr std::uint32_t kObjectWorldUv = 32;
 constexpr std::uint32_t kObjectInScene = 64;      // in the scene the point lights and the sun light (lights.glsl): its eye position is worked out, and the sun's shadow falls on it
 constexpr std::uint32_t kObjectPointLights = 128; // and the point lights of its cluster add
+constexpr std::uint32_t kObjectClipped = 512;     // drawn into water's reflection: what's below the water's plane isn't drawn. The plane, in the object's own
+                                                  // space, is previous_mvp's first column: drawn into a surface, it has no motion to need it
 constexpr std::uint32_t kObjectWater = 256;       // unlit water drawn from what's behind it: normal_axes and world_u.yzw place it in the world in metres, world_u.x is the time in seconds, world_v the frame on the target
 
 // Point lights (lights.glsl), clustered: the view split into a grid of tiles across and slices in depth, each cell holding the lights that reach into it.
@@ -124,7 +126,11 @@ struct SurfaceConstants {
     std::uint32_t motion_flags;
     float         emissive[3]; // Material::emissive, on the linear scene's screen until its finish
     float         water_clarity; // water drawn from what's behind it: VulkanHost::water_clarity, 0 for none
+    std::uint32_t water_flags;   // kWaterPlanar, kWaterReflectionLinear
 };
+
+constexpr std::uint32_t kWaterPlanar = 1;           // this water's reflection is the planar one drawn this frame (binding 5)
+constexpr std::uint32_t kWaterReflectionLinear = 2; // which holds linear light
 
 constexpr std::uint32_t kStill = 1;              // motion: none, whatever the vertices say
 constexpr std::uint32_t kCoverAlpha = 2;         // reactive: the draw's alpha, times SurfaceConstants::reactive

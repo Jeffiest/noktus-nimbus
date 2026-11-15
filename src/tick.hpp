@@ -117,6 +117,9 @@ struct Tick {
         std::uint32_t vertex_count = 0;
         std::uint32_t first_index = 0;
         std::uint32_t index_count = 0;
+        Vec3          water_low{1.0f, 1.0f, 1.0f};     /**< Water drawn from what's behind it: its mesh's box, for its plane (planar reflections). */
+        Vec3          water_high{-1.0f, -1.0f, -1.0f}; /**< Low past high: none. */
+        float         water_near = 0.0f;               /**< And where its box's centre lands in depth, 1 near and 0 far: the nearest water is reflected. */
     };
 
     /** A 2D draw, its vertices held in flat_vertices. */

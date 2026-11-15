@@ -590,6 +590,11 @@ public:
         record.scene_light = scene_light_;
         record.nearness = record.classed.draw_class == DrawClass::Opaque ? Nearness(EyeFrom(draw), mesh->bounds) : 0.0f; // only the opaque are sorted by it
         record.depth_key = Blended(record.classed) ? CentreDepth(Multiply(camera_.projection, EyeFrom(draw)), mesh->bounds) : 0.0f;
+        if (draw.refracts && !mesh->bounds.Empty()) {
+            record.water_low = mesh->bounds.low; // its plane through the box's middle (WaterPlane), where it's flat enough
+            record.water_high = mesh->bounds.high;
+            record.water_near = CentreDepth(Multiply(camera_.projection, EyeFrom(draw)), mesh->bounds);
+        }
         AddMesh(std::move(record));
     }
 
@@ -645,6 +650,10 @@ public:
         record.nearness = record.classed.draw_class == DrawClass::Opaque ? Nearness(EyeFrom(draw), BoundsOf(vertices)) : 0.0f;
         record.depth_key = Blended(record.classed) ? CentreDepth(Multiply(camera_.projection, EyeFrom(draw)), BoundsOf(vertices)) : 0.0f;
         record.immediate = true;
+        if (draw.refracts) {
+            WaterBox(vertices, &record);
+            record.water_near = CentreDepth(Multiply(camera_.projection, EyeFrom(draw)), BoundsOf(vertices));
+        }
         record.first_vertex = static_cast<std::uint32_t>(tick_->vertices.size());
         record.vertex_count = static_cast<std::uint32_t>(vertices.size());
         record.first_index = static_cast<std::uint32_t>(tick_->indices.size());
@@ -652,6 +661,31 @@ public:
         tick_->vertices.insert(tick_->vertices.end(), vertices.begin(), vertices.end());
         tick_->indices.insert(tick_->indices.end(), indices.begin(), indices.end());
         AddMesh(std::move(record));
+    }
+
+    // Water's box for its plane: flat along one of its axes but for its ripples, and there at its rest, the height most of its points keep: the
+    // median.
+    static void WaterBox(std::span<const Vertex3D> vertices, Tick::MeshRecord *record) {
+        const Bounds box = BoundsOf(vertices);
+        if (box.Empty()) {
+            return;
+        }
+        const std::array<float, 3> extent = {box.high.x - box.low.x, box.high.y - box.low.y, box.high.z - box.low.z};
+        const std::size_t          axis = static_cast<std::size_t>(std::ranges::min_element(extent) - extent.begin());
+        if (!(std::ranges::max(extent) > 0.0f) || extent[axis] > std::ranges::max(extent) * kWaterFlatness) {
+            return;
+        }
+        std::vector<float> along;
+        along.reserve(vertices.size());
+        for (const Vertex3D &vertex : vertices) {
+            along.push_back(axis == 0 ? vertex.position.x : axis == 1 ? vertex.position.y : vertex.position.z);
+        }
+        std::ranges::nth_element(along, along.begin() + static_cast<std::ptrdiff_t>(along.size() / 2));
+        const float rest = along[along.size() / 2];
+        record->water_low = box.low;
+        record->water_high = box.high;
+        (axis == 0 ? record->water_low.x : axis == 1 ? record->water_low.y : record->water_low.z) = rest;
+        (axis == 0 ? record->water_high.x : axis == 1 ? record->water_high.y : record->water_high.z) = rest;
     }
 
     void BeginTick() override {
@@ -1281,6 +1315,11 @@ private:
     // Everything sized from the window, made again. What's in the surfaces comes across, for a surface written once and only read since.
     void Reshape(const Tick::Reshape &shape) {
         Check(vkDeviceWaitIdle(gpu_.Device()), "vkDeviceWaitIdle");
+        if (reflection_ != TextureId::None) { // made again at the new size when next wanted
+            gpu_.DestroyImage(textures_.at(reflection_));
+            textures_.erase(reflection_);
+            reflection_ = TextureId::None;
+        }
         target_width_ = shape.width;
         target_height_ = shape.height;
         out_width_ = shape.window_width;
@@ -1836,8 +1875,10 @@ private:
         try {
             PrepareObjects(tick);
             const std::vector<std::uint32_t> &plan = order_.Plan(tick);
+            FindReflection(tick);
             PoseCastersEarly(tick, plan);
             RenderShadows(tick);
+            RenderReflection(tick, plan);
             for (const std::uint32_t index : plan) {
                 if (early_[index] != 0) {
                     continue; // played already, before the sun's shadows
@@ -2173,6 +2214,262 @@ private:
     const ShadowMap &SampledShadowMap() const { return shadows_on_ && shadow_map_.image != VK_NULL_HANDLE ? shadow_map_ : shadow_stand_in_; }
 
     // Whether a mesh casts a shadow from this frame's sun: asked to, solid or a cutout, and of the sun's scene.
+    // Water's planar reflection (VulkanHost::planar_reflections, the owner's choice of 2026-11-15): the tick's solid world drawn again, before anything
+    // reaches the screen, from the camera mirrored in the plane of the nearest water drawn from what's behind it, into an image half the screen's size,
+    // with everything below that plane cut away. Water in that plane reads it where it would have marched over the screen (draw2d.frag with REFRACT).
+    // It's drawn through the screen's own mesh path, into a surface: so as the game's surfaces are, without the screen's linear light, sun shadows or
+    // point lights, lit by the game's own lights. Each mesh drawn gets a second set of constants, after the tick's own.
+    //
+    // First, before anything is posed: which water, its plane, and which water reads it.
+    void FindReflection(const Tick &tick) {
+        reflects_.assign(tick.meshes.size(), 0);
+        reflection_water_ = -1;
+        if (!host_.planar_reflections || host_.water_clarity <= 0.0f || !std::isfinite(host_.water_clarity) || tick.meshes.size() >= kMostObjects) {
+            return;
+        }
+        // The nearest water: the one that matters most, where the frame's water lies in more than one plane.
+        float nearest = -1.0f;
+        for (std::size_t index = 0; index < tick.meshes.size(); index++) {
+            const Tick::MeshRecord &record = tick.meshes[index];
+            Plane                   plane;
+            if (IsPlanarWater(record) && record.water_near > nearest && WaterPlane(tick, index, &plane)) {
+                nearest = record.water_near;
+                reflection_water_ = static_cast<std::int64_t>(index);
+                reflection_plane_ = plane;
+            }
+        }
+        if (reflection_water_ < 0) {
+            return;
+        }
+        // Other water in the same plane reads the same reflection; the rest marches over the screen.
+        const std::uint32_t view = tick.meshes[static_cast<std::size_t>(reflection_water_)].view;
+        for (std::size_t index = 0; index < tick.meshes.size(); index++) {
+            Plane other;
+            if (IsPlanarWater(tick.meshes[index]) && tick.meshes[index].view == view && WaterPlane(tick, index, &other) && SamePlane(reflection_plane_, other)) {
+                reflects_[index] = 1;
+            }
+        }
+    }
+
+    // Whether a mesh, the command's, is drawn into the reflection: the solid world seen by the water's own camera, and the sky.
+    bool Mirrored(const Tick &tick, std::uint32_t command, std::size_t index) const {
+        if (reflection_water_ < 0 || tick.meshes.size() + index >= kMostObjects) {
+            return false;
+        }
+        const Tick::MeshRecord &record = tick.meshes[index];
+        const bool              sky = tick.passes[command] == Pass::Sky;
+        return Reflected(record, sky) && (sky || record.view == tick.meshes[static_cast<std::size_t>(reflection_water_)].view);
+    }
+
+    void RenderReflection(const Tick &tick, const std::vector<std::uint32_t> &plan) {
+        if (reflection_water_ < 0) {
+            return;
+        }
+        const std::size_t       base = tick.meshes.size();
+        const Tick::MeshRecord &water = tick.meshes[static_cast<std::size_t>(reflection_water_)];
+        PauseRendering();
+        Frame                &frame = frames_[frame_index_];
+        const VkCommandBuffer commands = frame.commands;
+        CopiesDone(commands); // the last frame's water is done reading it
+        const std::uint32_t   width = std::max(target_width_ / 2, 1u);
+        const std::uint32_t   height = std::max(target_height_ / 2, 1u);
+        if (reflection_ == TextureId::None) {
+            Placement placement = target_;
+            placement.width = width;
+            placement.height = height;
+            placement.scale_x *= static_cast<float>(width) / static_cast<float>(target_width_);
+            placement.scale_y *= static_cast<float>(height) / static_cast<float>(target_height_);
+            placement.offset_x *= static_cast<float>(width) / static_cast<float>(target_width_);
+            placement.offset_y *= static_cast<float>(height) / static_cast<float>(target_height_);
+            Image image = MakeSurfaceImage(placement, true, true);
+            ClearNewSurface(commands, image);
+            reflection_ = static_cast<TextureId>(++next_texture_);
+            textures_[reflection_] = image;
+        }
+        const Image &image = textures_.at(reflection_);
+        const Mat4   mirror = Mirror(reflection_plane_, true);
+        // The sky drawn by another camera, around it: its directions mirrored, not its place.
+        const Mat4   mirror_turn = Mirror(reflection_plane_, false);
+        // The second set of constants: as the screen's, seen in the mirror, cut at the water, and snapped to the reflection's own pixels.
+        auto *const                objects = static_cast<std::uint8_t *>(frame.objects.mapped);
+        std::vector<std::uint32_t> drawn;
+        bool                       on_screen = true;
+        for (const std::uint32_t command : plan) {
+            if (const auto *draw_to = std::get_if<Tick::DrawTo>(&tick.commands[command])) {
+                on_screen = draw_to->target == TextureId::None;
+                continue;
+            }
+            const auto *mesh = std::get_if<Tick::Mesh>(&tick.commands[command]);
+            if (mesh == nullptr || !on_screen || mesh->index >= object_copies_.size() || !Mirrored(tick, command, mesh->index)) {
+                continue;
+            }
+            const Tick::MeshRecord &record = tick.meshes[mesh->index];
+            const bool              sky = tick.passes[command] == Pass::Sky;
+            ObjectConstants         object = object_copies_[mesh->index];
+            const Mat4              world = Multiply(record.draw.projection, object_worlds_[mesh->index]);
+            const Mat4 mvp = Multiply(Multiply(Multiply(record.projection, views_[record.view]), sky && record.view != water.view ? mirror_turn : mirror), world);
+            std::memcpy(object.mvp, mvp.data(), sizeof(object.mvp));
+            object.flags &= ~(kObjectInScene | kObjectPointLights | kObjectWater);
+            // The sky is drawn around the camera, not at its place in the world: it's mirrored, but never cut.
+            if (!sky) {
+                object.flags |= kObjectClipped;
+                // The plane where the object's points are: n . (world p) + d, with the world's matrix transposed onto it.
+                const Plane &plane = reflection_plane_;
+                for (std::size_t column = 0; column < 4; column++) {
+                    object.previous_mvp[column] = world[column * 4 + 0] * plane.n.x + world[column * 4 + 1] * plane.n.y + world[column * 4 + 2] * plane.n.z +
+                                                  world[column * 4 + 3] * plane.d;
+                }
+            }
+            object.pixel[0] = 2.0f * image.scale_x / static_cast<float>(image.width) / 16.0f;
+            object.pixel[1] = 2.0f * image.scale_y / static_cast<float>(image.height) / 16.0f;
+            std::memcpy(objects + (base + mesh->index) * kObjectStride, &object, sizeof(object));
+            drawn.push_back(mesh->index);
+        }
+        if (drawn.empty()) {
+            std::ranges::fill(reflects_, 0);
+            reflection_water_ = -1;
+            return;
+        }
+        // Cleared clear: where nothing is drawn, the water shows the sky instead (draw2d.frag). Drawn into as a surface, without the screen's
+        // first-draw clear, and holding what the screen holds (linear light or not) from the start, so nothing converts it.
+        const VkClearColorValue       nothing = {{0.0f, 0.0f, 0.0f, 0.0f}};
+        const VkImageSubresourceRange range = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        vkCmdClearColorImage(commands, image.image, VK_IMAGE_LAYOUT_GENERAL, &nothing, 1, &range);
+        // Its depth, after the last frame's drawing into it is done: what it held isn't kept.
+        Barrier(commands, image.depth, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, 1, kDepthAspects);
+        const VkClearDepthStencilValue far = {0.0f, 0}; // reverse depth: 0 is far
+        const VkImageSubresourceRange  depth_range = {kDepthAspects, 0, 1, 0, 1};
+        vkCmdClearDepthStencilImage(commands, image.depth, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &far, 1, &depth_range);
+        Barrier(commands, image.depth, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+                VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+                VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, 1, kDepthAspects);
+        CopiesDone(commands);
+        const bool first = first_pass_;
+        drawing_to_ = reflection_;
+        first_pass_ = false;
+        NoteHeld(reflection_, DrawingLinear());
+        auto *const base_bytes = static_cast<std::uint8_t *>(frame.uploads.mapped);
+        for (const std::uint32_t index : drawn) {
+            const Tick::MeshRecord &record = tick.meshes[index];
+            MeshDraw                draw = record.draw;
+            // Seen in a mirror, every triangle turns the other way round.
+            draw.material.cull = draw.material.cull == Cull::Back ? Cull::Front : draw.material.cull == Cull::Front ? Cull::Back : draw.material.cull;
+            if (!record.immediate) {
+                const Mesh &mesh = meshes_.at(record.draw.mesh);
+                RecordMesh(draw, record.classed, base + index, mesh.vertices.buffer, 0, mesh.indices.buffer, 0, {mesh.vertices.buffer, 0, sizeof(GpuVertex3D)});
+                continue;
+            }
+            if (!placed_immediates_[index].placed) {
+                std::span<const Vertex3D> vertices = tick.Vertices(record.first_vertex, record.vertex_count);
+                const std::int32_t        match = Moving() ? link_.meshes[index] : -1;
+                if (match >= 0 && link_.blend[index] != 0) {
+                    const Tick::MeshRecord &earlier = before_->meshes[static_cast<std::size_t>(match)];
+                    BlendVertices(before_->Vertices(earlier.first_vertex, earlier.vertex_count), vertices, moment_->at, &blended_);
+                    vertices = blended_;
+                }
+                const auto         indices = tick.Indices(record);
+                const VkDeviceSize vertex_bytes = vertices.size() * sizeof(GpuVertex3D);
+                if (uploads_used_ + vertex_bytes + indices.size_bytes() + 16 + restoring_bytes_ > kUploadBytes) {
+                    continue; // as the screen's draw would be dropped
+                }
+                const VkDeviceSize vertex_offset = uploads_used_;
+                WriteVertices(reinterpret_cast<GpuVertex3D *>(base_bytes + vertex_offset), vertices);
+                const VkDeviceSize index_offset = (vertex_offset + vertex_bytes + 3) & ~VkDeviceSize{3};
+                std::memcpy(base_bytes + index_offset, indices.data(), indices.size_bytes());
+                uploads_used_ = (index_offset + indices.size_bytes() + 15) & ~VkDeviceSize{15};
+                placed_immediates_[index] = {true, vertex_offset, index_offset}; // the screen draws it from the same place
+            }
+            const PlacedImmediate &placed = placed_immediates_[index];
+            RecordMesh(draw, record.classed, base + index, frame.uploads.buffer, placed.vertex_offset, frame.uploads.buffer, placed.index_offset,
+                       {frame.uploads.buffer, placed.vertex_offset, sizeof(GpuVertex3D)});
+        }
+        PauseRendering();
+        drawing_to_ = TextureId::None;
+        first_pass_ = first;
+        // What it holds, kept for the water: it's drawn anew each frame, so the scene's finish needn't convert it (linear_held_).
+        reflection_linear_ = linear_held_.contains(reflection_);
+        NoteHeld(reflection_, false);
+    }
+
+    // How flat water must be to have a plane: its ripples within this share of its width.
+    static constexpr float kWaterFlatness = 0.05f;
+
+    // A plane in the world, n . x + d = 0, n towards the eye.
+    struct Plane {
+        Vec3  n;
+        float d = 0.0f;
+    };
+
+    static bool IsPlanarWater(const Tick::MeshRecord &record) {
+        return record.draw.refracts && !record.draw.material.lit && record.draw.uv_source == UvSource::Screen && !record.interface_target &&
+               record.water_low.x <= record.water_high.x;
+    }
+
+    // What the mirror shows: the solid world on the screen, the sky, and nothing of the interface or water.
+    static bool Reflected(const Tick::MeshRecord &record, bool sky) {
+        const Material &material = record.draw.material;
+        if (record.draw.refracts || record.interface_target || record.interface_depth || !material.writes_color || material.shadow_volume != ShadowVolume::None ||
+            record.draw.index_count == 0) {
+            return false;
+        }
+        return sky || record.classed.draw_class == DrawClass::Opaque || record.classed.draw_class == DrawClass::Cutout;
+    }
+
+    // The plane a water draw lies in, from its box (flat along one of its object's axes) placed by its matrices, facing its camera.
+    bool WaterPlane(const Tick &tick, std::size_t index, Plane *plane) const {
+        const Tick::MeshRecord &record = tick.meshes[index];
+        const Vec3             &low = record.water_low;
+        const Vec3             &high = record.water_high;
+        const std::array<float, 3> extent = {high.x - low.x, high.y - low.y, high.z - low.z};
+        const std::size_t          axis = static_cast<std::size_t>(std::ranges::min_element(extent) - extent.begin());
+        const float                widest = std::ranges::max(extent);
+        if (!(widest > 0.0f) || extent[axis] > widest * kWaterFlatness) {
+            return false;
+        }
+        const Mat4  world = Multiply(record.draw.projection, object_worlds_[index]);
+        const auto  column = [&](std::size_t c) { return Vec3{world[c * 4], world[c * 4 + 1], world[c * 4 + 2]}; };
+        const Vec3  a = column((axis + 1) % 3);
+        const Vec3  b = column((axis + 2) % 3);
+        Vec3        n = {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+        const float length = std::sqrt(n.x * n.x + n.y * n.y + n.z * n.z);
+        if (!(length > 1e-12f) || !std::isfinite(length)) {
+            return false;
+        }
+        n = {n.x / length, n.y / length, n.z / length};
+        const Vec3 centre = {(low.x + high.x) * 0.5f, (low.y + high.y) * 0.5f, (low.z + high.z) * 0.5f};
+        const Vec3 point = {world[0] * centre.x + world[4] * centre.y + world[8] * centre.z + world[12], world[1] * centre.x + world[5] * centre.y + world[9] * centre.z + world[13],
+                            world[2] * centre.x + world[6] * centre.y + world[10] * centre.z + world[14]};
+        float d = -(n.x * point.x + n.y * point.y + n.z * point.z);
+        Mat4  eye_to_world{};
+        if (!Invert(views_[record.view], &eye_to_world)) {
+            return false;
+        }
+        const Vec3 eye = {eye_to_world[12], eye_to_world[13], eye_to_world[14]};
+        if (n.x * eye.x + n.y * eye.y + n.z * eye.z + d < 0.0f) {
+            n = {-n.x, -n.y, -n.z};
+            d = -d;
+        }
+        *plane = {n, d};
+        return true;
+    }
+
+    // Two water planes close enough to share one reflection: facing alike, and 15 centimetres apart at most.
+    bool SamePlane(const Plane &a, const Plane &b) const {
+        const float metre = host_.world_units_per_metre > 0.0f && std::isfinite(host_.world_units_per_metre) ? host_.world_units_per_metre : 1.0f;
+        return a.n.x * b.n.x + a.n.y * b.n.y + a.n.z * b.n.z > 0.9999f && std::abs(a.d - b.d) < 0.15f * metre;
+    }
+
+    // Reflection in the plane: x - 2 (n . x + d) n, as a matrix of columns; without its place, directions alone are turned.
+    static Mat4 Mirror(const Plane &plane, bool place) {
+        const Vec3 &n = plane.n;
+        const float d = place ? plane.d : 0.0f;
+        return {1.0f - 2.0f * n.x * n.x, -2.0f * n.y * n.x,        -2.0f * n.z * n.x,        0.0f,
+                -2.0f * n.x * n.y,       1.0f - 2.0f * n.y * n.y,  -2.0f * n.z * n.y,        0.0f,
+                -2.0f * n.x * n.z,       -2.0f * n.y * n.z,        1.0f - 2.0f * n.z * n.z,  0.0f,
+                -2.0f * d * n.x,         -2.0f * d * n.y,          -2.0f * d * n.z,          1.0f};
+    }
+
     bool Casts(const Tick::MeshRecord &record, std::size_t index) const {
         const DrawClass draw_class = record.classed.draw_class;
         return record.draw.casts_shadow && index < kMostObjects && (draw_class == DrawClass::Opaque || draw_class == DrawClass::Cutout) &&
@@ -2185,7 +2482,7 @@ private:
     void PoseCastersEarly(const Tick &tick, const std::vector<std::uint32_t> &plan) {
         early_.assign(tick.commands.size(), 0);
         placed_immediates_.assign(tick.meshes.size(), {}); // every frame: offsets from another frame mean nothing
-        if (!shadows_on_) {
+        if (!shadows_on_ && reflection_water_ < 0) {
             return;
         }
         std::unordered_map<std::uint64_t, int> poses; // a mesh's poses in the tick; -1 where it's drawn before one
@@ -2202,7 +2499,8 @@ private:
                 if (!record.immediate) {
                     const auto mesh = static_cast<std::uint64_t>(record.draw.mesh);
                     drawn.insert(mesh);
-                    if (Casts(record, step->index)) {
+                    // Posed early for the sun's shadow, and for water's reflection, drawn too before the screen.
+                    if ((shadows_on_ && Casts(record, step->index)) || Mirrored(tick, index, step->index)) {
                         casting.insert(mesh);
                     }
                 }
@@ -2335,6 +2633,7 @@ private:
         PrepareLights(tick);
         object_pixels_.resize(tick.meshes.size());
         object_worlds_.resize(tick.meshes.size());
+        object_copies_.resize(host_.planar_reflections ? std::min(tick.meshes.size(), kMostObjects) : 0);
         frame_clips_ = motion_ ? history_[history_now_].clips.data() : nullptr;
         frame_drawn_ = motion_ ? history_[history_now_].drawn.data() : nullptr;
         const Image *target = &target_;
@@ -2516,6 +2815,9 @@ private:
                        (draw.uv_source == UvSource::World ? kObjectWorldUv : 0u) |
                        (in_scene ? kObjectInScene : 0u) | (in_scene && material.lit && draw.point_lit ? kObjectPointLights : 0u) | (water ? kObjectWater : 0u);
         std::memcpy(static_cast<std::uint8_t *>(frames_[frame_index_].objects.mapped) + index * kObjectStride, &object, sizeof(object));
+        if (index < object_copies_.size()) {
+            object_copies_[index] = object; // for water's reflection, which mustn't read back from memory the GPU sees
+        }
     }
 
     // The last write to a range, if a frame between ticks may have left anything else there.
@@ -5235,7 +5537,7 @@ private:
 
         VkDescriptorImageInfo descriptor = {pipelines_.SamplerFor(material, object != nullptr ? std::min(anisotropy_.load(), gpu_.MostAnisotropy()) : 0), image.view,
                                             image.surface || refracting_ ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-        std::array<VkWriteDescriptorSet, 5> writes = {};
+        std::array<VkWriteDescriptorSet, 6> writes = {};
         writes[0] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
         writes[0].descriptorCount = 1;
         writes[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
@@ -5267,7 +5569,19 @@ private:
         writes[4].descriptorCount = 1;
         writes[4].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
         writes[4].pImageInfo = &depth;
-        const std::uint32_t written = object == nullptr ? 1u : refracting_ ? 5u : 4u;
+        // Water's planar reflection where this water has one, otherwise a stand-in it doesn't read.
+        Material smooth;
+        smooth.filter = Filter::Linear;
+        smooth.wrap_u = smooth.wrap_v = Wrap::Clamp;
+        const bool                  planar = refracting_ && water_planar_ && reflection_ != TextureId::None;
+        const VkDescriptorImageInfo reflection = planar ? VkDescriptorImageInfo{pipelines_.SamplerFor(smooth), textures_.at(reflection_).view, VK_IMAGE_LAYOUT_GENERAL}
+                                                        : VkDescriptorImageInfo{pipelines_.SamplerFor(smooth), Current(white_).view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        writes[5] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+        writes[5].dstBinding = 5;
+        writes[5].descriptorCount = 1;
+        writes[5].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        writes[5].pImageInfo = &reflection;
+        const std::uint32_t written = object == nullptr ? 1u : refracting_ ? 6u : 4u;
         pipelines_.PushDescriptors()(frame.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.Layout(), 0, written, writes.data());
 
         SurfaceConstants constants = {};
@@ -5299,6 +5613,7 @@ private:
         }
         // Real water is unlit water: its light slots carry its projection instead (ObjectConstants fill).
         constants.water_clarity = refracting_ && !material.lit && std::isfinite(host_.water_clarity) ? std::max(host_.water_clarity, 0.0f) : 0.0f;
+        constants.water_flags = planar ? kWaterPlanar | (reflection_linear_ ? kWaterReflectionLinear : 0u) : 0u;
         if (material.writes_color) {
             NoteWritten();
         }
@@ -5343,6 +5658,7 @@ private:
             refracted.depth_write = refracted.depth_write && !refract;
         }
         const Material &material = refracted;
+        water_planar_ = refract && object < reflects_.size() && reflects_[object] != 0;
         if (refract) {
             BeginRefraction();
         }
@@ -5802,6 +6118,13 @@ private:
     std::array<Image, 8>                  bloom_;                     // bloom's pyramid, made when first wanted
     std::array<Image, 2>                  focus_half_;                // depth of field's half-size pictures, made when first wanted
     Image                                 haze_copy_;                 // heat haze's and fires' heat's copy of the screen, made when first wanted
+    TextureId                             reflection_ = TextureId::None; // water's planar reflection, half the screen's size, made when first wanted (RenderReflection)
+    std::vector<std::uint8_t>             reflects_;                  // for each mesh this frame: water whose plane the reflection was drawn in
+    bool                                  reflection_linear_ = false; // the reflection holds linear light
+    std::int64_t                          reflection_water_ = -1;     // this frame: the water whose plane is reflected, or none
+    Plane                                 reflection_plane_;
+    mutable std::vector<ObjectConstants>  object_copies_;             // with planar reflections: each mesh's constants as written, kept where the CPU reads fast
+    bool                                  water_planar_ = false;      // the water being drawn reads the planar reflection
     struct HeatPlaced {
         HeatConstants constants;
         VkRect2D      scissor{};

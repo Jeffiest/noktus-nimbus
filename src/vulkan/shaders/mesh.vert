@@ -26,6 +26,8 @@ layout(location = 2) noperspective out float v_fog;
 layout(location = 5) out vec3 v_normal; // lit, the normal in the light's space, unnormalised
 layout(location = 6) out vec3 v_eye;     // in the point lights' scene, where it is in the eye's space
 layout(location = 7) out vec3 v_cluster; // and its clip x, y and w, unsnapped, for the cell it's in
+layout(location = 8) out float v_clip;   // drawn into water's reflection: how far above the water's plane, below which it isn't drawn
+layout(location = 9) out vec2 v_ripple;  // water (kObjectWater): its ripple's shift alone, for the fragment shader to add to where on the screen it is
 #ifdef MOTION
 layout(location = 3) out vec4 v_current;  // clip, unsnapped and unjittered
 layout(location = 4) out vec4 v_previous; // the frame before's clip
@@ -34,6 +36,7 @@ layout(location = 4) out vec4 v_previous; // the frame before's clip
 void main() {
     vec4 position = vec4(a_position, 1.0);
     vec4 clip = object.mvp * position;
+    v_clip = (object.flags & kObjectClipped) != 0u ? dot(object.previous_mvp[0], position) : 1.0;
 #ifdef MOTION
     v_current = clip;
     v_previous = object.previous_mvp * vec4(a_previous_position, 1.0);
@@ -89,6 +92,9 @@ void main() {
     v_uv = (object.flags & kObjectWorldUv) != 0u ? vec2(dot(object.world_u, position), dot(object.world_v, position))
          : (object.flags & kObjectScreenUv) != 0u ? clip.xy / clip.w * 0.5 + 0.5 + a_uv
                                             : a_uv;
+    // A place on the screen is not a thing to interpolate with perspective across a triangle: water takes its own from where it's drawn, and its
+    // ripple's shift from here.
+    v_ripple = (object.flags & kObjectWater) != 0u ? a_uv : vec2(0.0);
     v_fog = 1.0;
     if ((object.flags & kObjectFogged) != 0u) {
         float strength = clip.w <= 0.0 ? 0.0 : object.fog.x + object.fog.y / clip.w;

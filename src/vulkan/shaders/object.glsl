@@ -28,6 +28,8 @@ const uint kObjectScreenUv = 16u;
 const uint kObjectWorldUv = 32u;
 const uint kObjectInScene = 64u;      // in the scene the point lights and the sun light (lights.glsl)
 const uint kObjectPointLights = 128u; // and the point lights reach it
+const uint kObjectClipped = 512u;     // drawn into water's reflection: what's below the water's plane isn't drawn; the plane, in the object's own space,
+                                      // is previous_mvp's first column, which a draw into a surface, with no motion, doesn't use
 const uint kObjectWater = 256u;       // unlit water drawn from what's behind it: normal_axes and world_u.yzw place it in the world in metres (mesh.vert),
                                       // world_u.x is the time in seconds, world_v the frame on the target (0 to 1: left, top, right, bottom)
 

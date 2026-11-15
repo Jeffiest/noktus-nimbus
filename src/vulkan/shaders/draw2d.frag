@@ -10,6 +10,7 @@ layout(set = 0, binding = 3) uniform sampler2DArrayShadow shadow_map; // the sun
 #endif
 #ifdef REFRACT
 layout(set = 0, binding = 4) uniform sampler2D scene_depth; // the scene's, attached read-only meanwhile
+layout(set = 0, binding = 5) uniform sampler2D reflection;  // with kWaterPlanar: the scene drawn again, mirrored in the water's plane
 #endif
 
 layout(set = 0, binding = 0) uniform sampler2D albedo;
@@ -27,7 +28,11 @@ layout(push_constant) uniform Surface {
     float emissive_g;
     float emissive_b;
     float water_clarity; // water drawn from what's behind it: through this much of it, what's behind is tinted by the water once more; 0 for none
+    uint water_flags;    // kWaterPlanar, kWaterReflectionLinear
 } surface;
+
+const uint kWaterPlanar = 1u;           // the water's reflection is the planar one (binding 5)
+const uint kWaterReflectionLinear = 2u; // which holds linear light
 
 const uint kTextured = 1u;
 const uint kNoTextureAlpha = 2u; // the texture's alpha doesn't count: missing_alpha stands in
@@ -54,6 +59,8 @@ layout(location = 2) noperspective in float v_fog;
 layout(location = 5) in vec3 v_normal;
 layout(location = 6) in vec3 v_eye;
 layout(location = 7) in vec3 v_cluster;
+layout(location = 8) in float v_clip;
+layout(location = 9) in vec2 v_ripple;
 #endif
 
 layout(location = 0) out vec4 out_color;
@@ -272,6 +279,7 @@ const float kWaveGravity = 9.8;    // metres a second squared, for how fast wave
 const float kWaveCalm = 0.6;       // a lake's waves, slower than the open sea's
 const float kWaveBend = 0.04;      // how far the waves bend what's seen through them, for each unit of slope at full depth: the eye's distance times this
 const float kWaveBendDepth = 0.8;  // the depth of water, in metres, that bends what's seen through it fully
+const float kWaveMirror = 0.3;     // how far the waves sway what the planar reflection shows, for each unit of slope: the eye's distance times this
 
 vec2 WaveSlope(vec2 at, float footprint) {
     const float time = object.world_u.x;
@@ -375,14 +383,25 @@ vec3 Water(vec2 behind_at, vec2 ripple) {
     const vec3  behind = SeenAt(seen_at);
     const float lit = max(sky_light, 0.5 * dot(behind, vec3(0.2126, 0.7152, 0.0722)));
     const vec3  under = behind * kept + own * lit * (1.0 - kept);
-    // Reflected: a ray from the eye bounced off the water, marched over the screen's depth in growing steps until it passes behind something drawn,
-    // which is what it sees, shifted by the ripple as what's behind is; leaving the screen first, the sky.
+    // Reflected. Planar: the scene drawn again from the camera mirrored in the water's plane, read where this pixel is, shifted by the waves' tilt and
+    // the game's ripple. Otherwise a ray from the eye bounced off the water, marched over the screen's depth in growing steps until it passes behind
+    // something drawn, which is what it sees, shifted by the ripple as what's behind is; leaving the screen first, the sky.
     vec3        reflected = sky;
     const vec3  ray = reflect(-to_eye, normal);
     const vec4  frame = WaterFrame();
     vec3        at = eye;
     float       step_length = 2.0;
-    for (int i = 0; i < 16; i++) {
+    const bool  planar = (surface.water_flags & kWaterPlanar) != 0u;
+    if (planar) {
+        const vec4 swayed = project * vec4(eye + (normal - flat_normal) * length(eye) * kWaveMirror, 1.0);
+        const vec2 sway = swayed.w > 1e-4 && untilted.w > 1e-4 ? (swayed.xy / swayed.w - untilted.xy / untilted.w) * 0.5 : vec2(0.0);
+        const vec4 seen = textureLod(reflection, clamp(here + sway + ripple, frame.xy, frame.zw), 0.0);
+        // Cleared clear: where the reflection drew nothing (what the game draws flat or blended isn't in it), the sky.
+        // Filtered at its edges with the clear around it, its colour is taken back out of its coverage first, so edges against the sky aren't dark.
+        const vec3 drawn = seen.rgb / max(seen.a, 1e-3);
+        reflected = mix(sky, (surface.water_flags & kWaterReflectionLinear) != 0u ? drawn : Decode(drawn), clamp(seen.a * 4.0, 0.0, 1.0));
+    }
+    for (int i = 0; i < (planar ? 0 : 16); i++) {
         at += ray * step_length;
         step_length *= 1.4;
         const vec4 clip = project * vec4(at, 1.0);
@@ -427,6 +446,12 @@ void main() {
     if ((surface.flags & kTextured) != 0u) {
         vec2 uv = v_uv;
 #ifdef REFRACT
+        // Real water's place on the screen is where it's drawn, its ripple's shift added; the screen's place carried from its vertices would bend
+        // with perspective across each triangle.
+        const bool own_place = (object.flags & kObjectWater) != 0u;
+        if (own_place) {
+            uv = gl_FragCoord.xy / vec2(textureSize(scene_depth, 0)) + v_ripple;
+        }
         // Water, drawn from a copy of what's behind it on the screen (its texture), shifted by the ripple: never from anything nearer than itself (depth
         // is reversed, nearer being more), which would pull a bank or a figure standing in front of the water into it. There, its own place.
         if (texture(scene_depth, uv).r > gl_FragCoord.z) {
@@ -449,7 +474,7 @@ void main() {
 #ifdef REFRACT
         // As real water, wherever its clarity is given; with none, as the game drew it.
         if (surface.water_clarity > 0.0) {
-            color.rgb = Encode(Water(uv, v_uv - gl_FragCoord.xy / vec2(textureSize(scene_depth, 0))));
+            color.rgb = Encode(Water(uv, own_place ? v_ripple : v_uv - gl_FragCoord.xy / vec2(textureSize(scene_depth, 0))));
         }
 #endif
     }
@@ -463,6 +488,12 @@ void main() {
     if (!Passes(color.a)) {
         discard;
     }
+#ifdef MESH
+    // Drawn into water's reflection, nothing below the water's plane. After the texture's read, whose footprint needs every pixel of the quad.
+    if (v_clip < 0.0) {
+        discard;
+    }
+#endif
     if (surface.class_color.a > 0.0) {
         out_color = vec4(surface.class_color.rgb, (surface.flags & kSolidAlpha) != 0u ? 1.0 : clamp(color.a, 0.0, 1.0));
         WriteMotion(out_color);

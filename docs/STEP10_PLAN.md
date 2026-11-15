@@ -122,6 +122,52 @@ From the survey ("Water" in `MoonSea/MoonSea-notes.md`) and Chronicle's `port/sr
   - **To verify, by the owner:** the waves' size and speed; whether the fish now show in the fishing game; the dock view of their screenshot, which the
     harness didn't reach (the shore and overhead views did). The constants are at the top of the water's part of `draw2d.frag`.
 
+- **Slice 3, planar reflections, 2026-11-15,** on the owner's decision that day (DECISIONS: "I strongly dislike screenspace reflections over water
+  when rotating the camera"). On by default (`VulkanHost::planar_reflections`; Chronicle's `DC_NOKTUS_REFLECTIONS=screen` for screen-space ones).
+  - **How (`FindReflection`, `RenderReflection` in `renderer.cpp`):** after the sun's shadows and before anything reaches the screen, the nearest
+    water drawn from what's behind it gives its plane. Its rest height is the median of its points, since the game's ripples lift its grid by up to 7 units. The tick's solid
+    world (opaque and cutout meshes on the screen, and the sky) is drawn again from the camera mirrored in that plane, into an image half the screen's
+    size. Everything below the plane is cut away (`kObjectClipped`; the plane rides in `previous_mvp`, which a surface's draw never uses). Each mesh
+    drawn gets a second set of constants after the tick's own. Culling turns round in the mirror. Everything solid in the tick is in it, whatever the
+    order it was drawn in, so the towns' characters, drawn after the water, are reflected too.
+  - **The water reads it** where the pixel is, swayed by the waves' tilt and the game's ripple (`kWaveMirror`), in place of the march over the
+    screen. Other water within 1.5 units of the same plane reads it too. Water in other planes still marches.
+  - **Also fixed:** water's place on the screen was carried from its vertices and interpolated with perspective across each triangle, which bent
+    what's seen through and reflected along the game's coarse grid. Water now takes its place from where it's drawn and only its ripple from its
+    vertices.
+  - **Tests:** `tests/water.cpp`: a red post standing on the water, drawn after it, shows in the planar reflection and not in the screen-space one.
+  - **Measured:** offscreen at 1280×720 on the RTX 3070, the shore's frame took 2.09 ms against 2.06 with screen-space reflections. Of the 55 harness
+    scenes, only `fishing_sign`'s strip of water changed.
+  - **Characters' poses:** meshes in the reflection are posed before it's drawn, as the sun's casters are, so a character is reflected in the pose it's
+    drawn in.
+  - **Gaps:**
+    - No quality setting yet: planar is on unless switched off, until the presets (step 12) put it at High.
+    - A mesh posed more than once in a tick is reflected in the pose it holds as the frame begins, as for the sun's shadows.
+    - Every solid mesh is recorded twice; meshes wholly below the water aren't skipped, since their boxes aren't known while a frame is played.
+    - Where the reflection draws nothing (what the game draws flat or blended), the water shows the frame's sky there.
+    - The reflection is drawn as the game's surfaces are: lit by the game's own lights, without the screen's linear light, the sun's shadows or the
+      point lights (fires), and without the game's blended draws (its fog layers, effects, see-through surfaces). So a reflected scene can read
+      brighter or plainer than the scene itself, the sky above all.
+    - One plane a frame. Water elsewhere marches over the screen until generic cube maps (below) catch what it misses.
+    - The dungeons' water (moved to the nearest pool) and the title's and attract movie's aren't checked yet.
+    - To be timed on the owner's laptop.
+- **Slice 4, generic cube maps for screen-space reflections, planned:** below High, reflections march over the screen as now, and where they miss
+  (leaving the screen, or nothing found), they read a cube map in place of the frame's sky colour.
+  - **4a, generated from the sky** (agreed with the owner, 2026-11-15): a small cube map made from the frame's own sky: the sky drawn above, the
+    horizon's haze, the ground below. Made each frame, so it follows the time of day.
+  - **4b, the ideal: made from each area** (the owner, 2026-11-15): a cube map of the area itself, drawn around a point with the same redraw as the
+    planar reflection (six faces), when the area loads and when it changes (Georama). It takes 4a's place, and is the same machinery as step 9's
+    probes.
+- **Ray tracing, kept in mind, not wired (the owner, 2026-11-15):**
+  - A ray-traced reflection would take the planar one's place for water, and could serve every surface. It fills the same image the water already
+    reads, so `Water()` wouldn't change.
+  - It needs acceleration structures of the scene: the meshes' buffers made with the acceleration-structure build-input usage, and a top level
+    rebuilt each tick from the same records the reflection replays.
+  - It needs a hit shader to light what's hit as the screen does, and so the same lighting functions in a form a hit shader can call.
+  - It needs a denoiser that follows the motion vectors FSR and DLSS already take.
+  - It needs hardware that has it: the owner's laptop T1200 has no ray-tracing cores.
+  - None of it is built.
+
 ## For the owner
 
 0. **Decided 2026-11-15:** real water, a fantasy blue where the game's is grey (DECISIONS). The owner judges slice 2 in play: its blue, how clear it
