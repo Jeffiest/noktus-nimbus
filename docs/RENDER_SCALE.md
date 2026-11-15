@@ -27,6 +27,22 @@ The split comes once a frame, the first time any of these happens:
 
 The title's own pass stays with the scene, so its 3D is finished and lit as at 1. Its interface still splits.
 
+**What doesn't split.** Two cases keep the split from coming early. Both were found in the dungeons on the owner's laptop: there, before them, every
+torch glow after the split was drawn at the window's size, and the effects pass took 6 to 11 ms.
+
+- **Before the split, a step that reads the screen** (a grab, a copy from it, the depth of field) doesn't lay what the interface holds of its own. It
+  reads the scene alone, and the interface is laid at the split. A copy onto the screen still lays it first, so the copy covers it as before.
+- **A fire's heat shimmer** copies the scene above the fire and lays it back wavering, through the interface's layer. Noktus remembers which surfaces
+  hold a picture of the screen (grabbed, copied or drawn from one, until they're freed or wholly copied over from a plain picture), and marks 2D
+  drawn from them.
+  - When the interface's target holds only such pictures, it's laid on the scene at the scene's size, without splitting.
+  - At 1 they go into the interface's target as before, so nothing changes there. Drawn straight onto the linear scene instead, they changed colour
+    (the flame turned to an orange haze), so they stay in the target.
+  - **Gaps:** the opening frames of a cutscene's fire paste the surface before it has been given a picture of the screen, so those frames still
+    split early (`cutscene_dbc`, a fifth of its frames). A surface that once held a picture of the screen and is cleared and reused for interface
+    art stays marked, and that art is laid at the scene's size when nothing else of the interface's is held. Copies outside a tick, meshes drawn
+    into a surface, and the last frame's picture don't mark anything.
+
 **Depth after the split.** A draw that tests depth on `window_` needs depth of the window's size. The scene's depth is carried to it the first time
 such a draw comes, each pixel taking the texel under its middle. The interface's own depth is carried the same way, where at 1 it's copied. A frame
 whose draws after the split never test depth carries nothing. The carry is chosen by what the GPU can do:
@@ -55,6 +71,7 @@ sharper and without anti-aliasing over the scaled-up scene.
 
 - the scene is read at the window's size, its flat areas exact and its edges soft over a few pixels;
 - the interface over it has hard edges, with TAA too;
+- the world drawn after a quad of the interface's layer drawn from a grab is still drawn at the scene's size;
 - set back to 1, every edge is as drawn.
 
 ## Not yet

@@ -315,6 +315,31 @@ int main() {
         }
         Check("with TAA too", Read(*renderer).Between(0, 0, 130, 110) == 0);
         noktus::SetAntiAliasing(*renderer, noktus::AntiAliasing::Off);
+        // A quad of the interface's layer drawn from a grab of the screen (a fire's heat shimmer) is the world's: it brings no early split, so the
+        // world drawn after it is still drawn at the scene's size and scaled up.
+        {
+            const noktus::SurfaceId               grab = renderer->Surface({.width = 640, .height = 480, .has_alpha = false, .follows_window = true});
+            const noktus::Color                   white = {1, 1, 1, 1};
+            const std::array<noktus::Vertex2D, 4> corners = {noktus::Vertex2D{.x = 300, .y = 20, .color = white}, noktus::Vertex2D{.x = 340, .y = 20, .color = white},
+                                                             noktus::Vertex2D{.x = 340, .y = 40, .color = white}, noktus::Vertex2D{.x = 300, .y = 40, .color = white}};
+            for (int i = 0; i < 2; i++) {
+                renderer->BeginTick();
+                renderer->GrabScreen(grab);
+                noktus::Draw2D shimmer;
+                shimmer.vertices = corners;
+                shimmer.layer = noktus::Layer2D::Ui;
+                shimmer.material.lit = false;
+                shimmer.material.fogged = false;
+                shimmer.material.albedo = renderer->SurfaceTexture(grab);
+                renderer->Draw(shimmer);
+                renderer->Draw(kTriangle, kIndices, Solid());
+                renderer->EndTick();
+            }
+            const int soft = Read(*renderer).Between(0, 120, 640, 480);
+            std::printf("       the world after a quad drawn from a grab: %d pixels between\n", soft);
+            Check("the world after a quad drawn from a grab is still drawn smaller", soft > 0);
+            renderer->DestroyTexture(renderer->SurfaceTexture(grab));
+        }
         noktus::SetRenderScale(*renderer, 1.0f);
         Frame(*renderer);
         Check("set back to 1, edges are as drawn again", Read(*renderer).Between(0, 0, 640, 480) == 0);

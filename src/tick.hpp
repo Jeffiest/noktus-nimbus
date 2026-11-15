@@ -122,6 +122,7 @@ struct Tick {
         Classed       classed;           /**< What kind of surface it is, from the draw alone. */
         bool          interface_target = false; /**< Drawn into the interface's own target, which is laid over the screen before anything else touches it. */
         bool          interface_depth = false;  /**< In a pass of the interface, but drawn on the screen: it still tests against the interface's depth. */
+        bool          of_screen = false;        /**< Drawn from a picture of the screen: the world's, whatever its class. */
         std::int32_t  scene = -1; /**< Into scenes, for a draw standing among the 3D scene. */
         float         depth_key = 0.0f; /**< Its vertices' mean depth, 1 near and 0 far: blended draws go back to front by it. */
         std::uint32_t first_vertex = 0;

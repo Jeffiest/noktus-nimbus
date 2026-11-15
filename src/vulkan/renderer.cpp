@@ -307,6 +307,7 @@ public:
         if (LiveTexture(texture) == nullptr || texture == last_frame_ || texture == white_) {
             return;
         }
+        screen_pictures_.erase(texture);
         if (texture == recording_to_ && in_tick_) {
             DrawTo(SurfaceId::None);
         }
@@ -398,6 +399,7 @@ public:
         const auto id = static_cast<TextureId>(surface);
         if (in_tick_ && LiveTexture(id) != nullptr && id != last_frame_) {
             tick_->Record(Tick::GrabScreen{id}, PassNow());
+            screen_pictures_.insert(id);
         }
     }
 
@@ -432,6 +434,18 @@ public:
         }
         if (Describing()) {
             tick_->Record(Tick::Blit{from, from_rect, to, to_rect, filter}, PassNow());
+            if (!to_screen && (from_screen || screen_pictures_.contains(from))) {
+                screen_pictures_.insert(to);
+            } else if (!to_screen) {
+                // Wholly replaced by a plain picture, it's no longer one of the screen. A surface's rectangles are in the size it was asked for.
+                const TextureFacts &facts = known_textures_.at(to);
+                const auto          desc = surface_descs_.find(to);
+                const std::uint32_t width = desc != surface_descs_.end() ? desc->second.width : facts.width;
+                const std::uint32_t height = desc != surface_descs_.end() ? desc->second.height : facts.height;
+                if (width != 0 && height != 0 && to_rect.x == 0 && to_rect.y == 0 && to_rect.width >= width && to_rect.height >= height) {
+                    screen_pictures_.erase(to);
+                }
+            }
             return;
         }
         const std::scoped_lock gpu(gpu_lock_);
@@ -570,6 +584,10 @@ public:
         record.follows_interface_size = draw.follows_interface_size;
         record.over_the_window = draw.over_the_window;
         record.classed = ClassOf(draw.material, true, draw.layer, draw.over_the_window, LeastAlpha(draw.vertices));
+        record.of_screen = screen_pictures_.contains(record.material.albedo);
+        if (record.of_screen && recording_to_ != TextureId::None) {
+            screen_pictures_.insert(recording_to_); // drawn from one, a surface is a picture of the screen too
+        }
         record.interface_target = OnInterfaceTarget(record);
         record.interface_depth = InInterfacePass() && !record.interface_target && UsesDepth(record.material);
         record.scene = draw.material.depth_test != DepthTest::Always ? scene_ : -1;
@@ -2647,7 +2665,7 @@ private:
         if (drawing_to_ != TextureId::None || split_ || !scene_projection_known_ || depth_read_view_ == VK_NULL_HANDLE || (!blur && !haze)) {
             return;
         }
-        LayInterface();
+        LayInterfaceToRead();
         LeaveEncoding(); // so the blur averages light, whatever was drawn before it
         PauseRendering();
         const VkCommandBuffer   commands = frames_[frame_index_].commands;
@@ -2816,6 +2834,7 @@ private:
         const Tick::MeshRecord &record = tick.meshes[step.index];
         if (drawing_to_ == TextureId::None) {
             if (record.interface_target) {
+                interface_holds_own_ = true;
                 EnsureInterfaceDepth();
                 DrawIntoInterface();
             } else {
@@ -2894,9 +2913,10 @@ private:
         const Tick::FlatRecord   &record = tick.flats[step.index];
         if (drawing_to_ == TextureId::None) {
             if (record.interface_target) {
+                interface_holds_own_ = interface_holds_own_ || !record.of_screen;
                 DrawIntoInterface();
             } else {
-                SplitForPass(record.classed.draw_class == DrawClass::Interface);
+                SplitForPass(record.classed.draw_class == DrawClass::Interface && !record.of_screen);
                 if (EndsLinear(record)) {
                     FinishScene();
                 }
@@ -3108,8 +3128,10 @@ private:
             Convert(Current(step.to), from_linear);
             NoteHeld(step.to, from_linear);
         }
-        if (step.from == TextureId::None || step.to == TextureId::None) {
-            LayInterface();
+        if (step.to == TextureId::None) {
+            LayInterface(); // what's copied onto the screen covers the interface drawn before it, as it always did
+        } else if (step.from == TextureId::None) {
+            LayInterfaceToRead();
         }
         const Image &from = step.from == TextureId::None ? Screen() : Current(step.from);
         const Image &to = step.to == TextureId::None ? Screen() : Current(step.to);
@@ -3124,7 +3146,7 @@ private:
             ActivateTwin(step.surface, false);
             NoteOfScreen(step.surface, true);
         }
-        LayInterface();
+        LayInterfaceToRead();
         NoteHeld(step.surface, ScreenLinear());
         const Image &image = Current(step.surface);
         Copy(Screen(), {0, 0, Screen().logical_width, Screen().logical_height}, image, {0, 0, image.logical_width, image.logical_height}, VK_FILTER_LINEAR);
@@ -3446,6 +3468,7 @@ private:
         first_pass_ = true;
         drawing_interface_ = false;
         interface_holds_ = false;
+        interface_holds_own_ = false;
         interface_clear_ = true;
         interface_depth_ready_ = false;
         scene_depth_touched_ = false;
@@ -3534,6 +3557,16 @@ private:
         } else if (smaa_ && pipelines_.SmaaEdges() != VK_NULL_HANDLE) {
             ResolveSmaa(frame.commands);
         }
+    }
+
+    // Before a step reads the screen (a grab, a copy from it, the depth of field): the interface held so far laid on it, as when the two were one.
+    // Before the split, anything of the interface's own waits for it instead, and the step has the scene alone, so it doesn't bring the split early and
+    // leave the rest of the world drawn at the window's size: it's laid over the scene at the split.
+    void LayInterfaceToRead() {
+        if (scaled_ && !split_ && interface_holds_own_) {
+            return;
+        }
+        LayInterface();
     }
 
     // With the picture drawn at another size than the window's: the scene finished, anti-aliased and scaled into the window's target, which is the screen
@@ -4641,7 +4674,11 @@ private:
         if (!interface_holds_) {
             return;
         }
-        Split();
+        // Holding only the world's own pictures of the screen (a fire's heat shimmer, drawn in the interface's layer), it's laid on the scene before the
+        // split, at the scene's size, so the rest of the world stays there too. Anything of the interface's own brings the split.
+        if (interface_holds_own_ || !scaled_) {
+            Split();
+        }
         FinishScene(); // the interface is in the display's encoding
         PauseRendering();
         const TextureId drawing_to = std::exchange(drawing_to_, TextureId::None);
@@ -4650,9 +4687,9 @@ private:
         vkCmdBindPipeline(frame.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.Composite(MotionHere()));
         const VkRect2D scissor = {{0, 0}, {Screen().width, Screen().height}};
         vkCmdSetScissor(frame.commands, 0, 1, &scissor);
-        Material nearest;
-        nearest.filter = Filter::Nearest;
-        VkDescriptorImageInfo image = {pipelines_.SamplerFor(nearest), interface_.view, VK_IMAGE_LAYOUT_GENERAL};
+        Material laid;
+        laid.filter = interface_.width == Screen().width && interface_.height == Screen().height ? Filter::Nearest : Filter::Linear;
+        VkDescriptorImageInfo image = {pipelines_.SamplerFor(laid), interface_.view, VK_IMAGE_LAYOUT_GENERAL};
         VkWriteDescriptorSet  write = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
         write.descriptorCount = 1;
         write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
@@ -4660,6 +4697,7 @@ private:
         pipelines_.PushDescriptors()(frame.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.Layout(), 0, 1, &write);
         vkCmdDraw(frame.commands, 3, 1, 0, 0);
         interface_holds_ = false;
+        interface_holds_own_ = false;
         interface_clear_ = true;
         if (drawing_to != TextureId::None) {
             PauseRendering();
@@ -5412,6 +5450,7 @@ private:
     std::map<TextureId, Twin>             twins_;
     std::int32_t                          scene_ = -1;
     std::map<TextureId, std::int32_t>     target_scenes_;
+    std::unordered_set<TextureId>         screen_pictures_; // game thread: surfaces given a picture of the screen (grabbed, copied or drawn from one), until they're freed or wholly copied over from a plain picture: some are filled one tick and drawn from the next
     std::map<TextureId, int>              doomed_textures_; // and the ticks to wait
     std::vector<TextureId>                uncleared_textures_; // textures and surfaces made since the last frame began
     std::vector<TextureId>                uncleared_depths_;   // surfaces' depth made since the last frame began
@@ -5452,6 +5491,7 @@ private:
     bool                                  finished_on_window_ = false; // the last frame finished on window_, which holds the picture
     bool                                  drawing_interface_ = false; // while playing: interface draws are going into it
     bool                                  interface_holds_ = false;   // while playing: it holds what hasn't been laid on the screen yet
+    bool                                  interface_holds_own_ = false; // and some of it is the interface's own, not only pictures of the screen
     bool                                  scene_linear_ = false;      // while playing: the frame is in linear light, not yet finished (FinishScene)
     bool                                  scene_encoded_ = false;     // while playing, before the finish: the screen holds the display's encoding for the game's own effects (EnterEncoding)
     bool                                  frame_hdr_ = false;         // while playing: the frame goes to an HDR window, so its finish leaves light past white
