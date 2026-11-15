@@ -22,6 +22,7 @@
 #include "shadow_vert.h"
 #include "shadow_fog_frag.h"
 #include "depth_copy_frag.h"
+#include "heat_frag.h"
 #include "focus_blur_frag.h"
 #include "focus_down_frag.h"
 #include "focus_lay_frag.h"
@@ -177,6 +178,8 @@ Pipelines::Pipelines(VkDevice device, VkPhysicalDevice physical, std::filesystem
     focus_blur_ = MakeFullFrame(focus_modules_[1], full_frame_layout_, false, kSceneFormat);
     focus_lay_ = MakeFullFrame(focus_modules_[2], full_frame_layout_, true, kSceneFormat);
     haze_ = MakeFullFrame(focus_modules_[3], full_frame_layout_, true, kSceneFormat);
+    heat_module_ = Module(k_heat_frag, sizeof(k_heat_frag));
+    heat_ = MakeFullFrame(heat_module_, full_frame_layout_, true, kSceneFormat);
     bloom_modules_ = {Module(k_bloom_down_frag, sizeof(k_bloom_down_frag)), Module(k_bloom_up_frag, sizeof(k_bloom_up_frag))};
     bloom_down_ = MakeFullFrame(bloom_modules_[0], full_frame_layout_, false, kSceneFormat);
     bloom_up_ = MakeFullFrame(bloom_modules_[1], full_frame_layout_, true, kSceneFormat, true);
@@ -222,6 +225,7 @@ Pipelines::~Pipelines() {
     vkDestroySampler(device_, shadow_sampler_, nullptr);
     vkDestroyPipeline(device_, shadow_fog_, nullptr);
     vkDestroyPipeline(device_, depth_copy_, nullptr);
+    vkDestroyPipeline(device_, heat_, nullptr);
     for (const VkPipeline pipeline : {focus_down_, focus_blur_, focus_lay_, haze_, bloom_down_, bloom_up_}) {
         vkDestroyPipeline(device_, pipeline, nullptr);
     }
@@ -233,6 +237,7 @@ Pipelines::~Pipelines() {
     }
     vkDestroyShaderModule(device_, shadow_fog_module_, nullptr);
     vkDestroyShaderModule(device_, depth_copy_module_, nullptr);
+    vkDestroyShaderModule(device_, heat_module_, nullptr);
     for (auto &[key, sampler] : samplers_) {
         vkDestroySampler(device_, sampler, nullptr);
     }

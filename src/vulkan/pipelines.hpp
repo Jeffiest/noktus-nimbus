@@ -74,6 +74,7 @@ constexpr std::uint32_t kObjectPointLights = 128; // and the point lights of its
 // Point lights (lights.glsl), clustered: the view split into a grid of tiles across and slices in depth, each cell holding the lights that reach into it.
 constexpr std::uint32_t kMostPointLights = 256;       // that a frame lights: the nearest the camera
 constexpr std::uint32_t kMostGivenPointLights = 4096; // that a tick takes
+constexpr std::size_t   kMostHeats = 256;            // heat sources a tick takes
 constexpr std::uint32_t kClusterTilesX = 16;
 constexpr std::uint32_t kClusterTilesY = 9;
 constexpr std::uint32_t kClusterSlices = 24;
@@ -164,6 +165,14 @@ struct SharpenConstants {
     float strength;
 };
 static_assert(sizeof(SharpenConstants) <= kFullFrameConstantBytes);
+
+// What heat.frag is pushed, for one source.
+struct HeatConstants {
+    float unproject_w[4]; // the scene projection's inverse, its last row: (ndc x, ndc y, depth, 1) to 1 / w
+    float column[4];      // the rising air in the screen's 0 to 1: its foot's middle across and down, its half width, its height (signed: up the screen is less)
+    float more[4];        // nearer than this eye distance nothing is bent; the most bend, a share of the half width; time in seconds; the source's own phase
+};
+static_assert(sizeof(HeatConstants) <= kFullFrameConstantBytes);
 
 // What the output pass is pushed, laid out as output.frag's block is. Patches are in the output's pixels: left, top, right, bottom.
 struct OutputConstants {
@@ -273,6 +282,8 @@ public:
     VkPipeline                    ShadowFog() const { return shadow_fog_; }
     /** The scene's depth carried to a depth of another size (depth_copy.frag): FullFrameLayout, the scene's depth at binding 0, drawn with a depth and stencil alone attached. */
     VkPipeline                    DepthCopy() const { return depth_copy_; }
+    /** A fire's heat bending what's behind it (heat.frag): FullFrameLayout, a copy of the screen at binding 0 and the scene's depth at 1, HeatConstants. */
+    VkPipeline                    Heat() const { return heat_; }
     /** Depth of field (focus_down, focus_blur, focus_lay) and heat haze, all taking FullFrameLayout and FocusConstants: see ApplyFocus in renderer.cpp. */
     VkPipeline                    FocusDown() const { return focus_down_; }
     VkPipeline                    FocusBlur() const { return focus_blur_; }
@@ -353,6 +364,7 @@ private:
     VkShaderModule                    finish_module_ = VK_NULL_HANDLE;
     VkShaderModule                    shadow_fog_module_ = VK_NULL_HANDLE;
     VkShaderModule                    depth_copy_module_ = VK_NULL_HANDLE;
+    VkShaderModule                    heat_module_ = VK_NULL_HANDLE;
     std::array<VkShaderModule, 4>     focus_modules_ = {};
     VkPipeline                        focus_down_ = VK_NULL_HANDLE;
     VkPipeline                        focus_blur_ = VK_NULL_HANDLE;
@@ -363,6 +375,7 @@ private:
     VkPipeline                        bloom_up_ = VK_NULL_HANDLE;
     VkPipeline                        shadow_fog_ = VK_NULL_HANDLE;
     VkPipeline                        depth_copy_ = VK_NULL_HANDLE;
+    VkPipeline                        heat_ = VK_NULL_HANDLE;
     VkPipeline                        finish_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout             shadow_set_layout_ = VK_NULL_HANDLE;
     VkPipelineLayout                  shadow_layout_ = VK_NULL_HANDLE;

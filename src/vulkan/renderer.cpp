@@ -493,6 +493,31 @@ public:
         tick_->point_lights.push_back({kept, tick_->ViewIndex(camera_.view), camera_.projection});
     }
 
+    void ApplyHeat(std::span<const HeatSource> sources) override {
+        if (!in_tick_ || recording_to_ != TextureId::None) {
+            return; // only ever over the screen
+        }
+        const std::size_t first = tick_->heats.size();
+        for (const HeatSource &source : sources) {
+            const bool finite = std::isfinite(source.position.x) && std::isfinite(source.position.y) && std::isfinite(source.position.z) &&
+                                std::isfinite(source.radius) && std::isfinite(source.height) && std::isfinite(source.strength);
+            if (tick_->heats.size() < kMostHeats && finite && source.radius > 0.0f && source.height > 0.0f && source.strength > 0.0f) {
+                tick_->heats.push_back(source);
+            }
+        }
+        if (tick_->heats.size() > first) {
+            tick_->Record(Tick::ApplyHeat{static_cast<std::uint32_t>(first), static_cast<std::uint32_t>(tick_->heats.size() - first), tick_->ViewIndex(camera_.view),
+                                          camera_.projection},
+                          PassNow());
+        }
+    }
+
+    void EndLinearLight() override {
+        if (in_tick_) {
+            tick_->Record(Tick::EndLinear{}, PassNow());
+        }
+    }
+
     void SetSun(const Sun &sun) override {
         if (!in_tick_) {
             return;
@@ -2762,6 +2787,160 @@ private:
         }
         Barrier(commands, depth_image_, kReading, kAttachment, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
                 VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT, 1, kDepthAspects);
+    }
+
+    // How far the heat bends what's behind it at its strongest, at strength 1: a share of its half width on the screen.
+    static constexpr float kHeatBend = 0.12f;
+
+    // Fires' heat (ApplyHeat), at the point in the frame the game drew its own shimmer: the screen as drawn so far copied, and each source's column of
+    // rising air laid back over it bent, read against the scene's depth, attached to nothing meanwhile. In the scene, so at the scene's size.
+    void Run(const Tick &tick, const Tick::ApplyHeat &step) {
+        if (drawing_to_ != TextureId::None || split_ || depth_read_view_ == VK_NULL_HANDLE || pipelines_.Heat() == VK_NULL_HANDLE || step.view >= views_.size()) {
+            return;
+        }
+        Mat4 inverse{};
+        if (!Invert(step.projection, &inverse)) {
+            return;
+        }
+        const Mat4 &view = views_[step.view];
+        const Mat4 &projection = step.projection;
+        // Where a point of the world falls on the screen, 0 to 1 across and down, and its distance from the eye as depth counts it (clip w).
+        struct OnScreen {
+            float x = 0.0f;
+            float y = 0.0f;
+            float w = 0.0f;
+        };
+        const auto place = [&](const std::array<float, 3> &eye) {
+            std::array<float, 4> clip = {};
+            for (int row = 0; row < 4; row++) {
+                clip[row] = projection[row] * eye[0] + projection[4 + row] * eye[1] + projection[8 + row] * eye[2] + projection[12 + row];
+            }
+            return clip[3] > 1e-3f ? OnScreen{clip[0] / clip[3] * 0.5f + 0.5f, clip[1] / clip[3] * 0.5f + 0.5f, clip[3]} : OnScreen{};
+        };
+        const auto eye_of = [&](const Vec3 &p) {
+            return std::array<float, 3>{view[0] * p.x + view[4] * p.y + view[8] * p.z + view[12], view[1] * p.x + view[5] * p.y + view[9] * p.z + view[13],
+                                        view[2] * p.x + view[6] * p.y + view[10] * p.z + view[14]};
+        };
+        // Time from the ticks, as the haze's, so a capture draws the same air each run and a frame between ticks carries it on.
+        const double ticks = static_cast<double>(tick.serial) + (moment_ != nullptr ? static_cast<double>(std::min(moment_->at, 1.0f)) - 1.0 : 0.0);
+        const float  time = static_cast<float>(std::fmod(ticks / std::max(host_.tick_rate, 1.0), 3600.0));
+        PixelRect    frame = {0, 0, static_cast<std::int32_t>(target_width_), static_cast<std::int32_t>(target_height_)};
+        if (LetterboxedHere()) {
+            frame = Both(frame, FramePixels());
+        }
+        heat_placed_.clear();
+        const std::size_t end = std::min<std::size_t>(tick.heats.size(), static_cast<std::size_t>(step.first) + step.count);
+        for (std::size_t i = step.first; i < end; i++) {
+            const HeatSource          &source = tick.heats[i];
+            const std::array<float, 3> foot_eye = eye_of(source.position);
+            const OnScreen             foot = place(foot_eye);
+            const OnScreen             top = place(eye_of({source.position.x, source.position.y + source.height, source.position.z}));
+            const OnScreen             side = place({foot_eye[0] + source.radius, foot_eye[1], foot_eye[2]});
+            const float                half = std::abs(side.x - foot.x);
+            const float                rise = foot.y - top.y;
+            if (foot.w <= 0.0f || top.w <= 0.0f || side.w <= 0.0f || !(half > 1e-5f) || !(std::abs(rise) > 1e-5f)) {
+                continue;
+            }
+            // In pixels: the column from a little below its foot to its top, as heat.frag reaches.
+            const float low_y = std::min(foot.y + 0.15f * rise, foot.y - rise);
+            const float high_y = std::max(foot.y + 0.15f * rise, foot.y - rise);
+            // Held to a little past the screen before it's made whole pixels: a fire level with the eye can land far outside it.
+            const auto      pixel_x = [&](float uv, bool up) { const float at = std::clamp(uv, -1.0f, 2.0f) * static_cast<float>(target_width_); return static_cast<std::int32_t>(up ? std::ceil(at) : std::floor(at)); };
+            const auto      pixel_y = [&](float uv, bool up) { const float at = std::clamp(uv, -1.0f, 2.0f) * static_cast<float>(target_height_); return static_cast<std::int32_t>(up ? std::ceil(at) : std::floor(at)); };
+            const PixelRect area = Both(frame, {pixel_x(foot.x - half, false), pixel_y(low_y, false), pixel_x(foot.x + half, true), pixel_y(high_y, true)});
+            if (area.right <= area.left || area.bottom <= area.top) {
+                continue;
+            }
+            HeatPlaced placed;
+            for (int c = 0; c < 4; c++) {
+                placed.constants.unproject_w[c] = inverse[c * 4 + 3];
+            }
+            placed.constants.column[0] = foot.x;
+            placed.constants.column[1] = foot.y;
+            placed.constants.column[2] = half;
+            placed.constants.column[3] = rise;
+            placed.constants.more[0] = foot.w - source.radius;
+            placed.constants.more[1] = kHeatBend * source.strength;
+            placed.constants.more[2] = time;
+            placed.constants.more[3] = std::fmod(std::abs(source.position.x * 0.37f + source.position.z * 0.53f), 6.2831853f); // each fire's air its own
+            placed.scissor = {{area.left, area.top}, {static_cast<std::uint32_t>(area.right - area.left), static_cast<std::uint32_t>(area.bottom - area.top)}};
+            heat_placed_.push_back(placed);
+        }
+        if (heat_placed_.empty()) {
+            return;
+        }
+        LayInterfaceToRead();
+        PauseRendering();
+        const VkCommandBuffer   commands = frames_[frame_index_].commands;
+        constexpr VkImageLayout kAttachment = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+        constexpr VkImageLayout kReading = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
+        CopiesDone(commands);
+        Barrier(commands, depth_image_, kAttachment, kReading, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, 1, kDepthAspects);
+        MakeWorkImage(commands, haze_copy_, target_width_, target_height_, VK_IMAGE_USAGE_TRANSFER_DST_BIT);
+        // Only what the columns read: themselves, and as far around as they bend.
+        PixelRect reach = {static_cast<std::int32_t>(target_width_), static_cast<std::int32_t>(target_height_), 0, 0};
+        for (const HeatPlaced &placed : heat_placed_) {
+            const VkRect2D     &area = placed.scissor;
+            const float         most = static_cast<float>(target_width_ + target_height_); // held before it's made whole pixels, however strong or near
+            const std::int32_t  bend = static_cast<std::int32_t>(std::ceil(std::clamp(placed.constants.more[1] * placed.constants.column[2] * static_cast<float>(target_width_), 0.0f, most))) + 2;
+            reach = {std::min(reach.left, area.offset.x - bend), std::min(reach.top, area.offset.y - bend),
+                     std::max(reach.right, area.offset.x + static_cast<std::int32_t>(area.extent.width) + bend),
+                     std::max(reach.bottom, area.offset.y + static_cast<std::int32_t>(area.extent.height) + bend)};
+        }
+        reach = Both(reach, {0, 0, static_cast<std::int32_t>(target_width_), static_cast<std::int32_t>(target_height_)});
+        VkImageCopy copy = {};
+        copy.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        copy.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        copy.srcOffset = copy.dstOffset = {reach.left, reach.top, 0};
+        copy.extent = {static_cast<std::uint32_t>(reach.right - reach.left), static_cast<std::uint32_t>(reach.bottom - reach.top), 1};
+        vkCmdCopyImage(commands, target_.image, VK_IMAGE_LAYOUT_GENERAL, haze_copy_.image, VK_IMAGE_LAYOUT_GENERAL, 1, &copy);
+        CopiesDone(commands);
+        VkRenderingAttachmentInfo attachment = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+        attachment.imageView = target_.view;
+        attachment.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+        attachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+        attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        VkRenderingInfo rendering = {VK_STRUCTURE_TYPE_RENDERING_INFO};
+        rendering.renderArea.extent = {target_width_, target_height_};
+        rendering.layerCount = 1;
+        rendering.colorAttachmentCount = 1;
+        rendering.pColorAttachments = &attachment;
+        vkCmdBeginRendering(commands, &rendering);
+        vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.Heat());
+        const VkViewport viewport = {0.0f, 0.0f, static_cast<float>(target_width_), static_cast<float>(target_height_), 0.0f, 1.0f};
+        vkCmdSetViewport(commands, 0, 1, &viewport);
+        Material point;
+        point.filter = Filter::Nearest;
+        point.wrap_u = point.wrap_v = Wrap::Clamp;
+        Material smooth = point;
+        smooth.filter = Filter::Linear;
+        const std::array<VkDescriptorImageInfo, 2> reads = {{{pipelines_.SamplerFor(smooth), haze_copy_.view, VK_IMAGE_LAYOUT_GENERAL},
+                                                             {pipelines_.SamplerFor(point), depth_read_view_, kReading}}};
+        std::array<VkWriteDescriptorSet, 2> writes = {};
+        for (std::uint32_t i = 0; i < reads.size(); i++) {
+            writes[i] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+            writes[i].dstBinding = i;
+            writes[i].descriptorCount = 1;
+            writes[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            writes[i].pImageInfo = &reads[i];
+        }
+        pipelines_.PushDescriptors()(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.FullFrameLayout(), 0, static_cast<std::uint32_t>(writes.size()), writes.data());
+        // Each column from the copy taken before any: where two overlap, the later's air is laid over the earlier's.
+        for (const HeatPlaced &placed : heat_placed_) {
+            vkCmdSetScissor(commands, 0, 1, &placed.scissor);
+            vkCmdPushConstants(commands, pipelines_.FullFrameLayout(), VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(placed.constants), &placed.constants);
+            vkCmdDraw(commands, 3, 1, 0, 0);
+        }
+        vkCmdEndRendering(commands);
+        CopiesDone(commands); // what's drawn next goes over it
+        Barrier(commands, depth_image_, kReading, kAttachment, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT, 1, kDepthAspects);
+    }
+
+    // EndLinearLight: the screen finished in place now, whatever's still to come.
+    void Run(const Tick &, const Tick::EndLinear &) {
+        FinishScene();
     }
 
     // An image a pass works in, at the scene's format, made the first time it's wanted (and freed with the screen's size).
@@ -5499,7 +5678,12 @@ private:
     bool                                  scene_projection_known_ = false; // while playing: a mesh has been drawn on the screen this frame, giving scene_unproject_w_
     std::array<Image, 8>                  bloom_;                     // bloom's pyramid, made when first wanted
     std::array<Image, 2>                  focus_half_;                // depth of field's half-size pictures, made when first wanted
-    Image                                 haze_copy_;                 // heat haze's copy of the screen, made when first wanted
+    Image                                 haze_copy_;                 // heat haze's and fires' heat's copy of the screen, made when first wanted
+    struct HeatPlaced {
+        HeatConstants constants;
+        VkRect2D      scissor{};
+    };
+    std::vector<HeatPlaced>               heat_placed_;               // render thread: the heat sources of a step, as they fall on the screen
     Fog                                   scene_fog_;                 // while playing: the fog of the last fogged mesh on the screen, which the shadows fade by
     Mat4                                  scene_projection_{};        // while playing: that mesh's eye to clip
     std::array<float, 4>                  scene_unproject_w_{};       // while playing: the last row of its inverse, from (ndc, depth, 1) to 1 / w

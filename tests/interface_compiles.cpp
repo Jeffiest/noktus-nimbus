@@ -33,6 +33,8 @@ public:
     void Clear(const noktus::Color &, bool, float, bool, const std::optional<noktus::Rect> &) override {}
     void ClearShadowVolumes() override {}
     void ApplyFocus(const noktus::Focus &) override {}
+    void ApplyHeat(std::span<const noktus::HeatSource>) override {}
+    void EndLinearLight() override {}
     void ReadDepth(std::uint32_t, const noktus::Rect &) override {}
     std::optional<float> DepthResult(std::uint32_t) const override { return std::nullopt; }
     std::uint64_t DroppedDraws() const override { return 0; }

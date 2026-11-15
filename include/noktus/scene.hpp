@@ -118,6 +118,14 @@ struct PointLight {
     float     size = 1.0f;           /**< The light's own size: nearer than this, it gives no more than here, as a flame or a bulb isn't a point. */
 };
 
+/** Hot air rising over something burning, which bends what's seen through it. */
+struct HeatSource {
+    Vec3  position;        /**< In the world: where the heat rises from, the foot of the flame. */
+    float radius = 1.0f;   /**< How far the rising air reaches each side. */
+    float height = 1.0f;   /**< How far up it rises before it's still. */
+    float strength = 1.0f; /**< How much it bends what's behind: 1 is a torch's. */
+};
+
 /** The light something is in. Ambient is the floor nothing falls below. */
 struct Lighting {
     Color                                               ambient;

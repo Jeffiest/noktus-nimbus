@@ -67,7 +67,15 @@ struct Tick {
     struct ApplyFocus {
         Focus focus;
     };
-    using Command = std::variant<DrawTo, Clear, ClearShadowVolumes, Mesh, Flat, UpdateMesh, UpdateTexture, Blit, GrabScreen, CopySceneDepth, ReadDepth, ApplyFocus>;
+    struct ApplyHeat {
+        std::uint32_t first = 0;    /**< Into heats. */
+        std::uint32_t count = 0;
+        std::uint32_t view = 0;     /**< Into views. */
+        Mat4          projection{}; /**< Eye to clip. */
+    };
+    struct EndLinear {};
+    using Command = std::variant<DrawTo, Clear, ClearShadowVolumes, Mesh, Flat, UpdateMesh, UpdateTexture, Blit, GrabScreen, CopySceneDepth, ReadDepth, ApplyFocus, ApplyHeat,
+                                 EndLinear>;
 
     /** What a step touches. Textures are kept sorted, once each. */
     struct StepUse {
@@ -153,6 +161,7 @@ struct Tick {
     std::vector<FlatRecord>    flats;
     std::vector<SpriteScene>   scenes;
     std::vector<PointLightRecord> point_lights;
+    std::vector<HeatSource>       heats;
     /** The sun, with the camera whose scene it lights. */
     struct SunRecord {
         Sun           sun;
@@ -192,6 +201,7 @@ struct Tick {
         flats.clear();
         scenes.clear();
         point_lights.clear();
+        heats.clear();
         sun.reset();
         vertices.clear();
         indices.clear();

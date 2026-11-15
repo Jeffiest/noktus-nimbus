@@ -84,6 +84,12 @@ public:
     virtual void ClearShadowVolumes() = 0;
     /** Lays depth of field and heat haze on the screen as drawn so far: see Focus. */
     virtual void ApplyFocus(const Focus &focus) = 0;
+    /** Bends what's been drawn on the screen so far behind each source's rising air, in the scene of the camera now set: see HeatSource. Nearer than a
+        source, nothing is bent. */
+    virtual void ApplyHeat(std::span<const HeatSource> sources) = 0;
+    /** Ends the frame's linear light here, as the interface's coming does: what's drawn on the screen after it is blended on the finished picture, as
+        effects tuned to the PS2's blending expect. Nothing without the linear scene, or once it has ended. */
+    virtual void EndLinearLight() = 0;
 
     virtual void Draw(const MeshDraw &draw) = 0;
     virtual void Draw(const Draw2D &draw) = 0;
