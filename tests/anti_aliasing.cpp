@@ -303,6 +303,18 @@ int main() {
         Check("and flat areas keep their colour", small.Red(320, 300) == 255 && small.Red(600, 450) == 0);
         // Catmull-Rom reaches two of the picture's texels either side, four of the window's at half: a slanted edge about that soft on each row.
         Check("and its edge is soft over a few pixels, not many", small.Between(0, 120, 640, 480) > 0 && small.Between(0, 120, 640, 480) < 6 * 480);
+        // The interface is drawn at the window's own size over the scene scaled up: its edges as drawn, none of the scaling's softness.
+        Frame(*renderer, true);
+        const Picture over = Read(*renderer);
+        std::printf("       interface over the half-size scene: %d pixels between in it, %d in the scene\n", over.Between(0, 0, 130, 110), over.Between(0, 120, 640, 480));
+        Check("the interface over it stays sharp, at the window's size", over.Between(0, 0, 130, 110) == 0 && over.Red(70, 60) == 255);
+        Check("while the scene under it is scaled up", over.Between(0, 120, 640, 480) > 0);
+        noktus::SetAntiAliasing(*renderer, noktus::AntiAliasing::Taa);
+        for (int i = 0; i < 8; i++) {
+            Frame(*renderer, true);
+        }
+        Check("with TAA too", Read(*renderer).Between(0, 0, 130, 110) == 0);
+        noktus::SetAntiAliasing(*renderer, noktus::AntiAliasing::Off);
         noktus::SetRenderScale(*renderer, 1.0f);
         Frame(*renderer);
         Check("set back to 1, edges are as drawn again", Read(*renderer).Between(0, 0, 640, 480) == 0);

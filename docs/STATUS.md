@@ -14,6 +14,7 @@ Step 7, once the owner agrees [STEP7_PLAN.md](STEP7_PLAN.md). From step 6, the o
 
 One line per agent at work. See "Before you start any work" in [AGENTS.md](../AGENTS.md).
 
+- 2026-11-15: render scale below 1 (to a quarter), scaled up with Catmull-Rom, and the interface at the window's own size at any scale but 1, on the owner's direction (menus at full resolution, as modern games): see [RENDER_SCALE.md](RENDER_SCALE.md).
 | Area | Agent or tool | Since | Task |
 |---|---|---|---|
 | Step 4 | Claude | 2026-11-06 | Finishing the step, with the owner's go-ahead: Windows and macOS next |

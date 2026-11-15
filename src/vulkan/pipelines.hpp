@@ -271,6 +271,8 @@ public:
     VkPipelineLayout              FinishLayout() const { return finish_layout_; }
     /** The shadows' darkening, faded by the fog where it falls (shadow_fog.frag): FullFrameLayout, the scene's depth at binding 0, drawn with the screen alone attached and its depth and stencil read-only. */
     VkPipeline                    ShadowFog() const { return shadow_fog_; }
+    /** The scene's depth carried to a depth of another size (depth_copy.frag): FullFrameLayout, the scene's depth at binding 0, drawn with a depth and stencil alone attached. */
+    VkPipeline                    DepthCopy() const { return depth_copy_; }
     /** Depth of field (focus_down, focus_blur, focus_lay) and heat haze, all taking FullFrameLayout and FocusConstants: see ApplyFocus in renderer.cpp. */
     VkPipeline                    FocusDown() const { return focus_down_; }
     VkPipeline                    FocusBlur() const { return focus_blur_; }
@@ -304,6 +306,7 @@ private:
     VkPipeline     MakeComposite(bool motion) const;
     VkPipeline     MakeFullFrame(VkShaderModule fragment, VkPipelineLayout layout, bool blended, VkFormat format, bool adds = false) const;
     VkPipeline     MakeShadowFog() const;
+    VkPipeline     MakeDepthCopy() const;
     void           MakeShadowPipeline(VkPhysicalDevice physical);
     void           MakeAhead();
     bool           Ours(std::span<const char> data) const;
@@ -349,6 +352,7 @@ private:
     VkDescriptorSetLayout             full_frame_set_layout_ = VK_NULL_HANDLE;
     VkShaderModule                    finish_module_ = VK_NULL_HANDLE;
     VkShaderModule                    shadow_fog_module_ = VK_NULL_HANDLE;
+    VkShaderModule                    depth_copy_module_ = VK_NULL_HANDLE;
     std::array<VkShaderModule, 4>     focus_modules_ = {};
     VkPipeline                        focus_down_ = VK_NULL_HANDLE;
     VkPipeline                        focus_blur_ = VK_NULL_HANDLE;
@@ -358,6 +362,7 @@ private:
     VkPipeline                        bloom_down_ = VK_NULL_HANDLE;
     VkPipeline                        bloom_up_ = VK_NULL_HANDLE;
     VkPipeline                        shadow_fog_ = VK_NULL_HANDLE;
+    VkPipeline                        depth_copy_ = VK_NULL_HANDLE;
     VkPipeline                        finish_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout             shadow_set_layout_ = VK_NULL_HANDLE;
     VkPipelineLayout                  shadow_layout_ = VK_NULL_HANDLE;

@@ -850,7 +850,7 @@ public:
         gpu_.OneShot([&](VkCommandBuffer commands) {
             Barrier(commands, output.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, 0,
                     VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
-            DrawOutput(commands, target_, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, output.view, format, space, {out_width_, out_height_});
+            DrawOutput(commands, finished_on_window_ ? window_ : target_, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, output.view, format, space, {out_width_, out_height_});
             Barrier(commands, output.image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                     VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
             VkBufferImageCopy copy = {};
@@ -1251,6 +1251,10 @@ private:
         gpu_.DestroyImage(target_);
         gpu_.DestroyImage(interface_);
         gpu_.DestroyImage(shown_);
+        if (window_.image != VK_NULL_HANDLE) {
+            gpu_.DestroyImage(window_);
+            window_ = {};
+        }
         DestroyMotion();
         DestroyDepth();
         CreateTarget();
@@ -1290,6 +1294,9 @@ private:
         depth_read_view_ = VK_NULL_HANDLE;
         gpu_.DestroyDepth(&depth_image_, &depth_allocation_, &depth_view_);
         gpu_.DestroyDepth(&interface_depth_image_, &interface_depth_allocation_, &interface_depth_view_);
+        if (window_depth_image_ != VK_NULL_HANDLE) {
+            gpu_.DestroyDepth(&window_depth_image_, &window_depth_allocation_, &window_depth_view_);
+        }
     }
 
     void FinishLinking() {
@@ -2572,6 +2579,7 @@ private:
             return;
         }
         if (drawing_to_ == TextureId::None) {
+            SplitForPass();
             LayInterface();
             ScreenDepth(false);
         }
@@ -2636,7 +2644,7 @@ private:
         const Focus &focus = step.focus;
         const bool   blur = focus.near_blur > 0.0f || focus.far_blur > 0.0f;
         const bool   haze = focus.haze > 0.0f;
-        if (drawing_to_ != TextureId::None || !scene_projection_known_ || depth_read_view_ == VK_NULL_HANDLE || (!blur && !haze)) {
+        if (drawing_to_ != TextureId::None || split_ || !scene_projection_known_ || depth_read_view_ == VK_NULL_HANDLE || (!blur && !haze)) {
             return;
         }
         LayInterface();
@@ -2788,6 +2796,7 @@ private:
 
     void Run(const Tick &, const Tick::ClearShadowVolumes &step) {
         if (drawing_to_ == TextureId::None) {
+            SplitForPass();
             LayInterface();
             ScreenDepth(step.interface_depth);
         }
@@ -2810,6 +2819,7 @@ private:
                 EnsureInterfaceDepth();
                 DrawIntoInterface();
             } else {
+                SplitForPass(record.classed.draw_class == DrawClass::Interface);
                 LayInterface();
                 FollowKind(record.classed, record.draw.material);
                 ScreenDepth(record.interface_depth);
@@ -2886,6 +2896,7 @@ private:
             if (record.interface_target) {
                 DrawIntoInterface();
             } else {
+                SplitForPass(record.classed.draw_class == DrawClass::Interface);
                 if (EndsLinear(record)) {
                     FinishScene();
                 }
@@ -3100,8 +3111,8 @@ private:
         if (step.from == TextureId::None || step.to == TextureId::None) {
             LayInterface();
         }
-        const Image &from = step.from == TextureId::None ? target_ : Current(step.from);
-        const Image &to = step.to == TextureId::None ? target_ : Current(step.to);
+        const Image &from = step.from == TextureId::None ? Screen() : Current(step.from);
+        const Image &to = step.to == TextureId::None ? Screen() : Current(step.to);
         Copy(from, step.from_rect, to, step.to_rect, ToFilter(step.filter));
         if (step.to != TextureId::None) {
             NoteHeld(step.to, holds_linear(step.from));
@@ -3116,7 +3127,7 @@ private:
         LayInterface();
         NoteHeld(step.surface, ScreenLinear());
         const Image &image = Current(step.surface);
-        Copy(target_, {0, 0, target_.logical_width, target_.logical_height}, image, {0, 0, image.logical_width, image.logical_height}, VK_FILTER_LINEAR);
+        Copy(Screen(), {0, 0, Screen().logical_width, Screen().logical_height}, image, {0, 0, image.logical_width, image.logical_height}, VK_FILTER_LINEAR);
     }
 
     void Run(const Tick &, const Tick::ReadDepth &step) {
@@ -3419,6 +3430,11 @@ private:
                 VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT); // cleared before it's first drawn into
         BarrierDepth(frame.commands, depth_image_);
         BarrierDepth(frame.commands, interface_depth_image_); // copied from the scene's before it's first needed
+        if (scaled_) {
+            Barrier(frame.commands, window_.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0,
+                    VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT); // the scene scaled over it all at the split
+            BarrierDepth(frame.commands, window_depth_image_);
+        }
         if (motion_) {
             for (const VkImage image : {motion_image_.image, reactive_image_.image}) {
                 Barrier(frame.commands, image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0,
@@ -3434,6 +3450,8 @@ private:
         interface_depth_ready_ = false;
         scene_depth_touched_ = false;
         screen_on_interface_depth_ = false;
+        split_ = false;
+        window_depth_ready_ = false;
         playing_ = true;
         scene_linear_ = host_.linear;
         scene_encoded_ = false;
@@ -3450,25 +3468,38 @@ private:
         Stamp(kFinishing);
         FinishScene();
         // Before the interface goes on.
-        if (taa_ && pipelines_.TaaResolve() != VK_NULL_HANDLE) {
-            ResolveTaa(frame.commands);
-        } else if (smaa_ && pipelines_.SmaaEdges() != VK_NULL_HANDLE) {
-            ResolveSmaa(frame.commands);
+        if (scaled_) {
+            Split();
+        } else {
+            AntiAlias();
         }
         LayInterface();
         PauseRendering();
         playing_ = false;
-        Barrier(frame.commands, target_.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+        const Image &screen = Screen();
+        finished_on_window_ = split_;
+        Barrier(frame.commands, screen.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
                 VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
         // The finished picture stays readable for the next tick's feedback effects. A frame between ticks isn't that picture.
         if (moment_ == nullptr) {
             std::swap(textures_.at(last_frame_), older_frame_);
             const Image &last = textures_.at(last_frame_);
-            VkImageCopy  copy = {};
-            copy.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-            copy.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-            copy.extent = {target_width_, target_height_, 1};
-            vkCmdCopyImage(frame.commands, target_.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, last.image, VK_IMAGE_LAYOUT_GENERAL, 1, &copy);
+            if (last.width == screen.width && last.height == screen.height) {
+                VkImageCopy copy = {};
+                copy.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+                copy.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+                copy.extent = {screen.width, screen.height, 1};
+                vkCmdCopyImage(frame.commands, screen.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, last.image, VK_IMAGE_LAYOUT_GENERAL, 1, &copy);
+            } else {
+                // Finished on the window's target: brought to the scene's size, which the effects reading it are drawn at. Linear blits of the
+                // scene's format are among what Vulkan requires of every GPU.
+                VkImageBlit blit = {};
+                blit.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+                blit.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+                blit.srcOffsets[1] = {static_cast<std::int32_t>(screen.width), static_cast<std::int32_t>(screen.height), 1};
+                blit.dstOffsets[1] = {static_cast<std::int32_t>(last.width), static_cast<std::int32_t>(last.height), 1};
+                vkCmdBlitImage(frame.commands, screen.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, last.image, VK_IMAGE_LAYOUT_GENERAL, 1, &blit, VK_FILTER_LINEAR);
+            }
             CopiesDone(frame.commands);
         }
         // Every frame, so a picture read back is painted as one shown: after the feedback copy, which keeps the picture, and before the shown one,
@@ -3485,14 +3516,166 @@ private:
                 VkImageCopy copy = {};
                 copy.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
                 copy.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-                copy.extent = {target_width_, target_height_, 1};
-                vkCmdCopyImage(frame.commands, target_.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, shown_.image, VK_IMAGE_LAYOUT_GENERAL, 1, &copy);
+                copy.extent = {std::min(screen.width, shown_.width), std::min(screen.height, shown_.height), 1};
+                vkCmdCopyImage(frame.commands, screen.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, shown_.image, VK_IMAGE_LAYOUT_GENERAL, 1, &copy);
                 CopiesDone(frame.commands);
             }
-            ShowOnWindow(frame, target_, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+            ShowOnWindow(frame, screen, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
         }
         Stamp(kFinishing); // the frame's end
         SendFrame(frame);
+    }
+
+    // Anti-aliasing, of the scene alone: before the interface goes on.
+    void AntiAlias() {
+        Frame &frame = frames_[frame_index_];
+        if (taa_ && pipelines_.TaaResolve() != VK_NULL_HANDLE) {
+            ResolveTaa(frame.commands);
+        } else if (smaa_ && pipelines_.SmaaEdges() != VK_NULL_HANDLE) {
+            ResolveSmaa(frame.commands);
+        }
+    }
+
+    // With the picture drawn at another size than the window's: the scene finished, anti-aliased and scaled into the window's target, which is the screen
+    // from here, so the interface and all after it is drawn at the window's own size. Once a frame: when the interface is first laid on the screen, when a
+    // draw of the interface's class or the menus' pass first reaches it, or at the frame's end.
+    void Split() {
+        if (!scaled_ || split_) {
+            return;
+        }
+        FinishScene();
+        AntiAlias();
+        PauseRendering();
+        ScaleIntoWindow(frames_[frame_index_].commands);
+        split_ = true;
+    }
+
+    // A draw on the screen of the interface's class, or in the menus' pass: drawn after the split, at the window's size. The title's own pass stays with
+    // the scene, its 3D finished and lit as at 1; its interface splits.
+    void SplitForPass(bool interface = false) {
+        if (scaled_ && !split_ && (interface || playing_pass_ == Pass::Menu)) {
+            Split();
+        }
+    }
+
+    // The scene into the window's target by the output pass's own filtering (scaled up by Catmull-Rom, or down over each pixel's footprint), its values
+    // as they are: the display's encoding comes at the output.
+    void ScaleIntoWindow(VkCommandBuffer commands) {
+        CopiesDone(commands); // the scene, just finished, is read
+        VkRenderingAttachmentInfo attachment = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+        attachment.imageView = window_.view;
+        attachment.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+        attachment.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+        attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        VkRenderingInfo rendering = {VK_STRUCTURE_TYPE_RENDERING_INFO};
+        rendering.renderArea.extent = {window_.width, window_.height};
+        rendering.layerCount = 1;
+        rendering.colorAttachmentCount = 1;
+        rendering.pColorAttachments = &attachment;
+        vkCmdBeginRendering(commands, &rendering);
+        vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.Output(kSceneFormat));
+        const VkViewport viewport = {0.0f, 0.0f, static_cast<float>(window_.width), static_cast<float>(window_.height), 0.0f, 1.0f};
+        const VkRect2D   scissor = {{0, 0}, {window_.width, window_.height}};
+        vkCmdSetViewport(commands, 0, 1, &viewport);
+        vkCmdSetScissor(commands, 0, 1, &scissor);
+        Material smooth;
+        smooth.filter = Filter::Linear;
+        smooth.wrap_u = smooth.wrap_v = Wrap::Clamp;
+        const VkDescriptorImageInfo image = {pipelines_.SamplerFor(smooth), target_.view, VK_IMAGE_LAYOUT_GENERAL};
+        VkWriteDescriptorSet        write = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+        write.descriptorCount = 1;
+        write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        write.pImageInfo = &image;
+        pipelines_.PushDescriptors()(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.Layout(), 0, 1, &write);
+        const OutputConstants constants = {.footprint = {static_cast<float>(target_.width) / static_cast<float>(window_.width),
+                                                         static_cast<float>(target_.height) / static_cast<float>(window_.height)}};
+        vkCmdPushConstants(commands, pipelines_.Layout(), VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(constants), &constants);
+        vkCmdDraw(commands, 3, 1, 0, 0);
+        vkCmdEndRendering(commands);
+        CopiesDone(commands); // what's drawn next goes over it
+    }
+
+    // A depth of the window's size made what the scene's depth holds, each pixel the texel under its middle: blitted, depth and stencil both, so the
+    // shadow volumes' marks come across; where depth can't be blitted, drawn from the depth read as a texture, the stencil cleared; where neither, or
+    // while the scene's depth is the frame's clear, only cleared.
+    void CarryDepth(VkImage image, VkImageView view, std::uint32_t width, std::uint32_t height) {
+        PauseRendering();
+        const VkCommandBuffer   commands = frames_[frame_index_].commands;
+        constexpr VkImageLayout kAttachment = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+        constexpr VkImageLayout kReading = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
+        if (scene_depth_touched_ && gpu_.CanBlitDepth()) {
+            Barrier(commands, depth_image_, kAttachment, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT,
+                    VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT, 1, kDepthAspects);
+            Barrier(commands, image, kAttachment, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                    VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, 1, kDepthAspects);
+            std::array<VkImageBlit, 2> blits = {};
+            for (std::size_t i = 0; i < blits.size(); i++) {
+                const VkImageAspectFlags aspect = i == 0 ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_STENCIL_BIT;
+                blits[i].srcSubresource = {aspect, 0, 0, 1};
+                blits[i].dstSubresource = {aspect, 0, 0, 1};
+                blits[i].srcOffsets[1] = {static_cast<std::int32_t>(target_width_), static_cast<std::int32_t>(target_height_), 1};
+                blits[i].dstOffsets[1] = {static_cast<std::int32_t>(width), static_cast<std::int32_t>(height), 1};
+            }
+            vkCmdBlitImage(commands, depth_image_, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, static_cast<std::uint32_t>(blits.size()),
+                           blits.data(), VK_FILTER_NEAREST);
+            Barrier(commands, depth_image_, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, kAttachment, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT,
+                    VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT, 1, kDepthAspects);
+            Barrier(commands, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, kAttachment, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
+                    VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT, 1, kDepthAspects);
+            return;
+        }
+        const bool carry = scene_depth_touched_ && depth_read_view_ != VK_NULL_HANDLE && pipelines_.DepthCopy() != VK_NULL_HANDLE;
+        if (carry) {
+            Barrier(commands, depth_image_, kAttachment, kReading, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                    VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, 1, kDepthAspects);
+        }
+        VkRenderingAttachmentInfo depth = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+        depth.imageView = view;
+        depth.imageLayout = kAttachment;
+        depth.loadOp = carry ? VK_ATTACHMENT_LOAD_OP_DONT_CARE : VK_ATTACHMENT_LOAD_OP_CLEAR;
+        depth.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        depth.clearValue.depthStencil = kFrameDepthClear;
+        VkRenderingAttachmentInfo stencil = depth;
+        stencil.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+        VkRenderingInfo rendering = {VK_STRUCTURE_TYPE_RENDERING_INFO};
+        rendering.renderArea.extent = {width, height};
+        rendering.layerCount = 1;
+        rendering.pDepthAttachment = &depth;
+        rendering.pStencilAttachment = &stencil;
+        vkCmdBeginRendering(commands, &rendering);
+        if (carry) {
+            vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.DepthCopy());
+            const VkViewport viewport = {0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height), 0.0f, 1.0f};
+            const VkRect2D   scissor = {{0, 0}, {width, height}};
+            vkCmdSetViewport(commands, 0, 1, &viewport);
+            vkCmdSetScissor(commands, 0, 1, &scissor);
+            Material point;
+            point.filter = Filter::Nearest;
+            point.wrap_u = point.wrap_v = Wrap::Clamp;
+            const VkDescriptorImageInfo read = {pipelines_.SamplerFor(point), depth_read_view_, kReading};
+            VkWriteDescriptorSet        write = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+            write.descriptorCount = 1;
+            write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            write.pImageInfo = &read;
+            pipelines_.PushDescriptors()(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.FullFrameLayout(), 0, 1, &write);
+            vkCmdDraw(commands, 3, 1, 0, 0);
+        }
+        vkCmdEndRendering(commands);
+        if (carry) {
+            Barrier(commands, depth_image_, kReading, kAttachment, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                    VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT, 1, kDepthAspects);
+        }
+        Barrier(commands, image, kAttachment, kAttachment, VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+                VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT, 1, kDepthAspects);
+    }
+
+    // After the split, a draw on the screen that tests or changes depth needs the window's depth to hold the scene's first.
+    void EnsureWindowDepth() {
+        if (!split_ || window_depth_ready_) {
+            return;
+        }
+        CarryDepth(window_depth_image_, window_depth_view_, window_.width, window_.height);
+        window_depth_ready_ = true;
     }
 
     // TAA: the screen as drawn folded into the history along its motion, into the next history, then sharpened from there back onto the screen.
@@ -3694,23 +3877,24 @@ private:
 
     // The screen, finished and waiting to be shown, painted over with its motion and reactive.
     void PaintMotionView(VkCommandBuffer commands) {
-        Barrier(commands, target_.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT, 0,
+        const Image &screen = Screen();
+        Barrier(commands, screen.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT, 0,
                 VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
         CopiesDone(commands); // motion and reactive, just drawn, are read
         VkRenderingAttachmentInfo attachment = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
-        attachment.imageView = target_.view;
+        attachment.imageView = screen.view;
         attachment.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
         attachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
         attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
         VkRenderingInfo rendering = {VK_STRUCTURE_TYPE_RENDERING_INFO};
-        rendering.renderArea.extent = {target_width_, target_height_};
+        rendering.renderArea.extent = {screen.width, screen.height};
         rendering.layerCount = 1;
         rendering.colorAttachmentCount = 1;
         rendering.pColorAttachments = &attachment;
         vkCmdBeginRendering(commands, &rendering);
         vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.MotionView());
-        const VkViewport viewport = {0.0f, 0.0f, static_cast<float>(target_width_), static_cast<float>(target_height_), 0.0f, 1.0f};
-        const VkRect2D   scissor = {{0, 0}, {target_width_, target_height_}};
+        const VkViewport viewport = {0.0f, 0.0f, static_cast<float>(screen.width), static_cast<float>(screen.height), 0.0f, 1.0f};
+        const VkRect2D   scissor = {{0, 0}, {screen.width, screen.height}};
         vkCmdSetViewport(commands, 0, 1, &viewport);
         vkCmdSetScissor(commands, 0, 1, &scissor);
         Material nearest;
@@ -3729,7 +3913,7 @@ private:
             vkCmdDraw(commands, 3, 1, 0, 0);
         }
         vkCmdEndRendering(commands);
-        Barrier(commands, target_.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+        Barrier(commands, screen.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                 VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
     }
 
@@ -3768,7 +3952,7 @@ private:
         vkCmdSetScissor(commands, 0, 1, &scissor);
         // At the same size each pixel is its texel exactly, which filtering could only blur by rounding.
         Material material;
-        material.filter = extent.width == target_width_ && extent.height == target_height_ ? Filter::Nearest : Filter::Linear;
+        material.filter = extent.width == picture.width && extent.height == picture.height ? Filter::Nearest : Filter::Linear;
         material.wrap_u = material.wrap_v = Wrap::Clamp;
         VkDescriptorImageInfo image = {pipelines_.SamplerFor(material), picture.view, move ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_GENERAL};
         VkWriteDescriptorSet  write = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
@@ -3784,9 +3968,9 @@ private:
         const float encoding = space == VK_COLOR_SPACE_HDR10_ST2084_EXT ? 1.0f : space == VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT ? 2.0f : 0.0f;
         const HdrBrightness brightness = HeldBrightness(paper_white_.load(), peak_brightness_.load());
         OutputConstants     constants = {.step = step, .solid = solid ? 1.0f : 0.0f, .encoding = encoding, .paper_white = brightness.paper_white, .peak = brightness.peak,
-                                         .footprint = {static_cast<float>(target_width_) / static_cast<float>(std::max(extent.width, 1u)),
-                                                       static_cast<float>(target_height_) / static_cast<float>(std::max(extent.height, 1u))}};
-        PlacePatches(constants, extent);
+                                         .footprint = {static_cast<float>(picture.width) / static_cast<float>(std::max(extent.width, 1u)),
+                                                       static_cast<float>(picture.height) / static_cast<float>(std::max(extent.height, 1u))}};
+        PlacePatches(constants, extent, picture);
         vkCmdPushConstants(commands, pipelines_.Layout(), VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(constants), &constants);
         vkCmdDraw(commands, 3, 1, 0, 0);
         vkCmdEndRendering(commands);
@@ -3797,11 +3981,11 @@ private:
     }
 
     // The patches in the output's pixels. The picture is laid out at its own size and stretched to the output, so the frame is placed on it and carried over.
-    void PlacePatches(OutputConstants &constants, VkExtent2D extent) {
+    void PlacePatches(OutputConstants &constants, VkExtent2D extent, const Image &picture) {
         const std::scoped_lock patching(patches_lock_);
-        const Placement        screen = ScreenPlacement(frame_, target_width_, target_height_, fit_);
-        const float            across = static_cast<float>(extent.width) / static_cast<float>(std::max(target_width_, 1u));
-        const float            down = static_cast<float>(extent.height) / static_cast<float>(std::max(target_height_, 1u));
+        const Placement        screen = ScreenPlacement(frame_, picture.width, picture.height, fit_);
+        const float            across = static_cast<float>(extent.width) / static_cast<float>(std::max(picture.width, 1u));
+        const float            down = static_cast<float>(extent.height) / static_cast<float>(std::max(picture.height, 1u));
         for (std::size_t i = 0; i < patches_.size(); i++) {
             const HdrPatch &patch = patches_[i];
             constants.patch_rects[i][0] = (screen.offset_x + patch.x * screen.scale_x) * across;
@@ -3896,12 +4080,25 @@ private:
                                 (host_.linear ? VK_IMAGE_USAGE_STORAGE_BIT : 0u), // the finish reads and writes it in place
                             kSceneFormat);
         static_cast<Placement &>(target_) = ScreenPlacement(frame_, target_width_, target_height_, fit_);
-        interface_ = gpu_.MakeImage(target_width_, target_height_, 1, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, kSceneFormat);
-        static_cast<Placement &>(interface_) = static_cast<const Placement &>(target_);
-        shown_ = gpu_.MakeImage(target_width_, target_height_, 1, VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, kSceneFormat);
+        // The interface, and all drawn after the split, at the window's own size: sharp whatever size the scene is drawn at.
+        const std::uint32_t window_width = out_width_ != 0 ? out_width_ : target_width_;
+        const std::uint32_t window_height = out_height_ != 0 ? out_height_ : target_height_;
+        scaled_ = window_width != target_width_ || window_height != target_height_;
+        interface_ = gpu_.MakeImage(window_width, window_height, 1, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, kSceneFormat);
+        static_cast<Placement &>(interface_) = ScreenPlacement(frame_, window_width, window_height, fit_);
+        shown_ = gpu_.MakeImage(window_width, window_height, 1, VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, kSceneFormat);
         has_shown_ = false;
+        finished_on_window_ = false;
         gpu_.MakeDepth(target_width_, target_height_, &depth_image_, &depth_allocation_, &depth_view_);
-        gpu_.MakeDepth(target_width_, target_height_, &interface_depth_image_, &interface_depth_allocation_, &interface_depth_view_);
+        gpu_.MakeDepth(window_width, window_height, &interface_depth_image_, &interface_depth_allocation_, &interface_depth_view_);
+        if (scaled_) {
+            window_ = gpu_.MakeImage(window_width, window_height, 1,
+                                     VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, kSceneFormat);
+            static_cast<Placement &>(window_) = static_cast<const Placement &>(interface_);
+            window_.has_alpha = target_.has_alpha;
+            gpu_.MakeDepth(window_width, window_height, &window_depth_image_, &window_depth_allocation_, &window_depth_view_);
+            pipelines_.PrepareOutput(kSceneFormat); // the split's scaling
+        }
         if (gpu_.DepthReadable()) {
             depth_read_view_ = gpu_.DepthReadView(depth_image_); // anti-aliasing's, and the shadows' darkening by fog
         }
@@ -3927,7 +4124,7 @@ private:
     }
 
     // Whether this frame draws motion where it's drawing now: on the screen, outside the interface's own target.
-    bool MotionHere() const { return motion_ && drawing_to_ == TextureId::None && !drawing_interface_; }
+    bool MotionHere() const { return motion_ && drawing_to_ == TextureId::None && !drawing_interface_ && !split_; }
 
     // Whether frames are to write motion: asked for, or for anti-aliasing (TAA's motion, and the reactive both read to leave the 2D alone), where the
     // pipelines were made.
@@ -4038,7 +4235,12 @@ private:
         return {.role = MotionRole::Keeps};
     }
 
-    const Image &Drawing() const { return drawing_to_ != TextureId::None ? Current(drawing_to_) : drawing_interface_ ? interface_ : target_; }
+    const Image &Drawing() const { return drawing_to_ != TextureId::None ? Current(drawing_to_) : drawing_interface_ ? interface_ : Screen(); }
+
+    // The screen being drawn on: the scene's target, or after the split, the window's.
+    const Image &Screen() const { return split_ ? window_ : target_; }
+
+    bool IsScreen(const Image &image) const { return image.image == target_.image || (window_.image != VK_NULL_HANDLE && image.image == window_.image); }
 
     // Interface draws go into its own target, which starts each frame clear, until something else touches the screen.
     void DrawIntoInterface() {
@@ -4050,6 +4252,12 @@ private:
     // were one; the scene's then keeps the world, whatever the menu clears or draws.
     void EnsureInterfaceDepth() {
         if (interface_depth_ready_) {
+            return;
+        }
+        if (scaled_) {
+            // The interface's depth is the window's size: the scene's carried to it.
+            CarryDepth(interface_depth_image_, interface_depth_view_, interface_.width, interface_.height);
+            interface_depth_ready_ = true;
             return;
         }
         PauseRendering();
@@ -4091,6 +4299,8 @@ private:
     void ScreenDepth(bool interface_depth) {
         if (interface_depth) {
             EnsureInterfaceDepth();
+        } else {
+            EnsureWindowDepth();
         }
         if (screen_on_interface_depth_ != interface_depth) {
             PauseRendering();
@@ -4357,7 +4567,7 @@ private:
     // own darkening is drawn.
     bool DarkenShadowsByFog(const Tick &tick, const Tick::FlatRecord &record) {
         const std::span<const Vertex2D> vertices = tick.FlatVertices(record);
-        if (record.material.shadow_volume != ShadowVolume::InShadow || record.material.blend != Blend::Darken || !scene_fog_known_ || depth_read_view_ == VK_NULL_HANDLE ||
+        if (record.material.shadow_volume != ShadowVolume::InShadow || record.material.blend != Blend::Darken || split_ || !scene_fog_known_ || depth_read_view_ == VK_NULL_HANDLE ||
             screen_on_interface_depth_ || vertices.empty() || pipelines_.ShadowFog() == VK_NULL_HANDLE) {
             return false;
         }
@@ -4431,13 +4641,14 @@ private:
         if (!interface_holds_) {
             return;
         }
+        Split();
         FinishScene(); // the interface is in the display's encoding
         PauseRendering();
         const TextureId drawing_to = std::exchange(drawing_to_, TextureId::None);
         EnsureRendering();
         Frame &frame = frames_[frame_index_];
         vkCmdBindPipeline(frame.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.Composite(MotionHere()));
-        const VkRect2D scissor = {{0, 0}, {target_.width, target_.height}};
+        const VkRect2D scissor = {{0, 0}, {Screen().width, Screen().height}};
         vkCmdSetScissor(frame.commands, 0, 1, &scissor);
         Material nearest;
         nearest.filter = Filter::Nearest;
@@ -4483,7 +4694,10 @@ private:
         const bool own_depth = target.depth_view != VK_NULL_HANDLE;
         VkRenderingAttachmentInfo depth = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
         const bool interface_depth = drawing_to_ == TextureId::None && (drawing_interface_ || screen_on_interface_depth_);
-        depth.imageView = interface_depth ? interface_depth_view_ : own_depth ? target.depth_view : depth_view_;
+        depth.imageView = interface_depth                              ? interface_depth_view_
+                          : own_depth                                  ? target.depth_view
+                          : split_ && drawing_to_ == TextureId::None ? window_depth_view_
+                                                                       : depth_view_;
         rendering_scene_depth_ = depth.imageView == depth_view_;
         depth.imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
         depth.loadOp = clear && !interface_depth ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
@@ -4574,8 +4788,8 @@ private:
     }
 
     void RecordBlit(VkCommandBuffer commands, const Image &from, const PixelRect &from_pixels, const Image &to, const PixelRect &to_pixels, VkFilter filter) {
-        const bool plain_from = !from.surface && from.image != target_.image;
-        const bool plain_to = !to.surface && to.image != target_.image;
+        const bool plain_from = !from.surface && !IsScreen(from);
+        const bool plain_to = !to.surface && !IsScreen(to);
         if (plain_from) {
             Barrier(commands, from.image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
                     VK_ACCESS_2_MEMORY_READ_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT, from.levels);
@@ -4667,6 +4881,10 @@ private:
         gpu_.DestroyImage(target_);
         gpu_.DestroyImage(interface_);
         gpu_.DestroyImage(shown_);
+        if (window_.image != VK_NULL_HANDLE) {
+            gpu_.DestroyImage(window_);
+            window_ = {};
+        }
         DestroyMotion();
         if (scratch_.image != VK_NULL_HANDLE) {
             gpu_.DestroyImage(scratch_);
@@ -4702,7 +4920,7 @@ private:
 
     // With the frame letterboxed, nothing drawn on the screen shows past it.
     bool      LetterboxedHere() const { return drawing_to_ == TextureId::None && fit_ == FrameFit::Letterbox; }
-    PixelRect FramePixels() const { return PlaceClip(target_, {0.0f, 0.0f, frame_.width, frame_.height}); }
+    PixelRect FramePixels() const { return PlaceClip(Screen(), {0.0f, 0.0f, frame_.width, frame_.height}); }
 
     static PixelRect Both(const PixelRect &a, const PixelRect &b) { return {std::max(a.left, b.left), std::max(a.top, b.top), std::min(a.right, b.right), std::min(a.bottom, b.bottom)}; }
 
@@ -4881,10 +5099,10 @@ private:
         Placement   place = Drawing();
         AnchorShift shift;
         if (on_screen && (draw.follows_interface_size || anchored)) {
-            place = InterfacePlacement(target_, tick.layout.interface_scale);
+            place = InterfacePlacement(Drawing(), tick.layout.interface_scale);
         }
         if (anchored) {
-            shift = PlaceAnchor(target_, place, draw.anchor);
+            shift = PlaceAnchor(Drawing(), place, draw.anchor);
         }
         const auto expand = [&](std::span<const Vertex2D> points, std::vector<GpuVertex> &out) {
             out.reserve(points.size() * 2);
@@ -4963,7 +5181,7 @@ private:
         Pipelines::SetDrawState(frame.commands, material);
         if (lines) {
             // A line a pixel of the window wide, however much larger the picture is drawn, or supersampling would thin and dim it.
-            const float scale = static_cast<float>(target_width_) / static_cast<float>(std::max(out_width_, 1u));
+            const float scale = static_cast<float>(drawing_to_ == TextureId::None ? Drawing().width : target_width_) / static_cast<float>(std::max(out_width_, 1u));
             vkCmdSetLineWidth(frame.commands, std::clamp(scale, 1.0f, gpu_.WidestLine()));
         }
         if (motion.role != MotionRole::None) {
@@ -5223,7 +5441,15 @@ private:
     Image                                 scratch_;
     bool                                  first_pass_ = true;
     OrderPlan                             order_; // render thread: the order the tick being played is played in
-    Image                                 interface_;                 // the interface's own target, the screen's size
+    Image                                 interface_;                 // the interface's own target, the window's size
+    Image                                 window_;                    // with the picture drawn at another size than the window's: the window's, the scene scaled into it at the split
+    VkImage                               window_depth_image_ = VK_NULL_HANDLE; // its depth, carried from the scene's when a draw after the split first needs it
+    VmaAllocation                         window_depth_allocation_ = VK_NULL_HANDLE;
+    VkImageView                           window_depth_view_ = VK_NULL_HANDLE;
+    bool                                  scaled_ = false;            // the picture is drawn at another size than the window's
+    bool                                  split_ = false;             // while playing: the scene is scaled into window_, which is the screen from here (Split)
+    bool                                  window_depth_ready_ = false; // while playing: window_'s depth holds the scene's
+    bool                                  finished_on_window_ = false; // the last frame finished on window_, which holds the picture
     bool                                  drawing_interface_ = false; // while playing: interface draws are going into it
     bool                                  interface_holds_ = false;   // while playing: it holds what hasn't been laid on the screen yet
     bool                                  scene_linear_ = false;      // while playing: the frame is in linear light, not yet finished (FinishScene)

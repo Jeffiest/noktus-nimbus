@@ -21,6 +21,7 @@
 #include "shadow_frag.h"
 #include "shadow_vert.h"
 #include "shadow_fog_frag.h"
+#include "depth_copy_frag.h"
 #include "focus_blur_frag.h"
 #include "focus_down_frag.h"
 #include "focus_lay_frag.h"
@@ -168,6 +169,8 @@ Pipelines::Pipelines(VkDevice device, VkPhysicalDevice physical, std::filesystem
     push_descriptors_ = reinterpret_cast<PFN_vkCmdPushDescriptorSetKHR>(vkGetDeviceProcAddr(device_, "vkCmdPushDescriptorSetKHR"));
     shadow_fog_module_ = Module(k_shadow_fog_frag, sizeof(k_shadow_fog_frag));
     shadow_fog_ = MakeShadowFog();
+    depth_copy_module_ = Module(k_depth_copy_frag, sizeof(k_depth_copy_frag));
+    depth_copy_ = MakeDepthCopy();
     focus_modules_ = {Module(k_focus_down_frag, sizeof(k_focus_down_frag)), Module(k_focus_blur_frag, sizeof(k_focus_blur_frag)),
                       Module(k_focus_lay_frag, sizeof(k_focus_lay_frag)), Module(k_haze_frag, sizeof(k_haze_frag))};
     focus_down_ = MakeFullFrame(focus_modules_[0], full_frame_layout_, false, kSceneFormat);
@@ -218,6 +221,7 @@ Pipelines::~Pipelines() {
     vkDestroyShaderModule(device_, shadow_fragment_module_, nullptr);
     vkDestroySampler(device_, shadow_sampler_, nullptr);
     vkDestroyPipeline(device_, shadow_fog_, nullptr);
+    vkDestroyPipeline(device_, depth_copy_, nullptr);
     for (const VkPipeline pipeline : {focus_down_, focus_blur_, focus_lay_, haze_, bloom_down_, bloom_up_}) {
         vkDestroyPipeline(device_, pipeline, nullptr);
     }
@@ -228,6 +232,7 @@ Pipelines::~Pipelines() {
         vkDestroyShaderModule(device_, module, nullptr);
     }
     vkDestroyShaderModule(device_, shadow_fog_module_, nullptr);
+    vkDestroyShaderModule(device_, depth_copy_module_, nullptr);
     for (auto &[key, sampler] : samplers_) {
         vkDestroySampler(device_, sampler, nullptr);
     }
@@ -697,6 +702,58 @@ VkPipeline Pipelines::MakeShadowFog() const {
     VkPipelineRenderingCreateInfo rendering = {VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO};
     rendering.colorAttachmentCount = 1;
     rendering.pColorAttachmentFormats = &format;
+    rendering.depthAttachmentFormat = kDepthFormat;
+    rendering.stencilAttachmentFormat = kDepthFormat;
+    VkGraphicsPipelineCreateInfo info = {VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
+    info.pNext = &rendering;
+    info.stageCount = static_cast<std::uint32_t>(stages.size());
+    info.pStages = stages.data();
+    info.pVertexInputState = &input;
+    info.pInputAssemblyState = &assembly;
+    info.pViewportState = &viewport;
+    info.pRasterizationState = &raster;
+    info.pMultisampleState = &multisample;
+    info.pDepthStencilState = &depth;
+    info.pColorBlendState = &color_blend;
+    info.pDynamicState = &dynamic;
+    info.layout = full_frame_layout_;
+    VkPipeline pipeline = VK_NULL_HANDLE;
+    Check(vkCreateGraphicsPipelines(device_, cache_, 1, &info, nullptr, &pipeline), "vkCreateGraphicsPipelines");
+    return pipeline;
+}
+
+VkPipeline Pipelines::MakeDepthCopy() const {
+    std::array<VkPipelineShaderStageCreateInfo, 2> stages = {};
+    stages[0] = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
+    stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
+    stages[0].module = output_vertex_module_;
+    stages[0].pName = "main";
+    stages[1] = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
+    stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+    stages[1].module = depth_copy_module_;
+    stages[1].pName = "main";
+    VkPipelineVertexInputStateCreateInfo   input = {VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
+    VkPipelineInputAssemblyStateCreateInfo assembly = {VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
+    assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+    VkPipelineViewportStateCreateInfo viewport = {VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
+    viewport.viewportCount = 1;
+    viewport.scissorCount = 1;
+    VkPipelineRasterizationStateCreateInfo raster = {VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
+    raster.polygonMode = VK_POLYGON_MODE_FILL;
+    raster.cullMode = VK_CULL_MODE_NONE;
+    raster.lineWidth = 1.0f;
+    VkPipelineMultisampleStateCreateInfo multisample = {VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
+    multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+    VkPipelineColorBlendStateCreateInfo   color_blend = {VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
+    VkPipelineDepthStencilStateCreateInfo depth = {VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
+    depth.depthTestEnable = VK_TRUE;
+    depth.depthWriteEnable = VK_TRUE;
+    depth.depthCompareOp = VK_COMPARE_OP_ALWAYS;
+    const std::array<VkDynamicState, 2> dynamics = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
+    VkPipelineDynamicStateCreateInfo    dynamic = {VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
+    dynamic.dynamicStateCount = static_cast<std::uint32_t>(dynamics.size());
+    dynamic.pDynamicStates = dynamics.data();
+    VkPipelineRenderingCreateInfo rendering = {VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO};
     rendering.depthAttachmentFormat = kDepthFormat;
     rendering.stencilAttachmentFormat = kDepthFormat;
     VkGraphicsPipelineCreateInfo info = {VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
