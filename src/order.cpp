@@ -17,7 +17,8 @@ bool Fencing(const Classed &classed, const Material &material, bool interface_ta
 bool Movable(const Tick::MeshRecord &record, bool on_screen) {
     const Material &material = record.draw.material;
     return on_screen && (record.classed.draw_class == DrawClass::Opaque || record.classed.draw_class == DrawClass::Cutout) && !record.interface_target &&
-           !record.interface_depth && material.depth_test != DepthTest::Always && material.depth_test != DepthTest::Never && material.depth_write;
+           !record.interface_depth && material.depth_test != DepthTest::Always && material.depth_test != DepthTest::Never && material.depth_write &&
+           !record.draw.refracts; // water drawn from what's behind it reads the screen, so it stays where the game drew it
 }
 
 DrawClass ClassOf(const Tick &tick, std::uint32_t index) {
@@ -172,7 +173,7 @@ const std::vector<std::uint32_t> &OrderPlan::Plan(const Tick &tick) {
         if (const auto *mesh = std::get_if<Tick::Mesh>(&command)) {
             const Tick::MeshRecord &record = tick.meshes[mesh->index];
             movable = !sky && Movable(record, on_screen);
-            fence = sky || (!movable && Fencing(record.classed, record.draw.material, record.interface_target, record.interface_depth));
+            fence = sky || record.draw.refracts || (!movable && Fencing(record.classed, record.draw.material, record.interface_target, record.interface_depth));
         } else if (const auto *flat = std::get_if<Tick::Flat>(&command)) {
             const Tick::FlatRecord &record = tick.flats[flat->index];
             fence = sky || Fencing(record.classed, record.material, record.interface_target, record.interface_depth);

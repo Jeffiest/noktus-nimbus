@@ -8,6 +8,9 @@
 #include "lights.glsl"
 layout(set = 0, binding = 3) uniform sampler2DArrayShadow shadow_map; // the sun's cascades
 #endif
+#ifdef REFRACT
+layout(set = 0, binding = 4) uniform sampler2D scene_depth; // the scene's, attached read-only meanwhile
+#endif
 
 layout(set = 0, binding = 0) uniform sampler2D albedo;
 
@@ -230,7 +233,19 @@ void main() {
     }
 #endif
     if ((surface.flags & kTextured) != 0u) {
-        vec4 texel = texture(albedo, v_uv);
+        vec2 uv = v_uv;
+#ifdef REFRACT
+        // Water, drawn from a copy of what's behind it on the screen (its texture), shifted by the ripple: never from anything nearer than itself (depth
+        // is reversed, nearer being more), which would pull a bank or a figure standing in front of the water into it. There, its own place.
+        if (texture(scene_depth, uv).r > gl_FragCoord.z) {
+            uv = gl_FragCoord.xy / vec2(textureSize(scene_depth, 0));
+        }
+        // Carried past white (kUnclipped, from the linear screen), what's behind keeps its light; the water's own tint saturates as the GS's did.
+        if ((surface.flags & kUnclipped) != 0u) {
+            color.rgb = min(color.rgb, vec3(1.0));
+        }
+#endif
+        vec4 texel = texture(albedo, uv);
         if ((surface.flags & kTexelLinear) != 0u) {
             texel.rgb = Encode(texel.rgb);
         }

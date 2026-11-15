@@ -22,6 +22,7 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
 | Step 7 | Claude | 2026-11-11 | Linear and real lighting, on the owner's go-ahead: [STEP7_PLAN.md](STEP7_PLAN.md) the owner's four choices recorded; slices 0 (time of day in the harness, `looks.py`) and 1 (linear blending behind a switch) built |
 | Old renderer | Claude | 2026-11-07 | Off by default, with a toggle for testing, on the owner's order: [REMOVAL_PLAN.md](REMOVAL_PLAN.md) |
 | Render scale and fires' heat | Claude | 2026-11-15 | On the owner's direction: the world at a render scale with the interface at the window's size ([RENDER_SCALE.md](RENDER_SCALE.md)), and fires' heat in place of the game's shimmer ([HEAT.md](HEAT.md)) |
+| Step 10 | Claude | 2026-11-15 | Water, on the owner's direction to carry on through Stage 1: [STEP10_PLAN.md](STEP10_PLAN.md), slice 1 (water drawn from what's behind it, the same look) built |
 
 ## Done so far
 

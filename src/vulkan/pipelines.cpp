@@ -31,6 +31,7 @@
 #include "bloom_up_frag.h"
 #include "mesh_vert.h"
 #include "mesh_frag.h"
+#include "mesh_frag_refract.h"
 #include "output_frag.h"
 #include "output_vert.h"
 #include "interface_frag.h"
@@ -57,6 +58,7 @@ Pipelines::Pipelines(VkDevice device, VkPhysicalDevice physical, std::filesystem
     mesh_module_ = Module(k_mesh_vert, sizeof(k_mesh_vert));
     fragment_module_ = Module(k_draw2d_frag, sizeof(k_draw2d_frag));
     mesh_fragment_module_ = Module(k_mesh_frag, sizeof(k_mesh_frag));
+    mesh_fragment_refract_module_ = Module(k_mesh_frag_refract, sizeof(k_mesh_frag_refract));
     output_vertex_module_ = Module(k_output_vert, sizeof(k_output_vert));
     output_fragment_module_ = Module(k_output_frag, sizeof(k_output_frag));
     interface_module_ = Module(k_interface_frag, sizeof(k_interface_frag));
@@ -75,7 +77,7 @@ Pipelines::Pipelines(VkDevice device, VkPhysicalDevice physical, std::filesystem
         smaa_resolve_module_ = Module(k_smaa_resolve_frag, sizeof(k_smaa_resolve_frag));
     }
 
-    std::array<VkDescriptorSetLayoutBinding, 4> bindings = {};
+    std::array<VkDescriptorSetLayoutBinding, 5> bindings = {};
     bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     bindings[0].descriptorCount = 1;
     bindings[0].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
@@ -91,6 +93,10 @@ Pipelines::Pipelines(VkDevice device, VkPhysicalDevice physical, std::filesystem
     bindings[3].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     bindings[3].descriptorCount = 1;
     bindings[3].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+    bindings[4].binding = 4; // the scene's depth, for water drawn from what's behind it
+    bindings[4].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    bindings[4].descriptorCount = 1;
+    bindings[4].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
     VkDescriptorSetLayoutCreateInfo layout = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
     layout.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
     layout.bindingCount = static_cast<std::uint32_t>(bindings.size());
@@ -256,6 +262,7 @@ Pipelines::~Pipelines() {
     vkDestroyShaderModule(device_, mesh_module_, nullptr);
     vkDestroyShaderModule(device_, fragment_module_, nullptr);
     vkDestroyShaderModule(device_, mesh_fragment_module_, nullptr);
+    vkDestroyShaderModule(device_, mesh_fragment_refract_module_, nullptr);
     vkDestroyShaderModule(device_, output_vertex_module_, nullptr);
     vkDestroyShaderModule(device_, output_fragment_module_, nullptr);
     vkDestroyShaderModule(device_, interface_module_, nullptr);
@@ -783,8 +790,8 @@ bool Pipelines::InterfaceHolds(Blend blend) {
     return blend == Blend::Opaque || blend == Blend::Alpha || blend == Blend::Additive || blend == Blend::AddFixed;
 }
 
-VkPipeline Pipelines::For(const Material &material, bool lines, bool mesh, bool interface, MotionRole motion) {
-    const PipelineKey key = {material.blend, material.writes_color, lines, mesh, interface, motion};
+VkPipeline Pipelines::For(const Material &material, bool lines, bool mesh, bool interface, MotionRole motion, bool refracts) {
+    const PipelineKey key = {material.blend, material.writes_color, lines, mesh, interface, motion, refracts};
     const auto        found = pipelines_.find(key);
     if (found != pipelines_.end()) {
         return found->second;
@@ -812,7 +819,7 @@ void Pipelines::SetDrawState(VkCommandBuffer commands, const Material &material)
 }
 
 VkPipeline Pipelines::MakeMaterial(const PipelineKey &key) const {
-    const auto [blend_mode, writes_color, lines, mesh, interface, motion] = key;
+    const auto [blend_mode, writes_color, lines, mesh, interface, motion, refracts] = key;
     const bool moving = motion != MotionRole::None;
     std::array<VkPipelineShaderStageCreateInfo, 2> stages = {};
     stages[0] = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
@@ -821,7 +828,8 @@ VkPipeline Pipelines::MakeMaterial(const PipelineKey &key) const {
     stages[0].pName = "main";
     stages[1] = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
     stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
-    stages[1].module = mesh ? (moving ? mesh_fragment_motion_module_ : mesh_fragment_module_) : (moving ? fragment_motion_module_ : fragment_module_);
+    stages[1].module = mesh ? (refracts ? mesh_fragment_refract_module_ : moving ? mesh_fragment_motion_module_ : mesh_fragment_module_)
+                            : (moving ? fragment_motion_module_ : fragment_module_);
     stages[1].pName = "main";
     // A draw writing motion has a second stream, where the frame before drew each vertex: its own vertices again for one that stands still (strides
     // are given with each draw, since an immediate mesh's come packed).
@@ -987,17 +995,20 @@ void Pipelines::MakeAhead() {
         for (const bool writes_color : {false, true}) {
             for (const bool lines : {false, true}) {
                 for (const bool mesh : {false, true}) {
-                    keys.emplace_back(static_cast<Blend>(blend), writes_color, lines, mesh, false, MotionRole::None);
+                    keys.emplace_back(static_cast<Blend>(blend), writes_color, lines, mesh, false, MotionRole::None, false);
                     for (const MotionRole role : {MotionRole::Writes, MotionRole::Keeps, MotionRole::Reactive}) {
                         if (motion_) {
-                            keys.emplace_back(static_cast<Blend>(blend), writes_color, lines, mesh, false, role); // the screen's
+                            keys.emplace_back(static_cast<Blend>(blend), writes_color, lines, mesh, false, role, false); // the screen's
                         }
+                    }
+                    if (mesh && writes_color && !lines) {
+                        keys.emplace_back(static_cast<Blend>(blend), true, false, true, false, MotionRole::None, true); // water's
                     }
                 }
                 if (InterfaceHolds(static_cast<Blend>(blend))) {
-                    keys.emplace_back(static_cast<Blend>(blend), writes_color, lines, false, true, MotionRole::None);
+                    keys.emplace_back(static_cast<Blend>(blend), writes_color, lines, false, true, MotionRole::None, false);
                     if (!lines) {
-                        keys.emplace_back(static_cast<Blend>(blend), writes_color, false, true, true, MotionRole::None); // the interface's own 3D
+                        keys.emplace_back(static_cast<Blend>(blend), writes_color, false, true, true, MotionRole::None, false); // the interface's own 3D
                     }
                 }
             }

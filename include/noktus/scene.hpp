@@ -202,6 +202,8 @@ struct MeshDraw {
     bool          point_lit = true;       /**< Whether point lights reach it, when it's lit: off for surfaces whose light is painted in, so they aren't lit twice. */
     bool          casts_shadow = false;   /**< Whether it casts a shadow from the sun (see Sun), when it's solid or a cutout in the sun's scene. */
     UvSource      uv_source = UvSource::Mesh;
+    bool          refracts = false;       /**< Water: drawn from what's behind it on the screen, a copy of the screen as drawn so far, sampled where each point lands shifted by its uv
+                                               (as UvSource::Screen), and never from anything nearer than itself. Its own texture isn't used. */
     std::array<float, 4> world_u{};
     std::array<float, 4> world_v{};
     std::uint32_t first_index = 0;

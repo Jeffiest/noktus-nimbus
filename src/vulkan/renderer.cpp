@@ -4916,13 +4916,13 @@ private:
                           : split_ && drawing_to_ == TextureId::None ? window_depth_view_
                                                                        : depth_view_;
         rendering_scene_depth_ = depth.imageView == depth_view_;
-        depth.imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-        depth.loadOp = clear && !interface_depth ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
-        depth.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        depth.imageLayout = refracting_ ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+        depth.loadOp = clear && !interface_depth && !refracting_ ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
+        depth.storeOp = refracting_ ? VK_ATTACHMENT_STORE_OP_NONE : VK_ATTACHMENT_STORE_OP_STORE;
         depth.clearValue.depthStencil = kFrameDepthClear;
         // The screen's motion and reactive beside it: still and history counting, until something says otherwise.
         std::array<VkRenderingAttachmentInfo, 3> colors = {color, {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO}, {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO}};
-        const bool                               motion = MotionHere();
+        const bool                               motion = MotionHere() && !refracting_; // water drawn from what's behind it writes none
         if (motion) {
             for (std::size_t i = 1; i < 3; i++) {
                 colors[i].imageView = i == 1 ? motion_image_.view : reactive_image_.view;
@@ -5192,8 +5192,9 @@ private:
         const float factor[4] = {blend_factor, blend_factor, blend_factor, blend_factor};
         vkCmdSetBlendConstants(frame.commands, factor);
 
-        VkDescriptorImageInfo descriptor = {pipelines_.SamplerFor(material, object != nullptr ? std::min(anisotropy_.load(), gpu_.MostAnisotropy()) : 0), image.view, image.surface ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-        std::array<VkWriteDescriptorSet, 4> writes = {};
+        VkDescriptorImageInfo descriptor = {pipelines_.SamplerFor(material, object != nullptr ? std::min(anisotropy_.load(), gpu_.MostAnisotropy()) : 0), image.view,
+                                            image.surface || refracting_ ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        std::array<VkWriteDescriptorSet, 5> writes = {};
         writes[0] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
         writes[0].descriptorCount = 1;
         writes[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
@@ -5216,7 +5217,17 @@ private:
         writes[3].descriptorCount = 1;
         writes[3].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
         writes[3].pImageInfo = &shadows;
-        pipelines_.PushDescriptors()(frame.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.Layout(), 0, object != nullptr ? 4 : 1, writes.data());
+        Material point;
+        point.filter = Filter::Nearest;
+        point.wrap_u = point.wrap_v = Wrap::Clamp;
+        const VkDescriptorImageInfo depth = {pipelines_.SamplerFor(point), depth_read_view_, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL};
+        writes[4] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+        writes[4].dstBinding = 4;
+        writes[4].descriptorCount = 1;
+        writes[4].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        writes[4].pImageInfo = &depth;
+        const std::uint32_t written = object == nullptr ? 1u : refracting_ ? 5u : 4u;
+        pipelines_.PushDescriptors()(frame.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.Layout(), 0, written, writes.data());
 
         SurfaceConstants constants = {};
         constants.fog_color[0] = material.fog_color.r;
@@ -5228,7 +5239,8 @@ private:
         constants.flags = (textured ? kTextured : 0u) | (material.black_is_clear ? kBlackIsClear : 0u) | (material.fogged ? kFog : 0u) |
                           (textured && (!image.has_alpha || material.ignore_texture_alpha) ? kNoTextureAlpha : 0u) |
                           (drawing_interface_ && drawing_to_ == TextureId::None && material.blend == Blend::Opaque ? kSolidAlpha : 0u) |
-                          (DrawingLinear() ? kLinearOut : 0u) | (textured && linear_held_.contains(material.albedo) ? kTexelLinear : 0u) |
+                          (DrawingLinear() ? kLinearOut : 0u) |
+                          (textured && (linear_held_.contains(material.albedo) || (refracting_ && ScreenLinear())) ? kTexelLinear : 0u) |
                           // The GS fogs a draw's colour, which Darken never uses (and Subtractive takes away more of, in a light fog), so the game's shade meshes
                           // and shadow cards stay as dark deep in the fog as near: fog fades how much they darken instead, with or without linear light.
                           (material.fogged && (material.blend == Blend::Darken || material.blend == Blend::Subtractive) ? kFogFadesAlpha : 0u);
@@ -5239,6 +5251,10 @@ private:
                            (classed.draw_class == DrawClass::Decal && material.blend == Blend::Opaque);
         if (object != nullptr && material.lit && scene_linear_ && drawing_to_ == TextureId::None && !drawing_interface_) {
             constants.flags |= kLinearLight | (solid ? kUnclipped : 0u);
+        }
+        // Water drawn from the linear screen carries what's behind it as it is, light past white too, for the tone map to ease.
+        if (refracting_ && ScreenLinear()) {
+            constants.flags |= kUnclipped;
         }
         if (material.writes_color) {
             NoteWritten();
@@ -5271,31 +5287,94 @@ private:
 
     void RecordMesh(const MeshDraw &draw, const Classed &classed, std::size_t object, VkBuffer vertices, VkDeviceSize vertex_offset, VkBuffer indices, VkDeviceSize index_offset,
                     const Previous &previous) {
-        Frame          &frame = frames_[frame_index_];
-        const Material &material = draw.material;
-        const bool      textured = material.albedo != TextureId::None;
-        const Image    &image = Current(textured ? material.albedo : white_);
+        Frame &frame = frames_[frame_index_];
+        // Water drawn from what's behind it: on the scene's screen against the scene's depth, which it then reads. The screen's alpha isn't the water's:
+        // only its own is. Its depth, if it writes any, is written after, by a second draw: the depth can't be written while it's read.
+        const bool refract = draw.refracts && drawing_to_ == TextureId::None && !drawing_interface_ && !screen_on_interface_depth_ && !split_ &&
+                             depth_read_view_ != VK_NULL_HANDLE;
+        Material   refracted = draw.material;
+        if (draw.refracts) {
+            refracted.ignore_texture_alpha = true;
+            refracted.missing_alpha = 1.0f;
+            refracted.black_is_clear = false;
+            refracted.depth_write = refracted.depth_write && !refract;
+        }
+        const Material &material = refracted;
+        if (refract) {
+            BeginRefraction();
+        }
+        // Where it can't be drawn from the screen as it stands (into a surface, after the split), from the last frame's picture, as the game's fallback was.
+        const bool      textured = draw.refracts || material.albedo != TextureId::None;
+        const Image    &image = refract ? haze_copy_ : draw.refracts ? Current(last_frame_) : Current(textured ? material.albedo : white_);
         if (material.writes_color) {
             BeforeWrite(false);
         }
         EnsureRendering();
         scene_depth_touched_ = scene_depth_touched_ || rendering_scene_depth_;
         VkDescriptorBufferInfo binding = {frame.objects.buffer, object * kObjectStride, sizeof(ObjectConstants)};
-        const MotionUse        motion = MotionFor(classed, material, draw.rebuilt);
+        const MotionUse        motion = refract ? MotionUse{} : MotionFor(classed, material, draw.rebuilt);
 
-        vkCmdBindPipeline(frame.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.For(material, false, true, drawing_interface_ && drawing_to_ == TextureId::None, motion.role));
+        vkCmdBindPipeline(frame.commands, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                          pipelines_.For(material, false, true, drawing_interface_ && drawing_to_ == TextureId::None, motion.role, refract));
         Pipelines::SetDrawState(frame.commands, material);
-        if (motion.role != MotionRole::None) {
-            const std::array<VkBuffer, 2>     buffers = {vertices, previous.buffer};
-            const std::array<VkDeviceSize, 2> offsets = {vertex_offset, previous.offset};
-            const std::array<VkDeviceSize, 2> strides = {sizeof(GpuVertex3D), previous.stride};
-            vkCmdBindVertexBuffers2(frame.commands, 0, 2, buffers.data(), offsets.data(), nullptr, strides.data());
-        } else {
-            vkCmdBindVertexBuffers(frame.commands, 0, 1, &vertices, &vertex_offset);
-        }
+        const auto bind_vertices = [&](MotionRole role) {
+            if (role != MotionRole::None) {
+                const std::array<VkBuffer, 2>     buffers = {vertices, previous.buffer};
+                const std::array<VkDeviceSize, 2> offsets = {vertex_offset, previous.offset};
+                const std::array<VkDeviceSize, 2> strides = {sizeof(GpuVertex3D), previous.stride};
+                vkCmdBindVertexBuffers2(frame.commands, 0, 2, buffers.data(), offsets.data(), nullptr, strides.data());
+            } else {
+                vkCmdBindVertexBuffers(frame.commands, 0, 1, &vertices, &vertex_offset);
+            }
+        };
+        bind_vertices(motion.role);
         vkCmdBindIndexBuffer(frame.commands, indices, index_offset, VK_INDEX_TYPE_UINT32);
         BindSurface(frame, material, textured, image, classed, &binding, nullptr, nullptr, false, motion);
         vkCmdDrawIndexed(frame.commands, draw.index_count, 1, draw.first_index, 0, 0);
+        if (refract) {
+            EndRefraction();
+            if (draw.material.depth_write) {
+                // The depth the game's water writes, so what's drawn after behind it stays hidden, as on the PS2: a second draw, of depth alone.
+                Material depth_only = draw.material;
+                depth_only.writes_color = false;
+                EnsureRendering();
+                const MotionUse depth_motion = MotionFor(classed, depth_only, draw.rebuilt);
+                vkCmdBindPipeline(frame.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.For(depth_only, false, true, false, depth_motion.role));
+                Pipelines::SetDrawState(frame.commands, depth_only);
+                bind_vertices(depth_motion.role);
+                vkCmdBindIndexBuffer(frame.commands, indices, index_offset, VK_INDEX_TYPE_UINT32);
+                BindSurface(frame, depth_only, false, Current(white_), classed, &binding, nullptr, nullptr, false, depth_motion);
+                vkCmdDrawIndexed(frame.commands, draw.index_count, 1, draw.first_index, 0, 0);
+            }
+        }
+    }
+
+    // Before water drawn from what's behind it (MeshDraw::refracts): the screen as drawn so far copied, and the scene's depth made readable, attached
+    // read-only, while it's drawn.
+    void BeginRefraction() {
+        PauseRendering();
+        const VkCommandBuffer commands = frames_[frame_index_].commands;
+        CopiesDone(commands); // the screen, just drawn, is read
+        MakeWorkImage(commands, haze_copy_, target_width_, target_height_, VK_IMAGE_USAGE_TRANSFER_DST_BIT);
+        VkImageCopy copy = {};
+        copy.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        copy.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        copy.extent = {target_width_, target_height_, 1};
+        vkCmdCopyImage(commands, target_.image, VK_IMAGE_LAYOUT_GENERAL, haze_copy_.image, VK_IMAGE_LAYOUT_GENERAL, 1, &copy);
+        CopiesDone(commands);
+        Barrier(commands, depth_image_, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+                VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT, 1, kDepthAspects);
+        refracting_ = true;
+    }
+
+    void EndRefraction() {
+        PauseRendering();
+        Barrier(frames_[frame_index_].commands, depth_image_, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+                VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+                VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT, 1, kDepthAspects);
+        refracting_ = false;
     }
 
     // earlier: where the frame before drew each vertex, when that isn't where it is now.
@@ -5671,6 +5750,7 @@ private:
     bool                                  drawing_interface_ = false; // while playing: interface draws are going into it
     bool                                  interface_holds_ = false;   // while playing: it holds what hasn't been laid on the screen yet
     bool                                  interface_holds_own_ = false; // and some of it is the interface's own, not only pictures of the screen
+    bool                                  refracting_ = false;        // while playing: water drawn from what's behind it, the scene's depth attached read-only
     bool                                  scene_linear_ = false;      // while playing: the frame is in linear light, not yet finished (FinishScene)
     bool                                  scene_encoded_ = false;     // while playing, before the finish: the screen holds the display's encoding for the game's own effects (EnterEncoding)
     bool                                  frame_hdr_ = false;         // while playing: the frame goes to an HDR window, so its finish leaves light past white
