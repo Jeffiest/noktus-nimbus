@@ -29,6 +29,15 @@ constexpr std::uint32_t      kMostCascades = 3;
 constexpr VkImageAspectFlags kDepthAspects = VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
 
 /** A depth image of several layers, one for each of the sun's cascades: sampled whole, drawn into a layer at a time. */
+// A cube map of linear light, written by a compute shader face by face and sampled by direction.
+struct EnvironmentMap {
+    VkImage       image = VK_NULL_HANDLE;
+    VmaAllocation allocation = VK_NULL_HANDLE;
+    VkImageView   cube = VK_NULL_HANDLE;  // to sample
+    VkImageView   faces = VK_NULL_HANDLE; // its six faces as layers, to write
+    std::uint32_t size = 0;
+};
+
 struct ShadowMap {
     VkImage                                  image = VK_NULL_HANDLE;
     VmaAllocation                            allocation = VK_NULL_HANDLE;
@@ -161,6 +170,8 @@ public:
     void   DestroyDepth(VkImage *image, VmaAllocation *allocation, VkImageView *view) const;
     /** A shadow map of this many layers, each size by size. */
     ShadowMap MakeShadowMap(std::uint32_t size, std::uint32_t layers) const;
+    EnvironmentMap MakeEnvironmentMap(std::uint32_t size) const;
+    void           DestroyEnvironmentMap(EnvironmentMap &map) const;
     /** Destroys what MakeShadowMap made, and empties it. */
     void      DestroyShadowMap(ShadowMap &map) const;
     /** The GPU's own memory: its size, and what the system lets this process have of it now and what it has, both 0 if the driver can't say. */

@@ -18,6 +18,7 @@
 #include "draw2d_vert.h"
 #include "finish_comp.h"
 #include "cluster_comp.h"
+#include "sky_cube_comp.h"
 #include "shadow_frag.h"
 #include "shadow_vert.h"
 #include "shadow_fog_frag.h"
@@ -77,7 +78,7 @@ Pipelines::Pipelines(VkDevice device, VkPhysicalDevice physical, std::filesystem
         smaa_resolve_module_ = Module(k_smaa_resolve_frag, sizeof(k_smaa_resolve_frag));
     }
 
-    std::array<VkDescriptorSetLayoutBinding, 6> bindings = {};
+    std::array<VkDescriptorSetLayoutBinding, 7> bindings = {};
     bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     bindings[0].descriptorCount = 1;
     bindings[0].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
@@ -101,6 +102,10 @@ Pipelines::Pipelines(VkDevice device, VkPhysicalDevice physical, std::filesystem
     bindings[5].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     bindings[5].descriptorCount = 1;
     bindings[5].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+    bindings[6].binding = 6; // and the generic environment, a cube map, where its reflections find nothing else
+    bindings[6].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    bindings[6].descriptorCount = 1;
+    bindings[6].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
     VkDescriptorSetLayoutCreateInfo layout = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
     layout.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
     layout.bindingCount = static_cast<std::uint32_t>(bindings.size());
@@ -176,6 +181,29 @@ Pipelines::Pipelines(VkDevice device, VkPhysicalDevice physical, std::filesystem
     compute.stage.module = cluster_module_;
     compute.layout = cluster_layout_;
     Check(vkCreateComputePipelines(device_, cache_, 1, &compute, nullptr, &cluster_), "vkCreateComputePipelines");
+    // The generic environment, made from the frame's sky (sky_cube.comp): the cube's faces to write, and the screen's copy to read.
+    std::array<VkDescriptorSetLayoutBinding, 2> sky_cube_bindings = {};
+    sky_cube_bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+    sky_cube_bindings[0].descriptorCount = 1;
+    sky_cube_bindings[0].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+    sky_cube_bindings[1].binding = 1;
+    sky_cube_bindings[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    sky_cube_bindings[1].descriptorCount = 1;
+    sky_cube_bindings[1].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+    VkDescriptorSetLayoutCreateInfo sky_cube_set = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+    sky_cube_set.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
+    sky_cube_set.bindingCount = static_cast<std::uint32_t>(sky_cube_bindings.size());
+    sky_cube_set.pBindings = sky_cube_bindings.data();
+    Check(vkCreateDescriptorSetLayout(device_, &sky_cube_set, nullptr, &sky_cube_set_layout_), "vkCreateDescriptorSetLayout");
+    const VkPushConstantRange sky_cube_push = {VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(SkyCubeConstants)};
+    pipeline.pSetLayouts = &sky_cube_set_layout_;
+    pipeline.pushConstantRangeCount = 1;
+    pipeline.pPushConstantRanges = &sky_cube_push;
+    Check(vkCreatePipelineLayout(device_, &pipeline, nullptr, &sky_cube_layout_), "vkCreatePipelineLayout");
+    sky_cube_module_ = Module(k_sky_cube_comp, sizeof(k_sky_cube_comp));
+    compute.stage.module = sky_cube_module_;
+    compute.layout = sky_cube_layout_;
+    Check(vkCreateComputePipelines(device_, cache_, 1, &compute, nullptr, &sky_cube_), "vkCreateComputePipelines");
     MakeShadowPipeline(physical);
     push_descriptors_ = reinterpret_cast<PFN_vkCmdPushDescriptorSetKHR>(vkGetDeviceProcAddr(device_, "vkCmdPushDescriptorSetKHR"));
     shadow_fog_module_ = Module(k_shadow_fog_frag, sizeof(k_shadow_fog_frag));
@@ -227,6 +255,7 @@ Pipelines::~Pipelines() {
     vkDestroyPipeline(device_, smaa_resolve_, nullptr);
     vkDestroyPipeline(device_, finish_, nullptr);
     vkDestroyPipeline(device_, cluster_, nullptr);
+    vkDestroyPipeline(device_, sky_cube_, nullptr);
     vkDestroyPipeline(device_, shadow_, nullptr);
     vkDestroyPipelineLayout(device_, shadow_layout_, nullptr);
     vkDestroyDescriptorSetLayout(device_, shadow_set_layout_, nullptr);
@@ -262,6 +291,9 @@ Pipelines::~Pipelines() {
     vkDestroyPipelineLayout(device_, cluster_layout_, nullptr);
     vkDestroyDescriptorSetLayout(device_, cluster_set_layout_, nullptr);
     vkDestroyShaderModule(device_, cluster_module_, nullptr);
+    vkDestroyPipelineLayout(device_, sky_cube_layout_, nullptr);
+    vkDestroyDescriptorSetLayout(device_, sky_cube_set_layout_, nullptr);
+    vkDestroyShaderModule(device_, sky_cube_module_, nullptr);
     vkDestroyShaderModule(device_, vertex_module_, nullptr);
     vkDestroyShaderModule(device_, mesh_module_, nullptr);
     vkDestroyShaderModule(device_, fragment_module_, nullptr);

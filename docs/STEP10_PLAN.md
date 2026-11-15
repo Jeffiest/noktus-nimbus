@@ -154,7 +154,20 @@ From the survey ("Water" in `MoonSea/MoonSea-notes.md`) and Chronicle's `port/sr
 - **Slice 4, generic cube maps for screen-space reflections, planned:** below High, reflections march over the screen as now, and where they miss
   (leaving the screen, or nothing found), they read a cube map in place of the frame's sky colour.
   - **4a, generated from the sky** (agreed with the owner, 2026-11-15): a small cube map made from the frame's own sky: the sky drawn above, the
-    horizon's haze, the ground below. Made each frame, so it follows the time of day.
+    horizon's haze, the ground below. Made each frame, so it follows the time of day. **Built the same day:**
+    - `sky_cube.comp` fills a 32-texel cube in the world's directions, in linear light, at the frame's first water, from the screen just copied for
+      it. Above, the sky along the top of the frame; at the horizon, at least a third of the fog's colour; below, the horizon darkened.
+    - Up is the scene's light's, or else the water's plane, or else y.
+    - The water reads it (binding 6, `kWaterEnvironment`) along its reflection, turned into the world by the eye's turn (in an unlit draw's unused
+      linear light slots).
+    - It's used wherever the screen-space march finds nothing, in place of the frame's sky colour and the guess from the frame's top edge, and
+      wherever the planar reflection drew nothing.
+    - **Test:** a screen-space reflection that finds nothing shows the red sky the frame drew. It doesn't tell the cube from the sky colour it
+      replaced, since both come from the same sky.
+    - **Seen at the shore:** with screen-space reflections, the dock's posts no longer show where the march missed. The top-edge guess caught them,
+      and the cube, made of the sky alone, can't. That's what 4b is for.
+    - **Gaps:** `kSkyOfFog` is defined in both `sky_cube.comp` and `draw2d.frag`; each water pixel still reads the frame's sky 8 times for its light,
+      which the cube could hold once a frame.
   - **4b, the ideal: made from each area** (the owner, 2026-11-15): a cube map of the area itself, drawn around a point with the same redraw as the
     planar reflection (six faces), when the area loads and when it changes (Georama). It takes 4a's place, and is the same machinery as step 9's
     probes.

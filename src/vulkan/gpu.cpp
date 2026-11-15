@@ -320,6 +320,44 @@ void Gpu::DestroyDepth(VkImage *image, VmaAllocation *allocation, VkImageView *v
     *view = VK_NULL_HANDLE;
 }
 
+EnvironmentMap Gpu::MakeEnvironmentMap(std::uint32_t size) const {
+    EnvironmentMap map;
+    map.size = size;
+    VkImageCreateInfo info = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+    info.flags = VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
+    info.imageType = VK_IMAGE_TYPE_2D;
+    info.format = kSceneFormat;
+    info.extent = {size, size, 1};
+    info.mipLevels = 1;
+    info.arrayLayers = 6;
+    info.samples = VK_SAMPLE_COUNT_1_BIT;
+    info.tiling = VK_IMAGE_TILING_OPTIMAL;
+    info.usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+    map.allocation = MakeImageMemory(info, &map.image);
+    VkImageViewCreateInfo view = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+    view.image = map.image;
+    view.viewType = VK_IMAGE_VIEW_TYPE_CUBE;
+    view.format = kSceneFormat;
+    view.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 6};
+    Check(vkCreateImageView(device_, &view, nullptr, &map.cube), "vkCreateImageView");
+    view.viewType = VK_IMAGE_VIEW_TYPE_2D_ARRAY;
+    Check(vkCreateImageView(device_, &view, nullptr, &map.faces), "vkCreateImageView");
+    return map;
+}
+
+void Gpu::DestroyEnvironmentMap(EnvironmentMap &map) const {
+    if (map.image == VK_NULL_HANDLE) {
+        return;
+    }
+    vkDestroyImageView(device_, map.cube, nullptr);
+    vkDestroyImageView(device_, map.faces, nullptr);
+    if (map.allocation != VK_NULL_HANDLE) {
+        Released(map.allocation);
+    }
+    vmaDestroyImage(allocator_, map.image, map.allocation);
+    map = {};
+}
+
 ShadowMap Gpu::MakeShadowMap(std::uint32_t size, std::uint32_t layers) const {
     ShadowMap map;
     map.size = size;

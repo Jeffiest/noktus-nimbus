@@ -123,7 +123,9 @@ std::array<double, 2> Deep(noktus::Renderer &renderer, noktus::TextureId stripes
 
 // A lake seen at a slant: water level across the bottom half, a black floor under it, and a red post standing on the water drawn after it, as
 // characters are drawn after the towns' water. How red the water is where it should show the post's reflection.
-double MirroredRed(noktus::Renderer &renderer) {
+double Redness(noktus::Renderer &renderer);
+
+double MirroredRed(noktus::Renderer &renderer, bool red_sky = false) {
     const noktus::Color black = {0, 0, 0, 1};
     const noktus::Color red = {1, 0, 0, 1};
     const noktus::Color white = {1, 1, 1, 1};
@@ -132,9 +134,16 @@ double MirroredRed(noktus::Renderer &renderer) {
                                                noktus::Vertex3D{.position = {20.0f, y, 50.0f}, .color = color}, noktus::Vertex3D{.position = {-20.0f, y, 50.0f}, .color = color}};
     };
     renderer.BeginTick();
-    renderer.SetPass(noktus::Pass::Ground);
     noktus::MeshDraw solid = Plain(noktus::TextureId::None);
     solid.material.depth_write = true;
+    if (red_sky) {
+        // A red sky across the top of the frame, far off.
+        renderer.SetPass(noktus::Pass::Sky);
+        const std::array<noktus::Vertex3D, 4> sky = {noktus::Vertex3D{.position = {-60.0f, -60.0f, 60.0f}, .color = red}, noktus::Vertex3D{.position = {60.0f, -60.0f, 60.0f}, .color = red},
+                                                     noktus::Vertex3D{.position = {60.0f, -30.0f, 60.0f}, .color = red}, noktus::Vertex3D{.position = {-60.0f, -30.0f, 60.0f}, .color = red}};
+        renderer.Draw(sky, kQuad, solid);
+    }
+    renderer.SetPass(noktus::Pass::Ground);
     renderer.Draw(level(3.0f, black), kQuad, solid);
     renderer.SetPass(noktus::Pass::Water);
     noktus::MeshDraw surface = Plain(noktus::TextureId::None);
@@ -142,20 +151,29 @@ double MirroredRed(noktus::Renderer &renderer) {
     surface.material.depth_write = false;
     surface.uv_source = noktus::UvSource::Screen;
     surface.refracts = true;
+    surface.material.fog_color = black; // no fog's colour to set a least sky, which would outweigh the test's
     std::array<noktus::Vertex3D, 4> water = level(1.0f, white);
     for (noktus::Vertex3D &vertex : water) {
         vertex.u = vertex.v = 0.0f; // no ripple
     }
     renderer.Draw(water, kQuad, surface);
     renderer.SetPass(noktus::Pass::Characters);
+    if (red_sky) {
+        renderer.EndTick();
+        return Redness(renderer);
+    }
     const std::array<noktus::Vertex3D, 4> post = {noktus::Vertex3D{.position = {-3.0f, -3.0f, 10.0f}, .color = red}, noktus::Vertex3D{.position = {3.0f, -3.0f, 10.0f}, .color = red},
                                                   noktus::Vertex3D{.position = {3.0f, 1.0f, 10.0f}, .color = red}, noktus::Vertex3D{.position = {-3.0f, 1.0f, 10.0f}, .color = red}};
     renderer.Draw(post, kQuad, solid);
     renderer.EndTick();
+    return Redness(renderer);
+}
+
+// How much redder than green the water is where the post's reflection falls: half way down the lower half's ndc, about the middle.
+double Redness(noktus::Renderer &renderer) {
     std::uint32_t                   width = 0;
     std::uint32_t                   height = 0;
     const std::vector<std::uint8_t> pixels = noktus::ReadScreen(renderer, &width, &height);
-    // Where the water's reflection of the post falls: half way down the lower half's ndc, about the middle. How much redder than green.
     double sum = 0.0;
     int    count = 0;
     for (std::uint32_t y = 306; y < 318; y++) {
@@ -283,6 +301,15 @@ int main() {
     }
     std::printf("the post's red in the water: %.1f screen-space, %.1f planar\n", mirrored[0], mirrored[1]);
     Check("planar reflections show what's drawn after the water", mirrored[1] > mirrored[0] + 10.0);
+    // A screen-space reflection that finds nothing reads the generic environment, made from the sky the frame drew: red here, above.
+    host.planar_reflections = false;
+    {
+        auto renderer = noktus::CreateVulkanRenderer(host);
+        renderer->SetCamera({kIdentity, kPerspective});
+        const double red = MirroredRed(*renderer, true);
+        std::printf("a red sky in the water, where screen-space reflections find nothing: %.1f\n", red);
+        Check("missed reflections show the generic environment, made from the frame's sky", red > 5.0);
+    }
     std::printf("over 140 by 80 pixels, 20 ticks apart: %d changed as the game drew the water, %d as real water\n", swayed[0], swayed[1]);
     Check("the game's water holds still", swayed[0] == 0);
     Check("real water's waves move what's seen through it", swayed[1] > 0);

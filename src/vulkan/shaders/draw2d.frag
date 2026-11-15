@@ -11,6 +11,7 @@ layout(set = 0, binding = 3) uniform sampler2DArrayShadow shadow_map; // the sun
 #ifdef REFRACT
 layout(set = 0, binding = 4) uniform sampler2D scene_depth; // the scene's, attached read-only meanwhile
 layout(set = 0, binding = 5) uniform sampler2D reflection;  // with kWaterPlanar: the scene drawn again, mirrored in the water's plane
+layout(set = 0, binding = 6) uniform samplerCube environment; // with kWaterEnvironment: the generic environment, in the world's directions, linear
 #endif
 
 layout(set = 0, binding = 0) uniform sampler2D albedo;
@@ -33,6 +34,7 @@ layout(push_constant) uniform Surface {
 
 const uint kWaterPlanar = 1u;           // the water's reflection is the planar one (binding 5)
 const uint kWaterReflectionLinear = 2u; // which holds linear light
+const uint kWaterEnvironment = 4u;      // the generic environment (binding 6) is made this frame
 
 const uint kTextured = 1u;
 const uint kNoTextureAlpha = 2u; // the texture's alpha doesn't count: missing_alpha stands in
@@ -315,6 +317,16 @@ vec3 SkyDrawn() {
     return max(sum / 8.0, Decode(clamp(surface.fog_color.rgb, 0.0, 1.0)) * kSkyOfFog);
 }
 
+// What a reflection finds nowhere else, looking along a direction in the eye's space: the generic environment (sky_cube.comp), turned into the
+// world's directions by the eye's turn (its water's linear light's slots); without one, the sky as the frame drew it.
+vec3 Environment(vec3 along, vec3 sky) {
+    if ((surface.water_flags & kWaterEnvironment) == 0u) {
+        return sky;
+    }
+    const mat3 eye_to_world = mat3(object.linear_light[0].xyz, object.linear_light[1].xyz, object.linear_light[2].xyz);
+    return textureLod(environment, eye_to_world * along, 0.0).rgb;
+}
+
 // The water's colour at this pixel, in linear light, from what's behind it (behind_at, already shifted by the game's ripple) and that ripple's shift.
 vec3 Water(vec2 behind_at, vec2 ripple) {
     const vec2 size = vec2(textureSize(scene_depth, 0));
@@ -386,8 +398,9 @@ vec3 Water(vec2 behind_at, vec2 ripple) {
     // Reflected. Planar: the scene drawn again from the camera mirrored in the water's plane, read where this pixel is, shifted by the waves' tilt and
     // the game's ripple. Otherwise a ray from the eye bounced off the water, marched over the screen's depth in growing steps until it passes behind
     // something drawn, which is what it sees, shifted by the ripple as what's behind is; leaving the screen first, the sky.
-    vec3        reflected = sky;
     const vec3  ray = reflect(-to_eye, normal);
+    const vec3  missed = Environment(ray, sky);
+    vec3        reflected = missed;
     const vec4  frame = WaterFrame();
     vec3        at = eye;
     float       step_length = 2.0;
@@ -399,7 +412,7 @@ vec3 Water(vec2 behind_at, vec2 ripple) {
         // Cleared clear: where the reflection drew nothing (what the game draws flat or blended isn't in it), the sky.
         // Filtered at its edges with the clear around it, its colour is taken back out of its coverage first, so edges against the sky aren't dark.
         const vec3 drawn = seen.rgb / max(seen.a, 1e-3);
-        reflected = mix(sky, (surface.water_flags & kWaterReflectionLinear) != 0u ? drawn : Decode(drawn), clamp(seen.a * 4.0, 0.0, 1.0));
+        reflected = mix(missed, (surface.water_flags & kWaterReflectionLinear) != 0u ? drawn : Decode(drawn), clamp(seen.a * 4.0, 0.0, 1.0));
     }
     for (int i = 0; i < (planar ? 0 : 16); i++) {
         at += ray * step_length;
@@ -410,8 +423,9 @@ vec3 Water(vec2 behind_at, vec2 ripple) {
         }
         const vec2 on_screen = clip.xy / clip.w * 0.5 + 0.5;
         if (any(lessThan(on_screen, frame.xy)) || any(greaterThan(on_screen, frame.zw))) {
-            // Leaving by the top, what's above the frame there is likelier to be like what's at its edge than the sky's average.
-            if (on_screen.y < frame.y && on_screen.x >= frame.x && on_screen.x <= frame.z) {
+            // Leaving by the top, without the generic environment, what's above the frame there is likelier to be like what's at its edge than
+            // the sky's average.
+            if ((surface.water_flags & kWaterEnvironment) == 0u && on_screen.y < frame.y && on_screen.x >= frame.x && on_screen.x <= frame.z) {
                 reflected = SeenAt(vec2(on_screen.x, mix(frame.y, frame.w, 0.01)));
             }
             break;
@@ -422,7 +436,7 @@ vec3 Water(vec2 behind_at, vec2 ripple) {
             // Fading to the sky towards the screen's edges, where what's reflected would end at the edge.
             const vec2  edge = min(on_screen - frame.xy, frame.zw - on_screen) / max(frame.zw - frame.xy, vec2(1e-4));
             const float inside = smoothstep(0.0, 0.08, min(edge.x, edge.y));
-            reflected = mix(sky, SeenAt(clamp(on_screen + ripple, vec2(0.0), vec2(1.0))), inside);
+            reflected = mix(missed, SeenAt(clamp(on_screen + ripple, vec2(0.0), vec2(1.0))), inside);
             break;
         }
     }

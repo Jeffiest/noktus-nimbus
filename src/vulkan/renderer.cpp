@@ -206,6 +206,7 @@ public:
             gpu_.DestroyBuffer(frame.point_lights);
             gpu_.DestroyShadowMap(shadow_map_); // once: it's emptied
             gpu_.DestroyShadowMap(shadow_stand_in_);
+            gpu_.DestroyEnvironmentMap(environment_);
             gpu_.DestroyBuffer(frame.uploads);
             if (frame.depth_reads.buffer != VK_NULL_HANDLE) {
                 gpu_.DestroyBuffer(frame.depth_reads);
@@ -1875,6 +1876,8 @@ private:
         try {
             PrepareObjects(tick);
             const std::vector<std::uint32_t> &plan = order_.Plan(tick);
+            environment_made_ = false;
+            environment_up_ = EnvironmentUp(tick);
             FindReflection(tick);
             PoseCastersEarly(tick, plan);
             RenderShadows(tick);
@@ -2805,6 +2808,17 @@ private:
             object.world_v[1] = static_cast<float>(frame.top) / down;
             object.world_v[2] = static_cast<float>(frame.right) / across;
             object.world_v[3] = static_cast<float>(frame.bottom) / down;
+            // The eye's turn in the world, for the generic environment's directions: its unused linear light's slots, as an unlit draw has them.
+            Mat4 eye_to_world{};
+            if (Invert(views_[record.view], &eye_to_world)) {
+                for (std::size_t axis = 0; axis < 3; axis++) {
+                    const float *column = eye_to_world.data() + axis * 4;
+                    const float  length = std::sqrt(column[0] * column[0] + column[1] * column[1] + column[2] * column[2]);
+                    for (std::size_t row = 0; row < 3; row++) {
+                        object.linear_light[axis][row] = length > 0.0f ? column[row] / length : 0.0f;
+                    }
+                }
+            }
         }
         object.pixel[0] = object_pixels_[index][0];
         object.pixel[1] = object_pixels_[index][1];
@@ -5412,6 +5426,7 @@ private:
             frame.uploads = gpu_.MakeBuffer(kUploadBytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
         }
         shadow_stand_in_ = MakeClearedShadowMap(1);
+        environment_ = gpu_.MakeEnvironmentMap(kEnvironmentSize); // made from the start, so water can always bind it; filled at a frame's first water
         last_frame_ = static_cast<TextureId>(Surface({.width = target_width_, .height = target_height_, .shares_scene_depth = true}));
         older_frame_ = MakeSurface(textures_.at(last_frame_), true, false);
         // Draws without a texture still bind one.
@@ -5537,7 +5552,7 @@ private:
 
         VkDescriptorImageInfo descriptor = {pipelines_.SamplerFor(material, object != nullptr ? std::min(anisotropy_.load(), gpu_.MostAnisotropy()) : 0), image.view,
                                             image.surface || refracting_ ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-        std::array<VkWriteDescriptorSet, 6> writes = {};
+        std::array<VkWriteDescriptorSet, 7> writes = {};
         writes[0] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
         writes[0].descriptorCount = 1;
         writes[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
@@ -5581,7 +5596,15 @@ private:
         writes[5].descriptorCount = 1;
         writes[5].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
         writes[5].pImageInfo = &reflection;
-        const std::uint32_t written = object == nullptr ? 1u : refracting_ ? 6u : 4u;
+        // And the generic environment, made at the frame's first water.
+        const VkDescriptorImageInfo environment = {pipelines_.SamplerFor(smooth), environment_.cube, VK_IMAGE_LAYOUT_GENERAL};
+        writes[6] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+        writes[6].dstBinding = 6;
+        writes[6].descriptorCount = 1;
+        writes[6].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        writes[6].pImageInfo = &environment;
+        const bool          with_environment = refracting_;
+        const std::uint32_t written = object == nullptr ? 1u : with_environment ? 7u : refracting_ ? 6u : 4u;
         pipelines_.PushDescriptors()(frame.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.Layout(), 0, written, writes.data());
 
         SurfaceConstants constants = {};
@@ -5613,7 +5636,7 @@ private:
         }
         // Real water is unlit water: its light slots carry its projection instead (ObjectConstants fill).
         constants.water_clarity = refracting_ && !material.lit && std::isfinite(host_.water_clarity) ? std::max(host_.water_clarity, 0.0f) : 0.0f;
-        constants.water_flags = planar ? kWaterPlanar | (reflection_linear_ ? kWaterReflectionLinear : 0u) : 0u;
+        constants.water_flags = (planar ? kWaterPlanar | (reflection_linear_ ? kWaterReflectionLinear : 0u) : 0u) | (with_environment && environment_made_ ? kWaterEnvironment : 0u);
         if (material.writes_color) {
             NoteWritten();
         }
@@ -5661,6 +5684,9 @@ private:
         water_planar_ = refract && object < reflects_.size() && reflects_[object] != 0;
         if (refract) {
             BeginRefraction();
+            if (!environment_made_) {
+                MakeEnvironment(material);
+            }
         }
         // Where it can't be drawn from the screen as it stands (into a surface, after the split), from the last frame's picture, as the game's fallback was.
         const bool      textured = draw.refracts || material.albedo != TextureId::None;
@@ -5706,6 +5732,89 @@ private:
                 vkCmdDrawIndexed(frame.commands, draw.index_count, 1, draw.first_index, 0, 0);
             }
         }
+    }
+
+    // Up in the world for the generic environment: the scene's light's, or else the plane of the first water, or else the world's y.
+    Vec3 EnvironmentUp(const Tick &tick) const {
+        for (std::size_t index = 0; index < tick.meshes.size() && index < kMostObjects; index++) {
+            const Tick::MeshRecord &record = tick.meshes[index];
+            if (!record.draw.refracts) {
+                continue;
+            }
+            const Vec3 &up = record.scene_light.up;
+            if (up.x * up.x + up.y * up.y + up.z * up.z > 0.0f) {
+                return up;
+            }
+            Plane plane;
+            if (IsPlanarWater(record) && WaterPlane(tick, index, &plane)) {
+                return plane.n;
+            }
+            break;
+        }
+        return {0.0f, 1.0f, 0.0f};
+    }
+
+    // The generic environment (step 10, slice 4a; sky_cube.comp): a small cube map of the sky, from the screen as drawn so far, just copied for the
+    // water (haze_copy_), once a frame, at its first water.
+    void MakeEnvironment(const Material &water) {
+        const VkCommandBuffer commands = frames_[frame_index_].commands;
+        // Whatever read it last frame is done; what it held isn't kept.
+        VkImageMemoryBarrier2 faces_ready = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
+        faces_ready.srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+        faces_ready.srcAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT;
+        faces_ready.dstStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+        faces_ready.dstAccessMask = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
+        faces_ready.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        faces_ready.newLayout = VK_IMAGE_LAYOUT_GENERAL;
+        faces_ready.image = environment_.image;
+        faces_ready.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 6};
+        VkDependencyInfo faces_dependency = {VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+        faces_dependency.imageMemoryBarrierCount = 1;
+        faces_dependency.pImageMemoryBarriers = &faces_ready;
+        vkCmdPipelineBarrier2(commands, &faces_dependency);
+        vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_COMPUTE, pipelines_.SkyCube());
+        Material smooth;
+        smooth.filter = Filter::Linear;
+        smooth.wrap_u = smooth.wrap_v = Wrap::Clamp;
+        const VkDescriptorImageInfo faces = {VK_NULL_HANDLE, environment_.faces, VK_IMAGE_LAYOUT_GENERAL};
+        const VkDescriptorImageInfo copy = {pipelines_.SamplerFor(smooth), haze_copy_.view, VK_IMAGE_LAYOUT_GENERAL};
+        std::array<VkWriteDescriptorSet, 2> writes = {};
+        writes[0] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+        writes[0].descriptorCount = 1;
+        writes[0].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+        writes[0].pImageInfo = &faces;
+        writes[1] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+        writes[1].dstBinding = 1;
+        writes[1].descriptorCount = 1;
+        writes[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        writes[1].pImageInfo = &copy;
+        pipelines_.PushDescriptors()(commands, VK_PIPELINE_BIND_POINT_COMPUTE, pipelines_.SkyCubeLayout(), 0, static_cast<std::uint32_t>(writes.size()), writes.data());
+        SkyCubeConstants constants = {};
+        constants.fog[0] = water.fog_color.r;
+        constants.fog[1] = water.fog_color.g;
+        constants.fog[2] = water.fog_color.b;
+        const std::array<float, 4> frame = FrameOnTarget();
+        std::ranges::copy(frame, constants.frame);
+        constants.up[0] = environment_up_.x;
+        constants.up[1] = environment_up_.y;
+        constants.up[2] = environment_up_.z;
+        constants.flags = ScreenLinear() ? kCopyLinear : 0u;
+        vkCmdPushConstants(commands, pipelines_.SkyCubeLayout(), VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(constants), &constants);
+        vkCmdDispatch(commands, (kEnvironmentSize + 7) / 8, (kEnvironmentSize + 7) / 8, 6);
+        CopiesDone(commands); // the water reads it next
+        environment_made_ = true;
+    }
+
+    // The frame on the target, 0 to 1: left, top, right, bottom. Letterboxed, the bars aren't the world.
+    std::array<float, 4> FrameOnTarget() const {
+        PixelRect frame = {0, 0, static_cast<std::int32_t>(target_width_), static_cast<std::int32_t>(target_height_)};
+        if (fit_ == FrameFit::Letterbox) {
+            frame = Both(frame, PlaceClip(target_, {0.0f, 0.0f, frame_.width, frame_.height}));
+        }
+        const float across = static_cast<float>(std::max(target_width_, 1u));
+        const float down = static_cast<float>(std::max(target_height_, 1u));
+        return {static_cast<float>(frame.left) / across, static_cast<float>(frame.top) / down, static_cast<float>(frame.right) / across,
+                static_cast<float>(frame.bottom) / down};
     }
 
     // Before water drawn from what's behind it (MeshDraw::refracts): the screen as drawn so far copied, and the scene's depth made readable, attached
@@ -6125,6 +6234,10 @@ private:
     Plane                                 reflection_plane_;
     mutable std::vector<ObjectConstants>  object_copies_;             // with planar reflections: each mesh's constants as written, kept where the CPU reads fast
     bool                                  water_planar_ = false;      // the water being drawn reads the planar reflection
+    static constexpr std::uint32_t        kEnvironmentSize = 32;      // the generic environment's faces, texels a side
+    EnvironmentMap                        environment_;               // the generic environment (MakeEnvironment), made at the frame's first water
+    bool                                  environment_made_ = false;  // this frame
+    Vec3                                  environment_up_{0.0f, 1.0f, 0.0f};
     struct HeatPlaced {
         HeatConstants constants;
         VkRect2D      scissor{};

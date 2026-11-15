@@ -131,6 +131,16 @@ struct SurfaceConstants {
 
 constexpr std::uint32_t kWaterPlanar = 1;           // this water's reflection is the planar one drawn this frame (binding 5)
 constexpr std::uint32_t kWaterReflectionLinear = 2; // which holds linear light
+constexpr std::uint32_t kWaterEnvironment = 4;      // the generic environment (binding 6) is made this frame
+
+// What sky_cube.comp is pushed, laid out as its block is.
+struct SkyCubeConstants {
+    float         fog[4];
+    float         frame[4];
+    float         up[4];
+    std::uint32_t flags; // kCopyLinear
+};
+constexpr std::uint32_t kCopyLinear = 1;
 
 constexpr std::uint32_t kStill = 1;              // motion: none, whatever the vertices say
 constexpr std::uint32_t kCoverAlpha = 2;         // reactive: the draw's alpha, times SurfaceConstants::reactive
@@ -285,6 +295,8 @@ public:
     VkSampler                     ShadowSampler() const { return shadow_sampler_; }
     VkPipeline                    Cluster() const { return cluster_; }
     VkPipelineLayout              ClusterLayout() const { return cluster_layout_; }
+    VkPipeline                    SkyCube() const { return sky_cube_; }
+    VkPipelineLayout              SkyCubeLayout() const { return sky_cube_layout_; }
     VkPipelineLayout              FinishLayout() const { return finish_layout_; }
     /** The shadows' darkening, faded by the fog where it falls (shadow_fog.frag): FullFrameLayout, the scene's depth at binding 0, drawn with the screen alone attached and its depth and stencil read-only. */
     VkPipeline                    ShadowFog() const { return shadow_fog_; }
@@ -396,6 +408,10 @@ private:
     VkPipelineLayout                  cluster_layout_ = VK_NULL_HANDLE;
     VkShaderModule                    cluster_module_ = VK_NULL_HANDLE;
     VkPipeline                        cluster_ = VK_NULL_HANDLE;
+    VkDescriptorSetLayout             sky_cube_set_layout_ = VK_NULL_HANDLE;
+    VkPipelineLayout                  sky_cube_layout_ = VK_NULL_HANDLE;
+    VkShaderModule                    sky_cube_module_ = VK_NULL_HANDLE;
+    VkPipeline                        sky_cube_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout             finish_set_layout_ = VK_NULL_HANDLE;
     VkPipelineLayout                  finish_layout_ = VK_NULL_HANDLE;
     VkPipelineLayout                  full_frame_layout_ = VK_NULL_HANDLE;

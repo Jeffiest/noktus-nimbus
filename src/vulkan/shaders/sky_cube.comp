@@ -1,0 +1,62 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+
+#include "colour.glsl"
+
+// The generic environment (step 10, slice 4a; the owner's choice of 2026-11-15): a small cube map of the sky made from the frame itself, in the
+// world's directions, in linear light. Above, the sky as the frame drew it along the top of its frame; at the horizon its haze, at least the fog's
+// colour as far as the game's fog reaches; below, the ground, darker. What water's reflections show where they find nothing else. A cube map made
+// of each area itself is to take its place.
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+layout(set = 0, binding = 0, rgba16f) uniform writeonly image2DArray cube;
+layout(set = 0, binding = 1) uniform sampler2D frame_copy; // the screen as drawn so far
+
+layout(push_constant) uniform SkyCube {
+    vec4 fog;   // the fog's colour, in the display's encoding
+    vec4 frame; // the frame on the screen, 0 to 1: left, top, right, bottom
+    vec4 up;    // up in the world
+    uint flags; // kCopyLinear
+} sky;
+
+const uint  kCopyLinear = 1u;   // the copy holds linear light
+const float kSkyOfFog = 0.25;   // as draw2d.frag's: the least the sky is taken to be, as a share of the fog's colour
+const float kHazeOfFog = 0.35;  // and the horizon's haze
+const float kGround = 0.3;      // the ground below, as a share of the horizon
+
+vec3 Seen(vec2 at) {
+    const vec3 seen = textureLod(frame_copy, at, 0.0).rgb;
+    return (sky.flags & kCopyLinear) != 0u ? seen : Decode(seen);
+}
+
+// The direction a cube map's texel stands for, as Vulkan picks a face and a place on it (s, t from -1 to 1).
+vec3 Direction(uint face, vec2 st) {
+    switch (face) {
+        case 0u: return vec3(1.0, -st.y, -st.x);
+        case 1u: return vec3(-1.0, -st.y, st.x);
+        case 2u: return vec3(st.x, 1.0, st.y);
+        case 3u: return vec3(st.x, -1.0, -st.y);
+        case 4u: return vec3(st.x, -st.y, 1.0);
+        default: return vec3(-st.x, -st.y, -1.0);
+    }
+}
+
+void main() {
+    const ivec3 at = ivec3(gl_GlobalInvocationID);
+    const int   size = imageSize(cube).x;
+    if (at.x >= size || at.y >= size) {
+        return;
+    }
+    const vec3 direction = normalize(Direction(uint(at.z), (vec2(at.xy) + 0.5) / float(size) * 2.0 - 1.0));
+    const vec3 fog = Decode(clamp(sky.fog.rgb, 0.0, 1.0));
+    vec3       zenith = vec3(0.0);
+    for (int i = 0; i < 8; i++) {
+        zenith += Seen(vec2(mix(sky.frame.x, sky.frame.z, (float(i) + 0.5) / 8.0), mix(sky.frame.y, sky.frame.w, 0.01)));
+    }
+    zenith = max(zenith / 8.0, fog * kSkyOfFog);
+    const vec3  horizon = max(zenith, fog * kHazeOfFog);
+    const vec3  ground = horizon * kGround;
+    const float height = dot(direction, normalize(sky.up.xyz));
+    const vec3  colour = height >= 0.0 ? mix(horizon, zenith, smoothstep(0.0, 0.5, height)) : mix(horizon, ground, smoothstep(0.0, 0.2, -height));
+    imageStore(cube, at, vec4(colour, 1.0));
+}
