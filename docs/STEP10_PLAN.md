@@ -169,8 +169,28 @@ From the survey ("Water" in `MoonSea/MoonSea-notes.md`) and Chronicle's `port/sr
     - **Gaps:** `kSkyOfFog` is defined in both `sky_cube.comp` and `draw2d.frag`; each water pixel still reads the frame's sky 8 times for its light,
       which the cube could hold once a frame.
   - **4b, the ideal: made from each area** (the owner, 2026-11-15): a cube map of the area itself, drawn around a point with the same redraw as the
-    planar reflection (six faces), when the area loads and when it changes (Georama). It takes 4a's place, and is the same machinery as step 9's
-    probes.
+    planar reflection (six faces). It takes 4a's place, and is the same machinery as step 9's probes. **Built the same day, as a probe
+    (`RenderProbeFace`):**
+    - Each frame, one face of the cube is drawn from the camera's place into a 32-texel surface. At the frame's first water it's laid over that
+      face's sky by what it covers, so nothing drawn keeps the sky. A whole cube takes six frames, so it follows the area, the time of day and
+      Georama's changes without being told.
+    - A cube's faces turn a camera's hand round, so where the camera's isn't mirrored, the probe turns the meshes' culling round (`Faced`).
+    - What's drawn: the tick's solid world and its sky, as the planar reflection's, but not characters (they'd fill it with Toan's back) and not
+      water.
+    - Until all six faces are drawn (from the start, after a frame without water, or when the camera has moved more than 5 metres since the last
+      face), the faces still missing are the sky's (4a).
+    - Only without planar reflections (with them, the cube fills only what the mirror missed, and 4a's does), and only on the linear scene, as the
+      cube holds linear light.
+    - **Test:** without planar reflections, a tall post drawn after the water and culled on its back, which the screen-space march can't see,
+      shows in the water once the probe has drawn round. Without the culling turned round it doesn't.
+    - **Seen at the shore,** with screen-space reflections: the water shows the area's own sky dome where the march misses, near what the planar
+      reflection shows. The posts are too thin for 32 texels a face.
+    - **Gaps:**
+      - A third set of each mesh's constants, and the solid world recorded again each frame for 32 texels: a face every few frames, or only while the
+        camera moves, would cost less.
+      - The probe stands at the camera, not by the water; a probe fixed in each area is the owner's ideal's fuller form, with step 9's.
+      - Lit by the game's own lights, as the reflection is.
+      - Probes placed in the area, rather than one at the camera, are step 9's.
 - **Ray tracing, kept in mind, not wired (the owner, 2026-11-15):**
   - A ray-traced reflection would take the planar one's place for water, and could serve every surface. It fills the same image the water already
     reads, so `Water()` wouldn't change.

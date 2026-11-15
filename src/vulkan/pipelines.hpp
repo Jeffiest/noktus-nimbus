@@ -139,6 +139,8 @@ struct SkyCubeConstants {
     float         frame[4];
     float         up[4];
     std::uint32_t flags; // kCopyLinear
+    std::uint32_t faces;      // which faces to make, a bit each
+    std::uint32_t probe_face; // the one the probe drew this frame, laid over the sky; 6 for none
 };
 constexpr std::uint32_t kCopyLinear = 1;
 

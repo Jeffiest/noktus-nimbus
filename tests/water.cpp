@@ -125,7 +125,8 @@ std::array<double, 2> Deep(noktus::Renderer &renderer, noktus::TextureId stripes
 // characters are drawn after the towns' water. How red the water is where it should show the post's reflection.
 double Redness(noktus::Renderer &renderer);
 
-double MirroredRed(noktus::Renderer &renderer, bool red_sky = false) {
+double MirroredRed(noktus::Renderer &renderer, bool red_sky = false, noktus::Pass post_pass = noktus::Pass::Characters, float post_top = -3.0f,
+                   noktus::Cull post_cull = noktus::Cull::None) {
     const noktus::Color black = {0, 0, 0, 1};
     const noktus::Color red = {1, 0, 0, 1};
     const noktus::Color white = {1, 1, 1, 1};
@@ -157,14 +158,18 @@ double MirroredRed(noktus::Renderer &renderer, bool red_sky = false) {
         vertex.u = vertex.v = 0.0f; // no ripple
     }
     renderer.Draw(water, kQuad, surface);
-    renderer.SetPass(noktus::Pass::Characters);
+    renderer.SetPass(post_pass);
     if (red_sky) {
         renderer.EndTick();
         return Redness(renderer);
     }
-    const std::array<noktus::Vertex3D, 4> post = {noktus::Vertex3D{.position = {-3.0f, -3.0f, 10.0f}, .color = red}, noktus::Vertex3D{.position = {3.0f, -3.0f, 10.0f}, .color = red},
+    const std::array<noktus::Vertex3D, 4> post = {noktus::Vertex3D{.position = {-3.0f, post_top, 10.0f}, .color = red}, noktus::Vertex3D{.position = {3.0f, post_top, 10.0f}, .color = red},
                                                   noktus::Vertex3D{.position = {3.0f, 1.0f, 10.0f}, .color = red}, noktus::Vertex3D{.position = {-3.0f, 1.0f, 10.0f}, .color = red}};
-    renderer.Draw(post, kQuad, solid);
+    noktus::MeshDraw standing = solid;
+    standing.material.cull = post_cull;
+    // Culled on one side, wound to face the camera.
+    const std::array<noktus::Vertex3D, 4> facing = {post[0], post[3], post[2], post[1]};
+    renderer.Draw(post_cull == noktus::Cull::None ? post : facing, kQuad, standing);
     renderer.EndTick();
     return Redness(renderer);
 }
@@ -309,6 +314,25 @@ int main() {
         const double red = MirroredRed(*renderer, true);
         std::printf("a red sky in the water, where screen-space reflections find nothing: %.1f\n", red);
         Check("missed reflections show the generic environment, made from the frame's sky", red > 5.0);
+    }
+    // Without planar reflections, the area's own environment: a tall post drawn after the water, which the screen-space march can't see, shows in
+    // the water once the probe has drawn the face it stands in (one face a frame, six frames).
+    {
+        auto renderer = noktus::CreateVulkanRenderer(host);
+        renderer->SetCamera({kIdentity, kPerspective});
+        // Culled on its back, as the game culls some meshes: a cube map's faces turn the camera's hand round, so the probe must turn its culling too.
+        const double first = MirroredRed(*renderer, false, noktus::Pass::Ground, -8.0f, noktus::Cull::Back);
+        double       later = first;
+        for (int i = 0; i < 7; i++) {
+            later = MirroredRed(*renderer, false, noktus::Pass::Ground, -8.0f, noktus::Cull::Back);
+        }
+        std::uint32_t                   width = 0;
+        std::uint32_t                   height = 0;
+        const std::vector<std::uint8_t> pixels = noktus::ReadScreen(*renderer, &width, &height);
+        const std::size_t               middle = (static_cast<std::size_t>(200) * width + 320) * 4; // the post itself, on the screen
+        Check("the post, culled on its back, faces the camera", pixels[middle] > 100 && pixels[middle + 1] < 30);
+        std::printf("a post drawn after the water, in screen-space reflections: %.1f at first, %.1f once the probe has drawn round\n", first, later);
+        Check("the area's probe shows what the screen-space march can't", later > first + 5.0);
     }
     std::printf("over 140 by 80 pixels, 20 ticks apart: %d changed as the game drew the water, %d as real water\n", swayed[0], swayed[1]);
     Check("the game's water holds still", swayed[0] == 0);

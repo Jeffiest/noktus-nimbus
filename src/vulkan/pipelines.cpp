@@ -182,7 +182,7 @@ Pipelines::Pipelines(VkDevice device, VkPhysicalDevice physical, std::filesystem
     compute.layout = cluster_layout_;
     Check(vkCreateComputePipelines(device_, cache_, 1, &compute, nullptr, &cluster_), "vkCreateComputePipelines");
     // The generic environment, made from the frame's sky (sky_cube.comp): the cube's faces to write, and the screen's copy to read.
-    std::array<VkDescriptorSetLayoutBinding, 2> sky_cube_bindings = {};
+    std::array<VkDescriptorSetLayoutBinding, 3> sky_cube_bindings = {};
     sky_cube_bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
     sky_cube_bindings[0].descriptorCount = 1;
     sky_cube_bindings[0].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
@@ -190,6 +190,10 @@ Pipelines::Pipelines(VkDevice device, VkPhysicalDevice physical, std::filesystem
     sky_cube_bindings[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     sky_cube_bindings[1].descriptorCount = 1;
     sky_cube_bindings[1].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+    sky_cube_bindings[2].binding = 2; // the area's probe's face drawn this frame
+    sky_cube_bindings[2].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    sky_cube_bindings[2].descriptorCount = 1;
+    sky_cube_bindings[2].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
     VkDescriptorSetLayoutCreateInfo sky_cube_set = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
     sky_cube_set.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
     sky_cube_set.bindingCount = static_cast<std::uint32_t>(sky_cube_bindings.size());

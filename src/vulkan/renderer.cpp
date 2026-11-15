@@ -1877,11 +1877,13 @@ private:
             PrepareObjects(tick);
             const std::vector<std::uint32_t> &plan = order_.Plan(tick);
             environment_made_ = false;
+            probe_drawn_ = -1;
             environment_up_ = EnvironmentUp(tick);
             FindReflection(tick);
             PoseCastersEarly(tick, plan);
             RenderShadows(tick);
             RenderReflection(tick, plan);
+            RenderProbeFace(tick, plan);
             for (const std::uint32_t index : plan) {
                 if (early_[index] != 0) {
                     continue; // played already, before the sun's shadows
@@ -2636,7 +2638,9 @@ private:
         PrepareLights(tick);
         object_pixels_.resize(tick.meshes.size());
         object_worlds_.resize(tick.meshes.size());
-        object_copies_.resize(host_.planar_reflections ? std::min(tick.meshes.size(), kMostObjects) : 0);
+        // For water's reflection and the area's probe, which only a frame with water draws.
+        const bool water = std::ranges::any_of(tick.meshes, [](const Tick::MeshRecord &record) { return record.draw.refracts; });
+        object_copies_.resize(water ? std::min(tick.meshes.size(), kMostObjects) : 0);
         frame_clips_ = motion_ ? history_[history_now_].clips.data() : nullptr;
         frame_drawn_ = motion_ ? history_[history_now_].drawn.data() : nullptr;
         const Image *target = &target_;
@@ -5734,6 +5738,188 @@ private:
         }
     }
 
+    // The area's own environment (step 10, slice 4b; the owner, 2026-11-15: "a cubemap made from the projection of each area"): the generic
+    // environment's cube drawn from the camera's place, one face a frame, the tick's solid world and its sky drawn again into a small surface and
+    // copied in, so it follows the area, the time of day and Georama's changes on its own. Without planar reflections only (with them, the cube fills
+    // only what the mirror missed, and the sky's cube does). Characters aren't in it, nor water. Faces not drawn yet are the sky's (MakeEnvironment).
+    // As the reflection, it's drawn as the game's surfaces are: lit by the game's own lights. Only on the linear scene, as the cube holds linear light.
+    void RenderProbeFace(const Tick &tick, const std::vector<std::uint32_t> &plan) {
+        if (host_.planar_reflections || !ScreenLinear() || host_.water_clarity <= 0.0f || !std::isfinite(host_.water_clarity)) {
+            probe_faces_ = 0;
+            return;
+        }
+        // Only where there's water, from the camera that sees it.
+        std::int64_t water = -1;
+        for (std::size_t index = 0; index < tick.meshes.size(); index++) {
+            if (IsPlanarWater(tick.meshes[index]) || (tick.meshes[index].draw.refracts && !tick.meshes[index].draw.material.lit)) {
+                water = static_cast<std::int64_t>(index);
+                break;
+            }
+        }
+        const std::size_t base = 2 * tick.meshes.size(); // after the tick's own constants and the reflection's
+        if (water < 0 || base + tick.meshes.size() > kMostObjects) {
+            probe_faces_ = 0; // a frame without water may be of another place: the next water's probe begins again
+            return;
+        }
+        const Tick::MeshRecord &seen_by = tick.meshes[static_cast<std::size_t>(water)];
+        Mat4                    eye_to_world{};
+        if (!Invert(views_[seen_by.view], &eye_to_world)) {
+            return;
+        }
+        const Vec3  place = {eye_to_world[12], eye_to_world[13], eye_to_world[14]};
+        const float metre = host_.world_units_per_metre > 0.0f && std::isfinite(host_.world_units_per_metre) ? host_.world_units_per_metre : 1.0f;
+        // Moved far since the last face, the faces drawn are of another place: begin again, the sky's standing in meanwhile.
+        const float moved = std::hypot(place.x - probe_place_.x, place.y - probe_place_.y, place.z - probe_place_.z);
+        if (moved > kProbeMoves * metre) {
+            probe_faces_ = 0;
+        }
+        probe_place_ = place;
+        const std::uint32_t face = probe_next_;
+        probe_next_ = (probe_next_ + 1) % 6;
+        PauseRendering();
+        Frame                &frame = frames_[frame_index_];
+        const VkCommandBuffer commands = frame.commands;
+        CopiesDone(commands);
+        if (probe_ == TextureId::None) {
+            Placement placement;
+            placement.width = placement.height = kEnvironmentSize;
+            placement.logical_width = placement.logical_height = kEnvironmentSize;
+            placement.scale_x = placement.scale_y = 1.0f;
+            Image image = MakeSurfaceImage(placement, true, true);
+            ClearNewSurface(commands, image);
+            probe_ = static_cast<TextureId>(++next_texture_);
+            textures_[probe_] = image;
+        }
+        const Image &image = textures_.at(probe_);
+        // The face's eye: looking along the face's direction, its texels' s and t across and down, as sky_cube.comp's Direction has them.
+        static constexpr std::array<std::array<Vec3, 3>, 6> kFaces = {{{{{0, 0, -1}, {0, -1, 0}, {1, 0, 0}}},
+                                                                      {{{0, 0, 1}, {0, -1, 0}, {-1, 0, 0}}},
+                                                                      {{{1, 0, 0}, {0, 0, 1}, {0, 1, 0}}},
+                                                                      {{{1, 0, 0}, {0, 0, -1}, {0, -1, 0}}},
+                                                                      {{{1, 0, 0}, {0, -1, 0}, {0, 0, 1}}},
+                                                                      {{{-1, 0, 0}, {0, -1, 0}, {0, 0, -1}}}}};
+        const auto &[across, down, forward] = kFaces[face];
+        const auto  face_view = [&](const Vec3 &eye) {
+            const auto row = [&](const Vec3 &axis) { return -(axis.x * eye.x + axis.y * eye.y + axis.z * eye.z); };
+            return Mat4{across.x, down.x, forward.x, 0, across.y, down.y, forward.y, 0, across.z, down.z, forward.z, 0, row(across), row(down), row(forward), 1};
+        };
+        // A square quarter turn, reverse depth from a near of a tenth of a metre, as Noktus's projections go.
+        const float near = 0.1f * metre;
+        const Mat4  square = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, near, 0};
+        auto *const objects = static_cast<std::uint8_t *>(frame.objects.mapped);
+        std::vector<std::uint32_t> drawn;
+        bool                       on_screen = true;
+        for (const std::uint32_t command : plan) {
+            if (const auto *draw_to = std::get_if<Tick::DrawTo>(&tick.commands[command])) {
+                on_screen = draw_to->target == TextureId::None;
+                continue;
+            }
+            const auto *mesh = std::get_if<Tick::Mesh>(&tick.commands[command]);
+            if (mesh == nullptr || !on_screen || mesh->index >= object_copies_.size()) {
+                continue;
+            }
+            const Tick::MeshRecord &record = tick.meshes[mesh->index];
+            const bool              sky = tick.passes[command] == Pass::Sky;
+            if (!Reflected(record, sky) || tick.passes[command] == Pass::Characters || (!sky && record.view != seen_by.view)) {
+                continue;
+            }
+            // The sky around its own camera, the world around the water's.
+            Mat4 its_eye{};
+            if (!Invert(views_[record.view], &its_eye)) {
+                continue;
+            }
+            ObjectConstants object = object_copies_[mesh->index];
+            const Mat4      world = Multiply(record.draw.projection, object_worlds_[mesh->index]);
+            const Mat4      mvp = Multiply(Multiply(square, face_view(Vec3{its_eye[12], its_eye[13], its_eye[14]})), world);
+            std::memcpy(object.mvp, mvp.data(), sizeof(object.mvp));
+            object.flags &= ~(kObjectInScene | kObjectPointLights | kObjectWater | kObjectClipped);
+            object.pixel[0] = 2.0f * image.scale_x / static_cast<float>(image.width) / 16.0f;
+            object.pixel[1] = 2.0f * image.scale_y / static_cast<float>(image.height) / 16.0f;
+            std::memcpy(objects + (base + mesh->index) * kObjectStride, &object, sizeof(object));
+            drawn.push_back(mesh->index);
+        }
+        const VkClearColorValue       nothing = {{0.0f, 0.0f, 0.0f, 0.0f}};
+        const VkImageSubresourceRange range = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        vkCmdClearColorImage(commands, image.image, VK_IMAGE_LAYOUT_GENERAL, &nothing, 1, &range);
+        Barrier(commands, image.depth, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, 1, kDepthAspects);
+        const VkClearDepthStencilValue far = {0.0f, 0};
+        const VkImageSubresourceRange  depth_range = {kDepthAspects, 0, 1, 0, 1};
+        vkCmdClearDepthStencilImage(commands, image.depth, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &far, 1, &depth_range);
+        Barrier(commands, image.depth, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+                VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+                VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, 1, kDepthAspects);
+        CopiesDone(commands);
+        const bool first = first_pass_;
+        drawing_to_ = probe_;
+        first_pass_ = false;
+        NoteHeld(probe_, true);
+        for (const std::uint32_t index : drawn) {
+            const Tick::MeshRecord &record = tick.meshes[index];
+            if (!record.immediate) {
+                const Mesh &mesh = meshes_.at(record.draw.mesh);
+                RecordMesh(Faced(record), record.classed, base + index, mesh.vertices.buffer, 0, mesh.indices.buffer, 0, {mesh.vertices.buffer, 0, sizeof(GpuVertex3D)});
+                continue;
+            }
+            if (!PlaceImmediate(tick, index)) {
+                continue;
+            }
+            const PlacedImmediate &placed = placed_immediates_[index];
+            RecordMesh(Faced(record), record.classed, base + index, frame.uploads.buffer, placed.vertex_offset, frame.uploads.buffer, placed.index_offset,
+                       {frame.uploads.buffer, placed.vertex_offset, sizeof(GpuVertex3D)});
+        }
+        PauseRendering();
+        drawing_to_ = TextureId::None;
+        first_pass_ = first;
+        NoteHeld(probe_, false);
+        // The face is laid over the sky by its coverage at the frame's first water (MakeEnvironment), so what nothing was drawn in keeps the sky.
+        probe_drawn_ = static_cast<std::int32_t>(face);
+    }
+
+    // A mesh as the probe draws it: a cube's faces are a mirror's turn of a camera's, so where the camera's isn't mirrored, culling turns round.
+    MeshDraw Faced(const Tick::MeshRecord &record) const {
+        MeshDraw draw = record.draw;
+        const Mat4 clip = Multiply(record.projection, views_[record.view]);
+        // The screen's x, y and depth's w rows, over the world's axes: their determinant's sign is the camera's hand.
+        const auto at = [&](std::size_t row, std::size_t column) { return clip[column * 4 + row]; };
+        const float hand = at(0, 0) * (at(1, 1) * at(3, 2) - at(1, 2) * at(3, 1)) - at(0, 1) * (at(1, 0) * at(3, 2) - at(1, 2) * at(3, 0)) +
+                           at(0, 2) * (at(1, 0) * at(3, 1) - at(1, 1) * at(3, 0));
+        if (hand > 0.0f) {
+            draw.material.cull = draw.material.cull == Cull::Back ? Cull::Front : draw.material.cull == Cull::Front ? Cull::Back : draw.material.cull;
+        }
+        return draw;
+    }
+
+    // A mesh made anew each tick, placed in this frame's uploads once, for whichever draws it first: the sun's shadow, the reflection, the probe or
+    // the screen. False where the uploads are full, as the screen's draw would be dropped.
+    bool PlaceImmediate(const Tick &tick, std::size_t index) {
+        if (placed_immediates_[index].placed) {
+            return true;
+        }
+        const Tick::MeshRecord   &record = tick.meshes[index];
+        Frame                    &frame = frames_[frame_index_];
+        auto *const               base_bytes = static_cast<std::uint8_t *>(frame.uploads.mapped);
+        std::span<const Vertex3D> vertices = tick.Vertices(record.first_vertex, record.vertex_count);
+        const std::int32_t        match = Moving() ? link_.meshes[index] : -1;
+        if (match >= 0 && link_.blend[index] != 0) {
+            const Tick::MeshRecord &earlier = before_->meshes[static_cast<std::size_t>(match)];
+            BlendVertices(before_->Vertices(earlier.first_vertex, earlier.vertex_count), vertices, moment_->at, &blended_);
+            vertices = blended_;
+        }
+        const auto         indices = tick.Indices(record);
+        const VkDeviceSize vertex_bytes = vertices.size() * sizeof(GpuVertex3D);
+        if (uploads_used_ + vertex_bytes + indices.size_bytes() + 16 + restoring_bytes_ > kUploadBytes) {
+            return false;
+        }
+        const VkDeviceSize vertex_offset = uploads_used_;
+        WriteVertices(reinterpret_cast<GpuVertex3D *>(base_bytes + vertex_offset), vertices);
+        const VkDeviceSize index_offset = (vertex_offset + vertex_bytes + 3) & ~VkDeviceSize{3};
+        std::memcpy(base_bytes + index_offset, indices.data(), indices.size_bytes());
+        uploads_used_ = (index_offset + indices.size_bytes() + 15) & ~VkDeviceSize{15};
+        placed_immediates_[index] = {true, vertex_offset, index_offset};
+        return true;
+    }
+
     // Up in the world for the generic environment: the scene's light's, or else the plane of the first water, or else the world's y.
     Vec3 EnvironmentUp(const Tick &tick) const {
         for (std::size_t index = 0; index < tick.meshes.size() && index < kMostObjects; index++) {
@@ -5758,13 +5944,13 @@ private:
     // water (haze_copy_), once a frame, at its first water.
     void MakeEnvironment(const Material &water) {
         const VkCommandBuffer commands = frames_[frame_index_].commands;
-        // Whatever read it last frame is done; what it held isn't kept.
+        // Whatever read it last frame is done. What it held is kept from its first making on: the probe's faces live on in it.
         VkImageMemoryBarrier2 faces_ready = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
         faces_ready.srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
         faces_ready.srcAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT;
         faces_ready.dstStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
         faces_ready.dstAccessMask = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
-        faces_ready.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        faces_ready.oldLayout = environment_ready_ ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_UNDEFINED;
         faces_ready.newLayout = VK_IMAGE_LAYOUT_GENERAL;
         faces_ready.image = environment_.image;
         faces_ready.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 6};
@@ -5778,11 +5964,19 @@ private:
         smooth.wrap_u = smooth.wrap_v = Wrap::Clamp;
         const VkDescriptorImageInfo faces = {VK_NULL_HANDLE, environment_.faces, VK_IMAGE_LAYOUT_GENERAL};
         const VkDescriptorImageInfo copy = {pipelines_.SamplerFor(smooth), haze_copy_.view, VK_IMAGE_LAYOUT_GENERAL};
-        std::array<VkWriteDescriptorSet, 2> writes = {};
+        // The probe's face drawn this frame, if one was, laid over the sky; otherwise the copy stands in, unread.
+        const bool                  probed = probe_drawn_ >= 0 && probe_ != TextureId::None;
+        const VkDescriptorImageInfo probe = {pipelines_.SamplerFor(smooth), probed ? textures_.at(probe_).view : haze_copy_.view, VK_IMAGE_LAYOUT_GENERAL};
+        std::array<VkWriteDescriptorSet, 3> writes = {};
         writes[0] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
         writes[0].descriptorCount = 1;
         writes[0].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
         writes[0].pImageInfo = &faces;
+        writes[2] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+        writes[2].dstBinding = 2;
+        writes[2].descriptorCount = 1;
+        writes[2].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        writes[2].pImageInfo = &probe;
         writes[1] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
         writes[1].dstBinding = 1;
         writes[1].descriptorCount = 1;
@@ -5799,8 +5993,15 @@ private:
         constants.up[1] = environment_up_.y;
         constants.up[2] = environment_up_.z;
         constants.flags = ScreenLinear() ? kCopyLinear : 0u;
+        // The faces the probe doesn't hold, and the one it drew this frame, laid over them.
+        constants.probe_face = probed ? static_cast<std::uint32_t>(probe_drawn_) : 6u;
+        constants.faces = (~probe_faces_ & 0x3Fu) | (probed ? 1u << probe_drawn_ : 0u);
         vkCmdPushConstants(commands, pipelines_.SkyCubeLayout(), VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(constants), &constants);
         vkCmdDispatch(commands, (kEnvironmentSize + 7) / 8, (kEnvironmentSize + 7) / 8, 6);
+        environment_ready_ = true;
+        if (probed) {
+            probe_faces_ |= 1u << probe_drawn_;
+        }
         CopiesDone(commands); // the water reads it next
         environment_made_ = true;
     }
@@ -6238,6 +6439,13 @@ private:
     EnvironmentMap                        environment_;               // the generic environment (MakeEnvironment), made at the frame's first water
     bool                                  environment_made_ = false;  // this frame
     Vec3                                  environment_up_{0.0f, 1.0f, 0.0f};
+    TextureId                             probe_ = TextureId::None;   // the area's probe: one face of the cube drawn a frame (RenderProbeFace)
+    std::uint32_t                         probe_next_ = 0;            // the face it draws next
+    std::uint32_t                         probe_faces_ = 0;           // the faces of the cube it holds, a bit each; the rest are the sky's
+    Vec3                                  probe_place_;               // where it last drew from
+    bool                                  environment_ready_ = false; // the cube has been laid out for use (MakeEnvironment): what it holds is kept
+    std::int32_t                          probe_drawn_ = -1;          // the face the probe drew this frame, for MakeEnvironment to lay over the sky
+    static constexpr float                kProbeMoves = 5.0f;         // metres the camera can move before the probe's faces are of another place
     struct HeatPlaced {
         HeatConstants constants;
         VkRect2D      scissor{};

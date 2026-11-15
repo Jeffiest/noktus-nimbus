@@ -11,12 +11,15 @@ layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 
 layout(set = 0, binding = 0, rgba16f) uniform writeonly image2DArray cube;
 layout(set = 0, binding = 1) uniform sampler2D frame_copy; // the screen as drawn so far
+layout(set = 0, binding = 2) uniform sampler2D probe;      // the area's probe's face drawn this frame (renderer.cpp, RenderProbeFace), linear
 
 layout(push_constant) uniform SkyCube {
     vec4 fog;   // the fog's colour, in the display's encoding
     vec4 frame; // the frame on the screen, 0 to 1: left, top, right, bottom
     vec4 up;    // up in the world
     uint flags; // kCopyLinear
+    uint faces;      // which faces to make, a bit each: the rest hold the area's own (the probe, renderer.cpp)
+    uint probe_face; // the face the probe drew this frame, laid over the sky by what it covers; 6 for none
 } sky;
 
 const uint  kCopyLinear = 1u;   // the copy holds linear light
@@ -44,7 +47,7 @@ vec3 Direction(uint face, vec2 st) {
 void main() {
     const ivec3 at = ivec3(gl_GlobalInvocationID);
     const int   size = imageSize(cube).x;
-    if (at.x >= size || at.y >= size) {
+    if (at.x >= size || at.y >= size || (sky.faces & (1u << uint(at.z))) == 0u) {
         return;
     }
     const vec3 direction = normalize(Direction(uint(at.z), (vec2(at.xy) + 0.5) / float(size) * 2.0 - 1.0));
@@ -58,5 +61,11 @@ void main() {
     const vec3  ground = horizon * kGround;
     const float height = dot(direction, normalize(sky.up.xyz));
     const vec3  colour = height >= 0.0 ? mix(horizon, zenith, smoothstep(0.0, 0.5, height)) : mix(horizon, ground, smoothstep(0.0, 0.2, -height));
-    imageStore(cube, at, vec4(colour, 1.0));
+    vec3 made = colour;
+    if (uint(at.z) == sky.probe_face) {
+        // Filtered nowhere (texel for texel), what it drew is over the sky by its coverage: nothing drawn, the sky.
+        const vec4 drawn = texelFetch(probe, at.xy, 0);
+        made = mix(colour, drawn.rgb / max(drawn.a, 1e-3), clamp(drawn.a * 4.0, 0.0, 1.0));
+    }
+    imageStore(cube, at, vec4(made, 1.0));
 }
