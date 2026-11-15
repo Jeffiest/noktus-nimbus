@@ -95,6 +95,33 @@ From the survey ("Water" in `MoonSea/MoonSea-notes.md`) and Chronicle's `port/sr
     - The depth is in the eye's units, which follow the game's view scale, so the same clarity may read differently between maps.
     - Cost: up to 16 steps of the march for each water pixel. To be timed on the owner's laptop.
 
+- **Slice 2 after the owner's first look, 2026-11-15.** The owner found the water "too flat and thus looks more like a mirror especially at high
+  angles", "too opaque" to see the fish, "about 50% more clear" wanted, and its polygons showing. Measured at Matataki's lake (`--town-place
+  640,0,1100,1` and `700,0,1170,0`):
+  - **Why it read as a mirror:** Fresnel was right (2% from above, about 10% at the shore's 24 degrees), but where a reflection left the screen it
+    showed the fog's colour, 0.35 in linear light, while the sky the frame draws is 0.09: the game's fog never fully reaches its colour. Over a lake bed
+    of 0.002 to 0.007, that veil hid it from every angle. The sky is now what the frame drew along the top of the screen (8 reads), not less than a
+    quarter of the fog's colour (looking down, the top of the screen is the bed); a reflection leaving by the top takes what's at the edge above it.
+  - **Waves:** eight, laid where the water is in the world, in metres (`VulkanHost::world_units_per_metre`; Chronicle gives 10, Toan standing about
+    14), so they stay put as the camera moves and as the dungeons' water is moved to the nearest pool. They run from 2.6 m down to 0.15 m, their
+    directions turning by the golden angle so they don't repeat, moving as deep water's do and slowed for a lake, in slow gusts. Each fades where a
+    pixel covers too much of it. Their slope tilts the normal the Fresnel and the reflection use, and bends what's seen through (where the tilt takes
+    the surface's place, through the water's own projection), fully from 0.8 m of depth. The plane's axes reach the eye's space from how the world's
+    place and the eye's change across a pixel. Time is the ticks', as the heat's. `kObjectWater` carries the water's world placement in `normal_axes`
+    and `world_u`, and the frame on the target in `world_v`, so a letterboxed frame's bars aren't taken for sky.
+  - **Clearer:** `water_clarity` 60 by default (from 40), the half again the owner asked.
+  - **Tests:** `tests/water.cpp`: real water's waves sway what's seen through it from tick to tick; the game's water holds still.
+  - **Gaps:**
+    - The game's ripple is still a shift for each vertex of its coarse grid, interpolated across each triangle: the waves mask its facets rather than
+      remove them. The lake bed seen through clearer water is the map's own low-polygon ground.
+    - Untested: that the waves hold still in the world while the camera moves, horizontal water seen at a slant (the case the axes are solved for),
+      the sky taken from the frame, and letterboxing.
+    - `kSkyOfFog` (a quarter of the fog's colour as the least sky) was measured at one lake.
+    - The sky is read 8 times for each water pixel, though it's the same for the whole frame: once a frame would do.
+    - No quality setting yet: the quality table's "Reflections, Low: sky only" and its empty water row aren't built, and the clarity is read at start.
+  - **To verify, by the owner:** the waves' size and speed; whether the fish now show in the fishing game; the dock view of their screenshot, which the
+    harness didn't reach (the shore and overhead views did). The constants are at the top of the water's part of `draw2d.frag`.
+
 ## For the owner
 
 0. **Decided 2026-11-15:** real water, a fantasy blue where the game's is grey (DECISIONS). The owner judges slice 2 in play: its blue, how clear it

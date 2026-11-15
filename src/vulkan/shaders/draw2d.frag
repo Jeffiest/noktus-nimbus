@@ -260,39 +260,126 @@ vec3 SeenAt(vec2 at) {
     return (surface.flags & kTexelLinear) != 0u ? seen : Decode(seen);
 }
 
-// The water's colour at this pixel, in linear light, from what's behind it (behind_at, already shifted by the ripple) and the ripple's shift.
+// Small waves on the water's own plane, as a calm lake's (the owner, 2026-11-15: the flat surface read as a mirror, and the game's coarse ripple grid
+// showed its polygons): each a direction, its wavelength in metres, and its steepness, the most its slope reaches.
+// Their directions turn by the golden angle and their lengths by an uneven step, so they never fall into a repeating pattern. They move as deep
+// water's do, the longer the faster, slowed for a lake, and rise and fall together in slow gusts. Their slope on the plane, faded where a pixel covers
+// too much of a wave to show it.
+const vec4 kWaves[8] = vec4[8](vec4(0.955, 0.296, 2.60, 0.034), vec4(-0.904, 0.427, 1.70, 0.031), vec4(0.378, -0.926, 1.13, 0.028),
+                               vec4(0.347, 0.938, 0.75, 0.025), vec4(-0.889, -0.457, 0.50, 0.022), vec4(0.965, -0.263, 0.33, 0.019),
+                               vec4(-0.533, 0.846, 0.22, 0.016), vec4(-0.178, -0.984, 0.15, 0.013));
+const float kWaveGravity = 9.8;    // metres a second squared, for how fast waves of each length move
+const float kWaveCalm = 0.6;       // a lake's waves, slower than the open sea's
+const float kWaveBend = 0.04;      // how far the waves bend what's seen through them, for each unit of slope at full depth: the eye's distance times this
+const float kWaveBendDepth = 0.8;  // the depth of water, in metres, that bends what's seen through it fully
+
+vec2 WaveSlope(vec2 at, float footprint) {
+    const float time = object.world_u.x;
+    vec2        slope = vec2(0.0);
+    for (int i = 0; i < 8; i++) {
+        const vec4  wave = kWaves[i];
+        const float k = 6.2831853 / wave.z;
+        const float shown = 1.0 - smoothstep(0.15, 0.4, footprint / wave.z);
+        const float phase = dot(wave.xy, at) * k - time * kWaveCalm * sqrt(kWaveGravity * k) + float(i) * 1.7;
+        slope += wave.xy * (wave.w * shown * cos(phase));
+    }
+    const float gust = 0.7 + 0.3 * sin(at.x * 0.31 + time * 0.11) * sin(at.y * 0.27 - time * 0.07);
+    return slope * gust;
+}
+
+// The frame on the screen, 0 to 1: left, top, right, bottom. Letterboxed, the bars around it aren't the world.
+vec4 WaterFrame() {
+    return (object.flags & kObjectWater) != 0u ? object.world_v : vec4(0.0, 0.0, 1.0, 1.0);
+}
+
+// The sky as the frame drew it, along the top of the frame, in linear light: what water reflects where its reflection leaves the screen, and what
+// lights it. Not the fog's colour: fog that never fully reaches its colour leaves the sky drawn darker, and reflecting the brighter colour veiled
+// what's under the water (STEP10_PLAN.md). Looking down on water, the top of the frame is the water's own bed: a quarter of the fog's colour, as
+// measured, is the least the sky is taken to be.
+const float kSkyOfFog = 0.25;
+
+vec3 SkyDrawn() {
+    const vec4 frame = WaterFrame();
+    vec3       sum = vec3(0.0);
+    for (int i = 0; i < 8; i++) {
+        sum += SeenAt(vec2(mix(frame.x, frame.z, (float(i) + 0.5) / 8.0), mix(frame.y, frame.w, 0.01)));
+    }
+    return max(sum / 8.0, Decode(clamp(surface.fog_color.rgb, 0.0, 1.0)) * kSkyOfFog);
+}
+
+// The water's colour at this pixel, in linear light, from what's behind it (behind_at, already shifted by the game's ripple) and that ripple's shift.
 vec3 Water(vec2 behind_at, vec2 ripple) {
     const vec2 size = vec2(textureSize(scene_depth, 0));
     const vec2 here = gl_FragCoord.xy / size;
     const vec3 eye = EyeAt(here, gl_FragCoord.z);
     const vec3 to_eye = normalize(-eye);
     // The plane's own facing, from its pixels' places; seen too nearly edge on to tell, facing the eye.
-    const vec3 across = cross(dFdx(eye), dFdy(eye));
-    vec3       normal = dot(across, across) > 1e-20 ? normalize(across) : to_eye;
-    if (dot(normal, to_eye) < 0.0) {
-        normal = -normal;
+    const vec3 eye_dx = dFdx(eye);
+    const vec3 eye_dy = dFdy(eye);
+    const vec3 across = cross(eye_dx, eye_dy);
+    vec3       flat_normal = dot(across, across) > 1e-20 ? normalize(across) : to_eye;
+    if (dot(flat_normal, to_eye) < 0.0) {
+        flat_normal = -flat_normal;
+    }
+    // The waves, on the plane through the water's place in the world in metres (mesh.vert), two axes across it: where each axis lies in the eye's
+    // space comes from how the world's place and the eye's change across the pixel, so nothing more need be passed. Their length is the eye's units
+    // in a metre.
+    vec3        normal = flat_normal;
+    float       eye_per_metre = 1.0;
+    const vec3  place = v_normal;
+    const vec3  place_dx = dFdx(place);
+    const vec3  place_dy = dFdy(place);
+    const vec3  plane_across = cross(place_dx, place_dy);
+    if ((object.flags & kObjectWater) != 0u && dot(plane_across, plane_across) > 1e-20) {
+        const vec3  plane = normalize(plane_across) * (plane_across.y < 0.0 ? -1.0 : 1.0);
+        const vec3  axis_u = normalize(cross(plane, abs(plane.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+        const vec3  axis_v = cross(plane, axis_u);
+        const vec2  a = vec2(dot(place_dx, axis_u), dot(place_dx, axis_v));
+        const vec2  b = vec2(dot(place_dy, axis_u), dot(place_dy, axis_v));
+        const float det = a.x * b.y - a.y * b.x;
+        if (abs(det) > 1e-12) {
+            const vec3 eye_u = (eye_dx * b.y - eye_dy * a.y) / det;
+            const vec3 eye_v = (eye_dy * a.x - eye_dx * b.x) / det;
+            const vec2 slope = WaveSlope(vec2(dot(place, axis_u), dot(place, axis_v)), max(length(a), length(b)));
+            if (dot(eye_u, eye_u) > 1e-20 && dot(eye_v, eye_v) > 1e-20) {
+                normal = normalize(flat_normal - slope.x * normalize(eye_u) - slope.y * normalize(eye_v));
+                eye_per_metre = 0.5 * (length(eye_u) + length(eye_v));
+            }
+        }
     }
     const float facing = clamp(dot(normal, to_eye), 0.0, 1.0);
     const float fresnel = kWaterF0 + (1.0 - kWaterF0) * pow(1.0 - facing, 5.0);
-    // The sky's light, as far as the frame says: the horizon's colour, which the game's fog is. It lights the water's own colour, and what's reflected
-    // where the reflection leaves the screen.
-    const vec3  sky = Decode(clamp(surface.fog_color.rgb, 0.0, 1.0));
+    // The sky's light, as far as the frame shows it. It lights the water's own colour, and is what's reflected where the reflection leaves the screen.
+    const vec3  sky = SkyDrawn();
     const float sky_light = max(dot(sky, vec3(0.2126, 0.7152, 0.0722)), 0.02);
     const vec3  tint = clamp(v_color.rgb, 0.0, 1.0);
     const bool  grey = max(tint.r, max(tint.g, tint.b)) - min(tint.r, min(tint.g, tint.b)) < 0.04;
     const vec3  own = grey ? kFantasyBlue : Decode(tint) * 0.25;
-    // Seen through: what's behind, kept by how much water lies between, the water's own lit colour in what's taken.
+    const float takes = 40.0 / surface.water_clarity;
+    // How much water lies between the surface and what's behind it.
     const float through = clamp(length(EyeAt(here, textureLod(scene_depth, here, 0.0).r)) - length(eye), 0.0, 1e4);
-    const vec3  kept = exp(-kWaterTakes * (40.0 / surface.water_clarity) * through);
+    // What's behind, bent by the waves as well as the game's ripple, the more the deeper it is; never from anything nearer than the water. The bend
+    // is where the waves' tilt takes the surface's place on the screen, through the water's own projection, whichever way its eye's axes run.
+    const mat4  project = WaterProject();
+    const vec3  tilt = (normal - flat_normal) * length(eye) * kWaveBend * min(through / eye_per_metre / kWaveBendDepth, 1.0);
+    const vec4  tilted = project * vec4(eye + tilt, 1.0);
+    const vec4  untilted = project * vec4(eye, 1.0);
+    const vec2  bend = tilted.w > 1e-4 && untilted.w > 1e-4 ? (tilted.xy / tilted.w - untilted.xy / untilted.w) * 0.5 : vec2(0.0);
+    vec2        seen_at = clamp(behind_at + bend, vec2(0.0), vec2(1.0));
+    if (textureLod(scene_depth, seen_at, 0.0).r > gl_FragCoord.z) {
+        seen_at = behind_at;
+    }
+    // Seen through: what's behind, kept by how much water lies between, the water's own lit colour in what's taken.
+    const vec3  kept = exp(-kWaterTakes * takes * through);
     // Lit by the sky, or where that's dark (a dungeon's black fog) by the light on what's under it, which reaches the water too.
-    const vec3  behind = SeenAt(behind_at);
+    const vec3  behind = SeenAt(seen_at);
     const float lit = max(sky_light, 0.5 * dot(behind, vec3(0.2126, 0.7152, 0.0722)));
     const vec3  under = behind * kept + own * lit * (1.0 - kept);
     // Reflected: a ray from the eye bounced off the water, marched over the screen's depth in growing steps until it passes behind something drawn,
     // which is what it sees, shifted by the ripple as what's behind is; leaving the screen first, the sky.
     vec3        reflected = sky;
     const vec3  ray = reflect(-to_eye, normal);
-    const mat4  project = WaterProject();
+    const vec4  frame = WaterFrame();
     vec3        at = eye;
     float       step_length = 2.0;
     for (int i = 0; i < 16; i++) {
@@ -303,14 +390,18 @@ vec3 Water(vec2 behind_at, vec2 ripple) {
             break;
         }
         const vec2 on_screen = clip.xy / clip.w * 0.5 + 0.5;
-        if (any(lessThan(on_screen, vec2(0.0))) || any(greaterThan(on_screen, vec2(1.0)))) {
+        if (any(lessThan(on_screen, frame.xy)) || any(greaterThan(on_screen, frame.zw))) {
+            // Leaving by the top, what's above the frame there is likelier to be like what's at its edge than the sky's average.
+            if (on_screen.y < frame.y && on_screen.x >= frame.x && on_screen.x <= frame.z) {
+                reflected = SeenAt(vec2(on_screen.x, mix(frame.y, frame.w, 0.01)));
+            }
             break;
         }
         const float drawn = EyeDepthAt(on_screen, textureLod(scene_depth, on_screen, 0.0).r);
         const float travelled = abs(at.z);
         if (travelled > drawn && travelled - drawn < step_length * 2.0) {
             // Fading to the sky towards the screen's edges, where what's reflected would end at the edge.
-            const vec2  edge = min(on_screen, 1.0 - on_screen);
+            const vec2  edge = min(on_screen - frame.xy, frame.zw - on_screen) / max(frame.zw - frame.xy, vec2(1e-4));
             const float inside = smoothstep(0.0, 0.08, min(edge.x, edge.y));
             reflected = mix(sky, SeenAt(clamp(on_screen + ripple, vec2(0.0), vec2(1.0))), inside);
             break;

@@ -68,7 +68,10 @@ void main() {
         v_normal = axes * a_normal;
         color = vec3(1.0);
     } else {
-        v_normal = vec3(0.0);
+        // Water's waves are laid where it is in the world, in metres, so they stay put as the camera moves, or as the water's object is moved
+        // (the dungeons' moves to the nearest pool): draw2d.frag with REFRACT.
+        const mat3 world = mat3(object.normal_axes[0].xyz, object.normal_axes[1].xyz, object.normal_axes[2].xyz);
+        v_normal = (object.flags & kObjectWater) != 0u ? world * a_position + object.world_u.yzw : vec3(0.0);
     }
     if ((object.flags & kObjectVertexColors) != 0u) {
         color *= a_color.rgb;

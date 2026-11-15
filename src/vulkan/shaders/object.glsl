@@ -28,6 +28,8 @@ const uint kObjectScreenUv = 16u;
 const uint kObjectWorldUv = 32u;
 const uint kObjectInScene = 64u;      // in the scene the point lights and the sun light (lights.glsl)
 const uint kObjectPointLights = 128u; // and the point lights reach it
+const uint kObjectWater = 256u;       // unlit water drawn from what's behind it: normal_axes and world_u.yzw place it in the world in metres (mesh.vert),
+                                      // world_u.x is the time in seconds, world_v the frame on the target (0 to 1: left, top, right, bottom)
 
 // The most a colour can multiply by, as the game's light saturates at twice a texture's own brightness.
 const float kBrightest = 255.0 / 128.0;

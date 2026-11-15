@@ -121,6 +121,25 @@ std::array<double, 2> Deep(noktus::Renderer &renderer, noktus::TextureId stripes
     return {sum[0] / 140.0, sum[1] / 140.0};
 }
 
+// The red of rows 200 to 279 across the middle of Deep's picture, drawn as many ticks after the last as asked, so the water's waves have moved on.
+std::vector<std::uint8_t> DeepRow(noktus::Renderer &renderer, noktus::TextureId stripes, int ticks) {
+    for (int i = 1; i < ticks; i++) {
+        renderer.BeginTick();
+        renderer.EndTick();
+    }
+    Deep(renderer, stripes);
+    std::uint32_t                   width = 0;
+    std::uint32_t                   height = 0;
+    const std::vector<std::uint8_t> pixels = noktus::ReadScreen(renderer, &width, &height);
+    std::vector<std::uint8_t>       rows;
+    for (std::uint32_t y = 200; y < 280; y++) {
+        for (std::uint32_t x = 250; x < 390; x++) {
+            rows.push_back(pixels[(static_cast<std::size_t>(y) * width + x) * 4]);
+        }
+    }
+    return rows;
+}
+
 } // namespace
 
 int main() {
@@ -188,6 +207,27 @@ int main() {
     std::printf("through 40 units of water: red %.1f blue %.1f as the game drew it, red %.1f blue %.1f as real water\n", game[0], game[1], real[0], real[1]);
     Check("seen through water, what's behind loses red first", real[0] < game[0] * 0.9);
     Check("and is bluer than it", real[1] / std::max(real[0], 1.0) > game[1] / std::max(game[0], 1.0) * 1.2);
+    // Real water has waves, which move with the ticks: what's seen through it, the stripes' edge, sways from one tick to another. The game's water
+    // over the same edge holds still.
+    std::array<int, 2> swayed = {};
+    host.world_units_per_metre = 10.0f; // as Chronicle's world: the test's water a metre away, not ten
+    for (const float clarity : {0.0f, 60.0f}) {
+        host.water_clarity = clarity;
+        auto renderer = noktus::CreateVulkanRenderer(host);
+        renderer->SetCamera({kIdentity, kPerspective});
+        const noktus::TextureId          stripes = renderer->CreateTexture({.name = "water stripes", .width = 2, .height = 1, .has_alpha = false});
+        const std::array<std::uint8_t, 8> texels = {0, 0, 0, 255, 255, 255, 255, 255};
+        renderer->UpdateTexture(stripes, 0, {0, 0, 2, 1}, texels);
+        const std::vector<std::uint8_t> first = DeepRow(*renderer, stripes, 1);
+        const std::vector<std::uint8_t> later = DeepRow(*renderer, stripes, 20);
+        for (std::size_t i = 0; i < first.size() && i < later.size(); i++) {
+            swayed[clarity == 0.0f ? 0 : 1] += std::abs(first[i] - later[i]) > 2 ? 1 : 0;
+        }
+        renderer->DestroyTexture(stripes);
+    }
+    std::printf("over 140 by 80 pixels, 20 ticks apart: %d changed as the game drew the water, %d as real water\n", swayed[0], swayed[1]);
+    Check("the game's water holds still", swayed[0] == 0);
+    Check("real water's waves move what's seen through it", swayed[1] > 0);
     std::printf("%s\n", g_failures == 0 ? "all passed" : "FAILURES");
     return g_failures == 0 ? 0 : 1;
 }

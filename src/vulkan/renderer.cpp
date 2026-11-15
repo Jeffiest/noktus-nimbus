@@ -2480,6 +2480,33 @@ private:
         object.fog[3] = lighting.fog.maximum;
         std::copy(draw.world_u.begin(), draw.world_u.end(), object.world_u);
         std::copy(draw.world_v.begin(), draw.world_v.end(), object.world_v);
+        const bool water = draw.refracts && !material.lit && draw.uv_source == UvSource::Screen; // its world_u and world_v are taken for its own
+        if (water) {
+            // Water's waves move with the ticks, as the heat's air does, so a capture draws the same waves each run and a frame between ticks carries them on.
+            const double ticks = static_cast<double>(tick.serial) + (moment_ != nullptr ? static_cast<double>(std::min(moment_->at, 1.0f)) - 1.0 : 0.0);
+            object.world_u[0] = static_cast<float>(std::fmod(ticks / std::max(host_.tick_rate, 1.0), 3600.0));
+            // Its place in the world, in metres, for its waves: the object's axes at their own length and its origin, over the units in a metre.
+            const Mat4  world = Multiply(transform, draw.local);
+            const float metre = host_.world_units_per_metre > 0.0f && std::isfinite(host_.world_units_per_metre) ? 1.0f / host_.world_units_per_metre : 1.0f;
+            for (std::size_t axis = 0; axis < 3; axis++) {
+                for (std::size_t row = 0; row < 3; row++) {
+                    object.normal_axes[axis][row] = world[axis * 4 + row] * metre;
+                }
+                object.world_u[axis + 1] = world[12 + axis] * metre;
+            }
+            // The frame on the target, which is all the sky the water reads from (letterboxed, the bars aren't): water is drawn from the screen
+            // only on the scene's own target.
+            PixelRect frame = {0, 0, static_cast<std::int32_t>(target_width_), static_cast<std::int32_t>(target_height_)};
+            if (fit_ == FrameFit::Letterbox) {
+                frame = Both(frame, PlaceClip(target_, {0.0f, 0.0f, frame_.width, frame_.height}));
+            }
+            const float across = static_cast<float>(std::max(target_width_, 1u));
+            const float down = static_cast<float>(std::max(target_height_, 1u));
+            object.world_v[0] = static_cast<float>(frame.left) / across;
+            object.world_v[1] = static_cast<float>(frame.top) / down;
+            object.world_v[2] = static_cast<float>(frame.right) / across;
+            object.world_v[3] = static_cast<float>(frame.bottom) / down;
+        }
         object.pixel[0] = object_pixels_[index][0];
         object.pixel[1] = object_pixels_[index][1];
         // In the scene the lights light: a lit mesh, for its light, and water, which reads the scene's depth by the same camera.
@@ -2487,7 +2514,7 @@ private:
         object.flags = (material.lit ? kObjectLit : 0u) | (draw.vertex_colors ? kObjectVertexColors : 0u) | (material.fogged ? kObjectFogged : 0u) |
                        (material.albedo != TextureId::None || draw.refracts ? kObjectTextured : 0u) | (draw.uv_source == UvSource::Screen ? kObjectScreenUv : 0u) |
                        (draw.uv_source == UvSource::World ? kObjectWorldUv : 0u) |
-                       (in_scene ? kObjectInScene : 0u) | (in_scene && material.lit && draw.point_lit ? kObjectPointLights : 0u);
+                       (in_scene ? kObjectInScene : 0u) | (in_scene && material.lit && draw.point_lit ? kObjectPointLights : 0u) | (water ? kObjectWater : 0u);
         std::memcpy(static_cast<std::uint8_t *>(frames_[frame_index_].objects.mapped) + index * kObjectStride, &object, sizeof(object));
     }
 

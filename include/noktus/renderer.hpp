@@ -88,7 +88,7 @@ public:
         source, nothing is bent. */
     virtual void ApplyHeat(std::span<const HeatSource> sources) = 0;
     /** Ends the frame's linear light here, as the interface's coming does: what's drawn on the screen after it is blended on the finished picture, as
-        effects tuned to the PS2's blending expect. Nothing without the linear scene, or once it has ended. */
+        effects tuned to blending in the display's encoding expect. Nothing without the linear scene, or once it has ended. */
     virtual void EndLinearLight() = 0;
 
     virtual void Draw(const MeshDraw &draw) = 0;

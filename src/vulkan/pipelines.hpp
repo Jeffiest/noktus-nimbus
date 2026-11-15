@@ -70,6 +70,7 @@ constexpr std::uint32_t kObjectScreenUv = 16;
 constexpr std::uint32_t kObjectWorldUv = 32;
 constexpr std::uint32_t kObjectInScene = 64;      // in the scene the point lights and the sun light (lights.glsl): its eye position is worked out, and the sun's shadow falls on it
 constexpr std::uint32_t kObjectPointLights = 128; // and the point lights of its cluster add
+constexpr std::uint32_t kObjectWater = 256;       // unlit water drawn from what's behind it: normal_axes and world_u.yzw place it in the world in metres, world_u.x is the time in seconds, world_v the frame on the target
 
 // Point lights (lights.glsl), clustered: the view split into a grid of tiles across and slices in depth, each cell holding the lights that reach into it.
 constexpr std::uint32_t kMostPointLights = 256;       // that a frame lights: the nearest the camera
