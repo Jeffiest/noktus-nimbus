@@ -224,4 +224,4 @@ From the survey ("Water" in `MoonSea/MoonSea-notes.md`) and Chronicle's `port/sr
 0. **Decided 2026-11-15:** real water, a fantasy blue where the game's is grey (DECISIONS). The owner judges slice 2 in play: its blue, how clear it
    is, and how strongly it reflects.
 1. **Decided 2026-11-15:** water's look changes by default (DECISIONS).
-2. Ambient occlusion appears under Stage 2 in DECISIONS.md and in Stage 1 in BUILD_ORDER.md (step 9). Which is meant?
+2. ~~Ambient occlusion in Stage 1 or 2~~ answered 2026-11-15: screen-space (GTAO) in Stage 1, step 9; baked AO in Stage 2.
