@@ -27,8 +27,8 @@ someone to add later, but don't cater to them.
   way of what Noktus does, Chronicle's port code changes: first, the callers that merge sound sources (the towns' four loops, the dungeons' nearest
   source, monsters sharing one sound) are changed so each source is placed where it is in surround. Nothing is copied from Chronicle into Noktus
   still (see "Open questions").
-- **Reverb** (the owner, 2026-11-15): Kazarov's approximation stands in only if it's better than the PS2's own; otherwise the PS2's is reworked.
-  Decided by ear from captures: [AUDIO_PLAN.md](AUDIO_PLAN.md), slice 5.
+- **Reverb is the PS2's own** (the owner, 2026-11-15, convinced that Kazarov's approximation isn't better: it sums to mono, is a generic reverb
+  shaped per mode, and isn't cleared when the game sets it). The SPU2's reverb is rebuilt in Noktus: [AUDIO_PLAN.md](AUDIO_PLAN.md), slice 5.
 - **Sound banks keep their format** (the owner, 2026-11-15): a WAV file per sample with the bank's JSON, read from `data.zip`, not a file per bank.
 
 ## Rendering and look

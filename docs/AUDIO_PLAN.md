@@ -45,11 +45,10 @@ WAV, tick for tick (`AUDIO_WAV`), and Noktus's output gets the same.
    Chronicle's callers that merge sources (the towns' four loops, the dungeons' nearest source, monsters sharing one sound) give each source its own
    place (the owner, 2026-11-15).
 5. **Reverb.** The SPU2's reverb modes per scene. The owner's rule (DECISIONS, 2026-11-15): Kazarov's approximation only if it's better than the
-   PS2's, otherwise the PS2's reworked. Kazarov's is a Freeverb-style comb and all-pass reverb fed a mono sum, shaped per mode; the SPU2 runs a
-   fixed program per mode on its own work area, stereo in and out, at its own coarse rate, which gives the PS2 its sound. Neither is copied: Freeverb's
-   design is public domain, and the SPU2's programs are documented by what the hardware does. So the slice builds the SPU2's, and the owner judges
-   three captures of the same scenes (the PS2 or PCSX2, Kazarov's, Noktus's SPU2) by ear; a modern stereo reverb tuned to each mode follows only
-   if the approximation wins.
+   PS2's, otherwise the PS2's reworked; the owner then chose the PS2's (DECISIONS). Kazarov's is a Freeverb-style comb and all-pass reverb fed a mono
+   sum, shaped per mode; the SPU2 runs a fixed program per mode on its own work area, stereo in and out, at its own coarse rate, which gives the PS2
+   its sound. The slice builds the SPU2's, written from what the hardware does, cleared when the game sets it as the SPU2's is; checked by ear
+   against the PS2 or PCSX2 on the same scenes.
 6. **Streams.** The survey found none in the game: no streamed music, voices or movie sound; everything is the synthesiser. What's left is the custom
    soundtrack's recordings (`soundtrack.json`), played in place of a sequence.
 7. **Swap-over.** Chronicle's sound calls go to Noktus, compared with Kazarov's output scene by scene; then Kazarov's audio leaves the build.
