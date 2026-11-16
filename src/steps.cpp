@@ -75,7 +75,9 @@ void DeclareUses(const Tick &tick, Tick::StepRecord &step, const std::function<b
             }
         } else if (const auto *mesh = std::get_if<Tick::Mesh>(&command)) {
             const Tick::MeshRecord &record = tick.meshes[mesh->index];
-            drawn(record.draw.material, record.interface_target, record.interface_depth);
+            if (!record.draw.shadow_only) { // never drawn on anything
+                drawn(record.draw.material, record.interface_target, record.interface_depth);
+            }
         } else if (const auto *flat = std::get_if<Tick::Flat>(&command)) {
             const Tick::FlatRecord &record = tick.flats[flat->index];
             drawn(record.material, record.interface_target, record.interface_depth);

@@ -9,7 +9,7 @@ Stage 1, steps 6 to 10, each built as far as it goes without the owner's eye or 
 - **Step 6:** materials, passes, motion vectors, and the anti-aliasing (TAA, SMAA, supersampling) built; SMAA the default, T2x dropped (2026-11-16).
 - **Step 7:** linear and real light built (slices 0 to 6); the owner found each time of day looks good so far (2026-11-15).
 - **Step 8:** the towns' sun shadows built; dungeons and interiors (their painted maps lit, characters casting onto them) and contact shadows built
-  2026-11-16.
+  2026-11-16; what stands out of view still casts into it (`shadow_only`), 2026-11-16.
 - **Step 9:** ambient occlusion built (2026-11-15), its strength and radius for the owner to judge.
 - **Step 10:** real water, planar reflections, the generic sky cube and the area's probe built; rivers and lakes as real water built 2026-11-16.
 - **Also built 2026-11-15, on the owner's direction:** render scale with the interface at the window's size, and fires' heat in place of the

@@ -219,6 +219,8 @@ struct Shaded {
     bool  casts = true;        // the small quad casts
     float distance = 100.0f;   // the sun's shadow distance
     bool  posed = false;       // the small quad is a mesh of its own, posed during the tick two units to the right (its shadow from 6 to 8)
+    bool  shadow_only = false; // the small quad casts and isn't seen
+    bool  on_top = false;      // the small quad drawn over what's there whatever its depth, so it's seen (this projection's depth runs the other way)
 };
 std::vector<int> SunShadowRow(const Shaded &shaded) {
     TestWindow         window(640, 480);
@@ -240,11 +242,14 @@ std::vector<int> SunShadowRow(const Shaded &shaded) {
     renderer->UpdateTexture(white, 0, {0, 0, 1, 1}, texel);
     const noktus::Color                    colour = {1, 1, 1, 1};
     const noktus::Vec3                     facing = {0, 0, -1};
-    const auto                             quad = [&](float x0, float x1, float y0, float y1, float z) {
-        return std::array<noktus::Vertex3D, 4>{noktus::Vertex3D{.position = {x0, y0, z}, .normal = facing, .u = 0, .v = 0, .color = colour},
-                                               noktus::Vertex3D{.position = {x1, y0, z}, .normal = facing, .u = 1, .v = 0, .color = colour},
-                                               noktus::Vertex3D{.position = {x1, y1, z}, .normal = facing, .u = 1, .v = 1, .color = colour},
-                                               noktus::Vertex3D{.position = {x0, y1, z}, .normal = facing, .u = 0, .v = 1, .color = colour}};
+    const noktus::Color                    darker = {0.25f, 0.25f, 0.25f, 1}; // the small quad's, so where it's seen (pixels 256 to 384) shows
+    const auto                             quad = [&](float x0, float x1, float y0, float y1, float z, const noktus::Color &c) {
+        return std::array<noktus::Vertex3D, 4>{
+            noktus::Vertex3D{.position = {x0, y0, z}, .normal = facing, .u = 0, .v = 0, .color = c},
+            noktus::Vertex3D{.position = {x1, y0, z}, .normal = facing, .u = 1, .v = 0, .color = c},
+            noktus::Vertex3D{.position = {x1, y1, z}, .normal = facing, .u = 1, .v = 1, .color = c},
+            noktus::Vertex3D{.position = {x0, y1, z}, .normal = facing, .u = 0, .v = 1, .color = c}
+        };
     };
     constexpr std::array<std::uint32_t, 6> indices = {0, 1, 2, 0, 2, 3};
     const float                            across = 1.0f / std::sqrt(2.0f);
@@ -274,18 +279,22 @@ std::vector<int> SunShadowRow(const Shaded &shaded) {
     noktus::MeshDraw far_quad = draw;
     far_quad.key = static_cast<noktus::ObjectKey>(1);
     far_quad.casts_shadow = true;
-    renderer->Draw(quad(-10, 10, -10, 10, 10), indices, far_quad);
+    renderer->Draw(quad(-10, 10, -10, 10, 10, colour), indices, far_quad);
     noktus::MeshDraw caster = draw;
     caster.key = static_cast<noktus::ObjectKey>(2);
     caster.casts_shadow = shaded.casts;
+    caster.shadow_only = shaded.shadow_only;
+    if (shaded.on_top) {
+        caster.material.depth_test = noktus::DepthTest::Always;
+    }
     noktus::MeshId posed = noktus::MeshId::None;
     if (shaded.posed) {
-        posed = renderer->CreateMesh(quad(-1, 1, -1, 1, 5), indices);
-        renderer->UpdateMesh(posed, 0, quad(1, 3, -1, 1, 5));
+        posed = renderer->CreateMesh(quad(-1, 1, -1, 1, 5, darker), indices);
+        renderer->UpdateMesh(posed, 0, quad(1, 3, -1, 1, 5, darker));
         caster.mesh = posed;
         renderer->Draw(caster);
     } else {
-        renderer->Draw(quad(-1, 1, -1, 1, 5), indices, caster);
+        renderer->Draw(quad(-1, 1, -1, 1, 5, darker), indices, caster);
     }
     renderer->EndTick();
     std::uint32_t                   width = 0;
@@ -545,6 +554,14 @@ int main() {
         const std::vector<int> posed = SunShadowRow({.posed = true});
         std::printf("sun's shadow of a posed mesh: where its pose went %d, where it was %d\n", posed[544], posed[470]);
         Check("a posed mesh casts the pose it's drawn in", posed[544] <= 2 && std::abs(posed[470] - row[160]) <= 2);
+        // Drawn into the shadows alone: its shadow falls as before, and where it would stand the far quad shows, lit.
+        // Seen, it shows only drawn over what's there (on_top), which no longer casts: so the two are run apart.
+        const int              casting = SunShadowRow({.shadow_only = true})[480];
+        const std::vector<int> seen = SunShadowRow({.on_top = true});
+        const std::vector<int> unseen = SunShadowRow({.shadow_only = true, .on_top = true});
+        std::printf("sun's shadow of what isn't seen: in it %d, where it would stand %d (seen %d)\n", casting, unseen[320], seen[320]);
+        Check("what only casts casts its shadow", casting <= 2);
+        Check("what only casts isn't seen", std::abs(unseen[320] - row[160]) <= 2 && seen[320] < row[160] - 20);
     }
 
     // Ambient occlusion (step 9): the back quad darkens towards its corner with the side wall (pixel 384), and the wall towards it, a unit around it

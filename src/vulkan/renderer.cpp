@@ -2518,7 +2518,8 @@ private:
     // What the mirror shows: the solid world on the screen, the sky, and nothing of the interface or water.
     static bool Reflected(const Tick::MeshRecord &record, bool sky) {
         const Material &material = record.draw.material;
-        if (record.draw.refracts || record.interface_target || record.interface_depth || !material.writes_color || material.shadow_volume != ShadowVolume::None ||
+        if (record.draw.shadow_only || record.draw.refracts || record.interface_target || record.interface_depth || !material.writes_color ||
+            material.shadow_volume != ShadowVolume::None ||
             record.draw.index_count == 0) {
             return false;
         }
@@ -3761,6 +3762,9 @@ private:
 
     void Run(const Tick &tick, const Tick::Mesh &step) {
         const Tick::MeshRecord &record = tick.meshes[step.index];
+        if (record.draw.shadow_only) {
+            return; // cast in the sun's shadows (RenderShadows), never seen
+        }
         if (drawing_to_ == TextureId::None) {
             if (record.interface_target) {
                 interface_holds_own_ = true;

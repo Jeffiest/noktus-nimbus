@@ -94,6 +94,12 @@ From the survey ("Lighting, shadow and water survey" in `MoonSea/MoonSea-notes.m
     `DrawShadowMonstor`): 9 units round at scale 1, taking 0.7 right under. `tests/light.cpp`. Under the feet in town map 4 the floor goes from 19 to
     8 levels.
   - **Measured:** all 55 scenes; beside the contact shadows round the feet, the dungeons and interiors change only where characters' real shadows fall.
+- **Casters out of view, 2026-11-16** (the owner's report: shadows flickered as the camera turned, what cast them culled). The game drops each object
+  whose box is off the screen, so its shadow went with it. `MeshDraw::shadow_only`: a draw cast into the sun's cascades and drawn nowhere else (not on
+  the screen, in a reflection, the probe or ambient occlusion). Chronicle keeps a culled frame whose box, swept the way the sun's light falls as far
+  as the shadows reach, still meets the view, and gives it so. The sweep takes the whole reach, the ground's height under a frame being unknown
+  there: about a tenth more draws in Matataki and Queens, the GPU's time the same. `tests/light.cpp` checks such a draw casts and isn't seen. The
+  towns' areas, which the game also culls whole, are large and weren't seen to drop casters.
 
 ## For the owner
 
