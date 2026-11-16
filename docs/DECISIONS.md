@@ -23,6 +23,8 @@ someone to add later, but don't cater to them.
 - **Audio moves into Noktus** (the owner, 2026-11-14): the whole audio engine, from the output device to the game's sounds and music, written
   fresh here as the renderer was, reading Kazarov's and PCSX2's for understanding, never copying (see "Open questions" on why nothing is copied).
   Chronicle keeps only the bridge from the game's sound calls. It begins once step 7 is done: [AUDIO_PLAN.md](AUDIO_PLAN.md).
+- **Lighting before audio** (the owner, 2026-11-16: "move the audio engine to after step 11 but before presets; that way we can get the lighting
+  finished"). The audio engine's slices from 2 on wait until step 11 is done, and come before step 12.
 - **Ambient occlusion is GTAO** (the owner, 2026-11-15: "I am not a fan of screenspace ambient occlusion; I prefer ... Ground Truth Ambient
   Occlusion"). Still worked out from the screen's depth, as GTAO is, but the light between each slice's horizons is integrated as the ground truth
   has it: [STEP9_PLAN.md](STEP9_PLAN.md).

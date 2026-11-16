@@ -1,7 +1,8 @@
 # Audio plan
 
 Draft, 2026-11-14. Build order step A1, begun once step 7 is done (the owner's decision: [DECISIONS.md](DECISIONS.md), "Scope and stages"). Begun
-2026-11-15 with slice 0, the survey: [AUDIO_SURVEY.md](AUDIO_SURVEY.md).
+2026-11-15 with slice 0, the survey: [AUDIO_SURVEY.md](AUDIO_SURVEY.md). Slices from 2 on wait until step 11 is done, then come before step 12
+(the owner, 2026-11-16: the lighting is finished first).
 
 ## What moves
 

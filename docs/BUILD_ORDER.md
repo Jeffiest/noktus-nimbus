@@ -98,18 +98,21 @@ One water pass reading the opaque scene, replacing the frame grabs. Depth colour
 and attract surfaces, rivers.
 Done when: water looks better everywhere, and fishing and `in_water` behave exactly as before.
 
-## Audio
-
-**A1. The audio engine (XL).**
-All of the game's audio in Noktus, written fresh (the owner's decision of 2026-11-14), begun once step 7 is done. Plan: [AUDIO_PLAN.md](AUDIO_PLAN.md).
-Done when: every sound and piece of music plays as the PS2's did, in stereo, 5.1 and 7.1, and Kazarov's audio has left the build.
-
 ## Finish
 
 **11. Effects and post (L).**
 The final re-tuning of every 3D effect for linear colour, on top of step 7's first pass. Depth of field with a character rule, heat haze from depth, shimmer, lens
 flare (async depth), title trails and fog, frame feedback per tick (14 to 18).
 Done when: every effect passes side by side.
+
+## Audio
+
+**A1. The audio engine (XL).**
+All of the game's audio in Noktus, written fresh (the owner's decision of 2026-11-14). Begun after step 9 (slices 0 and 1 built); the rest waits
+until step 11 is done, so the lighting is finished first (the owner, 2026-11-16), and comes before step 12. Plan: [AUDIO_PLAN.md](AUDIO_PLAN.md).
+Done when: every sound and piece of music plays as the PS2's did, in stereo, 5.1 and 7.1, and Kazarov's audio has left the build.
+
+## Finish, continued
 
 **12. Presets (M).**
 Low, Medium, High and Ultra filled in from real measurements, every setting exposed, translations in all four languages.
