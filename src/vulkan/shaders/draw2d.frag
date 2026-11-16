@@ -240,6 +240,31 @@ float AmbientReaches() {
     return nearest < 0.1 ? reaching / weights : 1.0;
 }
 
+// How much of the ambient and the scene's lights the contact shadows leave this pixel, 0 to 1: under each, a squat ellipsoid standing on the ground
+// (its radius along the ground, seven tenths of that up and down), the most right under it and easing softly to nothing at its edge, less on what doesn't face up. Several
+// darken as one: each takes its share of what the others left.
+float ContactReaches(vec3 facing) {
+    if ((object.flags & kObjectContact) == 0u || point_lights.contact_count == 0u) {
+        return 1.0;
+    }
+    const vec3  up = point_lights.up.xyz;
+    const float facing_up = clamp(dot(facing, up), 0.0, 1.0);
+    float       reaching = 1.0;
+    for (uint i = 0u; i < min(point_lights.contact_count, kMostContacts); i++) {
+        const vec4  place = point_lights.contacts[i * 2u];
+        const vec3  from = v_eye - place.xyz;
+        const float rise = dot(from, up);
+        const vec3  along = from - up * rise;
+        const float spread = dot(along, along) / (place.w * place.w) + rise * rise / (0.5 * place.w * place.w);
+        if (spread >= 1.0) {
+            continue;
+        }
+        const float soft = 1.0 - spread;
+        reaching *= 1.0 - point_lights.contacts[i * 2u + 1u].x * soft * sqrt(soft) * mix(0.3, 1.0, facing_up);
+    }
+    return reaching;
+}
+
 // The light falling on this pixel in linear light, as modern games light (the owner's direction of 2026-11-13): the ambient, and each light an intensity
 // falling off with the cosine of the angle it strikes at, all added as light adds. Each of the game's lights becomes the intensity that makes a surface
 // facing it squarely, the ambient with it, as bright as the game made it (its own sum, decoded), and the ambient the game's, decoded, coming more from
@@ -256,6 +281,8 @@ vec3 LinearLight() {
         const float reaches = ((shadowed >> i) & 1u) != 0u ? sun : 1.0;
         light += max(dot(normal, -object.light_direction[i].xyz), 0.0) * object.linear_light[i].rgb * reaches;
     }
+    // The contact shadows take from the ambient and the scene's lights, not from a fire's or a lamp's close by.
+    light *= ContactReaches(normalize(mat3(point_lights.view) * normal));
     return light + PointLight(normal);
 }
 #endif

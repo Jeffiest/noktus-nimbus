@@ -155,6 +155,55 @@ std::vector<int> PointLitRow(const std::vector<std::vector<noktus::PointLight>> 
     return row;
 }
 
+// A contact shadow (ContactShadow): the same white quad, under an ambient of a half, with a contact shadow standing at its middle, its up towards the
+// camera (so the quad is its ground), reaching three units round. The quad is drawn in the pass asked. The row across the middle.
+std::vector<int> ContactRow(noktus::Pass pass, float strength) {
+    TestWindow         window(640, 480);
+    noktus::VulkanHost host = window.Host();
+    host.clear_color = {0, 0, 0, 1};
+    host.linear = true;
+    auto renderer = noktus::CreateVulkanRenderer(host);
+    constexpr float near = 1.0f;
+    constexpr float far = 100.0f;
+    noktus::Mat4    projection = {};
+    projection[0] = 1.0f;
+    projection[5] = 1.0f;
+    projection[10] = far / (far - near);
+    projection[11] = 1.0f;
+    projection[14] = -near * far / (far - near);
+    renderer->SetCamera({kIdentity, projection});
+    const noktus::Color                    colour = {1, 1, 1, 1};
+    const noktus::Vec3                     facing = {0, 0, -1};
+    const std::array<noktus::Vertex3D, 4>  quad = {noktus::Vertex3D{.position = {-10, -10, 10}, .normal = facing, .color = colour},
+                                                   noktus::Vertex3D{.position = {10, -10, 10}, .normal = facing, .color = colour},
+                                                   noktus::Vertex3D{.position = {10, 10, 10}, .normal = facing, .color = colour},
+                                                   noktus::Vertex3D{.position = {-10, 10, 10}, .normal = facing, .color = colour}};
+    constexpr std::array<std::uint32_t, 6> indices = {0, 1, 2, 0, 2, 3};
+    noktus::MeshDraw                       draw;
+    draw.key = static_cast<noktus::ObjectKey>(1);
+    draw.transform = draw.local = draw.projection = kIdentity;
+    draw.material.lit = true;
+    draw.material.fogged = false;
+    draw.material.tint = {1, 1, 1, 1};
+    draw.ambient_tint = {1, 1, 1, 1};
+    draw.vertex_colors = true;
+    draw.index_count = 6;
+    draw.lighting.ambient = {0.5f, 0.5f, 0.5f, 1};
+    renderer->BeginTick();
+    renderer->SetPass(pass);
+    renderer->AddContactShadow({.position = {0, 0, 10}, .up = {0, 0, -1}, .radius = 3.0f, .strength = strength});
+    renderer->Draw(quad, indices, draw);
+    renderer->EndTick();
+    std::uint32_t                   width = 0;
+    std::uint32_t                   height = 0;
+    const std::vector<std::uint8_t> pixels = noktus::ReadScreen(*renderer, &width, &height);
+    std::vector<int>                row(width);
+    for (std::uint32_t x = 0; x < width; x++) {
+        row[x] = static_cast<int>(pixels[(static_cast<std::size_t>(height / 2) * width + x) * 4]);
+    }
+    return row;
+}
+
 // The same, at the middle.
 int PointLit(const std::vector<std::vector<noktus::PointLight>> &ticks, float ambient = 0.0f, float moment = 1.0f) {
     const std::vector<int> row = PointLitRow(ticks, ambient, moment);
@@ -530,6 +579,21 @@ int main() {
                     by_itself[380], open[380], by_world[388]);
         Check("a character is darkened by the world, and darkens it", by_world[380] < open[380] - 12 && by_world[388] < open[388] - 1);
         Check("a character isn't darkened by itself or another", std::abs(by_itself[380] - open[380]) <= 1 && std::abs(by_itself[388] - open[388]) <= 1);
+    }
+
+    // Contact shadows: darkest right under, easing to nothing at their reach (three units, a sixth of the quad's twenty across 640 pixels: 96), never
+    // on a character.
+    {
+        const std::vector<int> ground = ContactRow(noktus::Pass::Ground, 0.6f);
+        const std::vector<int> character = ContactRow(noktus::Pass::Characters, 0.6f);
+        const std::vector<int> none = ContactRow(noktus::Pass::Ground, 0.0f);
+        const std::size_t      middle = ground.size() / 2;
+        std::printf("contact shadow: middle %d, half its reach out %d, past it %d; without %d; on a character %d\n", ground[middle], ground[middle + 48],
+                    ground[middle + 120], none[middle], character[middle]);
+        Check("a contact shadow darkens what's under it", ground[middle] < none[middle] - 20);
+        Check("it eases out towards its reach", ground[middle] < ground[middle + 48] && ground[middle + 48] < none[middle]);
+        Check("past its reach it darkens nothing", std::abs(ground[middle + 120] - none[middle + 120]) <= 1);
+        Check("a character isn't darkened by it", std::abs(character[middle] - none[middle]) <= 1);
     }
 
     std::printf("%s\n", g_failures == 0 ? "all passed" : "FAILURES");

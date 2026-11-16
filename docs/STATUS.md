@@ -8,7 +8,8 @@ Stage 1, steps 6 to 10, each built as far as it goes without the owner's eye or 
 
 - **Step 6:** materials, passes, motion vectors, and the anti-aliasing (TAA, SMAA, SMAA T2x, supersampling) built.
 - **Step 7:** linear and real light built (slices 0 to 6); the owner found each time of day looks good so far (2026-11-15).
-- **Step 8:** the towns' sun shadows built.
+- **Step 8:** the towns' sun shadows built; dungeons and interiors (their painted maps lit, characters casting onto them) and contact shadows built
+  2026-11-16.
 - **Step 9:** ambient occlusion built (2026-11-15), its strength and radius for the owner to judge.
 - **Step 10:** real water, planar reflections and the generic sky cube built.
 - **Also built 2026-11-15, on the owner's direction:** render scale with the interface at the window's size, and fires' heat in place of the
@@ -21,12 +22,11 @@ Noktus draws the game: the old renderer only runs if `DC_RENDERER=kazarov` asks.
 **Waiting on the owner:**
 
 - **Step 6:** compare the anti-aliasing in play, and its GPU time.
-- **Step 8:** shadows in dungeons and interiors, two approaches ([STEP8_PLAN.md](STEP8_PLAN.md)).
+- **Step 8:** shadows in dungeons and interiors, and contact shadows, in play ([STEP8_PLAN.md](STEP8_PLAN.md)).
 - **Step 9:** ambient occlusion in play: its strength and radius ([STEP9_PLAN.md](STEP9_PLAN.md)).
 - **Step 10:**
   - water in play: its blue, clarity, waves and reflections, and their cost on the laptop;
   - whether the towns' rivers join real water ([STEP10_PLAN.md](STEP10_PLAN.md)).
-- **Step 4:** macOS. Windows runs on the owner's PCs.
 - **Left from step 5:** scRGB stutters on the 4090 where HDR10 doesn't; HDR on a laptop whose panel Intel drives.
 
 **Then:**
@@ -42,7 +42,6 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
 
 | Area | Agent or tool | Since | Task |
 |---|---|---|---|
-| Step 4 | Claude | 2026-11-06 | Finishing the step, with the owner's go-ahead: Windows and macOS next |
 | Step 6 | Claude | 2026-11-07 | Materials and passes, on the owner's go-ahead: [STEP6_PLAN.md](STEP6_PLAN.md), slices 1 to 6 built; slice 7 (motion vectors) built; slice 8 (anti-aliasing): TAA, SMAA, SMAA T2x and supersampling built, for the owner to compare in the game and time |
 | Step 8 | Claude | 2026-11-14 | Shadows, on the owner's go-ahead: [STEP8_PLAN.md](STEP8_PLAN.md), slices 1 (shadow maps) and 2 (towns) built, questions for the owner on dungeons, interiors and the towns' look |
 | Old renderer | Claude | 2026-11-07 | Off by default, with a toggle for testing, on the owner's order: [REMOVAL_PLAN.md](REMOVAL_PLAN.md) |

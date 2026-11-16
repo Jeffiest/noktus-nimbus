@@ -360,14 +360,15 @@ void LinkPoses(const Tick &before, const Tick &now, TickLink *link) {
     }
 }
 
-// A light continues the one with its key in the tick before, where only one has it in each: lights given no key, or sharing one, are drawn where their tick put
-// them.
-void LinkLights(const Tick &before, const Tick &now, TickLink *link) {
-    link->lights.assign(now.point_lights.size(), -1);
-    const auto keyed = [](const Tick &tick) {
+// Each of a tick's keyed things (point lights, contact shadows) continues the one with its key in the tick before, where only one has it in each: those
+// given no key, or sharing one, are drawn where their tick put them.
+template <typename Record, typename KeyOf>
+void LinkKeyed(const std::vector<Record> &before, const std::vector<Record> &now, KeyOf key_of, std::vector<std::int32_t> *out) {
+    out->assign(now.size(), -1);
+    const auto keyed = [&](const std::vector<Record> &records) {
         std::unordered_map<std::uint64_t, std::int32_t> found;
-        for (std::size_t i = 0; i < tick.point_lights.size(); i++) {
-            const auto key = static_cast<std::uint64_t>(tick.point_lights[i].light.key);
+        for (std::size_t i = 0; i < records.size(); i++) {
+            const auto key = static_cast<std::uint64_t>(key_of(records[i]));
             if (key != 0) {
                 const auto [at, added] = found.try_emplace(key, static_cast<std::int32_t>(i));
                 if (!added) {
@@ -381,9 +382,14 @@ void LinkLights(const Tick &before, const Tick &now, TickLink *link) {
     for (const auto &[key, index] : keyed(now)) {
         const auto match = earlier.find(key);
         if (index >= 0 && match != earlier.end() && match->second >= 0) {
-            link->lights[static_cast<std::size_t>(index)] = match->second;
+            (*out)[static_cast<std::size_t>(index)] = match->second;
         }
     }
+}
+
+void LinkLights(const Tick &before, const Tick &now, TickLink *link) {
+    LinkKeyed(before.point_lights, now.point_lights, [](const Tick::PointLightRecord &record) { return record.light.key; }, &link->lights);
+    LinkKeyed(before.contacts, now.contacts, [](const Tick::ContactRecord &record) { return record.shadow.key; }, &link->contacts);
 }
 
 } // namespace

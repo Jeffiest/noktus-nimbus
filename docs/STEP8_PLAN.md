@@ -72,17 +72,35 @@ From the survey ("Lighting, shadow and water survey" in `MoonSea/MoonSea-notes.m
   - **Measured:** Norune shows the cliff's, the fence's and Toan's shadows. Queens' narrow streets lie in the shade of its buildings, which is right for
     a 49-degree sun behind 300-unit walls but much darker than retail, for the owner to judge. Muska's rocks shade the sand.
 
+- **Slice 3, dungeons and interiors, and contact shadows, 2026-11-16** (the owner's decisions 13 and 14 of that day).
+  - **Every main light is a sun for shadows.** A dungeon's main light (`Draw_MainUnit`, 800 units) and an interior's (`MainDraw`, 600) are given as
+    the shadowed light, as the towns' sun and moon are, and the game's own shadows give way wherever one was given (`SunShadows`, no longer only
+    outdoors; `EdFadedShadow`; the dungeons' `MGEndDrawShadow`).
+  - **Only what stands casts, indoors and underground.** Tried first with the maps casting too: their ceilings, decks and canopies put every floor in
+    shade, and the Wise Owl Forest lost its green main light to a blue ambient. So indoors and in the dungeons the map receives and doesn't cast
+    (the mirror's `casts_shadow`: the Ground pass casts only outdoors); characters, monsters and moving parts cast onto it.
+  - **The dungeons' self-lit maps are lit** (`render::SetPaintedLit` around `DrawMap`, `frame.cpp`): a frame named 'C' takes half its painted colour
+    as ambient and half from the main light, which is made as strong as lets a floor it falls on show its painted colour exactly (from no lower than
+    a cosine of 0.35). Unshadowed floors look as before; a shadow takes half, as the game's dungeon shadows did (0x40). Lamps (`FrameNameIsLight`)
+    stay lights. The shipwreck's map was 1,212 of 1,302 frames self-lit; the Wise Owl Forest's and the interiors' maps were mostly lit already.
+  - **Interiors' maps take the room's fires** (point lights), over the light painted in their textures: at night, the lamp's pool lies on the wall
+    over the painted one, as decision 13 accepts.
+  - **No shadow from lower than 27 degrees** (decision 3), for every main light: the shadow map's direction is held there (`ShadowsFallingFrom`),
+    the light itself unchanged. Matataki's in fog grew shorter; Moon Sea's was already at it.
+  - **Contact shadows** (Noktus's `Renderer::AddContactShadow`, `ContactShadow`): a squat ellipsoid standing where something stands (its radius
+    along the ground, seven tenths of that up and down), taking from the ambient and the scene's lights of lit surfaces in the scene, not characters'
+    (the Characters pass), the most right under it, less on what doesn't face up. Keyed, so it moves between ticks. The 16 nearest the camera a
+    frame, each tested by every lit pixel. Chronicle gives one under every character and monster whose shadow the game draws (`CCharacter::DrawShadow`,
+    `DrawShadowMonstor`): 9 units round at scale 1, taking 0.7 right under. `tests/light.cpp`. Under the feet in town map 4 the floor goes from 19 to
+    8 levels.
+  - **Measured:** all 55 scenes; beside the contact shadows round the feet, the dungeons and interiors change only where characters' real shadows fall.
+
 ## For the owner
 
-1. **Dungeons and interiors.** Their floors' light is painted in: a dungeon's floors are self-lit (`__C`), and an interior's map is its painted light
-   (decision 1). Real shadows take away a light, so they don't show on them, and characters would lose their shadows on the ground. Until a way is
-   chosen, both keep the game's own shadows. Two ways:
-   - darken a painted surface by a fixed share where it's in shadow, as the game's shadows did, but cast by real shapes from the dungeon's or room's
-     light;
-   - or light the painted surfaces with the light, so real shadows fall on them as on the towns, which changes their look more.
+1. ~~Dungeons and interiors~~ decided 2026-11-16: the painted surfaces lit (decision 13), built in slice 3. **To judge in play:** characters' shadows
+   on dungeon and interior floors, and the interiors' fires over their painted light.
 2. **The towns' look:** Queens and other close-built towns are much darker in the shade of their buildings than retail. Judge in play: shorter
    shadows (a higher lowest sun) or a lighter shade are both possible.
-3. **Characters under a faint or flat light.** In Matataki's fog and in town map 4 the main light is faint, so Toan's real shadow is faint too and he
-   loses the clear ground shadow the game always drew, which can read as floating. A soft contact shadow under characters (a small darkening at their
-   feet, as many games keep beside real shadows) would hold them to the ground: for the owner to choose.
+3. ~~Characters under a faint or flat light~~ decided 2026-11-16: contact shadows, always (decision 14), built in slice 3. **To judge in play:** their
+   size and strength (in full sun they darken on top of the real shadow), and their cost on the laptop.
 4. **Contact shading:** the `_k` shade meshes weren't seen in the harness's towns, and stay; the `kage` cards go where real shadows stand in.

@@ -54,6 +54,9 @@ public:
      *  past 4096 in a tick, the rest are left out. */
     virtual void AddPointLight(const PointLight &light) = 0;
 
+    /** Adds a contact shadow to this tick, in the scene of the camera now set: see ContactShadow. A frame draws the 16 nearest the camera. */
+    virtual void AddContactShadow(const ContactShadow &shadow) = 0;
+
     /** Adds a glow to this tick, in the scene of the camera now set: see Glow. Past 1024 in a tick, the rest are left out. */
     virtual void AddGlow(const Glow &glow) = 0;
 

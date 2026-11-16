@@ -68,6 +68,7 @@ constexpr std::uint32_t kObjectFogged = 4;
 constexpr std::uint32_t kObjectTextured = 8;
 constexpr std::uint32_t kObjectScreenUv = 16;
 constexpr std::uint32_t kObjectWorldUv = 32;
+constexpr std::uint32_t kObjectContact = 2048;   // lit, in the scene, and not a character's: the contact shadows darken it
 constexpr std::uint32_t kObjectOccluded = 1024;  // lit, of the camera the frame's ambient occlusion was made from (RenderOcclusion)
 constexpr std::uint32_t kObjectInScene = 64;      // in the scene the point lights and the sun light (lights.glsl): its eye position is worked out, and the sun's shadow falls on it
 constexpr std::uint32_t kObjectPointLights = 128; // and the point lights of its cluster add
@@ -76,8 +77,10 @@ constexpr std::uint32_t kObjectClipped = 512;     // drawn into water's reflecti
 constexpr std::uint32_t kObjectWater = 256;       // unlit water drawn from what's behind it: normal_axes and world_u.yzw place it in the world in metres, world_u.x is the time in seconds, world_v the frame on the target
 
 // Point lights (lights.glsl), clustered: the view split into a grid of tiles across and slices in depth, each cell holding the lights that reach into it.
+constexpr std::uint32_t kMostContacts = 16;            // contact shadows a frame draws: the nearest the camera (every lit pixel tests each)
 constexpr std::uint32_t kMostPointLights = 256;       // that a frame lights: the nearest the camera
 constexpr std::uint32_t kMostGivenPointLights = 4096; // that a tick takes
+constexpr std::size_t   kMostGivenContacts = 1024;    // contact shadows a tick takes
 constexpr std::size_t   kMostHeats = 256;            // heat sources a tick takes
 constexpr std::size_t   kMostGlows = 1024;           // glows a tick takes
 constexpr std::uint32_t kClusterTilesX = 16;
@@ -97,7 +100,11 @@ struct PointLightHeader {
     float         slice_scale;            // slices per unit of log(distance / near)
     std::uint32_t count;                  // lights
     std::uint32_t shadows;                // 1 when the sun casts shadows this frame
+    std::uint32_t contacts;               // contact shadows, at kContactsOffset
+    std::uint32_t unused[3];
+    float         up[4];                  // the world's up in the eye's space, for the contact shadows
 };
+static_assert(sizeof(PointLightHeader) % 16 == 0, "lights.glsl's lights follow it on a vec4's boundary");
 // The sun's shadow map: each cascade this many texels across.
 constexpr std::uint32_t kShadowSize = 2048;
 // A shadow caster's constants (shadow.vert, shadow.frag).
@@ -115,7 +122,8 @@ constexpr std::uint32_t kShadowBlackIsClear = 8;   // and black texels are clear
 constexpr std::uint32_t kShadowCharacter = 16;     // ambient occlusion's depth: a character, marked in its mask
 constexpr VkDeviceSize kPointLightsOffset = sizeof(PointLightHeader);
 constexpr VkDeviceSize kClustersOffset = kPointLightsOffset + kMostPointLights * 2 * 16;
-constexpr VkDeviceSize kPointLightBytes = kClustersOffset + kClusterCount * kClusterStride * 4;
+constexpr VkDeviceSize kContactsOffset = kClustersOffset + kClusterCount * kClusterStride * 4;
+constexpr VkDeviceSize kPointLightBytes = kContactsOffset + kMostContacts * 2 * 16;
 static_assert(sizeof(PointLightHeader) % 16 == 0);
 
 struct SurfaceConstants {

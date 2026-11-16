@@ -151,6 +151,12 @@ struct Tick {
         std::uint32_t view = 0;     /**< Into views. */
         Mat4          projection{}; /**< Eye to clip. */
     };
+    /** A contact shadow, with the camera whose scene it falls in. */
+    struct ContactRecord {
+        ContactShadow shadow;
+        std::uint32_t view = 0;     /**< Into views. */
+        Mat4          projection{}; /**< Eye to clip. */
+    };
     /** A glow, with the camera whose scene it's seen in. */
     struct GlowRecord {
         Glow          glow;
@@ -177,6 +183,7 @@ struct Tick {
     std::vector<PointLightRecord> point_lights;
     std::vector<HeatSource>       heats;
     std::vector<GlowRecord>       glows;
+    std::vector<ContactRecord>    contacts;
     /** The sun, with the camera whose scene it lights. */
     struct SunRecord {
         Sun           sun;
@@ -218,6 +225,7 @@ struct Tick {
         point_lights.clear();
         heats.clear();
         glows.clear();
+        contacts.clear();
         sun.reset();
         vertices.clear();
         indices.clear();

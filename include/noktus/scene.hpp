@@ -128,6 +128,18 @@ struct Glow {
                                     housing, the flame's own body. Never less than its size. */
 };
 
+/** A soft darkening on the ground where something stands, which holds it to the ground whatever the light (a contact shadow, as games keep beside
+ *  real shadows): what's lit near it gets less of the ambient and the scene's lights, the most right under it, as from a squat ellipsoid standing
+ *  there, and none on characters (Pass::Characters). Drawn only on the linear scene (VulkanHost::linear), in the scene the point lights light. */
+struct ContactShadow {
+    ObjectKey key = ObjectKey::None; /**< Who this is from tick to tick, so it moves between ticks with what stands there. None, and it's drawn where this
+                                          tick put it. */
+    Vec3      position;              /**< In the world: where it stands on the ground, the middle of its feet. */
+    Vec3      up = {0.0f, 1.0f, 0.0f}; /**< The world's up. */
+    float     radius = 1.0f;         /**< How far round it reaches, along the ground; it reaches seven tenths as far up and down. */
+    float     strength = 0.5f;       /**< The share of the light it takes right under it, 0 to 1. */
+};
+
 /** Hot air rising over something burning, which bends what's seen through it. */
 struct HeatSource {
     Vec3  position;        /**< In the world: where the heat rises from, the foot of the flame. */

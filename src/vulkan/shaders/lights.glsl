@@ -7,6 +7,7 @@ const uint kClusterSlices = 24u;
 const uint kClusterCount = kClusterTilesX * kClusterTilesY * kClusterSlices;
 const uint kClusterStride = 32u; // a cell's count, then up to 31 lights
 const uint kMostPointLights = 256u;
+const uint kMostContacts = 16u;
 
 #ifdef POINT_LIGHTS_READ
 layout(std430, set = 0, binding = 2) readonly buffer PointLights {
@@ -23,8 +24,14 @@ layout(std430, set = 0, binding = 0) buffer PointLights {
     float slice_scale;        // slices per unit of log(distance / near)
     uint  count;
     uint  shadows;            // 1 when the sun casts shadows this frame
+    uint  contact_count;      // contact shadows
+    uint  unused0;
+    uint  unused1;
+    uint  unused2;
+    vec4  up;                 // the world's up in the eye's space, for the contact shadows
     vec4  lights[kMostPointLights * 2]; // each: its eye position and range, then its colour and size squared
     uint  clusters[kClusterCount * kClusterStride];
+    vec4  contacts[kMostContacts * 2]; // each: its eye position and radius, then its strength
 } point_lights;
 
 // The slice holding what's this far from the eye (clip w).

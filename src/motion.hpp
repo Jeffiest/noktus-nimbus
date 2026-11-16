@@ -50,6 +50,7 @@ struct TickLink {
     std::vector<std::int32_t> views;  /**< Per view, the view it continues. */
     std::vector<std::int32_t> poses;  /**< Per mesh update, the update it moves on from. */
     std::vector<std::int32_t> lights; /**< Per point light, the light it continues: the one with its key, if only one has it in each tick. */
+    std::vector<std::int32_t> contacts; /**< Per contact shadow, likewise. */
 };
 
 /** How a tick's mesh updates overlap, whatever came before it. */

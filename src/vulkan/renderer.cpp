@@ -499,6 +499,22 @@ public:
         tick_->point_lights.push_back({kept, tick_->ViewIndex(camera_.view), camera_.projection});
     }
 
+    void AddContactShadow(const ContactShadow &shadow) override {
+        if (!in_tick_ || tick_->contacts.size() >= kMostGivenContacts) {
+            return;
+        }
+        const auto finite = [](std::initializer_list<float> values) { return std::ranges::all_of(values, [](float value) { return std::isfinite(value); }); };
+        const float up = std::sqrt(shadow.up.x * shadow.up.x + shadow.up.y * shadow.up.y + shadow.up.z * shadow.up.z);
+        if (!finite({shadow.position.x, shadow.position.y, shadow.position.z, shadow.radius, shadow.strength, up}) || !(shadow.radius > 0.0f) || !(up > 1e-6f) ||
+            !(shadow.strength > 0.0f)) {
+            return;
+        }
+        ContactShadow kept = shadow;
+        kept.up = {shadow.up.x / up, shadow.up.y / up, shadow.up.z / up};
+        kept.strength = std::min(shadow.strength, 1.0f);
+        tick_->contacts.push_back({kept, tick_->ViewIndex(camera_.view), camera_.projection});
+    }
+
     void AddGlow(const Glow &glow) override {
         if (!in_tick_ || recording_to_ != TextureId::None || tick_->glows.size() >= kMostGlows) {
             return; // only ever over the screen
@@ -2097,15 +2113,79 @@ private:
         return true;
     }
 
+    // The tick's contact shadows in the scene the lights light, each where it stands at this moment, in the eye's space: past the most a frame draws,
+    // the nearest the camera. The world's up is the first's.
+    void PlaceContacts(const Tick &tick, std::uint32_t scene_view, const Mat4 &projection, const Mat4 &view, std::uint8_t *bytes, PointLightHeader *header) {
+        placed_contacts_.clear();
+        for (std::size_t i = 0; i < tick.contacts.size(); i++) {
+            const Tick::ContactRecord &record = tick.contacts[i];
+            if (record.view != scene_view || record.projection != projection) {
+                continue;
+            }
+            ContactShadow      shadow = record.shadow;
+            const std::int32_t earlier = Moving() && i < link_.contacts.size() ? link_.contacts[i] : -1;
+            if (earlier >= 0) {
+                // Moved further than its reach in a tick, it jumped: shown where it landed.
+                const ContactShadow &before = before_->contacts[static_cast<std::size_t>(earlier)].shadow;
+                const float          dx = shadow.position.x - before.position.x;
+                const float          dy = shadow.position.y - before.position.y;
+                const float          dz = shadow.position.z - before.position.z;
+                if (dx * dx + dy * dy + dz * dz <= shadow.radius * shadow.radius) {
+                    const float at = moment_->at;
+                    const auto  mix = [at](float from, float to) { return from + (to - from) * at; };
+                    shadow.position = {mix(before.position.x, shadow.position.x), mix(before.position.y, shadow.position.y), mix(before.position.z, shadow.position.z)};
+                    shadow.radius = mix(before.radius, shadow.radius);
+                    shadow.strength = mix(before.strength, shadow.strength);
+                }
+            }
+            const Vec3     &p = shadow.position;
+            PlacedContact   at = {.shadow = shadow};
+            at.eye[0] = view[0] * p.x + view[4] * p.y + view[8] * p.z + view[12];
+            at.eye[1] = view[1] * p.x + view[5] * p.y + view[9] * p.z + view[13];
+            at.eye[2] = view[2] * p.x + view[6] * p.y + view[10] * p.z + view[14];
+            at.nearness = std::max(std::sqrt(at.eye[0] * at.eye[0] + at.eye[1] * at.eye[1] + at.eye[2] * at.eye[2]) - shadow.radius, 0.0f);
+            placed_contacts_.push_back(at);
+        }
+        if (placed_contacts_.empty()) {
+            return;
+        }
+        std::ranges::stable_sort(placed_contacts_, {}, &PlacedContact::nearness);
+        const Vec3 &up = placed_contacts_.front().shadow.up;
+        header->up[0] = view[0] * up.x + view[4] * up.y + view[8] * up.z;
+        header->up[1] = view[1] * up.x + view[5] * up.y + view[9] * up.z;
+        header->up[2] = view[2] * up.x + view[6] * up.y + view[10] * up.z;
+        const float length = std::sqrt(header->up[0] * header->up[0] + header->up[1] * header->up[1] + header->up[2] * header->up[2]);
+        if (!(length > 1e-6f)) {
+            return;
+        }
+        for (int c = 0; c < 3; c++) {
+            header->up[c] /= length;
+        }
+        auto *const out = reinterpret_cast<float *>(bytes + kContactsOffset);
+        for (const PlacedContact &at : placed_contacts_) {
+            if (header->contacts >= kMostContacts) {
+                break;
+            }
+            float *const place = out + static_cast<std::size_t>(header->contacts) * 8;
+            place[0] = at.eye[0];
+            place[1] = at.eye[1];
+            place[2] = at.eye[2];
+            place[3] = at.shadow.radius;
+            place[4] = at.shadow.strength;
+            place[5] = place[6] = place[7] = 0.0f;
+            header->contacts++;
+        }
+    }
+
     void PrepareLights(const Tick &tick) {
         lights_on_ = false;
         shadows_on_ = false;
-        if (!host_.linear || (tick.point_lights.empty() && !tick.sun)) {
+        if (!host_.linear || (tick.point_lights.empty() && !tick.sun && tick.contacts.empty())) {
             return;
         }
-        // The scene lit: the sun's camera's, or with no sun the first point light's.
-        const std::uint32_t scene_view = tick.sun ? tick.sun->view : tick.point_lights.front().view;
-        const Mat4         &projection = tick.sun ? tick.sun->projection : tick.point_lights.front().projection;
+        // The scene lit: the sun's camera's, or with no sun the first point light's, or the first contact shadow's.
+        const std::uint32_t scene_view = tick.sun ? tick.sun->view : !tick.point_lights.empty() ? tick.point_lights.front().view : tick.contacts.front().view;
+        const Mat4         &projection = tick.sun ? tick.sun->projection : !tick.point_lights.empty() ? tick.point_lights.front().projection : tick.contacts.front().projection;
         Mat4                inverse;
         if (projection[15] != 0.0f || projection[11] == 0.0f || !Invert(projection, &inverse)) {
             return;
@@ -2188,6 +2268,7 @@ private:
             out[7] = at.light.size * at.light.size;
             header.count++;
         }
+        PlaceContacts(tick, scene_view, projection, view, bytes, &header);
         if (tick.sun && tick.sun->sun.distance > 0.0f && tick.sun->view == scene_view) {
             shadows_on_ = PlaceCascades(tick.sun->sun, view, projection, inverse, near, &header);
         }
@@ -2350,7 +2431,7 @@ private:
             const Mat4              world = Multiply(record.draw.projection, object_worlds_[mesh->index]);
             const Mat4 mvp = Multiply(Multiply(Multiply(record.projection, views_[record.view]), sky && record.view != water.view ? mirror_turn : mirror), world);
             std::memcpy(object.mvp, mvp.data(), sizeof(object.mvp));
-            object.flags &= ~(kObjectInScene | kObjectPointLights | kObjectWater);
+            object.flags &= ~(kObjectInScene | kObjectPointLights | kObjectWater | kObjectContact);
             // The sky is drawn around the camera, not at its place in the world: it's mirrored, but never cut.
             if (!sky) {
                 object.flags |= kObjectClipped;
@@ -2788,6 +2869,7 @@ private:
             occluding_ = true;
         }
         object_pixels_.resize(tick.meshes.size());
+        mesh_character_.assign(tick.meshes.size(), 0);
         object_worlds_.resize(tick.meshes.size());
         // For water's reflection and the area's probe, which only a frame with water draws.
         const bool water = std::ranges::any_of(tick.meshes, [](const Tick::MeshRecord &record) { return record.draw.refracts; });
@@ -2805,6 +2887,7 @@ private:
                 if (!camera_found && !occluding_ && host_.ambient_occlusion && host_.linear && target == &target_ && tick.passes[index] != Pass::Sky) {
                     camera_found = OcclusionCamera(tick.meshes[mesh->index]);
                 }
+                mesh_character_[mesh->index] = tick.passes[index] == Pass::Characters ? 1 : 0;
                 object_pixels_[mesh->index] = {2.0f * target->scale_x / static_cast<float>(target->width) / 16.0f, 2.0f * target->scale_y / static_cast<float>(target->height) / 16.0f};
             }
         }
@@ -2989,6 +3072,7 @@ private:
                        (material.albedo != TextureId::None || draw.refracts ? kObjectTextured : 0u) | (draw.uv_source == UvSource::Screen ? kObjectScreenUv : 0u) |
                        (draw.uv_source == UvSource::World ? kObjectWorldUv : 0u) |
                        (in_scene ? kObjectInScene : 0u) | (in_scene && material.lit && draw.point_lit ? kObjectPointLights : 0u) | (water ? kObjectWater : 0u) |
+                       (in_scene && material.lit && mesh_character_[index] == 0 ? kObjectContact : 0u) |
                        (occluding_ && material.lit && record.view == occlusion_view_ && record.projection == occlusion_projection_
                             ? kObjectOccluded
                             : 0u);
@@ -6156,7 +6240,7 @@ private:
             const Mat4      world = Multiply(record.draw.projection, object_worlds_[mesh->index]);
             const Mat4      mvp = Multiply(Multiply(square, face_view(Vec3{its_eye[12], its_eye[13], its_eye[14]})), world);
             std::memcpy(object.mvp, mvp.data(), sizeof(object.mvp));
-            object.flags &= ~(kObjectInScene | kObjectPointLights | kObjectWater | kObjectClipped);
+            object.flags &= ~(kObjectInScene | kObjectPointLights | kObjectWater | kObjectClipped | kObjectContact);
             object.pixel[0] = 2.0f * image.scale_x / static_cast<float>(image.width) / 16.0f;
             object.pixel[1] = 2.0f * image.scale_y / static_cast<float>(image.height) / 16.0f;
             std::memcpy(objects + (base + mesh->index) * kObjectStride, &object, sizeof(object));
@@ -6804,6 +6888,13 @@ private:
         float      nearness = 0.0f; // how near the camera its reach comes
     };
     std::vector<PlacedLight>              placed_lights_; // PrepareLights's, kept for its memory
+    struct PlacedContact {
+        ContactShadow shadow;
+        float         eye[3] = {};
+        float         nearness = 0.0f; // how near the camera its reach comes
+    };
+    std::vector<PlacedContact>            placed_contacts_; // PlaceContacts's, kept for its memory
+    std::vector<std::uint8_t>             mesh_character_;  // this frame: each mesh record drawn in the characters' pass, which contact shadows leave alone
     bool                                  shadows_on_ = false; // this frame's sun casts shadows (PlaceCascades), into these cascades
     std::array<Mat4, kMostCascades>       cascade_clips_{};
     struct PlacedImmediate {
