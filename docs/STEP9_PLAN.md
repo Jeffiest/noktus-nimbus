@@ -26,4 +26,22 @@ when they darken where the ambient lights them, direct light (the sun, fires) un
 
 ## Built
 
-Nothing yet.
+2026-11-15, all four parts of "How":
+
+- `RenderOcclusion` in `renderer.cpp`, after the sun's shadows: the depth first, through `Pipelines::OcclusionDepth()` (the shadow's shaders,
+  depth compared nearer-is-more), then `occlusion.frag` and `occlusion_blur.frag` at half the screen's size.
+- `occlusion.frag`: 4 directions of 4 steps each, turned by a 4 by 4 pattern, the steps bunched towards the pixel (GTAO's spread); each sample
+  counts by how squarely it stands over the surface, less a bias of 0.1, and falls off with the square of its distance (HBAO+'s falloff).
+- `occlusion_blur.frag`: the mean of the 4 by 4 around each texel, of texels within a tenth of its eye distance.
+- `draw2d.frag`, `AmbientReaches`: the four texels around a pixel weighed by distance from its own eye distance as well as by place; none within a
+  tenth, none applied (glass, a mesh posed differently from its depth).
+- Its camera is the lights' scene's, or in a frame without lights the first lit solid mesh's on the screen, so occlusion doesn't come and go
+  with the fires in range (`kObjectOccluded` marks what it applies to).
+- `VulkanHost::ambient_occlusion`, on by default; Chronicle's `DC_NOKTUS_AO=0` turns it off, to compare.
+- Radius 1 metre, strength 3, samples out to 32 half-size texels (`kOcclusion...` in `renderer.cpp`).
+- Tested: `noktus_light`, a corner darkens the ambient and eases out, an open wall doesn't, a light's light is untouched.
+
+Measured on the RTX 3070 at 1920 by 1080: 0.1 to 0.3 ms a frame.
+
+Seen in the harness: corners where walls meet the ground, around pillars, under feet, most in what the sun doesn't reach. Dungeons change
+little: their fires light them, and occlusion takes only from the ambient.

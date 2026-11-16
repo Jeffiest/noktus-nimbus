@@ -75,7 +75,8 @@ struct VulkanHost {
     float         water_clarity = 60.0f;               /**< Water (MeshDraw::refracts) as real water: what's behind taken by it with depth (at 60, about a quarter of the red over 25 units),
                                                             its own colour scattered back, small waves on its surface, and what it reflects by the angle it's seen at. 0 for water as the game drew it. */
     bool          planar_reflections = true;           /**< At start: see SetPlanarReflections. */
-    float         world_units_per_metre = 1.0f;        /**< How many of the scene's units make a metre: water's waves are sized and move by it. */
+    float         world_units_per_metre = 1.0f;        /**< How many of the scene's units make a metre: water's waves and ambient occlusion's reach are sized by it. */
+    bool          ambient_occlusion = true;            /**< With linear, the ambient of what's lit there darkened where its surroundings close it in: corners, and where things meet. */
     float         tone_map_toe = 0.0f;                 /**< With linear, Khronos PBR Neutral's offset for darks: the reference's 0.04 cancels PBR surfaces' specular lift, which the game's surfaces haven't, so 0 leaves its darks as they are. */
     bool          motion_view = false;                 /**< With motion, the window shows it in place of the picture, and so does a picture read back: direction as hue, length as brightness (full at a hundredth of the picture), reactive in magenta. For checking by eye. Feedback effects still see the picture. */
 };

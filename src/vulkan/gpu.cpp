@@ -242,7 +242,7 @@ Image Gpu::MakeImage(std::uint32_t width, std::uint32_t height, std::uint32_t le
     view.image = image.image;
     view.viewType = VK_IMAGE_VIEW_TYPE_2D;
     view.format = format;
-    view.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, levels, 0, 1};
+    view.subresourceRange = {format == kShadowFormat ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT, 0, levels, 0, 1}; // depth alone, or colour
     Check(vkCreateImageView(device_, &view, nullptr, &image.view), "vkCreateImageView");
     return image;
 }

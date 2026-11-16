@@ -13,7 +13,7 @@ file(MAKE_DIRECTORY ${NOKTUS_SHADER_DIR})
 set(NOKTUS_SHADERS)
 foreach(shader draw2d.vert draw2d.frag mesh.vert output.vert output.frag interface.frag motion_view.frag taa_resolve.frag taa_sharpen.frag
                smaa_edges.frag smaa_weights.frag smaa_blend.frag smaa_resolve.frag finish.comp cluster.comp sky_cube.comp shadow.vert shadow.frag shadow_fog.frag depth_copy.frag heat.frag focus_down.frag focus_blur.frag focus_lay.frag haze.frag
-               bloom_down.frag bloom_up.frag)
+               bloom_down.frag bloom_up.frag occlusion.frag occlusion_blur.frag)
     string(REPLACE "." "_" symbol ${shader})
     add_custom_command(
         OUTPUT ${NOKTUS_SHADER_DIR}/${symbol}.h

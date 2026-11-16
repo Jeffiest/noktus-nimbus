@@ -49,6 +49,8 @@ void main() {
         const vec4 eye = point_lights.inverse_projection * clip;
         v_eye = eye.xyz / eye.w;
         v_cluster = clip.xyw;
+    } else if ((object.flags & kObjectOccluded) != 0u) {
+        v_cluster = clip.xyw; // its eye distance alone, for ambient occlusion, in a frame without lights
     }
     // Ground cells reach the same screen edge through different transforms: snapping closes the seams between them.
     if (clip.w != 0.0) {

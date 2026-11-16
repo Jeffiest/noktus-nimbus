@@ -26,6 +26,7 @@ const uint kObjectFogged = 4u;
 const uint kObjectTextured = 8u;
 const uint kObjectScreenUv = 16u;
 const uint kObjectWorldUv = 32u;
+const uint kObjectOccluded = 1024u;   // lit, of the camera the frame's ambient occlusion was made from: its eye distance is passed on (v_cluster.z)
 const uint kObjectInScene = 64u;      // in the scene the point lights and the sun light (lights.glsl)
 const uint kObjectPointLights = 128u; // and the point lights reach it
 const uint kObjectClipped = 512u;     // drawn into water's reflection: what's below the water's plane isn't drawn; the plane, in the object's own space,

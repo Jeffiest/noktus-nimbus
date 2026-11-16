@@ -253,6 +253,82 @@ std::vector<int> SunShadowRow(const Shaded &shaded) {
     return row;
 }
 
+// Ambient occlusion (step 9): a corner. The same white back quad ten units off, facing the eye, and a side wall meeting it at x 2, from 5 to 10 units
+// off, facing left (towards the eye's side). The back quad's corner with it is at pixel 384 along the middle row, the side wall running from there to 448.
+// Lit by an ambient and a light shining down the view, or not; the scene lit by one point light giving nothing, far behind, or with no lights at all.
+// Returns the red level along the middle row.
+std::vector<int> CornerRow(bool occlusion, float ambient, float light, bool point_light = true) {
+    TestWindow         window(640, 480);
+    noktus::VulkanHost host = window.Host();
+    host.clear_color = {0, 0, 0, 1};
+    host.linear = true;
+    host.ambient_occlusion = occlusion;
+    auto renderer = noktus::CreateVulkanRenderer(host);
+    constexpr float near = 1.0f;
+    constexpr float far = 100.0f;
+    noktus::Mat4    projection = {};
+    projection[0] = 1.0f;
+    projection[5] = 1.0f;
+    projection[10] = near / (near - far); // reverse depth, nearer more, as Noktus's projections go: the side wall in front of the back quad
+    projection[11] = 1.0f;
+    projection[14] = near * far / (far - near);
+    renderer->SetCamera({kIdentity, projection});
+    const noktus::TextureId           white = renderer->CreateTexture({.name = "white", .width = 1, .height = 1, .has_alpha = false});
+    const std::array<std::uint8_t, 4> texel = {255, 255, 255, 255};
+    renderer->UpdateTexture(white, 0, {0, 0, 1, 1}, texel);
+    const noktus::Color                    colour = {1, 1, 1, 1};
+    const noktus::Vec3                     facing = {0, 0, -1};
+    const noktus::Vec3                     left = {-1, 0, 0};
+    const std::array<noktus::Vertex3D, 4>  back = {noktus::Vertex3D{.position = {-10, -10, 10}, .normal = facing, .u = 0, .v = 0, .color = colour},
+                                                   noktus::Vertex3D{.position = {10, -10, 10}, .normal = facing, .u = 1, .v = 0, .color = colour},
+                                                   noktus::Vertex3D{.position = {10, 10, 10}, .normal = facing, .u = 1, .v = 1, .color = colour},
+                                                   noktus::Vertex3D{.position = {-10, 10, 10}, .normal = facing, .u = 0, .v = 1, .color = colour}};
+    const std::array<noktus::Vertex3D, 4>  side = {noktus::Vertex3D{.position = {2, -10, 5}, .normal = left, .u = 0, .v = 0, .color = colour},
+                                                   noktus::Vertex3D{.position = {2, -10, 10}, .normal = left, .u = 1, .v = 0, .color = colour},
+                                                   noktus::Vertex3D{.position = {2, 10, 10}, .normal = left, .u = 1, .v = 1, .color = colour},
+                                                   noktus::Vertex3D{.position = {2, 10, 5}, .normal = left, .u = 0, .v = 1, .color = colour}};
+    constexpr std::array<std::uint32_t, 6> indices = {0, 1, 2, 0, 2, 3};
+    noktus::MeshDraw                       draw;
+    draw.transform = draw.local = draw.projection = kIdentity;
+    draw.material.albedo = white;
+    draw.material.filter = noktus::Filter::Nearest;
+    draw.material.lit = true;
+    draw.material.fogged = false;
+    draw.material.tint = {1, 1, 1, 1};
+    draw.material.depth_test = noktus::DepthTest::NearerOrEqual;
+    draw.material.depth_write = true;
+    draw.material.blend = noktus::Blend::Opaque;
+    draw.material.cull = noktus::Cull::None;
+    draw.ambient_tint = {1, 1, 1, 1};
+    draw.vertex_colors = true;
+    draw.index_count = 6;
+    draw.lighting.ambient = {ambient, ambient, ambient, 1};
+    draw.lighting.light_count = 1;
+    draw.lighting.lights[0] = {.direction = {0, 0, 1}, .color = {light, light, light, 1}};
+
+    renderer->BeginTick();
+    renderer->SetPass(noktus::Pass::Ground);
+    if (point_light) {
+        renderer->AddPointLight({.position = {0, 0, -500}, .color = {0, 0, 0, 1}, .range = 1, .size = 0.1f});
+    }
+    noktus::MeshDraw back_draw = draw;
+    back_draw.key = static_cast<noktus::ObjectKey>(1);
+    renderer->Draw(back, indices, back_draw);
+    noktus::MeshDraw side_draw = draw;
+    side_draw.key = static_cast<noktus::ObjectKey>(2);
+    renderer->Draw(side, indices, side_draw);
+    renderer->EndTick();
+    std::uint32_t                   width = 0;
+    std::uint32_t                   height = 0;
+    const std::vector<std::uint8_t> pixels = noktus::ReadScreen(*renderer, &width, &height);
+    std::vector<int>                row(width);
+    for (std::uint32_t x = 0; x < width; x++) {
+        row[x] = static_cast<int>(pixels[(static_cast<std::size_t>(height / 2) * width + x) * 4]);
+    }
+    renderer->DestroyTexture(white);
+    return row;
+}
+
 // The light, in linear light, the ambient gives as the game's encoding has it: what a point light must give to match it.
 float Decoded(float encoded) { return encoded <= 0.04045f ? encoded / 12.92f : std::pow((encoded + 0.055f) / 1.055f, 2.4f); }
 float Encoded(float light) { return light <= 0.0031308f ? light * 12.92f : 1.055f * std::pow(light, 1.0f / 2.4f) - 0.055f; }
@@ -415,6 +491,32 @@ int main() {
         const std::vector<int> posed = SunShadowRow({.posed = true});
         std::printf("sun's shadow of a posed mesh: where its pose went %d, where it was %d\n", posed[544], posed[470]);
         Check("a posed mesh casts the pose it's drawn in", posed[544] <= 2 && std::abs(posed[470] - row[160]) <= 2);
+    }
+
+    // Ambient occlusion (step 9): the back quad darkens towards its corner with the side wall (pixel 384), and the wall towards it, a unit around it
+    // (24 pixels at ten units off); far from the corner, and on the open wall, nothing changes; and only the ambient, never a light's.
+    {
+        const std::vector<int> occluded = CornerRow(true, 0.5f, 0.0f);
+        const std::vector<int> open = CornerRow(false, 0.5f, 0.0f);
+        std::printf("ambient occlusion: back quad at the corner %d (without %d), a unit off %d, far off %d (without %d); the wall by the corner %d (without %d)\n",
+                    occluded[380], open[380], occluded[350], occluded[150], open[150], occluded[388], open[388]);
+        std::printf("ambient occlusion along the row towards the corner:");
+        for (int x = 340; x <= 400; x += 4) {
+            std::printf(" %d", occluded[static_cast<std::size_t>(x)]);
+        }
+        std::printf("\n");
+        // The wall, seen at a slant, sees little of the back quad on the screen: darkened less, as screen-space occlusion goes.
+        Check("a corner darkens the ambient", occluded[380] < open[380] - 12 && occluded[388] < open[388] - 2);
+        Check("the darkening eases out away from the corner", occluded[380] < occluded[372] && occluded[372] < occluded[364]);
+        Check("an open wall isn't darkened", std::abs(occluded[150] - open[150]) <= 1 && std::abs(occluded[60] - open[60]) <= 1);
+        const std::vector<int> lit = CornerRow(true, 0.0f, 0.5f);
+        const std::vector<int> lit_open = CornerRow(false, 0.0f, 0.5f);
+        std::printf("ambient occlusion under a light alone: at the corner %d, without %d\n", lit[380], lit_open[380]);
+        Check("ambient occlusion leaves a light's light alone", std::abs(lit[380] - lit_open[380]) <= 1);
+        // A frame without lights (no fire near, in a dungeon) is darkened alike: occlusion doesn't come and go with the lights.
+        const std::vector<int> unlit_scene = CornerRow(true, 0.5f, 0.0f, false);
+        std::printf("ambient occlusion with no lights in the frame: at the corner %d, with them %d\n", unlit_scene[380], occluded[380]);
+        Check("ambient occlusion doesn't need the frame's lights", std::abs(unlit_scene[380] - occluded[380]) <= 1);
     }
 
     std::printf("%s\n", g_failures == 0 ? "all passed" : "FAILURES");

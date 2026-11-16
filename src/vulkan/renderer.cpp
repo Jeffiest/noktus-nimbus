@@ -1888,9 +1888,11 @@ private:
             probe_drawn_ = -1;
             planar_now_ = planar_.load();
             environment_up_ = EnvironmentUp(tick);
+            occlusion_on_ = false;
             FindReflection(tick);
             PoseCastersEarly(tick, plan);
             RenderShadows(tick);
+            RenderOcclusion(tick, plan);
             RenderReflection(tick, plan);
             RenderProbeFace(tick, plan);
             for (const std::uint32_t index : plan) {
@@ -2168,6 +2170,7 @@ private:
         std::memcpy(bytes, &header, sizeof(header));
         light_view_ = scene_view;
         light_projection_ = projection;
+        light_inverse_ = inverse;
         lights_on_ = true;
 
         PauseRendering(); // the frame may have begun by clearing the screen
@@ -2363,7 +2366,6 @@ private:
         drawing_to_ = reflection_;
         first_pass_ = false;
         NoteHeld(reflection_, DrawingLinear());
-        auto *const base_bytes = static_cast<std::uint8_t *>(frame.uploads.mapped);
         for (const std::uint32_t index : drawn) {
             const Tick::MeshRecord &record = tick.meshes[index];
             MeshDraw                draw = record.draw;
@@ -2374,25 +2376,8 @@ private:
                 RecordMesh(draw, record.classed, base + index, mesh.vertices.buffer, 0, mesh.indices.buffer, 0, {mesh.vertices.buffer, 0, sizeof(GpuVertex3D)});
                 continue;
             }
-            if (!placed_immediates_[index].placed) {
-                std::span<const Vertex3D> vertices = tick.Vertices(record.first_vertex, record.vertex_count);
-                const std::int32_t        match = Moving() ? link_.meshes[index] : -1;
-                if (match >= 0 && link_.blend[index] != 0) {
-                    const Tick::MeshRecord &earlier = before_->meshes[static_cast<std::size_t>(match)];
-                    BlendVertices(before_->Vertices(earlier.first_vertex, earlier.vertex_count), vertices, moment_->at, &blended_);
-                    vertices = blended_;
-                }
-                const auto         indices = tick.Indices(record);
-                const VkDeviceSize vertex_bytes = vertices.size() * sizeof(GpuVertex3D);
-                if (uploads_used_ + vertex_bytes + indices.size_bytes() + 16 + restoring_bytes_ > kUploadBytes) {
-                    continue; // as the screen's draw would be dropped
-                }
-                const VkDeviceSize vertex_offset = uploads_used_;
-                WriteVertices(reinterpret_cast<GpuVertex3D *>(base_bytes + vertex_offset), vertices);
-                const VkDeviceSize index_offset = (vertex_offset + vertex_bytes + 3) & ~VkDeviceSize{3};
-                std::memcpy(base_bytes + index_offset, indices.data(), indices.size_bytes());
-                uploads_used_ = (index_offset + indices.size_bytes() + 15) & ~VkDeviceSize{15};
-                placed_immediates_[index] = {true, vertex_offset, index_offset}; // the screen draws it from the same place
+            if (!PlaceImmediate(tick, index)) {
+                continue; // as the screen's draw would be dropped
             }
             const PlacedImmediate &placed = placed_immediates_[index];
             RecordMesh(draw, record.classed, base + index, frame.uploads.buffer, placed.vertex_offset, frame.uploads.buffer, placed.index_offset,
@@ -2496,7 +2481,7 @@ private:
     void PoseCastersEarly(const Tick &tick, const std::vector<std::uint32_t> &plan) {
         early_.assign(tick.commands.size(), 0);
         placed_immediates_.assign(tick.meshes.size(), {}); // every frame: offsets from another frame mean nothing
-        if (!shadows_on_ && reflection_water_ < 0) {
+        if (!shadows_on_ && reflection_water_ < 0 && !occluding_) {
             return;
         }
         std::unordered_map<std::uint64_t, int> poses; // a mesh's poses in the tick; -1 where it's drawn before one
@@ -2513,8 +2498,8 @@ private:
                 if (!record.immediate) {
                     const auto mesh = static_cast<std::uint64_t>(record.draw.mesh);
                     drawn.insert(mesh);
-                    // Posed early for the sun's shadow, and for water's reflection, drawn too before the screen.
-                    if ((shadows_on_ && Casts(record, step->index)) || Mirrored(tick, index, step->index)) {
+                    // Posed early for the sun's shadow, and for water's reflection and ambient occlusion, drawn too before the screen.
+                    if ((shadows_on_ && Casts(record, step->index)) || Mirrored(tick, index, step->index) || Occludes(tick, index, step->index)) {
                         casting.insert(mesh);
                     }
                 }
@@ -2531,6 +2516,155 @@ private:
         }
     }
 
+    // A mesh drawn as depth alone (the sun's casters, ambient occlusion's depth first): where its vertices and indices are.
+    struct DepthDraw {
+        std::size_t  index = 0;
+        VkBuffer     vertices = VK_NULL_HANDLE;
+        VkDeviceSize vertex_offset = 0;
+        VkBuffer     indices = VK_NULL_HANDLE;
+        VkDeviceSize index_offset = 0;
+    };
+
+    bool PlaceForDepth(const Tick &tick, std::size_t index, DepthDraw *draw) {
+        const Tick::MeshRecord &record = tick.meshes[index];
+        if (!record.immediate) {
+            const Mesh &mesh = meshes_.at(record.draw.mesh);
+            *draw = {index, mesh.vertices.buffer, 0, mesh.indices.buffer, 0};
+            return true;
+        }
+        if (!PlaceImmediate(tick, index)) {
+            return false;
+        }
+        const VkBuffer         uploads = frames_[frame_index_].uploads.buffer;
+        const PlacedImmediate &placed = placed_immediates_[index];
+        *draw = {index, uploads, placed.vertex_offset, uploads, placed.index_offset};
+        return true;
+    }
+
+    // One mesh as depth alone, through the bound depth pipeline (ShadowLayout), from its object to clip: a cutout only where its alpha passes, by the
+    // screen's own rules.
+    void DrawDepth(VkCommandBuffer commands, const Tick &tick, const DepthDraw &draw, const Mat4 &clip) {
+        const Tick::MeshRecord &record = tick.meshes[draw.index];
+        const Material         &material = record.draw.material;
+        const bool              textured = material.albedo != TextureId::None;
+        const Image            &image = Current(textured ? material.albedo : white_);
+        const bool              cutout = record.classed.draw_class == DrawClass::Cutout && textured;
+        const bool              texture_alpha = image.has_alpha && !material.ignore_texture_alpha;
+        ShadowConstants         constants = {};
+        std::memcpy(constants.clip, clip.data(), sizeof(constants.clip));
+        constants.alpha_reference = record.classed.rule == ClassRule::SoftEdges || material.alpha_test == AlphaTest::Always ? 0.5f : material.alpha_reference;
+        constants.flags = (cutout ? kShadowCutout : 0u) | (record.draw.vertex_colors ? kShadowVertexAlpha : 0u) | (texture_alpha ? 0u : kShadowNoTextureAlpha) |
+                          (material.black_is_clear ? kShadowBlackIsClear : 0u);
+        constants.missing_alpha = material.missing_alpha;
+        constants.opacity = record.draw.opacity;
+        const VkDescriptorImageInfo albedo = {pipelines_.SamplerFor(material), image.view, image.surface ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        VkWriteDescriptorSet        write = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+        write.descriptorCount = 1;
+        write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        write.pImageInfo = &albedo;
+        pipelines_.PushDescriptors()(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.ShadowLayout(), 0, 1, &write);
+        vkCmdPushConstants(commands, pipelines_.ShadowLayout(), VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(constants), &constants);
+        vkCmdBindVertexBuffers(commands, 0, 1, &draw.vertices, &draw.vertex_offset);
+        vkCmdBindIndexBuffer(commands, draw.indices, draw.index_offset, VK_INDEX_TYPE_UINT32);
+        vkCmdDrawIndexed(commands, record.draw.index_count, 1, record.draw.first_index, 0, 0);
+    }
+
+    // Ambient occlusion (step 9, the owner's decision of 2026-11-15): around a pixel, how much of the ambient its surroundings block, in corners and
+    // where things meet. Only the ambient of what's lit in linear light is darkened (draw2d.frag, AmbientReaches), never the sun's or a fire's light.
+    static constexpr float kOcclusionRadius = 1.0f;     // metres around a pixel that count
+    static constexpr float kOcclusionStrength = 3.0f;   // how much a pixel fully closed in loses, before the clamp
+    static constexpr float kOcclusionMostPixels = 32.0f; // the furthest out a sample goes, in the half-size picture's texels
+    static constexpr float kOcclusionTolerance = 0.1f;   // the blur's: other texels within this share of a texel's eye distance count
+
+    // Whether a mesh is drawn into ambient occlusion's depth: the solid world of its camera (the reflection's own rule, without the sky), drawn on
+    // the screen.
+    bool Occludes(const Tick &tick, std::uint32_t command, std::size_t index) const {
+        const Tick::MeshRecord &record = tick.meshes[index];
+        return occluding_ && index < kMostObjects && tick.passes[command] != Pass::Sky && Reflected(record, false) && record.view == occlusion_view_ &&
+               record.projection == occlusion_projection_;
+    }
+
+    // Before anything reaches the screen: the solid world drawn again as depth alone at half the screen's size (the screen's own depth isn't whole
+    // until the frame is drawn, and its order is the game's), the occlusion worked out from it, and blurred.
+    void RenderOcclusion(const Tick &tick, const std::vector<std::uint32_t> &plan) {
+        if (!occluding_ || target_width_ < 2 || target_height_ < 2) {
+            return;
+        }
+        std::vector<DepthDraw> draws;
+        bool                   on_screen = true;
+        for (const std::uint32_t command : plan) {
+            if (const auto *draw_to = std::get_if<Tick::DrawTo>(&tick.commands[command])) {
+                on_screen = draw_to->target == TextureId::None;
+                continue;
+            }
+            const auto *mesh = std::get_if<Tick::Mesh>(&tick.commands[command]);
+            DepthDraw   draw;
+            if (mesh != nullptr && on_screen && Occludes(tick, command, mesh->index) && PlaceForDepth(tick, mesh->index, &draw)) {
+                draws.push_back(draw);
+            }
+        }
+        if (draws.empty()) {
+            return;
+        }
+        PauseRendering();
+        const VkCommandBuffer commands = frames_[frame_index_].commands;
+        CopiesDone(commands); // the last frame's meshes are done reading the occlusion
+        const std::uint32_t width = (target_width_ + 1) / 2;
+        const std::uint32_t height = (target_height_ + 1) / 2;
+        if (occlusion_depth_.image == VK_NULL_HANDLE) {
+            occlusion_depth_ = gpu_.MakeImage(width, height, 1, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, kShadowFormat);
+        }
+        MakeWorkImage(commands, occlusion_raw_, width, height, 0);
+        MakeWorkImage(commands, occlusion_, width, height, 0);
+        Barrier(commands, occlusion_depth_.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, 0,
+                VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+                VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, 1, VK_IMAGE_ASPECT_DEPTH_BIT);
+        VkRenderingAttachmentInfo depth = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+        depth.imageView = occlusion_depth_.view;
+        depth.imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+        depth.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+        depth.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        depth.clearValue.depthStencil = {0.0f, 0}; // reverse depth: 0 is far
+        VkRenderingInfo rendering = {VK_STRUCTURE_TYPE_RENDERING_INFO};
+        rendering.renderArea.extent = {width, height};
+        rendering.layerCount = 1;
+        rendering.pDepthAttachment = &depth;
+        vkCmdBeginRendering(commands, &rendering);
+        vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.OcclusionDepth());
+        const VkViewport viewport = {0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height), 0.0f, 1.0f};
+        const VkRect2D   scissor = {{0, 0}, {width, height}};
+        vkCmdSetViewport(commands, 0, 1, &viewport);
+        vkCmdSetScissor(commands, 0, 1, &scissor);
+        vkCmdSetDepthBias(commands, 0.0f, 0.0f, 0.0f);
+        const Mat4 &view = views_[occlusion_view_];
+        for (const DepthDraw &draw : draws) {
+            const Tick::MeshRecord &record = tick.meshes[draw.index];
+            DrawDepth(commands, tick, draw, Multiply(Multiply(Multiply(record.projection, view), record.draw.projection), object_worlds_[draw.index]));
+        }
+        vkCmdEndRendering(commands);
+        Barrier(commands, occlusion_depth_.image, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+                VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, 1, VK_IMAGE_ASPECT_DEPTH_BIT);
+        const float metre = host_.world_units_per_metre > 0.0f && std::isfinite(host_.world_units_per_metre) ? host_.world_units_per_metre : 1.0f;
+        OcclusionConstants constants = {};
+        std::memcpy(constants.unproject, occlusion_inverse_.data(), sizeof(constants.unproject));
+        constants.pixel[0] = 1.0f / static_cast<float>(width);
+        constants.pixel[1] = 1.0f / static_cast<float>(height);
+        constants.radius = kOcclusionRadius * metre;
+        constants.strength = kOcclusionStrength;
+        constants.pixels_per_unit = std::abs(occlusion_projection_[5]) * static_cast<float>(height) * 0.5f;
+        constants.most_pixels = kOcclusionMostPixels;
+        Material point;
+        point.filter = Filter::Nearest;
+        point.wrap_u = point.wrap_v = Wrap::Clamp;
+        const VkSampler                            nearest = pipelines_.SamplerFor(point);
+        const std::array<VkDescriptorImageInfo, 1> from_depth = {{{nearest, occlusion_depth_.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}}};
+        FramePass(commands, occlusion_raw_, pipelines_.Occlusion(), from_depth, constants, false);
+        const std::array<VkDescriptorImageInfo, 1> from_raw = {{{nearest, occlusion_raw_.view, VK_IMAGE_LAYOUT_GENERAL}}};
+        FramePass(commands, occlusion_, pipelines_.OcclusionBlur(), from_raw, OcclusionBlurConstants{kOcclusionTolerance}, false);
+        occlusion_on_ = true;
+    }
+
     // Draws this frame's sun's casters into its cascades, before anything is drawn on the screen, each where it stands at this moment. A posed mesh
     // casts the pose its mesh holds as the frame begins; a mesh made anew each tick, its own vertices.
     void RenderShadows(const Tick &tick) {
@@ -2543,45 +2677,12 @@ private:
         PauseRendering();
         Frame                &frame = frames_[frame_index_];
         const VkCommandBuffer commands = frame.commands;
-        // The vertices of casters made anew each tick, placed once for every cascade.
-        struct Placed {
-            std::size_t  index = 0;
-            VkBuffer     vertices = VK_NULL_HANDLE;
-            VkDeviceSize vertex_offset = 0;
-            VkBuffer     indices = VK_NULL_HANDLE;
-            VkDeviceSize index_offset = 0;
-        };
-        std::vector<Placed> casters;
-        auto *const         base = static_cast<std::uint8_t *>(frame.uploads.mapped);
+        std::vector<DepthDraw> casters;
         for (std::size_t index = 0; index < tick.meshes.size(); index++) {
-            const Tick::MeshRecord &record = tick.meshes[index];
-            if (!Casts(record, index)) {
-                continue;
+            DepthDraw caster;
+            if (Casts(tick.meshes[index], index) && PlaceForDepth(tick, index, &caster)) {
+                casters.push_back(caster);
             }
-            if (!record.immediate) {
-                const Mesh &mesh = meshes_.at(record.draw.mesh);
-                casters.push_back({index, mesh.vertices.buffer, 0, mesh.indices.buffer, 0});
-                continue;
-            }
-            std::span<const Vertex3D> vertices = tick.Vertices(record.first_vertex, record.vertex_count);
-            const std::int32_t        match = Moving() ? link_.meshes[index] : -1;
-            if (match >= 0 && link_.blend[index] != 0) {
-                const Tick::MeshRecord &earlier = before_->meshes[static_cast<std::size_t>(match)];
-                BlendVertices(before_->Vertices(earlier.first_vertex, earlier.vertex_count), vertices, moment_->at, &blended_);
-                vertices = blended_;
-            }
-            const auto         indices = tick.Indices(record);
-            const VkDeviceSize vertex_bytes = vertices.size() * sizeof(GpuVertex3D);
-            if (uploads_used_ + vertex_bytes + indices.size_bytes() + 16 + restoring_bytes_ > kUploadBytes) {
-                continue; // as the screen's draw would be dropped
-            }
-            const VkDeviceSize vertex_offset = uploads_used_;
-            WriteVertices(reinterpret_cast<GpuVertex3D *>(base + vertex_offset), vertices);
-            const VkDeviceSize index_offset = (vertex_offset + vertex_bytes + 3) & ~VkDeviceSize{3};
-            std::memcpy(base + index_offset, indices.data(), indices.size_bytes());
-            uploads_used_ = (index_offset + indices.size_bytes() + 15) & ~VkDeviceSize{15};
-            casters.push_back({index, frame.uploads.buffer, vertex_offset, frame.uploads.buffer, index_offset});
-            placed_immediates_[index] = {true, vertex_offset, index_offset}; // the screen draws it from the same place
         }
 
         // Whatever sampled it last frame is done with it before it's drawn again; nothing it held is kept.
@@ -2608,33 +2709,8 @@ private:
             vkCmdSetScissor(commands, 0, 1, &scissor);
             // Pushed back by a texel's worth, and more where the surface turns from the sun, so a surface doesn't shadow itself.
             vkCmdSetDepthBias(commands, 1.0f, 0.0f, 1.5f);
-            for (const Placed &caster : casters) {
-                const Tick::MeshRecord &record = tick.meshes[caster.index];
-                const Material         &material = record.draw.material;
-                const bool              textured = material.albedo != TextureId::None;
-                const Image            &image = Current(textured ? material.albedo : white_);
-                const bool              cutout = record.classed.draw_class == DrawClass::Cutout && textured;
-                const bool              texture_alpha = image.has_alpha && !material.ignore_texture_alpha;
-                ShadowConstants         constants = {};
-                const Mat4              clip = Multiply(cascade_clips_[cascade], object_worlds_[caster.index]);
-                std::memcpy(constants.clip, clip.data(), sizeof(constants.clip));
-                constants.alpha_reference =
-                    record.classed.rule == ClassRule::SoftEdges || material.alpha_test == AlphaTest::Always ? 0.5f : material.alpha_reference;
-                constants.flags = (cutout ? kShadowCutout : 0u) | (record.draw.vertex_colors ? kShadowVertexAlpha : 0u) | (texture_alpha ? 0u : kShadowNoTextureAlpha) |
-                                  (material.black_is_clear ? kShadowBlackIsClear : 0u);
-                constants.missing_alpha = material.missing_alpha;
-                constants.opacity = record.draw.opacity;
-                const VkDescriptorImageInfo albedo = {pipelines_.SamplerFor(material), image.view,
-                                                      image.surface ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-                VkWriteDescriptorSet        write = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
-                write.descriptorCount = 1;
-                write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-                write.pImageInfo = &albedo;
-                pipelines_.PushDescriptors()(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.ShadowLayout(), 0, 1, &write);
-                vkCmdPushConstants(commands, pipelines_.ShadowLayout(), VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(constants), &constants);
-                vkCmdBindVertexBuffers(commands, 0, 1, &caster.vertices, &caster.vertex_offset);
-                vkCmdBindIndexBuffer(commands, caster.indices, caster.index_offset, VK_INDEX_TYPE_UINT32);
-                vkCmdDrawIndexed(commands, record.draw.index_count, 1, record.draw.first_index, 0, 0);
+            for (const DepthDraw &caster : casters) {
+                DrawDepth(commands, tick, caster, Multiply(cascade_clips_[cascade], object_worlds_[caster.index]));
             }
             vkCmdEndRendering(commands);
         }
@@ -2643,8 +2719,35 @@ private:
                       VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
     }
 
+    // Ambient occlusion's camera: the lights' scene's, or in a frame without lights, the first lit solid mesh's on the screen, drawn in perspective, so
+    // occlusion doesn't come and go with the lights.
+    bool OcclusionCamera(const Tick::MeshRecord &record) {
+        const DrawClass draw_class = record.classed.draw_class;
+        const Mat4     &projection = record.projection;
+        if (!record.draw.material.lit || record.interface_target || (draw_class != DrawClass::Opaque && draw_class != DrawClass::Cutout) ||
+            projection[15] != 0.0f || projection[11] == 0.0f) {
+            return false;
+        }
+        Mat4 inverse{};
+        if (!Invert(projection, &inverse)) {
+            return false;
+        }
+        occlusion_view_ = record.view;
+        occlusion_projection_ = projection;
+        occlusion_inverse_ = inverse;
+        occluding_ = true;
+        return true;
+    }
+
     void PrepareObjects(const Tick &tick) {
         PrepareLights(tick);
+        occluding_ = false;
+        if (host_.ambient_occlusion && host_.linear && lights_on_) {
+            occlusion_view_ = light_view_;
+            occlusion_projection_ = light_projection_;
+            occlusion_inverse_ = light_inverse_;
+            occluding_ = true;
+        }
         object_pixels_.resize(tick.meshes.size());
         object_worlds_.resize(tick.meshes.size());
         // For water's reflection and the area's probe, which only a frame with water draws.
@@ -2653,10 +2756,16 @@ private:
         frame_clips_ = motion_ ? history_[history_now_].clips.data() : nullptr;
         frame_drawn_ = motion_ ? history_[history_now_].drawn.data() : nullptr;
         const Image *target = &target_;
-        for (const Tick::Command &command : tick.commands) {
+        bool         camera_found = false;
+        for (std::size_t index = 0; index < tick.commands.size(); index++) {
+            const Tick::Command &command = tick.commands[index];
             if (const auto *draw_to = std::get_if<Tick::DrawTo>(&command)) {
                 target = draw_to->target == TextureId::None ? &target_ : &textures_.at(draw_to->target);
             } else if (const auto *mesh = std::get_if<Tick::Mesh>(&command)) {
+                // Never the sky's camera, which draws around the eye.
+                if (!camera_found && !occluding_ && host_.ambient_occlusion && host_.linear && target == &target_ && tick.passes[index] != Pass::Sky) {
+                    camera_found = OcclusionCamera(tick.meshes[mesh->index]);
+                }
                 object_pixels_[mesh->index] = {2.0f * target->scale_x / static_cast<float>(target->width) / 16.0f, 2.0f * target->scale_y / static_cast<float>(target->height) / 16.0f};
             }
         }
@@ -2840,7 +2949,8 @@ private:
         object.flags = (material.lit ? kObjectLit : 0u) | (draw.vertex_colors ? kObjectVertexColors : 0u) | (material.fogged ? kObjectFogged : 0u) |
                        (material.albedo != TextureId::None || draw.refracts ? kObjectTextured : 0u) | (draw.uv_source == UvSource::Screen ? kObjectScreenUv : 0u) |
                        (draw.uv_source == UvSource::World ? kObjectWorldUv : 0u) |
-                       (in_scene ? kObjectInScene : 0u) | (in_scene && material.lit && draw.point_lit ? kObjectPointLights : 0u) | (water ? kObjectWater : 0u);
+                       (in_scene ? kObjectInScene : 0u) | (in_scene && material.lit && draw.point_lit ? kObjectPointLights : 0u) | (water ? kObjectWater : 0u) |
+                       (occluding_ && material.lit && record.view == occlusion_view_ && record.projection == occlusion_projection_ ? kObjectOccluded : 0u);
         std::memcpy(static_cast<std::uint8_t *>(frames_[frame_index_].objects.mapped) + index * kObjectStride, &object, sizeof(object));
         if (index < object_copies_.size()) {
             object_copies_[index] = object; // for water's reflection, which mustn't read back from memory the GPU sees
@@ -4698,7 +4808,7 @@ private:
             motion_image_ = {};
             reactive_image_ = {};
         }
-        for (Image *image : {&taa_history_[0], &taa_history_[1], &smaa_edges_, &smaa_weights_, &smaa_result_, &focus_half_[0], &focus_half_[1], &haze_copy_, &bloom_[0], &bloom_[1], &bloom_[2], &bloom_[3], &bloom_[4], &bloom_[5], &bloom_[6], &bloom_[7]}) {
+        for (Image *image : {&taa_history_[0], &taa_history_[1], &smaa_edges_, &smaa_weights_, &smaa_result_, &focus_half_[0], &focus_half_[1], &haze_copy_, &bloom_[0], &bloom_[1], &bloom_[2], &bloom_[3], &bloom_[4], &bloom_[5], &bloom_[6], &bloom_[7], &occlusion_depth_, &occlusion_raw_, &occlusion_}) {
             if (image->image != VK_NULL_HANDLE) {
                 gpu_.DestroyImage(*image);
                 *image = {};
@@ -4706,6 +4816,9 @@ private:
         }
         history_holds_ = AntiAliasing::Off;
     }
+
+    // Whether this frame's ambient occlusion is for what's drawn now: on the screen, before the split, outside the interface's target.
+    bool OcclusionHere() const { return occlusion_on_ && drawing_to_ == TextureId::None && !drawing_interface_ && !split_; }
 
     // Whether this frame draws motion where it's drawing now: on the screen, outside the interface's own target.
     bool MotionHere() const { return motion_ && drawing_to_ == TextureId::None && !drawing_interface_ && !split_; }
@@ -5569,7 +5682,7 @@ private:
         const float mip_bias = object != nullptr && taa_ && drawing_to_ == TextureId::None && !drawing_interface_ && !split_ ? taa_mip_bias_ : 0.0f;
         VkDescriptorImageInfo descriptor = {pipelines_.SamplerFor(material, object != nullptr ? std::min(anisotropy_.load(), gpu_.MostAnisotropy()) : 0, mip_bias), image.view,
                                             image.surface || refracting_ ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-        std::array<VkWriteDescriptorSet, 7> writes = {};
+        std::array<VkWriteDescriptorSet, 8> writes = {};
         writes[0] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
         writes[0].descriptorCount = 1;
         writes[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
@@ -5621,7 +5734,19 @@ private:
         writes[6].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
         writes[6].pImageInfo = &environment;
         const bool          with_environment = refracting_;
-        const std::uint32_t written = object == nullptr ? 1u : with_environment ? 7u : refracting_ ? 6u : 4u;
+        std::uint32_t       written = object == nullptr ? 1u : with_environment ? 7u : refracting_ ? 6u : 4u;
+        // A mesh's ambient occlusion, where it's made for where the mesh is drawn; otherwise a stand-in it doesn't read.
+        const bool                  occluded = object != nullptr && OcclusionHere();
+        const VkDescriptorImageInfo occlusion = occluded ? VkDescriptorImageInfo{pipelines_.SamplerFor(smooth), occlusion_.view, VK_IMAGE_LAYOUT_GENERAL}
+                                                         : VkDescriptorImageInfo{pipelines_.SamplerFor(smooth), Current(white_).view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        if (object != nullptr) {
+            writes[written] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+            writes[written].dstBinding = 7;
+            writes[written].descriptorCount = 1;
+            writes[written].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            writes[written].pImageInfo = &occlusion;
+            written++;
+        }
         pipelines_.PushDescriptors()(frame.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.Layout(), 0, written, writes.data());
 
         SurfaceConstants constants = {};
@@ -5645,7 +5770,7 @@ private:
         const bool solid = classed.draw_class == DrawClass::Opaque || (classed.draw_class == DrawClass::Cutout && classed.rule != ClassRule::SoftEdges) ||
                            (classed.draw_class == DrawClass::Decal && material.blend == Blend::Opaque);
         if (object != nullptr && material.lit && scene_linear_ && drawing_to_ == TextureId::None && !drawing_interface_) {
-            constants.flags |= kLinearLight | (solid ? kUnclipped : 0u);
+            constants.flags |= kLinearLight | (solid ? kUnclipped : 0u) | (occluded ? kOccluded : 0u);
         }
         // Water drawn from the linear screen carries what's behind it as it is, light past white too, for the tone map to ease.
         if (refracting_ && ScreenLinear()) {
@@ -5903,8 +6028,8 @@ private:
         return draw;
     }
 
-    // A mesh made anew each tick, placed in this frame's uploads once, for whichever draws it first: the sun's shadow, the reflection, the probe or
-    // the screen. False where the uploads are full, as the screen's draw would be dropped.
+    // A mesh made anew each tick, placed in this frame's uploads once, for whichever draws it first: the sun's shadow, ambient occlusion's depth, the
+    // reflection, the probe or the screen. False where the uploads are full, as the screen's draw would be dropped.
     bool PlaceImmediate(const Tick &tick, std::size_t index) {
         if (placed_immediates_[index].placed) {
             return true;
@@ -6503,6 +6628,15 @@ private:
     bool                                  lights_on_ = false;  // this frame's point lights (PrepareLights): whether there are any, and the scene they light
     std::uint32_t                         light_view_ = 0;
     Mat4                                  light_projection_{};
+    Mat4                                  light_inverse_{};    // and that projection's inverse
+    bool                                  occluding_ = false;  // this frame draws ambient occlusion (RenderOcclusion), from this camera:
+    std::uint32_t                         occlusion_view_ = 0;
+    Mat4                                  occlusion_projection_{};
+    Mat4                                  occlusion_inverse_{};
+    bool                                  occlusion_on_ = false; // and has drawn it, for the screen's lit meshes
+    Image                                 occlusion_depth_;    // ambient occlusion's depth first, half the screen's size, made when first wanted
+    Image                                 occlusion_raw_;      // its occlusion, and that blurred (occlusion_): the share of the ambient reaching, and eye distance
+    Image                                 occlusion_;
     SceneLight                            scene_light_;               // SetSceneLight's, recorded with each mesh draw
     std::map<MeshId, Mesh>                meshes_;
     std::uint32_t                         next_mesh_ = 0;

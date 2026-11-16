@@ -68,6 +68,7 @@ constexpr std::uint32_t kObjectFogged = 4;
 constexpr std::uint32_t kObjectTextured = 8;
 constexpr std::uint32_t kObjectScreenUv = 16;
 constexpr std::uint32_t kObjectWorldUv = 32;
+constexpr std::uint32_t kObjectOccluded = 1024;  // lit, of the camera the frame's ambient occlusion was made from (RenderOcclusion)
 constexpr std::uint32_t kObjectInScene = 64;      // in the scene the point lights and the sun light (lights.glsl): its eye position is worked out, and the sun's shadow falls on it
 constexpr std::uint32_t kObjectPointLights = 128; // and the point lights of its cluster add
 constexpr std::uint32_t kObjectClipped = 512;     // drawn into water's reflection: what's below the water's plane isn't drawn. The plane, in the object's own
@@ -156,7 +157,7 @@ static_assert(sizeof(SurfaceConstants) <= kJitterOffset);
 
 // The full-frame passes after the scene (TAA's resolve and sharpen, SMAA's three): the images each reads, at bindings from 0, and the constants each is pushed.
 constexpr std::uint32_t kFullFrameImages = 5;
-constexpr std::uint32_t kFullFrameConstantBytes = 48;
+constexpr std::uint32_t kFullFrameConstantBytes = 128; // the least every device takes
 
 // SMAA's images between its passes.
 constexpr VkFormat kSmaaEdgesFormat = VK_FORMAT_R8G8_UNORM;
@@ -213,6 +214,21 @@ static_assert(sizeof(OutputConstants) <= kJitterOffset);
 static_assert(kMostHdrPatches == 2, "OutputConstants and output.frag hold two patches");
 
 // What the shadows' darkening by fog is pushed, laid out as shadow_fog.frag's block is.
+// What ambient occlusion's passes are pushed, laid out as occlusion.frag's and occlusion_blur.frag's blocks are.
+struct OcclusionConstants {
+    float unproject[16];   // the scene's projection's inverse
+    float pixel[2];        // one texel of the depth, in 0 to 1
+    float radius;          // in the eye's units
+    float strength;
+    float pixels_per_unit; // texels a unit across covers, at an eye distance of 1
+    float most_pixels;
+};
+static_assert(sizeof(OcclusionConstants) <= kFullFrameConstantBytes);
+
+struct OcclusionBlurConstants {
+    float tolerance;
+};
+
 struct ShadowFogConstants {
     float unproject_w[4];
     float fog[4];
@@ -258,6 +274,7 @@ constexpr std::uint32_t kTexelLinear = 32; // the texture holds linear light
 constexpr std::uint32_t kLinearOut = 64;   // drawn onto linear light
 constexpr std::uint32_t kLinearLight = 256; // a lit mesh on the linear scene's screen: lit in linear light (the mesh fragment shader)
 constexpr std::uint32_t kUnclipped = 512;   // and solid: its light kept past white
+constexpr std::uint32_t kOccluded = 1024;   // and the frame's ambient occlusion is made for where it's drawn (binding 7)
 constexpr std::uint32_t kFogFadesAlpha = 128; // a fogged darkening: fog fades its alpha, as its colour doesn't count
 
 /**
@@ -295,6 +312,11 @@ public:
     VkPipeline                    Finish() const { return finish_; }
     VkPipeline                    Shadow() const { return shadow_; }
     VkPipelineLayout              ShadowLayout() const { return shadow_layout_; }
+    /** Ambient occlusion's depth first: the shadow's shaders and ShadowLayout, into a depth alone of kShadowFormat, reversed (nearer is more) as the screen's. */
+    VkPipeline                    OcclusionDepth() const { return occlusion_depth_; }
+    /** Ambient occlusion from that depth (occlusion.frag), then its blur (occlusion_blur.frag): FullFrameLayout, the one image read at binding 0. */
+    VkPipeline                    Occlusion() const { return occlusion_; }
+    VkPipeline                    OcclusionBlur() const { return occlusion_blur_; }
     VkSampler                     ShadowSampler() const { return shadow_sampler_; }
     VkPipeline                    Cluster() const { return cluster_; }
     VkPipelineLayout              ClusterLayout() const { return cluster_layout_; }
@@ -406,6 +428,10 @@ private:
     VkShaderModule                    shadow_vertex_module_ = VK_NULL_HANDLE;
     VkShaderModule                    shadow_fragment_module_ = VK_NULL_HANDLE;
     VkPipeline                        shadow_ = VK_NULL_HANDLE;
+    VkPipeline                        occlusion_depth_ = VK_NULL_HANDLE;
+    std::array<VkShaderModule, 2>     occlusion_modules_ = {};
+    VkPipeline                        occlusion_ = VK_NULL_HANDLE;
+    VkPipeline                        occlusion_blur_ = VK_NULL_HANDLE;
     VkSampler                         shadow_sampler_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout             cluster_set_layout_ = VK_NULL_HANDLE;
     VkPipelineLayout                  cluster_layout_ = VK_NULL_HANDLE;

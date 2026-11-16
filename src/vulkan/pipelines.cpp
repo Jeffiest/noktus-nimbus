@@ -25,6 +25,8 @@
 #include "shadow_fog_frag.h"
 #include "depth_copy_frag.h"
 #include "heat_frag.h"
+#include "occlusion_frag.h"
+#include "occlusion_blur_frag.h"
 #include "focus_blur_frag.h"
 #include "focus_down_frag.h"
 #include "focus_lay_frag.h"
@@ -79,7 +81,7 @@ Pipelines::Pipelines(VkDevice device, VkPhysicalDevice physical, std::filesystem
         smaa_resolve_module_ = Module(k_smaa_resolve_frag, sizeof(k_smaa_resolve_frag));
     }
 
-    std::array<VkDescriptorSetLayoutBinding, 7> bindings = {};
+    std::array<VkDescriptorSetLayoutBinding, 8> bindings = {};
     bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     bindings[0].descriptorCount = 1;
     bindings[0].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
@@ -107,6 +109,10 @@ Pipelines::Pipelines(VkDevice device, VkPhysicalDevice physical, std::filesystem
     bindings[6].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     bindings[6].descriptorCount = 1;
     bindings[6].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+    bindings[7].binding = 7; // a lit mesh's ambient occlusion
+    bindings[7].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    bindings[7].descriptorCount = 1;
+    bindings[7].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
     VkDescriptorSetLayoutCreateInfo layout = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
     layout.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
     layout.bindingCount = static_cast<std::uint32_t>(bindings.size());
@@ -223,6 +229,9 @@ Pipelines::Pipelines(VkDevice device, VkPhysicalDevice physical, std::filesystem
     haze_ = MakeFullFrame(focus_modules_[3], full_frame_layout_, true, kSceneFormat);
     heat_module_ = Module(k_heat_frag, sizeof(k_heat_frag));
     heat_ = MakeFullFrame(heat_module_, full_frame_layout_, true, kSceneFormat);
+    occlusion_modules_ = {Module(k_occlusion_frag, sizeof(k_occlusion_frag)), Module(k_occlusion_blur_frag, sizeof(k_occlusion_blur_frag))};
+    occlusion_ = MakeFullFrame(occlusion_modules_[0], full_frame_layout_, false, kSceneFormat);
+    occlusion_blur_ = MakeFullFrame(occlusion_modules_[1], full_frame_layout_, false, kSceneFormat);
     bloom_modules_ = {Module(k_bloom_down_frag, sizeof(k_bloom_down_frag)), Module(k_bloom_up_frag, sizeof(k_bloom_up_frag))};
     bloom_down_ = MakeFullFrame(bloom_modules_[0], full_frame_layout_, false, kSceneFormat);
     bloom_up_ = MakeFullFrame(bloom_modules_[1], full_frame_layout_, true, kSceneFormat, true);
@@ -262,6 +271,12 @@ Pipelines::~Pipelines() {
     vkDestroyPipeline(device_, cluster_, nullptr);
     vkDestroyPipeline(device_, sky_cube_, nullptr);
     vkDestroyPipeline(device_, shadow_, nullptr);
+    vkDestroyPipeline(device_, occlusion_depth_, nullptr);
+    vkDestroyPipeline(device_, occlusion_, nullptr);
+    vkDestroyPipeline(device_, occlusion_blur_, nullptr);
+    for (const VkShaderModule module : occlusion_modules_) {
+        vkDestroyShaderModule(device_, module, nullptr);
+    }
     vkDestroyPipelineLayout(device_, shadow_layout_, nullptr);
     vkDestroyDescriptorSetLayout(device_, shadow_set_layout_, nullptr);
     vkDestroyShaderModule(device_, shadow_vertex_module_, nullptr);
@@ -408,6 +423,10 @@ void Pipelines::MakeShadowPipeline(VkPhysicalDevice physical) {
     info.pDynamicState = &dynamic;
     info.layout = shadow_layout_;
     Check(vkCreateGraphicsPipelines(device_, cache_, 1, &info, nullptr, &shadow_), "vkCreateGraphicsPipelines");
+    // Ambient occlusion's depth first: the same, from the screen's camera, nearer more as the screen's depth is, and nothing pushed back.
+    raster.depthBiasEnable = VK_FALSE;
+    depth.depthCompareOp = VK_COMPARE_OP_GREATER;
+    Check(vkCreateGraphicsPipelines(device_, cache_, 1, &info, nullptr, &occlusion_depth_), "vkCreateGraphicsPipelines");
 
     // Compared as it's sampled, and filtered across the four nearest texels where the GPU can filter its depth: outside the map, lit.
     VkFormatProperties format = {};

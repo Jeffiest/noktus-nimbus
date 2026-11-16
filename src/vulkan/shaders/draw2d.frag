@@ -7,6 +7,7 @@
 #define POINT_LIGHTS_READ
 #include "lights.glsl"
 layout(set = 0, binding = 3) uniform sampler2DArrayShadow shadow_map; // the sun's cascades
+layout(set = 0, binding = 7) uniform sampler2D occlusion; // with kOccluded: ambient occlusion at half the screen's size, r reaching, g eye distance
 #endif
 #ifdef REFRACT
 layout(set = 0, binding = 4) uniform sampler2D scene_depth; // the scene's, attached read-only meanwhile
@@ -47,6 +48,7 @@ const uint kFogFadesAlpha = 128u; // a darkening (Darken, Subtractive): fog fade
 const uint kLinearOut = 64u;   // drawn onto linear light: shaded as the art is, in the display's encoding, then decoded, so that it blends in linear
 const uint kLinearLight = 256u; // a lit mesh on the linear scene's screen: lit in linear light (LinearLight)
 const uint kUnclipped = 512u;   // and solid: its light kept past white, for the tone map; what blends keeps the game's clamp
+const uint kOccluded = 1024u;   // and the frame's ambient occlusion (binding 7) is made for where it's drawn
 
 const uint kStill = 1u;              // motion: drawn where it was, whatever its vertices say: 2D fixed on the screen, unjittered
 const uint kCoverAlpha = 2u;         // reactive: its alpha, times reactive
@@ -209,14 +211,43 @@ float SunReaches(vec3 facing) {
     return mix(reached, 1.0, fade);
 }
 
+// How much of the ambient reaches this pixel, 0 to 1 (step 9): the frame's ambient occlusion, worked out at half the screen's size, taken from the four
+// texels around the pixel by how near each lies to the pixel's own eye distance as well as by where, so it doesn't bleed across an edge. Where none lies
+// near, the pixel isn't in the solid world the occlusion was made from (glass, or something posed differently): all of it.
+float AmbientReaches() {
+    if ((surface.flags & kOccluded) == 0u || (object.flags & kObjectOccluded) == 0u) {
+        return 1.0;
+    }
+    // The blur's texel i stands for the half-size picture's point i, not its middle (occlusion_blur.frag's 4 by 4 is centred so).
+    const vec2  at = gl_FragCoord.xy * 0.5;
+    const ivec2 corner = ivec2(floor(at));
+    const vec2  along = at - vec2(corner);
+    const ivec2 last = textureSize(occlusion, 0) - 1;
+    const float distance_ = max(v_cluster.z, 1e-3);
+    float       reaching = 0.0;
+    float       weights = 0.0;
+    float       nearest = 1e30;
+    for (int i = 0; i < 4; i++) {
+        const ivec2 offset = ivec2(i & 1, i >> 1);
+        const vec2  texel = texelFetch(occlusion, clamp(corner + offset, ivec2(0), last), 0).rg;
+        const vec2  share = mix(1.0 - along, along, vec2(offset));
+        const float apart = abs(texel.g - distance_) / distance_;
+        const float weight = (share.x * share.y + 1e-3) / (apart + 0.01);
+        nearest = min(nearest, apart);
+        reaching += texel.r * weight;
+        weights += weight;
+    }
+    return nearest < 0.1 ? reaching / weights : 1.0;
+}
+
 // The light falling on this pixel in linear light, as modern games light (the owner's direction of 2026-11-13): the ambient, and each light an intensity
 // falling off with the cosine of the angle it strikes at, all added as light adds. Each of the game's lights becomes the intensity that makes a surface
 // facing it squarely, the ambient with it, as bright as the game made it (its own sum, decoded), and the ambient the game's, decoded, coming more from
-// above than below (Hemisphere).
+// above than below (Hemisphere), and less where its surroundings close it in (AmbientReaches).
 vec3 LinearLight() {
     // The ambient and each light's intensity come worked out for the draw (ObjectConstants), the same for all its pixels.
     const vec3 normal = Normal();
-    vec3       light = object.linear_ambient.rgb * Hemisphere(normal);
+    vec3       light = object.linear_ambient.rgb * Hemisphere(normal) * AmbientReaches();
     // Each light the sun's (marked shadowed) reaches the pixel only as much as the sun's shadow map lets it.
     const uint shadowed = object.light_count >> 8;
     const bool any_shadowed = shadowed != 0u && (object.flags & kObjectInScene) != 0u;
