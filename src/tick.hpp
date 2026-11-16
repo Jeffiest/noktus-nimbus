@@ -73,9 +73,14 @@ struct Tick {
         std::uint32_t view = 0;     /**< Into views. */
         Mat4          projection{}; /**< Eye to clip. */
     };
+    /** Glows, where they were given: each hidden by the scene's depth as it stands here. */
+    struct DrawGlows {
+        std::uint32_t first = 0; /**< Into glows. */
+        std::uint32_t count = 0;
+    };
     struct EndLinear {};
     using Command = std::variant<DrawTo, Clear, ClearShadowVolumes, Mesh, Flat, UpdateMesh, UpdateTexture, Blit, GrabScreen, CopySceneDepth, ReadDepth, ApplyFocus, ApplyHeat,
-                                 EndLinear>;
+                                 DrawGlows, EndLinear>;
 
     /** What a step touches. Textures are kept sorted, once each. */
     struct StepUse {
@@ -146,6 +151,12 @@ struct Tick {
         std::uint32_t view = 0;     /**< Into views. */
         Mat4          projection{}; /**< Eye to clip. */
     };
+    /** A glow, with the camera whose scene it's seen in. */
+    struct GlowRecord {
+        Glow          glow;
+        std::uint32_t view = 0;     /**< Into views. */
+        Mat4          projection{}; /**< Eye to clip. */
+    };
     /** The camera the meshes around a sprite were drawn with, which carries it along when the camera moves between ticks. */
     struct SpriteScene {
         std::uint32_t view = 0;
@@ -165,6 +176,7 @@ struct Tick {
     std::vector<SpriteScene>   scenes;
     std::vector<PointLightRecord> point_lights;
     std::vector<HeatSource>       heats;
+    std::vector<GlowRecord>       glows;
     /** The sun, with the camera whose scene it lights. */
     struct SunRecord {
         Sun           sun;
@@ -205,6 +217,7 @@ struct Tick {
         scenes.clear();
         point_lights.clear();
         heats.clear();
+        glows.clear();
         sun.reset();
         vertices.clear();
         indices.clear();

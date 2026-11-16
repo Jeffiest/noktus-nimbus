@@ -54,6 +54,9 @@ public:
      *  past 4096 in a tick, the rest are left out. */
     virtual void AddPointLight(const PointLight &light) = 0;
 
+    /** Adds a glow to this tick, in the scene of the camera now set: see Glow. Past 1024 in a tick, the rest are left out. */
+    virtual void AddGlow(const Glow &glow) = 0;
+
     /** Gives this tick's sun, in the scene of the camera now set, which is then the scene point lights light too: see Sun. The last given wins. */
     virtual void SetSun(const Sun &sun) = 0;
 

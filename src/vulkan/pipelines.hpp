@@ -79,6 +79,7 @@ constexpr std::uint32_t kObjectWater = 256;       // unlit water drawn from what
 constexpr std::uint32_t kMostPointLights = 256;       // that a frame lights: the nearest the camera
 constexpr std::uint32_t kMostGivenPointLights = 4096; // that a tick takes
 constexpr std::size_t   kMostHeats = 256;            // heat sources a tick takes
+constexpr std::size_t   kMostGlows = 1024;           // glows a tick takes
 constexpr std::uint32_t kClusterTilesX = 16;
 constexpr std::uint32_t kClusterTilesY = 9;
 constexpr std::uint32_t kClusterSlices = 24;
@@ -195,6 +196,14 @@ struct HeatConstants {
     float more[4];        // nearer than this eye distance nothing is bent; the most bend, a share of the half width; time in seconds; the source's own phase
 };
 static_assert(sizeof(HeatConstants) <= kFullFrameConstantBytes);
+
+// What glow.frag is pushed, for one glow.
+struct GlowConstants {
+    float unproject_w[4]; // the scene projection's inverse, its last row: (ndc x, ndc y, depth, 1) to 1 / w
+    float place[4];       // its middle in the screen's 0 to 1, across and down; its radius there, across and down
+    float color[4];       // its light at its middle, in linear light; the eye distance (clip w) of its front
+};
+static_assert(sizeof(GlowConstants) <= kFullFrameConstantBytes);
 
 // What the output pass is pushed, laid out as output.frag's block is. Patches are in the output's pixels: left, top, right, bottom.
 struct OutputConstants {
@@ -339,6 +348,8 @@ public:
     /** Bloom: the pyramid's levels down (bloom_down) and each added to the one above, the last to the screen (bloom_up), taking FullFrameLayout and BloomConstants: see Bloom in renderer.cpp. */
     VkPipeline                    BloomDown() const { return bloom_down_; }
     VkPipeline                    BloomUp() const { return bloom_up_; }
+    /** A glow's heart added to bloom's first level (glow.frag): FullFrameLayout, the scene's depth at binding 0, GlowConstants. */
+    VkPipeline                    Glow() const { return glow_; }
     /** Sets what a material says of depth, culling and the stencil, after binding its pipeline. */
     static void                   SetDrawState(VkCommandBuffer commands, const Material &material);
     /** Draws a finished picture over the whole of an image of this format. */
@@ -421,6 +432,8 @@ private:
     std::array<VkShaderModule, 2>     bloom_modules_ = {};
     VkPipeline                        bloom_down_ = VK_NULL_HANDLE;
     VkPipeline                        bloom_up_ = VK_NULL_HANDLE;
+    VkShaderModule                    glow_module_ = VK_NULL_HANDLE;
+    VkPipeline                        glow_ = VK_NULL_HANDLE;
     VkPipeline                        shadow_fog_ = VK_NULL_HANDLE;
     VkPipeline                        depth_copy_ = VK_NULL_HANDLE;
     VkPipeline                        heat_ = VK_NULL_HANDLE;

@@ -101,6 +101,8 @@ void DeclareUses(const Tick &tick, Tick::StepRecord &step, const std::function<b
         } else if (std::holds_alternative<Tick::ApplyFocus>(command) || std::holds_alternative<Tick::ApplyHeat>(command)) {
             // Only ever on the screen: what's drawn there so far, and its depth, laid back on it.
             step.reads.screen = step.reads.screen_depth = step.writes.screen = true;
+        } else if (std::holds_alternative<Tick::DrawGlows>(command)) {
+            step.reads.screen_depth = true; // into an image of their own, which bloom adds at the finish
         } else if (std::holds_alternative<Tick::EndLinear>(command)) {
             step.reads.screen = step.writes.screen = true; // finished in place
         }

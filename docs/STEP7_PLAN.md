@@ -112,8 +112,24 @@ Every slice ends with all 54 scenes captured, slice 0's included. Exact comparis
      yellow; the temple's one light, from thousands of units away, gives its whole map its purple; an interior object lights itself faintly. As point
      lights they would spill onto their neighbours, and the temple would lose its mood, so they stay directional lights on their part, in linear light
      as every light is.
-   - **Not yet:** the opening's fires; halos made over as a point light and a bloom core (for the owner to judge). Event scripts' `_SET_NPC_PLIGHT`
-     stays the game's on the character it names, as scripted lights still win (4b).
+   - **The opening's fires** light what's around them (`GiveOpeningFireLight`, built 2026-11-15); its purple lamps and the shrine's candles give none.
+     Event scripts' `_SET_NPC_PLIGHT` stays the game's on the character it names, as scripted lights still win (4b).
+   - **Halos as glows, built 2026-11-16** (the owner's decision 16). `CFireOmni`'s halo, the large flickering sprite, gives way to a glow wherever its
+     fire also gives its light as a point light (`HaloAsGlow` around the towns' and interiors' effects, the dungeons' fires and the opening's fires
+     drawn whole): the pool it threw is the point light's, and the flame itself glows.
+     - **Noktus:** `Renderer::AddGlow` (`Glow`: a place, a light in linear light at its middle, a radius, and how far in front of it its own lamp
+       may stand without hiding it). Each is drawn where it was given (`Tick::DrawGlows`), hidden a pixel at a time where the scene's depth is in
+       front of it, into an image at bloom's first level's size, which `Bloom` adds to that level before the levels below are made, so the
+       pyramid spreads it. A far glow is never under 1.5 of that image's pixels, its light shared over them. A glow given after the scene was
+       finished is laid on the screen spread three times as wide, its light shared over that. Needs linear light and bloom. `tests/bloom.cpp`.
+     - **Chronicle:** the glow is as wide as the flame drawn inside the halo (a fifth of the halo's width each side), 3 times the fire's warm
+       light at its middle, seen through what stands as far in front as the game drew its halo (`camera_offset`). `DC_NOKTUS_HALOS=1` draws the
+       game's halos, to compare. Once the scene's light is ended in a tick, the game's halo stands.
+     - **The dungeons keep the game's halos** until step 11's modern fire: their fires' shimmer bridge ends the scene's light before they're
+       drawn (`CDungeonMap::DrawRaster`), as the fires' additive sprites washed the torches orange in linear light.
+     - **Seen:** Queens' and Norune's night lamps and the temple's braziers glow from the flame. The shipwreck's warm haze at the top of the
+       screen came from a fire just behind the camera, smeared across the screen by the game's sprite.
+     - **For the owner:** the glow's size and strength in play. Bloom's strength (`DC_NOKTUS_BLOOM`) scales the glows too.
 6. **Interiors, faces and the frame-name flags.**
    - **Built 2026-11-14:**
      - **Interiors:** the map is drawn with point lights kept off (`MeshDraw::point_lit`, Chronicle's `render::SetPointLit` around the interior's map),

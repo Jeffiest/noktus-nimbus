@@ -19,6 +19,7 @@ public:
     void SetCamera(const noktus::Camera &) override {}
     void SetSceneLight(const noktus::SceneLight &) override {}
     void AddPointLight(const noktus::PointLight &) override {}
+    void AddGlow(const noktus::Glow &) override {}
     void SetSun(const noktus::Sun &) override {}
     noktus::SurfaceId Surface(const noktus::SurfaceDesc &) override { return noktus::SurfaceId::None; }
     void DrawTo(noktus::SurfaceId) override {}

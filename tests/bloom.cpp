@@ -89,6 +89,44 @@ Seen Square(bool linear, float bloom, float grey, float emissive, float pixels_w
     return {at(width / 2, height / 2), at(width / 2 - 32 - 16, height / 2), at(2, 2), around};
 }
 
+// A glow at eye depth 3 in the middle of a black frame, its radius a tenth of a unit (about 11 pixels), with a grey wall square across the middle
+// at the depth asked (0 for none). Seen: the middle, and 24 pixels beside it, past the glow's own edge, where only bloom reaches.
+Seen GlowSeen(float bloom, float wall_at, float seen_through = 0.0f, bool after_finish = false) {
+    TestWindow         window(640, 480);
+    noktus::VulkanHost host = window.Host();
+    host.clear_color = {0, 0, 0, 1};
+    host.linear = true;
+    host.bloom = bloom;
+    auto renderer = noktus::CreateVulkanRenderer(host);
+    renderer->SetCamera({kIdentity, kPerspective});
+    renderer->BeginTick();
+    if (wall_at > 0.0f) {
+        const noktus::Color                    colour = {0.4f, 0.4f, 0.4f, 1};
+        const float                            z = wall_at;
+        const std::array<noktus::Vertex3D, 4>  wall = {noktus::Vertex3D{.position = {-0.5f * z, -0.5f * z, z}, .color = colour}, noktus::Vertex3D{.position = {0.5f * z, -0.5f * z, z}, .color = colour},
+                                                       noktus::Vertex3D{.position = {0.5f * z, 0.5f * z, z}, .color = colour}, noktus::Vertex3D{.position = {-0.5f * z, 0.5f * z, z}, .color = colour}};
+        constexpr std::array<std::uint32_t, 6> indices = {0, 1, 2, 0, 2, 3};
+        noktus::MeshDraw                       draw;
+        draw.transform = draw.local = draw.projection = kIdentity;
+        draw.material.lit = false;
+        draw.material.fogged = false;
+        draw.vertex_colors = true;
+        draw.index_count = 6;
+        renderer->SetPass(noktus::Pass::Ground);
+        renderer->Draw(wall, indices, draw);
+    }
+    if (after_finish) {
+        renderer->EndLinearLight();
+    }
+    renderer->AddGlow({.position = {0.0f, 0.0f, 3.0f}, .color = {8.0f, 8.0f, 8.0f, 1.0f}, .size = 0.1f, .seen_through = seen_through});
+    renderer->EndTick();
+    std::uint32_t                   width = 0;
+    std::uint32_t                   height = 0;
+    const std::vector<std::uint8_t> pixels = noktus::ReadScreen(*renderer, &width, &height);
+    const auto at = [&](std::uint32_t x, std::uint32_t y) { return static_cast<int>(pixels[(static_cast<std::size_t>(y) * width + x) * 4]); };
+    return {at(width / 2, height / 2), at(width / 2 - 24, height / 2), at(2, 2), 0};
+}
+
 } // namespace
 
 int main() {
@@ -134,6 +172,30 @@ int main() {
     const Seen encoded_glowing = Square(false, 1.0f, 1.0f, 1.0f);
     std::printf("without linear light: grey %d, giving off light %d, beside %d\n", encoded.square, encoded_glowing.square, encoded_glowing.beside);
     Check("without linear light, light of its own changes nothing", encoded.square == encoded_glowing.square && encoded_glowing.beside <= 1);
+
+    // A glow (Glow): its heart past white, spread round by bloom; hidden by what stands in front of it, not by what's behind.
+    const Seen glow = GlowSeen(1.0f, 0.0f);
+    const Seen behind = GlowSeen(1.0f, 5.0f);
+    const Seen wall = GlowSeen(1.0f, 0.0f + 2.0f);
+    const Seen unbloomed_glow = GlowSeen(0.0f, 0.0f);
+    std::printf("a glow: middle %d, beside %d; before a wall %d, %d; behind one %d, %d; without bloom %d\n", glow.square, glow.beside, behind.square,
+                behind.beside, wall.square, wall.beside, unbloomed_glow.square);
+    Check("a glow brightens its place and blooms round it", glow.square >= 64 && glow.beside >= 4);
+    Check("a glow before a wall shows over it", behind.square >= glow.square - 2 && behind.beside >= glow.beside - 2);
+    const Seen plain_wall = Square(true, 0.0f, 0.4f, 0.0f, 640.0f, 480.0f);
+    Check("a wall in front hides it", std::abs(wall.square - plain_wall.square) <= 2 && std::abs(wall.beside - plain_wall.square) <= 2);
+    Check("without bloom there's no glow", unbloomed_glow.square <= 1);
+    // A lamp's glass a unit in front of its glow doesn't hide it, where the glow is seen through more than that.
+    const Seen through = GlowSeen(1.0f, 2.0f, 1.5f);
+    std::printf("a glow seen through a wall a unit in front: middle %d, beside %d\n", through.square, through.beside);
+    Check("what it's seen through doesn't hide it", through.square >= glow.square - 2 && through.beside >= glow.beside - 2);
+
+    // Given after the scene was finished, a glow is laid on the screen, spread as bloom would have spread it, still hidden by what's in front.
+    const Seen late = GlowSeen(1.0f, 0.0f, 0.0f, true);
+    const Seen late_hidden = GlowSeen(1.0f, 2.0f, 0.0f, true);
+    std::printf("a glow after the finish: middle %d, beside %d; behind a wall %d, %d\n", late.square, late.beside, late_hidden.square, late_hidden.beside);
+    Check("a glow after the finish still shows", late.square >= 64);
+    Check("a glow after the finish is hidden by what's in front", std::abs(late_hidden.square - plain_wall.square) <= 2);
 
     std::printf("%s\n", g_failures == 0 ? "all passed" : "FAILURES");
     return g_failures == 0 ? 0 : 1;

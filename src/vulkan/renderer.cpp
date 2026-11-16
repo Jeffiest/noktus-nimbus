@@ -499,6 +499,29 @@ public:
         tick_->point_lights.push_back({kept, tick_->ViewIndex(camera_.view), camera_.projection});
     }
 
+    void AddGlow(const Glow &glow) override {
+        if (!in_tick_ || recording_to_ != TextureId::None || tick_->glows.size() >= kMostGlows) {
+            return; // only ever over the screen
+        }
+        const auto finite = [](std::initializer_list<float> values) { return std::ranges::all_of(values, [](float value) { return std::isfinite(value); }); };
+        if (!finite({glow.position.x, glow.position.y, glow.position.z, glow.color.r, glow.color.g, glow.color.b, glow.size, glow.seen_through}) || !(glow.size > 0.0f)) {
+            return;
+        }
+        Glow kept = glow;
+        kept.color = {std::max(glow.color.r, 0.0f), std::max(glow.color.g, 0.0f), std::max(glow.color.b, 0.0f), 1.0f};
+        tick_->glows.push_back({kept, tick_->ViewIndex(camera_.view), camera_.projection});
+        // Glows given one after another are drawn together: the last command grows, which nothing that reads a recorded command minds, as a
+        // DrawGlows is a fence in the frame's order and its uses are declared by its kind alone.
+        const auto index = static_cast<std::uint32_t>(tick_->glows.size() - 1);
+        if (!tick_->commands.empty() && tick_->passes.back() == PassNow()) {
+            if (auto *const last = std::get_if<Tick::DrawGlows>(&tick_->commands.back()); last != nullptr && last->first + last->count == index) {
+                last->count++;
+                return;
+            }
+        }
+        tick_->Record(Tick::DrawGlows{index, 1}, PassNow());
+    }
+
     void ApplyHeat(std::span<const HeatSource> sources) override {
         if (!in_tick_ || recording_to_ != TextureId::None) {
             return; // only ever over the screen
@@ -1858,6 +1881,7 @@ private:
     // Draws a tick as one frame: for the first time, or for a moment between ticks.
     bool Play(const Tick &tick, const Moment *moment, bool show) {
         moment_ = moment;
+        glows_drawn_ = false;
         showing_ = show && gpu_.HasWindow();
         restoring_bytes_ = RestoringBytes(tick);
         const bool motion = MotionWanted();
@@ -3435,6 +3459,145 @@ private:
                 VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT, 1, kDepthAspects);
     }
 
+    // Glows (DrawGlows), where the game drew its halos: each hidden a pixel at a time where the scene's depth, as it stands here, is in front of it, and
+    // added into an image of their own at bloom's first level's size, which Bloom adds to that level at the finish. Only on the screen, before the
+    // split, with linear light and bloom. Given after the scene was finished (an interface or a fade finished it first), when bloom has had its
+    // chance, a glow is laid on the screen itself, as it now stands in the display's encoding: spread kGlowLateSpread times as wide, its light
+    // shared over that, as bloom would have spread it.
+    void Run(const Tick &tick, const Tick::DrawGlows &step) {
+        if (drawing_to_ != TextureId::None || split_ || !host_.linear || !(host_.bloom > 0.0f) || depth_read_view_ == VK_NULL_HANDLE ||
+            pipelines_.Glow() == VK_NULL_HANDLE) {
+            return;
+        }
+        const bool late = !scene_linear_;
+        // At bloom's first level's size, as Bloom makes it; late, at the screen's.
+        const std::uint32_t width = late ? target_width_ : std::max(1u, (target_width_ + 1) / 2);
+        const std::uint32_t height = late ? target_height_ : std::max(1u, (target_height_ + 1) / 2);
+        glows_placed_.clear();
+        const std::size_t end = std::min<std::size_t>(tick.glows.size(), static_cast<std::size_t>(step.first) + step.count);
+        for (std::size_t i = step.first; i < end; i++) {
+            const Tick::GlowRecord &record = tick.glows[i];
+            if (record.view >= views_.size()) {
+                continue;
+            }
+            const Mat4 &view = views_[record.view];
+            const Mat4 &projection = record.projection;
+            Mat4        inverse{};
+            if (projection[15] != 0.0f || !Invert(projection, &inverse)) {
+                continue; // a glow is seen in perspective
+            }
+            const Vec3                &p = record.glow.position;
+            const std::array<float, 3> eye = {view[0] * p.x + view[4] * p.y + view[8] * p.z + view[12], view[1] * p.x + view[5] * p.y + view[9] * p.z + view[13],
+                                              view[2] * p.x + view[6] * p.y + view[10] * p.z + view[14]};
+            std::array<float, 4>       clip = {};
+            for (int row = 0; row < 4; row++) {
+                clip[row] = projection[row] * eye[0] + projection[4 + row] * eye[1] + projection[8 + row] * eye[2] + projection[12 + row];
+            }
+            // In front of the eye by more than its own size: a glow the camera stands in isn't seen as one.
+            if (!(clip[3] > record.glow.size)) {
+                continue;
+            }
+            // Its radius on the screen, from how far across a point its size beside it falls. Never under kGlowLeastPixels of the image it's drawn
+            // into: a far glow keeps its light, spread over that, so a distant lamp is still a point that blooms, as the eye sees one.
+            float       across = std::abs(projection[0]) * record.glow.size / clip[3] * 0.5f;
+            float       down = std::abs(projection[5]) * record.glow.size / clip[3] * 0.5f;
+            float       dimmed = 1.0f;
+            if (late) {
+                across *= kGlowLateSpread;
+                down *= kGlowLateSpread;
+                dimmed = host_.bloom / (kGlowLateSpread * kGlowLateSpread);
+            }
+            const float pixels = std::min(across * static_cast<float>(width), down * static_cast<float>(height));
+            if (pixels < kGlowLeastPixels && pixels > 0.0f) {
+                const float grown = kGlowLeastPixels / pixels;
+                across *= grown;
+                down *= grown;
+                dimmed /= grown * grown;
+            }
+            GlowConstants constants = {};
+            for (int c = 0; c < 4; c++) {
+                constants.unproject_w[c] = inverse[c * 4 + 3];
+            }
+            constants.place[0] = clip[0] / clip[3] * 0.5f + 0.5f;
+            constants.place[1] = clip[1] / clip[3] * 0.5f + 0.5f;
+            constants.place[2] = across;
+            constants.place[3] = down;
+            constants.color[0] = record.glow.color.r * dimmed;
+            constants.color[1] = record.glow.color.g * dimmed;
+            constants.color[2] = record.glow.color.b * dimmed;
+            constants.color[3] = clip[3] - std::max(record.glow.size, record.glow.seen_through);
+            if (constants.place[0] + across <= 0.0f || constants.place[0] - across >= 1.0f || constants.place[1] + down <= 0.0f || constants.place[1] - down >= 1.0f ||
+                !(across > 0.0f) || !(down > 0.0f)) {
+                continue;
+            }
+            glows_placed_.push_back(constants);
+        }
+        if (glows_placed_.empty()) {
+            return;
+        }
+        PauseRendering();
+        const VkCommandBuffer   commands = frames_[frame_index_].commands;
+        constexpr VkImageLayout kAttachment = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+        constexpr VkImageLayout kReading = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
+        CopiesDone(commands);
+        Barrier(commands, depth_image_, kAttachment, kReading, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, 1, kDepthAspects);
+        if (!late) {
+            MakeWorkImage(commands, glow_image_, width, height, 0);
+        }
+        VkRenderingAttachmentInfo attachment = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+        attachment.imageView = late ? target_.view : glow_image_.view;
+        attachment.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+        attachment.loadOp = late || glows_drawn_ ? VK_ATTACHMENT_LOAD_OP_LOAD : VK_ATTACHMENT_LOAD_OP_CLEAR; // cleared by the frame's first
+        attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        attachment.clearValue.color = {{0.0f, 0.0f, 0.0f, 0.0f}};
+        VkRenderingInfo rendering = {VK_STRUCTURE_TYPE_RENDERING_INFO};
+        rendering.renderArea.extent = {width, height};
+        rendering.layerCount = 1;
+        rendering.colorAttachmentCount = 1;
+        rendering.pColorAttachments = &attachment;
+        vkCmdBeginRendering(commands, &rendering);
+        vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.Glow());
+        const VkViewport viewport = {0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height), 0.0f, 1.0f};
+        vkCmdSetViewport(commands, 0, 1, &viewport);
+        Material point;
+        point.filter = Filter::Nearest;
+        point.wrap_u = point.wrap_v = Wrap::Clamp;
+        const VkDescriptorImageInfo depth = {pipelines_.SamplerFor(point), depth_read_view_, kReading};
+        VkWriteDescriptorSet        write = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+        write.descriptorCount = 1;
+        write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        write.pImageInfo = &depth;
+        pipelines_.PushDescriptors()(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.FullFrameLayout(), 0, 1, &write);
+        const auto pixel = [](float at, std::uint32_t size, bool up) {
+            const float held = std::clamp(at, 0.0f, 1.0f) * static_cast<float>(size);
+            return static_cast<std::int32_t>(up ? std::ceil(held) : std::floor(held));
+        };
+        // Cleared whole by the first, though nothing may land: so a glow drawn nowhere still leaves the image clean for Bloom.
+        const VkRect2D whole = {{0, 0}, {width, height}};
+        vkCmdSetScissor(commands, 0, 1, &whole);
+        for (const GlowConstants &constants : glows_placed_) {
+            const float    *place = constants.place;
+            PixelRect area = {pixel(place[0] - place[2], width, false), pixel(place[1] - place[3], height, false), pixel(place[0] + place[2], width, true),
+                              pixel(place[1] + place[3], height, true)};
+            if (late && LetterboxedHere()) {
+                area = Both(area, FramePixels()); // the screen's bars stay black
+            }
+            if (area.right <= area.left || area.bottom <= area.top) {
+                continue;
+            }
+            const VkRect2D scissor = {{area.left, area.top}, {static_cast<std::uint32_t>(area.right - area.left), static_cast<std::uint32_t>(area.bottom - area.top)}};
+            vkCmdSetScissor(commands, 0, 1, &scissor);
+            vkCmdPushConstants(commands, pipelines_.FullFrameLayout(), VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(constants), &constants);
+            vkCmdDraw(commands, 3, 1, 0, 0);
+        }
+        vkCmdEndRendering(commands);
+        glows_drawn_ = glows_drawn_ || !late;
+        CopiesDone(commands);
+        Barrier(commands, depth_image_, kReading, kAttachment, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT, 1, kDepthAspects);
+    }
+
     // EndLinearLight: the screen finished in place now, whatever's still to come.
     void Run(const Tick &, const Tick::EndLinear &) {
         FinishScene();
@@ -4825,7 +4988,7 @@ private:
             motion_image_ = {};
             reactive_image_ = {};
         }
-        for (Image *image : {&taa_history_[0], &taa_history_[1], &smaa_edges_, &smaa_weights_, &smaa_result_, &focus_half_[0], &focus_half_[1], &haze_copy_, &bloom_[0], &bloom_[1], &bloom_[2], &bloom_[3], &bloom_[4], &bloom_[5], &bloom_[6], &bloom_[7], &occlusion_depth_, &occlusion_mask_, &occlusion_raw_, &occlusion_}) {
+        for (Image *image : {&taa_history_[0], &taa_history_[1], &smaa_edges_, &smaa_weights_, &smaa_result_, &focus_half_[0], &focus_half_[1], &haze_copy_, &bloom_[0], &bloom_[1], &bloom_[2], &bloom_[3], &bloom_[4], &bloom_[5], &bloom_[6], &bloom_[7], &glow_image_, &occlusion_depth_, &occlusion_mask_, &occlusion_raw_, &occlusion_}) {
             if (image->image != VK_NULL_HANDLE) {
                 gpu_.DestroyImage(*image);
                 *image = {};
@@ -5196,6 +5359,12 @@ private:
         const auto      read = [&](const Image &image) { return std::array<VkDescriptorImageInfo, 1>{{{linear, image.view, VK_IMAGE_LAYOUT_GENERAL}}}; };
         BloomConstants  constants = {.threshold = kBloomThreshold, .knee = kBloomKnee, .strength = 1.0f, .first = from_encoded ? 2.0f : 1.0f};
         FramePass(commands, bloom_[0], pipelines_.BloomDown(), read(target_), constants, false);
+        if (glows_drawn_) {
+            // The frame's glows (DrawGlows) added to the first level, before the levels below are made from it, so the pyramid spreads them as it
+            // spreads light past white.
+            FramePass(commands, bloom_[0], pipelines_.BloomUp(), read(glow_image_), constants, true);
+        }
+        glows_drawn_ = false;
         constants.first = 0.0f;
         for (int level = 1; level < levels; level++) {
             FramePass(commands, bloom_[level], pipelines_.BloomDown(), read(bloom_[level - 1]), constants, false);
@@ -6608,6 +6777,11 @@ private:
         HeatConstants constants;
         VkRect2D      scissor{};
     };
+    static constexpr float                kGlowLeastPixels = 1.5f;    // the smallest a glow's radius is drawn, in bloom's first level's pixels
+    static constexpr float                kGlowLateSpread = 3.0f;     // how much wider a glow given after the finish is laid on the screen
+    std::vector<GlowConstants>            glows_placed_;              // render thread: the glows of a step, as they fall on the screen
+    Image                                 glow_image_;                // the frame's glows, at bloom's first level's size, for Bloom to add
+    bool                                  glows_drawn_ = false;       // while playing: glows were drawn into glow_image_ this frame
     std::vector<HeatPlaced>               heat_placed_;               // render thread: the heat sources of a step, as they fall on the screen
     Fog                                   scene_fog_;                 // while playing: the fog of the last fogged mesh on the screen, which the shadows fade by
     Mat4                                  scene_projection_{};        // while playing: that mesh's eye to clip

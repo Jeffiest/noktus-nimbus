@@ -118,6 +118,16 @@ struct PointLight {
     float     size = 1.0f;           /**< The light's own size: nearer than this, it gives no more than here, as a flame or a bulb isn't a point. */
 };
 
+/** The bright heart of a flame or a lamp, seen: light past white where it burns, which bloom spreads into the glow around it. What stands in front of
+ *  it hides it. Drawn only with linear light and bloom (VulkanHost::linear, bloom), as the light it gives is a PointLight's. */
+struct Glow {
+    Vec3  position; /**< In the world: its middle. */
+    Color color;    /**< In linear light, at its middle, easing to nothing at its edge; past 1 it blooms. */
+    float size = 1.0f; /**< Its radius, in the world's units. */
+    float seen_through = 0.0f; /**< How far in front of its middle, towards the eye, what stands there still doesn't hide it: a lamp's own glass and
+                                    housing, the flame's own body. Never less than its size. */
+};
+
 /** Hot air rising over something burning, which bends what's seen through it. */
 struct HeatSource {
     Vec3  position;        /**< In the world: where the heat rises from, the foot of the flame. */
