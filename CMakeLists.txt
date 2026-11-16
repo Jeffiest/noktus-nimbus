@@ -33,6 +33,13 @@ foreach(shader draw2d.vert draw2d.frag mesh.vert interface.frag)
         DEPENDS src/vulkan/shaders/${shader} src/vulkan/shaders/colour.glsl src/vulkan/shaders/object.glsl src/vulkan/shaders/lights.glsl)
     list(APPEND NOKTUS_SHADERS ${NOKTUS_SHADER_DIR}/${symbol}_motion.h)
 endforeach()
+# The shadow's fragment shader writing ambient occlusion's mask of characters as well.
+add_custom_command(
+    OUTPUT ${NOKTUS_SHADER_DIR}/shadow_frag_mask.h
+    COMMAND ${GLSLANG_VALIDATOR} -V --target-env vulkan1.3 --quiet -DMASK --vn k_shadow_frag_mask -o ${NOKTUS_SHADER_DIR}/shadow_frag_mask.h
+            ${CMAKE_CURRENT_SOURCE_DIR}/src/vulkan/shaders/shadow.frag
+    DEPENDS src/vulkan/shaders/shadow.frag)
+list(APPEND NOKTUS_SHADERS ${NOKTUS_SHADER_DIR}/shadow_frag_mask.h)
 # Meshes' own fragment shader, with and without motion: draw2d.frag lighting each pixel of a lit mesh.
 foreach(variant mesh_frag mesh_frag_motion mesh_frag_refract)
     set(defines -DMESH)

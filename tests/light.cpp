@@ -257,7 +257,8 @@ std::vector<int> SunShadowRow(const Shaded &shaded) {
 // off, facing left (towards the eye's side). The back quad's corner with it is at pixel 384 along the middle row, the side wall running from there to 448.
 // Lit by an ambient and a light shining down the view, or not; the scene lit by one point light giving nothing, far behind, or with no lights at all.
 // Returns the red level along the middle row.
-std::vector<int> CornerRow(bool occlusion, float ambient, float light, bool point_light = true, noktus::Pass back_pass = noktus::Pass::Ground) {
+std::vector<int> CornerRow(bool occlusion, float ambient, float light, bool point_light = true, noktus::Pass back_pass = noktus::Pass::Ground,
+                           noktus::Pass side_pass = noktus::Pass::Ground) {
     TestWindow         window(640, 480);
     noktus::VulkanHost host = window.Host();
     host.clear_color = {0, 0, 0, 1};
@@ -318,7 +319,9 @@ std::vector<int> CornerRow(bool occlusion, float ambient, float light, bool poin
     renderer->SetPass(noktus::Pass::Ground);
     noktus::MeshDraw side_draw = draw;
     side_draw.key = static_cast<noktus::ObjectKey>(2);
+    renderer->SetPass(side_pass);
     renderer->Draw(side, indices, side_draw);
+    renderer->SetPass(noktus::Pass::Ground);
     renderer->EndTick();
     std::uint32_t                   width = 0;
     std::uint32_t                   height = 0;
@@ -519,10 +522,14 @@ int main() {
         const std::vector<int> unlit_scene = CornerRow(true, 0.5f, 0.0f, false);
         std::printf("ambient occlusion with no lights in the frame: at the corner %d, with them %d\n", unlit_scene[380], occluded[380]);
         Check("ambient occlusion doesn't need the frame's lights", std::abs(unlit_scene[380] - occluded[380]) <= 1);
-        // A character isn't darkened by it (its art is shaded by hand), but still darkens what's around it: the back quad drawn as a character.
-        const std::vector<int> character = CornerRow(true, 0.5f, 0.0f, true, noktus::Pass::Characters);
-        std::printf("ambient occlusion on a character at the corner %d (without %d); the wall beside it %d\n", character[380], open[380], character[388]);
-        Check("a character isn't darkened by ambient occlusion, and still darkens the world", std::abs(character[380] - open[380]) <= 1 && character[388] < open[388] - 2);
+        // A character is darkened by the world (the back quad drawn as one, the wall beside it the world's), and darkens it; never by itself or another
+        // character (both drawn as characters: its hat's brim over its face).
+        const std::vector<int> by_world = CornerRow(true, 0.5f, 0.0f, true, noktus::Pass::Characters);
+        const std::vector<int> by_itself = CornerRow(true, 0.5f, 0.0f, true, noktus::Pass::Characters, noktus::Pass::Characters);
+        std::printf("ambient occlusion on a character at the corner: by the world %d, by itself %d (without %d); the world's wall beside it %d\n", by_world[380],
+                    by_itself[380], open[380], by_world[388]);
+        Check("a character is darkened by the world, and darkens it", by_world[380] < open[380] - 12 && by_world[388] < open[388] - 2);
+        Check("a character isn't darkened by itself or another", std::abs(by_itself[380] - open[380]) <= 1 && std::abs(by_itself[388] - open[388]) <= 1);
     }
 
     std::printf("%s\n", g_failures == 0 ? "all passed" : "FAILURES");

@@ -15,8 +15,11 @@ layout(push_constant) uniform Occlusion {
 } occlusion_;
 
 layout(set = 0, binding = 0) uniform sampler2D depth; // reversed (nearer is more, 0 nothing drawn), read nearest
+layout(set = 0, binding = 1) uniform sampler2D mask;  // 1 where a character was drawn: a character is darkened by the world alone, never by
+                                                      // itself (its hat's brim and hair over its face) or another
 
-layout(location = 0) out vec4 out_color; // r: the share of the ambient that reaches, g: the eye distance (clip w), for the blur and the meshes
+layout(location = 0) out vec4 out_color; // r: the share of the ambient that reaches, g: the eye distance (clip w), b: a character, for the blur and
+                                         // the meshes
 
 const int   kDirections = 4;
 const int   kSteps = 4;
@@ -48,12 +51,13 @@ void main() {
         out_color = vec4(1.0, kNothing, 0.0, 1.0);
         return;
     }
+    const float character = textureLod(mask, uv, 0.0).r;
     const vec3  here = eye.xyz / eye.w;
     const float distance_ = min(1.0 / eye.w, kNothing);
     const float reach = occlusion_.radius * occlusion_.pixels_per_unit / distance_;
     vec3        normal = cross(Across(uv, here, vec2(occlusion_.pixel.x, 0.0)), Across(uv, here, vec2(0.0, occlusion_.pixel.y)));
     if (reach < 1.0 || !(dot(normal, normal) > 0.0) || any(isinf(normal)) || any(isnan(normal))) {
-        out_color = vec4(1.0, distance_, 0.0, 1.0); // too far for its radius to cover a texel, or no surface to speak of
+        out_color = vec4(1.0, distance_, character, 1.0); // too far for its radius to cover a texel, or no surface to speak of
         return;
     }
     normal = normalize(normal);
@@ -77,7 +81,7 @@ void main() {
                 break;
             }
             const float there = textureLod(depth, at, 0.0).r;
-            if (!(there > 0.0)) {
+            if (!(there > 0.0) || (character > 0.5 && textureLod(mask, at, 0.0).r > 0.5)) {
                 continue;
             }
             const vec3  towards = EyeAt(at, there) - here;
@@ -90,5 +94,5 @@ void main() {
         }
     }
     const float reaching = clamp(1.0 - occlusion_.strength * occluded / float(kDirections * kSteps), 0.0, 1.0);
-    out_color = vec4(reaching, distance_, 0.0, 1.0);
+    out_color = vec4(reaching, distance_, character, 1.0);
 }

@@ -15,12 +15,19 @@ layout(push_constant) uniform Caster {
 
 layout(location = 0) in vec2 v_uv;
 layout(location = 1) in float v_alpha;
+#ifdef MASK
+layout(location = 0) out vec4 out_mask; // ambient occlusion's depth first: 1 where a character is drawn
+#endif
 
 const uint kCutout = 1u;
 const uint kNoTextureAlpha = 4u; // the texture's alpha doesn't count: missing_alpha stands in
 const uint kBlackIsClear = 8u;   // and black texels are clear
+const uint kCharacter = 16u;     // with MASK: a character
 
 void main() {
+#ifdef MASK
+    out_mask = vec4((caster.flags & kCharacter) != 0u ? 1.0 : 0.0);
+#endif
     if ((caster.flags & kCutout) == 0u) {
         return;
     }

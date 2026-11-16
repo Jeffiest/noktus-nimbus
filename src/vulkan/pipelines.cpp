@@ -21,6 +21,7 @@
 #include "cluster_comp.h"
 #include "sky_cube_comp.h"
 #include "shadow_frag.h"
+#include "shadow_frag_mask.h"
 #include "shadow_vert.h"
 #include "shadow_fog_frag.h"
 #include "depth_copy_frag.h"
@@ -277,6 +278,7 @@ Pipelines::~Pipelines() {
     for (const VkShaderModule module : occlusion_modules_) {
         vkDestroyShaderModule(device_, module, nullptr);
     }
+    vkDestroyShaderModule(device_, occlusion_mask_module_, nullptr);
     vkDestroyPipelineLayout(device_, shadow_layout_, nullptr);
     vkDestroyDescriptorSetLayout(device_, shadow_set_layout_, nullptr);
     vkDestroyShaderModule(device_, shadow_vertex_module_, nullptr);
@@ -423,9 +425,18 @@ void Pipelines::MakeShadowPipeline(VkPhysicalDevice physical) {
     info.pDynamicState = &dynamic;
     info.layout = shadow_layout_;
     Check(vkCreateGraphicsPipelines(device_, cache_, 1, &info, nullptr, &shadow_), "vkCreateGraphicsPipelines");
-    // Ambient occlusion's depth first: the same, from the screen's camera, nearer more as the screen's depth is, and nothing pushed back.
+    // Ambient occlusion's depth first: the same, from the screen's camera, nearer more as the screen's depth is, and nothing pushed back; with its
+    // mask of characters beside it.
     raster.depthBiasEnable = VK_FALSE;
     depth.depthCompareOp = VK_COMPARE_OP_GREATER;
+    occlusion_mask_module_ = Module(k_shadow_frag_mask, sizeof(k_shadow_frag_mask));
+    stages[1].module = occlusion_mask_module_;
+    rendering.colorAttachmentCount = 1;
+    rendering.pColorAttachmentFormats = &kSceneFormat;
+    VkPipelineColorBlendAttachmentState mask_blend = {};
+    mask_blend.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+    color_blend.attachmentCount = 1;
+    color_blend.pAttachments = &mask_blend;
     Check(vkCreateGraphicsPipelines(device_, cache_, 1, &info, nullptr, &occlusion_depth_), "vkCreateGraphicsPipelines");
 
     // Compared as it's sampled, and filtered across the four nearest texels where the GPU can filter its depth: outside the map, lit.

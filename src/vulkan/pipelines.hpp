@@ -111,6 +111,7 @@ constexpr std::uint32_t kShadowCutout = 1;         // casts only where its alpha
 constexpr std::uint32_t kShadowVertexAlpha = 2;    // its vertices' alpha counts
 constexpr std::uint32_t kShadowNoTextureAlpha = 4; // its texture's alpha doesn't: missing_alpha stands in
 constexpr std::uint32_t kShadowBlackIsClear = 8;   // and black texels are clear
+constexpr std::uint32_t kShadowCharacter = 16;     // ambient occlusion's depth: a character, marked in its mask
 constexpr VkDeviceSize kPointLightsOffset = sizeof(PointLightHeader);
 constexpr VkDeviceSize kClustersOffset = kPointLightsOffset + kMostPointLights * 2 * 16;
 constexpr VkDeviceSize kPointLightBytes = kClustersOffset + kClusterCount * kClusterStride * 4;
@@ -312,9 +313,10 @@ public:
     VkPipeline                    Finish() const { return finish_; }
     VkPipeline                    Shadow() const { return shadow_; }
     VkPipelineLayout              ShadowLayout() const { return shadow_layout_; }
-    /** Ambient occlusion's depth first: the shadow's shaders and ShadowLayout, into a depth alone of kShadowFormat, reversed (nearer is more) as the screen's. */
+    /** Ambient occlusion's depth first: the shadow's shaders and ShadowLayout, into a depth of kShadowFormat, reversed (nearer is more) as the screen's,
+     *  with a mask of kSceneFormat beside it, 1 where a character (kShadowCharacter) is drawn. */
     VkPipeline                    OcclusionDepth() const { return occlusion_depth_; }
-    /** Ambient occlusion from that depth (occlusion.frag), then its blur (occlusion_blur.frag): FullFrameLayout, the one image read at binding 0. */
+    /** Ambient occlusion from that depth and mask (occlusion.frag, bindings 0 and 1), then its blur (occlusion_blur.frag, binding 0): FullFrameLayout. */
     VkPipeline                    Occlusion() const { return occlusion_; }
     VkPipeline                    OcclusionBlur() const { return occlusion_blur_; }
     VkSampler                     ShadowSampler() const { return shadow_sampler_; }
@@ -430,6 +432,7 @@ private:
     VkPipeline                        shadow_ = VK_NULL_HANDLE;
     VkPipeline                        occlusion_depth_ = VK_NULL_HANDLE;
     std::array<VkShaderModule, 2>     occlusion_modules_ = {};
+    VkShaderModule                    occlusion_mask_module_ = VK_NULL_HANDLE;
     VkPipeline                        occlusion_ = VK_NULL_HANDLE;
     VkPipeline                        occlusion_blur_ = VK_NULL_HANDLE;
     VkSampler                         shadow_sampler_ = VK_NULL_HANDLE;

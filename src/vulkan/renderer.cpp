@@ -2523,6 +2523,7 @@ private:
         VkDeviceSize vertex_offset = 0;
         VkBuffer     indices = VK_NULL_HANDLE;
         VkDeviceSize index_offset = 0;
+        bool         character = false; // ambient occlusion's depth: drawn in the characters' pass, marked so in its mask
     };
 
     bool PlaceForDepth(const Tick &tick, std::size_t index, DepthDraw *draw) {
@@ -2554,7 +2555,7 @@ private:
         std::memcpy(constants.clip, clip.data(), sizeof(constants.clip));
         constants.alpha_reference = record.classed.rule == ClassRule::SoftEdges || material.alpha_test == AlphaTest::Always ? 0.5f : material.alpha_reference;
         constants.flags = (cutout ? kShadowCutout : 0u) | (record.draw.vertex_colors ? kShadowVertexAlpha : 0u) | (texture_alpha ? 0u : kShadowNoTextureAlpha) |
-                          (material.black_is_clear ? kShadowBlackIsClear : 0u);
+                          (material.black_is_clear ? kShadowBlackIsClear : 0u) | (draw.character ? kShadowCharacter : 0u);
         constants.missing_alpha = material.missing_alpha;
         constants.opacity = record.draw.opacity;
         const VkDescriptorImageInfo albedo = {pipelines_.SamplerFor(material), image.view, image.surface ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
@@ -2600,6 +2601,7 @@ private:
             const auto *mesh = std::get_if<Tick::Mesh>(&tick.commands[command]);
             DepthDraw   draw;
             if (mesh != nullptr && on_screen && Occludes(tick, command, mesh->index) && PlaceForDepth(tick, mesh->index, &draw)) {
+                draw.character = tick.passes[command] == Pass::Characters;
                 draws.push_back(draw);
             }
         }
@@ -2614,6 +2616,7 @@ private:
         if (occlusion_depth_.image == VK_NULL_HANDLE) {
             occlusion_depth_ = gpu_.MakeImage(width, height, 1, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, kShadowFormat);
         }
+        MakeWorkImage(commands, occlusion_mask_, width, height, 0);
         MakeWorkImage(commands, occlusion_raw_, width, height, 0);
         MakeWorkImage(commands, occlusion_, width, height, 0);
         Barrier(commands, occlusion_depth_.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, 0,
@@ -2625,9 +2628,19 @@ private:
         depth.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
         depth.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
         depth.clearValue.depthStencil = {0.0f, 0}; // reverse depth: 0 is far
+        // A character's own hat and hair would darken its face in blotches: which pixels are characters, so occlusion.frag can leave a
+        // character's cover of itself (and of another) out, and a character is darkened only by the world.
+        VkRenderingAttachmentInfo mask = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+        mask.imageView = occlusion_mask_.view;
+        mask.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+        mask.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+        mask.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        mask.clearValue.color = VkClearColorValue{{0.0f, 0.0f, 0.0f, 0.0f}};
         VkRenderingInfo rendering = {VK_STRUCTURE_TYPE_RENDERING_INFO};
         rendering.renderArea.extent = {width, height};
         rendering.layerCount = 1;
+        rendering.colorAttachmentCount = 1;
+        rendering.pColorAttachments = &mask;
         rendering.pDepthAttachment = &depth;
         vkCmdBeginRendering(commands, &rendering);
         vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.OcclusionDepth());
@@ -2642,6 +2655,7 @@ private:
             DrawDepth(commands, tick, draw, Multiply(Multiply(Multiply(record.projection, view), record.draw.projection), object_worlds_[draw.index]));
         }
         vkCmdEndRendering(commands);
+        CopiesDone(commands); // the mask, for the occlusion
         Barrier(commands, occlusion_depth_.image, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                 VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
                 VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, 1, VK_IMAGE_ASPECT_DEPTH_BIT);
@@ -2658,7 +2672,8 @@ private:
         point.filter = Filter::Nearest;
         point.wrap_u = point.wrap_v = Wrap::Clamp;
         const VkSampler                            nearest = pipelines_.SamplerFor(point);
-        const std::array<VkDescriptorImageInfo, 1> from_depth = {{{nearest, occlusion_depth_.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}}};
+        const std::array<VkDescriptorImageInfo, 2> from_depth = {
+            {{nearest, occlusion_depth_.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}, {nearest, occlusion_mask_.view, VK_IMAGE_LAYOUT_GENERAL}}};
         FramePass(commands, occlusion_raw_, pipelines_.Occlusion(), from_depth, constants, false);
         const std::array<VkDescriptorImageInfo, 1> from_raw = {{{nearest, occlusion_raw_.view, VK_IMAGE_LAYOUT_GENERAL}}};
         FramePass(commands, occlusion_, pipelines_.OcclusionBlur(), from_raw, OcclusionBlurConstants{kOcclusionTolerance}, false);
@@ -2749,7 +2764,6 @@ private:
             occluding_ = true;
         }
         object_pixels_.resize(tick.meshes.size());
-        occlusion_receives_.assign(tick.meshes.size(), 0);
         object_worlds_.resize(tick.meshes.size());
         // For water's reflection and the area's probe, which only a frame with water draws.
         const bool water = std::ranges::any_of(tick.meshes, [](const Tick::MeshRecord &record) { return record.draw.refracts; });
@@ -2767,7 +2781,6 @@ private:
                 if (!camera_found && !occluding_ && host_.ambient_occlusion && host_.linear && target == &target_ && tick.passes[index] != Pass::Sky) {
                     camera_found = OcclusionCamera(tick.meshes[mesh->index]);
                 }
-                occlusion_receives_[mesh->index] = tick.passes[index] != Pass::Characters;
                 object_pixels_[mesh->index] = {2.0f * target->scale_x / static_cast<float>(target->width) / 16.0f, 2.0f * target->scale_y / static_cast<float>(target->height) / 16.0f};
             }
         }
@@ -2952,7 +2965,7 @@ private:
                        (material.albedo != TextureId::None || draw.refracts ? kObjectTextured : 0u) | (draw.uv_source == UvSource::Screen ? kObjectScreenUv : 0u) |
                        (draw.uv_source == UvSource::World ? kObjectWorldUv : 0u) |
                        (in_scene ? kObjectInScene : 0u) | (in_scene && material.lit && draw.point_lit ? kObjectPointLights : 0u) | (water ? kObjectWater : 0u) |
-                       (occluding_ && material.lit && occlusion_receives_[index] != 0 && record.view == occlusion_view_ && record.projection == occlusion_projection_
+                       (occluding_ && material.lit && record.view == occlusion_view_ && record.projection == occlusion_projection_
                             ? kObjectOccluded
                             : 0u);
         std::memcpy(static_cast<std::uint8_t *>(frames_[frame_index_].objects.mapped) + index * kObjectStride, &object, sizeof(object));
@@ -4812,7 +4825,7 @@ private:
             motion_image_ = {};
             reactive_image_ = {};
         }
-        for (Image *image : {&taa_history_[0], &taa_history_[1], &smaa_edges_, &smaa_weights_, &smaa_result_, &focus_half_[0], &focus_half_[1], &haze_copy_, &bloom_[0], &bloom_[1], &bloom_[2], &bloom_[3], &bloom_[4], &bloom_[5], &bloom_[6], &bloom_[7], &occlusion_depth_, &occlusion_raw_, &occlusion_}) {
+        for (Image *image : {&taa_history_[0], &taa_history_[1], &smaa_edges_, &smaa_weights_, &smaa_result_, &focus_half_[0], &focus_half_[1], &haze_copy_, &bloom_[0], &bloom_[1], &bloom_[2], &bloom_[3], &bloom_[4], &bloom_[5], &bloom_[6], &bloom_[7], &occlusion_depth_, &occlusion_mask_, &occlusion_raw_, &occlusion_}) {
             if (image->image != VK_NULL_HANDLE) {
                 gpu_.DestroyImage(*image);
                 *image = {};
@@ -6641,9 +6654,7 @@ private:
     Image                                 occlusion_depth_;    // ambient occlusion's depth first, half the screen's size, made when first wanted
     Image                                 occlusion_raw_;      // its occlusion, and that blurred (occlusion_): the share of the ambient reaching, and eye distance
     Image                                 occlusion_;
-    // Each mesh this frame: whether ambient occlusion darkens it. Not the characters: within its reach, a hat's brim and hair cover a face, and
-    // their art is shaded by hand; they still darken the world around them.
-    std::vector<std::uint8_t>             occlusion_receives_;
+    Image                                 occlusion_mask_;     // with its depth first: 1 where a character was drawn, so it isn't darkened by itself
     SceneLight                            scene_light_;               // SetSceneLight's, recorded with each mesh draw
     std::map<MeshId, Mesh>                meshes_;
     std::uint32_t                         next_mesh_ = 0;
