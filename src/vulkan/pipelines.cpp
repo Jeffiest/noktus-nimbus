@@ -1,6 +1,7 @@
 #include "vulkan/pipelines.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <array>
 #include <atomic>
 #include <cstddef>
@@ -423,9 +424,10 @@ void Pipelines::MakeShadowPipeline(VkPhysicalDevice physical) {
     Check(vkCreateSampler(device_, &sampler, nullptr, &shadow_sampler_), "vkCreateSampler");
 }
 
-VkSampler Pipelines::SamplerFor(const Material &material, int anisotropy) {
+VkSampler Pipelines::SamplerFor(const Material &material, int anisotropy, float mip_bias) {
     const int  samples = material.filter == Filter::Linear && anisotropy > 1 ? anisotropy : 0;
-    const auto key = std::make_tuple(material.filter, material.wrap_u, material.wrap_v, samples);
+    const int  eighths = material.filter == Filter::Linear && std::isfinite(mip_bias) ? static_cast<int>(std::lround(std::clamp(mip_bias, -2.0f, 0.0f) * 8.0f)) : 0;
+    const auto key = std::make_tuple(material.filter, material.wrap_u, material.wrap_v, samples, eighths);
     const auto found = samplers_.find(key);
     if (found != samplers_.end()) {
         return found->second;
@@ -440,6 +442,7 @@ VkSampler Pipelines::SamplerFor(const Material &material, int anisotropy) {
     info.addressModeV = address(material.wrap_v);
     info.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
     info.maxLod = VK_LOD_CLAMP_NONE;
+    info.mipLodBias = static_cast<float>(eighths) / 8.0f;
     info.anisotropyEnable = samples != 0 ? VK_TRUE : VK_FALSE;
     info.maxAnisotropy = static_cast<float>(std::max(samples, 1));
     VkSampler sampler = VK_NULL_HANDLE;

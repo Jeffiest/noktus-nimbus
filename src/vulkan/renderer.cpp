@@ -133,6 +133,10 @@ constexpr float HaltonMean(std::uint32_t base) {
 // which 0.8 gives back with textures' detail as drawn (measured on Queens' walls); more starts to sharpen them past it.
 constexpr float kTaaSharpness = 0.8f;
 
+// Scaled up to the window from half its size or less, how much of what the scaling softens is given back (output.frag, Upscaled): against the
+// filtered read, held within the texels around, so edges don't ring.
+constexpr float kUpscaleSharpen = 0.6f;
+
 class VulkanRenderer final : public Renderer {
 public:
     explicit VulkanRenderer(const VulkanHost &host)
@@ -1866,6 +1870,8 @@ private:
         }
         const AntiAliasing anti_aliasing = anti_aliasing_.load();
         taa_ = motion_ && anti_aliasing == AntiAliasing::Taa;
+        // Under TAA, the world's textures half a step of the render scale sharper: at half the window's size, half a mip.
+        taa_mip_bias_ = taa_ && scaled_ && out_width_ > 0 ? 0.5f * std::log2(std::clamp(static_cast<float>(target_width_) / static_cast<float>(out_width_), 0.25f, 1.0f)) : 0.0f;
         t2x_ = motion_ && anti_aliasing == AntiAliasing::SmaaT2x;
         smaa_ = motion_ && (anti_aliasing == AntiAliasing::Smaa || t2x_);
         keeps_history_ = motion_ && (!host_.paced || show); // paced, frames not shown don't count
@@ -4163,8 +4169,10 @@ private:
         write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
         write.pImageInfo = &image;
         pipelines_.PushDescriptors()(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.Layout(), 0, 1, &write);
-        const OutputConstants constants = {.footprint = {static_cast<float>(target_.width) / static_cast<float>(window_.width),
-                                                         static_cast<float>(target_.height) / static_cast<float>(window_.height)}};
+        const float           across = static_cast<float>(target_.width) / static_cast<float>(window_.width);
+        // Scaled up, a sharpen given back as far as the picture was made smaller: none at its own size, kUpscaleSharpen at half.
+        const OutputConstants constants = {.footprint = {across, static_cast<float>(target_.height) / static_cast<float>(window_.height)},
+                                           .upscale_sharpen = across < 1.0f ? std::min(2.0f * (1.0f - across), 1.0f) * kUpscaleSharpen : 0.0f};
         vkCmdPushConstants(commands, pipelines_.Layout(), VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(constants), &constants);
         vkCmdDraw(commands, 3, 1, 0, 0);
         vkCmdEndRendering(commands);
@@ -5557,7 +5565,9 @@ private:
         const float factor[4] = {blend_factor, blend_factor, blend_factor, blend_factor};
         vkCmdSetBlendConstants(frame.commands, factor);
 
-        VkDescriptorImageInfo descriptor = {pipelines_.SamplerFor(material, object != nullptr ? std::min(anisotropy_.load(), gpu_.MostAnisotropy()) : 0), image.view,
+        // The world's textures, under TAA, a little sharper than the picture's own size picks: TAA settles the detail that adds over its frames.
+        const float mip_bias = object != nullptr && taa_ && drawing_to_ == TextureId::None && !drawing_interface_ && !split_ ? taa_mip_bias_ : 0.0f;
+        VkDescriptorImageInfo descriptor = {pipelines_.SamplerFor(material, object != nullptr ? std::min(anisotropy_.load(), gpu_.MostAnisotropy()) : 0, mip_bias), image.view,
                                             image.surface || refracting_ ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         std::array<VkWriteDescriptorSet, 7> writes = {};
         writes[0] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
@@ -6416,6 +6426,7 @@ private:
     VmaAllocation                         window_depth_allocation_ = VK_NULL_HANDLE;
     VkImageView                           window_depth_view_ = VK_NULL_HANDLE;
     bool                                  scaled_ = false;            // the picture is drawn at another size than the window's
+    float                                 taa_mip_bias_ = 0.0f;       // this frame: the world's textures' mip bias under TAA
     bool                                  split_ = false;             // while playing: the scene is scaled into window_, which is the screen from here (Split)
     bool                                  window_depth_ready_ = false; // while playing: window_'s depth holds the scene's
     bool                                  finished_on_window_ = false; // the last frame finished on window_, which holds the picture

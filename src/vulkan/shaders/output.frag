@@ -14,6 +14,7 @@ layout(push_constant) uniform Output {
     vec2  patch_nits;
     vec4  patch_rects[2]; // in the output's pixels: left, top, right, bottom
     vec2  footprint; // the picture's texels an output pixel covers, each way
+    float upscale_sharpen; // scaled up: how much is given back of what scaling softens, against the filtered read
 } output_;
 
 layout(location = 0) in vec2 v_uv;
@@ -85,7 +86,22 @@ vec4 Upscaled() {
                  texture(picture, vec2(t12.x, t12.y)) * w12.x * w12.y + texture(picture, vec2(t3.x, t12.y)) * w3.x * w12.y +
                  texture(picture, vec2(t0.x, t3.y)) * w0.x * w3.y + texture(picture, vec2(t12.x, t3.y)) * w12.x * w3.y +
                  texture(picture, vec2(t3.x, t3.y)) * w3.x * w3.y;
-    return max(color, vec4(0.0)); // its overshoot at a hard edge never below black
+    color = max(color, vec4(0.0)); // its overshoot at a hard edge never below black
+    // Sharpened as far as the picture was made smaller, away from what filtering between the four texels around gives, and held within those
+    // four, so a hard edge doesn't ring and flat colour stays flat.
+    if (output_.upscale_sharpen > 0.0) {
+        const ivec2 corner = ivec2(floor(at - 0.5));
+        const ivec2 most = ivec2(size) - 1;
+        const vec4  a = texelFetch(picture, clamp(corner, ivec2(0), most), 0);
+        const vec4  b = texelFetch(picture, clamp(corner + ivec2(1, 0), ivec2(0), most), 0);
+        const vec4  c = texelFetch(picture, clamp(corner + ivec2(0, 1), ivec2(0), most), 0);
+        const vec4  d = texelFetch(picture, clamp(corner + ivec2(1, 1), ivec2(0), most), 0);
+        const vec4  low = min(min(a, b), min(c, d));
+        const vec4  high = max(max(a, b), max(c, d));
+        const vec4  filtered = texture(picture, v_uv);
+        color = clamp(color + (color - filtered) * output_.upscale_sharpen * 2.0, low, high);
+    }
+    return color;
 }
 
 // The picture under this pixel. Drawn larger than the output (supersampled), it's averaged over the pixel's whole footprint, four filtered reads a

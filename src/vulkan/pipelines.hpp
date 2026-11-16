@@ -205,7 +205,8 @@ struct OutputConstants {
     float patch_nits[2];
     float patch_rects[2][4];
     float footprint[2]; // texels of the picture an output pixel covers, each way: above 1, it's filtered down (a render scale above 1)
-    float unused[2] = {};
+    float upscale_sharpen = 0.0f; // scaled up (a render scale below 1): how much is given back of what the scaling softens
+    float unused = 0.0f;
 };
 static_assert(sizeof(OutputConstants) == 80);
 static_assert(sizeof(OutputConstants) <= kJitterOffset);
@@ -323,7 +324,7 @@ public:
     /** Pipelines that had to be made while drawing, since this started. There should be none. */
     std::uint64_t                 MadeLate() const { return made_late_.load(); }
     /** Samples above 1 filter at an angle, for a material that's filtered at all. */
-    VkSampler                     SamplerFor(const Material &material, int anisotropy = 0);
+    VkSampler                     SamplerFor(const Material &material, int anisotropy = 0, float mip_bias = 0.0f);
     VkPipelineLayout              Layout() const { return pipeline_layout_; }
     bool                          Motion() const { return motion_; } // the screen's pipelines writing motion were made
     PFN_vkCmdPushDescriptorSetKHR PushDescriptors() const { return push_descriptors_; }
@@ -331,7 +332,7 @@ public:
 private:
     using PipelineKey = std::tuple<Blend, bool, bool, bool, bool, MotionRole, bool>; // blend, writes colour, lines, mesh, the interface's target, motion, refracts
     static constexpr unsigned kMostMakers = 8;
-    using SamplerKey = std::tuple<Filter, Wrap, Wrap, int>;
+    using SamplerKey = std::tuple<Filter, Wrap, Wrap, int, int>; // and the mip bias, in eighths
 
     VkShaderModule Module(const std::uint32_t *code, std::size_t bytes) const;
     VkPipeline     MakeMaterial(const PipelineKey &key) const;
