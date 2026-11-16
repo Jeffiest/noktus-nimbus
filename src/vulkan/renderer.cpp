@@ -2749,6 +2749,7 @@ private:
             occluding_ = true;
         }
         object_pixels_.resize(tick.meshes.size());
+        occlusion_receives_.assign(tick.meshes.size(), 0);
         object_worlds_.resize(tick.meshes.size());
         // For water's reflection and the area's probe, which only a frame with water draws.
         const bool water = std::ranges::any_of(tick.meshes, [](const Tick::MeshRecord &record) { return record.draw.refracts; });
@@ -2766,6 +2767,7 @@ private:
                 if (!camera_found && !occluding_ && host_.ambient_occlusion && host_.linear && target == &target_ && tick.passes[index] != Pass::Sky) {
                     camera_found = OcclusionCamera(tick.meshes[mesh->index]);
                 }
+                occlusion_receives_[mesh->index] = tick.passes[index] != Pass::Characters;
                 object_pixels_[mesh->index] = {2.0f * target->scale_x / static_cast<float>(target->width) / 16.0f, 2.0f * target->scale_y / static_cast<float>(target->height) / 16.0f};
             }
         }
@@ -2950,7 +2952,9 @@ private:
                        (material.albedo != TextureId::None || draw.refracts ? kObjectTextured : 0u) | (draw.uv_source == UvSource::Screen ? kObjectScreenUv : 0u) |
                        (draw.uv_source == UvSource::World ? kObjectWorldUv : 0u) |
                        (in_scene ? kObjectInScene : 0u) | (in_scene && material.lit && draw.point_lit ? kObjectPointLights : 0u) | (water ? kObjectWater : 0u) |
-                       (occluding_ && material.lit && record.view == occlusion_view_ && record.projection == occlusion_projection_ ? kObjectOccluded : 0u);
+                       (occluding_ && material.lit && occlusion_receives_[index] != 0 && record.view == occlusion_view_ && record.projection == occlusion_projection_
+                            ? kObjectOccluded
+                            : 0u);
         std::memcpy(static_cast<std::uint8_t *>(frames_[frame_index_].objects.mapped) + index * kObjectStride, &object, sizeof(object));
         if (index < object_copies_.size()) {
             object_copies_[index] = object; // for water's reflection, which mustn't read back from memory the GPU sees
@@ -6637,6 +6641,9 @@ private:
     Image                                 occlusion_depth_;    // ambient occlusion's depth first, half the screen's size, made when first wanted
     Image                                 occlusion_raw_;      // its occlusion, and that blurred (occlusion_): the share of the ambient reaching, and eye distance
     Image                                 occlusion_;
+    // Each mesh this frame: whether ambient occlusion darkens it. Not the characters: within its reach, a hat's brim and hair cover a face, and
+    // their art is shaded by hand; they still darken the world around them.
+    std::vector<std::uint8_t>             occlusion_receives_;
     SceneLight                            scene_light_;               // SetSceneLight's, recorded with each mesh draw
     std::map<MeshId, Mesh>                meshes_;
     std::uint32_t                         next_mesh_ = 0;

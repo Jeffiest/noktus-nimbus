@@ -37,6 +37,8 @@ when they darken where the ambient lights them, direct light (the sun, fires) un
   tenth, none applied (glass, a mesh posed differently from its depth).
 - Its camera is the lights' scene's, or in a frame without lights the first lit solid mesh's on the screen, so occlusion doesn't come and go
   with the fires in range (`kObjectOccluded` marks what it applies to).
+- Characters (`Pass::Characters`) aren't darkened by it, though they darken the world around them: within its reach a hat's brim and hair cover
+  a face, which showed as dark blotches the owner took for seeing through Toan's head (2026-11-15); the characters' art is shaded by hand.
 - `VulkanHost::ambient_occlusion`, on by default; Chronicle's `DC_NOKTUS_AO=0` turns it off, to compare.
 - Radius 1 metre, strength 3, samples out to 32 half-size texels (`kOcclusion...` in `renderer.cpp`).
 - Tested: `noktus_light`, a corner darkens the ambient and eases out, an open wall doesn't, a light's light is untouched.
