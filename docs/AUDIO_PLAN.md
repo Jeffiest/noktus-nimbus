@@ -59,6 +59,14 @@ WAV, tick for tick (`AUDIO_WAV`), and Noktus's output gets the same.
 1. **Output and mixing.** The device in stereo, 5.1 and 7.1, a mixer with buses (effects, music, voices, ambience), volumes, and capture to WAV.
    Built object-based (see "Home theatre"): sounds placed by direction and rendered onto the layout's speakers, beds for music and the front,
    mono as a fold-down. A sound for this slice is plain samples, until slice 2's voices.
+   **Built 2026-11-15:** `noktus_audio` (`include/noktus/audio.hpp`, `src/audio`). `AudioEngine` plays `Samples` on four buses with a master;
+   placements Front (the game's pan law: the side panned to at full, the other falling to nothing), Around (music: all around, the surrounds 3 dB
+   under through decorrelating all-passes, or front only) and Direction (constant power between the two nearest speakers at ITU angles; in stereo,
+   panned by how far to a side). Gains move over a block of 256 frames, never at once. The bass channel stays silent. The SDL device changes layout
+   live and pauses; without one, the caller renders (tests, captures timed by the game). `WavWriter` writes float WAVs with the speakers' mask.
+   Up to 256 sounds at once; nothing is allocated on the audio thread, and samples let go of there are freed on the callers' side. Left for later:
+   a sound's entry in the set `Playing` reads is freed on the audio thread when it ends, and a capture writes its file there. Tested by
+   `noktus_audio_mix`.
 2. **Voices.** Samples from the converted banks played as the SPU2 played them: pitch, ADSR envelopes, loops, volume and pan, with the voice limit the
    game expects.
 3. **Sequences.** The sequencer for music and effect sequences, timed to the game's tick as the PS2's was.

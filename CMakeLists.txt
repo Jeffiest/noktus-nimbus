@@ -56,6 +56,15 @@ target_include_directories(noktus_vulkan SYSTEM PRIVATE third_party/vma)
 set_source_files_properties(src/vulkan/vma.cpp PROPERTIES COMPILE_OPTIONS "-w")
 target_link_libraries(noktus_vulkan PUBLIC noktus PRIVATE Vulkan::Vulkan)
 
+# Audio: sounds as objects rendered onto the speakers there are (docs/AUDIO_PLAN.md), out through SDL. A host that builds SDL itself has its target
+# already.
+if(NOT TARGET SDL3::SDL3)
+    find_package(SDL3 REQUIRED)
+endif()
+add_library(noktus_audio STATIC src/audio/engine.cpp src/audio/speakers.cpp src/audio/device.cpp src/audio/wav.cpp)
+target_include_directories(noktus_audio PRIVATE src)
+target_link_libraries(noktus_audio PUBLIC noktus PRIVATE SDL3::SDL3)
+
 if(PROJECT_IS_TOP_LEVEL)
     enable_testing()
 
@@ -67,7 +76,6 @@ if(PROJECT_IS_TOP_LEVEL)
     target_link_libraries(noktus_placement PRIVATE noktus)
     add_test(NAME noktus_placement COMMAND noktus_placement)
 
-    find_package(SDL3 REQUIRED)
     add_executable(noktus_window_clears tests/window_clears.cpp)
     target_link_libraries(noktus_window_clears PRIVATE noktus_vulkan SDL3::SDL3 Vulkan::Vulkan)
     add_test(NAME noktus_window_clears COMMAND noktus_window_clears)
@@ -165,6 +173,10 @@ if(PROJECT_IS_TOP_LEVEL)
     add_executable(noktus_light tests/light.cpp)
     target_link_libraries(noktus_light PRIVATE noktus_vulkan SDL3::SDL3)
     add_test(NAME noktus_light COMMAND noktus_light)
+
+    add_executable(noktus_audio_mix tests/audio_mix.cpp)
+    target_link_libraries(noktus_audio_mix PRIVATE noktus_audio SDL3::SDL3)
+    add_test(NAME noktus_audio_mix COMMAND noktus_audio_mix)
 
     add_executable(noktus_display_frames tests/display_frames.cpp)
     target_link_libraries(noktus_display_frames PRIVATE noktus_vulkan SDL3::SDL3)
