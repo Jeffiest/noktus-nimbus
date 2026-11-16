@@ -1,7 +1,7 @@
 # Audio plan
 
-Draft, 2026-11-14. Build order step A1, begun once step 7 is done (the owner's decision: [DECISIONS.md](DECISIONS.md), "Scope and stages"). Nothing
-here is built yet.
+Draft, 2026-11-14. Build order step A1, begun once step 7 is done (the owner's decision: [DECISIONS.md](DECISIONS.md), "Scope and stages"). Begun
+2026-11-15 with slice 0, the survey: [AUDIO_SURVEY.md](AUDIO_SURVEY.md).
 
 ## What moves
 
@@ -35,7 +35,7 @@ the owner changes them:
 Each ends with a comparison. Stereo against Kazarov's is exact enough to compare by ear and by waveform: Kazarov can already write what it plays to a
 WAV, tick for tick (`AUDIO_WAV`), and Noktus's output gets the same.
 
-0. **Survey.** What the game asks of audio: every sound call and how often, the banks, sequences and streams by mode, which sounds have positions, the
+0. **Survey** (done 2026-11-15, [AUDIO_SURVEY.md](AUDIO_SURVEY.md)). What the game asks of audio: every sound call and how often, the banks, sequences and streams by mode, which sounds have positions, the
    reverb settings per scene, and what Kazarov does that the PS2 didn't (and the reverse).
 1. **Output and mixing.** The device in stereo, 5.1 and 7.1, a mixer with buses (effects, music, voices, ambience), volumes, and capture to WAV.
 2. **Voices.** Samples from the converted banks played as the SPU2 played them: pitch, ADSR envelopes, loops, volume and pan, with the voice limit the
@@ -43,10 +43,18 @@ WAV, tick for tick (`AUDIO_WAV`), and Noktus's output gets the same.
 3. **Sequences.** The sequencer for music and effect sequences, timed to the game's tick as the PS2's was.
 4. **Positional sound.** Each sound placed in 5.1 and 7.1 from its position and the listener, falling off with distance as the game's did.
 5. **Reverb.** The SPU2's reverb modes per scene.
-6. **Streams.** Music and voice streams, and the movies' sound.
+6. **Streams.** The survey found none in the game: no streamed music, voices or movie sound; everything is the synthesiser. What's left is the custom
+   soundtrack's recordings (`soundtrack.json`), played in place of a sequence.
 7. **Swap-over.** Chronicle's sound calls go to Noktus, compared with Kazarov's output scene by scene; then Kazarov's audio leaves the build.
 
 ## Open questions
+
+For the owner, from the survey:
+
+- **Emitters the game merges.** The towns sum their sound sources into four loops, dungeons play only the nearest source, and monsters with the same
+  sound share one. Real surround places each source where it is: that needs those callers changed in Chronicle, or the merged position accepted.
+- **The banks' files.** 2,800 samples as WAV files, or a bank a file. Read from `data.zip`, the many files cost no opens on Windows, so the format can
+  stay as it is.
 
 - Whether `DC_AUDIO` and Kazarov's audio settings carry over as they are, or Noktus's own settings replace them.
 - How the comparison is judged where Noktus is meant to differ: positional surround, and anything taken as an improvement.
