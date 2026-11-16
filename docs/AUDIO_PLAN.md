@@ -30,6 +30,25 @@ the owner changes them:
 - **No sound in the bass channel (LFE)** (the owner, 2026-11-14): every channel carries its own bass, which a receiver's bass management sends to the
   subwoofer. Chronicle's output was changed to this the same day, after a torch's crackle shook the owner's floor.
 
+## Home theatre
+
+The owner, 2026-11-15: "Our audio engine should be able to deliver a cinematic/home theater experience if possible." What that asks of the design,
+from slice 1 on:
+
+- **Sound as objects, not a stereo mix.** Every voice is placed by a direction (and, positioned, a distance) and rendered onto the speakers there
+  are, panning between the two nearest at their standard angles (ITU-R BS.775 for 5.1 and 7.1). The same scene renders to stereo, 5.1 and 7.1 from
+  one mix, and later layouts are a renderer's work, not the game's: 7.1.4 with height speakers, and headphones (binaural), where the platform
+  passes them on.
+- **Beds where the game has no place:** music as "all-channel stereo" (decided), unplaced effects and the menus at the front, ambience spread around.
+- **Discrete channels, uncompressed,** 48 kHz float to the device: over HDMI a receiver gets real 5.1 or 7.1 PCM, which every receiver decodes.
+- **Bass left to the receiver:** the LFE channel stays silent (decided 2026-11-14); every speaker carries its own bass for the receiver's bass
+  management.
+- **Dynamic range a setting:** full, as a home theatre wants it, or narrowed for late nights and TV speakers.
+- **Reverb in every channel:** the PS2's reverb (decided) feeds the surrounds as well as the front, so a room is heard around the listener.
+
+What isn't possible through a plain device: Dolby Atmos or DTS:X bitstreams (licensed encoders), and height channels without a platform's spatial
+audio (Windows Sonic or Dolby Atmos for Windows, macOS spatial audio). Those are later work, if wanted.
+
 ## Draft slices
 
 Each ends with a comparison. Stereo against Kazarov's is exact enough to compare by ear and by waveform: Kazarov can already write what it plays to a
@@ -38,6 +57,8 @@ WAV, tick for tick (`AUDIO_WAV`), and Noktus's output gets the same.
 0. **Survey** (done 2026-11-15, [AUDIO_SURVEY.md](AUDIO_SURVEY.md)). What the game asks of audio: every sound call and how often, the banks, sequences and streams by mode, which sounds have positions, the
    reverb settings per scene, and what Kazarov does that the PS2 didn't (and the reverse).
 1. **Output and mixing.** The device in stereo, 5.1 and 7.1, a mixer with buses (effects, music, voices, ambience), volumes, and capture to WAV.
+   Built object-based (see "Home theatre"): sounds placed by direction and rendered onto the layout's speakers, beds for music and the front,
+   mono as a fold-down. A sound for this slice is plain samples, until slice 2's voices.
 2. **Voices.** Samples from the converted banks played as the SPU2 played them: pitch, ADSR envelopes, loops, volume and pan, with the voice limit the
    game expects.
 3. **Sequences.** The sequencer for music and effect sequences, timed to the game's tick as the PS2's was.
