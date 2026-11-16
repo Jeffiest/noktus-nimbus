@@ -98,6 +98,8 @@ someone to add later, but don't cater to them.
 - **What blends goes back to front, except the world's own layers.** The owner's direction (2026-11-08): where changes are made, they move toward modern, PBR-minded pipelines rather than the PS2's. After the solid world come decals and the world's own layers (ground, sky and water laid one over another, and the title's, opening's and attract's pictures) in the game's order, much as decals, since the game means that order; then whatever blends among characters, moving parts, effects and fishing, transparent surfaces and effects together, back to front. Sorting the world's layers too restacked the title's clouds and lost the Forest floor's painted detail. Accepted by the owner on 2026-11-08, with its pictures as the reference.
 - **Rendering and game logic run on separate threads: at least 2, scaling to as many as 8 where the work allows.** Game logic itself stays one thread, since it's retail code that doesn't change; the rest of the threads go to rendering and loading. Decided 2026-11-04.
 - **Desktop only.** Windows, Linux, macOS. Phones and Switch are dropped as targets, left possible for someone else.
+- **macOS is left untested** (the owner, 2026-11-16: "We don't care about MacOS since i cannot test it"). Nothing is done to break it, but no
+  step waits on it, and step 4 is done with Windows and Linux.
 - **Render passes replace the game's draw order.** A render graph: named passes with declared inputs and outputs, fed by
   a scene the game submits, rather than draws issued in sequence.
 - **PBR standards win.** Get as close to Chronicle as possible without breaking them. That means linear HDR lighting,
@@ -145,6 +147,16 @@ someone to add later, but don't cater to them.
 10. **`CHARA_AMBIENT` ground tints.** A colour value in Stage 1.
 11. **Water.** The tint is water colour by depth, and real reflections get added.
 12. **Dungeon map parts cast shadows,** with a check that rooms don't go too dark.
+13. **Dungeons' and interiors' painted surfaces are lit by real light** (the owner, 2026-11-16, choosing "Light the painted surfaces" over darkening
+    them by a fixed share), so real shadows fall on them as in the towns. This replaces decision 1's "real light only on characters and moving
+    things" for interiors, and the dungeons' self-lit (`__C`) floors are lit too. Their look changes more: what's painted (interiors' furniture
+    shadows) stays in the art under the real shadow until Stage 2's delighting.
+14. **A soft contact shadow under characters' feet, always** (the owner, 2026-11-16), beside their real shadow, so a character under a faint or flat
+    light still stands on the ground.
+15. **Rivers and lakes become real water, their scrolling texture kept** as the surface's pattern (the owner, 2026-11-16): seen through by depth,
+    with reflections, as the `CWater` surfaces are.
+16. **Lamp and fire halos become a real light and a small blooming core** (the owner, 2026-11-16), in place of the artists' large flickering halo
+    sprites; the drawn halo stays behind a switch to compare.
 
 ## Stage 2 direction
 
