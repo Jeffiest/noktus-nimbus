@@ -16,7 +16,10 @@ def fixture(work):
     """A copy of the saves alone, so no scene can touch the real ones and the owner's settings can't reach a capture."""
     seed = work / "seed"
     shutil.copytree(Path(os.environ["DC_SAVE_SOURCE"]) / "saves", seed / "saves")
-    (seed / "config.json").write_text(json.dumps({**json.loads((HERE / "config.json").read_text()), **SETTINGS}))
+    config = json.loads((HERE / "config.json").read_text())
+    for section, values in SETTINGS.items():  # by section, so --settings' video keys don't drop config.json's
+        config[section] = {**config.get(section, {}), **values} if isinstance(values, dict) and isinstance(config.get(section), dict) else values
+    (seed / "config.json").write_text(json.dumps(config))
     return seed
 
 
