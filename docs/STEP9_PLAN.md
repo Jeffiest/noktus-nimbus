@@ -30,8 +30,11 @@ when they darken where the ambient lights them, direct light (the sun, fires) un
 
 - `RenderOcclusion` in `renderer.cpp`, after the sun's shadows: the depth first, through `Pipelines::OcclusionDepth()` (the shadow's shaders,
   depth compared nearer-is-more), then `occlusion.frag` and `occlusion_blur.frag` at half the screen's size.
-- `occlusion.frag`: 4 directions of 4 steps each, turned by a 4 by 4 pattern, the steps bunched towards the pixel (GTAO's spread); each sample
-  counts by how squarely it stands over the surface, less a bias of 0.1, and falls off with the square of its distance (HBAO+'s falloff).
+- `occlusion.frag`: GTAO (Ground Truth Ambient Occlusion, Jimenez et al. 2016), the owner's choice of 2026-11-15 over the first, HBAO+-like
+  sampling. 4 slices turned evenly round the view (built in the eye's space, so perspective doesn't bunch them away from the picture's middle), each
+  sampled along its own line on the screen, 4 steps a side, bunched towards the pixel, at texels' middles; the highest horizon each side, what's
+  near the radius's edge fading out over its outer 60 %, only what rises above the pixel's surface by 3 degrees; the cosine-weighted light
+  between the horizons worked out exactly. Turned by a 4 by 4 pattern. An open surface comes out exactly 1 at any slant.
 - `occlusion_blur.frag`: the mean of the 4 by 4 around each texel, of texels within a tenth of its eye distance.
 - `draw2d.frag`, `AmbientReaches`: the four texels around a pixel weighed by distance from its own eye distance as well as by place; none within a
   tenth, none applied (glass, a mesh posed differently from its depth).
@@ -41,10 +44,11 @@ when they darken where the ambient lights them, direct light (the sun, fires) un
   it, and `occlusion.frag` leaves a character's samples on characters out. Their own hat brims and hair had darkened their faces in blotches,
   which the owner took for seeing through Toan's head (2026-11-15).
 - `VulkanHost::ambient_occlusion`, on by default; Chronicle's `DC_NOKTUS_AO=0` turns it off, to compare.
-- Radius 1 metre, strength 3, samples out to 32 half-size texels (`kOcclusion...` in `renderer.cpp`).
+- Radius 1 metre, strength 1 (the share reaching as GTAO works it out, raised to it), samples out to 32 half-size texels (`kOcclusion...` in
+  `renderer.cpp`).
 - Tested: `noktus_light`, a corner darkens the ambient and eases out, an open wall doesn't, a light's light is untouched.
 
-Measured on the RTX 3070 at 1920 by 1080: 0.1 to 0.3 ms a frame.
+Measured on the RTX 3070 at 1920 by 1080: 0.1 to 0.5 ms a frame with GTAO (0.1 to 0.3 with the first sampling).
 
 Seen in the harness: corners where walls meet the ground, around pillars, under feet, most in what the sun doesn't reach. Dungeons change
 little: their fires light them, and occlusion takes only from the ambient.

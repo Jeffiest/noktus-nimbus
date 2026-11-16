@@ -23,6 +23,9 @@ someone to add later, but don't cater to them.
 - **Audio moves into Noktus** (the owner, 2026-11-14): the whole audio engine, from the output device to the game's sounds and music, written
   fresh here as the renderer was, reading Kazarov's and PCSX2's for understanding, never copying (see "Open questions" on why nothing is copied).
   Chronicle keeps only the bridge from the game's sound calls. It begins once step 7 is done: [AUDIO_PLAN.md](AUDIO_PLAN.md).
+- **Ambient occlusion is GTAO** (the owner, 2026-11-15: "I am not a fan of screenspace ambient occlusion; I prefer ... Ground Truth Ambient
+  Occlusion"). Still worked out from the screen's depth, as GTAO is, but the light between each slice's horizons is integrated as the ground truth
+  has it: [STEP9_PLAN.md](STEP9_PLAN.md).
 - **Chronicle is ours to expand** (the owner, 2026-11-15: "the project is over and we are the successor"). Where the game's own code stands in the
   way of what Noktus does, Chronicle's port code changes: first, the callers that merge sound sources (the towns' four loops, the dungeons' nearest
   source, monsters sharing one sound) are changed so each source is placed where it is in surround. Nothing is copied from Chronicle into Noktus
