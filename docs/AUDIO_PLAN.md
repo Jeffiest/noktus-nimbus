@@ -41,8 +41,15 @@ WAV, tick for tick (`AUDIO_WAV`), and Noktus's output gets the same.
 2. **Voices.** Samples from the converted banks played as the SPU2 played them: pitch, ADSR envelopes, loops, volume and pan, with the voice limit the
    game expects.
 3. **Sequences.** The sequencer for music and effect sequences, timed to the game's tick as the PS2's was.
-4. **Positional sound.** Each sound placed in 5.1 and 7.1 from its position and the listener, falling off with distance as the game's did.
-5. **Reverb.** The SPU2's reverb modes per scene.
+4. **Positional sound.** Each sound placed in 5.1 and 7.1 from its position and the listener, falling off with distance as the game's did. With it,
+   Chronicle's callers that merge sources (the towns' four loops, the dungeons' nearest source, monsters sharing one sound) give each source its own
+   place (the owner, 2026-11-15).
+5. **Reverb.** The SPU2's reverb modes per scene. The owner's rule (DECISIONS, 2026-11-15): Kazarov's approximation only if it's better than the
+   PS2's, otherwise the PS2's reworked. Kazarov's is a Freeverb-style comb and all-pass reverb fed a mono sum, shaped per mode; the SPU2 runs a
+   fixed program per mode on its own work area, stereo in and out, at its own coarse rate, which gives the PS2 its sound. Neither is copied: Freeverb's
+   design is public domain, and the SPU2's programs are documented by what the hardware does. So the slice builds the SPU2's, and the owner judges
+   three captures of the same scenes (the PS2 or PCSX2, Kazarov's, Noktus's SPU2) by ear; a modern stereo reverb tuned to each mode follows only
+   if the approximation wins.
 6. **Streams.** The survey found none in the game: no streamed music, voices or movie sound; everything is the synthesiser. What's left is the custom
    soundtrack's recordings (`soundtrack.json`), played in place of a sequence.
 7. **Swap-over.** Chronicle's sound calls go to Noktus, compared with Kazarov's output scene by scene; then Kazarov's audio leaves the build.
@@ -51,10 +58,8 @@ WAV, tick for tick (`AUDIO_WAV`), and Noktus's output gets the same.
 
 For the owner, from the survey:
 
-- **Emitters the game merges.** The towns sum their sound sources into four loops, dungeons play only the nearest source, and monsters with the same
-  sound share one. Real surround places each source where it is: that needs those callers changed in Chronicle, or the merged position accepted.
-- **The banks' files.** 2,800 samples as WAV files, or a bank a file. Read from `data.zip`, the many files cost no opens on Windows, so the format can
-  stay as it is.
+- ~~Emitters the game merges~~ decided: Chronicle's callers change, each source placed where it is (slice 4).
+- ~~The banks' files~~ decided: as they are, a WAV a sample, read from `data.zip`.
 
 - Whether `DC_AUDIO` and Kazarov's audio settings carry over as they are, or Noktus's own settings replace them.
 - How the comparison is judged where Noktus is meant to differ: positional surround, and anything taken as an improvement.
