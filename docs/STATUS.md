@@ -7,7 +7,7 @@ Updated 2026-11-15.
 Stage 1, steps 6 to 10, each built as far as it goes without the owner's eye or answer:
 
 - **Step 6:** materials, passes, motion vectors, and the anti-aliasing (TAA, SMAA, SMAA T2x, supersampling) built.
-- **Step 7:** linear and real light built (slices 0 to 6).
+- **Step 7:** linear and real light built (slices 0 to 6); the owner found each time of day looks good so far (2026-11-15).
 - **Step 8:** the towns' sun shadows built.
 - **Step 10:** real water, planar reflections and the generic sky cube built.
 - **Also built 2026-11-15, on the owner's direction:** render scale with the interface at the window's size, and fires' heat in place of the
@@ -20,9 +20,7 @@ Noktus draws the game: the old renderer only runs if `DC_RENDERER=kazarov` asks.
 **Waiting on the owner:**
 
 - **Step 6:** compare the anti-aliasing in play, and its GPU time.
-- **Step 7:** the time-of-day pass, by eye ([STEP7_PLAN.md](STEP7_PLAN.md)).
 - **Step 8:** shadows in dungeons and interiors, two approaches ([STEP8_PLAN.md](STEP8_PLAN.md)).
-- **Step 9:** whether ambient occlusion belongs to Stage 1 or Stage 2 (DECISIONS and BUILD_ORDER disagree).
 - **Step 10:**
   - water in play: its blue, clarity, waves and reflections, and their cost on the laptop;
   - whether the towns' rivers join real water ([STEP10_PLAN.md](STEP10_PLAN.md)).
@@ -31,7 +29,7 @@ Noktus draws the game: the old renderer only runs if `DC_RENDERER=kazarov` asks.
 
 **Then:**
 
-- the audio engine (A1, once step 7 is signed off);
+- step 9, ambient occlusion (begun 2026-11-15), then the audio engine (A1), as the owner ordered;
 - step 11 (effects for linear light, modern fire in place of the heat bridge);
 - step 12 (presets);
 - step 13 (the old renderer's removal).
@@ -45,9 +43,9 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
 | Step 4 | Claude | 2026-11-06 | Finishing the step, with the owner's go-ahead: Windows and macOS next |
 | Step 6 | Claude | 2026-11-07 | Materials and passes, on the owner's go-ahead: [STEP6_PLAN.md](STEP6_PLAN.md), slices 1 to 6 built; slice 7 (motion vectors) built; slice 8 (anti-aliasing): TAA, SMAA, SMAA T2x and supersampling built, for the owner to compare in the game and time |
 | Step 8 | Claude | 2026-11-14 | Shadows, on the owner's go-ahead: [STEP8_PLAN.md](STEP8_PLAN.md), slices 1 (shadow maps) and 2 (towns) built, questions for the owner on dungeons, interiors and the towns' look |
-| Step 7 | Claude | 2026-11-11 | Linear and real lighting, on the owner's go-ahead: [STEP7_PLAN.md](STEP7_PLAN.md) the owner's four choices recorded; slices 0 (time of day in the harness, `looks.py`) and 1 (linear blending behind a switch) built |
 | Old renderer | Claude | 2026-11-07 | Off by default, with a toggle for testing, on the owner's order: [REMOVAL_PLAN.md](REMOVAL_PLAN.md) |
 | Render scale and fires' heat | Claude | 2026-11-15 | On the owner's direction: the world at a render scale with the interface at the window's size ([RENDER_SCALE.md](RENDER_SCALE.md)), and fires' heat in place of the game's shimmer ([HEAT.md](HEAT.md)) |
+| Step 9 | Claude | 2026-11-15 | Ambient occlusion, on the owner's decision: [STEP9_PLAN.md](STEP9_PLAN.md) |
 | Step 10 | Claude | 2026-11-15 | Water, on the owner's direction to carry on through Stage 1: [STEP10_PLAN.md](STEP10_PLAN.md), slices 1 (water drawn from what's behind it), 2 (real water, with waves since the owner's first look) and 3 (planar reflections), 4a (generic cube maps from the sky) and 4b (the area's own, a probe at the camera) built |
 
 ## Done so far
@@ -162,6 +160,7 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
 - 2026-11-07: step 6, slice 1: passes reach Noktus, recorded beside each command and checked against Chronicle's count on every tick of the 44 scenes, offscreen, with no difference and identical pictures. The first opening of Options is first-use text on the game's thread, the button symbols' PNG above all: what was measured is in [STEP6_PLAN.md](STEP6_PLAN.md). Next: slice 2, and decoding the symbols and fonts before they're first needed.
 - 2026-11-09: step 6, slice 7 part (a): with `VulkanHost::motion`, each frame writes where each pixel was in the frame shown before, and how little its history counts, as FSR and DLSS take them; cameras, rigid and immediate meshes so far. Off by default, and nothing drawn changes either way: see [STEP6_PLAN.md](STEP6_PLAN.md).
 - 2026-11-09: step 6, slice 7 part (b) and sprites: posed meshes keep the frame before's positions in a buffer of their own, and sprites in the scene are carried to the frame before's camera, so both say where they were. `VulkanHost::motion_view` shows the motion in place of the picture, for checking by eye.
+- 2026-11-15: step 7 signed off by the owner after their pass over the times of day ("Lighting looks good during the times of day so far").
 - 2026-11-15: step 10, slice 4b: without planar reflections, the cube map is the area's own, drawn from the camera's place a face a frame. See [STEP10_PLAN.md](STEP10_PLAN.md).
 - 2026-11-15: step 10, slice 4a: where water's reflections find nothing, a small cube map made each frame from the frame's own sky, in place of one sky colour. See [STEP10_PLAN.md](STEP10_PLAN.md).
 - 2026-11-15: step 10, slice 3: planar reflections on water, on the owner's decision (DECISIONS), the scene drawn again from a camera mirrored in the water's plane; the towns' characters are now reflected too. Water's place on the screen is no longer bent across each triangle. See [STEP10_PLAN.md](STEP10_PLAN.md).

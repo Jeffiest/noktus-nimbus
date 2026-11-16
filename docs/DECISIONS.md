@@ -17,7 +17,8 @@ someone to add later, but don't cater to them.
 
 - **Stage 1: a modern renderer with no PS2 rendering systems,** looking the same as retail as closely as it can, with
   real lighting and shadows in place of faked ones, and improved water.
-- **Stage 2: enhancements.** Material maps, ambient occlusion, wind and more.
+- **Stage 2: enhancements.** Material maps, wind, light probes and bounce light, and more. Ambient occlusion moved into Stage 1, light probes and
+  bounce light into Stage 2 (the owner, 2026-11-15: "Ambient Occlusion is now then. Once that's done begin the audio engine").
 - **Later stages:** to be decided from testing and refining stages 1 and 2.
 - **Audio moves into Noktus** (the owner, 2026-11-14): the whole audio engine, from the output device to the game's sounds and music, written
   fresh here as the renderer was, reading Kazarov's and PCSX2's for understanding, never copying (see "Open questions" on why nothing is copied).

@@ -88,10 +88,10 @@ Shadow maps, with `SHADOW_MODEL` meshes as possible proxies. Dungeon parts cast.
 Plan: [STEP8_PLAN.md](STEP8_PLAN.md).
 Done when: shadows look right at every time of day, and no room has gone too dark.
 
-**9. Ambient occlusion, probes and bounce (L).**
-GI tiers 2 to 4. Probes build at load and after Georama edits. Bounce is last, and is the piece to cut if it overcomplicates
-things.
-Done when: scenes look lit outside direct light, and load time is acceptable.
+**9. Ambient occlusion (M).**
+GI tier 2, in Stage 1 by the owner's decision of 2026-11-15; tiers 3 and 4 (probes, bounce) moved to Stage 2. Plan:
+[STEP9_PLAN.md](STEP9_PLAN.md).
+Done when: corners and contact points darken where the ambient lights them, direct light untouched, at a cost the laptop takes.
 
 **10. Water (M).**
 One water pass reading the opaque scene, replacing the frame grabs. Depth colour, real reflections. Town, dungeon, title
