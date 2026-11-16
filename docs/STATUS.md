@@ -6,7 +6,7 @@ Updated 2026-11-16.
 
 Stage 1, steps 6 to 10, each built as far as it goes without the owner's eye or answer:
 
-- **Step 6:** materials, passes, motion vectors, and the anti-aliasing (TAA, SMAA, SMAA T2x, supersampling) built.
+- **Step 6:** materials, passes, motion vectors, and the anti-aliasing (TAA, SMAA, supersampling) built; SMAA the default, T2x dropped (2026-11-16).
 - **Step 7:** linear and real light built (slices 0 to 6); the owner found each time of day looks good so far (2026-11-15).
 - **Step 8:** the towns' sun shadows built; dungeons and interiors (their painted maps lit, characters casting onto them) and contact shadows built
   2026-11-16.
@@ -42,7 +42,7 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
 
 | Area | Agent or tool | Since | Task |
 |---|---|---|---|
-| Step 6 | Claude | 2026-11-07 | Materials and passes, on the owner's go-ahead: [STEP6_PLAN.md](STEP6_PLAN.md), slices 1 to 6 built; slice 7 (motion vectors) built; slice 8 (anti-aliasing): TAA, SMAA, SMAA T2x and supersampling built, for the owner to compare in the game and time |
+| Step 6 | Claude | 2026-11-07 | Materials and passes, on the owner's go-ahead: [STEP6_PLAN.md](STEP6_PLAN.md), slices 1 to 6 built; slice 7 (motion vectors) built; slice 8 (anti-aliasing): TAA, SMAA and supersampling built, SMAA the default and T2x dropped by the owner (2026-11-16) |
 | Step 8 | Claude | 2026-11-14 | Shadows, on the owner's go-ahead: [STEP8_PLAN.md](STEP8_PLAN.md), slices 1 (shadow maps) and 2 (towns) built, questions for the owner on dungeons, interiors and the towns' look |
 | Old renderer | Claude | 2026-11-07 | Off by default, with a toggle for testing, on the owner's order: [REMOVAL_PLAN.md](REMOVAL_PLAN.md) |
 | Render scale and fires' heat | Claude | 2026-11-15 | On the owner's direction: the world at a render scale with the interface at the window's size ([RENDER_SCALE.md](RENDER_SCALE.md)), and fires' heat in place of the game's shimmer ([HEAT.md](HEAT.md)) |

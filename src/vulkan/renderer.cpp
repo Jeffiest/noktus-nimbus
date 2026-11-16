@@ -1913,8 +1913,7 @@ private:
         taa_ = motion_ && anti_aliasing == AntiAliasing::Taa;
         // Under TAA, the world's textures half a step of the render scale sharper: at half the window's size, half a mip.
         taa_mip_bias_ = taa_ && scaled_ && out_width_ > 0 ? 0.5f * std::log2(std::clamp(static_cast<float>(target_width_) / static_cast<float>(out_width_), 0.25f, 1.0f)) : 0.0f;
-        t2x_ = motion_ && anti_aliasing == AntiAliasing::SmaaT2x;
-        smaa_ = motion_ && (anti_aliasing == AntiAliasing::Smaa || t2x_);
+        smaa_ = motion_ && anti_aliasing == AntiAliasing::Smaa;
         keeps_history_ = motion_ && (!host_.paced || show); // paced, frames not shown don't count
         PlaceJitter();
         FindHistory(tick);
@@ -1967,10 +1966,10 @@ private:
         if (keeps_history_) {
             history_[history_now_].serial = tick.serial;
             history_now_ ^= 1;
-            // The history is what this frame left in it, TAA's or T2x's, or nothing to follow.
-            history_holds_ = taa_ ? AntiAliasing::Taa : t2x_ ? AntiAliasing::SmaaT2x : AntiAliasing::Off;
-            history_jitter_ = jitter_;
-            taa_now_ ^= taa_ || t2x_ ? 1u : 0u;
+            // The history is what this frame left in it, TAA's, or nothing to
+            // follow.
+            history_holds_ = taa_ ? AntiAliasing::Taa : AntiAliasing::Off;
+            taa_now_ ^= taa_ ? 1u : 0u;
         }
         return true;
     }
@@ -4685,7 +4684,7 @@ private:
         FullFramePass(commands, target_, pipelines_.TaaSharpen(), sharpen_reads, &sharpen, sizeof(sharpen));
     }
 
-    // The two images TAA and T2x keep their history in, made when first needed.
+    // The two images TAA keeps its history in, made when first needed.
     void EnsureHistory(VkCommandBuffer commands) {
         for (Image &history : taa_history_) {
             if (history.image == VK_NULL_HANDLE) {
@@ -4700,14 +4699,11 @@ private:
     // Whether the history holds the frame this one follows, made the same way.
     bool Continues(AntiAliasing mode) const { return history_holds_ == mode && follows_ != Follows::Nothing; }
 
-    // SMAA: edges found in the screen as drawn, how much to blend across each, and the blend, onto the screen. No history, and for 1x no jitter.
-    // T2x blends into the history instead, then with the frame before's, onto the screen.
+    // SMAA: edges found in the screen as drawn, how much to blend across each,
+    // and the blend, onto the screen. No history, and no jitter.
     void ResolveSmaa(VkCommandBuffer commands) {
         PauseRendering();
         CopiesDone(commands); // the screen and reactive, just drawn, are read
-        if (t2x_) {
-            EnsureHistory(commands);
-        }
         const auto make = [&](Image &image, VkFormat format) {
             if (image.image == VK_NULL_HANDLE) {
                 image = gpu_.MakeImage(target_width_, target_height_, 1, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, format);
@@ -4728,13 +4724,12 @@ private:
         const bool      depth = depth_read_view_ != VK_NULL_HANDLE;
         constexpr VkImageLayout kAttachment = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
         constexpr VkImageLayout kReading = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
-        SmaaConstants constants = {.metrics = {1.0f / static_cast<float>(target_width_), 1.0f / static_cast<float>(target_height_), static_cast<float>(target_width_),
-                                               static_cast<float>(target_height_)},
-                                   .use_depth = depth ? 1.0f : 0.0f,
-                                   .subsample = t2x_ ? static_cast<float>(jitter_phase_) : 0.0f,
-                                   .restart = t2x_ && Continues(AntiAliasing::SmaaT2x) ? 0.0f : 1.0f,
-                                   .jitter = {jitter_[0] * 0.5f, jitter_[1] * 0.5f},
-                                   .previous_jitter = {history_jitter_[0] * 0.5f, history_jitter_[1] * 0.5f}};
+        SmaaConstants constants = {
+            .metrics = {1.0f / static_cast<float>(target_width_),
+                        1.0f / static_cast<float>(target_height_),
+                        static_cast<float>(target_width_),
+                        static_cast<float>(target_height_)},
+            .use_depth = depth ? 1.0f : 0.0f};
         if (depth) {
             Barrier(commands, depth_image_, kAttachment, kReading, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
                     VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, 1, kDepthAspects);
@@ -4758,20 +4753,6 @@ private:
             {linear, smaa_weights_.view, VK_IMAGE_LAYOUT_GENERAL},
             {nearest, reactive_image_.view, VK_IMAGE_LAYOUT_GENERAL},
         }};
-        if (t2x_) {
-            const Image &blended = taa_history_[taa_now_];
-            FullFramePass(commands, blended, pipelines_.SmaaBlend(), blend_reads, &constants, sizeof(constants));
-            const std::array<VkDescriptorImageInfo, kFullFrameImages> resolve_reads = {{
-                {linear, blended.view, VK_IMAGE_LAYOUT_GENERAL},
-                {linear, taa_history_[taa_now_ ^ 1].view, VK_IMAGE_LAYOUT_GENERAL},
-                {nearest, motion_image_.view, VK_IMAGE_LAYOUT_GENERAL},
-                {nearest, reactive_image_.view, VK_IMAGE_LAYOUT_GENERAL},
-                depth_read,
-            }};
-            FullFramePass(commands, target_, pipelines_.SmaaResolve(), resolve_reads, &constants, sizeof(constants));
-            ReleaseDepth(commands, depth);
-            return;
-        }
         ReleaseDepth(commands, depth);
         FullFramePass(commands, smaa_result_, pipelines_.SmaaBlend(), blend_reads, &constants, sizeof(constants));
         VkImageCopy copy = {};
@@ -5109,19 +5090,12 @@ private:
 
     // This frame's jitter, in clip space: a new phase for a frame that counts, the last one again for one that doesn't.
     void PlaceJitter() {
-        if (!taa_ && !t2x_) {
-            jitter_ = {0.0f, 0.0f};
-            return;
-        }
+      if (!taa_) {
+        jitter_ = {0.0f, 0.0f};
+        return;
+      }
         if (keeps_history_) {
-            jitter_phase_ = jitter_phase_ % (t2x_ ? 2u : kJitterPhases) + 1;
-        }
-        if (t2x_) {
-            // The reference's two, a quarter of a pixel each way on a slant, which its area table's parts 1 and 2 are made for. Its y is up; the
-            // screen's here is down.
-            const float side = jitter_phase_ == 1 ? 0.25f : -0.25f;
-            jitter_ = {2.0f * side / static_cast<float>(target_width_), 2.0f * side / static_cast<float>(target_height_)};
-            return;
+          jitter_phase_ = jitter_phase_ % kJitterPhases + 1;
         }
         const float x = Halton(jitter_phase_, 2) - HaltonMean(2);
         const float y = Halton(jitter_phase_, 3) - HaltonMean(3);
@@ -6717,11 +6691,13 @@ private:
     TextureId                             smaa_search_ = TextureId::None;
     std::array<Image, 2>                  taa_history_;           // TAA's resolves: the one being written, and the last that counted
     std::uint32_t                         taa_now_ = 0;           // render thread: which of taa_history_ this frame writes
-    bool                                  t2x_ = false;           // render thread: this frame is anti-aliased by SMAA T2x
-    AntiAliasing                          history_holds_ = AntiAliasing::Off; // render thread: what the other of taa_history_ holds of the frame that counted last: TAA's resolve, T2x's SMAA, or nothing
+    AntiAliasing history_holds_ =
+        AntiAliasing::Off; // render thread: what the other of taa_history_
+                           // holds of the frame that counted last: TAA's
+                           // resolve, or nothing
     std::uint32_t                         jitter_phase_ = 0;      // render thread
-    std::array<float, 2>                  jitter_ = {};           // render thread: this frame's, in clip space
-    std::array<float, 2>                  history_jitter_ = {};   // render thread: the jitter of the frame whose picture the history holds
+    std::array<float, 2> jitter_ =
+        {}; // render thread: this frame's, in clip space
     VkImageView                           depth_read_view_ = VK_NULL_HANDLE; // the scene's depth alone, for TAA, where the GPU can sample it
     std::mutex                            gpu_lock_;
     std::mutex                            drawing_lock_;         // before gpu_lock_

@@ -104,7 +104,7 @@ The owner's goal, in [DECISIONS.md](DECISIONS.md): a low-latency, smoothly paced
 
 ## For the owner
 
-0. **The default.** Decided 2026-11-16: TAA, in place of Off. The owner finds SMAA T2x poor and may drop it. A sharpen like TAA's was tried on it the same day and dropped: unsharpened, its walls' detail is already TAA's and near Off's (Queens 3.70 against 3.81 and 3.97 by mean Laplacian), at TAA's 0.8 it passes what's drawn (4.89), from 1.0 edges step again, and Matataki's frame-to-frame change grew by a fifth (`runs/t2x-sharp`).
+0. **The default.** Decided 2026-11-16: SMAA, in place of Off, as the cheaper (whole frame at 1440p on the RTX 3070: Matataki Off 3.25 ms, SMAA 3.73, TAA 4.02; Queens at night 7.02, 7.46, 7.71). **SMAA T2x dropped** the same day, the owner finding it poor beside both: its row, `AntiAliasing::SmaaT2x`, its resolve and its jitter are gone, and a saved `smaa_t2x` reads as SMAA. What's below on T2x is history. A sharpen like TAA's was tried on it the same day and dropped: unsharpened, its walls' detail is already TAA's and near Off's (Queens 3.70 against 3.81 and 3.97 by mean Laplacian), at TAA's 0.8 it passes what's drawn (4.89), from 1.0 edges step again, and Matataki's frame-to-frame change grew by a fifth (`runs/t2x-sharp`).
 1. **Which anti-aliasing.** Decided 2026-11-07: our own TAA, and only TAA for now. FSR is planned at the least, likely DLSS and DLAA too: see [DECISIONS.md](DECISIONS.md).
 2. **This plan.** Agreed by the owner, 2026-11-07, with the speed goal above.
 3. **Soft-edged holes** (orange in the class view): decided 2026-11-07, cutouts, drawn with the opaque surfaces. Slice 4 measures and shows where their edge pixels change. See [DECISIONS.md](DECISIONS.md).

@@ -122,8 +122,9 @@ Every slice ends with all 54 scenes captured, slice 0's included. Exact comparis
        front of it, into an image at bloom's first level's size, which `Bloom` adds to that level before the levels below are made, so the
        pyramid spreads it. A far glow is never under 1.5 of that image's pixels, its light shared over them. A glow given after the scene was
        finished is laid on the screen spread three times as wide, its light shared over that. Needs linear light and bloom. `tests/bloom.cpp`.
-     - **Chronicle:** the glow is as wide as the flame drawn inside the halo (a fifth of the halo's width each side), 3 times the fire's warm
-       light at its middle, seen through what stands as far in front as the game drew its halo (`camera_offset`). `DC_NOKTUS_HALOS=1` draws the
+     - **Chronicle:** the glow is as wide as the flame drawn inside the halo (a fifth of the halo's width each side), 1.5 times the fire's warm
+       light at its middle (3 at first, which the owner saw as a solid ball at the top of SDR, 2026-11-16: only its heart, about half its width,
+       reaches it now; `DC_NOKTUS_GLOW` scales it, for tuning), seen through what stands as far in front as the game drew its halo (`camera_offset`). `DC_NOKTUS_HALOS=1` draws the
        game's halos, to compare. Once the scene's light is ended in a tick, the game's halo stands.
      - **The dungeons keep the game's halos** until step 11's modern fire: their fires' shimmer bridge ends the scene's light before they're
        drawn (`CDungeonMap::DrawRaster`), as the fires' additive sprites washed the torches orange in linear light.

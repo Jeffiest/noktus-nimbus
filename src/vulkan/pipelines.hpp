@@ -178,11 +178,6 @@ constexpr VkFormat kSmaaWeightsFormat = VK_FORMAT_R8G8B8A8_UNORM;
 struct SmaaConstants {
     float metrics[4]; // 1 / width, 1 / height, width, height
     float use_depth;  // 0: no depth to read, so edges by colour alone
-    float subsample;  // T2x: which of its two jitters the frame took (1 or 2), for the area table; 0 for SMAA 1x
-    float restart;    // T2x's resolve: 1 with no frame before to blend with
-    float unused = 0.0f;
-    float jitter[2];  // T2x's resolve: as ResolveConstants::jitter
-    float previous_jitter[2]; // T2x's resolve: the same, of the frame the history holds
 };
 static_assert(sizeof(SmaaConstants) <= kFullFrameConstantBytes);
 
@@ -324,8 +319,7 @@ public:
     /** With motion: SMAA's edges, weights and blending, also taking FullFrameLayout. */
     VkPipeline                    SmaaEdges() const { return smaa_edges_; }
     VkPipeline                    SmaaWeights() const { return smaa_weights_; }
-    VkPipeline                    SmaaBlend() const { return smaa_blend_; }
-    VkPipeline                    SmaaResolve() const { return smaa_resolve_; } // T2x: the frame blended with the one before
+    VkPipeline SmaaBlend() const { return smaa_blend_; }
     VkPipelineLayout              FullFrameLayout() const { return full_frame_layout_; }
     /** The finish: the screen, in linear light, tone-mapped and encoded in place. Takes FinishLayout, with the screen as a storage image at binding 0. */
     VkPipeline                    Finish() const { return finish_; }
@@ -416,8 +410,7 @@ private:
     VkShaderModule                    taa_sharpen_module_ = VK_NULL_HANDLE;
     VkShaderModule                    smaa_edges_module_ = VK_NULL_HANDLE;
     VkShaderModule                    smaa_weights_module_ = VK_NULL_HANDLE;
-    VkShaderModule                    smaa_blend_module_ = VK_NULL_HANDLE;
-    VkShaderModule                    smaa_resolve_module_ = VK_NULL_HANDLE;
+    VkShaderModule smaa_blend_module_ = VK_NULL_HANDLE;
     bool                              motion_ = false;
     VkPipeline                        composite_ = VK_NULL_HANDLE;
     VkPipeline                        composite_motion_ = VK_NULL_HANDLE;
@@ -426,8 +419,7 @@ private:
     VkPipeline                        taa_sharpen_ = VK_NULL_HANDLE;
     VkPipeline                        smaa_edges_ = VK_NULL_HANDLE;
     VkPipeline                        smaa_weights_ = VK_NULL_HANDLE;
-    VkPipeline                        smaa_blend_ = VK_NULL_HANDLE;
-    VkPipeline                        smaa_resolve_ = VK_NULL_HANDLE;
+    VkPipeline smaa_blend_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout             full_frame_set_layout_ = VK_NULL_HANDLE;
     VkShaderModule                    finish_module_ = VK_NULL_HANDLE;
     VkShaderModule                    shadow_fog_module_ = VK_NULL_HANDLE;

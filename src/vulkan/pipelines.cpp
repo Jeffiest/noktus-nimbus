@@ -15,44 +15,43 @@
 #include <utility>
 #include <vector>
 
-#include "draw2d_frag.h"
-#include "draw2d_vert.h"
-#include "finish_comp.h"
+#include "bloom_down_frag.h"
+#include "bloom_up_frag.h"
 #include "cluster_comp.h"
-#include "sky_cube_comp.h"
-#include "shadow_frag.h"
-#include "shadow_frag_mask.h"
-#include "shadow_vert.h"
-#include "shadow_fog_frag.h"
 #include "depth_copy_frag.h"
-#include "heat_frag.h"
-#include "occlusion_frag.h"
-#include "occlusion_blur_frag.h"
+#include "draw2d_frag.h"
+#include "draw2d_frag_motion.h"
+#include "draw2d_vert.h"
+#include "draw2d_vert_motion.h"
+#include "finish_comp.h"
 #include "focus_blur_frag.h"
 #include "focus_down_frag.h"
 #include "focus_lay_frag.h"
-#include "haze_frag.h"
-#include "bloom_down_frag.h"
-#include "bloom_up_frag.h"
 #include "glow_frag.h"
-#include "mesh_vert.h"
+#include "haze_frag.h"
+#include "heat_frag.h"
+#include "interface_frag.h"
+#include "interface_frag_motion.h"
 #include "mesh_frag.h"
+#include "mesh_frag_motion.h"
 #include "mesh_frag_refract.h"
+#include "mesh_vert.h"
+#include "mesh_vert_motion.h"
+#include "motion_view_frag.h"
+#include "occlusion_blur_frag.h"
+#include "occlusion_frag.h"
 #include "output_frag.h"
 #include "output_vert.h"
-#include "interface_frag.h"
-#include "motion_view_frag.h"
-#include "taa_resolve_frag.h"
-#include "taa_sharpen_frag.h"
+#include "shadow_fog_frag.h"
+#include "shadow_frag.h"
+#include "shadow_frag_mask.h"
+#include "shadow_vert.h"
+#include "sky_cube_comp.h"
 #include "smaa_blend_frag.h"
 #include "smaa_edges_frag.h"
-#include "smaa_resolve_frag.h"
 #include "smaa_weights_frag.h"
-#include "draw2d_frag_motion.h"
-#include "draw2d_vert_motion.h"
-#include "interface_frag_motion.h"
-#include "mesh_vert_motion.h"
-#include "mesh_frag_motion.h"
+#include "taa_resolve_frag.h"
+#include "taa_sharpen_frag.h"
 #include "vulkan/gpu.hpp"
 
 namespace noktus {
@@ -79,8 +78,8 @@ Pipelines::Pipelines(VkDevice device, VkPhysicalDevice physical, std::filesystem
         taa_sharpen_module_ = Module(k_taa_sharpen_frag, sizeof(k_taa_sharpen_frag));
         smaa_edges_module_ = Module(k_smaa_edges_frag, sizeof(k_smaa_edges_frag));
         smaa_weights_module_ = Module(k_smaa_weights_frag, sizeof(k_smaa_weights_frag));
-        smaa_blend_module_ = Module(k_smaa_blend_frag, sizeof(k_smaa_blend_frag));
-        smaa_resolve_module_ = Module(k_smaa_resolve_frag, sizeof(k_smaa_resolve_frag));
+        smaa_blend_module_ =
+            Module(k_smaa_blend_frag, sizeof(k_smaa_blend_frag));
     }
 
     std::array<VkDescriptorSetLayoutBinding, 9> bindings = {};
@@ -252,8 +251,8 @@ Pipelines::Pipelines(VkDevice device, VkPhysicalDevice physical, std::filesystem
         taa_sharpen_ = MakeFullFrame(taa_sharpen_module_, full_frame_layout_, false, kSceneFormat);
         smaa_edges_ = MakeFullFrame(smaa_edges_module_, full_frame_layout_, false, kSmaaEdgesFormat);
         smaa_weights_ = MakeFullFrame(smaa_weights_module_, full_frame_layout_, false, kSmaaWeightsFormat);
-        smaa_blend_ = MakeFullFrame(smaa_blend_module_, full_frame_layout_, false, kSceneFormat);
-        smaa_resolve_ = MakeFullFrame(smaa_resolve_module_, full_frame_layout_, false, kSceneFormat);
+        smaa_blend_ = MakeFullFrame(smaa_blend_module_, full_frame_layout_,
+                                    false, kSceneFormat);
     }
     SaveCache();
 }
@@ -274,7 +273,6 @@ Pipelines::~Pipelines() {
     vkDestroyPipeline(device_, smaa_edges_, nullptr);
     vkDestroyPipeline(device_, smaa_weights_, nullptr);
     vkDestroyPipeline(device_, smaa_blend_, nullptr);
-    vkDestroyPipeline(device_, smaa_resolve_, nullptr);
     vkDestroyPipeline(device_, finish_, nullptr);
     vkDestroyPipeline(device_, cluster_, nullptr);
     vkDestroyPipeline(device_, sky_cube_, nullptr);
@@ -344,7 +342,6 @@ Pipelines::~Pipelines() {
     vkDestroyShaderModule(device_, smaa_edges_module_, nullptr);
     vkDestroyShaderModule(device_, smaa_weights_module_, nullptr);
     vkDestroyShaderModule(device_, smaa_blend_module_, nullptr);
-    vkDestroyShaderModule(device_, smaa_resolve_module_, nullptr);
 }
 
 VkShaderModule Pipelines::Module(const std::uint32_t *code, std::size_t bytes) const {

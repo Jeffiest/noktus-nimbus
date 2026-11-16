@@ -205,36 +205,6 @@ int main() {
         Frame(*renderer, true);
         Check("and SMAA doesn't jitter: the next frame is the same", Read(*renderer).pixels == smaa.pixels);
 
-        // SMAA T2x: two jitters, each frame blended with the one before, so a still picture holds steady from frame to frame.
-        noktus::SetAntiAliasing(*renderer, noktus::AntiAliasing::SmaaT2x);
-        Frame(*renderer, true);
-        Check("T2x's first frame is SMAA's alone, with nothing before it", Read(*renderer).Between(0, 120, 640, 480) > 300);
-        for (int i = 0; i < 4; i++) {
-            Frame(*renderer, true);
-        }
-        const Picture t2x = Read(*renderer);
-        Frame(*renderer, true);
-        const Picture t2x_next = Read(*renderer);
-        int unsteady = 0; // pixels changing by more than 8 levels
-        for (std::size_t i = 0; i < t2x.pixels.size(); i += 4) {
-            unsteady += std::abs(static_cast<int>(t2x.pixels[i]) - static_cast<int>(t2x_next.pixels[i])) > 8 ? 1 : 0;
-        }
-        std::printf("       T2x: %d pixels between; inside %d, outside %d; %d unsteady\n", t2x.Between(0, 120, 640, 480), t2x.Red(320, 300), t2x.Red(600, 450),
-                    unsteady);
-        Check("T2x smooths a slanted edge", t2x.Between(0, 120, 640, 480) > 300);
-        Check("and flat areas keep their colour", t2x.Red(320, 300) == 255 && t2x.Red(600, 450) == 0);
-        Check("the interface laid over it is as drawn", t2x.Between(0, 0, 125, 110) == 0 && t2x.Red(70, 60) == 255);
-        // Two jitters can't agree at a sharp tip, where one covers a sliver the other's neighbourhood doesn't hold: the triangle's has two such pixels.
-        Check("and a still picture holds steady from frame to frame, but at a sharp tip", unsteady <= 4);
-        Check("motion stays unjittered", [&] {
-            const noktus::MotionPicture moved = noktus::ReadMotion(*renderer);
-            bool                        still = !moved.motion.empty();
-            for (const float m : moved.motion) {
-                still = still && m == 0.0f;
-            }
-            return still;
-        }());
-
         noktus::SetAntiAliasing(*renderer, noktus::AntiAliasing::Off);
         Frame(*renderer);
         Check("turned off, edges are as drawn again", Read(*renderer).Between(0, 0, 640, 480) == 0);
