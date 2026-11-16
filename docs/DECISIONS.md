@@ -17,7 +17,7 @@ someone to add later, but don't cater to them.
 
 - **Stage 1: a modern renderer with no PS2 rendering systems,** looking the same as retail as closely as it can, with
   real lighting and shadows in place of faked ones, and improved water.
-- **Stage 2: enhancements.** Material maps, wind, light probes and bounce light, and more. Ambient occlusion moved into Stage 1, light probes and
+- **Stage 2: enhancements.** Material maps, wind, light probes and bounce light, baked ambient occlusion, and more. Ambient occlusion moved into Stage 1, light probes and
   bounce light into Stage 2 (the owner, 2026-11-15: "Ambient Occlusion is now then. Once that's done begin the audio engine").
 - **Later stages:** to be decided from testing and refining stages 1 and 2.
 - **Audio moves into Noktus** (the owner, 2026-11-14): the whole audio engine, from the output device to the game's sounds and music, written
@@ -160,10 +160,25 @@ See "Material map test" in `MoonSea/MoonSea-notes.md` for results.
 
 #### Other enhancements discussed
 
-- Ambient occlusion: new pass working from depth, on the 3D scene before 2D and PS2-style effects.
 - Wind: `port/src/game/wind.cpp` and `cloth.cpp` are CPU side. Vertex sway for plants needs the shader.
 - Enemy colour variants as material instances: shared textures, per-variant tint or gradient ramp and material
   settings. Saves artists drawing variants, and a gold enemy can really be metallic.
+
+#### Ambient occlusion beyond the screen
+
+Two baked layers under Stage 1's GTAO, as modern games layer it (the owner, 2026-11-16: "Yeah put both into Stage 2"). GTAO stays for whatever
+moves and for where the layers meet. Both are made by the converter on the player's machine from their own disc, so what they make is
+disc-derived and can't ship.
+
+- **The world baked when converted.** Towns' and dungeon parts' fixed geometry gets its occlusion worked out once by ray casting, so it covers
+  what GTAO can't see: what's off the screen, behind something, or on a wall seen edge-on. How it's stored (per vertex, a second set of UVs, or
+  a volume per map) is to be chosen from the meshes' density. Interiors already have furniture shadows painted into their morning, evening
+  and night textures (survey decision 1), so a bake there must not darken them twice. Judge each against the painted art.
+- **Per-character AO maps.** Each character's and enemy's own creases (face under the hat's brim, folds, joints) baked into glTF's occlusion
+  texture, so a character is no longer left out of its own occlusion as Stage 1 does. Needs UVs that don't overlap or mirror, which
+  have to be checked per model. Posed characters bake in their rest pose, as games do.
+- With GTAO on top, the darker of the two counts rather than their product, so the same corner isn't darkened twice. Like all
+  occlusion, both darken only the ambient.
 
 #### Detail normal maps from ambientCG
 

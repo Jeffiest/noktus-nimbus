@@ -52,3 +52,8 @@ Measured on the RTX 3070 at 1920 by 1080: 0.1 to 0.5 ms a frame with GTAO (0.1 t
 
 Seen in the harness: corners where walls meet the ground, around pillars, under feet, most in what the sun doesn't reach. Dungeons change
 little: their fires light them, and occlusion takes only from the ambient.
+
+## After
+
+Stage 2 adds two baked layers under GTAO: the world's occlusion baked when converted, and per-character AO maps (DECISIONS, "Ambient
+occlusion beyond the screen", 2026-11-16).
