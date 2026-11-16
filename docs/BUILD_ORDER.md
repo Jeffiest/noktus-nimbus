@@ -55,7 +55,7 @@ proves the architecture before anything changes on purpose.
 Also here, from step 3: a retained scene with previous and current transforms in place of display list replays (21), modern frame
 pacing to the display (see "Frame pacing" in `MoonSea/MoonSea-notes.md`), and field units (20) converted at the boundary. Their
 conversion already sits in one place (`MGPortLogicalX`, `MGPortLogicalY` and friends in `gs_state.cpp`).
-Done when: all scenes are very close to Chronicle, on Windows, Linux and macOS.
+Done when: all scenes are very close to Chronicle, on Windows and Linux (macOS left untested, the owner's decision of 2026-11-16).
 
 **5. Float output and HDR (M).**
 RGBA16F scene still holding today's gamma values, SDR and HDR output transforms, dithering. Display settings and a calibration screen. The settings framework starts here, so each later feature adds its

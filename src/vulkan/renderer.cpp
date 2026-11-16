@@ -1898,6 +1898,7 @@ private:
     bool Play(const Tick &tick, const Moment *moment, bool show) {
         moment_ = moment;
         glows_drawn_ = false;
+        refraction_copy_fresh_ = false;
         showing_ = show && gpu_.HasWindow();
         restoring_bytes_ = RestoringBytes(tick);
         const bool motion = MotionWanted();
@@ -1941,6 +1942,11 @@ private:
                 }
                 TimePass(tick.passes[index]);
                 playing_pass_ = tick.passes[index];
+                // Water drawn one after another reads the one copy of the screen taken before the first (BeginRefraction): anything else may change it.
+                const auto *mesh = std::get_if<Tick::Mesh>(&tick.commands[index]);
+                if (mesh == nullptr || !tick.meshes[mesh->index].draw.refracts) {
+                    refraction_copy_fresh_ = false;
+                }
                 std::visit([&](const auto &step) { Run(tick, step); }, tick.commands[index]);
             }
             if (keeps_history_) {
@@ -3026,7 +3032,8 @@ private:
         object.fog[3] = lighting.fog.maximum;
         std::copy(draw.world_u.begin(), draw.world_u.end(), object.world_u);
         std::copy(draw.world_v.begin(), draw.world_v.end(), object.world_v);
-        const bool water = draw.refracts && !material.lit && draw.uv_source == UvSource::Screen; // its world_u and world_v are taken for its own
+        const bool patterned = draw.refracts && !material.lit && draw.water_pattern != TextureId::None && draw.uv_source == UvSource::Mesh;
+        const bool water = (draw.refracts && !material.lit && draw.uv_source == UvSource::Screen) || patterned; // its world_u and world_v are taken for its own
         if (water) {
             // Water's waves move with the ticks, as the heat's air does, so a capture draws the same waves each run and a frame between ticks carries them on.
             const double ticks = static_cast<double>(tick.serial) + (moment_ != nullptr ? static_cast<double>(std::min(moment_->at, 1.0f)) - 1.0 : 0.0);
@@ -3072,7 +3079,7 @@ private:
                        (material.albedo != TextureId::None || draw.refracts ? kObjectTextured : 0u) | (draw.uv_source == UvSource::Screen ? kObjectScreenUv : 0u) |
                        (draw.uv_source == UvSource::World ? kObjectWorldUv : 0u) |
                        (in_scene ? kObjectInScene : 0u) | (in_scene && material.lit && draw.point_lit ? kObjectPointLights : 0u) | (water ? kObjectWater : 0u) |
-                       (in_scene && material.lit && mesh_character_[index] == 0 ? kObjectContact : 0u) |
+                       (in_scene && material.lit && mesh_character_[index] == 0 ? kObjectContact : 0u) | (patterned ? kObjectWaterPattern : 0u) |
                        (occluding_ && material.lit && record.view == occlusion_view_ && record.projection == occlusion_projection_
                             ? kObjectOccluded
                             : 0u);
@@ -5952,7 +5959,7 @@ private:
         const float mip_bias = object != nullptr && taa_ && drawing_to_ == TextureId::None && !drawing_interface_ && !split_ ? taa_mip_bias_ : 0.0f;
         VkDescriptorImageInfo descriptor = {pipelines_.SamplerFor(material, object != nullptr ? std::min(anisotropy_.load(), gpu_.MostAnisotropy()) : 0, mip_bias), image.view,
                                             image.surface || refracting_ ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-        std::array<VkWriteDescriptorSet, 8> writes = {};
+        std::array<VkWriteDescriptorSet, 9> writes = {};
         writes[0] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
         writes[0].descriptorCount = 1;
         writes[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
@@ -6017,6 +6024,20 @@ private:
             writes[written].pImageInfo = &occlusion;
             written++;
         }
+        // Water's own pattern where it has one (RecordMesh's), repeating as a river's texture does; otherwise a stand-in it doesn't read.
+        Material repeating = smooth;
+        repeating.wrap_u = repeating.wrap_v = Wrap::Repeat;
+        const Image                &pattern_image = water_pattern_ != nullptr ? *water_pattern_ : Current(white_);
+        const VkDescriptorImageInfo pattern = {pipelines_.SamplerFor(repeating), pattern_image.view,
+                                               pattern_image.surface ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        if (refracting_) {
+            writes[written] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+            writes[written].dstBinding = 8;
+            writes[written].descriptorCount = 1;
+            writes[written].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            writes[written].pImageInfo = &pattern;
+            written++;
+        }
         pipelines_.PushDescriptors()(frame.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.Layout(), 0, written, writes.data());
 
         SurfaceConstants constants = {};
@@ -6030,7 +6051,7 @@ private:
                           (textured && (!image.has_alpha || material.ignore_texture_alpha) ? kNoTextureAlpha : 0u) |
                           (drawing_interface_ && drawing_to_ == TextureId::None && material.blend == Blend::Opaque ? kSolidAlpha : 0u) |
                           (DrawingLinear() ? kLinearOut : 0u) |
-                          (textured && (linear_held_.contains(material.albedo) || (refracting_ && ScreenLinear())) ? kTexelLinear : 0u) |
+                          (textured && (linear_held_.contains(material.albedo) || (refracting_ && refraction_copy_linear_)) ? kTexelLinear : 0u) |
                           // The GS fogs a draw's colour, which Darken never uses (and Subtractive takes away more of, in a light fog), so the game's shade meshes
                           // and shadow cards stay as dark deep in the fog as near: fog fades how much they darken instead, with or without linear light.
                           (material.fogged && (material.blend == Blend::Darken || material.blend == Blend::Subtractive) ? kFogFadesAlpha : 0u);
@@ -6086,7 +6107,9 @@ private:
         const bool refract = draw.refracts && drawing_to_ == TextureId::None && !drawing_interface_ && !screen_on_interface_depth_ && !split_ &&
                              depth_read_view_ != VK_NULL_HANDLE;
         Material   refracted = draw.material;
-        if (draw.refracts) {
+        // Water with a pattern of its own that can't be drawn from the screen here is its pattern, at the texture's own alpha.
+        const bool pattern_alone = !refract && draw.water_pattern != TextureId::None && textures_.contains(draw.water_pattern);
+        if (draw.refracts && !pattern_alone) {
             refracted.ignore_texture_alpha = true;
             refracted.missing_alpha = 1.0f;
             refracted.black_is_clear = false;
@@ -6100,9 +6123,12 @@ private:
                 MakeEnvironment(material);
             }
         }
-        // Where it can't be drawn from the screen as it stands (into a surface, after the split), from the last frame's picture, as the game's fallback was.
+        // Where it can't be drawn from the screen as it stands (into a surface, after the split), from the last frame's picture, as the game's fallback was;
+        // water with a pattern of its own, its pattern as it is.
+        const bool      patterned = draw.refracts && draw.water_pattern != TextureId::None && textures_.contains(draw.water_pattern);
         const bool      textured = draw.refracts || material.albedo != TextureId::None;
-        const Image    &image = refract ? haze_copy_ : draw.refracts ? Current(last_frame_) : Current(textured ? material.albedo : white_);
+        const Image    &image = refract ? haze_copy_ : patterned ? Current(draw.water_pattern) : draw.refracts ? Current(last_frame_) : Current(textured ? material.albedo : white_);
+        water_pattern_ = refract && patterned ? &Current(draw.water_pattern) : nullptr;
         if (material.writes_color) {
             BeforeWrite(false);
         }
@@ -6427,17 +6453,22 @@ private:
     }
 
     // Before water drawn from what's behind it (MeshDraw::refracts): the screen as drawn so far copied, and the scene's depth made readable, attached
-    // read-only, while it's drawn.
+    // read-only, while it's drawn. Water drawn one after another (a town's river, a tile at a time) shares the copy taken before the first: a copy
+    // each would cost a whole screen's copy a tile, and each tile would see the water drawn before it, tinted twice along their borders.
     void BeginRefraction() {
         PauseRendering();
         const VkCommandBuffer commands = frames_[frame_index_].commands;
-        CopiesDone(commands); // the screen, just drawn, is read
-        MakeWorkImage(commands, haze_copy_, target_width_, target_height_, VK_IMAGE_USAGE_TRANSFER_DST_BIT);
-        VkImageCopy copy = {};
-        copy.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-        copy.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-        copy.extent = {target_width_, target_height_, 1};
-        vkCmdCopyImage(commands, target_.image, VK_IMAGE_LAYOUT_GENERAL, haze_copy_.image, VK_IMAGE_LAYOUT_GENERAL, 1, &copy);
+        if (!refraction_copy_fresh_ || haze_copy_.width != target_width_ || haze_copy_.height != target_height_) {
+            CopiesDone(commands); // the screen, just drawn, is read
+            MakeWorkImage(commands, haze_copy_, target_width_, target_height_, VK_IMAGE_USAGE_TRANSFER_DST_BIT);
+            VkImageCopy copy = {};
+            copy.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+            copy.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+            copy.extent = {target_width_, target_height_, 1};
+            vkCmdCopyImage(commands, target_.image, VK_IMAGE_LAYOUT_GENERAL, haze_copy_.image, VK_IMAGE_LAYOUT_GENERAL, 1, &copy);
+            refraction_copy_linear_ = ScreenLinear();
+            refraction_copy_fresh_ = true;
+        }
         CopiesDone(commands);
         Barrier(commands, depth_image_, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
                 VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
@@ -6828,7 +6859,10 @@ private:
     bool                                  drawing_interface_ = false; // while playing: interface draws are going into it
     bool                                  interface_holds_ = false;   // while playing: it holds what hasn't been laid on the screen yet
     bool                                  interface_holds_own_ = false; // and some of it is the interface's own, not only pictures of the screen
+    const Image                          *water_pattern_ = nullptr;   // while playing: the pattern of the water being drawn from what's behind it, if it has one
     bool                                  refracting_ = false;        // while playing: water drawn from what's behind it, the scene's depth attached read-only
+    bool                                  refraction_copy_fresh_ = false;  // while playing: haze_copy_ holds the screen as it stands, for the next water in a run
+    bool                                  refraction_copy_linear_ = false; // and whether it was copied holding linear light
     bool                                  scene_linear_ = false;      // while playing: the frame is in linear light, not yet finished (FinishScene)
     bool                                  scene_encoded_ = false;     // while playing, before the finish: the screen holds the display's encoding for the game's own effects (EnterEncoding)
     bool                                  frame_hdr_ = false;         // while playing: the frame goes to an HDR window, so its finish leaves light past white

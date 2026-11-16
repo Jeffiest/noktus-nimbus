@@ -13,6 +13,7 @@ layout(set = 0, binding = 7) uniform sampler2D occlusion; // with kOccluded: amb
 layout(set = 0, binding = 4) uniform sampler2D scene_depth; // the scene's, attached read-only meanwhile
 layout(set = 0, binding = 5) uniform sampler2D reflection;  // with kWaterPlanar: the scene drawn again, mirrored in the water's plane
 layout(set = 0, binding = 6) uniform samplerCube environment; // with kWaterEnvironment: the generic environment, in the world's directions, linear
+layout(set = 0, binding = 8) uniform sampler2D water_pattern;  // with kObjectWaterPattern: the water's own pattern (a river's scrolling texture), at v_uv
 #endif
 
 layout(set = 0, binding = 0) uniform sampler2D albedo;
@@ -294,6 +295,8 @@ vec3 LinearLight() {
 // place; over it, what it reflects, as much as the angle it's seen at says (Fresnel). The game's tint is the water's colour where it gives one; where it's
 // grey (the towns' water is a clear 128), a fantasy blue.
 const float kWaterF0 = 0.02;                                 // water's reflectance seen square on
+const float kPatternShare = 0.35;                            // how much of a water's own pattern is laid over it (kObjectWaterPattern)
+const float kPatternBend = 40.0;                             // how far its brightness's slope bends what's seen through it, in pixels a unit
 const vec3  kFantasyBlue = vec3(0.020, 0.110, 0.230);       // in linear light: what deep water scatters back, lit as brightly as the sky
 const vec3  kWaterTakes = vec3(0.045, 0.016, 0.009);        // how much of each channel water takes over a unit, at a clarity of 40: red first
 
@@ -521,8 +524,13 @@ void main() {
         // Real water's place on the screen is where it's drawn, its ripple's shift added; the screen's place carried from its vertices would bend
         // with perspective across each triangle.
         const bool own_place = (object.flags & kObjectWater) != 0u;
+        // A pattern of its own (a river's flowing texture): what's seen through the water is bent by its brightness's slope across the screen.
+        const bool patterned = (object.flags & kObjectWaterPattern) != 0u;
+        const vec4 pattern = patterned ? texture(water_pattern, v_uv) : vec4(0.0);
+        const float pattern_light = dot(pattern.rgb, vec3(0.2126, 0.7152, 0.0722));
+        const vec2 pattern_bend = patterned ? vec2(dFdx(pattern_light), dFdy(pattern_light)) * kPatternBend / vec2(textureSize(scene_depth, 0)) : vec2(0.0);
         if (own_place) {
-            uv = gl_FragCoord.xy / vec2(textureSize(scene_depth, 0)) + v_ripple;
+            uv = gl_FragCoord.xy / vec2(textureSize(scene_depth, 0)) + v_ripple + pattern_bend;
         }
         // Water, drawn from a copy of what's behind it on the screen (its texture), shifted by the ripple: never from anything nearer than itself (depth
         // is reversed, nearer being more), which would pull a bank or a figure standing in front of the water into it. There, its own place.
@@ -546,7 +554,20 @@ void main() {
 #ifdef REFRACT
         // As real water, wherever its clarity is given; with none, as the game drew it.
         if (surface.water_clarity > 0.0) {
-            color.rgb = Encode(Water(uv, own_place ? v_ripple : v_uv - gl_FragCoord.xy / vec2(textureSize(scene_depth, 0))));
+            vec3 water = Water(uv, own_place ? v_ripple + pattern_bend : v_uv - gl_FragCoord.xy / vec2(textureSize(scene_depth, 0)));
+            // The pattern laid over the water at a share, as the game drew it (its colour by the vertices', saturating), by its own alpha; whole where
+            // the water stands upright, as a waterfall does, falling white water rather than a surface to see through.
+            if (patterned) {
+                const vec3  upright = cross(dFdx(v_normal), dFdy(v_normal));
+                const float lying = dot(upright, upright) > 1e-20 ? abs(normalize(upright).y) : 1.0;
+                const float flat_ = smoothstep(0.5, 0.9, lying);
+                const float share = mix(1.0, kPatternShare, flat_);
+                water = mix(water, Decode(clamp(v_color.rgb * pattern.rgb, 0.0, 1.0)), share * clamp(pattern.a * v_color.a, 0.0, 1.0));
+                // Lying flat, the water is whole, however the game blended it, as it already holds what's behind; upright, as see-through as the game
+                // drew it.
+                color.a = mix(clamp(v_color.a * pattern.a, 0.0, 1.0), 1.0, flat_);
+            }
+            color.rgb = Encode(water);
         }
 #endif
     }

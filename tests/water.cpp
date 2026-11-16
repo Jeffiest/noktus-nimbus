@@ -92,6 +92,38 @@ Picture Scene(noktus::Renderer &renderer, noktus::TextureId stripes, bool water,
     return picture;
 }
 
+// A grey wall, and real water in front of it with a pattern of its own (MeshDraw::water_pattern) or none: red and black stripes, repeated 16 times
+// across the water. The spread of the water's red along its middle, most less least.
+int PatternedSpread(noktus::Renderer &renderer, noktus::TextureId pattern) {
+    renderer.BeginTick();
+    renderer.SetPass(noktus::Pass::Ground);
+    noktus::MeshDraw wall = Plain(noktus::TextureId::None);
+    wall.material.depth_write = true;
+    const auto far = Rect(50.0f, -1.0f, 1.0f, {0.5f, 0.5f, 0.5f, 1});
+    renderer.Draw(far, kQuad, wall);
+    renderer.SetPass(noktus::Pass::Water);
+    noktus::MeshDraw surface = Plain(noktus::TextureId::None);
+    surface.material.depth_write = false;
+    surface.material.wrap_u = surface.material.wrap_v = noktus::Wrap::Repeat;
+    surface.refracts = true;
+    surface.water_pattern = pattern;
+    surface.uv_source = pattern == noktus::TextureId::None ? noktus::UvSource::Screen : noktus::UvSource::Mesh;
+    const auto plane = pattern == noktus::TextureId::None ? Rect(10.0f, -0.6f, 0.6f, {1, 1, 1, 1}, 0.0f, 0.0f) : Rect(10.0f, -0.6f, 0.6f, {1, 1, 1, 1}, 16.0f);
+    renderer.Draw(plane, kQuad, surface);
+    renderer.EndTick();
+    std::uint32_t                   width = 0;
+    std::uint32_t                   height = 0;
+    const std::vector<std::uint8_t> pixels = noktus::ReadScreen(renderer, &width, &height);
+    int least = 255;
+    int most = 0;
+    for (std::uint32_t x = 200; x < 440; x++) {
+        const int red = pixels[(static_cast<std::size_t>(240) * width + x) * 4];
+        least = std::min(least, red);
+        most = std::max(most, red);
+    }
+    return most - least;
+}
+
 // The wall, and the game's clear water 40 units in front of it; the water's mean red and blue over its middle.
 std::array<double, 2> Deep(noktus::Renderer &renderer, noktus::TextureId stripes) {
     const noktus::Color white = {1, 1, 1, 1};
@@ -333,6 +365,19 @@ int main() {
         Check("the post, culled on its back, faces the camera", pixels[middle] > 100 && pixels[middle + 1] < 30);
         std::printf("a post drawn after the water, in screen-space reflections: %.1f at first, %.1f once the probe has drawn round\n", first, later);
         Check("the area's probe shows what the screen-space march can't", later > first + 5.0);
+    }
+    // Real water with a pattern of its own carries it: a river's flowing texture.
+    {
+        host.water_clarity = 60.0f;
+        auto renderer = noktus::CreateVulkanRenderer(host);
+        renderer->SetCamera({kIdentity, kPerspective});
+        const noktus::TextureId          pattern = renderer->CreateTexture({.name = "water pattern", .width = 2, .height = 1, .has_alpha = false});
+        const std::array<std::uint8_t, 8> texels = {255, 0, 0, 255, 0, 0, 0, 255};
+        renderer->UpdateTexture(pattern, 0, {0, 0, 2, 1}, texels);
+        const int plain = PatternedSpread(*renderer, noktus::TextureId::None);
+        const int patterned = PatternedSpread(*renderer, pattern);
+        std::printf("the water's red along its middle spreads %d without a pattern, %d with one\n", plain, patterned);
+        Check("real water carries its own pattern", patterned > plain + 20);
     }
     std::printf("over 140 by 80 pixels, 20 ticks apart: %d changed as the game drew the water, %d as real water\n", swayed[0], swayed[1]);
     Check("the game's water holds still", swayed[0] == 0);

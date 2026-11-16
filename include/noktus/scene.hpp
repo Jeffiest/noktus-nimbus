@@ -226,6 +226,9 @@ struct MeshDraw {
     UvSource      uv_source = UvSource::Mesh;
     bool          refracts = false;       /**< Water: drawn from what's behind it on the screen, a copy of the screen as drawn so far, sampled where each point lands shifted by its uv
                                                (as UvSource::Screen), and never from anything nearer than itself. Its own texture isn't used. */
+    TextureId     water_pattern = TextureId::None; /**< With refracts, unlit: real water whose surface carries this texture at its vertices' uvs (UvSource::Mesh), as
+                                                        a river's scrolling texture: laid over the water at a share, its brightness's slope bending what's seen
+                                                        through it, so it still flows. Where water can't be drawn from the screen, the texture as it is. */
     std::array<float, 4> world_u{};
     std::array<float, 4> world_v{};
     std::uint32_t first_index = 0;

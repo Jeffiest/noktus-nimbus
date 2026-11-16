@@ -1,6 +1,6 @@
 # Status
 
-Updated 2026-11-15.
+Updated 2026-11-16.
 
 ## Now
 
@@ -11,7 +11,7 @@ Stage 1, steps 6 to 10, each built as far as it goes without the owner's eye or 
 - **Step 8:** the towns' sun shadows built; dungeons and interiors (their painted maps lit, characters casting onto them) and contact shadows built
   2026-11-16.
 - **Step 9:** ambient occlusion built (2026-11-15), its strength and radius for the owner to judge.
-- **Step 10:** real water, planar reflections and the generic sky cube built.
+- **Step 10:** real water, planar reflections, the generic sky cube and the area's probe built; rivers and lakes as real water built 2026-11-16.
 - **Also built 2026-11-15, on the owner's direction:** render scale with the interface at the window's size, and fires' heat in place of the
   game's shimmer.
 
@@ -26,7 +26,7 @@ Noktus draws the game: the old renderer only runs if `DC_RENDERER=kazarov` asks.
 - **Step 9:** ambient occlusion in play: its strength and radius ([STEP9_PLAN.md](STEP9_PLAN.md)).
 - **Step 10:**
   - water in play: its blue, clarity, waves and reflections, and their cost on the laptop;
-  - whether the towns' rivers join real water ([STEP10_PLAN.md](STEP10_PLAN.md)).
+  - rivers and lakes as real water in play ([STEP10_PLAN.md](STEP10_PLAN.md)).
 - **Left from step 5:** scRGB stutters on the 4090 where HDR10 doesn't; HDR on a laptop whose panel Intel drives.
 
 **Then:**
@@ -162,6 +162,8 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
 - 2026-11-07: step 6, slice 1: passes reach Noktus, recorded beside each command and checked against Chronicle's count on every tick of the 44 scenes, offscreen, with no difference and identical pictures. The first opening of Options is first-use text on the game's thread, the button symbols' PNG above all: what was measured is in [STEP6_PLAN.md](STEP6_PLAN.md). Next: slice 2, and decoding the symbols and fonts before they're first needed.
 - 2026-11-09: step 6, slice 7 part (a): with `VulkanHost::motion`, each frame writes where each pixel was in the frame shown before, and how little its history counts, as FSR and DLSS take them; cameras, rigid and immediate meshes so far. Off by default, and nothing drawn changes either way: see [STEP6_PLAN.md](STEP6_PLAN.md).
 - 2026-11-09: step 6, slice 7 part (b) and sprites: posed meshes keep the frame before's positions in a buffer of their own, and sprites in the scene are carried to the frame before's camera, so both say where they were. `VulkanHost::motion_view` shows the motion in place of the picture, for checking by eye.
+- 2026-11-16: the owner's decisions on steps 7, 8 and 10 (DECISIONS 13 to 16), and macOS left untested. Built the same day: halos as glows (step 7),
+  shadows in dungeons and interiors with their painted maps lit and contact shadows (step 8), rivers and lakes as real water (step 10).
 - 2026-11-15: step 7 signed off by the owner after their pass over the times of day ("Lighting looks good during the times of day so far").
 - 2026-11-15: step 10, slice 4b: without planar reflections, the cube map is the area's own, drawn from the camera's place a face a frame. See [STEP10_PLAN.md](STEP10_PLAN.md).
 - 2026-11-15: step 10, slice 4a: where water's reflections find nothing, a small cube map made each frame from the frame's own sky, in place of one sky colour. See [STEP10_PLAN.md](STEP10_PLAN.md).

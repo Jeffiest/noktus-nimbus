@@ -96,7 +96,7 @@ void main() {
                                             : a_uv;
     // A place on the screen is not a thing to interpolate with perspective across a triangle: water takes its own from where it's drawn, and its
     // ripple's shift from here.
-    v_ripple = (object.flags & kObjectWater) != 0u ? a_uv : vec2(0.0);
+    v_ripple = (object.flags & (kObjectWater | kObjectWaterPattern)) == kObjectWater ? a_uv : vec2(0.0);
     v_fog = 1.0;
     if ((object.flags & kObjectFogged) != 0u) {
         float strength = clip.w <= 0.0 ? 0.0 : object.fog.x + object.fog.y / clip.w;

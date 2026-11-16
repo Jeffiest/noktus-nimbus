@@ -42,8 +42,8 @@ From the survey ("Water" in `MoonSea/MoonSea-notes.md`) and Chronicle's `port/sr
    - Where a reflection leaves the screen, it falls back to the sky's colour.
    - Low keeps the sky alone.
    - **For the owner:** how strong, and whether rivers (map geometry) take part.
-4. **Rivers.** The towns' rivers and lakes, drawn from the map's water parts: whether they join the water pass (refraction and reflections) or keep
-   their scrolling textures. **For the owner.**
+4. **Rivers.** The towns' rivers and lakes, drawn from the map's water parts, join the water pass, their scrolling textures kept as the pattern
+   (decided 2026-11-16, built).
 
 ## Built
 
@@ -191,6 +191,24 @@ From the survey ("Water" in `MoonSea/MoonSea-notes.md`) and Chronicle's `port/sr
       - The probe stands at the camera, not by the water; a probe fixed in each area is the owner's ideal's fuller form, with step 9's.
       - Lit by the game's own lights, as the reflection is.
       - Probes placed in the area, rather than one at the camera, are step 9's.
+- **Slice 4, rivers and lakes, built 2026-11-16** (the owner's decision 15: "Real water, texture kept"). The towns' rivers and lakes are the
+  water pieces `CEditGround::DrawWater` draws in the water pass over each river or lake cell (`river_parts[7]`), and the map's fixed water.
+  - **Noktus:** `MeshDraw::water_pattern`: a refracting, unlit draw whose uvs are a texture's (`UvSource::Mesh`) is real water as `CWater`'s
+    surfaces are, at its own place on the screen, with that texture laid over it as its pattern (binding 8). The pattern's brightness bends what's
+    seen through the water by its slope across the screen (40 pixels a unit), and it's laid over at 35%, by its own alpha. Lying flat the water is
+    drawn whole, whatever the game's blend; standing upright, the pattern is drawn whole at its own alpha, as the game drew it. Where water can't be
+    drawn from the screen, the pattern as it is, at its own alpha. `tests/water.cpp`: the water's red along its middle spreads 2 levels without a
+    pattern, 227 with.
+  - **One copy for a run of water** (from review): a river is drawn a tile at a time, so water drawn one after another now shares the copy of the
+    screen taken before the first; anything else drawn between takes a fresh one. A copy each would have cost a whole screen's copy a tile, and
+    each tile would have seen the tiles before it, tinted twice along their borders.
+  - **Chronicle:** `render::RiverWaterScope` around `DrawWater`; the mirror makes a textured draw inside it real water with its texture as the
+    pattern, if it's opaque or mixes by alpha (not a layer it adds) and is mapped by its own uvs. A frame whose world box stands taller than half its narrower width (a waterfall: Queens' `taki`, Matataki's falls) is left as the game
+    drew it, lit: as real water it lost its white falling water.
+  - **Seen:** Queens' canal goes from a murky green to clearer water reflecting the pale sky; Matataki's falls are as before, the pool at their
+    foot real water. 4 of the 55 scenes change, only there.
+  - **For the owner:** the pattern's share and flow in play, with a river of your own in Georama (the harness's save shows none).
+
 - **Ray tracing, kept in mind, not wired (the owner, 2026-11-15):**
   - A ray-traced reflection would take the planar one's place for water, and could serve every surface. It fills the same image the water already
     reads, so `Water()` wouldn't change.

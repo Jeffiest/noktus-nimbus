@@ -68,6 +68,7 @@ constexpr std::uint32_t kObjectFogged = 4;
 constexpr std::uint32_t kObjectTextured = 8;
 constexpr std::uint32_t kObjectScreenUv = 16;
 constexpr std::uint32_t kObjectWorldUv = 32;
+constexpr std::uint32_t kObjectWaterPattern = 4096; // water (kObjectWater) with a pattern of its own (MeshDraw::water_pattern): its uvs are the pattern's
 constexpr std::uint32_t kObjectContact = 2048;   // lit, in the scene, and not a character's: the contact shadows darken it
 constexpr std::uint32_t kObjectOccluded = 1024;  // lit, of the camera the frame's ambient occlusion was made from (RenderOcclusion)
 constexpr std::uint32_t kObjectInScene = 64;      // in the scene the point lights and the sun light (lights.glsl): its eye position is worked out, and the sun's shadow falls on it
