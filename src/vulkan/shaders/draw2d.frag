@@ -184,8 +184,10 @@ vec3 PointLight(vec3 normal) {
 
 // How much of the sun's light reaches this pixel, 0 to 1: its cascade's shadow map compared across nine places a texel apart, each filtered between
 // its four nearest texels, so a shadow's edge is soft. The pixel is moved a texel or so off its surface first, so a surface doesn't shadow itself.
-// Past the shadow distance, and outside the scene, all of it; shadows fade out over the last tenth.
-float SunReaches(vec3 facing) {
+// Past the shadow distance, and outside the scene, all of it; shadows fade out over the last tenth. Covered says how far the shadow map speaks for the
+// pixel, 0 to 1: none where it gives all of it for want of a shadow map there, easing to none over that last tenth.
+float SunReaches(vec3 facing, out float covered) {
+    covered = 0.0;
     if ((object.flags & kObjectInScene) == 0u || point_lights.shadows == 0u) {
         return 1.0;
     }
@@ -209,6 +211,7 @@ float SunReaches(vec3 facing) {
     }
     reached /= 9.0;
     const float fade = smoothstep(point_lights.shadow_far.w * 0.9, point_lights.shadow_far.w, distance_);
+    covered = 1.0 - fade;
     return mix(reached, 1.0, fade);
 }
 
@@ -241,7 +244,7 @@ float AmbientReaches() {
     return nearest < 0.1 ? reaching / weights : 1.0;
 }
 
-// How much of the ambient and the scene's lights the contact shadows leave this pixel, 0 to 1: under each, a squat ellipsoid standing on the ground
+// How much of the ambient and the unshadowed lights the contact shadows leave this pixel, 0 to 1: under each, a squat ellipsoid standing on the ground
 // (its radius along the ground, seven tenths of that up and down), the most right under it and easing softly to nothing at its edge, less on what doesn't face up. Several
 // darken as one: each takes its share of what the others left.
 float ContactReaches(vec3 facing) {
@@ -273,17 +276,22 @@ float ContactReaches(vec3 facing) {
 vec3 LinearLight() {
     // The ambient and each light's intensity come worked out for the draw (ObjectConstants), the same for all its pixels.
     const vec3 normal = Normal();
-    vec3       light = object.linear_ambient.rgb * Hemisphere(normal) * AmbientReaches();
+    // The contact shadows take from the ambient and from the scene's lights where the sun's shadow map doesn't shade them, never from a fire's or a
+    // lamp's close by. Where the shadow map shades a light, what stands there already casts its real shadow: taken from it too, the contact shadow
+    // was a dark disc round the feet in full sun, on the lit side as well as over the real shadow (the owner's look, 2026-11-16).
+    const float contact = ContactReaches(normalize(mat3(point_lights.view) * normal));
+    vec3        light = object.linear_ambient.rgb * Hemisphere(normal) * AmbientReaches() * contact;
     // Each light the sun's (marked shadowed) reaches the pixel only as much as the sun's shadow map lets it.
-    const uint shadowed = object.light_count >> 8;
-    const bool any_shadowed = shadowed != 0u && (object.flags & kObjectInScene) != 0u;
-    const float sun = any_shadowed ? SunReaches(mat3(point_lights.view) * normal) : 1.0;
+    const uint  shadowed = object.light_count >> 8;
+    const bool  any_shadowed = shadowed != 0u && (object.flags & kObjectInScene) != 0u;
+    float       covered = 0.0;
+    const float sun = any_shadowed ? SunReaches(mat3(point_lights.view) * normal, covered) : 1.0;
+    // Past the shadow distance, or with no shadow map, the sun's light takes the contact shadow as other lights do.
+    const float sun_or_contact = mix(contact, sun, covered);
     for (uint i = 0u; i < min(object.light_count & 0xFFu, 4u); i++) {
-        const float reaches = ((shadowed >> i) & 1u) != 0u ? sun : 1.0;
+        const float reaches = ((shadowed >> i) & 1u) != 0u ? sun_or_contact : contact;
         light += max(dot(normal, -object.light_direction[i].xyz), 0.0) * object.linear_light[i].rgb * reaches;
     }
-    // The contact shadows take from the ambient and the scene's lights, not from a fire's or a lamp's close by.
-    light *= ContactReaches(normalize(mat3(point_lights.view) * normal));
     return light + PointLight(normal);
 }
 #endif

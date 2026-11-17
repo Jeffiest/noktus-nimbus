@@ -156,8 +156,17 @@ std::vector<int> PointLitRow(const std::vector<std::vector<noktus::PointLight>> 
 }
 
 // A contact shadow (ContactShadow): the same white quad, under an ambient of a half, with a contact shadow standing at its middle, its up towards the
-// camera (so the quad is its ground), reaching three units round. The quad is drawn in the pass asked. The row across the middle.
-std::vector<int> ContactRow(noktus::Pass pass, float strength) {
+// camera (so the quad is its ground), reaching three units round. The quad is drawn in the pass asked, lit by the ambient alone or with a light of a half
+// straight on as well, that light the sun's (its shadow map given, nothing casting; for SunFar, its shadow distance stopping short of the quad) or not.
+// The row across the middle.
+enum class ContactLight {
+    None,
+    Unmarked,
+    Sun,
+    SunFar
+};
+
+std::vector<int> ContactRow(noktus::Pass pass, float strength, ContactLight lit = ContactLight::None) {
     TestWindow         window(640, 480);
     noktus::VulkanHost host = window.Host();
     host.clear_color = {0, 0, 0, 1};
@@ -189,8 +198,22 @@ std::vector<int> ContactRow(noktus::Pass pass, float strength) {
     draw.vertex_colors = true;
     draw.index_count = 6;
     draw.lighting.ambient = {0.5f, 0.5f, 0.5f, 1};
+    if (lit != ContactLight::None) {
+        draw.lighting.light_count = 1;
+        draw.lighting.lights[0] = {
+            .direction = {0, 0, 1},
+            .color = {0.5f, 0.5f, 0.5f, 1},
+            .shadowed = lit != ContactLight::Unmarked
+        };
+    }
     renderer->BeginTick();
     renderer->SetPass(pass);
+    if (lit == ContactLight::Sun || lit == ContactLight::SunFar) {
+        renderer->SetSun({
+            .direction = {0, 0, 1},
+            .distance = lit == ContactLight::Sun ? 100.0f : 5.0f
+        });
+    }
     renderer->AddContactShadow({.position = {0, 0, 10}, .up = {0, 0, -1}, .radius = 3.0f, .strength = strength});
     renderer->Draw(quad, indices, draw);
     renderer->EndTick();
@@ -611,6 +634,20 @@ int main() {
         Check("it eases out towards its reach", ground[middle] < ground[middle + 48] && ground[middle + 48] < none[middle]);
         Check("past its reach it darkens nothing", std::abs(ground[middle + 120] - none[middle + 120]) <= 1);
         Check("a character isn't darkened by it", std::abs(character[middle] - none[middle]) <= 1);
+        // The sun's light casts real shadows, so a contact shadow leaves it be and takes only the ambient; a light the sun's shadow map doesn't shade
+        // it takes as it does the ambient.
+        const std::vector<int> unmarked = ContactRow(noktus::Pass::Ground, 0.6f, ContactLight::Unmarked);
+        const std::vector<int> unmarked_none = ContactRow(noktus::Pass::Ground, 0.0f, ContactLight::Unmarked);
+        const std::vector<int> sun = ContactRow(noktus::Pass::Ground, 0.6f, ContactLight::Sun);
+        const std::vector<int> sun_none = ContactRow(noktus::Pass::Ground, 0.0f, ContactLight::Sun);
+        std::printf("contact shadow with a light: unmarked %d (without %d), the sun's %d (without %d)\n", unmarked[middle], unmarked_none[middle], sun[middle],
+                    sun_none[middle]);
+        Check("it takes a light the sun's shadows don't shade", unmarked[middle] < unmarked_none[middle] - 20);
+        Check("it leaves the sun's light be", sun[middle] > unmarked[middle] + 20 && sun[middle] < sun_none[middle] && std::abs(sun_none[middle] - unmarked_none[middle]) <= 1);
+        // Past the sun's shadow distance its light casts no real shadow, so there the contact shadow takes it as any other.
+        const std::vector<int> sun_far = ContactRow(noktus::Pass::Ground, 0.6f, ContactLight::SunFar);
+        std::printf("contact shadow past the sun's shadow distance: %d\n", sun_far[middle]);
+        Check("past the sun's shadows it takes the sun's light", std::abs(sun_far[middle] - unmarked[middle]) <= 1);
     }
 
     std::printf("%s\n", g_failures == 0 ? "all passed" : "FAILURES");

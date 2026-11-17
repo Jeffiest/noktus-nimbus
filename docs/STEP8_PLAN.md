@@ -88,7 +88,7 @@ From the survey ("Lighting, shadow and water survey" in `MoonSea/MoonSea-notes.m
   - **No shadow from lower than 27 degrees** (decision 3), for every main light: the shadow map's direction is held there (`ShadowsFallingFrom`),
     the light itself unchanged. Matataki's in fog grew shorter; Moon Sea's was already at it.
   - **Contact shadows** (Noktus's `Renderer::AddContactShadow`, `ContactShadow`): a squat ellipsoid standing where something stands (its radius
-    along the ground, seven tenths of that up and down), taking from the ambient and the scene's lights of lit surfaces in the scene, not characters'
+    along the ground, seven tenths of that up and down), taking from the ambient and the scene's lights of lit surfaces in the scene (the sun's only where its shadow map doesn't reach, 2026-11-16: in full sun it was a dark disc round the feet over the real shadow), not characters'
     (the Characters pass), the most right under it, less on what doesn't face up. Keyed, so it moves between ticks. The 16 nearest the camera a
     frame, each tested by every lit pixel. Chronicle gives one under every character and monster whose shadow the game draws (`CCharacter::DrawShadow`,
     `DrawShadowMonstor`): 9 units round at scale 1, taking 0.7 right under. `tests/light.cpp`. Under the feet in town map 4 the floor goes from 19 to
@@ -108,5 +108,5 @@ From the survey ("Lighting, shadow and water survey" in `MoonSea/MoonSea-notes.m
 2. **The towns' look:** Queens and other close-built towns are much darker in the shade of their buildings than retail. Judge in play: shorter
    shadows (a higher lowest sun) or a lighter shade are both possible.
 3. ~~Characters under a faint or flat light~~ decided 2026-11-16: contact shadows, always (decision 14), built in slice 3. **To judge in play:** their
-   size and strength (in full sun they darken on top of the real shadow), and their cost on the laptop.
+   size and strength, and their cost on the laptop. In full sun they darkened on top of the real shadow (the owner: "looks kinda bad", 2026-11-16): they no longer take the sun's light where its shadow map reaches.
 4. **Contact shading:** the `_k` shade meshes weren't seen in the harness's towns, and stay; the `kage` cards go where real shadows stand in.
