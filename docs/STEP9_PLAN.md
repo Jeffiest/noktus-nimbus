@@ -44,8 +44,10 @@ when they darken where the ambient lights them, direct light (the sun, fires) un
   it, and `occlusion.frag` leaves a character's samples on characters out. Their own hat brims and hair had darkened their faces in blotches,
   which the owner took for seeing through Toan's head (2026-11-15).
 - `VulkanHost::ambient_occlusion`, on by default; Chronicle's `DC_NOKTUS_AO=0` turns it off, to compare.
-- Radius 1 metre, strength 1 (the share reaching as GTAO works it out, raised to it), samples out to 32 half-size texels (`kOcclusion...` in
-  `renderer.cpp`).
+- Radius 1.5 metres, strength 2 (the share reaching as GTAO works it out, raised to it), `VulkanHost::occlusion_radius` and `occlusion_strength`,
+  samples out to 32 half-size texels (`kOcclusionMostPixels` in `renderer.cpp`). At first radius 1 and strength 1; the owner found it too faint
+  (2026-11-17): at 2 and 1.5 corners and where things meet the ground darken more widely, with no ring round characters' feet. Chronicle's
+  `DC_NOKTUS_AO_STRENGTH` and `DC_NOKTUS_AO_RADIUS` tune them by eye.
 - Tested: `noktus_light`, a corner darkens the ambient and eases out, an open wall doesn't, a light's light is untouched.
 
 Measured on the RTX 3070 at 1920 by 1080: 0.1 to 0.5 ms a frame with GTAO (0.1 to 0.3 with the first sampling).

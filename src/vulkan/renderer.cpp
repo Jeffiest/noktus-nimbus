@@ -2683,8 +2683,6 @@ private:
 
     // Ambient occlusion (step 9, the owner's decision of 2026-11-15): around a pixel, how much of the ambient its surroundings block, in corners and
     // where things meet. Only the ambient of what's lit in linear light is darkened (draw2d.frag, AmbientReaches), never the sun's or a fire's light.
-    static constexpr float kOcclusionRadius = 1.0f;     // metres around a pixel that count
-    static constexpr float kOcclusionStrength = 1.0f;   // the share reaching raised to this: 1 is as GTAO works it out
     static constexpr float kOcclusionMostPixels = 32.0f; // the furthest out a sample goes, in the half-size picture's texels
     static constexpr float kOcclusionTolerance = 0.1f;   // the blur's: other texels within this share of a texel's eye distance count
 
@@ -2775,8 +2773,8 @@ private:
         std::memcpy(constants.unproject, occlusion_inverse_.data(), sizeof(constants.unproject));
         constants.pixel[0] = 1.0f / static_cast<float>(width);
         constants.pixel[1] = 1.0f / static_cast<float>(height);
-        constants.radius = kOcclusionRadius * metre;
-        constants.strength = kOcclusionStrength;
+        constants.radius = (host_.occlusion_radius > 0.0f && std::isfinite(host_.occlusion_radius) ? host_.occlusion_radius : 1.5f) * metre;
+        constants.strength = host_.occlusion_strength >= 0.0f && std::isfinite(host_.occlusion_strength) ? host_.occlusion_strength : 2.0f; // 0 darkens nothing
         constants.pixels_per_unit = std::abs(occlusion_projection_[5]) * static_cast<float>(height) * 0.5f;
         constants.most_pixels = kOcclusionMostPixels;
         Material point;

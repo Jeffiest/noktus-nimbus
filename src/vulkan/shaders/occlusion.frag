@@ -140,6 +140,7 @@ void main() {
         const float arc1 = (cos_normal + 2.0 * h1 * sin(n) - cos(2.0 * h1 - n)) / 4.0;
         visible += projected_length * (arc0 + arc1);
     }
-    const float reaching = pow(clamp(visible / float(kSlices), 0.0, 1.0), occlusion_.strength);
+    // Strength 0 darkens nothing; pow(0, 0) isn't defined.
+    const float reaching = occlusion_.strength > 0.0 ? pow(clamp(visible / float(kSlices), 0.0, 1.0), occlusion_.strength) : 1.0;
     out_color = vec4(reaching, distance_, character, 1.0);
 }

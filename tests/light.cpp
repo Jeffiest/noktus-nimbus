@@ -587,12 +587,12 @@ int main() {
         Check("what only casts isn't seen", std::abs(unseen[320] - row[160]) <= 2 && seen[320] < row[160] - 20);
     }
 
-    // Ambient occlusion (step 9): the back quad darkens towards its corner with the side wall (pixel 384), and the wall towards it, a unit around it
-    // (24 pixels at ten units off); far from the corner, and on the open wall, nothing changes; and only the ambient, never a light's.
+    // Ambient occlusion (step 9): the back quad darkens towards its corner with the side wall (pixel 384), and the wall towards it, a unit and a half around
+    // it at the default reach (36 pixels at ten units off); far from the corner, and on the open wall, nothing changes; and only the ambient, never a light's.
     {
         const std::vector<int> occluded = CornerRow(true, 0.5f, 0.0f);
         const std::vector<int> open = CornerRow(false, 0.5f, 0.0f);
-        std::printf("ambient occlusion: back quad at the corner %d (without %d), a unit off %d, far off %d (without %d); the wall by the corner %d (without %d)\n",
+        std::printf("ambient occlusion: back quad at the corner %d (without %d), 30 pixels off %d, far off %d (without %d); the wall by the corner %d (without %d)\n",
                     occluded[380], open[380], occluded[350], occluded[150], open[150], occluded[388], open[388]);
         std::printf("ambient occlusion along the row towards the corner:");
         for (int x = 340; x <= 400; x += 4) {
