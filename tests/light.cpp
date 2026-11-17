@@ -634,8 +634,8 @@ int main() {
         Check("it eases out towards its reach", ground[middle] < ground[middle + 48] && ground[middle + 48] < none[middle]);
         Check("past its reach it darkens nothing", std::abs(ground[middle + 120] - none[middle + 120]) <= 1);
         Check("a character isn't darkened by it", std::abs(character[middle] - none[middle]) <= 1);
-        // The sun's light casts real shadows, so a contact shadow leaves it be and takes only the ambient; a light the sun's shadow map doesn't shade
-        // it takes as it does the ambient.
+        // Where the sun's shadow map reaches, what stands there casts its real shadow, so a contact shadow darkens nothing; with a light and no
+        // shadow map, it takes that light as it does the ambient.
         const std::vector<int> unmarked = ContactRow(noktus::Pass::Ground, 0.6f, ContactLight::Unmarked);
         const std::vector<int> unmarked_none = ContactRow(noktus::Pass::Ground, 0.0f, ContactLight::Unmarked);
         const std::vector<int> sun = ContactRow(noktus::Pass::Ground, 0.6f, ContactLight::Sun);
@@ -643,8 +643,8 @@ int main() {
         std::printf("contact shadow with a light: unmarked %d (without %d), the sun's %d (without %d)\n", unmarked[middle], unmarked_none[middle], sun[middle],
                     sun_none[middle]);
         Check("it takes a light the sun's shadows don't shade", unmarked[middle] < unmarked_none[middle] - 20);
-        Check("it leaves the sun's light be", sun[middle] > unmarked[middle] + 20 && sun[middle] < sun_none[middle] && std::abs(sun_none[middle] - unmarked_none[middle]) <= 1);
-        // Past the sun's shadow distance its light casts no real shadow, so there the contact shadow takes it as any other.
+        Check("where the sun's shadows are drawn it darkens nothing", std::abs(sun[middle] - sun_none[middle]) <= 1 && std::abs(sun_none[middle] - unmarked_none[middle]) <= 1);
+        // Past the sun's shadow distance nothing casts a real shadow, so there the contact shadow takes the sun's light as any other.
         const std::vector<int> sun_far = ContactRow(noktus::Pass::Ground, 0.6f, ContactLight::SunFar);
         std::printf("contact shadow past the sun's shadow distance: %d\n", sun_far[middle]);
         Check("past the sun's shadows it takes the sun's light", std::abs(sun_far[middle] - unmarked[middle]) <= 1);

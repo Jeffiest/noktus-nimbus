@@ -129,8 +129,9 @@ struct Glow {
 };
 
 /** A soft darkening on the ground where something stands, which holds it to the ground whatever the light (a contact shadow, as games keep beside
- *  real shadows): what's lit near it gets less of the ambient and of the scene's lights the sun's shadow map doesn't shade (the sun's own casts
- *  real shadows), the most right under it, as from a squat ellipsoid standing there, and none on characters (Pass::Characters). Drawn only on the linear scene (VulkanHost::linear), in the scene the point lights light. */
+ *  real shadows where those aren't drawn): what's lit near it gets less of the ambient and the scene's lights, the most right under it, as from a
+ *  squat ellipsoid standing there, and none on characters (Pass::Characters), nor where the sun's shadow map reaches, what stands there casting its
+ *  real shadow (it fades in over the shadows' last tenth, past their distance). Drawn only on the linear scene (VulkanHost::linear), in the scene the point lights light. */
 struct ContactShadow {
     ObjectKey key = ObjectKey::None; /**< Who this is from tick to tick, so it moves between ticks with what stands there. None, and it's drawn where this
                                           tick put it. */

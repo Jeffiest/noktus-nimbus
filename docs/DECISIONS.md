@@ -154,7 +154,8 @@ someone to add later, but don't cater to them.
     things" for interiors, and the dungeons' self-lit (`__C`) floors are lit too. Their look changes more: what's painted (interiors' furniture
     shadows) stays in the art under the real shadow until Stage 2's delighting.
 14. **A soft contact shadow under characters' feet, always** (the owner, 2026-11-16), beside their real shadow, so a character under a faint or flat
-    light still stands on the ground.
+    light still stands on the ground. Narrowed the same day on the owner's look ("there was still a contact shadow in the early morning and at
+    night while there was still a regular shadow"): only where the real shadow isn't drawn, past the shadow distance or with no shadow map.
 15. **Rivers and lakes become real water, their scrolling texture kept** as the surface's pattern (the owner, 2026-11-16): seen through by depth,
     with reflections, as the `CWater` surfaces are.
 16. **Lamp and fire halos become a real light and a small blooming core** (the owner, 2026-11-16), in place of the artists' large flickering halo
