@@ -116,6 +116,7 @@ Done when: every sound and piece of music plays as the PS2's did, in stereo, 5.1
 
 **12. Presets (M).**
 Low, Medium, High and Ultra filled in from real measurements, every setting exposed, translations in all four languages.
+To try: the first start picking a preset, and the anti-aliasing with it, from the hardware it finds (the owner, 2026-11-16).
 Done when: every preset looks correct, and Ultra reaches the engine's limits.
 
 **13. Remove the old renderer (M).**
