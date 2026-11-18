@@ -124,7 +124,7 @@ struct PointLight {
  *  it hides it. Drawn only with linear light and bloom (VulkanHost::linear, bloom), as the light it gives is a PointLight's. */
 struct Glow {
     Vec3  position; /**< In the world: its middle. */
-    Color color;    /**< In linear light, at its middle, easing to nothing at its edge; past 1 it blooms. */
+    Color color;    /**< In linear light, at its middle, falling away as glare does to nothing at its edge; past 1 it blooms. */
     float size = 1.0f; /**< Its radius, in the world's units. */
     float seen_through = 0.0f; /**< How far in front of its middle, towards the eye, what stands there still doesn't hide it: a lamp's own glass and
                                     housing, the flame's own body. Never less than its size. */

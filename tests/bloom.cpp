@@ -89,9 +89,11 @@ Seen Square(bool linear, float bloom, float grey, float emissive, float pixels_w
     return {at(width / 2, height / 2), at(width / 2 - 32 - 16, height / 2), at(2, 2), around};
 }
 
-// A glow at eye depth 3 in the middle of a black frame, its radius a tenth of a unit (about 11 pixels), with a grey wall square across the middle
-// at the depth asked (0 for none). Seen: the middle, and 24 pixels beside it, past the glow's own edge, where only bloom reaches.
-Seen GlowSeen(float bloom, float wall_at, float seen_through = 0.0f, bool after_finish = false) {
+// A glow at eye depth 3 in the middle of a black frame, its radius a tenth of a unit (about 11 pixels) unless asked, moved right and down by the pixels
+// asked, with a grey wall square across the middle at the depth asked (0 for none). Seen: the middle, and 24 pixels beside it, past the glow's own
+// edge, where only bloom reaches; around, all the light within 40 pixels of the middle.
+Seen GlowSeen(float bloom, float wall_at, float seen_through = 0.0f, bool after_finish = false, float size = 0.1f, float brightness = 8.0f,
+              float moved = 0.0f) {
     TestWindow         window(640, 480);
     noktus::VulkanHost host = window.Host();
     host.clear_color = {0, 0, 0, 1};
@@ -118,13 +120,21 @@ Seen GlowSeen(float bloom, float wall_at, float seen_through = 0.0f, bool after_
     if (after_finish) {
         renderer->EndLinearLight();
     }
-    renderer->AddGlow({.position = {0.0f, 0.0f, 3.0f}, .color = {8.0f, 8.0f, 8.0f, 1.0f}, .size = 0.1f, .seen_through = seen_through});
+    // Eye x over z is the frame's -1 to 1 across its 640 pixels; y likewise, as the frame's camera has it.
+    const float shift = moved / 320.0f * 3.0f;
+    renderer->AddGlow({.position = {shift, shift, 3.0f}, .color = {brightness, brightness, brightness, 1.0f}, .size = size, .seen_through = seen_through});
     renderer->EndTick();
     std::uint32_t                   width = 0;
     std::uint32_t                   height = 0;
     const std::vector<std::uint8_t> pixels = noktus::ReadScreen(*renderer, &width, &height);
     const auto at = [&](std::uint32_t x, std::uint32_t y) { return static_cast<int>(pixels[(static_cast<std::size_t>(y) * width + x) * 4]); };
-    return {at(width / 2, height / 2), at(width / 2 - 24, height / 2), at(2, 2), 0};
+    long around = 0;
+    for (std::uint32_t y = height / 2 - 40; y < height / 2 + 40; y++) {
+        for (std::uint32_t x = width / 2 - 40; x < width / 2 + 40; x++) {
+            around += at(x, y);
+        }
+    }
+    return {at(width / 2, height / 2), at(width / 2 - 24, height / 2), at(2, 2), around};
 }
 
 } // namespace
@@ -189,6 +199,21 @@ int main() {
     const Seen through = GlowSeen(1.0f, 2.0f, 1.5f);
     std::printf("a glow seen through a wall a unit in front: middle %d, beside %d\n", through.square, through.beside);
     Check("what it's seen through doesn't hide it", through.square >= glow.square - 2 && through.beside >= glow.beside - 2);
+
+    // A far glow, drawn at its least (about a pixel and a half of bloom's first level in radius), gives about the same light wherever it falls on the
+    // pixels: its glare's heart is never narrower than a pixel. With a heart a sixth of its radius however small, it brightened and dimmed three times
+    // over as it moved.
+    {
+        long least_glow = 1L << 40;
+        long most_glow = 0;
+        for (const float moved : {0.0f, 0.5f, 1.0f, 1.5f}) {
+            const Seen far = GlowSeen(1.0f, 0.0f, 0.0f, false, 0.03f, 400.0f, moved);
+            std::printf("a far glow moved %.1f pixels: its light %ld\n", moved, far.around);
+            least_glow = std::min(least_glow, far.around);
+            most_glow = std::max(most_glow, far.around);
+        }
+        Check("a far glow gives about the same light wherever it falls", least_glow > 0 && static_cast<double>(most_glow) <= 1.25 * static_cast<double>(least_glow));
+    }
 
     // Given after the scene was finished, a glow is laid on the screen, spread as bloom would have spread it, still hidden by what's in front.
     const Seen late = GlowSeen(1.0f, 0.0f, 0.0f, true);

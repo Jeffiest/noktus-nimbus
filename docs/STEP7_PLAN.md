@@ -132,9 +132,13 @@ Every slice ends with all 54 scenes captured, slice 0's included. Exact comparis
        front of it, into an image at bloom's first level's size, which `Bloom` adds to that level before the levels below are made, so the
        pyramid spreads it. A far glow is never under 1.5 of that image's pixels, its light shared over them. A glow given after the scene was
        finished is laid on the screen spread three times as wide, its light shared over that. Needs linear light and bloom. `tests/bloom.cpp`.
-     - **Chronicle:** the glow is as wide as the flame drawn inside the halo (a fifth of the halo's width each side), 1.5 times the fire's warm
-       light at its middle (3 at first, which the owner saw as a solid ball at the top of SDR, 2026-11-16: only its heart, about half its width,
-       reaches it now; `DC_NOKTUS_GLOW` scales it, for tuning), seen through what stands as far in front as the game drew its halo (`camera_offset`). `DC_NOKTUS_HALOS=1` draws the
+       Its light falls away as glare does (2026-11-18, the owner asking for a more natural glow than a pale ball): about as the square of the
+       distance from a heart a sixth of its radius, eased to nothing at its edge, the heart never narrower than a pixel (dimmed as it widens, so a
+       far glow gives the same light wherever it falls on the pixels); before, `(1 - r²)³`.
+     - **Chronicle:** the glow is a little wider than the flame drawn inside the halo (0.26 of the halo's width each side), 2.25 times the fire's
+       warm light at its middle, paled a fifth of the way to white (2026-11-18, with the glare's shape; before, a fifth of the width, 1.5 times
+       the light and paled 0.4, and 3 times at first, which the owner saw as a solid ball at the top of SDR, 2026-11-16; `DC_NOKTUS_GLOW` scales
+       it and `DC_NOKTUS_GLOW_PALE` pales it, for tuning), seen through what stands as far in front as the game drew its halo (`camera_offset`). `DC_NOKTUS_HALOS=1` draws the
        game's halos, to compare. Once the scene's light is ended in a tick, the game's halo stands.
      - **The dungeons keep the game's halos** until step 11's modern fire: their fires' shimmer bridge ends the scene's light before they're
        drawn (`CDungeonMap::DrawRaster`), as the fires' additive sprites washed the torches orange in linear light.
