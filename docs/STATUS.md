@@ -204,6 +204,14 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
 
 Problems found outside someone's claim, for the owner to sort.
 
+- **For the optimisation pass (the owner, 2026-11-17: held until then).** Norune with the whole town in view barely holds 120 fps on the RTX 3070
+  at 1080p. Measured in a 1080p window, Release, looking back over the town from the Mayor's hill (`--town-place 27.8,47.4,240,3.14`): frames
+  4.7 ms on average but the slowest 1% 12.5 ms; GPU 3.5 ms mean, 6.8 worst, of it the sun's three cascades 1.3 ms, ambient occlusion 0.3, the
+  planar reflection 0.2; a tick's first playing 4.7 ms of the render thread's work, which with one frame ahead adds to the GPU's in series.
+  Without the sun's shadows the slowest 1% is 9.0 ms. Work done before a frame's first draw (cascades, occlusion, reflection, probe) is timed
+  under the first pass played (often Menu), so it wants spans of its own. Candidates, as modern engines do it: shadows cached (the far cascades
+  redrawn once a tick or when what's in them moves, the near one every frame); two frames in flight with late input sampling (Reflex-like),
+  the owner to compare against today's latency; retained, GPU-driven drawing in the long run.
 - Chronicle still copies the whole screen into a water texture before water in the towns, the dungeons, the opening and the attract movie
   (`Step::Water`, `MGMoveImage` into `water` or `water_buff`). Noktus's water doesn't read it, but other surfaces of the game's might (Queens'
   textured water), so it's kept. A full-screen copy a frame: small, but to remove once nothing reads it.
