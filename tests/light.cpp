@@ -484,14 +484,22 @@ int main() {
     std::printf("lit at 60 degrees, see-through: %d, solid %d\n", see_through_half, linear_half);
     Check("what blends is lit in light as what's solid is", std::abs(see_through_half - linear_half) <= 3);
 
-    // The ambient comes more from above than below (SceneLight, ground half the sky): a surface facing up gets 4/3 of it, one facing sideways the ambient
-    // itself, one facing down 2/3. Up is towards the camera here, the quad facing it. Ambient 0.5 alone: 128 as the game drew it.
+    // The ambient comes more from above than below (SceneLight, ground half the sky): a surface facing up or sideways gets the ambient itself, as the game
+    // lit it, one facing down half of it. Up is towards the camera here, the quad facing it. Ambient 0.5 alone: 128 as the game drew it.
     const int facing_up = Draw(true, {.light = 0.0f, .ambient = 0.5f, .up = {0, 0, -1}, .ground = 0.5f})[0];
     const int sideways = Draw(true, {.light = 0.0f, .ambient = 0.5f, .up = {0, 1, 0}, .ground = 0.5f})[0];
     const int facing_down = Draw(true, {.light = 0.0f, .ambient = 0.5f, .up = {0, 0, 1}, .ground = 0.5f})[0];
     std::printf("ambient from above and below: facing up %d, sideways %d, facing down %d\n", facing_up, sideways, facing_down);
-    Check("the ambient comes more from above than below, a wall getting the ambient", std::abs(facing_up - 147) <= 2 && std::abs(sideways - 128) <= 1 &&
-                                                                                      std::abs(facing_down - 107) <= 2);
+    Check("the ambient is the game's facing up or sideways, less facing down", std::abs(facing_up - 128) <= 1 && std::abs(sideways - 128) <= 1 &&
+                                                                                 std::abs(facing_down - 92) <= 2);
+
+    // A light is matched on the ground it falls on: striking the ground (the quad facing up) at 60 degrees, the ground is as bright as the game made it,
+    // where matched squarely it was brighter (188 above).
+    const noktus::Vec3 slanting = {0.8660254f, 0, 0.5f};
+    const int          ground_linear = Draw(true, {.light = 1.0f, .light_direction = slanting, .up = {0, 0, -1}})[0];
+    const int          ground_game = Draw(false, {.light = 1.0f, .light_direction = slanting, .up = {0, 0, -1}})[0];
+    std::printf("the ground under a light at 60 degrees: in light %d, as the game had it %d\n", ground_linear, ground_game);
+    Check("a light is as bright on the ground as the game made it", std::abs(ground_linear - ground_game) <= 2 && std::abs(ground_game - 128) <= 1);
 
     // Corners turned apart, each 0.8 towards the light: lit at its corners alone, the face would be 0.8 throughout; lit for each pixel, it's 1 in the middle,
     // where the normal between them faces the light squarely.

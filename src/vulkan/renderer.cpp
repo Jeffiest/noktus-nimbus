@@ -2682,6 +2682,11 @@ private:
         vkCmdDrawIndexed(commands, record.draw.index_count, 1, record.draw.first_index, 0, 0);
     }
 
+    // The least slant a light is matched at on the ground (the linear light's fill, in FillObject): the lowest the towns' sun falls (Chronicle holds
+    // it at 27 degrees). Matched at a slant, a light is never stronger than matched squarely (the encoding curves up), and the floor keeps one near
+    // level, or below it, from losing much of its light on what faces it.
+    static constexpr float kLeastStrike = 0.454f; // sin(27 degrees)
+
     // Ambient occlusion (step 9, the owner's decision of 2026-11-15): around a pixel, how much of the ambient its surroundings block, in corners and
     // where things meet. What's lit in linear light gets less of every light that casts no real shadow (draw2d.frag, OcclusionReaches): the ambient,
     // fires and lamps, and lights the sun's shadow map doesn't shade; never the sun's light where its shadows fall.
@@ -2987,15 +2992,28 @@ private:
         };
         put(object.ambient, lighting.ambient, 1.0f);
         // Light in linear light, the same for the whole draw, worked out here once rather than for every pixel (LinearLight in draw2d.frag): the
-        // ambient decoded, and each light the intensity that makes a surface facing it squarely, the ambient with it, as bright as the game made it. Only
-        // what can be lit in linear light needs it; and as most of a scene's draws share their light, each worker keeps its last answer.
+        // ambient decoded, and each light the intensity that makes the ground it falls on (facing the scene's up), the ambient with it, as bright as
+        // the game made it. The game added its light to its colours as they're encoded, where light adds as it is: matched on a surface facing the light
+        // squarely, as at first, the ground it strikes at a slant came out brighter than the game's, its pale highlights near white in the morning
+        // and at noon (the owner's look, 2026-11-17). Matched on the ground, a surface facing the light squarely is a little less bright than the game's
+        // instead (a tenth under a low sun). Never matched at a lower slant than the lowest sun's (kLeastStrike), on either side of level, so a light
+        // turning past level doesn't jump; where the scene has no up, matched squarely. Only what can be lit in linear light needs it; and as most of a
+        // scene's draws share their light, each worker keeps its last answer.
         if (material.lit && host_.linear) {
             const std::size_t lights = std::min<std::size_t>(lighting.light_count, kMaxDirectionalLights);
-            // The ambient (with its tint), the material's tint, then each light's colour; the rest zero.
-            std::array<float, 6 + 3 * kMaxDirectionalLights> in = {lighting.ambient.r * draw.ambient_tint.r, lighting.ambient.g * draw.ambient_tint.g,
+            // The ambient (with its tint), the material's tint, each light's colour, then how squarely each strikes the ground; the rest zero.
+            std::array<float, 6 + 4 * kMaxDirectionalLights> in = {lighting.ambient.r * draw.ambient_tint.r, lighting.ambient.g * draw.ambient_tint.g,
                                                                    lighting.ambient.b * draw.ambient_tint.b, material.tint.r, material.tint.g, material.tint.b};
+            constexpr std::size_t kStrikes = 6 + 3 * kMaxDirectionalLights;
+            const Vec3           &up = record.scene_light.up;
+            const float           up_square = up.x * up.x + up.y * up.y + up.z * up.z; // as Hemisphere asks, in draw2d.frag
             for (std::size_t i = 0; i < lights; i++) {
                 std::copy_n(object.light_color[i], 3, in.begin() + static_cast<std::ptrdiff_t>(6 + i * 3));
+                const Vec3 &way = lighting.lights[i].direction;
+                const float way_length = std::sqrt(way.x * way.x + way.y * way.y + way.z * way.z);
+                const bool  slants = up_square >= 0.5f && way_length > 1e-6f;
+                const float strikes = slants ? -(up.x * way.x + up.y * way.y + up.z * way.z) / (std::sqrt(up_square) * way_length) : 1.0f;
+                in[kStrikes + i] = slants ? std::max(strikes, kLeastStrike) : 1.0f;
             }
             struct LinearLightOf {
                 bool                  valid = false;
@@ -3013,7 +3031,9 @@ private:
                 for (std::size_t channel = 0; channel < 3; channel++) {
                     last.ambient[channel] = decode(in[channel]);
                     for (std::size_t i = 0; i < lights; i++) {
-                        last.light[i][channel] = decode(in[channel] + in[6 + i * 3 + channel] * in[3 + channel]) - last.ambient[channel];
+                        const float strikes = in[kStrikes + i];
+                        last.light[i][channel] =
+                            (decode(in[channel] + in[6 + i * 3 + channel] * in[3 + channel] * strikes) - last.ambient[channel]) / strikes;
                     }
                 }
             }

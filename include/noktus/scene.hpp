@@ -100,12 +100,12 @@ struct Fog {
 
 /**
  * Light the whole scene shares in a tick, beside each draw's own (Lighting): which way is up, so that a draw's ambient comes more from the sky above than
- * from the ground below, as light outdoors does.
+ * from the ground below, as light outdoors does, and each light is as bright on the ground as the draw's light says (with linear light).
  */
 struct SceneLight {
     Vec3  up = {0.0f, 0.0f, 0.0f}; /**< Up in the world. None, and the ambient falls alike from every side. */
-    float ground = 1.0f;           /**< The ambient from below, as a share of that from above: 1 alike, less for ground darker than the sky. A surface facing sideways
-                                        gets the draw's ambient whatever the share; one facing up more, one facing down less. */
+    float ground = 1.0f;           /**< The ambient from below, as a share of that from above: 1 alike, less for ground darker than the sky. A surface facing up or
+                                        sideways gets the draw's ambient whatever the share; one facing down less, to this share. */
 };
 
 /**

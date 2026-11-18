@@ -141,16 +141,16 @@ vec3 Light() {
     return object.ambient.rgb * object.ambient_tint.rgb + light * object.tint.rgb;
 }
 
-// How much of the ambient falls on a surface facing this way (SceneLight): more from the sky above than the ground below, a surface facing sideways
-// getting the ambient itself. Alike from every side where the scene has no up.
+// How much of the ambient falls on a surface facing this way (SceneLight): what faces up or sideways gets the ambient itself, as the game lit it,
+// what faces down less, to the ground's share facing straight down. Facing up it once got more, the ground a third above the game's (the owner's
+// look, 2026-11-17). Alike from every side where the scene has no up.
 float Hemisphere(vec3 normal) {
     const vec3  up = object.hemisphere.xyz;
     const float ground = object.hemisphere.w;
     if (dot(up, up) < 0.5) {
         return 1.0;
     }
-    const float facing_up = dot(normal, up) * 0.5 + 0.5; // 1 facing up, 0 down, a half sideways (and where the normal is nothing)
-    return mix(ground, 1.0, facing_up) * 2.0 / (1.0 + ground);
+    return mix(1.0, ground, clamp(-dot(normal, up), 0.0, 1.0));
 }
 
 // The point lights falling on this pixel (lights.glsl), those of its own cell: each as modern games light it, falling off with the square of the distance
