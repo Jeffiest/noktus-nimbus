@@ -57,8 +57,11 @@ reviewed before commit.
    places tried (found in slice 4). Fires were covered already (`cutscene_dbc`, `temple_s40`, the towns at night, `interior_i01h01_night`).
 2. ~~Title, opening and attract split into named passes~~ not needed: nothing left in this step depends on it (STATUS, Noticed, keeps the note).
 3. ~~Feedback once a tick~~ found built (see above).
-4. **Lens flare** (item 17): whether the sun is hidden is read on the GPU in the same frame (its points tested against the scene's depth), not a
-   tick late through the game; the flare's sprites added as light, so its full-screen tint no longer ends the frame's light.
+4. ~~Lens flare~~ found in place (2026-11-18): the town's flare already reads depth asynchronously, a tick late (`render::ReadDepth`,
+   `DepthResult`), and hides the flare correctly behind what stands in front (checked in Muska Lacka at 17:00, the sun behind a hut). Forced on,
+   it looks the same with linear light on and off: the game's eight sprites and its full-screen tint, which is strong when the sun is near the
+   frame's middle (alpha up to 100 of 128), as the game made it. It shows rarely: the sun's point must be on screen, in the sky, between about 5:45
+   and 17:45, and the town camera's pitch is fixed; and the game tests a point some 40 rows below where its sun is drawn. Nothing changed.
 5. **Effects as light.** The bridge's end for effects: an additive effect adds its light into the linear scene (emissive), matched so one layer over
    a mid-grey background adds what the game's did; alpha-blended effects composite in light; subtractive ones darken in light. Stacked layers may
    pass white and bloom, as light does (question 2). Each effect checked side by side.
