@@ -25,7 +25,7 @@ layout(std430, set = 0, binding = 0) buffer PointLights {
     uint  count;
     uint  shadows;            // 1 when the sun casts shadows this frame
     uint  contact_count;      // contact shadows
-    uint  unused0;
+    uint  world_casts;        // 1 when the world's own surfaces cast into the sun's shadows
     uint  unused1;
     uint  unused2;
     vec4  up;                 // the world's up in the eye's space, for the contact shadows

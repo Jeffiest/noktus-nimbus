@@ -85,6 +85,8 @@ struct DirectionalLight {
 struct Sun {
     Vec3  direction;         /**< The way its light travels. */
     float distance = 0.0f;   /**< How far from the eye shadows reach (as fog's distances are, a point's w once projected); 0 or less is none. */
+    bool  world_casts = true; /**< Whether the world's own surfaces cast in it (MeshDraw::casts_shadow), as outdoors, and not only what stands and moves
+                                   in it, as in a room whose furniture casts nothing: where they don't, ambient occlusion takes its light as any other's. */
 };
 
 /** Fog's strength at a depth: offset + scale / depth, held between minimum and maximum. 1 is clear, 0 all fog. */

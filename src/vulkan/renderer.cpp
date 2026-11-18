@@ -2115,6 +2115,7 @@ private:
         }
         header->shadow_far[3] = far;
         header->shadows = 1;
+        header->world_casts = sun.world_casts ? 1u : 0u;
         return true;
     }
 
@@ -2682,7 +2683,8 @@ private:
     }
 
     // Ambient occlusion (step 9, the owner's decision of 2026-11-15): around a pixel, how much of the ambient its surroundings block, in corners and
-    // where things meet. Only the ambient of what's lit in linear light is darkened (draw2d.frag, AmbientReaches), never the sun's or a fire's light.
+    // where things meet. What's lit in linear light gets less of every light that casts no real shadow (draw2d.frag, OcclusionReaches): the ambient,
+    // fires and lamps, and lights the sun's shadow map doesn't shade; never the sun's light where its shadows fall.
     static constexpr float kOcclusionMostPixels = 32.0f; // the furthest out a sample goes, in the half-size picture's texels
     static constexpr float kOcclusionTolerance = 0.1f;   // the blur's: other texels within this share of a texel's eye distance count
 

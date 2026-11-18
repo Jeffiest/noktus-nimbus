@@ -28,6 +28,9 @@ someone to add later, but don't cater to them.
 - **Ambient occlusion is GTAO** (the owner, 2026-11-15: "I am not a fan of screenspace ambient occlusion; I prefer ... Ground Truth Ambient
   Occlusion"). Still worked out from the screen's depth, as GTAO is, but the light between each slice's horizons is integrated as the ground truth
   has it: [STEP9_PLAN.md](STEP9_PLAN.md).
+- **Occlusion darkens every light that casts no real shadow** (the owner, 2026-11-17, choosing it after seeing it barely show in interiors): the
+  ambient, fires and lamps, and the main light where the world's own surfaces don't cast in it (interiors and dungeons, whose maps cast
+  nothing). Only the sun's light where the world casts its real shadows is left to them.
 - **Chronicle is ours to expand** (the owner, 2026-11-15: "the project is over and we are the successor"). Where the game's own code stands in the
   way of what Noktus does, Chronicle's port code changes: first, the callers that merge sound sources (the towns' four loops, the dungeons' nearest
   source, monsters sharing one sound) are changed so each source is placed where it is in surround. Nothing is copied from Chronicle into Noktus
@@ -193,7 +196,7 @@ disc-derived and can't ship.
   texture, so a character is no longer left out of its own occlusion as Stage 1 does. Needs UVs that don't overlap or mirror, which
   have to be checked per model. Posed characters bake in their rest pose, as games do.
 - With GTAO on top, the darker of the two counts rather than their product, so the same corner isn't darkened twice. Like all
-  occlusion, both darken only the ambient.
+  occlusion, both darken every light that casts no real shadow (above).
 
 #### Detail normal maps from ambientCG
 

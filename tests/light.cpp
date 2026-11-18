@@ -336,10 +336,11 @@ std::vector<int> SunShadowRow(const Shaded &shaded) {
 
 // Ambient occlusion (step 9): a corner. The same white back quad ten units off, facing the eye, and a side wall meeting it at x 2, from 5 to 10 units
 // off, facing left (towards the eye's side). The back quad's corner with it is at pixel 384 along the middle row, the side wall running from there to 448.
-// Lit by an ambient and a light shining down the view, or not; the scene lit by one point light giving nothing, far behind, or with no lights at all.
+// Lit by an ambient and a light shining down the view, or not, that light the sun's if asked (its shadow map given, nothing casting, the world casting
+// in it or not). The scene lit by one point light giving nothing, far behind, or with no lights at all, and by a fire of the light asked at the eye.
 // Returns the red level along the middle row.
 std::vector<int> CornerRow(bool occlusion, float ambient, float light, bool point_light = true, noktus::Pass back_pass = noktus::Pass::Ground,
-                           noktus::Pass side_pass = noktus::Pass::Ground) {
+                           noktus::Pass side_pass = noktus::Pass::Ground, bool sun = false, float fire = 0.0f, bool world_casts = true) {
     TestWindow         window(640, 480);
     noktus::VulkanHost host = window.Host();
     host.clear_color = {0, 0, 0, 1};
@@ -386,12 +387,31 @@ std::vector<int> CornerRow(bool occlusion, float ambient, float light, bool poin
     draw.index_count = 6;
     draw.lighting.ambient = {ambient, ambient, ambient, 1};
     draw.lighting.light_count = 1;
-    draw.lighting.lights[0] = {.direction = {0, 0, 1}, .color = {light, light, light, 1}};
+    draw.lighting.lights[0] = {
+        .direction = {0, 0, 1},
+        .color = {light, light, light, 1},
+        .shadowed = sun
+    };
 
     renderer->BeginTick();
     renderer->SetPass(noktus::Pass::Ground);
+    if (sun) {
+        renderer->SetSun({
+            .direction = {0, 0, 1},
+            .distance = 100.0f,
+            .world_casts = world_casts
+        });
+    }
     if (point_light) {
         renderer->AddPointLight({.position = {0, 0, -500}, .color = {0, 0, 0, 1}, .range = 1, .size = 0.1f});
+    }
+    if (fire > 0.0f) {
+        renderer->AddPointLight({
+            .position = {0, 0, 0},
+            .color = {fire, fire, fire, 1},
+            .range = 100,
+            .size = 10
+        });
     }
     noktus::MeshDraw back_draw = draw;
     back_draw.key = static_cast<noktus::ObjectKey>(1);
@@ -603,10 +623,23 @@ int main() {
         Check("a corner darkens the ambient", occluded[380] < open[380] - 12 && occluded[388] < open[388] - 1);
         Check("the darkening eases out away from the corner", occluded[380] < occluded[372] && occluded[372] < occluded[364]);
         Check("an open wall isn't darkened", std::abs(occluded[150] - open[150]) <= 1 && std::abs(occluded[60] - open[60]) <= 1);
+        // Every light that casts no real shadow is darkened alike (a light the sun's shadow map doesn't shade, a fire's); the sun's light, where its
+        // shadows fall, isn't.
         const std::vector<int> lit = CornerRow(true, 0.0f, 0.5f);
         const std::vector<int> lit_open = CornerRow(false, 0.0f, 0.5f);
-        std::printf("ambient occlusion under a light alone: at the corner %d, without %d\n", lit[380], lit_open[380]);
-        Check("ambient occlusion leaves a light's light alone", std::abs(lit[380] - lit_open[380]) <= 1);
+        const std::vector<int> sunlit = CornerRow(true, 0.0f, 0.5f, true, noktus::Pass::Ground, noktus::Pass::Ground, true);
+        const std::vector<int> sunlit_open = CornerRow(false, 0.0f, 0.5f, true, noktus::Pass::Ground, noktus::Pass::Ground, true);
+        const std::vector<int> firelit = CornerRow(true, 0.0f, 0.0f, true, noktus::Pass::Ground, noktus::Pass::Ground, false, 50.0f);
+        const std::vector<int> firelit_open = CornerRow(false, 0.0f, 0.0f, true, noktus::Pass::Ground, noktus::Pass::Ground, false, 50.0f);
+        std::printf("ambient occlusion under a light alone: at the corner %d (without %d); the sun's %d (without %d); a fire's %d (without %d)\n", lit[380],
+                    lit_open[380], sunlit[380], sunlit_open[380], firelit[380], firelit_open[380]);
+        Check("ambient occlusion darkens a light that casts no shadow", lit[380] < lit_open[380] - 12);
+        Check("ambient occlusion darkens a fire's light", firelit_open[380] > 20 && firelit[380] < firelit_open[380] - 8);
+        Check("ambient occlusion leaves the sun's light to its shadows", std::abs(sunlit[380] - sunlit_open[380]) <= 1);
+        // Where only what stands and moves casts in the sun's light (a room), its light is darkened as any other's.
+        const std::vector<int> roomlit = CornerRow(true, 0.0f, 0.5f, true, noktus::Pass::Ground, noktus::Pass::Ground, true, 0.0f, false);
+        std::printf("ambient occlusion under the sun's light where the world doesn't cast: at the corner %d\n", roomlit[380]);
+        Check("ambient occlusion takes the sun's light where the world doesn't cast", std::abs(roomlit[380] - lit[380]) <= 1);
         // A frame without lights (no fire near, in a dungeon) is darkened alike: occlusion doesn't come and go with the lights.
         const std::vector<int> unlit_scene = CornerRow(true, 0.5f, 0.0f, false);
         std::printf("ambient occlusion with no lights in the frame: at the corner %d, with them %d\n", unlit_scene[380], occluded[380]);

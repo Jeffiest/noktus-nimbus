@@ -215,10 +215,10 @@ float SunReaches(vec3 facing, out float covered) {
     return mix(reached, 1.0, fade);
 }
 
-// How much of the ambient reaches this pixel, 0 to 1 (step 9): the frame's ambient occlusion, worked out at half the screen's size, taken from the four
+// How much of the light that casts no real shadow reaches this pixel, 0 to 1 (step 9): the frame's ambient occlusion, worked out at half the screen's size, taken from the four
 // texels around the pixel by how near each lies to the pixel's own eye distance as well as by where, so it doesn't bleed across an edge. Where none lies
 // near, the pixel isn't in the solid world the occlusion was made from (glass, or something posed differently): all of it.
-float AmbientReaches() {
+float OcclusionReaches() {
     if ((surface.flags & kOccluded) == 0u || (object.flags & kObjectOccluded) == 0u) {
         return 1.0;
     }
@@ -272,7 +272,9 @@ float ContactReaches(vec3 facing) {
 // The light falling on this pixel in linear light, as modern games light (the owner's direction of 2026-11-13): the ambient, and each light an intensity
 // falling off with the cosine of the angle it strikes at, all added as light adds. Each of the game's lights becomes the intensity that makes a surface
 // facing it squarely, the ambient with it, as bright as the game made it (its own sum, decoded), and the ambient the game's, decoded, coming more from
-// above than below (Hemisphere), and less where its surroundings close it in (AmbientReaches).
+// above than below (Hemisphere). Where its surroundings close it in (OcclusionReaches), less of every light that casts no real shadow reaches it:
+// the ambient, a fire's or a lamp's, and a light the sun's shadow map doesn't shade. Indoors and by torchlight, where those lights are most of
+// the light, occlusion taking the ambient alone barely showed (the owner's look, 2026-11-17); the sun's light keeps to its real shadow.
 vec3 LinearLight() {
     // The ambient and each light's intensity come worked out for the draw (ObjectConstants), the same for all its pixels.
     const vec3 normal = Normal();
@@ -286,12 +288,16 @@ vec3 LinearLight() {
     // (taking the sun's light) and at dawn and night (the sky's ambient then most of the light) alike (the owner's looks, 2026-11-16). They take from
     // the ambient and the scene's lights, never from a fire's or a lamp's close by.
     const float contact = covered < 1.0 ? mix(ContactReaches(normalize(mat3(point_lights.view) * normal)), 1.0, covered) : 1.0;
-    vec3        light = object.linear_ambient.rgb * Hemisphere(normal) * AmbientReaches() * contact;
+    const float occluded = OcclusionReaches();
+    vec3        light = object.linear_ambient.rgb * Hemisphere(normal) * occluded * contact;
+    // The sun's light, where its shadow map shades it and the world's own surfaces cast in it, takes only its shadow; past it, or where only what
+    // stands and moves casts (a room, its stools and counter casting nothing), the occlusion as other lights do.
+    const float sun_occluded = sun * contact * mix(occluded, 1.0, point_lights.world_casts != 0u ? covered : 0.0);
     for (uint i = 0u; i < min(object.light_count & 0xFFu, 4u); i++) {
-        const float reaches = ((shadowed >> i) & 1u) != 0u ? sun * contact : contact;
+        const float reaches = ((shadowed >> i) & 1u) != 0u ? sun_occluded : contact * occluded;
         light += max(dot(normal, -object.light_direction[i].xyz), 0.0) * object.linear_light[i].rgb * reaches;
     }
-    return light + PointLight(normal);
+    return light + PointLight(normal) * occluded;
 }
 #endif
 

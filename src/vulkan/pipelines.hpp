@@ -102,7 +102,8 @@ struct PointLightHeader {
     std::uint32_t count;                  // lights
     std::uint32_t shadows;                // 1 when the sun casts shadows this frame
     std::uint32_t contacts;               // contact shadows, at kContactsOffset
-    std::uint32_t unused[3];
+    std::uint32_t world_casts;            // 1 when the world's own surfaces cast into the sun's shadows (Sun::world_casts)
+    std::uint32_t unused[2];
     float         up[4];                  // the world's up in the eye's space, for the contact shadows
 };
 static_assert(sizeof(PointLightHeader) % 16 == 0, "lights.glsl's lights follow it on a vec4's boundary");

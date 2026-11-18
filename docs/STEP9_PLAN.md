@@ -18,7 +18,8 @@ when they darken where the ambient lights them, direct light (the sun, fires) un
    - For each pixel, how much of the hemisphere above it the depth around blocks: horizon-based samples over a radius in metres
      (`VulkanHost::world_units_per_metre`), the normal from the depth.
    - Then a blur that keeps edges (by depth), at half size.
-3. **Only the ambient** (`draw2d.frag`, `LinearLight`): a lit mesh's ambient is multiplied by the occlusion where it's drawn.
+3. **Only the ambient** (`draw2d.frag`, `LinearLight`): a lit mesh's ambient is multiplied by the occlusion where it's drawn. *Widened
+   2026-11-17 (DECISIONS): every light that casts no real shadow; see "Lights" below.*
    - Not the sun's or a fire's light; not unlit draws (the towns' baked parts, the interiors' lightmaps, which have theirs painted in); not
      the game's blends.
    - Only meshes in the lights' scene on the screen, before the split.
@@ -53,7 +54,14 @@ when they darken where the ambient lights them, direct light (the sun, fires) un
 Measured on the RTX 3070 at 1920 by 1080: 0.1 to 0.5 ms a frame with GTAO (0.1 to 0.3 with the first sampling).
 
 Seen in the harness: corners where walls meet the ground, around pillars, under feet, most in what the sun doesn't reach. Dungeons change
-little: their fires light them, and occlusion takes only from the ambient.
+little: their fires light them, and occlusion took only from the ambient.
+
+**Lights, 2026-11-17.** The owner found it not affecting interiors. It was there (shown raw: the floor's joints with the walls, round stools and
+frames), but indoors and in dungeons nearly all the light is the main light and fires: the main light, marked the sun's for characters' shadows,
+was left to a shadow the room's own furniture never casts (maps cast nothing indoors), and fires cast none. Now `OcclusionReaches` takes from
+the ambient, point lights and unshadowed lights, and from the sun's light wherever it doesn't shade by the world's own shadows (past the shadow
+distance, or `Sun::world_casts` false: Chronicle gives it only outdoors). In Matataki's bar (`i02h10`) the floor darkens round each stool's foot
+and along the counter. Known cost: a wall lamp's pool on the wall right by its bracket is dimmer, the bracket counting as occluding it.
 
 ## After
 
