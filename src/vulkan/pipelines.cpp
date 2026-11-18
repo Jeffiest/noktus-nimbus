@@ -27,6 +27,7 @@
 #include "focus_blur_frag.h"
 #include "focus_down_frag.h"
 #include "focus_lay_frag.h"
+#include "fire_frag.h"
 #include "glow_frag.h"
 #include "haze_frag.h"
 #include "heat_frag.h"
@@ -242,6 +243,8 @@ Pipelines::Pipelines(VkDevice device, VkPhysicalDevice physical, std::filesystem
     bloom_up_ = MakeFullFrame(bloom_modules_[1], full_frame_layout_, true, kSceneFormat, true);
     glow_module_ = Module(k_glow_frag, sizeof(k_glow_frag));
     glow_ = MakeFullFrame(glow_module_, full_frame_layout_, true, kSceneFormat, true);
+    fire_module_ = Module(k_fire_frag, sizeof(k_fire_frag));
+    fire_ = MakeFullFrame(fire_module_, full_frame_layout_, true, kSceneFormat, true);
     MakeAhead();
     composite_ = MakeComposite(false);
     if (motion_) {
@@ -294,6 +297,8 @@ Pipelines::~Pipelines() {
     vkDestroyPipeline(device_, heat_, nullptr);
     vkDestroyPipeline(device_, glow_, nullptr);
     vkDestroyShaderModule(device_, glow_module_, nullptr);
+    vkDestroyPipeline(device_, fire_, nullptr);
+    vkDestroyShaderModule(device_, fire_module_, nullptr);
     for (const VkPipeline pipeline : {focus_down_, focus_blur_, focus_lay_, haze_, bloom_down_, bloom_up_}) {
         vkDestroyPipeline(device_, pipeline, nullptr);
     }

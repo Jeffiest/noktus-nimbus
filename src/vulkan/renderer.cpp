@@ -538,6 +538,32 @@ public:
         tick_->Record(Tick::DrawGlows{index, 1}, PassNow());
     }
 
+    void AddFire(const Fire &fire) override {
+        if (!in_tick_ || recording_to_ != TextureId::None || tick_->fires.size() >= kMostFires) {
+            return; // only ever over the screen
+        }
+        const auto finite = [](std::initializer_list<float> values) { return std::ranges::all_of(values, [](float value) { return std::isfinite(value); }); };
+        if (!finite({fire.position.x, fire.position.y, fire.position.z, fire.height, fire.width, fire.light.r, fire.light.g, fire.light.b, fire.fog,
+                     fire.seen_through}) ||
+            !(fire.height > 0.0f) || !(fire.width > 0.0f)) {
+            return;
+        }
+        Fire kept = fire;
+        kept.light = {std::max(fire.light.r, 0.0f), std::max(fire.light.g, 0.0f), std::max(fire.light.b, 0.0f), 1.0f};
+        kept.fog = std::clamp(fire.fog, 0.0f, 1.0f);
+        kept.seen_through = std::max(fire.seen_through, 0.0f);
+        tick_->fires.push_back({kept, tick_->ViewIndex(camera_.view), camera_.projection});
+        // Fires given one after another are drawn together, as glows are (AddGlow).
+        const auto index = static_cast<std::uint32_t>(tick_->fires.size() - 1);
+        if (!tick_->commands.empty() && tick_->passes.back() == PassNow()) {
+            if (auto *const last = std::get_if<Tick::DrawFires>(&tick_->commands.back()); last != nullptr && last->first + last->count == index) {
+                last->count++;
+                return;
+            }
+        }
+        tick_->Record(Tick::DrawFires{index, 1}, PassNow());
+    }
+
     void ApplyHeat(std::span<const HeatSource> sources) override {
         if (!in_tick_ || recording_to_ != TextureId::None) {
             return; // only ever over the screen
@@ -3709,6 +3735,125 @@ private:
                 VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT, 1, kDepthAspects);
     }
 
+    // Fires' flames (AddFire): added to the screen as light, while it holds the linear scene; once the frame's light has ended, nothing (the flame's
+    // light past white has nothing left to bloom it). Each one drawn over its own part of the screen, as a glow is.
+    void Run(const Tick &tick, const Tick::DrawFires &step) {
+        if (drawing_to_ != TextureId::None || split_ || !scene_linear_ || depth_read_view_ == VK_NULL_HANDLE || pipelines_.Fire() == VK_NULL_HANDLE) {
+            return;
+        }
+        LeaveEncoding(); // the flame is light
+        const double ticks = static_cast<double>(tick.serial) + (moment_ != nullptr ? static_cast<double>(std::min(moment_->at, 1.0f)) - 1.0 : 0.0);
+        const float  time = static_cast<float>(std::fmod(ticks / std::max(host_.tick_rate, 1.0), 3600.0));
+        fires_placed_.clear();
+        const std::size_t end = std::min<std::size_t>(tick.fires.size(), static_cast<std::size_t>(step.first) + step.count);
+        for (std::size_t i = step.first; i < end; i++) {
+            const Tick::FireRecord &record = tick.fires[i];
+            if (record.view >= views_.size()) {
+                continue;
+            }
+            const Mat4 &view = views_[record.view];
+            const Mat4 &projection = record.projection;
+            Mat4        inverse{};
+            if (projection[15] != 0.0f || !Invert(projection, &inverse)) {
+                continue; // a flame is seen in perspective
+            }
+            const Vec3                &p = record.fire.position;
+            const std::array<float, 3> eye = {view[0] * p.x + view[4] * p.y + view[8] * p.z + view[12], view[1] * p.x + view[5] * p.y + view[9] * p.z + view[13],
+                                              view[2] * p.x + view[6] * p.y + view[10] * p.z + view[14]};
+            std::array<float, 4>       clip = {};
+            for (int row = 0; row < 4; row++) {
+                clip[row] = projection[row] * eye[0] + projection[4 + row] * eye[1] + projection[8 + row] * eye[2] + projection[12 + row];
+            }
+            // One the camera comes right up to fades as it nears, rather than going out at once; one it stands in isn't seen.
+            if (!(clip[3] > record.fire.width * 0.25f)) {
+                continue;
+            }
+            const float nearing = std::clamp((clip[3] - record.fire.width * 0.25f) / std::max(record.fire.height - record.fire.width * 0.25f, 1e-3f), 0.0f, 1.0f);
+            // Up the screen is less: a flame stands up the screen, whichever way the projection takes its rows.
+            const float   across = std::abs(projection[0]) * record.fire.width / clip[3] * 0.25f;
+            const float   tall = std::abs(projection[5]) * record.fire.height / clip[3] * 0.5f;
+            FireConstants constants = {};
+            for (int c = 0; c < 4; c++) {
+                constants.unproject_w[c] = inverse[c * 4 + 3];
+            }
+            constants.place[0] = clip[0] / clip[3] * 0.5f + 0.5f;
+            constants.place[1] = clip[1] / clip[3] * 0.5f + 0.5f;
+            constants.place[2] = across;
+            constants.place[3] = tall;
+            constants.light[0] = record.fire.light.r;
+            constants.light[1] = record.fire.light.g;
+            constants.light[2] = record.fire.light.b;
+            constants.light[3] = clip[3] - std::max(record.fire.seen_through, record.fire.width * 0.5f);
+            const auto key = static_cast<std::uint64_t>(record.fire.key);
+            constants.more[0] = time;
+            constants.more[1] = static_cast<float>((key * 2654435761ull) % 1000ull) * 0.37f; // its own phase, from who it is
+            constants.more[2] = record.fire.fog * nearing * nearing * (3.0f - 2.0f * nearing);
+            if (constants.place[0] + across <= 0.0f || constants.place[0] - across >= 1.0f || constants.place[1] <= 0.0f ||
+                constants.place[1] - tall * 1.15f >= 1.0f || !(across > 0.0f) || !(tall > 0.0f)) {
+                continue;
+            }
+            fires_placed_.push_back(constants);
+        }
+        if (fires_placed_.empty()) {
+            return;
+        }
+        PauseRendering();
+        const VkCommandBuffer   commands = frames_[frame_index_].commands;
+        constexpr VkImageLayout kAttachment = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+        constexpr VkImageLayout kReading = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
+        CopiesDone(commands);
+        Barrier(commands, depth_image_, kAttachment, kReading, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, 1, kDepthAspects);
+        VkRenderingAttachmentInfo attachment = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+        attachment.imageView = target_.view;
+        attachment.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+        attachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+        attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        VkRenderingInfo rendering = {VK_STRUCTURE_TYPE_RENDERING_INFO};
+        rendering.renderArea.extent = {target_width_, target_height_};
+        rendering.layerCount = 1;
+        rendering.colorAttachmentCount = 1;
+        rendering.pColorAttachments = &attachment;
+        vkCmdBeginRendering(commands, &rendering);
+        vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.Fire());
+        const VkViewport viewport = {0.0f, 0.0f, static_cast<float>(target_width_), static_cast<float>(target_height_), 0.0f, 1.0f};
+        vkCmdSetViewport(commands, 0, 1, &viewport);
+        Material point;
+        point.filter = Filter::Nearest;
+        point.wrap_u = point.wrap_v = Wrap::Clamp;
+        const VkDescriptorImageInfo depth = {pipelines_.SamplerFor(point), depth_read_view_, kReading};
+        VkWriteDescriptorSet        write = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+        write.descriptorCount = 1;
+        write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        write.pImageInfo = &depth;
+        pipelines_.PushDescriptors()(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.FullFrameLayout(), 0, 1, &write);
+        const auto pixel = [](float at, std::uint32_t size, bool up) {
+            const float held = std::clamp(at, 0.0f, 1.0f) * static_cast<float>(size);
+            return static_cast<std::int32_t>(up ? std::ceil(held) : std::floor(held));
+        };
+        for (const FireConstants &constants : fires_placed_) {
+            const float *place = constants.place;
+            // From its tip to a little below its foot, where it fades in.
+            PixelRect area = {pixel(place[0] - place[2], target_width_, false), pixel(place[1] - place[3], target_height_, false),
+                              pixel(place[0] + place[2], target_width_, true), pixel(place[1] + place[3] * 0.15f, target_height_, true)};
+            if (LetterboxedHere()) {
+                area = Both(area, FramePixels()); // the screen's bars stay black
+            }
+            if (area.right <= area.left || area.bottom <= area.top) {
+                continue;
+            }
+            const VkRect2D scissor = {{area.left, area.top}, {static_cast<std::uint32_t>(area.right - area.left), static_cast<std::uint32_t>(area.bottom - area.top)}};
+            vkCmdSetScissor(commands, 0, 1, &scissor);
+            vkCmdPushConstants(commands, pipelines_.FullFrameLayout(), VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(constants), &constants);
+            vkCmdDraw(commands, 3, 1, 0, 0);
+        }
+        vkCmdEndRendering(commands);
+        NoteWritten();
+        CopiesDone(commands);
+        Barrier(commands, depth_image_, kReading, kAttachment, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT, 1, kDepthAspects);
+    }
+
     // EndLinearLight: the screen finished in place now, whatever's still to come.
     void Run(const Tick &, const Tick::EndLinear &) {
         FinishScene();
@@ -6864,6 +7009,7 @@ private:
     bool                                  interface_holds_ = false;   // while playing: it holds what hasn't been laid on the screen yet
     bool                                  interface_holds_own_ = false; // and some of it is the interface's own, not only pictures of the screen
     const Image                          *water_pattern_ = nullptr;   // while playing: the pattern of the water being drawn from what's behind it, if it has one
+    std::vector<FireConstants>            fires_placed_;               // render thread: the fires of a DrawFires being drawn
     bool                                  refracting_ = false;        // while playing: water drawn from what's behind it, the scene's depth attached read-only
     bool                                  refraction_copy_fresh_ = false;  // while playing: haze_copy_ holds the screen as it stands, for the next water in a run
     bool                                  refraction_copy_linear_ = false; // and whether it was copied holding linear light

@@ -1,0 +1,105 @@
+#include <array>
+#include <cstdio>
+#include <cstdlib>
+#include <vector>
+
+#include "test_window.hpp"
+
+// Fires' flames (Renderer::AddFire, step 11): drawn by the renderer as light added to the linear scene, standing up the screen from their foot, hidden
+// by what stands nearer the eye.
+namespace {
+
+constexpr noktus::Mat4 kIdentity = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+// Eye to clip with w the eye's depth and depth one over it, near being more, as Noktus's depth goes. Column by column.
+constexpr noktus::Mat4 kPerspective = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0};
+
+int g_failures = 0;
+
+void Check(const char *what, bool passed) {
+    std::printf("%s %s\n", passed ? "ok    " : "FAILED", what);
+    g_failures += passed ? 0 : 1;
+}
+
+struct Seen {
+    int flame = 0;  // a quarter of the way up its flame, in its middle
+    int beside = 0; // 60 pixels to its right, past its width
+};
+
+struct Asked {
+    float wall_at = 0.0f;       // a grey wall square across the middle at this eye depth; 0 for none
+    float fire_at = 3.0f;       // the fire's eye depth
+    float fog = 1.0f;           // how much of it the fog leaves
+    bool  after_finish = false; // given once the frame's light has ended
+};
+
+// A fire whose foot stands at eye depth 3 (or as asked), a tenth of the frame's height below its middle, a unit tall and 0.6 wide (a sixth of the frame tall,
+// 64 pixels wide), over a black frame. Bloom off, so the flame is all that's seen.
+Seen FireSeen(const Asked &asked) {
+    TestWindow         window(640, 480);
+    noktus::VulkanHost host = window.Host();
+    host.clear_color = {0, 0, 0, 1};
+    host.linear = true;
+    host.bloom = 0.0f;
+    auto renderer = noktus::CreateVulkanRenderer(host);
+    renderer->SetCamera({kIdentity, kPerspective});
+    renderer->BeginTick();
+    if (asked.wall_at != 0.0f) {
+        const noktus::Color                    colour = {0.4f, 0.4f, 0.4f, 1};
+        const float                            z = asked.wall_at;
+        const std::array<noktus::Vertex3D, 4>  wall = {noktus::Vertex3D{.position = {-0.5f * z, -0.5f * z, z}, .color = colour}, noktus::Vertex3D{.position = {0.5f * z, -0.5f * z, z}, .color = colour},
+                                                       noktus::Vertex3D{.position = {0.5f * z, 0.5f * z, z}, .color = colour}, noktus::Vertex3D{.position = {-0.5f * z, 0.5f * z, z}, .color = colour}};
+        constexpr std::array<std::uint32_t, 6> indices = {0, 1, 2, 0, 2, 3};
+        noktus::MeshDraw                       draw;
+        draw.transform = draw.local = draw.projection = kIdentity;
+        draw.material.lit = false;
+        draw.material.fogged = false;
+        draw.vertex_colors = true;
+        draw.index_count = 6;
+        renderer->SetPass(noktus::Pass::Ground);
+        renderer->Draw(wall, indices, draw);
+    }
+    if (asked.after_finish) {
+        renderer->EndLinearLight();
+    }
+    renderer->SetPass(noktus::Pass::Effects);
+    const float z = asked.fire_at;
+    renderer->AddFire({.key = static_cast<noktus::ObjectKey>(7), .position = {0.0f, 0.1f * z, z}, .height = 1.0f, .width = 0.6f,
+                       .light = {3.0f, 3.0f, 3.0f, 1.0f}, .fog = asked.fog});
+    renderer->EndTick();
+    std::uint32_t                   width = 0;
+    std::uint32_t                   height = 0;
+    const std::vector<std::uint8_t> pixels = noktus::ReadScreen(*renderer, &width, &height);
+    const auto at = [&](std::uint32_t x, std::uint32_t y) { return static_cast<int>(pixels[(static_cast<std::size_t>(y) * width + x) * 4]); };
+    // Its foot at 0.55 of the frame's height down; a quarter of its height (a sixth of the frame's, at depth 3) above it.
+    const auto flame_y = static_cast<std::uint32_t>((0.55f - 0.25f * (1.0f / z) * 0.5f) * static_cast<float>(height));
+    return {at(width / 2, flame_y), at(width / 2 + 60, flame_y)};
+}
+
+} // namespace
+
+int main() {
+    const Seen alone = FireSeen({});
+    std::printf("a flame over black: in it %d, beside it %d\n", alone.flame, alone.beside);
+    Check("a flame adds light where it stands", alone.flame > 60);
+    Check("and none beside it", alone.beside == 0);
+    Check("its heart passes white, for bloom", alone.flame >= 200);
+
+    const Seen wall_only = FireSeen({.wall_at = 2.0f, .fog = 0.0f});
+    const Seen hidden = FireSeen({.wall_at = 2.0f});
+    const Seen behind_wall = FireSeen({.wall_at = 5.0f});
+    const Seen far_wall_only = FireSeen({.wall_at = 5.0f, .fog = 0.0f});
+    std::printf("a wall nearer: %d (the wall alone %d); a wall beyond: %d (the wall alone %d)\n", hidden.flame, wall_only.flame, behind_wall.flame, far_wall_only.flame);
+    Check("what stands nearer the eye hides it", hidden.flame == wall_only.flame);
+    Check("what stands beyond it doesn't", behind_wall.flame > far_wall_only.flame + 40);
+
+    Check("all fog leaves nothing of it", FireSeen({.fog = 0.0f}).flame == 0);
+    Check("once the frame's light has ended it isn't drawn", FireSeen({.after_finish = true}).flame == 0);
+    Check("behind the eye it isn't drawn", FireSeen({.fire_at = -3.0f}).flame == 0);
+    // Nearer than its own height it fades rather than going out (here at 0.6 of it, half its light or so).
+    const int near = FireSeen({.fire_at = 0.6f}).flame;
+    std::printf("a flame nearer than its height: %d\n", near);
+    Check("nearer the eye than its height it fades, not out at once", near > 20);
+
+    std::printf("%s\n", g_failures == 0 ? "all passed" : "FAILURES");
+    return g_failures == 0 ? 0 : 1;
+}

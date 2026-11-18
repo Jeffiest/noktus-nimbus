@@ -59,6 +59,9 @@ public:
 
     /** Adds a glow to this tick, in the scene of the camera now set: see Glow. Past 1024 in a tick, the rest are left out. */
     virtual void AddGlow(const Glow &glow) = 0;
+    /** Adds a fire's flame to this tick, drawn where it's given, in the scene of the camera now set: see Fire. Past 256 in a tick, the rest are left
+        out. */
+    virtual void AddFire(const Fire &fire) = 0;
 
     /** Gives this tick's sun, in the scene of the camera now set, which is then the scene point lights light too: see Sun. The last given wins. */
     virtual void SetSun(const Sun &sun) = 0;

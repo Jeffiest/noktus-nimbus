@@ -84,6 +84,7 @@ constexpr std::uint32_t kMostGivenPointLights = 4096; // that a tick takes
 constexpr std::size_t   kMostGivenContacts = 1024;    // contact shadows a tick takes
 constexpr std::size_t   kMostHeats = 256;            // heat sources a tick takes
 constexpr std::size_t   kMostGlows = 1024;           // glows a tick takes
+constexpr std::size_t   kMostFires = 256;            // fires a tick takes
 constexpr std::uint32_t kClusterTilesX = 16;
 constexpr std::uint32_t kClusterTilesY = 9;
 constexpr std::uint32_t kClusterSlices = 24;
@@ -209,6 +210,15 @@ struct GlowConstants {
     float color[4];       // its light at its middle, in linear light; the eye distance (clip w) of its front
 };
 static_assert(sizeof(GlowConstants) <= kFullFrameConstantBytes);
+
+// What fire.frag is pushed, for one fire.
+struct FireConstants {
+    float unproject_w[4]; // the scene projection's inverse, its last row: (ndc x, ndc y, depth, 1) to 1 / w
+    float place[4];       // its foot in the screen's 0 to 1, across and down; its half width there; its height there
+    float light[4];       // its light at its heart, in linear light; the eye distance (clip w) of its front
+    float more[4];        // time in seconds; its own phase; how much of it the fog leaves; unused
+};
+static_assert(sizeof(FireConstants) <= kFullFrameConstantBytes);
 
 // What the output pass is pushed, laid out as output.frag's block is. Patches are in the output's pixels: left, top, right, bottom.
 struct OutputConstants {
@@ -355,6 +365,7 @@ public:
     VkPipeline                    BloomUp() const { return bloom_up_; }
     /** A glow's heart added to bloom's first level (glow.frag): FullFrameLayout, the scene's depth at binding 0, GlowConstants. */
     VkPipeline                    Glow() const { return glow_; }
+    VkPipeline                    Fire() const { return fire_; }
     /** Sets what a material says of depth, culling and the stencil, after binding its pipeline. */
     static void                   SetDrawState(VkCommandBuffer commands, const Material &material);
     /** Draws a finished picture over the whole of an image of this format. */
@@ -437,6 +448,8 @@ private:
     VkPipeline                        bloom_up_ = VK_NULL_HANDLE;
     VkShaderModule                    glow_module_ = VK_NULL_HANDLE;
     VkPipeline                        glow_ = VK_NULL_HANDLE;
+    VkShaderModule                    fire_module_ = VK_NULL_HANDLE;
+    VkPipeline                        fire_ = VK_NULL_HANDLE;
     VkPipeline                        shadow_fog_ = VK_NULL_HANDLE;
     VkPipeline                        depth_copy_ = VK_NULL_HANDLE;
     VkPipeline                        heat_ = VK_NULL_HANDLE;

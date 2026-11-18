@@ -20,6 +20,7 @@ public:
     void SetSceneLight(const noktus::SceneLight &) override {}
     void AddPointLight(const noktus::PointLight &) override {}
     void AddGlow(const noktus::Glow &) override {}
+    void AddFire(const noktus::Fire &) override {}
     void AddContactShadow(const noktus::ContactShadow &) override {}
     void SetSun(const noktus::Sun &) override {}
     noktus::SurfaceId Surface(const noktus::SurfaceDesc &) override { return noktus::SurfaceId::None; }

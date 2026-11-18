@@ -75,8 +75,22 @@ reviewed before commit.
    bridge. `VulkanHost::fog_in_light`, on; Chronicle's `DC_NOKTUS_FOG_LIGHT=0` mixes in the encoding, to compare. `tests/linear.cpp`: a middling
    surface half in fog 146 both ways, a dark one 108 in the encoding and 132 in light. Measured (`runs/fog-light` against `runs/fog-enc`):
    Matataki's fog lifts its far darks into a grey haze (mean +4 levels), Queens' morning +3, Norune's evening under 1, the dungeons unchanged.
-7. **Modern fire** (question 1): Noktus draws each fire from Chronicle's place, kind, size and flicker: flame, glow, light and heat, in place of the
-   game's sprites and its `blender` composite. The heat bridge (`EndLinearLight`) goes, and the dungeons' fires near the camera glow as the towns' do.
+7. **Modern fire** (question 1). **Built 2026-11-18:** `Renderer::AddFire` (`Fire`: foot, height, width, light, fog, key), drawn where it's given
+   as light added to the linear scene (`Tick::DrawFires`, `fire.frag`): a tongue of flame rising from its foot, torn into strands by rising,
+   turning noise, bending and swaying, dark red through a deep orange and yellow to white at its hottest; generated, with nothing of the game's
+   art; hidden pixel by pixel where the scene stands nearer, as a glow is; nothing once the frame's light has ended. Chronicle's `GiveFlame`
+   (`firelight.cpp`) gives it from `CFireOmni::DrawFire` in place of the core and flame sprites: foot 6 units below the game's flame middle at
+   scale 1, 15 tall and 10 wide, its tip where the game's sprite's top was, light 1.4 (`DC_NOKTUS_FLAME` scales it), fogged as the game's sprite
+   was. The dungeons' shimmer copy and the heat bridge's `EndLinearLight` are left out with it, so the dungeons' fires near the camera glow
+   as the towns' do; their glows at the dungeons' share of light (0.45, `HaloAsGlow(true)`). `DC_NOKTUS_FIRE_GAME=1` draws the game's flames,
+   to compare. `tests/fire.cpp`: light where it stands and none beside, its heart past white, hidden by what's nearer and not by what's beyond,
+   nothing in all fog, after the frame's light, or behind the eye.
+   - Measured (`runs/fire-all-new` against `runs/fire-all-game`, the same build): only scenes with fires change. Queens' and Matataki's torches
+     at night are small upright flames where the game's were round blobs; the temple's braziers and the cave torch's close-up stand partly out of
+     the frame, as the game's did.
+   - Found on the way: a hash of `fract(sin(...))` loses its fine variation at large inputs in single precision, which flattened the flame in
+     the game where the test was fine; a sine-free hash and time kept under 600 seconds fixed it.
+   - Not yet: candles keep the game's flame sprite (`CCandleEffect`); the flame writes no motion, so TAA may soften it as it does the heat.
 8. **Depth of field's character rule** (question 4). **Built 2026-11-18** in Chronicle: in a town, with the renderer's depth of field and outside
    events, the depth of field is asked for after the characters, shadows and moving parts (`focus_after_characters` in `editloop.cpp`), before the
    effects, so characters blur by their own distance as the world does, and the heat haze sharing the call (Muska's, from about 916 units)

@@ -43,6 +43,12 @@ owner chooses).
   left for it.
 - The bend writes no motion, so TAA softens it, as it does the haze.
 
+## Modern fire
+
+Since step 11 (2026-11-18), with modern fire (Chronicle's `render::ModernFire`), the fires are Noktus's own flames (`Renderer::AddFire`): the game's
+copy of the screen into `blender` and the bridge's `EndLinearLight` are left out, and the heat stays as above. `DC_NOKTUS_FIRE_GAME=1` brings the game's
+flames and this bridge back, to compare. See [STEP11_PLAN.md](STEP11_PLAN.md), slice 7.
+
 ## Tests
 
 `tests/heat.cpp`:

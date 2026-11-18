@@ -130,6 +130,19 @@ struct Glow {
                                     housing, the flame's own body. Never less than its size. */
 };
 
+/** A fire's flame, drawn by the renderer from where it burns and how big it is (step 11, the owner's decision of 2026-11-18), in place of the game's
+ *  sprites: a tongue of light, its heart past white for bloom, generated, with none of the game's art. Its light on what's around, its glow and its
+ *  heat are given apart (AddPointLight, AddGlow, ApplyHeat). Drawn only on the linear scene (VulkanHost::linear). */
+struct Fire {
+    ObjectKey key = ObjectKey::None; /**< Who it is from tick to tick: its flicker is its own. None, and it flickers as any other. */
+    Vec3      position;              /**< In the world: its flame's foot. */
+    float     height = 1.0f;         /**< How tall its flame stands, in the world's units, straight up the screen. */
+    float     width = 0.5f;          /**< How wide its flame is at its widest, likewise. */
+    Color     light;                 /**< In linear light: what its heart gives, the flame's own colours times this. */
+    float     fog = 1.0f;            /**< How much of it the fog leaves: 1 all, 0 none. */
+    float     seen_through = 0.0f;   /**< How far in front of its foot, towards the eye, what stands there still doesn't hide it: its own torch's cup. */
+};
+
 /** A soft darkening on the ground where something stands, which holds it to the ground whatever the light (a contact shadow, as games keep beside
  *  real shadows where those aren't drawn): what's lit near it gets less of the ambient and the scene's lights, the most right under it, as from a
  *  squat ellipsoid standing there, and none on characters (Pass::Characters), nor where the sun's shadow map reaches, what stands there casting its

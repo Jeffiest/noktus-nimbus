@@ -11,6 +11,9 @@ Stage 1, steps 6 to 10, each built as far as it goes without the owner's eye or 
 - **Step 8:** the towns' sun shadows built; dungeons and interiors (their painted maps lit, characters casting onto them) and contact shadows built
   2026-11-16; what stands out of view still casts into it (`shadow_only`), 2026-11-16.
 - **Step 9:** ambient occlusion built (2026-11-15), its strength and radius for the owner to judge.
+- **Step 11:** effects and post, plan agreed 2026-11-18 ([STEP11_PLAN.md](STEP11_PLAN.md)): effect scenes, fog in light, characters blurred by
+  distance and modern fire (Noktus's own flames, the heat bridge gone) built; trails and the lens flare found in place; effects kept on the bridge,
+  which already lets stacks bloom (for the owner to confirm).
 - **Step 10:** real water, planar reflections, the generic sky cube and the area's probe built; rivers and lakes as real water built 2026-11-16.
 - **Also built 2026-11-15, on the owner's direction:** render scale with the interface at the window's size, and fires' heat in place of the
   game's shimmer.
@@ -42,7 +45,7 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
 | Area | Agent or tool | Since | Task |
 |---|---|---|---|
 | Step 8 | Claude | 2026-11-14 | Shadows, on the owner's go-ahead: [STEP8_PLAN.md](STEP8_PLAN.md), slices 1 (shadow maps) and 2 (towns) built, questions for the owner on dungeons, interiors and the towns' look |
-| Step 11 | Claude | 2026-11-17 | Effects and post, on the owner's go-ahead ("Build step 11"): the survey and plan first, [STEP11_PLAN.md](STEP11_PLAN.md) |
+| Step 11 | Claude | 2026-11-17 | Effects and post, on the owner's go-ahead ("Build step 11"): [STEP11_PLAN.md](STEP11_PLAN.md), slices built, for the owner to judge in play |
 | Old renderer | Claude | 2026-11-07 | Off by default, with a toggle for testing, on the owner's order: [REMOVAL_PLAN.md](REMOVAL_PLAN.md) |
 | Render scale and fires' heat | Claude | 2026-11-15 | On the owner's direction: the world at a render scale with the interface at the window's size ([RENDER_SCALE.md](RENDER_SCALE.md)), and fires' heat in place of the game's shimmer ([HEAT.md](HEAT.md)) |
 | Step 9 | Claude | 2026-11-15 | Ambient occlusion, on the owner's decision: [STEP9_PLAN.md](STEP9_PLAN.md), built, strength and radius for the owner |
