@@ -42,6 +42,7 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
 | Area | Agent or tool | Since | Task |
 |---|---|---|---|
 | Step 8 | Claude | 2026-11-14 | Shadows, on the owner's go-ahead: [STEP8_PLAN.md](STEP8_PLAN.md), slices 1 (shadow maps) and 2 (towns) built, questions for the owner on dungeons, interiors and the towns' look |
+| Step 11 | Claude | 2026-11-17 | Effects and post, on the owner's go-ahead ("Build step 11"): the survey and plan first, [STEP11_PLAN.md](STEP11_PLAN.md) |
 | Old renderer | Claude | 2026-11-07 | Off by default, with a toggle for testing, on the owner's order: [REMOVAL_PLAN.md](REMOVAL_PLAN.md) |
 | Render scale and fires' heat | Claude | 2026-11-15 | On the owner's direction: the world at a render scale with the interface at the window's size ([RENDER_SCALE.md](RENDER_SCALE.md)), and fires' heat in place of the game's shimmer ([HEAT.md](HEAT.md)) |
 | Step 9 | Claude | 2026-11-15 | Ambient occlusion, on the owner's decision: [STEP9_PLAN.md](STEP9_PLAN.md), built, strength and radius for the owner |
