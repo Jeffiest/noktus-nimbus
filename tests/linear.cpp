@@ -322,15 +322,15 @@ void SoftEdges() {
     renderer->DestroyTexture(edge);
 }
 
-// A solid surface of this grey, half in grey fog of 0.8, drawn among the world: what's left at the middle (step 11: fog in light).
-int Fogged(bool in_light, float grey) {
+// A surface of this grey, solid or see-through, half in grey fog of 0.8, drawn among the world: what's left at the middle (step 11: fog in light).
+int Fogged(bool in_light, float grey, noktus::Blend blend = noktus::Blend::Opaque, float alpha = 1.0f) {
     TestWindow         window(640, 480);
     noktus::VulkanHost host = window.Host();
     host.clear_color = {0, 0, 0, 1};
     host.linear = true;
     host.fog_in_light = in_light;
     auto                                  renderer = noktus::CreateVulkanRenderer(host);
-    const noktus::Color                   colour = {grey, grey, grey, 1};
+    const noktus::Color                   colour = {grey, grey, grey, alpha};
     const std::array<noktus::Vertex2D, 4> quad = {
         noktus::Vertex2D{.x = 0,   .y = 0,   .depth = 1, .color = colour, .fog = 0.5f},
         noktus::Vertex2D{.x = 640, .y = 0,   .depth = 1, .color = colour, .fog = 0.5f},
@@ -345,7 +345,7 @@ int Fogged(bool in_light, float grey) {
     draw.material.lit = false;
     draw.material.depth_test = noktus::DepthTest::NearerOrEqual;
     draw.material.depth_write = true;
-    draw.material.blend = noktus::Blend::Opaque;
+    draw.material.blend = blend;
     renderer->BeginTick();
     renderer->SetPass(noktus::Pass::Ground);
     renderer->Draw(draw);
@@ -363,6 +363,12 @@ void Fog() {
     std::printf("fog in light: a middling surface %d, a dark one %d\n", middling, dark);
     Check("fog in light: a middling surface fogs as the game's did", middling, 147);
     Check("fog in light: a dark surface is lifted more than in the encoding", dark > 108 + 5 ? 1 : 0, 1, 0);
+    // A model's see-through parts (a tree house's trunk and vines) fog as its solid walls do: half see-through over black, half of what a solid one
+    // shows, in light and in the encoding alike (classed Transparent, where an alpha-blended draw that's whole everywhere counts as solid).
+    const int seen_through = Fogged(true, 0.05f, noktus::Blend::Alpha, 0.5f);
+    std::printf("fog in light: a half see-through dark surface %d\n", seen_through);
+    Check("fog in light: a see-through surface fogs as a solid one", seen_through, dark / 2, 2);
+    Check("fog in the encoding: a see-through surface fogs as a solid one", Fogged(false, 0.05f, noktus::Blend::Alpha, 0.5f), 108 / 2, 2);
 }
 
 int main() {

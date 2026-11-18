@@ -30,7 +30,7 @@ someone to add later, but don't cater to them.
   has it: [STEP9_PLAN.md](STEP9_PLAN.md).
 - **Step 11's effects** (the owner, 2026-11-18, each as recommended in [STEP11_PLAN.md](STEP11_PLAN.md)): fire is drawn by Noktus now, brought
   forward from Stage 2 alone (flame, glow, light and heat from Chronicle's place, kind and size; smoke and other particles stay for Stage 2); the
-  game's effects add as light, and stacked ones may pass white and bloom (measured: the bridge already lets stacks pass white and bloom, keeping each layer the game's; drawn as light they lost colour, so they stay on the bridge, for the owner to confirm, STEP11 slice 5); fog is mixed in linear light, remapped to keep the game's mid-distance;
+  game's effects add as light, and stacked ones may pass white and bloom (measured: the bridge already lets stacks pass white and bloom, keeping each layer the game's; drawn as light they lost colour, so they stay on the bridge, for the owner to confirm, STEP11 slice 5); fog was to be mixed in linear light, remapped to keep the game's mid-distance, but seen in Matataki it washed the dark distance grey under a bright fog, so the game's mix stays by default and fog in light is a switch (the owner, 2026-11-18, STEP11 slice 6);
   characters are blurred by their distance like the world, the character the camera follows always sharp.
 - **Occlusion darkens every light that casts no real shadow** (the owner, 2026-11-17, choosing it after seeing it barely show in interiors): the
   ambient, fires and lamps, and the main light where the world's own surfaces don't cast in it (interiors and dungeons, whose maps cast

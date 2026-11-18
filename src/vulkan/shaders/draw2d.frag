@@ -50,9 +50,9 @@ const uint kLinearOut = 64u;   // drawn onto linear light: shaded as the art is,
 const uint kLinearLight = 256u; // a lit mesh on the linear scene's screen: lit in linear light (LinearLight)
 const uint kUnclipped = 512u;   // and solid: its light kept past white, for the tone map; what blends keeps the game's clamp
 const uint kOccluded = 1024u;   // and the frame's ambient occlusion (binding 7) is made for where it's drawn
-const uint kFogInLight = 2048u; // solid, with linear light: its fog mixed in light (FogInLight), not in the display's encoding
+const uint kFogInLight = 2048u; // what covers, with linear light and fog in light asked for: its fog mixed in light (FogInLight), not in the display's encoding
 
-// Fog mixed in light (step 11, the owner's choice of 2026-11-18): what's solid goes towards the fog's colour as light does, so far darks lift more
+// Fog mixed in light (step 11; off by default since the owner's look at Matataki, 2026-11-18): what covers goes towards the fog's colour as light does, so far darks lift more
 // and far highlights less than when mixed in the display's encoding. Each channel's share is set so a surface of this brightness (the game's
 // middling surfaces, in the display's encoding) fogs exactly as the game's did at any distance, keeping a town's distance looking as it was.
 const float kFogMatched = 0.35;

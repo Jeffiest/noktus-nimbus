@@ -11,9 +11,9 @@ Stage 1, steps 6 to 10, each built as far as it goes without the owner's eye or 
 - **Step 8:** the towns' sun shadows built; dungeons and interiors (their painted maps lit, characters casting onto them) and contact shadows built
   2026-11-16; what stands out of view still casts into it (`shadow_only`), 2026-11-16.
 - **Step 9:** ambient occlusion built (2026-11-15), its strength and radius for the owner to judge.
-- **Step 11:** effects and post, plan agreed 2026-11-18 ([STEP11_PLAN.md](STEP11_PLAN.md)): effect scenes, fog in light, characters blurred by
-  distance and modern fire (Noktus's own flames, the heat bridge gone) built; trails and the lens flare found in place; effects kept on the bridge,
-  which already lets stacks bloom (for the owner to confirm).
+- **Step 11:** effects and post, plan agreed 2026-11-18 ([STEP11_PLAN.md](STEP11_PLAN.md)): effect scenes, fog in light (off by default, the owner's
+  choice after Matataki), characters blurred by distance and modern fire (Noktus's own flames, the heat bridge gone) built; trails and the lens
+  flare found in place; effects kept on the bridge, which already lets stacks bloom (for the owner to confirm).
 - **Step 10:** real water, planar reflections, the generic sky cube and the area's probe built; rivers and lakes as real water built 2026-11-16.
 - **Also built 2026-11-15, on the owner's direction:** render scale with the interface at the window's size, and fires' heat in place of the
   game's shimmer.

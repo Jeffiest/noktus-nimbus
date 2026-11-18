@@ -69,12 +69,18 @@ reviewed before commit.
    by its alpha raised to 2.2; the Effects pass's alpha sprites blended in light), one layer matched the game only over that dark: Matataki's spray
    over the bright water lost most of its white, the opening's purple lamps and the Atlamillia's green turned to pale blobs, and the torches
    changed little (`runs/step11-fxlight`, `cmp1.png`, `cmp2.png`). So effects stay on the bridge.
-6. **Fog in light** (question 3). **Built 2026-11-18:** what's solid in the scene, lit or not (the towns' baked parts are unlit), is fogged in
-   light (`FogInLight` in `draw2d.frag`, `kFogInLight`), each channel's share set so a surface of 0.35 in the display's encoding fogs exactly as the
-   game's did; darker ones lift more, brighter ones less, as fog in light does. Effects and see-through surfaces keep the game's mix, on the
-   bridge. `VulkanHost::fog_in_light`, on; Chronicle's `DC_NOKTUS_FOG_LIGHT=0` mixes in the encoding, to compare. `tests/linear.cpp`: a middling
-   surface half in fog 146 both ways, a dark one 108 in the encoding and 132 in light. Measured (`runs/fog-light` against `runs/fog-enc`):
-   Matataki's fog lifts its far darks into a grey haze (mean +4 levels), Queens' morning +3, Norune's evening under 1, the dungeons unchanged.
+6. **Fog in light** (question 3). **Built 2026-11-18, then turned off by default the same day, the owner's choice:** what covers in the scene,
+   lit or not (the towns' baked parts are unlit), solid or see-through, can be fogged in light (`FogInLight` in `draw2d.frag`, `kFogInLight`),
+   each channel's share set so a surface of 0.35 in the display's encoding fogs exactly as the game's did; darker ones lift more, brighter ones
+   less, as fog in light does. Alpha-blended effects (smoke, spray, dust) count as covering too. What adds, takes away or darkens keeps the game's
+   mix. `VulkanHost::fog_in_light`, off; Chronicle's
+   `DC_NOKTUS_FOG_LIGHT=1` turns it on, to compare. `tests/linear.cpp`: a middling surface half in fog 146 both ways, a dark one 108 in the
+   encoding and 132 in light, a see-through one as a solid one.
+   - Why off: in play, Matataki's tree house (`matataki_fog`) faded to a ghost while its trunk and vines, see-through and then still on the game's
+     mix, stayed clear. Its fog's colour (about 0.5) is far brighter than its distance under linear light (the cliffs' blue about 0.06), so mixed
+     in light the far darks lift into one grey: the cliffs lost their colour and the house nearly vanished, see-through parts fogged alike or not
+     (`runs/fog-house`, `fog_options.png`). The first measure, a mean of +4 levels over the scene, hid it. The game's mix, kept, is what the old
+     renderer shows.
 7. **Modern fire** (question 1). **Built 2026-11-18:** `Renderer::AddFire` (`Fire`: foot, height, width, light, fog, key), drawn where it's given
    as light added to the linear scene (`Tick::DrawFires`, `fire.frag`): a tongue of flame rising from its foot, torn into strands by rising,
    turning noise, bending and swaying, dark red through a deep orange and yellow to white at its hottest; generated, with nothing of the game's
@@ -101,7 +107,8 @@ reviewed before commit.
 
 ## For the owner
 
-Decided 2026-11-18: modern fire now, stacked effects bloom, fog in light remapped, characters blurred by distance (the followed one always sharp).
+Decided 2026-11-18: modern fire now, stacked effects bloom, fog in light remapped (then, seen in Matataki, the game's fog kept by default), characters
+blurred by distance (the followed one always sharp).
 
 1. **Modern fire now?** DECISIONS put particles in Stage 2 (2026-11-03). Slice 7 brings fire's forward, fire alone (smoke, spray and the rest stay
    the game's sprites, as light): the flame drawn by Noktus, generated, holding no disc content. Or keep the game's flame sprites, drawn as light

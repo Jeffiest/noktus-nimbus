@@ -6206,8 +6206,12 @@ private:
         if (object != nullptr && material.lit && scene_linear_ && drawing_to_ == TextureId::None && !drawing_interface_) {
             constants.flags |= kLinearLight | (solid ? kUnclipped : 0u) | (occluded ? kOccluded : 0u);
         }
-        // What's solid in the scene, lit or not (the towns' baked parts are unlit), fogged in light, so lit and unlit fog alike.
-        if (host_.fog_in_light && solid && material.fogged && scene_linear_ && drawing_to_ == TextureId::None && !drawing_interface_) {
+        // What covers in the scene, lit or not (the towns' baked parts are unlit), solid or see-through, fogged in light, so one model's solid walls and
+        // its see-through trunk and vines fog alike. Fog mixes towards its colour before the blend, so the same works on the screen holding the encoding.
+        // What adds, takes away or darkens keeps the game's fog.
+        const bool covers = (material.blend == Blend::Opaque || material.blend == Blend::Alpha) && classed.draw_class != DrawClass::Effect &&
+                            classed.draw_class != DrawClass::Screen;
+        if (host_.fog_in_light && covers && material.fogged && scene_linear_ && drawing_to_ == TextureId::None && !drawing_interface_) {
             constants.flags |= kFogInLight;
         }
         // Water drawn from the linear screen carries what's behind it as it is, light past white too, for the tone map to ease.
