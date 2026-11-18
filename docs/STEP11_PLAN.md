@@ -77,7 +77,13 @@ reviewed before commit.
    Matataki's fog lifts its far darks into a grey haze (mean +4 levels), Queens' morning +3, Norune's evening under 1, the dungeons unchanged.
 7. **Modern fire** (question 1): Noktus draws each fire from Chronicle's place, kind, size and flicker: flame, glow, light and heat, in place of the
    game's sprites and its `blender` composite. The heat bridge (`EndLinearLight`) goes, and the dungeons' fires near the camera glow as the towns' do.
-8. **Depth of field's character rule** (question 4).
+8. **Depth of field's character rule** (question 4). **Built 2026-11-18** in Chronicle: in a town, with the renderer's depth of field and outside
+   events, the depth of field is asked for after the characters, shadows and moving parts (`focus_after_characters` in `editloop.cpp`), before the
+   effects, so characters blur by their own distance as the world does, and the heat haze sharing the call (Muska's, from about 916 units)
+   bends far characters too. The blur begins 600 units out and the camera follows its character from
+   under 100, so that one is always sharp. Events (whose backdrop is drawn before the characters), the dungeons' events, the title, opening and
+   attract movie, and the game's own depth of field keep the game's place. Measured: the towns change by a level or less but at the edges of the
+   followed character's silhouette (Queens' morning, up to 14 levels on 36 pixels of Toan's hat against the blurred street).
 
 ## For the owner
 
