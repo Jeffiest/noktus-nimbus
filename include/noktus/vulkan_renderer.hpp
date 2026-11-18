@@ -79,7 +79,7 @@ struct VulkanHost {
     float         world_units_per_metre = 1.0f;        /**< How many of the scene's units make a metre: water's waves and ambient occlusion's reach are sized by it. */
     bool          ambient_occlusion = true;            /**< With linear, what's lit there darkened where its surroundings close it in (corners, and where things meet): the ambient, point lights and lights casting no real shadow, never the sun's light where its shadows fall. */
     float         occlusion_strength = 2.0f;           /**< With ambient_occlusion, how strongly: the share of that light reaching raised to this, 1 as GTAO works it out, more darker, 0 none. 2, the owner finding 1 too faint (2026-11-17). */
-    float         occlusion_radius = 1.5f;             /**< With ambient_occlusion, how far round a pixel what stands there counts, in metres (world_units_per_metre). */
+    float         occlusion_radius = 1.0f;             /**< With ambient_occlusion, how far round a pixel what stands there counts, in metres (world_units_per_metre). 1, its halo round what stands on the ground too wide at 1.5 once it took lamps' and fires' light (the owner, 2026-11-17). */
     float         tone_map_toe = 0.0f;                 /**< With linear, Khronos PBR Neutral's offset for darks: the reference's 0.04 cancels PBR surfaces' specular lift, which the game's surfaces haven't, so 0 leaves its darks as they are. */
     bool          motion_view = false;                 /**< With motion, the window shows it in place of the picture, and so does a picture read back: direction as hue, length as brightness (full at a hundredth of the picture), reactive in magenta. For checking by eye. Feedback effects still see the picture. */
 };

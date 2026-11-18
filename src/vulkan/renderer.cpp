@@ -2775,7 +2775,7 @@ private:
         std::memcpy(constants.unproject, occlusion_inverse_.data(), sizeof(constants.unproject));
         constants.pixel[0] = 1.0f / static_cast<float>(width);
         constants.pixel[1] = 1.0f / static_cast<float>(height);
-        constants.radius = (host_.occlusion_radius > 0.0f && std::isfinite(host_.occlusion_radius) ? host_.occlusion_radius : 1.5f) * metre;
+        constants.radius = (host_.occlusion_radius > 0.0f && std::isfinite(host_.occlusion_radius) ? host_.occlusion_radius : 1.0f) * metre;
         constants.strength = host_.occlusion_strength >= 0.0f && std::isfinite(host_.occlusion_strength) ? host_.occlusion_strength : 2.0f; // 0 darkens nothing
         constants.pixels_per_unit = std::abs(occlusion_projection_[5]) * static_cast<float>(height) * 0.5f;
         constants.most_pixels = kOcclusionMostPixels;
