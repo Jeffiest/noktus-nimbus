@@ -55,6 +55,10 @@
   {"name": "muska_evening", "frames": 240, "args": ["--jump", "e04", "--town-clock", "18"]},
   {"name": "queens_morning", "frames": 1000, "args": ["--jump", "e03", "--town-clock", "7"]},
   {"name": "queens_evening", "frames": 1000, "args": ["--jump", "e03", "--town-clock", "18"]},
-  {"name": "mayor_morning", "frames": 360, "args": ["--jump", "e01", "--town-clock", "7", "--town-place", "27.8,47.4,240,0"]}
+  {"name": "mayor_morning", "frames": 360, "args": ["--jump", "e01", "--town-clock", "7", "--town-place", "27.8,47.4,240,0"]},
+  {"name": "effect_swing", "frames": 660, "args": ["--jump", "dungeon:1"], "input": "swing_at_640.txt"},
+  {"name": "effect_atla", "frames": 600, "args": ["--jump", "dungeon:1", "--dungeon-open", "atla"], "input": "press_cross_late.txt"},
+  {"name": "effect_chest", "frames": 600, "args": ["--jump", "dungeon:1", "--dungeon-open", "chest"], "input": "press_cross_late.txt"},
+  {"name": "effect_spray", "frames": 700, "args": ["--jump", "load:23", "--town-clock", "12", "--town-place", "500,0,900,1"]}
  ]
 }

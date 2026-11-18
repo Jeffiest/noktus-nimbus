@@ -1,0 +1,10 @@
+# Floor select and confirm, then a sword swing on Cross at 640, once the player has control (step 11: the swing trail).
+0
+60 cross
+66
+120 cross
+126
+180 cross
+186
+640 cross
+646

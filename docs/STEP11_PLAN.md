@@ -39,9 +39,9 @@ The harness's scenes hold few effects, so effects need scenes of their own (slic
 - **Town effects:** smoke, Matataki's spray, the fishing float's rings (additive particles); ripples; thunder (light, already added as light).
 - **Lens flare** (item 17): eight sprites and a full-screen tint, hidden behind geometry by a depth read that lags a tick. Its full-screen tint is a
   Window draw, which may end the frame's linear light early (inferred, to check).
-- **Previous-frame feedback** (item 14): the title's trails (alpha 35), the opening's (40, the genie's 105) and the attract movie's (35) blend the
-  last frame back each display frame, so at 120 frames a second a trail should fade twice as fast as at 60 (inferred from the code, to measure). The title's fog redraws the last frame in
-  bands, likewise. The copy is taken after the interface.
+- **Previous-frame feedback** (item 14) is already once a tick: the title's trails (alpha 35), the opening's (40, the genie's 105) and the attract
+  movie's (35) blend back `LastFrame()`, which Noktus copies from a tick's own finished picture only, never a frame between ticks (`EndFrame`), so a
+  trail looks the same at any frame rate. The title's fog redraws Chronicle's own snapshot, taken once a tick.
 - **Title, opening and attract** are one pass each, with their trails, fog and water inside (STATUS, Noticed): they need splitting first.
 - **Fog** is mixed in the display's encoding for everything, additive effects included (DECISIONS: kept until step 11).
 - **Depth of field** is drawn before the characters, so characters are never blurred, however far.
@@ -51,11 +51,12 @@ The harness's scenes hold few effects, so effects need scenes of their own (slic
 In order, smallest and least visible first. Each is measured on the 55 scenes and new effect scenes, side by side with linear light off, and
 reviewed before commit.
 
-1. **Effect scenes for the harness.** The 55 scenes hold few effects: add battle scenes (a swing, a hit, a bomb, magic, an Atlamillia, the bees,
-   a chest), the town's smoke, spray and float rings, the lens flare, and each fire kind, by scripted input. Nothing drawn changes.
-2. **Title, opening and attract split into named passes** for their trails, fog and water, as the towns' are. Nothing drawn changes.
-3. **Feedback once a tick** (item 14): the trails and the title's fog take the last tick's finished picture, not the last display frame's, so they
-   look the same at any frame rate; taken before the interface, so the interface never trails.
+1. **Effect scenes for the harness.** **Built 2026-11-18:** `effect_swing` (a sword swing and its trail, Cross at 640 in the Wise Owl Forest),
+   `effect_atla` and `effect_chest` (`--dungeon-open`), `effect_spray` (Matataki's waterfall); each repeats exactly. Not yet: hits, bombs, magic
+   and the bees, which need monsters near or items set to use; the lens flare, whose sun the town camera's fixed pitch keeps out of view from the
+   places tried (found in slice 4). Fires were covered already (`cutscene_dbc`, `temple_s40`, the towns at night, `interior_i01h01_night`).
+2. ~~Title, opening and attract split into named passes~~ not needed: nothing left in this step depends on it (STATUS, Noticed, keeps the note).
+3. ~~Feedback once a tick~~ found built (see above).
 4. **Lens flare** (item 17): whether the sun is hidden is read on the GPU in the same frame (its points tested against the scene's depth), not a
    tick late through the game; the flare's sprites added as light, so its full-screen tint no longer ends the frame's light.
 5. **Effects as light.** The bridge's end for effects: an additive effect adds its light into the linear scene (emissive), matched so one layer over
