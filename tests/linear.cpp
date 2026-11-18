@@ -93,6 +93,22 @@ void Run(bool linear, float toe) {
     renderer->EndTick();
     Check("an additive glow adds what it did in the game", Middle(*renderer), Level(0.45));
 
+    // Layers stacked past white aren't stopped there, as the game's were: the screen holds the encoding in floats, so six give more light than two,
+    // which the frame's finish eases and bloom spreads (step 11: the owner's choice of 2026-11-18, that stacked effects may pass white and bloom).
+    const auto stacked = [&](int layers) {
+        renderer->BeginTick();
+        Fill(*renderer, noktus::Pass::Ground, {0.25f, 0.25f, 0.25f, 1});
+        for (int i = 0; i < layers; i++) {
+            Fill(*renderer, noktus::Pass::Effects, {1, 1, 1, 0.5f}, noktus::Blend::Additive, noktus::TextureId::None, noktus::Layer2D::World, 640.0f, 480.0f, true);
+        }
+        renderer->EndTick();
+        return Middle(*renderer);
+    };
+    const int two = stacked(2);
+    const int six = stacked(6);
+    std::printf("additive layers stacked: two %d, six %d\n", two, six);
+    Check("additive layers stacked past white aren't stopped at it", six > two ? 1 : 0, 1, 0);
+
     // So does a see-through layer among the world.
     renderer->BeginTick();
     Fill(*renderer, noktus::Pass::Ground, {0, 0, 0, 1}, noktus::Blend::Opaque, noktus::TextureId::None, noktus::Layer2D::World, 640.0f, 480.0f, true);

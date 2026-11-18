@@ -62,9 +62,13 @@ reviewed before commit.
    it looks the same with linear light on and off: the game's eight sprites and its full-screen tint, which is strong when the sun is near the
    frame's middle (alpha up to 100 of 128), as the game made it. It shows rarely: the sun's point must be on screen, in the sky, between about 5:45
    and 17:45, and the town camera's pitch is fixed; and the game tests a point some 40 rows below where its sun is drawn. Nothing changed.
-5. **Effects as light.** The bridge's end for effects: an additive effect adds its light into the linear scene (emissive), matched so one layer over
-   a mid-grey background adds what the game's did; alpha-blended effects composite in light; subtractive ones darken in light. Stacked layers may
-   pass white and bloom, as light does (question 2). Each effect checked side by side.
+5. **Effects as light,** tried 2026-11-18 and not kept, for the owner to confirm. What the owner chose, stacked effects passing white to bloom,
+   the bridge already gives: the screen holds the encoding in floats, unclamped, so layers add past 1 (two layers over a quarter 249, six 254,
+   `tests/linear.cpp`) and the frame's finish decodes them to light past white for bloom; each layer still adds exactly what it added in the game.
+   Drawn as light instead (what an additive layer added in the encoding turned to light as over the game's middling dark, a quarter; darkening
+   by its alpha raised to 2.2; the Effects pass's alpha sprites blended in light), one layer matched the game only over that dark: Matataki's spray
+   over the bright water lost most of its white, the opening's purple lamps and the Atlamillia's green turned to pale blobs, and the torches
+   changed little (`runs/step11-fxlight`, `cmp1.png`, `cmp2.png`). So effects stay on the bridge.
 6. **Fog in light** (question 3): fog mixed in linear light, its colour decoded and its strength remapped so a town's mid-distance looks as the game's;
    an additive effect deep in fog fades rather than turning the fog's colour.
 7. **Modern fire** (question 1): Noktus draws each fire from Chronicle's place, kind, size and flicker: flame, glow, light and heat, in place of the
