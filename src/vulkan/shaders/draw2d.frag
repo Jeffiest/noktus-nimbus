@@ -50,6 +50,21 @@ const uint kLinearOut = 64u;   // drawn onto linear light: shaded as the art is,
 const uint kLinearLight = 256u; // a lit mesh on the linear scene's screen: lit in linear light (LinearLight)
 const uint kUnclipped = 512u;   // and solid: its light kept past white, for the tone map; what blends keeps the game's clamp
 const uint kOccluded = 1024u;   // and the frame's ambient occlusion (binding 7) is made for where it's drawn
+const uint kFogInLight = 2048u; // solid, with linear light: its fog mixed in light (FogInLight), not in the display's encoding
+
+// Fog mixed in light (step 11, the owner's choice of 2026-11-18): what's solid goes towards the fog's colour as light does, so far darks lift more
+// and far highlights less than when mixed in the display's encoding. Each channel's share is set so a surface of this brightness (the game's
+// middling surfaces, in the display's encoding) fogs exactly as the game's did at any distance, keeping a town's distance looking as it was.
+const float kFogMatched = 0.35;
+
+vec3 FogInLight(vec3 encoded, vec3 fog, float clear) {
+    const vec3 fog_light = Decode(fog);
+    const vec3 matched = Decode(vec3(kFogMatched));
+    const vec3 apart = matched - fog_light;
+    const vec3 wanted = Decode(mix(fog, vec3(kFogMatched), clear)) - fog_light;
+    const vec3 share = clamp(mix(vec3(clear), wanted / apart, greaterThan(abs(apart), vec3(1e-4))), 0.0, 1.0);
+    return Encode(mix(fog_light, Decode(encoded), share));
+}
 
 const uint kStill = 1u;              // motion: drawn where it was, whatever its vertices say: 2D fixed on the screen, unjittered
 const uint kCoverAlpha = 2u;         // reactive: its alpha, times reactive
@@ -610,6 +625,8 @@ void main() {
     }
     if ((surface.flags & kFogFadesAlpha) != 0u) {
         color.a *= v_fog; // what it darkens is in the fog: so is the darkening
+    } else if ((surface.flags & kFog) != 0u && (surface.flags & kFogInLight) != 0u) {
+        color.rgb = FogInLight(color.rgb, surface.fog_color.rgb, v_fog);
     } else if ((surface.flags & kFog) != 0u) {
         color.rgb = mix(surface.fog_color.rgb, color.rgb, v_fog);
     }

@@ -6061,6 +6061,10 @@ private:
         if (object != nullptr && material.lit && scene_linear_ && drawing_to_ == TextureId::None && !drawing_interface_) {
             constants.flags |= kLinearLight | (solid ? kUnclipped : 0u) | (occluded ? kOccluded : 0u);
         }
+        // What's solid in the scene, lit or not (the towns' baked parts are unlit), fogged in light, so lit and unlit fog alike.
+        if (host_.fog_in_light && solid && material.fogged && scene_linear_ && drawing_to_ == TextureId::None && !drawing_interface_) {
+            constants.flags |= kFogInLight;
+        }
         // Water drawn from the linear screen carries what's behind it as it is, light past white too, for the tone map to ease.
         if (refracting_ && ScreenLinear()) {
             constants.flags |= kUnclipped;

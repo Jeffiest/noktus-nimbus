@@ -69,8 +69,12 @@ reviewed before commit.
    by its alpha raised to 2.2; the Effects pass's alpha sprites blended in light), one layer matched the game only over that dark: Matataki's spray
    over the bright water lost most of its white, the opening's purple lamps and the Atlamillia's green turned to pale blobs, and the torches
    changed little (`runs/step11-fxlight`, `cmp1.png`, `cmp2.png`). So effects stay on the bridge.
-6. **Fog in light** (question 3): fog mixed in linear light, its colour decoded and its strength remapped so a town's mid-distance looks as the game's;
-   an additive effect deep in fog fades rather than turning the fog's colour.
+6. **Fog in light** (question 3). **Built 2026-11-18:** what's solid in the scene, lit or not (the towns' baked parts are unlit), is fogged in
+   light (`FogInLight` in `draw2d.frag`, `kFogInLight`), each channel's share set so a surface of 0.35 in the display's encoding fogs exactly as the
+   game's did; darker ones lift more, brighter ones less, as fog in light does. Effects and see-through surfaces keep the game's mix, on the
+   bridge. `VulkanHost::fog_in_light`, on; Chronicle's `DC_NOKTUS_FOG_LIGHT=0` mixes in the encoding, to compare. `tests/linear.cpp`: a middling
+   surface half in fog 146 both ways, a dark one 108 in the encoding and 132 in light. Measured (`runs/fog-light` against `runs/fog-enc`):
+   Matataki's fog lifts its far darks into a grey haze (mean +4 levels), Queens' morning +3, Norune's evening under 1, the dungeons unchanged.
 7. **Modern fire** (question 1): Noktus draws each fire from Chronicle's place, kind, size and flicker: flame, glow, light and heat, in place of the
    game's sprites and its `blender` composite. The heat bridge (`EndLinearLight`) goes, and the dungeons' fires near the camera glow as the towns' do.
 8. **Depth of field's character rule** (question 4).

@@ -291,6 +291,7 @@ constexpr std::uint32_t kLinearLight = 256; // a lit mesh on the linear scene's 
 constexpr std::uint32_t kUnclipped = 512;   // and solid: its light kept past white
 constexpr std::uint32_t kOccluded = 1024;   // and the frame's ambient occlusion is made for where it's drawn (binding 7)
 constexpr std::uint32_t kFogFadesAlpha = 128; // a fogged darkening: fog fades its alpha, as its colour doesn't count
+constexpr std::uint32_t kFogInLight = 2048;   // solid, with linear light: its fog mixed in light (draw2d.frag, FogInLight)
 
 /**
  * The pipelines and samplers materials need. Every material's pipeline is made when this starts, on threads of its own, so that drawing never waits for one;

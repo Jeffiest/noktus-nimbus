@@ -322,7 +322,51 @@ void SoftEdges() {
     renderer->DestroyTexture(edge);
 }
 
+// A solid surface of this grey, half in grey fog of 0.8, drawn among the world: what's left at the middle (step 11: fog in light).
+int Fogged(bool in_light, float grey) {
+    TestWindow         window(640, 480);
+    noktus::VulkanHost host = window.Host();
+    host.clear_color = {0, 0, 0, 1};
+    host.linear = true;
+    host.fog_in_light = in_light;
+    auto                                  renderer = noktus::CreateVulkanRenderer(host);
+    const noktus::Color                   colour = {grey, grey, grey, 1};
+    const std::array<noktus::Vertex2D, 4> quad = {
+        noktus::Vertex2D{.x = 0,   .y = 0,   .depth = 1, .color = colour, .fog = 0.5f},
+        noktus::Vertex2D{.x = 640, .y = 0,   .depth = 1, .color = colour, .fog = 0.5f},
+        noktus::Vertex2D{.x = 640, .y = 480, .depth = 1, .color = colour, .fog = 0.5f},
+        noktus::Vertex2D{.x = 0,   .y = 480, .depth = 1, .color = colour, .fog = 0.5f}
+    };
+    noktus::Draw2D draw;
+    draw.layer = noktus::Layer2D::World;
+    draw.vertices = quad;
+    draw.material.fogged = true;
+    draw.material.fog_color = {0.8f, 0.8f, 0.8f, 1};
+    draw.material.lit = false;
+    draw.material.depth_test = noktus::DepthTest::NearerOrEqual;
+    draw.material.depth_write = true;
+    draw.material.blend = noktus::Blend::Opaque;
+    renderer->BeginTick();
+    renderer->SetPass(noktus::Pass::Ground);
+    renderer->Draw(draw);
+    renderer->EndTick();
+    return Middle(*renderer);
+}
+
+void Fog() {
+    // Mixed in the display's encoding, as the game's: half of 0.35 and half of 0.8 (147); half of 0.05 and half of 0.8 (108).
+    Check("fog in the encoding: a middling surface half in fog", Fogged(false, 0.35f), 147);
+    Check("fog in the encoding: a dark surface half in fog", Fogged(false, 0.05f), 108);
+    // In light: a middling surface fogs as the game's did, a dark one is lifted more, as fog in light lifts what's dark.
+    const int middling = Fogged(true, 0.35f);
+    const int dark = Fogged(true, 0.05f);
+    std::printf("fog in light: a middling surface %d, a dark one %d\n", middling, dark);
+    Check("fog in light: a middling surface fogs as the game's did", middling, 147);
+    Check("fog in light: a dark surface is lifted more than in the encoding", dark > 108 + 5 ? 1 : 0, 1, 0);
+}
+
 int main() {
+    Fog();
     Run(false, 0.0f);
     SoftEdges();
     Run(true, 0.0f);
