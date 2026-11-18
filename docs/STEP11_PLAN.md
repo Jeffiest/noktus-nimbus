@@ -1,6 +1,6 @@
 # Step 11 plan
 
-**Proposed 2026-11-17, for the owner.** Nothing in it is built yet.
+**Agreed by the owner, 2026-11-18**, questions 1 to 4 decided as recommended; question 5 taken as recommended, to show at slice 4.
 
 Step 11 in [BUILD_ORDER.md](BUILD_ORDER.md): the final re-tuning of every 3D effect for linear colour, on top of step 7's first pass. Depth of field
 with a character rule, heat haze from depth, shimmer, lens flare (async depth), title trails and fog, frame feedback per tick (items 14 to 18 of the
@@ -68,6 +68,8 @@ reviewed before commit.
 8. **Depth of field's character rule** (question 4).
 
 ## For the owner
+
+Decided 2026-11-18: modern fire now, stacked effects bloom, fog in light remapped, characters blurred by distance (the followed one always sharp).
 
 1. **Modern fire now?** DECISIONS put particles in Stage 2 (2026-11-03). Slice 7 brings fire's forward, fire alone (smoke, spray and the rest stay
    the game's sprites, as light): the flame drawn by Noktus, generated, holding no disc content. Or keep the game's flame sprites, drawn as light

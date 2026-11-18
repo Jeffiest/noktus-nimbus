@@ -28,6 +28,10 @@ someone to add later, but don't cater to them.
 - **Ambient occlusion is GTAO** (the owner, 2026-11-15: "I am not a fan of screenspace ambient occlusion; I prefer ... Ground Truth Ambient
   Occlusion"). Still worked out from the screen's depth, as GTAO is, but the light between each slice's horizons is integrated as the ground truth
   has it: [STEP9_PLAN.md](STEP9_PLAN.md).
+- **Step 11's effects** (the owner, 2026-11-18, each as recommended in [STEP11_PLAN.md](STEP11_PLAN.md)): fire is drawn by Noktus now, brought
+  forward from Stage 2 alone (flame, glow, light and heat from Chronicle's place, kind and size; smoke and other particles stay for Stage 2); the
+  game's effects add as light, and stacked ones may pass white and bloom; fog is mixed in linear light, remapped to keep the game's mid-distance;
+  characters are blurred by their distance like the world, the character the camera follows always sharp.
 - **Occlusion darkens every light that casts no real shadow** (the owner, 2026-11-17, choosing it after seeing it barely show in interiors): the
   ambient, fires and lamps, and the main light where the world's own surfaces don't cast in it (interiors and dungeons, whose maps cast
   nothing). Only the sun's light where the world casts its real shadows is left to them.
