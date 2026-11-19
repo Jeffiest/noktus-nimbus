@@ -11,6 +11,7 @@ layout(push_constant) uniform Fire {
     vec4 place;       // its foot in the screen's 0 to 1, across and down; its half width there; its height there (up the screen)
     vec4 light;       // its light at its heart, in linear light; the eye distance (clip w) of its front, nearer than which the scene hides it
     vec4 more;        // time in seconds; its own phase; how much of it the fog leaves, 0 to 1; its light's share here: 1 on the screen, its glow into bloom's
+    vec4 shape;       // how calm it burns, 0 (a torch's, torn and swaying) to 1 (a candle's, a steady teardrop); unused
 } fire_;
 
 layout(set = 0, binding = 0) uniform sampler2D depth; // the scene's, read nearest
@@ -59,17 +60,20 @@ void main() {
     const float time = mod(fire_.more.x, 600.0);
     const float phase = fire_.more.y;
     const float rest = clamp(1.0 - up, 0.0, 1.0);
-    // The air rises through it in strands, tearing its edge; it bends to and fro, its tip swaying most.
-    const float torn = Turbulence(vec2(across * 5.0 + phase, up * 2.2 - time * 3.0));
-    const float bend = (Turbulence(vec2(across * 1.1 + phase + 5.3, up * 1.9 - time * 3.1)) - 0.5) * 0.9 * up;
-    const float sway = (Noise(vec2(time * 0.9, phase)) - 0.5) * 0.4 * up * up + bend;
-    // Widest a little above its foot, narrowing to its tip; its upper part breaking into tongues.
-    const float profile = sqrt(clamp(up + 0.15, 0.0, 1.0)) * pow(rest, 0.85) * 1.45;
+    const float calm = clamp(fire_.shape.x, 0.0, 1.0);
+    // The air rises through it in strands, tearing its edge; it bends to and fro, its tip swaying most. A calm flame (a candle's) barely: its edge
+    // whole, a slow lean and a flicker of its brightness.
+    const float torn = mix(Turbulence(vec2(across * 5.0 + phase, up * 2.2 - time * 3.0)), 0.55 + 0.25 * (Noise(vec2(time * 4.0, phase)) - 0.5), calm);
+    const float bend = (Turbulence(vec2(across * 1.1 + phase + 5.3, up * 1.9 - time * 3.1)) - 0.5) * 0.9 * up * (1.0 - 0.85 * calm);
+    const float sway = (Noise(vec2(time * mix(0.9, 0.6, calm), phase)) - 0.5) * mix(0.4, 0.25, calm) * up * up + bend;
+    // Widest a little above its foot, narrowing to its tip; its upper part breaking into tongues. A calm one a teardrop, whole to its point.
+    const float profile = sqrt(clamp(up + 0.15, 0.0, 1.0)) * pow(rest, mix(0.85, 1.1, calm)) * 1.45;
     const float radius = 0.8 * profile * (0.6 + 0.7 * torn);
-    const float body = 1.0 - smoothstep(radius * 0.25, max(radius, 1e-3), abs(across - sway));
+    const float body = 1.0 - smoothstep(radius * mix(0.25, 0.45, calm), max(radius, 1e-3), abs(across - sway));
     const float foot = smoothstep(-0.15, 0.06, up);
-    const float tongues = smoothstep(0.25, 0.65, torn + 0.75 * rest - 0.15);
-    const float heat = clamp(body * foot * tongues * pow(rest, 1.1) * (0.3 + 0.85 * torn), 0.0, 1.5);
+    const float tongues = mix(smoothstep(0.25, 0.65, torn + 0.75 * rest - 0.15), 1.0, calm);
+    // A calm one hottest in its heart, low in it, white-yellow there as a candle's is.
+    const float heat = clamp(body * foot * tongues * pow(rest, mix(1.1, 0.7, calm)) * (0.3 + 0.85 * torn) * (1.0 + 0.6 * calm), 0.0, 1.5);
     // Dark red where it thins, through a deep orange and yellow, to white only at its hottest.
     vec3 colour = mix(vec3(0.6, 0.07, 0.02), vec3(1.0, 0.26, 0.03), smoothstep(0.1, 0.4, heat));
     colour = mix(colour, vec3(1.0, 0.78, 0.3), smoothstep(0.55, 0.9, heat));

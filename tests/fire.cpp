@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <array>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <vector>
@@ -25,6 +26,7 @@ struct Seen {
     int  flame = 0;  // a quarter of the way up its flame, in its middle
     int  beside = 0; // 60 pixels to its right, past its width
     long around = 0; // all the light within 80 pixels of its middle
+    std::vector<int> grid; // its flame's box, 8 by 8 points, red
 };
 
 struct Asked {
@@ -36,6 +38,9 @@ struct Asked {
     float glow = 0.0f;          // its glow, from its own shape (Fire::glow)
     float size = 1.0f;          // its height and width times this
     float moved = 0.0f;         // moved right by this many pixels
+    float calm = 0.0f;          // how calmly it burns (Fire::calm)
+    std::uint64_t key = 7;      // who it is: its own phase
+    int   ticks = 1;            // given this many ticks running, a sixtieth of a second apart, the last one seen
 };
 
 // A fire whose foot stands at eye depth 3 (or as asked), a tenth of the frame's height below its middle, a unit tall and 0.6 wide (a sixth of the frame tall,
@@ -48,6 +53,13 @@ Seen FireSeen(const Asked &asked) {
     host.bloom = asked.bloom;
     auto renderer = noktus::CreateVulkanRenderer(host);
     renderer->SetCamera({kIdentity, kPerspective});
+    for (int tick = 1; tick < asked.ticks; tick++) {
+        renderer->BeginTick();
+        renderer->SetPass(noktus::Pass::Effects);
+        renderer->AddFire({.key = static_cast<noktus::ObjectKey>(asked.key), .position = {0.0f, 0.1f * asked.fire_at, asked.fire_at}, .height = asked.size,
+                           .width = 0.6f * asked.size, .light = {3.0f, 3.0f, 3.0f, 1.0f}, .fog = asked.fog, .calm = asked.calm});
+        renderer->EndTick();
+    }
     renderer->BeginTick();
     if (asked.wall_at != 0.0f) {
         const noktus::Color                    colour = {0.4f, 0.4f, 0.4f, 1};
@@ -70,8 +82,8 @@ Seen FireSeen(const Asked &asked) {
     renderer->SetPass(noktus::Pass::Effects);
     const float z = asked.fire_at;
     // Eye x over z is the frame's -1 to 1 across its 640 pixels.
-    renderer->AddFire({.key = static_cast<noktus::ObjectKey>(7), .position = {asked.moved / 320.0f * z, 0.1f * z, z}, .height = asked.size,
-                       .width = 0.6f * asked.size, .light = {3.0f, 3.0f, 3.0f, 1.0f}, .fog = asked.fog, .glow = asked.glow});
+    renderer->AddFire({.key = static_cast<noktus::ObjectKey>(asked.key), .position = {asked.moved / 320.0f * z, 0.1f * z, z}, .height = asked.size,
+                       .width = 0.6f * asked.size, .light = {3.0f, 3.0f, 3.0f, 1.0f}, .fog = asked.fog, .glow = asked.glow, .calm = asked.calm});
     renderer->EndTick();
     std::uint32_t                   width = 0;
     std::uint32_t                   height = 0;
@@ -85,7 +97,19 @@ Seen FireSeen(const Asked &asked) {
             around += at(x, y);
         }
     }
-    return {at(width / 2, flame_y), at(width / 2 + 60, flame_y), around};
+    // Its box: 32 pixels each side of its middle (at depth 3), from its foot (0.55 down) to its tip (a sixth of the frame above).
+    std::vector<int> grid;
+    for (int row = 0; row < 8; row++) {
+        for (int column = 0; column < 8; column++) {
+            const float up = (static_cast<float>(row) + 0.5f) / 8.0f;
+            const float x = static_cast<float>(width) / 2.0f + (static_cast<float>(column) - 3.5f) / 4.0f * 32.0f * 3.0f / z;
+            const float y = (0.55f - up * (1.0f / z) * 0.5f) * static_cast<float>(height);
+            // Held on the frame, wherever the flame stands (behind the eye, say).
+            grid.push_back(at(static_cast<std::uint32_t>(std::clamp(x, 0.0f, static_cast<float>(width - 1))),
+                              static_cast<std::uint32_t>(std::clamp(y, 0.0f, static_cast<float>(height - 1)))));
+        }
+    }
+    return {at(width / 2, flame_y), at(width / 2 + 60, flame_y), around, grid};
 }
 
 } // namespace
@@ -112,6 +136,23 @@ int main() {
     const int near = FireSeen({.fire_at = 0.6f}).flame;
     std::printf("a flame nearer than its height: %d\n", near);
     Check("nearer the eye than its height it fades, not out at once", near > 20);
+
+    // Burning calmly (a candle's): a steady teardrop, whole where a torch's is torn, so it fills its middle and still adds nothing beside it.
+    const Seen calm = FireSeen({.calm = 1.0f});
+    std::printf("a calm flame: in it %d, beside it %d\n", calm.flame, calm.beside);
+    Check("a calm flame adds light where it stands, and none beside it", calm.flame > 60 && calm.beside == 0);
+    // One flame a tenth of a second apart: a torch's torn edge and tongues have risen and changed, a calm flame's barely.
+    const auto apart = [](const Seen &a, const Seen &b) {
+        long differ = 0;
+        for (std::size_t i = 0; i < a.grid.size() && i < b.grid.size(); i++) {
+            differ += std::abs(a.grid[i] - b.grid[i]);
+        }
+        return differ;
+    };
+    const long torches = apart(FireSeen({}), FireSeen({.ticks = 7}));
+    const long candles = apart(FireSeen({.calm = 1.0f}), FireSeen({.calm = 1.0f, .ticks = 7}));
+    std::printf("a flame a tenth of a second apart differs: a torch's %ld, a calm one's %ld\n", torches, candles);
+    Check("a calm flame is steady where a torch's is torn", candles * 3 < torches);
 
     // Glowing from its own shape (Fire::glow): bloom spreads its glow round about, past its width, more than its light past white alone.
     const Seen unglowing = FireSeen({.bloom = 1.0f});

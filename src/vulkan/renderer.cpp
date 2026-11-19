@@ -3790,6 +3790,7 @@ private:
             constants.more[1] = static_cast<float>((key * 2654435761ull) % 1000ull) * 0.37f; // its own phase, from who it is
             constants.more[2] = record.fire.fog * nearing * nearing * (3.0f - 2.0f * nearing);
             constants.more[3] = std::isfinite(record.fire.glow) ? std::max(record.fire.glow, 0.0f) : 0.0f; // its glow's, until drawn on the screen
+            constants.shape[0] = std::isfinite(record.fire.calm) ? std::clamp(record.fire.calm, 0.0f, 1.0f) : 0.0f;
             if (constants.place[0] + across <= 0.0f || constants.place[0] - across >= 1.0f || constants.place[1] <= 0.0f ||
                 constants.place[1] - tall * 1.15f >= 1.0f || !(across > 0.0f) || !(tall > 0.0f)) {
                 continue;

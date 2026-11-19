@@ -144,6 +144,8 @@ struct Fire {
     float     glow = 0.0f;           /**< How much of its light it gives off round about, from its own shape as it flickers, for bloom to spread (with
                                           VulkanHost::bloom): the flame itself glowing, as a lamp's or torch's does, rather than a glow beside it. 0, only
                                           what's past white blooms. */
+    float     calm = 0.0f;           /**< How calmly it burns: 0 a torch's or brazier's, torn into tongues and swaying; 1 a candle's, a steady teardrop,
+                                          hottest low in its heart, flickering a little. */
 };
 
 /** A soft darkening on the ground where something stands, which holds it to the ground whatever the light (a contact shadow, as games keep beside

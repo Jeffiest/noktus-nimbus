@@ -96,7 +96,7 @@ reviewed before commit.
      the frame, as the game's did.
    - Found on the way: a hash of `fract(sin(...))` loses its fine variation at large inputs in single precision, which flattened the flame in
      the game where the test was fine; a sine-free hash and time kept under 600 seconds fixed it.
-   - Not yet: candles keep the game's flame sprite (`CCandleEffect`); the flame writes no motion, so TAA may soften it as it does the heat.
+   - Not yet: the flame writes no motion, so TAA may soften it as it does the heat.
    - **Flames glow from themselves** (2026-11-18, the owner: a glow beside the flame read as a glowing ball giving the light, not the flame; light
      emitters should glow as a modern game's do). A fire may glow (`Fire::glow`): drawn again at that share of its light into the frame's glows at
      bloom's first level, so bloom spreads its glow from the flame's own shape as it flickers; a far one's half width never under 6 of that
@@ -104,6 +104,13 @@ reviewed before commit.
      have been a glow (`HaloGlowWanted`) a glow of 4 (`kFlameGlow`, `DC_NOKTUS_GLOW` scales it; the dungeons' at their share), its halo left out;
      a halo without a flame (a lamp the game shows by its halo alone) keeps the glow (`GiveHaloGlow`). `tests/fire.cpp`: a glowing flame blooms
      round about, not without bloom, and a far one gives about the same light wherever it falls (within 1.25; 1.66 times at a glow's least).
+   - **Candles and lamps** (2026-11-18, the owner). Candles (`CCandleEffect`, Matataki's and Muska Lacka's interiors) are the renderer's flame,
+     burning calmly (`Fire::calm`: a steady teardrop, hottest low in its heart, a slow lean and a flicker of brightness), from the wick up, the size
+     the game's sprite's flame was (`GiveCandleFlame`, 0.8 of its half height tall, 0.55 of its half width wide), glowing at half a fire's glow;
+     the halo the game drew round some is left out (`HaloSpared`), the game's flicker still run so its random numbers go as they did. Lamps the
+     game shows by their halo alone (two-layer fires drawing only the halo, its core sprite blown up: Norune's and Queens' street lamps, Norune's
+     interiors' small ones) are the renderer's flame inside them, 0.6 of a torch's at the halo's scale, seen through their glass as the halo was,
+     glowing from itself (`GiveLampFlame`), in place of the glow. `tests/fire.cpp`: a calm flame adds light where it stands and none beside it.
 8. **Depth of field's character rule** (question 4). **Built 2026-11-18** in Chronicle: in a town, with the renderer's depth of field and outside
    events, the depth of field is asked for after the characters, shadows and moving parts (`focus_after_characters` in `editloop.cpp`), before the
    effects, so characters blur by their own distance as the world does, and the heat haze sharing the call (Muska's, from about 916 units)
