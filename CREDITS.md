@@ -104,3 +104,10 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
+
+## psx-spx
+
+The SPU2's envelope, pitch counter and Gaussian interpolation (`src/audio/spu.cpp`) are written from the PlayStation hardware documentation psx-spx,
+by Martin Korth (nocash) and its contributors, at https://psx-spx.consoledev.net/soundprocessingunitspu/: its descriptions, and the hardware's
+interpolation table as it lists it.
+

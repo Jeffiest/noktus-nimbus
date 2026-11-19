@@ -70,6 +70,37 @@ WAV, tick for tick (`AUDIO_WAV`), and Noktus's output gets the same.
    `noktus_audio_mix`.
 2. **Voices.** Samples from the converted banks played as the SPU2 played them: pitch, ADSR envelopes, loops, volume and pan, with the voice limit the
    game expects.
+   **Built 2026-11-19:**
+   - **The SPU2's voice** (`src/audio/spu.hpp`), written from the hardware's documentation (psx-spx, CREDITS.md), not from Kazarov's or PCSX2's
+     code: the envelope as the hardware steps it (its counter, the exponential rise that only slows past 0x6000, the fall by its share of the
+     level, floored, the sustain level tested before decay steps, a rate of all ones never stepping), the 12-bit pitch counter (at most 0x3FFF),
+     and the four-point Gaussian interpolation through the hardware's 512-entry table, in its integer arithmetic.
+   - **In the engine** (`Play::spu`): a sound played as a voice, one channel, through its envelope at the SPU2's 48 kHz clock; `Release` lets it go
+     into its release (any other sound stops), `SetPitch` moves it; loops from `Spu::loop_start`; one without a loop falls silent at its end. Pools
+     of 24 voices (`Spu::pools`, `kPoolVoices`, the SPU2's two cores): a start takes the pool with more room, and a full one gives up its quietest
+     voice let go of, else its oldest, at once, as a voice keyed on again is.
+   - **The synth** (`include/noktus/synth.hpp`): a bank as plain data (`Bank`: programs, splits, sample sets, samples, waves), and keys played on
+     it as the sound library's driver plays them: the splits whose keys hold the note, their sample sets and samples within the velocity, an
+     effect's split named by its place where none holds the note (sounding at its samples' own pitch); gain from the velocity curve (straight or
+     squared, Dark Cloud's two) and the program's, split's and sample's volumes; pan by the driver's law (the near side whole, the far falling to
+     nothing 63 steps out); pitch from the note, transposes, detunes and the bend (the split's range, else the key's); the core from the sample's
+     attribute (bits 4 and 5). No JSON in Noktus: Chronicle reads the published bank documents into a `Bank` (`sound::NoktusBankFromJson`,
+     `LoadNoktusBank` in its `port/src/sound/published.cpp`, datapacks first as its banks are read today).
+   - **Tests:** `noktus_audio_voices` (the table's sums, envelope steps worked by hand from the documentation, pitch, the cap, loops, release,
+     pools, a bank's splits, velocities, curves, pan and effects). Chronicle's `NoktusVoicesRealData` plays every published bank's programs (up to
+     three each, 362 keys) through Kazarov's mixer and Noktus's synth: correlation median 0.999 (354 at 0.9 or more), loudness 0.993 of
+     Kazarov's at the median, pitch within 0.04% (the 12-bit register's rounding). Where they part it's by design: the Gaussian interpolation
+     leaves a third to two thirds of the energy above 6 kHz that Kazarov's Catmull-Rom does (the PS2's softer top), which decorrelates bright,
+     noisy samples (a fanfare's 2.4 kHz tone, splashes) while their loudness under 2 kHz agrees.
+   - **For the owner, at the swap-over (slice 7):** voices will sound a little softer at the top than today's, as the PS2 did; "stereo as it
+     does now until fidelity is checked" (decided) is met by everything but that. A switch to Kazarov-like cubic interpolation is a few lines
+     if wanted.
+   - **Not settled by the documentation:** whether decay tests the sustain level before stepping or after. Tested first here; emulators are said
+     to step first, which sustains a step lower where a fast decay meets a sustain level of 0xF (two of Dark Cloud's samples, about 2.5 dB). To
+     settle by ear against the PS2 at the fidelity check.
+   - Voices are meant for an engine at the SPU2's 48 kHz (Chronicle's is): at another rate they're stepped at the SPU2's clock and held between,
+     unfiltered.
+   - Left for later slices: the voices' reverb sends (the attribute's bits 2 and 3, slice 5), the effect messages and channels (slices 3, 7).
 3. **Sequences.** The sequencer for music and effect sequences, timed to the game's tick as the PS2's was.
 4. **Positional sound.** Each sound placed in 5.1 and 7.1 from its position and the listener, falling off with distance as the game's did. With it,
    Chronicle's callers that merge sources (the towns' four loops, the dungeons' nearest source, monsters sharing one sound) give each source its own

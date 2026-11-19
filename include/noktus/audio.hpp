@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -62,13 +63,31 @@ struct Samples {
 /** A sound started: its handle. 0 is none. */
 enum class SoundId : std::uint64_t { None = 0 };
 
+/** Groups of voices with room for this many each, as the PlayStation 2's sound processor had two cores of 24 voices: a start in a full one takes
+ *  the voice of one already there (Spu::pools). */
+inline constexpr std::size_t kPools = 8;
+inline constexpr std::size_t kPoolVoices = 24;
+
+/** A sound played as the PlayStation 2's sound processor (the SPU2) plays a voice: through its envelope, its pitch counter (at most 0x3FFF, about four
+ *  times its 48 kHz clock) and its four-point Gaussian interpolation, worked as the hardware works them. Its samples are one channel, 16-bit
+ *  values as floats (a value times 32768 is the hardware's). Meant for an engine at the SPU2's own 48 kHz (AudioHost::sample_rate): at another,
+ *  a voice is stepped at its clock and held between, unfiltered. */
+struct Spu {
+    std::uint16_t adsr1 = 0x00FF; /**< ADSR1 as the register holds it: attack (bit 15 exponential, 10 to 14 shift, 8 and 9 step), decay shift (4 to 7), sustain level (0 to 3). */
+    std::uint16_t adsr2 = 0x0000; /**< ADSR2: sustain (15 exponential, 14 falling, 8 to 12 shift, 6 and 7 step), release (5 exponential, 0 to 4 shift). */
+    std::size_t   loop_start = 0; /**< With Play::loop, where the end goes back to. */
+    std::uint8_t  pools = 0;      /**< The pools it may take a voice in, a bit each, the one with the most room taken; 0, none. A full one gives up the
+                                       quietest voice let go of, else its oldest. */
+};
+
 /** How a sound is started. */
 struct Play {
-    Bus       bus = Bus::Effects;
-    Placement placement;
-    float     volume = 1.0f; /**< A linear gain. */
-    float     pitch = 1.0f;  /**< Played this much faster (and higher); never slower than a 1024th. */
-    bool      loop = false;  /**< From the end back to the start, until stopped. */
+    Bus                bus = Bus::Effects;
+    Placement          placement;
+    float              volume = 1.0f; /**< A linear gain. */
+    float              pitch = 1.0f;  /**< Played this much faster (and higher); never slower than a 1024th. */
+    bool               loop = false;  /**< From the end back to the start (or Spu::loop_start), until stopped. */
+    std::optional<Spu> spu;           /**< Played as the SPU2 plays a voice. Its envelope ends it: Release lets it go. */
 };
 
 struct AudioHost {
@@ -90,6 +109,10 @@ public:
     /** None if it can't play; a start beyond the most heard at once (256) is never heard, and Playing says so after the next render. */
     virtual SoundId Start(std::shared_ptr<const Samples> samples, const Play &play) = 0;
     virtual void    Stop(SoundId sound) = 0;
+    /** Lets it go: one played as the SPU2's (Play::spu) goes into its envelope's release and ends when that's silent; any other stops. */
+    virtual void    Release(SoundId sound) = 0;
+    /** Its pitch from now on, as Play::pitch. */
+    virtual void    SetPitch(SoundId sound, float pitch) = 0;
     virtual void    SetVolume(SoundId sound, float volume) = 0;
     virtual void    Place(SoundId sound, const Placement &placement) = 0;
     /** Whether it's still heard: false once it has played out, been stopped, or was never started. */

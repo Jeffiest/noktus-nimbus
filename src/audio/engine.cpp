@@ -8,6 +8,7 @@
 
 #include "audio/device.hpp"
 #include "audio/speakers.hpp"
+#include "audio/spu.hpp"
 #include "noktus/audio.hpp"
 
 namespace noktus::audio {
@@ -81,11 +82,24 @@ private:
     std::array<std::array<AllPass, 3>, 4> stages_;
 };
 
+// A sound played as the SPU2 plays a voice (Play::spu): its envelope, its pitch counter's place in the samples, and the four it last read.
+struct SpuState {
+    spu::Envelope      envelope;
+    std::uint32_t      counter = 0; // within the sample read last, 0x1000 a sample
+    std::size_t        at = 0;      // the sample read last
+    std::array<int, 4> recent{};    // oldest first
+    double             ticks = 0.0; // the SPU2's clock owed, where the engine's rate isn't its own
+    int                value = 0;   // what it gave last
+    int                pool = -1;
+    std::uint64_t      started = 0; // which start, for the oldest in a pool
+};
+
 struct Voice {
     std::uint64_t                  id = 0;
     std::shared_ptr<const Samples> samples;
     Play                           play;
     double                         position = 0.0;
+    std::optional<SpuState>        spu;
     PairGains                      gains;          // as heard at the end of the last block
     float                          share = 0.0f;   // and the surround bed's
     bool                           placed = false; // gains set yet: a new voice starts where it's asked, not ramped up from silence
@@ -100,6 +114,15 @@ struct StartCommand {
 };
 struct StopCommand {
     std::uint64_t id;
+};
+
+struct ReleaseCommand {
+    std::uint64_t id;
+};
+
+struct PitchCommand {
+    std::uint64_t id;
+    float         pitch;
 };
 struct VolumeCommand {
     std::uint64_t id;
@@ -119,7 +142,8 @@ struct MasterCommand {
 struct SpreadCommand {
     MusicSpread spread;
 };
-using Command = std::variant<StartCommand, StopCommand, VolumeCommand, PlaceCommand, BusCommand, MasterCommand, SpreadCommand>;
+
+using Command = std::variant<StartCommand, StopCommand, ReleaseCommand, PitchCommand, VolumeCommand, PlaceCommand, BusCommand, MasterCommand, SpreadCommand>;
 
 class Engine final : public AudioEngine {
 public:
@@ -148,6 +172,9 @@ public:
         if (samples == nullptr || samples->channels < 1 || samples->channels > 2 || samples->Frames() == 0 || samples->rate <= 0) {
             return SoundId::None;
         }
+        if (play.spu && (samples->channels != 1 || (play.loop && play.spu->loop_start >= samples->Frames()))) {
+            return SoundId::None; // a voice is one channel, and loops within itself
+        }
         FreeRetired();
         const std::uint64_t id = next_id_.fetch_add(1) + 1;
         {
@@ -168,6 +195,9 @@ public:
         Send(StopCommand{id});
     }
 
+    void Release(SoundId sound) override { Send(ReleaseCommand{static_cast<std::uint64_t>(sound)}); }
+
+    void SetPitch(SoundId sound, float pitch) override { Send(PitchCommand{static_cast<std::uint64_t>(sound), pitch}); }
     void SetVolume(SoundId sound, float volume) override { Send(VolumeCommand{static_cast<std::uint64_t>(sound), volume}); }
     void Place(SoundId sound, const Placement &placement) override { Send(PlaceCommand{static_cast<std::uint64_t>(sound), placement}); }
 
@@ -251,8 +281,15 @@ private:
             [&](auto &step) {
                 using Step = std::decay_t<decltype(step)>;
                 if constexpr (std::is_same_v<Step, StartCommand>) {
+                    // Room in its pool made only where there's room among all sounds: a start that can't be heard gives up nothing.
+                    if (step.play.spu && step.play.spu->pools != 0 && voices_.size() < kMostSounds) {
+                        TakeRoom(*step.play.spu);
+                    }
                     if (voices_.size() < kMostSounds) {
-                        voices_.push_back({.id = step.id, .samples = std::move(step.samples), .play = step.play});
+                        Voice &voice = voices_.emplace_back(Voice{.id = step.id, .samples = std::move(step.samples), .play = step.play});
+                        if (voice.play.spu) {
+                            StartSpu(voice);
+                        }
                     } else {
                         std::lock_guard live(live_mutex_);
                         live_.erase(step.id); // no room: never heard
@@ -261,6 +298,18 @@ private:
                 } else if constexpr (std::is_same_v<Step, StopCommand>) {
                     if (Voice *voice = Find(step.id)) {
                         voice->stopping = true;
+                    }
+                } else if constexpr (std::is_same_v<Step, ReleaseCommand>) {
+                    if (Voice *voice = Find(step.id)) {
+                        if (voice->spu) {
+                            voice->spu->envelope.Release();
+                        } else {
+                            voice->stopping = true;
+                        }
+                    }
+                } else if constexpr (std::is_same_v<Step, PitchCommand>) {
+                    if (Voice *voice = Find(step.id)) {
+                        voice->play.pitch = step.pitch;
                     }
                 } else if constexpr (std::is_same_v<Step, VolumeCommand>) {
                     if (Voice *voice = Find(step.id)) {
@@ -279,6 +328,101 @@ private:
                 }
             },
             command);
+    }
+
+    // A voice's start, as the SPU2's key on: its envelope from silence, its first sample read, the pool with the most room taken.
+    void StartSpu(Voice &voice) {
+        const Spu &asked = *voice.play.spu;
+        SpuState  &state = voice.spu.emplace();
+        state.envelope.Start(asked.adsr1, asked.adsr2);
+        state.recent = {0, 0, 0, SpuSample(*voice.samples, 0)};
+        state.started = ++starts_;
+        state.pool = PoolFor(asked.pools);
+    }
+
+    // The pool of those asked with the most room, the first of them where they're level.
+    int PoolFor(std::uint8_t pools) const {
+        int         best = -1;
+        std::size_t best_used = 0;
+        for (int pool = 0; pool < static_cast<int>(kPools); pool++) {
+            if ((pools & (1u << pool)) == 0) {
+                continue;
+            }
+            const std::size_t used = static_cast<std::size_t>(std::ranges::count_if(voices_, [&](const Voice &v) { return v.spu && !v.ended && v.spu->pool == pool; }));
+            if (best < 0 || used < best_used) {
+                best = pool;
+                best_used = used;
+            }
+        }
+        return best;
+    }
+
+    // Before a voice starts in a full pool: the pool's quietest voice let go of, else its oldest, is given up at once, as the SPU2's voice is when
+    // keyed on again.
+    void TakeRoom(const Spu &asked) {
+        const int pool = PoolFor(asked.pools);
+        if (pool < 0) {
+            return;
+        }
+        Voice      *victim = nullptr;
+        std::size_t used = 0;
+        for (Voice &voice : voices_) {
+            if (!voice.spu || voice.ended || voice.spu->pool != pool) {
+                continue;
+            }
+            used++;
+            const bool released = voice.spu->envelope.Now() == spu::Envelope::Phase::Release;
+            if (victim == nullptr) {
+                victim = &voice;
+                continue;
+            }
+            const bool victim_released = victim->spu->envelope.Now() == spu::Envelope::Phase::Release;
+            if (released != victim_released) {
+                victim = released ? &voice : victim;
+            } else if (released ? voice.spu->envelope.Level() < victim->spu->envelope.Level() : voice.spu->started < victim->spu->started) {
+                victim = &voice;
+            }
+        }
+        if (used >= kPoolVoices && victim != nullptr) {
+            victim->ended = true;
+            victim->spu->envelope.Silence();
+        }
+    }
+
+    // A sample as the hardware holds it: 16 bits, from the float.
+    static int SpuSample(const Samples &samples, std::size_t at) {
+        return static_cast<int>(std::lround(std::clamp(samples.data[at] * 32768.0f, -32768.0f, 32767.0f)));
+    }
+
+    // The voice's next value at the SPU2's clock: read through the table where the counter stands, through its envelope; then a tick of the
+    // envelope, and the counter on by the pitch register, reading the next samples as it passes them, back to the loop's start at the end, or
+    // silent there without a loop.
+    void TickSpu(Voice &voice, std::uint32_t pitch) {
+        SpuState      &state = *voice.spu;
+        const Samples &samples = *voice.samples;
+        const int      interpolated = spu::Interpolate(state.recent, static_cast<int>(state.counter >> 4));
+        state.value = (interpolated * state.envelope.Level()) >> 15;
+        state.envelope.Tick();
+        state.counter += pitch;
+        while (state.counter >= 0x1000) {
+            state.counter -= 0x1000;
+            state.at++;
+            if (state.at >= samples.Frames()) {
+                if (!voice.play.loop) {
+                    state.envelope.Silence(); // its last block had no loop: the voice falls silent
+                    return;
+                }
+                state.at = voice.play.spu->loop_start;
+            }
+            state.recent = {state.recent[1], state.recent[2], state.recent[3], SpuSample(samples, state.at)};
+        }
+    }
+
+    // The pitch register for a voice: its pitch times its samples' rate over the SPU2's clock, 0x1000 at the clock's rate, at most 0x3FFF.
+    static std::uint32_t SpuPitch(const Voice &voice) {
+        const double pitch = std::isfinite(voice.play.pitch) ? std::max(voice.play.pitch, kLeastPitch) : 1.0f;
+        const double reg = pitch * static_cast<double>(voice.samples->rate) / static_cast<double>(spu::kClock) * 4096.0;
+        return static_cast<std::uint32_t>(std::lround(std::clamp(reg, 1.0, static_cast<double>(spu::kMostPitch)))); // held before it's rounded
     }
 
     // On the device's thread, or the caller's without a device.
@@ -370,6 +514,35 @@ private:
                 }
                 return samples.data[frame * static_cast<std::size_t>(samples.channels) + channel];
             };
+            if (voice.spu) {
+                // At the SPU2's clock: a tick a frame at 48 kHz, as voices are meant to be played (Play::spu). At another rate, as many as are owed,
+                // its last value held between: unfiltered, a stand-in, not a resampling.
+                const std::uint32_t pitch = SpuPitch(voice);
+                const double        per_frame = static_cast<double>(spu::kClock) / static_cast<double>(rate_);
+                for (std::size_t n = 0; n < count; n++) {
+                    voice.spu->ticks += per_frame;
+                    while (voice.spu->ticks >= 1.0 && voice.spu->envelope.Now() != spu::Envelope::Phase::Off) {
+                        voice.spu->ticks -= 1.0;
+                        TickSpu(voice, pitch);
+                    }
+                    if (voice.spu->envelope.Now() == spu::Envelope::Phase::Off) {
+                        voice.ended = true;
+                        break;
+                    }
+                    const float value = static_cast<float>(voice.spu->value) * (1.0f / 32768.0f);
+                    const float t = static_cast<float>(n + 1) / static_cast<float>(count);
+                    float      *frame = out.data() + n * channels;
+                    for (std::size_t c = 0; c < channels; c++) {
+                        frame[c] += value * (voice.gains.left[c] + (target.left[c] - voice.gains.left[c]) * t);
+                    }
+                }
+                voice.gains = target;
+                voice.share = share;
+                if (voice.stopping) {
+                    voice.ended = true; // faded out over this block
+                }
+                continue;
+            }
             for (std::size_t n = 0; n < count; n++) {
                 if (voice.position >= static_cast<double>(length)) {
                     if (!voice.play.loop) {
@@ -424,6 +597,7 @@ private:
     std::atomic<Speakers>        speakers_;
     std::atomic<bool>            paused_{false};
     std::atomic<std::uint64_t>   next_id_{0};
+    std::uint64_t                     starts_ = 0; // voices started on the SPU2's model, on the rendering side
     bool                         has_device_ = false;
     Device                       device_;
     std::mutex                   pending_mutex_;
