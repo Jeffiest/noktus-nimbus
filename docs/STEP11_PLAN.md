@@ -62,7 +62,8 @@ reviewed before commit.
    it looks the same with linear light on and off: the game's eight sprites and its full-screen tint, which is strong when the sun is near the
    frame's middle (alpha up to 100 of 128), as the game made it. It shows rarely: the sun's point must be on screen, in the sky, between about 5:45
    and 17:45, and the town camera's pitch is fixed; and the game tests a point some 40 rows below where its sun is drawn. Nothing changed.
-5. **Effects as light,** tried 2026-11-18 and not kept, for the owner to confirm. What the owner chose, stacked effects passing white to bloom,
+5. **Effects as light,** tried 2026-11-18 and not kept; the owner confirmed keeping the game's look on 2026-11-19 (modern effects are Stage 2's
+   particles, as fire's were brought forward). What the owner chose, stacked effects passing white to bloom,
    the bridge already gives: the screen holds the encoding in floats, unclamped, so layers add past 1 (two layers over a quarter 249, six 254,
    `tests/linear.cpp`) and the frame's finish decodes them to light past white for bloom; each layer still adds exactly what it added in the game.
    Drawn as light instead (what an additive layer added in the encoding turned to light as over the game's middling dark, a quarter; darkening
