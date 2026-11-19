@@ -216,7 +216,7 @@ struct FireConstants {
     float unproject_w[4]; // the scene projection's inverse, its last row: (ndc x, ndc y, depth, 1) to 1 / w
     float place[4];       // its foot in the screen's 0 to 1, across and down; its half width there; its height there
     float light[4];       // its light at its heart, in linear light; the eye distance (clip w) of its front
-    float more[4];        // time in seconds; its own phase; how much of it the fog leaves; unused
+    float more[4];        // time in seconds; its own phase; how much of it the fog leaves; its light's share here (1 on the screen, its glow into bloom's)
 };
 static_assert(sizeof(FireConstants) <= kFullFrameConstantBytes);
 

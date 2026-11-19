@@ -141,6 +141,9 @@ struct Fire {
     Color     light;                 /**< In linear light: what its heart gives, the flame's own colours times this. */
     float     fog = 1.0f;            /**< How much of it the fog leaves: 1 all, 0 none. */
     float     seen_through = 0.0f;   /**< How far in front of its foot, towards the eye, what stands there still doesn't hide it: its own torch's cup. */
+    float     glow = 0.0f;           /**< How much of its light it gives off round about, from its own shape as it flickers, for bloom to spread (with
+                                          VulkanHost::bloom): the flame itself glowing, as a lamp's or torch's does, rather than a glow beside it. 0, only
+                                          what's past white blooms. */
 };
 
 /** A soft darkening on the ground where something stands, which holds it to the ground whatever the light (a contact shadow, as games keep beside

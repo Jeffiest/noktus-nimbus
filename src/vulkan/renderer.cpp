@@ -3736,7 +3736,8 @@ private:
     }
 
     // Fires' flames (AddFire): added to the screen as light, while it holds the linear scene; once the frame's light has ended, nothing (the flame's
-    // light past white has nothing left to bloom it). Each one drawn over its own part of the screen, as a glow is.
+    // light past white has nothing left to bloom it). Each one drawn over its own part of the screen, as a glow is. One that glows (Fire::glow) is
+    // drawn again at that share of its light into the frame's glows (as DrawGlows), so bloom spreads its glow from the flame's own shape.
     void Run(const Tick &tick, const Tick::DrawFires &step) {
         if (drawing_to_ != TextureId::None || split_ || !scene_linear_ || depth_read_view_ == VK_NULL_HANDLE || pipelines_.Fire() == VK_NULL_HANDLE) {
             return;
@@ -3788,6 +3789,7 @@ private:
             constants.more[0] = time;
             constants.more[1] = static_cast<float>((key * 2654435761ull) % 1000ull) * 0.37f; // its own phase, from who it is
             constants.more[2] = record.fire.fog * nearing * nearing * (3.0f - 2.0f * nearing);
+            constants.more[3] = std::isfinite(record.fire.glow) ? std::max(record.fire.glow, 0.0f) : 0.0f; // its glow's, until drawn on the screen
             if (constants.place[0] + across <= 0.0f || constants.place[0] - across >= 1.0f || constants.place[1] <= 0.0f ||
                 constants.place[1] - tall * 1.15f >= 1.0f || !(across > 0.0f) || !(tall > 0.0f)) {
                 continue;
@@ -3804,51 +3806,83 @@ private:
         CopiesDone(commands);
         Barrier(commands, depth_image_, kAttachment, kReading, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
                 VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, 1, kDepthAspects);
-        VkRenderingAttachmentInfo attachment = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
-        attachment.imageView = target_.view;
-        attachment.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
-        attachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
-        attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-        VkRenderingInfo rendering = {VK_STRUCTURE_TYPE_RENDERING_INFO};
-        rendering.renderArea.extent = {target_width_, target_height_};
-        rendering.layerCount = 1;
-        rendering.colorAttachmentCount = 1;
-        rendering.pColorAttachments = &attachment;
-        vkCmdBeginRendering(commands, &rendering);
-        vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.Fire());
-        const VkViewport viewport = {0.0f, 0.0f, static_cast<float>(target_width_), static_cast<float>(target_height_), 0.0f, 1.0f};
-        vkCmdSetViewport(commands, 0, 1, &viewport);
         Material point;
         point.filter = Filter::Nearest;
         point.wrap_u = point.wrap_v = Wrap::Clamp;
         const VkDescriptorImageInfo depth = {pipelines_.SamplerFor(point), depth_read_view_, kReading};
-        VkWriteDescriptorSet        write = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
-        write.descriptorCount = 1;
-        write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-        write.pImageInfo = &depth;
-        pipelines_.PushDescriptors()(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.FullFrameLayout(), 0, 1, &write);
         const auto pixel = [](float at, std::uint32_t size, bool up) {
             const float held = std::clamp(at, 0.0f, 1.0f) * static_cast<float>(size);
             return static_cast<std::int32_t>(up ? std::ceil(held) : std::floor(held));
         };
-        for (const FireConstants &constants : fires_placed_) {
-            const float *place = constants.place;
-            // From its tip to a little below its foot, where it fades in.
-            PixelRect area = {pixel(place[0] - place[2], target_width_, false), pixel(place[1] - place[3], target_height_, false),
-                              pixel(place[0] + place[2], target_width_, true), pixel(place[1] + place[3] * 0.15f, target_height_, true)};
-            if (LetterboxedHere()) {
-                area = Both(area, FramePixels()); // the screen's bars stay black
+        // Into the screen, or (glowing) into the frame's glows at bloom's first level's size, cleared by the frame's first as DrawGlows does.
+        const auto draw = [&](bool glowing) {
+            const std::uint32_t width = glowing ? std::max(1u, (target_width_ + 1) / 2) : target_width_;
+            const std::uint32_t height = glowing ? std::max(1u, (target_height_ + 1) / 2) : target_height_;
+            if (glowing) {
+                MakeWorkImage(commands, glow_image_, width, height, 0);
             }
-            if (area.right <= area.left || area.bottom <= area.top) {
-                continue;
+            VkRenderingAttachmentInfo attachment = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+            attachment.imageView = glowing ? glow_image_.view : target_.view;
+            attachment.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+            attachment.loadOp = glowing && !glows_drawn_ ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
+            attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+            attachment.clearValue.color = {{0.0f, 0.0f, 0.0f, 0.0f}};
+            VkRenderingInfo rendering = {VK_STRUCTURE_TYPE_RENDERING_INFO};
+            rendering.renderArea.extent = {width, height};
+            rendering.layerCount = 1;
+            rendering.colorAttachmentCount = 1;
+            rendering.pColorAttachments = &attachment;
+            vkCmdBeginRendering(commands, &rendering);
+            vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.Fire());
+            const VkViewport viewport = {0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height), 0.0f, 1.0f};
+            vkCmdSetViewport(commands, 0, 1, &viewport);
+            VkWriteDescriptorSet write = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+            write.descriptorCount = 1;
+            write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            write.pImageInfo = &depth;
+            pipelines_.PushDescriptors()(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.FullFrameLayout(), 0, 1, &write);
+            for (FireConstants constants : fires_placed_) {
+                if (glowing && !(constants.more[3] > 0.0f)) {
+                    continue;
+                }
+                if (!glowing) {
+                    constants.more[3] = 1.0f;
+                } else if (const float pixels = constants.place[2] * static_cast<float>(width); pixels < kFlameGlowLeastPixels && pixels > 0.0f) {
+                    // A far flame's glow never under kFlameGlowLeastPixels across its half width: its light shared over that, so it doesn't
+                    // brighten and dim as it falls between the pixels.
+                    const float grown = kFlameGlowLeastPixels / pixels;
+                    constants.place[2] *= grown;
+                    constants.place[3] *= grown;
+                    constants.more[3] /= grown * grown;
+                }
+                const float *place = constants.place;
+                // From its tip to a little below its foot, where it fades in.
+                PixelRect area = {pixel(place[0] - place[2], width, false), pixel(place[1] - place[3], height, false), pixel(place[0] + place[2], width, true),
+                                  pixel(place[1] + place[3] * 0.15f, height, true)};
+                if (!glowing && LetterboxedHere()) {
+                    area = Both(area, FramePixels()); // the screen's bars stay black
+                }
+                if (area.right <= area.left || area.bottom <= area.top) {
+                    continue;
+                }
+                const VkRect2D scissor = {{area.left, area.top}, {static_cast<std::uint32_t>(area.right - area.left), static_cast<std::uint32_t>(area.bottom - area.top)}};
+                vkCmdSetScissor(commands, 0, 1, &scissor);
+                vkCmdPushConstants(commands, pipelines_.FullFrameLayout(), VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(constants), &constants);
+                vkCmdDraw(commands, 3, 1, 0, 0);
             }
-            const VkRect2D scissor = {{area.left, area.top}, {static_cast<std::uint32_t>(area.right - area.left), static_cast<std::uint32_t>(area.bottom - area.top)}};
-            vkCmdSetScissor(commands, 0, 1, &scissor);
-            vkCmdPushConstants(commands, pipelines_.FullFrameLayout(), VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(constants), &constants);
-            vkCmdDraw(commands, 3, 1, 0, 0);
-        }
-        vkCmdEndRendering(commands);
+            vkCmdEndRendering(commands);
+        };
+        draw(false);
         NoteWritten();
+        // Only the screen's, before the split, with bloom to spread it (as DrawGlows).
+        const bool glows = host_.bloom > 0.0f && std::any_of(fires_placed_.begin(), fires_placed_.end(), [](const FireConstants &c) { return c.more[3] > 0.0f; });
+        if (glows) {
+            if (glows_drawn_) {
+                CopiesDone(commands); // what's already in the frame's glows, written before
+            }
+            draw(true);
+            glows_drawn_ = true;
+        }
         CopiesDone(commands);
         Barrier(commands, depth_image_, kReading, kAttachment, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
                 VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT, 1, kDepthAspects);
@@ -7050,6 +7084,10 @@ private:
         VkRect2D      scissor{};
     };
     static constexpr float                kGlowLeastPixels = 1.5f;    // the smallest a glow's radius is drawn, in bloom's first level's pixels
+    // The smallest a flame's half width is drawn into the frame's glows, in bloom's first level's pixels: its torn edge and tongues, a fifth of that
+    // and less, would otherwise fall between the pixels as it moved, its glow brightening and dimming by two thirds at a glow's least (1.5), and by
+    // under a tenth from 5 (tests/fire.cpp).
+    static constexpr float                kFlameGlowLeastPixels = 6.0f;
     static constexpr float                kGlowLateSpread = 3.0f;     // how much wider a glow given after the finish is laid on the screen
     std::vector<GlowConstants>            glows_placed_;              // render thread: the glows of a step, as they fall on the screen
     Image                                 glow_image_;                // the frame's glows, at bloom's first level's size, for Bloom to add

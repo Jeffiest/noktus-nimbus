@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <array>
 #include <cstdio>
 #include <cstdlib>
@@ -21,8 +22,9 @@ void Check(const char *what, bool passed) {
 }
 
 struct Seen {
-    int flame = 0;  // a quarter of the way up its flame, in its middle
-    int beside = 0; // 60 pixels to its right, past its width
+    int  flame = 0;  // a quarter of the way up its flame, in its middle
+    int  beside = 0; // 60 pixels to its right, past its width
+    long around = 0; // all the light within 80 pixels of its middle
 };
 
 struct Asked {
@@ -30,16 +32,20 @@ struct Asked {
     float fire_at = 3.0f;       // the fire's eye depth
     float fog = 1.0f;           // how much of it the fog leaves
     bool  after_finish = false; // given once the frame's light has ended
+    float bloom = 0.0f;         // the frame's bloom
+    float glow = 0.0f;          // its glow, from its own shape (Fire::glow)
+    float size = 1.0f;          // its height and width times this
+    float moved = 0.0f;         // moved right by this many pixels
 };
 
 // A fire whose foot stands at eye depth 3 (or as asked), a tenth of the frame's height below its middle, a unit tall and 0.6 wide (a sixth of the frame tall,
-// 64 pixels wide), over a black frame. Bloom off, so the flame is all that's seen.
+// 64 pixels wide), over a black frame. Bloom off unless asked, so the flame is all that's seen.
 Seen FireSeen(const Asked &asked) {
     TestWindow         window(640, 480);
     noktus::VulkanHost host = window.Host();
     host.clear_color = {0, 0, 0, 1};
     host.linear = true;
-    host.bloom = 0.0f;
+    host.bloom = asked.bloom;
     auto renderer = noktus::CreateVulkanRenderer(host);
     renderer->SetCamera({kIdentity, kPerspective});
     renderer->BeginTick();
@@ -63,8 +69,9 @@ Seen FireSeen(const Asked &asked) {
     }
     renderer->SetPass(noktus::Pass::Effects);
     const float z = asked.fire_at;
-    renderer->AddFire({.key = static_cast<noktus::ObjectKey>(7), .position = {0.0f, 0.1f * z, z}, .height = 1.0f, .width = 0.6f,
-                       .light = {3.0f, 3.0f, 3.0f, 1.0f}, .fog = asked.fog});
+    // Eye x over z is the frame's -1 to 1 across its 640 pixels.
+    renderer->AddFire({.key = static_cast<noktus::ObjectKey>(7), .position = {asked.moved / 320.0f * z, 0.1f * z, z}, .height = asked.size,
+                       .width = 0.6f * asked.size, .light = {3.0f, 3.0f, 3.0f, 1.0f}, .fog = asked.fog, .glow = asked.glow});
     renderer->EndTick();
     std::uint32_t                   width = 0;
     std::uint32_t                   height = 0;
@@ -72,7 +79,13 @@ Seen FireSeen(const Asked &asked) {
     const auto at = [&](std::uint32_t x, std::uint32_t y) { return static_cast<int>(pixels[(static_cast<std::size_t>(y) * width + x) * 4]); };
     // Its foot at 0.55 of the frame's height down; a quarter of its height (a sixth of the frame's, at depth 3) above it.
     const auto flame_y = static_cast<std::uint32_t>((0.55f - 0.25f * (1.0f / z) * 0.5f) * static_cast<float>(height));
-    return {at(width / 2, flame_y), at(width / 2 + 60, flame_y)};
+    long around = 0;
+    for (std::uint32_t y = height / 2 - 80; y < height / 2 + 80; y++) {
+        for (std::uint32_t x = width / 2 - 80; x < width / 2 + 80; x++) {
+            around += at(x, y);
+        }
+    }
+    return {at(width / 2, flame_y), at(width / 2 + 60, flame_y), around};
 }
 
 } // namespace
@@ -99,6 +112,23 @@ int main() {
     const int near = FireSeen({.fire_at = 0.6f}).flame;
     std::printf("a flame nearer than its height: %d\n", near);
     Check("nearer the eye than its height it fades, not out at once", near > 20);
+
+    // Glowing from its own shape (Fire::glow): bloom spreads its glow round about, past its width, more than its light past white alone.
+    const Seen unglowing = FireSeen({.bloom = 1.0f});
+    const Seen glowing = FireSeen({.bloom = 1.0f, .glow = 4.0f});
+    std::printf("bloomed: beside a flame %d, beside a glowing one %d\n", unglowing.beside, glowing.beside);
+    Check("a glowing flame glows round about", glowing.beside > unglowing.beside + 4);
+    Check("without bloom its glow isn't seen", FireSeen({.glow = 4.0f}).beside == 0);
+    // A far flame, a pixel or so wide: its glow gives about the same light wherever it falls on the pixels.
+    long least = 1L << 40;
+    long most = 0;
+    for (const float moved : {0.0f, 0.5f, 1.0f, 1.5f}) {
+        const Seen far = FireSeen({.bloom = 1.0f, .glow = 40.0f, .size = 0.03f, .moved = moved});
+        std::printf("a far glowing flame moved %.1f pixels: its light %ld\n", moved, far.around);
+        least = std::min(least, far.around);
+        most = std::max(most, far.around);
+    }
+    Check("a far flame's glow gives about the same light wherever it falls", least > 0 && static_cast<double>(most) <= 1.25 * static_cast<double>(least));
 
     std::printf("%s\n", g_failures == 0 ? "all passed" : "FAILURES");
     return g_failures == 0 ? 0 : 1;

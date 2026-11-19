@@ -139,7 +139,8 @@ Every slice ends with all 54 scenes captured, slice 0's included. Exact comparis
        warm light at its middle, paled a fifth of the way to white (2026-11-18, with the glare's shape; before, a fifth of the width, 1.5 times
        the light and paled 0.4, and 3 times at first, which the owner saw as a solid ball at the top of SDR, 2026-11-16; `DC_NOKTUS_GLOW` scales
        it and `DC_NOKTUS_GLOW_PALE` pales it, for tuning), seen through what stands as far in front as the game drew its halo (`camera_offset`). `DC_NOKTUS_HALOS=1` draws the
-       game's halos, to compare. Once the scene's light is ended in a tick, the game's halo stands.
+       game's halos, to compare. Once the scene's light is ended in a tick, the game's halo stands. Since step 11, a fire with the renderer's
+       flame glows from the flame itself in place of this glow (STEP11 slice 7); only a halo without a flame keeps it.
      - **The dungeons keep the game's halos** until step 11's modern fire: their fires' shimmer bridge ends the scene's light before they're
        drawn (`CDungeonMap::DrawRaster`), as the fires' additive sprites washed the torches orange in linear light.
      - **Seen:** Queens' and Norune's night lamps and the temple's braziers glow from the flame. The shipwreck's warm haze at the top of the

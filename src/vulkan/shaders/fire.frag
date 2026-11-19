@@ -2,14 +2,15 @@
 
 // A fire's flame (Fire), drawn by the renderer itself (step 11, the owner's decision of 2026-11-18): a tongue of light rising from its foot, narrowing
 // as it goes, its edge torn by rising, turning noise, white-yellow at its heart through orange to a dark red where it thins. Light, added to the linear
-// scene: its heart past white, for bloom to spread. Generated from the fire's place, size and time, with nothing of the game's art. Hidden, a pixel at a
+// scene: its heart past white, for bloom to spread; and, as the fire asks (Fire::glow), drawn again into bloom's first level, so it glows from its own
+// shape. Generated from the fire's place, size and time, with nothing of the game's art. Hidden, a pixel at a
 // time, where the scene stands nearer the eye than the flame's front.
 
 layout(push_constant) uniform Fire {
     vec4 unproject_w; // the scene projection's inverse, its last row: (ndc x, ndc y, depth, 1) to 1 / w
     vec4 place;       // its foot in the screen's 0 to 1, across and down; its half width there; its height there (up the screen)
     vec4 light;       // its light at its heart, in linear light; the eye distance (clip w) of its front, nearer than which the scene hides it
-    vec4 more;        // time in seconds; its own phase; how much of it the fog leaves, 0 to 1; unused
+    vec4 more;        // time in seconds; its own phase; how much of it the fog leaves, 0 to 1; its light's share here: 1 on the screen, its glow into bloom's
 } fire_;
 
 layout(set = 0, binding = 0) uniform sampler2D depth; // the scene's, read nearest
@@ -73,5 +74,5 @@ void main() {
     vec3 colour = mix(vec3(0.6, 0.07, 0.02), vec3(1.0, 0.26, 0.03), smoothstep(0.1, 0.4, heat));
     colour = mix(colour, vec3(1.0, 0.78, 0.3), smoothstep(0.55, 0.9, heat));
     colour = mix(colour, vec3(1.0, 0.95, 0.8), smoothstep(0.95, 1.25, heat));
-    out_color = vec4(colour * heat * fire_.light.rgb * fire_.more.z, 1.0);
+    out_color = vec4(colour * heat * fire_.light.rgb * fire_.more.z * fire_.more.w, 1.0);
 }
