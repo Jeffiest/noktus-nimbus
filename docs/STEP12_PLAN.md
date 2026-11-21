@@ -65,3 +65,13 @@ The owner's answers of 2026-11-21, each the recommendation:
   feedback effects use next tick), and at 240 Hz that's about a quarter of the GPU's frames. **Next:** that frame draws only what's read from
   it: nothing on the screen where nothing reads the screen this tick, depth alone where only depth is read, while what's drawn into the game's
   own surfaces is drawn as now. Chronicle's water copy, which nothing of Noktus's reads, goes first, since in towns it reads the screen every tick.
+  - **Counted** (windowed, 300 ticks each, the hill, Matataki, Queens at night, Wise Owl Forest, the title): in the towns and the dungeon every
+    tick's only reading of the screen is a copy nothing in the tick samples (the water's), and none reads depth; the title's every tick reads
+    a copy (its trails). So in play the first playing needn't touch the screen at all.
+  - **The design (slice 1c):** paced, a tick whose screen copies are all unread (no draw, blit or picture of the screen in it samples their
+    target) and which reads no depth plays its first time lean: its mesh and texture updates, what it draws into the game's own surfaces and
+    the blits between them, and nothing on the screen (no shadows, occlusion, reflection, probe, scene or finishing). The in-between frames draw
+    the screen as now; the far cascades are kept from the first of them. **What it must not lose:** the finished picture the next tick's
+    feedback effects read (`last_frame_`), which a lean tick doesn't make: where the tick before played lean, a tick that reads it first takes
+    the last frame shown (a refresh older at most) in its place, so an effect starting never sees a stale picture. The owner allows Chronicle's
+    own rendering code to change for it, gameplay untouched (2026-11-21).
