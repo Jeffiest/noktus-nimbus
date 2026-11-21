@@ -4,9 +4,11 @@
 // among sets of samples by velocity, played on voices as the SPU2 plays them (noktus/audio.hpp, Play::spu). What a game's driver asks of a key on
 // (its program, note and velocity, the channel's volume, pan and bend) becomes a voice for each sample that answers it.
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <span>
 #include <unordered_map>
 #include <vector>
 
@@ -93,6 +95,30 @@ struct Key {
     int   bend_range = 2 * kFinePerSemitone; /**< A full bend's reach where the split has none, in 128ths of a semitone. */
 };
 
+/** A velocity through a sample set's curve, 1 to 127 (or 0 to 127, straight). */
+int VelocityCurve(int curve, int velocity);
+
+/** A sample that answers a key, as the driver chose it: what's played, and what's needed to move it as the key changes. */
+struct KeyLayer {
+    const BankWave *wave = nullptr;
+    Spu             spu;
+    float           gain = 0.0f;     /**< The bank's volumes and the velocity's. */
+    int             pan = 0;         /**< The bank's pans, from the centre. */
+    double          semitones = 0.0; /**< From the sample's own pitch, unbent. */
+    int             bend_low = 0;
+    int             bend_high = 0;
+};
+
+inline constexpr std::size_t kMostLayers = 8;
+
+/** The samples of a bank that answer a key, at most kMostLayers, as the driver chooses them: the splits whose keys hold the note (or, an effect's,
+ *  the split its note names), their sample sets and samples within its velocity. Allocates nothing. */
+std::size_t Resolve(const Bank &bank, const Key &key, std::span<KeyLayer, kMostLayers> out);
+
+/** How a layer sounds for a key as the key now stands: its volume, its pan by the driver's law (the near side whole, the far falling to nothing 63
+ *  steps out), its pitch with the bend, its loop and voice. Allocates nothing. */
+Play Shape(const Key &key, const KeyLayer &layer);
+
 /** Plays keys on an engine's voices. Its calls may come from any thread. */
 class Synth {
 public:
@@ -110,26 +136,15 @@ public:
     /** Whether any of its voices is still heard. */
     bool Sounding(KeyId key);
 
-    /** A velocity through a sample set's curve, 1 to 127 (or 0 to 127, straight). */
-    static int Curve(int curve, int velocity);
-
 private:
-    struct Layer {
-        SoundId sound = SoundId::None;
-        float   gain = 0.0f;     // the bank's and the velocity's
-        int     pan = 0;         // the bank's, from the centre (0)
-        double  semitones = 0.0; // from the sample's own pitch
-        int     bend_low = 0;
-        int     bend_high = 0;
-    };
-
     struct Held {
-        std::shared_ptr<const Bank> bank;
-        Key                         key;
-        std::vector<Layer>          layers;
+        std::shared_ptr<const Bank>       bank;
+        Key                               key;
+        std::array<KeyLayer, kMostLayers> layers;
+        std::array<SoundId, kMostLayers>  sounds{};
+        std::size_t                       count = 0;
     };
 
-    Play Shape(const Held &held, const Layer &layer) const;
     void Apply(Held &held);
 
     AudioEngine                            &engine_;

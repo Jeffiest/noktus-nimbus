@@ -90,6 +90,34 @@ struct Play {
     std::optional<Spu> spu;           /**< Played as the SPU2 plays a voice. Its envelope ends it: Release lets it go. */
 };
 
+/** Voices played from the audio thread, by a Player as it steps: each call takes effect at once, from the frame the player is at. Nothing here
+ *  allocates or waits. Its sounds aren't the callers' (AudioEngine::Playing doesn't know them). */
+class VoiceControl {
+public:
+    virtual SoundId Start(const std::shared_ptr<const Samples> &samples, const Play &play) = 0;
+    virtual void    Stop(SoundId sound) = 0;
+    virtual void    Release(SoundId sound) = 0;
+    virtual void    SetVolume(SoundId sound, float volume) = 0;
+    virtual void    Place(SoundId sound, const Placement &placement) = 0;
+    virtual void    SetPitch(SoundId sound, float pitch) = 0;
+    virtual bool    Playing(SoundId sound) const = 0;
+    /** Frames a second. */
+    virtual int Rate() const = 0;
+
+protected:
+    ~VoiceControl() = default;
+};
+
+/** Something the engine steps on the audio thread as it renders, frame-exact: a sequencer, say. What it does must neither allocate nor wait long
+ *  (a lock held for moments by its own callers at most). */
+class Player {
+public:
+    virtual ~Player() = default;
+    /** Called before each stretch of sound, elapsed frames after the last call (0 the first time): plays what's due by now, and says in how many
+     *  frames it's next due, at most `most` (the stretch is cut there, so it's called again then). */
+    virtual std::size_t Step(VoiceControl &voices, std::size_t elapsed, std::size_t most) = 0;
+};
+
 struct AudioHost {
     int         sample_rate = 48000;
     Speakers    speakers = Speakers::Stereo;
@@ -117,6 +145,11 @@ public:
     virtual void    Place(SoundId sound, const Placement &placement) = 0;
     /** Whether it's still heard: false once it has played out, been stopped, or was never started. */
     virtual bool    Playing(SoundId sound) const = 0;
+
+    /** Steps a player as sound is rendered, from the next render on (up to 16 at once), until detached. */
+    virtual void Attach(std::shared_ptr<Player> player) = 0;
+    /** Its sounds carry on as they are; it's let go of on the callers' side. */
+    virtual void Detach(const std::shared_ptr<Player> &player) = 0;
 
     virtual void     SetBusVolume(Bus bus, float volume) = 0;
     virtual void     SetMasterVolume(float volume) = 0;

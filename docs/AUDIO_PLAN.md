@@ -102,6 +102,31 @@ WAV, tick for tick (`AUDIO_WAV`), and Noktus's output gets the same.
      unfiltered.
    - Left for later slices: the voices' reverb sends (the attribute's bits 2 and 3, slice 5), the effect messages and channels (slices 3, 7).
 3. **Sequences.** The sequencer for music and effect sequences, timed to the game's tick as the PS2's was.
+   **Built 2026-11-21:**
+   - **Timing:** on the audio thread, each event at its own frame (`Player`, stepped by the engine before each stretch of sound, the stretch cut
+     where it's next due), as Kazarov's sequencer times them: the PS2's IOP sequencer ran on its own timer, not the game's frame, and its
+     resolution isn't known (AUDIO_SURVEY.md, open question 1). Effects started by the game (the synth's keys) come in at the next stretch, at
+     most 256 frames (5.3 ms) on.
+   - **The engine:** `Player` and `VoiceControl` (voices played from the audio thread at once, allocating nothing); up to 16 players
+     (`Attach`, `Detach`). Ended voices are let go of after each stretch, not each render, so a long render (a capture, a test) never fills the
+     256 sounds with ended ones (found by the comparison below).
+   - **The synth's rules shared:** `Resolve` and `Shape` (`noktus/synth.hpp`) choose a key's samples and shape its sound without allocating, for
+     the synth and the sequencer alike.
+   - **The sequencer** (`noktus/sequence.hpp`, `SequencePlayer`): a song (`Sequence`: channel messages, tempo, end) on a bank, as the driver kept
+     its port: sixteen channels (program; volume 7 and expression 11 in 128ths, as on the bank's volumes; pan 10; sustain 64; bend and its
+     range through registered parameter 0; 120, 121 and 123 as MIDI has them); a note again on its channel lets the last go first; Sony's NRPN loop
+     markers (99 = 0 / 6 = n opens loop n, 99 = 1 / 6 = n / 38 = c closes it, c more times or for ever); play, stop (notes let go of), rewind
+     (channels as new), a new song or bank (notes let go of), the port's volume and bus, and channel messages from outside the song. What it lets
+     go of (a bank, a song) is freed on the callers' side.
+   - **Tests:** `noktus_audio_sequence` (an event's frame at two tempos, note off, sustain, volume, expression, pan, the port's volume, program,
+     bend and its range, endless and counted loops, stop and play on from where it stood, rewind, a new song, outside messages, 300 notes in one
+     render). Chronicle reads the published sequence documents (`sound::NoktusSequenceFromJson`) and plays every music list (55 pieces, eight
+     seconds each) through Kazarov's mixer and Noktus, Noktus's output clipped as Kazarov's is: loudness envelopes in 10 ms windows correlate at a
+     median of 0.999 (least 0.985), loudness 0.994 of Kazarov's.
+   - **For the owner, at the swap-over (slice 7): the output's ceiling.** 38 of the game's 62 pieces at full volume peak past full scale (up to 2.5
+     times; in play the music's volume table and the options lower them). Kazarov clips there, as the PS2's output saturated; Noktus's output
+     doesn't yet. Clip as the PS2 did, or a limiter that eases the peaks, is a choice to make before Noktus plays the game.
+   - Left for later slices: reverb (5); Chronicle's ports, effect messages and the game's fades (7).
 4. **Positional sound.** Each sound placed in 5.1 and 7.1 from its position and the listener, falling off with distance as the game's did. With it,
    Chronicle's callers that merge sources (the towns' four loops, the dungeons' nearest source, monsters sharing one sound) give each source its own
    place (the owner, 2026-11-15).

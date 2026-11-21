@@ -15,6 +15,8 @@ namespace noktus::audio {
 
 namespace {
 
+// Players stepped at once, at most (Attach).
+constexpr std::size_t kMostPlayers = 16;
 // Gains move to where they're asked over a block, never at once, so a change of volume or place doesn't click; a block is this long at most.
 constexpr std::size_t kBlockFrames = 256;
 // Sounds heard at once, at most: room for them all is made at the start, so the audio thread never allocates; a start past it is refused.
@@ -132,6 +134,14 @@ struct PlaceCommand {
     std::uint64_t id;
     Placement     placement;
 };
+
+struct AttachCommand {
+    std::shared_ptr<Player> player;
+};
+
+struct DetachCommand {
+    Player *player;
+};
 struct BusCommand {
     Bus   bus;
     float volume;
@@ -143,7 +153,7 @@ struct SpreadCommand {
     MusicSpread spread;
 };
 
-using Command = std::variant<StartCommand, StopCommand, ReleaseCommand, PitchCommand, VolumeCommand, PlaceCommand, BusCommand, MasterCommand, SpreadCommand>;
+using Command = std::variant<StartCommand, StopCommand, ReleaseCommand, PitchCommand, VolumeCommand, AttachCommand, DetachCommand, PlaceCommand, BusCommand, MasterCommand, SpreadCommand>;
 
 class Engine final : public AudioEngine {
 public:
@@ -154,6 +164,9 @@ public:
         pending_.reserve(kCommandRoom);
         taken_.reserve(kCommandRoom);
         retired_.reserve(kMostSounds * 2);
+        players_.reserve(kMostPlayers);
+        stepped_.reserve(kMostPlayers);
+        let_go_.reserve(kMostPlayers * 2);
         bed_.reserve(kBlockFrames * 2);
         if (host.device) {
             has_device_ = device_.Open(rate_, Channels(host.speakers), [this](std::span<float> frames, std::size_t) { Mix(frames); });
@@ -195,18 +208,44 @@ public:
         Send(StopCommand{id});
     }
 
-    void Release(SoundId sound) override { Send(ReleaseCommand{static_cast<std::uint64_t>(sound)}); }
+    void Release(SoundId sound) override {
+        FreeRetired();
+        Send(ReleaseCommand{static_cast<std::uint64_t>(sound)});
+    }
 
-    void SetPitch(SoundId sound, float pitch) override { Send(PitchCommand{static_cast<std::uint64_t>(sound), pitch}); }
-    void SetVolume(SoundId sound, float volume) override { Send(VolumeCommand{static_cast<std::uint64_t>(sound), volume}); }
-    void Place(SoundId sound, const Placement &placement) override { Send(PlaceCommand{static_cast<std::uint64_t>(sound), placement}); }
+    void SetPitch(SoundId sound, float pitch) override {
+        FreeRetired();
+        Send(PitchCommand{static_cast<std::uint64_t>(sound), pitch});
+    }
+
+    void SetVolume(SoundId sound, float volume) override {
+        FreeRetired();
+        Send(VolumeCommand{static_cast<std::uint64_t>(sound), volume});
+    }
+
+    void Place(SoundId sound, const Placement &placement) override {
+        FreeRetired();
+        Send(PlaceCommand{static_cast<std::uint64_t>(sound), placement});
+    }
 
     bool Playing(SoundId sound) const override {
         std::lock_guard live(live_mutex_);
         return live_.contains(static_cast<std::uint64_t>(sound));
     }
 
-    void SetBusVolume(Bus bus, float volume) override { Send(BusCommand{bus, volume}); }
+    void Attach(std::shared_ptr<Player> player) override {
+        FreeRetired();
+        if (player != nullptr) {
+            Send(AttachCommand{std::move(player)});
+        }
+    }
+
+    void Detach(const std::shared_ptr<Player> &player) override { Send(DetachCommand{player.get()}); }
+
+    void SetBusVolume(Bus bus, float volume) override {
+        FreeRetired();
+        Send(BusCommand{bus, volume});
+    }
     void SetMasterVolume(float volume) override { Send(MasterCommand{volume}); }
     void SetMusicSpread(MusicSpread spread) override { Send(SpreadCommand{spread}); }
 
@@ -230,6 +269,7 @@ public:
             return;
         }
         Mix(out);
+        FreeRetired(); // here the callers' own thread
     }
 
     bool StartCapture(const std::filesystem::path &path) override {
@@ -245,8 +285,13 @@ private:
     // What the audio thread let go of is freed here, on the callers' side: a sound's samples may be megabytes.
     void FreeRetired() {
         std::vector<std::shared_ptr<const Samples>> freed;
+        std::vector<std::shared_ptr<Player>>        players;
         {
             std::lock_guard retired(retired_mutex_);
+            for (auto &player : let_go_) {
+                players.push_back(std::move(player));
+            }
+            let_go_.clear();
             if (retired_.empty()) {
                 return;
             }
@@ -264,6 +309,106 @@ private:
         if (retired_.size() < retired_.capacity()) {
             retired_.push_back(std::move(samples));
         }
+    }
+
+    // On the audio thread: a player let go of goes back to the callers' side to be freed, as samples do.
+    void LetGo(std::shared_ptr<Player> &&player) {
+        std::lock_guard retired(retired_mutex_);
+        if (let_go_.size() < let_go_.capacity()) {
+            let_go_.push_back(std::move(player));
+        }
+    }
+
+    // For players on the audio thread (VoiceControl): straight onto the voices, at once.
+    SoundId StartVoice(const std::shared_ptr<const Samples> &samples, const Play &play) {
+        if (samples == nullptr || samples->channels < 1 || samples->channels > 2 || samples->Frames() == 0 || samples->rate <= 0 ||
+            (play.spu && (samples->channels != 1 || (play.loop && play.spu->loop_start >= samples->Frames()))) || voices_.size() >= kMostSounds) {
+            return SoundId::None;
+        }
+        if (play.spu && play.spu->pools != 0) {
+            TakeRoom(*play.spu);
+        }
+        const std::uint64_t id = next_id_.fetch_add(1) + 1;
+        Voice              &voice = voices_.emplace_back(Voice{.id = id, .samples = samples, .play = play});
+        if (voice.play.spu) {
+            StartSpu(voice);
+        }
+        return static_cast<SoundId>(id);
+    }
+
+    void StopVoice(SoundId sound) {
+        if (Voice *voice = Find(static_cast<std::uint64_t>(sound))) {
+            voice->stopping = true;
+        }
+    }
+
+    void ReleaseVoice(SoundId sound) {
+        if (Voice *voice = Find(static_cast<std::uint64_t>(sound))) {
+            if (voice->spu) {
+                voice->spu->envelope.Release();
+            } else {
+                voice->stopping = true;
+            }
+        }
+    }
+
+    void VolumeOf(SoundId sound, float volume) {
+        if (Voice *voice = Find(static_cast<std::uint64_t>(sound))) {
+            voice->play.volume = volume;
+        }
+    }
+
+    void PlaceVoice(SoundId sound, const Placement &placement) {
+        if (Voice *voice = Find(static_cast<std::uint64_t>(sound))) {
+            voice->play.placement = placement;
+        }
+    }
+
+    void PitchOf(SoundId sound, float pitch) {
+        if (Voice *voice = Find(static_cast<std::uint64_t>(sound))) {
+            voice->play.pitch = pitch;
+        }
+    }
+
+    bool Sounding(SoundId sound) const {
+        const auto found = std::ranges::find(voices_, static_cast<std::uint64_t>(sound), &Voice::id);
+        return found != voices_.end() && !found->ended && !found->stopping;
+    }
+
+    // What players are given: the engine's voices, on the audio thread.
+    class RenderVoices final : public VoiceControl {
+    public:
+        explicit RenderVoices(Engine &engine) : engine_(engine) {}
+
+        SoundId Start(const std::shared_ptr<const Samples> &samples, const Play &play) override { return engine_.StartVoice(samples, play); }
+
+        void Stop(SoundId sound) override { engine_.StopVoice(sound); }
+
+        void Release(SoundId sound) override { engine_.ReleaseVoice(sound); }
+
+        void SetVolume(SoundId sound, float volume) override { engine_.VolumeOf(sound, volume); }
+
+        void Place(SoundId sound, const Placement &placement) override { engine_.PlaceVoice(sound, placement); }
+
+        void SetPitch(SoundId sound, float pitch) override { engine_.PitchOf(sound, pitch); }
+
+        bool Playing(SoundId sound) const override { return engine_.Sounding(sound); }
+
+        int Rate() const override { return engine_.rate_; }
+
+    private:
+        Engine &engine_;
+    };
+
+    // The players stepped, the stretch cut where one is next due.
+    std::size_t StepPlayers(std::size_t count) {
+        for (std::size_t i = 0; i < players_.size(); i++) {
+            const std::size_t elapsed = stepped_[i] ? elapsed_ : 0;
+            stepped_[i] = true;
+            count = std::clamp<std::size_t>(players_[i]->Step(render_voices_, elapsed, count), 1, count);
+        }
+        elapsed_ = 0;
+        return count;
     }
 
     void Send(Command &&command) {
@@ -318,6 +463,22 @@ private:
                 } else if constexpr (std::is_same_v<Step, PlaceCommand>) {
                     if (Voice *voice = Find(step.id)) {
                         voice->play.placement = step.placement;
+                    }
+                } else if constexpr (std::is_same_v<Step, AttachCommand>) {
+                    if (players_.size() < kMostPlayers && std::ranges::find(players_, step.player) == players_.end()) {
+                        players_.push_back(std::move(step.player));
+                        stepped_.push_back(false);
+                    } else {
+                        LetGo(std::move(step.player));
+                    }
+                } else if constexpr (std::is_same_v<Step, DetachCommand>) {
+                    for (std::size_t i = 0; i < players_.size(); i++) {
+                        if (players_[i].get() == step.player) {
+                            LetGo(std::move(players_[i]));
+                            players_.erase(players_.begin() + static_cast<std::ptrdiff_t>(i));
+                            stepped_.erase(stepped_.begin() + static_cast<std::ptrdiff_t>(i));
+                            break;
+                        }
                     }
                 } else if constexpr (std::is_same_v<Step, BusCommand>) {
                     bus_volumes_[std::min(static_cast<std::size_t>(step.bus), kBuses - 1)] = Level(step.volume);
@@ -425,6 +586,30 @@ private:
         return static_cast<std::uint32_t>(std::lround(std::clamp(reg, 1.0, static_cast<double>(spu::kMostPitch)))); // held before it's rounded
     }
 
+    // Ended voices let go of after each stretch, so their room is free for the next even within one long render.
+    void ClearEnded() {
+        bool ended = false;
+        for (const Voice &voice : voices_) {
+            ended = ended || voice.ended;
+        }
+        if (ended) {
+            {
+                std::lock_guard live(live_mutex_);
+                for (const Voice &voice : voices_) {
+                    if (voice.ended) {
+                        live_.erase(voice.id);
+                    }
+                }
+            }
+            for (Voice &voice : voices_) {
+                if (voice.ended) {
+                    Retire(std::move(voice.samples));
+                }
+            }
+            std::erase_if(voices_, [](const Voice &voice) { return voice.ended; });
+        }
+    }
+
     // On the device's thread, or the caller's without a device.
     void Mix(std::span<float> out) {
         std::ranges::fill(out, 0.0f);
@@ -449,29 +634,12 @@ private:
             return;
         }
         const std::size_t frames = out.size() / channels;
-        for (std::size_t first = 0; first < frames; first += kBlockFrames) {
-            const std::size_t count = std::min(kBlockFrames, frames - first);
+        for (std::size_t first = 0; first < frames;) {
+            const std::size_t count = StepPlayers(std::min(kBlockFrames, frames - first));
             MixBlock(out.subspan(first * channels, count * channels), speakers, channels, count);
-        }
-        bool ended = false;
-        for (const Voice &voice : voices_) {
-            ended = ended || voice.ended;
-        }
-        if (ended) {
-            {
-                std::lock_guard live(live_mutex_);
-                for (const Voice &voice : voices_) {
-                    if (voice.ended) {
-                        live_.erase(voice.id);
-                    }
-                }
-            }
-            for (Voice &voice : voices_) {
-                if (voice.ended) {
-                    Retire(std::move(voice.samples));
-                }
-            }
-            std::erase_if(voices_, [](const Voice &voice) { return voice.ended; });
+            ClearEnded();
+            elapsed_ += count;
+            first += count;
         }
         // A capture is a tool, not play: its file is written here, on the audio thread, which a slow disk could hold up.
         std::lock_guard capture(capture_mutex_);
@@ -617,6 +785,12 @@ private:
     std::vector<float>           bed_;
     std::mutex                   retired_mutex_;
     std::vector<std::shared_ptr<const Samples>> retired_;
+    // Players, on the rendering side: whether each has been stepped yet, and the frames rendered since they last were.
+    std::vector<std::shared_ptr<Player>> players_;
+    std::vector<bool>                    stepped_;
+    std::size_t                          elapsed_ = 0;
+    RenderVoices                         render_voices_{*this};
+    std::vector<std::shared_ptr<Player>> let_go_; // guarded by retired_mutex_
 };
 
 } // namespace
