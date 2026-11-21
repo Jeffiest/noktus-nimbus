@@ -75,3 +75,7 @@ The owner's answers of 2026-11-21, each the recommendation:
     feedback effects read (`last_frame_`), which a lean tick doesn't make: where the tick before played lean, a tick that reads it first takes
     the last frame shown (a refresh older at most) in its place, so an effect starting never sees a stale picture. The owner allows Chronicle's
     own rendering code to change for it, gameplay untouched (2026-11-21).
+  - **Then slice 1d, no hidden frame at all** (the owner, 2026-11-21: "yes and then continue", after asking whether this is the modern way):
+    modern engines draw only frames that are shown, and answer what the game reads back from them. The game's depth reads answered from the
+    last frame shown, a frame late, and its feedback effects (the title's trails) always reading the last frame shown in place of the tick's
+    exact picture; each checked against the game before the tick's own first playing goes.
