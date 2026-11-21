@@ -352,6 +352,7 @@ private:
         }
         const std::uint64_t id = next_id_.fetch_add(1) + 1;
         Voice              &voice = voices_.emplace_back(Voice{.id = id, .samples = samples, .play = play});
+        voice.position = static_cast<double>(voice.play.start);
         if (voice.play.spu) {
             StartSpu(voice);
         }
@@ -454,6 +455,7 @@ private:
                     }
                     if (voices_.size() < kMostSounds) {
                         Voice &voice = voices_.emplace_back(Voice{.id = step.id, .samples = std::move(step.samples), .play = step.play});
+                        voice.position = static_cast<double>(voice.play.start);
                         if (voice.play.spu) {
                             StartSpu(voice);
                         }
@@ -704,12 +706,16 @@ private:
             }
             const double      step = static_cast<double>(samples.rate) / static_cast<double>(rate_) * (std::isfinite(voice.play.pitch) ? std::max(voice.play.pitch, kLeastPitch) : 1.0f);
             const std::size_t length = samples.Frames();
+            // Looped, from its loop's end back to its loop's start (by default, the whole of it).
+            const std::size_t end = voice.play.loop && voice.play.loop_end > 0 ? std::min(voice.play.loop_end, length) : length;
+            // An empty or backward region loops from the start to its end.
+            const std::size_t back = voice.play.loop && voice.play.loop_start < end ? voice.play.loop_start : 0;
             const auto        sample = [&](std::size_t frame, std::size_t channel) {
-                if (frame >= length) {
+                if (frame >= end) {
                     if (!voice.play.loop) {
                         return 0.0f;
                     }
-                    frame %= length;
+                    frame = back + (frame - back) % (end - back);
                 }
                 return samples.data[frame * static_cast<std::size_t>(samples.channels) + channel];
             };
@@ -761,12 +767,12 @@ private:
                 continue;
             }
             for (std::size_t n = 0; n < count; n++) {
-                if (voice.position >= static_cast<double>(length)) {
+                if (voice.position >= static_cast<double>(end)) {
                     if (!voice.play.loop) {
                         voice.ended = true;
                         break;
                     }
-                    voice.position = std::fmod(voice.position, static_cast<double>(length));
+                    voice.position = static_cast<double>(back) + std::fmod(voice.position - static_cast<double>(back), static_cast<double>(end - back));
                 }
                 const auto  at = static_cast<std::size_t>(voice.position);
                 const auto  along = static_cast<float>(voice.position - static_cast<double>(at));

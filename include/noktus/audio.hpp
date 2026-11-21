@@ -10,6 +10,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <string>
 #include <vector>
 
 namespace noktus::audio {
@@ -119,7 +120,10 @@ struct Play {
     Placement          placement;
     float              volume = 1.0f; /**< A linear gain. */
     float              pitch = 1.0f;  /**< Played this much faster (and higher); never slower than a 1024th. */
-    bool               loop = false;  /**< From the end back to the start (or Spu::loop_start), until stopped. */
+    bool               loop = false;  /**< From the end back to the start (or Spu::loop_start, or loop_start), until stopped. */
+    std::size_t        start = 0;     /**< Not a voice: the frame it starts from (a recording joining part way in). */
+    std::size_t        loop_start = 0; /**< Not a voice: with loop, where its end goes back to; at or past loop_end, from the start. */
+    std::size_t        loop_end = 0;   /**< Not a voice: with loop, where it goes back from; 0, its end. */
     std::optional<Spu> spu;           /**< Played as the SPU2 plays a voice. Its envelope ends it: Release lets it go. */
 };
 
@@ -209,6 +213,10 @@ public:
     virtual bool StartCapture(const std::filesystem::path &path) = 0;
     virtual void StopCapture() = 0;
 };
+
+/** A recording decoded whole from its file's bytes (WAV, FLAC or Ogg Vorbis, told by their first bytes): one channel or two, more cut to the
+ *  front pair. Null, and why in error, if it can't be. Its calls may come from any thread. */
+std::shared_ptr<Samples> DecodeRecording(std::span<const std::uint8_t> bytes, std::string *error = nullptr);
 
 /** A WAV file of 32-bit float samples, written as it goes and finished when closed: what captures write, and tests read back. */
 class WavWriter {

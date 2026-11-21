@@ -68,8 +68,11 @@ target_link_libraries(noktus_vulkan PUBLIC noktus PRIVATE Vulkan::Vulkan)
 if(NOT TARGET SDL3::SDL3)
     find_package(SDL3 REQUIRED)
 endif()
-add_library(noktus_audio STATIC src/audio/engine.cpp src/audio/speakers.cpp src/audio/device.cpp src/audio/wav.cpp src/audio/spu.cpp src/audio/synth.cpp src/audio/sequence.cpp src/audio/reverb.cpp)
+add_library(noktus_audio STATIC src/audio/engine.cpp src/audio/speakers.cpp src/audio/device.cpp src/audio/wav.cpp src/audio/spu.cpp src/audio/synth.cpp src/audio/sequence.cpp src/audio/reverb.cpp
+    src/audio/decode.cpp)
 target_include_directories(noktus_audio PRIVATE src)
+# The decoders, third party: their own warnings aren't Noktus's to fix.
+target_include_directories(noktus_audio SYSTEM PRIVATE third_party/dr_libs third_party/stb)
 target_link_libraries(noktus_audio PUBLIC noktus PRIVATE SDL3::SDL3)
 
 if(PROJECT_IS_TOP_LEVEL)
@@ -201,6 +204,9 @@ if(PROJECT_IS_TOP_LEVEL)
     target_include_directories(noktus_audio_reverb PRIVATE src)
     target_link_libraries(noktus_audio_reverb PRIVATE noktus_audio SDL3::SDL3)
     add_test(NAME noktus_audio_reverb COMMAND noktus_audio_reverb)
+    add_executable(noktus_audio_recording tests/audio_recording.cpp)
+    target_link_libraries(noktus_audio_recording PRIVATE noktus_audio SDL3::SDL3)
+    add_test(NAME noktus_audio_recording COMMAND noktus_audio_recording)
 
     add_executable(noktus_display_frames tests/display_frames.cpp)
     target_link_libraries(noktus_display_frames PRIVATE noktus_vulkan SDL3::SDL3)

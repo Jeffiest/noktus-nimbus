@@ -172,6 +172,17 @@ WAV, tick for tick (`AUDIO_WAV`), and Noktus's output gets the same.
      cores straight to the output, and so does Noktus, until the fidelity check.
 6. **Streams.** The survey found none in the game: no streamed music, voices or movie sound; everything is the synthesiser. What's left is the custom
    soundtrack's recordings (`soundtrack.json`), played in place of a sequence.
+   **Built 2026-11-21 (Noktus's side):**
+   - `DecodeRecording`: a WAV, FLAC or Ogg Vorbis recording decoded whole from its bytes (told by their first bytes), one channel or two, more cut
+     to the front pair, through dr_wav, dr_flac and stb_vorbis (`third_party/dr_libs`, `third_party/stb`: public domain or MIT, as their
+     READMEs say; the same pinned versions Kazarov fetches, unchanged).
+   - Sounds that aren't voices loop between marks (`Play::loop_start`, `Play::loop_end`) and start part way in (`Play::start`), for a recording
+     that comes in once decoded, as far in as the game has got.
+   - `tests/audio_recording.cpp`: WAVs made in the test decode (stereo, more channels cut to two), anything else and a cut WAV are refused; with
+     `NOKTUS_TEST_RECORDINGS` naming a folder of one-second 440 Hz recordings (made once with ffmpeg: WAV, FLAC and Ogg, all decoded at 879
+     crossings), each is checked; the loop between marks and the start part way in.
+   - Chronicle's side at the swap-over: `soundtrack.json`'s overrides by sequence name, its gain with the sequence's volume, decoding off the
+     game thread and the cache of recordings (Kazarov's: two, 64 MiB).
 7. **Swap-over.** Chronicle's sound calls go to Noktus, compared with Kazarov's output scene by scene; then Kazarov's audio leaves the build.
 
 ## Open questions
