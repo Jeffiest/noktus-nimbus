@@ -64,6 +64,9 @@ someone to add later, but don't cater to them.
 - **Low is the floor, and Chronicle is its visual benchmark.** Low must look the same as or better than Chronicle with Kazarov, and
   ideally run better. It may turn features off to get there. Medium, High and Ultra are each improvements on it. Stage 1's
   comparison uses Low. Decided 2026-11-03.
+- **The presets' shape** (the owner, 2026-11-21, [STEP12_PLAN.md](STEP12_PLAN.md)): every quality setting a row of its own on a Video >
+  Quality page beside the preset row; Low keeps small real shadows; the first start picks a preset from a table of GPUs and steps down once if
+  the first load runs slow; two frames in flight built behind a switch for the owner to compare.
 - **Steady frames with no hitches are a requirement at every preset.** Poor frame times get ironed out in an optimisation pass later
 - **Modern, low-latency, smoothly paced, and 1080p on a laptop GPU.** The pipeline is built to modern practice for latency and pacing. The goal: without the improved rendering, the game runs smoothly at 1080p on the owner's laptop GPU (an NVIDIA T1200), as the owner believes PCSX2 manages there. Code quality and features aren't given up for it, and it can be improved on later. Decided 2026-11-07.
   in the project's life. Low's performance goal is this, not a lower average than today, which at 0.3 ms of GPU time isn't a

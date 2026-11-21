@@ -32,19 +32,15 @@ laptop GPU (the T1200); HDR and brightness display settings apart from the prese
 5. **The first start picks** a preset and the anti-aliasing from the GPU it finds (the owner, 2026-11-16), saved once, changed by hand after.
 6. **The owner's check** on each machine: the laptop's T1200, the 3070 and the 4090 on the TV.
 
-## For the owner
+## Decided
 
-To answer before slices 2 to 5; slices 0 and 1 go ahead meanwhile.
+The owner's answers of 2026-11-21, each the recommendation:
 
-1. **Which settings get rows of their own,** beside the Quality row: all of them (Custom built row by row), or the few players look for
-   (shadows, ambient occlusion, reflections, render resolution, anti-aliasing) with the rest in the presets alone. Recommended: all of them, on
-   a page of their own (Video > Quality), so Custom means something and nothing hides.
-2. **Low's shadows:** real shadow maps, small and near, or the game's own shadows (`DC_NOKTUS_SHADOWS=0`, what Chronicle with Kazarov shows).
-   Recommended: small real shadow maps if the laptop holds them, since the game's own don't fall from the sun's arc.
-3. **The first start's pick:** from the GPU's name and memory against a table (integrated, laptop, mid, high), or by timing a few frames of
-   the title. Recommended: the table, then a short timing on the first load to step down once if it's slow.
-4. **Two frames in flight:** smoother at the cost of up to a frame's latency where the GPU is the limit; kept only if you find it no worse to
-   play. Recommended: build it behind a switch and you compare.
+1. **Every setting gets a row,** on a page of its own (Video > Quality), beside the Quality row; Custom where one's been changed by hand.
+2. **Low keeps real shadows,** a small map reaching near, if the laptop holds them (the game's own don't follow the sun's arc).
+3. **The first start picks from a table** of GPUs by name and memory (integrated, laptop, mid, high), then times the first load and steps down
+   once if it's slow.
+4. **Two frames in flight are built behind a switch,** input taken as late as it can be, and kept only if the owner finds them no worse to play.
 
 ## Built
 
