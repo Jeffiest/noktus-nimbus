@@ -58,3 +58,10 @@ The owner's answers of 2026-11-21, each the recommendation:
   can leave a far edge unshadowed until the next tick: the owner (2026-11-21) keeps it only if that isn't noticeable, else it's a fidelity
   downgrade. `VulkanHost::keep_far_cascades`, Chronicle's `DC_NOKTUS_SHADOW_CACHE=0` to compare; at 60 Hz every frame is a tick's and nothing
   differs. The owner saw nothing amiss at 240 Hz (2026-11-21), so it stays on.
+- **Slice 1b, measured 2026-11-21: where a tick's 3 ms goes.** Timed phase by phase on the hill (windowed, 240 Hz): of the render thread's
+  3.05 ms on a tick's first playing, 1.6 ms is waiting for the GPU to free a frame (its fence), and the work is 1.4: the scene's commands 0.67,
+  the work before the scene 0.49, preparing objects 0.11, the rest under 0.1 each. So the slowest frames are the GPU's. A tick's first playing
+  is a whole frame drawn and never shown (Chronicle's canonical image: what the game reads back, its depth and the copies of the screen its
+  feedback effects use next tick), and at 240 Hz that's about a quarter of the GPU's frames. **Next:** that frame draws only what's read from
+  it: nothing on the screen where nothing reads the screen this tick, depth alone where only depth is read, while what's drawn into the game's
+  own surfaces is drawn as now. Chronicle's water copy, which nothing of Noktus's reads, goes first, since in towns it reads the screen every tick.
