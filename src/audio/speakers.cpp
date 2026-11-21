@@ -8,9 +8,6 @@ namespace noktus::audio {
 
 namespace {
 
-// The surrounds of music spread all around, under the front: 3 dB, as home-theatre upmixes set them, so the front still leads.
-constexpr float kAroundShare = 0.70710678f;
-
 // The game's own stereo pan law: the side panned to at full, the other side falling to nothing at the edge.
 std::array<float, 2> FrontPan(float pan) {
     const float p = std::isfinite(pan) ? std::clamp(pan, -1.0f, 1.0f) : 0.0f;
@@ -175,7 +172,7 @@ PairGains PlacePair(Speakers speakers, const Placement &placement, MusicSpread s
 
 float AroundShare(Speakers speakers, const Placement &placement, MusicSpread spread) {
     const bool surround = speakers == Speakers::Surround51 || speakers == Speakers::Surround71;
-    return surround && placement.kind == Placement::Kind::Around && spread == MusicSpread::AllAround ? kAroundShare : 0.0f;
+    return surround && placement.kind == Placement::Kind::Around && spread == MusicSpread::AllAround ? kSurroundShare : 0.0f;
 }
 
 } // namespace noktus::audio

@@ -36,7 +36,8 @@ struct BankSample {
     int           pan = 64;     /**< 0 left, 64 centre, 127 right. */
     std::uint16_t adsr1 = 0x00FF;
     std::uint16_t adsr2 = 0x0000;
-    std::uint8_t  spu_attribute = 0; /**< Bit 4 its voice on core 0, bit 5 on core 1, neither or both whichever has more room. */
+    std::uint8_t  spu_attribute = 0x0F; /**< Bits 0 to 3 where it goes (Spu::mix: dry left and right, reverb left and right); bit 4 its voice on core
+                                             0, bit 5 on core 1, neither or both whichever has more room. */
     int           velocity_low = 0;
     int           velocity_high = 127;
 };

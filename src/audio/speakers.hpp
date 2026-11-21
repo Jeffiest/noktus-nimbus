@@ -10,7 +10,10 @@
 namespace noktus::audio {
 
 inline constexpr std::size_t kMostChannels = 8;
-inline constexpr std::size_t kLfe = 3;  // the bass channel, in the 5.1 and 7.1 orders: left silent for the receiver's bass management
+inline constexpr std::size_t kLfe = 3; // the bass channel, in the 5.1 and 7.1 orders: left silent for the receiver's bass management
+// A side's share on the surrounds where sound is spread all around (music, reverb): 3 dB under the front, as home-theatre upmixes set them, so
+// the front still leads.
+inline constexpr float kSurroundShare = 0.70710678f;
 using Gains = std::array<float, kMostChannels>;
 
 // What each channel of a layout is, by place.

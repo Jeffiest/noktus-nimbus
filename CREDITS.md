@@ -107,7 +107,8 @@ THE SOFTWARE.
 
 ## psx-spx
 
-The SPU2's envelope, pitch counter and Gaussian interpolation (`src/audio/spu.cpp`) are written from the PlayStation hardware documentation psx-spx,
+The SPU2's envelope, pitch counter and Gaussian interpolation (`src/audio/spu.cpp`) and its reverb (`src/audio/reverb.cpp`) are written from the
+PlayStation hardware documentation psx-spx,
 by Martin Korth (nocash) and its contributors, at https://psx-spx.consoledev.net/soundprocessingunitspu/: its descriptions, and the hardware's
-interpolation table as it lists it.
+interpolation table, reverb presets and resampling filter as it lists them.
 

@@ -151,6 +151,25 @@ WAV, tick for tick (`AUDIO_WAV`), and Noktus's output gets the same.
    sum, shaped per mode; the SPU2 runs a fixed program per mode on its own work area, stereo in and out, at its own coarse rate, which gives the PS2
    its sound. The slice builds the SPU2's, written from what the hardware does, cleared when the game sets it as the SPU2's is; checked by ear
    against the PS2 or PCSX2 on the same scenes.
+   **Built 2026-11-21:**
+   - **The SPU2's reverb** (`src/audio/reverb.hpp`), written from the hardware's documentation (psx-spx's formula, its presets and its 39-tap
+     resampling filter; CREDITS.md): the work area of 16-bit samples, its same-side and crossed reflections, four combs and two all-pass filters
+     as the address goes round, at half the voices' clock (24 kHz), in the hardware's integer arithmetic, saturating; cleared whenever it's set,
+     as the game asks. The presets are taken to be the PlayStation's (the same sample counts, run at the SPU2's 24 kHz rather than 22.05);
+     Pipe is taken to be the documentation's "half echo"; Echo and Delay's delay and feedback, which Dark Cloud never sets, aren't applied.
+   - **In the engine:** a reverb per pool (`AudioEngine::SetReverb`: mode and the return's volume, the game's EVOL, its depth shifted up eight
+     bits); voices reach their pool's by their sample's bits (`Spu::mix`: dry left and right, reverb left and right, as the game's attributes
+     carry them; a sample's default all four), left and right as the game pans them. The return is heard on the front pair and, in surround,
+     around, through the music's decorrelators (decided: reverb in every channel).
+   - **Tests:** `noktus_audio_reverb`: a click comes back after the combs' delay (40 ms in Studio C) and dies away to the floor the integer
+     arithmetic leaves (two 16-bit steps, about 86 dB down), left reaches right, the return follows its volume, setting it again clears it, off
+     returns nothing; in the engine, a voice's sends and dry bits, its tail after it ends, and the return around in 7.1 with none in the bass.
+   - **For the owner, by ear:** with each music list's own reverb (its `.cfg`), the SPU2's is about 11 dB stronger than Kazarov's
+     approximation (the reverb's part 0.42 of the dry music at the median, against 0.12; 53 pieces). Which is the PS2 can only be told by ear,
+     against the PS2 or PCSX2: Chronicle's `NoktusSequenceRealData` writes each piece with its reverb through both when `DC_NOKTUS_COMPARE_OUT`
+     names a folder (`*_kazarov_reverb.wav`, `*_noktus_reverb.wav`, kept on the owner's machine).
+   - Not settled: whether core 0's output feeds core 1's input on the PS2, and the cores' master volumes (`MVOL` 0x3FFF): Kazarov sums the
+     cores straight to the output, and so does Noktus, until the fidelity check.
 6. **Streams.** The survey found none in the game: no streamed music, voices or movie sound; everything is the synthesiser. What's left is the custom
    soundtrack's recordings (`soundtrack.json`), played in place of a sequence.
 7. **Swap-over.** Chronicle's sound calls go to Noktus, compared with Kazarov's output scene by scene; then Kazarov's audio leaves the build.

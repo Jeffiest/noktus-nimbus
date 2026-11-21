@@ -51,6 +51,7 @@ std::size_t Resolve(const Bank &bank, const Key &key, std::span<KeyLayer, kMostL
         layer.spu = Spu{.adsr1 = sample.adsr1,
                         .adsr2 = sample.adsr2,
                         .loop_start = layer.wave->loop_start,
+                        .mix = static_cast<std::uint8_t>(sample.spu_attribute & 0x0F),
                         .pools = static_cast<std::uint8_t>(cores == 1 || cores == 2 ? cores : 3)};
     };
     // A split's samples: through its sample set, or (a bank without sets) the one it names.

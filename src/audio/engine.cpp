@@ -7,6 +7,7 @@
 #include <variant>
 
 #include "audio/device.hpp"
+#include "audio/reverb.hpp"
 #include "audio/speakers.hpp"
 #include "audio/spu.hpp"
 #include "noktus/audio.hpp"
@@ -143,6 +144,11 @@ struct DetachCommand {
     Player *player;
 };
 
+struct ReverbCommand {
+    std::size_t pool;
+    ReverbMode  mode;
+    float       volume;
+};
 struct ListenerCommand {
     Listener listener;
 };
@@ -157,7 +163,7 @@ struct SpreadCommand {
     MusicSpread spread;
 };
 
-using Command = std::variant<StartCommand, StopCommand, ReleaseCommand, PitchCommand, VolumeCommand, AttachCommand, DetachCommand, ListenerCommand, PlaceCommand, BusCommand, MasterCommand, SpreadCommand>;
+using Command = std::variant<StartCommand, StopCommand, ReleaseCommand, PitchCommand, VolumeCommand, AttachCommand, DetachCommand, ListenerCommand, ReverbCommand, PlaceCommand, BusCommand, MasterCommand, SpreadCommand>;
 
 class Engine final : public AudioEngine {
 public:
@@ -169,6 +175,10 @@ public:
         taken_.reserve(kCommandRoom);
         retired_.reserve(kMostSounds * 2);
         players_.reserve(kMostPlayers);
+        for (auto &send : sends_) {
+            send.reserve(kBlockFrames * 2);
+        }
+        wet_.reserve(kBlockFrames * 2);
         stepped_.reserve(kMostPlayers);
         let_go_.reserve(kMostPlayers * 2);
         bed_.reserve(kBlockFrames * 2);
@@ -247,6 +257,12 @@ public:
     void Detach(const std::shared_ptr<Player> &player) override { Send(DetachCommand{player.get()}); }
 
     void SetListener(const Listener &listener) override { Send(ListenerCommand{listener}); }
+
+    void SetReverb(std::size_t pool, ReverbMode mode, float volume) override {
+        if (pool < kPools) {
+            Send(ReverbCommand{pool, mode, volume});
+        }
+    }
 
     void SetBusVolume(Bus bus, float volume) override {
         FreeRetired();
@@ -486,6 +502,8 @@ private:
                             break;
                         }
                     }
+                } else if constexpr (std::is_same_v<Step, ReverbCommand>) {
+                    reverbs_[step.pool].Set(step.mode, step.volume);
                 } else if constexpr (std::is_same_v<Step, ListenerCommand>) {
                     listener_ = step.listener;
                 } else if constexpr (std::is_same_v<Step, BusCommand>) {
@@ -656,6 +674,11 @@ private:
 
     void MixBlock(std::span<float> out, Speakers speakers, std::size_t channels, std::size_t count) {
         bed_.assign(count * 2, 0.0f);
+        for (std::size_t pool = 0; pool < kPools; pool++) {
+            if (reverbs_[pool].On()) {
+                sends_[pool].assign(count * 2, 0.0f);
+            }
+        }
         for (Voice &voice : voices_) {
             if (voice.ended) {
                 continue;
@@ -695,6 +718,16 @@ private:
                 // its last value held between: unfiltered, a stand-in, not a resampling.
                 const std::uint32_t pitch = SpuPitch(voice);
                 const double        per_frame = static_cast<double>(spu::kClock) / static_cast<double>(rate_);
+                // Its sends to its pool's reverb, left and right as the game pans it, at its level; its dry mix unless it has none.
+                const std::uint8_t   mix = voice.play.spu->mix;
+                const int            pool = voice.spu->pool;
+                const bool           sends = (mix & 0x0C) != 0 && pool >= 0 && reverbs_[static_cast<std::size_t>(pool)].On();
+                const bool           dry = (mix & 0x03) != 0;
+                std::array<float, 2> send{};
+                if (sends) {
+                    const Gains sides = PlaceMono(Speakers::Stereo, voice.play.placement, listener_);
+                    send = {(mix & 0x04) != 0 ? sides[0] * level : 0.0f, (mix & 0x08) != 0 ? sides[1] * level : 0.0f};
+                }
                 for (std::size_t n = 0; n < count; n++) {
                     voice.spu->ticks += per_frame;
                     while (voice.spu->ticks >= 1.0 && voice.spu->envelope.Now() != spu::Envelope::Phase::Off) {
@@ -706,6 +739,14 @@ private:
                         break;
                     }
                     const float value = static_cast<float>(voice.spu->value) * (1.0f / 32768.0f);
+                    if (sends) {
+                        std::vector<float> &to = sends_[static_cast<std::size_t>(pool)];
+                        to[n * 2] += value * send[0];
+                        to[n * 2 + 1] += value * send[1];
+                    }
+                    if (!dry) {
+                        continue;
+                    }
                     const float t = static_cast<float>(n + 1) / static_cast<float>(count);
                     float      *frame = out.data() + n * channels;
                     for (std::size_t c = 0; c < channels; c++) {
@@ -754,8 +795,30 @@ private:
                 voice.ended = true; // faded out over this block
             }
         }
-        // Music spread all around: its sides on the surrounds, each through its own decorrelator.
-        if (speakers == Speakers::Surround51 || speakers == Speakers::Surround71) {
+        // Each pool's reverb: its return on the front pair (folded down in mono) and, in surround, on the bed, heard around.
+        const bool surround = speakers == Speakers::Surround51 || speakers == Speakers::Surround71;
+        for (std::size_t pool = 0; pool < kPools; pool++) {
+            if (!reverbs_[pool].On()) {
+                continue;
+            }
+            wet_.assign(count * 2, 0.0f);
+            reverbs_[pool].Process(sends_[pool], wet_);
+            for (std::size_t n = 0; n < count; n++) {
+                float *frame = out.data() + n * channels;
+                if (speakers == Speakers::Mono) {
+                    frame[0] += 0.5f * (wet_[n * 2] + wet_[n * 2 + 1]);
+                    continue;
+                }
+                frame[0] += wet_[n * 2];
+                frame[1] += wet_[n * 2 + 1];
+                if (surround) {
+                    bed_[n * 2] += wet_[n * 2] * kSurroundShare;
+                    bed_[n * 2 + 1] += wet_[n * 2 + 1] * kSurroundShare;
+                }
+            }
+        }
+        // Music spread all around, and the reverbs' returns: their sides on the surrounds, each through its own decorrelator.
+        if (surround) {
             for (std::size_t n = 0; n < count; n++) {
                 float *frame = out.data() + n * channels;
                 frame[4] += decorrelator_.Run(0, bed_[n * 2]);
@@ -773,6 +836,9 @@ private:
     std::atomic<Speakers>        speakers_;
     std::atomic<bool>            paused_{false};
     std::atomic<std::uint64_t>   next_id_{0};
+    std::array<spu::Reverb, kPools>        reverbs_;    // each pool's, on the rendering side
+    std::array<std::vector<float>, kPools> sends_;      // what each pool's voices send it in a block
+    std::vector<float>                     wet_;        // a reverb's return in a block
     Listener                          listener_;   // on the rendering side
     std::uint64_t                     starts_ = 0; // voices started on the SPU2's model, on the rendering side
     bool                         has_device_ = false;

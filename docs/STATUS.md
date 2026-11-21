@@ -34,7 +34,7 @@ Noktus draws the game: the old renderer only runs if `DC_RENDERER=kazarov` asks.
 
 **Then:**
 
-- the audio engine (A1), resumed 2026-11-19 with step 11 closed (the owner): slice 0, the survey, done ([AUDIO_SURVEY.md](AUDIO_SURVEY.md)); slice 1, output and mixing, built; slice 2, voices, built 2026-11-19 (the SPU2's voice, pools, the synth); slice 3, sequences, built 2026-11-21; slice 4, positional sound, built (Noktus's side; Chronicle's callers with the swap-over); slice 5, reverb, next;
+- the audio engine (A1), resumed 2026-11-19 with step 11 closed (the owner): slice 0, the survey, done ([AUDIO_SURVEY.md](AUDIO_SURVEY.md)); slice 1, output and mixing, built; slice 2, voices, built 2026-11-19 (the SPU2's voice, pools, the synth); slice 3, sequences, built 2026-11-21; slice 4, positional sound, built (Noktus's side; Chronicle's callers with the swap-over); slice 5, reverb, built 2026-11-21 (its strength against the PS2 for the owner's ear); slice 6, the custom soundtrack's recordings, next;
 - step 12 (presets);
 - step 13 (the old renderer's removal).
 
@@ -48,7 +48,7 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
 | Old renderer | Claude | 2026-11-07 | Off by default, with a toggle for testing, on the owner's order: [REMOVAL_PLAN.md](REMOVAL_PLAN.md) |
 | Render scale and fires' heat | Claude | 2026-11-15 | On the owner's direction: the world at a render scale with the interface at the window's size ([RENDER_SCALE.md](RENDER_SCALE.md)), and fires' heat in place of the game's shimmer ([HEAT.md](HEAT.md)) |
 | Step 9 | Claude | 2026-11-15 | Ambient occlusion, on the owner's decision: [STEP9_PLAN.md](STEP9_PLAN.md), built, strength and radius for the owner |
-| Audio A1 | Claude | 2026-11-15 | The audio engine, on the owner's order after step 9: [AUDIO_PLAN.md](AUDIO_PLAN.md), slice 0 (survey) done, slice 1 (output and mixing) built; resumed 2026-11-19 after step 11 (the owner), slices 2 to 4 built (voices, sequences, positional sound), slice 5 (reverb) next |
+| Audio A1 | Claude | 2026-11-15 | The audio engine, on the owner's order after step 9: [AUDIO_PLAN.md](AUDIO_PLAN.md), slice 0 (survey) done, slice 1 (output and mixing) built; resumed 2026-11-19 after step 11 (the owner), slices 2 to 5 built (voices, sequences, positional sound, reverb), slice 6 next |
 | Step 10 | Claude | 2026-11-15 | Water, on the owner's direction to carry on through Stage 1: [STEP10_PLAN.md](STEP10_PLAN.md), slices 1 (water drawn from what's behind it), 2 (real water, with waves since the owner's first look) and 3 (planar reflections), 4a (generic cube maps from the sky) and 4b (the area's own, a probe at the camera) built |
 
 ## Done so far

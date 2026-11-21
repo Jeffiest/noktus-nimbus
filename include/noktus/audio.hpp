@@ -85,6 +85,20 @@ enum class SoundId : std::uint64_t { None = 0 };
 inline constexpr std::size_t kPools = 8;
 inline constexpr std::size_t kPoolVoices = 24;
 
+/** The SPU2's reverb modes, as its sound library names them, in their order (SD_REV_MODE_*). */
+enum class ReverbMode : std::uint8_t {
+    Off,
+    Room,
+    StudioSmall,  /**< Studio A. */
+    StudioMedium, /**< Studio B. */
+    StudioLarge,  /**< Studio C. */
+    Hall,
+    Space,
+    Echo,
+    Delay,
+    Pipe, /**< Taken to be the hardware documentation's "half echo". */
+};
+
 /** A sound played as the PlayStation 2's sound processor (the SPU2) plays a voice: through its envelope, its pitch counter (at most 0x3FFF, about four
  *  times its 48 kHz clock) and its four-point Gaussian interpolation, worked as the hardware works them. Its samples are one channel, 16-bit
  *  values as floats (a value times 32768 is the hardware's). Meant for an engine at the SPU2's own 48 kHz (AudioHost::sample_rate): at another,
@@ -93,6 +107,8 @@ struct Spu {
     std::uint16_t adsr1 = 0x00FF; /**< ADSR1 as the register holds it: attack (bit 15 exponential, 10 to 14 shift, 8 and 9 step), decay shift (4 to 7), sustain level (0 to 3). */
     std::uint16_t adsr2 = 0x0000; /**< ADSR2: sustain (15 exponential, 14 falling, 8 to 12 shift, 6 and 7 step), release (5 exponential, 0 to 4 shift). */
     std::size_t   loop_start = 0; /**< With Play::loop, where the end goes back to. */
+    std::uint8_t  mix = 0x0F;     /**< Where it goes, as a sample's attribute says: bit 0 the dry mix's left, 1 its right (either, the dry mix), 2 its
+                                       pool's reverb's left, 3 its right (SetReverb). */
     std::uint8_t  pools = 0;      /**< The pools it may take a voice in, a bit each, the one with the most room taken; 0, none. A full one gives up the
                                        quietest voice let go of, else its oldest. */
 };
@@ -162,6 +178,11 @@ public:
     virtual void    Place(SoundId sound, const Placement &placement) = 0;
     /** Whether it's still heard: false once it has played out, been stopped, or was never started. */
     virtual bool    Playing(SoundId sound) const = 0;
+
+    /** A pool's reverb (Spu::pools, the SPU2's cores), as the game sets a core's: its mode, its work area cleared, and its return's volume (the
+     *  EVOL register's share, -1 to 1). Voices in the pool reach it by their sends (Spu::mix). Its return is heard on the front pair and, in
+     *  surround, around (decorrelated, as music spread all around is), so a room is heard about the listener. */
+    virtual void SetReverb(std::size_t pool, ReverbMode mode, float volume) = 0;
 
     /** Who hears positioned sounds (Placement::Kind::Positioned) from now on. */
     virtual void SetListener(const Listener &listener) = 0;
