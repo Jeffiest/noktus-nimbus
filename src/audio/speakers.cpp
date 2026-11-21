@@ -96,33 +96,72 @@ Role ChannelRole(Speakers speakers, std::size_t channel) {
     return kOrder[std::min(channel, kMostChannels - 1)];
 }
 
-Gains PlaceMono(Speakers speakers, const Placement &placement) {
-    Gains gains{};
-    if (placement.kind == Placement::Kind::Direction && (speakers == Speakers::Surround51 || speakers == Speakers::Surround71)) {
+Gains PlaceMono(Speakers speakers, const Placement &placement, const Listener &listener) {
+    Gains      gains{};
+    const bool surround = speakers == Speakers::Surround51 || speakers == Speakers::Surround71;
+    if (placement.kind == Placement::Kind::Direction && surround) {
         return Around(speakers, placement.azimuth);
     }
+    if (placement.kind == Placement::Kind::Positioned && surround) {
+        // Its direction across the level: how far ahead and how far right of the listener it lies.
+        const auto  dot = [](const Point &a, const Point &b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
+        const Point away = {placement.position[0] - listener.position[0], placement.position[1] - listener.position[1],
+                            placement.position[2] - listener.position[2]};
+        const float ahead = dot(away, listener.forward);
+        const float right = dot(away, listener.right);
+        const float distance = std::hypot(ahead, right);
+        const Gains front = PlaceMono(speakers, {.kind = Placement::Kind::Front, .pan = placement.pan});
+        if (!std::isfinite(distance) || distance <= 0.0f) {
+            return front;
+        }
+        // As loud from its direction as its pan in front is (a centred pan is both fronts whole, twice one speaker's power), so a sound doesn't drop
+        // 3 dB for being placed, nor stand out from what's heard in front.
+        float power = 0.0f;
+        for (const float g : front) {
+            power += g * g;
+        }
+        const Gains from = Around(speakers, std::atan2(right, ahead));
+        // Within its size it eases to its pan in front, where its direction would swing as it passes the listener, by power, so it holds its level.
+        const float w = placement.size > 0.0f ? std::clamp(distance / placement.size, 0.0f, 1.0f) : 1.0f;
+        const float to = std::sqrt(w) * std::sqrt(power);
+        const float stay = std::sqrt(1.0f - w);
+        float       blended = 0.0f;
+        for (std::size_t c = 0; c < kMostChannels; c++) {
+            gains[c] = to * from[c] + stay * front[c];
+            blended += gains[c] * gains[c];
+        }
+        // Where its direction and the front share a speaker the two add up there: brought back to the pan's power.
+        if (blended > 0.0f) {
+            const float back = std::sqrt(power / blended);
+            for (float &g : gains) {
+                g *= back;
+            }
+        }
+        return gains;
+    }
     // In front: panned as the game pans, or by how far to a side the direction lies; centred, both sides full.
-    const float pan = placement.kind == Placement::Kind::Front ? placement.pan
-                      : placement.kind == Placement::Kind::Direction && std::isfinite(placement.azimuth) ? std::sin(placement.azimuth)
-                                                                                                            : 0.0f;
+    const float                pan = placement.kind == Placement::Kind::Front || placement.kind == Placement::Kind::Positioned ? placement.pan
+                                     : placement.kind == Placement::Kind::Direction && std::isfinite(placement.azimuth)        ? std::sin(placement.azimuth)
+                                                                                                                               : 0.0f;
     const std::array<float, 2> sides = FrontPan(pan);
     gains[0] = sides[0];
     gains[1] = sides[1];
     return speakers == Speakers::Mono ? FoldToMono(gains) : gains;
 }
 
-PairGains PlacePair(Speakers speakers, const Placement &placement, MusicSpread spread) {
+PairGains PlacePair(Speakers speakers, const Placement &placement, MusicSpread spread, const Listener &listener) {
     PairGains pair;
-    if (placement.kind == Placement::Kind::Direction) {
-        // A pair from one direction is heard as one: half of each side, there.
-        const Gains one = PlaceMono(speakers, placement);
+    const bool surround = speakers == Speakers::Surround51 || speakers == Speakers::Surround71;
+    if (placement.kind == Placement::Kind::Direction || (placement.kind == Placement::Kind::Positioned && surround)) {
+        // A pair from one direction, or one place, is heard as one: half of each side, there.
+        const Gains one = PlaceMono(speakers, placement, listener);
         for (std::size_t c = 0; c < kMostChannels; c++) {
             pair.left[c] = pair.right[c] = 0.5f * one[c];
         }
         return pair;
     }
     // Balanced as the game balances a stereo pair, each side held to its own speaker.
-    const std::array<float, 2> sides = FrontPan(placement.kind == Placement::Kind::Front ? placement.pan : 0.0f);
+    const std::array<float, 2> sides = FrontPan(placement.kind == Placement::Kind::Front || placement.kind == Placement::Kind::Positioned ? placement.pan : 0.0f);
     if (speakers == Speakers::Mono) {
         pair.left[0] = 0.5f * sides[0];
         pair.right[0] = 0.5f * sides[1];

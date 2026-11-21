@@ -142,6 +142,10 @@ struct AttachCommand {
 struct DetachCommand {
     Player *player;
 };
+
+struct ListenerCommand {
+    Listener listener;
+};
 struct BusCommand {
     Bus   bus;
     float volume;
@@ -153,7 +157,7 @@ struct SpreadCommand {
     MusicSpread spread;
 };
 
-using Command = std::variant<StartCommand, StopCommand, ReleaseCommand, PitchCommand, VolumeCommand, AttachCommand, DetachCommand, PlaceCommand, BusCommand, MasterCommand, SpreadCommand>;
+using Command = std::variant<StartCommand, StopCommand, ReleaseCommand, PitchCommand, VolumeCommand, AttachCommand, DetachCommand, ListenerCommand, PlaceCommand, BusCommand, MasterCommand, SpreadCommand>;
 
 class Engine final : public AudioEngine {
 public:
@@ -241,6 +245,8 @@ public:
     }
 
     void Detach(const std::shared_ptr<Player> &player) override { Send(DetachCommand{player.get()}); }
+
+    void SetListener(const Listener &listener) override { Send(ListenerCommand{listener}); }
 
     void SetBusVolume(Bus bus, float volume) override {
         FreeRetired();
@@ -480,6 +486,8 @@ private:
                             break;
                         }
                     }
+                } else if constexpr (std::is_same_v<Step, ListenerCommand>) {
+                    listener_ = step.listener;
                 } else if constexpr (std::is_same_v<Step, BusCommand>) {
                     bus_volumes_[std::min(static_cast<std::size_t>(step.bus), kBuses - 1)] = Level(step.volume);
                 } else if constexpr (std::is_same_v<Step, MasterCommand>) {
@@ -657,9 +665,9 @@ private:
             const bool     pair = samples.channels == 2;
             PairGains      target;
             if (pair) {
-                target = PlacePair(speakers, voice.play.placement, spread_);
+                target = PlacePair(speakers, voice.play.placement, spread_, listener_);
             } else {
-                target.left = PlaceMono(speakers, voice.play.placement);
+                target.left = PlaceMono(speakers, voice.play.placement, listener_);
             }
             for (std::size_t c = 0; c < kMostChannels; c++) {
                 target.left[c] *= level;
@@ -765,6 +773,7 @@ private:
     std::atomic<Speakers>        speakers_;
     std::atomic<bool>            paused_{false};
     std::atomic<std::uint64_t>   next_id_{0};
+    Listener                          listener_;   // on the rendering side
     std::uint64_t                     starts_ = 0; // voices started on the SPU2's model, on the rendering side
     bool                         has_device_ = false;
     Device                       device_;

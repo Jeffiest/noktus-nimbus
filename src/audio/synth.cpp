@@ -88,7 +88,10 @@ Play Shape(const Key &key, const KeyLayer &layer) {
     play.bus = key.bus;
     play.volume = layer.gain * std::clamp(key.volume, 0.0f, 1.0f);
     const int offset = std::clamp(layer.pan + key.pan - 64, -63, 63);
-    play.placement = {.kind = Placement::Kind::Front, .pan = static_cast<float>(offset) / 63.0f};
+    play.placement = {.kind = key.position ? Placement::Kind::Positioned : Placement::Kind::Front,
+                      .pan = static_cast<float>(offset) / 63.0f,
+                      .position = key.position.value_or(Point{}),
+                      .size = key.size};
     const int bend = std::clamp(key.bend, 0, 16383) - 8192;
     int       range = bend < 0 ? layer.bend_low : layer.bend_high;
     if (layer.bend_low == 0 && layer.bend_high == 0) {
@@ -176,6 +179,14 @@ void Synth::SetBend(KeyId key, int bend) {
     std::lock_guard lock(mutex_);
     if (const auto found = held_.find(static_cast<std::uint64_t>(key)); found != held_.end()) {
         found->second.key.bend = bend;
+        Apply(found->second);
+    }
+}
+
+void Synth::SetPosition(KeyId key, const std::optional<Point> &position) {
+    std::lock_guard lock(mutex_);
+    if (const auto found = held_.find(static_cast<std::uint64_t>(key)); found != held_.end()) {
+        found->second.key.position = position;
         Apply(found->second);
     }
 }

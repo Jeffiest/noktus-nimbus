@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <span>
 #include <unordered_map>
 #include <vector>
@@ -93,6 +94,11 @@ struct Key {
     int   pan = 64;                          /**< On top of the bank's, 64 adding nothing. */
     int   bend = 8192;                       /**< 0 to 16383, 8192 none. */
     int   bend_range = 2 * kFinePerSemitone; /**< A full bend's reach where the split has none, in 128ths of a semitone. */
+    /** Where in the world it sounds, heard from there in surround (Placement::Kind::Positioned); its pan, as the driver pans it, is how stereo
+     *  hears it. None, in front by its pan. */
+    std::optional<Point> position;
+    /** With a position: how near the listener it's heard in front by its pan (Placement::size). */
+    float size = 0.0f;
 };
 
 /** A velocity through a sample set's curve, 1 to 127 (or 0 to 127, straight). */
@@ -133,6 +139,8 @@ public:
     void SetVolume(KeyId key, float volume);
     void SetPan(KeyId key, int pan);
     void SetBend(KeyId key, int bend);
+    /** Where it sounds from now on (Key::position): none, in front by its pan. */
+    void SetPosition(KeyId key, const std::optional<Point> &position);
     /** Whether any of its voices is still heard. */
     bool Sounding(KeyId key);
 

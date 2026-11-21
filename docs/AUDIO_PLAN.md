@@ -130,6 +130,22 @@ WAV, tick for tick (`AUDIO_WAV`), and Noktus's output gets the same.
 4. **Positional sound.** Each sound placed in 5.1 and 7.1 from its position and the listener, falling off with distance as the game's did. With it,
    Chronicle's callers that merge sources (the towns' four loops, the dungeons' nearest source, monsters sharing one sound) give each source its own
    place (the owner, 2026-11-15).
+   **Built 2026-11-21 (Noktus's side):**
+   - A listener (`AudioEngine::SetListener`: where, and which ways are ahead and right, however the world's axes are handed) and a positioned
+     placement (`Placement::Kind::Positioned`: a place in the world, the game's own pan, a size). In 5.1 and 7.1 it's heard from its direction
+     from the listener across the level (height doesn't count: the game's world is heard on the level, as its camera's flattened forward
+     had it), worked out afresh each stretch, so it stays where it is as the camera turns and moves, as loud as its pan in front would be (a
+     centred pan is both fronts whole, twice one speaker's power: placed, it's on one at the square root of two, so a sound isn't 3 dB quieter for
+     being placed); within its size it eases to its pan in front by power, holding its level, where its direction would swing as it passes the
+     listener. In stereo and mono it's panned by the game's own pan: stereo as it is
+     now. Its fall with distance stays the game's, the caller's volume (`SndGetVolPan`'s curve, Chronicle's), so only its direction is new.
+   - Keys can be positioned (`Key::position`, `Key::size`, `Synth::SetPosition`, which also takes the position away).
+   - `tests/audio_position.cpp`: the speakers by direction in 7.1 and 5.1 (to the right, behind, ahead, above), level matched to the pan, the
+     listener turning and walking past, nowhere to place it (no forward or right, a place that isn't a number), stereo and mono by the game's
+     pan, the size's easing holding its level, a placed pair, a key placed, moved and its position taken away.
+   - **Chronicle's callers move with the swap-over (slice 7):** the listener from `SndSetCamera`, positions from `SndGetVolPan`'s callers, the
+     positional `SndSePlay` and footsteps, and the merged sources split (towns' four loops, the dungeons' nearest source, monsters sharing one
+     instance). Until Noktus plays the game, splitting them would only change Kazarov's stereo mix, with no surround to hear them in.
 5. **Reverb.** The SPU2's reverb modes per scene. The owner's rule (DECISIONS, 2026-11-15): Kazarov's approximation only if it's better than the
    PS2's, otherwise the PS2's reworked; the owner then chose the PS2's (DECISIONS). Kazarov's is a Freeverb-style comb and all-pass reverb fed a mono
    sum, shaped per mode; the SPU2 runs a fixed program per mode on its own work area, stereo in and out, at its own coarse rate, which gives the PS2

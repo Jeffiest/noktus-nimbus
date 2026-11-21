@@ -27,8 +27,8 @@ enum class Role : std::uint8_t {
 };
 Role ChannelRole(Speakers speakers, std::size_t channel);
 
-// A one-channel sound's gain on each channel. Mono layouts fold the stereo gains down.
-Gains PlaceMono(Speakers speakers, const Placement &placement);
+// A one-channel sound's gain on each channel, a positioned one heard by the listener. Mono layouts fold the stereo gains down.
+Gains PlaceMono(Speakers speakers, const Placement &placement, const Listener &listener = {});
 
 // A stereo pair's: its left's gains and its right's, onto the layout's channels, without the surround bed (AroundShare) that Around adds
 // decorrelated.
@@ -36,7 +36,8 @@ struct PairGains {
     Gains left{};
     Gains right{};
 };
-PairGains PlacePair(Speakers speakers, const Placement &placement, MusicSpread spread);
+
+PairGains PlacePair(Speakers speakers, const Placement &placement, MusicSpread spread, const Listener &listener = {});
 
 // How much of an Around pair goes to the surrounds, each side, before decorrelation: 0 where it isn't spread there.
 float AroundShare(Speakers speakers, const Placement &placement, MusicSpread spread);

@@ -2,6 +2,7 @@
 
 // Noktus's audio: sounds as objects, each placed by where it's heard, rendered onto the speakers there are (docs/AUDIO_PLAN.md, "Home theatre").
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -40,16 +41,32 @@ enum class MusicSpread : std::uint8_t {
     Front,     /**< Its left and right on the front pair alone, as in stereo. */
 };
 
+/** A point in the world, in its own units. */
+using Point = std::array<float, 3>;
+
 /** Where a sound is heard. */
 struct Placement {
     enum class Kind : std::uint8_t {
-        Front,     /**< On the front pair, panned as a stereo mix pans it: the side it's panned to at full, the other side less, to nothing at the edge. */
-        Around,    /**< A stereo pair spread as the music is (MusicSpread). A one-channel sound is heard in front, centred. */
-        Direction, /**< From a direction around the listener, between the two speakers nearest it; in stereo, panned as Front by how far to a side. */
+        Front,      /**< On the front pair, panned as a stereo mix pans it: the side it's panned to at full, the other side less, to nothing at the edge. */
+        Around,     /**< A stereo pair spread as the music is (MusicSpread). A one-channel sound is heard in front, centred. */
+        Direction,  /**< From a direction around the listener, between the two speakers nearest it; in stereo, panned as Front by how far to a side. */
+        Positioned, /**< From a place in the world: in surround, from its direction from the listener (Listener) as it now stands, worked out afresh
+                         as the listener turns, as loud as its pan in front would be; within its size, easing to that pan in front (by power), so one
+                         right at the listener doesn't swing about. In stereo and mono, panned by pan as Front, as the game panned it. */
     };
     Kind  kind = Kind::Front;
-    float pan = 0.0f;     /**< Front: -1 left, 0 centre, 1 right. */
+    float pan = 0.0f;     /**< Front and Positioned: -1 left, 0 centre, 1 right. */
     float azimuth = 0.0f; /**< Direction: radians from straight ahead, positive to the right, either way round to pi behind. */
+    Point position{};     /**< Positioned: where it is. */
+    float size = 0.0f;    /**< Positioned: how near the listener it's heard as its pan in front rather than from its direction, in the world's units. */
+};
+
+/** Who hears: where, and which ways are ahead and to the right (unit vectors, in the world's units and axes, however they're handed). Sounds above
+ *  or below are heard on the level, from their direction across. */
+struct Listener {
+    Point position{};
+    Point forward{0.0f, 0.0f, 1.0f};
+    Point right{1.0f, 0.0f, 0.0f};
 };
 
 /** Samples to play: one channel or two (left, right) interleaved, at their own rate. */
@@ -145,6 +162,9 @@ public:
     virtual void    Place(SoundId sound, const Placement &placement) = 0;
     /** Whether it's still heard: false once it has played out, been stopped, or was never started. */
     virtual bool    Playing(SoundId sound) const = 0;
+
+    /** Who hears positioned sounds (Placement::Kind::Positioned) from now on. */
+    virtual void SetListener(const Listener &listener) = 0;
 
     /** Steps a player as sound is rendered, from the next render on (up to 16 at once), until detached. */
     virtual void Attach(std::shared_ptr<Player> player) = 0;
