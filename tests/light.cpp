@@ -244,6 +244,8 @@ struct Shaded {
     bool  posed = false;       // the small quad is a mesh of its own, posed during the tick two units to the right (its shadow from 6 to 8)
     bool  shadow_only = false; // the small quad casts and isn't seen
     bool  on_top = false;      // the small quad drawn over what's there whatever its depth, so it's seen (this projection's depth runs the other way)
+    bool  cut = false;         // the small quad casts only up to x 0 (MeshDraw::cast_up along +x): its shadow from 4 to 5
+    float shift = 0.0f;        // the small quad moved along x by its transform, the cut staying where it is in the world
 };
 std::vector<int> SunShadowRow(const Shaded &shaded) {
     TestWindow         window(640, 480);
@@ -307,6 +309,11 @@ std::vector<int> SunShadowRow(const Shaded &shaded) {
     caster.key = static_cast<noktus::ObjectKey>(2);
     caster.casts_shadow = shaded.casts;
     caster.shadow_only = shaded.shadow_only;
+    if (shaded.cut) {
+        caster.cast_up = {1, 0, 0};
+        caster.cast_height = 0.0f;
+    }
+    caster.transform[12] = shaded.shift;
     if (shaded.on_top) {
         caster.material.depth_test = noktus::DepthTest::Always;
     }
@@ -613,6 +620,17 @@ int main() {
         std::printf("sun's shadow of what isn't seen: in it %d, where it would stand %d (seen %d)\n", casting, unseen[320], seen[320]);
         Check("what only casts casts its shadow", casting <= 2);
         Check("what only casts isn't seen", std::abs(unseen[320] - row[160]) <= 2 && seen[320] < row[160] - 20);
+        // Cut at x 0: its half past it casts nothing (its shadow 4 to 5, pixels 448 to 480, and not 5 to 6); moved a unit left, all of it is short
+        // of the cut and casts (3 to 5, pixels 416 to 480), moved a unit right, only what's still short of it (5 to 6, pixels 480 to 512, gone).
+        const std::vector<int> cut = SunShadowRow({.cut = true});
+        const std::vector<int> cut_left = SunShadowRow({.cut = true, .shift = -1.0f});
+        const std::vector<int> cut_right = SunShadowRow({.cut = true, .shift = 1.0f});
+        std::printf("sun's shadow cut at a height: short of it %d, past it %d; moved short of it %d %d; moved past it %d %d\n", cut[464], cut[496],
+                    cut_left[432], cut_left[464], cut_right[496], cut_right[528]);
+        Check("a caster cut at a height casts below it", cut[464] <= 2);
+        Check("and nothing past it", std::abs(cut[496] - row[160]) <= 2);
+        Check("the cut stays put in the world as its caster moves", cut_left[432] <= 2 && cut_left[464] <= 2 && std::abs(cut_right[496] - row[160]) <= 2 &&
+                                                                         std::abs(cut_right[528] - row[160]) <= 2);
     }
 
     // Ambient occlusion (step 9): the back quad darkens towards its corner with the side wall (pixel 384), and the wall towards it, a unit around it at

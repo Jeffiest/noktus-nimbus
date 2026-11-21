@@ -244,6 +244,9 @@ struct MeshDraw {
     bool          vertex_colors = false;  /**< Whether its vertices' colours count. */
     bool          point_lit = true;       /**< Whether point lights reach it, when it's lit: off for surfaces whose light is painted in, so they aren't lit twice. */
     bool          casts_shadow = false;   /**< Whether it casts a shadow from the sun (see Sun), when it's solid or a cutout in the sun's scene. */
+    Vec3          cast_up{};              /**< With casts_shadow: where it isn't zero (a unit direction in the world), only its parts up to cast_height along
+                                               it cast, so a room's ceilings and overhangs don't shade its floor while what stands under them does. */
+    float         cast_height = 0.0f;
     bool          shadow_only = false;    /**< Drawn into the sun's shadows alone (with casts_shadow), and nowhere else: not on the screen, in a reflection or
                                                in ambient occlusion. For what stands out of view whose shadow falls into it. */
     UvSource      uv_source = UvSource::Mesh;

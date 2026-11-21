@@ -143,6 +143,8 @@ public:
     bool                            IndependentBlend() const { return independent_blend_; }
     /** Whether a pass can have no depth attached and still use pipelines made for depth: depth tests pass and nothing's written. */
     bool                            RendersWithoutDepth() const { return renders_without_depth_; }
+    /** Whether a vertex shader can clip its triangles at a plane of its own (a caster's MeshDraw::cast_height). */
+    bool                            ClipDistance() const { return clip_distance_; }
     /** The widest a line can be drawn: 1 without wide lines. */
     float                           WidestLine() const { return widest_line_; }
     /** Whether depth images can be sampled (their depth alone, through DepthReadView), for TAA's nearest motion. */
@@ -280,6 +282,7 @@ private:
     std::atomic<bool>        holds_frames_ = true;
     int                      most_anisotropy_ = 0;
     bool                     independent_blend_ = false;
+    bool                     clip_distance_ = false;
     float                    widest_line_ = 1.0f;
     std::uint32_t            timestamp_bits_ = 0;
     float                    timestamp_period_ = 0.0f;

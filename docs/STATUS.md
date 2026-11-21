@@ -9,7 +9,8 @@ Stage 1, steps 6 to 10, each built as far as it goes without the owner's eye or 
 - **Step 6:** done, closed by the owner 2026-11-16: SMAA the default for now, T2x dropped; picking it by the hardware waits for the presets (step 12).
 - **Step 7:** linear and real light built (slices 0 to 6); the owner found each time of day looks good so far (2026-11-15).
 - **Step 8:** the towns' sun shadows built; dungeons and interiors (their painted maps lit, characters casting onto them) and contact shadows built
-  2026-11-16; what stands out of view still casts into it (`shadow_only`), 2026-11-16.
+  2026-11-16; what stands out of view still casts into it (`shadow_only`), 2026-11-16; dungeon maps cast below a height (pillars, walls, chests,
+  not ceilings), 2026-11-21.
 - **Step 9:** ambient occlusion built (2026-11-15), its strength and radius for the owner to judge.
 - **Step 11:** effects and post, plan agreed 2026-11-18 ([STEP11_PLAN.md](STEP11_PLAN.md)): effect scenes, fog in light (off by default, the owner's
   choice after Matataki), characters blurred by distance and modern fire (Noktus's own flames, the heat bridge gone) built; trails and the lens

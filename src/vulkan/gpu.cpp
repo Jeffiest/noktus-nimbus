@@ -512,6 +512,7 @@ void Gpu::PickDevice() {
             vkGetPhysicalDeviceFeatures(device, &features);
             most_anisotropy_ = features.samplerAnisotropy == VK_TRUE ? static_cast<int>(properties.limits.maxSamplerAnisotropy) : 0;
             independent_blend_ = features.independentBlend == VK_TRUE;
+            clip_distance_ = features.shaderClipDistance == VK_TRUE;
             widest_line_ = features.wideLines == VK_TRUE ? properties.limits.lineWidthRange[1] : 1.0f;
             can_blit_depth_ = (depth.optimalTilingFeatures & VK_FORMAT_FEATURE_BLIT_SRC_BIT) != 0 && (depth.optimalTilingFeatures & VK_FORMAT_FEATURE_BLIT_DST_BIT) != 0;
             std::uint32_t families = 0;
@@ -606,6 +607,7 @@ void Gpu::CreateDevice() {
     features.samplerAnisotropy = most_anisotropy_ > 0 ? VK_TRUE : VK_FALSE;
     features.independentBlend = independent_blend_ ? VK_TRUE : VK_FALSE; // motion's images blend apart from the scene
     features.wideLines = widest_line_ > 1.0f ? VK_TRUE : VK_FALSE;      // lines as wide as the render scale, so supersampling doesn't thin them
+    features.shaderClipDistance = clip_distance_ ? VK_TRUE : VK_FALSE;  // casters cut at their height (shadow.vert's CUT)
     VkDeviceCreateInfo info = {VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
     info.pNext = &features13;
     info.pEnabledFeatures = &features;

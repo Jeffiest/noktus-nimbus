@@ -12,7 +12,15 @@ layout(push_constant) uniform Caster {
     uint  flags;
     float missing_alpha;
     float opacity;
+    vec4  cut; // the object's points p with dot(cut, (p, 1)) > 0 cast nothing (MeshDraw::cast_height); zero, all cast
 } caster;
+
+#ifdef CUT
+out gl_PerVertex {
+    vec4  gl_Position;
+    float gl_ClipDistance[1];
+};
+#endif
 
 layout(location = 0) out vec2 v_uv;
 layout(location = 1) out float v_alpha;
@@ -21,6 +29,9 @@ const uint kVertexAlpha = 2u;
 
 void main() {
     gl_Position = caster.clip * vec4(a_position, 1.0);
+#ifdef CUT
+    gl_ClipDistance[0] = -dot(caster.cut, vec4(a_position, 1.0));
+#endif
     v_uv = a_uv;
     v_alpha = (caster.flags & kVertexAlpha) != 0u ? a_color.a : 1.0;
 }

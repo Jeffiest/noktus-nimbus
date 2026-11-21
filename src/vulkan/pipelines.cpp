@@ -47,6 +47,7 @@
 #include "shadow_frag.h"
 #include "shadow_frag_mask.h"
 #include "shadow_vert.h"
+#include "shadow_vert_cut.h"
 #include "sky_cube_comp.h"
 #include "smaa_blend_frag.h"
 #include "smaa_edges_frag.h"
@@ -376,7 +377,9 @@ void Pipelines::MakeShadowPipeline(VkPhysicalDevice physical) {
     layout.pushConstantRangeCount = 1;
     layout.pPushConstantRanges = &push;
     Check(vkCreatePipelineLayout(device_, &layout, nullptr, &shadow_layout_), "vkCreatePipelineLayout");
-    shadow_vertex_module_ = Module(k_shadow_vert, sizeof(k_shadow_vert));
+    VkPhysicalDeviceFeatures features = {};
+    vkGetPhysicalDeviceFeatures(physical, &features); // as the device was made with (Gpu::ClipDistance)
+    shadow_vertex_module_ = features.shaderClipDistance == VK_TRUE ? Module(k_shadow_vert_cut, sizeof(k_shadow_vert_cut)) : Module(k_shadow_vert, sizeof(k_shadow_vert));
     shadow_fragment_module_ = Module(k_shadow_frag, sizeof(k_shadow_frag));
 
     std::array<VkPipelineShaderStageCreateInfo, 2> stages = {};

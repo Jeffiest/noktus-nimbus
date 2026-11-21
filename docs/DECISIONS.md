@@ -160,7 +160,9 @@ someone to add later, but don't cater to them.
 9. **`__ANN` fog cards in d06.** Transparent cards in Stage 1; volumetrics later.
 10. **`CHARA_AMBIENT` ground tints.** A colour value in Stage 1.
 11. **Water.** The tint is water colour by depth, and real reflections get added.
-12. **Dungeon map parts cast shadows,** with a check that rooms don't go too dark.
+12. **Dungeon map parts cast shadows,** with a check that rooms don't go too dark. **Only up to a height** (the owner, 2026-11-21, seeing only
+    Toan cast: "chests and pillars ... keeping ceilings and overhangs out"): pillars, walls, chests and Atla cast below a height just above the
+    player's head, and nothing above it does, so ceilings and overhangs never shade the floor (`MeshDraw::cast_up`, `cast_height`).
 13. **Dungeons' and interiors' painted surfaces are lit by real light** (the owner, 2026-11-16, choosing "Light the painted surfaces" over darkening
     them by a fixed share), so real shadows fall on them as in the towns. This replaces decision 1's "real light only on characters and moving
     things" for interiors, and the dungeons' self-lit (`__C`) floors are lit too. Their look changes more: what's painted (interiors' furniture

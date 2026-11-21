@@ -117,6 +117,7 @@ struct ShadowConstants {
     std::uint32_t flags;
     float         missing_alpha; // the alpha that stands in where the texture's doesn't count, as on the screen
     float         opacity;       // the draw's own
+    float         cut[4];        // with clip distances (shadow.vert's CUT): in the object, the plane above which nothing casts; zero, none
 };
 constexpr std::uint32_t kShadowCutout = 1;         // casts only where its alpha passes
 constexpr std::uint32_t kShadowVertexAlpha = 2;    // its vertices' alpha counts

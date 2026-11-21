@@ -40,6 +40,13 @@ add_custom_command(
             ${CMAKE_CURRENT_SOURCE_DIR}/src/vulkan/shaders/shadow.frag
     DEPENDS src/vulkan/shaders/shadow.frag)
 list(APPEND NOKTUS_SHADERS ${NOKTUS_SHADER_DIR}/shadow_frag_mask.h)
+# The shadow's vertex shader cutting a caster at its height (MeshDraw::cast_height), where clip distances are offered.
+add_custom_command(
+    OUTPUT ${NOKTUS_SHADER_DIR}/shadow_vert_cut.h
+    COMMAND ${GLSLANG_VALIDATOR} -V --target-env vulkan1.3 --quiet -DCUT --vn k_shadow_vert_cut -o ${NOKTUS_SHADER_DIR}/shadow_vert_cut.h
+            ${CMAKE_CURRENT_SOURCE_DIR}/src/vulkan/shaders/shadow.vert
+    DEPENDS src/vulkan/shaders/shadow.vert)
+list(APPEND NOKTUS_SHADERS ${NOKTUS_SHADER_DIR}/shadow_vert_cut.h)
 # Meshes' own fragment shader, with and without motion: draw2d.frag lighting each pixel of a lit mesh.
 foreach(variant mesh_frag mesh_frag_motion mesh_frag_refract)
     set(defines -DMESH)

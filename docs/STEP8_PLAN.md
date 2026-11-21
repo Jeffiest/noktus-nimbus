@@ -79,6 +79,12 @@ From the survey ("Lighting, shadow and water survey" in `MoonSea/MoonSea-notes.m
   - **Only what stands casts, indoors and underground.** Tried first with the maps casting too: their ceilings, decks and canopies put every floor in
     shade, and the Wise Owl Forest lost its green main light to a blue ambient. So indoors and in the dungeons the map receives and doesn't cast
     (the mirror's `casts_shadow`: the Ground pass casts only outdoors); characters, monsters and moving parts cast onto it.
+  - **Dungeon maps cast up to a height, 2026-11-21** (decision 12, the owner's choice after seeing only Toan cast). The map, its chests and Atla
+    cast again in the dungeons, cut at a height in the world (`MeshDraw::cast_up` and `cast_height`): `shadow.vert`'s `CUT` variant clips each
+    caster there by `gl_ClipDistance`, the plane carried into the object's own space. Chronicle cuts 20 units above the player's feet
+    (`render::SetMapCastsBelow`), just above Toan's head: in Divine Beast Cave the walls lean in from about 30 up, and by 60 shade the whole floor.
+    Without clip distances a cut caster casts nothing, as before. `world_casts` stays off underground, so ambient occlusion still takes the main
+    light there. `tests/light.cpp` checks a cut caster casts below the cut alone, the cut staying put as it moves. Interiors are unchanged.
   - **The dungeons' self-lit maps are lit** (`render::SetPaintedLit` around `DrawMap`, `frame.cpp`): a frame named 'C' takes half its painted colour
     as ambient and half from the main light, which is made as strong as lets a floor it falls on show its painted colour exactly (from no lower than
     a cosine of 0.35). Unshadowed floors look as before; a shadow takes half, as the game's dungeon shadows did (0x40). Lamps (`FrameNameIsLight`)

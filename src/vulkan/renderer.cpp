@@ -2609,8 +2609,10 @@ private:
 
     bool Casts(const Tick::MeshRecord &record, std::size_t index) const {
         const DrawClass draw_class = record.classed.draw_class;
+        // Cut at its height, without clip distances: nothing rather than its ceiling over everything.
+        const bool cut = record.draw.cast_up.x != 0.0f || record.draw.cast_up.y != 0.0f || record.draw.cast_up.z != 0.0f;
         return record.draw.casts_shadow && index < kMostObjects && (draw_class == DrawClass::Opaque || draw_class == DrawClass::Cutout) &&
-               record.view == light_view_ && record.projection == light_projection_ && record.draw.index_count > 0;
+               record.view == light_view_ && record.projection == light_projection_ && record.draw.index_count > 0 && (!cut || gpu_.ClipDistance());
     }
 
     // Poses before the sun's shadows the meshes that cast them, so a shadow has its body's pose: each caster's mesh posed once in the tick, and not drawn
@@ -2681,8 +2683,8 @@ private:
     }
 
     // One mesh as depth alone, through the bound depth pipeline (ShadowLayout), from its object to clip: a cutout only where its alpha passes, by the
-    // screen's own rules.
-    void DrawDepth(VkCommandBuffer commands, const Tick &tick, const DepthDraw &draw, const Mat4 &clip) {
+    // screen's own rules. As a caster, cut at its height (MeshDraw::cast_height), with object_world its object's place in the world.
+    void DrawDepth(VkCommandBuffer commands, const Tick &tick, const DepthDraw &draw, const Mat4 &clip, const Mat4 *object_world = nullptr) {
         const Tick::MeshRecord &record = tick.meshes[draw.index];
         const Material         &material = record.draw.material;
         const bool              textured = material.albedo != TextureId::None;
@@ -2696,6 +2698,14 @@ private:
                           (material.black_is_clear ? kShadowBlackIsClear : 0u) | (draw.character ? kShadowCharacter : 0u);
         constants.missing_alpha = material.missing_alpha;
         constants.opacity = record.draw.opacity;
+        const Vec3 &up = record.draw.cast_up;
+        if (object_world != nullptr && (up.x != 0.0f || up.y != 0.0f || up.z != 0.0f)) {
+            // The world's plane up . x - height = 0 in the object: (up, -height) through each of the object's columns.
+            for (int column = 0; column < 4; column++) {
+                const float *c = object_world->data() + column * 4;
+                constants.cut[column] = up.x * c[0] + up.y * c[1] + up.z * c[2] - record.draw.cast_height * c[3];
+            }
+        }
         const VkDescriptorImageInfo albedo = {pipelines_.SamplerFor(material), image.view, image.surface ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         VkWriteDescriptorSet        write = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
         write.descriptorCount = 1;
@@ -2867,7 +2877,7 @@ private:
             // Pushed back by a texel's worth, and more where the surface turns from the sun, so a surface doesn't shadow itself.
             vkCmdSetDepthBias(commands, 1.0f, 0.0f, 1.5f);
             for (const DepthDraw &caster : casters) {
-                DrawDepth(commands, tick, caster, Multiply(cascade_clips_[cascade], object_worlds_[caster.index]));
+                DrawDepth(commands, tick, caster, Multiply(cascade_clips_[cascade], object_worlds_[caster.index]), &object_worlds_[caster.index]);
             }
             vkCmdEndRendering(commands);
         }
