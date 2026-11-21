@@ -75,6 +75,16 @@ The owner's answers of 2026-11-21, each the recommendation:
     feedback effects read (`last_frame_`), which a lean tick doesn't make: where the tick before played lean, a tick that reads it first takes
     the last frame shown (a refresh older at most) in its place, so an effect starting never sees a stale picture. The owner allows Chronicle's
     own rendering code to change for it, gameplay untouched (2026-11-21).
+  - **Built 2026-11-21** (`PlaysLean`, `RunsLean`, `PlayLeanTicksScreen`; `VulkanHost::lean_ticks`, Chronicle's `DC_NOKTUS_LEAN_TICKS=0` to compare).
+    Lean, a tick's first playing runs its updates, what's drawn into surfaces and the blits between them, and the sun's shadow map (kept for the
+    frames between ticks), and nothing on the screen. It isn't lean where it reads depth, samples its own copies of the screen or the last
+    picture, draws refracting water where it'd fall back on the last picture, or draws into a surface sharing the scene's depth. What a lean tick
+    skipped is made when wanted: the next tick, sampling it or not copying into the same places again, has the lean tick's screen played first
+    (only its screen); a picture read back after one, the same. The review's first round found the reflection's state left from the last frame,
+    a picture read after a lean playing undrawn, older skipped copies forgotten, and two hidden readers; all fixed, the second round clean.
+    `tests/paced.cpp`'s feedback through ticks (the last picture moved along tick by tick) covers the replay. Measured on the hill, windowed,
+    against `DC_NOKTUS_LEAN_TICKS=0` in turn: frames shown 803 to 1,064 in 5 s, 6.2 to 4.7 ms on average, the slowest 1% 9.7 to 9.3 ms, a
+    tick's work on the render thread 4.3 to 3.3 ms; pictures in Norune, the Wise Owl Forest and the title the same but for the FPS counter.
   - **Then slice 1d, no hidden frame at all** (the owner, 2026-11-21: "yes and then continue", after asking whether this is the modern way):
     modern engines draw only frames that are shown, and answer what the game reads back from them. The game's depth reads answered from the
     last frame shown, a frame late, and its feedback effects (the title's trails) always reading the last frame shown in place of the tick's

@@ -77,6 +77,7 @@ struct VulkanHost {
                                                             its own colour scattered back, small waves on its surface, and what it reflects by the angle it's seen at. 0 for water as the game drew it. */
     bool          planar_reflections = true;           /**< At start: see SetPlanarReflections. */
     float         world_units_per_metre = 1.0f;        /**< How many of the scene's units make a metre: water's waves and ambient occlusion's reach are sized by it. */
+    bool          lean_ticks = true;                   /**< Paced, a tick's first playing (drawn, never shown) draws only what lasts past it when nothing reads its screen or depth back: its updates and what's drawn into surfaces. The frames shown draw the screen whole. Off, every first playing draws it all. */
     bool          keep_far_cascades = true;            /**< Between a tick's frames, only the sun's near cascade is drawn again, the far ones kept from the tick's first playing (a far shadow a tick behind at most). Off, every frame draws them all. */
     bool          ambient_occlusion = true;            /**< With linear, what's lit there darkened where its surroundings close it in (corners, and where things meet): the ambient, point lights and lights casting no real shadow, never the sun's light where its shadows fall. */
     float         occlusion_strength = 2.0f;           /**< With ambient_occlusion, how strongly: the share of that light reaching raised to this, 1 as GTAO works it out, more darker, 0 none. 2, the owner finding 1 too faint (2026-11-17). */

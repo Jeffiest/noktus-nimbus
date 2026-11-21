@@ -997,6 +997,8 @@ public:
         }
         if (moment) {
             DrawMoment(*moment, !host_.paced);
+        } else if (last_drawn_lean_ && newest_ != nullptr) {
+            PlayLeanTicksScreen(); // the last frame drawn left the screen alone: the tick's picture, drawn now
         }
         vkDeviceWaitIdle(gpu_.Device());
         const VkFormat        format = sent == DisplayOutput::Hdr10 ? VK_FORMAT_A2B10G10R10_UNORM_PACK32 : sent == DisplayOutput::ScRgb ? VK_FORMAT_R16G16B16A16_SFLOAT : kReadFormat;
@@ -1380,7 +1382,26 @@ private:
                 link_seconds_ += Now() - started;
             });
         }
+        // The tick before, played lean, has its screen played now where this one reads what it didn't make (its picture, a copy of its screen), or
+        // won't copy the screen into the same place again: so what a lean tick skipped is only ever the newest tick's, and made when wanted.
+        if (newest_lean_ && newest_ != nullptr) {
+            const std::vector<TextureId> next = ScreenCopies(*tick);
+            const bool                   copied_again = std::ranges::all_of(skipped_, [&](TextureId texture) {
+                return texture == last_frame_ || std::ranges::binary_search(next, texture);
+            });
+            if (!copied_again || SamplesAny(*tick, skipped_)) {
+                PlayLeanTicksScreen();
+            }
+        }
+        newest_lean_ = false;
+        skipped_.clear();
+        lean_ = PlaysLean(*tick);
         Play(*tick, nullptr, !host_.paced);
+        newest_lean_ = std::exchange(lean_, false);
+        if (newest_lean_) {
+            skipped_ = ScreenCopies(*tick);
+            skipped_.push_back(last_frame_);
+        }
         for (const TextureId texture : tick->retire_textures) {
             RetireTexture(texture);
         }
@@ -1391,6 +1412,104 @@ private:
         before_ = newest_;
         newest_ = tick;
         return freed;
+    }
+
+    // The textures a tick copies the screen into.
+    static std::vector<TextureId> ScreenCopies(const Tick &tick) {
+        std::vector<TextureId> copies;
+        for (const Tick::Command &command : tick.commands) {
+            if (const auto *grab = std::get_if<Tick::GrabScreen>(&command)) {
+                copies.push_back(grab->surface);
+            } else if (const auto *blit = std::get_if<Tick::Blit>(&command); blit != nullptr && blit->from == TextureId::None && blit->to != TextureId::None) {
+                copies.push_back(blit->to);
+            }
+        }
+        std::ranges::sort(copies);
+        return copies;
+    }
+
+    // Whether anything in a tick samples one of these textures: a mesh, a 2D draw, a blit from it.
+    static bool SamplesAny(const Tick &tick, std::span<const TextureId> textures) {
+        const auto among = [&](TextureId texture) { return texture != TextureId::None && std::ranges::find(textures, texture) != textures.end(); };
+        for (const Tick::MeshRecord &record : tick.meshes) {
+            if (among(record.draw.material.albedo) || among(record.draw.water_pattern)) {
+                return true;
+            }
+        }
+        for (const Tick::FlatRecord &record : tick.flats) {
+            if (among(record.material.albedo)) {
+                return true;
+            }
+        }
+        for (const Tick::Command &command : tick.commands) {
+            if (const auto *blit = std::get_if<Tick::Blit>(&command); blit != nullptr && among(blit->from)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Whether a tick's first playing can leave the screen alone (VulkanHost::lean_ticks): paced, where it's never shown, and nothing in the tick reads
+    // the screen back: no depth read, nothing sampling its own copies of the screen or the last tick's picture. And it only copies the screen where
+    // the tick before did the same (as a town's water copy, every tick, sampled by nothing of Noktus's): a copy made once is played whole, since
+    // what samples it may come ticks later. A tick that then reads what one played lean skipped has its screen played first (Advance).
+    bool PlaysLean(const Tick &tick) const {
+        if (!host_.paced || !host_.lean_ticks) {
+            return false;
+        }
+        TextureId target = TextureId::None;
+        for (std::size_t index = 0; index < tick.commands.size(); index++) {
+            const Tick::Command &command = tick.commands[index];
+            if (std::holds_alternative<Tick::ReadDepth>(command) || std::holds_alternative<Tick::CopySceneDepth>(command)) {
+                return false;
+            }
+            if (const auto *to = std::get_if<Tick::DrawTo>(&command)) {
+                target = to->target;
+                // A surface drawn against the scene's depth, which a lean playing leaves undrawn.
+                if (const auto found = textures_.find(target);
+                    found != textures_.end() && found->second.surface && found->second.depth == VK_NULL_HANDLE && !found->second.depth_deferred) {
+                    return false;
+                }
+            }
+            // Water that can't be drawn from the screen (into a surface, or in the interface after the split) is drawn from the last tick's picture.
+            if (const auto *mesh = std::get_if<Tick::Mesh>(&command)) {
+                const Tick::MeshRecord &record = tick.meshes[mesh->index];
+                if (record.draw.refracts && (target != TextureId::None || record.interface_target || tick.passes[index] == Pass::Menu)) {
+                    return false;
+                }
+            }
+        }
+        std::vector<TextureId> read = ScreenCopies(tick);
+        read.push_back(last_frame_);
+        return !SamplesAny(tick, read);
+    }
+
+    // The screen of the newest tick, played lean, played now (only the screen: its updates and surfaces are done), so its picture and its copies of the
+    // screen are made.
+    void PlayLeanTicksScreen() {
+        screen_only_ = true;
+        Play(*newest_, nullptr, false);
+        screen_only_ = false;
+        newest_lean_ = false;
+        skipped_.clear();
+    }
+
+    // In a lean first playing, whether a command runs: what lasts past the frame (updates, and what's drawn into a surface, but not from the screen),
+    // and nothing on the screen. Playing only the screen of a tick played lean, the rest.
+    bool RunsLean(const Tick::Command &command) const {
+        if (std::holds_alternative<Tick::DrawTo>(command)) {
+            return true;
+        }
+        if (std::holds_alternative<Tick::UpdateMesh>(command) || std::holds_alternative<Tick::UpdateTexture>(command)) {
+            return lean_;
+        }
+        if (std::holds_alternative<Tick::GrabScreen>(command)) {
+            return screen_only_;
+        }
+        if (const auto *blit = std::get_if<Tick::Blit>(&command)) {
+            return (blit->from != TextureId::None && blit->to != TextureId::None) == lean_;
+        }
+        return (drawing_to_ != TextureId::None) == lean_;
     }
 
     // Everything sized from the window, made again. What's in the surfaces comes across, for a surface written once and only read since.
@@ -1964,20 +2083,32 @@ private:
             planar_now_ = planar_.load();
             environment_up_ = EnvironmentUp(tick);
             occlusion_on_ = false;
-            FindReflection(tick);
-            PoseCastersEarly(tick, plan);
-            Stamp(kShadowsSpan);
-            RenderShadows(tick);
-            Stamp(kOcclusionSpan);
-            RenderOcclusion(tick, plan);
-            Stamp(kReflectionSpan);
-            RenderReflection(tick, plan);
-            Stamp(kProbeSpan);
-            RenderProbeFace(tick, plan);
-            Stamp(kStarting); // the first pass takes it over
+            if (lean_) {
+                // The sun's shadow map isn't the screen: drawn here, it's kept for the frames between ticks, which then draw only the near cascade.
+                FindReflection(tick); // this tick's water, not the last frame's, before the casters are posed
+                PoseCastersEarly(tick, plan);
+                Stamp(kShadowsSpan);
+                RenderShadows(tick);
+                Stamp(kStarting);
+            } else {
+                FindReflection(tick);
+                PoseCastersEarly(tick, plan);
+                Stamp(kShadowsSpan);
+                RenderShadows(tick);
+                Stamp(kOcclusionSpan);
+                RenderOcclusion(tick, plan);
+                Stamp(kReflectionSpan);
+                RenderReflection(tick, plan);
+                Stamp(kProbeSpan);
+                RenderProbeFace(tick, plan);
+                Stamp(kStarting); // the first pass takes it over
+            }
             for (const std::uint32_t index : plan) {
                 if (early_[index] != 0) {
                     continue; // played already, before the sun's shadows
+                }
+                if ((lean_ || screen_only_) && !RunsLean(tick.commands[index])) {
+                    continue;
                 }
                 TimePass(tick.passes[index]);
                 playing_pass_ = tick.passes[index];
@@ -2001,6 +2132,7 @@ private:
             throw;
         }
         EndFrame();
+        last_drawn_lean_ = lean_;
         frame_continues_ = follows_ != Follows::Nothing; // what ReadMotion says of the images this frame left
         // Paced, a tick's first playing is drawn but never shown, and nor are frames drawn to be read: what's shown follows the frame shown before it.
         if (keeps_history_) {
@@ -4683,6 +4815,16 @@ private:
     void EndFrame() {
         Frame &frame = frames_[frame_index_];
         Stamp(kFinishing);
+        if (lean_) {
+            // Nothing was drawn on the screen: no picture to finish or keep. The screen ends as every frame leaves it.
+            PauseRendering();
+            playing_ = false;
+            Barrier(frame.commands, Screen().image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                    VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+            Stamp(kFinishing); // the frame's end
+            SendFrame(frame);
+            return;
+        }
         FinishScene();
         // Before the interface goes on.
         if (scaled_) {
@@ -7196,6 +7338,11 @@ private:
         std::array<float, kMostCascades> texels{};
     };
     FarCascades                           far_cascades_;
+    bool                                  lean_ = false;           // this frame is a tick's first playing that leaves the screen alone (PlaysLean)
+    bool                                  newest_lean_ = false;    // the newest tick's first playing was so
+    bool                                  screen_only_ = false;    // this frame plays only the screen of a tick played lean, which a later tick reads
+    bool                                  last_drawn_lean_ = false; // the last frame drawn was a lean first playing: the screen holds no picture
+    std::vector<TextureId>                skipped_;                // what the newest tick, played lean, didn't make: its copies of the screen and picture
     bool                                  keep_far_cascades_ = false; // this frame draws only the near cascade
     struct PlacedImmediate {
         bool         placed = false;
