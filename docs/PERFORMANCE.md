@@ -37,3 +37,28 @@ Run-to-run spread: GPU median 0.4%, game median 1.6%.
 | town_queens | 0.63 | 0.32 | 0.41 |
 
 No data, since the log printed too little for them: floor_select, bait_board, interior_i01h01_day, interior_i01h01_evening, interior_i01h01_night.
+
+## Noktus before step 12's optimisation
+
+The same machine, 2026-11-21, Release at Chronicle `28ae9680` with Noktus's step 12 spans, 1920x1080, offscreen, by `build/shift/perf_set.sh`
+(`perf.py`, one scene at a time), SMAA, defaults otherwise. GPU milliseconds a frame (each one a tick's first playing, offscreen): the whole, and
+the work before the scene's first pass. Kazarov's GPU time above was 0.1 to 0.4 ms; Noktus's whole is the real light, shadows, water,
+occlusion and post it adds.
+
+| Scene | whole | worst | shadows | occlusion | reflection |
+|---|---|---|---|---|---|
+| title | 1.96 | 2.53 | 0 | 0.34 | 0 |
+| attract | 1.84 | 2.59 | 0 | 0.34 | 0 |
+| norune_day | 2.39 | 2.97 | 0.15 | 0.34 | 0.13 |
+| norune_night | 2.48 | 3.15 | 0.14 | 0.32 | 0.14 |
+| norune_hill (the whole town from the Mayor's hill) | 4.49 | 5.26 | 1.16 | 0.32 | 0.18 |
+| matataki | 2.80 | 3.38 | 0.36 | 0.30 | 0 |
+| queens_night | 3.94 | 4.60 | 0.73 | 0.52 | 0.20 |
+| muska | 3.94 | 5.96 | 1.11 | 0.48 | 0.44 |
+| interior (i01h01) | 2.14 | 2.71 | 0.08 | 0.42 | 0 |
+| dungeon_dbc (the boss floor, its map casting) | 1.54 | 2.63 | 0.10 | 0.22 | 0 |
+| dungeon_wof | 2.69 | 3.28 | 0.67 | 0.26 | 0 |
+| dungeon_shipwreck | 2.41 | 3.13 | 0.43 | 0.31 | 0 |
+
+Windowed (`perf_win.py`, immediate, 1080p), the hill: frames 2.7 to 4.7 ms on average, the slowest 1% 8.2 ms. The slowest are a tick's first
+playing, 3.6 ms of the render thread's work (recording the tick) before its GPU work, the two in series with one frame ahead.

@@ -46,9 +46,13 @@ constexpr std::uint32_t kFramesInFlight = 2;
 constexpr std::uint32_t kMostTimestamps = 128;
 // What a span of a frame's GPU time counts towards, beside the passes.
 constexpr VkClearDepthStencilValue kFrameDepthClear = {0.0f, 0}; // what a frame's depth starts as: reverse depth, so 0 is far
+constexpr std::uint8_t  kShadowsSpan = 250; // the work before the scene's first pass, each its own
+constexpr std::uint8_t  kOcclusionSpan = 251;
+constexpr std::uint8_t  kReflectionSpan = 252;
+constexpr std::uint8_t  kProbeSpan = 253;
 constexpr std::uint8_t  kStarting = 254; // before the first pass, which takes it over
 constexpr std::uint8_t  kFinishing = 255;
-static_assert(static_cast<std::size_t>(Pass::Count) < kStarting);
+static_assert(static_cast<std::size_t>(Pass::Count) < kShadowsSpan);
 constexpr VkDeviceSize  kVertexBytes = 16u << 20;
 constexpr std::size_t   kMostObjects = 16384;
 constexpr VkDeviceSize  kObjectBytes = kObjectStride * kMostObjects;
@@ -943,10 +947,15 @@ public:
                     gpu.mean_pass[i] = gpu_pass_[i] / frames;
                 }
                 gpu.mean_finish = gpu_finish_ / frames;
+                gpu.mean_shadows = gpu_before_[0] / frames;
+                gpu.mean_occlusion = gpu_before_[1] / frames;
+                gpu.mean_reflection = gpu_before_[2] / frames;
+                gpu.mean_probe = gpu_before_[3] / frames;
             }
             gpu_frames_ = 0;
             gpu_frame_ = gpu_worst_ = gpu_finish_ = 0.0;
             gpu_pass_.fill(0.0);
+            gpu_before_.fill(0.0);
         }
         report.memory = gpu_.TakeMemoryInUse();
         report.mean_frame_work = report.frames != 0 ? frame_work_ * 1000.0 / static_cast<double>(report.frames) : 0.0;
@@ -1957,10 +1966,15 @@ private:
             occlusion_on_ = false;
             FindReflection(tick);
             PoseCastersEarly(tick, plan);
+            Stamp(kShadowsSpan);
             RenderShadows(tick);
+            Stamp(kOcclusionSpan);
             RenderOcclusion(tick, plan);
+            Stamp(kReflectionSpan);
             RenderReflection(tick, plan);
+            Stamp(kProbeSpan);
             RenderProbeFace(tick, plan);
+            Stamp(kStarting); // the first pass takes it over
             for (const std::uint32_t index : plan) {
                 if (early_[index] != 0) {
                     continue; // played already, before the sun's shadows
@@ -4510,14 +4524,21 @@ private:
         const double        to_ms = static_cast<double>(gpu_.TimestampPeriod()) / 1e6;
         const auto          between = [&](std::uint32_t from, std::uint32_t to) { return static_cast<double>((times[to] - times[from]) & valid) * to_ms; };
         const std::scoped_lock times_hand(gpu_times_lock_);
+        // The frame's start counts towards its first pass, past the work before the scene; or its finishing, where nothing played named a pass.
+        double start = 0.0;
         for (std::uint32_t i = 0; i + 1 < stamped; i++) {
             const std::uint8_t span = frame.spans[i];
-            if (span == kFinishing || span == kStarting) { // a start no pass took over: nothing played named one
-                gpu_finish_ += between(i, i + 1);
+            if (span == kStarting) {
+                start += between(i, i + 1);
+            } else if (span == kFinishing) {
+                gpu_finish_ += between(i, i + 1) + std::exchange(start, 0.0);
+            } else if (span >= kShadowsSpan) {
+                gpu_before_[span - kShadowsSpan] += between(i, i + 1);
             } else if (span < gpu_pass_.size()) {
-                gpu_pass_[span] += between(i, i + 1);
+                gpu_pass_[span] += between(i, i + 1) + std::exchange(start, 0.0);
             }
         }
+        gpu_finish_ += start;
         const double whole = between(0, stamped - 1);
         gpu_frames_++;
         gpu_frame_ += whole;
@@ -6937,6 +6958,7 @@ private:
     double                                gpu_worst_ = 0.0;
     double                                gpu_finish_ = 0.0;
     std::array<double, static_cast<std::size_t>(Pass::Count)> gpu_pass_{};
+    std::array<double, 4>                 gpu_before_{}; // the sun's shadows, occlusion, reflection, the probe's face (kShadowsSpan on)
     std::vector<HdrPatch>                 patches_;
     std::atomic<double>                   frame_limit_;
     double                                measuring_since_ = 0.0; // render thread: when a limit began waiting for the refresh to be measured

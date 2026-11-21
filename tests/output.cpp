@@ -307,13 +307,13 @@ int main() {
         }
         const noktus::GpuTimes gpu = noktus::TakePace(*renderer).gpu;
         if (gpu.measured) {
-            double spans = gpu.mean_finish;
+            double spans = gpu.mean_finish + gpu.mean_shadows + gpu.mean_occlusion + gpu.mean_reflection + gpu.mean_probe;
             for (const double pass : gpu.mean_pass) {
                 spans += pass;
             }
             const auto of = [&](noktus::Pass pass) { return gpu.mean_pass[static_cast<std::size_t>(pass)]; };
             Check("frames drawn are timed on the GPU", gpu.frames >= 2 && gpu.mean_frame > 0.0 && gpu.worst_frame >= gpu.mean_frame);
-            Check("and their passes and finishing add up to the whole", std::fabs(spans - gpu.mean_frame) < 1e-6);
+            Check("and their passes, the work before the scene and finishing add up to the whole", std::fabs(spans - gpu.mean_frame) < 1e-6);
             Check("a pass that drew took some of it, and one that didn't took none", of(noktus::Pass::Ground) > 0.0 && of(noktus::Pass::Sky) == 0.0 && of(noktus::Pass::Menu) == 0.0);
             const noktus::GpuTimes again = noktus::TakePace(*renderer).gpu;
             Check("a report starts a new count", again.frames == 0 && again.mean_frame == 0.0 && again.mean_pass[static_cast<std::size_t>(noktus::Pass::Ground)] == 0.0);

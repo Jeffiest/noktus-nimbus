@@ -149,6 +149,12 @@ struct GpuTimes {
     double        worst_frame = 0.0;
     std::array<double, static_cast<std::size_t>(Pass::Count)> mean_pass{}; /**< Of mean_frame, each pass's commands as played, the frame's start counted in the first. */
     double        mean_finish = 0.0; /**< And the rest: the interface laid over the screen, the picture kept, the output pass to the window, and a frame's start when nothing in it named a pass. */
+    /** Of mean_frame, the work done before the scene's first pass: the sun's shadow map, ambient occlusion (its depth and its occlusion), the planar reflection, and a
+     *  face of the area's probe. Not counted in mean_pass. */
+    double        mean_shadows = 0.0;
+    double        mean_occlusion = 0.0;
+    double        mean_reflection = 0.0;
+    double        mean_probe = 0.0;
 };
 
 /** GPU memory held when the report was taken, and the most at once since the one before. */
