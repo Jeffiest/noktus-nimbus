@@ -201,7 +201,7 @@ WAV, tick for tick (`AUDIO_WAV`), and Noktus's output gets the same.
    same calls (`sound::Audio()`, `DC_AUDIO_ENGINE=kazarov` for Kazarov's); Noktus's has a sequence player a port (music on the music bus, the
    ambient loop's on ambience, the rest effects), the custom soundtrack's recording in a sequence's place (stereo all around, at its gain on the
    port's volume, looping between its marks), the effect messages decoded onto the players, a core's key off (`AudioEngine::ReleasePool`), the
-   reverb at the game's EVOL, mono, surround (5.1; `DC_AUDIO_SPEAKERS=7.1` to try 7.1), the master volume, the limiter on, and the WAV capture
+   reverb at the game's EVOL, mono, surround (5.1; 7.1 from step 4 on), the master volume, the limiter on, and the WAV capture
    pumped on the game's ticks as Kazarov's was. Banks and sequences from the published documents, or the pack's own through Kazarov's readers.
    Compared in the game (`runs/swap-audio`, each through both engines): the title's envelope 0.987 and its loudness the same, Norune at noon 0.968,
    walking about Norune 0.977, Matataki 0.965 (8 % louder: its reverb); the opening 0.855 and a third louder with its heavy reverb (depths 50 to
@@ -225,8 +225,10 @@ WAV, tick for tick (`AUDIO_WAV`), and Noktus's output gets the same.
      an instance that has one standing.
    **Step 4, built 2026-11-21 (Chronicle):** Audio > Interpolation (`audio.interpolation`, "ps2" or "cubic"; PS2 by default), in the four
    languages, set live (`Backend::SetInterpolation`); Kazarov's mixer keeps its own.
+   - Audio > Sound offers 5.1 and 7.1 (`audio.sound` "5.1" or "7.1", the older "surround" read as 5.1), the owner's ask of 2026-11-21, in
+     place of `DC_AUDIO_SPEAKERS`; Kazarov's mixer plays either as 5.1.
    - Left for the owner: Kazarov's audio leaving the build (when the owner says); the reverb's strength and the decay's order by ear against
-     the PS2; 7.1 on the Options screen (today `DC_AUDIO_SPEAKERS=7.1`).
+     the PS2.
 
 ## Open questions
 
