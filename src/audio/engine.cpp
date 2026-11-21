@@ -169,6 +169,7 @@ struct Voice {
     bool                           placed = false; // gains set yet: a new voice starts where it's asked, not ramped up from silence
     bool                           stopping = false;
     bool                           ended = false;
+    bool                           held = false; // silent where it stands (Hold)
 };
 
 struct StartCommand {
@@ -184,6 +185,14 @@ struct ReleaseCommand {
     std::uint64_t id;
 };
 
+struct HoldCommand {
+    std::uint64_t id;
+    bool          held;
+};
+
+struct PoolCommand {
+    std::size_t pool;
+};
 struct PitchCommand {
     std::uint64_t id;
     float         pitch;
@@ -228,7 +237,7 @@ struct SpreadCommand {
     MusicSpread spread;
 };
 
-using Command = std::variant<StartCommand, StopCommand, ReleaseCommand, PitchCommand, VolumeCommand, AttachCommand, DetachCommand, ListenerCommand, ReverbCommand, InterpolationCommand, PlaceCommand, BusCommand, MasterCommand, SpreadCommand>;
+using Command = std::variant<StartCommand, StopCommand, ReleaseCommand, PitchCommand, VolumeCommand, PoolCommand, HoldCommand, AttachCommand, DetachCommand, ListenerCommand, ReverbCommand, InterpolationCommand, PlaceCommand, BusCommand, MasterCommand, SpreadCommand>;
 
 class Engine final : public AudioEngine {
 public:
@@ -325,6 +334,10 @@ public:
     void Detach(const std::shared_ptr<Player> &player) override { Send(DetachCommand{player.get()}); }
 
     void SetListener(const Listener &listener) override { Send(ListenerCommand{listener}); }
+
+    void ReleasePool(std::size_t pool) override { Send(PoolCommand{pool}); }
+
+    void Hold(SoundId sound, bool held) override { Send(HoldCommand{static_cast<std::uint64_t>(sound), held}); }
 
     void SetInterpolation(Interpolation interpolation) override { Send(InterpolationCommand{interpolation}); }
 
@@ -578,6 +591,16 @@ private:
                     reverbs_[step.pool].Set(step.mode, step.volume);
                 } else if constexpr (std::is_same_v<Step, InterpolationCommand>) {
                     interpolation_ = step.interpolation;
+                } else if constexpr (std::is_same_v<Step, HoldCommand>) {
+                    if (Voice *voice = Find(step.id)) {
+                        voice->held = step.held;
+                    }
+                } else if constexpr (std::is_same_v<Step, PoolCommand>) {
+                    for (Voice &voice : voices_) {
+                        if (voice.spu && voice.spu->pool == static_cast<int>(step.pool)) {
+                            voice.spu->envelope.Release();
+                        }
+                    }
                 } else if constexpr (std::is_same_v<Step, ListenerCommand>) {
                     listener_ = step.listener;
                 } else if constexpr (std::is_same_v<Step, BusCommand>) {
@@ -760,6 +783,11 @@ private:
         }
         for (Voice &voice : voices_) {
             if (voice.ended) {
+                continue;
+            }
+            if (voice.held) {
+                // Held: silent where it stands, its place kept. Stopped while held it ends at once, not fading from where it was held.
+                voice.ended = voice.stopping;
                 continue;
             }
             const float level = voice.stopping ? 0.0f : master_ * bus_volumes_[std::min(static_cast<std::size_t>(voice.play.bus), kBuses - 1)] * Level(voice.play.volume);

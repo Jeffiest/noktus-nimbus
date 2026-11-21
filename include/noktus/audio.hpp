@@ -184,6 +184,10 @@ public:
     virtual void    Stop(SoundId sound) = 0;
     /** Lets it go: one played as the SPU2's (Play::spu) goes into its envelope's release and ends when that's silent; any other stops. */
     virtual void    Release(SoundId sound) = 0;
+    /** Holds it where it is, silent, until let go again (false): a recording paused, to carry on from the same place. */
+    virtual void Hold(SoundId sound, bool held) = 0;
+    /** Lets go of every voice in a pool (Spu::pools), as Release does each, the SPU2's key off of a whole core. */
+    virtual void ReleasePool(std::size_t pool) = 0;
     /** Its pitch from now on, as Play::pitch. */
     virtual void    SetPitch(SoundId sound, float pitch) = 0;
     virtual void    SetVolume(SoundId sound, float volume) = 0;

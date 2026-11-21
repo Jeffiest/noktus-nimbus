@@ -38,6 +38,7 @@ void SequencePlayer::SetSequence(std::shared_ptr<const Sequence> sequence) {
     FreeRetired();
     std::lock_guard lock(asked_mutex_);
     asked_.sequence = true;
+    given_ = sequence != nullptr && !sequence->events.empty();
     asked_.new_sequence = std::move(sequence);
     asked_.play = false;
     playing_.store(false);
@@ -47,6 +48,10 @@ void SequencePlayer::Play() {
     std::lock_guard lock(asked_mutex_);
     asked_.play = true;
     asked_.stop = false;
+    // Playing at once, as the driver's port says it is, not only once the audio thread takes it (it says otherwise there if the song has ended).
+    if (given_) {
+        playing_.store(true);
+    }
 }
 
 void SequencePlayer::Stop() {

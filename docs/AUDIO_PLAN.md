@@ -197,6 +197,16 @@ WAV, tick for tick (`AUDIO_WAV`), and Noktus's output gets the same.
    - `Interpolation` (`AudioEngine::SetInterpolation`): the SPU2's Gaussian, or a Catmull-Rom cubic through the same four samples, as long
      behind, keeping more of the top (at the Nyquist rate 0.50 of a half-scale input against the Gaussian's 0.20).
    - Tests: `noktus_audio_sequence` (effects), `noktus_audio_mix` (the limiter), `noktus_audio_voices` (the cubic).
+   **Step 2, built 2026-11-21 (Chronicle):** the game plays through Noktus. `port/src/sound/backend.cpp`: a backend for each engine behind the
+   same calls (`sound::Audio()`, `DC_AUDIO_ENGINE=kazarov` for Kazarov's); Noktus's has a sequence player a port (music on the music bus, the
+   ambient loop's on ambience, the rest effects), the custom soundtrack's recording in a sequence's place (stereo all around, at its gain on the
+   port's volume, looping between its marks), the effect messages decoded onto the players, a core's key off (`AudioEngine::ReleasePool`), the
+   reverb at the game's EVOL, mono, surround (5.1; `DC_AUDIO_SPEAKERS=7.1` to try 7.1), the master volume, the limiter on, and the WAV capture
+   pumped on the game's ticks as Kazarov's was. Banks and sequences from the published documents, or the pack's own through Kazarov's readers.
+   Compared in the game (`runs/swap-audio`, each through both engines): the title's envelope 0.987 and its loudness the same, Norune at noon 0.968,
+   walking about Norune 0.977, Matataki 0.965 (8 % louder: its reverb); the opening 0.855 and a third louder with its heavy reverb (depths 50 to
+   80), 0.960 with Noktus's reverb off: the SPU2's reverb, as decided. The custom soundtrack plays alike through both.
+   - Still to come: the listener and positions, the merged sources split (step 3); the interpolation on the Options screen (step 4).
 
 ## Open questions
 

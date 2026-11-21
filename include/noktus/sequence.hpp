@@ -197,6 +197,7 @@ private:
     std::shared_ptr<const Bank>     retired_bank_;
     std::shared_ptr<const Sequence> retired_sequence_;
     std::atomic<bool>               playing_{false};
+    bool                            given_ = false; // a song's been given (SetSequence), on the callers' side
     std::atomic<std::uint64_t>      ticks_{0};
 
     // The audio thread's own.

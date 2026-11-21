@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -139,6 +140,37 @@ void Playing() {
         engine->Render(rest);
         std::printf("started at 900: first heard %.3f\n", first);
         Check("started part way in, it plays from there", Near(first, 0.9f, 2e-3f) && still && !engine->Playing(sound));
+    }
+    {
+        // Held, a recording is silent and keeps its place; let go, it carries on from there.
+        auto               engine = Make();
+        const SoundId      sound = engine->Start(Ramp(1000), {});
+        std::vector<float> out(100 * 2);
+        engine->Render(out);
+        engine->Hold(sound, true);
+        engine->Render(out);
+        const bool silent = Near(out[50 * 2], 0.0f, 1e-6f);
+        engine->Hold(sound, false);
+        engine->Render(out);
+        std::printf("held after 100 frames, then let go: first heard %.3f\n", out[0]);
+        Check("held, a recording is silent and keeps its place; let go, it carries on", silent && Near(out[0], 0.1f, 2e-3f) && engine->Playing(sound));
+    }
+    {
+        // Stopped while held, a recording ends without a sound.
+        auto               engine = Make();
+        const SoundId      sound = engine->Start(Ramp(1000), {});
+        std::vector<float> out(100 * 2);
+        engine->Render(out);
+        engine->Hold(sound, true);
+        engine->Render(out);
+        engine->Stop(sound);
+        engine->Render(out);
+        float loudest = 0.0f;
+        for (const float sample : out) {
+            loudest = std::max(loudest, std::abs(sample));
+        }
+        std::printf("stopped while held: loudest after %.4f\n", loudest);
+        Check("stopped while held, it ends silently", loudest == 0.0f && !engine->Playing(sound));
     }
     {
         // A region that's empty or backward loops from the start to its end.

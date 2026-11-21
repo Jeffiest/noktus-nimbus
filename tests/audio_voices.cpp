@@ -268,6 +268,20 @@ void Voices() {
         Check("of those let go of, the quietest goes first", !engine->Playing(sounds[3]) && engine->Playing(sounds[10]) && engine->Playing(sounds[0]));
     }
     {
+        // A pool let go of whole: its voices into their release, another pool's sounding on.
+        auto engine = Make();
+        Play first = Voice(1);
+        first.loop = true;
+        Play second = Voice(2);
+        second.loop = true;
+        const SoundId in_first = engine->Start(Constant(100, 0.1f), first);
+        const SoundId in_second = engine->Start(Constant(100, 0.1f), second);
+        Next(*engine, 4);
+        engine->ReleasePool(0);
+        Next(*engine, 4);
+        Check("a pool let go of: its voices end, another's sound on", !engine->Playing(in_first) && engine->Playing(in_second));
+    }
+    {
         auto                 engine = Make();
         int                  heard = 0;
         std::vector<SoundId> sounds;
