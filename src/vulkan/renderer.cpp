@@ -2332,7 +2332,7 @@ private:
         if (tick.sun && tick.sun->sun.distance > 0.0f && tick.sun->view == scene_view) {
             // Between a tick's frames, the far cascades its first playing drew are kept (RenderShadows), as long as the sun is the same.
             const Sun &sun = tick.sun->sun;
-            keep_far_cascades_ = moment_ != nullptr && far_cascades_.serial == tick.serial && far_cascades_.direction.x == sun.direction.x &&
+            keep_far_cascades_ = host_.keep_far_cascades && moment_ != nullptr && far_cascades_.serial == tick.serial && far_cascades_.direction.x == sun.direction.x &&
                                  far_cascades_.direction.y == sun.direction.y && far_cascades_.direction.z == sun.direction.z &&
                                  far_cascades_.distance == sun.distance;
             shadows_on_ = PlaceCascades(sun, view, projection, inverse, near, &header);

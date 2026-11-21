@@ -54,5 +54,7 @@ The owner's answers of 2026-11-21, each the recommendation:
   `SunReaches` looks in the next cascade out where a point lies past its own's edge (a kept one, the camera turned since). Measured on the hill,
   windowed, the two builds run in turn twice: the sun's shadows 0.93 to 0.55 ms, the GPU's frame 4.75 to 4.31 ms, frames 6.7 to 5.9 ms on
   average, the slowest 1% 10.6 to 9.6 ms; the ground and water, which read the map, unchanged (`runs/step12-ab`). `tests/light.cpp` checks a kept
-  cascade shadows as the tick's did; the measurement is what shows it's kept. Accepted: a far shadow can lag its caster by up to a tick, and a
-  fast turn can leave a far edge unshadowed until the next tick.
+  cascade shadows as the tick's did; the measurement is what shows it's kept. A far shadow can lag its caster by up to a tick, and a fast turn
+  can leave a far edge unshadowed until the next tick: the owner (2026-11-21) keeps it only if that isn't noticeable, else it's a fidelity
+  downgrade. `VulkanHost::keep_far_cascades`, Chronicle's `DC_NOKTUS_SHADOW_CACHE=0` to compare; at 60 Hz every frame is a tick's and nothing
+  differs. If it shows, the presets draw every cascade every frame from High up.
