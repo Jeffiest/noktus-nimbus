@@ -57,4 +57,4 @@ The owner's answers of 2026-11-21, each the recommendation:
   cascade shadows as the tick's did; the measurement is what shows it's kept. A far shadow can lag its caster by up to a tick, and a fast turn
   can leave a far edge unshadowed until the next tick: the owner (2026-11-21) keeps it only if that isn't noticeable, else it's a fidelity
   downgrade. `VulkanHost::keep_far_cascades`, Chronicle's `DC_NOKTUS_SHADOW_CACHE=0` to compare; at 60 Hz every frame is a tick's and nothing
-  differs. If it shows, the presets draw every cascade every frame from High up.
+  differs. The owner saw nothing amiss at 240 Hz (2026-11-21), so it stays on.
