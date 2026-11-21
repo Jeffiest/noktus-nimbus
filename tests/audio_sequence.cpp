@@ -307,6 +307,20 @@ void Effects() {
         engine->Render(out);
         Check("an effect placed before its key on is heard from its place", std::abs(out[1000 * 8 + 7]) > 0.1f && std::abs(out[1000 * 8 + 6]) < 1e-5f);
     }
+    {
+        // A place is the instance's under the program it was given under: another program's same id and number isn't placed by it.
+        auto engine = AudioEngine::Create({.sample_rate = 48000, .speakers = Speakers::Surround71, .device = false});
+        auto player = std::make_shared<SequencePlayer>();
+        player->SetBank(TestBank());
+        engine->Attach(player);
+        player->Message(0xC0, 1, 0);
+        player->EffectPlace(60, 1, Point{10, 0, 0});
+        player->Message(0xC0, 0, 0);
+        player->EffectOn(60, 1, 127);
+        std::vector<float> out(1200 * 8);
+        engine->Render(out);
+        Check("a place given under another program doesn't place it", std::abs(out[1000 * 8]) > 0.1f && std::abs(out[1000 * 8 + 7]) < 1e-5f);
+    }
 }
 
 void Port() {

@@ -206,7 +206,27 @@ WAV, tick for tick (`AUDIO_WAV`), and Noktus's output gets the same.
    Compared in the game (`runs/swap-audio`, each through both engines): the title's envelope 0.987 and its loudness the same, Norune at noon 0.968,
    walking about Norune 0.977, Matataki 0.965 (8 % louder: its reverb); the opening 0.855 and a third louder with its heavy reverb (depths 50 to
    80), 0.960 with Noktus's reverb off: the SPU2's reverb, as decided. The custom soundtrack plays alike through both.
-   - Still to come: the listener and positions, the merged sources split (step 3); the interpolation on the Options screen (step 4).
+   **Step 3, built 2026-11-21 (Chronicle):** sounds heard from their places in surround. The listener is the game's camera (`SndSetCamera`),
+   its look flattened on the level, its right the side `SndGetVolPan` pans to (`sound::ListenerFor`, tested against the game's pan from every
+   side). `CSound::SE_Place` places an effect instance in the world through the effect queue, ahead of its key on; an instance keyed on without
+   one in the same tick is keyed on in front by its pan, so one placed once isn't heard there when played plainly later. Placed: the positional
+   `SndSePlay` (rush, fishing, the event scripts), footsteps, monsters' sounds and sequences, the event scripts' special sound, the dungeons'
+   nearest fire, waterfall and noise (as retail picks them, each now heard from its place), the opening's positioned effects, and the towns'
+   doors (retail plays them in the middle; stereo still does). A town's sound entered from several places (its torches, its river), one voice at
+   their pans averaged in retail, is split in surround among its loudest three, each on its own voice from where it is, together as loud by power
+   as retail's one (`sound::SplitAmong`); stereo keeps retail's one voice. A monster's sound stays the one instance it is in retail, each key on
+   placed at the monster that plays it: splitting it would change how many play at once, not only where.
+   - Noktus: a place kept for the next key on is the instance's under channel 0's program, as its notes are (`SequencePlayer::EffectPlace`).
+   - Compared in the game (`runs/places`): stereo is the same to the sample as step 2's in Norune and Matataki; Norune at night walking and
+     turning in 5.1 as loud as stereo within 2 %, the footsteps from the centre ahead, the town's sound split in two and swinging to the front
+     left as the camera turns right.
+   - A sequence player's waiting messages: 1,024 (`kMostMessages`), a busy tick's placed effects with room to spare, a line said once if
+     they're ever dropped; Chronicle leaves out a program change that repeats the port's last in the tick, and takes a place away only from
+     an instance that has one standing.
+   **Step 4, built 2026-11-21 (Chronicle):** Audio > Interpolation (`audio.interpolation`, "ps2" or "cubic"; PS2 by default), in the four
+   languages, set live (`Backend::SetInterpolation`); Kazarov's mixer keeps its own.
+   - Left for the owner: Kazarov's audio leaving the build (when the owner says); the reverb's strength and the decay's order by ear against
+     the PS2; 7.1 on the Options screen (today `DC_AUDIO_SPEAKERS=7.1`).
 
 ## Open questions
 

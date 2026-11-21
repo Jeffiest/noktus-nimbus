@@ -79,7 +79,8 @@ public:
     void EffectVolume(int id, int number, int volume);
     void EffectPan(int id, int number, int pan);
     void EffectBend(int id, int number, int bend);
-    /** Where an instance sounds in the world (Key::position, Key::size); none, in front by its pan. Kept for the instance keyed on next too. */
+    /** Where an instance (under channel 0's program, as the others) sounds in the world (Key::position, Key::size); none, in front by its pan.
+     *  Kept for the instance keyed on next too. */
     void EffectPlace(int id, int number, const std::optional<Point> &position, float size = 0.0f);
 
     /** Whether the song is playing: false stopped, or at its end. */
@@ -94,7 +95,8 @@ private:
     static constexpr std::size_t kChannels = 16;
     static constexpr std::size_t kMostNotes = 128;
     static constexpr std::size_t kLoops = 8;
-    static constexpr std::size_t kMostMessages = 256;
+    // A tick's messages wait here for the audio thread: a busy one's effects (each placed, given a volume and a pan) with room to spare.
+    static constexpr std::size_t kMostMessages = 1024;
     static constexpr int         kNone = -1;
 
     struct Channel {
@@ -198,6 +200,7 @@ private:
     std::shared_ptr<const Sequence> retired_sequence_;
     std::atomic<bool>               playing_{false};
     bool                            given_ = false; // a song's been given (SetSequence), on the callers' side
+    bool                            dropped_ = false; // messages have been dropped for want of room, said once
     std::atomic<std::uint64_t>      ticks_{0};
 
     // The audio thread's own.
@@ -220,6 +223,7 @@ private:
     // Where each instance last placed, kept for its next key on: by id and number.
     struct Placed {
         bool                 used = false;
+        int                  program = 0; // channel 0's, as the instances are told apart
         int                  id = 0;
         int                  number = 0;
         std::optional<Point> position;

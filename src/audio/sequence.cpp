@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <utility>
 
 namespace noktus::audio {
@@ -80,6 +81,9 @@ void SequencePlayer::Queue(const Queued &message) {
     std::lock_guard lock(asked_mutex_);
     if (asked_.message_count < kMostMessages) {
         asked_.messages[asked_.message_count++] = message;
+    } else if (!dropped_) {
+        dropped_ = true;
+        std::printf("noktus audio: a sequence player's messages were dropped, more than %zu before the audio thread took them\n", kMostMessages);
     }
 }
 
@@ -511,7 +515,7 @@ void SequencePlayer::Effect(VoiceControl &voices, const Queued &message) {
                          .effect_pan = effect_pan_};
             entry.started = ++started_;
             for (const Placed &at : placed_) {
-                if (at.used && at.id == message.id && at.number == message.number) {
+                if (at.used && at.program == program && at.id == message.id && at.number == message.number) {
                     entry.position = at.position;
                     entry.size = at.size;
                 }
@@ -547,7 +551,7 @@ void SequencePlayer::Effect(VoiceControl &voices, const Queued &message) {
             // Kept for its next key on, in its own place or a free one (the oldest given up when they're all taken).
             Placed *slot = nullptr;
             for (Placed &at : placed_) {
-                if (at.used && at.id == message.id && at.number == message.number) {
+                if (at.used && at.program == program && at.id == message.id && at.number == message.number) {
                     slot = &at;
                 }
             }
@@ -561,7 +565,7 @@ void SequencePlayer::Effect(VoiceControl &voices, const Queued &message) {
                 slot = &placed_.back();
             }
             if (slot != nullptr) {
-                *slot = {.used = message.position.has_value(), .id = message.id, .number = message.number, .position = message.position, .size = message.size};
+                *slot = {.used = message.position.has_value(), .program = program, .id = message.id, .number = message.number, .position = message.position, .size = message.size};
             }
             for (Note &note : notes_) {
                 if (matches(note)) {
