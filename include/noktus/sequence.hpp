@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <vector>
 
 #include "noktus/audio.hpp"
@@ -48,20 +49,38 @@ public:
 
     /** Its notes let go of, and the bank they came from forgotten. */
     void SetBank(std::shared_ptr<const Bank> bank);
-    /** Stopped at its start, its notes let go of. */
+    /** Stopped at its start, its song's notes let go of (effects sound on). */
     void SetSequence(std::shared_ptr<const Sequence> sequence);
     /** From where it stands. */
     void Play();
-    /** Where it stands, its notes let go of. */
+    /** Where it stands, its notes and effects let go of. */
     void Stop();
-    /** Back to the start, its notes let go of and its channels as new, playing or not as it was. */
+    /** Back to the start, its song's notes let go of (effects sound on) and its channels as new, playing or not as it was. */
     void Rewind();
     /** Over every note, 0 to 1 a step (the driver's port volume). */
     void SetVolume(float volume);
     /** The bus its notes from now on play on; those sounding stay where they are. */
     void SetBus(Bus bus);
-    /** A channel message from outside the song, as the song's are played. Up to 256 wait for the next stretch; more are dropped. */
+    /** A channel message from outside the song, as the song's are played. Up to 256 of these and the effects' below wait for the next stretch;
+     *  more are dropped. */
     void Message(std::uint8_t status, std::uint8_t data1, std::uint8_t data2);
+
+    // Effects, as the sound library's hardware synth plays them on a port: each an instance of channel 0's program (a program change on it, Message
+    // 0xC0, picks the effects' bank program) by its id and number. The id is a key of the program's splits, or, where no split's keys hold it, a
+    // split by its place sounding at its samples' own pitch.
+    /** The volume (0 to 127) effects keyed on from now on start at. */
+    void EffectPortVolume(int volume);
+    /** And their pan (0 to 127, 64 centre). */
+    void EffectPortPan(int pan);
+    /** An instance keyed on (velocity 1 to 127), the same one before it let go of first; velocity 0 lets it go. */
+    void EffectOn(int id, int number, int velocity);
+    void EffectOff(int id, int number);
+    /** A sounding instance's volume (0 to 127), pan (0 to 127) and bend (0 to 16383, 8192 none; its split's range, else two semitones). */
+    void EffectVolume(int id, int number, int volume);
+    void EffectPan(int id, int number, int pan);
+    void EffectBend(int id, int number, int bend);
+    /** Where an instance sounds in the world (Key::position, Key::size); none, in front by its pan. Kept for the instance keyed on next too. */
+    void EffectPlace(int id, int number, const std::optional<Point> &position, float size = 0.0f);
 
     /** Whether the song is playing: false stopped, or at its end. */
     bool Playing() const { return playing_.load(); }
@@ -93,6 +112,14 @@ private:
         bool                              used = false;
         int                               channel = 0;
         int                               note = 0;
+        bool                              effect = false; // an effect's instance: channel 0's program, its id (note) and number
+        int                               program = 0;
+        int                               number = 0;
+        int                               effect_volume = 127;
+        int                               effect_pan = 64;
+        int                               effect_bend = 8192;
+        std::optional<Point>              position;
+        float                             size = 0.0f;
         bool                              released = false;
         bool                              held = false; // let go of under the sustain pedal
         std::uint64_t                     started = 0;
@@ -107,6 +134,29 @@ private:
         std::size_t resume = 0;
     };
 
+    // A message from outside the song, waiting for the audio thread.
+    struct Queued {
+        enum class Kind : std::uint8_t {
+            Channel,
+            PortVolume,
+            PortPan,
+            On,
+            Off,
+            Volume,
+            Pan,
+            Bend,
+            Place
+        };
+        Kind                 kind = Kind::Channel;
+        std::uint8_t         status = 0;
+        std::uint8_t         data1 = 0;
+        std::uint8_t         data2 = 0;
+        int                  id = 0;
+        int                  number = 0;
+        int                  value = 0;
+        std::optional<Point> position;
+        float                size = 0.0f;
+    };
     struct Asked {
         bool                                                   bank = false;
         std::shared_ptr<const Bank>                            new_bank;
@@ -117,14 +167,14 @@ private:
         bool                                                   rewind = false;
         float                                                  volume = 1.0f;
         Bus                                                    bus = Bus::Music;
-        std::array<std::array<std::uint8_t, 3>, kMostMessages> messages{};
+        std::array<Queued, kMostMessages>                      messages{};
         std::size_t                                            message_count = 0;
     };
 
     void Take(VoiceControl &voices);
     void Retire(std::shared_ptr<const Bank> &&bank, std::shared_ptr<const Sequence> &&sequence);
     void FreeRetired();
-    void ReleaseAll(VoiceControl &voices);
+    void  ReleaseAll(VoiceControl &voices, bool song_only = false);
     void ForgetAll(VoiceControl &voices);
     void Fetch(int rate);
     void Dispatch(VoiceControl &voices, const SequenceEvent &event);
@@ -136,6 +186,10 @@ private:
     void Release(VoiceControl &voices, Note &note);
     void Update(VoiceControl &voices, int channel);
     Key  KeyFor(int channel, int note, int velocity) const;
+    Key   KeyFor(const Note &note, int velocity) const;
+    void  Queue(const Queued &message);
+    void  Effect(VoiceControl &voices, const Queued &message);
+    Note *TakePlace(VoiceControl &voices);
 
     // Asked from any thread.
     std::mutex                      asked_mutex_;
@@ -159,6 +213,19 @@ private:
     int                             parameter_ = kNone; // the NRPN the loop markers name
     int                             entry_ = kNone;     // its data entry
     float                           volume_ = 1.0f;
+    int                             effect_volume_ = 127;
+    int                             effect_pan_ = 64;
+
+    // Where each instance last placed, kept for its next key on: by id and number.
+    struct Placed {
+        bool                 used = false;
+        int                  id = 0;
+        int                  number = 0;
+        std::optional<Point> position;
+        float                size = 0.0f;
+    };
+
+    std::array<Placed, kMostNotes>  placed_{};
     Bus                             bus_ = Bus::Music;
     std::uint64_t                   started_ = 0;
     std::uint64_t                   ticked_ = 0;

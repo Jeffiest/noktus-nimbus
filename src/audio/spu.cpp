@@ -1,6 +1,7 @@
 #include "audio/spu.hpp"
 
 #include <algorithm>
+#include <cmath>
 
 namespace noktus::audio::spu {
 
@@ -176,6 +177,16 @@ int Interpolate(const std::array<int, 4> &recent, int i) {
     out += (g[0x100 + i] * recent[2]) >> 15;
     out += (g[0x000 + i] * recent[3]) >> 15;
     return out;
+}
+
+int InterpolateCubic(const std::array<int, 4> &recent, std::uint32_t counter) {
+    const float t = static_cast<float>(counter & 0xFFF) / 4096.0f;
+    const float p0 = static_cast<float>(recent[0]);
+    const float p1 = static_cast<float>(recent[1]);
+    const float p2 = static_cast<float>(recent[2]);
+    const float p3 = static_cast<float>(recent[3]);
+    const float value = p1 + 0.5f * t * (p2 - p0 + t * (2.0f * p0 - 5.0f * p1 + 4.0f * p2 - p3 + t * (3.0f * (p1 - p2) + p3 - p0)));
+    return std::clamp(static_cast<int>(std::lround(value)), -0x8000, 0x7FFF);
 }
 
 } // namespace noktus::audio::spu

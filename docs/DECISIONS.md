@@ -25,6 +25,11 @@ someone to add later, but don't cater to them.
   Chronicle keeps only the bridge from the game's sound calls. It begins once step 7 is done: [AUDIO_PLAN.md](AUDIO_PLAN.md).
 - **Lighting before audio** (the owner, 2026-11-16: "move the audio engine to after step 11 but before presets; that way we can get the lighting
   finished"). The audio engine's slices from 2 on wait until step 11 is done, and come before step 12.
+- **The audio swap-over** (the owner, 2026-11-21, each as recommended but one; AUDIO_PLAN.md slice 7): Noktus's output eases its peaks through a
+  limiter rather than clipping as the PS2 did (38 of the game's 62 pieces at full volume peak past full scale); voices keep the SPU2's Gaussian
+  interpolation by default, with today's brighter cubic as an option (the owner's choice: both); the reverb is the SPU2's, as built from its
+  documentation (about 11 dB stronger than Kazarov's approximation), to be checked by ear against the PS2 later; Kazarov's audio stays behind a
+  switch (`DC_AUDIO_ENGINE=kazarov`) to compare until the owner says, the audio settings and the Options screen carrying over unchanged.
 - **Ambient occlusion is GTAO** (the owner, 2026-11-15: "I am not a fan of screenspace ambient occlusion; I prefer ... Ground Truth Ambient
   Occlusion"). Still worked out from the screen's depth, as GTAO is, but the light between each slice's horizons is integrated as the ground truth
   has it: [STEP9_PLAN.md](STEP9_PLAN.md).

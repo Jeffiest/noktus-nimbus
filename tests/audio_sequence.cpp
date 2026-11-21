@@ -226,6 +226,89 @@ void Many() {
     Check("ended voices make room as one long render goes", heard == 300);
 }
 
+void Effects() {
+    // Effects on a port: the bank's program 0 is a steady half looped, keyed by note (its split holds every key).
+    {
+        Rig rig({End(48000 * 4)});
+        rig.player->Message(0xC0, 0, 0); // the effects' program
+        rig.player->EffectPortVolume(127);
+        rig.player->EffectOn(60, 1, 127);
+        auto        on = rig.Next(1200);
+        const float whole = static_cast<float>((((0x4000 * 0x7F80) >> 15) * 0x7FFF) >> 15) / 32768.0f * 127.0f / 128.0f * 127.0f / 128.0f;
+        std::printf("an effect keyed on: %.5f (whole %.5f)\n", on[1000], whole);
+        Check("an effect keyed on sounds at its velocity and the port's effect volume", Near(on[1000], whole, 2e-3f));
+        rig.player->EffectVolume(60, 1, 64);
+        auto quieter = rig.Next(1200);
+        Check("its own volume moves it", Near(quieter[1000] / on[1000], 64.0f / 127.0f, 2e-3f));
+        rig.player->EffectVolume(60, 2, 0); // another number: not this one
+        auto same = rig.Next(1200);
+        Check("an instance is its id and its number", Near(same[1000], quieter[1000], 1e-4f));
+        rig.player->EffectPan(60, 1, 127);
+        auto panned = rig.Next(1200);
+        Check("and its own pan", Near(panned[1000], 0.0f, 1e-5f));
+        rig.player->EffectOff(60, 1);
+        auto off = rig.Next(1200);
+        Check("keyed off, it falls silent", FirstHeard(off, 100) == -1);
+    }
+    {
+        // A new song, or a rewind, lets its song's notes go; an effect sounds on (stopping lets it go too).
+        Rig rig({Cc(0, 7, 127), Cc(0, 11, 127), On(0, 40), End(48000 * 4)});
+        rig.player->EffectOn(60, 1, 127);
+        rig.Next(1200);
+        auto next = std::make_shared<Sequence>();
+        next->events = {End(48000)};
+        rig.player->SetSequence(next);
+        auto after_song = rig.Next(1200);
+        rig.player->Rewind();
+        auto        after_rewind = rig.Next(1200);
+        const float whole = static_cast<float>((((0x4000 * 0x7F80) >> 15) * 0x7FFF) >> 15) / 32768.0f * 127.0f / 128.0f * 127.0f / 128.0f;
+        Check("a new song or a rewind lets its notes go, and an effect sounds on", Near(after_song[1000], whole, 2e-3f) && Near(after_rewind[1000], whole, 2e-3f));
+        rig.player->Stop();
+        auto stopped = rig.Next(1200);
+        Check("stopped, the effect is let go of too", FirstHeard(stopped, 100) == -1);
+    }
+    {
+        // The port's effect volume applies to instances keyed on after it; a velocity of 0 is a key off.
+        Rig rig({End(48000 * 4)});
+        rig.player->EffectPortVolume(64);
+        rig.player->EffectOn(60, 1, 127);
+        auto half = rig.Next(1200);
+        rig.player->EffectOn(60, 1, 0);
+        auto        off = rig.Next(1200);
+        const float whole = static_cast<float>((((0x4000 * 0x7F80) >> 15) * 0x7FFF) >> 15) / 32768.0f * 127.0f / 128.0f * 127.0f / 128.0f;
+        Check("the port's effect volume is taken at key on", Near(half[1000] / whole, 64.0f / 127.0f, 2e-3f));
+        Check("and a key on at velocity 0 lets it go", FirstHeard(off, 100) == -1);
+    }
+    {
+        // An effect's id past every split's keys names a split by its place (program 2's split 0 holds every key, so ask program 3's: one split, keys
+        // 0 to 127, so its index 0 is reachable only by a key it holds; here a bank of its own).
+        auto bank = std::make_shared<Bank>();
+        bank->waves.push_back({.samples = Constant(4800, 0.5f), .loops = true});
+        bank->samples.push_back({.wave = 0, .base_note = 72, .adsr1 = kInstantAdsr1, .adsr2 = kHoldAdsr2});
+        bank->sample_sets.push_back({.samples = {0}});
+        BankProgram program{.present = true};
+        program.splits.push_back({.key_low = 120, .key_high = 120, .sample_set = 0});
+        bank->programs.push_back(program);
+        Rig rig({End(48000 * 4)});
+        rig.player->SetBank(bank);
+        rig.player->EffectOn(0, 1, 127); // no split holds key 0: split 0, at its sample's own pitch
+        auto heard = rig.Next(1200);
+        Check("an effect's id names a split by its place where no split's keys hold it", std::abs(heard[1000]) > 0.1f);
+    }
+    {
+        // Placed (Noktus's own): kept for the instance's next key on, heard from there in surround.
+        auto engine = AudioEngine::Create({.sample_rate = 48000, .speakers = Speakers::Surround71, .device = false});
+        auto player = std::make_shared<SequencePlayer>();
+        player->SetBank(TestBank());
+        engine->Attach(player);
+        player->EffectPlace(60, 1, Point{10, 0, 0});
+        player->EffectOn(60, 1, 127);
+        std::vector<float> out(1200 * 8);
+        engine->Render(out);
+        Check("an effect placed before its key on is heard from its place", std::abs(out[1000 * 8 + 7]) > 0.1f && std::abs(out[1000 * 8 + 6]) < 1e-5f);
+    }
+}
+
 void Port() {
     {
         Rig rig({Cc(0, 7, 127), Cc(0, 11, 127), On(0), Off(480), On(480), End(480)});
@@ -274,6 +357,7 @@ int main() {
     Channels();
     Loops();
     Many();
+    Effects();
     Port();
     std::printf("%s\n", g_failures == 0 ? "all passed" : "FAILURES");
     return g_failures == 0 ? 0 : 1;

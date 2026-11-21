@@ -86,6 +86,12 @@ enum class SoundId : std::uint64_t { None = 0 };
 inline constexpr std::size_t kPools = 8;
 inline constexpr std::size_t kPoolVoices = 24;
 
+/** How voices read between their samples. */
+enum class Interpolation : std::uint8_t {
+    Gaussian, /**< The SPU2's own four-point Gaussian, its softer top. */
+    Cubic,    /**< A four-point Catmull-Rom: crisper at the top than the SPU2's. */
+};
+
 /** The SPU2's reverb modes, as its sound library names them, in their order (SD_REV_MODE_*). */
 enum class ReverbMode : std::uint8_t {
     Off,
@@ -160,6 +166,8 @@ struct AudioHost {
     Speakers    speakers = Speakers::Stereo;
     MusicSpread music_spread = MusicSpread::AllAround;
     bool        device = true; /**< Plays on the system's default output. Without one (tests, captures timed by the caller), Render gives the frames. */
+    bool        limiter = false; /**< Eases the output's peaks (a lookahead limiter, 2 ms ahead, its ceiling just under full scale) rather than letting
+                                      them past full scale to be clipped; delays everything 2 ms. */
 };
 
 /** The audio engine. Its calls may come from any thread; with a device, sound is rendered on the device's own. */
@@ -187,6 +195,9 @@ public:
      *  EVOL register's share, -1 to 1). Voices in the pool reach it by their sends (Spu::mix). Its return is heard on the front pair and, in
      *  surround, around (decorrelated, as music spread all around is), so a room is heard about the listener. */
     virtual void SetReverb(std::size_t pool, ReverbMode mode, float volume) = 0;
+
+    /** How voices read between their samples from now on. */
+    virtual void SetInterpolation(Interpolation interpolation) = 0;
 
     /** Who hears positioned sounds (Placement::Kind::Positioned) from now on. */
     virtual void SetListener(const Listener &listener) = 0;

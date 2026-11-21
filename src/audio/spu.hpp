@@ -53,4 +53,8 @@ const std::array<std::int16_t, 512> &GaussTable();
 // The four most recent samples, oldest first, weighted by the table at i (the pitch counter's bits 4 to 11), as the hardware sums them.
 int Interpolate(const std::array<int, 4> &recent, int i);
 
+// The same four through a Catmull-Rom curve between the middle two, at the counter's place between them (its low 12 bits): crisper at the top
+// than the hardware's (Interpolation::Cubic), as long behind as its Gaussian is.
+int InterpolateCubic(const std::array<int, 4> &recent, std::uint32_t counter);
+
 } // namespace noktus::audio::spu

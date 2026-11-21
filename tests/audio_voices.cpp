@@ -154,7 +154,34 @@ void Envelopes() {
     Check("an attack rate of all ones never rises", envelope.Level() == 0);
 }
 
+// A voice at the Nyquist rate (alternating samples) after a while: how much of it each interpolation lets through.
+float Alternating(Interpolation interpolation) {
+    auto samples = std::make_shared<Samples>();
+    samples->rate = 24000; // half a sample a frame: between samples, where they differ most
+    for (int i = 0; i < 4800; i++) {
+        samples->data.push_back(i % 2 == 0 ? 0.5f : -0.5f);
+    }
+    auto engine = AudioEngine::Create({.sample_rate = 48000, .speakers = Speakers::Stereo, .device = false});
+    engine->SetInterpolation(interpolation);
+    Play play = Voice();
+    play.loop = true;
+    engine->Start(samples, play);
+    std::vector<float> out(2400 * 2);
+    engine->Render(out);
+    float most = 0.0f;
+    for (std::size_t n = 1200; n < 2400; n++) {
+        most = std::max(most, std::abs(out[n * 2]));
+    }
+    return most;
+}
+
 void Voices() {
+    {
+        const float gaussian = Alternating(Interpolation::Gaussian);
+        const float cubic = Alternating(Interpolation::Cubic);
+        std::printf("the top through each: Gaussian %.4f, cubic %.4f\n", gaussian, cubic);
+        Check("the cubic interpolation keeps more of the top than the hardware's Gaussian", cubic > gaussian * 1.5f);
+    }
     // A steady half at 48 kHz: 0x4000 through the table (0x7F80 of 0x8000) and the envelope's top.
     {
         auto                     engine = Make();

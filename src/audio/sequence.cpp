@@ -71,11 +71,35 @@ void SequencePlayer::SetBus(Bus bus) {
     asked_.bus = bus;
 }
 
-void SequencePlayer::Message(std::uint8_t status, std::uint8_t data1, std::uint8_t data2) {
+void SequencePlayer::Queue(const Queued &message) {
     std::lock_guard lock(asked_mutex_);
     if (asked_.message_count < kMostMessages) {
-        asked_.messages[asked_.message_count++] = {status, data1, data2};
+        asked_.messages[asked_.message_count++] = message;
     }
+}
+
+void SequencePlayer::Message(std::uint8_t status, std::uint8_t data1, std::uint8_t data2) {
+    Queue({.kind = Queued::Kind::Channel, .status = status, .data1 = data1, .data2 = data2});
+}
+
+void SequencePlayer::EffectPortVolume(int volume) { Queue({.kind = Queued::Kind::PortVolume, .value = volume}); }
+
+void SequencePlayer::EffectPortPan(int pan) { Queue({.kind = Queued::Kind::PortPan, .value = pan}); }
+
+void SequencePlayer::EffectOn(int id, int number, int velocity) {
+    Queue({.kind = velocity > 0 ? Queued::Kind::On : Queued::Kind::Off, .id = id, .number = number, .value = velocity});
+}
+
+void SequencePlayer::EffectOff(int id, int number) { Queue({.kind = Queued::Kind::Off, .id = id, .number = number}); }
+
+void SequencePlayer::EffectVolume(int id, int number, int volume) { Queue({.kind = Queued::Kind::Volume, .id = id, .number = number, .value = volume}); }
+
+void SequencePlayer::EffectPan(int id, int number, int pan) { Queue({.kind = Queued::Kind::Pan, .id = id, .number = number, .value = pan}); }
+
+void SequencePlayer::EffectBend(int id, int number, int bend) { Queue({.kind = Queued::Kind::Bend, .id = id, .number = number, .value = bend}); }
+
+void SequencePlayer::EffectPlace(int id, int number, const std::optional<Point> &position, float size) {
+    Queue({.kind = Queued::Kind::Place, .id = id, .number = number, .position = position, .size = size});
 }
 
 // Called with asked_mutex_ held, on the audio thread: what it lets go of waits for the callers to free it. Where the last is still waiting, it
@@ -109,7 +133,7 @@ void SequencePlayer::Take(VoiceControl &voices) {
     }
     if (asked_.sequence) {
         asked_.sequence = false;
-        ReleaseAll(voices);
+        ReleaseAll(voices, true); // its song's notes; effects sound on
         std::shared_ptr<const Sequence> old = std::exchange(sequence_, std::move(asked_.new_sequence));
         asked_.new_sequence = nullptr;
         Retire(nullptr, std::move(old));
@@ -118,7 +142,7 @@ void SequencePlayer::Take(VoiceControl &voices) {
     }
     if (asked_.rewind) {
         asked_.rewind = false;
-        ReleaseAll(voices); // nothing of where it stood sounds on unfollowed
+        ReleaseAll(voices, true); // nothing of where its song stood sounds on unfollowed; effects sound on
         at_ = 0;
         due_ = 0.0;
         fetched_ = false;
@@ -147,7 +171,12 @@ void SequencePlayer::Take(VoiceControl &voices) {
         }
     }
     for (std::size_t i = 0; i < asked_.message_count; i++) {
-        ChannelMessage(voices, asked_.messages[i][0], asked_.messages[i][1], asked_.messages[i][2]);
+        const Queued &message = asked_.messages[i];
+        if (message.kind == Queued::Kind::Channel) {
+            ChannelMessage(voices, message.status, message.data1, message.data2);
+        } else {
+            Effect(voices, message);
+        }
     }
     asked_.message_count = 0;
     playing_.store(running_);
@@ -348,7 +377,7 @@ void SequencePlayer::Controller(VoiceControl &voices, int channel, int controlle
             state.sustain = value >= 64;
             if (!state.sustain) {
                 for (Note &note : notes_) {
-                    if (note.used && note.channel == channel && note.held) {
+                    if (note.used && !note.effect && note.channel == channel && note.held) {
                         Release(voices, note);
                     }
                 }
@@ -366,7 +395,7 @@ void SequencePlayer::Controller(VoiceControl &voices, int channel, int controlle
             return;
         case 120: // all sound off
             for (Note &note : notes_) {
-                if (note.used && note.channel == channel) {
+                if (note.used && !note.effect && note.channel == channel) {
                     for (std::size_t i = 0; i < note.count; i++) {
                         voices.Stop(note.sounds[i]);
                     }
@@ -380,7 +409,7 @@ void SequencePlayer::Controller(VoiceControl &voices, int channel, int controlle
             state.sustain = false;
             state.parameter = 0x3FFF;
             for (Note &note : notes_) {
-                if (note.used && note.channel == channel && note.held) {
+                if (note.used && !note.effect && note.channel == channel && note.held) {
                     Release(voices, note);
                 }
             }
@@ -388,7 +417,7 @@ void SequencePlayer::Controller(VoiceControl &voices, int channel, int controlle
             return;
         case 123: // all notes off
             for (Note &note : notes_) {
-                if (note.used && note.channel == channel && !note.released) {
+                if (note.used && !note.effect && note.channel == channel && !note.released) {
                     Release(voices, note);
                 }
             }
@@ -410,24 +439,147 @@ Key SequencePlayer::KeyFor(int channel, int note, int velocity) const {
                .bend_range = state.bend_range * kFinePerSemitone};
 }
 
-void SequencePlayer::NoteOn(VoiceControl &voices, int channel, int note, int velocity) {
-    // The same note on the same channel again lets the last one go first.
-    for (Note &held : notes_) {
-        if (held.used && held.channel == channel && held.note == note && !held.released) {
-            Release(voices, held);
+// An effect instance's key: channel 0's program as it was keyed on, its id as the note (or a split by its place), its own volume, pan and bend on
+// the port's volume, with no channel volume or expression; two semitones' bend where its split gives none. A channel's note as its channel stands.
+Key SequencePlayer::KeyFor(const Note &note, int velocity) const {
+    if (!note.effect) {
+        return KeyFor(note.channel, note.note, velocity);
+    }
+    return Key{.bus = bus_,
+               .program = note.program,
+               .note = note.note,
+               .velocity = velocity,
+               .split_by_index = true,
+               .volume = static_cast<float>(note.effect_volume) / 128.0f * volume_,
+               .pan = note.effect_pan,
+               .bend = note.effect_bend,
+               .bend_range = 2 * kFinePerSemitone,
+               .position = note.position,
+               .size = note.size};
+}
+
+void SequencePlayer::Effect(VoiceControl &voices, const Queued &message) {
+    const int  program = channels_[0].program;
+    const auto matches = [&](const Note &note) {
+        return note.used && note.effect && note.program == program && note.note == message.id && note.number == message.number;
+    };
+    const auto update = [&](Note &note) {
+        const Key key = KeyFor(note, 127);
+        for (std::size_t i = 0; i < note.count; i++) {
+            const audio::Play play = Shape(key, note.layers[i]);
+            voices.SetVolume(note.sounds[i], play.volume);
+            voices.Place(note.sounds[i], play.placement);
+            voices.SetPitch(note.sounds[i], play.pitch);
         }
+    };
+    switch (message.kind) {
+        case Queued::Kind::PortVolume:
+            effect_volume_ = std::clamp(message.value, 0, 127);
+            return;
+        case Queued::Kind::PortPan:
+            effect_pan_ = std::clamp(message.value, 0, 127);
+            return;
+        case Queued::Kind::Off:
+            for (Note &note : notes_) {
+                if (matches(note) && !note.released) {
+                    Release(voices, note);
+                }
+            }
+            return;
+        case Queued::Kind::On: {
+            for (Note &note : notes_) {
+                if (matches(note) && !note.released) {
+                    Release(voices, note);
+                }
+            }
+            if (bank_ == nullptr) {
+                return;
+            }
+            Note &entry = *TakePlace(voices);
+            entry = Note{.used = true,
+                         .channel = 0,
+                         .note = message.id,
+                         .effect = true,
+                         .program = program,
+                         .number = message.number,
+                         .effect_volume = effect_volume_,
+                         .effect_pan = effect_pan_};
+            entry.started = ++started_;
+            for (const Placed &at : placed_) {
+                if (at.used && at.id == message.id && at.number == message.number) {
+                    entry.position = at.position;
+                    entry.size = at.size;
+                }
+            }
+            const Key key = KeyFor(entry, std::clamp(message.value, 1, 127));
+            entry.count = Resolve(*bank_, key, entry.layers);
+            for (std::size_t i = 0; i < entry.count; i++) {
+                entry.sounds[i] = voices.Start(entry.layers[i].wave->samples, Shape(key, entry.layers[i]));
+            }
+            if (entry.count == 0) {
+                entry = Note{};
+            }
+            return;
+        }
+        case Queued::Kind::Volume:
+        case Queued::Kind::Pan:
+        case Queued::Kind::Bend:
+            for (Note &note : notes_) {
+                if (!matches(note)) {
+                    continue;
+                }
+                if (message.kind == Queued::Kind::Volume) {
+                    note.effect_volume = std::clamp(message.value, 0, 127);
+                } else if (message.kind == Queued::Kind::Pan) {
+                    note.effect_pan = std::clamp(message.value, 0, 127);
+                } else {
+                    note.effect_bend = std::clamp(message.value, 0, 16383);
+                }
+                update(note);
+            }
+            return;
+        case Queued::Kind::Place: {
+            // Kept for its next key on, in its own place or a free one (the oldest given up when they're all taken).
+            Placed *slot = nullptr;
+            for (Placed &at : placed_) {
+                if (at.used && at.id == message.id && at.number == message.number) {
+                    slot = &at;
+                }
+            }
+            for (Placed &at : placed_) {
+                if (slot == nullptr && !at.used) {
+                    slot = &at;
+                }
+            }
+            if (slot == nullptr && message.position) {
+                std::rotate(placed_.begin(), placed_.begin() + 1, placed_.end());
+                slot = &placed_.back();
+            }
+            if (slot != nullptr) {
+                *slot = {.used = message.position.has_value(), .id = message.id, .number = message.number, .position = message.position, .size = message.size};
+            }
+            for (Note &note : notes_) {
+                if (matches(note)) {
+                    note.position = message.position;
+                    note.size = message.size;
+                    update(note);
+                }
+            }
+            return;
+        }
+        case Queued::Kind::Channel:
+            return;
     }
-    if (bank_ == nullptr) {
-        return;
-    }
-    // A place for it: a free one, else the oldest let go of, else the oldest (its voices sound on, unfollowed).
-    Note *place = nullptr;
+}
+
+// A place for a note: a free one, else the oldest let go of, else the oldest (let go of first, not left sounding unfollowed for good).
+SequencePlayer::Note *SequencePlayer::TakePlace(VoiceControl &voices) {
     for (Note &candidate : notes_) {
         if (!candidate.used) {
-            place = &candidate;
-            break;
+            return &candidate;
         }
     }
+    Note *place = nullptr;
     for (int pass = 0; pass < 2 && place == nullptr; pass++) {
         for (Note &candidate : notes_) {
             if ((pass == 1 || candidate.released) && (place == nullptr || candidate.started < place->started)) {
@@ -435,10 +587,23 @@ void SequencePlayer::NoteOn(VoiceControl &voices, int channel, int note, int vel
             }
         }
     }
-    Note &entry = *place;
-    if (entry.used && !entry.released) {
-        Release(voices, entry); // a note still sounding gives up its place: let go of, not left on for good
+    if (place->used && !place->released) {
+        Release(voices, *place);
     }
+    return place;
+}
+
+void SequencePlayer::NoteOn(VoiceControl &voices, int channel, int note, int velocity) {
+    // The same note on the same channel again lets the last one go first.
+    for (Note &held : notes_) {
+        if (held.used && !held.effect && held.channel == channel && held.note == note && !held.released) {
+            Release(voices, held);
+        }
+    }
+    if (bank_ == nullptr) {
+        return;
+    }
+    Note &entry = *TakePlace(voices);
     entry = Note{.used = true, .channel = channel, .note = note, .started = ++started_};
     const Key key = KeyFor(channel, note, velocity);
     entry.count = Resolve(*bank_, key, entry.layers);
@@ -452,7 +617,7 @@ void SequencePlayer::NoteOn(VoiceControl &voices, int channel, int note, int vel
 
 void SequencePlayer::NoteOff(VoiceControl &voices, int channel, int note) {
     for (Note &held : notes_) {
-        if (held.used && held.channel == channel && held.note == note && !held.released && !held.held) {
+        if (held.used && !held.effect && held.channel == channel && held.note == note && !held.released && !held.held) {
             if (channels_[channel].sustain) {
                 held.held = true;
             } else {
@@ -470,9 +635,9 @@ void SequencePlayer::Release(VoiceControl &voices, Note &note) {
     }
 }
 
-void SequencePlayer::ReleaseAll(VoiceControl &voices) {
+void SequencePlayer::ReleaseAll(VoiceControl &voices, bool song_only) {
     for (Note &note : notes_) {
-        if (note.used && !note.released) {
+        if (note.used && !note.released && !(song_only && note.effect)) {
             Release(voices, note);
         }
     }
@@ -490,7 +655,7 @@ void SequencePlayer::Update(VoiceControl &voices, int channel) {
         if (!note.used || note.channel != channel) {
             continue;
         }
-        const Key key = KeyFor(channel, note.note, 127);
+        const Key key = KeyFor(note, 127);
         for (std::size_t i = 0; i < note.count; i++) {
             // Its velocity's share is in the layer's gain already: the key's velocity here changes nothing Shape gives.
             const audio::Play play = Shape(key, note.layers[i]);

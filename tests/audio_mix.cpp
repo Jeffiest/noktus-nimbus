@@ -60,7 +60,62 @@ float Radians(float degrees) { return degrees * std::numbers::pi_v<float> / 180.
 
 } // namespace
 
+// The limiter: a loud tone held just under full scale, a quiet one let through as it was, two milliseconds later.
+void Limiting() {
+    const auto tone = [](float amplitude) {
+        auto samples = std::make_shared<Samples>();
+        for (int i = 0; i < 48000; i++) {
+            samples->data.push_back(amplitude * std::sin(2.0f * std::numbers::pi_v<float> * 440.0f * static_cast<float>(i) / 48000.0f));
+        }
+        return samples;
+    };
+    {
+        auto engine = AudioEngine::Create({.sample_rate = 48000, .speakers = Speakers::Stereo, .device = false, .limiter = true});
+        engine->Start(tone(2.0f), {});
+        std::vector<float> out(24000 * 2);
+        engine->Render(out);
+        float most = 0.0f;
+        for (std::size_t n = 4800; n < 24000; n++) {
+            most = std::max(most, std::abs(out[n * 2]));
+        }
+        std::printf("a tone twice full scale, limited: peaks %.4f\n", most);
+        Check("the limiter holds a loud tone's peaks under full scale, near its ceiling", most <= 0.981f && most > 0.95f);
+    }
+    {
+        // Silence, then at once eight times full scale: under the ceiling from its first frame.
+        auto samples = std::make_shared<Samples>();
+        samples->data.assign(4800, 0.0f);
+        for (int i = 0; i < 4800; i++) {
+            samples->data.push_back(8.0f * std::sin(2.0f * std::numbers::pi_v<float> * 440.0f * static_cast<float>(i) / 48000.0f + 1.5707963f));
+        }
+        auto engine = AudioEngine::Create({.sample_rate = 48000, .speakers = Speakers::Stereo, .device = false, .limiter = true});
+        engine->Start(samples, {});
+        std::vector<float> out(9600 * 2);
+        engine->Render(out);
+        float most = 0.0f;
+        for (std::size_t n = 0; n < 9600; n++) {
+            most = std::max(most, std::abs(out[n * 2]));
+        }
+        std::printf("silence, then eight times full scale at once: peaks %.4f\n", most);
+        Check("a sudden peak far past full scale is held under the ceiling from its first frame", most <= 0.9801f);
+    }
+    {
+        auto engine = AudioEngine::Create({.sample_rate = 48000, .speakers = Speakers::Stereo, .device = false, .limiter = true});
+        engine->Start(tone(0.5f), {});
+        std::vector<float> out(4800 * 2);
+        engine->Render(out);
+        // Two milliseconds late (96 frames), untouched.
+        bool same = true;
+        for (std::size_t n = 200; n < 4800; n++) {
+            const float expected = 0.5f * std::sin(2.0f * std::numbers::pi_v<float> * 440.0f * static_cast<float>(n - 96) / 48000.0f);
+            same = same && Near(out[n * 2], expected, 1e-3f);
+        }
+        Check("a quiet tone passes as it was, two milliseconds later", same);
+    }
+}
+
 int main() {
+    Limiting();
     // In front, as the game pans: the side it's panned to at full, the other less, to nothing at the edge.
     {
         const std::vector<float> left = Heard(Speakers::Stereo, {.kind = Placement::Kind::Front, .pan = -1.0f});

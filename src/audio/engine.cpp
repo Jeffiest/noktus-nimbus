@@ -16,6 +16,67 @@ namespace noktus::audio {
 
 namespace {
 
+// The output's peaks eased (AudioHost::limiter): a gain looking this far ahead, easing down to a peak before it's heard and back up after.
+class Limiter {
+public:
+    // Room made for the most channels there are, so a change of speakers on the audio thread allocates nothing.
+    void Make(int rate) {
+        look_ = std::max<std::size_t>(static_cast<std::size_t>(rate) / 500, 1); // 2 ms
+        delay_.reserve(look_ * kMostChannels);
+        peaks_.reserve(look_);
+        rate_ = rate;
+    }
+
+    void Reset(std::size_t channels) {
+        channels_ = std::min(channels, kMostChannels);
+        const int rate = rate_;
+        delay_.assign(look_ * channels_, 0.0f);
+        peaks_.assign(look_, 0.0f);
+        at_ = 0;
+        gain_ = 1.0f;
+        attack_ = 1.0f - std::exp(-5.0f / static_cast<float>(look_));           // within the lookahead
+        release_ = 1.0f - std::exp(-1.0f / (0.25f * static_cast<float>(rate))); // a quarter second
+    }
+
+    void Process(std::span<float> frames) {
+        const std::size_t count = channels_ > 0 ? frames.size() / channels_ : 0;
+        for (std::size_t n = 0; n < count; n++) {
+            float *frame = frames.data() + n * channels_;
+            float  peak = 0.0f;
+            for (std::size_t c = 0; c < channels_; c++) {
+                peak = std::max(peak, std::abs(frame[c]));
+            }
+            // The frame leaving now, the oldest in the window, and the one arriving.
+            const float leaving = peaks_[at_];
+            peaks_[at_] = std::isfinite(peak) ? peak : 0.0f;
+            const float loudest = std::max(*std::ranges::max_element(peaks_), leaving);
+            const float target = loudest > kCeiling ? kCeiling / loudest : 1.0f;
+            gain_ += (target - gain_) * (target < gain_ ? attack_ : release_);
+            // The easing comes within a hair of its target in time; the frame leaving is held under the ceiling exactly.
+            const float gain = leaving > kCeiling ? std::min(gain_, kCeiling / leaving) : gain_;
+            for (std::size_t c = 0; c < channels_; c++) {
+                float      &held = delay_[at_ * channels_ + c];
+                const float out = held;
+                held = std::isfinite(frame[c]) ? frame[c] : 0.0f;
+                frame[c] = std::clamp(out * gain, -1.0f, 1.0f);
+            }
+            at_ = at_ + 1 == look_ ? 0 : at_ + 1;
+        }
+    }
+
+private:
+    static constexpr float kCeiling = 0.98f;
+    std::size_t            channels_ = 0;
+    std::size_t            look_ = 1;
+    std::vector<float>     delay_;
+    std::vector<float>     peaks_;
+    std::size_t            at_ = 0;
+    float                  gain_ = 1.0f;
+    float                  attack_ = 1.0f;
+    float                  release_ = 0.0f;
+    int                    rate_ = 48000;
+};
+
 // Players stepped at once, at most (Attach).
 constexpr std::size_t kMostPlayers = 16;
 // Gains move to where they're asked over a block, never at once, so a change of volume or place doesn't click; a block is this long at most.
@@ -149,6 +210,10 @@ struct ReverbCommand {
     ReverbMode  mode;
     float       volume;
 };
+
+struct InterpolationCommand {
+    Interpolation interpolation;
+};
 struct ListenerCommand {
     Listener listener;
 };
@@ -163,13 +228,16 @@ struct SpreadCommand {
     MusicSpread spread;
 };
 
-using Command = std::variant<StartCommand, StopCommand, ReleaseCommand, PitchCommand, VolumeCommand, AttachCommand, DetachCommand, ListenerCommand, ReverbCommand, PlaceCommand, BusCommand, MasterCommand, SpreadCommand>;
+using Command = std::variant<StartCommand, StopCommand, ReleaseCommand, PitchCommand, VolumeCommand, AttachCommand, DetachCommand, ListenerCommand, ReverbCommand, InterpolationCommand, PlaceCommand, BusCommand, MasterCommand, SpreadCommand>;
 
 class Engine final : public AudioEngine {
 public:
     explicit Engine(const AudioHost &host) : rate_(std::max(host.sample_rate, 8000)), speakers_(host.speakers), spread_(host.music_spread) {
         bus_volumes_.fill(1.0f);
         decorrelator_.Size(rate_);
+        limiting_ = host.limiter;
+        limiter_.Make(rate_);
+        limiter_.Reset(Channels(host.speakers));
         voices_.reserve(kMostSounds);
         pending_.reserve(kCommandRoom);
         taken_.reserve(kCommandRoom);
@@ -257,6 +325,8 @@ public:
     void Detach(const std::shared_ptr<Player> &player) override { Send(DetachCommand{player.get()}); }
 
     void SetListener(const Listener &listener) override { Send(ListenerCommand{listener}); }
+
+    void SetInterpolation(Interpolation interpolation) override { Send(InterpolationCommand{interpolation}); }
 
     void SetReverb(std::size_t pool, ReverbMode mode, float volume) override {
         if (pool < kPools) {
@@ -506,6 +576,8 @@ private:
                     }
                 } else if constexpr (std::is_same_v<Step, ReverbCommand>) {
                     reverbs_[step.pool].Set(step.mode, step.volume);
+                } else if constexpr (std::is_same_v<Step, InterpolationCommand>) {
+                    interpolation_ = step.interpolation;
                 } else if constexpr (std::is_same_v<Step, ListenerCommand>) {
                     listener_ = step.listener;
                 } else if constexpr (std::is_same_v<Step, BusCommand>) {
@@ -589,7 +661,8 @@ private:
     void TickSpu(Voice &voice, std::uint32_t pitch) {
         SpuState      &state = *voice.spu;
         const Samples &samples = *voice.samples;
-        const int      interpolated = spu::Interpolate(state.recent, static_cast<int>(state.counter >> 4));
+        const int      interpolated = interpolation_ == Interpolation::Cubic ? spu::InterpolateCubic(state.recent, state.counter)
+                                                                             : spu::Interpolate(state.recent, static_cast<int>(state.counter >> 4));
         state.value = (interpolated * state.envelope.Level()) >> 15;
         state.envelope.Tick();
         state.counter += pitch;
@@ -654,6 +727,7 @@ private:
         if (speakers != mixed_speakers_) {
             mixed_speakers_ = speakers;
             decorrelator_.Clear();
+            limiter_.Reset(channels);
             for (Voice &voice : voices_) {
                 voice.placed = false; // placed again on the new speakers at once
             }
@@ -668,6 +742,9 @@ private:
             ClearEnded();
             elapsed_ += count;
             first += count;
+        }
+        if (limiting_) {
+            limiter_.Process(out.first(frames * channels));
         }
         // A capture is a tool, not play: its file is written here, on the audio thread, which a slow disk could hold up.
         std::lock_guard capture(capture_mutex_);
@@ -845,6 +922,9 @@ private:
     std::array<spu::Reverb, kPools>        reverbs_;    // each pool's, on the rendering side
     std::array<std::vector<float>, kPools> sends_;      // what each pool's voices send it in a block
     std::vector<float>                     wet_;        // a reverb's return in a block
+    Interpolation                          interpolation_ = Interpolation::Gaussian; // on the rendering side
+    bool                                   limiting_ = false;
+    Limiter                                limiter_;
     Listener                          listener_;   // on the rendering side
     std::uint64_t                     starts_ = 0; // voices started on the SPU2's model, on the rendering side
     bool                         has_device_ = false;

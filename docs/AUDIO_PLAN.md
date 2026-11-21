@@ -184,6 +184,19 @@ WAV, tick for tick (`AUDIO_WAV`), and Noktus's output gets the same.
    - Chronicle's side at the swap-over: `soundtrack.json`'s overrides by sequence name, its gain with the sequence's volume, decoding off the
      game thread and the cache of recordings (Kazarov's: two, 64 MiB).
 7. **Swap-over.** Chronicle's sound calls go to Noktus, compared with Kazarov's output scene by scene; then Kazarov's audio leaves the build.
+   **The owner's answers (2026-11-21, DECISIONS):** a limiter on the output; the SPU2's Gaussian by default with the cubic as an option; the
+   SPU2's reverb as built; Kazarov's audio behind `DC_AUDIO_ENGINE=kazarov` until the owner says, the settings carrying over.
+   **Step 1, built 2026-11-21 (Noktus):**
+   - Effects on a port (`SequencePlayer::EffectOn`, `EffectOff`, `EffectPortVolume`, `EffectPortPan`, `EffectVolume`, `EffectPan`,
+     `EffectBend`): the sound library's hardware synth's, each an instance of channel 0's program by its id and number, the id a key or, where
+     no split's keys hold it, a split by its place at its samples' own pitch; the port's effect volume and pan taken at key on; a key on at
+     velocity 0 a key off; the channels' controllers (sustain, 120, 123) leave them be. `EffectPlace` (Noktus's own) places an instance in the
+     world for surround, kept for its next key on.
+   - `AudioHost::limiter`: a lookahead limiter on the output (2 ms ahead, a quarter second's release, its ceiling 0.98), off by default for
+     tests; Chronicle turns it on.
+   - `Interpolation` (`AudioEngine::SetInterpolation`): the SPU2's Gaussian, or a Catmull-Rom cubic through the same four samples, as long
+     behind, keeping more of the top (at the Nyquist rate 0.50 of a half-scale input against the Gaussian's 0.20).
+   - Tests: `noktus_audio_sequence` (effects), `noktus_audio_mix` (the limiter), `noktus_audio_voices` (the cubic).
 
 ## Open questions
 
