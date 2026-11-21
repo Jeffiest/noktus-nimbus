@@ -210,11 +210,20 @@ float SunReaches(vec3 facing, out float covered) {
     if (!(distance_ < point_lights.shadow_far.w)) {
         return 1.0;
     }
-    const int   cascade = distance_ <= point_lights.shadow_far.x ? 0 : distance_ <= point_lights.shadow_far.y ? 1 : 2;
-    const float texel_world = point_lights.shadow_texel[cascade];
-    const vec4  at = point_lights.shadow[cascade] * vec4(v_eye + facing * (texel_world * 1.5), 1.0);
-    const vec2  uv = at.xy * 0.5 + 0.5;
-    if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0))) || at.z > 1.0) {
+    // Its slice's cascade, or where that doesn't reach it (a far cascade kept from the tick's first playing, the camera moved since), the next out.
+    int   cascade = distance_ <= point_lights.shadow_far.x ? 0 : distance_ <= point_lights.shadow_far.y ? 1 : 2;
+    vec4  at;
+    vec2  uv;
+    bool  inside = false;
+    for (; cascade < 3; cascade++) {
+        at = point_lights.shadow[cascade] * vec4(v_eye + facing * (point_lights.shadow_texel[cascade] * 1.5), 1.0);
+        uv = at.xy * 0.5 + 0.5;
+        inside = all(greaterThanEqual(uv, vec2(0.0))) && all(lessThanEqual(uv, vec2(1.0))) && at.z <= 1.0;
+        if (inside) {
+            break;
+        }
+    }
+    if (!inside) {
         return 1.0;
     }
     const float step_ = 1.0 / float(textureSize(shadow_map, 0).x);

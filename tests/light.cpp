@@ -246,6 +246,7 @@ struct Shaded {
     bool  on_top = false;      // the small quad drawn over what's there whatever its depth, so it's seen (this projection's depth runs the other way)
     bool  cut = false;         // the small quad casts only up to x 0 (MeshDraw::cast_up along +x): its shadow from 4 to 5
     float shift = 0.0f;        // the small quad moved along x by its transform, the cut staying where it is in the world
+    bool  between = false;     // read halfway to the next tick, as a frame between ticks draws it (its far cascades kept from the tick's)
 };
 std::vector<int> SunShadowRow(const Shaded &shaded) {
     TestWindow         window(640, 480);
@@ -329,7 +330,7 @@ std::vector<int> SunShadowRow(const Shaded &shaded) {
     renderer->EndTick();
     std::uint32_t                   width = 0;
     std::uint32_t                   height = 0;
-    const std::vector<std::uint8_t> pixels = noktus::ReadScreen(*renderer, &width, &height);
+    const std::vector<std::uint8_t> pixels = shaded.between ? noktus::ReadMoment(*renderer, 0.5f, &width, &height) : noktus::ReadScreen(*renderer, &width, &height);
     std::vector<int>                row(width);
     for (std::uint32_t x = 0; x < width; x++) {
         row[x] = static_cast<int>(pixels[(static_cast<std::size_t>(height / 2) * width + x) * 4]);
@@ -629,6 +630,13 @@ int main() {
                     cut_left[432], cut_left[464], cut_right[496], cut_right[528]);
         Check("a caster cut at a height casts below it", cut[464] <= 2);
         Check("and nothing past it", std::abs(cut[496] - row[160]) <= 2);
+        // Shadows reaching 20 units, so the far quad (ten off) lies in the last cascade: between ticks that cascade is the one the tick drew, and it
+        // shadows as it did.
+        const std::vector<int> far_tick = SunShadowRow({.distance = 20.0f});
+        const std::vector<int> far_between = SunShadowRow({.distance = 20.0f, .between = true});
+        std::printf("sun's shadow in a far cascade: the tick's %d %d, between ticks %d %d\n", far_tick[480], far_tick[160], far_between[480], far_between[160]);
+        Check("a far cascade kept between ticks shadows as the tick's did", far_tick[480] <= 2 && far_between[480] <= 2 &&
+                                                                               std::abs(far_between[160] - far_tick[160]) <= 2);
         Check("the cut stays put in the world as its caster moves", cut_left[432] <= 2 && cut_left[464] <= 2 && std::abs(cut_right[496] - row[160]) <= 2 &&
                                                                          std::abs(cut_right[528] - row[160]) <= 2);
     }

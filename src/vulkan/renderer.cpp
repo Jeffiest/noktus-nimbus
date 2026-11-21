@@ -2125,6 +2125,18 @@ private:
             if (!(radius > 0.0f) || !std::isfinite(radius)) {
                 return false;
             }
+            if (c > 0 && keep_far_cascades_) {
+                // Kept from the tick's first playing, where it was drawn: the camera's moved a little since, so it's taken from the eye as it is now,
+                // and where the slice has moved past its edge the pixel looks in the next cascade out (SunReaches).
+                cascade_clips_[c] = far_cascades_.clips[c];
+                cascade_texels_[c] = far_cascades_.texels[c];
+                const Mat4 from_eye = Multiply(cascade_clips_[c], world_from_eye);
+                std::memcpy(header->shadow[c], from_eye.data(), sizeof(header->shadow[c]));
+                header->shadow_far[c] = split;
+                header->shadow_texel[c] = cascade_texels_[c];
+                start = split;
+                continue;
+            }
             const float texel = 2.0f * radius / static_cast<float>(kShadowSize);
             const float cx = std::floor(dot(centre, r) / texel) * texel;
             const float cy = std::floor(dot(centre, u) / texel) * texel;
@@ -2147,6 +2159,7 @@ private:
             clip[14] = -z_near / depth;
             clip[15] = 1.0f;
             cascade_clips_[c] = clip;
+            cascade_texels_[c] = texel;
             const Mat4 from_eye = Multiply(clip, world_from_eye);
             std::memcpy(header->shadow[c], from_eye.data(), sizeof(header->shadow[c]));
             header->shadow_far[c] = split;
@@ -2226,6 +2239,7 @@ private:
     void PrepareLights(const Tick &tick) {
         lights_on_ = false;
         shadows_on_ = false;
+        keep_far_cascades_ = false;
         if (!host_.linear || (tick.point_lights.empty() && !tick.sun && tick.contacts.empty())) {
             return;
         }
@@ -2316,7 +2330,12 @@ private:
         }
         PlaceContacts(tick, scene_view, projection, view, bytes, &header);
         if (tick.sun && tick.sun->sun.distance > 0.0f && tick.sun->view == scene_view) {
-            shadows_on_ = PlaceCascades(tick.sun->sun, view, projection, inverse, near, &header);
+            // Between a tick's frames, the far cascades its first playing drew are kept (RenderShadows), as long as the sun is the same.
+            const Sun &sun = tick.sun->sun;
+            keep_far_cascades_ = moment_ != nullptr && far_cascades_.serial == tick.serial && far_cascades_.direction.x == sun.direction.x &&
+                                 far_cascades_.direction.y == sun.direction.y && far_cascades_.direction.z == sun.direction.z &&
+                                 far_cascades_.distance == sun.distance;
+            shadows_on_ = PlaceCascades(sun, view, projection, inverse, near, &header);
         }
         std::memcpy(bytes, &header, sizeof(header));
         light_view_ = scene_view;
@@ -2847,7 +2866,9 @@ private:
     }
 
     // Draws this frame's sun's casters into its cascades, before anything is drawn on the screen, each where it stands at this moment. A posed mesh
-    // casts the pose its mesh holds as the frame begins; a mesh made anew each tick, its own vertices.
+    // casts the pose its mesh holds as the frame begins; a mesh made anew each tick, its own vertices. Between a tick's frames only the near cascade is
+    // drawn again (keep_far_cascades_): the far ones, where shadows are small and what casts them moves little in a tick, keep what the tick's first
+    // playing drew, as modern engines refresh their far cascades less often (step 12).
     void RenderShadows(const Tick &tick) {
         if (!shadows_on_) {
             return;
@@ -2866,14 +2887,16 @@ private:
             }
         }
 
-        // Whatever sampled it last frame is done with it before it's drawn again; nothing it held is kept.
-        ShadowBarrier(commands, shadow_map_, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, 0,
+        // Whatever sampled it last frame is done with it before it's drawn again; what it held is kept only where far cascades are.
+        const bool keep = keep_far_cascades_;
+        ShadowBarrier(commands, shadow_map_, keep ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED,
+                      VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, 0,
                       VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
                       VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT);
         const VkExtent2D extent = {shadow_map_.size, shadow_map_.size};
         const VkViewport viewport = {0.0f, 0.0f, static_cast<float>(extent.width), static_cast<float>(extent.height), 0.0f, 1.0f};
         const VkRect2D   scissor = {{0, 0}, extent};
-        for (std::uint32_t cascade = 0; cascade < shadow_map_.count; cascade++) {
+        for (std::uint32_t cascade = 0; cascade < (keep ? 1u : shadow_map_.count); cascade++) {
             VkRenderingAttachmentInfo depth = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
             depth.imageView = shadow_map_.layers[cascade];
             depth.imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
@@ -2898,6 +2921,13 @@ private:
         ShadowBarrier(commands, shadow_map_, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                       VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
                       VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+        if (!keep && tick.sun) {
+            far_cascades_ = {.serial = tick.serial,
+                             .direction = tick.sun->sun.direction,
+                             .distance = tick.sun->sun.distance,
+                             .clips = cascade_clips_,
+                             .texels = cascade_texels_};
+        }
     }
 
     // Ambient occlusion's camera: the lights' scene's, or in a frame without lights, the first lit solid mesh's on the screen, drawn in perspective, so
@@ -7156,6 +7186,17 @@ private:
     std::vector<std::uint8_t>             mesh_character_;  // this frame: each mesh record drawn in the characters' pass, which contact shadows leave alone
     bool                                  shadows_on_ = false; // this frame's sun casts shadows (PlaceCascades), into these cascades
     std::array<Mat4, kMostCascades>       cascade_clips_{};
+    std::array<float, kMostCascades>      cascade_texels_{};
+    // The cascades a tick's first playing drew, kept for its other frames: the far ones aren't drawn again until the next tick (RenderShadows).
+    struct FarCascades {
+        std::uint64_t                   serial = 0; // the tick, or none
+        Vec3                            direction;
+        float                           distance = 0.0f;
+        std::array<Mat4, kMostCascades> clips{};
+        std::array<float, kMostCascades> texels{};
+    };
+    FarCascades                           far_cascades_;
+    bool                                  keep_far_cascades_ = false; // this frame draws only the near cascade
     struct PlacedImmediate {
         bool         placed = false;
         VkDeviceSize vertex_offset = 0;

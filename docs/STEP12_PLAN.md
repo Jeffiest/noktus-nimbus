@@ -49,3 +49,10 @@ The owner's answers of 2026-11-21, each the recommendation:
   runs the scene set. The baseline is in [PERFORMANCE.md](PERFORMANCE.md), "Noktus before step 12's optimisation": the sun's shadows the largest
   part where a town is seen whole (1.1 ms of 4.5 on the hill, of 3.9 in Muska), ambient occlusion 0.2 to 0.5 ms everywhere (the title's
   too), and a tick's recording, 3.6 ms on the render thread, the slowest frames.
+- **Slice 1a, 2026-11-21: the far cascades kept between a tick's frames.** A tick's first playing draws all three and keeps their clips; the
+  frames drawn between ticks (a moment of the same tick, the same sun) draw only the near one and take the far ones from the eye as it is now.
+  `SunReaches` looks in the next cascade out where a point lies past its own's edge (a kept one, the camera turned since). Measured on the hill,
+  windowed, the two builds run in turn twice: the sun's shadows 0.93 to 0.55 ms, the GPU's frame 4.75 to 4.31 ms, frames 6.7 to 5.9 ms on
+  average, the slowest 1% 10.6 to 9.6 ms; the ground and water, which read the map, unchanged (`runs/step12-ab`). `tests/light.cpp` checks a kept
+  cascade shadows as the tick's did; the measurement is what shows it's kept. Accepted: a far shadow can lag its caster by up to a tick, and a
+  fast turn can leave a far edge unshadowed until the next tick.
