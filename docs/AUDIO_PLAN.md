@@ -223,12 +223,16 @@ WAV, tick for tick (`AUDIO_WAV`), and Noktus's output gets the same.
    - A sequence player's waiting messages: 1,024 (`kMostMessages`), a busy tick's placed effects with room to spare, a line said once if
      they're ever dropped; Chronicle leaves out a program change that repeats the port's last in the tick, and takes a place away only from
      an instance that has one standing.
-   **Step 4, built 2026-11-21 (Chronicle):** Audio > Interpolation (`audio.interpolation`, "ps2" or "cubic"; PS2 by default), in the four
-   languages, set live (`Backend::SetInterpolation`); Kazarov's mixer keeps its own.
+   **Step 4, built 2026-11-21 (Chronicle):** Audio > Interpolation (`audio.interpolation`, "ps2" or "cubic"), in the four languages, set live
+   (`Backend::SetInterpolation`); cubic by default since the owner's choice the same day, the PS2's Gaussian a choice.
    - Audio > Sound offers 5.1 and 7.1 (`audio.sound` "5.1" or "7.1", the older "surround" read as 5.1), the owner's ask of 2026-11-21, in
      place of `DC_AUDIO_SPEAKERS`; Kazarov's mixer plays either as 5.1.
-   - Left for the owner: Kazarov's audio leaving the build (when the owner says); the reverb's strength and the decay's order by ear against
-     the PS2.
+   **Step 5, built 2026-11-21 (Chronicle): Kazarov's audio leaves the build,** the owner having approved the audio by ear the same day. Its
+   mixer, synth, output and audio tests aren't compiled, and `DC_AUDIO_ENGINE` is gone. What Chronicle still took from it is written fresh in
+   Chronicle's `port/src/sound`: the pack's own HD, BD and SQ read straight into Noktus's banks and songs (`retail.cpp`), checked against every
+   published pack (561 bank loads, every waveform's samples and loop, 217 sequence loads, event for event); the custom soundtrack's mapping and
+   decoding on a worker (`soundtrack.cpp`); the trace. Stereo captures of Norune and Matataki are byte-identical to step 3's. **Slice 7 done,
+   and with it A1.**
 
 ## Open questions
 
