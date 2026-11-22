@@ -195,6 +195,11 @@ public:
         } catch (const std::exception &) {
             // Going away: nothing is left to tell, and nothing more depends on it.
         }
+        try {
+            CloseOpenFrame();
+        } catch (const std::exception &) {
+            // As above.
+        }
         vkDeviceWaitIdle(gpu_.Device());
         DestroyDrawing();
         for (Image &image : unused_images_) {
@@ -213,6 +218,10 @@ public:
             gpu_.DestroyBuffer(frame.vertices);
             gpu_.DestroyBuffer(frame.objects);
             gpu_.DestroyBuffer(frame.point_lights);
+            if (frame.lean_objects.buffer != VK_NULL_HANDLE) {
+                gpu_.DestroyBuffer(frame.lean_objects);
+                gpu_.DestroyBuffer(frame.lean_point_lights);
+            }
             gpu_.DestroyShadowMap(shadow_map_); // once: it's emptied
             gpu_.DestroyShadowMap(shadow_stand_in_);
             gpu_.DestroyEnvironmentMap(environment_);
@@ -1000,6 +1009,7 @@ public:
         } else if (last_drawn_lean_ && newest_ != nullptr) {
             PlayLeanTicksScreen(); // the last frame drawn left the screen alone: the tick's picture, drawn now
         }
+        CloseOpenFrame();
         vkDeviceWaitIdle(gpu_.Device());
         const VkFormat        format = sent == DisplayOutput::Hdr10 ? VK_FORMAT_A2B10G10R10_UNORM_PACK32 : sent == DisplayOutput::ScRgb ? VK_FORMAT_R16G16B16A16_SFLOAT : kReadFormat;
         const VkColorSpaceKHR space = sent == DisplayOutput::Hdr10 ? VK_COLOR_SPACE_HDR10_ST2084_EXT : sent == DisplayOutput::ScRgb ? VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT : VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
@@ -1039,6 +1049,7 @@ public:
         if (!motion_ || !has_picture_) { // motion_ is the render thread's, read once it's settled
             return picture;
         }
+        CloseOpenFrame();
         vkDeviceWaitIdle(gpu_.Device());
         const VkDeviceSize pixels = static_cast<VkDeviceSize>(target_width_) * target_height_;
         Buffer             motion = gpu_.MakeBuffer(pixels * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
@@ -1106,6 +1117,10 @@ private:
         Buffer          vertices;
         Buffer          objects;
         Buffer          point_lights; // PointLightHeader, the lights and their clusters
+        // A lean playing's own (paced, VulkanHost::lean_ticks): the frame it leaves open goes on with the shown frame's playing, which writes its
+        // constants before the GPU has read the lean playing's.
+        Buffer          lean_objects;
+        Buffer          lean_point_lights;
         Buffer          uploads;
         Buffer          pixels;
         VkDeviceSize    pixels_size = 0;
@@ -1514,6 +1529,7 @@ private:
 
     // Everything sized from the window, made again. What's in the surfaces comes across, for a surface written once and only read since.
     void Reshape(const Tick::Reshape &shape) {
+        CloseOpenFrame(); // what it draws with is made again
         Check(vkDeviceWaitIdle(gpu_.Device()), "vkDeviceWaitIdle");
         if (reflection_ != TextureId::None) { // made again at the new size when next wanted
             gpu_.DestroyImage(textures_.at(reflection_));
@@ -2402,7 +2418,7 @@ private:
             return;
         }
 
-        auto *const      bytes = static_cast<std::uint8_t *>(frames_[frame_index_].point_lights.mapped);
+        auto *const      bytes = static_cast<std::uint8_t *>(PointLights().mapped);
         PointLightHeader header = {};
         const Mat4      &view = views_[scene_view];
         std::memcpy(header.projection, projection.data(), sizeof(header.projection));
@@ -2478,7 +2494,7 @@ private:
         PauseRendering(); // the frame may have begun by clearing the screen
         const VkCommandBuffer commands = frames_[frame_index_].commands;
         vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_COMPUTE, pipelines_.Cluster());
-        const VkDescriptorBufferInfo buffer = {frames_[frame_index_].point_lights.buffer, 0, kPointLightBytes};
+        const VkDescriptorBufferInfo buffer = {PointLights().buffer, 0, kPointLightBytes};
         VkWriteDescriptorSet         write = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
         write.descriptorCount = 1;
         write.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
@@ -2610,7 +2626,7 @@ private:
         // The sky drawn by another camera, around it: its directions mirrored, not its place.
         const Mat4   mirror_turn = Mirror(reflection_plane_, false);
         // The second set of constants: as the screen's, seen in the mirror, cut at the water, and snapped to the reflection's own pixels.
-        auto *const                objects = static_cast<std::uint8_t *>(frame.objects.mapped);
+        auto *const                objects = static_cast<std::uint8_t *>(Objects().mapped);
         std::vector<std::uint32_t> drawn;
         bool                       on_screen = true;
         for (const std::uint32_t command : plan) {
@@ -3315,7 +3331,7 @@ private:
                        (occluding_ && material.lit && record.view == occlusion_view_ && record.projection == occlusion_projection_
                             ? kObjectOccluded
                             : 0u);
-        std::memcpy(static_cast<std::uint8_t *>(frames_[frame_index_].objects.mapped) + index * kObjectStride, &object, sizeof(object));
+        std::memcpy(static_cast<std::uint8_t *>(Objects().mapped) + index * kObjectStride, &object, sizeof(object));
         if (index < object_copies_.size()) {
             object_copies_[index] = object; // for water's reflection, which mustn't read back from memory the GPU sees
         }
@@ -4646,10 +4662,11 @@ private:
         FreeSomeUnused();
     }
 
-    // Begins a span of the frame's GPU time. The last two timestamps are kept for the frame's finishing and its end.
+    // Begins a span of the frame's GPU time. The last three are kept for finishings: a lean playing's, and the frame's and its end.
     void Stamp(std::uint8_t span) {
         Frame &frame = frames_[frame_index_];
-        if (frame.timestamps == VK_NULL_HANDLE || (span != kFinishing && frame.stamped >= kMostTimestamps - 2)) {
+        // A frame a lean playing left open stamps its finishing once more.
+        if (frame.timestamps == VK_NULL_HANDLE || frame.stamped >= kMostTimestamps || (span != kFinishing && frame.stamped >= kMostTimestamps - 3)) {
             return;
         }
         vkCmdWriteTimestamp2(frame.commands, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, frame.timestamps, frame.stamped);
@@ -4722,31 +4739,45 @@ private:
     }
 
     bool BeginFrame(const Tick &tick) {
+        // A lean playing's frame goes on into the next playing, one frame sent for both, so the shown frame doesn't wait on the GPU a second time.
+        // Not into another lean playing (Frame::lean_objects holds one), nor one with pixels to stage over those the open frame still copies from.
+        // And only where the lean playing left most of the frame's room for vertices: the playing after places the tick's immediates again.
+        const bool goes_on = frame_open_ && !lean_ && (moment_ != nullptr || tick.pixels.empty()) && uploads_used_ <= kUploadBytes / 4 && vertex_used_ <= kVertexBytes / 4;
+        if (!goes_on) {
+            CloseOpenFrame();
+        }
+        frame_open_ = false; // taken before acquiring lets go of the lock, so nothing else sends it meanwhile
         Frame &frame = frames_[frame_index_];
-        ReclaimFrame(frame);
-        // Before anything is begun, so running out of memory leaves the frame as it was.
-        StagePixels(frame, moment_ == nullptr ? std::span(tick.pixels) : std::span<const std::uint8_t>{});
+        if (!goes_on) {
+            ReclaimFrame(frame);
+            // Before anything is begun, so running out of memory leaves the frame as it was.
+            StagePixels(frame, moment_ == nullptr ? std::span(tick.pixels) : std::span<const std::uint8_t>{});
+        }
         for (auto &[id, twin] : twins_) {
             twin.active = false;
             twin.of_screen = false;
         }
         if (showing_ && !AcquireImage(frame)) {
             if (moment_ != nullptr) {
+                frame_open_ = goes_on;
+                CloseOpenFrame(); // nothing to show on, perhaps for a while: what the lean playing did goes now
                 return false;
             }
             showing_ = false; // a tick's first playing still has to happen
         }
-        frame_unfinished_ = true;
-        Check(vkResetCommandBuffer(frame.commands, 0), "vkResetCommandBuffer");
-        VkCommandBufferBeginInfo begin = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
-        begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-        Check(vkBeginCommandBuffer(frame.commands, &begin), "vkBeginCommandBuffer");
-        if (frame.timestamps != VK_NULL_HANDLE) {
-            vkCmdResetQueryPool(frame.commands, frame.timestamps, 0, kMostTimestamps);
+        if (!goes_on) {
+            frame_unfinished_ = true;
+            Check(vkResetCommandBuffer(frame.commands, 0), "vkResetCommandBuffer");
+            VkCommandBufferBeginInfo begin = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+            begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+            Check(vkBeginCommandBuffer(frame.commands, &begin), "vkBeginCommandBuffer");
+            if (frame.timestamps != VK_NULL_HANDLE) {
+                vkCmdResetQueryPool(frame.commands, frame.timestamps, 0, kMostTimestamps);
+            }
+            vertex_used_ = 0;
+            uploads_used_ = 0;
         }
         Stamp(kStarting);
-        vertex_used_ = 0;
-        uploads_used_ = 0;
         for (const TextureId texture : uncleared_textures_) {
             // One made and destroyed between ticks can be retired before a frame begins, when the frames between are a picture shown again.
             const auto found = textures_.find(texture);
@@ -4821,8 +4852,9 @@ private:
             playing_ = false;
             Barrier(frame.commands, Screen().image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
                     VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
-            Stamp(kFinishing); // the frame's end
-            SendFrame(frame);
+            // Left open for the frame shown next, which goes on from here (BeginFrame); sent then, or by CloseOpenFrame.
+            frame_open_ = true;
+            has_picture_ = true;
             return;
         }
         FinishScene();
@@ -5352,6 +5384,7 @@ private:
 
     // Gives a refresh the picture already up, for far less than drawing it. False if the window had no image to draw on.
     bool ShowAgain() {
+        CloseOpenFrame();
         Frame &frame = frames_[frame_index_];
         ReclaimFrame(frame);
         showing_ = gpu_.HasWindow();
@@ -6094,11 +6127,36 @@ private:
     }
 
     // What's retired waits for the GPU to finish the frame that may use it: between frames, that's the one just submitted.
-    Frame &Retiring() { return frames_[playing_ ? frame_index_ : (frame_index_ + kFramesInFlight - 1) % kFramesInFlight]; }
+    Frame &Retiring() { return frames_[playing_ || frame_open_ ? frame_index_ : (frame_index_ + kFramesInFlight - 1) % kFramesInFlight]; }
+
+    // The playing's object constants and point lights: a lean playing's apart (Frame::lean_objects).
+    const Buffer &Objects() const {
+        const Frame &frame = frames_[frame_index_];
+        return lean_ && frame.lean_objects.buffer != VK_NULL_HANDLE ? frame.lean_objects : frame.objects;
+    }
+    const Buffer &PointLights() const {
+        const Frame &frame = frames_[frame_index_];
+        return lean_ && frame.lean_point_lights.buffer != VK_NULL_HANDLE ? frame.lean_point_lights : frame.point_lights;
+    }
+
+    // A frame a lean playing left open, sent as it is: before anything that needs the GPU to have it, or another frame to begin.
+    void CloseOpenFrame() {
+        if (!frame_open_) {
+            return;
+        }
+        frame_open_ = false;
+        showing_ = false;
+        Frame &frame = frames_[frame_index_];
+        Stamp(kFinishing); // the frame's end
+        SendFrame(frame);
+    }
 
     // Commands that keep their place among what's being played; outside a frame they run at once.
     void Recording(const std::function<void(VkCommandBuffer)> &record) {
         if (!playing_) {
+            // What a frame left open recorded comes first. Paced, where frames are left open, the game's thread only describes, so only the render
+            // thread gets here then, between frames.
+            CloseOpenFrame();
             // The frame just submitted may still be reading or writing the same things.
             gpu_.OneShot([&](VkCommandBuffer commands) {
                 CopiesDone(commands);
@@ -6209,6 +6267,10 @@ private:
             frame.vertices = gpu_.MakeBuffer(kVertexBytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
             frame.objects = gpu_.MakeBuffer(kObjectBytes, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
             frame.point_lights = gpu_.MakeBuffer(kPointLightBytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+            if (host_.paced && host_.lean_ticks) {
+                frame.lean_objects = gpu_.MakeBuffer(kObjectBytes, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+                frame.lean_point_lights = gpu_.MakeBuffer(kPointLightBytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+            }
             frame.uploads = gpu_.MakeBuffer(kUploadBytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
         }
         shadow_stand_in_ = MakeClearedShadowMap(1);
@@ -6351,7 +6413,7 @@ private:
         writes[1].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
         writes[1].pBufferInfo = object;
         // A mesh's shaders read the point lights, whether or not any light it.
-        const VkDescriptorBufferInfo lights = {frame.point_lights.buffer, 0, kPointLightBytes};
+        const VkDescriptorBufferInfo lights = {PointLights().buffer, 0, kPointLightBytes};
         writes[2] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
         writes[2].dstBinding = 2;
         writes[2].descriptorCount = 1;
@@ -6523,7 +6585,7 @@ private:
         }
         EnsureRendering();
         scene_depth_touched_ = scene_depth_touched_ || rendering_scene_depth_;
-        VkDescriptorBufferInfo binding = {frame.objects.buffer, object * kObjectStride, sizeof(ObjectConstants)};
+        VkDescriptorBufferInfo binding = {Objects().buffer, object * kObjectStride, sizeof(ObjectConstants)};
         const MotionUse        motion = refract ? MotionUse{} : MotionFor(classed, material, draw.rebuilt);
 
         vkCmdBindPipeline(frame.commands, VK_PIPELINE_BIND_POINT_GRAPHICS,
@@ -6629,7 +6691,7 @@ private:
         // A square quarter turn, reverse depth from a near of a tenth of a metre, as Noktus's projections go.
         const float near = 0.1f * metre;
         const Mat4  square = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, near, 0};
-        auto *const objects = static_cast<std::uint8_t *>(frame.objects.mapped);
+        auto *const objects = static_cast<std::uint8_t *>(Objects().mapped);
         std::vector<std::uint32_t> drawn;
         bool                       on_screen = true;
         for (const std::uint32_t command : plan) {
@@ -7342,6 +7404,7 @@ private:
     bool                                  newest_lean_ = false;    // the newest tick's first playing was so
     bool                                  screen_only_ = false;    // this frame plays only the screen of a tick played lean, which a later tick reads
     bool                                  last_drawn_lean_ = false; // the last frame drawn was a lean first playing: the screen holds no picture
+    bool                                  frame_open_ = false;     // the lean playing's frame, not yet sent: the next playing goes on in it
     std::vector<TextureId>                skipped_;                // what the newest tick, played lean, didn't make: its copies of the screen and picture
     bool                                  keep_far_cascades_ = false; // this frame draws only the near cascade
     struct PlacedImmediate {

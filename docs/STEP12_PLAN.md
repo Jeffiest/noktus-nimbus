@@ -89,3 +89,14 @@ The owner's answers of 2026-11-21, each the recommendation:
     modern engines draw only frames that are shown, and answer what the game reads back from them. The game's depth reads answered from the
     last frame shown, a frame late, and its feedback effects (the title's trails) always reading the last frame shown in place of the tick's
     exact picture; each checked against the game before the tick's own first playing goes.
+  - **First, the lean playing sent with the frame shown after it** (built 2026-11-22): a lean playing no longer has a GPU frame of its own,
+    whose fence the shown frame after it waited on (the GPU finishing the frame shown before, the render thread idle meanwhile). Its frame is
+    left open and the next playing goes on in it, one frame sent for both; the lean playing's object constants and point lights are kept apart
+    (`Frame::lean_objects`, `lean_point_lights`), since the shown playing writes its own before the GPU reads them. It's sent alone where the
+    next playing is another lean one or has pixels to stage, or where the lean playing took more than a quarter of the frame's room for
+    vertices (the playing after places the tick's immediates again); and before a picture is read back, the window reshaped, a picture shown
+    again, anything recorded outside a frame, or the renderer stops (`CloseOpenFrame`). Measured on the hill, windowed, against the build
+    before in turn three times: the slowest 1% 9.4 to 6.4 ms, frames and the average much the same (1,064 in 5 s, 4.7 ms), no draws dropped;
+    in Queens at night the slowest 1% 6.4 and 8.3 ms over two spans, 4.3 ms on average (`runs/step12-merge`). Pictures of nine scenes (the title, Norune, Queens at
+    night, Matataki's spray, the Wise Owl Forest, the town menu, the item menu, a sword swing, a house) the same but for the FPS counter and
+    Queens' flames, which differ as much between two runs of one build.
