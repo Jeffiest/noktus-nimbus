@@ -109,7 +109,9 @@ struct PointLightHeader {
 };
 static_assert(sizeof(PointLightHeader) % 16 == 0, "lights.glsl's lights follow it on a vec4's boundary");
 // The sun's shadow map: each cascade this many texels across.
-constexpr std::uint32_t kShadowSize = 2048;
+constexpr std::uint32_t kShadowSize = 2048; // unless the host asks for another (VulkanHost::shadow_map_size)
+constexpr std::uint32_t kLeastShadowSize = 512;
+constexpr std::uint32_t kMostShadowSize = 4096;  // every Vulkan GPU makes images this large
 // A shadow caster's constants (shadow.vert, shadow.frag).
 struct ShadowConstants {
     float         clip[16];

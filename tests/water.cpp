@@ -309,6 +309,21 @@ int main() {
     std::printf("through 40 units of water: red %.1f blue %.1f as the game drew it, red %.1f blue %.1f as real water\n", game[0], game[1], real[0], real[1]);
     Check("seen through water, what's behind loses red first", real[0] < game[0] * 0.9);
     Check("and is bluer than it", real[1] / std::max(real[0], 1.0) > game[1] / std::max(game[0], 1.0) * 1.2);
+    // Switched to real water while running, it's as it would have been from the start.
+    {
+        host.water_clarity = 0.0f;
+        auto renderer = noktus::CreateVulkanRenderer(host);
+        renderer->SetCamera({kIdentity, kPerspective});
+        const noktus::TextureId          stripes = renderer->CreateTexture({.name = "water stripes", .width = 2, .height = 1, .has_alpha = false});
+        const std::array<std::uint8_t, 8> texels = {0, 0, 0, 255, 255, 255, 255, 255};
+        renderer->UpdateTexture(stripes, 0, {0, 0, 2, 1}, texels);
+        Deep(*renderer, stripes);
+        noktus::SetWaterClarity(*renderer, 40.0f);
+        const std::array<double, 2> switched = Deep(*renderer, stripes);
+        renderer->DestroyTexture(stripes);
+        std::printf("real water switched on while running: red %.1f blue %.1f\n", switched[0], switched[1]);
+        Check("real water switched on while running is as from the start", std::abs(switched[0] - real[0]) <= 1.0 && std::abs(switched[1] - real[1]) <= 1.0);
+    }
     // Real water has waves, which move with the ticks: what's seen through it, the stripes' edge, sways from one tick to another. The game's water
     // over the same edge holds still.
     std::array<int, 2> swayed = {};

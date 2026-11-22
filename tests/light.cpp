@@ -90,11 +90,13 @@ std::array<int, 2> Draw(bool linear, const Lit &lit) {
 // A white quad ten units in front of the eye, filling the view and facing it, through a perspective (eye distance growing along +z), lit by point lights
 // alone and an ambient. Ticks: the lights of each tick in turn; drawn at moment between the last two when there are two. Returns the red level along the
 // middle row.
-std::vector<int> PointLitRow(const std::vector<std::vector<noktus::PointLight>> &ticks, float ambient = 0.0f, float moment = 1.0f, bool point_lit = true) {
+std::vector<int> PointLitRow(const std::vector<std::vector<noktus::PointLight>> &ticks, float ambient = 0.0f, float moment = 1.0f, bool point_lit = true,
+                             std::uint32_t most_lights = 256, bool held_while_running = false) {
     TestWindow         window(640, 480);
     noktus::VulkanHost host = window.Host();
     host.clear_color = {0, 0, 0, 1};
     host.linear = true;
+    host.point_lights = held_while_running ? 256 : most_lights; // held while running: begun with all, the ticks played and read once, then held
     auto renderer = noktus::CreateVulkanRenderer(host);
     constexpr float near = 1.0f;
     constexpr float far = 100.0f;
@@ -135,17 +137,25 @@ std::vector<int> PointLitRow(const std::vector<std::vector<noktus::PointLight>> 
     draw.lighting.light_count = 0;
     draw.point_lit = point_lit;
 
-    for (const std::vector<noktus::PointLight> &lights : ticks) {
-        renderer->BeginTick();
-        renderer->SetPass(noktus::Pass::Ground);
-        for (const noktus::PointLight &light : lights) {
-            renderer->AddPointLight(light);
+    const auto play = [&] {
+        for (const std::vector<noktus::PointLight> &lights : ticks) {
+            renderer->BeginTick();
+            renderer->SetPass(noktus::Pass::Ground);
+            for (const noktus::PointLight &light : lights) {
+                renderer->AddPointLight(light);
+            }
+            renderer->Draw(quad, indices, draw);
+            renderer->EndTick();
         }
-        renderer->Draw(quad, indices, draw);
-        renderer->EndTick();
+    };
+    std::uint32_t width = 0;
+    std::uint32_t height = 0;
+    if (held_while_running) {
+        play();
+        noktus::ReadScreen(*renderer, &width, &height);
+        noktus::SetPointLights(*renderer, most_lights);
     }
-    std::uint32_t                   width = 0;
-    std::uint32_t                   height = 0;
+    play();
     const std::vector<std::uint8_t> pixels = ticks.size() > 1 ? noktus::ReadMoment(*renderer, moment, &width, &height) : noktus::ReadScreen(*renderer, &width, &height);
     std::vector<int>                row(width);
     for (std::uint32_t x = 0; x < width; x++) {
@@ -247,12 +257,17 @@ struct Shaded {
     bool  cut = false;         // the small quad casts only up to x 0 (MeshDraw::cast_up along +x): its shadow from 4 to 5
     float shift = 0.0f;        // the small quad moved along x by its transform, the cut staying where it is in the world
     bool  between = false;     // read halfway to the next tick, as a frame between ticks draws it (its far cascades kept from the tick's)
+    std::uint32_t map_size = 0; // the sun's map at start (VulkanHost::shadow_map_size), or the default
+    std::uint32_t resized = 0;  // then drawn and read once, the map set to this size while running, and the tick played again
 };
 std::vector<int> SunShadowRow(const Shaded &shaded) {
     TestWindow         window(640, 480);
     noktus::VulkanHost host = window.Host();
     host.clear_color = {0, 0, 0, 1};
     host.linear = true;
+    if (shaded.map_size != 0) {
+        host.shadow_map_size = shaded.map_size;
+    }
     auto renderer = noktus::CreateVulkanRenderer(host);
     constexpr float near = 1.0f;
     constexpr float far = 100.0f;
@@ -297,6 +312,21 @@ std::vector<int> SunShadowRow(const Shaded &shaded) {
     draw.lighting.light_count = 1;
     draw.lighting.lights[0] = {.direction = {across, 0, across}, .color = {1, 1, 1, 1}, .shadowed = shaded.shadowed};
 
+    if (shaded.resized != 0) {
+        renderer->BeginTick();
+        renderer->SetPass(noktus::Pass::Ground);
+        renderer->SetSun({.direction = {across, 0, across}, .distance = shaded.distance});
+        renderer->Draw(quad(-10, 10, -10, 10, 10, colour), indices, [&] {
+            noktus::MeshDraw far_quad = draw;
+            far_quad.casts_shadow = true;
+            return far_quad;
+        }());
+        renderer->EndTick();
+        std::uint32_t width = 0;
+        std::uint32_t height = 0;
+        noktus::ReadScreen(*renderer, &width, &height); // the map made at its first size, and drawn into
+        noktus::SetShadowMapSize(*renderer, shaded.resized);
+    }
     renderer->BeginTick();
     renderer->SetPass(noktus::Pass::Ground);
     if (shaded.sun) {
@@ -348,12 +378,12 @@ std::vector<int> SunShadowRow(const Shaded &shaded) {
 // in it or not). The scene lit by one point light giving nothing, far behind, or with no lights at all, and by a fire of the light asked at the eye.
 // Returns the red level along the middle row.
 std::vector<int> CornerRow(bool occlusion, float ambient, float light, bool point_light = true, noktus::Pass back_pass = noktus::Pass::Ground,
-                           noktus::Pass side_pass = noktus::Pass::Ground, bool sun = false, float fire = 0.0f, bool world_casts = true) {
+                           noktus::Pass side_pass = noktus::Pass::Ground, bool sun = false, float fire = 0.0f, bool world_casts = true, bool switched = false) {
     TestWindow         window(640, 480);
     noktus::VulkanHost host = window.Host();
     host.clear_color = {0, 0, 0, 1};
     host.linear = true;
-    host.ambient_occlusion = occlusion;
+    host.ambient_occlusion = switched ? !occlusion : occlusion; // switched: begun the other way, drawn and read once, then set while running
     auto renderer = noktus::CreateVulkanRenderer(host);
     constexpr float near = 1.0f;
     constexpr float far = 100.0f;
@@ -401,39 +431,47 @@ std::vector<int> CornerRow(bool occlusion, float ambient, float light, bool poin
         .shadowed = sun
     };
 
-    renderer->BeginTick();
-    renderer->SetPass(noktus::Pass::Ground);
-    if (sun) {
-        renderer->SetSun({
-            .direction = {0, 0, 1},
-            .distance = 100.0f,
-            .world_casts = world_casts
-        });
+    const auto play = [&] {
+        renderer->BeginTick();
+        renderer->SetPass(noktus::Pass::Ground);
+        if (sun) {
+            renderer->SetSun({
+                .direction = {0, 0, 1},
+                .distance = 100.0f,
+                .world_casts = world_casts
+            });
+        }
+        if (point_light) {
+            renderer->AddPointLight({.position = {0, 0, -500}, .color = {0, 0, 0, 1}, .range = 1, .size = 0.1f});
+        }
+        if (fire > 0.0f) {
+            renderer->AddPointLight({
+                .position = {0, 0, 0},
+                .color = {fire, fire, fire, 1},
+                .range = 100,
+                .size = 10
+            });
+        }
+        noktus::MeshDraw back_draw = draw;
+        back_draw.key = static_cast<noktus::ObjectKey>(1);
+        renderer->SetPass(back_pass);
+        renderer->Draw(back, indices, back_draw);
+        renderer->SetPass(noktus::Pass::Ground);
+        noktus::MeshDraw side_draw = draw;
+        side_draw.key = static_cast<noktus::ObjectKey>(2);
+        renderer->SetPass(side_pass);
+        renderer->Draw(side, indices, side_draw);
+        renderer->SetPass(noktus::Pass::Ground);
+        renderer->EndTick();
+    };
+    std::uint32_t width = 0;
+    std::uint32_t height = 0;
+    if (switched) {
+        play();
+        noktus::ReadScreen(*renderer, &width, &height);
+        noktus::SetAmbientOcclusion(*renderer, occlusion);
     }
-    if (point_light) {
-        renderer->AddPointLight({.position = {0, 0, -500}, .color = {0, 0, 0, 1}, .range = 1, .size = 0.1f});
-    }
-    if (fire > 0.0f) {
-        renderer->AddPointLight({
-            .position = {0, 0, 0},
-            .color = {fire, fire, fire, 1},
-            .range = 100,
-            .size = 10
-        });
-    }
-    noktus::MeshDraw back_draw = draw;
-    back_draw.key = static_cast<noktus::ObjectKey>(1);
-    renderer->SetPass(back_pass);
-    renderer->Draw(back, indices, back_draw);
-    renderer->SetPass(noktus::Pass::Ground);
-    noktus::MeshDraw side_draw = draw;
-    side_draw.key = static_cast<noktus::ObjectKey>(2);
-    renderer->SetPass(side_pass);
-    renderer->Draw(side, indices, side_draw);
-    renderer->SetPass(noktus::Pass::Ground);
-    renderer->EndTick();
-    std::uint32_t                   width = 0;
-    std::uint32_t                   height = 0;
+    play();
     const std::vector<std::uint8_t> pixels = noktus::ReadScreen(*renderer, &width, &height);
     std::vector<int>                row(width);
     for (std::uint32_t x = 0; x < width; x++) {
@@ -547,6 +585,18 @@ int main() {
     const int two_lights = PointLit({{light_at(0, 4, at_two), light_at(0, 4, at_two), light_at(0, 4, at_two), light_at(0, 4, at_two)}});
     std::printf("point lights: four at four units %d, one at two %d\n", two_lights, two_units);
     Check("point lights add as light does", std::abs(two_lights - two_units) <= 2);
+    // Held to fewer, a frame lights those whose reach comes nearest the camera: of one two units off the quad reaching three (five short of the eye) and,
+    // given after it, one four units off reaching five (one short), the latter.
+    const int nearer_alone = PointLit({{light_at(0, 4, at_two, 5.0f)}});
+    const int nearest = PointLitRow({{light_at(0, 2, at_two, 3.0f), light_at(0, 4, at_two, 5.0f)}}, 0.0f, 1.0f, true, 1)[320];
+    const int none = PointLitRow({{light_at(0, 2, at_two)}}, 0.0f, 1.0f, true, 0)[320];
+    const int nearest_live = PointLitRow({{light_at(0, 2, at_two, 3.0f), light_at(0, 4, at_two, 5.0f)}}, 0.0f, 1.0f, true, 1, true)[320];
+    const int none_live = PointLitRow({{light_at(0, 2, at_two)}}, 0.0f, 1.0f, true, 0, true)[320];
+    std::printf("point lights held to one: %d, the nearer alone %d; held to none %d; the same held while running %d, %d\n", nearest, nearer_alone, none,
+                nearest_live, none_live);
+    Check("held to fewer point lights, the nearest the camera are lit", nearer_alone > 0 && std::abs(nearest - nearer_alone) <= 2);
+    Check("held to none, no point light lights", none == 0);
+    Check("point lights held while running are held from the next frame", nearest_live == nearest && none_live == 0);
     // Across the cells of the view: a light reaching over many of them lights every pixel along the middle row as the falloff says, with no seam where one
     // cell gives way to the next. Two units off the quad, its range six: lit across the middle three-fifths of the row.
     {
@@ -607,6 +657,12 @@ int main() {
         std::printf("sun's shadow: light not the sun's %d, nothing casting %d, past the shadow distance %d, no sun %d\n", unmarked, not_cast, beyond, no_sun);
         Check("only the sun's light is shadowed", std::abs(unmarked - row[160]) <= 2);
         Check("only what casts casts", std::abs(not_cast - row[160]) <= 2);
+        // The map's size changes how sharp a shadow is, not where it falls: smallest and largest at start, and one changed while running.
+        for (const Shaded &sized : {Shaded{.map_size = 512}, Shaded{.map_size = 4096}, Shaded{.resized = 1024}}) {
+            const std::vector<int> at_size = SunShadowRow(sized);
+            std::printf("sun's shadow, map %u then %u: in it %d, in the light %d\n", sized.map_size, sized.resized, at_size[480], at_size[160]);
+            Check("a shadow map of any size casts the same shadow", at_size[480] <= 2 && std::abs(at_size[160] - row[160]) <= 2);
+        }
         Check("past the shadow distance, no shadow", std::abs(beyond - row[160]) <= 2);
         Check("without a sun, no shadow", std::abs(no_sun - row[160]) <= 2);
         // A mesh posed during the tick casts its new pose: its shadow moves two units right, from 4..6 to 6..8 (pixels 448..512 to 512..576).
@@ -657,6 +713,12 @@ int main() {
         Check("a corner darkens the ambient", occluded[380] < open[380] - 12 && occluded[388] < open[388] - 1);
         Check("the darkening eases out away from the corner", occluded[380] < occluded[372] && occluded[372] < occluded[364]);
         Check("an open wall isn't darkened", std::abs(occluded[150] - open[150]) <= 1 && std::abs(occluded[60] - open[60]) <= 1);
+        // Switched while running, it's as it would have been from the start.
+        const std::vector<int> turned_on = CornerRow(true, 0.5f, 0.0f, true, noktus::Pass::Ground, noktus::Pass::Ground, false, 0.0f, true, true);
+        const std::vector<int> turned_off = CornerRow(false, 0.5f, 0.0f, true, noktus::Pass::Ground, noktus::Pass::Ground, false, 0.0f, true, true);
+        std::printf("ambient occlusion switched while running: at the corner on %d, off %d\n", turned_on[380], turned_off[380]);
+        Check("ambient occlusion switched while running is as from the start",
+              std::abs(turned_on[380] - occluded[380]) <= 1 && std::abs(turned_on[388] - occluded[388]) <= 1 && std::abs(turned_off[380] - open[380]) <= 1);
         // Every light that casts no real shadow is darkened alike (a light the sun's shadow map doesn't shade, a fire's); the sun's light, where its
         // shadows fall, isn't.
         const std::vector<int> lit = CornerRow(true, 0.0f, 0.5f);

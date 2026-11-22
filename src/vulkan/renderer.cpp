@@ -156,6 +156,12 @@ public:
         anisotropy_.store(host.anisotropy);
         anti_aliasing_.store(host.anti_aliasing);
         planar_.store(host.planar_reflections);
+        shadow_size_wanted_.store(host.shadow_map_size);
+        occlusion_wanted_.store(host.ambient_occlusion);
+        bloom_wanted_.store(host.bloom);
+        clarity_wanted_.store(host.water_clarity);
+        lights_wanted_.store(host.point_lights);
+        TakeQualitySettings();
         render_scale_ = host.render_scale;
         limit_followed_ = host.frame_limit;
         CreateFrames();
@@ -921,6 +927,11 @@ public:
     void          SetAnisotropy(int samples) { anisotropy_.store(samples); }
     void          SetAntiAliasing(AntiAliasing mode) { anti_aliasing_.store(mode); }
     void          SetPlanarReflections(bool planar) { planar_.store(planar); }
+    void          SetShadowMapSize(std::uint32_t size) { shadow_size_wanted_.store(size); }
+    void          SetAmbientOcclusion(bool on) { occlusion_wanted_.store(on); }
+    void          SetBloom(float bloom) { bloom_wanted_.store(bloom); }
+    void          SetWaterClarity(float clarity) { clarity_wanted_.store(clarity); }
+    void          SetPointLights(std::uint32_t lights) { lights_wanted_.store(lights); }
     void          SetTickRate(double ticks_per_second) {
         const std::scoped_lock hand(hand_lock_);
         tick_clock_.SetTickLength(1.0 / ticks_per_second);
@@ -2285,7 +2296,7 @@ private:
                 start = split;
                 continue;
             }
-            const float texel = 2.0f * radius / static_cast<float>(kShadowSize);
+            const float texel = 2.0f * radius / static_cast<float>(shadow_size_);
             const float cx = std::floor(dot(centre, r) / texel) * texel;
             const float cy = std::floor(dot(centre, u) / texel) * texel;
             const float cz = dot(centre, f);
@@ -2462,7 +2473,7 @@ private:
         std::ranges::stable_sort(placed_lights_, {}, &PlacedLight::nearness);
         auto *const lights = reinterpret_cast<float *>(bytes + kPointLightsOffset);
         for (const PlacedLight &at : placed_lights_) {
-            if (header.count >= kMostPointLights) {
+            if (header.count >= lights_now_) {
                 break;
             }
             float *const out = lights + static_cast<std::size_t>(header.count) * 8;
@@ -2559,7 +2570,7 @@ private:
     void FindReflection(const Tick &tick) {
         reflects_.assign(tick.meshes.size(), 0);
         reflection_water_ = -1;
-        if (!planar_now_ || host_.water_clarity <= 0.0f || !std::isfinite(host_.water_clarity) || tick.meshes.size() >= kMostObjects) {
+        if (!planar_now_ || clarity_now_ <= 0.0f || !std::isfinite(clarity_now_) || tick.meshes.size() >= kMostObjects) {
             return;
         }
         // The nearest water: the one that matters most, where the frame's water lies in more than one plane.
@@ -3013,6 +3024,26 @@ private:
         occlusion_on_ = true;
     }
 
+    // The settings a frame is drawn with, taken as a frame begins anew (not one going on from a lean playing), so a frame has one of each. A shadow map
+    // of another size is made again when next wanted, its cascades all drawn again, once nothing in flight samples the old one.
+    void TakeQualitySettings() {
+        const std::uint32_t size = std::clamp(shadow_size_wanted_.load(), kLeastShadowSize, kMostShadowSize);
+        if (size != shadow_size_) {
+            if (shadow_map_.image != VK_NULL_HANDLE) {
+                Check(vkDeviceWaitIdle(gpu_.Device()), "vkDeviceWaitIdle");
+                gpu_.DestroyShadowMap(shadow_map_);
+            }
+            shadow_size_ = size;
+            far_cascades_ = {};
+        }
+        occlusion_now_ = occlusion_wanted_.load();
+        const float bloom = bloom_wanted_.load();
+        bloom_now_ = std::isfinite(bloom) ? std::max(bloom, 0.0f) : 0.0f;
+        const float clarity = clarity_wanted_.load();
+        clarity_now_ = std::isfinite(clarity) ? std::max(clarity, 0.0f) : 0.0f;
+        lights_now_ = std::min(lights_wanted_.load(), kMostPointLights);
+    }
+
     // Draws this frame's sun's casters into its cascades, before anything is drawn on the screen, each where it stands at this moment. A posed mesh
     // casts the pose its mesh holds as the frame begins; a mesh made anew each tick, its own vertices. Between a tick's frames only the near cascade is
     // drawn again (keep_far_cascades_): the far ones, where shadows are small and what casts them moves little in a tick, keep what the tick's first
@@ -3022,7 +3053,7 @@ private:
             return;
         }
         if (shadow_map_.image == VK_NULL_HANDLE) {
-            shadow_map_ = gpu_.MakeShadowMap(kShadowSize, kMostCascades);
+            shadow_map_ = gpu_.MakeShadowMap(shadow_size_, kMostCascades);
         }
         PauseRendering();
         Frame                &frame = frames_[frame_index_];
@@ -3101,7 +3132,7 @@ private:
     void PrepareObjects(const Tick &tick) {
         PrepareLights(tick);
         occluding_ = false;
-        if (host_.ambient_occlusion && host_.linear && lights_on_) {
+        if (occlusion_now_ && host_.linear && lights_on_) {
             occlusion_view_ = light_view_;
             occlusion_projection_ = light_projection_;
             occlusion_inverse_ = light_inverse_;
@@ -3123,7 +3154,7 @@ private:
                 target = draw_to->target == TextureId::None ? &target_ : &textures_.at(draw_to->target);
             } else if (const auto *mesh = std::get_if<Tick::Mesh>(&command)) {
                 // Never the sky's camera, which draws around the eye.
-                if (!camera_found && !occluding_ && host_.ambient_occlusion && host_.linear && target == &target_ && tick.passes[index] != Pass::Sky) {
+                if (!camera_found && !occluding_ && occlusion_now_ && host_.linear && target == &target_ && tick.passes[index] != Pass::Sky) {
                     camera_found = OcclusionCamera(tick.meshes[mesh->index]);
                 }
                 mesh_character_[mesh->index] = tick.passes[index] == Pass::Characters ? 1 : 0;
@@ -3804,7 +3835,7 @@ private:
     // chance, a glow is laid on the screen itself, as it now stands in the display's encoding: spread kGlowLateSpread times as wide, its light
     // shared over that, as bloom would have spread it.
     void Run(const Tick &tick, const Tick::DrawGlows &step) {
-        if (drawing_to_ != TextureId::None || split_ || !host_.linear || !(host_.bloom > 0.0f) || depth_read_view_ == VK_NULL_HANDLE ||
+        if (drawing_to_ != TextureId::None || split_ || !host_.linear || !(bloom_now_ > 0.0f) || depth_read_view_ == VK_NULL_HANDLE ||
             pipelines_.Glow() == VK_NULL_HANDLE) {
             return;
         }
@@ -3844,7 +3875,7 @@ private:
             if (late) {
                 across *= kGlowLateSpread;
                 down *= kGlowLateSpread;
-                dimmed = host_.bloom / (kGlowLateSpread * kGlowLateSpread);
+                dimmed = bloom_now_ / (kGlowLateSpread * kGlowLateSpread);
             }
             const float pixels = std::min(across * static_cast<float>(width), down * static_cast<float>(height));
             if (pixels < kGlowLeastPixels && pixels > 0.0f) {
@@ -4083,7 +4114,7 @@ private:
         draw(false);
         NoteWritten();
         // Only the screen's, before the split, with bloom to spread it (as DrawGlows).
-        const bool glows = host_.bloom > 0.0f && std::any_of(fires_placed_.begin(), fires_placed_.end(), [](const FireConstants &c) { return c.more[3] > 0.0f; });
+        const bool glows = bloom_now_ > 0.0f && std::any_of(fires_placed_.begin(), fires_placed_.end(), [](const FireConstants &c) { return c.more[3] > 0.0f; });
         if (glows) {
             if (glows_drawn_) {
                 CopiesDone(commands); // what's already in the frame's glows, written before
@@ -4755,6 +4786,7 @@ private:
         Frame &frame = frames_[frame_index_];
         if (!goes_on) {
             ReclaimFrame(frame);
+            TakeQualitySettings();
             // Before anything is begun, so running out of memory leaves the frame as it was.
             StagePixels(frame, moment_ == nullptr ? std::span(tick.pixels) : std::span<const std::uint8_t>{});
         }
@@ -5843,7 +5875,7 @@ private:
     // it; the largest is left for the finish to add, at the strength this returns: the host's shared between the levels (0 for none). From a screen
     // holding the encoding (from_encoded), the first level decodes as it reads.
     float Bloom(bool from_encoded) {
-        if (!(host_.bloom > 0.0f) || !std::isfinite(host_.bloom)) {
+        if (!(bloom_now_ > 0.0f) || !std::isfinite(bloom_now_)) {
             return 0.0f;
         }
         const VkCommandBuffer commands = frames_[frame_index_].commands;
@@ -5882,7 +5914,7 @@ private:
         for (int level = levels - 1; level > 0; level--) {
             FramePass(commands, bloom_[level - 1], pipelines_.BloomUp(), read(bloom_[level]), constants, true);
         }
-        return host_.bloom / static_cast<float>(levels);
+        return bloom_now_ / static_cast<float>(levels);
     }
 
     // Finishes an image holding linear light in place, tone-mapped or only encoded, or (undo) brings one only encoded back to linear. Surfaces are only
@@ -6524,7 +6556,7 @@ private:
             constants.flags |= kUnclipped;
         }
         // Real water is unlit water: its light slots carry its projection instead (ObjectConstants fill).
-        constants.water_clarity = refracting_ && !material.lit && std::isfinite(host_.water_clarity) ? std::max(host_.water_clarity, 0.0f) : 0.0f;
+        constants.water_clarity = refracting_ && !material.lit && std::isfinite(clarity_now_) ? std::max(clarity_now_, 0.0f) : 0.0f;
         constants.water_flags = (planar ? kWaterPlanar | (reflection_linear_ ? kWaterReflectionLinear : 0u) : 0u) | (with_environment && environment_made_ ? kWaterEnvironment : 0u);
         if (material.writes_color) {
             NoteWritten();
@@ -6634,7 +6666,7 @@ private:
     // only what the mirror missed, and the sky's cube does). Characters aren't in it, nor water. Faces not drawn yet are the sky's (MakeEnvironment).
     // As the reflection, it's drawn as the game's surfaces are: lit by the game's own lights. Only on the linear scene, as the cube holds linear light.
     void RenderProbeFace(const Tick &tick, const std::vector<std::uint32_t> &plan) {
-        if (planar_now_ || !ScreenLinear() || host_.water_clarity <= 0.0f || !std::isfinite(host_.water_clarity)) {
+        if (planar_now_ || !ScreenLinear() || clarity_now_ <= 0.0f || !std::isfinite(clarity_now_)) {
             probe_faces_ = 0;
             return;
         }
@@ -7340,6 +7372,16 @@ private:
     bool                                  water_planar_ = false;      // the water being drawn reads the planar reflection
     std::atomic<bool>                     planar_{true};              // SetPlanarReflections, from any thread
     bool                                  planar_now_ = true;         // this frame's, taken as it begins
+    std::atomic<std::uint32_t>            shadow_size_wanted_{kShadowSize}; // the quality settings, from any thread (TakeQualitySettings)
+    std::atomic<bool>                     occlusion_wanted_{true};
+    std::atomic<float>                    bloom_wanted_{0.0f};
+    std::atomic<float>                    clarity_wanted_{0.0f};
+    std::atomic<std::uint32_t>            lights_wanted_{kMostPointLights};
+    std::uint32_t                         shadow_size_ = kShadowSize; // and this frame's
+    bool                                  occlusion_now_ = true;
+    float                                 bloom_now_ = 0.0f;
+    float                                 clarity_now_ = 0.0f;
+    std::uint32_t                         lights_now_ = kMostPointLights;
     static constexpr std::uint32_t        kEnvironmentSize = 32;      // the generic environment's faces, texels a side
     EnvironmentMap                        environment_;               // the generic environment (MakeEnvironment), made at the frame's first water
     bool                                  environment_made_ = false;  // this frame
@@ -7526,6 +7568,26 @@ void SetAntiAliasing(Renderer &renderer, AntiAliasing mode) {
 
 void SetPlanarReflections(Renderer &renderer, bool planar) {
     static_cast<VulkanRenderer &>(renderer).SetPlanarReflections(planar);
+}
+
+void SetShadowMapSize(Renderer &renderer, std::uint32_t size) {
+    static_cast<VulkanRenderer &>(renderer).SetShadowMapSize(size);
+}
+
+void SetAmbientOcclusion(Renderer &renderer, bool on) {
+    static_cast<VulkanRenderer &>(renderer).SetAmbientOcclusion(on);
+}
+
+void SetBloom(Renderer &renderer, float bloom) {
+    static_cast<VulkanRenderer &>(renderer).SetBloom(bloom);
+}
+
+void SetWaterClarity(Renderer &renderer, float clarity) {
+    static_cast<VulkanRenderer &>(renderer).SetWaterClarity(clarity);
+}
+
+void SetPointLights(Renderer &renderer, std::uint32_t lights) {
+    static_cast<VulkanRenderer &>(renderer).SetPointLights(lights);
 }
 
 void SetAnisotropy(Renderer &renderer, int samples) {

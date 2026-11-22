@@ -42,6 +42,8 @@ The owner's answers of 2026-11-21, each the recommendation:
    once if it's slow.
 4. **Two frames in flight are built behind a switch,** input taken as late as it can be, and kept only if the owner finds them no worse to play.
    Found already there on both paced paths (2026-11-22, under "Measured" below), so there's no switch to build.
+5. **The Quality page takes the picture's costly rows** from Display, which keeps the window and the output, and the sun's shadows are one
+   row, Low to Ultra, setting the map's size and its reach together (2026-11-22). The page's rows are under "Slice 2's page" below.
 
 ## Built
 
@@ -123,3 +125,38 @@ The owner's answers of 2026-11-21, each the recommendation:
   slow frames three apart 3 against 2). The hold-ups traced were isolated. The hold-ups themselves vary a lot from run to run, so a second
   change, leaving one of the window's four images free at the longest lead, measured better in one round and worse in the next, and wasn't
   kept. Not yet seen full screen, where the window system's part differs.
+- **Slice 2, 2026-11-22: every setting a row.** Chronicle's Options gain a Quality page after Display (desktop only), with the rows in the
+  table below. Noktus gains five setters (`SetShadowMapSize`, `SetAmbientOcclusion`, `SetBloom`, `SetWaterClarity`, `SetPointLights`) and
+  `VulkanHost::shadow_map_size` and `point_lights` for the start. Each setter only stores a value, and a frame takes all five when it begins
+  fresh (not one going on from a lean playing), so no frame mixes two sets. A new map size waits for the GPU, drops the map and the kept far
+  cascades, and the map is made again at its next use. Shadows' four steps (the map 1024, 2048, 2048, 4096; the reach ×0.5, ×0.75, ×1, ×1.5,
+  High being today's) are placeholders for slice 4's measurements. Tests: `tests/light.cpp` (the map at 512 and 4096, and resized while
+  running, casting the same shadow; the light limit keeping those nearest the camera, set at start and while running; occlusion switched
+  while running), `tests/bloom.cpp` and `tests/water.cpp` (each switched while running, as from the start), and Chronicle's config and
+  Options tests. The `DC_NOKTUS_*` switches still win over the rows.
+
+## Slice 2's page (proposed 2026-11-22, the owner agreeing to both: the rows moved, one Shadows row)
+
+A **Quality** page in Options, after Display. Display keeps the window and the output (Window Mode, Resolution, V-Sync, Frame Limit, Aspect
+Ratio, Interface Size, Smooth Motion, the FPS rows, Cloth, HDR). Quality takes what the picture costs, the rows that are on Display today
+moving with it:
+
+| Row | Choices | Default | What it sets | Live |
+|---|---|---|---|---|
+| Quality (slice 3) | Low, Medium, High, Ultra, Custom | from the first start | all below | yes |
+| Render Resolution (moved) | 25 to 100% | 100% | `SetRenderScale` | yes, there now |
+| Anti-Aliasing (moved) | Off, SMAA, TAA | SMAA | `SetAntiAliasing` | yes, there now |
+| Supersampling (moved) | Off, 2x, 4x | Off | Chronicle's | there now |
+| Anisotropic Filter (moved) | Off to 16x | 16x | `SetAnisotropy` | yes, there now |
+| Shadows | Low, Medium, High, Ultra | High | the sun's map 1024, 2048, 2048, 4096; its reach (`Sun::distance`) near to far | new: the map and its views made again |
+| Ambient Occlusion | Off, On | On | `ambient_occlusion` | new |
+| Lights | 32, 64, 128, 256 | 256 | the nearest point lights a frame lights (`kMostPointLights` the most) | new |
+| Reflections (moved) | Screen, Planar | Planar | `SetPlanarReflections` | yes, there now |
+| Water | Original, Real | Real | `water_clarity` 0 or 60, and Chronicle's `g_real_water` | new, both sides |
+| Glow | Off, On | On | `bloom` 0 or 1, and Chronicle's `g_bloom` (flames and lamps glow through it) | new, both sides |
+| Soft Focus (moved) | On, Off | On | the game's own | there now |
+
+Each new one: a `config.json` key under `video.` (`shadow_quality`, `ambient_occlusion`, `lights`, `water`, `glow`), its row's label, help and
+choices in the four languages (`options.<key>.*`), a Noktus setter beside `SetPlanarReflections` with its test, and the `DC_NOKTUS_*` switch
+kept for testing (it wins over the setting, as now). The owner-tuned looks (occlusion's strength and radius, the tone map's toe, fog in light)
+stay constants: they're how the game should look, not what it costs.
