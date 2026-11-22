@@ -218,7 +218,7 @@ struct FireConstants {
     float place[4];       // its foot in the screen's 0 to 1, across and down; its half width there; its height there
     float light[4];       // its light at its heart, in linear light; the eye distance (clip w) of its front
     float more[4];        // time in seconds; its own phase; how much of it the fog leaves; its light's share here (1 on the screen, its glow into bloom's)
-    float shape[4];       // how calm it burns (Fire::calm); unused
+    float shape[4];       // how calm it burns (Fire::calm); its hue (Fire::hue), all 0 for fire's own colours
 };
 static_assert(sizeof(FireConstants) <= kFullFrameConstantBytes);
 

@@ -146,6 +146,8 @@ struct Fire {
                                           what's past white blooms. */
     float     calm = 0.0f;           /**< How calmly it burns: 0 a torch's or brazier's, torn into tongues and swaying; 1 a candle's, a steady teardrop,
                                           hottest low in its heart, flickering a little. */
+    Color     hue = {0.0f, 0.0f, 0.0f, 0.0f}; /**< A fire of another colour than fire's (a magic one): in linear light, its brightest channel 1, the colour
+                                          it burns where it thins, white at its hottest. Nothing (all 0), fire's own: dark red through orange to white-yellow. */
 };
 
 /** A soft darkening on the ground where something stands, which holds it to the ground whatever the light (a contact shadow, as games keep beside

@@ -3993,6 +3993,11 @@ private:
             constants.more[2] = record.fire.fog * nearing * nearing * (3.0f - 2.0f * nearing);
             constants.more[3] = std::isfinite(record.fire.glow) ? std::max(record.fire.glow, 0.0f) : 0.0f; // its glow's, until drawn on the screen
             constants.shape[0] = std::isfinite(record.fire.calm) ? std::clamp(record.fire.calm, 0.0f, 1.0f) : 0.0f;
+            const float hue[3] = {record.fire.hue.r, record.fire.hue.g, record.fire.hue.b};
+            const float brightest = std::max({hue[0], hue[1], hue[2]});
+            for (int c = 0; c < 3; c++) {
+                constants.shape[c + 1] = std::isfinite(brightest) && brightest > 0.0f && std::isfinite(hue[c]) ? std::clamp(hue[c] / brightest, 0.0f, 1.0f) : 0.0f;
+            }
             if (constants.place[0] + across <= 0.0f || constants.place[0] - across >= 1.0f || constants.place[1] <= 0.0f ||
                 constants.place[1] - tall * 1.15f >= 1.0f || !(across > 0.0f) || !(tall > 0.0f)) {
                 continue;

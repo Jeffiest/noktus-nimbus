@@ -26,6 +26,7 @@ struct Seen {
     int  flame = 0;  // a quarter of the way up its flame, in its middle
     int  beside = 0; // 60 pixels to its right, past its width
     long around = 0; // all the light within 80 pixels of its middle
+    long around_blue = 0; // the same, of its blue
     std::vector<int> grid; // its flame's box, 8 by 8 points, red
 };
 
@@ -41,6 +42,7 @@ struct Asked {
     float calm = 0.0f;          // how calmly it burns (Fire::calm)
     std::uint64_t key = 7;      // who it is: its own phase
     int   ticks = 1;            // given this many ticks running, a sixtieth of a second apart, the last one seen
+    noktus::Color hue = {0.0f, 0.0f, 0.0f, 0.0f}; // its hue (Fire::hue)
 };
 
 // A fire whose foot stands at eye depth 3 (or as asked), a tenth of the frame's height below its middle, a unit tall and 0.6 wide (a sixth of the frame tall,
@@ -57,7 +59,7 @@ Seen FireSeen(const Asked &asked) {
         renderer->BeginTick();
         renderer->SetPass(noktus::Pass::Effects);
         renderer->AddFire({.key = static_cast<noktus::ObjectKey>(asked.key), .position = {0.0f, 0.1f * asked.fire_at, asked.fire_at}, .height = asked.size,
-                           .width = 0.6f * asked.size, .light = {3.0f, 3.0f, 3.0f, 1.0f}, .fog = asked.fog, .calm = asked.calm});
+                           .width = 0.6f * asked.size, .light = {3.0f, 3.0f, 3.0f, 1.0f}, .fog = asked.fog, .calm = asked.calm, .hue = asked.hue});
         renderer->EndTick();
     }
     renderer->BeginTick();
@@ -83,7 +85,7 @@ Seen FireSeen(const Asked &asked) {
     const float z = asked.fire_at;
     // Eye x over z is the frame's -1 to 1 across its 640 pixels.
     renderer->AddFire({.key = static_cast<noktus::ObjectKey>(asked.key), .position = {asked.moved / 320.0f * z, 0.1f * z, z}, .height = asked.size,
-                       .width = 0.6f * asked.size, .light = {3.0f, 3.0f, 3.0f, 1.0f}, .fog = asked.fog, .glow = asked.glow, .calm = asked.calm});
+                       .width = 0.6f * asked.size, .light = {3.0f, 3.0f, 3.0f, 1.0f}, .fog = asked.fog, .glow = asked.glow, .calm = asked.calm, .hue = asked.hue});
     renderer->EndTick();
     std::uint32_t                   width = 0;
     std::uint32_t                   height = 0;
@@ -92,9 +94,11 @@ Seen FireSeen(const Asked &asked) {
     // Its foot at 0.55 of the frame's height down; a quarter of its height (a sixth of the frame's, at depth 3) above it.
     const auto flame_y = static_cast<std::uint32_t>((0.55f - 0.25f * (1.0f / z) * 0.5f) * static_cast<float>(height));
     long around = 0;
+    long around_blue = 0;
     for (std::uint32_t y = height / 2 - 80; y < height / 2 + 80; y++) {
         for (std::uint32_t x = width / 2 - 80; x < width / 2 + 80; x++) {
             around += at(x, y);
+            around_blue += pixels[(static_cast<std::size_t>(y) * width + x) * 4 + 2];
         }
     }
     // Its box: 32 pixels each side of its middle (at depth 3), from its foot (0.55 down) to its tip (a sixth of the frame above).
@@ -109,7 +113,7 @@ Seen FireSeen(const Asked &asked) {
                               static_cast<std::uint32_t>(std::clamp(y, 0.0f, static_cast<float>(height - 1)))));
         }
     }
-    return {at(width / 2, flame_y), at(width / 2 + 60, flame_y), around, grid};
+    return {at(width / 2, flame_y), at(width / 2 + 60, flame_y), around, around_blue, grid};
 }
 
 } // namespace
@@ -141,6 +145,10 @@ int main() {
     const Seen calm = FireSeen({.calm = 1.0f});
     std::printf("a calm flame: in it %d, beside it %d\n", calm.flame, calm.beside);
     Check("a calm flame adds light where it stands, and none beside it", calm.flame > 60 && calm.beside == 0);
+    // A fire of another colour burns in it: a violet one bluer than red, where fire's own is redder than blue.
+    const Seen violet = FireSeen({.hue = {0.6f, 0.3f, 1.0f, 1.0f}});
+    Check("a fire's own colours are fire's", alone.around > alone.around_blue * 2);
+    Check("a hued fire burns in its hue", violet.around_blue > violet.around && violet.beside == 0);
     // One flame a tenth of a second apart: a torch's torn edge and tongues have risen and changed, a calm flame's barely.
     const auto apart = [](const Seen &a, const Seen &b) {
         long differ = 0;

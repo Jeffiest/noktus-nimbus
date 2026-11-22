@@ -11,7 +11,7 @@ layout(push_constant) uniform Fire {
     vec4 place;       // its foot in the screen's 0 to 1, across and down; its half width there; its height there (up the screen)
     vec4 light;       // its light at its heart, in linear light; the eye distance (clip w) of its front, nearer than which the scene hides it
     vec4 more;        // time in seconds; its own phase; how much of it the fog leaves, 0 to 1; its light's share here: 1 on the screen, its glow into bloom's
-    vec4 shape;       // how calm it burns, 0 (a torch's, torn and swaying) to 1 (a candle's, a steady teardrop); unused
+    vec4 shape;       // how calm it burns, 0 (a torch's, torn and swaying) to 1 (a candle's, a steady teardrop); its hue (Fire::hue), all 0 for fire's own
 } fire_;
 
 layout(set = 0, binding = 0) uniform sampler2D depth; // the scene's, read nearest
@@ -78,5 +78,12 @@ void main() {
     vec3 colour = mix(vec3(0.6, 0.07, 0.02), vec3(1.0, 0.26, 0.03), smoothstep(0.1, 0.4, heat));
     colour = mix(colour, vec3(1.0, 0.78, 0.3), smoothstep(0.55, 0.9, heat));
     colour = mix(colour, vec3(1.0, 0.95, 0.8), smoothstep(0.95, 1.25, heat));
+    // A fire of another colour (a magic one, as the game's art for it is): that colour where it thins, paling towards white as it heats.
+    const vec3 hue = fire_.shape.yzw;
+    if (max(hue.r, max(hue.g, hue.b)) > 0.0) {
+        colour = mix(hue * 0.45, hue, smoothstep(0.1, 0.5, heat));
+        colour = mix(colour, mix(hue, vec3(1.0), 0.6), smoothstep(0.55, 0.9, heat));
+        colour = mix(colour, vec3(1.0), smoothstep(0.95, 1.25, heat));
+    }
     out_color = vec4(colour * heat * fire_.light.rgb * fire_.more.z * fire_.more.w, 1.0);
 }
