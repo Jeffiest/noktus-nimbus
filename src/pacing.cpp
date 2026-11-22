@@ -198,7 +198,11 @@ double PresentSchedule::Next(double now, double spacing) {
     }
     step_ = refreshes * refresh_;
     previous_wanted_ = last_wanted_;
-    const double earliest = now + Lead();
+    previous_lead_held_ = lead_held_;
+    // A frame that has fallen behind gives up its refresh, but one that's only behind a lead risen since the last frame doesn't: that would be a second jump, caused by the
+    // first's lesson. Frames begin as soon as they can until they've caught up with it.
+    const double lead = lead_held_ > 0.0 ? std::min(Lead(), lead_held_) : Lead();
+    const double earliest = now + lead;
     const double wanted = last_wanted_ + step_;
     const bool   behind = wanted < earliest;
     // As far ahead as a full queue of images can be: frames behind it have had their times moved on by that much.
@@ -206,17 +210,24 @@ double PresentSchedule::Next(double now, double spacing) {
     if (last_wanted_ > 0.0 && !behind && !far_ahead) {
         gave_up_ = false;
         last_wanted_ = wanted;
+        lead_held_ = std::min(Lead(), std::max(lead, wanted - now));
+        if (lead < Lead()) {
+            // Begun with less than the lead, it can't say the lead should rise again: what it lacks is what the lead has already risen by.
+            lead_raised_after_ = std::max(lead_raised_after_, wanted);
+        }
         return refresh_seen_ + std::round((wanted - refresh_seen_) / refresh_) * refresh_;
     }
     // It can't make that refresh, or it's the first, or times have run ahead of the display: the first it can make. What was lost isn't caught up, which would only make a second jump.
     gave_up_ = last_wanted_ > 0.0 && behind;
     missed_ += gave_up_ ? 1 : 0;
-    last_wanted_ = refresh_seen_ + std::ceil((earliest - refresh_seen_) / refresh_) * refresh_;
+    lead_held_ = Lead();
+    last_wanted_ = refresh_seen_ + std::ceil((now + lead_held_ - refresh_seen_) / refresh_) * refresh_;
     return last_wanted_;
 }
 
 void PresentSchedule::TakeBack() {
     last_wanted_ = previous_wanted_;
+    lead_held_ = previous_lead_held_;
     missed_ -= gave_up_ ? 1 : 0;
     gave_up_ = false;
 }

@@ -112,6 +112,8 @@ public:
         moved_after_ = 0.0;
         lead_raised_after_ = 0.0;
         previous_wanted_ = 0.0;
+        lead_held_ = 0.0;
+        previous_lead_held_ = 0.0;
         gave_up_ = false;
         late_run_ = 0;
     }
@@ -127,6 +129,8 @@ private:
     double        last_wanted_ = 0.0;  // not rounded to a refresh, so that a spacing that isn't a whole number of them keeps its average
     double        lead_ = 0.0125; // what a town has been seen to need: it's the frames before the first slow one that this saves
     double        previous_wanted_ = 0.0;
+    double        lead_held_ = 0.0;          // what the last frame was held to: a lead that's risen since reaches frames as they catch up to it
+    double        previous_lead_held_ = 0.0;
     double        step_ = 0.0;         // between pictures, as last asked
     bool          gave_up_ = false;    // the frame last asked about gave up on the refresh due
     std::size_t   images_ = 0;

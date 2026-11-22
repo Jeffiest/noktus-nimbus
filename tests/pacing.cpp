@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <random>
 #include <utility>
@@ -430,6 +431,34 @@ void TargetsHoldTheRate() {
         Check("targets: a frame never sent doesn't cost a picture", second > first && again == second, again - first);
         schedule.Forget();
         Check("targets: a new swapchain has to be heard from again", !schedule.Ready(), 0.0);
+    }
+    {
+        // A frame reported short of time teaches a longer lead. The frame begun next was held to the old one and is on time by it: it begins at once
+        // rather than giving up its refresh as well, which would be a second jump for one late frame, and the lead reaches frames as they catch up.
+        noktus::PresentSchedule schedule;
+        const double            refresh = 1.0 / 240.0;
+        schedule.SetRefresh(refresh);
+        schedule.SetImages(4);
+        schedule.NoteShown(0.0, 1.0, 0.0);
+        double now = 1.0;
+        double target = 0.0;
+        for (int frame = 0; frame < 2000; frame++) {
+            target = schedule.Next(now, 0.0);
+            schedule.NoteShown(target, target, target - 0.01);
+            now = target - schedule.Lead() + 0.001;
+        }
+        const double relaxed = schedule.Lead();
+        const std::uint64_t missed = schedule.Missed();
+        target = schedule.Next(now, 0.0);
+        schedule.NoteShown(target, target, target + 0.002);
+        const double risen = schedule.Lead();
+        schedule.Next(target - relaxed - 0.002, 0.0); // begun with time in hand, it's held to the risen lead
+        schedule.TakeBack(); // but never sent: the one after it is held to what the last one sent was
+        const double next = schedule.Next(target - relaxed + 0.0005, 0.0);
+        const double after = schedule.Next(target - relaxed + 0.0015, 0.0);
+        Check("targets: a lead that rises after it relaxed", relaxed < 0.01 && risen > relaxed + 0.003, risen - relaxed);
+        Check("doesn't cost the frame begun next its refresh", std::fabs(next - target - refresh) < 1e-6 && schedule.Missed() == missed, next - target);
+        Check("nor those behind it", std::fabs(after - target - 2.0 * refresh) < 1e-6 && schedule.Missed() == missed, after - target);
     }
     {
         Scheduled run;

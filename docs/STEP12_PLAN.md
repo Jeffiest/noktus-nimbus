@@ -41,6 +41,7 @@ The owner's answers of 2026-11-21, each the recommendation:
 3. **The first start picks from a table** of GPUs by name and memory (integrated, laptop, mid, high), then times the first load and steps down
    once if it's slow.
 4. **Two frames in flight are built behind a switch,** input taken as late as it can be, and kept only if the owner finds them no worse to play.
+   Found already there on both paced paths (2026-11-22, under "Measured" below), so there's no switch to build.
 
 ## Built
 
@@ -100,3 +101,25 @@ The owner's answers of 2026-11-21, each the recommendation:
     in Queens at night the slowest 1% 6.4 and 8.3 ms over two spans, 4.3 ms on average (`runs/step12-merge`). Pictures of nine scenes (the title, Norune, Queens at
     night, Matataki's spray, the Wise Owl Forest, the town menu, the item menu, a sword swing, a house) the same but for the FPS counter and
     Queens' flames, which differ as much between two runs of one build.
+- **Measured 2026-11-22, and left as they are:**
+  - **Chronicle's water copy.** With a tick's first playing lean, the copy is made only on the frames between ticks. A build that also left it
+    out there, where nothing in the tick samples it, measured no different on the hill (windowed, the two builds in turn three times): the
+    GPU's frame 3.40 against 3.39 ms, the slowest 1% 7.5 against 7.5 ms. A 1080p copy is a few hundredths of a millisecond on the 3070, so the
+    19 lines weren't kept.
+  - **Two frames in flight.** Both paced paths already have them. With the display told when to show each frame (VSync, present timing),
+    a frame's drawing begins its lead before it's seen (12.5 ms on the hill at 240 Hz, three refreshes), so the render thread works on the next
+    frame while the GPU draws the last. Without present timing, the pacer queues a second frame once refreshes are missed: the hill at 240 Hz
+    ran "2 ahead" throughout. Both drew about 1,060 frames in 5 s, with about 150 refreshes missed, and the GPU's frame is 3.4 ms of the
+    refresh's 4.17. So the hill at 240 Hz is held by the GPU, and the presets are what answer it.
+- **The slip after a load, 2026-11-22.** Traced (windowed, VSync with present timing, 240 Hz, the house and Matataki): it isn't only after a
+  load. Every few seconds, handing a frame to the display (`vkQueuePresentKHR`) holds the render thread 5 to 16 ms. That's the window system,
+  and the frame begun after it gives up its refresh, as it should. Then the frame begun next gave up one too: the late frame had raised the
+  lead (how long before it's seen a frame begins), and the next was measured against the raised lead though it had been begun under the old
+  one and was on time by it. So one hold-up cost two jumps. Now a raised lead reaches frames as they catch up to it (`PresentSchedule`'s held lead),
+  and only a frame behind the lead it was held to gives up. Over six runs, refreshes given up went from 21 to 2 (`runs/step12-slip`, before the review's change below), and
+  `tests/pacing.cpp` checks that the frame after a raise keeps its refresh. A frame begun with less than the lead doesn't raise it again (what
+  it lacks, the lead has already risen by). What it trades: where two slow frames come close together, the one between them, begun with the
+  old lead, can be late too, which the old way's giving up would have spared (the review's model: an isolated slow frame 1 jump against 2,
+  slow frames three apart 3 against 2). The hold-ups traced were isolated. The hold-ups themselves vary a lot from run to run, so a second
+  change, leaving one of the window's four images free at the longest lead, measured better in one round and worse in the next, and wasn't
+  kept. Not yet seen full screen, where the window system's part differs.

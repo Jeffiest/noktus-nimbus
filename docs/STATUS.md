@@ -49,7 +49,7 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
 | Old renderer | Claude | 2026-11-07 | Off by default, with a toggle for testing, on the owner's order: [REMOVAL_PLAN.md](REMOVAL_PLAN.md) |
 | Render scale and fires' heat | Claude | 2026-11-15 | On the owner's direction: the world at a render scale with the interface at the window's size ([RENDER_SCALE.md](RENDER_SCALE.md)), and fires' heat in place of the game's shimmer ([HEAT.md](HEAT.md)) |
 | Step 9 | Claude | 2026-11-15 | Ambient occlusion, on the owner's decision: [STEP9_PLAN.md](STEP9_PLAN.md), built, strength and radius for the owner |
-| Step 12 | Claude | 2026-11-21 | Presets, with the optimisation pass folded in, on the owner's go-ahead: [STEP12_PLAN.md](STEP12_PLAN.md), slice 0 (measure) done, slice 1 (optimise) under way: far cascades kept between ticks, lean first playings, sent with the frame shown after |
+| Step 12 | Claude | 2026-11-21 | Presets, with the optimisation pass folded in, on the owner's go-ahead: [STEP12_PLAN.md](STEP12_PLAN.md), slice 0 (measure) done, slice 1 (optimise) done but for the laptop's check: far cascades kept between ticks, lean first playings, sent with the frame shown after, the present schedule's second jump gone |
 | Step 10 | Claude | 2026-11-15 | Water, on the owner's direction to carry on through Stage 1: [STEP10_PLAN.md](STEP10_PLAN.md), slices 1 (water drawn from what's behind it), 2 (real water, with waves since the owner's first look) and 3 (planar reflections), 4a (generic cube maps from the sky) and 4b (the area's own, a probe at the camera) built |
 
 ## Done so far
@@ -221,7 +221,7 @@ Problems found outside someone's claim, for the owner to sort.
   textured water), so it's kept. A full-screen copy a frame: small, but to remove once nothing reads it.
 
 - Paletted textures, nearly all of them on data extracted without baking, with a few placeholder and canvas textures on baked data too. The first draw of each pair stalls the game's thread while it's made. A scrolling texture or a palette that really changes every tick costs a full expansion per pair per tick, and a pair rewritten twice in one tick shows its last contents between ticks. Filtered ones use mips where today's renderer stays on the top level, so they're softer at a distance, as baked textures are, and an animated one shows a stale frame there, since only the top level is updated. A paletted texture drawn with its alpha switched off (TCC 0) ignores alpha here and uses the palette's today; they default to on, so it shows only if game code clears that. **To verify** whether either case reaches the screen.
-- Every run has one slip about 1.1 s after a load, even with the frame ready in time.
+- Every few seconds, windowed, handing a frame to the display holds the render thread 5 to 16 ms and a refresh is given up (traced in step 12, [STEP12_PLAN.md](STEP12_PLAN.md)). The second jump that followed is gone; the hold-up is the window system's. **To verify** full screen.
 - No scene shows a texture animation: `dungeon_sun_moon` runs 1,206 copies within one texture, but it isn't in the shot, so dropping them changed no pixels. Only
   `tests/copies.cpp` covers this. Add a scene.
 - Copies with flipped rectangles, or starting outside their image, aren't handled. Every `MGStretchMoveImage` caller passes positive sizes and `MGMoveImage` refuses others. The trace counts both, and
