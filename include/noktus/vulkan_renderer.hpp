@@ -312,4 +312,20 @@ std::string DescribeWindow(Renderer &renderer);
 /** The GPU a renderer from CreateVulkanRenderer chose. */
 std::string RendererDeviceName(const Renderer &renderer);
 
+/** What kind of GPU it is, as Vulkan says. */
+enum class GpuKind : std::uint8_t {
+    Discrete,   /**< A card or chip of its own, with its own memory. */
+    Integrated, /**< Part of the CPU, sharing the system's memory. */
+    Software,   /**< Drawn by the CPU (lavapipe, SwiftShader). */
+    Other,      /**< Virtual, or Vulkan can't say. */
+};
+
+/** The GPU a renderer chose, for a host choosing settings by it. */
+struct GpuFacts {
+    std::string   name;
+    GpuKind       kind = GpuKind::Other;
+    std::uint64_t memory = 0; /**< Bytes in its largest heap of its own memory (MemoryRoom::heap): an integrated GPU's is the system's it may use. */
+};
+GpuFacts RendererGpu(const Renderer &renderer);
+
 } // namespace noktus

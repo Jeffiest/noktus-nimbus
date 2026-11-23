@@ -507,6 +507,7 @@ void Gpu::PickDevice() {
             physical_ = device;
             queue_family_ = family;
             device_name_ = properties.deviceName;
+            device_type_ = properties.deviceType;
             largest_image_ = properties.limits.maxImageDimension2D;
             VkPhysicalDeviceFeatures features = {};
             vkGetPhysicalDeviceFeatures(device, &features);

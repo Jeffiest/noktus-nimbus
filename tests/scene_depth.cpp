@@ -73,6 +73,11 @@ int main() {
         const std::uint8_t             *right = pixels.data() + (static_cast<std::size_t>(240) * width + 480) * 4;
         std::printf("device: %s\nleft %d %d %d, right %d %d %d\n", noktus::RendererDeviceName(*renderer).c_str(), left[0], left[1], left[2], right[0], right[1], right[2]);
         passed = left[0] < 8 && right[0] > 100;
+        // What the host chooses settings by: the GPU named as RendererDeviceName names it, of a kind Vulkan says, with memory of its own.
+        const noktus::GpuFacts gpu = noktus::RendererGpu(*renderer);
+        const char *const      kinds[] = {"discrete", "integrated", "software", "other"};
+        std::printf("gpu: %s, %s, %.0f MB\n", gpu.name.c_str(), kinds[static_cast<int>(gpu.kind)], static_cast<double>(gpu.memory) / 1048576.0);
+        passed = passed && gpu.name == noktus::RendererDeviceName(*renderer) && gpu.memory > 0;
 
         // A frame between ticks copies depth into its stand-in for the surface, and comes out the same.
         renderer->DrawBetweenTicks(1);

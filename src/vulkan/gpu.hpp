@@ -119,6 +119,7 @@ public:
     VkQueue                         Queue() const { return queue_; }
     VkCommandPool                   Pool() const { return pool_; }
     const std::string              &Name() const { return device_name_; }
+    VkPhysicalDeviceType            Type() const { return device_type_; }
     const VkSwapchainKHR           &Swapchain() const { return swapchain_; }
     VkExtent2D                      Extent() const { return extent_; }
     bool                            CanBlitDepth() const { return can_blit_depth_; }
@@ -248,6 +249,7 @@ private:
     VkColorSpaceKHR          image_color_space_ = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
     std::vector<VkSemaphore> rendered_;
     std::string              device_name_;
+    VkPhysicalDeviceType     device_type_ = VK_PHYSICAL_DEVICE_TYPE_OTHER;
     VmaAllocator             allocator_ = VK_NULL_HANDLE;
     struct HeldMemory {
         VkDeviceSize size = 0;

@@ -46,6 +46,8 @@ The owner's answers of 2026-11-21, each the recommendation:
    row, Low to Ultra, setting the map's size and its reach together (2026-11-22). The page's rows are under "Slice 2's page" below.
 6. **The presets leave the picture's size alone** (render resolution, supersampling) and the game's own Soft Focus; **anisotropic filtering
    defaults to 16x**, which High uses, where it was off (2026-11-23).
+7. **The first start's table goes by the GPU's kind, then its memory** (Ultra picked where there's room for it), **and only a new install picks**:
+   one with settings of its own keeps them (2026-11-23).
 
 ## Built
 
@@ -181,6 +183,14 @@ The owner's answers of 2026-11-21, each the recommendation:
   the game drew them otherwise, as Kazarov does. Also seen: a thin dark line along a ledge's edge in the sun's shadow, plain with a 4096 map at
   the whole reach, faint at High and Ultra. Low isn't near Kazarov's GPU time (0.1 to 0.4 ms): what it keeps, the scene lit and finished, is
   several times that; how it runs on the laptop is slice 6's check.
+- **Slice 5, 2026-11-23: the first start's pick.** Noktus says what GPU it drew on (`RendererGpu`: its name, its kind as Vulkan says, its own
+  memory). Chronicle, on a first start (no `config.json`) with a window, picks the Quality preset for it at the first tick's end
+  (`options/quality_pick`): Low for an integrated or software GPU and any with 4 GB or less, Medium for a laptop's with more, a desktop's by
+  memory (Medium under 7 GB, High under 11, Ultra from 11), an RTX or a Radeon RX 6000 or later at least High (a laptop's by its name: Laptop,
+  Mobile, Max-Q, or a model ending in M or S). Then play checks it: of the
+  first six five-second stretches with the sun's shadows wanted (a town, a dungeon, a house), Options closed, one over 12.5 ms a frame on the
+  GPU steps the preset down, once, saved (`video.quality_settled`); a preset or a row chosen by hand meanwhile ends it as it is. The 3070 picked High and settled at 1.7 ms a frame (720p, windowed,
+  `runs/step12-slice5`). The step down is checked by tests, not yet seen on a slow GPU: that's the laptop's, in slice 6.
 
 ## Slice 2's page (proposed 2026-11-22, the owner agreeing to both: the rows moved, one Shadows row)
 

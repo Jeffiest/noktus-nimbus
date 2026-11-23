@@ -248,6 +248,25 @@ public:
 
     const std::string &DeviceName() const { return gpu_.Name(); }
 
+    GpuFacts Facts() const {
+        GpuFacts facts = {.name = gpu_.Name(), .memory = gpu_.Room().size};
+        switch (gpu_.Type()) {
+            case VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU:
+                facts.kind = GpuKind::Discrete;
+                break;
+            case VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU:
+                facts.kind = GpuKind::Integrated;
+                break;
+            case VK_PHYSICAL_DEVICE_TYPE_CPU:
+                facts.kind = GpuKind::Software;
+                break;
+            default:
+                facts.kind = GpuKind::Other;
+                break;
+        }
+        return facts;
+    }
+
     // The output pass's pipelines for every format ChooseSurfaceFormat names and each a picture is read in, so that none is made while drawing, even when the window
     // is made again on another display. A format the GPU can't draw to can't be given either. A window offered none of them gets its first offer, made here as it's taken.
     void PrepareOutputs() {
@@ -7726,6 +7745,10 @@ std::string DescribeWindow(Renderer &renderer) {
 
 std::string RendererDeviceName(const Renderer &renderer) {
     return static_cast<const VulkanRenderer &>(renderer).DeviceName();
+}
+
+GpuFacts RendererGpu(const Renderer &renderer) {
+    return static_cast<const VulkanRenderer &>(renderer).Facts();
 }
 
 } // namespace noktus
