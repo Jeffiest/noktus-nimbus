@@ -135,6 +135,10 @@ someone to add later, but don't cater to them.
   Chronicle-side work is on Chronicle's `noktus` branch. Decided 2026-11-03.
 - **Assume a divorce from Chronicle and Kazarov.** Noktus is planned as its own project, not a part of either. Nothing in
   its design may rely on staying attached to them. Decided 2026-11-03.
+- **1.0 ships with our modified Chronicle contained in it; after 1.0 it's replaced system by system.** The game code (the decompilation
+  and Chronicle's port of it, on the `noktus` branch) is the bridge 1.0 plays through, under its authors' permission. After 1.0, each
+  system moves to this project's own code (the host layer, and the game's systems through the frameworks), until nothing of Chronicle's
+  is left. Decided 2026-11-23.
 - **The renderer is written fresh.** Kazarov's code may be used where it helps, under its MIT terms with its notice kept.
   PS2-shaped code stays behind. Decided 2026-11-03.
 - **Step 3 puts the boundary at the game's drawing functions** (`set2DSprite`, `MGDraw`, `MGFillBox`, `MGMoveImage`, `MGSetGs*`),
