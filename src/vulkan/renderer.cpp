@@ -1034,6 +1034,12 @@ public:
         if (!has_picture_) {
             return {};
         }
+        // A moment drawn to be read goes out as a frame shown would (OutputInOne), its scene and interface held for the read's own output.
+        reading_in_one_ = true;
+        struct Done {
+            bool &reading;
+            ~Done() { reading = false; }
+        } done{reading_in_one_};
         if (moment) {
             DrawMoment(*moment, !host_.paced);
         } else if (last_drawn_lean_ && newest_ != nullptr) {
@@ -1050,7 +1056,12 @@ public:
         gpu_.OneShot([&](VkCommandBuffer commands) {
             Barrier(commands, output.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, 0,
                     VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
-            DrawOutput(commands, finished_on_window_ ? window_ : target_, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, output.view, format, space, {out_width_, out_height_});
+            if (last_drawn_in_one_) {
+                DrawOutput(commands, target_, VK_IMAGE_LAYOUT_GENERAL, output.view, format, space, {out_width_, out_height_}, false, held_layered_ ? &interface_ : nullptr,
+                           held_sharpen_);
+            } else {
+                DrawOutput(commands, finished_on_window_ ? window_ : target_, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, output.view, format, space, {out_width_, out_height_});
+            }
             Barrier(commands, output.image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                     VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
             VkBufferImageCopy copy = {};
@@ -5010,6 +5021,7 @@ private:
             }
             PauseRendering();
             playing_ = false;
+            last_drawn_in_one_ = false; // the screen begun again holds nothing
             Barrier(frame.commands, Screen().image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
                     VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
             // Left open for the frame shown next, which goes on from here (BeginFrame); sent then, or by CloseOpenFrame.
@@ -5018,6 +5030,11 @@ private:
             return;
         }
         FinishScene();
+        if (OutputsInOne()) {
+            OutputInOne(frame);
+            return;
+        }
+        last_drawn_in_one_ = false;
         // Before the interface goes on.
         if (scaled_) {
             Split();
@@ -5083,6 +5100,40 @@ private:
         SendFrame(frame);
     }
 
+    // Whether this frame's end can go to the window in one draw (OutputInOne): a frame shown between ticks, drawn smaller than the window, which nothing
+    // has split (nothing yet drawn on the window's target), whose finished picture nothing keeps (a frame shown again, the last picture, the motion view).
+    bool OutputsInOne() const {
+        return host_.output_in_one && scaled_ && !split_ && (showing_ || reading_in_one_) && moment_ != nullptr && !keep_shown_ && !(newest_lean_ && newest_reads_last_) &&
+               !(host_.motion_view && motion_);
+    }
+
+    // The scene, anti-aliased, scaled into the window, the interface laid over it and the display's encoding, in the one draw that writes the window's
+    // image: where the window's own target would be written whole, laid over and read whole again, three times the pixels of a large window each frame.
+    void OutputInOne(Frame &frame) {
+        AntiAlias();
+        const bool layered = interface_holds_; // at the window's size, all of it, as the frame's end lays it after the split
+        if (drawing_interface_) {
+            drawing_interface_ = false;
+        }
+        PauseRendering();
+        playing_ = false;
+        CopiesDone(frame.commands); // the scene and the interface, just drawn, are read
+        const float across = static_cast<float>(target_.width) / static_cast<float>(std::max(window_.width, 1u));
+        held_layered_ = layered;
+        held_sharpen_ = UpscaleSharpen(across);
+        if (showing_) {
+            ShowOnWindow(frame, target_, VK_IMAGE_LAYOUT_GENERAL, layered ? &interface_ : nullptr, held_sharpen_);
+        }
+        interface_holds_ = false;
+        interface_holds_own_ = false;
+        interface_clear_ = true;
+        has_shown_ = false;
+        finished_on_window_ = false;
+        last_drawn_in_one_ = true; // no image holds the whole picture: the scene and the interface apart, until the next frame begins
+        Stamp(kFinishing); // the frame's end
+        SendFrame(frame);
+    }
+
     // Anti-aliasing, of the scene alone: before the interface goes on.
     void AntiAlias() {
         Frame &frame = frames_[frame_index_];
@@ -5125,6 +5176,9 @@ private:
         }
     }
 
+    // Scaled up, a sharpen given back as far as the picture was made smaller: none at its own size, kUpscaleSharpen at half.
+    static float UpscaleSharpen(float across) { return across < 1.0f ? std::min(2.0f * (1.0f - across), 1.0f) * kUpscaleSharpen : 0.0f; }
+
     // The scene into the window's target by the output pass's own filtering (scaled up by Catmull-Rom, or down over each pixel's footprint), its values
     // as they are: the display's encoding comes at the output.
     void ScaleIntoWindow(VkCommandBuffer commands) {
@@ -5149,15 +5203,17 @@ private:
         smooth.filter = Filter::Linear;
         smooth.wrap_u = smooth.wrap_v = Wrap::Clamp;
         const VkDescriptorImageInfo image = {pipelines_.SamplerFor(smooth), target_.view, VK_IMAGE_LAYOUT_GENERAL};
-        VkWriteDescriptorSet        write = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
-        write.descriptorCount = 1;
-        write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-        write.pImageInfo = &image;
-        pipelines_.PushDescriptors()(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.Layout(), 0, 1, &write);
+        std::array<VkWriteDescriptorSet, 2> writes = {};
+        for (std::size_t i = 0; i < writes.size(); i++) {
+            writes[i] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+            writes[i].dstBinding = i == 0 ? 0 : 3; // no layer laid here (OutputConstants::layered 0), but the shader names one
+            writes[i].descriptorCount = 1;
+            writes[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            writes[i].pImageInfo = &image;
+        }
+        pipelines_.PushDescriptors()(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.Layout(), 0, static_cast<std::uint32_t>(writes.size()), writes.data());
         const float           across = static_cast<float>(target_.width) / static_cast<float>(window_.width);
-        // Scaled up, a sharpen given back as far as the picture was made smaller: none at its own size, kUpscaleSharpen at half.
-        const OutputConstants constants = {.footprint = {across, static_cast<float>(target_.height) / static_cast<float>(window_.height)},
-                                           .upscale_sharpen = across < 1.0f ? std::min(2.0f * (1.0f - across), 1.0f) * kUpscaleSharpen : 0.0f};
+        const OutputConstants constants = {.footprint = {across, static_cast<float>(target_.height) / static_cast<float>(window_.height)}, .upscale_sharpen = UpscaleSharpen(across)};
         vkCmdPushConstants(commands, pipelines_.Layout(), VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(constants), &constants);
         vkCmdDraw(commands, 3, 1, 0, 0);
         vkCmdEndRendering(commands);
@@ -5468,17 +5524,20 @@ private:
                 VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
     }
 
-    void ShowOnWindow(Frame &frame, const Image &picture, VkImageLayout layout) {
+    void ShowOnWindow(Frame &frame, const Image &picture, VkImageLayout layout, const Image *layer = nullptr, float upscale_sharpen = 0.0f) {
         const VkImage window = gpu_.Images()[image_index_];
         Barrier(frame.commands, window, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT, 0,
                 VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
-        DrawOutput(frame.commands, picture, layout, gpu_.ImageViews()[image_index_], gpu_.ImageFormat(), gpu_.ImageColorSpace(), gpu_.Extent(), host_.paint_window);
+        DrawOutput(frame.commands, picture, layout, gpu_.ImageViews()[image_index_], gpu_.ImageFormat(), gpu_.ImageColorSpace(), gpu_.Extent(), host_.paint_window, layer,
+                   upscale_sharpen);
         Barrier(frame.commands, window, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                 VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT, 0);
     }
 
     // Everything shown goes through here, and so does reading a picture back. A read is what a window of the target's size gets, in that format and colour space.
-    void DrawOutput(VkCommandBuffer commands, const Image &picture, VkImageLayout layout, VkImageView to, VkFormat format, VkColorSpaceKHR space, VkExtent2D extent, bool solid = false) {
+    // With a layer (the interface's target, in GENERAL, written before), it's laid over the picture first, as LayInterface lays it over the screen.
+    void DrawOutput(VkCommandBuffer commands, const Image &picture, VkImageLayout layout, VkImageView to, VkFormat format, VkColorSpaceKHR space, VkExtent2D extent, bool solid = false,
+                    const Image *layer = nullptr, float upscale_sharpen = 0.0f) {
         const bool move = layout != VK_IMAGE_LAYOUT_GENERAL;
         if (move) {
             Barrier(commands, picture.image, layout, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT,
@@ -5506,12 +5565,19 @@ private:
         material.filter = extent.width == picture.width && extent.height == picture.height ? Filter::Nearest : Filter::Linear;
         material.wrap_u = material.wrap_v = Wrap::Clamp;
         VkDescriptorImageInfo image = {pipelines_.SamplerFor(material), picture.view, move ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_GENERAL};
-        VkWriteDescriptorSet  write = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
-        write.dstBinding = 0;
-        write.descriptorCount = 1;
-        write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-        write.pImageInfo = &image;
-        pipelines_.PushDescriptors()(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.Layout(), 0, 1, &write);
+        Material              laid;
+        laid.filter = layer != nullptr && layer->width == extent.width && layer->height == extent.height ? Filter::Nearest : Filter::Linear;
+        laid.wrap_u = laid.wrap_v = Wrap::Clamp;
+        const VkDescriptorImageInfo layer_image = layer != nullptr ? VkDescriptorImageInfo{pipelines_.SamplerFor(laid), layer->view, VK_IMAGE_LAYOUT_GENERAL} : image;
+        std::array<VkWriteDescriptorSet, 2> writes = {};
+        for (std::size_t i = 0; i < writes.size(); i++) {
+            writes[i] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+            writes[i].dstBinding = i == 0 ? 0 : 3;
+            writes[i].descriptorCount = 1;
+            writes[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            writes[i].pImageInfo = i == 0 ? &image : &layer_image;
+        }
+        pipelines_.PushDescriptors()(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.Layout(), 0, static_cast<std::uint32_t>(writes.size()), writes.data());
         // The only formats its noise is sized for. Float needs none.
         const float step = format == VK_FORMAT_B8G8R8A8_UNORM || format == VK_FORMAT_R8G8B8A8_UNORM                     ? 1.0f / 255.0f
                            : format == VK_FORMAT_A2B10G10R10_UNORM_PACK32 || format == VK_FORMAT_A2R10G10B10_UNORM_PACK32 ? 1.0f / 1023.0f
@@ -5520,7 +5586,9 @@ private:
         const HdrBrightness brightness = HeldBrightness(paper_white_.load(), peak_brightness_.load());
         OutputConstants     constants = {.step = step, .solid = solid ? 1.0f : 0.0f, .encoding = encoding, .paper_white = brightness.paper_white, .peak = brightness.peak,
                                          .footprint = {static_cast<float>(picture.width) / static_cast<float>(std::max(extent.width, 1u)),
-                                                       static_cast<float>(picture.height) / static_cast<float>(std::max(extent.height, 1u))}};
+                                                       static_cast<float>(picture.height) / static_cast<float>(std::max(extent.height, 1u))},
+                                         .upscale_sharpen = upscale_sharpen,
+                                         .layered = layer != nullptr ? 1.0f : 0.0f};
         PlacePatches(constants, extent, picture);
         vkCmdPushConstants(commands, pipelines_.Layout(), VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(constants), &constants);
         vkCmdDraw(commands, 3, 1, 0, 0);
@@ -5641,6 +5709,7 @@ private:
         shown_ = gpu_.MakeImage(window_width, window_height, 1, VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, kSceneFormat);
         has_shown_ = false;
         finished_on_window_ = false;
+        last_drawn_in_one_ = false; // the images it held are made again
         gpu_.MakeDepth(target_width_, target_height_, &depth_image_, &depth_allocation_, &depth_view_);
         gpu_.MakeDepth(window_width, window_height, &interface_depth_image_, &interface_depth_allocation_, &interface_depth_view_);
         if (scaled_) {
@@ -7475,6 +7544,10 @@ private:
     float                                 taa_mip_bias_ = 0.0f;       // this frame: the world's textures' mip bias under TAA
     bool                                  split_ = false;             // while playing: the scene is scaled into window_, which is the screen from here (Split)
     bool                                  window_depth_ready_ = false; // while playing: window_'s depth holds the scene's
+    bool                                  last_drawn_in_one_ = false; // the last frame went out in one draw (OutputInOne): target_ and interface_ hold it apart
+    bool                                  held_layered_ = false;   // and the interface's target holds something of it
+    float                                 held_sharpen_ = 0.0f;    // its scaling's sharpen
+    bool                                  reading_in_one_ = false; // a moment drawn to be read (Read) goes out as OutputInOne would, held for the read
     bool                                  finished_on_window_ = false; // the last frame finished on window_, which holds the picture
     bool                                  drawing_interface_ = false; // while playing: interface draws are going into it
     bool                                  interface_holds_ = false;   // while playing: it holds what hasn't been laid on the screen yet

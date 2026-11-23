@@ -236,7 +236,7 @@ struct OutputConstants {
     float patch_rects[2][4];
     float footprint[2]; // texels of the picture an output pixel covers, each way: above 1, it's filtered down (a render scale above 1)
     float upscale_sharpen = 0.0f; // scaled up (a render scale below 1): how much is given back of what the scaling softens
-    float unused = 0.0f;
+    float layered = 0.0f;         // above 0, the interface's target (binding 3) is laid over the picture first
 };
 static_assert(sizeof(OutputConstants) == 80);
 static_assert(sizeof(OutputConstants) <= kJitterOffset);

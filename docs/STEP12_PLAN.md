@@ -191,6 +191,22 @@ The owner's answers of 2026-11-21, each the recommendation:
   first six five-second stretches with the sun's shadows wanted (a town, a dungeon, a house), Options closed, one over 12.5 ms a frame on the
   GPU steps the preset down, once, saved (`video.quality_settled`); a preset or a row chosen by hand meanwhile ends it as it is. The 3070 picked High and settled at 1.7 ms a frame (720p, windowed,
   `runs/step12-slice5`). The step down is checked by tests, not yet seen on a slow GPU: that's the laptop's, in slice 6.
+- **The finishing at a large window, 2026-11-23**, from the owner's laptop log (the T1200, a 3840x2400 window, the world drawn at 45%): the
+  frame's finishing took 3.4 to 4.2 ms everywhere, the boot logos too, more than most scenes. Timed apart on the 3070 at that size (offscreen,
+  `runs/finish4k`): the scaling into the window's target 0.54 ms, SMAA 0.17, the interface laid 0.07, the last picture kept 0.12; the scene's
+  own finish 0.21. What's at the window's size is what costs: 9.2 million pixels a pass. So:
+  - **One draw out** (`VulkanHost::output_in_one`, Chronicle's `DC_NOKTUS_OUTPUT_IN_ONE=0` to compare): a frame shown between ticks, drawn
+    smaller than the window, which nothing has split and whose picture nothing keeps, goes to the window in one draw: the scene scaled up, the
+    interface's own target laid over it and the display's encoding together, where the window's target was written whole, laid over and read
+    whole again. A picture read back goes the same way. On the 3070 at 1080p, the world at 486 lines and V-Sync off: the window's part 0.27 to
+    0.18 ms, frames 3,200 to 3,340 in 25 s (`runs/finish-one-imm`); with V-Sync on, the draw waits for the window's image inside its span, so
+    timed it seems no cheaper, and isn't slower.
+  - **The upscale in eight reads, not fourteen:** Catmull-Rom from five filtered reads (its corners left out and the rest weighted up), the
+    sharpen's bounds and reference from three gathers. At 3840x2400 on the 3070, 0.60 to 0.48 ms; the pictures differ by 5 levels at most,
+    0.07 on average (`runs/finish4k-taps`).
+
+  `tests/anti_aliasing.cpp` checks one draw against the window's target drawn first, with SMAA and TAA, with and without an interface, laid
+  in the interface's target or drawn on the window's: within a level. What it saves on the laptop is for its log to say.
 
 ## Slice 2's page (proposed 2026-11-22, the owner agreeing to both: the rows moved, one Shadows row)
 

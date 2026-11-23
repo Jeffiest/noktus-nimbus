@@ -3,6 +3,8 @@
 // What the display gets: everything that's done to a finished picture for it goes here.
 
 layout(set = 0, binding = 0) uniform sampler2D picture;
+// The interface's own target, at the output's size, laid over the picture here where nothing else needs the two together (output_.layered).
+layout(set = 0, binding = 3) uniform sampler2D layer;
 
 layout(push_constant) uniform Output {
     float step; // between one displayable level and the next, or 0 for an image that needs no dithering
@@ -15,6 +17,7 @@ layout(push_constant) uniform Output {
     vec4  patch_rects[2]; // in the output's pixels: left, top, right, bottom
     vec2  footprint; // the picture's texels an output pixel covers, each way
     float upscale_sharpen; // scaled up: how much is given back of what scaling softens, against the filtered read
+    float layered; // above 0, the layer is laid over the picture first, as the interface is laid over the screen: its colour weighted by its alpha
 } output_;
 
 layout(location = 0) in vec2 v_uv;
@@ -66,7 +69,8 @@ vec3 Hdr(vec3 color) {
 }
 
 // The picture scaled up to the output (drawn smaller, for speed), by Catmull-Rom: sharper than filtering between two texels, as games scale a
-// smaller picture up. Nine filtered reads stand in for its sixteen texels, the weights of each pair folded into where one read falls between them.
+// smaller picture up. Five filtered reads stand in for its sixteen texels: the weights of each pair folded into where one read falls between them,
+// and the four corners, whose weights are a small fraction, left out and the rest weighted to make it up. At a large window every read is millions.
 vec4 Upscaled() {
     const vec2 size = vec2(textureSize(picture, 0));
     const vec2 at = v_uv * size;
@@ -81,25 +85,26 @@ vec4 Upscaled() {
     const vec2 t0 = (middle - 1.0) / size;
     const vec2 t3 = (middle + 2.0) / size;
     const vec2 t12 = (middle + between) / size;
-    vec4 color = texture(picture, vec2(t0.x, t0.y)) * w0.x * w0.y + texture(picture, vec2(t12.x, t0.y)) * w12.x * w0.y +
-                 texture(picture, vec2(t3.x, t0.y)) * w3.x * w0.y + texture(picture, vec2(t0.x, t12.y)) * w0.x * w12.y +
-                 texture(picture, vec2(t12.x, t12.y)) * w12.x * w12.y + texture(picture, vec2(t3.x, t12.y)) * w3.x * w12.y +
-                 texture(picture, vec2(t0.x, t3.y)) * w0.x * w3.y + texture(picture, vec2(t12.x, t3.y)) * w12.x * w3.y +
-                 texture(picture, vec2(t3.x, t3.y)) * w3.x * w3.y;
+    const float centre = w12.x * w12.y;
+    const vec4  weights = vec4(w12.x * w0.y, w0.x * w12.y, w3.x * w12.y, w12.x * w3.y);
+    vec4 color = (texture(picture, t12) * centre + texture(picture, vec2(t12.x, t0.y)) * weights.x + texture(picture, vec2(t0.x, t12.y)) * weights.y +
+                  texture(picture, vec2(t3.x, t12.y)) * weights.z + texture(picture, vec2(t12.x, t3.y)) * weights.w) /
+                 (centre + weights.x + weights.y + weights.z + weights.w);
     color = max(color, vec4(0.0)); // its overshoot at a hard edge never below black
     // Sharpened as far as the picture was made smaller, away from what filtering between the four texels around gives, and held within those
-    // four, so a hard edge doesn't ring and flat colour stays flat.
+    // four, so a hard edge doesn't ring and flat colour stays flat. The four, each colour at a time, are gathered in three reads.
     if (output_.upscale_sharpen > 0.0) {
-        const ivec2 corner = ivec2(floor(at - 0.5));
-        const ivec2 most = ivec2(size) - 1;
-        const vec4  a = texelFetch(picture, clamp(corner, ivec2(0), most), 0);
-        const vec4  b = texelFetch(picture, clamp(corner + ivec2(1, 0), ivec2(0), most), 0);
-        const vec4  c = texelFetch(picture, clamp(corner + ivec2(0, 1), ivec2(0), most), 0);
-        const vec4  d = texelFetch(picture, clamp(corner + ivec2(1, 1), ivec2(0), most), 0);
-        const vec4  low = min(min(a, b), min(c, d));
-        const vec4  high = max(max(a, b), max(c, d));
-        const vec4  filtered = texture(picture, v_uv);
-        color = clamp(color + (color - filtered) * output_.upscale_sharpen * 2.0, low, high);
+        const vec2 four = (floor(at - 0.5) + 1.0) / size; // where the four texels meet
+        const vec4 r = textureGather(picture, four, 0);   // (left, below), (right, below), (right, above), (left, above): "above" the row nearer the top
+        const vec4 g = textureGather(picture, four, 1);
+        const vec4 b = textureGather(picture, four, 2);
+        const vec3 low = vec3(min(min(r.x, r.y), min(r.z, r.w)), min(min(g.x, g.y), min(g.z, g.w)), min(min(b.x, b.y), min(b.z, b.w)));
+        const vec3 high = vec3(max(max(r.x, r.y), max(r.z, r.w)), max(max(g.x, g.y), max(g.z, g.w)), max(max(b.x, b.y), max(b.z, b.w)));
+        const vec2 across = fract(at - 0.5);
+        const vec3 upper = mix(vec3(r.w, g.w, b.w), vec3(r.z, g.z, b.z), across.x);
+        const vec3 lower = mix(vec3(r.x, g.x, b.x), vec3(r.y, g.y, b.y), across.x);
+        const vec3 filtered = mix(upper, lower, across.y);
+        color.rgb = clamp(color.rgb + (color.rgb - filtered) * output_.upscale_sharpen * 2.0, low, high);
     }
     return color;
 }
@@ -124,6 +129,10 @@ void main() {
         return;
     }
     vec4 color = Picture();
+    if (output_.layered > 0.0) {
+        const vec4 laid = texture(layer, v_uv);
+        color.rgb = color.rgb * (1.0 - laid.a) + laid.rgb;
+    }
     if (output_.encoding > 0.5) {
         color = vec4(Hdr(color.rgb), 1.0);
     }

@@ -78,6 +78,7 @@ struct VulkanHost {
     bool          planar_reflections = true;           /**< At start: see SetPlanarReflections. */
     float         world_units_per_metre = 1.0f;        /**< How many of the scene's units make a metre: water's waves and ambient occlusion's reach are sized by it. */
     bool          lean_ticks = true;                   /**< Paced, a tick's first playing (drawn, never shown) draws only what lasts past it: its updates, and what's drawn into surfaces but not from the screen. The frames shown draw the screen whole, answer its depth reads, and stand for it where the next tick reads what it made. Off, every first playing draws it all. */
+    bool          output_in_one = true;                /**< Drawn smaller than the window, a frame shown between ticks goes out in one draw: the scene scaled up, the interface laid over it and the display's encoding together, where nothing else needs the window's picture. Off, the window's own target is drawn whole first, as for a picture read back. */
     std::uint32_t shadow_map_size = 2048;              /**< At start: see SetShadowMapSize. */
     std::uint32_t point_lights = 256;                  /**< At start: see SetPointLights. */
     bool          keep_far_cascades = true;            /**< Between a tick's frames, only the sun's near cascade is drawn again, the far ones kept from the tick's first playing (a far shadow a tick behind at most). Off, every frame draws them all. */

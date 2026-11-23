@@ -1,4 +1,5 @@
 #include <array>
+#include <memory>
 #include <cstdlib>
 #include <cstdio>
 #include <vector>
@@ -45,8 +46,24 @@ noktus::MeshDraw Solid() {
     return draw;
 }
 
-// The interface: a slanted white quad in the top left, drawn over the scene.
-void Interface(noktus::Renderer &renderer) {
+// The interface: a slanted white quad in the top left, drawn over the scene. Layered, a half-clear one beside it too, that tests no depth and
+// blends as the interface's own target holds (into which it's drawn, laid over the scene after: Tick::FlatRecord::interface_target).
+void Interface(noktus::Renderer &renderer, bool layered = false) {
+    if (layered) {
+        const noktus::Color                   half = {1, 1, 1, 0.5f};
+        const std::array<noktus::Vertex2D, 4> beside = {noktus::Vertex2D{.x = 140, .y = 20, .color = half}, noktus::Vertex2D{.x = 240, .y = 30, .color = half},
+                                                        noktus::Vertex2D{.x = 230, .y = 90, .color = half}, noktus::Vertex2D{.x = 150, .y = 100, .color = half}};
+        noktus::Draw2D over;
+        over.vertices = beside;
+        over.layer = noktus::Layer2D::Ui;
+        over.material.lit = false;
+        over.material.fogged = false;
+        over.material.blend = noktus::Blend::Alpha;
+        over.material.depth_test = noktus::DepthTest::Always;
+        over.material.depth_write = false;
+        renderer.Draw(over);
+        return;
+    }
     const noktus::Color                   white = {1, 1, 1, 1};
     const std::array<noktus::Vertex2D, 4> corners = {noktus::Vertex2D{.x = 20, .y = 20, .color = white}, noktus::Vertex2D{.x = 120, .y = 30, .color = white},
                                                      noktus::Vertex2D{.x = 110, .y = 90, .color = white}, noktus::Vertex2D{.x = 30, .y = 100, .color = white}};
@@ -58,11 +75,11 @@ void Interface(noktus::Renderer &renderer) {
     renderer.Draw(draw);
 }
 
-void Frame(noktus::Renderer &renderer, bool interface = false) {
+void Frame(noktus::Renderer &renderer, bool interface = false, bool layered = false) {
     renderer.BeginTick();
     renderer.Draw(kTriangle, kIndices, Solid());
     if (interface) {
-        Interface(renderer);
+        Interface(renderer, layered);
     }
     renderer.EndTick();
 }
@@ -313,6 +330,46 @@ int main() {
         noktus::SetRenderScale(*renderer, 1.0f);
         Frame(*renderer);
         Check("set back to 1, edges are as drawn again", Read(*renderer).Between(0, 0, 640, 480) == 0);
+    }
+    // A frame drawn smaller goes out in one draw (VulkanHost::output_in_one): the scene scaled up, the interface laid over it and the output's
+    // encoding together. The same as the window's own target drawn whole first: with SMAA and TAA, with an interface and without, and read again
+    // after it's been shown.
+    {
+        // Each case, through one and the other, a renderer at a time (they share the window).
+        std::array<std::vector<std::vector<std::uint8_t>>, 2> seen;
+        int                                                    worst = 0;
+        for (const bool in_one : {true, false}) {
+            noktus::VulkanHost one = host;
+            one.output_in_one = in_one;
+            auto renderer = noktus::CreateVulkanRenderer(one);
+            renderer->SetCamera({kIdentity, kIdentity});
+            for (const noktus::AntiAliasing mode : {noktus::AntiAliasing::Smaa, noktus::AntiAliasing::Taa}) {
+                for (const int interface : {0, 1, 2}) { // none, onto the window's target, in the interface's own
+                    noktus::SetAntiAliasing(*renderer, mode);
+                    for (int frame = 0; frame < 4; frame++) {
+                        Frame(*renderer, interface != 0, interface == 2);
+                    }
+                    std::uint32_t                   width = 0;
+                    std::uint32_t                   height = 0;
+                    const std::vector<std::uint8_t> moment = noktus::ReadMoment(*renderer, 1.0f, &width, &height);
+                    const std::vector<std::uint8_t> again = noktus::ReadScreen(*renderer, &width, &height);
+                    for (std::size_t b = 0; b < again.size() && b < moment.size(); b++) {
+                        worst = std::max(worst, std::abs(again[b] - moment[b]));
+                    }
+                    seen[in_one ? 0 : 1].push_back(moment);
+                }
+            }
+        }
+        bool whole = seen[0].size() == seen[1].size();
+        for (std::size_t c = 0; whole && c < seen[0].size(); c++) {
+            whole = !seen[0][c].empty() && seen[0][c].size() == seen[1][c].size();
+            for (std::size_t b = 0; whole && b < seen[0][c].size(); b++) {
+                worst = std::max(worst, std::abs(seen[0][c][b] - seen[1][c][b]));
+            }
+        }
+        std::printf("       in one draw against the window's target drawn first: worst %d levels apart\n", worst);
+        Check("in one draw, the picture is read whole", whole);
+        Check("a frame drawn smaller goes out in one draw as it would through the window's target", whole && worst <= 1);
     }
     std::printf("anti-aliasing: %s\n", g_failures == 0 ? "passed" : "FAILED");
     return g_failures == 0 ? 0 : 1;
