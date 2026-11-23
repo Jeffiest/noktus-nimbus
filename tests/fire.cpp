@@ -28,6 +28,8 @@ struct Seen {
     long around = 0; // all the light within 80 pixels of its middle
     long around_blue = 0; // the same, of its blue
     std::vector<int> grid; // its flame's box, 8 by 8 points, red
+    int  copied_flame = 0; // 200 pixels to its right, where a copy of the screen laid there shows it
+    int  grey = 0;         // in the grey square blitted onto the screen
 };
 
 struct Asked {
@@ -43,7 +45,28 @@ struct Asked {
     std::uint64_t key = 7;      // who it is: its own phase
     int   ticks = 1;            // given this many ticks running, a sixtieth of a second apart, the last one seen
     noktus::Color hue = {0.0f, 0.0f, 0.0f, 0.0f}; // its hue (Fire::hue)
+    bool  among_effects = false; // given between two of the game's own additive effects, in the top left corner, which hold the screen in its encoding
+    bool  copied = false;        // and the screen then copied, the copy laid over the frame 200 pixels to the right (Seen::copied_flame)
+    bool  faded = false;         // and the whole frame then covered in black, as a fade to black covers it
+    bool  blitted = false;       // with copied: the screen copied by a blit into a plain texture, not grabbed into a surface
+    bool  grey_square = false;   // and then a mid-grey texture blitted onto the screen, at 400 to 464 across, 100 to 164 down (Seen::grey)
 };
+
+// One of the game's own effects: a dim additive square in the frame's top left corner, away from the flame.
+void CornerEffect(noktus::Renderer &renderer) {
+    const noktus::Color                   dim = {0.2f, 0.2f, 0.2f, 1.0f};
+    const std::array<noktus::Vertex2D, 4> corner = {noktus::Vertex2D{.x = 0, .y = 0, .color = dim}, noktus::Vertex2D{.x = 40, .y = 0, .color = dim},
+                                                    noktus::Vertex2D{.x = 40, .y = 40, .color = dim}, noktus::Vertex2D{.x = 0, .y = 40, .color = dim}};
+    noktus::Draw2D effect;
+    effect.vertices = corner;
+    effect.layer = noktus::Layer2D::World;
+    effect.material.blend = noktus::Blend::Additive;
+    effect.material.lit = false;
+    effect.material.fogged = false;
+    effect.material.depth_test = noktus::DepthTest::Always;
+    effect.material.depth_write = false;
+    renderer.Draw(effect);
+}
 
 // A fire whose foot stands at eye depth 3 (or as asked), a tenth of the frame's height below its middle, a unit tall and 0.6 wide (a sixth of the frame tall,
 // 64 pixels wide), over a black frame. Bloom off unless asked, so the flame is all that's seen.
@@ -82,10 +105,59 @@ Seen FireSeen(const Asked &asked) {
         renderer->EndLinearLight();
     }
     renderer->SetPass(noktus::Pass::Effects);
+    if (asked.among_effects) {
+        CornerEffect(*renderer);
+    }
     const float z = asked.fire_at;
     // Eye x over z is the frame's -1 to 1 across its 640 pixels.
     renderer->AddFire({.key = static_cast<noktus::ObjectKey>(asked.key), .position = {asked.moved / 320.0f * z, 0.1f * z, z}, .height = asked.size,
                        .width = 0.6f * asked.size, .light = {3.0f, 3.0f, 3.0f, 1.0f}, .fog = asked.fog, .glow = asked.glow, .calm = asked.calm, .hue = asked.hue});
+    if (asked.among_effects) {
+        CornerEffect(*renderer);
+    }
+    if (asked.grey_square) {
+        const noktus::TextureId         grey = renderer->CreateTexture({.name = "grey", .width = 64, .height = 64, .has_alpha = false});
+        const std::vector<std::uint8_t> texels(static_cast<std::size_t>(64) * 64 * 4, 128);
+        renderer->UpdateTexture(grey, 0, {0, 0, 64, 64}, texels);
+        renderer->Blit(grey, {0, 0, 64, 64}, noktus::TextureId::None, {400, 100, 64, 64}, noktus::Filter::Nearest);
+    }
+    if (asked.faded) {
+        const noktus::Color                   black = {0, 0, 0, 1};
+        const std::array<noktus::Vertex2D, 4> whole = {noktus::Vertex2D{.x = 0, .y = 0, .color = black}, noktus::Vertex2D{.x = 640, .y = 0, .color = black},
+                                                       noktus::Vertex2D{.x = 640, .y = 480, .color = black}, noktus::Vertex2D{.x = 0, .y = 480, .color = black}};
+        noktus::Draw2D fade;
+        fade.vertices = whole;
+        fade.layer = noktus::Layer2D::World;
+        fade.material.blend = noktus::Blend::Alpha;
+        fade.material.lit = false;
+        fade.material.fogged = false;
+        fade.material.depth_test = noktus::DepthTest::Always;
+        fade.material.depth_write = false;
+        renderer->Draw(fade);
+    }
+    if (asked.copied) {
+        const noktus::SurfaceId copy = renderer->Surface({.width = 640, .height = 480, .has_alpha = false});
+        const noktus::TextureId plain = renderer->CreateTexture({.name = "copy", .width = 640, .height = 480, .has_alpha = false});
+        if (asked.blitted) {
+            renderer->Blit(noktus::TextureId::None, {0, 0, 640, 480}, plain, {0, 0, 640, 480}, noktus::Filter::Nearest);
+        } else {
+            renderer->GrabScreen(copy);
+        }
+        const noktus::Color                   white = {1, 1, 1, 1};
+        const std::array<noktus::Vertex2D, 4> whole = {noktus::Vertex2D{.x = 200, .y = 0, .u = 0, .v = 0, .color = white}, noktus::Vertex2D{.x = 840, .y = 0, .u = 640, .v = 0, .color = white},
+                                                       noktus::Vertex2D{.x = 840, .y = 480, .u = 640, .v = 480, .color = white}, noktus::Vertex2D{.x = 200, .y = 480, .u = 0, .v = 480, .color = white}};
+        noktus::Draw2D laid;
+        laid.vertices = whole;
+        laid.layer = noktus::Layer2D::World;
+        laid.material.albedo = asked.blitted ? plain : renderer->SurfaceTexture(copy);
+        laid.material.filter = noktus::Filter::Nearest;
+        laid.material.black_is_clear = false;
+        laid.material.lit = false;
+        laid.material.fogged = false;
+        laid.material.depth_test = noktus::DepthTest::Always;
+        laid.material.depth_write = false;
+        renderer->Draw(laid);
+    }
     renderer->EndTick();
     std::uint32_t                   width = 0;
     std::uint32_t                   height = 0;
@@ -113,7 +185,7 @@ Seen FireSeen(const Asked &asked) {
                               static_cast<std::uint32_t>(std::clamp(y, 0.0f, static_cast<float>(height - 1)))));
         }
     }
-    return {at(width / 2, flame_y), at(width / 2 + 60, flame_y), around, around_blue, grid};
+    return {at(width / 2, flame_y), at(width / 2 + 60, flame_y), around, around_blue, grid, at(width / 2 + 200, flame_y), at(432 * width / 640, 132 * height / 480)};
 }
 
 } // namespace
@@ -124,6 +196,37 @@ int main() {
     Check("a flame adds light where it stands", alone.flame > 60);
     Check("and none beside it", alone.beside == 0);
     Check("its heart passes white, for bloom", alone.flame >= 200);
+    // Given among the game's own effects, which hold the screen in its encoding, it waits for the screen to hold light (the scene's finish here) and
+    // comes out as given alone; with its glow too.
+    {
+        const Seen among = FireSeen({.among_effects = true});
+        int        apart = 0;
+        for (std::size_t i = 0; i < among.grid.size(); i++) {
+            apart = std::max(apart, std::abs(among.grid[i] - alone.grid[i]));
+        }
+        const Seen glowing_alone = FireSeen({.bloom = 1.0f, .glow = 4.0f});
+        const Seen glowing_among = FireSeen({.bloom = 1.0f, .glow = 4.0f, .among_effects = true});
+        std::printf("among the game's effects: %d levels apart in its flame at most; its glow around %ld, alone %ld\n", apart, glowing_among.around, glowing_alone.around);
+        Check("a flame among the game's effects is drawn as one alone", apart <= 2 && among.flame > 60);
+        Check("and its glow too", std::abs(glowing_among.around - glowing_alone.around) <= glowing_alone.around / 50);
+        // A copy of the screen taken after it, while it would wait, has it: it's drawn before anything reads the screen.
+        const Seen copied = FireSeen({.among_effects = true, .copied = true});
+        std::printf("a copy of the screen taken after it, laid 200 pixels to its right: there %d, the flame itself %d\n", copied.copied_flame, alone.flame);
+        Check("a copy of the screen taken after it has it", copied.copied_flame > 60 && std::abs(copied.copied_flame - alone.flame) <= 12);
+        // And one blitted into a plain texture, which holds only the display's encoding, whatever the screen held when the copy was asked for.
+        const Seen blitted = FireSeen({.among_effects = true, .copied = true, .blitted = true});
+        std::printf("a copy blitted into a plain texture after it, laid 200 pixels to its right: there %d, the flame itself %d\n", blitted.copied_flame, alone.flame);
+        Check("a copy blitted into a plain texture after it has it as it is", std::abs(blitted.copied_flame - copied.copied_flame) <= 8);
+        // A picture blitted onto the screen after it keeps its colour, as it does with nothing waiting.
+        const int grey_among = FireSeen({.among_effects = true, .grey_square = true}).grey;
+        const int grey_alone = FireSeen({.grey_square = true}).grey;
+        std::printf("a grey picture blitted onto the screen after it: %d, with no flame waiting %d\n", grey_among, grey_alone);
+        Check("a picture blitted onto the screen after it keeps its colour", grey_alone > 60 && std::abs(grey_among - grey_alone) <= 2);
+        // What covers the frame after it (a fade to black) covers it, though nothing of the fade's is deep.
+        const Seen faded = FireSeen({.among_effects = true, .faded = true});
+        std::printf("faded to black after it: in it %d\n", faded.flame);
+        Check("a fade after it covers it", faded.flame <= 2);
+    }
 
     const Seen wall_only = FireSeen({.wall_at = 2.0f, .fog = 0.0f});
     const Seen hidden = FireSeen({.wall_at = 2.0f});

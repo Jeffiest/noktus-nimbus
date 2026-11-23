@@ -208,6 +208,10 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
 
 Problems found outside someone's claim, for the owner to sort.
 
+- A blit onto the screen, or from it, matches the two sides' kinds (light or the display's encoding) before `LayInterface` or
+  `LayInterfaceToRead`, which can finish the scene when the interface holds something, leaving the copy's kind matched to a screen that's
+  since changed. Older than the flames' waiting (2026-11-23, the review's note), and not seen in a scene. **To verify.**
+
 - **For the optimisation pass (the owner, 2026-11-17: held until then).** Norune with the whole town in view barely holds 120 fps on the RTX 3070
   at 1080p. Measured in a 1080p window, Release, looking back over the town from the Mayor's hill (`--town-place 27.8,47.4,240,3.14`): frames
   4.7 ms on average but the slowest 1% 12.5 ms; GPU 3.5 ms mean, 6.8 worst, of it the sun's three cascades 1.3 ms, ambient occlusion 0.3, the

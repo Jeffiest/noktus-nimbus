@@ -207,6 +207,14 @@ The owner's answers of 2026-11-21, each the recommendation:
 
   `tests/anti_aliasing.cpp` checks one draw against the window's target drawn first, with SMAA and TAA, with and without an interface, laid
   in the interface's target or drawn on the window's: within a level. What it saves on the laptop is for its log to say.
+- **The opening's flames, 2026-11-23**, from the owner's laptop log: the opening (the ceremony around the pot, the genie) took the GPU 12 to
+  15.6 ms on the T1200, frames there two refreshes long. Traced by command on the 3070 at the laptop's settings (`runs/opening-kind`): of the
+  opening's 4 to 6.7 ms, nearly all was the screen converted between light and the game's encoding, 18 to 25 times each way a frame: every
+  flame (`DrawFires`, two dozen a frame among the torches) took the screen back to light, and every game effect after it back to the
+  encoding. Now a flame given while the screen holds the encoding waits, and the flames waiting are drawn together when it next holds light, or
+  before the scene's finish: the screen converted once each way. The opening's drawing 1.0 to 1.9 ms in those stretches, frames 2.2 to 3.1 ms
+  (`runs/opening-flames`); the torches look as they did. A flame now goes on after the game's effects that followed it, which, light adding
+  to light, barely shows; what stands in front still hides it. `tests/fire.cpp` checks a flame among the game's effects against one alone.
 
 ## Slice 2's page (proposed 2026-11-22, the owner agreeing to both: the rows moved, one Shadows row)
 

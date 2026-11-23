@@ -2190,6 +2190,12 @@ private:
     bool Play(const Tick &tick, const Moment *moment, bool show) {
         moment_ = moment;
         playing_serial_ = tick.serial;
+        playing_tick_ = &tick;
+        fires_waiting_.clear();
+        struct Played {
+            const Tick *&tick;
+            ~Played() { tick = nullptr; } // the game may have it back
+        } played{playing_tick_};
         glows_drawn_ = false;
         refraction_copy_fresh_ = false;
         showing_ = show && gpu_.HasWindow();
@@ -3628,6 +3634,7 @@ private:
             if (step.clear_color) {
                 Tick::Clear colour = step;
                 colour.clear_depth = false;
+                FlushFlames(); // cleared over, as when each was drawn at once
                 LayInterface();
                 ClearHere(colour);
             }
@@ -3640,6 +3647,9 @@ private:
             return;
         }
         if (drawing_to_ == TextureId::None) {
+            if (step.clear_color || step.clear_depth) {
+                FlushFlames(); // cleared over, or the depth that hid them gone, as when each was drawn at once
+            }
             SplitForPass();
             LayInterface();
             ScreenDepth(false);
@@ -4102,65 +4112,79 @@ private:
         if (drawing_to_ != TextureId::None || split_ || !scene_linear_ || depth_read_view_ == VK_NULL_HANDLE || pipelines_.Fire() == VK_NULL_HANDLE) {
             return;
         }
-        LeaveEncoding(); // the flame is light
+        // The flame is light. While the game's blends hold the screen in its encoding, it waits for the screen to hold light again (LeaveEncoding,
+        // or the scene's finish) and goes on with the others waiting: the screen converted each way once, not for every flame among the game's
+        // effects (the opening's torches, two dozen times a frame). Light adds, so the order among the effects barely shows; what stands in front
+        // still hides it, by depth.
+        if (scene_encoded_) {
+            fires_waiting_.push_back(step);
+            return;
+        }
+        DrawFlames(tick, std::span(&step, 1));
+    }
+
+    // The flames of these steps, placed and drawn on the screen holding light, and their glows.
+    void DrawFlames(const Tick &tick, std::span<const Tick::DrawFires> steps) {
         const double ticks = static_cast<double>(tick.serial) + (moment_ != nullptr ? static_cast<double>(std::min(moment_->at, 1.0f)) - 1.0 : 0.0);
         const float  time = static_cast<float>(std::fmod(ticks / std::max(host_.tick_rate, 1.0), 3600.0));
         fires_placed_.clear();
-        const std::size_t end = std::min<std::size_t>(tick.fires.size(), static_cast<std::size_t>(step.first) + step.count);
-        for (std::size_t i = step.first; i < end; i++) {
-            const Tick::FireRecord &record = tick.fires[i];
-            if (record.view >= views_.size()) {
-                continue;
+        for (const Tick::DrawFires &step : steps) {
+            const std::size_t end = std::min<std::size_t>(tick.fires.size(), static_cast<std::size_t>(step.first) + step.count);
+            for (std::size_t i = step.first; i < end; i++) {
+                const Tick::FireRecord &record = tick.fires[i];
+                if (record.view >= views_.size()) {
+                    continue;
+                }
+                const Mat4 &view = views_[record.view];
+                const Mat4 &projection = record.projection;
+                Mat4        inverse{};
+                if (projection[15] != 0.0f || !Invert(projection, &inverse)) {
+                    continue; // a flame is seen in perspective
+                }
+                const Vec3                &p = record.fire.position;
+                const std::array<float, 3> eye = {view[0] * p.x + view[4] * p.y + view[8] * p.z + view[12], view[1] * p.x + view[5] * p.y + view[9] * p.z + view[13],
+                                                  view[2] * p.x + view[6] * p.y + view[10] * p.z + view[14]};
+                std::array<float, 4>       clip = {};
+                for (int row = 0; row < 4; row++) {
+                    clip[row] = projection[row] * eye[0] + projection[4 + row] * eye[1] + projection[8 + row] * eye[2] + projection[12 + row];
+                }
+                // One the camera comes right up to fades as it nears, rather than going out at once; one it stands in isn't seen.
+                if (!(clip[3] > record.fire.width * 0.25f)) {
+                    continue;
+                }
+                const float nearing = std::clamp((clip[3] - record.fire.width * 0.25f) / std::max(record.fire.height - record.fire.width * 0.25f, 1e-3f), 0.0f, 1.0f);
+                // Up the screen is less: a flame stands up the screen, whichever way the projection takes its rows.
+                const float   across = std::abs(projection[0]) * record.fire.width / clip[3] * 0.25f;
+                const float   tall = std::abs(projection[5]) * record.fire.height / clip[3] * 0.5f;
+                FireConstants constants = {};
+                for (int c = 0; c < 4; c++) {
+                    constants.unproject_w[c] = inverse[c * 4 + 3];
+                }
+                constants.place[0] = clip[0] / clip[3] * 0.5f + 0.5f;
+                constants.place[1] = clip[1] / clip[3] * 0.5f + 0.5f;
+                constants.place[2] = across;
+                constants.place[3] = tall;
+                constants.light[0] = record.fire.light.r;
+                constants.light[1] = record.fire.light.g;
+                constants.light[2] = record.fire.light.b;
+                constants.light[3] = clip[3] - std::max(record.fire.seen_through, record.fire.width * 0.5f);
+                const auto key = static_cast<std::uint64_t>(record.fire.key);
+                constants.more[0] = time;
+                constants.more[1] = static_cast<float>((key * 2654435761ull) % 1000ull) * 0.37f; // its own phase, from who it is
+                constants.more[2] = record.fire.fog * nearing * nearing * (3.0f - 2.0f * nearing);
+                constants.more[3] = std::isfinite(record.fire.glow) ? std::max(record.fire.glow, 0.0f) : 0.0f; // its glow's, until drawn on the screen
+                constants.shape[0] = std::isfinite(record.fire.calm) ? std::clamp(record.fire.calm, 0.0f, 1.0f) : 0.0f;
+                const float hue[3] = {record.fire.hue.r, record.fire.hue.g, record.fire.hue.b};
+                const float brightest = std::max({hue[0], hue[1], hue[2]});
+                for (int c = 0; c < 3; c++) {
+                    constants.shape[c + 1] = std::isfinite(brightest) && brightest > 0.0f && std::isfinite(hue[c]) ? std::clamp(hue[c] / brightest, 0.0f, 1.0f) : 0.0f;
+                }
+                if (constants.place[0] + across <= 0.0f || constants.place[0] - across >= 1.0f || constants.place[1] <= 0.0f ||
+                    constants.place[1] - tall * 1.15f >= 1.0f || !(across > 0.0f) || !(tall > 0.0f)) {
+                    continue;
+                }
+                fires_placed_.push_back(constants);
             }
-            const Mat4 &view = views_[record.view];
-            const Mat4 &projection = record.projection;
-            Mat4        inverse{};
-            if (projection[15] != 0.0f || !Invert(projection, &inverse)) {
-                continue; // a flame is seen in perspective
-            }
-            const Vec3                &p = record.fire.position;
-            const std::array<float, 3> eye = {view[0] * p.x + view[4] * p.y + view[8] * p.z + view[12], view[1] * p.x + view[5] * p.y + view[9] * p.z + view[13],
-                                              view[2] * p.x + view[6] * p.y + view[10] * p.z + view[14]};
-            std::array<float, 4>       clip = {};
-            for (int row = 0; row < 4; row++) {
-                clip[row] = projection[row] * eye[0] + projection[4 + row] * eye[1] + projection[8 + row] * eye[2] + projection[12 + row];
-            }
-            // One the camera comes right up to fades as it nears, rather than going out at once; one it stands in isn't seen.
-            if (!(clip[3] > record.fire.width * 0.25f)) {
-                continue;
-            }
-            const float nearing = std::clamp((clip[3] - record.fire.width * 0.25f) / std::max(record.fire.height - record.fire.width * 0.25f, 1e-3f), 0.0f, 1.0f);
-            // Up the screen is less: a flame stands up the screen, whichever way the projection takes its rows.
-            const float   across = std::abs(projection[0]) * record.fire.width / clip[3] * 0.25f;
-            const float   tall = std::abs(projection[5]) * record.fire.height / clip[3] * 0.5f;
-            FireConstants constants = {};
-            for (int c = 0; c < 4; c++) {
-                constants.unproject_w[c] = inverse[c * 4 + 3];
-            }
-            constants.place[0] = clip[0] / clip[3] * 0.5f + 0.5f;
-            constants.place[1] = clip[1] / clip[3] * 0.5f + 0.5f;
-            constants.place[2] = across;
-            constants.place[3] = tall;
-            constants.light[0] = record.fire.light.r;
-            constants.light[1] = record.fire.light.g;
-            constants.light[2] = record.fire.light.b;
-            constants.light[3] = clip[3] - std::max(record.fire.seen_through, record.fire.width * 0.5f);
-            const auto key = static_cast<std::uint64_t>(record.fire.key);
-            constants.more[0] = time;
-            constants.more[1] = static_cast<float>((key * 2654435761ull) % 1000ull) * 0.37f; // its own phase, from who it is
-            constants.more[2] = record.fire.fog * nearing * nearing * (3.0f - 2.0f * nearing);
-            constants.more[3] = std::isfinite(record.fire.glow) ? std::max(record.fire.glow, 0.0f) : 0.0f; // its glow's, until drawn on the screen
-            constants.shape[0] = std::isfinite(record.fire.calm) ? std::clamp(record.fire.calm, 0.0f, 1.0f) : 0.0f;
-            const float hue[3] = {record.fire.hue.r, record.fire.hue.g, record.fire.hue.b};
-            const float brightest = std::max({hue[0], hue[1], hue[2]});
-            for (int c = 0; c < 3; c++) {
-                constants.shape[c + 1] = std::isfinite(brightest) && brightest > 0.0f && std::isfinite(hue[c]) ? std::clamp(hue[c] / brightest, 0.0f, 1.0f) : 0.0f;
-            }
-            if (constants.place[0] + across <= 0.0f || constants.place[0] - across >= 1.0f || constants.place[1] <= 0.0f ||
-                constants.place[1] - tall * 1.15f >= 1.0f || !(across > 0.0f) || !(tall > 0.0f)) {
-                continue;
-            }
-            fires_placed_.push_back(constants);
         }
         if (fires_placed_.empty()) {
             return;
@@ -4338,6 +4362,7 @@ private:
             } else {
                 SplitForPass(record.classed.draw_class == DrawClass::Interface);
                 LayInterface();
+                CoverFlames(record.draw.material);
                 FollowKind(record.classed, record.draw.material);
                 ScreenDepth(record.interface_depth);
                 NoteSceneFog(record);
@@ -4419,6 +4444,7 @@ private:
                     FinishScene();
                 }
                 LayInterface();
+                CoverFlames(record.material);
                 FollowKind(record.classed, record.material);
                 ScreenDepth(record.interface_depth);
                 if (DarkenShadowsByFog(tick, record)) {
@@ -4597,6 +4623,11 @@ private:
     }
 
     void Run(const Tick &, const Tick::Blit &step) {
+        // Onto the screen or from it, the flames given before it first: before the kinds of the two sides are matched below, which the screen's
+        // return to light would undo.
+        if (step.to == TextureId::None || step.from == TextureId::None) {
+            FlushFlames();
+        }
         if (moment_ != nullptr && step.to != TextureId::None) {
             // What came from the frame is taken again from this frame; what came from anywhere else already stands where the tick put it, unless
             // the tick was played lean and left its target to the frames shown (PlaysLean).
@@ -5148,6 +5179,7 @@ private:
     // Before the split, anything of the interface's own waits for it instead, and the step has the scene alone, so it doesn't bring the split early and
     // leave the rest of the world drawn at the window's size: it's laid over the scene at the split.
     void LayInterfaceToRead() {
+        FlushFlames();
         if (scaled_ && !split_ && interface_holds_own_) {
             return;
         }
@@ -5984,6 +6016,30 @@ private:
         PauseRendering();
         Convert(target_, true);
         scene_encoded_ = false;
+        if (!fires_waiting_.empty() && playing_tick_ != nullptr) {
+            // On the screen, whatever surface was being drawn to, which carries on after.
+            const std::vector<Tick::DrawFires> waiting = std::exchange(fires_waiting_, {});
+            const TextureId                    drawing_to = std::exchange(drawing_to_, TextureId::None);
+            DrawFlames(*playing_tick_, waiting);
+            drawing_to_ = drawing_to;
+        }
+    }
+
+    // Before a draw on the screen that covers what's under it (all but light added to it: a fade, a see-through surface, a darkening), or that writes
+    // depth in front of them, the flames waiting go under it, as they did drawn at once. Light added to light needn't wait, so the game's glowing
+    // effects among the flames still don't convert the screen for each.
+    void CoverFlames(const Material &material) {
+        if (!fires_waiting_.empty() && ((material.writes_color && material.blend != Blend::Additive && material.blend != Blend::AddFixed) || material.depth_write)) {
+            FlushFlames();
+        }
+    }
+
+    // The flames waiting for the screen to hold light, drawn now: before anything reads the screen (a copy of it, a fire's heat, water's
+    // refraction), which then sees them as it did when each was drawn at once.
+    void FlushFlames() {
+        if (!fires_waiting_.empty()) {
+            LeaveEncoding();
+        }
     }
 
     // Before colour is drawn on part of a surface holding the other kind, the surface is converted to the draw's, exactly, so it holds one kind
@@ -6052,6 +6108,9 @@ private:
     void FinishScene() {
         if (!scene_linear_) {
             return;
+        }
+        if (!fires_waiting_.empty()) {
+            LeaveEncoding(); // the flames waiting for light
         }
         PauseRendering();
         // In one pass over the screen: back to light if the game's blends left it in the encoding, bloom added, tone-mapped and encoded. Separate,
@@ -7142,6 +7201,7 @@ private:
     // read-only, while it's drawn. Water drawn one after another (a town's river, a tile at a time) shares the copy taken before the first: a copy
     // each would cost a whole screen's copy a tile, and each tile would see the water drawn before it, tinted twice along their borders.
     void BeginRefraction() {
+        FlushFlames();
         PauseRendering();
         const VkCommandBuffer commands = frames_[frame_index_].commands;
         if (!refraction_copy_fresh_ || haze_copy_.width != target_width_ || haze_copy_.height != target_height_) {
@@ -7657,6 +7717,8 @@ private:
     std::uint64_t                         picture_swapped_for_ = 0; // the lean tick whose first playing swapped the last picture away
     std::uint64_t                         depth_owed_ = 0;         // the newest tick, played lean, whose depth reads no frame shown has answered yet
     std::uint64_t                         playing_serial_ = 0;     // the tick being played
+    const Tick                           *playing_tick_ = nullptr; // and the tick itself, while it is
+    std::vector<Tick::DrawFires>          fires_waiting_;          // flames drawn while the screen held the game's encoding, waiting for it to hold light
     std::vector<TextureId>                promotions_;
     std::vector<std::uint8_t>             taints_;                 // by command, of the newest tick played lean: what's the screen's (PlaysLean)             // copies of the screen the next first playing takes from the last frame shown
     bool                                  screen_only_ = false;    // this frame plays only the screen of a tick played lean, which a later tick reads
