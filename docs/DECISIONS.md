@@ -130,7 +130,7 @@ someone to add later, but don't cater to them.
   copied from Chronicle, which has no licence. Decided 2026-11-03.
 - **Minimum hardware: RTX 20 series and its AMD equivalent, at the lowest settings.** GTX 10 series is welcome if it works, but nothing gets rewritten for it. Nothing above Low has to run on the minimum. Decided 2026-11-04.
 - **Credit, and never sold.** Noktus comes from the Chronicle project and says so, crediting its contributors (`CREDITS.md`). Adubbz gave the owner permission to base this work on theirs,
-  reported by the owner 2026-11-04, and it can't be sold. The project will never go commercial. Decided 2026-11-04.
+  reported by the owner 2026-11-04, and carrdylan52 the same, reported 2026-11-23: it can't be sold. The project will never go commercial. Decided 2026-11-04.
 - **Code layout.** Renderer code lives in this repo and plugs into Chronicle as a library, as Kazarov does.
   Chronicle-side work is on Chronicle's `noktus` branch. Decided 2026-11-03.
 - **Assume a divorce from Chronicle and Kazarov.** Noktus is planned as its own project, not a part of either. Nothing in
@@ -241,6 +241,11 @@ Fire and smoke textures get replaced with proper particles, where that can be do
   On 2026-11-04 the owner reported Adubbz's permission to base this work on theirs, with credit and no sale, and that Adubbz may step away from Chronicle for an unknown time. **Still open:** that speaks for
   Adubbz's own work. carrdylan52 has more commits than Adubbz, and others have real work there. MIT would let anyone sell what's in this repo, so copying Chronicle code here would break "can't be sold".
   Until the owner decides otherwise, nothing is copied from Chronicle.
+  On 2026-11-23 the owner reported carrdylan52's approval on the same terms (use it, never sell it): the two largest authors' work, the
+  decompilation most of all, is covered for distribution. The owner reported the same day that Jeffiest, Alessandro Suha, Thomas Cantwell
+  and drkm9743 gave their permission when the project began. **So every Chronicle author's permission is in hand,** never to be sold; what
+  no author can grant (the game code's derivation from the retail game) stays as it was. The owner's direction the same day: the sooner
+  Chronicle is replaced by this project's own code, the better.
 - Which of Kazarov's non-rendering parts to reuse and which to rewrite: platform and audio. **Audio decided** (the owner, 2026-11-14): rewritten
   in Noktus, under "Scope and stages". **Data decided** (the owner,
   2026-11-08): rewritten, not reused. A converter of Noktus's own replaces `dcdata` for unpacking the disc and converting

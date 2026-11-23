@@ -5,8 +5,8 @@
 Noktus Nimbus comes from the Chronicle project, the native PC port of Dark Cloud, at https://github.com/TheMoonPeople/Chronicle. It wouldn't exist without
 the work of everyone below: the game it draws, the study of how that game works and the picture it's measured against are all theirs.
 
-Adubbz has given permission for this work to be based on theirs, on the understanding that Chronicle is credited and that their work isn't sold. Noktus Nimbus
-will never be sold.
+Chronicle's developers have each given permission for this work to be based on theirs: Adubbz and carrdylan52 on the understanding that Chronicle is
+credited and that their work isn't sold; Jeffiest, Alessandro Suha, Thomas Cantwell and drkm9743 when this project began. Noktus Nimbus will never be sold.
 
 Chronicle's own credits:
 
