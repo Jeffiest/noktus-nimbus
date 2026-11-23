@@ -44,6 +44,8 @@ The owner's answers of 2026-11-21, each the recommendation:
    Found already there on both paced paths (2026-11-22, under "Measured" below), so there's no switch to build.
 5. **The Quality page takes the picture's costly rows** from Display, which keeps the window and the output, and the sun's shadows are one
    row, Low to Ultra, setting the map's size and its reach together (2026-11-22). The page's rows are under "Slice 2's page" below.
+6. **The presets leave the picture's size alone** (render resolution, supersampling) and the game's own Soft Focus; **anisotropic filtering
+   defaults to 16x**, which High uses, where it was off (2026-11-23).
 
 ## Built
 
@@ -157,6 +159,13 @@ The owner's answers of 2026-11-21, each the recommendation:
   running, casting the same shadow; the light limit keeping those nearest the camera, set at start and while running; occlusion switched
   while running), `tests/bloom.cpp` and `tests/water.cpp` (each switched while running, as from the start), and Chronicle's config and
   Options tests. The `DC_NOKTUS_*` switches still win over the rows.
+- **Slice 3, 2026-11-23: the Quality row.** First on Chronicle's Quality page: Low, Medium, High or Ultra, each setting the anti-aliasing,
+  anisotropic filter, shadows, ambient occlusion, lights, reflections, water and glow together (`ConfigApplyQualityPreset`). The row shows the
+  preset whose settings all match (`ConfigQualityPreset`), or Custom once one is changed by hand, a fifth choice only then, so stepping through
+  the presets passes it by. No key of its own in `config.json`. High is the defaults, so anisotropic filtering now defaults to 16x (saved
+  settings keep theirs, and read Custom until a preset is picked). The presets' values are placeholders for slice 4: High the defaults, Ultra
+  High with Ultra shadows, Medium and Low a step and two down (Low: 4x filtering, Low shadows, no occlusion, 32 lights, screen reflections,
+  the game's water, no glow).
 
 ## Slice 2's page (proposed 2026-11-22, the owner agreeing to both: the rows moved, one Shadows row)
 
