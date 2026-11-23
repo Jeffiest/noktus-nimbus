@@ -207,6 +207,14 @@ The owner's answers of 2026-11-21, each the recommendation:
 
   `tests/anti_aliasing.cpp` checks one draw against the window's target drawn first, with SMAA and TAA, with and without an interface, laid
   in the interface's target or drawn on the window's: within a level. What it saves on the laptop is for its log to say.
+
+  The laptop's log (2026-11-23) showed it working on the title and in Norune (the finish 3.4–4.1 ms down to 1.6–1.7) but not in the opening
+  (3.4–4.2). Traced on the 3070: the opening and the title read the last picture every tick, and a frame shown of such a tick had to keep its
+  picture, so it went the old way. Now the one draw keeps it apart, at the scene's size, as it's read: the scene copied, the interface laid over
+  it filtered down (`KeepPictureInOne`), where the window's picture was finished and brought back down. A little sharper than before, as it's
+  no longer scaled up and down again. `tests/paced.cpp` moves the last picture along at 0.5 with frames shown between ticks, among the world
+  and in the interface: each case fails without its half of the keep. **To verify:** the opening's finish on the laptop; the title still
+  splits in the middle of its frames, which this doesn't change.
 - **The opening's flames, 2026-11-23**, from the owner's laptop log: the opening (the ceremony around the pot, the genie) took the GPU 12 to
   15.6 ms on the T1200, frames there two refreshes long. Traced by command on the 3070 at the laptop's settings (`runs/opening-kind`): of the
   opening's 4 to 6.7 ms, nearly all was the screen converted between light and the game's encoding, 18 to 25 times each way a frame: every

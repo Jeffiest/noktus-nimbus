@@ -160,17 +160,20 @@ int main() {
 
         // The same through a copy of the screen each tick takes after drawing the last one's moved along; through a surface drawn from that copy,
         // as the title's fog is; and through the last picture again: ticks in a row, and ticks with frames shown between them (which, a tick played
-        // lean, make what it skipped). A tick here reads what the one before made, so none may be taken from a frame of an older tick.
+        // lean, make what it skipped). A tick here reads what the one before made, so none may be taken from a frame of an older tick. Drawn smaller
+        // than the window too, where frames shown go out in one draw and keep the last picture apart: the last picture moved along among the
+        // world, and in the interface (begun there too), which the last picture holds as the screen did.
         {
-            enum class Through { Copy, Surface, LastPicture };
+            enum class Through { Copy, Surface, LastPicture, LastPictureOfInterface };
             const noktus::SurfaceId copy = renderer->Surface({.width = 640, .height = 480, .has_alpha = false});
             const noktus::SurfaceId drawn = renderer->Surface({.width = 640, .height = 480, .has_alpha = false});
-            const auto              moved_along = [&](noktus::TextureId from, float by = 160.0f) {
+            const auto              moved_along = [&](noktus::TextureId from, float by = 160.0f, noktus::Layer2D layer = noktus::Layer2D::Ui) {
                 const noktus::Color                   full = {1, 1, 1, 1};
                 const std::array<noktus::Vertex2D, 4> moved = {noktus::Vertex2D{.x = by, .y = 0, .u = 0, .v = 0, .color = full}, noktus::Vertex2D{.x = by + 640, .y = 0, .u = 640, .v = 0, .color = full},
                                                                noktus::Vertex2D{.x = by + 640, .y = 480, .u = 640, .v = 480, .color = full}, noktus::Vertex2D{.x = by, .y = 480, .u = 0, .v = 480, .color = full}};
                 noktus::Draw2D                        draw;
                 draw.vertices = moved;
+                draw.layer = layer;
                 draw.material.albedo = from;
                 draw.material.filter = noktus::Filter::Nearest;
                 draw.material.black_is_clear = false;
@@ -181,7 +184,7 @@ int main() {
                 renderer->Draw(draw);
             };
             const auto keep = [&](Through through) {
-                if (through != Through::LastPicture) {
+                if (through == Through::Copy || through == Through::Surface) {
                     renderer->GrabScreen(copy);
                 }
                 if (through == Through::Surface) {
@@ -190,12 +193,32 @@ int main() {
                     renderer->DrawTo(noktus::SurfaceId::None);
                 }
             };
-            for (const Through through : {Through::Copy, Through::Surface, Through::LastPicture}) {
+            const auto first = [&](Through through) {
+                if (through != Through::LastPictureOfInterface) {
+                    renderer->Draw(Draw(mesh, -0.75f));
+                    return;
+                }
+                // Where the mesh would be: the frame's first quarter, its left eighths.
+                const noktus::Color                   full = {1, 1, 1, 1};
+                const std::array<noktus::Vertex2D, 4> left = {noktus::Vertex2D{.x = 0, .y = 0, .color = full}, noktus::Vertex2D{.x = 160, .y = 0, .color = full},
+                                                              noktus::Vertex2D{.x = 160, .y = 480, .color = full}, noktus::Vertex2D{.x = 0, .y = 480, .color = full}};
+                noktus::Draw2D                        over;
+                over.vertices = left;
+                over.layer = noktus::Layer2D::Ui;
+                over.material.lit = false;
+                over.material.fogged = false;
+                over.material.depth_test = noktus::DepthTest::Always;
+                over.material.depth_write = false;
+                renderer->Draw(over);
+            };
+            for (const float scale : {1.0f, 0.5f})
+            for (const Through through : {Through::Copy, Through::Surface, Through::LastPicture, Through::LastPictureOfInterface}) {
+                noktus::SetRenderScale(*renderer, scale);
                 for (const bool paused : {false, true}) {
                     bool in_order = true;
                     for (int trial = 0; trial < 6 && in_order; trial++) {
                         renderer->BeginTick();
-                        renderer->Draw(Draw(mesh, -0.75f));
+                        first(through);
                         keep(through);
                         renderer->EndTick();
                         for (int step = 0; step < 2; step++) {
@@ -203,9 +226,12 @@ int main() {
                                 std::this_thread::sleep_for(std::chrono::milliseconds(15));
                             }
                             renderer->BeginTick();
+                            // The last picture moved along among the world, or in the interface: drawn smaller, frames shown keep the scene alone, or
+                            // the interface laid over it.
                             moved_along(through == Through::Copy      ? renderer->SurfaceTexture(copy)
                                         : through == Through::Surface ? renderer->SurfaceTexture(drawn)
-                                                                      : renderer->LastFrame());
+                                                                      : renderer->LastFrame(),
+                                        160.0f, through == Through::LastPicture ? noktus::Layer2D::World : noktus::Layer2D::Ui);
                             keep(through);
                             renderer->EndTick();
                         }
@@ -215,12 +241,16 @@ int main() {
                         const auto picture = Eighths(*renderer, 1);
                         in_order = picture[3] == '.' && picture[5] == 'W' && picture[7] == '.';
                     }
-                    std::printf("moved along through %s, %s: %s\n",
-                                through == Through::Copy ? "a copy of the screen" : through == Through::Surface ? "a surface drawn from it" : "the last picture",
-                                paused ? "frames shown between ticks" : "ticks in a row", in_order ? "in order" : "out of order");
+                    std::printf("moved along through %s, %s, drawn at %.1f: %s\n",
+                                through == Through::Copy      ? "a copy of the screen"
+                                : through == Through::Surface ? "a surface drawn from it"
+                                : through == Through::LastPicture ? "the last picture"
+                                                                  : "the last picture, in the interface",
+                                paused ? "frames shown between ticks" : "ticks in a row", scale, in_order ? "in order" : "out of order");
                     Check("each tick reads what the one before made", in_order);
                 }
             }
+            noktus::SetRenderScale(*renderer, 1.0f);
             renderer->DestroyTexture(renderer->SurfaceTexture(copy));
             renderer->DestroyTexture(renderer->SurfaceTexture(drawn));
         }

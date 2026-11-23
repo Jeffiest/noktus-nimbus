@@ -5132,10 +5132,10 @@ private:
     }
 
     // Whether this frame's end can go to the window in one draw (OutputInOne): a frame shown between ticks, drawn smaller than the window, which nothing
-    // has split (nothing yet drawn on the window's target), whose finished picture nothing keeps (a frame shown again, the last picture, the motion view).
+    // has split (nothing yet drawn on the window's target), whose finished picture at the window's size nothing keeps (a frame shown again, the motion
+    // view). The last picture is kept at the scene's size, which the one draw makes apart (KeepPictureInOne).
     bool OutputsInOne() const {
-        return host_.output_in_one && scaled_ && !split_ && (showing_ || reading_in_one_) && moment_ != nullptr && !keep_shown_ && !(newest_lean_ && newest_reads_last_) &&
-               !(host_.motion_view && motion_);
+        return host_.output_in_one && scaled_ && !split_ && (showing_ || reading_in_one_) && moment_ != nullptr && !keep_shown_ && !(host_.motion_view && motion_);
     }
 
     // The scene, anti-aliased, scaled into the window, the interface laid over it and the display's encoding, in the one draw that writes the window's
@@ -5149,6 +5149,9 @@ private:
         PauseRendering();
         playing_ = false;
         CopiesDone(frame.commands); // the scene and the interface, just drawn, are read
+        if (newest_lean_ && newest_reads_last_) {
+            KeepPictureInOne(frame.commands, layered);
+        }
         const float across = static_cast<float>(target_.width) / static_cast<float>(std::max(window_.width, 1u));
         held_layered_ = layered;
         held_sharpen_ = UpscaleSharpen(across);
@@ -5163,6 +5166,46 @@ private:
         last_drawn_in_one_ = true; // no image holds the whole picture: the scene and the interface apart, until the next frame begins
         Stamp(kFinishing); // the frame's end
         SendFrame(frame);
+    }
+
+    // A frame shown of a lean tick that reads the last picture keeps its own in its place (as EndFrame's finish does), drawn in one: the scene at its own
+    // size with the interface laid over it, filtered down, where the window's finished picture would have been brought back to the scene's size.
+    void KeepPictureInOne(VkCommandBuffer commands, bool layered) {
+        shown_kept_picture_ = true;
+        const Image &last = textures_.at(last_frame_); // where it's written: frames shown read the one before (Current)
+        VkImageCopy  copy = {};
+        copy.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        copy.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        copy.extent = {std::min(target_.width, last.width), std::min(target_.height, last.height), 1};
+        vkCmdCopyImage(commands, target_.image, VK_IMAGE_LAYOUT_GENERAL, last.image, VK_IMAGE_LAYOUT_GENERAL, 1, &copy);
+        CopiesDone(commands);
+        if (!layered) {
+            return;
+        }
+        VkRenderingAttachmentInfo color = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+        color.imageView = last.view;
+        color.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+        color.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+        color.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        // The scene's depth, as the screen has it where the interface is laid at the frame's end (the composite pipeline expects one), left alone.
+        VkRenderingAttachmentInfo depth = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+        depth.imageView = depth_view_;
+        depth.imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+        depth.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+        depth.storeOp = VK_ATTACHMENT_STORE_OP_NONE;
+        VkRenderingInfo rendering = {VK_STRUCTURE_TYPE_RENDERING_INFO};
+        rendering.renderArea.extent = {last.width, last.height};
+        rendering.layerCount = 1;
+        rendering.colorAttachmentCount = 1;
+        rendering.pColorAttachments = &color;
+        rendering.pDepthAttachment = &depth;
+        rendering.pStencilAttachment = &depth;
+        vkCmdBeginRendering(commands, &rendering);
+        const VkViewport viewport = {0.0f, 0.0f, static_cast<float>(last.width), static_cast<float>(last.height), 0.0f, 1.0f};
+        vkCmdSetViewport(commands, 0, 1, &viewport);
+        DrawInterfaceOver(commands, last.width, last.height, false);
+        vkCmdEndRendering(commands);
+        CopiesDone(commands);
     }
 
     // Anti-aliasing, of the scene alone: before the interface goes on.
@@ -6332,19 +6375,7 @@ private:
         PauseRendering();
         const TextureId drawing_to = std::exchange(drawing_to_, TextureId::None);
         EnsureRendering();
-        Frame &frame = frames_[frame_index_];
-        vkCmdBindPipeline(frame.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.Composite(MotionHere()));
-        const VkRect2D scissor = {{0, 0}, {Screen().width, Screen().height}};
-        vkCmdSetScissor(frame.commands, 0, 1, &scissor);
-        Material laid;
-        laid.filter = interface_.width == Screen().width && interface_.height == Screen().height ? Filter::Nearest : Filter::Linear;
-        VkDescriptorImageInfo image = {pipelines_.SamplerFor(laid), interface_.view, VK_IMAGE_LAYOUT_GENERAL};
-        VkWriteDescriptorSet  write = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
-        write.descriptorCount = 1;
-        write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-        write.pImageInfo = &image;
-        pipelines_.PushDescriptors()(frame.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.Layout(), 0, 1, &write);
-        vkCmdDraw(frame.commands, 3, 1, 0, 0);
+        DrawInterfaceOver(frames_[frame_index_].commands, Screen().width, Screen().height, MotionHere());
         interface_holds_ = false;
         interface_holds_own_ = false;
         interface_clear_ = true;
@@ -6352,6 +6383,23 @@ private:
             PauseRendering();
             drawing_to_ = drawing_to;
         }
+    }
+
+    // The interface's layer over what's being drawn on, of the size given (its viewport set): filtered where the two differ in size. The composite pipeline
+    // is made for a depth attachment, which it leaves alone.
+    void DrawInterfaceOver(VkCommandBuffer commands, std::uint32_t width, std::uint32_t height, bool motion) {
+        vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.Composite(motion));
+        const VkRect2D scissor = {{0, 0}, {width, height}};
+        vkCmdSetScissor(commands, 0, 1, &scissor);
+        Material laid;
+        laid.filter = interface_.width == width && interface_.height == height ? Filter::Nearest : Filter::Linear;
+        VkDescriptorImageInfo image = {pipelines_.SamplerFor(laid), interface_.view, VK_IMAGE_LAYOUT_GENERAL};
+        VkWriteDescriptorSet  write = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+        write.descriptorCount = 1;
+        write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        write.pImageInfo = &image;
+        pipelines_.PushDescriptors()(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.Layout(), 0, 1, &write);
+        vkCmdDraw(commands, 3, 1, 0, 0);
     }
 
     void PauseRendering() {
