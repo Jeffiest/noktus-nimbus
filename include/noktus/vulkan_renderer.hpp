@@ -77,7 +77,7 @@ struct VulkanHost {
                                                             its own colour scattered back, small waves on its surface, and what it reflects by the angle it's seen at. 0 for water as the game drew it. */
     bool          planar_reflections = true;           /**< At start: see SetPlanarReflections. */
     float         world_units_per_metre = 1.0f;        /**< How many of the scene's units make a metre: water's waves and ambient occlusion's reach are sized by it. */
-    bool          lean_ticks = true;                   /**< Paced, a tick's first playing (drawn, never shown) draws only what lasts past it when nothing reads its screen or depth back: its updates and what's drawn into surfaces. The frames shown draw the screen whole. Off, every first playing draws it all. */
+    bool          lean_ticks = true;                   /**< Paced, a tick's first playing (drawn, never shown) draws only what lasts past it: its updates, and what's drawn into surfaces but not from the screen. The frames shown draw the screen whole, answer its depth reads, and stand for it where the next tick reads what it made. Off, every first playing draws it all. */
     std::uint32_t shadow_map_size = 2048;              /**< At start: see SetShadowMapSize. */
     std::uint32_t point_lights = 256;                  /**< At start: see SetPointLights. */
     bool          keep_far_cascades = true;            /**< Between a tick's frames, only the sun's near cascade is drawn again, the far ones kept from the tick's first playing (a far shadow a tick behind at most). Off, every frame draws them all. */

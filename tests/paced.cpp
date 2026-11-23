@@ -158,6 +158,73 @@ int main() {
             }
         }
 
+        // The same through a copy of the screen each tick takes after drawing the last one's moved along; through a surface drawn from that copy,
+        // as the title's fog is; and through the last picture again: ticks in a row, and ticks with frames shown between them (which, a tick played
+        // lean, make what it skipped). A tick here reads what the one before made, so none may be taken from a frame of an older tick.
+        {
+            enum class Through { Copy, Surface, LastPicture };
+            const noktus::SurfaceId copy = renderer->Surface({.width = 640, .height = 480, .has_alpha = false});
+            const noktus::SurfaceId drawn = renderer->Surface({.width = 640, .height = 480, .has_alpha = false});
+            const auto              moved_along = [&](noktus::TextureId from, float by = 160.0f) {
+                const noktus::Color                   full = {1, 1, 1, 1};
+                const std::array<noktus::Vertex2D, 4> moved = {noktus::Vertex2D{.x = by, .y = 0, .u = 0, .v = 0, .color = full}, noktus::Vertex2D{.x = by + 640, .y = 0, .u = 640, .v = 0, .color = full},
+                                                               noktus::Vertex2D{.x = by + 640, .y = 480, .u = 640, .v = 480, .color = full}, noktus::Vertex2D{.x = by, .y = 480, .u = 0, .v = 480, .color = full}};
+                noktus::Draw2D                        draw;
+                draw.vertices = moved;
+                draw.material.albedo = from;
+                draw.material.filter = noktus::Filter::Nearest;
+                draw.material.black_is_clear = false;
+                draw.material.fogged = false;
+                draw.material.lit = false;
+                draw.material.depth_test = noktus::DepthTest::Always;
+                draw.material.depth_write = false;
+                renderer->Draw(draw);
+            };
+            const auto keep = [&](Through through) {
+                if (through != Through::LastPicture) {
+                    renderer->GrabScreen(copy);
+                }
+                if (through == Through::Surface) {
+                    renderer->DrawTo(drawn);
+                    moved_along(renderer->SurfaceTexture(copy), 0.0f);
+                    renderer->DrawTo(noktus::SurfaceId::None);
+                }
+            };
+            for (const Through through : {Through::Copy, Through::Surface, Through::LastPicture}) {
+                for (const bool paused : {false, true}) {
+                    bool in_order = true;
+                    for (int trial = 0; trial < 6 && in_order; trial++) {
+                        renderer->BeginTick();
+                        renderer->Draw(Draw(mesh, -0.75f));
+                        keep(through);
+                        renderer->EndTick();
+                        for (int step = 0; step < 2; step++) {
+                            if (paused) {
+                                std::this_thread::sleep_for(std::chrono::milliseconds(15));
+                            }
+                            renderer->BeginTick();
+                            moved_along(through == Through::Copy      ? renderer->SurfaceTexture(copy)
+                                        : through == Through::Surface ? renderer->SurfaceTexture(drawn)
+                                                                      : renderer->LastFrame());
+                            keep(through);
+                            renderer->EndTick();
+                        }
+                        if (paused) {
+                            std::this_thread::sleep_for(std::chrono::milliseconds(15));
+                        }
+                        const auto picture = Eighths(*renderer, 1);
+                        in_order = picture[3] == '.' && picture[5] == 'W' && picture[7] == '.';
+                    }
+                    std::printf("moved along through %s, %s: %s\n",
+                                through == Through::Copy ? "a copy of the screen" : through == Through::Surface ? "a surface drawn from it" : "the last picture",
+                                paused ? "frames shown between ticks" : "ticks in a row", in_order ? "in order" : "out of order");
+                    Check("each tick reads what the one before made", in_order);
+                }
+            }
+            renderer->DestroyTexture(renderer->SurfaceTexture(copy));
+            renderer->DestroyTexture(renderer->SurfaceTexture(drawn));
+        }
+
         // A tick the display doesn't wait for: ended with no pause, every one still arrives.
         noktus::TakePace(*renderer);
         for (int i = 0; i < 200; i++) {
@@ -177,7 +244,68 @@ int main() {
         std::printf("dropped draws: %llu\n", static_cast<unsigned long long>(renderer->DroppedDraws()));
         g_failures += renderer->DroppedDraws() == 0 ? 0 : 1;
     }
-    Check("stopped with a tick in hand", true); // getting here is the check: a render thread that won't stop hangs in the destructor
+    Check("stopped with a tick in hand", true);
+
+    // A surface drawn from the screen is the frames' to make, played lean: what's copied into it from elsewhere first too. Each tick clears it from
+    // a black texture, copies a white band into a place of its own and draws a corner of a copy of the screen into it; the tick after shows what it
+    // left: the last tick's band, from 480 across.
+    for (const bool paused : {false, true}) {
+        auto                renderer = noktus::CreateVulkanRenderer(host);
+        const noktus::Color white = {1, 1, 1, 1};
+        const auto          whole = [&](noktus::TextureId from, float size) {
+            const std::array<noktus::Vertex2D, 4> corner = {noktus::Vertex2D{.x = 0, .y = 0, .u = 0, .v = 0, .color = white}, noktus::Vertex2D{.x = size, .y = 0, .u = size, .v = 0, .color = white},
+                                                            noktus::Vertex2D{.x = size, .y = size * 0.75f, .u = size, .v = size * 0.75f, .color = white},
+                                                            noktus::Vertex2D{.x = 0, .y = size * 0.75f, .u = 0, .v = size * 0.75f, .color = white}};
+            noktus::Draw2D                        draw;
+            draw.vertices = corner;
+            draw.material.albedo = from;
+            draw.material.filter = noktus::Filter::Nearest;
+            draw.material.black_is_clear = false;
+            draw.material.fogged = false;
+            draw.material.lit = false;
+            draw.material.depth_test = noktus::DepthTest::Always;
+            draw.material.depth_write = false;
+            renderer->Draw(draw);
+        };
+        const noktus::TextureId   black = renderer->CreateTexture({.width = 640, .height = 480, .has_alpha = false});
+        std::vector<std::uint8_t> black_texels(static_cast<std::size_t>(640) * 480 * 4, 0);
+        for (std::size_t i = 3; i < black_texels.size(); i += 4) {
+            black_texels[i] = 255;
+        }
+        renderer->UpdateTexture(black, 0, {0, 0, 640, 480}, black_texels);
+        const noktus::TextureId         band = renderer->CreateTexture({.width = 160, .height = 480, .has_alpha = false});
+        const std::vector<std::uint8_t> band_texels(static_cast<std::size_t>(160) * 480 * 4, 255);
+        renderer->UpdateTexture(band, 0, {0, 0, 160, 480}, band_texels);
+        const noktus::SurfaceId copy = renderer->Surface({.width = 640, .height = 480, .has_alpha = false});
+        const noktus::SurfaceId drawn = renderer->Surface({.width = 640, .height = 480, .has_alpha = false});
+        for (int tick = 0; tick < 12; tick++) {
+            renderer->BeginTick();
+            renderer->GrabScreen(copy);
+            renderer->Blit(black, {0, 0, 640, 480}, renderer->SurfaceTexture(drawn), {0, 0, 640, 480}, noktus::Filter::Nearest);
+            renderer->Blit(band, {0, 0, 160, 480}, renderer->SurfaceTexture(drawn), {static_cast<std::uint32_t>(240 * (tick % 3)), 0, 160, 480}, noktus::Filter::Nearest);
+            renderer->DrawTo(drawn);
+            whole(renderer->SurfaceTexture(copy), 8.0f);
+            renderer->DrawTo(noktus::SurfaceId::None);
+            whole(renderer->SurfaceTexture(drawn), 640.0f);
+            renderer->EndTick();
+            if (paused) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(15));
+            }
+        }
+        renderer->BeginTick();
+        whole(renderer->SurfaceTexture(drawn), 640.0f);
+        renderer->EndTick();
+        if (paused) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(15));
+        }
+        const auto picture = Eighths(*renderer, 1);
+        std::printf("a surface drawn from the screen, copied into first, %s: %s\n", paused ? "frames shown between ticks" : "ticks in a row", picture.data());
+        Check("what's copied into a surface drawn from the screen stays", picture[0] == '.' && picture[3] == '.' && picture[4] == '.' && picture[6] == 'W' && picture[7] == 'W');
+        renderer->DestroyTexture(black);
+        renderer->DestroyTexture(band);
+        renderer->DestroyTexture(renderer->SurfaceTexture(copy));
+        renderer->DestroyTexture(renderer->SurfaceTexture(drawn));
+    } // getting here is the check: a render thread that won't stop hangs in the destructor
 
     // Everything that can be done between ticks queues for the next, in order, and things destroyed just after still arrive.
     {

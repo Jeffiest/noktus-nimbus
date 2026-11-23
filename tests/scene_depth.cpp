@@ -1,7 +1,9 @@
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <optional>
+#include <thread>
 #include <vector>
 
 #include "test_window.hpp"
@@ -90,6 +92,34 @@ int main() {
         const std::optional<float> across = renderer->DepthResult(2);
         std::printf("depth: %.3f, %.3f, %.3f\n", scene_depth.value_or(-1.0f), open_sky.value_or(-1.0f), across.value_or(-1.0f));
         passed = passed && nothing_yet && scene_depth && std::abs(*scene_depth - 0.5f) < 0.001f && open_sky && *open_sky == 0.0f && across && *across == 0.0f;
+    }
+    // Paced, a tick that only reads depth back plays its first time lean, leaving the screen alone: a frame shown of it answers, with its depth.
+    {
+        noktus::VulkanHost paced = host;
+        paced.paced = true;
+        paced.tick_rate = 240.0;
+        auto           renderer = noktus::CreateVulkanRenderer(paced);
+        noktus::Draw2D draw;
+        draw.material.fogged = false;
+        draw.material.lit = false;
+        draw.material.depth_test = noktus::DepthTest::Always;
+        draw.material.depth_write = true;
+        const auto scene = Quad(0, 320, 0.5f, {0.0f, 0.0f, 1.0f, 1.0f});
+        draw.vertices = scene;
+        bool answered = false;
+        for (int i = 0; i < 60 && !answered; i++) {
+            renderer->BeginTick();
+            renderer->Draw(draw);
+            renderer->ReadDepth(0, {100, 100, 8, 16});
+            renderer->ReadDepth(1, {400, 100, 8, 16});
+            renderer->EndTick();
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            const std::optional<float> scene_depth = renderer->DepthResult(0);
+            const std::optional<float> open_sky = renderer->DepthResult(1);
+            answered = scene_depth && std::abs(*scene_depth - 0.5f) < 0.001f && open_sky && *open_sky == 0.0f;
+        }
+        std::printf("paced, depth read back: %s\n", answered ? "answered" : "not answered");
+        passed = passed && answered;
     }
     std::puts(passed ? "scene depth: passed" : "scene depth: FAILED");
     return passed ? 0 : 1;

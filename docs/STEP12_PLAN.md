@@ -103,6 +103,29 @@ The owner's answers of 2026-11-21, each the recommendation:
     in Queens at night the slowest 1% 6.4 and 8.3 ms over two spans, 4.3 ms on average (`runs/step12-merge`). Pictures of nine scenes (the title, Norune, Queens at
     night, Matataki's spray, the Wise Owl Forest, the town menu, the item menu, a sword swing, a house) the same but for the FPS counter and
     Queens' flames, which differ as much between two runs of one build.
+  - **Then no hidden frame at all** (built 2026-11-22). Counted in play (windowed, `runs/step12-count2`), every tick of the towns, dungeons,
+    effects, menus and the Georama already played lean, but for one where a menu opens. What still drew a whole frame never shown: a tick reading
+    depth (the towns' lens flare, every tick the sun is in view, all but every tick with Chronicle's `DC_NOKTUS_DEPTH_PROBE=1`), the title (its fog
+    drawn from a copy of the screen into a surface, drawn back the next tick), and the opening and the attract demo (the last picture, read
+    every tick). Now all play lean, and what they skipped the frames shown make:
+    - **Depth reads** are answered by the first frame shown of the tick, a frame later than its own first playing would, the lean playing
+      usually sent with it, so the answer comes as soon as before. Retail used it a tick late already.
+    - **Copies of the screen**, and what's drawn into a surface from them (or from such a surface), are the screen's: the lean playing leaves
+      them, the frames shown make them in their stand-ins, and where the next tick wants one (reads it, or won't make it again), it's taken from
+      the last frame shown of the tick before.
+    - **The last picture:** a lean tick reading it sets it aside at its end, as a finish does, and its frames shown keep theirs in its place.
+    - Where no frame shown made what's wanted (none was drawn before the next tick), or it's a plain texture (whose stand-in, a surface, may
+      hold light its encoding can't), the tick's screen is played first, as before.
+    - The review found a copy into such a surface from elsewhere (a texture clearing it) dropped by the frames shown, which took it as made by
+      the tick: fixed, and checked in `tests/paced.cpp`; and a depth read answered twice where the screen was played after a frame shown had.
+
+    So feedback effects build on the last frame shown of each tick, not the tick's exact picture: the title's, the opening's and the attract
+    demo's pictures differ from before only by a few hundred faint pixels (at most a sparkle's), Queens no more than two runs of one build.
+    Measured on the hill with a depth read every tick (windowed, against the build before in turn three times, `runs/step12-part2/perf`): frames
+    shown in 5 s about 850 to 1,100, 5.9 to 4.5 ms on average, the slowest 1% from 9.1–11.0 ms to 6.1–6.6 ms, refreshes missed from about 300 to
+    under 10, a tick's work on the render thread 4.2 to 3.1 ms: as the hill without depth reads. `tests/paced.cpp` checks feedback through a
+    copy of the screen, a surface drawn from it and the last picture, ticks in a row and with frames shown between; `tests/scene_depth.cpp` a
+    depth read answered paced.
 - **Measured 2026-11-22, and left as they are:**
   - **Chronicle's water copy.** With a tick's first playing lean, the copy is made only on the frames between ticks. A build that also left it
     out there, where nothing in the tick samples it, measured no different on the hill (windowed, the two builds in turn three times): the
