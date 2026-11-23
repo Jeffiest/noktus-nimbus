@@ -166,6 +166,21 @@ The owner's answers of 2026-11-21, each the recommendation:
   settings keep theirs, and read Custom until a preset is picked). The presets' values are placeholders for slice 4: High the defaults, Ultra
   High with Ultra shadows, Medium and Low a step and two down (Low: 4x filtering, Low shadows, no occlusion, 32 lights, screen reflections,
   the game's water, no glow).
+- **Slice 4, 2026-11-23: the presets' numbers**, measured on the RTX 3070 at 1080p ([PERFORMANCE.md](PERFORMANCE.md), "Step 12's presets"). What
+  costs: ambient occlusion and anti-aliasing about 0.45 ms each, glow 0.1 to 0.3, real water 0.2 to 0.37 where there's water, the sun's map
+  by its size (a 1024 one 0.1 to 0.4 less than 2048, a 4096 one 0.4 to 0.5 more); planar reflections about 0.1, the lights and anisotropic
+  filtering next to nothing. The reach of the shadows costs next to nothing, so the Shadows steps keep theirs (1024 at half the reach, 2048 at
+  three quarters, 2048 whole, 4096 at one and a half): the larger map sharper, the longer reach blurring it. So:
+  - **Low:** no anti-aliasing, 8x filtering, Low shadows, no occlusion, 64 lights, screen reflections, the game's water, no glow: about
+    half of High's GPU time (47 to 56%).
+  - **Medium:** SMAA, 16x, Medium shadows, no occlusion, 128 lights, screen reflections, real water, glow: about 87%.
+  - **High:** the defaults. **Ultra:** High with Ultra shadows, 7 to 10% more.
+
+  Measuring found the game's water (the Water row's Original) drawn wrong: the rivers and lakes stayed real water's surface with its clarity at
+  0, so clear, their own teal lost (the river below the Mayor's hill all but gone). They're real water now only where the row says Real, and as
+  the game drew them otherwise, as Kazarov does. Also seen: a thin dark line along a ledge's edge in the sun's shadow, plain with a 4096 map at
+  the whole reach, faint at High and Ultra. Low isn't near Kazarov's GPU time (0.1 to 0.4 ms): what it keeps, the scene lit and finished, is
+  several times that; how it runs on the laptop is slice 6's check.
 
 ## Slice 2's page (proposed 2026-11-22, the owner agreeing to both: the rows moved, one Shadows row)
 

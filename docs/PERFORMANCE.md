@@ -62,3 +62,41 @@ occlusion and post it adds.
 
 Windowed (`perf_win.py`, immediate, 1080p), the hill: frames 2.7 to 4.7 ms on average, the slowest 1% 8.2 ms. The slowest are a tick's first
 playing, 3.6 ms of the render thread's work (recording the tick) before its GPU work, the two in series with one frame ahead.
+
+## Step 12's presets
+
+The same machine, 2026-11-23, Release (Noktus `6cb97f9`), 1920x1080, offscreen (`build/shift/slice4_matrix.sh`, `perf_q.py`: every frame a tick's
+first playing, drawn whole), one run each, the mean GPU ms a frame over each run but its first 300 frames. Two runs of one build differ by about
+0.05 ms, but the GPU's clocks drift between batches by up to 0.5 ms (on the hill), so each batch is compared within itself.
+
+What each setting costs against High (`runs/step12-slice4`), over the title, Norune from the hill, Queens at night, Muska, Matataki, a house and
+the Wise Owl Forest:
+
+| Changed from High | ms |
+|---|---|
+| Ambient occlusion off | -0.3 to -0.55, everywhere |
+| Anti-aliasing off (TAA costs as SMAA does) | -0.4 to -0.6 |
+| Glow off | -0.1 to -0.3 |
+| Water as the game drew it | -0.2 to -0.37 where there's water |
+| Shadows Low (a 1024 map) | -0.3 to -0.45 in the towns |
+| Shadows Ultra (a 4096 map) | +0.25 to +0.5 |
+| Reflections from the screen | up to -0.1 |
+| Lights 32, 64 or 128; anisotropic filtering any | about 0 |
+
+The sun's map against its reach (`runs/step12-slice4-shadows`): the map's size is what costs, the reach next to nothing (a 1024 map 0.1 to 0.4 ms
+less than a 2048 one, a 4096 one 0.4 to 0.5 more).
+
+The presets as built (`runs/step12-slice4-final`, against a second High run of the batch):
+
+| Scene | Low | Medium | High | Ultra |
+|---|---|---|---|---|
+| title | 1.24 | 2.26 | 2.61 | 2.61 |
+| norune_hill | 2.63 | 4.21 | 4.81 | 5.26 |
+| queens_night | 2.43 | 3.76 | 4.35 | 4.64 |
+| muska | 2.49 | 3.62 | 4.27 | 4.60 |
+| matataki | 1.67 | 2.56 | 2.88 | 3.18 |
+| interior | 1.30 | 2.06 | 2.53 | 2.55 |
+| dungeon_wof | 1.53 | 2.72 | 3.08 | 3.38 |
+
+Low is about half of High; Kazarov's GPU time was 0.1 to 0.4 ms, so what Low keeps (the scene lit, the finish) is still several times that.
+
