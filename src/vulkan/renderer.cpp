@@ -52,7 +52,10 @@ constexpr std::uint8_t  kReflectionSpan = 252;
 constexpr std::uint8_t  kProbeSpan = 253;
 constexpr std::uint8_t  kStarting = 254; // before the first pass, which takes it over
 constexpr std::uint8_t  kFinishing = 255;
+
 static_assert(static_cast<std::size_t>(Pass::Count) < kShadowsSpan);
+// A frame whose work ends this close before the refresh it's meant for is counted late for it (FollowGpuEnds): the display needs some time after.
+constexpr double kLateWithin = 0.001;
 constexpr VkDeviceSize  kVertexBytes = 16u << 20;
 constexpr std::size_t   kMostObjects = 16384;
 constexpr VkDeviceSize  kObjectBytes = kObjectStride * kMostObjects;
@@ -965,6 +968,11 @@ public:
         report.lead = report.targeted ? schedule_seen_.lead * 1000.0 : 0.0;
         report.held = tick_clock_.Held() - reported_.held;
         report.missed = Missed() - reported_.missed;
+        report.late_sent = std::exchange(late_sent_, 0);
+        report.late_window = std::exchange(late_window_, 0);
+        report.late_done = std::exchange(late_done_, 0);
+        report.late_in_time = std::exchange(late_in_time_, 0);
+        report.least_spare = report.late_in_time != 0 ? least_spare_ * 1000.0 : 0.0;
         report.frames -= reported_.frames;
         report.ticks -= reported_.ticks;
         report.variable = display_.Variable();
@@ -1171,6 +1179,12 @@ private:
         std::vector<Buffer> retired_buffers;
         VkQueryPool     timestamps = VK_NULL_HANDLE; // none where the GPU can't time its work
         std::uint32_t   stamped = 0;
+        std::uint64_t   serial = 0;       // counting every frame sent to the GPU
+        std::uint64_t   present = 0;      // the present it went to the window with, or 0
+        double          submitted = 0.0;  // when it was sent to the GPU
+        double          handed = 0.0;     // when it was handed to the display
+        double          acquire_wait = 0.0; // how long it waited for the window's image
+        double          fence_wait = 0.0;   // and for the GPU to finish this frame's last use
         std::array<std::uint8_t, kMostTimestamps> spans{}; // what the time from each timestamp to the next counts towards
     };
 
@@ -1880,6 +1894,68 @@ private:
         present_clock_known_ = true;
     }
 
+    // A frame seen a refresh or more late, meant to be seen at this time. What held it up is told once its GPU time is known, a frame or two later.
+    void NoteLate(std::uint64_t id, double meant) { late_waiting_[late_waiting_count_++ % late_waiting_.size()] = {.id = id, .meant = meant}; }
+
+    // Every frame sent to the GPU, shown or not, in the order sent, and the late frames waiting for them. A frame's GPU work can't begin before it's
+    // sent, nor before the one before it is done; that it began then and took as long as it was timed is when it ended, near enough (a little after, if
+    // anything: blaming the GPU over what's after it). Untimed, it's taken to end as it begins.
+    void FollowGpuEnds() {
+        {
+            const std::scoped_lock times_hand(gpu_times_lock_);
+            gpu_followed_ = std::max(gpu_followed_, gpu_newest_ - std::min<std::uint64_t>(gpu_newest_, gpu_took_.size()));
+            while (gpu_followed_ < gpu_newest_) {
+                const std::uint64_t serial = ++gpu_followed_;
+                const GpuTook      &took = gpu_took_[serial % gpu_took_.size()];
+                if (took.serial != serial) {
+                    continue; // frames are collected in the order they're sent: one not there by now never will be
+                }
+                gpu_free_ = std::max(took.submitted, gpu_free_) + std::max(took.seconds, 0.0);
+                if (took.present != 0) {
+                    shown_ends_[took.present % shown_ends_.size()] = {.id = took.present,
+                                                                       .handed = took.handed,
+                                                                       .acquire_wait = took.acquire_wait,
+                                                                       .fence_wait = took.fence_wait,
+                                                                       .gpu_end = gpu_free_};
+                    shown_followed_ = std::max(shown_followed_, took.present);
+                }
+            }
+        }
+        const std::size_t waiting = std::min(late_waiting_count_, late_waiting_.size()); // more than it holds lose the oldest: a count, not a record
+        std::size_t       kept = 0;
+        for (std::size_t i = 0; i < waiting; i++) {
+            const LateFrame late = late_waiting_[i];
+            if (late.id > shown_followed_) {
+                late_waiting_[kept++] = late;
+                continue;
+            }
+            const ShownEnd &frame = shown_ends_[late.id % shown_ends_.size()];
+            if (frame.id != late.id) {
+                continue; // gone round, or never collected: not known after all
+            }
+            // Handed over late, less its waits for the GPU and the window: the game's or the render thread's doing. Late only for the waits, theirs. The
+            // display needs some time after both, so what ends just before its refresh is late too, by whichever ended last.
+            const double meant = late.meant - kLateWithin;
+            if (frame.handed - frame.acquire_wait - frame.fence_wait > meant) {
+                late_sent_++;
+            } else if (frame.handed - frame.acquire_wait > meant) {
+                late_done_++;
+            } else if (frame.handed > meant) {
+                late_window_++;
+            } else if (frame.gpu_end > meant) {
+                late_done_++;
+            } else {
+                NoteInTime(late.meant - std::max(frame.handed, frame.gpu_end));
+            }
+        }
+        late_waiting_count_ = kept;
+    }
+
+    void NoteInTime(double spare) {
+        late_in_time_++;
+        least_spare_ = late_in_time_ == 1 ? spare : std::min(least_spare_, spare);
+    }
+
     // What's been heard from the display. False if it turns out frames can't be timed on it.
     bool FollowDisplay() {
         const std::scoped_lock gpu(gpu_lock_);
@@ -1907,8 +1983,19 @@ private:
             if (frame.shown == 0 || !present_clock_known_ || schedule_.Refresh() == 0.0) {
                 continue;
             }
-            const double shown = TargetFromClock(frame.shown);
-            schedule_.NoteShown(frame.target != 0 ? TargetFromClock(frame.target) : 0.0, shown, frame.ready != 0 ? TargetFromClock(frame.ready) : 0.0);
+            const double        shown = TargetFromClock(frame.shown);
+            const double        target = frame.target != 0 ? TargetFromClock(frame.target) : 0.0;
+            const double        ready = frame.ready != 0 ? TargetFromClock(frame.ready) : 0.0;
+            const std::uint64_t missed_before = schedule_.Missed();
+            schedule_.NoteShown(target, shown, ready);
+            if (schedule_.Missed() != missed_before && target > 0.0 && ready > 0.0) {
+                // The driver says when its GPU work was done.
+                if (ready > target) {
+                    late_done_++;
+                } else {
+                    NoteInTime(target - ready);
+                }
+            }
             if (last_shown_ > 0.0) {
                 if (intervals_.size() == kIntervalsKept) {
                     intervals_.erase(intervals_.begin(), intervals_.begin() + static_cast<std::ptrdiff_t>(kIntervalsKept / 2));
@@ -2094,6 +2181,7 @@ private:
             if (awaited <= reported_id_ || awaited <= presented_before_swapchain_ || !WaitUntilShown(awaited, show, lead)) {
                 const std::scoped_lock hand(hand_lock_);
                 last_shown_ = new_picture ? 0.0 : last_shown_; // when this one was seen isn't known, so the next can't say how long it took
+                last_seen_ = 0.0;
                 display_.NoteUnseen();
                 return true;
             }
@@ -2113,7 +2201,18 @@ private:
             }
             last_shown_ = shown;
         }
+        const double        interval = display_.Interval();
+        const std::uint64_t missed_before = display_.Missed();
         display_.NoteShown(shown, awaited);
+        if (gpu_.CanWaitForPresent() && holds_frames) {
+            // It was meant for the refresh after the frame before was seen, where that's the one waited for last.
+            if (display_.Missed() != missed_before && last_seen_ > 0.0 && last_seen_id_ + 1 == awaited && interval > 0.0) {
+                NoteLate(awaited, last_seen_ + interval);
+            }
+            last_seen_ = shown;
+            last_seen_id_ = awaited;
+            FollowGpuEnds();
+        }
         // Missing refreshes costs more than a refresh of latency, so a frame queues ahead once they're being missed, and stops once they've long stopped.
         frames_since_check_++;
         if (frames_since_check_ >= kFramesPerCheck && (!gpu_.CanWaitForPresent() || !holds_frames || skip_check_)) {
@@ -4808,6 +4907,7 @@ private:
 
     void NoteNewSwapchain() {
         presented_before_swapchain_ = present_id_;
+        last_seen_ = 0.0;
         schedule_.Forget();
         shown_frames_.clear();
         reports_awaited_ = 0;
@@ -4819,6 +4919,13 @@ private:
 
     // False if there's nothing to show on just now: a minimised window, or one that gave nothing back in time.
     bool AcquireImage(Frame &frame) {
+        const double asked = Now();
+        const bool   acquired = AcquireImageNow(frame);
+        frame.acquire_wait = Now() - asked; // a new swapchain made meanwhile counts as the window's too
+        return acquired;
+    }
+
+    bool AcquireImageNow(Frame &frame) {
         for (int attempt = 0; attempt < 2; attempt++) {
             if (!gpu_.CanShow()) {
                 gpu_.CreateSwapchain(); // it may be back
@@ -4848,9 +4955,17 @@ private:
             // Its fence would never signal, and its semaphore can't be used again.
             throw std::runtime_error("a frame failed before reaching the GPU, and the renderer can't go on");
         }
-        Check(WithoutGpuLock([&] { return vkWaitForFences(gpu_.Device(), 1, &frame.done, VK_TRUE, UINT64_MAX); }), "vkWaitForFences");
+        double fence_wait = 0.0;
+        Check(WithoutGpuLock([&] {
+                  const double   asked = Now();
+                  const VkResult result = vkWaitForFences(gpu_.Device(), 1, &frame.done, VK_TRUE, UINT64_MAX);
+                  fence_wait = Now() - asked; // the GPU's, not the lock's after it
+                  return result;
+              }),
+              "vkWaitForFences");
         CollectDepthReads(frame);
         CollectGpuTimes(frame);
+        frame.fence_wait = fence_wait; // the GPU still busy with what came before: this use of the frame's
         unused_images_.insert(unused_images_.end(), frame.retired.begin(), frame.retired.end());
         frame.retired.clear();
         unused_buffers_.insert(unused_buffers_.end(), frame.retired_buffers.begin(), frame.retired_buffers.end());
@@ -4885,14 +5000,32 @@ private:
 
     // Once the frame's fence has signalled, so its timestamps are all there.
     void CollectGpuTimes(Frame &frame) {
+        const double whole = TimeGpu(frame);
+        if (frame.serial != 0) {
+            const std::scoped_lock times_hand(gpu_times_lock_);
+            gpu_took_[frame.serial % gpu_took_.size()] = {.serial = frame.serial,
+                                                          .present = frame.present,
+                                                          .submitted = frame.submitted,
+                                                          .handed = frame.handed,
+                                                          .acquire_wait = frame.acquire_wait,
+                                                          .fence_wait = frame.fence_wait,
+                                                          .seconds = whole / 1000.0};
+            gpu_newest_ = std::max(gpu_newest_, frame.serial);
+        }
+        frame.serial = 0;
+        frame.present = 0;
+    }
+
+    // The frame's GPU time in milliseconds, its passes' added to the report's, or less than 0 if it wasn't timed.
+    double TimeGpu(Frame &frame) {
         const std::uint32_t stamped = std::exchange(frame.stamped, 0);
         if (stamped < 2) {
-            return;
+            return -1.0;
         }
         std::array<std::uint64_t, kMostTimestamps> times{};
         if (vkGetQueryPoolResults(gpu_.Device(), frame.timestamps, 0, stamped, stamped * sizeof(std::uint64_t), times.data(), sizeof(std::uint64_t), VK_QUERY_RESULT_64_BIT) !=
             VK_SUCCESS) {
-            return;
+            return -1.0;
         }
         const std::uint32_t bits = gpu_.TimestampBits();
         const std::uint64_t valid = bits >= 64 ? ~std::uint64_t{0} : (std::uint64_t{1} << bits) - 1; // the counter may wrap at its width
@@ -4918,6 +5051,7 @@ private:
         gpu_frames_++;
         gpu_frame_ += whole;
         gpu_worst_ = std::max(gpu_worst_, whole);
+        return whole;
     }
 
     // Leaving a town frees thousands of meshes, each its own allocation, and while the driver frees them it holds up everything else that goes to it, the game's thread among them, for over
@@ -5731,7 +5865,10 @@ private:
             submit.pSignalSemaphoreInfos = &signal;
         }
         Check(vkResetFences(gpu_.Device(), 1, &frame.done), "vkResetFences");
+        frame.serial = ++submit_serial_;
+        frame.submitted = Now();
         Check(vkQueueSubmit2(gpu_.Queue(), 1, &submit, frame.done), "vkQueueSubmit2");
+        frame.present = showing_ ? present_id_ + 1 : 0; // numbered as it's presented, below
         frame_unfinished_ = false;
         has_picture_ = true;
 
@@ -5758,6 +5895,7 @@ private:
             present.swapchainCount = 1;
             present.pSwapchains = &gpu_.Swapchain();
             present.pImageIndices = &image_index_;
+            frame.handed = Now(); // a present may wait, which is the display's doing
             const VkResult result = WithoutGpuLock([&] { return gpu_.Present(present); });
             if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR) {
                 gpu_.CreateSwapchain();
@@ -7561,6 +7699,42 @@ private:
     bool                                  linking_ = false;
     std::vector<std::array<float, 2>>     object_pixels_;
     double                                last_shown_ = 0.0;
+    double                                last_seen_ = 0.0; // when the last frame waited for was seen, or 0 if it wasn't
+    std::uint64_t                         last_seen_id_ = 0;
+    std::uint64_t                         submit_serial_ = 0;
+    struct GpuTook {
+        std::uint64_t serial = 0;
+        std::uint64_t present = 0;
+        double        submitted = 0.0;
+        double        handed = 0.0;
+        double        acquire_wait = 0.0;
+        double        fence_wait = 0.0;
+        double        seconds = -1.0; // less than 0 where it wasn't timed
+    };
+    std::array<GpuTook, 32>               gpu_took_{}; // each frame sent to the GPU, as collected, by its serial (under gpu_times_lock_)
+    std::uint64_t                         gpu_newest_ = 0;   // the newest serial collected (under gpu_times_lock_)
+    std::uint64_t                         gpu_followed_ = 0; // serials FollowGpuEnds has gone past (render thread, as what follows)
+    double                                gpu_free_ = 0.0;   // when the GPU finished the last of them, near enough
+    struct ShownEnd {
+        std::uint64_t id = 0; // the present
+        double        handed = 0.0;
+        double        acquire_wait = 0.0;
+        double        fence_wait = 0.0;
+        double        gpu_end = 0.0;
+    };
+    std::array<ShownEnd, 16>              shown_ends_{};
+    std::uint64_t                         shown_followed_ = 0; // the newest present among them
+    struct LateFrame {
+        std::uint64_t id = 0;
+        double        meant = 0.0;
+    };
+    std::array<LateFrame, 8>              late_waiting_{}; // late frames sent in time, waiting for their GPU time
+    std::size_t                           late_waiting_count_ = 0;
+    std::uint64_t                         late_sent_ = 0;    // since the last report, missed frames sent after their refresh
+    std::uint64_t                         late_window_ = 0;  // only for waiting for the window's image
+    std::uint64_t                         late_done_ = 0;    // sent in time, but their GPU work ended after it
+    std::uint64_t                         late_in_time_ = 0; // both in time
+    double                                least_spare_ = 0.0;
     PaceReport                            pace_;
     PaceReport                            reported_;
     int                                   frames_ahead_ = 1;

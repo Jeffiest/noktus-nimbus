@@ -208,13 +208,24 @@ The owner's answers of 2026-11-21, each the recommendation:
   `tests/anti_aliasing.cpp` checks one draw against the window's target drawn first, with SMAA and TAA, with and without an interface, laid
   in the interface's target or drawn on the window's: within a level. What it saves on the laptop is for its log to say.
 
-  The laptop's log (2026-11-23) showed it working on the title and in Norune (the finish 3.4–4.1 ms down to 1.6–1.7) but not in the opening
-  (3.4–4.2). Traced on the 3070: the opening and the title read the last picture every tick, and a frame shown of such a tick had to keep its
+  The laptop's log (2026-11-23) showed the finish at 1.6–1.7 ms on the title and in Norune but 3.4–4.2 in the opening. (The title never went
+  in one: it splits in the middle of its frames, so its scaling up is counted in its Title pass, not its finish.) Traced on the 3070: the opening and the title read the last picture every tick, and a frame shown of such a tick had to keep its
   picture, so it went the old way. Now the one draw keeps it apart, at the scene's size, as it's read: the scene copied, the interface laid over
   it filtered down (`KeepPictureInOne`), where the window's picture was finished and brought back down. A little sharper than before, as it's
   no longer scaled up and down again. `tests/paced.cpp` moves the last picture along at 0.5 with frames shown between ticks, among the world
-  and in the interface: each case fails without its half of the keep. **To verify:** the opening's finish on the laptop; the title still
-  splits in the middle of its frames, which this doesn't change.
+  and in the interface: each case fails without its half of the keep. Traced again on the 3070 with the laptop's settings (window 1868x1028,
+  the largest the display allows): every frame of the opening now goes in one, and its frames' GPU time falls by about 0.1 ms there, the
+  window's passes gone (`runs/onetrace3`). Within the finish: anti-aliasing 0.1–0.2 ms, the keep 0.03–0.1, the one draw 0.1–0.18. The next
+  laptop log (2026-11-23, 19) still showed 3.4–4.1 ms, most likely built on the pin before; its window has five times the pixels, so the one
+  draw's scaling up is most of what's left there. **To verify:** the opening's finish on the laptop with this pin; the title still splits in
+  the middle of its frames, which this doesn't change.
+- **Where a missed frame was held up, 2026-11-23.** The laptop's logs show stretches of about 50 frames a second with the GPU's time flat,
+  nothing in our frame to explain them. The pacing report now says, for each missed frame whose timing is known (`PaceReport::late_sent`,
+  `late_window`, `late_done`, `late_in_time`, `least_spare`; Chronicle prints them after "missed"): handed to the display late though not for
+  waiting (the game or the render thread), late for the GPU (waiting for it before beginning, or its work, chained through every frame sent to it,
+  shown or not, ending after the refresh), late for the window's image, or in time, so held up after it was handed over. Without target times,
+  work ending within a millisecond of the refresh counts as late. Checked on the 3070 at 240 Hz without target times: a GPU-bound town (4.4 ms
+  frames) all GPU late; the opening at 0.45 mostly sent late while the machine was busy. **To verify:** what the laptop's idle stretches say.
 - **The opening's flames, 2026-11-23**, from the owner's laptop log: the opening (the ceremony around the pot, the genie) took the GPU 12 to
   15.6 ms on the T1200, frames there two refreshes long. Traced by command on the 3070 at the laptop's settings (`runs/opening-kind`): of the
   opening's 4 to 6.7 ms, nearly all was the screen converted between light and the game's encoding, 18 to 25 times each way a frame: every

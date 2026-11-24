@@ -180,6 +180,13 @@ struct PaceReport {
     std::uint64_t ticks = 0;
     std::uint64_t held = 0;           /**< Frames that stopped at the last tick because the next was late. */
     std::uint64_t missed = 0;         /**< Frames that took more than one refresh. With target times, how many times frames began to arrive late or gave up on the refresh due: events, not frames. */
+    // Where missed frames were held up, as far as is known. Without target times, work ending within a millisecond of the refresh counts as late for it. These don't add up to missed: frames whose timing isn't known are in none, nor, with target
+    // times, those that gave up on their refresh before they began; and with them, only the first late frame of a run is counted, as missed counts it.
+    std::uint64_t late_sent = 0;     /**< Handed to the display after the refresh they were meant for, less their waits for the GPU and the window's image: held up by the game or the render thread. Without target times only. */
+    std::uint64_t late_window = 0;   /**< Late for waiting for the window's image (a new swapchain included): the display or the window system. Without target times only. */
+    std::uint64_t late_done = 0;     /**< Late for the GPU: waiting for it before the frame began, or its work, and what was sent before it, ending after that refresh. Its work counts any wait inside it for the window's image. With target times, handed over late too. */
+    std::uint64_t late_in_time = 0;  /**< Both in time: held up after that, by the driver or the window system, or, without target times, the render thread woken late. */
+    double        least_spare = 0.0; /**< Milliseconds the closest of those was in time by: a little may still have been too late for the display. */
     double        mean_interval = 0.0;
     double        slowest_1_percent = 0.0;
     double        worst_interval = 0.0;
