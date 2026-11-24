@@ -6265,7 +6265,8 @@ private:
 
     // 2D on the screen past the world brings the frame's finish: what's laid over the whole picture (the interface's passes, fades, the title's, opening's and
     // attract's pictures), which the game made for the display's encoding. Depth of field and the shadow volumes' darkening are full-frame too, but are
-    // the scene's own steps.
+    // the scene's own steps. The darkening is known by its class as well as its pass: the attract movie's frame is one pass with the darkening among
+    // it, and ended there the light would leave the fires after it undrawn.
     bool EndsLinear(const Tick::FlatRecord &record) const {
         switch (playing_pass_.value_or(Pass::Screen)) {
             case Pass::Overlay:
@@ -6278,7 +6279,7 @@ private:
             case Pass::Shadows:
                 return false;
             default:
-                return record.layer == Layer2D::Cover || record.layer == Layer2D::Window;
+                return (record.layer == Layer2D::Cover || record.layer == Layer2D::Window) && record.classed.draw_class != DrawClass::ShadowVolume;
         }
     }
 

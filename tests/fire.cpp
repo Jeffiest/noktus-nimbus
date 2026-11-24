@@ -50,6 +50,7 @@ struct Asked {
     bool  faded = false;         // and the whole frame then covered in black, as a fade to black covers it
     bool  blitted = false;       // with copied: the screen copied by a blit into a plain texture, not grabbed into a surface
     bool  grey_square = false;   // and then a mid-grey texture blitted onto the screen, at 400 to 464 across, 100 to 164 down (Seen::grey)
+    bool  attract = false;       // given in the attract movie's one pass for the whole frame, after the shadow volumes' darkening over the whole window
 };
 
 // One of the game's own effects: a dim additive square in the frame's top left corner, away from the flame.
@@ -104,7 +105,23 @@ Seen FireSeen(const Asked &asked) {
     if (asked.after_finish) {
         renderer->EndLinearLight();
     }
-    renderer->SetPass(noktus::Pass::Effects);
+    renderer->SetPass(asked.attract ? noktus::Pass::Attract : noktus::Pass::Effects);
+    if (asked.attract) {
+        // Darkening where a shadow volume marked (nothing is, here), over the whole window, as the game's shadows darken.
+        const noktus::Color                   shade = {0, 0, 0, 0.5f};
+        const std::array<noktus::Vertex2D, 4> whole = {noktus::Vertex2D{.x = 0, .y = 0, .color = shade}, noktus::Vertex2D{.x = 640, .y = 0, .color = shade},
+                                                       noktus::Vertex2D{.x = 640, .y = 480, .color = shade}, noktus::Vertex2D{.x = 0, .y = 480, .color = shade}};
+        noktus::Draw2D darken;
+        darken.vertices = whole;
+        darken.layer = noktus::Layer2D::Window;
+        darken.material.blend = noktus::Blend::Darken;
+        darken.material.shadow_volume = noktus::ShadowVolume::InShadow;
+        darken.material.lit = false;
+        darken.material.fogged = false;
+        darken.material.depth_test = noktus::DepthTest::Always;
+        darken.material.depth_write = false;
+        renderer->Draw(darken);
+    }
     if (asked.among_effects) {
         CornerEffect(*renderer);
     }
@@ -238,6 +255,10 @@ int main() {
 
     Check("all fog leaves nothing of it", FireSeen({.fog = 0.0f}).flame == 0);
     Check("once the frame's light has ended it isn't drawn", FireSeen({.after_finish = true}).flame == 0);
+    // The attract movie's frame is one pass: its shadows' darkening, over the whole window, is still the scene's, and leaves the light for the fires after.
+    const Seen attract = FireSeen({.attract = true});
+    std::printf("in the attract movie after its shadows' darkening: in it %d\n", attract.flame);
+    Check("in the attract movie, after the shadows' darkening, it's drawn", std::abs(attract.flame - alone.flame) <= 2);
     Check("behind the eye it isn't drawn", FireSeen({.fire_at = -3.0f}).flame == 0);
     // Nearer than its own height it fades rather than going out (here at 0.6 of it, half its light or so).
     const int near = FireSeen({.fire_at = 0.6f}).flame;
