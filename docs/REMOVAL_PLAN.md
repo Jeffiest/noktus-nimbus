@@ -18,14 +18,15 @@ captured before and after on the same machine: 54 of 59 byte-identical, and the 
 `temple_s40`, `thunder_s40`) differ as much between two runs of the same build. The default never ran the old renderer, so it gave back no video memory: there was no second
 copy of the textures to free. Android and the Switch, which drew with it, were removed from Chronicle the same day, on the owner's order.
 
+**Tidying, the same day:** game code outside `port/src/render` names `render::` types (`render/types.hpp`) where it named `gfx`'s; what's left
+naming `gfx` directly is the host's own setup in `main.cpp` and `platform/firstrun.cpp`, and the adapter. `gfx/gfx.hpp` itself stays while
+Kazarov's platform code (the window, the overlay's text) is linked, since it calls through it, and `gfx_host.cpp` answers those calls.
+`noktus_mirror` is `noktus_host` now, its `Mirror*` calls `Noktus*`; `DC_NOKTUS_MIRROR` and the `noktus mirror:` line keep their names, which
+the harness reads.
+
 ## Order of work
 
-What's left is tidying:
-
-1. **Its types.** What game code outside `port/src/render` still names from `gfx/gfx.hpp` moves to `render/types.hpp`. The header itself stays
-   while Kazarov's platform code (the window, the overlay's text) is linked, since it calls through it; `gfx_host.cpp` answers those calls.
-2. **Names.** `noktus_mirror` is no longer only a mirror.
-3. **The full playthrough** (the owner): no PS2 rendering left anywhere. Then Stage 1 is finished.
+What's left is **the full playthrough** (the owner): no PS2 rendering left anywhere. Then step 13 and Stage 1 are finished.
 
 The adapter stays for as long as Chronicle's game code is the game: TEXA, the texture registry's VRAM keys and the GS state it reads are
 how the game's calls arrive, and nothing past the adapter sees them.
