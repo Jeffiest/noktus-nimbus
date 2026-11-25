@@ -1,0 +1,69 @@
+# The launcher and the converter
+
+The owner's go-ahead, 2026-11-25: "Start up the launcher, it should replace the Kazarov functionality that is used." The plan itself is the
+owner's from 2026-11-08 (Chronicle's `roadmap/LAUNCHER.md`, and "Data decided" in [DECISIONS.md](DECISIONS.md)): one program beside the game
+that sets it up, manages its mods, updates it and starts it, calling a converter of Noktus's own in place of `dcdata`. It's needed before 1.0.
+
+## What it replaces
+
+Surveyed 2026-11-25. Getting the game's data from the player's disc runs on Kazarov and on Chronicle's `dcdata` today:
+
+| Stage | Today | Size |
+|---|---|---|
+| Reading the disc: ISO 9660, `DATA.HD2`'s index, `DATA.DAT` | `dcdata` (Chronicle C++) | small |
+| Raw files at their folded paths, `data.hd2`, `normalized/` fixes, `languages.json` | `dcdata`, on Kazarov's Rust job runner | medium |
+| Textures: one schema-3 JSON document per source, pictures baked to KTX2 (RGBA8 sRGB, zstd 19) | Kazarov's `textures.rs`, then `dcdata` | about 3,500 lines of Rust |
+| Models: glTF bundles, `.game.json` sidecars, `models.json` | Kazarov's `models.rs`, `dcdata` merging | about 9,800 lines of Rust |
+| Gameplay documents from the seed beside the game | Kazarov's `configs.rs` | small |
+| Sound: banks as WAV and `bank.json`, sequences, each pack's `.sound.json`, volume tables | `dcdata` driving Kazarov's `audio.rs` | about 3,000 lines of Rust |
+| `data.zip` (stored, ZIP64) | `dcdata pack`, by hand | small |
+| The game's first-run screen: copies the disc, then starts `dcdata extract` with no progress | Chronicle's `platform/firstrun.cpp` | medium |
+
+With them go the build pieces that exist only for them: the Rust toolchain, Corrosion, cxxbridge, FFmpeg and the cargo sources in Chronicle's
+Flatpak, CI and Windows scripts.
+
+Not this plan: the game's own use of Kazarov at run time (window, input, clock, paths, files, `vfs`, arenas, the overlay, the `sce` stubs). That's
+the host layer, replaced after 1.0 by the plan in DECISIONS.
+
+## Rules it follows
+
+- **New code, in this repository.** Written from what the disc's formats are, which `dcdata`, Kazarov and Chronicle's readers show: read for
+  understanding, never copied. No Chronicle code comes here.
+- **The same output first.** The converter's first job is to make what the game reads today, file for file, so the game needs no change and
+  every stage can be proven: its output is compared with `dcdata`'s on the same disc. Then that layout is written down as Noktus's own data
+  format, versioned, and changes go through it.
+- **Disc content stays the player's.** Comparisons run under `MoonSea/disc-derived/`, never in this repository.
+- **One conversion, two front ends.** `noktus-convert` on the command line, and the launcher's window, both reporting the same progress.
+
+## The launcher
+
+SDL3 and Dear ImGui (MIT, vendored in `third_party/imgui`, drawn with SDL's own renderer, so it needs no Vulkan), the owner's choices.
+
+- **Setup:** finds the game's data where the game looks for it, says whether it's there and current, picks a disc image or a drive, and converts
+  with a progress bar through every stage, saying plainly what went wrong. It can convert again after an update.
+- **Play:** starts the game beside it. **Folders:** opens the data, save and mod folders.
+- **Mods:** turns datapacks on and off and orders them (`datapacks.json`), showing each pack's name, version and author (`modpack.json`).
+- **Updates** from GitHub's releases, each download checked against its checksum: last, as it needs releases to exist. Not on Linux's Flatpak.
+- In the Flatpak, two desktop entries: the launcher and the game.
+- **The game's places, written again.** `launcher/places.cpp` finds the data, saves and datapacks by the game's rules (Chronicle's
+  `app/identity.cpp` and the paths it configures), as new code that behaves the same. A change to the game's rules has to be made there too.
+- **Closing the window stops a setup** without asking: what was copied off the disc stays, and the next setup carries on from it.
+- **Setting up again** builds the new data beside the old, moves the old aside, the new in, and deletes the old only then; if the new can't
+  go in, the old goes back. A `data.zip` beside the data's place stops a setup, since the game would read it before any folder.
+
+## Slices
+
+1. **The launcher's window.** `noktus_launcher`: finds the data the way the game does, shows its state, plays the game, opens the folders,
+   and lists and switches the datapacks. Setup runs today's `dcdata extract` as a separate program, so the launcher is useful from the start.
+2. **The disc and the raw files.** `noktus-convert` reads the image and writes the raw tree, `data.hd2`, `normalized/` and `languages.json`,
+   in parallel with real progress. Proven identical to `dcdata extract-raw`'s. The launcher calls it, and `dcdata` only for what's left.
+3. **Gameplay documents and sound.** Identical documents and WAVs.
+4. **Textures.** Identical documents, and KTX2 that decodes to identical pixels.
+5. **Models.** Identical `models.json` and sidecars, glTF the game rebuilds every source from byte for byte (Chronicle's
+   `ModelGltf.EveryPublishedSourceRebuildsByteForByte`).
+6. **Packing** `data.zip`, and a written data version the game checks, so stale data says so instead of failing.
+7. **The game's side** (Chronicle): with no data, or stale data, the game says the launcher sets it up and opens it; the first-run screen goes.
+8. **Kazarov's build pieces leave Chronicle:** `dcdata`, Rust, Corrosion, FFmpeg, cargo sources. The Flatpak gets its two entries.
+9. **Updates.**
+
+Each slice is reviewed, and each converter slice is proven against `dcdata`'s output on the owner's disc before the launcher relies on it.

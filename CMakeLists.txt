@@ -82,6 +82,25 @@ target_include_directories(noktus_audio PRIVATE src)
 target_include_directories(noktus_audio SYSTEM PRIVATE third_party/dr_libs third_party/stb)
 target_link_libraries(noktus_audio PUBLIC noktus PRIVATE SDL3::SDL3)
 
+# The launcher: sets the game up from the player's disc, looks after its datapacks and starts it (docs/LAUNCHER_PLAN.md). Dear ImGui drawn with SDL's
+# own renderer, so it needs no Vulkan.
+option(NOKTUS_LAUNCHER "Build the launcher" ON)
+if(NOKTUS_LAUNCHER)
+    add_library(noktus_imgui STATIC third_party/imgui/imgui.cpp third_party/imgui/imgui_draw.cpp third_party/imgui/imgui_tables.cpp
+        third_party/imgui/imgui_widgets.cpp third_party/imgui/backends/imgui_impl_sdl3.cpp third_party/imgui/backends/imgui_impl_sdlrenderer3.cpp)
+    target_include_directories(noktus_imgui SYSTEM PUBLIC third_party/imgui third_party/imgui/backends)
+    target_compile_options(noktus_imgui PRIVATE -w) # its own warnings aren't Noktus's to fix
+    target_link_libraries(noktus_imgui PUBLIC SDL3::SDL3)
+    add_executable(noktus_launcher launcher/main.cpp launcher/places.cpp launcher/packs.cpp launcher/setup.cpp)
+    set_target_properties(noktus_launcher PROPERTIES OUTPUT_NAME noktus-launcher)
+    target_compile_features(noktus_launcher PRIVATE cxx_std_23)
+    target_include_directories(noktus_launcher SYSTEM PRIVATE third_party)
+    target_link_libraries(noktus_launcher PRIVATE noktus_imgui SDL3::SDL3)
+    if(WIN32)
+        target_link_options(noktus_launcher PRIVATE -mwindows)
+    endif()
+endif()
+
 if(PROJECT_IS_TOP_LEVEL)
     enable_testing()
 

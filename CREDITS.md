@@ -118,3 +118,9 @@ The custom soundtrack's recordings are decoded with `dr_wav.h` and `dr_flac.h` b
 `stb_vorbis.c` by Sean Barrett and contributors (https://github.com/nothings/stb), in `third_party/`: dr_libs under its choice of the Unlicense or
 MIT No Attribution, stb_vorbis under its choice of the MIT licence or the Unlicense, as their READMEs there say.
 
+
+## Dear ImGui and JSON for Modern C++
+
+The launcher's window is drawn with Dear ImGui by Omar Cornut and contributors (https://github.com/ocornut/imgui), and the launcher reads and
+writes its documents with JSON for Modern C++ by Niels Lohmann (https://github.com/nlohmann/json), both in `third_party/` under the MIT licence,
+as their READMEs and licence files there say.

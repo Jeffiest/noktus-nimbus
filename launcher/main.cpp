@@ -1,0 +1,490 @@
+// The launcher: sets the game up from the player's disc, looks after its datapacks, and starts it (docs/LAUNCHER_PLAN.md).
+
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h>
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstdio>
+#include <format>
+#include <string>
+#include <string_view>
+#include <system_error>
+
+#include <imgui.h>
+#include <imgui_impl_sdl3.h>
+#include <imgui_impl_sdlrenderer3.h>
+
+#include "packs.hpp"
+#include "places.hpp"
+#include "setup.hpp"
+
+namespace noktus::launcher {
+
+namespace fs = std::filesystem;
+
+namespace {
+
+constexpr int   kWidth = 860;
+constexpr int   kHeight = 600;
+constexpr float kFontPixels = 15.0f;
+
+enum class Page { Play, Setup, Mods };
+
+struct Launcher {
+    SDL_Window   *window = nullptr;
+    Places        places;
+    DataState     data = DataState::Missing;
+    bool          page_chosen = false; // the first page is chosen for the player, from the data's state; after that the tabs are theirs
+    std::string   disc;                // what the player picked, as text
+    std::string   message;             // a problem to show, in words
+    Setup         setup;
+    PackList      packs;
+    bool          packs_changed = false;
+    std::string   packs_saved;
+    bool          quit = false;
+    SDL_Mutex    *picked_lock = nullptr;
+    std::string   picked; // from the file dialog's own thread
+};
+
+std::string FileUrl(const fs::path &path) {
+    std::string text = ToUtf8(path);
+#ifdef _WIN32
+    std::ranges::replace(text, '\\', '/');
+    text.insert(0, "/");
+#endif
+    std::string url = "file://";
+    for (const unsigned char c : text) {
+        if (std::isalnum(c) || c == '/' || c == '-' || c == '_' || c == '.' || c == '~' || c == ':') {
+            url += static_cast<char>(c);
+        } else {
+            url += std::format("%{:02X}", c);
+        }
+    }
+    return url;
+}
+
+void Open(Launcher &launcher, const fs::path &folder) {
+    std::error_code error;
+    fs::create_directories(folder, error);
+    if (!SDL_OpenURL(FileUrl(folder).c_str())) {
+        launcher.message = std::string("Can't open the folder: ") + SDL_GetError();
+    }
+}
+
+void Refresh(Launcher &launcher) {
+    launcher.data = Examine(launcher.places.data);
+    launcher.packs = ReadPacks(launcher.places);
+    launcher.packs_changed = false;
+}
+
+void SDLCALL Picked(void *user, const char *const *files, int) {
+    auto *launcher = static_cast<Launcher *>(user);
+    if (files != nullptr && files[0] != nullptr) {
+        SDL_LockMutex(launcher->picked_lock);
+        launcher->picked = files[0];
+        SDL_UnlockMutex(launcher->picked_lock);
+    }
+}
+
+void Play(Launcher &launcher) {
+    const std::string game = ToUtf8(launcher.places.game);
+    const char       *args[] = {game.c_str(), nullptr};
+    SDL_Process      *process = SDL_CreateProcess(args, false);
+    if (process == nullptr) {
+        launcher.message = std::string("Can't start the game: ") + SDL_GetError();
+        return;
+    }
+    // The game carries on once this has gone.
+    SDL_DestroyProcess(process);
+    launcher.quit = true;
+}
+
+const char *DataWords(DataState state) {
+    switch (state) {
+        case DataState::Missing:
+            return "Not set up yet.";
+        case DataState::Unfinished:
+            return "Not set up: an earlier setup didn't finish. Setting up carries on from it.";
+        case DataState::Folder:
+            return "Set up.";
+        case DataState::Archive:
+            return "Set up, packed as data.zip.";
+    }
+    return "";
+}
+
+bool Ready(const Launcher &launcher) {
+    return launcher.data == DataState::Folder || launcher.data == DataState::Archive;
+}
+
+void PlayPage(Launcher &launcher) {
+    std::error_code error;
+    const bool      game = fs::exists(launcher.places.game, error);
+    ImGui::TextWrapped("%s", DataWords(launcher.data));
+    ImGui::Spacing();
+    ImGui::BeginDisabled(!Ready(launcher) || !game || launcher.setup.state() == Setup::State::Running);
+    if (ImGui::Button("Play", ImVec2(ImGui::GetFontSize() * 10.0f, ImGui::GetFontSize() * 2.5f))) {
+        Play(launcher);
+    }
+    ImGui::EndDisabled();
+    if (!game) {
+        ImGui::TextWrapped("The game isn't beside the launcher: %s", ToUtf8(launcher.places.game).c_str());
+    } else if (!Ready(launcher)) {
+        ImGui::TextWrapped("Set the game up from your disc first, on the Setup page.");
+    }
+    ImGui::Spacing();
+    ImGui::SeparatorText("Folders");
+    const auto row = [&](const char *button, const fs::path &folder) {
+        ImGui::PushID(button);
+        if (ImGui::Button(button)) {
+            Open(launcher, folder);
+        }
+        ImGui::SameLine();
+        ImGui::TextUnformatted(ToUtf8(folder).c_str());
+        ImGui::PopID();
+    };
+    row("Data", launcher.data == DataState::Archive ? launcher.places.data.parent_path() : launcher.places.data);
+    row("Saves", launcher.places.save);
+    row("Mods", launcher.places.packs);
+}
+
+void SetupPage(Launcher &launcher) {
+    Setup &setup = launcher.setup;
+    ImGui::TextWrapped("The game needs your own Dark Cloud disc: an image of it (.iso), or the disc itself or a copy of its files (the folder "
+                       "holding DATA.DAT and DATA.HD2). Nothing is changed on the disc, and nothing made from it leaves this computer.");
+    ImGui::Spacing();
+    const bool running = setup.state() == Setup::State::Running;
+    ImGui::BeginDisabled(running);
+    const ImGuiStyle &style = ImGui::GetStyle();
+    const float       buttons = ImGui::CalcTextSize("Disc image...").x + ImGui::CalcTextSize("Disc folder...").x + style.FramePadding.x * 4.0f +
+                          style.ItemSpacing.x * 2.0f;
+    ImGui::SetNextItemWidth(-buttons);
+    ImGui::InputTextWithHint("##disc", "Choose your disc", launcher.disc.data(), launcher.disc.size() + 1, ImGuiInputTextFlags_ReadOnly);
+    ImGui::SameLine();
+    if (ImGui::Button("Disc image...")) {
+        static const SDL_DialogFileFilter filters[] = {{"Disc images", "iso"}, {"All files", "*"}};
+        SDL_ShowOpenFileDialog(Picked, &launcher, launcher.window, filters, 2, nullptr, false);
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Disc folder...")) {
+        SDL_ShowOpenFolderDialog(Picked, &launcher, launcher.window, nullptr, false);
+    }
+    ImGui::Spacing();
+    ImGui::BeginDisabled(launcher.disc.empty());
+    if (ImGui::Button(Ready(launcher) ? "Set up again" : "Set up")) {
+        std::string error;
+        if (!setup.Start(launcher.places, FromUtf8(launcher.disc), error)) {
+            launcher.message = error;
+        }
+    }
+    ImGui::EndDisabled();
+    ImGui::EndDisabled();
+    ImGui::PushStyleColor(ImGuiCol_Text, style.Colors[ImGuiCol_TextDisabled]);
+    if (Ready(launcher) && !running) {
+        ImGui::TextWrapped("Setting up again replaces the data once the new data is whole. Saves and mods aren't touched.");
+    }
+    ImGui::TextWrapped("Into %s", ToUtf8(launcher.places.data).c_str());
+    ImGui::PopStyleColor();
+
+    if (setup.state() != Setup::State::Idle) {
+        ImGui::Spacing();
+        const float done = setup.state() == Setup::State::Done ? 1.0f : static_cast<float>(setup.stage() - 1) / Setup::kStages;
+        ImGui::ProgressBar(done, ImVec2(-1.0f, 0.0f),
+                           std::format("{} of {}: {}", std::min(setup.stage(), Setup::kStages), Setup::kStages, setup.doing()).c_str());
+        if (running) {
+            // The converter says nothing between stages, some of which take minutes: something has to show it hasn't stopped.
+            const int dots = static_cast<int>(SDL_GetTicks() / 400 % 4);
+            ImGui::TextDisabled("Working%.*s", dots, "...");
+            ImGui::SameLine();
+            if (ImGui::Button("Stop")) {
+                setup.Stop();
+            }
+        } else if (setup.state() == Setup::State::Failed) {
+            ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.4f, 1.0f), "%s", setup.failure().c_str());
+        } else if (setup.state() == Setup::State::Done) {
+            ImGui::TextUnformatted("The game is set up.");
+        }
+        ImGui::BeginChild("said", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders);
+        for (const std::string &line : setup.said()) {
+            ImGui::TextUnformatted(line.c_str());
+        }
+        if (running && ImGui::GetScrollY() >= ImGui::GetScrollMaxY()) {
+            ImGui::SetScrollHereY(1.0f);
+        }
+        ImGui::EndChild();
+    }
+}
+
+void ModsPage(Launcher &launcher) {
+    PackList &list = launcher.packs;
+    ImGui::TextWrapped("Packs that are on load in this order: where two change the same thing, the lower one wins. The game reads this when it starts.");
+    if (!list.problem.empty()) {
+        ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f), "%s", list.problem.c_str());
+    }
+    if (list.packs.empty()) {
+        ImGui::Spacing();
+        ImGui::TextDisabled("No packs yet. A pack is a folder in the Mods folder.");
+    } else if (ImGui::BeginTable("packs", 5, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingStretchProp)) {
+        ImGui::TableSetupColumn("On", ImGuiTableColumnFlags_WidthFixed);
+        ImGui::TableSetupColumn("Pack", ImGuiTableColumnFlags_WidthStretch, 3.0f);
+        ImGui::TableSetupColumn("Version", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+        ImGui::TableSetupColumn("By", ImGuiTableColumnFlags_WidthStretch, 1.5f);
+        ImGui::TableSetupColumn("Order", ImGuiTableColumnFlags_WidthFixed);
+        ImGui::TableHeadersRow();
+        for (std::size_t i = 0; i < list.packs.size(); i++) {
+            Pack &pack = list.packs[i];
+            ImGui::PushID(static_cast<int>(i));
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            launcher.packs_changed |= ImGui::Checkbox("##on", &pack.on);
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(pack.name.c_str());
+            if (pack.missing) {
+                ImGui::SameLine();
+                ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f), "(missing)");
+            } else if (pack.shipped) {
+                ImGui::SameLine();
+                ImGui::TextDisabled(pack.player ? "(your copy of one the game has)" : "(comes with the game)");
+            }
+            if (!pack.description.empty() && ImGui::IsItemHovered()) {
+                ImGui::SetTooltip("%s", pack.description.c_str());
+            }
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(pack.version.c_str());
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(pack.author.c_str());
+            ImGui::TableNextColumn();
+            // Only those on have an order: moving one past the last one on isn't a place in it.
+            const bool can_up = pack.on && i > 0;
+            const bool can_down = pack.on && i + 1 < list.packs.size() && list.packs[i + 1].on;
+            ImGui::BeginDisabled(!can_up);
+            if (ImGui::ArrowButton("##up", ImGuiDir_Up)) {
+                std::swap(list.packs[i], list.packs[i - 1]);
+                launcher.packs_changed = true;
+            }
+            ImGui::EndDisabled();
+            ImGui::SameLine();
+            ImGui::BeginDisabled(!can_down);
+            if (ImGui::ArrowButton("##down", ImGuiDir_Down)) {
+                std::swap(list.packs[i], list.packs[i + 1]);
+                launcher.packs_changed = true;
+            }
+            ImGui::EndDisabled();
+            ImGui::PopID();
+        }
+        ImGui::EndTable();
+    }
+    // A pack switched on joins the end of the order, one switched off leaves it: those on stay first.
+    std::ranges::stable_partition(list.packs, [](const Pack &pack) { return pack.on; });
+    ImGui::Spacing();
+    ImGui::BeginDisabled(!launcher.packs_changed);
+    if (ImGui::Button("Save")) {
+        std::string error;
+        if (WritePacks(launcher.places, list.packs, error)) {
+            launcher.packs_changed = false;
+            launcher.packs_saved = "Saved.";
+        } else {
+            launcher.message = error;
+        }
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Undo")) {
+        Refresh(launcher);
+    }
+    ImGui::EndDisabled();
+    if (!launcher.packs_saved.empty() && !launcher.packs_changed) {
+        ImGui::SameLine();
+        ImGui::TextDisabled("%s", launcher.packs_saved.c_str());
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Mods folder")) {
+        Open(launcher, launcher.places.packs);
+    }
+}
+
+void Frame(Launcher &launcher) {
+    {
+        SDL_LockMutex(launcher.picked_lock);
+        if (!launcher.picked.empty()) {
+            launcher.disc = std::move(launcher.picked);
+            launcher.picked.clear();
+        }
+        SDL_UnlockMutex(launcher.picked_lock);
+    }
+    const Setup::State before = launcher.setup.state();
+    launcher.setup.Poll();
+    if (before == Setup::State::Running && launcher.setup.state() != Setup::State::Running) {
+        Refresh(launcher);
+    }
+    Page first = Ready(launcher) ? Page::Play : Page::Setup;
+    if (const char *asked = SDL_getenv("NOKTUS_LAUNCHER_PAGE")) {
+        const std::string_view name = asked;
+        first = name == "mods" ? Page::Mods : name == "setup" ? Page::Setup : name == "play" ? Page::Play : first;
+    }
+
+    const ImGuiViewport *viewport = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(viewport->WorkPos);
+    ImGui::SetNextWindowSize(viewport->WorkSize);
+    ImGui::Begin("launcher", nullptr,
+                 ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus);
+    ImGui::TextUnformatted("Dark Cloud");
+    ImGui::SameLine();
+    ImGui::TextDisabled("%s", DataWords(launcher.data));
+    if (!launcher.message.empty()) {
+        ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.4f, 1.0f), "%s", launcher.message.c_str());
+        ImGui::SameLine();
+        if (ImGui::SmallButton("OK")) {
+            launcher.message.clear();
+        }
+    }
+    if (ImGui::BeginTabBar("pages")) {
+        const auto tab = [&](const char *name, Page page, void (*draw)(Launcher &)) {
+            const bool choose = !launcher.page_chosen && page == first;
+            if (ImGui::BeginTabItem(name, nullptr, choose ? ImGuiTabItemFlags_SetSelected : 0)) {
+                draw(launcher);
+                ImGui::EndTabItem();
+            }
+        };
+        tab("Play", Page::Play, PlayPage);
+        tab("Setup", Page::Setup, SetupPage);
+        tab("Mods", Page::Mods, ModsPage);
+        launcher.page_chosen = true;
+        ImGui::EndTabBar();
+    }
+    ImGui::End();
+}
+
+// --setup <disc>: the same setup with no window, its stages and the converter's lines on the console, for scripts and tests. Its status is 0 once
+// the data is in place.
+int SetupFromConsole(const char *disc) {
+    const Places places = FindPlaces();
+    Setup        setup;
+    std::string  error;
+    if (!setup.Start(places, FromUtf8(disc), error)) {
+        std::fprintf(stderr, "launcher: %s\n", error.c_str());
+        return 1;
+    }
+    std::printf("setting up %s from %s\n", ToUtf8(places.data).c_str(), disc);
+    int         stage = 0;
+    std::size_t printed = 0;
+    while (setup.state() == Setup::State::Running) {
+        SDL_Delay(100);
+        setup.Poll();
+        // Only the last few hundred lines are kept, so what's new is counted from the end.
+        const auto       &said = setup.said();
+        const std::size_t fresh = std::min(setup.heard() - printed, said.size());
+        for (std::size_t i = said.size() - fresh; i < said.size(); i++) {
+            std::printf("  %s\n", said[i].c_str());
+        }
+        printed = setup.heard();
+        if (setup.stage() != stage) {
+            stage = setup.stage();
+            std::printf("%d of %d: %s\n", stage, Setup::kStages, setup.doing().c_str());
+        }
+        std::fflush(stdout);
+    }
+    if (setup.state() != Setup::State::Done) {
+        std::fprintf(stderr, "launcher: %s\n", setup.failure().c_str());
+        return 1;
+    }
+    std::printf("set up\n");
+    return 0;
+}
+
+int Run() {
+    if (!SDL_Init(SDL_INIT_VIDEO)) {
+        std::fprintf(stderr, "launcher: %s\n", SDL_GetError());
+        return 1;
+    }
+    Launcher launcher;
+    launcher.picked_lock = SDL_CreateMutex();
+    launcher.places = FindPlaces();
+    Refresh(launcher);
+
+    const float scale = std::max(1.0f, SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay()));
+    launcher.window = SDL_CreateWindow("Noktus Launcher", static_cast<int>(kWidth * scale), static_cast<int>(kHeight * scale), SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    SDL_Renderer *renderer = launcher.window != nullptr ? SDL_CreateRenderer(launcher.window, nullptr) : nullptr;
+    if (renderer == nullptr) {
+        std::fprintf(stderr, "launcher: %s\n", SDL_GetError());
+        SDL_Quit();
+        return 1;
+    }
+    SDL_SetRenderVSync(renderer, 1);
+
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+    ImGuiIO &io = ImGui::GetIO();
+    io.IniFilename = nullptr;
+    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
+    ImGui::StyleColorsDark();
+    ImGui::GetStyle().ScaleAllSizes(scale);
+    ImFontConfig font;
+    font.SizePixels = std::round(kFontPixels * scale);
+    io.Fonts->AddFontDefault(&font);
+    ImGui_ImplSDL3_InitForSDLRenderer(launcher.window, renderer);
+    ImGui_ImplSDLRenderer3_Init(renderer);
+
+    // A test hook: NOKTUS_LAUNCHER_SHOT=<file.bmp> writes the window's own picture after a few frames and closes it, so the launcher can be
+    // looked at without capturing anyone's desktop. NOKTUS_LAUNCHER_PAGE=play, setup or mods picks the page.
+    const char *shot = SDL_getenv("NOKTUS_LAUNCHER_SHOT");
+    int         frames = 0;
+    while (!launcher.quit) {
+        SDL_Event event;
+        // Nothing moves on its own but a setup, so the window sleeps until something happens, or a moment while one runs.
+        if (SDL_WaitEventTimeout(&event, shot != nullptr ? 1 : launcher.setup.state() == Setup::State::Running ? 100 : 500)) {
+            do {
+                ImGui_ImplSDL3_ProcessEvent(&event);
+                if (event.type == SDL_EVENT_QUIT ||
+                    (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED && event.window.windowID == SDL_GetWindowID(launcher.window))) {
+                    launcher.quit = true;
+                }
+                if (event.type == SDL_EVENT_WINDOW_FOCUS_GAINED) {
+                    // The player may have added a pack or set the data up by hand meanwhile.
+                    if (!launcher.packs_changed && launcher.setup.state() != Setup::State::Running) {
+                        Refresh(launcher);
+                    }
+                }
+            } while (SDL_PollEvent(&event));
+        }
+        ImGui_ImplSDLRenderer3_NewFrame();
+        ImGui_ImplSDL3_NewFrame();
+        ImGui::NewFrame();
+        Frame(launcher);
+        ImGui::Render();
+        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+        SDL_RenderClear(renderer);
+        ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer);
+        if (shot != nullptr && ++frames == 4) {
+            if (SDL_Surface *picture = SDL_RenderReadPixels(renderer, nullptr)) {
+                SDL_SaveBMP(picture, shot);
+                SDL_DestroySurface(picture);
+            }
+            launcher.quit = true;
+        }
+        SDL_RenderPresent(renderer);
+    }
+
+    // A setup still running is stopped: closing the window is how the player says no.
+    launcher.setup.Stop();
+    ImGui_ImplSDLRenderer3_Shutdown();
+    ImGui_ImplSDL3_Shutdown();
+    ImGui::DestroyContext();
+    SDL_DestroyRenderer(renderer);
+    SDL_DestroyWindow(launcher.window);
+    SDL_DestroyMutex(launcher.picked_lock);
+    SDL_Quit();
+    return 0;
+}
+
+} // namespace
+
+} // namespace noktus::launcher
+
+int main(int argc, char **argv) {
+    if (argc == 3 && std::string_view(argv[1]) == "--setup") {
+        return noktus::launcher::SetupFromConsole(argv[2]);
+    }
+    return noktus::launcher::Run();
+}
