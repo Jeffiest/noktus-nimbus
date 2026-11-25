@@ -28,7 +28,9 @@ difference images to `diffs/`, and exits with status 1 if any scene differs.
   `disc-derived/fixture/`, so playing the game can't change a capture, plus the fixed `config.json` here. Each scene gets
   its own throwaway copy, and game data is mounted read-only.
 - **Any difference is real.** Captures repeat exactly: two runs of the same build were identical in the 31 scenes tried
-  (2026-11-03, RTX 3070, driver 595.99.02). If that stops holding, find out why before trusting a result.
+  (2026-11-03, RTX 3070, driver 595.99.02). If that stops holding, find out why before trusting a result. Since then five scenes stopped repeating:
+  `e02_night`, `georama`, `queens_night`, `temple_s40` and `thunder_s40` differ between two runs of one build (found 2026-11-25), so compare
+  those by eye or by capturing each build twice.
 - A different GPU or driver may change pixels, so keep reference and candidate on the same machine and driver.
 
 ## Looks correct
@@ -58,24 +60,14 @@ at the top of `port/src/render/passes.cpp` for that build: the trace's `kinds` t
 `llvm-symbolizer`. "Outside" is drawing done before
 any tick starts, outside any tick.
 
-## Performance
-
-    tools/harness/sdk.sh "cd /mnt/Home/GitHub/noktus-nimbus/tools/harness && python3 perf.py --build <Release build> --out <file>"
-
-Measures the old renderer in every scene, one at a time, from a Release build, with nothing else running. Results and the baseline are in
-[PERFORMANCE.md](../../docs/PERFORMANCE.md).
-
 ## Which Noktus is compared
 
 `port/build/sdk-test` compiles Chronicle's pinned `tools/noktus`, not this checkout. To compare work not yet pinned, copy it into `tools/noktus` or move the pin first, then check the build has it (`nm -C darkcloud | grep` a new name): otherwise the old Noktus is compared with itself, which happened on 2026-11-08.
 
-## Mirror
+## References
 
-The default reference, `reference/linear-default`, holds the pictures Noktus made when the linear scene became Chronicle's default (2026-11-12), with the weakened depth of field and Soft Focus as its switch; `reference/linear-off` holds that build's with `DC_NOKTUS_LINEAR=0`. `reference/noktus-text-once` holds those from after Chronicle painted text's edges once (d58b3a55), which moved the letters' soft shadows by up to 13 levels in ten menu scenes and changed nothing else, accepted by the owner on 2026-11-09: before shadows faded with the fog, the modern depth of field and haze, and the `mayor_morning` scene. `reference/noktus-blended` holds those from step 6, slice 5, when what blends outside the world's own layers went back to front. `reference/noktus-nearest` holds those from slice 4's nearest first, and `reference/noktus-opaque-first` those from before it, opaque first in the game's order. `reference/noktus-interface` holds those from slice 3, when the interface got a target of its own. `reference/noktus-frozen` holds the last pictures Noktus made with the old renderer beside it.
-
-`capture.py --renderer kazarov` has the old renderer draw each scene. Add `--mirror` and Noktus draws it too, offscreen, and `mirror.py <folder>` compares the two pictures. Render targets are never read across, or the mirror would show the old renderer's own drawing and prove nothing.
-
-`capture.py --renderer kazarov --mirror --moment 0.5` also draws each scene between its last two ticks, and `between.py <folder>` compares the two renderers there.
+The default reference, `reference/linear-default`, holds the pictures Noktus made when the linear scene became Chronicle's default (2026-11-12), with the weakened depth of field and Soft Focus as its switch; `reference/linear-off` holds that build's with `DC_NOKTUS_LINEAR=0`. `reference/noktus-text-once` holds those from after Chronicle painted text's edges once (d58b3a55), which moved the letters' soft shadows by up to 13 levels in ten menu scenes and changed nothing else, accepted by the owner on 2026-11-09: before shadows faded with the fog, the modern depth of field and haze, and the `mayor_morning` scene. `reference/noktus-blended` holds those from step 6, slice 5, when what blends outside the world's own layers went back to front. `reference/noktus-nearest` holds those from slice 4's nearest first, and `reference/noktus-opaque-first` those from before it, opaque first in the game's order. `reference/noktus-interface` holds those from slice 3, when the interface got a target of its own. `reference/noktus-frozen` holds the last pictures Noktus made with the old renderer beside it. The old renderer left Chronicle's build at step 13 (2026-11-25), and with it `perf.py`, `mirror.py`, `between.py` and `capture.py --renderer`,
+which measured it and compared Noktus with it.
 
 ## Scenes
 

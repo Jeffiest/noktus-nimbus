@@ -1,7 +1,7 @@
 # Performance baseline
 
 Chronicle with Kazarov before Noktus changes anything: the budget Low has to beat. Measured 2026-11-03 on the owner's RTX 3070,
-driver 595.99.02, Release build of `noktus` at `e75b2097`, 1920x1080, offscreen, by `tools/harness/perf.py`, two runs. Times are mean ms per
+driver 595.99.02, Release build of `noktus` at `e75b2097`, 1920x1080, offscreen, by `tools/harness/perf.py` (which measured Kazarov's renderer and left with it at step 13), two runs. Times are mean ms per
 tick: `game` is the tick's work, `render` the CPU side of drawing it, `gpu` the GPU's time. A 60 fps tick has 16.67 ms.
 
 Offscreen has no presenting, no display frames between ticks and no real-time pacing, so this measures the cost of a tick, not the frame rate a player sees.

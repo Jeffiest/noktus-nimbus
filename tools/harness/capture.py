@@ -8,7 +8,6 @@ HERE = Path(__file__).resolve().parent
 MIRROR = False
 MOMENT = None
 MOTION = False
-RENDERER = "noktus"
 SETTINGS = {}
 
 
@@ -36,7 +35,6 @@ def capture(scene, build, out, seed, work, size):
         args += ["--input", str(HERE / "inputs" / scene["input"])]
     started = time.time()
     extra = {"DC_NOKTUS_MIRROR": str(out / f"{name}.noktus.png"), "DC_NOKTUS_DEPTH_PROBE": "1"} if MIRROR else {}
-    extra["DC_RENDERER"] = RENDERER
     if MOMENT is not None:
         extra["DC_NOKTUS_MOMENT"] = str(MOMENT)
     if MOTION:
@@ -50,13 +48,11 @@ def capture(scene, build, out, seed, work, size):
     device = named[0] if named else "unknown"
     # A software device gives no error, only wrong colour.
     real_gpu = bool(named) and not any("llvmpipe" in name or "lavapipe" in name for name in named)
-    result = {"name": name, "renderer": RENDERER, "status": run.returncode, "seconds": round(time.time() - started, 1),
+    result = {"name": name, "status": run.returncode, "seconds": round(time.time() - started, 1),
               "saved": shot.exists() and real_gpu, "device": device}
     if run.returncode != 0 or not result["saved"]:
         result["log"] = log[-1500:]
     for line in log.splitlines():
-        if line.startswith("noktus depth:"):
-            result["depth"] = line
         if line.startswith("noktus mirror:"):
             result["mirror"] = line
             # A draw the renderer had no room for is a difference, whatever the picture shows.
@@ -70,17 +66,15 @@ def main():
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--only", nargs="*")
     parser.add_argument("--jobs", type=int, default=4)
-    parser.add_argument("--renderer", choices=["noktus", "kazarov"], default="noktus", help="what draws the scene, as <scene>.png")
-    parser.add_argument("--mirror", action="store_true", help="also write the picture DC_NOKTUS_MIRROR writes, as <scene>.noktus.png. With --renderer kazarov, Noktus draws alongside, for mirror.py")
-    parser.add_argument("--moment", type=float, help="with --mirror, also write the last tick drawn that far from the one before, for between.py with --renderer kazarov")
+    parser.add_argument("--mirror", action="store_true", help="also write the picture DC_NOKTUS_MIRROR writes, as <scene>.noktus.png")
+    parser.add_argument("--moment", type=float, help="with --mirror, also write the last tick drawn that far from the one before, as <scene>.noktus.between.png")
     parser.add_argument("--size", help="a window size other than the scenes', as WIDTHxHEIGHT")
     parser.add_argument("--settings", default="{}", help="settings as JSON, laid over config.json")
     parser.add_argument("--motion", action="store_true", help="with motion written, also each scene's last tick halfway and at its end, and the second's motion, for motion.py")
     options = parser.parse_args()
-    global MIRROR, MOMENT, MOTION, RENDERER, SETTINGS
+    global MIRROR, MOMENT, MOTION, SETTINGS
     MOTION = options.motion
     MIRROR = options.mirror
-    RENDERER = options.renderer
     MOMENT = options.moment
     SETTINGS = json.loads(options.settings)
     manifest = json.loads((HERE / "scenes.json").read_text())

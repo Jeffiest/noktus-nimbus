@@ -8,20 +8,31 @@ Measured before starting: the game and Kazarov's platform code link 75 of its fu
 
 Noktus draws the game by default, and Kazarov's renderer doesn't start. `port/src/render/gfx_host.cpp` answers what game code still asks of a renderer, from Kazarov's layout rules with its MIT notice. `video.renderer` and `video.render_thread` are gone, and saved files holding them are read without complaint. All 44 tick pictures are byte-identical to `MoonSea/disc-derived/mirror/hdr-sdr3`.
 
-The owner asked on 2026-11-07 to keep the old renderer behind a toggle for testing, so its code is still built. `DC_RENDERER=kazarov` has it draw, and `DC_NOKTUS_MIRROR` then has Noktus draw alongside. It's in the environment only, because older builds saved `video.renderer` as `kazarov`. Its sources are built with `port/src/render/kazarov_names.hpp` forced in, so that `gfx_host.cpp` can answer to the real names and pass calls on, and `tools/kazarov` needs no change. Its presentation is apart in `app/kazarov_presentation.cpp`, and `--perf-log`, `--display-per-tick` and `DC_PRESENT_STATS` work with it.
+The owner asked on 2026-11-07 to keep the old renderer behind a toggle for testing, and on 2026-11-25 said to go on with step 13.
 
-Kazarov's renderer tests still aren't built, and neither are the Chronicle tests that read display lists: animated poses across buffers, strip order, cloth blending, and the render thread. **To verify** in play: scene pictures cover what they draw, and the toggle can now show which renderer differs. `tests/gfx_fixture.hpp` draws through Noktus, and `gfx_host_test.cpp` covers the layout rules.
+**Step 13, 2026-11-25:** the toggle and the old renderer left the build. `DC_RENDERER`, `app/kazarov_presentation.cpp`, `render/kazarov_names.hpp`
+and the `KazarovDraws` branches are gone, and Kazarov's renderer sources and shaders are filtered out of `dc_host` in `port/CMakeLists.txt`
+(only `gfx/tim2.cpp`, its TIM2 decoder, stays). So are what only worked with it: `--perf-log`, `--display-per-tick`, `DC_PRESENT_STATS`,
+`DC_RENDER_THREAD`, its pipeline cache, and the harness's `perf.py`, `mirror.py`, `between.py` and `capture.py --renderer`. Every scene was
+captured before and after on the same machine: 54 of 59 byte-identical, and the other five (`e02_night`, `georama`, `queens_night`,
+`temple_s40`, `thunder_s40`) differ as much between two runs of the same build. The default never ran the old renderer, so it gave back no video memory: there was no second
+copy of the textures to free. Android and the Switch, which drew with it, were removed from Chronicle the same day, on the owner's order.
 
 ## Order of work
 
-What's left is tidying, and none of it runs by default:
+What's left is tidying:
 
-1. **Its code.** At step 13 the toggle goes: `kazarov_names.hpp`, `kazarov_presentation.cpp`, the `KazarovDraws` branches and the Kazarov sources in `port/CMakeLists.txt`.
-2. **Its types.** What the game still names from `gfx/gfx.hpp` moves to `render/types.hpp`, and the header goes. Kazarov's platform overlay still draws through it, which is why `gfx_host.cpp` keeps `Draw2D`.
-3. **Names.** `noktus_mirror` is no longer only a mirror.
+1. **Its types.** What game code outside `port/src/render` still names from `gfx/gfx.hpp` moves to `render/types.hpp`. The header itself stays
+   while Kazarov's platform code (the window, the overlay's text) is linked, since it calls through it; `gfx_host.cpp` answers those calls.
+2. **Names.** `noktus_mirror` is no longer only a mirror.
+3. **The full playthrough** (the owner): no PS2 rendering left anywhere. Then Stage 1 is finished.
+
+The adapter stays for as long as Chronicle's game code is the game: TEXA, the texture registry's VRAM keys and the GS state it reads are
+how the game's calls arrive, and nothing past the adapter sees them.
 
 ## What this gives up
 
-Nothing for comparing: `MoonSea/disc-derived/mirror/hdr-sdr3` is the frozen reference, and the old renderer can still be run beside Noktus to tell which of the two a bug is in.
+Running the old renderer beside Noktus to tell which of the two a bug is in. `MoonSea/disc-derived/mirror/hdr-sdr3` stays the frozen reference
+of its pictures, and builds from before step 13 can still be run.
 
-**To decide:** Android and Switch drew with Kazarov's renderer, and Noktus has never run on either. On this branch they'd draw with Noktus too, as `DC_RENDERER` has no default per platform: Switch can set it in its arguments, and Android has no way to. Nobody has built them since Noktus took over, so whether they build is unknown, and what their docs say of the pipeline cache and of render scale doesn't hold under Noktus. Their code stays in the tree until the owner says otherwise.
+**Decided 2026-11-25:** Android and the Switch, which drew with the old renderer and never ran Noktus, were removed from Chronicle. If either comes back, it is built on Noktus.
