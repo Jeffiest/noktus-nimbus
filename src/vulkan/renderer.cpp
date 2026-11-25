@@ -56,6 +56,10 @@ constexpr std::uint8_t  kFinishing = 255;
 static_assert(static_cast<std::size_t>(Pass::Count) < kShadowsSpan);
 // A frame whose work ends this close before the refresh it's meant for is counted late for it (FollowGpuEnds): the display needs some time after.
 constexpr double kLateWithin = 0.001;
+// The GPU's counter is read beside the host's clock this many frames apart (CalibrateGpuClock), and a reading counts only if the host's two readings around it
+// are this close: the two clocks drift apart by far less than a frame in that time.
+constexpr std::uint32_t kGpuClockEvery = 30;
+constexpr double        kGpuClockReadWithin = 0.0002;
 constexpr VkDeviceSize  kVertexBytes = 16u << 20;
 constexpr std::size_t   kMostObjects = 16384;
 constexpr VkDeviceSize  kObjectBytes = kObjectStride * kMostObjects;
@@ -999,6 +1003,13 @@ public:
                 gpu.mean_reflection = gpu_before_[2] / frames;
                 gpu.mean_probe = gpu_before_[3] / frames;
             }
+            gpu.clock_read = gpu_clock_read_.load();
+            if (gpu_queued_frames_ != 0) {
+                gpu.mean_queued = gpu_queued_ / static_cast<double>(gpu_queued_frames_);
+                gpu.most_queued = gpu_queued_most_;
+            }
+            gpu_queued_ = gpu_queued_most_ = 0.0;
+            gpu_queued_frames_ = 0;
             gpu_frames_ = 0;
             gpu_frame_ = gpu_worst_ = gpu_finish_ = 0.0;
             gpu_pass_.fill(0.0);
@@ -1897,9 +1908,10 @@ private:
     // A frame seen a refresh or more late, meant to be seen at this time. What held it up is told once its GPU time is known, a frame or two later.
     void NoteLate(std::uint64_t id, double meant) { late_waiting_[late_waiting_count_++ % late_waiting_.size()] = {.id = id, .meant = meant}; }
 
-    // Every frame sent to the GPU, shown or not, in the order sent, and the late frames waiting for them. A frame's GPU work can't begin before it's
-    // sent, nor before the one before it is done; that it began then and took as long as it was timed is when it ended, near enough (a little after, if
-    // anything: blaming the GPU over what's after it). Untimed, it's taken to end as it begins.
+    // Every frame sent to the GPU, shown or not, in the order sent, and the late frames waiting for them. Where the GPU's clock is read beside the
+    // host's, a frame's work ended when its last timestamp says. Otherwise it can't begin before it's sent, nor before the one before it is done; that it
+    // began then and took as long as it was timed is when it ended, near enough (a little after, if anything: blaming the GPU over what's after it).
+    // Untimed, it's taken to end as it begins.
     void FollowGpuEnds() {
         {
             const std::scoped_lock times_hand(gpu_times_lock_);
@@ -1910,7 +1922,7 @@ private:
                 if (took.serial != serial) {
                     continue; // frames are collected in the order they're sent: one not there by now never will be
                 }
-                gpu_free_ = std::max(took.submitted, gpu_free_) + std::max(took.seconds, 0.0);
+                gpu_free_ = took.ended > 0.0 ? took.ended : std::max(took.submitted, gpu_free_) + std::max(took.seconds, 0.0);
                 if (took.present != 0) {
                     shown_ends_[took.present % shown_ends_.size()] = {.id = took.present,
                                                                        .handed = took.handed,
@@ -5000,24 +5012,75 @@ private:
 
     // Once the frame's fence has signalled, so its timestamps are all there.
     void CollectGpuTimes(Frame &frame) {
-        const double whole = TimeGpu(frame);
+        CalibrateGpuClock();
+        double       began = 0.0;
+        double       ended = 0.0;
+        const double whole = TimeGpu(frame, &began, &ended);
         if (frame.serial != 0) {
             const std::scoped_lock times_hand(gpu_times_lock_);
+            if (began > 0.0 && frame.submitted > 0.0) {
+                const double queued = std::max(began - frame.submitted, 0.0) * 1000.0;
+                gpu_queued_ += queued;
+                gpu_queued_most_ = std::max(gpu_queued_most_, queued);
+                gpu_queued_frames_++;
+            }
             gpu_took_[frame.serial % gpu_took_.size()] = {.serial = frame.serial,
                                                           .present = frame.present,
                                                           .submitted = frame.submitted,
                                                           .handed = frame.handed,
                                                           .acquire_wait = frame.acquire_wait,
                                                           .fence_wait = frame.fence_wait,
-                                                          .seconds = whole / 1000.0};
+                                                          .seconds = whole / 1000.0,
+                                                          .ended = ended};
             gpu_newest_ = std::max(gpu_newest_, frame.serial);
         }
         frame.serial = 0;
         frame.present = 0;
     }
 
-    // The frame's GPU time in milliseconds, its passes' added to the report's, or less than 0 if it wasn't timed.
-    double TimeGpu(Frame &frame) {
+    // The GPU's timestamp counter beside the host's clock, every so often: read with it in one call where the driver can, a reading lying between the game's
+    // own two readings around it (the same clock), or else between those two readings, standing for their middle. A reading the system interrupted for long
+    // isn't taken.
+    void CalibrateGpuClock() {
+        if (!gpu_.ReadsGpuClock() || (gpu_clock_at_ > 0.0 && gpu_clock_age_++ % kGpuClockEvery != 0)) {
+            return;
+        }
+        const double                         before = Now();
+        const std::optional<GpuClockReading> reading = gpu_.GpuClock();
+        const double                         after = Now();
+        if (!reading) {
+            return;
+        }
+        if (reading->host >= before && reading->host <= after && reading->deviation < kGpuClockReadWithin) {
+            gpu_clock_at_ = reading->host;
+        } else if (after - before < kGpuClockReadWithin) {
+            gpu_clock_at_ = (before + after) * 0.5;
+        } else {
+            return;
+        }
+        gpu_clock_ticks_ = reading->ticks;
+        gpu_clock_read_.store(true);
+    }
+
+    // A GPU timestamp on the host's clock, or 0 if the counter hasn't been read beside it.
+    double GpuTimeOnHost(std::uint64_t ticks) const {
+        if (gpu_clock_at_ <= 0.0) {
+            return 0.0;
+        }
+        const std::uint32_t bits = gpu_.TimestampBits();
+        const std::uint64_t valid = bits >= 64 ? ~std::uint64_t{0} : (std::uint64_t{1} << bits) - 1; // the counter may wrap at its width
+        std::uint64_t       apart = (ticks - gpu_clock_ticks_) & valid;
+        double              sign = 1.0;
+        if (apart > valid / 2) { // before the reading
+            apart = (gpu_clock_ticks_ - ticks) & valid;
+            sign = -1.0;
+        }
+        return gpu_clock_at_ + sign * static_cast<double>(apart) * static_cast<double>(gpu_.TimestampPeriod()) * 1e-9;
+    }
+
+    // The frame's GPU time in milliseconds, its passes' added to the report's, or less than 0 if it wasn't timed. Where the GPU's clock is read beside the
+    // host's, when its work began and ended on the host's clock.
+    double TimeGpu(Frame &frame, double *began, double *ended) {
         const std::uint32_t stamped = std::exchange(frame.stamped, 0);
         if (stamped < 2) {
             return -1.0;
@@ -5048,6 +5111,8 @@ private:
         }
         gpu_finish_ += start;
         const double whole = between(0, stamped - 1);
+        *began = GpuTimeOnHost(times[0]);
+        *ended = GpuTimeOnHost(times[stamped - 1]);
         gpu_frames_++;
         gpu_frame_ += whole;
         gpu_worst_ = std::max(gpu_worst_, whole);
@@ -7711,8 +7776,16 @@ private:
         double        acquire_wait = 0.0;
         double        fence_wait = 0.0;
         double        seconds = -1.0; // less than 0 where it wasn't timed
+        double        ended = 0.0;    // when its GPU work ended, on the host's clock, or 0 where that can't be told
     };
     std::array<GpuTook, 32>               gpu_took_{}; // each frame sent to the GPU, as collected, by its serial (under gpu_times_lock_)
+    double                                gpu_queued_ = 0.0;      // milliseconds frames waited after sending before the GPU began them (under gpu_times_lock_)
+    double                                gpu_queued_most_ = 0.0;
+    std::uint64_t                         gpu_queued_frames_ = 0;
+    double                                gpu_clock_at_ = 0.0;    // when the GPU's counter was last read beside the host's clock, or 0 (under gpu_lock_, as CollectGpuTimes)
+    std::atomic<bool>                     gpu_clock_read_{false}; // whether it has been, for reports
+    std::uint64_t                         gpu_clock_ticks_ = 0;   // and what it read
+    std::uint32_t                         gpu_clock_age_ = 0;     // frames collected since
     std::uint64_t                         gpu_newest_ = 0;   // the newest serial collected (under gpu_times_lock_)
     std::uint64_t                         gpu_followed_ = 0; // serials FollowGpuEnds has gone past (render thread, as what follows)
     double                                gpu_free_ = 0.0;   // when the GPU finished the last of them, near enough

@@ -160,6 +160,12 @@ struct GpuTimes {
     double        mean_occlusion = 0.0;
     double        mean_reflection = 0.0;
     double        mean_probe = 0.0;
+    /** Whether the GPU's timestamp counter has been read beside the host's clock, so its work can be placed in time: not every driver can. */
+    bool          clock_read = false;
+    /** Milliseconds a frame waited after it was sent before its first timestamp: the GPU still busy with what came before or with other work, or, where a
+     *  driver holds that timestamp for it, the window still holding the image the frame is drawn into. Less than 0 where not known. */
+    double        mean_queued = -1.0;
+    double        most_queued = -1.0;
 };
 
 /** GPU memory held when the report was taken, and the most at once since the one before. */

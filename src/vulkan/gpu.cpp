@@ -10,6 +10,17 @@
 #include <initializer_list>
 #include <span>
 #include <stdexcept>
+#include <string_view>
+
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h> // QueryPerformanceFrequency: the host's clock, as Windows' steady_clock counts it
+#endif
 
 namespace noktus {
 
@@ -581,6 +592,14 @@ void Gpu::CreateDevice() {
         present_timing.pNext = &present_id2;
         features13.pNext = &present_timing;
     }
+    // Wanted, not needed: the GPU's clock read beside the host's, so reports can say when the GPU began and ended each frame (present timing takes the
+    // same, above). Drivers that predate its KHR name give it as EXT.
+    const char *calibrated = HasExtension(physical_, VK_KHR_CALIBRATED_TIMESTAMPS_EXTENSION_NAME) ? VK_KHR_CALIBRATED_TIMESTAMPS_EXTENSION_NAME
+                             : HasExtension(physical_, VK_EXT_CALIBRATED_TIMESTAMPS_EXTENSION_NAME) ? VK_EXT_CALIBRATED_TIMESTAMPS_EXTENSION_NAME
+                                                                                                    : nullptr;
+    if (calibrated != nullptr && !can_time_presents_) {
+        extensions.push_back(calibrated);
+    }
     // Wanted, not needed: a pass with no depth attached, for surfaces that haven't needed theirs yet. Without it every surface wanting depth of its own has it
     // from the start, a picture's worth of memory each, which most never use.
     VkPhysicalDeviceDynamicRenderingUnusedAttachmentsFeaturesEXT unused_attachments = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_UNUSED_ATTACHMENTS_FEATURES_EXT};
@@ -637,6 +656,32 @@ void Gpu::CreateDevice() {
         get_time_domains_ = reinterpret_cast<PFN_vkGetSwapchainTimeDomainPropertiesEXT>(vkGetDeviceProcAddr(device_, "vkGetSwapchainTimeDomainPropertiesEXT"));
         get_past_timing_ = reinterpret_cast<PFN_vkGetPastPresentationTimingEXT>(vkGetDeviceProcAddr(device_, "vkGetPastPresentationTimingEXT"));
         get_calibrated_timestamps_ = reinterpret_cast<PFN_vkGetCalibratedTimestampsKHR>(vkGetDeviceProcAddr(device_, "vkGetCalibratedTimestampsKHR"));
+    }
+    if (get_calibrated_timestamps_ == nullptr && calibrated != nullptr) {
+        get_calibrated_timestamps_ = reinterpret_cast<PFN_vkGetCalibratedTimestampsKHR>(
+            vkGetDeviceProcAddr(device_, calibrated == std::string_view(VK_KHR_CALIBRATED_TIMESTAMPS_EXTENSION_NAME) ? "vkGetCalibratedTimestampsKHR" : "vkGetCalibratedTimestampsEXT"));
+    }
+    // The GPU's counter is read only where the driver says it can be, and beside the host's clock the game's own runs on, where it can be too, in one call.
+    if (get_calibrated_timestamps_ != nullptr && timestamp_bits_ != 0) {
+        const bool khr = calibrated == nullptr || calibrated == std::string_view(VK_KHR_CALIBRATED_TIMESTAMPS_EXTENSION_NAME);
+        const auto get_readable = reinterpret_cast<PFN_vkGetPhysicalDeviceCalibrateableTimeDomainsKHR>(
+            vkGetInstanceProcAddr(instance_, khr ? "vkGetPhysicalDeviceCalibrateableTimeDomainsKHR" : "vkGetPhysicalDeviceCalibrateableTimeDomainsEXT"));
+        std::array<VkTimeDomainKHR, 16> readable;
+        std::uint32_t                   readable_count = static_cast<std::uint32_t>(readable.size());
+        if (get_readable != nullptr && get_readable(physical_, &readable_count, readable.data()) >= 0) {
+            const auto can_read = [&](VkTimeDomainKHR domain) { return std::ranges::contains(std::span(readable).first(readable_count), domain); };
+            reads_gpu_clock_ = can_read(VK_TIME_DOMAIN_DEVICE_KHR);
+#ifdef _WIN32
+            constexpr VkTimeDomainKHR kHostDomain = VK_TIME_DOMAIN_QUERY_PERFORMANCE_COUNTER_KHR;
+            LARGE_INTEGER             frequency = {};
+            host_tick_ = QueryPerformanceFrequency(&frequency) && frequency.QuadPart > 0 ? 1.0 / static_cast<double>(frequency.QuadPart) : 0.0;
+#else
+            constexpr VkTimeDomainKHR kHostDomain = VK_TIME_DOMAIN_CLOCK_MONOTONIC_KHR;
+            host_tick_ = 1e-9;
+#endif
+            host_domain_readable_ = reads_gpu_clock_ && host_tick_ > 0.0 && can_read(kHostDomain);
+            host_domain_ = kHostDomain;
+        }
     }
 }
 
@@ -720,6 +765,30 @@ std::optional<double> Gpu::FixedRefresh() const {
         return std::nullopt;
     }
     return static_cast<double>(properties.refreshDuration) * 1e-9;
+}
+
+std::optional<GpuClockReading> Gpu::GpuClock() const {
+    if (!reads_gpu_clock_) {
+        return std::nullopt;
+    }
+    std::array<VkCalibratedTimestampInfoKHR, 2> infos = {};
+    infos[0] = {VK_STRUCTURE_TYPE_CALIBRATED_TIMESTAMP_INFO_KHR};
+    infos[0].timeDomain = VK_TIME_DOMAIN_DEVICE_KHR;
+    infos[1] = {VK_STRUCTURE_TYPE_CALIBRATED_TIMESTAMP_INFO_KHR};
+    infos[1].timeDomain = host_domain_;
+    const std::uint32_t          count = host_domain_readable_ ? 2u : 1u;
+    std::array<std::uint64_t, 2> times = {};
+    std::uint64_t                deviation = 0;
+    if (get_calibrated_timestamps_(device_, count, infos.data(), times.data(), &deviation) != VK_SUCCESS) {
+        return std::nullopt;
+    }
+    GpuClockReading reading;
+    reading.ticks = times[0];
+    if (count == 2) {
+        reading.host = static_cast<double>(times[1]) * host_tick_;
+        reading.deviation = static_cast<double>(deviation) * 1e-9;
+    }
+    return reading;
 }
 
 std::uint64_t Gpu::PresentClock() const {

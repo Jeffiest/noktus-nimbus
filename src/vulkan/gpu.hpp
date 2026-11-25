@@ -106,6 +106,13 @@ VkHdrMetadataEXT MakeHdrMetadata(HdrBrightness brightness);
 /** The best of what a window offers for this output: the one asked for, then what it falls back to. */
 VkSurfaceFormatKHR ChooseSurfaceFormat(std::span<const VkSurfaceFormatKHR> offered, DisplayOutput output);
 
+/** The GPU's timestamp counter, and the host's clock read in the same call where it can be. */
+struct GpuClockReading {
+    std::uint64_t ticks = 0;     /**< In the GPU's ticks (TimestampPeriod). */
+    double        host = 0.0;    /**< Seconds on the host's clock the game's own runs on (steady_clock), or 0 where it wasn't read with it. */
+    double        deviation = 0.0; /**< Seconds the two readings may lie apart, as the driver says. */
+};
+
 /** The Vulkan device and what hangs off it: start-up, memory and the swapchain. Knows nothing of ticks or draws. */
 class Gpu {
 public:
@@ -130,6 +137,10 @@ public:
     std::optional<double>           FixedRefresh() const;
     /** The clock frames are timed on, in nanoseconds, or 0 if it can't be read. */
     std::uint64_t                   PresentClock() const;
+    /** Whether the GPU's timestamp counter can be read now, to place its timestamps on the host's clock. */
+    bool                            ReadsGpuClock() const { return reads_gpu_clock_; }
+    /** The GPU's timestamp counter now, in its own ticks (TimestampPeriod), and where it can be read in the same call, the host's clock with it, or nothing if it can't be read. */
+    std::optional<GpuClockReading>  GpuClock() const;
     /** Frames that have reached the display since the last call, oldest first. False if the display's timing has changed. Clock lost says the clock frames are timed on no longer applies. */
     bool                            TakeShown(std::vector<ShownFrame> *frames, bool *clock_lost);
     /** What a present needs, to be aimed at this time on the clock, 0 being the next refresh, and to report back if asked. */
@@ -277,6 +288,10 @@ private:
     PFN_vkGetSwapchainTimeDomainPropertiesEXT   get_time_domains_ = nullptr;
     PFN_vkGetPastPresentationTimingEXT          get_past_timing_ = nullptr;
     PFN_vkGetCalibratedTimestampsKHR            get_calibrated_timestamps_ = nullptr;
+    bool                                        reads_gpu_clock_ = false;
+    bool                                        host_domain_readable_ = false;
+    VkTimeDomainKHR                             host_domain_ = VK_TIME_DOMAIN_DEVICE_KHR;
+    double                                      host_tick_ = 0.0; // seconds a tick of the host's clock lasts
     PresentMode              present_mode_ = PresentMode::VSync;
     DisplayOutput            display_output_ = DisplayOutput::Sdr;
     HdrBrightness            hdr_brightness_;
