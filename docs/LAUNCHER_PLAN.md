@@ -53,10 +53,13 @@ SDL3 and Dear ImGui (MIT, vendored in `third_party/imgui`, drawn with SDL's own 
 
 ## Slices
 
-1. **The launcher's window.** `noktus_launcher`: finds the data the way the game does, shows its state, plays the game, opens the folders,
+1. **The launcher's window** (built 2026-11-25). `noktus_launcher`: finds the data the way the game does, shows its state, plays the game, opens the folders,
    and lists and switches the datapacks. Setup runs today's `dcdata extract` as a separate program, so the launcher is useful from the start.
 2. **The disc and the raw files.** `noktus-convert` reads the image and writes the raw tree, `data.hd2`, `normalized/` and `languages.json`,
    in parallel with real progress. Proven identical to `dcdata extract-raw`'s. The launcher calls it, and `dcdata` only for what's left.
+   **Built 2026-11-25:** `noktus_convert` (`convert/`), with `noktus-convert raw` its command line. On the owner's PAL disc its tree is
+   byte-identical to `dcdata extract-raw`'s (5,436 files, 3.4 s), and a whole setup through the launcher, the rest still `dcdata`'s, to
+   `dcdata extract`'s (42,692 files). The NTSC fixes and the PAL prototype's floor plates are untested for want of those discs.
 3. **Gameplay documents and sound.** Identical documents and WAVs.
 4. **Textures.** Identical documents, and KTX2 that decodes to identical pixels.
 5. **Models.** Identical `models.json` and sidecars, glTF the game rebuilds every source from byte for byte (Chronicle's

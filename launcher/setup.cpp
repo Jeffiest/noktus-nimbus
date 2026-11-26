@@ -2,8 +2,15 @@
 
 #include <SDL3/SDL.h>
 
+#include <algorithm>
 #include <array>
+#include <format>
+#include <fstream>
+#include <iterator>
 #include <system_error>
+
+#include "disc.hpp"
+#include "raw.hpp"
 
 namespace noktus::launcher {
 
@@ -13,18 +20,46 @@ namespace {
 
 constexpr std::size_t kLinesKept = 400;
 
-// dcdata says a line as each stage ends: the next stage, and what it's doing, starts there.
-struct Milestone {
-    std::string_view heard;
-    int              next;
-    const char      *doing;
-};
+// Which disc an unfinished setup's files came from, by its index: the files are kept for the next try by their size alone, which another
+// disc's could share.
+constexpr const char *kDiscMark = ".setup-disc";
 
-constexpr std::array kMilestones = {
-    Milestone{"verified ", 2, "Converting the textures and models"},
-    Milestone{"published ", 3, "Writing the gameplay documents"}, // the models, the last of the conversion
-    Milestone{"published ", 4, "Converting the sound"},           // the gameplay documents
-    Milestone{"published ", 5, "Putting the data in place"},      // the sound
+std::string DiscMark(const convert::Disc &disc) {
+    const convert::Bytes index = convert::ReadExtent(disc.index);
+    return std::format("{} {:016x}\n", index.size(), convert::Fnv1a(index));
+}
+
+// An unfinished setup's files are kept only if they came from this disc: otherwise the folder starts again.
+void KeepOnlySameDisc(const convert::Disc &disc, const fs::path &target) {
+    const std::string mark = DiscMark(disc);
+    std::string       found;
+    {
+        std::ifstream stream(target / kDiscMark, std::ios::binary);
+        found.assign(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
+    }
+    if (found != mark) {
+        // Only once the folder is truly empty does the mark go in: a file another program held open would otherwise be kept as this disc's.
+        std::error_code error;
+        fs::remove_all(target, error);
+        if (!error) {
+            fs::create_directories(target, error);
+        }
+        if (error) {
+            convert::Fail("can't empty {} of another disc's files: {}", ToUtf8(target), error.message());
+        }
+        std::ofstream(target / kDiscMark, std::ios::binary) << mark;
+    }
+}
+
+// Each stage's share of a whole setup, as timed on the owner's desktop: the textures and models take nearly all of it.
+constexpr std::array<float, Setup::kStages> kShare = {0.03f, 0.92f, 0.01f, 0.02f, 0.02f};
+
+constexpr std::array<const char *, Setup::kStages> kDoing = {
+    "Copying the disc's files",
+    "Converting the textures and models",
+    "Writing the gameplay documents",
+    "Converting the sound",
+    "Putting the data in place",
 };
 
 } // namespace
@@ -40,7 +75,7 @@ bool Setup::Start(const Places &places, const fs::path &disc, std::string &error
     }
     std::error_code found;
     if (!fs::exists(places.converter, found)) {
-        error = "The converter isn't beside the launcher: " + ToUtf8(places.converter);
+        error = "dcdata, which converts what Noktus's converter doesn't yet, isn't beside the launcher: " + ToUtf8(places.converter);
         return false;
     }
     // The game reads a data.zip beside the data's place before any data folder, so a folder set up beside one would never be used.
@@ -50,13 +85,14 @@ bool Setup::Start(const Places &places, const fs::path &disc, std::string &error
         return false;
     }
     places_ = places;
+    disc_ = disc;
     said_.clear();
     heard_ = 0;
     pending_.clear();
     failure_.clear();
 
-    // Textures are only good whole, and the converter stops on a part-written one from an earlier try; the files copied off the disc are
-    // kept, as it carries on from them.
+    // Textures are only good whole, and the conversion stops on a part-written one from an earlier try; the files copied off the disc are
+    // kept, as the next try carries on from them.
     Clear(false);
     for (const fs::path &folder : {Scratch(places.data), Unfinished(places.data)}) {
         std::error_code made;
@@ -66,13 +102,72 @@ bool Setup::Start(const Places &places, const fs::path &disc, std::string &error
             return false;
         }
     }
+    state_ = State::Running;
+    Begin(1);
+    return true;
+}
 
-    const std::string tool = ToUtf8(places.converter);
-    const std::string source = ToUtf8(disc);
-    const std::string target = ToUtf8(Unfinished(places.data));
-    const std::string scratch = ToUtf8(Scratch(places.data));
-    const char       *args[] = {tool.c_str(), "extract", source.c_str(), target.c_str(), nullptr};
+void Setup::Begin(int stage) {
+    stage_ = stage;
+    doing_ = kDoing[stage - 1];
+    const std::string data = ToUtf8(Unfinished(places_.data));
+    switch (stage) {
+        case 1:
+            // Noktus's own: the disc's files, on a thread, so the window keeps answering and the bar moves with the bytes.
+            worker_done_ = false;
+            worker_stop_ = false;
+            copied_ = 0;
+            to_copy_ = 0;
+            worker_failure_.clear();
+            worker_said_.clear(); // a stopped setup's, never handed over
+            worker_ = std::jthread([this, disc = disc_, target = Unfinished(places_.data)] {
+                try {
+                    convert::Report report;
+                    report.say = [this](std::string_view line) {
+                        std::lock_guard lock(worker_lock_);
+                        worker_said_.emplace_back(line);
+                    };
+                    report.progress = [this](const convert::RawProgress &now) {
+                        copied_ = now.bytes;
+                        to_copy_ = now.total_bytes;
+                        return !worker_stop_;
+                    };
+                    const convert::Disc opened = convert::OpenDisc(disc);
+                    KeepOnlySameDisc(opened, target);
+                    const convert::RawSummary summary = convert::ExtractRaw(opened, target, report);
+                    std::lock_guard           lock(worker_lock_);
+                    worker_said_.push_back(std::format("release: {}", summary.release));
+                    worker_said_.push_back(std::format("{} files: {} copied, {} already there", summary.files, summary.written, summary.kept));
+                } catch (const std::exception &error) {
+                    std::lock_guard lock(worker_lock_);
+                    worker_failure_ = error.what();
+                }
+                worker_done_ = true;
+            });
+            break;
+        case 2:
+            StartTool({"bake-assets", data, data});
+            break;
+        case 3:
+            StartTool({"publish-gameplay", data});
+            break;
+        case 4:
+            StartTool({"publish-sound", data});
+            break;
+        default:
+            PutInPlace();
+            break;
+    }
+}
 
+void Setup::StartTool(const std::vector<std::string> &arguments) {
+    const std::string         tool = ToUtf8(places_.converter);
+    const std::string         scratch = ToUtf8(Scratch(places_.data));
+    std::vector<const char *> args = {tool.c_str()};
+    for (const std::string &argument : arguments) {
+        args.push_back(argument.c_str());
+    }
+    args.push_back(nullptr);
     // Its scratch files go beside the data: they're large, and a system's temporary folder may be small or on another disc.
     SDL_Environment *environment = SDL_CreateEnvironment(true);
     if (environment != nullptr) {
@@ -81,7 +176,7 @@ bool Setup::Start(const Places &places, const fs::path &disc, std::string &error
         }
     }
     const SDL_PropertiesID properties = SDL_CreateProperties();
-    SDL_SetPointerProperty(properties, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, args);
+    SDL_SetPointerProperty(properties, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, args.data());
     SDL_SetPointerProperty(properties, SDL_PROP_PROCESS_CREATE_ENVIRONMENT_POINTER, environment);
     SDL_SetNumberProperty(properties, SDL_PROP_PROCESS_CREATE_STDOUT_NUMBER, SDL_PROCESS_STDIO_APP);
     SDL_SetBooleanProperty(properties, SDL_PROP_PROCESS_CREATE_STDERR_TO_STDOUT_BOOLEAN, true);
@@ -89,20 +184,12 @@ bool Setup::Start(const Places &places, const fs::path &disc, std::string &error
     SDL_DestroyProperties(properties);
     SDL_DestroyEnvironment(environment);
     if (process_ == nullptr) {
-        error = std::string("Can't start the converter: ") + SDL_GetError();
-        return false;
+        Fail(std::string("Can't start dcdata: ") + SDL_GetError());
     }
-    state_ = State::Running;
-    stage_ = 1;
-    doing_ = "Copying the disc's files";
-    return true;
 }
 
-void Setup::Poll() {
-    if (process_ == nullptr) {
-        return;
-    }
-    auto                   *output = SDL_GetProcessOutput(process_);
+void Setup::ReadTool(bool last) {
+    auto                  *output = SDL_GetProcessOutput(process_);
     std::array<char, 4096> bytes;
     while (output != nullptr) {
         const std::size_t got = SDL_ReadIO(output, bytes.data(), bytes.size());
@@ -110,43 +197,93 @@ void Setup::Poll() {
             break;
         }
         pending_.append(bytes.data(), got);
-        for (std::size_t end; (end = pending_.find('\n')) != std::string::npos;) {
-            Heard(pending_.substr(0, end));
-            pending_.erase(0, end + 1);
-        }
     }
-    int status = 0;
-    if (SDL_WaitProcess(process_, false, &status)) {
-        // What it said between the last read and stopping is still in the pipe, which goes with the process.
-        while (output != nullptr) {
-            const std::size_t got = SDL_ReadIO(output, bytes.data(), bytes.size());
-            if (got == 0) {
-                break;
-            }
-            pending_.append(bytes.data(), got);
-        }
-        for (std::size_t end; (end = pending_.find('\n')) != std::string::npos;) {
-            Heard(pending_.substr(0, end));
-            pending_.erase(0, end + 1);
-        }
-        if (!pending_.empty()) {
-            Heard(std::move(pending_));
-            pending_.clear();
-        }
-        SDL_DestroyProcess(process_);
-        process_ = nullptr;
-        Finish(status);
+    for (std::size_t end; (end = pending_.find('\n')) != std::string::npos;) {
+        Heard(pending_.substr(0, end));
+        pending_.erase(0, end + 1);
+    }
+    if (last && !pending_.empty()) {
+        Heard(std::move(pending_));
+        pending_.clear();
     }
 }
 
-void Setup::Stop() {
+void Setup::Poll() {
+    if (state_ != State::Running) {
+        return;
+    }
+    if (stage_ == 1) {
+        // Whether it has finished is read first: what it said and why it failed are set before it says so, and all of it is taken below.
+        const bool               finished = worker_done_;
+        std::vector<std::string> lines;
+        std::string              failure;
+        {
+            std::lock_guard lock(worker_lock_);
+            lines.swap(worker_said_);
+            failure = worker_failure_;
+        }
+        for (std::string &line : lines) {
+            Heard(std::move(line));
+        }
+        if (finished) {
+            worker_.join();
+            if (!failure.empty()) {
+                Fail("Copying the disc's files stopped: " + failure);
+            } else {
+                Begin(2);
+            }
+        }
+        return;
+    }
     if (process_ == nullptr) {
         return;
     }
-    SDL_KillProcess(process_, true);
-    SDL_WaitProcess(process_, true, nullptr);
-    SDL_DestroyProcess(process_);
-    process_ = nullptr;
+    ReadTool(false);
+    int status = 0;
+    if (SDL_WaitProcess(process_, false, &status)) {
+        // What it said between the last read and stopping is still in the pipe, which goes with the process.
+        ReadTool(true);
+        SDL_DestroyProcess(process_);
+        process_ = nullptr;
+        if (status != 0) {
+            Fail(std::format("dcdata stopped with status {} while {}. What it said is below.", status, kDoing[stage_ - 1]));
+            return;
+        }
+        Begin(stage_ + 1);
+    }
+}
+
+float Setup::done() const {
+    if (state_ == State::Done) {
+        return 1.0f;
+    }
+    if (stage_ < 1) {
+        return 0.0f;
+    }
+    float share = 0.0f;
+    for (int i = 0; i < stage_ - 1; i++) {
+        share += kShare[i];
+    }
+    if (stage_ == 1 && to_copy_ > 0) {
+        share += kShare[0] * static_cast<float>(copied_) / static_cast<float>(to_copy_);
+    }
+    return share;
+}
+
+void Setup::Stop() {
+    if (state_ != State::Running) {
+        return;
+    }
+    if (worker_.joinable()) {
+        worker_stop_ = true;
+        worker_.join();
+    }
+    if (process_ != nullptr) {
+        SDL_KillProcess(process_, true);
+        SDL_WaitProcess(process_, true, nullptr);
+        SDL_DestroyProcess(process_);
+        process_ = nullptr;
+    }
     Clear(false);
     state_ = State::Stopped;
     doing_ = "Stopped";
@@ -156,13 +293,6 @@ void Setup::Heard(std::string line) {
     if (!line.empty() && line.back() == '\r') {
         line.pop_back();
     }
-    for (const Milestone &milestone : kMilestones) {
-        if (milestone.next == stage_ + 1 && line.starts_with(milestone.heard)) {
-            stage_ = milestone.next;
-            doing_ = milestone.doing;
-            break;
-        }
-    }
     said_.push_back(std::move(line));
     heard_++;
     if (said_.size() > kLinesKept) {
@@ -170,21 +300,18 @@ void Setup::Heard(std::string line) {
     }
 }
 
-void Setup::Finish(int status) {
-    if (status != 0) {
-        Clear(false);
-        state_ = State::Failed;
-        failure_ = "The converter stopped with status " + std::to_string(status) + ". What it said is below.";
-        return;
-    }
-    // In place only now, whole: an old data folder goes once the new one is ready to take its place.
-    stage_ = kStages;
-    doing_ = "Putting the data in place";
+void Setup::Fail(std::string why) {
+    Clear(false);
+    state_ = State::Failed;
+    failure_ = std::move(why);
+}
+
+// The old data is moved aside, the new moved in, and only then is the old deleted: if the new can't go in, the old goes back. The aside's
+// name is one no player would give a folder of their own.
+void Setup::PutInPlace() {
     std::error_code error;
     const fs::path  data = places_.data;
-    // The old data is moved aside, the new moved in, and only then is the old deleted: if the new can't go in, the old goes back.
-    // The aside's name is one no player would give a folder of their own.
-    fs::path aside;
+    fs::path        aside;
     if (fs::exists(data, error)) {
         aside = data;
         aside += ".replaced-by-setup-" + std::to_string(SDL_GetTicks());
@@ -210,6 +337,7 @@ void Setup::Finish(int status) {
     if (!aside.empty()) {
         fs::remove_all(aside, error);
     }
+    fs::remove(data / kDiscMark, error);
     Clear(true);
     state_ = State::Done;
     doing_ = "Done";

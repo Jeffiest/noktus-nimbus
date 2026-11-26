@@ -190,8 +190,7 @@ void SetupPage(Launcher &launcher) {
 
     if (setup.state() != Setup::State::Idle) {
         ImGui::Spacing();
-        const float done = setup.state() == Setup::State::Done ? 1.0f : static_cast<float>(setup.stage() - 1) / Setup::kStages;
-        ImGui::ProgressBar(done, ImVec2(-1.0f, 0.0f),
+        ImGui::ProgressBar(setup.done(), ImVec2(-1.0f, 0.0f),
                            std::format("{} of {}: {}", std::min(setup.stage(), Setup::kStages), Setup::kStages, setup.doing()).c_str());
         if (running) {
             // The converter says nothing between stages, some of which take minutes: something has to show it hasn't stopped.

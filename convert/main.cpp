@@ -1,0 +1,60 @@
+// noktus-convert: the game's data from the player's own disc, on the command line (docs/LAUNCHER_PLAN.md). The launcher runs the same stages.
+
+#include <chrono>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <string_view>
+
+#include "disc.hpp"
+#include "raw.hpp"
+
+namespace {
+
+int Usage() {
+    std::fputs("usage: noktus-convert raw <disc image or folder> <data folder>\n"
+               "  raw   the disc's files as the game reads them, with its fixes, data.hd2 and languages.json\n",
+               stderr);
+    return 2;
+}
+
+std::filesystem::path Path(const char *text) {
+    return std::filesystem::path(std::u8string(reinterpret_cast<const char8_t *>(text), std::strlen(text)));
+}
+
+} // namespace
+
+int main(int argc, char **argv) {
+    if (argc != 4 || std::string_view(argv[1]) != "raw") {
+        return Usage();
+    }
+    using namespace noktus::convert;
+    try {
+        const auto started = std::chrono::steady_clock::now();
+        const Disc disc = OpenDisc(Path(argv[2]));
+        std::printf("source: %s (%s)\n", argv[2], disc.image ? "disc image" : "folder");
+        Report report;
+        report.say = [](std::string_view line) { std::printf("%.*s\n", static_cast<int>(line.size()), line.data()); };
+        int last = -1;
+        report.progress = [&last](const RawProgress &now) {
+            const int percent = now.total_bytes == 0 ? 100 : static_cast<int>(now.bytes * 100 / now.total_bytes);
+            if (percent / 10 != last / 10) {
+                std::printf("copying: %d%% (%zu of %zu files)\n", percent, now.files, now.total_files);
+                std::fflush(stdout);
+                last = percent;
+            }
+            return true;
+        };
+        const RawSummary summary = ExtractRaw(disc, Path(argv[3]), report);
+        std::printf("release: %s\n", summary.release.c_str());
+        std::printf("%zu files (%llu bytes): %zu written, %zu kept, in %.1f s\n", summary.files, static_cast<unsigned long long>(summary.bytes),
+                    summary.written, summary.kept, std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count());
+        return 0;
+    } catch (const Failure &failure) {
+        std::fprintf(stderr, "noktus-convert: %s\n", failure.what());
+        return 1;
+    } catch (const std::exception &error) {
+        std::fprintf(stderr, "noktus-convert: %s\n", error.what());
+        return 1;
+    }
+}

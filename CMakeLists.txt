@@ -82,6 +82,15 @@ target_include_directories(noktus_audio PRIVATE src)
 target_include_directories(noktus_audio SYSTEM PRIVATE third_party/dr_libs third_party/stb)
 target_link_libraries(noktus_audio PUBLIC noktus PRIVATE SDL3::SDL3)
 
+# The converter: the game's data from the player's own disc, stage by stage (docs/LAUNCHER_PLAN.md). The launcher links it; noktus-convert is its
+# command line.
+add_library(noktus_convert STATIC convert/disc.cpp convert/index.cpp convert/containers.cpp convert/raw.cpp)
+target_compile_features(noktus_convert PUBLIC cxx_std_23)
+target_include_directories(noktus_convert PUBLIC convert)
+add_executable(noktus_convert_tool convert/main.cpp)
+set_target_properties(noktus_convert_tool PROPERTIES OUTPUT_NAME noktus-convert)
+target_link_libraries(noktus_convert_tool PRIVATE noktus_convert)
+
 # The launcher: sets the game up from the player's disc, looks after its datapacks and starts it (docs/LAUNCHER_PLAN.md). Dear ImGui drawn with SDL's
 # own renderer, so it needs no Vulkan.
 option(NOKTUS_LAUNCHER "Build the launcher" ON)
@@ -95,7 +104,7 @@ if(NOKTUS_LAUNCHER)
     set_target_properties(noktus_launcher PROPERTIES OUTPUT_NAME noktus-launcher)
     target_compile_features(noktus_launcher PRIVATE cxx_std_23)
     target_include_directories(noktus_launcher SYSTEM PRIVATE third_party)
-    target_link_libraries(noktus_launcher PRIVATE noktus_imgui SDL3::SDL3)
+    target_link_libraries(noktus_launcher PRIVATE noktus_convert noktus_imgui SDL3::SDL3)
     if(WIN32)
         target_link_options(noktus_launcher PRIVATE -mwindows)
     endif()
