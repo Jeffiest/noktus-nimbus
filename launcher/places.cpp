@@ -5,6 +5,10 @@
 #include <optional>
 #include <system_error>
 
+#include "archive.hpp"
+#include "bytes.hpp"
+#include "data_version.hpp"
+
 namespace noktus::launcher {
 
 namespace fs = std::filesystem;
@@ -133,11 +137,13 @@ Places FindPlaces() {
     places.game = places.folder / (std::string("darkcloud") + kExecutableSuffix);
     places.launcher = places.folder / (std::string("noktus-launcher") + kExecutableSuffix);
     places.data = DataRoot(places.folder);
+    places.archive = places.data.parent_path() / "data.zip";
     // A data folder linked from elsewhere is set up where it really is: the link stays, and so do the packs beside its target.
     if (std::error_code linked; fs::is_symlink(places.data, linked)) {
         std::error_code resolved;
         if (const fs::path target = fs::canonical(places.data, resolved); !resolved) {
             places.data = target;
+            places.linked = true;
         }
     }
     places.save = SaveRoot(places.folder);
@@ -149,8 +155,10 @@ Places FindPlaces() {
     return places;
 }
 
-DataState Examine(const fs::path &data) {
-    if (ArchiveBeside(data)) {
+DataState Examine(const Places &places) {
+    const fs::path &data = places.data;
+    std::error_code archived;
+    if (fs::is_regular_file(places.archive, archived)) {
         return DataState::Archive;
     }
     std::error_code error;
@@ -163,6 +171,26 @@ DataState Examine(const fs::path &data) {
         }
     }
     return fs::exists(Unfinished(data), error) ? DataState::Unfinished : DataState::Missing;
+}
+
+std::optional<int> DataVersionOf(const Places &places, DataState state) {
+    // A version document is a few lines: a crafted archive mustn't make the launcher read gigabytes.
+    constexpr std::uint64_t kMost = 64 << 10;
+    const fs::path         &data = places.data;
+    try {
+        if (state == DataState::Archive) {
+            const std::optional<convert::Bytes> document = convert::ReadStored(places.archive, convert::kDataVersionName, kMost);
+            return document ? convert::DataVersionIn(*document) : std::nullopt;
+        }
+        if (state == DataState::Folder) {
+            std::error_code error;
+            if (fs::is_regular_file(data / convert::kDataVersionName, error) && fs::file_size(data / convert::kDataVersionName, error) <= kMost) {
+                return convert::DataVersionIn(convert::ReadWhole(data / convert::kDataVersionName));
+            }
+        }
+    } catch (const std::exception &) {
+    }
+    return std::nullopt;
 }
 
 fs::path Unfinished(const fs::path &data) {

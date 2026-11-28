@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdio>
 #include <format>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -16,6 +17,7 @@
 #include <imgui_impl_sdl3.h>
 #include <imgui_impl_sdlrenderer3.h>
 
+#include "data_version.hpp"
 #include "packs.hpp"
 #include "places.hpp"
 #include "setup.hpp"
@@ -36,6 +38,8 @@ struct Launcher {
     SDL_Window   *window = nullptr;
     Places        places;
     DataState     data = DataState::Missing;
+    std::optional<int> version; // the data's layout, if it says
+    bool          pack = true;  // set up as data.zip
     bool          page_chosen = false; // the first page is chosen for the player, from the data's state; after that the tabs are theirs
     std::string   disc;                // what the player picked, as text
     std::string   message;             // a problem to show, in words
@@ -74,7 +78,8 @@ void Open(Launcher &launcher, const fs::path &folder) {
 }
 
 void Refresh(Launcher &launcher) {
-    launcher.data = Examine(launcher.places.data);
+    launcher.data = Examine(launcher.places);
+    launcher.version = DataVersionOf(launcher.places, launcher.data);
     launcher.packs = ReadPacks(launcher.places);
     launcher.packs_changed = false;
 }
@@ -115,6 +120,23 @@ const char *DataWords(DataState state) {
     return "";
 }
 
+// Whether the data is as this launcher sets it up, in words, or nothing if it is.
+const char *AgeWords(const Launcher &launcher) {
+    if (launcher.data != DataState::Folder && launcher.data != DataState::Archive) {
+        return nullptr;
+    }
+    if (!launcher.version) {
+        return "It was set up by an older tool. Setting up again on the Setup page brings it up to date.";
+    }
+    if (*launcher.version < convert::kDataVersion) {
+        return "It was set up by an older launcher. Setting up again on the Setup page brings it up to date.";
+    }
+    if (*launcher.version > convert::kDataVersion) {
+        return "It was set up by a newer launcher than this one.";
+    }
+    return nullptr;
+}
+
 bool Ready(const Launcher &launcher) {
     return launcher.data == DataState::Folder || launcher.data == DataState::Archive;
 }
@@ -123,6 +145,9 @@ void PlayPage(Launcher &launcher) {
     std::error_code error;
     const bool      game = fs::exists(launcher.places.game, error);
     ImGui::TextWrapped("%s", DataWords(launcher.data));
+    if (const char *age = AgeWords(launcher)) {
+        ImGui::TextWrapped("%s", age);
+    }
     ImGui::Spacing();
     ImGui::BeginDisabled(!Ready(launcher) || !game || launcher.setup.state() == Setup::State::Running);
     if (ImGui::Button("Play", ImVec2(ImGui::GetFontSize() * 10.0f, ImGui::GetFontSize() * 2.5f))) {
@@ -145,7 +170,7 @@ void PlayPage(Launcher &launcher) {
         ImGui::TextUnformatted(ToUtf8(folder).c_str());
         ImGui::PopID();
     };
-    row("Data", launcher.data == DataState::Archive ? launcher.places.data.parent_path() : launcher.places.data);
+    row("Data", launcher.data == DataState::Archive ? launcher.places.archive.parent_path() : launcher.places.data);
     row("Saves", launcher.places.save);
     row("Mods", launcher.places.packs);
 }
@@ -175,17 +200,22 @@ void SetupPage(Launcher &launcher) {
     ImGui::BeginDisabled(launcher.disc.empty());
     if (ImGui::Button(Ready(launcher) ? "Set up again" : "Set up")) {
         std::string error;
-        if (!setup.Start(launcher.places, FromUtf8(launcher.disc), error)) {
+        if (!setup.Start(launcher.places, FromUtf8(launcher.disc), launcher.pack, error)) {
             launcher.message = error;
         }
     }
     ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::Checkbox("Pack into one file", &launcher.pack);
+    ImGui::SetItemTooltip("The data as one file, data.zip, which the game loads faster than thousands of files, most of all on Windows. Packing "
+                          "needs as much free room again while it runs.");
     ImGui::EndDisabled();
     ImGui::PushStyleColor(ImGuiCol_Text, style.Colors[ImGuiCol_TextDisabled]);
     if (Ready(launcher) && !running) {
         ImGui::TextWrapped("Setting up again replaces the data once the new data is whole. Saves and mods aren't touched.");
     }
-    ImGui::TextWrapped("Into %s", ToUtf8(launcher.places.data).c_str());
+    const bool packed = launcher.pack && !launcher.places.linked;
+    ImGui::TextWrapped("Into %s", ToUtf8(packed ? launcher.places.archive : launcher.places.data).c_str());
     ImGui::PopStyleColor();
 
     if (setup.state() != Setup::State::Idle) {
@@ -355,13 +385,13 @@ void Frame(Launcher &launcher) {
     ImGui::End();
 }
 
-// --setup <disc>: the same setup with no window, its stages and the converter's lines on the console, for scripts and tests. Its status is 0 once
-// the data is in place.
-int SetupFromConsole(const char *disc) {
+// --setup <disc> [--folder]: the same setup with no window, its stages and the converter's lines on the console, for scripts and tests; with
+// --folder, the data stays a folder rather than being packed. Its status is 0 once the data is in place.
+int SetupFromConsole(const char *disc, bool pack) {
     const Places places = FindPlaces();
     Setup        setup;
     std::string  error;
-    if (!setup.Start(places, FromUtf8(disc), error)) {
+    if (!setup.Start(places, FromUtf8(disc), pack, error)) {
         std::fprintf(stderr, "launcher: %s\n", error.c_str());
         return 1;
     }
@@ -482,8 +512,8 @@ int Run() {
 } // namespace noktus::launcher
 
 int main(int argc, char **argv) {
-    if (argc == 3 && std::string_view(argv[1]) == "--setup") {
-        return noktus::launcher::SetupFromConsole(argv[2]);
+    if ((argc == 3 || (argc == 4 && std::string_view(argv[3]) == "--folder")) && std::string_view(argv[1]) == "--setup") {
+        return noktus::launcher::SetupFromConsole(argv[2], argc == 3);
     }
     return noktus::launcher::Run();
 }

@@ -23,16 +23,19 @@ class Setup {
 public:
     enum class State { Idle, Running, Done, Failed, Stopped };
 
-    /** The disc's files; textures; models; gameplay documents; sound; putting the data in place. */
-    static constexpr int kStages = 6;
+    /** The disc's files; textures; models; gameplay documents; sound; packing; putting the data in place. */
+    static constexpr int kStages = 7;
 
     Setup() = default;
     Setup(const Setup &) = delete;
     Setup &operator=(const Setup &) = delete;
     ~Setup();
 
-    /** Starts converting the disc at `disc` (an image or a folder holding DATA.DAT and DATA.HD2). False, with the reason, if it can't start. */
-    bool Start(const Places &places, const std::filesystem::path &disc, std::string &error);
+    /**
+     * Starts converting the disc at `disc` (an image or a folder holding DATA.DAT and DATA.HD2), packing the data into data.zip if `pack`.
+     * False, with the reason, if it can't start.
+     */
+    bool Start(const Places &places, const std::filesystem::path &disc, bool pack, std::string &error);
 
     /** Takes what the stages have said since, and moves on as each ends. Call once a frame. */
     void Poll();
@@ -59,6 +62,7 @@ private:
     Places                places_;
     std::filesystem::path disc_;
     std::string           build_; // which build the stages were done by, for the next setup to carry on from only its own
+    bool                  pack_ = true;
     State                 state_ = State::Idle;
     int                   stage_ = 0;
     std::string           doing_;

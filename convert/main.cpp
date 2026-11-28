@@ -12,6 +12,7 @@
 #include "sound.hpp"
 #include "textures.hpp"
 #include "models.hpp"
+#include "archive.hpp"
 
 namespace {
 
@@ -21,11 +22,13 @@ int Usage() {
                "       noktus-convert sound <data folder>\n"
                "       noktus-convert textures <data folder>\n"
                "       noktus-convert models <data folder> [motion names table]\n"
+               "       noktus-convert pack <data folder> [output.zip]\n"
                "  raw   the disc's files as the game reads them, with its fixes, data.hd2 and languages.json\n"
                "  gameplay  the game's tables as documents, from assets/gameplay beside it\n"
                "  sound the sound packs in a raw data folder, published for the audio engine\n"
                "  textures  the pictures in a raw data folder, baked as KTX2 with their documents under textures/\n"
-               "  models    the models in a raw data folder, published as glTF with their sidecars and models.json\n",
+               "  models    the models in a raw data folder, published as glTF with their sidecars and models.json\n"
+               "  pack  the data folder as one stored ZIP for the game, by default data.zip beside it\n",
                stderr);
     return 2;
 }
@@ -80,6 +83,35 @@ int Models(const std::filesystem::path &data, const std::filesystem::path &names
     return 0;
 }
 
+int Pack(const std::filesystem::path &data, std::filesystem::path zip) {
+    using namespace noktus::convert;
+    const auto started = std::chrono::steady_clock::now();
+    if (zip.empty()) {
+        zip = std::filesystem::weakly_canonical(data).parent_path() / "data.zip";
+    }
+    // Never over the player's archive by accident: the launcher packs to a name of its own and moves it into place.
+    std::error_code error;
+    if (std::filesystem::exists(std::filesystem::symlink_status(zip, error))) {
+        Fail("{} is already there; choose another output", Text(zip));
+    }
+    Report report;
+    report.say = [](std::string_view line) { std::printf("%.*s\n", static_cast<int>(line.size()), line.data()); };
+    int last = -1;
+    report.progress = [&last](const RawProgress &now) {
+        const int percent = now.total_bytes == 0 ? 100 : static_cast<int>(now.bytes * 100 / now.total_bytes);
+        if (percent / 10 != last / 10) {
+            std::printf("packing: %d%% (%zu of %zu files)\n", percent, now.files, now.total_files);
+            std::fflush(stdout);
+            last = percent;
+        }
+        return true;
+    };
+    const std::uint64_t size = PackData(data, zip, report);
+    std::printf("%llu bytes in %.1f s\n", static_cast<unsigned long long>(size),
+                std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count());
+    return 0;
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -87,7 +119,8 @@ int main(int argc, char **argv) {
     const bool textures = argc == 3 && std::string_view(argv[1]) == "textures";
     const bool gameplay = argc == 4 && std::string_view(argv[1]) == "gameplay";
     const bool models = (argc == 3 || argc == 4) && std::string_view(argv[1]) == "models";
-    if (!sound && !textures && !gameplay && !models && (argc != 4 || std::string_view(argv[1]) != "raw")) {
+    const bool pack = (argc == 3 || argc == 4) && std::string_view(argv[1]) == "pack";
+    if (!sound && !textures && !gameplay && !models && !pack && (argc != 4 || std::string_view(argv[1]) != "raw")) {
         return Usage();
     }
     using namespace noktus::convert;
@@ -100,6 +133,9 @@ int main(int argc, char **argv) {
         }
         if (models) {
             return Models(Path(argv[2]), argc == 4 ? Path(argv[3]) : std::filesystem::path());
+        }
+        if (pack) {
+            return Pack(Path(argv[2]), argc == 4 ? Path(argv[3]) : std::filesystem::path());
         }
         if (gameplay) {
             Report report;

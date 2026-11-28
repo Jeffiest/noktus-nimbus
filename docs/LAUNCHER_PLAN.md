@@ -85,6 +85,15 @@ SDL3 and Dear ImGui (MIT, vendored in `third_party/imgui`, drawn with SDL's own 
    `EveryPublishedSourceRebuildsByteForByte` and `EveryMotionKeepsItsPosesInEveryAction` pass on it. The launcher no longer needs dcdata:
    a whole setup takes 90 s. The Windows Shift-JIS path and NTSC discs are untested.
 6. **Packing** `data.zip`, and a written data version the game checks, so stale data says so instead of failing.
+   **Built 2026-11-28:** `noktus-convert pack` (`convert/archive`) writes the stored, deterministic ZIP the game reads, byte-identical to
+   `dcdata pack`'s (the owner's 5.2 GB archive, and synthetic ZIP64 ones by offset and by count), in about 15 s where dcdata took 22. Every
+   setup ends by writing `data_version.json` (`convert/data_version`: `kDataVersion`, 1 for this layout, dcdata's, which writes none), then,
+   with "Pack into one file" (on by default; `--setup <disc> --folder` for none), packs the data beside its folder and puts `data.zip` in
+   place of whatever data was there, folder or archive. A whole packed setup takes 104 s and needs as much room again while it packs. The
+   launcher reads the version from either, and says when the data came from an older tool. A linked data folder stays a folder: the game
+   looks for data.zip beside the link. The setup's resume marks now sit beside the unfinished folder, not in it, and a replacement stopped
+   part way is put right at the next start. The game's own check of the version is slice 7's. Untested on Windows, where packing's writes
+   ahead of the archive's end may cost NTFS a second write of the gaps.
 7. **The game's side** (Chronicle): with no data, or stale data, the game says the launcher sets it up and opens it; the first-run screen goes.
 8. **Kazarov's build pieces leave Chronicle:** `dcdata`, Rust, Corrosion, FFmpeg, cargo sources. The Flatpak gets its two entries.
 9. **Updates.**

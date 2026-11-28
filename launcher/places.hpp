@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -12,6 +13,8 @@ struct Places {
     std::filesystem::path game;          /**< The game's executable. */
     std::filesystem::path launcher;      /**< The launcher's own executable. */
     std::filesystem::path data;          /**< The game's data, a folder or data.zip beside where the folder would be. */
+    bool                  linked = false; /**< The data folder is a link to another place, where `data` leads. */
+    std::filesystem::path archive;       /**< data.zip where the game looks for it: beside the data's place, a link's own if it's linked. */
     std::filesystem::path save;          /**< Saves and settings. */
     std::filesystem::path packs;         /**< The player's datapacks, beside the data. */
     std::filesystem::path shipped_packs; /**< The packs that come with the game, beside it. */
@@ -31,7 +34,10 @@ enum class DataState {
     Archive,    /**< data.zip beside the data folder's place. */
 };
 
-DataState Examine(const std::filesystem::path &data);
+DataState Examine(const Places &places);
+
+/** The data layout the data says it has (convert/data_version.hpp), from its folder or data.zip; nothing if it doesn't say, as from dcdata. */
+std::optional<int> DataVersionOf(const Places &places, DataState state);
 
 /** Where a setup builds the data before it's moved into place, so an interrupted one never looks finished. */
 std::filesystem::path Unfinished(const std::filesystem::path &data);
