@@ -131,7 +131,7 @@ Places FindPlaces() {
     const char *base = SDL_GetBasePath();
     places.folder = base != nullptr ? Absolute(FromUtf8(base)) : Absolute(WorkingFolder());
     places.game = places.folder / (std::string("darkcloud") + kExecutableSuffix);
-    places.converter = places.folder / (std::string("dcdata") + kExecutableSuffix);
+    places.launcher = places.folder / (std::string("noktus-launcher") + kExecutableSuffix);
     places.data = DataRoot(places.folder);
     // A data folder linked from elsewhere is set up where it really is: the link stays, and so do the packs beside its target.
     if (std::error_code linked; fs::is_symlink(places.data, linked)) {
@@ -171,10 +171,12 @@ fs::path Unfinished(const fs::path &data) {
     return path;
 }
 
-fs::path Scratch(const fs::path &data) {
-    fs::path path = data;
-    path += ".partial.stage";
-    return path;
+fs::path GameplayDocuments(const Places &places) {
+    return places.folder / "assets" / "gameplay";
+}
+
+fs::path MotionNamesTable(const Places &places) {
+    return places.folder / "assets" / "motion_names.json";
 }
 
 } // namespace noktus::launcher

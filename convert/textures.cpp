@@ -25,6 +25,7 @@
 #include "ktx2.hpp"
 #include "pictures.hpp"
 #include "texture_names.hpp"
+#include "texture_plan.hpp"
 
 namespace noktus::convert {
 
@@ -1048,37 +1049,59 @@ std::vector<Found> RunPass(const std::vector<File> &files, const std::set<std::s
 
 } // namespace
 
-std::size_t PublishTextures(const fs::path &data, const Report &report, unsigned threads) {
-    const auto              started = std::chrono::steady_clock::now();
-    const std::vector<File> files = Files(data);
-    std::set<std::string>   keys;
-    std::uint64_t           total = 0;
-    for (const File &file : files) {
-        keys.insert(file.key);
+namespace {
+
+/** Everything the first pass decides: what each source holds, the palettes scripts swap in, and every name. */
+struct Planned {
+    std::vector<File>     files;
+    std::set<std::string> keys;
+    Plan                  plan;
+    Recolours             recolours;
+    Layout                layout;
+    RawProgress           progress;
+    unsigned              threads = 0;
+};
+
+// `painting`: whether the second pass follows, which the progress then counts in.
+Planned PlanAll(const fs::path &data, const Report &report, unsigned threads, bool painting) {
+    Planned planned;
+    planned.files = Files(data);
+    std::uint64_t total = 0;
+    for (const File &file : planned.files) {
+        planned.keys.insert(file.key);
         total += file.size;
     }
     // Packing pictures is all arithmetic, so every thread the machine has.
-    const unsigned count = threads != 0 ? threads : std::clamp(std::thread::hardware_concurrency(), 1u, 64u);
-    RawProgress    progress{.bytes = 0, .total_bytes = total * (kPlanWeight + kPaintWeight), .files = 0, .total_files = files.size()};
-
-    // The first pass: what every file holds, and so every name.
-    Plan plan;
-    for (Found &found : RunPass(files, keys, nullptr, count, report, progress, kPlanWeight)) {
-        Merge(plan, found);
+    planned.threads = threads != 0 ? threads : std::clamp(std::thread::hardware_concurrency(), 1u, 64u);
+    planned.progress = {.bytes = 0, .total_bytes = total * (kPlanWeight + (painting ? kPaintWeight : 0)), .files = 0, .total_files = planned.files.size()};
+    for (Found &found : RunPass(planned.files, planned.keys, nullptr, planned.threads, report, planned.progress, kPlanWeight)) {
+        Merge(planned.plan, found);
     }
-    const Recolours recolours = BakeVariants(plan, keys);
-    const Layout    layout = PlanNames(plan);
+    planned.recolours = BakeVariants(planned.plan, planned.keys);
+    planned.layout = PlanNames(planned.plan);
     std::set<std::string> aliases;
-    for (const Source &source : plan.sources) {
+    for (const Source &source : planned.plan.sources) {
         if (!aliases.insert(Lower(source.key)).second) {
             Fail("two texture sources differ only in case: {}", source.key);
         }
     }
-    const double planned = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+    return planned;
+}
+
+} // namespace
+
+std::size_t PublishTextures(const fs::path &data, const Report &report, unsigned threads) {
+    const auto started = std::chrono::steady_clock::now();
+    // The first pass: what every file holds, and so every name.
+    Planned           planned = PlanAll(data, report, threads, true);
+    const Plan       &plan = planned.plan;
+    const Layout     &layout = planned.layout;
+    RawProgress      &progress = planned.progress;
+    const double      planned_in = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
 
     // The second: every picture written where it's named.
-    const Painting painting{.data = data, .names = layout.rasters, .recolours = recolours};
-    RunPass(files, keys, &painting, count, report, progress, kPaintWeight);
+    const Painting painting{.data = data, .names = layout.rasters, .recolours = planned.recolours};
+    RunPass(planned.files, planned.keys, &painting, planned.threads, report, progress, kPaintWeight);
     if (painting.painted != layout.rasters.size()) {
         Fail("{} pictures were planned but {} written", layout.rasters.size(), painting.painted.load());
     }
@@ -1091,8 +1114,19 @@ std::size_t PublishTextures(const fs::path &data, const Report &report, unsigned
     progress.files = progress.total_files;
     report.progress(progress);
     report.say(std::format("published {} texture documents and {} pictures, planned in {:.1f} s, in {:.1f} s", plan.sources.size(),
-                           layout.rasters.size(), planned, std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count()));
+                           layout.rasters.size(), planned_in, std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count()));
     return plan.sources.size();
+}
+
+std::vector<TextureDocument> PlanTextureDocuments(const fs::path &data, const Report &report, unsigned threads) {
+    const Planned                planned = PlanAll(data, report, threads, false);
+    std::vector<TextureDocument> documents;
+    documents.reserve(planned.plan.sources.size());
+    for (const Source &source : planned.plan.sources) {
+        const std::string &published = planned.layout.documents.at(source.key);
+        documents.push_back({source.key, published, Document(source, published, planned.layout)});
+    }
+    return documents;
 }
 
 } // namespace noktus::convert

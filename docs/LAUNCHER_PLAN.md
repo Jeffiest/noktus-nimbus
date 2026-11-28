@@ -76,6 +76,14 @@ SDL3 and Dear ImGui (MIT, vendored in `third_party/imgui`, drawn with SDL's own 
    only those models' glTF name and the game never reads.
 5. **Models.** Identical `models.json` and sidecars, glTF the game rebuilds every source from byte for byte (Chronicle's
    `ModelGltf.EveryPublishedSourceRebuildsByteForByte`).
+   **Built 2026-11-28:** `noktus-convert models` (`convert/models`, `model_*`, `gltf_builder`, `memory_card_icon`) publishes every model,
+   its sidecars and `models.json`, naming materials by the texture stage's plan; 40 s on 16 threads, where `dcdata bake-models` took 104.
+   The motions' English names come from the table the game ships beside it as `assets/motion_names.json` (Chronicle copies Kazarov's).
+   Against dcdata's on the owner's disc: 18,040 model files in both; every `.gltf.bin` and `models.json` byte-identical; every glTF and
+   `.game.json` equal in value but for the glTF's generator, which names noktus-convert, and 285 character bundles given other packs'
+   motions, whose numbers are exactly f32 where Kazarov's are a last f64 digit off from reading them back. Chronicle's
+   `EveryPublishedSourceRebuildsByteForByte` and `EveryMotionKeepsItsPosesInEveryAction` pass on it. The launcher no longer needs dcdata:
+   a whole setup takes 90 s. The Windows Shift-JIS path and NTSC discs are untested.
 6. **Packing** `data.zip`, and a written data version the game checks, so stale data says so instead of failing.
 7. **The game's side** (Chronicle): with no data, or stale data, the game says the launcher sets it up and opens it; the first-run screen goes.
 8. **Kazarov's build pieces leave Chronicle:** `dcdata`, Rust, Corrosion, FFmpeg, cargo sources. The Flatpak gets its two entries.

@@ -11,6 +11,7 @@
 #include "gameplay.hpp"
 #include "sound.hpp"
 #include "textures.hpp"
+#include "models.hpp"
 
 namespace {
 
@@ -19,10 +20,12 @@ int Usage() {
                "       noktus-convert gameplay <the game's gameplay documents> <data folder>\n"
                "       noktus-convert sound <data folder>\n"
                "       noktus-convert textures <data folder>\n"
+               "       noktus-convert models <data folder> <motion names table>\n"
                "  raw   the disc's files as the game reads them, with its fixes, data.hd2 and languages.json\n"
                "  gameplay  the game's tables as documents, from assets/gameplay beside it\n"
                "  sound the sound packs in a raw data folder, published for the audio engine\n"
-               "  textures  the pictures in a raw data folder, baked as KTX2 with their documents under textures/\n",
+               "  textures  the pictures in a raw data folder, baked as KTX2 with their documents under textures/\n"
+               "  models    the models in a raw data folder, published as glTF with their sidecars and models.json\n",
                stderr);
     return 2;
 }
@@ -59,13 +62,32 @@ int Textures(const std::filesystem::path &data) {
     return 0;
 }
 
+int Models(const std::filesystem::path &data, const std::filesystem::path &names) {
+    using namespace noktus::convert;
+    Report report;
+    report.say = [](std::string_view line) { std::printf("%.*s\n", static_cast<int>(line.size()), line.data()); };
+    int last = -1;
+    report.progress = [&last](const RawProgress &now) {
+        const int percent = now.total_bytes == 0 ? 100 : static_cast<int>(now.bytes * 100 / now.total_bytes);
+        if (percent / 10 != last / 10) {
+            std::printf("models: %d%%\n", percent);
+            std::fflush(stdout);
+            last = percent;
+        }
+        return true;
+    };
+    PublishModels(data, report, 0, names);
+    return 0;
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
     const bool sound = argc == 3 && std::string_view(argv[1]) == "sound";
     const bool textures = argc == 3 && std::string_view(argv[1]) == "textures";
     const bool gameplay = argc == 4 && std::string_view(argv[1]) == "gameplay";
-    if (!sound && !textures && !gameplay && (argc != 4 || std::string_view(argv[1]) != "raw")) {
+    const bool models = argc == 4 && std::string_view(argv[1]) == "models";
+    if (!sound && !textures && !gameplay && !models && (argc != 4 || std::string_view(argv[1]) != "raw")) {
         return Usage();
     }
     using namespace noktus::convert;
@@ -75,6 +97,9 @@ int main(int argc, char **argv) {
         }
         if (textures) {
             return Textures(Path(argv[2]));
+        }
+        if (models) {
+            return Models(Path(argv[2]), Path(argv[3]));
         }
         if (gameplay) {
             Report report;

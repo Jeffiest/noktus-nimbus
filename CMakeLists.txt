@@ -107,8 +107,13 @@ endif()
 
 add_library(noktus_convert STATIC convert/disc.cpp convert/index.cpp convert/containers.cpp convert/raw.cpp convert/gameplay.cpp
     convert/sound.cpp convert/sound_formats.cpp convert/sha256.cpp convert/ktx2.cpp convert/pictures.cpp convert/texture_names.cpp
-    convert/textures.cpp)
+    convert/textures.cpp convert/models.cpp convert/model_records.cpp convert/model_scripts.cpp convert/model_math.cpp convert/model_motion.cpp
+    convert/model_clips.cpp convert/gltf_builder.cpp convert/memory_card_icon.cpp)
 target_compile_features(noktus_convert PUBLIC cxx_std_23)
+# The model stage's arithmetic must round as the data's converter always did, which a fused multiply-add wouldn't.
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(noktus_convert PRIVATE -ffp-contract=off)
+endif()
 target_include_directories(noktus_convert PUBLIC convert)
 target_include_directories(noktus_convert SYSTEM PRIVATE third_party)
 target_link_libraries(noktus_convert PRIVATE ${NOKTUS_ZSTD})

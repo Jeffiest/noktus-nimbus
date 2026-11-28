@@ -5,12 +5,14 @@
 #include <algorithm>
 #include <array>
 #include <format>
+#include <set>
 #include <fstream>
 #include <iterator>
 #include <system_error>
 
 #include "disc.hpp"
 #include "gameplay.hpp"
+#include "models.hpp"
 #include "sound.hpp"
 #include "textures.hpp"
 #include "raw.hpp"
@@ -30,6 +32,49 @@ constexpr const char *kDiscMark = ".setup-disc";
 std::string DiscMark(const convert::Disc &disc) {
     const convert::Bytes index = convert::ReadExtent(disc.index);
     return std::format("{} {:016x}\n", index.size(), convert::Fnv1a(index));
+}
+
+// The stages an unfinished setup finished, one to a line after the build that did them, so the next setup from the same disc carries on
+// after them rather than doing them again (the textures alone are minutes). A stage stopped part way isn't marked, and starts over. Another
+// build's stages are all done again: a later stage relies on what an earlier one wrote, which another build may write differently.
+constexpr const char *kStagesMark = ".setup-done";
+
+// This build, by the launcher's executable, which holds the converter, and the shipped table it names the motions by. Empty if either
+// can't be read, and then nothing is carried on from.
+std::string BuildMark(const Places &places) {
+    try {
+        const convert::Bytes launcher = convert::ReadWhole(places.launcher);
+        const convert::Bytes names = convert::ReadWhole(MotionNamesTable(places));
+        return std::format("build {:016x} {:016x}", convert::Fnv1a(launcher), convert::Fnv1a(names));
+    } catch (const std::exception &) {
+        return {};
+    }
+}
+
+std::set<int> FinishedStages(const fs::path &target, const std::string &build) {
+    std::set<int> done;
+    std::ifstream stream(target / kStagesMark);
+    std::string   first;
+    if (build.empty() || !std::getline(stream, first) || first != build) {
+        return done;
+    }
+    for (int stage; stream >> stage;) {
+        done.insert(stage);
+    }
+    return done;
+}
+
+void MarkFinished(const fs::path &target, const std::string &build, int stage) {
+    if (build.empty()) {
+        return;
+    }
+    std::set<int> done = FinishedStages(target, build);
+    done.insert(stage);
+    std::ofstream stream(target / kStagesMark, std::ios::trunc);
+    stream << build << '\n';
+    for (const int finished : done) {
+        stream << finished << '\n';
+    }
 }
 
 // An unfinished setup's files are kept only if they came from this disc: otherwise the folder starts again.
@@ -55,7 +100,7 @@ void KeepOnlySameDisc(const convert::Disc &disc, const fs::path &target) {
 }
 
 // Each stage's share of a whole setup, as timed on the owner's desktop: the textures and models take nearly all of it.
-constexpr std::array<float, Setup::kStages> kShare = {0.03f, 0.30f, 0.62f, 0.01f, 0.02f, 0.02f};
+constexpr std::array<float, Setup::kStages> kShare = {0.04f, 0.48f, 0.44f, 0.01f, 0.02f, 0.01f};
 
 constexpr std::array<const char *, Setup::kStages> kDoing = {
     "Copying the disc's files",
@@ -78,9 +123,12 @@ bool Setup::Start(const Places &places, const fs::path &disc, std::string &error
         return false;
     }
     std::error_code found;
-    if (!fs::exists(places.converter, found)) {
-        error = "dcdata, which converts what Noktus's converter doesn't yet, isn't beside the launcher: " + ToUtf8(places.converter);
-        return false;
+    // What the game ships for the setup, checked now rather than minutes in.
+    for (const fs::path &shipped : {GameplayDocuments(places), MotionNamesTable(places)}) {
+        if (!fs::exists(shipped, found)) {
+            error = "The game's own files for the setup aren't beside the launcher: " + ToUtf8(shipped) + " is missing. Reinstall the game.";
+            return false;
+        }
     }
     // The game reads a data.zip beside the data's place before any data folder, so a folder set up beside one would never be used.
     if (fs::is_regular_file(places.data.parent_path() / "data.zip", found)) {
@@ -92,29 +140,47 @@ bool Setup::Start(const Places &places, const fs::path &disc, std::string &error
     disc_ = disc;
     said_.clear();
     heard_ = 0;
-    pending_.clear();
     failure_.clear();
 
-    // Textures are only good whole, and the conversion stops on a part-written one from an earlier try; the files copied off the disc are
-    // kept, as the next try carries on from them.
-    Clear(false);
-    for (const fs::path &folder : {Scratch(places.data), Unfinished(places.data)}) {
-        std::error_code made;
-        fs::create_directories(folder, made);
-        if (made) {
-            error = "Can't make " + ToUtf8(folder) + ": " + made.message();
-            return false;
-        }
+    build_ = BuildMark(places);
+    // What an earlier setup made is kept: the next carries on from the stages it finished. Launchers before 2026-11-28 kept dcdata's
+    // scratch files beside it, which a stopped one could leave behind.
+    {
+        fs::path scratch = places.data;
+        scratch += ".partial.stage";
+        std::error_code ignored;
+        fs::remove_all(scratch, ignored);
+    }
+    std::error_code made;
+    fs::create_directories(Unfinished(places.data), made);
+    if (made) {
+        error = "Can't make " + ToUtf8(Unfinished(places.data)) + ": " + made.message();
+        return false;
     }
     state_ = State::Running;
     Begin(1);
     return true;
 }
 
+// The stage after this one that an earlier setup from the same disc hasn't already finished. The disc's files are always checked first, as
+// that's where another disc's folder is emptied.
+void Setup::Advance() {
+    const fs::path target = Unfinished(places_.data);
+    MarkFinished(target, build_, stage_);
+    const std::set<int> done = FinishedStages(target, build_);
+    int                 next = stage_ + 1;
+    // The gameplay documents are always written again: they take no time, and the game's own may have changed with the same launcher.
+    while (next < kStages && next != 4 && done.contains(next)) {
+        Heard(std::format("{}: already done", kDoing[next - 1]));
+        next++;
+    }
+    Begin(next);
+}
+
 void Setup::Begin(int stage) {
     stage_ = stage;
     doing_ = kDoing[stage - 1];
-    copied_ = 0; // a stage of dcdata's says nothing of how far it's got
+    copied_ = 0;
     to_copy_ = 0;
     const fs::path target = Unfinished(places_.data);
     switch (stage) {
@@ -129,15 +195,21 @@ void Setup::Begin(int stage) {
             });
             break;
         case 2:
-            RunOnWorker([target](const convert::Report &report) { convert::PublishTextures(target, report); });
+            RunOnWorker([target](const convert::Report &report) {
+                // A stopped texture stage's pictures are only part of them, and the stage writes every one again.
+                std::error_code error;
+                fs::remove_all(target / "textures", error);
+                convert::PublishTextures(target, report);
+            });
             break;
         case 3:
-            // dcdata's, until the converter takes the models over too.
-            StartTool({"bake-models", ToUtf8(target), ToUtf8(target)});
+            RunOnWorker([names = MotionNamesTable(places_), target](const convert::Report &report) {
+                convert::PublishModels(target, report, 0, names);
+            });
             break;
         case 4:
             // The game's own documents, shipped beside it.
-            RunOnWorker([shipped = places_.folder / "assets" / "gameplay", target](const convert::Report &report) {
+            RunOnWorker([shipped = GameplayDocuments(places_), target](const convert::Report &report) {
                 convert::PublishGameplay(shipped, target, report);
             });
             break;
@@ -180,96 +252,29 @@ void Setup::RunOnWorker(std::function<void(const convert::Report &)> work) {
     });
 }
 
-void Setup::StartTool(const std::vector<std::string> &arguments) {
-    const std::string         tool = ToUtf8(places_.converter);
-    const std::string         scratch = ToUtf8(Scratch(places_.data));
-    std::vector<const char *> args = {tool.c_str()};
-    for (const std::string &argument : arguments) {
-        args.push_back(argument.c_str());
-    }
-    args.push_back(nullptr);
-    // Its scratch files go beside the data: they're large, and a system's temporary folder may be small or on another disc.
-    SDL_Environment *environment = SDL_CreateEnvironment(true);
-    if (environment != nullptr) {
-        for (const char *name : {"TMPDIR", "TMP", "TEMP"}) {
-            SDL_SetEnvironmentVariable(environment, name, scratch.c_str(), true);
-        }
-    }
-    const SDL_PropertiesID properties = SDL_CreateProperties();
-    SDL_SetPointerProperty(properties, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, args.data());
-    SDL_SetPointerProperty(properties, SDL_PROP_PROCESS_CREATE_ENVIRONMENT_POINTER, environment);
-    SDL_SetNumberProperty(properties, SDL_PROP_PROCESS_CREATE_STDOUT_NUMBER, SDL_PROCESS_STDIO_APP);
-    SDL_SetBooleanProperty(properties, SDL_PROP_PROCESS_CREATE_STDERR_TO_STDOUT_BOOLEAN, true);
-    process_ = SDL_CreateProcessWithProperties(properties);
-    SDL_DestroyProperties(properties);
-    SDL_DestroyEnvironment(environment);
-    if (process_ == nullptr) {
-        Fail(std::string("Can't start dcdata: ") + SDL_GetError());
-    }
-}
-
-void Setup::ReadTool(bool last) {
-    auto                  *output = SDL_GetProcessOutput(process_);
-    std::array<char, 4096> bytes;
-    while (output != nullptr) {
-        const std::size_t got = SDL_ReadIO(output, bytes.data(), bytes.size());
-        if (got == 0) {
-            break;
-        }
-        pending_.append(bytes.data(), got);
-    }
-    for (std::size_t end; (end = pending_.find('\n')) != std::string::npos;) {
-        Heard(pending_.substr(0, end));
-        pending_.erase(0, end + 1);
-    }
-    if (last && !pending_.empty()) {
-        Heard(std::move(pending_));
-        pending_.clear();
-    }
-}
-
 void Setup::Poll() {
-    if (state_ != State::Running) {
+    if (state_ != State::Running || !worker_.joinable()) {
         return;
     }
-    if (worker_.joinable()) {
-        // Whether it has finished is read first: what it said and why it failed are set before it says so, and all of it is taken below.
-        const bool               finished = worker_done_;
-        std::vector<std::string> lines;
-        std::string              failure;
-        {
-            std::lock_guard lock(worker_lock_);
-            lines.swap(worker_said_);
-            failure = worker_failure_;
-        }
-        for (std::string &line : lines) {
-            Heard(std::move(line));
-        }
-        if (finished) {
-            worker_.join();
-            if (!failure.empty()) {
-                Fail(std::format("{} stopped: {}", kDoing[stage_ - 1], failure));
-            } else {
-                Begin(stage_ + 1);
-            }
-        }
-        return;
+    // Whether it has finished is read first: what it said and why it failed are set before it says so, and all of it is taken below.
+    const bool               finished = worker_done_;
+    std::vector<std::string> lines;
+    std::string              failure;
+    {
+        std::lock_guard lock(worker_lock_);
+        lines.swap(worker_said_);
+        failure = worker_failure_;
     }
-    if (process_ == nullptr) {
-        return;
+    for (std::string &line : lines) {
+        Heard(std::move(line));
     }
-    ReadTool(false);
-    int status = 0;
-    if (SDL_WaitProcess(process_, false, &status)) {
-        // What it said between the last read and stopping is still in the pipe, which goes with the process.
-        ReadTool(true);
-        SDL_DestroyProcess(process_);
-        process_ = nullptr;
-        if (status != 0) {
-            Fail(std::format("dcdata stopped with status {} while {}. What it said is below.", status, kDoing[stage_ - 1]));
-            return;
+    if (finished) {
+        worker_.join();
+        if (!failure.empty()) {
+            Fail(std::format("{} stopped: {}", kDoing[stage_ - 1], failure));
+        } else {
+            Advance();
         }
-        Begin(stage_ + 1);
     }
 }
 
@@ -284,7 +289,7 @@ float Setup::done() const {
     for (int i = 0; i < stage_ - 1; i++) {
         share += kShare[i];
     }
-    if (to_copy_ > 0) { // the converter's own stages say how far they've got
+    if (to_copy_ > 0) { // the stages that can tell say how far they've got
         share += kShare[stage_ - 1] * static_cast<float>(copied_) / static_cast<float>(to_copy_);
     }
     return share;
@@ -298,13 +303,6 @@ void Setup::Stop() {
         worker_stop_ = true;
         worker_.join();
     }
-    if (process_ != nullptr) {
-        SDL_KillProcess(process_, true);
-        SDL_WaitProcess(process_, true, nullptr);
-        SDL_DestroyProcess(process_);
-        process_ = nullptr;
-    }
-    Clear(false);
     state_ = State::Stopped;
     doing_ = "Stopped";
 }
@@ -321,7 +319,6 @@ void Setup::Heard(std::string line) {
 }
 
 void Setup::Fail(std::string why) {
-    Clear(false);
     state_ = State::Failed;
     failure_ = std::move(why);
 }
@@ -358,18 +355,9 @@ void Setup::PutInPlace() {
         fs::remove_all(aside, error);
     }
     fs::remove(data / kDiscMark, error);
-    Clear(true);
+    fs::remove(data / kStagesMark, error);
     state_ = State::Done;
     doing_ = "Done";
-}
-
-void Setup::Clear(bool whole) {
-    std::error_code ignored;
-    fs::remove_all(Scratch(places_.data), ignored);
-    if (!whole) {
-        fs::remove_all(Unfinished(places_.data) / "textures", ignored);
-        fs::remove(Unfinished(places_.data) / "models.json", ignored);
-    }
 }
 
 } // namespace noktus::launcher

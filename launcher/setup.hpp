@@ -12,14 +12,12 @@
 #include "places.hpp"
 #include "raw.hpp"
 
-struct SDL_Process;
-
 namespace noktus::launcher {
 
 /**
- * Sets the game's data up from the player's disc, stage by stage (docs/LAUNCHER_PLAN.md): Noktus's converter for the stages it has taken over,
- * on a thread of its own, and dcdata as a separate program for the rest, each until the converter replaces it. The data is built beside its
- * place and moved in only when whole, so an interrupted setup never looks finished, and the next one carries on from the files already copied.
+ * Sets the game's data up from the player's disc, stage by stage (docs/LAUNCHER_PLAN.md): Noktus's converter, each stage on a thread of its own.
+ * The data is built beside its place and moved in only when whole, so an interrupted setup never looks finished, and the next one carries on
+ * from the stages it finished and the files already copied.
  */
 class Setup {
 public:
@@ -51,17 +49,16 @@ public:
     std::size_t                     heard() const { return heard_; } // how many lines they've said in all
 
 private:
+    void Advance();
     void Begin(int stage);
     void RunOnWorker(std::function<void(const convert::Report &)> work);
-    void StartTool(const std::vector<std::string> &arguments);
-    void ReadTool(bool last);
     void Heard(std::string line);
     void Fail(std::string why);
     void PutInPlace();
-    void Clear(bool whole);
 
     Places                places_;
     std::filesystem::path disc_;
+    std::string           build_; // which build the stages were done by, for the next setup to carry on from only its own
     State                 state_ = State::Idle;
     int                   stage_ = 0;
     std::string           doing_;
@@ -77,10 +74,6 @@ private:
     std::mutex                 worker_lock_; // what follows
     std::vector<std::string>   worker_said_;
     std::string                worker_failure_;
-
-    // dcdata's stage, as a process.
-    SDL_Process *process_ = nullptr;
-    std::string  pending_; // a line not yet ended
 
     std::jthread worker_;
 };

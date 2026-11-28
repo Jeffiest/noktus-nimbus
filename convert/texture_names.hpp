@@ -29,6 +29,12 @@ std::string SourceDocument(std::string_view key);
  */
 std::string DocumentPath(std::string_view key);
 
+/**
+ * As DocumentPath, but from the source's oldest name (each container a folder, the source's .img or .tm2 a .json) and with no FNV-1a:
+ * what the data's model converter has always named a memory card icon's picture from, which the icon's glTF refers to.
+ */
+std::string UntaggedDocumentPath(std::string_view key);
+
 /** Whether any part of the key but its last is a file (has an extension): whether the source is inside a container. */
 bool InContainer(std::string_view key);
 

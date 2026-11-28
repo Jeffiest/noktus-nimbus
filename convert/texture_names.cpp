@@ -164,8 +164,11 @@ bool InContainer(std::string_view key) {
     return false;
 }
 
-std::string DocumentPath(std::string_view key) {
-    const std::string              first = SourceDocument(key);
+namespace {
+
+// The published path from a source's first name: its folders but those of containers, a character's name before its own, and when
+// `tagged`, the key's FNV-1a for a source inside a container.
+std::string Published(std::string_view key, const std::string &first, bool tagged) {
     const std::vector<std::string> parts = Parts(key);
     std::vector<std::string>       path = {"textures"};
     std::optional<std::string>     character;
@@ -192,7 +195,7 @@ std::string DocumentPath(std::string_view key) {
         path.push_back(leaf);
     }
     std::string joined = Joined(path);
-    if (InContainer(key)) {
+    if (tagged && InContainer(key)) {
         // Sources in different containers would otherwise share a name: tagged by their whole key.
         joined.resize(joined.size() - 5);
         joined += std::format("-{:016x}.json", Fnv1a(std::span(reinterpret_cast<const unsigned char *>(key.data()), key.size())));
@@ -201,6 +204,16 @@ std::string DocumentPath(std::string_view key) {
         return "textures/long-path-" + Sha256Hex(key).substr(0, 24) + ".json";
     }
     return joined;
+}
+
+} // namespace
+
+std::string DocumentPath(std::string_view key) {
+    return Published(key, SourceDocument(key), true);
+}
+
+std::string UntaggedDocumentPath(std::string_view key) {
+    return Published(key, FirstPath(key), false);
 }
 
 std::string Reserve(const std::string &candidate, std::string_view identity, std::set<std::string> &used) {

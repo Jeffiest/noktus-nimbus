@@ -10,7 +10,7 @@ namespace noktus::launcher {
 struct Places {
     std::filesystem::path folder;        /**< The launcher's own folder, which the game's executable shares. */
     std::filesystem::path game;          /**< The game's executable. */
-    std::filesystem::path converter;     /**< What sets the data up: dcdata, until Noktus's converter takes its place. */
+    std::filesystem::path launcher;      /**< The launcher's own executable. */
     std::filesystem::path data;          /**< The game's data, a folder or data.zip beside where the folder would be. */
     std::filesystem::path save;          /**< Saves and settings. */
     std::filesystem::path packs;         /**< The player's datapacks, beside the data. */
@@ -36,8 +36,11 @@ DataState Examine(const std::filesystem::path &data);
 /** Where a setup builds the data before it's moved into place, so an interrupted one never looks finished. */
 std::filesystem::path Unfinished(const std::filesystem::path &data);
 
-/** Where a setup keeps its scratch files: on the data's own disc, as they're large. */
-std::filesystem::path Scratch(const std::filesystem::path &data);
+/** The gameplay documents the game ships beside it, which a setup puts in the data. */
+std::filesystem::path GameplayDocuments(const Places &places);
+
+/** The motions' English names, which the game ships beside it for a setup to name the models' clips and actions by. */
+std::filesystem::path MotionNamesTable(const Places &places);
 
 std::filesystem::path FromUtf8(std::string_view text);
 std::string           ToUtf8(const std::filesystem::path &path);
