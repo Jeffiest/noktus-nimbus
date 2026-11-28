@@ -1,5 +1,6 @@
 #include "ktx2.hpp"
 
+#include <algorithm>
 #include <array>
 #include <memory>
 #include <string_view>
@@ -12,6 +13,8 @@ namespace {
 
 constexpr std::array<unsigned char, 12> kIdentifier = {0xAB, 'K', 'T', 'X', ' ', '2', '0', 0xBB, '\r', '\n', 0x1A, '\n'};
 constexpr std::uint32_t                 kSrgbRgba8 = 43;  // VK_FORMAT_R8G8B8A8_SRGB
+constexpr std::uint32_t                 kRgba8 = 37;      // VK_FORMAT_R8G8B8A8_UNORM, the same bytes
+constexpr std::uint32_t                 kLargestSide = 16384;
 constexpr std::uint32_t                 kZstandard = 2;   // the supercompression scheme
 constexpr int                           kLevel = 19;      // slow to write once, as quick to read as any other
 constexpr std::string_view              kWriter = "noktus-convert";
@@ -56,6 +59,14 @@ void PutDescriptor(Bytes &out) {
 struct FreeContext {
     void operator()(ZSTD_CCtx *context) const { ZSTD_freeCCtx(context); }
 };
+
+struct FreeUnpacker {
+    void operator()(ZSTD_DCtx *context) const { ZSTD_freeDCtx(context); }
+};
+
+std::uint64_t Long(std::span<const unsigned char> bytes, std::size_t at) {
+    return Word(bytes, at) | std::uint64_t(Word(bytes, at + 4)) << 32;
+}
 
 } // namespace
 
@@ -110,6 +121,89 @@ Bytes Ktx2(std::uint32_t width, std::uint32_t height, std::span<const unsigned c
     out.resize(level_at, 0);
     out.insert(out.end(), packed.begin(), packed.begin() + static_cast<std::ptrdiff_t>(packed_size));
     return out;
+}
+
+Rgba8 ReadKtx2(std::span<const unsigned char> file) {
+    constexpr std::size_t kLevelAt = 80; // the identifier, header and index, then the first level's entry
+    if (file.size() < kLevelAt + 24 || !std::equal(kIdentifier.begin(), kIdentifier.end(), file.begin())) {
+        Fail("not a KTX2 file");
+    }
+    const std::uint32_t format = Word(file, 12);
+    const std::uint32_t scheme = Word(file, 44);
+    Rgba8               picture;
+    picture.width = Word(file, 20);
+    picture.height = Word(file, 24);
+    if ((format != kSrgbRgba8 && format != kRgba8) || Word(file, 16) != 1) {
+        Fail("a KTX2 of format {}, where only RGBA8 is read", format);
+    }
+    // One 2D picture: no depth, no array or one layer, one face, one level (0 asks a reader to make them, which is one here too).
+    if (Word(file, 28) != 0 || Word(file, 32) > 1 || Word(file, 36) != 1 || Word(file, 40) > 1) {
+        Fail("a KTX2 of more than one picture");
+    }
+    if (picture.width == 0 || picture.height == 0 || picture.width > kLargestSide || picture.height > kLargestSide) {
+        Fail("a KTX2 of {} by {} texels", picture.width, picture.height);
+    }
+    const std::uint64_t texels = std::uint64_t(picture.width) * picture.height * 4;
+    const std::uint64_t at = Long(file, kLevelAt);
+    const std::uint64_t length = Long(file, kLevelAt + 8);
+    const std::uint64_t unpacked = Long(file, kLevelAt + 16);
+    if (at > file.size() || length > file.size() - at) {
+        Fail("a KTX2 whose level lies outside it");
+    }
+    if (unpacked != texels) {
+        Fail("a KTX2 of {} by {} texels whose level holds {} bytes", picture.width, picture.height, unpacked);
+    }
+    const std::span<const unsigned char> level = file.subspan(static_cast<std::size_t>(at), static_cast<std::size_t>(length));
+    // Each check before the picture's memory is taken: a header alone can claim a gigabyte.
+    if (scheme == 0) {
+        if (length != texels) {
+            Fail("a KTX2 whose stored level is {} bytes, not {}", length, texels);
+        }
+        picture.rgba.assign(level.begin(), level.end());
+    } else if (scheme == kZstandard) {
+        thread_local std::unique_ptr<ZSTD_DCtx, FreeUnpacker> context(ZSTD_createDCtx());
+        if (context == nullptr) {
+            Fail("zstd couldn't make a context to unpack pictures with: out of memory");
+        }
+        // The frame says its size, as Ktx2 writes it; one that doesn't, or claims another, is refused before anything's unpacked.
+        const unsigned long long claimed = ZSTD_getFrameContentSize(level.data(), level.size());
+        if (claimed == ZSTD_CONTENTSIZE_ERROR || claimed == ZSTD_CONTENTSIZE_UNKNOWN || claimed != texels) {
+            Fail("a KTX2 whose packed level doesn't say it's the picture's size");
+        }
+        // Unpacked in steps, the picture's memory growing with what comes out: the frame's size is only a claim. One byte more than the
+        // picture is room for, so that a level unpacking to more is caught.
+        const std::size_t room = static_cast<std::size_t>(texels) + 1;
+        ZSTD_DCtx_reset(context.get(), ZSTD_reset_session_only);
+        ZSTD_inBuffer in{level.data(), level.size(), 0};
+        std::size_t   made = 0;
+        for (;;) {
+            if (made == picture.rgba.size()) {
+                if (made == room) {
+                    Fail("a KTX2 whose level unpacks to more than {} bytes", texels);
+                }
+                picture.rgba.resize(std::min(room, std::max<std::size_t>(made * 2, std::size_t{1} << 20)));
+            }
+            ZSTD_outBuffer   out{picture.rgba.data(), picture.rgba.size(), made};
+            const std::size_t left = ZSTD_decompressStream(context.get(), &out, &in);
+            if (ZSTD_isError(left) != 0) {
+                Fail("a KTX2 whose level won't unpack: {}", ZSTD_getErrorName(left));
+            }
+            made = out.pos;
+            if (left == 0) {
+                break;
+            }
+            if (in.pos == in.size && out.pos < out.size) {
+                Fail("a KTX2 whose level is cut short");
+            }
+        }
+        if (made != texels || in.pos != in.size) {
+            Fail("a KTX2 whose level unpacks to {} bytes, not {}", made, texels);
+        }
+        picture.rgba.resize(made);
+    } else {
+        Fail("a KTX2 packed with scheme {}, where only Zstandard is read", scheme);
+    }
+    return picture;
 }
 
 } // namespace noktus::convert

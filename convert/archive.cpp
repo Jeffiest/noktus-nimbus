@@ -6,6 +6,8 @@
 #include <chrono>
 #include <exception>
 #include <fstream>
+#include <functional>
+#include <memory>
 #include <limits>
 #include <mutex>
 #include <span>
@@ -513,13 +515,34 @@ private:
 
 } // namespace
 
-std::optional<Bytes> ReadStored(const fs::path &zip, std::string_view name, std::uint64_t most) {
+namespace {
+
+/** Where an archive's central directory lies, and how many files it lists. */
+struct CentralDirectory {
+    std::uint64_t at = 0;
+    std::uint64_t size = 0;
+    std::uint64_t count = 0;
+};
+
+/** One file as the central directory lists it, its ZIP64 values read. What's wrong with its entry, if anything, is said when it's read. */
+struct CentralEntry {
+    std::string   name;
+    std::uint16_t flags = 0;
+    std::uint16_t method = 0;
+    std::uint32_t crc = 0;
+    std::uint64_t packed = 0;
+    std::uint64_t unpacked = 0;
+    std::uint64_t disk = 0;
+    std::uint64_t local_at = 0;
+    std::string   damaged;
+};
+
+CentralDirectory FindDirectory(const fs::path &zip, Reader &reader) {
     std::error_code     error;
     const std::uint64_t size = fs::file_size(zip, error);
     if (error) {
         Fail("can't read {}: {}", Text(zip), error.message());
     }
-    Reader reader(zip);
 
     // The end record, found from the tail: it ends the file, after a comment of up to 65,535 bytes.
     if (size < kEndBytes) {
@@ -577,111 +600,185 @@ std::optional<Bytes> ReadStored(const fs::path &zip, std::string_view name, std:
     if (count > directory_size / kCentralBytes) {
         Malformed(zip, "its central directory is too small for the files it lists");
     }
+    return CentralDirectory{directory_at, directory_size, count};
+}
 
-    const std::string wanted = FoldPath(name);
-    Directory         directory(reader, directory_at, directory_at + directory_size);
-    std::uint64_t     at = directory_at;
-    for (std::uint64_t i = 0; i < count; i++) {
+/** Each file the central directory lists, in its order, to `visit`, which returns true to stop there. */
+void Walk(const fs::path &zip, Reader &reader, const CentralDirectory &central, const std::function<bool(CentralEntry &&)> &visit) {
+    Directory     directory(reader, central.at, central.at + central.size);
+    std::uint64_t at = central.at;
+    for (std::uint64_t i = 0; i < central.count; i++) {
         const std::span<const unsigned char> entry = directory.Take(at, kCentralBytes);
         if (Word(entry, 0) != kCentralSignature) {
             Malformed(zip, "a central directory entry is damaged");
         }
-        const std::uint16_t flags = Half(entry, 8);
-        const std::uint16_t method = Half(entry, 10);
-        const std::uint32_t crc = Word(entry, 16);
-        std::uint64_t       packed = Word(entry, 20);
-        std::uint64_t       unpacked = Word(entry, 24);
-        const std::size_t   name_size = Half(entry, 28);
-        const std::size_t   extra_size = Half(entry, 30);
-        const std::size_t   comment_size = Half(entry, 32);
-        std::uint64_t       disk = Half(entry, 34);
-        std::uint64_t       local_at = Word(entry, 42);
+        CentralEntry      file;
+        file.flags = Half(entry, 8);
+        file.method = Half(entry, 10);
+        file.crc = Word(entry, 16);
+        file.packed = Word(entry, 20);
+        file.unpacked = Word(entry, 24);
+        const std::size_t name_size = Half(entry, 28);
+        const std::size_t extra_size = Half(entry, 30);
+        const std::size_t comment_size = Half(entry, 32);
+        file.disk = Half(entry, 34);
+        file.local_at = Word(entry, 42);
         // Taken together: the window then holds the name and its extra fields while they're read.
         const std::span<const unsigned char> whole = directory.Take(at, kCentralBytes + name_size + extra_size + comment_size);
         const std::span<const unsigned char> entry_name = whole.subspan(kCentralBytes, name_size);
         at += whole.size();
-        if (FoldPath(std::string_view(reinterpret_cast<const char *>(entry_name.data()), entry_name.size())) != wanted) {
-            continue;
-        }
+        file.name.assign(reinterpret_cast<const char *>(entry_name.data()), entry_name.size());
 
-        const std::string shown(reinterpret_cast<const char *>(entry_name.data()), entry_name.size());
         const std::span<const unsigned char> extra = whole.subspan(kCentralBytes + name_size, extra_size);
-        for (std::size_t field = 0; field + 4 <= extra.size();) {
+        for (std::size_t field = 0; field + 4 <= extra.size() && file.damaged.empty();) {
             const std::uint16_t id = Half(extra, field);
             const std::size_t   length = Half(extra, field + 2);
             if (length > extra.size() - field - 4) {
-                Malformed(zip, std::format("{}'s extra fields run past their end", shown));
+                file.damaged = std::format("{}'s extra fields run past their end", file.name);
+                break;
             }
             if (id == 1) {
                 // Only the values saturated in the entry are here, in this order.
                 const std::span<const unsigned char> values = extra.subspan(field + 4, length);
                 std::size_t                          next = 0;
-                const auto                           take = [&](std::size_t bytes) -> std::uint64_t {
-                    if (next + bytes > values.size()) {
-                        Malformed(zip, std::format("{}'s ZIP64 field is too short", shown));
+                const auto                           take = [&](std::uint64_t &value, std::size_t bytes) {
+                    if (!file.damaged.empty()) {
+                        return;
                     }
-                    const std::uint64_t value = bytes == 8 ? Long(values, next) : Word(values, next);
+                    if (next + bytes > values.size()) {
+                        file.damaged = std::format("{}'s ZIP64 field is too short", file.name);
+                        return;
+                    }
+                    value = bytes == 8 ? Long(values, next) : Word(values, next);
                     next += bytes;
-                    return value;
                 };
-                if (unpacked == 0xFFFFFFFF) {
-                    unpacked = take(8);
+                if (file.unpacked == 0xFFFFFFFF) {
+                    take(file.unpacked, 8);
                 }
-                if (packed == 0xFFFFFFFF) {
-                    packed = take(8);
+                if (file.packed == 0xFFFFFFFF) {
+                    take(file.packed, 8);
                 }
-                if (local_at == 0xFFFFFFFF) {
-                    local_at = take(8);
+                if (file.local_at == 0xFFFFFFFF) {
+                    take(file.local_at, 8);
                 }
-                if (disk == 0xFFFF) {
-                    disk = take(4);
+                if (file.disk == 0xFFFF) {
+                    take(file.disk, 4);
                 }
             }
             field += 4 + length;
         }
-        if (disk != 0) {
-            Malformed(zip, std::format("{} is on another disk", shown));
+        if (visit(std::move(file))) {
+            return;
         }
-        if ((flags & 1) != 0) {
-            Fail("{} in {} is encrypted", shown, Text(zip));
-        }
-        if (method != 0) {
-            Fail("{} in {} is compressed, where the game reads only stored files", shown, Text(zip));
-        }
-        if (packed != unpacked) {
-            Malformed(zip, std::format("{} is stored, yet its two sizes differ", shown));
-        }
-        if (unpacked > most) {
-            Fail("{} in {} is {} bytes, more than the {} expected", shown, Text(zip), unpacked, most);
-        }
-
-        // The local header, whose own name and extra field lengths say where the bytes start.
-        if (local_at > directory_at || directory_at - local_at < kLocalBytes) {
-            Malformed(zip, std::format("{}'s local header lies outside the files", shown));
-        }
-        std::array<unsigned char, kLocalBytes> local{};
-        reader.Read(local_at, local.data(), local.size());
-        if (Word(local, 0) != kLocalSignature || Half(local, 8) != method) {
-            Malformed(zip, std::format("{}'s local header is damaged", shown));
-        }
-        const std::uint64_t name_at = local_at + kLocalBytes;
-        const std::uint64_t data_at = name_at + Half(local, 26) + Half(local, 28);
-        if (data_at > directory_at || unpacked > directory_at - data_at) {
-            Malformed(zip, std::format("{}'s bytes lie outside the files", shown));
-        }
-        Bytes local_name(Half(local, 26));
-        reader.Read(name_at, local_name.data(), local_name.size());
-        if (!std::ranges::equal(local_name, entry_name)) {
-            Malformed(zip, std::format("{}'s local header names another file", shown));
-        }
-        Bytes bytes(static_cast<std::size_t>(unpacked));
-        reader.Read(data_at, bytes.data(), bytes.size());
-        if (~CrcUpdate(0xFFFFFFFF, bytes) != crc) {
-            Malformed(zip, std::format("{}'s bytes don't match their checksum", shown));
-        }
-        return bytes;
     }
-    return std::nullopt;
+}
+
+/** A listed file's bytes, its CRC-32 checked. */
+Bytes ReadEntry(const fs::path &zip, Reader &reader, const CentralDirectory &central, const CentralEntry &file, std::uint64_t most) {
+    const std::string &shown = file.name;
+    if (!file.damaged.empty()) {
+        Malformed(zip, file.damaged);
+    }
+    if (file.disk != 0) {
+        Malformed(zip, std::format("{} is on another disk", shown));
+    }
+    if ((file.flags & 1) != 0) {
+        Fail("{} in {} is encrypted", shown, Text(zip));
+    }
+    if (file.method != 0) {
+        Fail("{} in {} is compressed, where the game reads only stored files", shown, Text(zip));
+    }
+    if (file.packed != file.unpacked) {
+        Malformed(zip, std::format("{} is stored, yet its two sizes differ", shown));
+    }
+    if (file.unpacked > most) {
+        Fail("{} in {} is {} bytes, more than the {} expected", shown, Text(zip), file.unpacked, most);
+    }
+
+    // The local header, whose own name and extra field lengths say where the bytes start.
+    if (file.local_at > central.at || central.at - file.local_at < kLocalBytes) {
+        Malformed(zip, std::format("{}'s local header lies outside the files", shown));
+    }
+    std::array<unsigned char, kLocalBytes> local{};
+    reader.Read(file.local_at, local.data(), local.size());
+    if (Word(local, 0) != kLocalSignature || Half(local, 8) != file.method) {
+        Malformed(zip, std::format("{}'s local header is damaged", shown));
+    }
+    const std::uint64_t name_at = file.local_at + kLocalBytes;
+    const std::uint64_t data_at = name_at + Half(local, 26) + Half(local, 28);
+    if (data_at > central.at || file.unpacked > central.at - data_at) {
+        Malformed(zip, std::format("{}'s bytes lie outside the files", shown));
+    }
+    Bytes local_name(Half(local, 26));
+    reader.Read(name_at, local_name.data(), local_name.size());
+    if (!std::ranges::equal(local_name, std::span(reinterpret_cast<const unsigned char *>(file.name.data()), file.name.size()))) {
+        Malformed(zip, std::format("{}'s local header names another file", shown));
+    }
+    Bytes bytes(static_cast<std::size_t>(file.unpacked));
+    reader.Read(data_at, bytes.data(), bytes.size());
+    if (~CrcUpdate(0xFFFFFFFF, bytes) != file.crc) {
+        Malformed(zip, std::format("{}'s bytes don't match their checksum", shown));
+    }
+    return bytes;
+}
+
+} // namespace
+
+std::optional<Bytes> ReadStored(const fs::path &zip, std::string_view name, std::uint64_t most) {
+    Reader                     reader(zip);
+    const CentralDirectory     central = FindDirectory(zip, reader);
+    const std::string          wanted = FoldPath(name);
+    std::optional<CentralEntry> found;
+    Walk(zip, reader, central, [&](CentralEntry &&file) {
+        if (FoldPath(file.name) != wanted) {
+            return false;
+        }
+        found = std::move(file);
+        return true;
+    });
+    if (!found) {
+        return std::nullopt;
+    }
+    return ReadEntry(zip, reader, central, *found, most);
+}
+
+struct StoredArchive::Listed {
+    CentralDirectory                     central;
+    std::vector<CentralEntry>            entries;
+    std::mutex                           lock;    // what follows
+    std::vector<std::unique_ptr<Reader>> readers; // not in use: one is taken for each read, so threads read at once
+};
+
+StoredArchive::StoredArchive(fs::path zip) : zip_(std::move(zip)), listed_(std::make_unique<Listed>()) {
+    auto reader = std::make_unique<Reader>(zip_);
+    listed_->central = FindDirectory(zip_, *reader);
+    Walk(zip_, *reader, listed_->central, [this](CentralEntry &&file) {
+        files_.push_back(StoredFile{file.name, file.unpacked});
+        listed_->entries.push_back(std::move(file));
+        return false;
+    });
+    listed_->readers.push_back(std::move(reader));
+}
+
+StoredArchive::~StoredArchive() = default;
+
+Bytes StoredArchive::Read(std::size_t index, std::uint64_t most) const {
+    const CentralEntry     &file = listed_->entries.at(index);
+    std::unique_ptr<Reader> reader;
+    {
+        const std::lock_guard hold(listed_->lock);
+        if (!listed_->readers.empty()) {
+            reader = std::move(listed_->readers.back());
+            listed_->readers.pop_back();
+        }
+    }
+    if (!reader) {
+        reader = std::make_unique<Reader>(zip_);
+    }
+    Bytes bytes = ReadEntry(zip_, *reader, listed_->central, file, most);
+    const std::lock_guard hold(listed_->lock);
+    listed_->readers.push_back(std::move(reader));
+    return bytes;
 }
 
 } // namespace noktus::convert

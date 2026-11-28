@@ -6,8 +6,11 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <optional>
+#include <string>
 #include <string_view>
+#include <vector>
 
 #include "bytes.hpp"
 #include "raw.hpp"
@@ -26,5 +29,32 @@ std::uint64_t PackData(const std::filesystem::path &data, const std::filesystem:
  * Failure if the archive is malformed, the file is compressed or encrypted, or it's larger than `most` bytes.
  */
 std::optional<Bytes> ReadStored(const std::filesystem::path &zip, std::string_view name, std::uint64_t most = UINT64_MAX);
+
+/** A file a stored ZIP archive lists: its name as the archive gives it, and its size. */
+struct StoredFile {
+    std::string   name;
+    std::uint64_t size = 0;
+};
+
+/**
+ * A stored ZIP archive's listing, read once, and its files read by their place in it; as ReadStored reads one, and with its Failures. A
+ * file is checked only when it's read. Several threads may read at once.
+ */
+class StoredArchive {
+public:
+    explicit StoredArchive(std::filesystem::path zip);
+    StoredArchive(const StoredArchive &) = delete;
+    StoredArchive &operator=(const StoredArchive &) = delete;
+    ~StoredArchive();
+
+    const std::vector<StoredFile> &files() const { return files_; }
+    Bytes                          Read(std::size_t index, std::uint64_t most = UINT64_MAX) const;
+
+private:
+    struct Listed;
+    std::filesystem::path   zip_;
+    std::vector<StoredFile> files_;
+    std::unique_ptr<Listed> listed_;
+};
 
 } // namespace noktus::convert

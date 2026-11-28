@@ -14,4 +14,17 @@ namespace noktus::convert {
 /** A KTX2 file of `width` by `height` RGBA8 texels in sRGB, rows top first. */
 Bytes Ktx2(std::uint32_t width, std::uint32_t height, std::span<const unsigned char> rgba);
 
+/** A picture of RGBA8 texels, rows top first. */
+struct Rgba8 {
+    std::uint32_t width = 0;
+    std::uint32_t height = 0;
+    Bytes         rgba;
+};
+
+/**
+ * A KTX2 file as Ktx2 writes it, unpacked: one level of RGBA8 (sRGB or not), packed with Zstandard or stored. A Failure says why where it
+ * isn't one, or where it claims a picture larger than 16384 texels a side.
+ */
+Rgba8 ReadKtx2(std::span<const unsigned char> file);
+
 } // namespace noktus::convert

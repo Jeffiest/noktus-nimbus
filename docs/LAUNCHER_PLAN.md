@@ -151,4 +151,13 @@ SDL3 and Dear ImGui (MIT, vendored in `third_party/imgui`, drawn with SDL's own 
    sorts after the tag it was built after and before the next. One nightly a day at most, from `main`, only on days it changed; the
    oldest nightlies are deleted beyond the last 14, so the list stays short.
 
+12. **export-png** (decided 2026-11-08, lost with dcdata at slice 8). **Built 2026-11-28:** `noktus-convert export-png <data folder or
+   data.zip> <new folder>` writes every KTX2 under `textures/` as a PNG of the same texels (stb_image_write), every texture document with
+   its levels named as those PNGs, and copies the rest of `textures/`, the models' glTF bundles, their sidecars and `models.json`, so a
+   model's images open. It reads a data.zip in place (`StoredArchive`, the archive's listing, read on every thread at once), checks each
+   level a document names is a picture the data has, refuses names that would land outside its folder or collide, and builds in
+   `<folder>.part`, moved into place once whole. On the owner's disc it matched dcdata's export byte for byte, all 33,742 files, from the
+   folder and from data.zip, in about 7 to 10 s. Next: a button for it in the launcher's Mods page, since releases ship the launcher and not
+   `noktus-convert`.
+
 Each slice is reviewed, and each converter slice is proven against `dcdata`'s output on the owner's disc before the launcher relies on it.
