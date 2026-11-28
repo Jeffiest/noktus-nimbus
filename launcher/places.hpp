@@ -27,6 +27,9 @@ struct Places {
  */
 Places FindPlaces();
 
+/** Places::folder alone, found without making anything: FindPlaces makes the save folder where the game would, as the game does. */
+std::filesystem::path LauncherFolder();
+
 enum class DataState {
     Missing,    /**< Nothing there. */
     Unfinished, /**< Only what an interrupted setup left beside it. */

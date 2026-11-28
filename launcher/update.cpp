@@ -1133,7 +1133,7 @@ std::optional<int> UpdateFromConsole(int argc, char **argv) {
         }
         channel = *asked;
     }
-    Updater updater(FindPlaces().folder);
+    Updater updater(LauncherFolder());
     if (updater.state() == Updater::State::Unsupported) {
         std::printf("update: not for this build: %s\n", updater.why_unsupported().c_str());
         return 2;

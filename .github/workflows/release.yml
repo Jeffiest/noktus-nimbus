@@ -1,0 +1,223 @@
+# Releases (docs/BUILDING.md): the game built from Chronicle's noktus branch, with this repository at the commit that branch pins, for
+# Linux (in tools/linux-release's Ubuntu 22.04 container) and Windows, published here as noktus-<version>-<system>.zip, which the launcher
+# updates from.
+#
+# - Each night: a nightly, a pre-release, when Chronicle's noktus branch has changed since the last; the oldest nightlies beyond 14 go.
+# - By hand (Run workflow): with no version, a nightly now; with a version (1.0.0, or 1.0.0-rc.1), a release of it, made as a draft for its
+#   notes to be written and published from the Releases page. Its pre-release box decides who gets it: Stable follows releases not marked so.
+#
+# Chronicle's .gitmodules names this repository by SSH, for development; here every submodule is fetched over https. Chronicle is read with
+# this repository's own token, which reaches it only while it's public: were it made private, the workflow would need a token for it.
+name: Release
+
+on:
+  schedule:
+    - cron: "30 5 * * *"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "A release's version (1.0.0, 1.0.0-rc.1); empty for a nightly"
+        required: false
+        default: ""
+      chronicle_ref:
+        description: "Chronicle's branch or commit to build"
+        required: false
+        default: noktus
+      force:
+        description: "Build a nightly even if Chronicle hasn't changed"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  CHRONICLE: SirFancyBacon/Chronicle
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-24.04
+    outputs:
+      build: ${{ steps.plan.outputs.build }}
+      kind: ${{ steps.plan.outputs.kind }}
+      version: ${{ steps.plan.outputs.version }}
+      tag: ${{ steps.plan.outputs.tag }}
+      prerelease: ${{ steps.plan.outputs.prerelease }}
+      draft: ${{ steps.plan.outputs.draft }}
+      prune: ${{ steps.plan.outputs.prune }}
+      chronicle: ${{ steps.plan.outputs.chronicle }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: tools/release
+
+      - name: Plan the release
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          REF: ${{ inputs.chronicle_ref || 'noktus' }}
+          FORCE: ${{ inputs.force && '--force' || '' }}
+        run: |
+          set -euo pipefail
+          # The commit to build: a branch's head, or a commit as given.
+          if [[ "$REF" =~ ^[0-9a-f]{40}$ ]]; then
+            chronicle=$REF
+          else
+            chronicle=$(git ls-remote "https://github.com/$CHRONICLE.git" "refs/heads/$REF" | cut -f1)
+          fi
+          if [ -z "$chronicle" ]; then
+            echo "No branch $REF in $CHRONICLE" >&2
+            exit 1
+          fi
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[]' | jq -s . > releases.json
+          python3 tools/release/plan.py --releases releases.json --chronicle "$chronicle" --date "$(date -u +%Y%m%d)" \
+            --version "$VERSION" $FORCE | tee -a "$GITHUB_OUTPUT"
+
+  linux:
+    name: Build for Linux
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out Chronicle
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ env.CHRONICLE }}
+          ref: ${{ needs.plan.outputs.chronicle }}
+          submodules: false
+          persist-credentials: false
+
+      - name: Fetch the submodules over https
+        shell: bash
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # Development fetches by SSH; here https, with this workflow's token, which can read this repository.
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" submodule update --init tools/kazarov tools/noktus
+          git submodule status
+
+      - name: Build in the Ubuntu 22.04 container
+        run: tools/linux-release/build.sh "${{ needs.plan.outputs.version }}" port/build/linux-release
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux
+          path: port/build/linux-release/noktus-${{ needs.plan.outputs.version }}-linux-x64.zip
+          if-no-files-found: error
+
+  windows:
+    name: Build for Windows
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    runs-on: windows-2025
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Check out Chronicle
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ env.CHRONICLE }}
+          ref: ${{ needs.plan.outputs.chronicle }}
+          submodules: false
+          persist-credentials: false
+
+      - name: Fetch the submodules over https
+        shell: bash
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # Development fetches by SSH; here https, with this workflow's token, which can read this repository.
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" submodule update --init tools/kazarov tools/noktus
+          git submodule status
+
+      # The Vulkan loader is fetched to link against only: a player's GPU driver installs its own, so the release doesn't carry one.
+      - name: Install the toolchain and libraries
+        run: ./tools/windows/acquire.ps1 -Root $env:RUNNER_TEMP -VulkanLoader
+
+      - name: Configure
+        run: |
+          $loader = "$env:RUNNER_TEMP/deps/vulkan-runtime/VulkanRT-X64-1.4.363.0-Components/x64/vulkan-1.dll"
+          ./tools/windows/configure.ps1 -Root $env:RUNNER_TEMP -BuildDirectory $env:GITHUB_WORKSPACE/port/build/windows-release `
+            -BuildType Release -VulkanLibrary $loader -Version "${{ needs.plan.outputs.version }}"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Build
+        run: |
+          ./tools/windows/build.ps1 -Root $env:RUNNER_TEMP -BuildDirectory $env:GITHUB_WORKSPACE/port/build/windows-release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Make the release folder and its ZIP
+        run: |
+          $name = "noktus-${{ needs.plan.outputs.version }}-windows-x64"
+          $folder = "$env:RUNNER_TEMP/$name"
+          ./tools/windows/release.ps1 -Build port/build/windows-release -Folder $folder -Version "${{ needs.plan.outputs.version }}"
+          if (Test-Path "$folder/vulkan-1.dll") { throw "the release carries a Vulkan loader" }
+          # .NET's ZIP writer names entries with '/', which the launcher's updates require; the files at the archive's top.
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [System.IO.Compression.ZipFile]::CreateFromDirectory($folder, "$PWD/$name.zip")
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: noktus-${{ needs.plan.outputs.version }}-windows-x64.zip
+          if-no-files-found: error
+
+  publish:
+    name: Publish
+    needs: [plan, linux, windows]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          path: assets
+          merge-multiple: true
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          KIND: ${{ needs.plan.outputs.kind }}
+          CHRONICLE_COMMIT: ${{ needs.plan.outputs.chronicle }}
+          PRERELEASE: ${{ needs.plan.outputs.prerelease }}
+          DRAFT: ${{ needs.plan.outputs.draft }}
+        run: |
+          set -euo pipefail
+          # The tag goes on the Noktus commit the build used: the one Chronicle pins.
+          noktus=$(gh api "repos/$CHRONICLE/contents/tools/noktus?ref=$CHRONICLE_COMMIT" --jq .sha)
+          flags=()
+          [ "$PRERELEASE" = true ] && flags+=(--prerelease)
+          [ "$DRAFT" = true ] && flags+=(--draft)
+          if [ "$KIND" = nightly ]; then
+            title="Nightly $VERSION"
+            notes="A nightly build: the newest work, less tested than a release."
+          else
+            title="$VERSION"
+            notes="Notes to write before publishing."
+          fi
+          # plan.py finds the commit a nightly was built from in this line.
+          notes="$notes"$'\n\n'"Built from Chronicle $CHRONICLE_COMMIT with Noktus $noktus."
+          gh release create "$TAG" assets/*.zip --repo "$GITHUB_REPOSITORY" --target "$noktus" --title "$title" --notes "$notes" "${flags[@]}"
+
+      - name: Delete the oldest nightlies
+        if: needs.plan.outputs.prune != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRUNE: ${{ needs.plan.outputs.prune }}
+        run: |
+          for tag in $PRUNE; do
+            gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes
+          done

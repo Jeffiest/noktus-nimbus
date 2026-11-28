@@ -63,6 +63,31 @@ the folder never updates.
   - a nightly built after the full release `X.Y.Z`: `X.Y.(Z+1)-nightly.YYYYMMDD`;
   - a nightly built after a pre-release tag `T`: `T.nightly.YYYYMMDD`.
 
+## Releases
+
+The `Release` workflow (`.github/workflows/release.yml`) builds and publishes releases on this repository's Releases page.
+
+- **What it builds:** Chronicle's `noktus` branch, with this repository at the commit that branch pins. It fetches every submodule over
+  https.
+- **Each night:** a nightly, published as a pre-release, if the branch has changed since the last one. The oldest nightlies beyond 14 are
+  deleted.
+- **By hand** (Actions, Release, Run workflow):
+  - with no version, a nightly now;
+  - with a version (`1.0.0`, `1.0.0-rc.1`), a release of it, made as a **draft**.
+
+  Write a draft's notes on the Releases page, then publish it. Its pre-release box decides who gets it: the launcher's Stable channel
+  follows only releases not marked as pre-releases.
+- **Which version:** `tools/release/plan.py` works out each version (`plan.py --test` runs its cases).
+
+The Linux build runs in an Ubuntu 22.04 container (`tools/linux-release/` in Chronicle):
+
+- **Toolchain:** clang 22 with libc++ linked in, and SDL3, glslang and the Vulkan headers built from source.
+- **Where it runs:** Ubuntu 22.04 and later, Linux Mint 21 and later, and Debian 12 and later.
+- **The check:** each release is checked to need glibc 2.35 at most and no C++ library from the system.
+- **Locally:** `tools/linux-release/build.sh <version>` makes the same ZIP on any Linux machine with Podman or Docker.
+
+The Windows build runs on GitHub's Windows runner with `tools/windows`.
+
 ## Building Noktus on its own
 
 This repository also builds without the game: the renderer's libraries and tests, `noktus-convert` and `noktus-launcher`. It's a CMake

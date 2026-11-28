@@ -776,7 +776,7 @@ int Run() {
 
 int main(int argc, char **argv) {
     // What an update left behind: the old files it replaced, which a running launcher on Windows couldn't delete.
-    noktus::launcher::TidyAfterUpdate(noktus::launcher::FindPlaces().folder);
+    noktus::launcher::TidyAfterUpdate(noktus::launcher::LauncherFolder());
     if (const std::optional<int> status = noktus::launcher::UpdateFromConsole(argc, argv)) {
         return *status;
     }

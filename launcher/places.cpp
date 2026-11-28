@@ -130,10 +130,14 @@ std::string ToUtf8(const fs::path &path) {
     return std::string(reinterpret_cast<const char *>(text.data()), text.size());
 }
 
-Places FindPlaces() {
-    Places      places;
+fs::path LauncherFolder() {
     const char *base = SDL_GetBasePath();
-    places.folder = base != nullptr ? Absolute(FromUtf8(base)) : Absolute(WorkingFolder());
+    return base != nullptr ? Absolute(FromUtf8(base)) : Absolute(WorkingFolder());
+}
+
+Places FindPlaces() {
+    Places places;
+    places.folder = LauncherFolder();
     places.game = places.folder / (std::string("darkcloud") + kExecutableSuffix);
     places.launcher = places.folder / (std::string("noktus-launcher") + kExecutableSuffix);
     places.data = DataRoot(places.folder);

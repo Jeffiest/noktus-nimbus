@@ -160,7 +160,9 @@ if(NOKTUS_LAUNCHER)
         target_link_options(noktus_launcher PRIVATE -mwindows)
     elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         # A Linux release carries SDL3 beside the launcher, since most systems don't have it: the launcher looks in its own folder.
-        set_target_properties(noktus_launcher PROPERTIES BUILD_RPATH "\$ORIGIN" INSTALL_RPATH "\$ORIGIN")
+        # Linked with it as built, not CMake's build-tree run path, whose padding leaves an empty entry: the current folder, from which a
+        # planted library would load.
+        set_target_properties(noktus_launcher PROPERTIES BUILD_WITH_INSTALL_RPATH ON INSTALL_RPATH "\$ORIGIN")
         # As RUNPATH, as the game's is, so a player's LD_LIBRARY_PATH comes first for both.
         target_link_options(noktus_launcher PRIVATE -Wl,--enable-new-dtags)
     endif()
