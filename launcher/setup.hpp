@@ -3,12 +3,14 @@
 #include <atomic>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <mutex>
 #include <string>
 #include <thread>
 #include <vector>
 
 #include "places.hpp"
+#include "raw.hpp"
 
 struct SDL_Process;
 
@@ -50,6 +52,7 @@ public:
 
 private:
     void Begin(int stage);
+    void RunOnWorker(std::function<void(const convert::Report &)> work);
     void StartTool(const std::vector<std::string> &arguments);
     void ReadTool(bool last);
     void Heard(std::string line);

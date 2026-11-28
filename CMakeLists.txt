@@ -84,9 +84,11 @@ target_link_libraries(noktus_audio PUBLIC noktus PRIVATE SDL3::SDL3)
 
 # The converter: the game's data from the player's own disc, stage by stage (docs/LAUNCHER_PLAN.md). The launcher links it; noktus-convert is its
 # command line.
-add_library(noktus_convert STATIC convert/disc.cpp convert/index.cpp convert/containers.cpp convert/raw.cpp)
+add_library(noktus_convert STATIC convert/disc.cpp convert/index.cpp convert/containers.cpp convert/raw.cpp convert/gameplay.cpp
+    convert/sound.cpp convert/sound_formats.cpp)
 target_compile_features(noktus_convert PUBLIC cxx_std_23)
 target_include_directories(noktus_convert PUBLIC convert)
+target_include_directories(noktus_convert SYSTEM PRIVATE third_party)
 add_executable(noktus_convert_tool convert/main.cpp)
 set_target_properties(noktus_convert_tool PROPERTIES OUTPUT_NAME noktus-convert)
 target_link_libraries(noktus_convert_tool PRIVATE noktus_convert)

@@ -8,12 +8,18 @@
 
 #include "disc.hpp"
 #include "raw.hpp"
+#include "gameplay.hpp"
+#include "sound.hpp"
 
 namespace {
 
 int Usage() {
     std::fputs("usage: noktus-convert raw <disc image or folder> <data folder>\n"
-               "  raw   the disc's files as the game reads them, with its fixes, data.hd2 and languages.json\n",
+               "       noktus-convert gameplay <the game's gameplay documents> <data folder>\n"
+               "       noktus-convert sound <data folder>\n"
+               "  raw   the disc's files as the game reads them, with its fixes, data.hd2 and languages.json\n"
+               "  gameplay  the game's tables as documents, from assets/gameplay beside it\n"
+               "  sound the sound packs in a raw data folder, published for the audio engine\n",
                stderr);
     return 2;
 }
@@ -22,14 +28,35 @@ std::filesystem::path Path(const char *text) {
     return std::filesystem::path(std::u8string(reinterpret_cast<const char8_t *>(text), std::strlen(text)));
 }
 
+int Sound(const std::filesystem::path &data) {
+    using namespace noktus::convert;
+    const auto started = std::chrono::steady_clock::now();
+    Report     report;
+    report.say = [](std::string_view line) { std::printf("%.*s\n", static_cast<int>(line.size()), line.data()); };
+    const std::size_t packs = PublishSound(data, report);
+    std::printf("%zu sound packs in %.1f s\n", packs, std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count());
+    return 0;
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
-    if (argc != 4 || std::string_view(argv[1]) != "raw") {
+    const bool sound = argc == 3 && std::string_view(argv[1]) == "sound";
+    const bool gameplay = argc == 4 && std::string_view(argv[1]) == "gameplay";
+    if (!sound && !gameplay && (argc != 4 || std::string_view(argv[1]) != "raw")) {
         return Usage();
     }
     using namespace noktus::convert;
     try {
+        if (sound) {
+            return Sound(Path(argv[2]));
+        }
+        if (gameplay) {
+            Report report;
+            report.say = [](std::string_view line) { std::printf("%.*s\n", static_cast<int>(line.size()), line.data()); };
+            PublishGameplay(Path(argv[2]), Path(argv[3]), report);
+            return 0;
+        }
         const auto started = std::chrono::steady_clock::now();
         const Disc disc = OpenDisc(Path(argv[2]));
         std::printf("source: %s (%s)\n", argv[2], disc.image ? "disc image" : "folder");

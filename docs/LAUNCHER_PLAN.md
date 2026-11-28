@@ -61,6 +61,11 @@ SDL3 and Dear ImGui (MIT, vendored in `third_party/imgui`, drawn with SDL's own 
    byte-identical to `dcdata extract-raw`'s (5,436 files, 3.4 s), and a whole setup through the launcher, the rest still `dcdata`'s, to
    `dcdata extract`'s (42,692 files). The NTSC fixes and the PAL prototype's floor plates are untested for want of those discs.
 3. **Gameplay documents and sound.** Identical documents and WAVs.
+   **Built 2026-11-28:** `noktus-convert gameplay` copies the game's own documents from `assets/gameplay` beside it (Chronicle ships
+   `port/gameplay` there), and `noktus-convert sound` publishes the banks as WAV and `bank.json`, the sequences and the packs' lists. A whole
+   setup through the launcher, only the textures and models still `dcdata`'s, against `dcdata extract`'s: 42,692 files in both, 42,234
+   byte-identical, and 458 JSON documents equal in value. JSON is written by a different library, so its spacing and key order differ;
+   the gameplay documents are copied as Chronicle keeps them, readable, where Kazarov's seed held them compacted.
 4. **Textures.** Identical documents, and KTX2 that decodes to identical pixels.
 5. **Models.** Identical `models.json` and sidecars, glTF the game rebuilds every source from byte for byte (Chronicle's
    `ModelGltf.EveryPublishedSourceRebuildsByteForByte`).

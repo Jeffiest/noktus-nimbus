@@ -10,6 +10,8 @@
 #include <system_error>
 
 #include "disc.hpp"
+#include "gameplay.hpp"
+#include "sound.hpp"
 #include "raw.hpp"
 
 namespace noktus::launcher {
@@ -110,54 +112,66 @@ bool Setup::Start(const Places &places, const fs::path &disc, std::string &error
 void Setup::Begin(int stage) {
     stage_ = stage;
     doing_ = kDoing[stage - 1];
-    const std::string data = ToUtf8(Unfinished(places_.data));
+    copied_ = 0; // a stage of dcdata's says nothing of how far it's got
+    to_copy_ = 0;
+    const fs::path target = Unfinished(places_.data);
     switch (stage) {
         case 1:
-            // Noktus's own: the disc's files, on a thread, so the window keeps answering and the bar moves with the bytes.
-            worker_done_ = false;
-            worker_stop_ = false;
-            copied_ = 0;
-            to_copy_ = 0;
-            worker_failure_.clear();
-            worker_said_.clear(); // a stopped setup's, never handed over
-            worker_ = std::jthread([this, disc = disc_, target = Unfinished(places_.data)] {
-                try {
-                    convert::Report report;
-                    report.say = [this](std::string_view line) {
-                        std::lock_guard lock(worker_lock_);
-                        worker_said_.emplace_back(line);
-                    };
-                    report.progress = [this](const convert::RawProgress &now) {
-                        copied_ = now.bytes;
-                        to_copy_ = now.total_bytes;
-                        return !worker_stop_;
-                    };
-                    const convert::Disc opened = convert::OpenDisc(disc);
-                    KeepOnlySameDisc(opened, target);
-                    const convert::RawSummary summary = convert::ExtractRaw(opened, target, report);
-                    std::lock_guard           lock(worker_lock_);
-                    worker_said_.push_back(std::format("release: {}", summary.release));
-                    worker_said_.push_back(std::format("{} files: {} copied, {} already there", summary.files, summary.written, summary.kept));
-                } catch (const std::exception &error) {
-                    std::lock_guard lock(worker_lock_);
-                    worker_failure_ = error.what();
-                }
-                worker_done_ = true;
+            // The disc's files, and with them the bar moving with the bytes.
+            RunOnWorker([disc = disc_, target](const convert::Report &report) {
+                const convert::Disc opened = convert::OpenDisc(disc);
+                KeepOnlySameDisc(opened, target);
+                const convert::RawSummary summary = convert::ExtractRaw(opened, target, report);
+                report.say(std::format("release: {}", summary.release));
+                report.say(std::format("{} files: {} copied, {} already there", summary.files, summary.written, summary.kept));
             });
             break;
         case 2:
-            StartTool({"bake-assets", data, data});
+            StartTool({"bake-assets", ToUtf8(target), ToUtf8(target)});
             break;
         case 3:
-            StartTool({"publish-gameplay", data});
+            // The game's own documents, shipped beside it.
+            RunOnWorker([shipped = places_.folder / "assets" / "gameplay", target](const convert::Report &report) {
+                convert::PublishGameplay(shipped, target, report);
+            });
             break;
         case 4:
-            StartTool({"publish-sound", data});
+            RunOnWorker([target](const convert::Report &report) { convert::PublishSound(target, report); });
             break;
         default:
             PutInPlace();
             break;
     }
+}
+
+// Noktus's converter's stages run on a thread of their own, so the window keeps answering; what they say and how far they've got come back
+// through the lock and the atomics, which Poll reads.
+void Setup::RunOnWorker(std::function<void(const convert::Report &)> work) {
+    worker_done_ = false;
+    worker_stop_ = false;
+    copied_ = 0;
+    to_copy_ = 0;
+    worker_failure_.clear();
+    worker_said_.clear(); // a stopped setup's, never handed over
+    worker_ = std::jthread([this, work = std::move(work)] {
+        try {
+            convert::Report report;
+            report.say = [this](std::string_view line) {
+                std::lock_guard lock(worker_lock_);
+                worker_said_.emplace_back(line);
+            };
+            report.progress = [this](const convert::RawProgress &now) {
+                copied_ = now.bytes;
+                to_copy_ = now.total_bytes;
+                return !worker_stop_;
+            };
+            work(report);
+        } catch (const std::exception &error) {
+            std::lock_guard lock(worker_lock_);
+            worker_failure_ = error.what();
+        }
+        worker_done_ = true;
+    });
 }
 
 void Setup::StartTool(const std::vector<std::string> &arguments) {
@@ -212,7 +226,7 @@ void Setup::Poll() {
     if (state_ != State::Running) {
         return;
     }
-    if (stage_ == 1) {
+    if (worker_.joinable()) {
         // Whether it has finished is read first: what it said and why it failed are set before it says so, and all of it is taken below.
         const bool               finished = worker_done_;
         std::vector<std::string> lines;
@@ -228,9 +242,9 @@ void Setup::Poll() {
         if (finished) {
             worker_.join();
             if (!failure.empty()) {
-                Fail("Copying the disc's files stopped: " + failure);
+                Fail(std::format("{} stopped: {}", kDoing[stage_ - 1], failure));
             } else {
-                Begin(2);
+                Begin(stage_ + 1);
             }
         }
         return;
@@ -264,8 +278,8 @@ float Setup::done() const {
     for (int i = 0; i < stage_ - 1; i++) {
         share += kShare[i];
     }
-    if (stage_ == 1 && to_copy_ > 0) {
-        share += kShare[0] * static_cast<float>(copied_) / static_cast<float>(to_copy_);
+    if (to_copy_ > 0) { // the converter's own stages say how far they've got
+        share += kShare[stage_ - 1] * static_cast<float>(copied_) / static_cast<float>(to_copy_);
     }
     return share;
 }
