@@ -8,6 +8,8 @@
 #include <cmath>
 #include <cstdio>
 #include <format>
+#include <fstream>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -16,11 +18,14 @@
 #include <imgui.h>
 #include <imgui_impl_sdl3.h>
 #include <imgui_impl_sdlrenderer3.h>
+#include <nlohmann/json.hpp>
 
 #include "data_version.hpp"
+#include "look.hpp"
 #include "packs.hpp"
 #include "places.hpp"
 #include "setup.hpp"
+#include "update.hpp"
 
 namespace noktus::launcher {
 
@@ -28,14 +33,15 @@ namespace fs = std::filesystem;
 
 namespace {
 
-constexpr int   kWidth = 860;
-constexpr int   kHeight = 600;
-constexpr float kFontPixels = 15.0f;
+constexpr int kWidth = 900;
+constexpr int kHeight = 640;
 
-enum class Page { Play, Setup, Mods };
+enum class Page { Play, Setup, Mods, Updates };
 
 struct Launcher {
     SDL_Window   *window = nullptr;
+    Fonts         fonts;
+    bool          wizard = false; // a first start, with no data: the setup's steps alone, until the game is set up
     Places        places;
     DataState     data = DataState::Missing;
     std::optional<int> version; // the data's layout, if there's data
@@ -44,6 +50,8 @@ struct Launcher {
     std::string   disc;                // what the player picked, as text
     std::string   message;             // a problem to show, in words
     Setup         setup;
+    std::unique_ptr<Updater> updater;
+    bool          check_updates = true; // when the launcher opens: the player's setting
     PackList      packs;
     bool          packs_changed = false;
     std::string   packs_saved;
@@ -146,13 +154,12 @@ bool Ready(const Launcher &launcher) {
 void PlayPage(Launcher &launcher) {
     std::error_code error;
     const bool      game = fs::exists(launcher.places.game, error);
-    ImGui::TextWrapped("%s", DataWords(launcher.data));
-    if (const char *age = AgeWords(launcher)) {
+    if (const char *age = AgeWords(launcher)) { // the header says whether it's set up
         ImGui::TextWrapped("%s", age);
     }
     ImGui::Spacing();
     ImGui::BeginDisabled(!Ready(launcher) || !game || launcher.setup.state() == Setup::State::Running);
-    if (ImGui::Button("Play", ImVec2(ImGui::GetFontSize() * 10.0f, ImGui::GetFontSize() * 2.5f))) {
+    if (PrimaryButton(launcher.fonts, "Play", ImVec2(ImGui::GetFontSize() * 9.0f, ImGui::GetFontSize() * 2.6f))) {
         Play(launcher);
     }
     ImGui::EndDisabled();
@@ -162,14 +169,16 @@ void PlayPage(Launcher &launcher) {
         ImGui::TextWrapped("Set the game up from your disc first, on the Setup page.");
     }
     ImGui::Spacing();
+    ImGui::Spacing();
     ImGui::SeparatorText("Folders");
     const auto row = [&](const char *button, const fs::path &folder) {
         ImGui::PushID(button);
-        if (ImGui::Button(button)) {
+        if (ImGui::Button(button, ImVec2(ImGui::GetFontSize() * 5.0f, 0.0f))) {
             Open(launcher, folder);
         }
         ImGui::SameLine();
-        ImGui::TextUnformatted(ToUtf8(folder).c_str());
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextDisabled("%s", ToUtf8(folder).c_str());
         ImGui::PopID();
     };
     row("Data", launcher.data == DataState::Archive ? launcher.places.archive.parent_path() : launcher.places.data);
@@ -177,13 +186,20 @@ void PlayPage(Launcher &launcher) {
     row("Mods", launcher.places.packs);
 }
 
-void SetupPage(Launcher &launcher) {
-    Setup &setup = launcher.setup;
-    ImGui::TextWrapped("The game needs your own Dark Cloud disc: an image of it (.iso), or the disc itself or a copy of its files (the folder "
-                       "holding DATA.DAT and DATA.HD2). Nothing is changed on the disc, and nothing made from it leaves this computer.");
-    ImGui::Spacing();
-    const bool running = setup.state() == Setup::State::Running;
-    ImGui::BeginDisabled(running);
+// An update being put in place restarts the launcher when it's done, which would stop a setup part way.
+bool Installing(const Launcher &launcher) {
+    return launcher.updater != nullptr && launcher.updater->state() == Updater::State::Installing;
+}
+
+void StartSetup(Launcher &launcher) {
+    std::string error;
+    if (!launcher.setup.Start(launcher.places, FromUtf8(launcher.disc), launcher.pack, error)) {
+        launcher.message = error;
+    }
+}
+
+// Where the disc is, and whether to pack: what a setup needs from the player.
+void DiscChooser(Launcher &launcher) {
     const ImGuiStyle &style = ImGui::GetStyle();
     const float       buttons = ImGui::CalcTextSize("Disc image...").x + ImGui::CalcTextSize("Disc folder...").x + style.FramePadding.x * 4.0f +
                           style.ItemSpacing.x * 2.0f;
@@ -198,22 +214,63 @@ void SetupPage(Launcher &launcher) {
     if (ImGui::Button("Disc folder...")) {
         SDL_ShowOpenFolderDialog(Picked, &launcher, launcher.window, nullptr, false);
     }
-    ImGui::Spacing();
-    ImGui::BeginDisabled(launcher.disc.empty());
-    const bool there = launcher.data == DataState::Folder || launcher.data == DataState::Archive;
-    if (ImGui::Button(there ? "Set up again" : "Set up")) {
-        std::string error;
-        if (!setup.Start(launcher.places, FromUtf8(launcher.disc), launcher.pack, error)) {
-            launcher.message = error;
-        }
-    }
-    ImGui::EndDisabled();
-    ImGui::SameLine();
     ImGui::Checkbox("Pack into one file", &launcher.pack);
     ImGui::SetItemTooltip("The data as one file, data.zip, which the game loads faster than thousands of files, most of all on Windows. Packing "
                           "needs as much free room again while it runs.");
+}
+
+// How a setup is going, and what it has said.
+void SetupProgress(Launcher &launcher) {
+    Setup     &setup = launcher.setup;
+    const bool running = setup.state() == Setup::State::Running;
+    ImGui::ProgressBar(setup.done(), ImVec2(-1.0f, ImGui::GetFontSize() * 1.6f),
+                       std::format("{} of {}: {}", std::min(setup.stage(), Setup::kStages), Setup::kStages, setup.doing()).c_str());
+    if (running) {
+        // The converter says nothing between stages, some of which take minutes: something has to show it hasn't stopped.
+        const int dots = static_cast<int>(SDL_GetTicks() / 400 % 4);
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextDisabled("Working%.*s", dots, "...");
+        ImGui::SameLine();
+        if (ImGui::Button("Stop")) {
+            setup.Stop();
+        }
+    } else if (setup.state() == Setup::State::Failed) {
+        ImGui::PushTextWrapPos();
+        ImGui::TextColored(ProblemColour(), "%s", setup.failure().c_str());
+        ImGui::PopTextWrapPos();
+    } else if (setup.state() == Setup::State::Stopped) {
+        ImGui::TextDisabled("Stopped. Setting up again carries on from what was done.");
+    }
+    ImGui::BeginChild("said", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders);
+    for (const std::string &line : setup.said()) {
+        ImGui::TextDisabled("%s", line.c_str());
+    }
+    if (running && ImGui::GetScrollY() >= ImGui::GetScrollMaxY()) {
+        ImGui::SetScrollHereY(1.0f);
+    }
+    ImGui::EndChild();
+}
+
+constexpr const char *kDiscWords = "The game needs your own Dark Cloud disc: an image of it (.iso), or the disc itself or a copy of its files (the "
+                                   "folder holding DATA.DAT and DATA.HD2). Nothing is changed on the disc, and nothing made from it leaves this "
+                                   "computer.";
+
+void SetupPage(Launcher &launcher) {
+    Setup     &setup = launcher.setup;
+    const bool running = setup.state() == Setup::State::Running;
+    ImGui::TextWrapped("%s", kDiscWords);
+    ImGui::Spacing();
+    ImGui::BeginDisabled(running);
+    DiscChooser(launcher);
+    ImGui::Spacing();
+    ImGui::BeginDisabled(launcher.disc.empty() || Installing(launcher));
+    const bool there = launcher.data == DataState::Folder || launcher.data == DataState::Archive;
+    if (PrimaryButton(launcher.fonts, there ? "Set up again" : "Set up")) {
+        StartSetup(launcher);
+    }
     ImGui::EndDisabled();
-    ImGui::PushStyleColor(ImGuiCol_Text, style.Colors[ImGuiCol_TextDisabled]);
+    ImGui::EndDisabled();
+    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]);
     if (there && !running) {
         ImGui::TextWrapped("Setting up again replaces the data once the new data is whole. Saves and mods aren't touched.");
     }
@@ -223,29 +280,57 @@ void SetupPage(Launcher &launcher) {
 
     if (setup.state() != Setup::State::Idle) {
         ImGui::Spacing();
-        ImGui::ProgressBar(setup.done(), ImVec2(-1.0f, 0.0f),
-                           std::format("{} of {}: {}", std::min(setup.stage(), Setup::kStages), Setup::kStages, setup.doing()).c_str());
-        if (running) {
-            // The converter says nothing between stages, some of which take minutes: something has to show it hasn't stopped.
-            const int dots = static_cast<int>(SDL_GetTicks() / 400 % 4);
-            ImGui::TextDisabled("Working%.*s", dots, "...");
-            ImGui::SameLine();
-            if (ImGui::Button("Stop")) {
-                setup.Stop();
-            }
-        } else if (setup.state() == Setup::State::Failed) {
-            ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.4f, 1.0f), "%s", setup.failure().c_str());
-        } else if (setup.state() == Setup::State::Done) {
+        if (setup.state() == Setup::State::Done) {
             ImGui::TextUnformatted("The game is set up.");
         }
-        ImGui::BeginChild("said", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders);
-        for (const std::string &line : setup.said()) {
-            ImGui::TextUnformatted(line.c_str());
+        SetupProgress(launcher);
+    }
+}
+
+// The first start: the disc, the setup, then play, one step at a time and nothing else, until the game is set up.
+void Wizard(Launcher &launcher) {
+    static constexpr const char *kSteps[] = {"Your disc", "Setting up", "Play"};
+    Setup      &setup = launcher.setup;
+    const bool  running = setup.state() == Setup::State::Running;
+    const bool  done = setup.state() == Setup::State::Done && Ready(launcher);
+    const int   step = done ? 2 : running ? 1 : 0;
+    ImGui::Spacing();
+    StepMarks(launcher.fonts, kSteps, step);
+    ImGui::Spacing();
+    ImGui::Separator();
+    ImGui::Spacing();
+    if (step == 0) {
+        Heading(launcher.fonts, "Welcome. Let's set Dark Cloud up from your disc.");
+        ImGui::TextWrapped("%s It takes a few minutes, once.", kDiscWords);
+        ImGui::Spacing();
+        DiscChooser(launcher);
+        ImGui::Spacing();
+        ImGui::BeginDisabled(launcher.disc.empty() || Installing(launcher));
+        if (PrimaryButton(launcher.fonts, "Set up", ImVec2(ImGui::GetFontSize() * 9.0f, ImGui::GetFontSize() * 2.2f))) {
+            StartSetup(launcher);
         }
-        if (running && ImGui::GetScrollY() >= ImGui::GetScrollMaxY()) {
-            ImGui::SetScrollHereY(1.0f);
+        ImGui::EndDisabled();
+        if (setup.state() == Setup::State::Failed || setup.state() == Setup::State::Stopped) {
+            ImGui::Spacing();
+            SetupProgress(launcher);
         }
-        ImGui::EndChild();
+    } else if (step == 1) {
+        Heading(launcher.fonts, "Setting up. This takes a few minutes.");
+        ImGui::TextDisabled("Closing the window stops it; the next setup carries on from where it got to.");
+        ImGui::Spacing();
+        SetupProgress(launcher);
+    } else {
+        Heading(launcher.fonts, "Dark Cloud is set up.");
+        ImGui::TextWrapped("Saves, mods and the game's data are in the folders on the Play page.");
+        ImGui::Spacing();
+        if (PrimaryButton(launcher.fonts, "Play", ImVec2(ImGui::GetFontSize() * 9.0f, ImGui::GetFontSize() * 2.6f))) {
+            Play(launcher);
+        }
+        ImGui::Spacing();
+        if (ImGui::Button("Show the launcher")) {
+            launcher.wizard = false;
+            launcher.page_chosen = false;
+        }
     }
 }
 
@@ -253,7 +338,7 @@ void ModsPage(Launcher &launcher) {
     PackList &list = launcher.packs;
     ImGui::TextWrapped("Packs that are on load in this order: where two change the same thing, the lower one wins. The game reads this when it starts.");
     if (!list.problem.empty()) {
-        ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f), "%s", list.problem.c_str());
+        ImGui::TextColored(ProblemColour(), "%s", list.problem.c_str());
     }
     if (list.packs.empty()) {
         ImGui::Spacing();
@@ -275,7 +360,7 @@ void ModsPage(Launcher &launcher) {
             ImGui::TextUnformatted(pack.name.c_str());
             if (pack.missing) {
                 ImGui::SameLine();
-                ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f), "(missing)");
+                ImGui::TextColored(ProblemColour(), "(missing)");
             } else if (pack.shipped) {
                 ImGui::SameLine();
                 ImGui::TextDisabled(pack.player ? "(your copy of one the game has)" : "(comes with the game)");
@@ -336,6 +421,112 @@ void ModsPage(Launcher &launcher) {
     }
 }
 
+// The launcher's own settings, beside the game's in the save folder.
+fs::path SettingsFile(const Launcher &launcher) {
+    return launcher.places.save / "launcher.json";
+}
+
+void LoadSettings(Launcher &launcher) {
+    std::ifstream        stream(SettingsFile(launcher));
+    const nlohmann::json settings = nlohmann::json::parse(stream, nullptr, false);
+    if (const auto found = settings.is_object() ? settings.find("check_for_updates") : settings.end(); found != settings.end() &&
+                                                                                                           found->is_boolean()) {
+        launcher.check_updates = found->get<bool>();
+    }
+}
+
+void SaveSettings(Launcher &launcher) {
+    std::error_code error;
+    fs::create_directories(launcher.places.save, error);
+    std::ofstream stream(SettingsFile(launcher), std::ios::trunc);
+    stream << nlohmann::json{{"check_for_updates", launcher.check_updates}}.dump(2) << '\n';
+    if (!stream) {
+        launcher.message = "Can't save the launcher's settings in " + ToUtf8(SettingsFile(launcher)) + ".";
+    }
+}
+
+void UpdatesPage(Launcher &launcher) {
+    Updater          &updater = *launcher.updater;
+    const std::string version = LauncherVersion();
+    using State = Updater::State;
+    if (updater.state() == State::Unsupported) {
+        ImGui::TextWrapped("%s", updater.why_unsupported().c_str());
+        return;
+    }
+    ImGui::TextDisabled("This is version %s.", version.c_str());
+    if (ImGui::Checkbox("Look for updates when the launcher opens", &launcher.check_updates)) {
+        SaveSettings(launcher);
+    }
+    ImGui::SetItemTooltip("Asks GitHub, where the releases are, once each time the launcher opens. Nothing is installed without you.");
+    ImGui::Spacing();
+    const Release &release = updater.release();
+    switch (updater.state()) {
+        case State::Unsupported:
+        case State::Idle:
+            break;
+        case State::Checking:
+            ImGui::TextDisabled("Looking for an update...");
+            break;
+        case State::UpToDate:
+            ImGui::TextWrapped("%s", updater.note().empty() ? "This is the newest version." : updater.note().c_str());
+            break;
+        case State::Available:
+        case State::Downloading:
+        case State::Ready:
+        case State::Installing:
+            Heading(launcher.fonts, std::format("Version {} is out.", release.name).c_str());
+            if (updater.state() == State::Available) {
+                if (PrimaryButton(launcher.fonts, "Download")) {
+                    updater.Download();
+                }
+                ImGui::SameLine();
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextDisabled("%.0f MB", static_cast<double>(release.asset_size) / 1e6);
+            } else if (updater.state() == State::Ready) {
+                // Restarting would stop a setup part way through a stage.
+                ImGui::BeginDisabled(launcher.setup.state() == Setup::State::Running);
+                if (PrimaryButton(launcher.fonts, "Install and restart")) {
+                    updater.Install();
+                }
+                ImGui::EndDisabled();
+                ImGui::SameLine();
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextDisabled("Close the game first. Your data, saves and mods stay as they are.");
+            } else {
+                ImGui::ProgressBar(updater.progress(), ImVec2(-1.0f, 0.0f),
+                                   updater.state() == State::Downloading ? "Downloading" : "Installing");
+                if (updater.state() == State::Downloading && ImGui::Button("Stop")) {
+                    updater.Stop();
+                }
+            }
+            if (!updater.note().empty() && updater.state() == State::Ready) {
+                ImGui::TextDisabled("%s", updater.note().c_str());
+            }
+            if (!release.notes.empty()) {
+                ImGui::SeparatorText("What's new");
+                ImGui::BeginChild("notes", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders);
+                ImGui::PushTextWrapPos();
+                ImGui::TextUnformatted(release.notes.c_str());
+                ImGui::PopTextWrapPos();
+                ImGui::EndChild();
+            }
+            return;
+        case State::Done:
+            ImGui::TextUnformatted("Installed. The launcher is starting again.");
+            return;
+        case State::Failed:
+            ImGui::PushTextWrapPos();
+            ImGui::TextColored(ProblemColour(), "%s", updater.failure().c_str());
+            ImGui::PopTextWrapPos();
+            break;
+    }
+    ImGui::BeginDisabled(updater.busy());
+    if (ImGui::Button("Look now")) {
+        updater.Check();
+    }
+    ImGui::EndDisabled();
+}
+
 void Frame(Launcher &launcher) {
     {
         SDL_LockMutex(launcher.picked_lock);
@@ -345,6 +536,15 @@ void Frame(Launcher &launcher) {
         }
         SDL_UnlockMutex(launcher.picked_lock);
     }
+    launcher.updater->Poll();
+    if (launcher.updater->state() == Updater::State::Done && !launcher.quit) {
+        std::string error;
+        if (RestartLauncher(launcher.places.launcher, error)) {
+            launcher.quit = true;
+        } else {
+            launcher.message = "Installed, but the launcher didn't start again: " + error + " Start it yourself.";
+        }
+    }
     const Setup::State before = launcher.setup.state();
     launcher.setup.Poll();
     if (before == Setup::State::Running && launcher.setup.state() != Setup::State::Running) {
@@ -353,7 +553,11 @@ void Frame(Launcher &launcher) {
     Page first = Ready(launcher) ? Page::Play : Page::Setup;
     if (const char *asked = SDL_getenv("NOKTUS_LAUNCHER_PAGE")) {
         const std::string_view name = asked;
-        first = name == "mods" ? Page::Mods : name == "setup" ? Page::Setup : name == "play" ? Page::Play : first;
+        first = name == "mods"      ? Page::Mods
+                : name == "setup"   ? Page::Setup
+                : name == "play"    ? Page::Play
+                : name == "updates" ? Page::Updates
+                                    : first;
     }
 
     const ImGuiViewport *viewport = ImGui::GetMainViewport();
@@ -361,17 +565,19 @@ void Frame(Launcher &launcher) {
     ImGui::SetNextWindowSize(viewport->WorkSize);
     ImGui::Begin("launcher", nullptr,
                  ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus);
-    ImGui::TextUnformatted("Dark Cloud");
-    ImGui::SameLine();
-    ImGui::TextDisabled("%s", DataWords(launcher.data));
+    DrawHeader(launcher.fonts, launcher.wizard ? "Setting the game up" : DataWords(launcher.data));
     if (!launcher.message.empty()) {
-        ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.4f, 1.0f), "%s", launcher.message.c_str());
+        ImGui::PushTextWrapPos(ImGui::GetContentRegionMax().x - ImGui::GetFontSize() * 3.0f);
+        ImGui::TextColored(ProblemColour(), "%s", launcher.message.c_str());
+        ImGui::PopTextWrapPos();
         ImGui::SameLine();
         if (ImGui::SmallButton("OK")) {
             launcher.message.clear();
         }
     }
-    if (ImGui::BeginTabBar("pages")) {
+    if (launcher.wizard) {
+        Wizard(launcher);
+    } else if (ImGui::BeginTabBar("pages")) {
         const auto tab = [&](const char *name, Page page, void (*draw)(Launcher &)) {
             const bool choose = !launcher.page_chosen && page == first;
             if (ImGui::BeginTabItem(name, nullptr, choose ? ImGuiTabItemFlags_SetSelected : 0)) {
@@ -382,6 +588,9 @@ void Frame(Launcher &launcher) {
         tab("Play", Page::Play, PlayPage);
         tab("Setup", Page::Setup, SetupPage);
         tab("Mods", Page::Mods, ModsPage);
+        // Named for what's waiting, so an update found as the launcher opens is seen without opening the page.
+        const bool waiting = launcher.updater->state() == Updater::State::Available || launcher.updater->state() == Updater::State::Ready;
+        tab(waiting ? "Updates (new)###updates" : "Updates###updates", Page::Updates, UpdatesPage);
         launcher.page_chosen = true;
         ImGui::EndTabBar();
     }
@@ -450,22 +659,30 @@ int Run() {
     ImGuiIO &io = ImGui::GetIO();
     io.IniFilename = nullptr;
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
-    ImGui::StyleColorsDark();
-    ImGui::GetStyle().ScaleAllSizes(scale);
-    ImFontConfig font;
-    font.SizePixels = std::round(kFontPixels * scale);
-    io.Fonts->AddFontDefault(&font);
+    // Chronicle ships its title font beside the game; Noktus has none of its own to give the game's name.
+    launcher.fonts = ApplyLook(scale, launcher.places.folder / "assets" / "fonts" / "ChronicleTitle-Bold.ttf");
+    launcher.wizard = launcher.data == DataState::Missing || launcher.data == DataState::Unfinished;
+    launcher.updater = std::make_unique<Updater>(launcher.places.folder);
+    LoadSettings(launcher);
+    if (launcher.check_updates && launcher.updater->state() != Updater::State::Unsupported && SDL_getenv("NOKTUS_LAUNCHER_SHOT") == nullptr) {
+        launcher.updater->Check();
+    }
+    if (const char *wizard = SDL_getenv("NOKTUS_LAUNCHER_WIZARD")) {
+        launcher.wizard = std::string_view(wizard) == "1";
+    }
     ImGui_ImplSDL3_InitForSDLRenderer(launcher.window, renderer);
     ImGui_ImplSDLRenderer3_Init(renderer);
 
     // A test hook: NOKTUS_LAUNCHER_SHOT=<file.bmp> writes the window's own picture after a few frames and closes it, so the launcher can be
     // looked at without capturing anyone's desktop. NOKTUS_LAUNCHER_PAGE=play, setup or mods picks the page.
+    // NOKTUS_LAUNCHER_WIZARD=1 or 0 shows the first start's steps or not, whatever the data.
     const char *shot = SDL_getenv("NOKTUS_LAUNCHER_SHOT");
     int         frames = 0;
     while (!launcher.quit) {
         SDL_Event event;
         // Nothing moves on its own but a setup, so the window sleeps until something happens, or a moment while one runs.
-        if (SDL_WaitEventTimeout(&event, shot != nullptr ? 1 : launcher.setup.state() == Setup::State::Running ? 100 : 500)) {
+        const bool moving = launcher.setup.state() == Setup::State::Running || launcher.updater->busy();
+        if (SDL_WaitEventTimeout(&event, shot != nullptr ? 1 : moving ? 100 : 500)) {
             do {
                 ImGui_ImplSDL3_ProcessEvent(&event);
                 if (event.type == SDL_EVENT_QUIT ||
@@ -500,6 +717,7 @@ int Run() {
 
     // A setup still running is stopped: closing the window is how the player says no.
     launcher.setup.Stop();
+    launcher.updater->Stop();
     ImGui_ImplSDLRenderer3_Shutdown();
     ImGui_ImplSDL3_Shutdown();
     ImGui::DestroyContext();
@@ -515,6 +733,11 @@ int Run() {
 } // namespace noktus::launcher
 
 int main(int argc, char **argv) {
+    // What an update left behind: the old files it replaced, which a running launcher on Windows couldn't delete.
+    noktus::launcher::TidyAfterUpdate(noktus::launcher::FindPlaces().folder);
+    if (const std::optional<int> status = noktus::launcher::UpdateFromConsole(argc, argv)) {
+        return *status;
+    }
     if ((argc == 3 || (argc == 4 && std::string_view(argv[3]) == "--folder")) && std::string_view(argv[1]) == "--setup") {
         return noktus::launcher::SetupFromConsole(argv[2], argc == 3);
     }

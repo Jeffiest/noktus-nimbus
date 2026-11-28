@@ -109,6 +109,32 @@ SDL3 and Dear ImGui (MIT, vendored in `third_party/imgui`, drawn with SDL's own 
    `noktus-launcher` in dcdata's place, and the `run` flows set the data up with `noktus-launcher --setup <disc> --folder`. A fresh build
    with no Rust on the path passes every test. Lost with dcdata, to come back in `noktus-convert`: `export-png`, the KTX2-to-PNG export
    for modders (decided 2026-11-08). `noktus-convert` itself is built in the Linux and macOS trees but not packaged.
-9. **Updates.**
+9. **Updates.** Decided by the owner, 2026-11-28: from this repository's GitHub releases (SirFancyBacon/noktus-nimbus); the launcher
+   checks once each time it opens, with a setting to turn that off, shows what's new, and installs only when the player says so, each
+   download checked against the SHA-256 GitHub gives for it. Not in the Flatpak, which Flatpak updates. A build without a release version
+   (a developer's) doesn't check.
+   **Built 2026-11-28:** `launcher/update` (the Updates page and `--check-update`, `--update`), `launcher/http` (WinHTTP on Windows,
+   libcurl opened at run time elsewhere, so the launcher starts without it) and `launcher/unzip` (an inflater of its own). It reads the
+   repository's last 30 releases, drafts aside and pre-releases included (a beta updates too), and offers the newest with this system's
+   file: a ZIP whose name ends `windows-x64.zip` or `linux-x64.zip`, holding the release folder's files at its top. Downloaded beside the
+   launcher, checked against GitHub's SHA-256, it swaps the release's files in one by one, each old one moved aside and put back if
+   anything fails. A release says which files are its own in `release.json` (`noktus-launcher --write-release-manifest <folder> <version>
+   <top>...`, which Chronicle's release scripts run with the items they copied): only files it or the old one lists are ever replaced or
+   removed, a file of the player's where a release would put one stops the install, and a folder without the list, such as one a release
+   was unzipped into beside other files, isn't updated at all. The player's data, data.zip, saves and datapacks are never in one. The
+   launcher then starts again, and an install stopped part way is put back at the next start. A build's version is `-DNOKTUS_RELEASE_VERSION`; without one it doesn't look. Tested against a stand-in for GitHub (46 cases:
+   a full install, pre-releases and drafts, wrong checksums, cut downloads, unsafe names, a swap that fails, an install killed part way)
+   and once against GitHub itself. Not yet usable: the repository is private, and GitHub answers 404 to anyone else, which the launcher
+   reports as "none are published yet, or the repository isn't public"; nothing builds the release ZIPs or sets the version yet; WinHTTP
+   hasn't run.
+10. **The look** (the owner, 2026-11-28: "our current one is pretty ugly"; "night sky" chosen): a header with "Dark Cloud" in the
+   project's own title font over a deep blue-violet sky with a pale moon, body text in a real typeface, warm gold for the main buttons,
+   and a first-run wizard that walks a player with no data through choosing the disc and setting up. The disc's own art can't be used:
+   it stays on the player's machine.
+   **Built 2026-11-28:** `launcher/look` sets the theme (night blues, gold for each page's main button), draws the header's sky, stars
+   and crescent moon, and loads Source Sans 3 (`third_party/source-sans`, OFL, built in). The game's name is in Chronicle's title font
+   when Chronicle ships it beside the game (`assets/fonts`), and in Source Sans otherwise: that font's capitals are fitted to the disc's
+   painted lettering, so it stays out of this repository. A start with no data shows only the wizard's three steps (your disc, setting
+   up, play); `NOKTUS_LAUNCHER_WIZARD=1` or `0` forces it for the window's test pictures.
 
 Each slice is reviewed, and each converter slice is proven against `dcdata`'s output on the owner's disc before the launcher relies on it.

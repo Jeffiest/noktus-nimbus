@@ -115,18 +115,24 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(noktus_convert PRIVATE -ffp-contract=off)
 endif()
 target_include_directories(noktus_convert PUBLIC convert)
-# The motions' English names (third_party/kazarov, under Kazarov's MIT licence), built into the converter so that a setup needs nothing beside
-# it. Written only when they change, so a configure doesn't rebuild it.
-set(NOKTUS_MOTION_NAMES ${CMAKE_CURRENT_SOURCE_DIR}/third_party/kazarov/motion_names.json)
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${NOKTUS_MOTION_NAMES})
-file(READ ${NOKTUS_MOTION_NAMES} noktus_motion_names HEX)
-string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," noktus_motion_names "${noktus_motion_names}")
-file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/generated/motion_names_table.cpp.new
-    "// Made by CMakeLists.txt from third_party/kazarov/motion_names.json.\n#include <cstddef>\nnamespace noktus::convert {\n"
-    "extern const unsigned char kMotionNamesTable[] = {${noktus_motion_names}};\n"
-    "extern const std::size_t kMotionNamesTableSize = sizeof(kMotionNamesTable);\n}\n")
-configure_file(${CMAKE_CURRENT_BINARY_DIR}/generated/motion_names_table.cpp.new ${CMAKE_CURRENT_BINARY_DIR}/generated/motion_names_table.cpp COPYONLY)
-target_sources(noktus_convert PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated/motion_names_table.cpp)
+# A file built into a target as `extern const unsigned char <symbol>[]` and `<symbol>Size` in `namespace_`, so the program needs nothing beside
+# it. Written only when the file changes, so a configure doesn't rebuild it.
+function(noktus_embed target namespace_ symbol file)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${file})
+    file(READ ${file} bytes HEX)
+    string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," bytes "${bytes}")
+    file(RELATIVE_PATH shown ${CMAKE_CURRENT_SOURCE_DIR} ${file})
+    set(made ${CMAKE_CURRENT_BINARY_DIR}/generated/${symbol}.cpp)
+    file(WRITE ${made}.new
+        "// Made by CMakeLists.txt from ${shown}.\n#include <cstddef>\nnamespace ${namespace_} {\n"
+        "extern const unsigned char ${symbol}[] = {${bytes}};\n"
+        "extern const std::size_t ${symbol}Size = sizeof(${symbol});\n}\n")
+    configure_file(${made}.new ${made} COPYONLY)
+    target_sources(${target} PRIVATE ${made})
+endfunction()
+
+# The motions' English names (third_party/kazarov, under Kazarov's MIT licence), which the model stage names the clips by.
+noktus_embed(noktus_convert noktus::convert kMotionNamesTable ${CMAKE_CURRENT_SOURCE_DIR}/third_party/kazarov/motion_names.json)
 target_include_directories(noktus_convert SYSTEM PRIVATE third_party)
 target_link_libraries(noktus_convert PRIVATE ${NOKTUS_ZSTD})
 add_executable(noktus_convert_tool convert/main.cpp)
@@ -142,13 +148,27 @@ if(NOKTUS_LAUNCHER)
     target_include_directories(noktus_imgui SYSTEM PUBLIC third_party/imgui third_party/imgui/backends)
     target_compile_options(noktus_imgui PRIVATE -w) # its own warnings aren't Noktus's to fix
     target_link_libraries(noktus_imgui PUBLIC SDL3::SDL3)
-    add_executable(noktus_launcher launcher/main.cpp launcher/places.cpp launcher/packs.cpp launcher/setup.cpp)
+    add_executable(noktus_launcher launcher/main.cpp launcher/look.cpp launcher/places.cpp launcher/packs.cpp launcher/setup.cpp)
     set_target_properties(noktus_launcher PROPERTIES OUTPUT_NAME noktus-launcher)
     target_compile_features(noktus_launcher PRIVATE cxx_std_23)
     target_include_directories(noktus_launcher SYSTEM PRIVATE third_party)
     target_link_libraries(noktus_launcher PRIVATE noktus_convert noktus_imgui SDL3::SDL3)
+    # Its typeface (third_party/source-sans, under the SIL Open Font License).
+    noktus_embed(noktus_launcher noktus::launcher kSourceSansRegular ${CMAKE_CURRENT_SOURCE_DIR}/third_party/source-sans/SourceSans3-Regular.ttf)
+    noktus_embed(noktus_launcher noktus::launcher kSourceSansSemibold ${CMAKE_CURRENT_SOURCE_DIR}/third_party/source-sans/SourceSans3-Semibold.ttf)
     if(WIN32)
         target_link_options(noktus_launcher PRIVATE -mwindows)
+    endif()
+    # Its updates (docs/LAUNCHER_PLAN.md, slice 9), compared with GitHub's latest release by this build's version ("1.2.0", or "v1.2.0" as
+    # tagged), which a release build sets: empty, a developer's build, never looks. Downloads go through WinHTTP on Windows; elsewhere through
+    # libcurl, opened at run time, so that the launcher needs it only to update.
+    set(NOKTUS_RELEASE_VERSION "" CACHE STRING "This build's release version, for the launcher's updates; empty for a developer's build")
+    target_sources(noktus_launcher PRIVATE launcher/http.cpp launcher/unzip.cpp launcher/update.cpp)
+    set_source_files_properties(launcher/update.cpp PROPERTIES COMPILE_DEFINITIONS "NOKTUS_RELEASE_VERSION=\"${NOKTUS_RELEASE_VERSION}\"")
+    if(WIN32)
+        target_link_libraries(noktus_launcher PRIVATE winhttp)
+    else()
+        target_link_libraries(noktus_launcher PRIVATE ${CMAKE_DL_LIBS})
     endif()
 endif()
 

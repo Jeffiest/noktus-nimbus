@@ -47,45 +47,69 @@ void Compress(std::array<std::uint32_t, 8> &state, const unsigned char *block) {
 
 } // namespace
 
-std::array<unsigned char, 32> Sha256(std::span<const unsigned char> bytes) {
-    std::array<std::uint32_t, 8> state = {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
-    std::size_t                   whole = bytes.size() / 64 * 64;
-    for (std::size_t at = 0; at < whole; at += 64) {
-        Compress(state, bytes.data() + at);
+void Sha256Stream::Add(std::span<const unsigned char> bytes) {
+    length_ += bytes.size();
+    std::size_t at = 0;
+    if (held_ > 0) {
+        while (held_ < 64 && at < bytes.size()) {
+            block_[held_++] = bytes[at++];
+        }
+        if (held_ < 64) {
+            return;
+        }
+        Compress(state_, block_.data());
+        held_ = 0;
     }
+    for (; at + 64 <= bytes.size(); at += 64) {
+        Compress(state_, bytes.data() + at);
+    }
+    for (; at < bytes.size(); at++) {
+        block_[held_++] = bytes[at];
+    }
+}
+
+std::array<unsigned char, 32> Sha256Stream::Finish() {
     // The rest, a one bit, zeros, then the length in bits: one block or two.
     std::array<unsigned char, 128> tail{};
-    const std::size_t              rest = bytes.size() - whole;
-    for (std::size_t i = 0; i < rest; i++) {
-        tail[i] = bytes[whole + i];
+    for (std::size_t i = 0; i < held_; i++) {
+        tail[i] = block_[i];
     }
-    tail[rest] = 0x80;
-    const std::size_t   blocks = rest + 1 + 8 <= 64 ? 1 : 2;
-    const std::uint64_t bits = std::uint64_t(bytes.size()) * 8;
+    tail[held_] = 0x80;
+    const std::size_t   blocks = held_ + 1 + 8 <= 64 ? 1 : 2;
+    const std::uint64_t bits = length_ * 8;
     for (int i = 0; i < 8; i++) {
         tail[blocks * 64 - 1 - i] = static_cast<unsigned char>(bits >> (8 * i));
     }
     for (std::size_t i = 0; i < blocks; i++) {
-        Compress(state, tail.data() + 64 * i);
+        Compress(state_, tail.data() + 64 * i);
     }
     std::array<unsigned char, 32> digest{};
     for (int i = 0; i < 8; i++) {
         for (int j = 0; j < 4; j++) {
-            digest[4 * i + j] = static_cast<unsigned char>(state[i] >> (24 - 8 * j));
+            digest[4 * i + j] = static_cast<unsigned char>(state_[i] >> (24 - 8 * j));
         }
     }
     return digest;
 }
 
-std::string Sha256Hex(std::string_view text) {
+std::array<unsigned char, 32> Sha256(std::span<const unsigned char> bytes) {
+    Sha256Stream stream;
+    stream.Add(bytes);
+    return stream.Finish();
+}
+
+std::string HexOf(std::span<const unsigned char> digest) {
     constexpr std::string_view kHex = "0123456789abcdef";
-    const auto                 digest = Sha256(std::span(reinterpret_cast<const unsigned char *>(text.data()), text.size()));
     std::string                hex;
     for (const unsigned char byte : digest) {
         hex += kHex[byte >> 4];
         hex += kHex[byte & 15];
     }
     return hex;
+}
+
+std::string Sha256Hex(std::string_view text) {
+    return HexOf(Sha256(std::span(reinterpret_cast<const unsigned char *>(text.data()), text.size())));
 }
 
 } // namespace noktus::convert
