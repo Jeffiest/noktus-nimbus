@@ -44,9 +44,7 @@ computer.
    [Releases page](https://github.com/SirFancyBacon/noktus-nimbus/releases): the file ending `windows-x64.zip` or `linux-x64.zip`.
    - Releases marked **Pre-release** are nightly builds and test versions: newer, but less tested.
 2. Unzip it into a folder of its own, somewhere you can write to: not Program Files. Everything the game keeps stays in that folder.
-3. Start it:
-   - **Windows:** run `noktus-launcher.exe`.
-   - **Linux:** run `./play.sh`. With no data yet, the game offers to open the launcher.
+3. Start the launcher: `noktus-launcher.exe` on Windows, `noktus-launcher` on Linux.
 4. In the launcher, choose your disc with **Disc image...** or **Disc folder...**, then press **Set up**. Setting up takes a few minutes.
 5. Press **Play**.
 
@@ -77,12 +75,6 @@ Updates never touch these.
 
 - **Installing:** put a mod's folder in `datapacks/`. The launcher's **Mods folder** button opens it.
 - **Managing:** the launcher's **Mods** page turns each pack on or off and sets their order.
-
-## Building from source
-
-Noktus Nimbus has no game of its own yet. The game is built from the `noktus` branch of
-[SirFancyBacon/Chronicle](https://github.com/SirFancyBacon/Chronicle), which includes this repository at `tools/noktus`. That branch's
-README and `docs/` say how to build it for Windows and Linux.
 
 ## Licence
 

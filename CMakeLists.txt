@@ -158,6 +158,11 @@ if(NOKTUS_LAUNCHER)
     noktus_embed(noktus_launcher noktus::launcher kSourceSansSemibold ${CMAKE_CURRENT_SOURCE_DIR}/third_party/source-sans/SourceSans3-Semibold.ttf)
     if(WIN32)
         target_link_options(noktus_launcher PRIVATE -mwindows)
+    elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        # A Linux release carries SDL3 beside the launcher, since most systems don't have it: the launcher looks in its own folder.
+        set_target_properties(noktus_launcher PROPERTIES BUILD_RPATH "\$ORIGIN" INSTALL_RPATH "\$ORIGIN")
+        # As RUNPATH, as the game's is, so a player's LD_LIBRARY_PATH comes first for both.
+        target_link_options(noktus_launcher PRIVATE -Wl,--enable-new-dtags)
     endif()
     # Its updates (docs/LAUNCHER_PLAN.md, slice 9), compared with GitHub's latest release by this build's version ("1.2.0", or "v1.2.0" as
     # tagged), which a release build sets: empty, a developer's build, never looks. Downloads go through WinHTTP on Windows; elsewhere through
