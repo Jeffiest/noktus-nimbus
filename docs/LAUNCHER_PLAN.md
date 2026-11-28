@@ -67,6 +67,13 @@ SDL3 and Dear ImGui (MIT, vendored in `third_party/imgui`, drawn with SDL's own 
    byte-identical, and 458 JSON documents equal in value. JSON is written by a different library, so its spacing and key order differ;
    the gameplay documents are copied as Chronicle keeps them, readable, where Kazarov's seed held them compacted.
 4. **Textures.** Identical documents, and KTX2 that decodes to identical pixels.
+   **Built 2026-11-28:** `noktus-convert textures` (`convert/textures`, `pictures`, `texture_names`, `ktx2`, `sha256`): it plans every name in a
+   first pass and decodes each picture straight to its KTX2 in a second, with no staging folder; 46 s on 32 threads, where dcdata took 68.
+   Against dcdata's on the owner's disc, every document is byte-identical, and every KTX2 too but for its header's writer, which names
+   noktus-convert. zstd is Chronicle's 1.5.7 (`chronicle_zstd`) in Chronicle's build, and fetched at the same version for Noktus's own,
+   whose first configure needs the network once. Until the models are Noktus's, the launcher runs `dcdata bake-models`, which merges only
+   the models: Kazarov converts the textures with them and they're dropped, with the 24 memory card icon PNGs its model pass made, which
+   only those models' glTF name and the game never reads.
 5. **Models.** Identical `models.json` and sidecars, glTF the game rebuilds every source from byte for byte (Chronicle's
    `ModelGltf.EveryPublishedSourceRebuildsByteForByte`).
 6. **Packing** `data.zip`, and a written data version the game checks, so stale data says so instead of failing.

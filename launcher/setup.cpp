@@ -12,6 +12,7 @@
 #include "disc.hpp"
 #include "gameplay.hpp"
 #include "sound.hpp"
+#include "textures.hpp"
 #include "raw.hpp"
 
 namespace noktus::launcher {
@@ -54,11 +55,12 @@ void KeepOnlySameDisc(const convert::Disc &disc, const fs::path &target) {
 }
 
 // Each stage's share of a whole setup, as timed on the owner's desktop: the textures and models take nearly all of it.
-constexpr std::array<float, Setup::kStages> kShare = {0.03f, 0.92f, 0.01f, 0.02f, 0.02f};
+constexpr std::array<float, Setup::kStages> kShare = {0.03f, 0.30f, 0.62f, 0.01f, 0.02f, 0.02f};
 
 constexpr std::array<const char *, Setup::kStages> kDoing = {
     "Copying the disc's files",
-    "Converting the textures and models",
+    "Converting the textures",
+    "Converting the models",
     "Writing the gameplay documents",
     "Converting the sound",
     "Putting the data in place",
@@ -127,15 +129,19 @@ void Setup::Begin(int stage) {
             });
             break;
         case 2:
-            StartTool({"bake-assets", ToUtf8(target), ToUtf8(target)});
+            RunOnWorker([target](const convert::Report &report) { convert::PublishTextures(target, report); });
             break;
         case 3:
+            // dcdata's, until the converter takes the models over too.
+            StartTool({"bake-models", ToUtf8(target), ToUtf8(target)});
+            break;
+        case 4:
             // The game's own documents, shipped beside it.
             RunOnWorker([shipped = places_.folder / "assets" / "gameplay", target](const convert::Report &report) {
                 convert::PublishGameplay(shipped, target, report);
             });
             break;
-        case 4:
+        case 5:
             RunOnWorker([target](const convert::Report &report) { convert::PublishSound(target, report); });
             break;
         default:

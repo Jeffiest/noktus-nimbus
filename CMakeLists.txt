@@ -84,11 +84,34 @@ target_link_libraries(noktus_audio PUBLIC noktus PRIVATE SDL3::SDL3)
 
 # The converter: the game's data from the player's own disc, stage by stage (docs/LAUNCHER_PLAN.md). The launcher links it; noktus-convert is its
 # command line.
+# The textures are packed with zstd 1.5.7, as Chronicle's dcdata packs them, so the same pictures make the same bytes: Chronicle's own build
+# when Chronicle builds Noktus, otherwise fetched at the same hash and built from its sources alone (its CMake installs whatever is asked).
+if(TARGET chronicle_zstd)
+    set(NOKTUS_ZSTD chronicle_zstd)
+else()
+    include(FetchContent)
+    enable_language(C)
+    FetchContent_Declare(noktus_zstd
+        URL https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz
+        URL_HASH SHA256=eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3
+        SOURCE_SUBDIR sources-only)
+    FetchContent_MakeAvailable(noktus_zstd)
+    file(GLOB noktus_zstd_sources CONFIGURE_DEPENDS
+        ${noktus_zstd_SOURCE_DIR}/lib/common/*.c ${noktus_zstd_SOURCE_DIR}/lib/compress/*.c ${noktus_zstd_SOURCE_DIR}/lib/decompress/*.c)
+    add_library(noktus_zstd STATIC ${noktus_zstd_sources})
+    target_include_directories(noktus_zstd SYSTEM PUBLIC ${noktus_zstd_SOURCE_DIR}/lib)
+    target_compile_definitions(noktus_zstd PRIVATE ZSTD_DISABLE_ASM)
+    set_target_properties(noktus_zstd PROPERTIES POSITION_INDEPENDENT_CODE ON C_VISIBILITY_PRESET hidden)
+    set(NOKTUS_ZSTD noktus_zstd)
+endif()
+
 add_library(noktus_convert STATIC convert/disc.cpp convert/index.cpp convert/containers.cpp convert/raw.cpp convert/gameplay.cpp
-    convert/sound.cpp convert/sound_formats.cpp)
+    convert/sound.cpp convert/sound_formats.cpp convert/sha256.cpp convert/ktx2.cpp convert/pictures.cpp convert/texture_names.cpp
+    convert/textures.cpp)
 target_compile_features(noktus_convert PUBLIC cxx_std_23)
 target_include_directories(noktus_convert PUBLIC convert)
 target_include_directories(noktus_convert SYSTEM PRIVATE third_party)
+target_link_libraries(noktus_convert PRIVATE ${NOKTUS_ZSTD})
 add_executable(noktus_convert_tool convert/main.cpp)
 set_target_properties(noktus_convert_tool PROPERTIES OUTPUT_NAME noktus-convert)
 target_link_libraries(noktus_convert_tool PRIVATE noktus_convert)

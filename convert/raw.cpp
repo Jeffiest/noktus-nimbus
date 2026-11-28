@@ -33,13 +33,23 @@ Bytes ReadWhole(const fs::path &path) {
     return bytes;
 }
 
+// Tried a few times: on Windows an antivirus or the search indexer may hold a file just written for a moment, and a setup writes tens of
+// thousands of them.
 void WriteWhole(const fs::path &path, std::span<const unsigned char> bytes) {
+    constexpr int kTries = 4;
     std::error_code error;
     fs::create_directories(path.parent_path(), error);
-    std::ofstream stream(path, std::ios::binary | std::ios::trunc);
-    stream.write(reinterpret_cast<const char *>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
-    if (!stream) {
-        Fail("can't write {}", Text(path));
+    for (int attempt = 1;; attempt++) {
+        std::ofstream stream(path, std::ios::binary | std::ios::trunc);
+        stream.write(reinterpret_cast<const char *>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+        stream.close();
+        if (stream) {
+            return;
+        }
+        if (attempt == kTries) {
+            Fail("can't write {}", Text(path));
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(25 << attempt));
     }
 }
 

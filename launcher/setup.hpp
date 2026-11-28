@@ -25,8 +25,8 @@ class Setup {
 public:
     enum class State { Idle, Running, Done, Failed, Stopped };
 
-    /** The disc's files; textures and models; gameplay documents; sound; putting the data in place. */
-    static constexpr int kStages = 5;
+    /** The disc's files; textures; models; gameplay documents; sound; putting the data in place. */
+    static constexpr int kStages = 6;
 
     Setup() = default;
     Setup(const Setup &) = delete;
