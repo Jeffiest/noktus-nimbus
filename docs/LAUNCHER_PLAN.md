@@ -102,6 +102,13 @@ SDL3 and Dear ImGui (MIT, vendored in `third_party/imgui`, drawn with SDL's own 
    game's own interface draws from the data it hasn't got). Its first-run screen and its extraction are gone. The launcher opens on Setup,
    with Play off, for data older than it reads. The message box is unseen on a real desktop here: the owner's to check.
 8. **Kazarov's build pieces leave Chronicle:** `dcdata`, Rust, Corrosion, FFmpeg, cargo sources. The Flatpak gets its two entries.
+   **Built 2026-11-28:** Chronicle's build no longer adds `tools/dcdata`, which brought in Kazarov's Rust crate (Corrosion, cxx,
+   cxxbridge), FFmpeg and the gameplay seed; the game, its tests and the launcher used none of them, and the disc's movies never played
+   through FFmpeg. Only dcdata's header-only format code stays, which the game reads its data with. The Flatpak manifest lost its ffmpeg,
+   rust and cxxbridge modules and cargo sources (the bundle is 5.2 MB), the release scripts, Windows scripts and CI ship
+   `noktus-launcher` in dcdata's place, and the `run` flows set the data up with `noktus-launcher --setup <disc> --folder`. A fresh build
+   with no Rust on the path passes every test. Lost with dcdata, to come back in `noktus-convert`: `export-png`, the KTX2-to-PNG export
+   for modders (decided 2026-11-08). `noktus-convert` itself is built in the Linux and macOS trees but not packaged.
 9. **Updates.**
 
 Each slice is reviewed, and each converter slice is proven against `dcdata`'s output on the owner's disc before the launcher relies on it.
