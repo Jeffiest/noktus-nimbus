@@ -52,6 +52,7 @@ struct Launcher {
     Setup         setup;
     std::unique_ptr<Updater> updater;
     bool          check_updates = true; // when the launcher opens: the player's setting
+    std::optional<Channel> channel; // which releases, once the player picks; until then the build's own (FollowedChannel)
     PackList      packs;
     bool          packs_changed = false;
     std::string   packs_saved;
@@ -433,13 +434,34 @@ void LoadSettings(Launcher &launcher) {
                                                                                                            found->is_boolean()) {
         launcher.check_updates = found->get<bool>();
     }
+    if (const auto found = settings.is_object() ? settings.find("update_channel") : settings.end(); found != settings.end() && found->is_string()) {
+        launcher.channel = ParseChannel(found->get<std::string>());
+    }
+}
+
+Channel FollowedChannel(const Launcher &launcher) {
+    return launcher.channel.value_or(DefaultChannel());
 }
 
 void SaveSettings(Launcher &launcher) {
     std::error_code error;
     fs::create_directories(launcher.places.save, error);
+    // What's there is kept, so that an older launcher saving leaves a newer one's settings be.
+    nlohmann::json settings;
+    {
+        std::ifstream old(SettingsFile(launcher));
+        settings = nlohmann::json::parse(old, nullptr, false);
+    }
+    if (!settings.is_object()) {
+        settings = nlohmann::json::object();
+    }
+    settings["check_for_updates"] = launcher.check_updates;
+    // Only once picked: a channel never picked follows the build, whichever is installed later.
+    if (launcher.channel) {
+        settings["update_channel"] = ChannelName(*launcher.channel);
+    }
     std::ofstream stream(SettingsFile(launcher), std::ios::trunc);
-    stream << nlohmann::json{{"check_for_updates", launcher.check_updates}}.dump(2) << '\n';
+    stream << settings.dump(2) << '\n';
     if (!stream) {
         launcher.message = "Can't save the launcher's settings in " + ToUtf8(SettingsFile(launcher)) + ".";
     }
@@ -458,6 +480,26 @@ void UpdatesPage(Launcher &launcher) {
         SaveSettings(launcher);
     }
     ImGui::SetItemTooltip("Asks GitHub, where the releases are, once each time the launcher opens. Nothing is installed without you.");
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted("Follow");
+    ImGui::SameLine();
+    // Not while a release is on its way in: it was found on the channel before.
+    ImGui::BeginDisabled(updater.busy() || updater.state() == State::Ready || updater.state() == State::Done);
+    int channel = FollowedChannel(launcher) == Channel::Nightly ? 1 : 0;
+    bool changed = ImGui::RadioButton("Stable releases", &channel, 0);
+    ImGui::SetItemTooltip("Finished versions, tested before they're published.");
+    ImGui::SameLine();
+    changed |= ImGui::RadioButton("Nightly builds", &channel, 1);
+    ImGui::SetItemTooltip("The newest work, built each day it changes, and any beta or release candidate. Less tested.");
+    ImGui::EndDisabled();
+    if (changed) {
+        launcher.channel = channel == 1 ? Channel::Nightly : Channel::Stable;
+        SaveSettings(launcher);
+        updater.Check(*launcher.channel);
+    }
+    if (FollowedChannel(launcher) == Channel::Stable && DefaultChannel() == Channel::Nightly) {
+        ImGui::TextDisabled("This is a nightly build: it stays until a stable release is newer.");
+    }
     ImGui::Spacing();
     const Release &release = updater.release();
     switch (updater.state()) {
@@ -522,7 +564,7 @@ void UpdatesPage(Launcher &launcher) {
     }
     ImGui::BeginDisabled(updater.busy());
     if (ImGui::Button("Look now")) {
-        updater.Check();
+        updater.Check(FollowedChannel(launcher));
     }
     ImGui::EndDisabled();
 }
@@ -665,7 +707,7 @@ int Run() {
     launcher.updater = std::make_unique<Updater>(launcher.places.folder);
     LoadSettings(launcher);
     if (launcher.check_updates && launcher.updater->state() != Updater::State::Unsupported && SDL_getenv("NOKTUS_LAUNCHER_SHOT") == nullptr) {
-        launcher.updater->Check();
+        launcher.updater->Check(FollowedChannel(launcher));
     }
     if (const char *wizard = SDL_getenv("NOKTUS_LAUNCHER_WIZARD")) {
         launcher.wizard = std::string_view(wizard) == "1";

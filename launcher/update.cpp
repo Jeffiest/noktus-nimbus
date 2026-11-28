@@ -35,7 +35,9 @@ constexpr const char *kRepository = "SirFancyBacon/noktus-nimbus";
 constexpr const char *kApi = "https://api.github.com";
 // A test's own server in GitHub's place, which may be plain http: NOKTUS_UPDATE_API=http://127.0.0.1:8000.
 constexpr const char *kApiOverride = "NOKTUS_UPDATE_API";
-constexpr std::size_t kMostDescription = std::size_t{16} << 20; // 30 releases, each's notes at most 125,000 characters
+constexpr const char *kNoStable = "There's no stable release yet, only nightly builds and other pre-releases: choose Nightly to follow them.";
+constexpr std::size_t kListed = 30;                              // releases on the page asked for, the newest
+constexpr std::size_t kMostDescription = std::size_t{16} << 20; // those, each's notes at most 125,000 characters
 
 #ifdef _WIN32
 constexpr const char *kExecutableSuffix = ".exe";
@@ -311,6 +313,28 @@ std::string LauncherVersion() {
     return NOKTUS_RELEASE_VERSION;
 }
 
+Channel DefaultChannel() {
+    const std::optional<Version> version = ParseVersion(LauncherVersion());
+    if (version && std::ranges::any_of(version->pre, [](const std::string &part) { return Lower(part) == "nightly"; })) {
+        return Channel::Nightly;
+    }
+    return Channel::Stable;
+}
+
+const char *ChannelName(Channel channel) {
+    return channel == Channel::Nightly ? "nightly" : "stable";
+}
+
+std::optional<Channel> ParseChannel(std::string_view name) {
+    if (name == "stable") {
+        return Channel::Stable;
+    }
+    if (name == "nightly") {
+        return Channel::Nightly;
+    }
+    return std::nullopt;
+}
+
 Updater::Updater(fs::path folder) : folder_(std::move(folder)) {
     const std::string version = LauncherVersion();
     std::string       why;
@@ -407,48 +431,80 @@ float Updater::progress() const {
     return total > 0 ? std::min(1.0f, static_cast<float>(done_) / static_cast<float>(total)) : 0.0f;
 }
 
-void Updater::Check() {
+void Updater::Check(Channel channel) {
     // Not once a release is downloaded or in: the running launcher is the old one, which would offer the same release again.
     if (state_ != State::Idle && state_ != State::UpToDate && state_ != State::Available && state_ != State::Failed) {
         return;
     }
     release_ = {};
-    Run(State::Checking, [this] {
-        long          status = 0;
-        std::string   body;
-        std::string   error;
-        const auto    request = MakeRequest(std::format("{}/repos/{}/releases?per_page=30", Api(), kRepository), "application/vnd.github+json");
-        if (!http::Get(request, kMostDescription, status, body, error, [this](std::uint64_t, std::uint64_t) { return !worker_stop_; })) {
-            if (worker_stop_) {
-                return Outcome{State::Idle, {}, std::nullopt};
+    Run(State::Checking, [this, channel] {
+        // One of GitHub's answers about the releases, read, or what to say instead.
+        const auto ask = [this](const std::string &path, nlohmann::json &answer) -> std::optional<Outcome> {
+            long        status = 0;
+            std::string body;
+            std::string error;
+            const auto  request = MakeRequest(std::format("{}/repos/{}/{}", Api(), kRepository, path), "application/vnd.github+json");
+            if (!http::Get(request, kMostDescription, status, body, error, [this](std::uint64_t, std::uint64_t) { return !worker_stop_; })) {
+                if (worker_stop_) {
+                    return Outcome{State::Idle, {}, std::nullopt};
+                }
+                return Outcome{State::Failed, "Can't reach GitHub to look for updates: " + error + ".", std::nullopt};
             }
-            return Outcome{State::Failed, "Can't reach GitHub to look for updates: " + error + ".", std::nullopt};
-        }
-        // A private repository's releases are a 404 to anyone not signed in, as are a repository's that doesn't exist: it can't be told from
-        // there being none.
-        if (status == 404) {
-            return Outcome{State::UpToDate, "No releases found: none are published yet, or the repository isn't public.", std::nullopt};
-        }
-        if (status == 403 || status == 429) {
-            return Outcome{State::Failed,
-                           std::format("GitHub turned the request away for now ({}{}). It allows 60 an hour from each address: try again later.",
-                                       status, GithubSays(body)),
-                           std::nullopt};
-        }
-        if (status != 200) {
-            return Outcome{State::Failed, std::format("GitHub answered {}{}.", status, GithubSays(body)), std::nullopt};
-        }
+            // A private repository's releases are a 404 to anyone not signed in, as are a repository's that doesn't exist: it can't be told
+            // from there being none. So is releases/latest where there's no stable release.
+            if (status == 404) {
+                return Outcome{State::UpToDate, "No releases found: none are published yet, or the repository isn't public.", std::nullopt};
+            }
+            if (status == 403 || status == 429) {
+                return Outcome{State::Failed,
+                               std::format("GitHub turned the request away for now ({}{}). It allows 60 an hour from each address: try again later.",
+                                           status, GithubSays(body)),
+                               std::nullopt};
+            }
+            if (status != 200) {
+                return Outcome{State::Failed, std::format("GitHub answered {}{}.", status, GithubSays(body)), std::nullopt};
+            }
+            try {
+                answer = nlohmann::json::parse(body);
+            } catch (const std::exception &) {
+                return Outcome{State::Failed, "GitHub's answer can't be read.", std::nullopt};
+            }
+            return std::nullopt;
+        };
         nlohmann::json answer;
-        try {
-            answer = nlohmann::json::parse(body);
-        } catch (const std::exception &) {
-            return Outcome{State::Failed, "GitHub's answer can't be read.", std::nullopt};
+        if (auto said = ask(std::format("releases?per_page={}", kListed), answer)) {
+            return std::move(*said);
         }
         if (!answer.is_array()) {
             return Outcome{State::Failed, "GitHub's answer can't be read.", std::nullopt};
         }
-        // The newest release with a file for this system, pre-releases among them (betas are published so, and come before the version they
-        // lead to); drafts aren't released. The newest of all is kept too, to say when there's one not yet built for this system.
+        // Stable follows what GitHub doesn't mark as a pre-release, so that whoever publishes a release says which players get it.
+        const auto stable = [](const nlohmann::json &release) {
+            const auto pre = release.find("prerelease");
+            return pre != release.end() && pre->is_boolean() && !pre->get<bool>();
+        };
+        const auto drafted = [](const nlohmann::json &release) {
+            return release.contains("draft") && release["draft"].is_boolean() && release["draft"].get<bool>();
+        };
+        // GitHub lists the newest first, a page of them: nightlies may fill it. The stable release GitHub calls the latest is then asked for
+        // on its own.
+        if (channel == Channel::Stable && answer.size() >= kListed &&
+            std::ranges::none_of(answer, [&](const nlohmann::json &each) { return each.is_object() && stable(each) && !drafted(each); })) {
+            nlohmann::json latest;
+            if (auto said = ask("releases/latest", latest)) {
+                // GitHub's 404 here: the list was there, so it's that there's no full release.
+                if (said->state == State::UpToDate) {
+                    said->words = kNoStable;
+                }
+                return std::move(*said);
+            }
+            if (!latest.is_object()) {
+                return Outcome{State::Failed, "GitHub's answer can't be read.", std::nullopt};
+            }
+            answer = nlohmann::json::array({std::move(latest)});
+        }
+        // The newest release on the channel with a file for this system; drafts aren't released. The newest of all on it is kept too, to say
+        // when there's one not yet built for this system.
         const auto assetOf = [](const nlohmann::json &release) -> const nlohmann::json * {
             if (const auto assets = release.find("assets"); assets != release.end() && assets->is_array()) {
                 for (const nlohmann::json &each : *assets) {
@@ -465,11 +521,16 @@ void Updater::Check() {
         std::string            newest_tag;
         std::string            unreadable;
         bool                   any = false;
+        bool                   off_channel = false; // pre-releases a Stable player doesn't follow
         for (const nlohmann::json &each : answer) {
-            if (!each.is_object() || (each.contains("draft") && each["draft"].is_boolean() && each["draft"].get<bool>())) {
+            if (!each.is_object() || drafted(each)) {
                 continue;
             }
             any = true;
+            if (channel == Channel::Stable && !stable(each)) {
+                off_channel = true;
+                continue;
+            }
             const std::string            tag = Text(each, "tag_name");
             const std::optional<Version> version = ParseVersion(tag);
             if (!version) {
@@ -488,6 +549,9 @@ void Updater::Check() {
         if (!any) {
             return Outcome{State::UpToDate, "No releases found: none are published yet, or the repository isn't public.", std::nullopt};
         }
+        if (!newest_version && unreadable.empty() && off_channel) {
+            return Outcome{State::UpToDate, kNoStable, std::nullopt};
+        }
         if (!newest_version) {
             return Outcome{State::Failed, "The releases' versions can't be read (" + unreadable + ").", std::nullopt};
         }
@@ -495,6 +559,13 @@ void Updater::Check() {
         if (chosen == nullptr || Compare(*chosen_version, current) <= 0) {
             if (Compare(*newest_version, current) > 0) {
                 return Outcome{State::UpToDate, std::format("Version {} is out, but not yet for this system.", newest_tag), std::nullopt};
+            }
+            // A nightly player who moved to Stable: never offered an older version, which may not read what this one wrote.
+            if (channel == Channel::Stable && !current.pre.empty() && Compare(*newest_version, current) < 0) {
+                return Outcome{State::UpToDate,
+                               std::format("The newest stable release, {}, is older than this build, {}. It updates once a stable release is newer.",
+                                           newest_tag, LauncherVersion()),
+                               std::nullopt};
             }
             return Outcome{State::UpToDate, "This is the newest version, " + LauncherVersion() + ".", std::nullopt};
         }
@@ -1045,13 +1116,22 @@ std::optional<int> UpdateFromConsole(int argc, char **argv) {
         }
         return WriteReleaseManifest(FromUtf8(argv[2]), argv[3], std::vector<std::string>(argv + 4, argv + argc));
     }
-    if (argc != 2) {
+    if (argc < 2) {
         return std::nullopt;
     }
     const std::string_view command = argv[1];
     const bool             install = command == "--update";
     if (!install && command != "--check-update") {
         return std::nullopt;
+    }
+    Channel channel = DefaultChannel();
+    if (argc != 2) {
+        const std::optional<Channel> asked = argc == 4 && std::string_view(argv[2]) == "--channel" ? ParseChannel(argv[3]) : std::nullopt;
+        if (!asked) {
+            std::fprintf(stderr, "usage: noktus-launcher %s [--channel stable|nightly]\n", argv[1]);
+            return 1;
+        }
+        channel = *asked;
     }
     Updater updater(FindPlaces().folder);
     if (updater.state() == Updater::State::Unsupported) {
@@ -1077,8 +1157,8 @@ std::optional<int> UpdateFromConsole(int argc, char **argv) {
         }
         return true;
     };
-    std::printf("update: this is version %s; looking for a newer one\n", LauncherVersion().c_str());
-    updater.Check();
+    std::printf("update: this is version %s; looking for a newer one on %s\n", LauncherVersion().c_str(), ChannelName(channel));
+    updater.Check(channel);
     if (!wait()) {
         return 1;
     }

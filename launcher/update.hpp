@@ -7,12 +7,26 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <thread>
 
 namespace noktus::launcher {
 
 /** This build's release version (NOKTUS_RELEASE_VERSION, set when a release is built), or empty for a developer's build. */
 std::string LauncherVersion();
+
+/**
+ * Which releases a player follows (docs/LAUNCHER_PLAN.md, "Channels"). Stable: the releases GitHub doesn't mark as pre-releases. Nightly:
+ * those and the pre-releases, the nightly builds and any beta or release candidate published as one. Neither ever offers an older version
+ * than the one running: a player on a nightly who picks Stable stays on it until a stable release passes it.
+ */
+enum class Channel { Stable, Nightly };
+
+/** The channel a player follows until they pick one: Nightly in a nightly build (its version names "nightly"), Stable otherwise. */
+Channel DefaultChannel();
+/** "stable" or "nightly", as the launcher's settings and its console options spell them. */
+const char *ChannelName(Channel channel);
+std::optional<Channel> ParseChannel(std::string_view name);
 
 /** A published release, as GitHub describes it, with the file of it for this system. */
 struct Release {
@@ -53,7 +67,7 @@ public:
     Updater &operator=(const Updater &) = delete;
     ~Updater();
 
-    void Check();    // from Idle, UpToDate, Available or Failed: not once Ready or Done
+    void Check(Channel channel); // from Idle, UpToDate, Available or Failed: not once Ready or Done
     void Download(); // once a release is known: Available, or Failed after
     void Install();  // from Ready
     /** Stops a check or download, which can be started again; an install stops only while it's unpacking, before anything is replaced. */
@@ -108,7 +122,8 @@ bool RestartLauncher(const std::filesystem::path &launcher, std::string &error);
 
 /**
  * --check-update: says whether there's a newer release (status 3 if there is, 0 if not). --update: checks, downloads and installs it without
- * starting anything (0 once it's in, or there's none). 1 if either fails, 2 if this build doesn't update.
+ * starting anything (0 once it's in, or there's none). 1 if either fails, 2 if this build doesn't update. Either takes --channel stable or
+ * nightly after it; without, the build's own (DefaultChannel), whatever the player picked in the window.
  * --write-release-manifest <folder> <version> <top-level item>...: writes <folder>/release.json naming every regular file at or under the
  * items named, for a release being made (0, or 1 with the reason). Nothing if the arguments aren't one of these, for main to carry on.
  */

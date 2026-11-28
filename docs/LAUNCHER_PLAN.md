@@ -115,15 +115,15 @@ SDL3 and Dear ImGui (MIT, vendored in `third_party/imgui`, drawn with SDL's own 
    (a developer's) doesn't check.
    **Built 2026-11-28:** `launcher/update` (the Updates page and `--check-update`, `--update`), `launcher/http` (WinHTTP on Windows,
    libcurl opened at run time elsewhere, so the launcher starts without it) and `launcher/unzip` (an inflater of its own). It reads the
-   repository's last 30 releases, drafts aside and pre-releases included (a beta updates too), and offers the newest with this system's
+   repository's last 30 releases, drafts aside, and offers the newest on the player's channel (slice 11) with this system's
    file: a ZIP whose name ends `windows-x64.zip` or `linux-x64.zip`, holding the release folder's files at its top. Downloaded beside the
    launcher, checked against GitHub's SHA-256, it swaps the release's files in one by one, each old one moved aside and put back if
    anything fails. A release says which files are its own in `release.json` (`noktus-launcher --write-release-manifest <folder> <version>
    <top>...`, which Chronicle's release scripts run with the items they copied): only files it or the old one lists are ever replaced or
    removed, a file of the player's where a release would put one stops the install, and a folder without the list, such as one a release
    was unzipped into beside other files, isn't updated at all. The player's data, data.zip, saves and datapacks are never in one. The
-   launcher then starts again, and an install stopped part way is put back at the next start. A build's version is `-DNOKTUS_RELEASE_VERSION`; without one it doesn't look. Tested against a stand-in for GitHub (46 cases:
-   a full install, pre-releases and drafts, wrong checksums, cut downloads, unsafe names, a swap that fails, an install killed part way)
+   launcher then starts again, and an install stopped part way is put back at the next start. A build's version is `-DNOKTUS_RELEASE_VERSION`; without one it doesn't look. Tested against a stand-in for GitHub (72 cases with slice 11:
+   a full install, channels, pre-releases and drafts, wrong checksums, cut downloads, unsafe names, a swap that fails, an install killed part way)
    and once against GitHub itself. Not yet usable: the repository is private, and GitHub answers 404 to anyone else, which the launcher
    reports as "none are published yet, or the repository isn't public"; nothing builds the release ZIPs or sets the version yet; WinHTTP
    hasn't run.
@@ -136,5 +136,19 @@ SDL3 and Dear ImGui (MIT, vendored in `third_party/imgui`, drawn with SDL's own 
    when Chronicle ships it beside the game (`assets/fonts`), and in Source Sans otherwise: that font's capitals are fitted to the disc's
    painted lettering, so it stays out of this repository. A start with no data shows only the wizard's three steps (your disc, setting
    up, play); `NOKTUS_LAUNCHER_WIZARD=1` or `0` forces it for the window's test pictures.
+11. **Channels** (the owner, 2026-11-28: "a stable, and nightly branch for the launcher"). **Built 2026-11-28:** the Updates page has
+   Stable releases or Nightly builds, saved in `launcher.json` as `update_channel`. Stable follows the releases GitHub doesn't mark as
+   pre-releases; Nightly follows those and the pre-releases. Whoever publishes a release decides which players get it with GitHub's
+   pre-release box: a release candidate meant for everyone goes out as a full release, a beta or a nightly as a pre-release. Until a
+   player picks, a nightly build (its version names `nightly`) follows Nightly and any other build Stable. Neither channel ever offers an
+   older version than the one running, which might not read what the newer one wrote: a nightly player who picks Stable keeps the
+   nightly until a stable release is newer, and the page says so. GitHub lists the newest releases first, so where the 30 it gives are
+   all nightlies, Stable asks for `releases/latest` (the newest full release) on its own. The console takes
+   `--check-update` or `--update` with `--channel stable|nightly`, else the build's own.
+   **The versions the release pipeline is to give** (planned, not built), so that semantic versioning's order is the order they were
+   made: a stable release `X.Y.Z`; a release candidate or beta `X.Y.Z-rc.N`; a nightly built after tag `T` is `X.Y.(Z+1)-nightly.YYYYMMDD`
+   when `T` is the full release `X.Y.Z`, and `T.nightly.YYYYMMDD` when `T` is a pre-release (`1.0.0-rc.1.nightly.20261201`), so each
+   sorts after the tag it was built after and before the next. One nightly a day at most, from `main`, only on days it changed; the
+   oldest nightlies are deleted beyond the last 14, so the list stays short.
 
 Each slice is reviewed, and each converter slice is proven against `dcdata`'s output on the owner's disc before the launcher relies on it.
