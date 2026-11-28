@@ -175,8 +175,4 @@ fs::path GameplayDocuments(const Places &places) {
     return places.folder / "assets" / "gameplay";
 }
 
-fs::path MotionNamesTable(const Places &places) {
-    return places.folder / "assets" / "motion_names.json";
-}
-
 } // namespace noktus::launcher

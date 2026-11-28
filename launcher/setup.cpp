@@ -39,13 +39,10 @@ std::string DiscMark(const convert::Disc &disc) {
 // build's stages are all done again: a later stage relies on what an earlier one wrote, which another build may write differently.
 constexpr const char *kStagesMark = ".setup-done";
 
-// This build, by the launcher's executable, which holds the converter, and the shipped table it names the motions by. Empty if either
-// can't be read, and then nothing is carried on from.
+// This build, by the launcher's executable, which holds the converter. Empty if it can't be read, and then nothing is carried on from.
 std::string BuildMark(const Places &places) {
     try {
-        const convert::Bytes launcher = convert::ReadWhole(places.launcher);
-        const convert::Bytes names = convert::ReadWhole(MotionNamesTable(places));
-        return std::format("build {:016x} {:016x}", convert::Fnv1a(launcher), convert::Fnv1a(names));
+        return std::format("build {:016x}", convert::Fnv1a(convert::ReadWhole(places.launcher)));
     } catch (const std::exception &) {
         return {};
     }
@@ -124,11 +121,10 @@ bool Setup::Start(const Places &places, const fs::path &disc, std::string &error
     }
     std::error_code found;
     // What the game ships for the setup, checked now rather than minutes in.
-    for (const fs::path &shipped : {GameplayDocuments(places), MotionNamesTable(places)}) {
-        if (!fs::exists(shipped, found)) {
-            error = "The game's own files for the setup aren't beside the launcher: " + ToUtf8(shipped) + " is missing. Reinstall the game.";
-            return false;
-        }
+    if (!fs::exists(GameplayDocuments(places), found)) {
+        error = "The game's own files for the setup aren't beside the launcher: " + ToUtf8(GameplayDocuments(places)) +
+                " is missing. Reinstall the game.";
+        return false;
     }
     // The game reads a data.zip beside the data's place before any data folder, so a folder set up beside one would never be used.
     if (fs::is_regular_file(places.data.parent_path() / "data.zip", found)) {
@@ -203,9 +199,7 @@ void Setup::Begin(int stage) {
             });
             break;
         case 3:
-            RunOnWorker([names = MotionNamesTable(places_), target](const convert::Report &report) {
-                convert::PublishModels(target, report, 0, names);
-            });
+            RunOnWorker([target](const convert::Report &report) { convert::PublishModels(target, report); });
             break;
         case 4:
             // The game's own documents, shipped beside it.

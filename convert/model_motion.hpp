@@ -23,7 +23,9 @@ namespace noktus::convert {
 /** The English names of the game's motions, by their original (Japanese) names, from a JSON object. */
 class MotionNames {
 public:
-    MotionNames() = default;
+    /** Kazarov's table, built in. */
+    MotionNames();
+    /** Another table, of the same shape: an object of the game's names to English ones. */
     explicit MotionNames(const std::filesystem::path &table);
 
     /** An original name in English: the table's, or for an ASCII name it lacks, the name in snake case; a Failure otherwise. */

@@ -78,7 +78,7 @@ SDL3 and Dear ImGui (MIT, vendored in `third_party/imgui`, drawn with SDL's own 
    `ModelGltf.EveryPublishedSourceRebuildsByteForByte`).
    **Built 2026-11-28:** `noktus-convert models` (`convert/models`, `model_*`, `gltf_builder`, `memory_card_icon`) publishes every model,
    its sidecars and `models.json`, naming materials by the texture stage's plan; 40 s on 16 threads, where `dcdata bake-models` took 104.
-   The motions' English names come from the table the game ships beside it as `assets/motion_names.json` (Chronicle copies Kazarov's).
+   The motions' English names come from Kazarov's table, copied under its MIT licence (`third_party/kazarov`) and built into the converter.
    Against dcdata's on the owner's disc: 18,040 model files in both; every `.gltf.bin` and `models.json` byte-identical; every glTF and
    `.game.json` equal in value but for the glTF's generator, which names noktus-convert, and 285 character bundles given other packs'
    motions, whose numbers are exactly f32 where Kazarov's are a last f64 digit off from reading them back. Chronicle's

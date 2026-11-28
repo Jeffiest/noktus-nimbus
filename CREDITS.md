@@ -19,7 +19,8 @@ Also in its history: anxiousintrovert, Vincent Lucero, columna1, IvanPerrella.
 ## Kazarov
 
 Noktus Nimbus reuses parts of Kazarov's Vulkan plumbing: device choice, swapchains, GPU memory and readback. `src/motion.cpp` closely follows the matrix maths and matching rules of its
-display list. Kazarov is by TheMoonPeople, at https://github.com/TheMoonPeople/Kazarov, and its licence follows. Source files that came from it say so at the top.
+display list. The converter's table of the game's motion names in English, `third_party/kazarov/motion_names.json`, is Kazarov's, with its
+licence beside it. Kazarov is by TheMoonPeople, at https://github.com/TheMoonPeople/Kazarov, and its licence follows. Source files that came from it say so at the top.
 
 ```
 MIT License

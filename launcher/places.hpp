@@ -39,9 +39,6 @@ std::filesystem::path Unfinished(const std::filesystem::path &data);
 /** The gameplay documents the game ships beside it, which a setup puts in the data. */
 std::filesystem::path GameplayDocuments(const Places &places);
 
-/** The motions' English names, which the game ships beside it for a setup to name the models' clips and actions by. */
-std::filesystem::path MotionNamesTable(const Places &places);
-
 std::filesystem::path FromUtf8(std::string_view text);
 std::string           ToUtf8(const std::filesystem::path &path);
 

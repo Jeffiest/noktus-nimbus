@@ -255,7 +255,9 @@ Fire and smoke textures get replaced with proper particles, where that can be do
   2026-11-08): rewritten, not reused. A converter of Noktus's own replaces `dcdata` for unpacking the disc and converting
   its data, since Adubbz is folding `dcdata` into Kazarov and the less of Chronicle's and Kazarov's code this project
   uses the better. Written from what the disc's formats are, as with PCSX2: read for understanding, never copied. The
-  launcher (planned in Chronicle's roadmap/LAUNCHER.md for now) calls it directly, and it has a command line too.
+  launcher (planned in Chronicle's roadmap/LAUNCHER.md for now) calls it directly, and it has a command line too. One exception, the
+  owner's (2026-11-28): Kazarov's table of the motions' English names is copied under its MIT licence (`third_party/kazarov`) and built
+  into the converter, as the model stage names the clips by it.
 - How Stage 1 gets compared with Chronicle. The UI parity harness (two builds, pixel compare from a save) is the
   likely starting point. Real lighting won't match pixel for pixel, so scenes using it need a "looks correct" check
   (same mood, brightness and colour, side by side), with exact comparison kept for everything else.

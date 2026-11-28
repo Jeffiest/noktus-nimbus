@@ -20,7 +20,7 @@ int Usage() {
                "       noktus-convert gameplay <the game's gameplay documents> <data folder>\n"
                "       noktus-convert sound <data folder>\n"
                "       noktus-convert textures <data folder>\n"
-               "       noktus-convert models <data folder> <motion names table>\n"
+               "       noktus-convert models <data folder> [motion names table]\n"
                "  raw   the disc's files as the game reads them, with its fixes, data.hd2 and languages.json\n"
                "  gameplay  the game's tables as documents, from assets/gameplay beside it\n"
                "  sound the sound packs in a raw data folder, published for the audio engine\n"
@@ -86,7 +86,7 @@ int main(int argc, char **argv) {
     const bool sound = argc == 3 && std::string_view(argv[1]) == "sound";
     const bool textures = argc == 3 && std::string_view(argv[1]) == "textures";
     const bool gameplay = argc == 4 && std::string_view(argv[1]) == "gameplay";
-    const bool models = argc == 4 && std::string_view(argv[1]) == "models";
+    const bool models = (argc == 3 || argc == 4) && std::string_view(argv[1]) == "models";
     if (!sound && !textures && !gameplay && !models && (argc != 4 || std::string_view(argv[1]) != "raw")) {
         return Usage();
     }
@@ -99,7 +99,7 @@ int main(int argc, char **argv) {
             return Textures(Path(argv[2]));
         }
         if (models) {
-            return Models(Path(argv[2]), Path(argv[3]));
+            return Models(Path(argv[2]), argc == 4 ? Path(argv[3]) : std::filesystem::path());
         }
         if (gameplay) {
             Report report;

@@ -115,6 +115,18 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(noktus_convert PRIVATE -ffp-contract=off)
 endif()
 target_include_directories(noktus_convert PUBLIC convert)
+# The motions' English names (third_party/kazarov, under Kazarov's MIT licence), built into the converter so that a setup needs nothing beside
+# it. Written only when they change, so a configure doesn't rebuild it.
+set(NOKTUS_MOTION_NAMES ${CMAKE_CURRENT_SOURCE_DIR}/third_party/kazarov/motion_names.json)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${NOKTUS_MOTION_NAMES})
+file(READ ${NOKTUS_MOTION_NAMES} noktus_motion_names HEX)
+string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," noktus_motion_names "${noktus_motion_names}")
+file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/generated/motion_names_table.cpp.new
+    "// Made by CMakeLists.txt from third_party/kazarov/motion_names.json.\n#include <cstddef>\nnamespace noktus::convert {\n"
+    "extern const unsigned char kMotionNamesTable[] = {${noktus_motion_names}};\n"
+    "extern const std::size_t kMotionNamesTableSize = sizeof(kMotionNamesTable);\n}\n")
+configure_file(${CMAKE_CURRENT_BINARY_DIR}/generated/motion_names_table.cpp.new ${CMAKE_CURRENT_BINARY_DIR}/generated/motion_names_table.cpp COPYONLY)
+target_sources(noktus_convert PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated/motion_names_table.cpp)
 target_include_directories(noktus_convert SYSTEM PRIVATE third_party)
 target_link_libraries(noktus_convert PRIVATE ${NOKTUS_ZSTD})
 add_executable(noktus_convert_tool convert/main.cpp)

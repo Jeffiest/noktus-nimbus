@@ -12,16 +12,31 @@ namespace noktus::convert {
 
 using Json = nlohmann::json;
 
-MotionNames::MotionNames(const std::filesystem::path &table) {
-    const Bytes bytes = ReadWhole(table);
-    const Json  names = Json::parse(bytes.begin(), bytes.end(), nullptr, false);
+extern const unsigned char kMotionNamesTable[];
+extern const std::size_t   kMotionNamesTableSize;
+
+namespace {
+
+std::map<std::string, std::string> ReadNames(std::span<const unsigned char> bytes, std::string_view what) {
+    const Json names = Json::parse(bytes.begin(), bytes.end(), nullptr, false);
     if (!names.is_object()) {
-        Fail("{} isn't a table of motion names", Text(table));
+        Fail("{} isn't a table of motion names", what);
     }
+    std::map<std::string, std::string> read;
     for (const auto &[game, english] : names.items()) {
-        names_.emplace(game, english.get<std::string>());
+        if (!english.is_string()) {
+            Fail("{} names {} with something other than a name", what, game);
+        }
+        read.emplace(game, english.get<std::string>());
     }
+    return read;
 }
+
+} // namespace
+
+MotionNames::MotionNames() : names_(ReadNames({kMotionNamesTable, kMotionNamesTableSize}, "the built-in table")) {}
+
+MotionNames::MotionNames(const std::filesystem::path &table) : names_(ReadNames(ReadWhole(table), Text(table))) {}
 
 std::string MotionNames::English(const std::string &game) const {
     if (const auto found = names_.find(game); found != names_.end()) {
