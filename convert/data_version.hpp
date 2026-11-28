@@ -19,10 +19,19 @@ constexpr int kDataVersion = 1;
 /** The document's name at the data's root, as the game reads it. */
 constexpr const char *kDataVersionName = "data_version.json";
 
+/** What data without the document is: dcdata's, whose layout is the first. Such data is out of date once kDataVersion moves past it. */
+constexpr int kUnmarkedDataVersion = 1;
+
 /** Writes the document into `data`, saying it is of kDataVersion. */
 void WriteDataVersion(const std::filesystem::path &data);
 
 /** The version a document says, or nothing if it isn't one. */
 std::optional<int> DataVersionIn(std::span<const unsigned char> document);
+
+/**
+ * The version the data says, from `archive` if that file is there, as the game reads an archive before any folder, else from `folder`;
+ * nothing if it doesn't say or can't be read. A version document is a few lines, so a larger one is taken as none.
+ */
+std::optional<int> ReadDataVersion(const std::filesystem::path &folder, const std::filesystem::path &archive);
 
 } // namespace noktus::convert

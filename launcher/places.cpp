@@ -174,23 +174,10 @@ DataState Examine(const Places &places) {
 }
 
 std::optional<int> DataVersionOf(const Places &places, DataState state) {
-    // A version document is a few lines: a crafted archive mustn't make the launcher read gigabytes.
-    constexpr std::uint64_t kMost = 64 << 10;
-    const fs::path         &data = places.data;
-    try {
-        if (state == DataState::Archive) {
-            const std::optional<convert::Bytes> document = convert::ReadStored(places.archive, convert::kDataVersionName, kMost);
-            return document ? convert::DataVersionIn(*document) : std::nullopt;
-        }
-        if (state == DataState::Folder) {
-            std::error_code error;
-            if (fs::is_regular_file(data / convert::kDataVersionName, error) && fs::file_size(data / convert::kDataVersionName, error) <= kMost) {
-                return convert::DataVersionIn(convert::ReadWhole(data / convert::kDataVersionName));
-            }
-        }
-    } catch (const std::exception &) {
+    if (state != DataState::Folder && state != DataState::Archive) {
+        return std::nullopt;
     }
-    return std::nullopt;
+    return convert::ReadDataVersion(places.data, places.archive).value_or(convert::kUnmarkedDataVersion);
 }
 
 fs::path Unfinished(const fs::path &data) {

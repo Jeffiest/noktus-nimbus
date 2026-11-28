@@ -36,7 +36,7 @@ enum class DataState {
 
 DataState Examine(const Places &places);
 
-/** The data layout the data says it has (convert/data_version.hpp), from its folder or data.zip; nothing if it doesn't say, as from dcdata. */
+/** The data's layout (convert/data_version.hpp), from its folder or data.zip, dcdata's if it doesn't say; nothing if there's no data. */
 std::optional<int> DataVersionOf(const Places &places, DataState state);
 
 /** Where a setup builds the data before it's moved into place, so an interrupted one never looks finished. */

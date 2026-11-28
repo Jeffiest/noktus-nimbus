@@ -95,6 +95,12 @@ SDL3 and Dear ImGui (MIT, vendored in `third_party/imgui`, drawn with SDL's own 
    part way is put right at the next start. The game's own check of the version is slice 7's. Untested on Windows, where packing's writes
    ahead of the archive's end may cost NTFS a second write of the gaps.
 7. **The game's side** (Chronicle): with no data, or stale data, the game says the launcher sets it up and opens it; the first-run screen goes.
+   **Built 2026-11-28:** `convert::ReadDataVersion` reads the data's version from `data.zip` or the folder, for the launcher and the
+   game alike; data without the document is dcdata's, layout 1 (`kUnmarkedDataVersion`), so it plays until the layout moves past it.
+   Chronicle's `RequireCurrentData` (`port/src/platform/data_needed.cpp`) stops the game with status 3 when the data is missing or older:
+   one line on stderr names the launcher's command, and with a window a system message box offers to open the launcher beside it (the
+   game's own interface draws from the data it hasn't got). Its first-run screen and its extraction are gone. The launcher opens on Setup,
+   with Play off, for data older than it reads. The message box is unseen on a real desktop here: the owner's to check.
 8. **Kazarov's build pieces leave Chronicle:** `dcdata`, Rust, Corrosion, FFmpeg, cargo sources. The Flatpak gets its two entries.
 9. **Updates.**
 

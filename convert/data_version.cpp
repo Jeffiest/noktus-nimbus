@@ -2,6 +2,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "archive.hpp"
 #include "bytes.hpp"
 
 namespace noktus::convert {
@@ -26,6 +27,23 @@ std::optional<int> DataVersionIn(std::span<const unsigned char> document) {
         return std::nullopt;
     }
     return version->get<int>();
+}
+
+std::optional<int> ReadDataVersion(const std::filesystem::path &folder, const std::filesystem::path &archive) {
+    constexpr std::uint64_t kMost = 64 << 10;
+    try {
+        std::error_code error;
+        if (std::filesystem::is_regular_file(archive, error)) {
+            const std::optional<Bytes> document = ReadStored(archive, kDataVersionName, kMost);
+            return document ? DataVersionIn(*document) : std::nullopt;
+        }
+        const std::filesystem::path file = folder / kDataVersionName;
+        if (std::filesystem::is_regular_file(file, error) && std::filesystem::file_size(file, error) <= kMost && !error) {
+            return DataVersionIn(ReadWhole(file));
+        }
+    } catch (const std::exception &) {
+    }
+    return std::nullopt;
 }
 
 } // namespace noktus::convert

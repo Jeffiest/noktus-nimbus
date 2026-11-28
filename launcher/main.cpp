@@ -38,7 +38,7 @@ struct Launcher {
     SDL_Window   *window = nullptr;
     Places        places;
     DataState     data = DataState::Missing;
-    std::optional<int> version; // the data's layout, if it says
+    std::optional<int> version; // the data's layout, if there's data
     bool          pack = true;  // set up as data.zip
     bool          page_chosen = false; // the first page is chosen for the player, from the data's state; after that the tabs are theirs
     std::string   disc;                // what the player picked, as text
@@ -126,10 +126,10 @@ const char *AgeWords(const Launcher &launcher) {
         return nullptr;
     }
     if (!launcher.version) {
-        return "It was set up by an older tool. Setting up again on the Setup page brings it up to date.";
+        return nullptr;
     }
     if (*launcher.version < convert::kDataVersion) {
-        return "It was set up by an older launcher. Setting up again on the Setup page brings it up to date.";
+        return "It was set up by an older version, and this game needs it set up again: do it on the Setup page.";
     }
     if (*launcher.version > convert::kDataVersion) {
         return "It was set up by a newer launcher than this one.";
@@ -137,8 +137,10 @@ const char *AgeWords(const Launcher &launcher) {
     return nullptr;
 }
 
+// Data the game plays: there, and of a layout it reads, which an older version's may not be.
 bool Ready(const Launcher &launcher) {
-    return launcher.data == DataState::Folder || launcher.data == DataState::Archive;
+    return (launcher.data == DataState::Folder || launcher.data == DataState::Archive) && launcher.version &&
+           *launcher.version >= convert::kDataVersion;
 }
 
 void PlayPage(Launcher &launcher) {
@@ -156,7 +158,7 @@ void PlayPage(Launcher &launcher) {
     ImGui::EndDisabled();
     if (!game) {
         ImGui::TextWrapped("The game isn't beside the launcher: %s", ToUtf8(launcher.places.game).c_str());
-    } else if (!Ready(launcher)) {
+    } else if (!Ready(launcher) && AgeWords(launcher) == nullptr) {
         ImGui::TextWrapped("Set the game up from your disc first, on the Setup page.");
     }
     ImGui::Spacing();
@@ -198,7 +200,8 @@ void SetupPage(Launcher &launcher) {
     }
     ImGui::Spacing();
     ImGui::BeginDisabled(launcher.disc.empty());
-    if (ImGui::Button(Ready(launcher) ? "Set up again" : "Set up")) {
+    const bool there = launcher.data == DataState::Folder || launcher.data == DataState::Archive;
+    if (ImGui::Button(there ? "Set up again" : "Set up")) {
         std::string error;
         if (!setup.Start(launcher.places, FromUtf8(launcher.disc), launcher.pack, error)) {
             launcher.message = error;
@@ -211,7 +214,7 @@ void SetupPage(Launcher &launcher) {
                           "needs as much free room again while it runs.");
     ImGui::EndDisabled();
     ImGui::PushStyleColor(ImGuiCol_Text, style.Colors[ImGuiCol_TextDisabled]);
-    if (Ready(launcher) && !running) {
+    if (there && !running) {
         ImGui::TextWrapped("Setting up again replaces the data once the new data is whole. Saves and mods aren't touched.");
     }
     const bool packed = launcher.pack && !launcher.places.linked;
