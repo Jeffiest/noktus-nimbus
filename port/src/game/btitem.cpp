@@ -112,6 +112,11 @@ void selectChrUnit(int chara_no, int reload) {
     BtGetWeaponNamePath3(weapon0_name.data(), unused_cfg_name.data(), defWeapon[chara_no]);
     BtGetWeaponNamePath3(weapon1_name.data(), unused_cfg_name.data(), defWeapon[chara_no] + 1);
     BtGetWeaponNamePath3(weapon2_name.data(), unused_cfg_name.data(), UserStatus->chara_weapons[chara_no][UserStatus->equipped_weapon_slot[chara_no]].item_no);
+    // A character who has not joined yet has no weapon equipped (a debug floor select can still bring them out):
+    // the empty name made LoadFile open "commenu/weapon/" and assert. Stand their first weapon in for it.
+    if (weapon2_name[0] == '\0') {
+        BtGetWeaponNamePath3(weapon2_name.data(), unused_cfg_name.data(), defWeapon[chara_no]);
+    }
     std::string path = std::format("commenu/weapon/{}", weapon0_name.data());
     LoadFile(path.data(), weapon0, &size);
     // Weapons 1 and 2 are both placed using weapon 0's size.
