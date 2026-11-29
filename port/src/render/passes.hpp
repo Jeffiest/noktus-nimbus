@@ -202,6 +202,8 @@ bool ShadowOnly();
 /** Counts a draw or copy against the current pass while a trace runs. */
 void CountDraw();
 void CountCopy();
+/** Takes back the draw just counted, one left out on purpose (a mesh given only for a shadow it doesn't cast): Noktus never gets it. */
+void WithholdDraw();
 /** For a trace: counts copies with a flipped rectangle or one starting outside its image, which nothing makes today and Noktus can't say. */
 void NoteCopy(gfx::Rect src_rect, gfx::Rect dst_rect);
 

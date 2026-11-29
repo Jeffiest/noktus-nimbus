@@ -267,6 +267,18 @@ void CountDraw() {
     }
 }
 
+void WithholdDraw() {
+    if (!g_tracing || g_spans.empty() || g_spans.back().draws == 0) {
+        return;
+    }
+    Span &span = g_spans.back(); // CountDraw's, just now
+    span.draws--;
+    // A run begun for this draw alone never reached Noktus either.
+    if (span.draws == 0 && span.copies == 0) {
+        g_spans.pop_back();
+    }
+}
+
 void NoteCopy(gfx::Rect src_rect, gfx::Rect dst_rect) {
     if (!g_tracing) {
         return;

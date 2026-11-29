@@ -918,6 +918,7 @@ bool Prepare(Mirror &mirror, const gfx::MeshConstants &constants, const gfx::Tex
     // Out of view, given only for its shadow: nothing at all where it wouldn't cast one.
     if (ShadowOnly()) {
         if (!draw.casts_shadow) {
+            WithholdDraw();
             return false;
         }
         draw.shadow_only = true;
