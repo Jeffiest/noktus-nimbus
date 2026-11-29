@@ -272,20 +272,7 @@ void DialogNpcShowWindow() {
 }
 
 std::string DialogNpcTalkLine(int message) {
-    const short *file = g_window.retail_buff != nullptr ? g_window.retail_buff : EditMes1.buff;
-    if (file == nullptr) {
-        return {};
-    }
-    // As ClsMes::GetTextLineDataTop reads a message file: the count, each message's number and
-    // where its text starts, then the texts.
-    const int    count = file[0];
-    const short *body = &file[1];
-    for (int i = 0; i < count; i++) {
-        if (body[i * 2 + 1] == message) {
-            return GameTextDecode(&body[count + body[i * 2 + 2]]);
-        }
-    }
-    return {};
+    return GameTextMessage(g_window.retail_buff != nullptr ? g_window.retail_buff : EditMes1.buff, message);
 }
 
 bool DialogNpcMouseOpen() {

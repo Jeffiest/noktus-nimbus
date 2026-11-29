@@ -455,10 +455,9 @@ public:
         return {.add_points = [](int points) { SaveData->AddFishingPoint(points); },
                 .record =
                     [](const Catch &fish) {
-                        // fish_data names a retail kind; a custom species' records are chronicle.dat's.
-                        if (fish.species != nullptr && fish.species->IsCustom()) {
-                            RecordCatch(fish);
-                        } else if (fish.species != nullptr) {
+                        // Every catch goes in chronicle.dat's records; the leaderboard (fish_data) names retail's kinds alone.
+                        RecordCatch(fish);
+                        if (fish.species != nullptr && !fish.species->IsCustom()) {
                             SaveData->SetFishingRank(fish.species->kind, static_cast<float>(fish.size));
                         }
                     },

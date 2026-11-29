@@ -24,6 +24,13 @@ enum ManualMenuMode {
 
 // clang-format on
 
+/**
+ * The port's Journal pages, modes past retail's: each a page of the UI framework the category opens.
+ */
+constexpr s16 kManualModeChests = 100;
+constexpr s16 kManualModeBestiary = 101;
+constexpr s16 kManualModeFishing = 102;
+
 class ClsMes;
 class CTexture;
 

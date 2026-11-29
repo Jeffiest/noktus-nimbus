@@ -28,6 +28,7 @@
 #include "hitmark.hpp"
 #include "hitvalue.hpp"
 #include "itemdata.hpp"
+#include "journal/bestiary.hpp"
 #include "mathutil.hpp"
 #include "menu_inventory.hpp"
 #include "mglib.hpp"
@@ -1201,6 +1202,7 @@ MonsterDamageResult CMonstorUnit::CheckDmg() {
                 alive_count--;
                 result = MonsterDamageResult::Killed;
                 static_cast<CDngStatusData *>(UserStatus)->AddKills();
+                journal::bestiary::NoteDefeated(monster[current_monster].base_model);
             }
 
             chara[current_monster][0].GetPosition(poison_position);
@@ -1595,6 +1597,7 @@ MonsterDamageResult CMonstorUnit::CheckDmg() {
 
                     BtActStatus.monstor_target = owner;
                     monster[current_monster].hp -= amount;
+                    journal::bestiary::NoteSeen(monster[current_monster].base_model);
 
                     if (monster[current_monster].hp <= 0) {
                         monster[current_monster].last_attacker = owner;
@@ -1602,6 +1605,7 @@ MonsterDamageResult CMonstorUnit::CheckDmg() {
                         alive_count--;
                         result = MonsterDamageResult::Killed;
                         static_cast<CDngStatusData *>(UserStatus)->AddKills();
+                        journal::bestiary::NoteDefeated(monster[current_monster].base_model);
 
                         if (monster[current_monster].event_flag2 != -1) {
                             monster[current_monster].event_flag2_pending = 1;
@@ -2425,6 +2429,7 @@ int CMonstorUnit::SetupBaseModel(int slot, int model_no, int texture_block, CDat
     alloc->Alloc((((file_size >> 6) + 1) << 6) >> 4);
     memcpy(script_data[slot], read_buffer, file_size);
     model[slot] = *description;
+    journal::bestiary::NoteFloorKind(slot, model_no);
     int count = 2;
 
     if (description->kind == MONSTER_KIND_NO_LOCK_ON) {

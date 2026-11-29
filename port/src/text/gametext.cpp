@@ -429,6 +429,21 @@ std::string GameTextDecode(const s16 *codes) {
     return text;
 }
 
+std::string GameTextMessage(const s16 *file, int id) {
+    if (file == nullptr) {
+        return {};
+    }
+    // The count, each message's number and where its text starts from after the table, then the texts.
+    const int  count = file[0];
+    const s16 *body = &file[1];
+    for (int i = 0; i < count; i++) {
+        if (body[(i * 2) + 1] == id) {
+            return GameTextDecode(&body[count + body[(i * 2) + 2]]);
+        }
+    }
+    return {};
+}
+
 int GameTextFile::Set(int id, std::string_view utf8) {
     if (id < std::numeric_limits<s16>::min() || id > std::numeric_limits<s16>::max()) {
         return -1;

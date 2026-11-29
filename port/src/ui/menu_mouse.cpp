@@ -29,7 +29,9 @@
 #include "platform/input.hpp"
 #include "save/save_slots.hpp"
 #include "text/gametext.hpp"
+#include "ui/journal_bestiary.hpp"
 #include "ui/journal_chest.hpp"
+#include "ui/journal_fishing.hpp"
 #include "ui/menu_pointer.hpp"
 #include "ui/name_mouse.hpp"
 #include "weapon_buildup.hpp"
@@ -1044,15 +1046,27 @@ void JournalMouse(const MenuPointerTake &take) {
         MenuPointerPress(kInputCircle);
         return;
     }
+    // The bestiary and the fishing log are catalogues: their lists follow the hand themselves (ListView), the
+    // wheel moves through them, and the page arrows turn the pages, as Georama's requests.
+    if (ManualMenu.mode == kManualModeBestiary || ManualMenu.mode == kManualModeFishing) {
+        int pressed = take.wheel > 0.0f ? kInputUp : take.wheel < 0.0f ? kInputDown : 0;
+        if (pressed == 0 && take.pointing && (take.clicked & 1) != 0) {
+            const int arrow = ManualMenu.mode == kManualModeBestiary ? journal_bestiary::PageArrowAt(g_battle.x, g_battle.y)
+                                                                     : journal_fishing::PageArrowAt(g_battle.x, g_battle.y);
+            pressed = arrow < 0 ? kInputLeft : arrow > 0 ? kInputRight : 0;
+        }
+        MenuPointerPress(pressed);
+        return;
+    }
     if (!take.pointing || (take.clicked & 1) == 0) {
         return;
     }
     const float x = g_battle.x;
     const float y = g_battle.y;
-    if (ManualMenu.mode == 100) {
+    if (ManualMenu.mode == kManualModeChests) {
         journal_chest::HandlePointer(x, y);
     } else if (ManualMenu.mode == MANUAL_MODE_SELECT && ManualMenu.selection_level == -2) {
-        if (x >= 135 && x < 355 && y >= 96 && y < 236) {
+        if (x >= 135 && x < 355 && y >= 96 && y < 96 + (7 * 28)) {
             ManualMenu.category = static_cast<int>((y - 96) / 28);
             MenuPointerPress(kInputCross);
         }

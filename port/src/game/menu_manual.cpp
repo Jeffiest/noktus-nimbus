@@ -32,7 +32,9 @@
 #include "text/gametext.hpp"
 #include "texture.hpp"
 #include "ui/framework.hpp"
+#include "ui/journal_bestiary.hpp"
 #include "ui/journal_chest.hpp"
+#include "ui/journal_fishing.hpp"
 #include "userstatus.hpp"
 
 namespace dc::game {
@@ -127,8 +129,11 @@ int GetGameFlagForManualMenu() {
 
 namespace {
 
-// Port-only mode for the Miracle Chests tracker, outside the retail ManualMenuMode range.
-constexpr s16 kManualModeTracker = 100;
+// The categories past retail's four, each opening a page of its own.
+constexpr int kCategoryChests = 4;
+constexpr int kCategoryBestiary = 5;
+constexpr int kCategoryFishing = 6;
+constexpr int kCategories = 7;
 
 ui::Cursor s_menu_cursor;
 
@@ -380,17 +385,19 @@ void DrawCategoryMenu() {
     const int     alpha = (ManualMenu.selection_level == -1) ? 0x40 : 0x80;
     constexpr int spacing = 28;
 
-    ui::TrackerWindow::Draw(135, 85, 220, 170, alpha, ui::BLUE_STONE_MENU);
+    ui::TrackerWindow::Draw(135, 85, 220, 170 + ((kCategories - 5) * spacing), alpha, ui::BLUE_STONE_MENU);
     MenuTextureReload(0x1A);
 
-    const std::array<std::string, 5> categories = {
+    const std::array<std::string, kCategories> categories = {
         LocalizeText("manual.category.georama", "Georama"),
         LocalizeText("manual.category.dungeon", "Dungeon"),
         LocalizeText("manual.category.weapon", "Weapon"),
         LocalizeText("manual.category.savings", "Savings/Other"),
-        LocalizeText("manual.category.miracle_chests", "Miracle Chests")};
+        LocalizeText("manual.category.miracle_chests", "Miracle Chests"),
+        LocalizeText("manual.category.bestiary", "Bestiary"),
+        LocalizeText("manual.category.fishing", "Fish")};
 
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < kCategories; i++) {
         const u32 color = (i == ManualMenu.category && ManualMenu.selection_level == -2)
                               ? ui::ColorYellow
                               : ui::ColorWhite;
@@ -439,7 +446,7 @@ int MenuManualKey() {
             int *selection = nullptr;
 
             if (ManualMenu.selection_level == -2) {
-                maximum = 4;
+                maximum = kCategories - 1;
                 selection = &ManualMenu.category;
             } else if (ManualMenu.selection_level == -1) {
                 constexpr std::array k_entry_max = {4, 4, 3, 2};
@@ -483,13 +490,19 @@ int MenuManualKey() {
                     ManualMenu.selection_level++;
                     ManualMenu.mode = MANUAL_MODE_OPENING;
                     ManualMenu.message_page = 0;
-                    if (ManualMenu.category != 4) {
+                    if (ManualMenu.category < kCategoryChests) {
                         Port_ManualImgLoad();
                     }
                 } else if (ManualMenu.selection_level == -2) {
-                    if (ManualMenu.category == 4) {
-                        ManualMenu.mode = kManualModeTracker;
+                    if (ManualMenu.category == kCategoryChests) {
+                        ManualMenu.mode = kManualModeChests;
                         ui::journal_chest::Open();
+                    } else if (ManualMenu.category == kCategoryBestiary) {
+                        ManualMenu.mode = kManualModeBestiary;
+                        ui::journal_bestiary::Open();
+                    } else if (ManualMenu.category == kCategoryFishing) {
+                        ManualMenu.mode = kManualModeFishing;
+                        ui::journal_fishing::Open();
                     } else {
                         ManualMenu.selection_level++;
                         CommonMenuMes3.cursor_row = 0;
@@ -515,8 +528,20 @@ int MenuManualKey() {
             break;
         }
 
-        case kManualModeTracker:
+        case kManualModeChests:
             if (ui::journal_chest::HandleKey()) {
+                ManualMenu.mode = MANUAL_MODE_SELECT;
+            }
+            break;
+
+        case kManualModeBestiary:
+            if (ui::journal_bestiary::HandleKey()) {
+                ManualMenu.mode = MANUAL_MODE_SELECT;
+            }
+            break;
+
+        case kManualModeFishing:
+            if (ui::journal_fishing::HandleKey()) {
                 ManualMenu.mode = MANUAL_MODE_SELECT;
             }
             break;
@@ -588,8 +613,16 @@ void MenuManualDraw() {
         }
     }
 
-    if (ManualMenu.mode == kManualModeTracker) {
+    if (ManualMenu.mode == kManualModeChests) {
         ui::journal_chest::Draw();
+        return;
+    }
+    if (ManualMenu.mode == kManualModeBestiary) {
+        ui::journal_bestiary::Draw();
+        return;
+    }
+    if (ManualMenu.mode == kManualModeFishing) {
+        ui::journal_fishing::Draw();
         return;
     }
 
@@ -649,8 +682,12 @@ std::vector<std::pair<std::string, std::string>> JournalStrings() {
         {"manual.category.weapon",         "Weapon"        },
         {"manual.category.savings",        "Savings/Other" },
         {"manual.category.miracle_chests", "Miracle Chests"},
+        {"manual.category.bestiary",       "Bestiary"      },
+        {"manual.category.fishing",        "Fish"          },
     };
     ui::journal_chest::AppendStrings(out);
+    ui::journal_bestiary::AppendStrings(out);
+    ui::journal_fishing::AppendStrings(out);
     return out;
 }
 

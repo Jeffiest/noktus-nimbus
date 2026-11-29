@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
 #include <map>
 
@@ -74,27 +75,34 @@ struct Spawning {
 Spawning SpawnAt(int spot, int time_of_day);
 
 /**
- * A custom species' catches, kept in chronicle.dat's FISH chunk: retail's kinds are in save.dat's
- * fish_data. Records of a species whose document is gone are kept and written back.
+ * A species' catches, for the journal's fishing log, kept in chronicle.dat's FISH chunk: retail's
+ * leaderboard (save.dat's fish_data) keeps its kinds' 64 largest catches besides. Records of a species
+ * whose document is gone are kept and written back. Retail's kinds are recorded from the FISH chunk's
+ * version 3 on, so a save's earlier catches of them are on the leaderboard alone.
  */
 struct SpeciesRecord {
     int                      caught = 0;
-    int                      largest = 0; /**< In the records' units, tenths of a size unit. */
-    std::vector<std::string> baits;       /**< Item IDs of the baits it has been caught with. */
+    int                      largest = 0;  /**< In the records' units, tenths of a size unit. */
+    int                      smallest = 0; /**< The same; 0 before version 3 recorded it. */
+    int                      best_points = 0;
+    int                      total_points = 0;
+    std::uint8_t             spots = 0;  /**< A bit for each spot (Place::spot) it was caught at. */
+    std::uint8_t             times = 0;  /**< A bit for each time of day (TimeOfDay) it was caught at. */
+    std::vector<std::string> baits;      /**< Item IDs of the baits it has been caught with. */
 };
 
 /**
- * A custom species' record, or null for one never caught.
+ * A species' record, or null for one never caught (or, for a retail kind, caught before version 3).
  */
 const SpeciesRecord *RecordOf(std::string_view species);
 
 /**
- * Every custom species' record, by ID.
+ * Every species' record, by ID.
  */
 const std::map<std::string, SpeciesRecord, std::less<>> &AllRecords();
 
 /**
- * Adds a catch of a custom species to its record.
+ * Adds a catch to its species' record.
  */
 void RecordCatch(const Catch &fish);
 

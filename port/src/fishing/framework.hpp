@@ -68,6 +68,14 @@ struct SpawnContext {
 struct Place;
 
 /**
+ * How often a species is among the fish a spawn stage puts in the water.
+ */
+struct SpawnShare {
+    const Species *species = nullptr;
+    double         share = 0.0; /**< The chance that any one fish is of the species, 0 to 1. */
+};
+
+/**
  * Chooses the fish in the water when fishing starts at a place.
  */
 class SpawnStage {
@@ -78,6 +86,12 @@ public:
      * The species of each fish, place.fish_count of them.
      */
     virtual std::vector<const Species *> Spawn(const Place &place, const SpawnContext &context) const = 0;
+
+    /**
+     * Each species the stage can put in the water at a time of day, with how often, for the journal's
+     * fishing log; none where the stage can't say.
+     */
+    virtual std::vector<SpawnShare> Shares(TimeOfDay /*time*/) const { return {}; }
 };
 
 /**

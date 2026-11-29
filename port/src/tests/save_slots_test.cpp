@@ -623,11 +623,15 @@ TEST(SaveSlots, ACustomFishsRecordGoesToChronicleDatAndOutlivesItsDefinition) {
     fishing::RegisterSpecies(fishing::Species{.id = "chronicle:moon_trout", .kind = fishing::kCustomKindFirst});
     const fishing::Species *trout = fishing::FindSpecies("chronicle:moon_trout");
     const std::vector<char> retail = BuildImage();
-    fishing::RecordCatch({.species = trout, .size = 150, .bait = "vanilla:carrot"});
-    fishing::RecordCatch({.species = trout, .size = 182, .bait = "vanilla:minon"});
-    fishing::RecordCatch({.species = trout, .size = 120, .bait = "vanilla:carrot"});
+    const fishing::Place   *falls = fishing::PlaceAtSpot(2);
+    const fishing::Place   *oasis = fishing::PlaceAtSpot(4);
+    fishing::RecordCatch({.species = trout, .size = 150, .points = 12, .place = falls, .bait = "vanilla:carrot", .time = fishing::TimeOfDay::Evening});
+    fishing::RecordCatch({.species = trout, .size = 182, .points = 30, .place = oasis, .bait = "vanilla:minon", .time = fishing::TimeOfDay::Night});
+    fishing::RecordCatch({.species = trout, .size = 120, .points = 9, .place = falls, .bait = "vanilla:carrot", .time = fishing::TimeOfDay::Evening});
+    // A retail kind is recorded too, for the journal; its leaderboard is fish_data's, which RecordCatch leaves alone.
+    fishing::RecordCatch({.species = fishing::SpeciesOfKind(17), .size = 260, .points = 100, .place = falls, .time = fishing::TimeOfDay::Morning});
 
-    ASSERT_EQ(BuildImage(), retail); // fish_data never sees a custom kind
+    ASSERT_EQ(BuildImage(), retail); // RecordCatch leaves fish_data alone
     ASSERT_EQ(SaveNew(0), 1);
     ASSERT_TRUE(fs::exists(SlotOf(root, 0) / "chronicle.dat"));
 
@@ -645,7 +649,17 @@ TEST(SaveSlots, ACustomFishsRecordGoesToChronicleDatAndOutlivesItsDefinition) {
     ASSERT_NE(record, nullptr);
     EXPECT_EQ(record->caught, 3);
     EXPECT_EQ(record->largest, 182);
+    EXPECT_EQ(record->smallest, 120);
+    EXPECT_EQ(record->best_points, 30);
+    EXPECT_EQ(record->total_points, 51);
+    EXPECT_EQ(record->spots, (1 << 2) | (1 << 4));
+    EXPECT_EQ(record->times, (1 << static_cast<int>(fishing::TimeOfDay::Evening)) | (1 << static_cast<int>(fishing::TimeOfDay::Night)));
     EXPECT_EQ(record->baits, (std::vector<std::string>{"vanilla:carrot", "vanilla:minon"}));
+    const fishing::SpeciesRecord *garayan = fishing::RecordOf(fishing::SpeciesOfKind(17)->id);
+    ASSERT_NE(garayan, nullptr);
+    EXPECT_EQ(garayan->caught, 1);
+    EXPECT_EQ(garayan->smallest, 260);
+    EXPECT_TRUE(garayan->baits.empty()) << "a bare hook names no bait";
     save::ExtensionNewGame();
     fs::remove_all(root);
 }

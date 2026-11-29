@@ -337,6 +337,28 @@ TEST_F(FishingDocuments, EachPlaceSpawnsWithRetailsOdds) {
     }
 }
 
+// The journal's fishing log tells the odds from the stage: they have to be the ones it draws with.
+TEST_F(FishingDocuments, EachPlaceSaysTheOddsItSpawnsWith) {
+    for (int spot = 0; spot < 5; spot++) {
+        for (const fishing::TimeOfDay time : {fishing::TimeOfDay::Day, fishing::TimeOfDay::Evening, fishing::TimeOfDay::Night, fishing::TimeOfDay::Morning}) {
+            const fishing::Place *place = fishing::PlaceAtSpot(spot);
+            ASSERT_NE(place, nullptr);
+            const std::map<int, double> drawn = Shares(spot, time);
+            double                      total = 0.0;
+            std::map<int, double>       said;
+            for (const fishing::SpawnShare &share : place->spawn->Shares(time)) {
+                said[share.species->kind] += share.share;
+                total += share.share;
+            }
+            EXPECT_NEAR(total, 1.0, 1e-9) << "spot " << spot;
+            ASSERT_EQ(said.size(), drawn.size()) << "spot " << spot;
+            for (const auto &[kind, share] : said) {
+                EXPECT_NEAR(share, drawn.at(kind), 0.005) << "spot " << spot << " kind " << kind;
+            }
+        }
+    }
+}
+
 } // namespace
 
 } // namespace dc::test

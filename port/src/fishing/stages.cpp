@@ -96,6 +96,32 @@ public:
         return spawned;
     }
 
+    // A fish is rare one time in the interval, and either list's share is its weight in the list.
+    std::vector<SpawnShare> Shares(TimeOfDay time) const override {
+        const double            rare = rare_ ? 1.0 / rare_->interval[static_cast<std::size_t>(time)] : 0.0;
+        std::vector<SpawnShare> shares;
+        const auto              add = [&shares](const std::vector<Weighted> &list, double part) {
+            double total = 0.0;
+            for (const Weighted &entry : list) {
+                total += entry.weight;
+            }
+            for (const Weighted &entry : list) {
+                const double share = total > 0.0 ? part * entry.weight / total : 0.0;
+                const auto   same = std::ranges::find(shares, entry.species, &SpawnShare::species);
+                if (same != shares.end()) {
+                    same->share += share;
+                } else {
+                    shares.push_back({.species = entry.species, .share = share});
+                }
+            }
+        };
+        add(fish_, 1.0 - rare);
+        if (rare_) {
+            add(rare_->fish, rare);
+        }
+        return shares;
+    }
+
 private:
     struct Rare {
         std::array<int, 4>    interval{};

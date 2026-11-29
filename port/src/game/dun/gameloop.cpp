@@ -55,6 +55,7 @@
 #include "input/mouse_look.hpp"
 #include "itembombeffect.hpp"
 #include "itemdata.hpp"
+#include "journal/bestiary.hpp"
 #include "main.hpp"
 #include "mainitemmodel.hpp"
 #include "mainselect.hpp"
@@ -5730,6 +5731,7 @@ int SetNearLockOnTarget(int from, int nearest_only) {
         if (lockOnTargetNo != target) {
             DngMes2.mes_made = -1;
             MonsterNameMake(NowMonstorUnit->monster[target].name_no);
+            journal::bestiary::NoteSeen(NowMonstorUnit->monster[target].base_model);
         }
     }
 
@@ -5813,6 +5815,7 @@ void setTargetCursor(int on) {
 
         if (MGRotTransPers(screen, target, 0) != 0) {
             MonsterNameMake(NowMonstorUnit->monster[lockOnTargetNo].name_no);
+            journal::bestiary::NoteSeen(NowMonstorUnit->monster[lockOnTargetNo].base_model);
             MonsterNamePosSet((screen[0] - 0x6C00) >> 4, (screen[1] - GS_Y_OFFSET) >> 4);
             EnemyLifeGage.x = (screen[0] - 0x6C00) >> 4;
             EnemyLifeGage.y = ((screen[1] - GS_Y_OFFSET) >> 4) + 42;

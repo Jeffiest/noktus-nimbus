@@ -511,7 +511,7 @@ std::map<std::string, SpeciesRecord, std::less<>> g_records;
 std::string                                       g_rod; // the rod chosen from the fishing menu
 
 // Version 2 puts the chosen rod before the records.
-constexpr std::uint32_t kRecordsVersion = 2;
+constexpr std::uint32_t kRecordsVersion = 3;
 
 std::optional<save::ExtensionChunk> RecordsChunk(CSaveData & /*image*/) {
     if (g_records.empty() && g_rod.empty()) {
@@ -528,6 +528,11 @@ std::optional<save::ExtensionChunk> RecordsChunk(CSaveData & /*image*/) {
         for (const std::string &bait : record.baits) {
             out.PutText(bait);
         }
+        out.Put(static_cast<std::int32_t>(record.smallest));
+        out.Put(static_cast<std::int32_t>(record.best_points));
+        out.Put(static_cast<std::int32_t>(record.total_points));
+        out.Put(record.spots);
+        out.Put(record.times);
     }
     save::ExtensionChunk chunk;
     chunk.tag = {'F', 'I', 'S', 'H'};
@@ -558,6 +563,17 @@ std::optional<std::map<std::string, SpeciesRecord, std::less<>>> DecodeRecords(s
                 return std::nullopt;
             }
         }
+        if (version >= 3) {
+            std::int32_t smallest = 0;
+            std::int32_t best = 0;
+            std::int32_t total = 0;
+            if (!reader.Get(smallest) || !reader.Get(best) || !reader.Get(total) || !reader.Get(record.spots) || !reader.Get(record.times)) {
+                return std::nullopt;
+            }
+            record.smallest = smallest;
+            record.best_points = best;
+            record.total_points = total;
+        }
         records.insert_or_assign(std::move(id), std::move(record));
     }
     if (!reader.Done()) {
@@ -573,11 +589,11 @@ void RestoreRecords(const save::ExtensionChunk *chunk) {
         return;
     }
     std::optional<std::map<std::string, SpeciesRecord, std::less<>>> records;
-    if (chunk->version == 1 || chunk->version == kRecordsVersion) {
+    if (chunk->version >= 1 && chunk->version <= kRecordsVersion) {
         records = DecodeRecords(chunk->payload, chunk->version, g_rod);
     }
     if (!records) {
-        std::println(stderr, "fishing: the save's records of custom fish cannot be read (version {}); they are left out", chunk->version);
+        std::println(stderr, "fishing: the save's fish records cannot be read (version {}); they are left out", chunk->version);
         g_rod.clear();
         return;
     }
@@ -726,8 +742,15 @@ void RecordCatch(const Catch &fish) {
         return;
     }
     SpeciesRecord &record = g_records[fish.species->id];
+    record.smallest = record.caught == 0 || record.smallest == 0 ? fish.size : std::min(record.smallest, fish.size);
     record.caught++;
     record.largest = std::max(record.largest, fish.size);
+    record.best_points = std::max(record.best_points, fish.points);
+    record.total_points += fish.points;
+    if (fish.place != nullptr && fish.place->spot >= 0 && fish.place->spot < 8) {
+        record.spots |= static_cast<std::uint8_t>(1U << fish.place->spot);
+    }
+    record.times |= static_cast<std::uint8_t>(1U << static_cast<int>(fish.time));
     if (!fish.bait.empty() && std::ranges::find(record.baits, fish.bait) == record.baits.end()) {
         record.baits.emplace_back(fish.bait);
     }

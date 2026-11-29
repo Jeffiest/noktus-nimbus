@@ -43,6 +43,7 @@
 #include "georama/tables.hpp"
 #include "item/framework.hpp"
 #include "item/host.hpp"
+#include "journal/bestiary.hpp"
 #include "journal/heard.hpp"
 #include "langset.hpp"
 #include "localize/localize.hpp"
@@ -1013,6 +1014,7 @@ int RunGame([[maybe_unused]] int argc, [[maybe_unused]] char **argv) {
     LocalizeReloadLanguage();
     item::Load();
     journal::RegisterSaveChunk();
+    journal::bestiary::RegisterSaveChunk();
     fishing::Load();
     dungeon::LoadRules();
     dungeon::LoadLoot();

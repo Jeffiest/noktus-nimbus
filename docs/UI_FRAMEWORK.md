@@ -377,9 +377,11 @@ widgets, each with retail's look:
   indicator when there is more than one. A label is coloured by its entry's state (green done, white
   not, grey not there yet) and squeezed, as the battle menu's captions are, when it is too long. Up and
   Down choose, Left and Right turn the pages, Circle backs out; `EntryAt` and `PageArrowRect` say where
-  the mouse hits. The Georama menu's request list is the first. Still to come: a picture
-  or model of the entry, and locked entries drawn as retail draws unknown things (the request list
-  writes "???"). Bestiary, fish tracker, item catalogue.
+  the mouse hits. The Georama menu's request list is the first; the journal's bestiary
+  (`port/src/ui/journal_bestiary.cpp`, on `journal/bestiary.hpp`'s records of the monsters met) and
+  fish page (`port/src/ui/journal_fishing.cpp`, on the fishing framework's records and spawn stages)
+  follow. An entry not met yet is "???". Still to come: a picture or model of the entry. An item
+  catalogue.
 - **Tracker** (built: `ui::Tracker`, `port/src/ui/framework/tracker.hpp`): groups of goals with
   progress, on paper under a stone banner. The groups are listed on the left with every group's tally
   beneath; the selected group's rows (an item icon, a label, a tally), its tally and a progress bar are
@@ -392,9 +394,9 @@ widgets, each with retail's look:
   collections, the Georama reward checklist.
 - **Pages:** paged text and pictures turned as the manuals are. Tutorials, journal entries.
 
-The data comes from the framework that owns it (the bestiary's from an enemy framework, the fish
-tracker's from fishing) through callbacks registered with the screen, as dialog providers register
-with `dialog::`, so the UI framework never knows what a fish or an enemy is.
+The data comes from what owns it (the bestiary's from the monster table and the journal's records,
+until an enemy framework holds both; the fish page's from fishing) through the callbacks a screen
+hands its composite, so the UI framework never knows what a fish or an enemy is.
 
 ## 12. PS2 texture state
 
@@ -482,7 +484,7 @@ Each is its own pull request.
    the shops and the item picker, each following section 4.
 5. **The rest,** screen by screen, as each needs it.
 6. **New screens** (section 11), after retail's menus, the item framework and the fishing framework:
-   the composites first, then the screens on them (the bestiary is planned).
+   the composites first, then the screens on them (the bestiary and fish page are built).
 
 ---
 

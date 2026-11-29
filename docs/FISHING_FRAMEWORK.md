@@ -102,12 +102,14 @@ be the ID with `.` for `:`, and `vanilla:` is retail's. Custom species get kinds
 message gives the name by laying it over the evaluation window (`ClsMesSetMessageOverlay`), since the
 towns' message files have none.
 
-**Records.** `save.dat`'s `fish_data` names retail kinds, so a custom species' catches go instead into
-`chronicle.dat`'s `FISH` chunk (docs/PC.md, "Saves"): for each species, by ID, how many have been
-caught, the largest and the baits it has been caught with (`fishing::RecordOf`), with the rod chosen
-from the fishing menu. Records of a species
-whose document is gone are kept and written back until it returns. Its points still go to the save's
-fish points, which are only a number.
+**Records.** `save.dat`'s `fish_data` is retail's leaderboard of its kinds' 64 largest catches. Every
+catch, a custom species' or retail's, goes into `chronicle.dat`'s `FISH` chunk too (docs/PC.md, "Saves"),
+for the journal's fish page: for each species, by ID, how many have been caught, the largest and the
+smallest, the best catch's points and all catches' together, the spots and times of day it was caught
+at, and the baits it was caught with (`fishing::RecordOf`), with the rod chosen from the fishing menu.
+Retail's kinds are recorded from the chunk's version 3 on; before that the journal has the leaderboard
+alone. Records of a species whose document is gone are kept and written back until it returns. A custom
+species' points still go to the save's fish points, which are only a number.
 
 ## Baits
 
@@ -133,7 +135,7 @@ beside the name (`port/src/fishing/framework.hpp`; a new one is a class and a li
 
 | Stage | Decides | `retail` |
 |---|---|---|
-| spawn | the fish in the water when fishing starts | each fish drawn by weight, the rare table one time in `interval` |
+| spawn | the fish in the water when fishing starts, and how often each species is among them at a time of day (`Shares`, for the journal's fish page; a stage that can't say gives none) | each fish drawn by weight, the rare table one time in `interval` |
 | bite | what each fish does about the bait, asked by `CFish::Step` when its last action has run out, and when the bait is lost (never a lure) | notices at its liking x 0.3, takes the bait and the hook at x 0.5, loses interest at 0.1, every 21 to 50 ticks; holds the hook `hook_ticks`; loses the bait at `lose_bait_early` for Cross on a nibble and `lose_bait_escaped` for a fish that lets go |
 | fight | from the hook set to the fish landed or the line snapped, with the fish's state across the fight (`fishing::Fight`) | none: the controller rumbles for `ticks` while the fish's model loads |
 | outcome | what a landed fish gives | the Mardan Garayan count, the points, the records and the evaluation message |

@@ -1196,7 +1196,7 @@ turns it off; headless and `--jump` runs never write it.
 
 `chronicle.dat`, beside a save's `save.dat`, holds what the save has that
 retail's image cannot: custom items and copies with state of their own
-(docs/ITEM_FRAMEWORK.md), and custom fish species' records
+(docs/ITEM_FRAMEWORK.md), and every fish species' records
 (docs/FISHING_FRAMEWORK.md, `FISH`). Before the image's checksums are made, each
 framework takes its part out of the image (`ExtensionPrepare`), leaving what
 retail would hold there, so `save.dat` stays retail's and a save with nothing
@@ -1217,8 +1217,10 @@ instance and state. One whose definition is missing loads as an orphan: an
 "Unknown item" that keeps its ID and state, cannot be used or sold, and is
 itself again once its definition returns. The journal's chunk
 (`port/src/journal/heard.cpp`) keeps which villagers' Georama requests the
-player has heard, a bit for each villager of each town. `port/src/save/extension.cpp`
-reads and writes the file.
+player has heard, a bit for each villager of each town; the bestiary's, `BSTY`
+(`port/src/journal/bestiary.cpp`), for each of the monster table's entries
+whether one has been seen, how many have been defeated and in which dungeons.
+`port/src/save/extension.cpp` reads and writes the file.
 
 `port/src/game/memorycardaccess.cpp` replaces the operations of
 `CMemoryCardAccess` with plain reads and writes of these files

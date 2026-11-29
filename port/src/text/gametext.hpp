@@ -47,6 +47,12 @@ int GameTextEncode(std::string_view utf8, std::vector<s16> &out);
 std::string GameTextDecode(const s16 *codes);
 
 /**
+ * The text of message id in a message file laid out as ClsMes::SetBuff reads one (below), decoded;
+ * empty for a file or id it doesn't have. As ClsMes::GetTextLineDataTop, the first of a repeated id.
+ */
+std::string GameTextMessage(const s16 *file, int id);
+
+/**
  * A message file of port text, laid out as ClsMes::SetBuff reads one: the count, then each
  * message's number and where its text starts, then the texts, all s16. So an id is -0x8000 to
  * 0x7FFF. Every message must start within 0x7FFF codes of &buff[1 + count]; the last message by

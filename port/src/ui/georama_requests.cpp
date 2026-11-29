@@ -21,6 +21,7 @@
 #include "savedata.hpp"
 #include "text/gametext.hpp"
 #include "ui/framework.hpp"
+#include "ui/journal_text.hpp"
 
 namespace dc::ui::georama_requests {
 
@@ -72,19 +73,7 @@ std::span<const int> RequestParts(int town) {
 
 // A message of the game's system messages, which hold the names of every town's parts and villagers.
 std::string SystemText(int message) {
-    if (SystemMes == nullptr) {
-        return {};
-    }
-    // As ClsMes::GetTextLineDataTop reads a message file: the count, each message's number and
-    // where its text starts, then the texts.
-    const int    count = SystemMes[0];
-    const short *body = &SystemMes[1];
-    for (int i = 0; i < count; i++) {
-        if (body[i * 2 + 1] == message) {
-            return text::GameTextDecode(&body[count + body[i * 2 + 2]]);
-        }
-    }
-    return {};
+    return text::GameTextMessage(SystemMes, message);
 }
 
 State PartState(int part) {
@@ -120,17 +109,6 @@ ui::CatalogueEntry Entry(int index) {
     return {};
 }
 
-// A party member's name as the message window fills it in for {nameN}: the player may rename them.
-std::string CharaName(int chara) {
-    std::vector<s16> codes;
-    const s16       *name = SaveData != nullptr ? SaveData->GetCharaName(chara) : nullptr;
-    for (int i = 0; name != nullptr && i < 11 && name[i] != 0; i++) {
-        codes.push_back(static_cast<s16>(NameRegistCodeJtoE(static_cast<u16>(name[i]) - 1)));
-    }
-    codes.push_back(MES_CODE_END);
-    return text::GameTextDecode(codes.data());
-}
-
 // A villager's line as the journal shows it, a page for each of the message window's: names filled in,
 // the window's own line breaks and codes (colours, waits) left to the panel's wrapping.
 std::vector<std::string> LinePages(std::string_view line) {
@@ -147,7 +125,7 @@ std::vector<std::string> LinePages(std::string_view line) {
             if (token == "page") {
                 pages.emplace_back();
             } else if (token.size() == 5 && token.starts_with("name") && token[4] >= '1' && token[4] <= '6') {
-                pages.back() += CharaName(token[4] - '1');
+                pages.back() += journal_text::PartyName(token[4] - '1');
             }
             at = close;
         } else {
