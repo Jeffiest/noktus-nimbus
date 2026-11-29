@@ -34,6 +34,7 @@
 #include "dungeon/doors.hpp"
 #include "dungeoneventman.hpp"
 #include "dungeonmap.hpp"
+#include "dungeonparts.hpp"
 #include "edit.hpp"
 #include "editloop3.hpp"
 #include "frame.hpp"
@@ -109,6 +110,34 @@ void DeleteItemModel(int slot) {
         activeItem.models->DeleteModel(activeItem.model[slot]);
         activeItem.model[slot] = -1;
     }
+}
+
+// Test hook (--dungeon-ura): set by the swap it asks for, until the player is stood at the back side's way in.
+bool uraPlacePending = false;
+// Test hook (--dungeon-ura): where he's held, and for how many more ticks: the floor's collision is gathered only near the camera, which
+// eases over after a move, so he'd fall where the floor isn't yet.
+float uraHold[4];
+int   uraHoldTicks = 0;
+
+// Test hook (--dungeon-ura): the cell the party steps into from the back side's entrance, the part in a room's wall a gate's back floor
+// is entered by, as a cell index; -1 where the floor has no back side to go to. Retail swaps only from that gate, so neither the story's
+// fixed maps nor the bosses' floors have one: their back-side monster layouts are empty, and the swap placing monsters from an empty
+// layout read a null script (CRunScript::load from SetupViewMonstor).
+int UraEntryCell() {
+    if (BtUraEnemyLayoutList[selectMapNo][UserStatus->cur_floor].monster[0].monster_no == -1) {
+        return -1;
+    }
+    constexpr int kGrid = 20;
+    // One cell into the room from the wall the entrance names: north, east, south, west.
+    constexpr int kInward[4][2] = {{0, 1}, {-1, 0}, {0, -1}, {1, 0}};
+    for (int i = 0; i < static_cast<int>(std::size(UraDungeonMap.cells)); i++) {
+        const int part = UraDungeonMap.cells[i].parts_no;
+        if (part >= MAP_PARTS_URA_ENTRANCE_NORTH && part <= MAP_PARTS_URA_ENTRANCE_WEST) {
+            const int *step = kInward[part - MAP_PARTS_URA_ENTRANCE_NORTH];
+            return (i % kGrid + step[0]) + (i / kGrid + step[1]) * kGrid;
+        }
+    }
+    return -1;
 }
 
 // Test hook (--dungeon-open): stands the character leading at the nearest Atla (Toan only, as the game has it) or chest that opens without a
@@ -232,8 +261,31 @@ void DunMoveChara() {
     switch (gameTask) {
         case GAME_TASK_PLAY:
             if (app::GameTakeDungeonUra()) {
-                gameTask = GAME_TASK_URA_SWAP;
-                break;
+                if (BtUraDongeon == 0 && UraEntryCell() >= 0) {
+                    gameTask = GAME_TASK_URA_SWAP;
+                    uraPlacePending = true;
+                    break;
+                }
+                std::fprintf(stderr, "--dungeon-ura: this floor has no back side\n");
+            }
+            // The swap keeps the player where the front floor had him, which on the back side's own layout can be outside every room, so
+            // nothing of it was drawn and the floor under him wasn't there: he's stood where the gate's way in puts the party.
+            if (uraPlacePending && BtUraDongeon != 0) {
+                uraPlacePending = false;
+                const int cell = UraEntryCell();
+                uraHold[0] = 160.0f * static_cast<float>(cell % 20);
+                uraHold[1] = CharaFrame->position[1];
+                uraHold[2] = 160.0f * static_cast<float>(cell / 20);
+                uraHold[3] = 1.0f;
+                uraHoldTicks = 60;
+                NowCamera__3->SetFollow(uraHold[0], uraHold[1] + 14.0f, uraHold[2]);
+                std::fprintf(stderr, "--dungeon-ura: standing at the back side's way in, cell %d,%d\n", cell % 20, cell / 20);
+            }
+            if (uraHoldTicks > 0) {
+                uraHoldTicks--;
+                CharaMain.SetPosition(uraHold);
+                CharaFrame->SetPosition(uraHold);
+                driveNoInterpolate = 1;
             }
             // Only once Cross there would be taken, so it opens as a press would.
             if (BtActStatus.can_act != 0 && BtActStatus.movement_locked == 0 && BtActStatus.event_block_frames == 0 && BtActStatus.recoil_frames == 0) {
