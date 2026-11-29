@@ -8,7 +8,7 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
 
 ## Unreleased
 
-## 1.0.0-rc.2 (2026-11-29)
+## 1.0.0-rc.3 (2026-11-29)
 
 ### Added
 
@@ -17,6 +17,8 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
   robbed of and its rare drop.
 - Mod makers can change which monsters each dungeon floor holds, front and back: `gameplay/enemies/floors.json`.
 - Quest documents can set the game's flags, numbers and map flags, and have an NPC say one of their own lines.
+- A weapons document that moves a weapon's holes or gives it more than three build-up targets has that weapon set back and reported,
+  as saved attachments and the build-up screen depend on them.
 - The Journal has a Fish page: each fish you've caught, with your largest and smallest, your best and total fishing
   points, where it bites and how often at each time of day, and the baits it likes best.
 - The title screen shows the game's version under the copyright lines, and the game's log starts with it.
