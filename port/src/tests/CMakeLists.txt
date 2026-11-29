@@ -47,9 +47,13 @@ list(REMOVE_DUPLICATES device_suites)
 list(TRANSFORM device_suites APPEND ".*")
 list(JOIN device_suites ":" device_filter)
 set(device_filter "*GfxGpu*.*:${device_filter}")
+# Cases that write tens of thousands of files: seconds on Linux, but on Windows each file's creation and deletion is
+# slow enough (more so under an antivirus) that they outrun the default limit.
+set(DC_SLOW_TEST_TIMEOUT 300 CACHE STRING "Seconds a case that writes many files may run")
+set(slow_filter "DataArchive.PacksAndReadsPastClassicEntryLimit")
 gtest_discover_tests(darkcloud_tests
     DISCOVERY_MODE PRE_TEST
-    TEST_FILTER -PlatformClock.*:${device_filter}
+    TEST_FILTER -PlatformClock.*:${device_filter}:${slow_filter}
     PROPERTIES TIMEOUT ${DC_TEST_TIMEOUT} ENVIRONMENT "DC_TEST_FONT=${CMAKE_SOURCE_DIR}/tools/font/ChronicleSharp-Bold.ttf")
 gtest_discover_tests(darkcloud_tests
     DISCOVERY_MODE PRE_TEST
@@ -60,3 +64,7 @@ gtest_discover_tests(darkcloud_tests
     DISCOVERY_MODE PRE_TEST
     TEST_FILTER PlatformClock.*
     PROPERTIES TIMEOUT ${DC_TEST_TIMEOUT} ENVIRONMENT "DC_TEST_FONT=${CMAKE_SOURCE_DIR}/tools/font/ChronicleSharp-Bold.ttf" RUN_SERIAL TRUE)
+gtest_discover_tests(darkcloud_tests
+    DISCOVERY_MODE PRE_TEST
+    TEST_FILTER ${slow_filter}
+    PROPERTIES TIMEOUT ${DC_SLOW_TEST_TIMEOUT} ENVIRONMENT "DC_TEST_FONT=${CMAKE_SOURCE_DIR}/tools/font/ChronicleSharp-Bold.ttf")

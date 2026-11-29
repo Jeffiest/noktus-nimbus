@@ -81,7 +81,11 @@ TEST_F(PathsXdgDarkcloud, DarkcloudNamesTheDirectoryToExtractTo) {
     std::string data = PathsDisplay(fs::path(dir / "xdg/chronicle/data").make_preferred());
     ASSERT_TRUE(status == kExitNoData);
     ASSERT_TRUE(text.str().contains("no game data: " + data + " is not a directory"));
+#ifdef _WIN32
+    ASSERT_TRUE(text.str().contains("noktus-launcher.exe --setup <disc image>"));
+#else
     ASSERT_TRUE(text.str().contains("noktus-launcher --setup <disc image>"));
+#endif
     Leave(dir);
 }
 
