@@ -993,29 +993,7 @@ int _GET_ITEM_UNIT_NO(RS_STACKDATA *stack, int /*argument_count*/) {
     int owner = -1;
 
     if (item::KindOf(item_no) == item::Kind::Weapon) {
-        if (item_no < ITEM_WEAPON_WOODENSLINGSHOT_BROKEN) {
-            owner = 0;
-        }
-
-        if (item_no >= ITEM_WEAPON_WOODENSLINGSHOT_BROKEN && item_no < ITEM_WEAPON_MALLET_BROKEN) {
-            owner = 1;
-        }
-
-        if (item_no >= ITEM_WEAPON_MALLET_BROKEN && item_no < ITEM_WEAPON_GOLD_RING_BROKEN) {
-            owner = 2;
-        }
-
-        if (item_no >= ITEM_WEAPON_GOLD_RING_BROKEN && item_no < ITEM_WEAPON_FIGHTING_STICK_BROKEN) {
-            owner = 3;
-        }
-
-        if (item_no >= ITEM_WEAPON_FIGHTING_STICK_BROKEN && item_no < ITEM_WEAPON_MACHINE_GUN_BROKEN) {
-            owner = 4;
-        }
-
-        if (item_no >= ITEM_WEAPON_MACHINE_GUN_BROKEN) {
-            owner = 5;
-        }
+        owner = item::WeaponOwner(item_no);
     }
 
     SetStack(stack, owner);

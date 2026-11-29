@@ -93,6 +93,24 @@ struct ItemText {
 };
 
 /**
+ * The character (0 to 5) a weapon belongs to by retail's runs of numbers, each character's weapons
+ * following their broken one, which is what names its models; -1 for a number no weapon is.
+ */
+int WeaponOwner(int number);
+
+/**
+ * A weapon's place in its owner's run, the broken weapon 0, which names its models (c01w03 and the
+ * menus' and dungeon's files); -1 for a number no weapon is.
+ */
+int WeaponModelIndex(int number);
+
+/**
+ * The most weapons one can be built up into: the build-up screen's room (WEP_BUILDUP_INFO's four, the
+ * last its end marker).
+ */
+inline constexpr int kMostBuildUpTargets = 3;
+
+/**
  * A custom item's row of ComItemInfo: a bag item with no row in retail's tables, its icon, and its
  * own number as its message number. Null for a number that is not a custom item.
  */

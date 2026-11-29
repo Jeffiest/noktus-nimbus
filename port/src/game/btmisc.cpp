@@ -56,38 +56,9 @@ std::string FormatWeaponIndex(int index) {
 }
 
 std::string makeWeaponName(int weapon_no) {
-    constexpr std::array<int, 6> first_weapons = {ITEM_WEAPON_DAGGER_BROKEN, ITEM_WEAPON_WOODENSLINGSHOT_BROKEN,
-                                                  ITEM_WEAPON_MALLET_BROKEN, ITEM_WEAPON_GOLD_RING_BROKEN,
-                                                  ITEM_WEAPON_FIGHTING_STICK_BROKEN, ITEM_WEAPON_MACHINE_GUN_BROKEN};
-    int                          chara_no = 0;
-
-    if (weapon_no >= ITEM_WEAPON_DAGGER_BROKEN) {
-        if (weapon_no >= ITEM_WEAPON_DAGGER_BROKEN && weapon_no < ITEM_WEAPON_WOODENSLINGSHOT_BROKEN) {
-            chara_no = 0;
-        }
-
-        if (weapon_no >= ITEM_WEAPON_WOODENSLINGSHOT_BROKEN && weapon_no < ITEM_WEAPON_MALLET_BROKEN) {
-            chara_no = 1;
-        }
-
-        if (weapon_no >= ITEM_WEAPON_MALLET_BROKEN && weapon_no < ITEM_WEAPON_GOLD_RING_BROKEN) {
-            chara_no = 2;
-        }
-
-        if (weapon_no >= ITEM_WEAPON_GOLD_RING_BROKEN && weapon_no < ITEM_WEAPON_FIGHTING_STICK_BROKEN) {
-            chara_no = 3;
-        }
-
-        if (weapon_no >= ITEM_WEAPON_FIGHTING_STICK_BROKEN && weapon_no < ITEM_WEAPON_MACHINE_GUN_BROKEN) {
-            chara_no = 4;
-        }
-
-        if (weapon_no >= ITEM_WEAPON_MACHINE_GUN_BROKEN) {
-            chara_no = 5;
-        }
-    }
-
-    const int offset = weapon_no - first_weapons[chara_no];
+    // Its owner's prefix and its place in their run (the item framework's, which a custom weapon will answer through its base).
+    const int chara_no = std::max(item::WeaponOwner(weapon_no), 0);
+    const int offset = std::max(item::WeaponModelIndex(weapon_no), 0);
     return std::format("dun/item/main_wep/{}{}", kWeaponPrefixes[chara_no], FormatWeaponIndex(offset));
 }
 
@@ -176,7 +147,7 @@ void BtGetWeaponNamePath3(char *chr_name, char *cfg_name, int weapon_no) {
 
     if (weapon_data != nullptr) {
         const int chara_no = static_cast<s8>(weapon_data->owner);
-        weapon_no -= defWeapon__2[chara_no];
+        weapon_no = item::WeaponModelIndex(weapon_no);
         printf("offset %d\n", weapon_no);
         BtGetWeaponNamePath2(chr_name, cfg_name, chara_no, weapon_no);
     }

@@ -236,6 +236,49 @@ TEST_F(ItemDocuments, APatchGoesOverAReplacedTable) {
     EXPECT_EQ(GetItemData(ITEM_REPAIR_POWDER)->stack_kind, 1);
 }
 
+TEST_F(ItemDocuments, AWeaponsOwnerAndModelAreItsPlaceInRetailsRuns) {
+    constexpr std::array kBroken = {ITEM_WEAPON_DAGGER_BROKEN,    ITEM_WEAPON_WOODENSLINGSHOT_BROKEN, ITEM_WEAPON_MALLET_BROKEN,
+                                    ITEM_WEAPON_GOLD_RING_BROKEN, ITEM_WEAPON_FIGHTING_STICK_BROKEN,  ITEM_WEAPON_MACHINE_GUN_BROKEN};
+    for (int number = ITEM_WEAPON_START; number < ITEM_WEAPON_END; number++) {
+        int owner = 5;
+        while (number < kBroken[owner]) {
+            owner--;
+        }
+        EXPECT_EQ(item::WeaponOwner(number), owner) << number;
+        EXPECT_EQ(item::WeaponModelIndex(number), number - kBroken[owner]) << number;
+    }
+    for (const int none : {ITEM_WEAPON_START - 1, static_cast<int>(ITEM_WEAPON_END), item::kCustomFirst, -1}) {
+        EXPECT_EQ(item::WeaponOwner(none), -1) << none;
+        EXPECT_EQ(item::WeaponModelIndex(none), -1) << none;
+    }
+}
+
+TEST_F(ItemDocuments, AWeaponsHolesCanChangeKindButNotPlaceAndItsBuildUpTargetsAreAtMostThree) {
+    // The Dagger: a hole may become the sphere's kind, but holes moved, or a fourth target, go back as compiled.
+    const WEAPON_DATA retail = *GetWeaponData(ITEM_WEAPON_DAGGER);
+    const auto        first = std::ranges::find_if(retail.hole, [](s8 hole) { return hole != 0; }) - std::begin(retail.hole);
+    const auto        empty = std::ranges::find(retail.hole, 0) - std::begin(retail.hole);
+    ASSERT_LT(first, 6);
+    ASSERT_LT(empty, 6);
+    nlohmann::json kinded = nlohmann::json(std::vector<int>(std::begin(retail.hole), std::end(retail.hole)));
+    kinded[first] = 2;
+    nlohmann::json moved = kinded;
+    moved[first] = 0;
+    moved[empty] = 1;
+    Pack("kind", "weapons.patch.json", {{"schema_version", 2}, {"kind", "weapons_patch"}, {"weapons", {{{"item_no", ITEM_WEAPON_DAGGER}, {"hole", kinded}}}}});
+    Order(R"("kind")");
+    EXPECT_EQ(GetWeaponData(ITEM_WEAPON_DAGGER)->hole[first], 2);
+
+    Pack("moved", "weapons.patch.json", {{"schema_version", 2}, {"kind", "weapons_patch"}, {"weapons", {{{"item_no", ITEM_WEAPON_DAGGER}, {"hole", moved}}}}});
+    // Positions 2 to 5 of Toan's run: four targets.
+    Pack("branches", "weapons.patch.json",
+         {{"schema_version", 2}, {"kind", "weapons_patch"}, {"weapons", {{{"item_no", ITEM_WEAPON_DAGGER}, {"buildup_mask0", 0x3C}, {"buildup_mask1", 0}}}}});
+    Order(R"("moved","branches")");
+    EXPECT_TRUE(std::ranges::equal(GetWeaponData(ITEM_WEAPON_DAGGER)->hole, retail.hole));
+    EXPECT_EQ(GetWeaponData(ITEM_WEAPON_DAGGER)->buildup_mask0, retail.buildup_mask0);
+    EXPECT_EQ(GetWeaponData(ITEM_WEAPON_DAGGER)->buildup_mask1, retail.buildup_mask1);
+}
+
 TEST_F(ItemDocuments, APatchRetailCannotReadIsRefusedWhole) {
     Pack("fixed", "item_common.patch.json", {
                                                 {"schema_version", 2                                                                                                 },

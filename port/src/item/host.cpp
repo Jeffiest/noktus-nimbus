@@ -32,6 +32,7 @@
 #include "fishing.hpp"
 #include "item/dungeon_keys.hpp"
 #include "item/framework.hpp"
+#include "battlemenu.hpp"
 #include "itemdata.hpp"
 #include "localize/localize.hpp"
 #include "platform/datapacks.hpp"
@@ -860,6 +861,45 @@ Def CustomDef(int number, const Custom &custom) {
 
 } // namespace
 
+namespace {
+
+// How many weapons a row lets its weapon be built up into, as EnableBuildUpModel (weapon_buildup.cpp) counts them.
+int BuildUpTargets(const WEAPON_DATA &weapon) {
+    if (weapon.owner < 0 || weapon.owner >= 6) {
+        return 0;
+    }
+    int count = 0;
+    for (int position = 2; position <= MenuCharaWeaponMax[weapon.owner]; position++) {
+        const bool low = position > 20 || (weapon.buildup_mask0 & (1U << position)) != 0;
+        const bool high = position <= 20 || (weapon.buildup_mask1 & (1U << (position - 20))) != 0;
+        count += low && high ? 1 : 0;
+    }
+    return count;
+}
+
+// What the game can't take from a weapon's row, set back as compiled and reported: holes moved or added, under the
+// attachments saves keep in them (a hole may change its kind), and more build-up targets than the build-up screen
+// holds (three, before its end marker).
+void CheckWeapons() {
+    for (std::size_t index = 0; index < std::size(WeaponList); index++) {
+        WEAPON_DATA       &weapon = WeaponList[index];
+        const WEAPON_DATA &compiled = Original().weapons[index];
+        const std::string  id = VanillaItemId(ITEM_WEAPON_START + static_cast<int>(index));
+        if (!std::ranges::equal(weapon.hole, compiled.hole, [](s8 a, s8 b) { return (a != 0) == (b != 0); })) {
+            std::ranges::copy(compiled.hole, weapon.hole);
+            native_config::Report("gameplay/items/weapons.json", std::format("{}: a hole may change its kind, not be moved or added; set back", id));
+        }
+        if (BuildUpTargets(weapon) > kMostBuildUpTargets) {
+            weapon.buildup_mask0 = compiled.buildup_mask0;
+            weapon.buildup_mask1 = compiled.buildup_mask1;
+            native_config::Report("gameplay/items/weapons.json",
+                                  std::format("{}: more than {} build-up targets; set back", id, kMostBuildUpTargets));
+        }
+    }
+}
+
+} // namespace
+
 void Load() {
     for (const Table &table : Tables()) {
         std::optional<Parsed> parsed;
@@ -874,6 +914,7 @@ void Load() {
         }
         ApplyPatches(table);
     }
+    CheckWeapons();
     LoadCustom();
     messages.clear();
     Clear();
@@ -934,6 +975,29 @@ void DropOrphans() {
         customs.pop_back();
     }
     RebindCopies();
+}
+
+namespace {
+
+// Where each character's run of weapon numbers starts (their broken weapon), and where the last ends.
+constexpr std::array<int, 7> kWeaponRuns = {ITEM_WEAPON_DAGGER_BROKEN,     ITEM_WEAPON_WOODENSLINGSHOT_BROKEN, ITEM_WEAPON_MALLET_BROKEN,
+                                            ITEM_WEAPON_GOLD_RING_BROKEN,  ITEM_WEAPON_FIGHTING_STICK_BROKEN,  ITEM_WEAPON_MACHINE_GUN_BROKEN,
+                                            ITEM_WEAPON_END};
+
+} // namespace
+
+int WeaponOwner(int number) {
+    for (std::size_t chara = 0; chara + 1 < kWeaponRuns.size(); chara++) {
+        if (number >= kWeaponRuns[chara] && number < kWeaponRuns[chara + 1]) {
+            return static_cast<int>(chara);
+        }
+    }
+    return -1;
+}
+
+int WeaponModelIndex(int number) {
+    const int owner = WeaponOwner(number);
+    return owner >= 0 ? number - kWeaponRuns[static_cast<std::size_t>(owner)] : -1;
 }
 
 COM_ITEM_INFO *CustomCommonInfo(int number) {

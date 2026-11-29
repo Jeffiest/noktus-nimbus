@@ -30,6 +30,7 @@
 #include "editloop.hpp"
 #include "frame.hpp"
 #include "gamepad.hpp"
+#include "item/host.hpp"
 #include "itemdata.hpp"
 #include "mainselect.hpp"
 #include "memcard.hpp"
@@ -1094,7 +1095,7 @@ int CharaChangeInitToGL(u_long128 *buffer, int chara) {
     menud2wepReadBuf = menud1wepReadBuf + (size >> 4) + 1;
     menud2wepReadBuf = MenuCalcBufAlignment(menud2wepReadBuf);
     // A character with no weapon equipped (one a floor called before they joined) holds their starting one (HeldWeaponNo).
-    int kind = HeldWeaponNo(chara) - defWeapon[chara];
+    int kind = item::WeaponModelIndex(HeldWeaponNo(chara));
 
     if (kind < 0) {
         kind = 0;

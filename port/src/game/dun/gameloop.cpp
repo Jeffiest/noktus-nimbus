@@ -54,6 +54,7 @@
 #include "hitvalue.hpp"
 #include "input/mouse_look.hpp"
 #include "itembombeffect.hpp"
+#include "item/host.hpp"
 #include "itemdata.hpp"
 #include "enemies/floors.hpp"
 #include "journal/bestiary.hpp"
@@ -3424,8 +3425,8 @@ void LoadWeapon2(unsigned int *crash_data, unsigned int *default_data, unsigned 
     CUserStatus *status = UserStatus;
     s8           owner = status->cur_chara;
 
-    // The weapon's item number, counted from its character's first weapon.
-    const int model_no = HeldWeaponNo(owner) - defWeapon__6[chara];
+    // The weapon's place in its character's run of weapons, which names its model (item::WeaponModelIndex).
+    const int model_no = item::WeaponModelIndex(HeldWeaponNo(owner));
     BtGetWeaponNamePath2(weapon_name.data(), weapon_model_path.data(), chara, model_no);
     MainWeapon.Initialize();
     MainWeapon.LoadPackData3(main_data, weapon_model_path.data(), &WeaponModelBuffer, 0x1D, &WeaponModelBuffer, 1, 0);

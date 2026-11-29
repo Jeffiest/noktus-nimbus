@@ -189,33 +189,7 @@ int CDngStatusData::CheckItemGet(int item_id) {
 }
 
 int CDngStatusData::CheckWeaponUser(int weapon_id) {
-    int chara_no = -1;
-
-    if (weapon_id >= ITEM_WEAPON_DAGGER_BROKEN && weapon_id < ITEM_WEAPON_WOODENSLINGSHOT_BROKEN) {
-        chara_no = CHARA_TOAN;
-    }
-
-    if (weapon_id >= ITEM_WEAPON_WOODENSLINGSHOT_BROKEN && weapon_id < ITEM_WEAPON_MALLET_BROKEN) {
-        chara_no = CHARA_XIAO;
-    }
-
-    if (weapon_id >= ITEM_WEAPON_MALLET_BROKEN && weapon_id < ITEM_WEAPON_GOLD_RING_BROKEN) {
-        chara_no = CHARA_GORO;
-    }
-
-    if (weapon_id >= ITEM_WEAPON_GOLD_RING_BROKEN && weapon_id < ITEM_WEAPON_FIGHTING_STICK_BROKEN) {
-        chara_no = CHARA_RUBY;
-    }
-
-    if (weapon_id >= ITEM_WEAPON_FIGHTING_STICK_BROKEN && weapon_id < ITEM_WEAPON_MACHINE_GUN_BROKEN) {
-        chara_no = CHARA_UNGAGA;
-    }
-
-    if (weapon_id >= ITEM_WEAPON_MACHINE_GUN_BROKEN && weapon_id < ITEM_WEAPON_END) {
-        chara_no = CHARA_OSMOND;
-    }
-
-    return chara_no;
+    return item::WeaponOwner(weapon_id);
 }
 
 int CDngStatusData::CheckWeaponRot(int weapon_id) {
