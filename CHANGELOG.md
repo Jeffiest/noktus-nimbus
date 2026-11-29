@@ -8,6 +8,8 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
 
 ## Unreleased
 
+## 1.0.0-rc.2 (2026-11-29)
+
 ### Added
 
 - The Journal has a Bestiary: each monster you've seen, with its HP, defence, ABS, gilda, what weapon stat it's weak to,
@@ -16,11 +18,6 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
 - Mod makers can change which monsters each dungeon floor holds, front and back: `gameplay/enemies/floors.json`.
 - The Journal has a Fish page: each fish you've caught, with your largest and smallest, your best and total fishing
   points, where it bites and how often at each time of day, and the baits it likes best.
-
-## 1.0.0-rc.2 (2026-11-29)
-
-### Added
-
 - The title screen shows the game's version under the copyright lines, and the game's log starts with it.
 - The launcher offers to copy your saves from Chronicle, from where Chronicle keeps them or from a folder you choose.
 - A game started from the launcher writes its log to `chronicle.log` in the save folder; the run before is kept as
