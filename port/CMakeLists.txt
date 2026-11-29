@@ -205,6 +205,8 @@ function(dc_link_game target)
 endfunction()
 
 add_executable(darkcloud ${PORT_DIR}/main.cpp)
+# The release's version (Noktus's NOKTUS_RELEASE_VERSION, which a release build sets), which the game's log opens with; empty in a developer's build.
+set_source_files_properties(${PORT_DIR}/main.cpp PROPERTIES COMPILE_DEFINITIONS "DC_RELEASE_VERSION=\"${NOKTUS_RELEASE_VERSION}\"")
 set_target_properties(darkcloud PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 dc_link_game(darkcloud)
 if(WIN32)

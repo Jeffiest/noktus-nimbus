@@ -399,6 +399,12 @@ int Run(int argc, const char **argv) {
 #else
     std::setvbuf(stdout, nullptr, _IOLBF, BUFSIZ);
 #endif
+    // First, so a report's log says which build it came from.
+    if constexpr (std::string_view(DC_RELEASE_VERSION).empty()) {
+        std::fprintf(stderr, "Noktus Nimbus, a developer's build\n");
+    } else {
+        std::fprintf(stderr, "Noktus Nimbus %s\n", DC_RELEASE_VERSION);
+    }
     CrashReportInstall();
     GameSetIdentity();
     const char *explicit_save = nullptr;
