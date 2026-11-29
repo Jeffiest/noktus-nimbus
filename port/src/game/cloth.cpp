@@ -57,7 +57,9 @@ void CCloth::Draw() {
 
     CFrameAttr attr;
 
-    attr.fog_enable = false;
+    // Fogged as the character it hangs from is: retail turned fog off outright, as it left it off for the characters themselves, and once
+    // the port gave the characters fog, cloth on a distant one stood out of the fog.
+    attr.fog_enable = frame != nullptr && frame->attr.fog_enable;
     attr.program_option = 0;
     attr.clip_enable = false;
     float origin = 0.0f;
