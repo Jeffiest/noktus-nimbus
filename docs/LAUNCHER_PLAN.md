@@ -136,6 +136,7 @@ SDL3 and Dear ImGui (MIT, vendored in `third_party/imgui`, drawn with SDL's own 
    when Chronicle ships it beside the game (`assets/fonts`), and in Source Sans otherwise: that font's capitals are fitted to the disc's
    painted lettering, so it stays out of this repository. A start with no data shows only the wizard's three steps (your disc, setting
    up, play); `NOKTUS_LAUNCHER_WIZARD=1` or `0` forces it for the window's test pictures.
+   2026-11-29 (the owner): the release is named Noktus Nimbus, so the header says that, and the window is Noktus Nimbus Launcher.
 11. **Channels** (the owner, 2026-11-28: "a stable, and nightly branch for the launcher"). **Built 2026-11-28:** the Updates page has
    Stable releases or Nightly builds, saved in `launcher.json` as `update_channel`. Stable follows the releases GitHub doesn't mark as
    pre-releases; Nightly follows those and the pre-releases. Whoever publishes a release decides which players get it with GitHub's

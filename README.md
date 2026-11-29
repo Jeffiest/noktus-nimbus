@@ -50,6 +50,16 @@ computer.
 
 After that, play from the launcher, or start the game directly with `Play.bat` (Windows) or `./play.sh` (Linux).
 
+### Linux: the Flatpak
+
+Each release also has a Flatpak, the file ending `x86_64.flatpak`. Install it with:
+
+```bash
+flatpak install --user noktus-<version>-x86_64.flatpak
+```
+
+Then start **Noktus Nimbus Launcher** from your applications menu. To update, install the next release's `.flatpak` the same way.
+
 ### Coming from Chronicle?
 
 The launcher finds the saves of a Chronicle installed the usual way and offers to copy them. For a copy of Chronicle in a folder of its
@@ -75,6 +85,7 @@ Updates never touch these.
 - **Installing:** a new version downloads and installs only when you press the button. Each download is checked against the SHA-256 that
   GitHub gives for it.
 - **Your files:** updates leave your data, saves and mods alone.
+- **The Flatpak** doesn't update itself: install the next release's `.flatpak`.
 - **Channels:** choose **Stable releases** or **Nightly builds** on the Updates page. A nightly build follows Nightly until you choose,
   any other build follows Stable, and neither ever goes back to an older version.
 

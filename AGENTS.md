@@ -88,7 +88,8 @@ Before a change is offered for commit, another agent reviews it. The owner asked
 - Nothing made from the disc ever leaves this machine: exports, captures, textures, and anything generated from them,
   including material maps. It goes only in `MoonSea/disc-derived/`, never in this folder.
 - Files the project ships contain only original text and art, and recipes holding no art.
-- Never modify `~/.var/app/org.themoonpeople.Chronicle/data/chronicle/data`. Reading it is fine.
+- Never modify the owner's game data: `~/.var/app/io.github.sirfancybacon.noktus-nimbus/data/chronicle/data` (and the folder of the old app ID,
+  `~/.var/app/org.themoonpeople.Chronicle/data/chronicle/data`). Reading it is fine.
 - Never write into the owner's datapacks folder. Give the owner the copy commands.
 
 ## Chronicle and Kazarov

@@ -867,7 +867,7 @@ int Run() {
     Refresh(launcher);
 
     const float scale = std::max(1.0f, SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay()));
-    launcher.window = SDL_CreateWindow("Noktus Launcher", static_cast<int>(kWidth * scale), static_cast<int>(kHeight * scale), SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    launcher.window = SDL_CreateWindow("Noktus Nimbus Launcher", static_cast<int>(kWidth * scale), static_cast<int>(kHeight * scale), SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
     SDL_Renderer *renderer = launcher.window != nullptr ? SDL_CreateRenderer(launcher.window, nullptr) : nullptr;
     if (renderer == nullptr) {
         std::fprintf(stderr, "launcher: %s\n", SDL_GetError());

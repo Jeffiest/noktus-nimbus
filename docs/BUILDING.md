@@ -30,7 +30,7 @@ Chronicle's README and `docs/` cover the toolchains and the build scripts:
 | System | Build | Guide |
 |---|---|---|
 | Linux | `./build.sh linux-x64-release` | Chronicle's README |
-| Linux, as a Flatpak | `port/flatpak.sh`, which builds from the working tree and writes `chronicle.flatpak` | `docs/FLATPAK.md` |
+| Linux, as a Flatpak | `port/flatpak.sh`, which builds from the working tree and writes `noktus-nimbus.flatpak` | `docs/FLATPAK.md` |
 | Windows | `build.bat windows-x64-release` | `docs/WINDOWS.md` |
 
 Each build also makes the launcher, `noktus-launcher`, beside `darkcloud`.

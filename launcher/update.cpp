@@ -343,7 +343,8 @@ Updater::Updater(fs::path folder) : folder_(std::move(folder)) {
     } else if (!ParseVersion(version)) {
         why_unsupported_ = "This build's version, " + version + ", can't be read.";
     } else if (const char *flatpak = SDL_getenv("FLATPAK_ID"); flatpak != nullptr && *flatpak != '\0') {
-        why_unsupported_ = "The game is a Flatpak here, which Flatpak itself updates.";
+        why_unsupported_ = "This is the Flatpak. A newer version comes as a new .flatpak file from the Releases page: "
+                           "github.com/SirFancyBacon/noktus-nimbus/releases";
     } else if (PlatformSuffix().empty()) {
         why_unsupported_ = "There are no releases for this system.";
     } else if (!http::Available(why)) {

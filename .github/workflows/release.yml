@@ -1,6 +1,6 @@
 # Releases (docs/BUILDING.md): the game built from Chronicle's noktus branch, with this repository at the commit that branch pins, for
 # Linux (in tools/linux-release's Ubuntu 22.04 container) and Windows, published here as noktus-<version>-<system>.zip, which the launcher
-# updates from.
+# updates from, and as a Flatpak bundle, noktus-<version>-x86_64.flatpak.
 #
 # - Each night: a nightly, a pre-release, when Chronicle's noktus branch has changed since the last; the oldest nightlies beyond 14 go.
 # - By hand (Run workflow): with no version, a nightly now; with a version (1.0.0, or 1.0.0-rc.1), a release of it, made as a draft for its
@@ -175,9 +175,60 @@ jobs:
           path: noktus-${{ needs.plan.outputs.version }}-windows-x64.zip
           if-no-files-found: error
 
+  flatpak:
+    name: Build the Flatpak
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-26.08
+      options: --privileged
+    steps:
+      - name: Check out Chronicle
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ env.CHRONICLE }}
+          ref: ${{ needs.plan.outputs.chronicle }}
+          submodules: false
+          persist-credentials: false
+
+      - name: Fetch the submodules over https
+        shell: bash
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # The container's user doesn't own the workspace.
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" submodule update --init tools/kazarov tools/noktus
+
+      # The release's version, as the ZIPs' builds get it: the launcher says which it is.
+      - name: Give the build its version
+        shell: bash
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          manifest=port/flatpak/io.github.sirfancybacon.noktus-nimbus.yml
+          grep -q -- '- -DDC_BUILD_TESTS=OFF' "$manifest"
+          sed -i "s|^\(      \)- -DDC_BUILD_TESTS=OFF\$|\1- -DDC_BUILD_TESTS=OFF\n\1- -DNOKTUS_RELEASE_VERSION=$VERSION|" "$manifest"
+          grep -n -- '-DNOKTUS_RELEASE_VERSION' "$manifest"
+
+      # The manifest builds the checked-out tree (its source is the folder), offline but for the files it stages.
+      - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
+        with:
+          manifest-path: port/flatpak/io.github.sirfancybacon.noktus-nimbus.yml
+          bundle: noktus-${{ needs.plan.outputs.version }}-x86_64.flatpak
+          artifact-name: flatpak
+          # The action's own cache key, which its restore matches (a key of ours, hashed after the version is set, never would).
+
+  # Published with whatever was built: a Flatpak that failed doesn't hold the ZIPs back.
   publish:
     name: Publish
-    needs: [plan, linux, windows]
+    needs: [plan, linux, windows, flatpak]
+    if: ${{ !cancelled() && needs.plan.outputs.build == 'true' && needs.linux.result == 'success' && needs.windows.result == 'success' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v7
@@ -194,6 +245,7 @@ jobs:
           CHRONICLE_COMMIT: ${{ needs.plan.outputs.chronicle }}
           PRERELEASE: ${{ needs.plan.outputs.prerelease }}
           DRAFT: ${{ needs.plan.outputs.draft }}
+          FLATPAK: ${{ needs.flatpak.result }}
         run: |
           set -euo pipefail
           # The tag goes on the Noktus commit the build used: the one Chronicle pins.
@@ -209,8 +261,13 @@ jobs:
             notes="Notes to write before publishing."
           fi
           # plan.py finds the commit a nightly was built from in this line.
+          if [ "$FLATPAK" != success ]; then
+            notes="$notes"$'\n\n'"This release has no Flatpak: its build failed."
+          fi
           notes="$notes"$'\n\n'"Built from Chronicle $CHRONICLE_COMMIT with Noktus $noktus."
-          gh release create "$TAG" assets/*.zip --repo "$GITHUB_REPOSITORY" --target "$noktus" --title "$title" --notes "$notes" "${flags[@]}"
+          shopt -s nullglob
+          files=(assets/*.zip assets/*.flatpak)
+          gh release create "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --target "$noktus" --title "$title" --notes "$notes" "${flags[@]}"
 
       - name: Delete the oldest nightlies
         if: needs.plan.outputs.prune != ''

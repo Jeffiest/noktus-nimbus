@@ -189,8 +189,8 @@ void DrawHeader(const Fonts &fonts, const char *line) {
 
     const ImVec2 text(top_left.x + style.WindowPadding.x + 4.0f * scale_, top_left.y + 14.0f * scale_);
     draw->AddText(fonts.title, fonts.title->FontSize, ImVec2(text.x + 1.5f * scale_, text.y + 2.0f * scale_), Packed(0x000000, 0.45f),
-                  "Dark Cloud");
-    draw->AddText(fonts.title, fonts.title->FontSize, text, Packed(kMoon), "Dark Cloud");
+                  "Noktus Nimbus");
+    draw->AddText(fonts.title, fonts.title->FontSize, text, Packed(kMoon), "Noktus Nimbus");
     draw->AddText(fonts.caption, fonts.caption->FontSize, ImVec2(text.x + 2.0f * scale_, text.y + fonts.title->FontSize + 4.0f * scale_),
                   Packed(0xB9C0D6), line);
     ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, bottom_right.y + style.ItemSpacing.y));

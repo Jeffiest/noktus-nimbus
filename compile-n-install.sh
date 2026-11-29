@@ -18,7 +18,7 @@ fi
 git submodule update --init tools/kazarov tools/noktus
 
 port/flatpak.sh
-sudo flatpak install --system --reinstall -y chronicle.flatpak
+sudo flatpak install --system --reinstall -y noktus-nimbus.flatpak
 
 echo "Installed $BRANCH at $(git rev-parse --short HEAD), Noktus at $(git -C tools/noktus rev-parse --short HEAD)"
-flatpak info org.themoonpeople.Chronicle | grep Commit
+flatpak info io.github.sirfancybacon.noktus-nimbus | grep Commit
