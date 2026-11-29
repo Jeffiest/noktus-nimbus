@@ -27,6 +27,7 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
 - Volume at 100% is now 80% of the sound's full level, which was too loud.
 - With V-Sync on, Frame Limit's default reads Refresh Rate, since frames wait for the display.
 - About fifty fixes to the German, French, Spanish and Italian text, checked against the English and the disc's own words.
+- The launcher won't set up an NTSC disc: only the PAL release is supported, as NTSC lacks some of the assets the game needs.
 
 ### Fixed
 

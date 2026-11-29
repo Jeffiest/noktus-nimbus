@@ -409,9 +409,14 @@ void FixNtsc(const fs::path &data, const std::vector<Entry> &entries, const std:
 
 struct Release {
     std::string        name;
+    bool               pal = true;
     std::vector<int>   languages; // the game's language numbers
     bool               blank_floor_plates = false;
 };
+
+// Only the PAL release is supported (the owner, 2026-11-29): NTSC lacks assets PAL has, its other languages' and maybe more, and
+// FixNtsc's copies are untested on a disc. An NTSC disc is refused before anything is copied; FixNtsc stays for when it's supported.
+constexpr bool kNtscSupported = false;
 
 // NTSC shipped American English alone: its other languages are unfinished drafts. PAL offers its five.
 const std::vector<int> kNtscLanguages = {1};
@@ -434,11 +439,12 @@ Release ReleaseOf(std::span<const unsigned char> index, const std::unordered_set
     const std::uint64_t hash = Fnv1a(index);
     for (const Known &known : kKnown) {
         if (known.size == index.size() && known.hash == hash) {
-            return {known.name, known.pal ? kPalLanguages : kNtscLanguages, known.blank_floor_plates};
+            return {known.name, known.pal, known.pal ? kPalLanguages : kNtscLanguages, known.blank_floor_plates};
         }
     }
     const bool ntsc = on_disc.contains(std::string(kNtscSystemPack)) && !on_disc.contains(std::string(kPalSharedSystemPack));
-    return ntsc ? Release{"unknown release, NTSC layout", kNtscLanguages} : Release{"unknown release, PAL layout", kPalLanguages};
+    return ntsc ? Release{"unknown release, NTSC layout", false, kNtscLanguages}
+                : Release{"unknown release, PAL layout", true, kPalLanguages};
 }
 
 // The dungeon HUD's floor plates (in itempack.img's itempack picture) carry the word for floor, the number drawn below it. The PAL
@@ -533,11 +539,35 @@ void WriteLanguages(const fs::path &data, const Release &release) {
     WriteWhole(data / "languages.json", std::span(reinterpret_cast<const unsigned char *>(text.data()), text.size()));
 }
 
+std::unordered_set<std::string> PathsOf(const std::vector<Entry> &entries) {
+    std::unordered_set<std::string> paths;
+    for (const Entry &entry : entries) {
+        paths.insert(entry.path);
+    }
+    return paths;
+}
+
+void RefuseUnsupported(const Release &release) {
+    if (!release.pal && !kNtscSupported) {
+        Fail("this disc is Dark Cloud's NTSC release ({}). Noktus Nimbus supports only the PAL release: NTSC lacks some of the assets the "
+             "game needs, so it isn't set up",
+             release.name);
+    }
+}
+
 } // namespace
 
+void CheckSupported(const Disc &disc) {
+    const Bytes index = ReadExtent(disc.index);
+    RefuseUnsupported(ReleaseOf(index, PathsOf(ReadIndex(index))));
+}
+
 RawSummary ExtractRaw(const Disc &disc, const fs::path &data, const Report &report, unsigned threads) {
-    const Bytes              index = ReadExtent(disc.index);
-    const std::vector<Entry> entries = ReadIndex(index);
+    const Bytes                           index = ReadExtent(disc.index);
+    const std::vector<Entry>              entries = ReadIndex(index);
+    const std::unordered_set<std::string> on_disc = PathsOf(entries);
+    const Release                         release = ReleaseOf(index, on_disc);
+    RefuseUnsupported(release);
     for (const Entry &entry : entries) {
         const std::uint64_t end = std::uint64_t(entry.sector) * kSector + entry.size;
         if (end > disc.data.size) {
@@ -608,15 +638,10 @@ RawSummary ExtractRaw(const Disc &disc, const fs::path &data, const Report &repo
     summary.kept = copying.kept;
 
     WriteWhole(data / "data.hd2", index);
-    std::unordered_set<std::string> on_disc;
-    for (const Entry &entry : entries) {
-        on_disc.insert(entry.path);
-    }
     FixIconSheets(data, entries);
-    if (on_disc.contains(std::string(kNtscSystemPack)) && !on_disc.contains(std::string(kPalSharedSystemPack))) {
+    if (!release.pal) {
         FixNtsc(data, entries, on_disc);
     }
-    const Release release = ReleaseOf(index, on_disc);
     summary.release = release.name;
     if (release.blank_floor_plates) {
         FillFloorPlates(data);

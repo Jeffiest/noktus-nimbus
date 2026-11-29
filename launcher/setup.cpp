@@ -262,6 +262,8 @@ void Setup::Begin(int stage) {
             // The disc's files, and with them the bar moving with the bytes.
             RunOnWorker([disc = disc_, target](const convert::Report &report) {
                 const convert::Disc opened = convert::OpenDisc(disc);
+                // Before the unfinished folder is emptied for another disc: a disc that's refused takes nothing with it.
+                convert::CheckSupported(opened);
                 KeepOnlySameDisc(opened, target);
                 const convert::RawSummary summary = convert::ExtractRaw(opened, target, report);
                 report.say(std::format("release: {}", summary.release));

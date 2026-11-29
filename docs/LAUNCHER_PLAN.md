@@ -59,7 +59,8 @@ SDL3 and Dear ImGui (MIT, vendored in `third_party/imgui`, drawn with SDL's own 
    in parallel with real progress. Proven identical to `dcdata extract-raw`'s. The launcher calls it, and `dcdata` only for what's left.
    **Built 2026-11-25:** `noktus_convert` (`convert/`), with `noktus-convert raw` its command line. On the owner's PAL disc its tree is
    byte-identical to `dcdata extract-raw`'s (5,436 files, 3.4 s), and a whole setup through the launcher, the rest still `dcdata`'s, to
-   `dcdata extract`'s (42,692 files). The NTSC fixes and the PAL prototype's floor plates are untested for want of those discs.
+   `dcdata extract`'s (42,692 files). The NTSC fixes and the PAL prototype's floor plates are untested for want of those discs; since
+   2026-11-29 an NTSC disc is refused before anything is copied (`kNtscSupported`), as only PAL is supported.
 3. **Gameplay documents and sound.** Identical documents and WAVs.
    **Built 2026-11-28:** `noktus-convert gameplay` copies the game's own documents from `assets/gameplay` beside it (Chronicle ships
    `port/gameplay` there), and `noktus-convert sound` publishes the banks as WAV and `bank.json`, the sequences and the packs' lists. A whole
@@ -83,7 +84,7 @@ SDL3 and Dear ImGui (MIT, vendored in `third_party/imgui`, drawn with SDL's own 
    `.game.json` equal in value but for the glTF's generator, which names noktus-convert, and 285 character bundles given other packs'
    motions, whose numbers are exactly f32 where Kazarov's are a last f64 digit off from reading them back. Chronicle's
    `EveryPublishedSourceRebuildsByteForByte` and `EveryMotionKeepsItsPosesInEveryAction` pass on it. The launcher no longer needs dcdata:
-   a whole setup takes 90 s. The Windows Shift-JIS path and NTSC discs are untested.
+   a whole setup takes 90 s. The Windows Shift-JIS path is untested.
 6. **Packing** `data.zip`, and a written data version the game checks, so stale data says so instead of failing.
    **Built 2026-11-28:** `noktus-convert pack` (`convert/archive`) writes the stored, deterministic ZIP the game reads, byte-identical to
    `dcdata pack`'s (the owner's 5.2 GB archive, and synthetic ZIP64 ones by offset and by count), in about 15 s where dcdata took 22. Every

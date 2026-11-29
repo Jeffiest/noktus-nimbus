@@ -37,6 +37,12 @@ struct RawSummary {
 };
 
 /**
+ * Fails, saying why, if the disc is a release Noktus doesn't support (an NTSC one), so a caller can refuse it before touching anything.
+ * ExtractRaw checks too.
+ */
+void CheckSupported(const Disc &disc);
+
+/**
  * Writes the disc's files into `data`. A file already there at its size is kept, so a stopped run carries on. Copies on `threads`
  * threads (0: the machine's, up to 16). A Failure says what went wrong; stopping through Report::progress is one too.
  */
