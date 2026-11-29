@@ -8,6 +8,7 @@
 #include <string>
 
 #include "battlemenu.hpp"
+#include "btitem.hpp"
 #include "dun/gameloop.hpp"
 #include "dungeon/rules.hpp"
 #include "hitvalue.hpp"
@@ -185,6 +186,24 @@ TEST_F(QolParty, AnAutoRepairPowderInTheBagSavesABreakingWeaponOnlyWithThePack) 
     EXPECT_EQ(UserStatus->item_pack.item[0], -1);
     EXPECT_EQ(Weapon().item_no, ITEM_WEAPON_DAGGER);
     EXPECT_EQ(Weapon().durability_f, static_cast<float>(Weapon().durability));
+}
+
+// A character a floor calls before they've joined (the debug floor select) has slot -1, which, read as a slot, is the last of the
+// character before them. Hitting, repairing and the powder's check leave that weapon be.
+TEST_F(QolParty, ACharacterWithNoWeaponEquippedWearsAndMendsNoOnesWeapon) {
+    WEAPON_HAVE &before_theirs = UserStatus->chara_weapons[0][10]; // eleven slots a character
+    WepDataListToHaveCopy(ITEM_WEAPON_DAGGER, &before_theirs);
+    before_theirs.durability_f = 5.0f;
+    UserStatus->cur_chara = 1;
+    UserStatus->equipped_weapon_slot[1] = -1;
+    UserStatus->item_pack.quick_item_slot[0] = ITEM_REPAIR_POWDER;
+
+    EXPECT_EQ(EquippedWeapon(1), nullptr);
+    EXPECT_EQ(checkItemUsed(0), 0);
+    RepairEquippedWeapon(UserStatus);
+    EXPECT_EQ(BattleSubWeaponDmg(10.0f, 0), 0);
+    EXPECT_EQ(before_theirs.durability_f, 5.0f);
+    EXPECT_EQ(before_theirs.item_no, ITEM_WEAPON_DAGGER);
 }
 
 TEST_F(QolParty, AFavouriteFoodGivesRangedFightersTheLeastAndMeleeTheMostOnlyWithThePack) {

@@ -5,6 +5,7 @@
 #include <array>
 #include <cmath>
 
+#include "btitem.hpp"
 #include "dngmessageman.hpp"
 #include "dun/gameloop.hpp"
 #include "frame.hpp"
@@ -30,7 +31,13 @@ char *LanguageStr[7] = {"dun/img/jp/", "dun/img/us/", "dun/img/us_e/", "dun/img/
 
 int BattleSubWeaponDmg(float amount, int kind) {
     int          chara_no = UserStatus->cur_chara;
-    WEAPON_HAVE *weapon = &UserStatus->chara_weapons[chara_no][UserStatus->equipped_weapon_slot[chara_no]];
+    WEAPON_HAVE *weapon = EquippedWeapon(chara_no);
+
+    // A character a floor calls before they've joined (the debug floor select) has no weapon equipped: nothing wears, where the slot
+    // before theirs would.
+    if (weapon == nullptr) {
+        return 0;
+    }
 
     if (weapon->item_no == ITEM_WEAPON_SERPENT_SWORD && SaveData->GetGameFlag(0x30) == 0) {
         return 0;
@@ -46,7 +53,7 @@ int BattleSubWeaponDmg(float amount, int kind) {
 
     int default_weapon = defWeapon__2[chara_no];
 
-    if (default_weapon == UserStatus->chara_weapons[chara_no][UserStatus->equipped_weapon_slot[chara_no]].item_no) {
+    if (default_weapon == weapon->item_no) {
         return 0;
     }
 
@@ -82,7 +89,7 @@ int BattleSubWeaponDmg(float amount, int kind) {
         weapon->durability_f = 0.0f;
         SndSePlay(SE_WEAPON_BREAK, -1, 0);
 
-        int now_item = UserStatus->chara_weapons[chara_no][UserStatus->equipped_weapon_slot[chara_no]].item_no;
+        int now_item = weapon->item_no;
 
         if (default_weapon + 1 == now_item) {
             DngMessMan.insert_mes_1 = GetCommonItemDataSystemMsg(weapon->item_no);

@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "battlemenu.hpp"
+#include "btitem.hpp"
 #include "camera.hpp"
 #include "collisiondata.hpp"
 #include "dun/gameloop.hpp"
@@ -66,8 +67,8 @@ int checkItemUsed(int slot) {
         case ITEM_MELLOW_BANANA:
             return hp < max_hp ? 1 : 0;
         case ITEM_REPAIR_POWDER: {
-            const WEAPON_HAVE &weapon = UserStatus->chara_weapons[character][UserStatus->equipped_weapon_slot[character]];
-            return weapon.durability_f < weapon.durability ? 1 : 0;
+            const WEAPON_HAVE *weapon = EquippedWeapon(character);
+            return weapon != nullptr && weapon->durability_f < weapon->durability ? 1 : 0;
         }
         default:
             return 1;
@@ -76,7 +77,10 @@ int checkItemUsed(int slot) {
 
 void RepairEquippedWeapon(CUserStatus *status) {
     const int    character = status->cur_chara;
-    WEAPON_HAVE *weapon = &status->chara_weapons[character][status->equipped_weapon_slot[character]];
+    WEAPON_HAVE *weapon = EquippedWeapon(*status, character);
+    if (weapon == nullptr) {
+        return; // a character called before they've joined: nothing to repair
+    }
     weapon->durability_f = weapon->durability;
 
     // As PersonalBoardWeaponPush repairs: the broken starting weapon is the default one, a number below it.

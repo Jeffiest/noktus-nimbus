@@ -80,7 +80,7 @@ sound effect (at most 3,000).
 `DataRead.APacksPublishedSoundPlaysInPlaceOfItsOwn` and `DataRead.APackWithoutPublishedSoundPlaysItsOwn`
 load a synthetic pack as the game does, with and without its document.
 
-With `DC_DATA` set to a data folder that has been published, `SoundPublishRealData` in
+With `DC_SOUND_DATA` set to a data folder that has been published, `SoundPublishRealData` in
 `darkcloud_tests` loads every published bank and sequence through Kazarov's JSON loaders and the
 original through its raw reader, and checks that every program, note and velocity resolves to the
 same samples, PCM and loops and every sequence to the same events. It compares each `.cfg` with the

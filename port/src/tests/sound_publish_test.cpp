@@ -12,6 +12,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <system_error>
 #include <tuple>
 #include <vector>
 
@@ -168,13 +169,18 @@ TEST(SoundPublish, AMemberIsTheFirstWhoseNameMatchesIgnoringCase) {
     EXPECT_EQ(sound::FindMember(members, "missing.sq"), nullptr);
 }
 
-// DC_DATA is a data folder `noktus-convert sound` has published sound into.
+// DC_SOUND_DATA is a data folder `noktus-convert sound` has published sound into. It has its own variable, as the model tests
+// have, because DC_DATA is often a packed data.zip, or a folder this test can't walk.
 TEST(SoundPublishRealData, EveryPublishedPackPlaysWhatTheOriginalsDo) {
-    const char *env = std::getenv("DC_DATA");
+    const char *env = std::getenv("DC_SOUND_DATA");
     if (env == nullptr || *env == '\0') {
-        GTEST_SKIP() << "DC_DATA is not set";
+        GTEST_SKIP() << "Set DC_SOUND_DATA to a data folder noktus-convert sound has published sound into";
     }
-    const fs::path        data = env;
+    const fs::path  data = env;
+    std::error_code error;
+    if (!fs::is_directory(data, error)) {
+        GTEST_SKIP() << "DC_SOUND_DATA, " << data << ", is not a folder";
+    }
     std::vector<fs::path> documents;
     for (const auto &entry : fs::recursive_directory_iterator(data)) {
         if (entry.is_regular_file() && entry.path().filename().string().ends_with(".sound.json")) {
@@ -182,7 +188,7 @@ TEST(SoundPublishRealData, EveryPublishedPackPlaysWhatTheOriginalsDo) {
         }
     }
     if (documents.empty()) {
-        GTEST_SKIP() << "no published sound in DC_DATA; run noktus-convert sound on it";
+        GTEST_SKIP() << "no published sound in DC_SOUND_DATA; run noktus-convert sound on it";
     }
     const auto read = [&](const std::string &path) -> std::optional<std::vector<std::uint8_t>> {
         std::ifstream stream(data / path, std::ios::binary);

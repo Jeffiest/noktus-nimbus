@@ -3439,7 +3439,7 @@ void LoadWeapon2(unsigned int *crash_data, unsigned int *default_data, unsigned 
     WEffectModelBuffer.limit = 0x33450 - CharaModelBuffer.used - WeaponModelBuffer.used;
     WEffectModelBuffer.used = 0;
 
-    MenuWeaponSpSet(NowWeapon, &status->chara_weapons[owner][status->equipped_weapon_slot[owner]]);
+    MenuWeaponSpSet(NowWeapon, EquippedWeapon(owner));
     BtActStatus.action_gauge = 100.0f;
     BtActStatus.gauge_exhausted = 0;
 }
@@ -3447,9 +3447,12 @@ void LoadWeapon2(unsigned int *crash_data, unsigned int *default_data, unsigned 
 void SwordDmgCheck1(float amount, int kind) {
     CUserStatus *status = UserStatus;
     s8           chara = status->cur_chara;
-    WEAPON_HAVE *weapon = &status->chara_weapons[chara][status->equipped_weapon_slot[chara]];
-    float        was = weapon->durability_f;
-    auto         warn = static_cast<float>(weapon->durability * 0.2);
+    WEAPON_HAVE *weapon = EquippedWeapon(chara);
+    if (weapon == nullptr) {
+        return; // a character called before they've joined: no weapon to wear (BattleSubWeaponDmg)
+    }
+    float was = weapon->durability_f;
+    auto  warn = static_cast<float>(weapon->durability * 0.2);
 
     int broke = BattleSubWeaponDmg(amount, kind);
 
@@ -3543,7 +3546,7 @@ BT_SHOT_EFFECT *Get_Main_EffectPtr(int chara, int form) {
             return MyEffectEntry_Tbl[8];
         case CHARA_OSMOND: {
             // Osmond draws from the weapon he has equipped rather than a form.
-            s32 weapon = UserStatus->chara_weapons[chara][UserStatus->equipped_weapon_slot[chara]].item_no;
+            s32 weapon = HeldWeaponNo(chara);
             int entry = 0;
 
             BtActStatus.gun_type = 0;
@@ -5381,11 +5384,11 @@ int Run_TrapCircle(MAP_TRAP_CIRCLE *trap) {
     int          had = status->money;
     int          had_copy = status->money;
     s8           chara = status->cur_chara;
-    WEAPON_HAVE *weapon = &status->chara_weapons[chara][status->equipped_weapon_slot[chara]];
+    WEAPON_HAVE *weapon = EquippedWeapon(chara);
     int          element = -1;
     int          se = 0;
     int          kind = trap->kind;
-    s16          item_no = weapon->item_no;
+    s16          item_no = static_cast<s16>(HeldWeaponNo(chara)); // with no weapon, the starting one, so the stamina trap
 
     // The first two weapons of each character turn every trap into the stamina trap.
     if (item_no == defWeapon__6[chara] || item_no == defWeapon__6[chara] + 1) {
@@ -5451,7 +5454,7 @@ int Run_TrapCircle(MAP_TRAP_CIRCLE *trap) {
             break;
     }
 
-    if (element != -1) {
+    if (element != -1 && weapon != nullptr) {
         WeaponDataChangeByRGate(weapon, element);
         SetWeaponAttachStatus(NowWeaponHave);
     }

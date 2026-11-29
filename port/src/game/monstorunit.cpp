@@ -11,6 +11,7 @@
 #include <string>
 
 #include "btactstatus.hpp"
+#include "btitem.hpp"
 #include "character.hpp"
 #include "collisiondata.hpp"
 #include "dataalloc.hpp"
@@ -1396,10 +1397,10 @@ MonsterDamageResult CMonstorUnit::CheckDmg() {
                     }
 
                     if (element < WEAPON_ELEMENT_NONE) {
-                        auto        *status = static_cast<CDngStatusData *>(UserStatus);
-                        WEAPON_HAVE *weapon = &status->chara_weapons[owner][status->equipped_weapon_slot[owner]];
-                        auto         strength = static_cast<float>(weapon->elem[weapon->best_elem]);
-                        static int   element_fx_slot = 0;
+                        // A character called before they've joined (the debug floor select) has no weapon: the effect at its least.
+                        const WEAPON_HAVE *weapon = EquippedWeapon(owner);
+                        const float        strength = weapon != nullptr ? static_cast<float>(weapon->elem[weapon->best_elem]) : 0.0f;
+                        static int         element_fx_slot = 0;
                         CWeaponElFx[element_fx_slot].Set(&effect[current_monster].position[i], effect[current_monster].position[i], strength, element, monster[current_monster].body_radius);
 
                         if (element_fx_slot >= 3) {
@@ -1516,8 +1517,8 @@ MonsterDamageResult CMonstorUnit::CheckDmg() {
                         float old_damage = damage;
                         float bonus = 0;
 
-                        if (owner != -1) {
-                            WEAPON_HAVE *weapon = &UserStatus->chara_weapons[owner][UserStatus->equipped_weapon_slot[owner]];
+                        const WEAPON_HAVE *weapon = owner != -1 ? EquippedWeapon(owner) : nullptr;
+                        if (weapon != nullptr) {
                             bonus = damage * (0.005f * static_cast<float>(weapon->magic) + 0.004f * static_cast<float>(weapon->elem[element]));
                         }
 
@@ -2187,14 +2188,15 @@ void CMonstorUnit::Step(int pause) {
                     if (monster[current_monster].state == -1) {
                         auto        *status = static_cast<CDngStatusData *>(UserStatus);
                         int          current_chara = UserStatus->cur_chara;
-                        WEAPON_HAVE *weapon = &status->chara_weapons[current_chara][status->equipped_weapon_slot[current_chara]];
+                        WEAPON_HAVE *weapon = EquippedWeapon(current_chara);
                         int          no_exp = 0;
 
-                        if (status->CheckDefaultWeapon(current_chara) == 0) {
+                        // A character called before they've joined has no weapon to gain from the kill.
+                        if (weapon == nullptr || status->CheckDefaultWeapon(current_chara) == 0) {
                             no_exp = 1;
                         }
 
-                        if (weapon->item_no == ITEM_WEAPON_SERPENT_SWORD && SaveData->GetGameFlag(0x30) == 0) {
+                        if (weapon != nullptr && weapon->item_no == ITEM_WEAPON_SERPENT_SWORD && SaveData->GetGameFlag(0x30) == 0) {
                             no_exp = 1;
                         }
 

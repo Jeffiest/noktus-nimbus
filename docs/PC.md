@@ -64,18 +64,20 @@ port/build/pc/darkcloud --data data --save save
 
 The setup writes `data.zip` beside the data's place (`--folder` after the image writes a `data/` folder instead), and puts it in place of whatever data was there, folder or archive: the old is moved aside and deleted once the new is in. The archive contains the extracted and normalized game data, including `languages.json`; you can install just the archive for game data. When both are present, the archive supplies game files.
 
-The setup accepts a PAL or NTSC disc image. For NTSC data it supplies the
-localized filenames and pack members expected by the shared game code, including
-the dungeon event text that NTSC keeps inside each `event.stb`. For the
-PAL disc's English data it gives every weapon icon sheet the one in the HUD's
-palette, which the language's dungeon-entry packs carry. The game copies the
-HUD's weapon icon by palette index from whichever sheet a menu last loaded, and
-English's others keep the American palette, so on closing the main menu or the
-quick-change ring the icon came out in the wrong colours. The other languages'
-fishing and shop sheets get it too. Original disc files remain in the extracted
-tree for verification against `DATA.HD2`;
-normalized pack copies live under `data/normalized` and are selected by the
-port's file index. Set the data up again after updating the port to refresh them.
+The setup takes the PAL disc only: it refuses an NTSC disc before copying
+anything, as NTSC lacks assets the game needs (the converter's
+`kNtscSupported`). Its NTSC fixes, kept for if NTSC is supported, would supply
+the localized filenames and pack members expected by the shared game code,
+including the dungeon event text that NTSC keeps inside each `event.stb`. For
+the PAL disc's English data it gives every weapon icon sheet the one in the
+HUD's palette, which the language's dungeon-entry packs carry. The game copies
+the HUD's weapon icon by palette index from whichever sheet a menu last loaded,
+and English's others keep the American palette, so on closing the main menu or
+the quick-change ring the icon came out in the wrong colours. The other
+languages' fishing and shop sheets get it too. Original disc files remain in the
+extracted tree for verification against `DATA.HD2`; normalized pack copies live
+under `data/normalized` and are selected by the port's file index. Set the data
+up again after updating the port to refresh them.
 
 The setup also writes `languages.json`: the release the disc is and the
 languages it carries, as `LanguageCode` numbers. It knows a release by a

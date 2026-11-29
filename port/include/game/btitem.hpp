@@ -4,6 +4,7 @@
 
 namespace dc::game {
 
+class CUserStatus;
 struct WEAPON_HAVE;
 
 /**
@@ -114,6 +115,11 @@ extern int escape_sled;
  * leave it with nothing equipped. A floor that forces such a character on the party can still bring them out from a debug floor select.
  */
 WEAPON_HAVE *EquippedWeapon(int chara_no);
+
+/**
+ * EquippedWeapon, from status rather than UserStatus.
+ */
+WEAPON_HAVE *EquippedWeapon(CUserStatus &status, int chara_no);
 
 /**
  * The weapon chara_no holds: the one equipped, or their starting weapon (the one after their broken one, GetDefaultWeaponNo) when none is

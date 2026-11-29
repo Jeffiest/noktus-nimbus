@@ -92,12 +92,16 @@ int   BtMiniChrSel_Type;
 int   BtMiniChrSelectNo;
 
 WEAPON_HAVE *EquippedWeapon(int chara_no) {
+    return EquippedWeapon(*UserStatus, chara_no);
+}
+
+WEAPON_HAVE *EquippedWeapon(CUserStatus &status, int chara_no) {
     // Ten slots, as the menus count them (DngWeaponEquipModelBuild).
-    const int slot = UserStatus->equipped_weapon_slot[chara_no];
+    const int slot = status.equipped_weapon_slot[chara_no];
     if (slot < 0 || slot >= 10) {
         return nullptr;
     }
-    WEAPON_HAVE *weapon = &UserStatus->chara_weapons[chara_no][slot];
+    WEAPON_HAVE *weapon = &status.chara_weapons[chara_no][slot];
     return weapon->item_no >= ITEM_WEAPON_START ? weapon : nullptr;
 }
 
