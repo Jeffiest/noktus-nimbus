@@ -1,0 +1,68 @@
+# The Linux release's build machine: Ubuntu 22.04, whose glibc (2.35) is the oldest a release runs on, with a modern toolchain on top.
+# Ubuntu 22.04 and later, Linux Mint 21 and later, Debian 12 and later run what it builds. clang 22 comes from LLVM's own packages, and
+# libc++ is linked into the binaries, so they need no C++ library from the player's system. SDL3, glslang and the Vulkan headers are built
+# from source at the versions the Windows build pins (tools/windows/acquire.ps1). See tools/linux-release/build.sh.
+# The image by its digest (22.04 as of 2026-11-28). Its packages, and clang within LLVM 22's point releases, still move with their
+# repositories' updates; the downloads below are pinned by SHA-256.
+FROM docker.io/library/ubuntu:22.04@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb
+
+ENV DEBIAN_FRONTEND=noninteractive
+ARG LLVM=22
+
+# The toolchain's base, Python for Chronicle's build scripts, and the headers SDL3 builds its backends against. SDL3 opens each backend
+# (X11, Wayland, PipeWire, PulseAudio, ALSA, D-Bus, udev) at run time, so a player's system needs only the ones it uses.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        ca-certificates curl gnupg git python3 xz-utils unzip zip file pkg-config build-essential \
+        libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev libxtst-dev libxkbcommon-dev \
+        libwayland-dev wayland-protocols libegl-dev libgles-dev libdecor-0-dev libdrm-dev libgbm-dev \
+        libasound2-dev libpulse-dev libpipewire-0.3-dev libdbus-1-dev libudev-dev libibus-1.0-dev \
+        libvulkan1 \
+    && rm -rf /var/lib/apt/lists/*
+
+# clang, lld and libc++ from apt.llvm.org.
+RUN curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | gpg --dearmor -o /usr/share/keyrings/llvm.gpg \
+    && echo "deb [signed-by=/usr/share/keyrings/llvm.gpg] https://apt.llvm.org/jammy/ llvm-toolchain-jammy-${LLVM} main" \
+        > /etc/apt/sources.list.d/llvm.list \
+    && apt-get update && apt-get install -y --no-install-recommends \
+        clang-${LLVM} lld-${LLVM} libc++-${LLVM}-dev libc++abi-${LLVM}-dev \
+    && rm -rf /var/lib/apt/lists/*
+ENV PATH=/usr/lib/llvm-${LLVM}/bin:/opt/cmake/bin:/usr/local/bin:${PATH}
+
+# Each download checked against its SHA-256.
+COPY fetch.sh /usr/local/bin/fetch
+RUN chmod +x /usr/local/bin/fetch
+
+# CMake and Ninja newer than 22.04's: Chronicle needs CMake 3.28, and its C++ dependency scanning Ninja 1.11.
+RUN fetch https://github.com/Kitware/CMake/releases/download/v4.1.2/cmake-4.1.2-linux-x86_64.tar.gz \
+        773cc679c3a7395413bd096523f8e5d6c39f8718af4e12eb4e4195f72f35e4ab /tmp/cmake.tar.gz \
+    && mkdir -p /opt/cmake && tar -xzf /tmp/cmake.tar.gz -C /opt/cmake --strip-components=1 && rm /tmp/cmake.tar.gz \
+    && fetch https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-linux.zip \
+        5749cbc4e668273514150a80e387a957f933c6ed3f5f11e03fb30955e2bbead6 /tmp/ninja.zip \
+    && unzip -q /tmp/ninja.zip -d /usr/local/bin && rm /tmp/ninja.zip
+
+# The Vulkan headers the renderer is built against (1.4); the loader the binaries link to is 22.04's, which players' systems replace.
+RUN fetch https://github.com/KhronosGroup/Vulkan-Headers/archive/refs/tags/vulkan-sdk-1.4.363.0.tar.gz \
+        4a078be12bef21cfebc09d878b77a63cff9d68f899254a0b00d0e37ef73e7f7e /tmp/headers.tar.gz \
+    && mkdir /tmp/headers && tar -xzf /tmp/headers.tar.gz -C /tmp/headers --strip-components=1 \
+    && cmake -S /tmp/headers -B /tmp/headers/build -G Ninja -DCMAKE_INSTALL_PREFIX=/usr/local -DVULKAN_HEADERS_ENABLE_MODULE=OFF \
+    && cmake --install /tmp/headers/build && rm -rf /tmp/headers /tmp/headers.tar.gz \
+    && ln -s libvulkan.so.1 /usr/lib/x86_64-linux-gnu/libvulkan.so
+
+# glslangValidator, which turns the shaders into SPIR-V at build time: a tool of the build, never shipped.
+RUN fetch https://github.com/KhronosGroup/glslang/archive/refs/tags/16.6.0.tar.gz \
+        9c09b901149c729df745057dafa815278aaa101b84d2b6e14f16a42de52f97f2 /tmp/glslang.tar.gz \
+    && mkdir /tmp/glslang && tar -xzf /tmp/glslang.tar.gz -C /tmp/glslang --strip-components=1 \
+    && cmake -S /tmp/glslang -B /tmp/glslang/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr/local \
+        -DENABLE_OPT=OFF -DGLSLANG_TESTS=OFF -DBUILD_SHARED_LIBS=OFF \
+    && cmake --build /tmp/glslang/build && cmake --install /tmp/glslang/build && rm -rf /tmp/glslang /tmp/glslang.tar.gz
+
+# SDL3, which the release carries beside the game.
+RUN fetch https://github.com/libsdl-org/SDL/releases/download/release-3.4.18/SDL3-3.4.18.tar.gz \
+        9c75cf16330322c217dedd2e0609f1124f1b54b8633e763467b4684d0f4334a3 /tmp/sdl.tar.gz \
+    && mkdir /tmp/sdl && tar -xzf /tmp/sdl.tar.gz -C /tmp/sdl --strip-components=1 \
+    && cmake -S /tmp/sdl -B /tmp/sdl/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr/local \
+        -DCMAKE_C_COMPILER=clang-${LLVM} -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF \
+    && cmake --build /tmp/sdl/build && cmake --install /tmp/sdl/build && rm -rf /tmp/sdl /tmp/sdl.tar.gz \
+    && ldconfig
+
+WORKDIR /src

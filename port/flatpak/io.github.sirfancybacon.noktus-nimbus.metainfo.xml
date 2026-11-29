@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.sirfancybacon.noktus-nimbus</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Noktus Nimbus</name>
+  <summary>Native port of a PlayStation 2 action RPG, built from its decompilation</summary>
+  <developer id="io.github.sirfancybacon">
+    <name>SirFancyBacon</name>
+  </developer>
+  <description>
+    <p>
+      Noktus Nimbus plays the PlayStation 2 game Dark Cloud as a native program, drawn with a modern
+      renderer. It is built on Chronicle, a decompilation of the game by the Chronicle Team. It is not
+      an emulator, and it is not affiliated with or endorsed by the game's developer or publisher.
+    </p>
+    <p>
+      No game data is included. You need your own copy of the disc (the PAL release): the bundled launcher
+      converts its files from a disc image into the application's data directory, and the game reads
+      them from there. Saves are kept in the same place.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.sirfancybacon.noktus-nimbus.desktop</launchable>
+  <url type="homepage">https://github.com/SirFancyBacon/noktus-nimbus</url>
+  <url type="bugtracker">https://github.com/SirFancyBacon/noktus-nimbus/issues</url>
+  <url type="vcs-browser">https://github.com/SirFancyBacon/noktus-nimbus</url>
+  <categories>
+    <category>Game</category>
+    <category>RolePlaying</category>
+  </categories>
+  <requires>
+    <display_length compare="ge">640</display_length>
+  </requires>
+  <supports>
+    <control>keyboard</control>
+    <control>gamepad</control>
+  </supports>
+  <content_rating type="oars-1.1">
+    <content_attribute id="violence-fantasy">moderate</content_attribute>
+  </content_rating>
+</component>

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Noktus Nimbus
+Comment=Dark Cloud as a native PC game, built from its decompilation; needs your own disc
+Exec=darkcloud
+Icon=io.github.sirfancybacon.noktus-nimbus
+Terminal=false
+Categories=Game;RolePlaying;
+Keywords=rpg;action;decompilation;port;

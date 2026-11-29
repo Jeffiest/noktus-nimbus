@@ -1,0 +1,393 @@
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <memory>
+#include <span>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include "memorycardaccess.hpp"
+#include "options/menu_option.hpp"
+#include "options/rows.hpp"
+#include "savedata.hpp"
+#include "userstatus.hpp"
+
+namespace dc::test {
+
+using namespace dc::game;
+using namespace dc::options;
+using namespace dc::platform;
+
+namespace {
+
+alignas(64) CSaveData g_options_save;
+
+struct alignas(64) SaveBuffer {
+    std::array<char, 0x30000> bytes;
+};
+
+std::unique_ptr<SaveBuffer> g_save_buffer = std::make_unique<SaveBuffer>();
+
+ConfigGameOptions AllChanged() {
+    ConfigGameOptions options;
+    options.save_cursor_position = false;
+    options.vibration = false;
+    options.fast_messages = true;
+    options.stereo = false;
+    options.clock = false;
+    options.fast_time = true;
+    options.map = 0;
+    options.enemy_damage = false;
+    options.player_damage = false;
+    options.enemy_hp = false;
+    options.names = false;
+    options.soft_focus = false;
+    return options;
+}
+
+} // namespace
+
+// config.json's options reach the words the game reads, over whatever a loaded save brought; a save
+// about to be written has reserved zero fields instead. State in the same block stays.
+TEST(MenuOption, OptionsLiveInConfigNotInSaves) {
+    g_options_save.Initialize();
+    SaveData = &g_options_save;
+    s32 *words = static_cast<s32 *>(g_options_save.GetConfigData());
+    words[14] = 1;
+    words[17] = 5;
+    g_options_save.GetMenuCursor()->pos[0] = 3;
+
+    GameOptionsApply(AllChanged());
+    for (int word = 2; word <= 11; ++word) {
+        ASSERT_TRUE(words[word] == 1) << word;
+    }
+    ASSERT_TRUE(reinterpret_cast<CUserStatus *>(g_options_save.GetDngStatus())->minimap_status == 3);
+    ASSERT_TRUE(g_options_save.GetMenuCursor()->reset_pos == 1);
+    ASSERT_TRUE(g_options_save.GetMenuCursor()->pos[0] == 0);
+
+    CMemoryCardAccess card{};
+    card.SetBuff(g_save_buffer->bytes.data());
+    s32 *serialized = static_cast<s32 *>(card.save_buffer->GetConfigData());
+    for (int word = 2; word <= 11; ++word) {
+        ASSERT_EQ(serialized[word], 0) << word;
+        ASSERT_EQ(words[word], 1) << word;
+    }
+    ASSERT_EQ(reinterpret_cast<CUserStatus *>(card.save_buffer->GetDngStatus())->minimap_status, 0);
+    ASSERT_EQ(card.save_buffer->GetMenuCursor()->reset_pos, 0);
+    ASSERT_EQ(serialized[15], 0);
+    ASSERT_EQ(serialized[16], 0);
+    ASSERT_TRUE(serialized[14] == 1 && serialized[17] == 5);
+    ASSERT_EQ(reinterpret_cast<CUserStatus *>(g_options_save.GetDngStatus())->minimap_status, 3);
+    ASSERT_EQ(g_options_save.GetMenuCursor()->reset_pos, 1);
+
+    SV_CONFIG_SYS saved{};
+    card.save_buffer->ConvertConfig(&saved);
+    ASSERT_TRUE(saved.values[5] == 0 && saved.values[15] == 0 && saved.values[16] == 0 && saved.values[14] == 1);
+    // A load's neutral fields must be replaced by JSON before the game uses them again.
+    g_options_save.InvertConfig(&saved);
+    GameOptionsApply(AllChanged());
+    ASSERT_EQ(words[5], 1);
+    ASSERT_EQ(reinterpret_cast<CUserStatus *>(g_options_save.GetDngStatus())->minimap_status, 3);
+    SaveData = nullptr;
+}
+
+TEST(MenuOption, AudioPageKeepsCustomSoundtrackAndSurround) {
+    const auto pages = options::Pages();
+    const auto page = std::ranges::find_if(pages, [](const options::Page &page) { return std::string_view(page.name) == "Audio"; });
+    ASSERT_NE(page, pages.end());
+    const auto soundtrack = std::ranges::find_if(page->rows, [](const options::Row &row) { return std::string_view(row.key) == "audio.soundtrack"; });
+    const auto sound = std::ranges::find_if(page->rows, [](const options::Row &row) { return std::string_view(row.key) == "audio.sound"; });
+    ASSERT_NE(soundtrack, page->rows.end());
+    ASSERT_NE(sound, page->rows.end());
+    Config config;
+    EXPECT_EQ(options::RowValue(*soundtrack, config), "PS2");
+    EXPECT_TRUE(options::StepRow(*soundtrack, config, 1, false));
+    EXPECT_TRUE(config.soundtrack);
+    EXPECT_EQ(options::RowValue(*soundtrack, config), "Custom");
+    EXPECT_EQ(options::RowValue(*sound, config), "Stereo");
+    EXPECT_TRUE(options::StepRow(*sound, config, 1, false));
+    EXPECT_TRUE(config.surround && config.options.stereo && !config.seven_one);
+    EXPECT_EQ(options::RowValue(*sound, config), "5.1");
+    EXPECT_TRUE(options::StepRow(*sound, config, 1, false));
+    EXPECT_TRUE(config.surround && config.options.stereo && config.seven_one);
+    EXPECT_EQ(options::RowValue(*sound, config), "7.1");
+    EXPECT_TRUE(options::StepRow(*sound, config, 1, true));
+    EXPECT_TRUE(!config.surround && !config.options.stereo && !config.seven_one);
+    EXPECT_EQ(options::RowValue(*sound, config), "Mono");
+}
+
+TEST(MenuOption, AudioPageOffersTheInterpolation) {
+    const auto pages = options::Pages();
+    const auto page = std::ranges::find_if(pages, [](const options::Page &page) { return std::string_view(page.name) == "Audio"; });
+    ASSERT_NE(page, pages.end());
+    const auto row = std::ranges::find_if(page->rows, [](const options::Row &row) { return std::string_view(row.key) == "audio.interpolation"; });
+    ASSERT_NE(row, page->rows.end());
+    Config config;
+    EXPECT_EQ(options::RowValue(*row, config), "Cubic");
+    EXPECT_TRUE(options::StepRow(*row, config, 1, true));
+    EXPECT_TRUE(!config.cubic_interpolation);
+    EXPECT_EQ(options::RowValue(*row, config), "PS2");
+}
+
+namespace {
+
+std::vector<DisplayModeSize> Modes() {
+    return {
+        {.width = 1920, .height = 1200},
+        {.width = 640,  .height = 480 },
+        {.width = 1920, .height = 1080},
+        {.width = 2560, .height = 1080},
+        {.width = 1920, .height = 1080},
+        {.width = 800,  .height = 600 },
+    };
+}
+
+bool Has(const std::vector<OptionResolution> &list, int width, int height) {
+    return std::ranges::any_of(list, [&](const OptionResolution &size) { return size.width == width && size.height == height; });
+}
+
+} // namespace
+
+// The row offers the display's own modes beside the curated sizes, each once, smallest first after
+// Desktop, and nothing the display cannot show.
+TEST(MenuOption, ResolutionListMergesDisplayModes) {
+    std::vector<DisplayModeSize>  modes = Modes();
+    std::vector<OptionResolution> list = OptionResolutionList(modes, 0, 0, true, 1920, 1200);
+    ASSERT_FALSE(list.empty());
+    ASSERT_EQ(list.front().width, 0);
+    ASSERT_EQ(list.front().height, 0);
+    ASSERT_TRUE(Has(list, 1920, 1200));
+    ASSERT_TRUE(Has(list, 800, 600));
+    ASSERT_TRUE(Has(list, 1366, 768));
+    ASSERT_FALSE(Has(list, 640, 480)) << "below the smallest size offered";
+    ASSERT_FALSE(Has(list, 2560, 1080)) << "wider than the display";
+    ASSERT_FALSE(Has(list, 2560, 1440));
+    ASSERT_EQ(std::ranges::count_if(list, [](const OptionResolution &size) { return size.width == 1920 && size.height == 1080; }), 1);
+    for (size_t i = 2; i < list.size(); ++i) {
+        ASSERT_LE(list[i - 1].width * list[i - 1].height, list[i].width * list[i].height);
+    }
+}
+
+// A size config.json holds stays in the list when the display would not list it, and a display
+// that cannot be asked leaves the curated sizes whole.
+TEST(MenuOption, ResolutionListKeepsConfiguredSize) {
+    std::vector<OptionResolution> list = OptionResolutionList({}, 1234, 777, true, 1920, 1080);
+    ASSERT_TRUE(Has(list, 1234, 777));
+    ASSERT_TRUE(Has(list, 1920, 1080));
+    ASSERT_FALSE(Has(list, 2560, 1440));
+
+    list = OptionResolutionList({}, 0, 0, false, 0, 0);
+    ASSERT_TRUE(Has(list, 3840, 2160));
+    ASSERT_EQ(list.front().width, 0);
+}
+
+bool HasHeight(const std::vector<OptionRenderStep> &steps, int height, float scale) {
+    return std::ranges::any_of(steps, [&](const OptionRenderStep &step) { return step.height == height && std::abs(step.scale - scale) < 1e-4f; });
+}
+
+// Render Resolution: shares from a quarter to the whole, and the named heights below the window's among them, in order.
+TEST(MenuOption, RenderStepsNameTheHeights) {
+    std::vector<OptionRenderStep> steps = OptionRenderSteps(2160);
+    EXPECT_TRUE(HasHeight(steps, 720, 1.0f / 3.0f));
+    EXPECT_TRUE(HasHeight(steps, 1080, 0.5f));
+    EXPECT_TRUE(HasHeight(steps, 1440, 2.0f / 3.0f));
+    EXPECT_FALSE(HasHeight(steps, 0, 0.5f)) << "50% is 1080p on a 4K screen";
+    EXPECT_FALSE(std::ranges::any_of(steps, [](const OptionRenderStep &step) { return step.height == 2160; })) << "the window's own height is 100%";
+    EXPECT_TRUE(HasHeight(steps, 0, 0.25f));
+    EXPECT_TRUE(HasHeight(steps, 0, 1.0f));
+    EXPECT_EQ(steps.size(), 18u);
+    for (size_t i = 1; i < steps.size(); ++i) {
+        ASSERT_LT(steps[i - 1].scale, steps[i].scale);
+    }
+
+    steps = OptionRenderSteps(2400); // a 16:10 laptop
+    EXPECT_TRUE(HasHeight(steps, 1080, 0.45f));
+    EXPECT_TRUE(HasHeight(steps, 2160, 0.9f));
+    EXPECT_FALSE(HasHeight(steps, 0, 0.45f));
+
+    steps = OptionRenderSteps(1080);
+    EXPECT_TRUE(HasHeight(steps, 720, 2.0f / 3.0f));
+    EXPECT_FALSE(std::ranges::any_of(steps, [](const OptionRenderStep &step) { return step.height >= 1080; }));
+
+    steps = OptionRenderSteps(0);
+    EXPECT_EQ(steps.size(), 16u) << "no window: the shares alone";
+}
+
+TEST(MenuOption, ZoomResetPresetsPreserveOtherBindingsAndRestoreDefault) {
+    Config config;
+    config.key_bindings.push_back({
+        .action = "cross", .keys = {"Space", "Z"}
+    });
+    ASSERT_EQ(OptionZoomResetChoice(config), 0);
+    ASSERT_EQ(OptionZoomResetText(config), "Middle Mouse");
+    ASSERT_EQ(OptionZoomResetCount(config), 5);
+    OptionSetZoomReset(config, 2);
+    ASSERT_EQ(OptionZoomResetChoice(config), 2);
+    ASSERT_EQ(OptionZoomResetText(config), "Mouse5");
+    ASSERT_EQ(config.key_bindings.front(), (ConfigKeyBinding{
+                                               .action = "cross", .keys = {"Space", "Z"}
+    }));
+    Config restored = ConfigParse(ConfigSerialize(config));
+    ASSERT_EQ(OptionZoomResetText(restored), "Mouse5");
+    OptionSetZoomReset(config, 4);
+    ASSERT_EQ(OptionZoomResetText(config), "Disabled");
+    OptionRestoreZoomReset(config, Config{});
+    ASSERT_EQ(OptionZoomResetText(config), "Middle Mouse");
+    ASSERT_EQ(config.key_bindings.size(), 1u);
+    ASSERT_EQ(config.key_bindings.front().action, "cross");
+}
+
+TEST(MenuOption, CustomZoomResetBindingIsShownAndKeptUntilChanged) {
+    Config config;
+    config.key_bindings = {
+        {.action = "zoom_reset", .keys = {"F12", "Mouse4"}},
+        {.action = "r3",         .keys = {"B"}            }
+    };
+    ASSERT_EQ(OptionZoomResetChoice(config), 5);
+    ASSERT_EQ(OptionZoomResetCount(config), 6);
+    ASSERT_EQ(OptionZoomResetText(config), "F12, Mouse4");
+    Config before = config;
+    OptionSetZoomReset(config, 5);
+    ASSERT_EQ(config, before);
+    OptionSetZoomReset(config, 3);
+    ASSERT_EQ(OptionZoomResetText(config), "Home");
+    ASSERT_EQ(config.key_bindings[1], before.key_bindings[1]);
+    OptionRestoreZoomReset(config, before);
+    ASSERT_EQ(OptionZoomResetText(config), "F12, Mouse4");
+    ASSERT_EQ(config.key_bindings.front(), before.key_bindings[1]);
+}
+
+namespace {
+
+const options::Page &PageNamed(std::string_view name) {
+    const std::span<const options::Page> pages = options::Pages();
+    const auto found = std::ranges::find_if(pages, [&](const options::Page &page) { return std::string_view(page.name) == name; });
+    EXPECT_TRUE(found != pages.end()) << name;
+    return *found;
+}
+
+} // namespace
+
+TEST(MenuOption, PagesInOrder) {
+    std::span<const options::Page> pages = options::Pages();
+    std::vector<std::string_view>  names;
+    for (const options::Page &page : pages) {
+        names.emplace_back(page.name);
+    }
+    ASSERT_TRUE((names == std::vector<std::string_view>{"Game", "Display", "Quality", "Audio", "Controls", "Text",
+                                                        "Accessibility", "Bindings"}));
+    ASSERT_TRUE(std::string_view(PageNamed("Accessibility").rows[0].key) == "game.qte_always_win");
+}
+
+TEST(MenuOption, QualityPresetRow) {
+    std::span<const options::Row> rows = PageNamed("Quality").rows;
+    ASSERT_FALSE(rows.empty());
+    const options::Row &quality = rows[0];
+    ASSERT_EQ(std::string_view(quality.key), "video.quality");
+    const auto shadows = std::ranges::find_if(rows, [](const options::Row &row) { return std::string_view(row.key) == "video.shadow_quality"; });
+    ASSERT_TRUE(shadows != rows.end());
+    Config config;
+    EXPECT_EQ(options::RowValue(quality, config), "High");
+    // Picking a preset sets the rows below it.
+    EXPECT_TRUE(options::StepRow(quality, config, 1, true));
+    EXPECT_EQ(options::RowValue(quality, config), "Ultra");
+    EXPECT_EQ(options::RowValue(*shadows, config), "Ultra");
+    // Stepping on wraps past Custom, which is only there while a row's been changed by hand.
+    EXPECT_TRUE(options::StepRow(quality, config, 1, true));
+    EXPECT_EQ(options::RowValue(quality, config), "Low");
+    EXPECT_EQ(options::RowValue(*shadows, config), "Low");
+    EXPECT_TRUE(options::StepRow(*shadows, config, 1, false));
+    EXPECT_EQ(options::RowValue(quality, config), "Custom");
+    // From Custom, on to Low, or back to Ultra.
+    Config back = config;
+    EXPECT_TRUE(options::StepRow(quality, config, 1, true));
+    EXPECT_EQ(options::RowValue(quality, config), "Low");
+    EXPECT_EQ(options::RowValue(*shadows, config), "Low");
+    EXPECT_TRUE(options::StepRow(quality, back, -1, true));
+    EXPECT_EQ(options::RowValue(quality, back), "Ultra");
+    EXPECT_FALSE(options::StepRow(quality, back, 1, false)); // at the last preset, without wrapping
+    // Resetting the page brings back High.
+    options::ResetPage(PageNamed("Quality"), back);
+    EXPECT_EQ(options::RowValue(quality, back), "High");
+}
+
+TEST(MenuOption, BindingRowsSetAndReset) {
+    std::span<const options::Row> bindings = PageNamed("Bindings").rows;
+    ASSERT_FALSE(bindings.empty());
+    auto found = std::ranges::find_if(bindings, [](const options::Row &row) {
+        return row.action != nullptr && std::string_view(row.action) == "triangle";
+    });
+    ASSERT_TRUE(found != bindings.end());
+    Config config;
+    options::SetBinding(config, found->action, "P");
+    ASSERT_EQ(config.key_bindings.size(), 1u);
+    ASSERT_EQ(config.key_bindings.front().action, "triangle");
+    ASSERT_EQ(config.key_bindings.front().keys, (std::vector<std::string>{"P"}));
+    options::ResetPage(PageNamed("Bindings"), config);
+    ASSERT_TRUE(config.key_bindings.empty());
+}
+
+TEST(MenuOption, StepAndResetRows) {
+    std::span<const options::Row> controls = PageNamed("Controls").rows;
+    auto                          found = std::ranges::find_if(controls, [](const options::Row &row) { return std::string_view(row.key) == "input.gyro"; });
+    ASSERT_TRUE(found != controls.end());
+    const options::Row &gyro = *found;
+    Config              config;
+    config.gyro = ConfigGyro::Held;
+    ASSERT_TRUE(!options::StepRow(gyro, config, 1, false));
+    ASSERT_TRUE(options::StepRow(gyro, config, 1, true));
+    ASSERT_TRUE(config.gyro == ConfigGyro::Off);
+    ASSERT_TRUE(options::RowValue(gyro, config) == "Off");
+
+    config.master_volume = 0.25f;
+    options::ResetPage(PageNamed("Audio"), config);
+    ASSERT_TRUE(config.master_volume == Config{}.master_volume);
+    ASSERT_TRUE(config.gyro == ConfigGyro::Off);
+}
+
+TEST(MenuOption, CameraReturnPresetsAndDefaultRestoration) {
+    Config config;
+    ASSERT_EQ(OptionCameraReturnChoice(config), 2);
+    ASSERT_EQ(OptionCameraReturnText(config), "Slow");
+    constexpr std::array<float, 5>            rates = {0.0f, 0.05f, 0.2f, 0.5f, 1.0f};
+    constexpr std::array<std::string_view, 5> names = {"Off", "Very Slow", "Slow", "Moderate", "Retail"};
+    for (int choice = 0; choice < 5; ++choice) {
+        OptionSetCameraReturn(config, choice);
+        ASSERT_FLOAT_EQ(config.mouse_camera_return, rates[choice]);
+        ASSERT_EQ(OptionCameraReturnChoice(config), choice);
+        ASSERT_EQ(OptionCameraReturnCount(config), 5);
+        ASSERT_EQ(OptionCameraReturnText(config), names[choice]);
+    }
+    OptionRestoreCameraReturn(config, Config{});
+    ASSERT_FLOAT_EQ(config.mouse_camera_return, 0.2f);
+    ASSERT_EQ(OptionCameraReturnText(config), "Slow");
+}
+
+TEST(MenuOption, CustomCameraReturnIsShownAndKeptUntilPresetSelection) {
+    Config config;
+    config.mouse_camera_return = 0.37f;
+    config.mouse_zoom = true;
+    config.key_bindings = {
+        {.action = "cross", .keys = {"Space", "Z"}}
+    };
+    const Config before = config;
+    ASSERT_EQ(OptionCameraReturnChoice(config), 5);
+    ASSERT_EQ(OptionCameraReturnCount(config), 6);
+    ASSERT_EQ(OptionCameraReturnText(config), "37%");
+    OptionSetCameraReturn(config, 5);
+    ASSERT_EQ(config, before);
+    OptionSetCameraReturn(config, 0);
+    ASSERT_FLOAT_EQ(config.mouse_camera_return, 0.0f);
+    ASSERT_EQ(config.key_bindings, before.key_bindings);
+    ASSERT_TRUE(config.mouse_zoom);
+    OptionRestoreCameraReturn(config, before);
+    ASSERT_EQ(config, before);
+    Config restored = ConfigParse(ConfigSerialize(config));
+    ASSERT_FLOAT_EQ(restored.mouse_camera_return, 0.37f);
+    ASSERT_EQ(OptionCameraReturnText(restored), "37%");
+}
+
+} // namespace dc::test

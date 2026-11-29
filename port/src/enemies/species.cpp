@@ -1,0 +1,207 @@
+#include "enemies/species.hpp"
+
+#include <array>
+#include <format>
+#include <string_view>
+
+#include "monstorunit.hpp"
+
+namespace dc::enemies {
+
+namespace {
+
+// Each entry's name after vanilla:, from what the entry is (monstorunit.cpp's table): a monster's Demon Shaft
+// copy is its name and "_enhanced", a boss's parts and effects their boss's name and what they are.
+constexpr std::array<std::string_view, 167> kNames = {
+    "master_jacket",
+    "skeleton_soldier",
+    "statue",
+    "dasher",
+    "werewolf",
+    "flifli",
+    "hornet",
+    "halloween",
+    "cannibal_plant",
+    "earth_digger",
+    "sunday",
+    "monday",
+    "tuesday",
+    "wednesday",
+    "thursday",
+    "friday",
+    "saturday",
+    "witch_hellza",
+    "witch_illza",
+    "gunny",
+    "gyon",
+    "pirates_chariot",
+    "auntie_medu",
+    "captain",
+    "corcea",
+    "golem",
+    "mr_blare",
+    "dune",
+    "titan",
+    "king_mimic_divine_beast_cave",
+    "mimic_divine_beast_cave",
+    "king_mimic_sun_and_moon_temple",
+    "mimic_sun_and_moon_temple",
+    "king_mimic_moon_sea",
+    "mimic_moon_sea",
+    "arthur",
+    "ghost",
+    "alexander",
+    "heart",
+    "club",
+    "diamond",
+    "spade",
+    "joker",
+    "bomber_head",
+    "mummy",
+    "lich",
+    "curse_dancer",
+    "living_armor",
+    "white_fang",
+    "moon_bug",
+    "phantom",
+    "dragon",
+    "cave_bat",
+    "evil_bat",
+    "hell_pockle",
+    "rash_dasher",
+    "steel_giant",
+    "blizzard",
+    "moon_digger",
+    "dark_flower",
+    "cursed_rose",
+    "billy",
+    "vulcan",
+    "crabby_hermit",
+    "space_gyon",
+    "blue_dragon",
+    "black_dragon",
+    "mask_of_prajna",
+    "crescent_baron",
+    "rockanoff",
+    "king_mimic_wise_owl_forest",
+    "mimic_wise_owl_forest",
+    "king_mimic_shipwreck",
+    "mimic_shipwreck",
+    "king_mimic_gallery_of_time",
+    "mimic_gallery_of_time",
+    "ice_arrow",
+    "sam",
+    "dran",
+    "master_utan",
+    "ice_queen",
+    "kings_curse_coffin",
+    "kings_curse",
+    "minotaur_joe",
+    "dark_genie",
+    "dark_genie_right_hand",
+    "dark_genie_left_hand",
+    "dark_genie_effect_c17_hikari",
+    "dark_genie_companion_c17_kaze",
+    "dark_genie_companion_c17_beem",
+    "dark_genie_companion_c17_beem_s",
+    "wine_keg",
+    "ice_aura",
+    "dark_genie_companion_c17_syougeki",
+    "gol",
+    "sil",
+    "yammich",
+    "statue_dog",
+    "opar",
+    "haley_holey",
+    "king_prickly",
+    "ice_barrier",
+    "ice_prison",
+    "ice_meteor",
+    "ice_tornado",
+    "gacious",
+    "dark_genie_final_form",
+    "dark_genie_final_summon_last_mc",
+    "dark_genie_final_ground_wave_last_gw1",
+    "dark_genie_final_beam",
+    "dark_genie_final_beam_small",
+    "gemron_fire",
+    "nikapous",
+    "white_fang_enhanced",
+    "arthur_enhanced",
+    "sil_enhanced",
+    "halloween_enhanced",
+    "master_jacket_enhanced",
+    "vulcan_enhanced",
+    "mummy_enhanced",
+    "diamond_enhanced",
+    "gemron_ice",
+    "horn_head",
+    "auntie_medu_enhanced",
+    "rockanoff_enhanced",
+    "yammich_enhanced",
+    "witch_hellza_enhanced",
+    "steel_giant_enhanced",
+    "club_enhanced",
+    "corcea_enhanced",
+    "mimic_demon_shaft",
+    "king_mimic_demon_shaft",
+    "gemron_thunder",
+    "bishop_q",
+    "cave_bat_enhanced",
+    "gol_enhanced",
+    "mask_of_prajna_enhanced",
+    "gyon_enhanced",
+    "spade_enhanced",
+    "rash_dasher_enhanced",
+    "captain_enhanced",
+    "mimic_demon_shaft_enhanced",
+    "king_mimic_demon_shaft_enhanced",
+    "gemron_wind",
+    "silver_gear",
+    "alexander_enhanced",
+    "heart_enhanced",
+    "bomber_head_enhanced",
+    "crabby_hermit_enhanced",
+    "cursed_rose_enhanced",
+    "pirates_chariot_enhanced",
+    "space_gyon_enhanced",
+    "mimic_demon_shaft_enhanced_2",
+    "king_mimic_demon_shaft_enhanced_2",
+    "gemron_holy",
+    "gacious_enhanced",
+    "evil_bat_enhanced",
+    "crescent_baron_enhanced",
+    "statue_dog_enhanced",
+    "joker_enhanced",
+    "lich_enhanced",
+    "titan_enhanced",
+    "living_armor_enhanced",
+    "mimic_demon_shaft_enhanced_3",
+    "king_mimic_demon_shaft_enhanced_3",
+    "black_knight",
+    "black_knight_mount",
+};
+
+static_assert(kNames.size() == std::size(game::MonstorTable));
+
+} // namespace
+
+std::string SpeciesId(int entry) {
+    return entry >= 0 && static_cast<std::size_t>(entry) < kNames.size() ? std::format("vanilla:{}", kNames[static_cast<std::size_t>(entry)]) : std::string();
+}
+
+int SpeciesEntry(std::string_view id) {
+    constexpr std::string_view kVanilla = "vanilla:";
+    if (!id.starts_with(kVanilla)) {
+        return -1;
+    }
+    id.remove_prefix(kVanilla.size());
+    for (std::size_t entry = 0; entry < kNames.size(); entry++) {
+        if (kNames[entry] == id) {
+            return static_cast<int>(entry);
+        }
+    }
+    return -1;
+}
+
+} // namespace dc::enemies
