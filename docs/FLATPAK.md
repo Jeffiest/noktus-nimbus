@@ -25,9 +25,9 @@ Flatpak lists as **Noktus Nimbus Launcher** beside the game. Started with no gam
 data, or data an older version set up, the game says so in a message and
 offers to open the launcher, then exits with status 3.
 
-In the launcher's Setup page, **Disc image...** takes a `.iso` of the PAL or NTSC
-disc and **Disc folder...** a folder holding `DATA.DAT` and `DATA.HD2`. Inside the
-Flatpak these are the desktop's file-chooser portal, so the launcher reads the
+In the launcher's Setup page, **Disc image...** takes a `.iso` of the disc (the PAL
+release: NTSC lacks the other languages' assets) and **Disc folder...** a folder
+holding `DATA.DAT` and `DATA.HD2`. Inside the Flatpak these are the desktop's file-chooser portal, so the launcher reads the
 chosen file without any permission to your files. **Set up** copies the disc's
 files, converts the textures, models and sound, and packs it all into `data.zip`
 (**Pack into one file**, on by default); about two minutes on a fast desktop.
