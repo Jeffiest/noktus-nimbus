@@ -22,6 +22,7 @@
 #include "actionseq.hpp"
 #include "battlemenu.hpp"
 #include "boxvu0.hpp"
+#include "btitem.hpp"
 #include "btmisc.hpp"
 #include "btsysscript.hpp"
 #include "camera.hpp"
@@ -7668,7 +7669,8 @@ int _SGET_EQUIP_WEAPON(RS_STACKDATA *stack, int argument_count) {
         return 0;
     }
 
-    SetStack(stack, TransWepNoNewToOld(status->chara_weapons[character][status->equipped_weapon_slot[character]].item_no));
+    // With none equipped (a character not yet joined), the starting weapon, as they'd hold on joining.
+    SetStack(stack, TransWepNoNewToOld(HeldWeaponNo(*status, character)));
     return 1;
 }
 

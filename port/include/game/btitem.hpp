@@ -129,6 +129,11 @@ WEAPON_HAVE *EquippedWeapon(CUserStatus &status, int chara_no);
 int HeldWeaponNo(int chara_no);
 
 /**
+ * HeldWeaponNo, from status rather than UserStatus.
+ */
+int HeldWeaponNo(CUserStatus &status, int chara_no);
+
+/**
  * Puts one party member in the player's hands, loading them if need be.
  *
  * @mangled selectChrUnit__Fii

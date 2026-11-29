@@ -106,7 +106,11 @@ WEAPON_HAVE *EquippedWeapon(CUserStatus &status, int chara_no) {
 }
 
 int HeldWeaponNo(int chara_no) {
-    const WEAPON_HAVE *weapon = EquippedWeapon(chara_no);
+    return HeldWeaponNo(*UserStatus, chara_no);
+}
+
+int HeldWeaponNo(CUserStatus &status, int chara_no) {
+    const WEAPON_HAVE *weapon = EquippedWeapon(status, chara_no);
     return weapon != nullptr ? weapon->item_no : defWeapon[chara_no] + 1;
 }
 

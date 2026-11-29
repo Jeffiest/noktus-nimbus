@@ -21,6 +21,7 @@
 #include "app/gameloop.hpp"
 #include "battlemenu.hpp"
 #include "btactstatus.hpp"
+#include "btitem.hpp"
 #include "btmisc.hpp"
 #include "camera.hpp"
 #include "clsmes.hpp"
@@ -214,9 +215,17 @@ void SetWeaponAttachStatus(WEAPON_HAVE *result) {
         return;
     }
 
-    const int chara = dng_status->cur_chara;
-    const int slot = dng_status->equipped_weapon_slot[chara];
-    WeaponAllValueSet(&dng_status->chara_weapons[chara][slot], result, 0);
+    const int    chara = dng_status->cur_chara;
+    WEAPON_HAVE *equipped = EquippedWeapon(*dng_status, chara);
+    if (equipped == nullptr) {
+        // A character a floor called before they joined (the debug floor select) fights with their starting weapon, as they'd hold on
+        // joining (HeldWeaponNo), where the slot before theirs would have lent its weapon's values.
+        WEAPON_HAVE starting{};
+        WepDataListToHaveCopy(HeldWeaponNo(*dng_status, chara), &starting);
+        WeaponAllValueSet(&starting, result, 0);
+        return;
+    }
+    WeaponAllValueSet(equipped, result, 0);
 }
 
 void WeaponAllValueSet(WEAPON_HAVE *weapon, WEAPON_HAVE *result, int full) {
@@ -1648,14 +1657,7 @@ bool MayGoWithoutElement(int weapon_no) {
 
 WEAPON_HAVE *EquippedWeapon() {
     CDngStatusData *status = SaveData->GetDngStatus();
-
-    if (status == nullptr) {
-        return nullptr;
-    }
-
-    int chara = status->cur_chara;
-    int slot = status->equipped_weapon_slot[chara];
-    return &status->chara_weapons[chara][slot];
+    return status != nullptr ? dc::game::EquippedWeapon(*status, status->cur_chara) : nullptr;
 }
 
 void PlaceRing() {
@@ -2468,17 +2470,16 @@ char debug_item_font_texture[] __attribute__((section(".rodata"))) = "dbgwork_me
 } // namespace
 
 int DngActiveWeaponTextureCopy() {
-    int          chara = UserStatus->cur_chara;
-    char         source[] = "wepicon";
-    int          slot = UserStatus->equipped_weapon_slot[chara];
-    WEAPON_HAVE *weapon = &UserStatus->chara_weapons[chara][slot];
-    int          default_no = GetDefaultWeaponNo(chara);
-    s16          pos[3][2] = {
+    int  chara = UserStatus->cur_chara;
+    char source[] = "wepicon";
+    int  default_no = GetDefaultWeaponNo(chara);
+    s16  pos[3][2] = {
         {0,  0 },
         {0,  32},
         {32, 32}
     };
-    s16 weapons[3] = {weapon->item_no, static_cast<s16>(default_no + 1), static_cast<s16>(default_no)};
+    // With no weapon equipped (a character not yet joined), their starting one's icon (HeldWeaponNo).
+    s16 weapons[3] = {static_cast<s16>(HeldWeaponNo(chara)), static_cast<s16>(default_no + 1), static_cast<s16>(default_no)};
 
     for (int i = 0; i < 3; i++) {
         COM_ITEM_INFO *info = GetCommonItemInfo(weapons[i]);

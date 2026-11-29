@@ -19,6 +19,7 @@
 #include "battlemenu.hpp"
 #include "bt_shot_effect.hpp"
 #include "btactstatus.hpp"
+#include "btitem.hpp"
 #include "btmisc.hpp"
 #include "character.hpp"
 #include "clsmes.hpp"
@@ -559,13 +560,11 @@ std::string WeaponEffectPath(const BT_SHOT_EFFECT *effect) {
 
 BT_SHOT_EFFECT *DngWepEffectReadStart() {
     int          size = 0;
-    CUserStatus *status = BtlMenuStatusPt;
-    int          chara = status->cur_chara;
-    int          slot = status->equipped_weapon_slot[chara];
-    WEAPON_HAVE *weapons = status->chara_weapons[chara];
-    WEAPON_HAVE *equipped = &weapons[slot];
+    CUserStatus       *status = BtlMenuStatusPt;
+    int                chara = status->cur_chara;
+    const WEAPON_HAVE *equipped = EquippedWeapon(*status, chara);
 
-    WepEffectMenuPt = Get_Main_EffectPtr(chara, equipped->best_elem);
+    WepEffectMenuPt = Get_Main_EffectPtr(chara, equipped != nullptr ? equipped->best_elem : 0); // no weapon: the first element's
     std::string path = WeaponEffectPath(WepEffectMenuPt);
     WepEffectMenuReadBuf = MenuCalcBufAlignment(WepEffectMenuReadBuf);
     LoadFileBG(path.data(), WepEffectMenuReadBuf, &size);
@@ -1094,8 +1093,8 @@ int CharaChangeInitToGL(u_long128 *buffer, int chara) {
     LoadFileBG(path.data(), menud1wepReadBuf, &size);
     menud2wepReadBuf = menud1wepReadBuf + (size >> 4) + 1;
     menud2wepReadBuf = MenuCalcBufAlignment(menud2wepReadBuf);
-    WEAPON_HAVE *equipped = &UserStatus->chara_weapons[chara][UserStatus->equipped_weapon_slot[chara]];
-    int          kind = equipped->item_no - defWeapon[chara];
+    // A character with no weapon equipped (one a floor called before they joined) holds their starting one (HeldWeaponNo).
+    int kind = HeldWeaponNo(chara) - defWeapon[chara];
 
     if (kind < 0) {
         kind = 0;
@@ -1111,10 +1110,8 @@ int CharaChangeInitToGL(u_long128 *buffer, int chara) {
         return -1;
     }
 
-    int          slot = UserStatus->equipped_weapon_slot[charachangeid];
-    WEAPON_HAVE *weapons = UserStatus->chara_weapons[charachangeid];
-    WEAPON_HAVE *weapon = &weapons[slot];
-    WepEffectMenuPt = Get_Main_EffectPtr(charachangeid, weapon->best_elem);
+    const WEAPON_HAVE *weapon = EquippedWeapon(charachangeid);
+    WepEffectMenuPt = Get_Main_EffectPtr(charachangeid, weapon != nullptr ? weapon->best_elem : 0); // no weapon: the first element's
     path = WeaponEffectPath(WepEffectMenuPt);
     LoadFileBG(path.data(), WepEffectMenuReadBuf, &size);
     return 1;
@@ -1778,9 +1775,7 @@ int WeaponDataChangeByRGate(WEAPON_HAVE *weapon, int kind) {
                         BtActStatus.gun_type = 0;
                     }
 
-                    int          slot = UserStatus->equipped_weapon_slot[chara];
-                    WEAPON_HAVE *weapons = UserStatus->chara_weapons[chara];
-                    MenuWeaponSpSet(&MainWeapon, &weapons[slot]);
+                    MenuWeaponSpSet(&MainWeapon, EquippedWeapon(chara)); // none: left as it was
                     printf("equip default Weapon\n");
                 }
             } else {

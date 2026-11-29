@@ -15,6 +15,7 @@
 #include "item/host.hpp"
 #include "itembombeffect.hpp"
 #include "itemdata.hpp"
+#include "menu_dungeon.hpp"
 #include "menu_inventory.hpp"
 #include "menu_misc.hpp"
 #include "menu_save.hpp"
@@ -204,6 +205,14 @@ TEST_F(QolParty, ACharacterWithNoWeaponEquippedWearsAndMendsNoOnesWeapon) {
     EXPECT_EQ(BattleSubWeaponDmg(10.0f, 0), 0);
     EXPECT_EQ(before_theirs.durability_f, 5.0f);
     EXPECT_EQ(before_theirs.item_no, ITEM_WEAPON_DAGGER);
+
+    // They fight with their starting weapon, as they'd hold on joining, and it gains nothing.
+    const int starting = GetDefaultWeaponNo(1) + 1;
+    EXPECT_EQ(HeldWeaponNo(*UserStatus, 1), starting);
+    WEAPON_HAVE fighting{};
+    SetWeaponAttachStatus(&fighting);
+    EXPECT_EQ(fighting.item_no, starting);
+    EXPECT_EQ(static_cast<CDngStatusData *>(UserStatus)->CheckDefaultWeapon(1), 0);
 }
 
 TEST_F(QolParty, AFavouriteFoodGivesRangedFightersTheLeastAndMeleeTheMostOnlyWithThePack) {

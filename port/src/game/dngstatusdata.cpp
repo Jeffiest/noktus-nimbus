@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 
+#include "btitem.hpp"
 #include "dun/gameloop.hpp"
 #include "item/host.hpp"
 #include "itemdata.hpp"
@@ -350,9 +351,10 @@ int CDngStatusData::CheckActItemSlot(int item_id) {
 }
 
 int CDngStatusData::CheckDefaultWeapon(int chara_no) {
-    const s32 default_weapon = defWeapon[chara_no];
+    const WEAPON_HAVE *weapon = EquippedWeapon(*this, chara_no);
 
-    if (default_weapon == this->chara_weapons[chara_no][this->equipped_weapon_slot[chara_no]].item_no) {
+    // No weapon equipped (a character not yet joined) gains nothing, as the broken one doesn't.
+    if (weapon == nullptr || weapon->item_no == defWeapon[chara_no]) {
         return 0;
     }
 
