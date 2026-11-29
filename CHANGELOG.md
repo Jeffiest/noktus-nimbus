@@ -11,8 +11,9 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
 ### Added
 
 - The Journal has a Bestiary: each monster you've seen, with its HP, defence, ABS, gilda, what weapon stat it's weak to,
-  how much each element and party member hurts it, and, once you've defeated one, what it can be robbed of and its rare
-  drop.
+  the floors it lives on, how much each element and party member hurts it, and, once you've defeated one, what it can be
+  robbed of and its rare drop.
+- Mod makers can change which monsters each dungeon floor holds, front and back: `gameplay/enemies/floors.json`.
 - The Journal has a Fish page: each fish you've caught, with your largest and smallest, your best and total fishing
   points, where it bites and how often at each time of day, and the baits it likes best.
 

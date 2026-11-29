@@ -47,6 +47,8 @@ FINDINGS = [
     ("vulkan", re.compile(r"VUID-|validation error|VK_ERROR", re.I)),
     # A back side the tour expected and the floor hasn't: the stop shows the front under a _back name.
     ("hook", re.compile(r"--dungeon-ura: (this floor has no back side|already on the back side)")),
+    # A monster a floor asked for that its list didn't load (Chronicle's SetupViewMonstor guard).
+    ("monsters", re.compile(r"^monsters: ")),
 ]
 # Paletted pictures, made as they're first drawn, are no fault, so only the first three counts are.
 MIRROR = re.compile(r"noktus mirror: \d+ drawn, (\d+) skipped for a texture it lacks, (\d+) to other targets, (\d+) dropped")
