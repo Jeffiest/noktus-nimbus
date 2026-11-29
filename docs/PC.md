@@ -648,7 +648,8 @@ For tests and debugging only; nothing the game does depends on them.
   Anything else exits with status 2.
 - `--town-interior NAME` (or `DC_TOWN_INTERIOR`) enters the town's interior `NAME` (`i01h01`, as its folder is named) once
   the town walks, through `GotoInterior`, at the time of day the clock shows.
-- `--dungeon-ura` swaps to the floor's back side once the dungeon plays, as the script's request does.
+- `--dungeon-ura` swaps to the floor's back side once the dungeon plays, as the script's request does, and stands the player one cell into
+  the room from the back side's entrance. A floor without one (the story's fixed maps, the bosses' floors) says so and stays as it is.
 - `--dungeon-open atla|chest` (or `DC_DUNGEON_OPEN`) once a floor plays and Cross would be taken, stands the character leading
   at the nearest Atla (Toan only, as the game has it), or chest that opens without a script (a small one, or a large one with
   no trap), and opens it as Cross there would, so the openings' close-ups can be captured without walking to one. The camera

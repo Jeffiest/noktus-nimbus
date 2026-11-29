@@ -3428,13 +3428,7 @@ void LoadWeapon2(unsigned int *crash_data, unsigned int *default_data, unsigned 
     s8           owner = status->cur_chara;
 
     // The weapon's item number, counted from its character's first weapon.
-    int model_no = status->chara_weapons[owner][status->equipped_weapon_slot[owner]].item_no;
-
-    // A character who has not joined yet has no weapon equipped; their first weapon stands in (selectChrUnit loads its model).
-    if (model_no < ITEM_WEAPON_START) {
-        model_no = defWeapon__6[chara];
-    }
-    model_no -= defWeapon__6[chara];
+    const int model_no = HeldWeaponNo(owner) - defWeapon__6[chara];
     BtGetWeaponNamePath2(weapon_name.data(), weapon_model_path.data(), chara, model_no);
     MainWeapon.Initialize();
     MainWeapon.LoadPackData3(main_data, weapon_model_path.data(), &WeaponModelBuffer, 0x1D, &WeaponModelBuffer, 1, 0);

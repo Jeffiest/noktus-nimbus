@@ -108,6 +108,14 @@ extern int gateItemFlag;
 extern int escape_sled;
 
 /**
+ * The weapon chara_no holds: the one equipped, or their starting weapon (the one after their broken one, GetDefaultWeaponNo) when none is
+ * (their equipped slot -1, as a character who hasn't joined has). A floor that forces such a character on the party can still bring them out
+ * from a debug floor select: their weapon's file name came out empty ("commenu/weapon/", an assertion) and its model number negative (a
+ * crash in EquipWeaponFrame).
+ */
+int HeldWeaponNo(int chara_no);
+
+/**
  * Puts one party member in the player's hands, loading them if need be.
  *
  * @mangled selectChrUnit__Fii

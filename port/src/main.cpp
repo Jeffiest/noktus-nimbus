@@ -143,7 +143,7 @@ Options g_options;
                  "  --town-clock H     set the town's clock to hour H (0-23) once it walks (DC_TOWN_CLOCK)\n"
                  "  --town-place X,Y,Z[,TURN]  put the player there once the town walks (DC_TOWN_PLACE)\n"
                  "  --town-interior N  enter the town's interior N (i01h01) once it walks (DC_TOWN_INTERIOR)\n"
-                 "  --dungeon-ura      swap to the floor's back side once the dungeon plays\n"
+                 "  --dungeon-ura      swap to the floor's back side once the dungeon plays, at its entrance\n"
                  "  --dungeon-open X   once a floor plays, open the nearest atla or chest (DC_DUNGEON_OPEN)\n",
                  program);
     std::exit(kExitUsage);
