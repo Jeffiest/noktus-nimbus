@@ -817,6 +817,61 @@ TEST_F(QuestFramework, ADocumentsPagesAreReadInTheOrderItListsThem) {
     EXPECT_FALSE(dialog::IsSessionActive());
 }
 
+// A document that says the NPC's own line and sets the game's flags, numbers and map flags.
+nlohmann::json FlagsDocument() {
+    return nlohmann::json::parse(R"({
+        "schema_version": 2, "kind": "quest", "id": "test:flags", "stages": ["start"],
+        "options": [{
+            "npc": { "town": "matataki", "villager": 3 }, "label": "go",
+            "steps": [
+                { "say_talk_line": 42 }, { "say_talk_line": 43, "or": "missing" }, { "say_talk_line": 44 },
+                { "set_game_flag": 300 }, { "clear_game_flag": 301 },
+                { "set_game_number": { "slot": 3, "value": 5 } }, { "add_game_number": { "slot": 3, "value": 2 } },
+                { "set_map_flag": { "map": 2, "flag": 7 } }, { "clear_map_flag": { "map": 2, "flag": 8 } }
+            ]
+        }],
+        "text": { "go": "Go", "missing": "Not in this town." }
+    })");
+}
+
+TEST_F(QuestFramework, ADocumentSaysAnNpcsOwnLineAndSetsTheGamesFlags) {
+    quest::RegisterDocument(FlagsDocument());
+    game.talk_lines[42] = "My own words, {name1}. 100%1 sure.";
+    game.game_flags[301] = true;
+    game.game_numbers[3] = 100;
+    game.map_flags[{2, 8}] = true;
+    ASSERT_TRUE(dialog::TryInterceptOpen(Npc(1, 3), {}));
+    Pick("Go");
+    // The line is the page's own text, so its codes reach the message window, which draws the name, and a "%1" in it is no argument.
+    EXPECT_EQ(View().current_slice.raw_text, "My own words, {name1}. 100%1 sure.");
+    Read();
+    EXPECT_EQ(View().current_slice.raw_text, "Not in this town.") << "a line the town lacks says its fallback";
+    Read();
+    // And one with none is left out: back at the NPC's menu, with the quest's choice, not on an empty page.
+    EXPECT_FALSE(View().choices.empty());
+    EXPECT_TRUE(game.game_flags[300]);
+    EXPECT_FALSE(game.game_flags[301]);
+    EXPECT_EQ(game.game_numbers[3], 7) << "set to 5, then 2 added";
+    EXPECT_TRUE((game.map_flags[{2, 7}]));
+    EXPECT_FALSE((game.map_flags[{2, 8}]));
+}
+
+TEST_F(QuestFramework, AFlagStepOutsideTheSavesFlagsIsRefused) {
+    const auto refused = [](nlohmann::json step) {
+        nlohmann::json document = FlagsDocument();
+        document["options"][0]["steps"] = nlohmann::json::array({step});
+        EXPECT_THROW(quest::RegisterDocument(document), std::runtime_error) << step.dump();
+    };
+    refused({{"set_game_flag", 8192}});
+    refused({{"clear_game_flag", -1}});
+    refused({{"set_game_number", {{"slot", 32}, {"value", 1}}}});
+    refused({{"add_game_number", {{"slot", 1}}}});
+    refused({{"set_map_flag", {{"map", 80}, {"flag", 1}}}});
+    refused({{"clear_map_flag", {{"map", 0}, {"flag", 0}}}});
+    refused({{"say_talk_line", "hello"}});
+    refused({{"say_talk_line", 1}, {"or", "nowhere"}});
+}
+
 TEST_F(QuestFramework, ADocumentThatCannotWorkIsRefused) {
     quest::RegisterDocument(ErrandDocument());
     quest::Clear();

@@ -162,6 +162,10 @@ steps when not, and the steps after it either way.
 | `{"give_item": "id", "then": [...], "else": [...]}` | `else` where there is no room. |
 | `{"take_item": "id", "then": [...], "else": [...]}`, `{"take_money": 100, ...}` | `else` where the player has none, or too little. |
 | `{"give_money": 100}` | |
+| `{"say_talk_line": 42, "or": "name"}` | A page of the NPC's own talk line, message 42 of the conversation's message file (villager k's lines start at 20 + 20k), with its codes and names as the game shows them; `or`, a text for a town whose file has no such line (left out: no page). |
+| `{"set_game_flag": 300}`, `{"clear_game_flag": 300}` | A game flag (0 to 8191), as the town scripts set them. The story reads them, and which it leaves unused isn't mapped: a quest's own state belongs in its variables (`set_var`), and a flag step is for changing the story's. |
+| `{"set_game_number": {"slot": 3, "value": 5}}`, `{"add_game_number": {"slot": 3, "value": 1}}` | One of the game's 32 numbers, as the flags (an add stops at the number's limits). |
+| `{"set_map_flag": {"map": 0, "flag": 12}}`, `{"clear_map_flag": ...}` | A map's flag (map 0 to 79, flag 1 to 511), the map now in play's live. |
 | `{"show_item_received": "id", "then": [...], "else": [...]}` | Section 9; `else` where the town cannot show it, and says so in a page. |
 | `{"if": {condition}, "then": [...], "else": [...]}` | |
 | `{"open_shop": {"look_of_shop": 0, "keeper": "speaker", "goods": [{"item": "id", "price": 30}], "lines": {"greeting": "name"}}}` | Section 5: ends the conversation and opens the shop. `keeper` is `speaker` (the default) or `retail`; `lines` are `greeting`, `browsing`, `selling`, `not_enough_money`, `no_room`, `confirm`, `thanks`, `goodbye`. |

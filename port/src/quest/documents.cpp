@@ -4,6 +4,8 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cstdint>
+#include <limits>
 #include <array>
 #include <deque>
 #include <format>
@@ -40,6 +42,19 @@ constexpr std::string_view kKind = "quest";
     throw std::runtime_error(std::format("{}: {}", where, message));
 }
 
+// What the save holds (CSaveData's game_flags, game_int_flag and map_flags), which a step must name within.
+constexpr int kGameFlags = 256 * 32;
+constexpr int kGameNumbers = 32;
+constexpr int kMaps = 80;
+constexpr int kMapFlags = 16 * 32;
+
+int InRange(int value, int least, int most, const std::string &where) {
+    if (value < least || value > most) {
+        Fail(where, std::format("{} is not from {} to {}", value, least, most));
+    }
+    return value;
+}
+
 // A document's text, held by every function of its quest that shows any: quest::Text only views it.
 struct Texts {
     std::map<std::string, Text, std::less<>> by_key;
@@ -52,12 +67,14 @@ struct Page {
     enum class Kind : uint8_t {
         Say,
         SayThenClose,
-        Ask
+        Ask,
+        TalkLine, /**< The NPC's own line, message, with text as its fallback. */
     };
     Kind                            kind;
     Text                            text;
     std::vector<std::string>        args;
     std::vector<dialog::ChoiceItem> choices;
+    int                             message = -1;
 };
 
 class Runner;
@@ -91,6 +108,12 @@ public:
                     break;
                 case Page::Kind::Ask:
                     scene.Ask(page.text, std::move(page.choices), std::move(page.args));
+                    break;
+                case Page::Kind::TalkLine:
+                    // A line the town's file lacks, with no fallback, says nothing rather than an empty page.
+                    if (!page.text.key.empty() || !scene.Game().TalkLine(page.message).empty()) {
+                        scene.SayTalkLine(page.message, page.text);
+                    }
                     break;
             }
         }
@@ -674,6 +697,42 @@ private:
             const Json     &branch = Object(step, where, {"if", "then", "else"});
             const Condition when = ParseCondition(branch["if"], where + ".if");
             return Branch([when](Scene &scene) { return when(scene); }, Branches(branch, where));
+        }
+        if (step.contains("say_talk_line")) {
+            const Json &say = Object(step, where, {"say_talk_line", "or"});
+            const int   message = InRange(IntAt(say, "say_talk_line", where), 0, 0x7FFF, where);
+            // Said as the game says the line, its names and codes filled in (Scene::SayTalkLine); "or" names the text
+            // for a town whose file has no such line.
+            const Text fallback = say.contains("or") ? TextAt(say["or"], where + ".or") : Text{};
+            return [message, fallback](Runner &runner) {
+                runner.Push({.kind = Page::Kind::TalkLine, .text = fallback, .args = {}, .choices = {}, .message = message});
+            };
+        }
+        if (step.contains("set_game_flag") || step.contains("clear_game_flag")) {
+            const bool  on = step.contains("set_game_flag");
+            const char *verb = on ? "set_game_flag" : "clear_game_flag";
+            const int   flag = InRange(IntAt(Object(step, where, {verb}), verb, where), 0, kGameFlags - 1, where);
+            return [flag, on](Runner &runner) { runner.scene.Game().SetGameFlag(flag, on); };
+        }
+        if (step.contains("set_game_number") || step.contains("add_game_number")) {
+            const bool  adds = step.contains("add_game_number");
+            const char *verb = adds ? "add_game_number" : "set_game_number";
+            const Json &number = Object(Member(Object(step, where, {verb}), verb, where), where + "." + verb, {"slot", "value"});
+            const int   slot = InRange(IntAt(number, "slot", where), 0, kGameNumbers - 1, where);
+            const int   value = IntAt(number, "value", where);
+            return [slot, value, adds](Runner &runner) {
+                IGame             &game = runner.scene.Game();
+                const std::int64_t sum = (adds ? std::int64_t{game.GameNumber(slot)} : 0) + value;
+                game.SetGameNumber(slot, static_cast<int>(std::clamp<std::int64_t>(sum, std::numeric_limits<int>::min(), std::numeric_limits<int>::max())));
+            };
+        }
+        if (step.contains("set_map_flag") || step.contains("clear_map_flag")) {
+            const bool  on = step.contains("set_map_flag");
+            const char *verb = on ? "set_map_flag" : "clear_map_flag";
+            const Json &flag = Object(Member(Object(step, where, {verb}), verb, where), where + "." + verb, {"map", "flag"});
+            const int   map = InRange(IntAt(flag, "map", where), 0, kMaps - 1, where);
+            const int   number = InRange(IntAt(flag, "flag", where), 1, kMapFlags - 1, where);
+            return [map, number, on](Runner &runner) { runner.scene.Game().SetMapFlag(map, number, on); };
         }
         if (step.contains("open_shop")) {
             const ShopSpec shop = ParseShop(Object(step, where, {"open_shop"})["open_shop"], where + ".open_shop");
