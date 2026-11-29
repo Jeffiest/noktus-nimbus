@@ -60,6 +60,27 @@ at the top of `port/src/render/passes.cpp` for that build: the trace's `kinds` t
 `llvm-symbolizer`. "Outside" is drawing done before
 any tick starts, outside any tick.
 
+## Tour
+
+Before a playthrough, `tour.py` visits what the debug hooks reach and says what went wrong where, so a playthrough is left to judge how the game
+looks and feels. Its stops:
+
+- every floor of the first six dungeons, through the debug floor select, and the back side of each floor that has one;
+- the Demon Shaft every 20 floors;
+- every town at four times of day, every interior and every town sub map;
+- every scene in `scenes.json`.
+
+Each stop's log is searched for crashes, assertions, files the game couldn't open, script calls it doesn't know and Vulkan errors. The renderer's
+line is checked for draws it skipped, dropped or couldn't take, and the pass trace (above) for draws outside the count. On the host, `report` adds
+pictures that came out black, writes `tour.md` with the findings by kind and by stop, and writes a contact sheet per group to `sheets/`.
+
+    sdk.sh "python3 tools/harness/tour.py run --build <Chronicle>/port/build/sdk-release --out <MoonSea>/disc-derived/runs/<label>"
+    python3 tools/harness/tour.py report <MoonSea>/disc-derived/runs/<label>
+
+`--only REGEX` runs the stops whose names match, and updates an earlier run's `tour.json`. The black pictures are found by `report`, so they're in
+`tour.md` alone. A sub map or interior reached without its story's state
+can stop where play never would, so a finding there is to be judged, not taken as a bug.
+
 ## Which Noktus is compared
 
 `port/build/sdk-test` compiles Chronicle's pinned `tools/noktus`, not this checkout. To compare work not yet pinned, copy it into `tools/noktus` or move the pin first, then check the build has it (`nm -C darkcloud | grep` a new name): otherwise the old Noktus is compared with itself, which happened on 2026-11-08.
