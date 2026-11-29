@@ -533,5 +533,13 @@
     "journal_fish.time.3": "Matin",
     "bestiary.page.floors": "Étages",
     "bestiary.back": "face cachée %1",
-    "bestiary.no_floors": "Dans la liste d'aucun étage."
+    "bestiary.no_floors": "Dans la liste d'aucun étage.",
+    "bestiary.floor.0": "N%1",
+    "bestiary.floor.1": "Territoire %1",
+    "bestiary.floor.2": "Étage %1",
+    "bestiary.floor.3": "Niveau %1",
+    "bestiary.floor.4": "Nbre %1 Cratères",
+    "bestiary.floor.5": "%1 Ans avant",
+    "bestiary.floor.6": "Niveau %1",
+    "bestiary.floor.final": "le combat final"
 }

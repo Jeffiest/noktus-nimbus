@@ -533,5 +533,13 @@
     "journal_fish.time.3": "Mañana",
     "bestiary.page.floors": "Pisos",
     "bestiary.back": "lado oculto %1",
-    "bestiary.no_floors": "No figura en la lista de ningún piso."
+    "bestiary.no_floors": "No figura en la lista de ningún piso.",
+    "bestiary.floor.0": "B%1",
+    "bestiary.floor.1": "Territorio %1",
+    "bestiary.floor.2": "Capa %1",
+    "bestiary.floor.3": "Nivel %1",
+    "bestiary.floor.4": "Sin %1 Cráteres",
+    "bestiary.floor.5": "Hace %1 años",
+    "bestiary.floor.6": "Nivel %1",
+    "bestiary.floor.final": "la batalla final"
 }

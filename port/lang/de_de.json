@@ -533,5 +533,13 @@
     "journal_fish.time.3": "Morgen",
     "bestiary.page.floors": "Etagen",
     "bestiary.back": "Rückseite %1",
-    "bestiary.no_floors": "Auf keiner Etagenliste."
+    "bestiary.no_floors": "Auf keiner Etagenliste.",
+    "bestiary.floor.0": "Höhle %1",
+    "bestiary.floor.1": "Revier %1",
+    "bestiary.floor.2": "Schiffsdeck %1",
+    "bestiary.floor.3": "Ebene %1",
+    "bestiary.floor.4": "%1. Krater",
+    "bestiary.floor.5": "%1 Jahre zurück",
+    "bestiary.floor.6": "Ebene %1",
+    "bestiary.floor.final": "der Endkampf"
 }

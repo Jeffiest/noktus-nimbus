@@ -533,5 +533,13 @@
     "journal_fish.time.3": "Mattino",
     "bestiary.page.floors": "Piani",
     "bestiary.back": "lato nascosto %1",
-    "bestiary.no_floors": "Non è nella lista di nessun piano."
+    "bestiary.no_floors": "Non è nella lista di nessun piano.",
+    "bestiary.floor.0": "P%1",
+    "bestiary.floor.1": "Territorio %1",
+    "bestiary.floor.2": "Stiva %1",
+    "bestiary.floor.3": "Livello %1",
+    "bestiary.floor.4": "N. %1 Cratere",
+    "bestiary.floor.5": "%1 Anni fa",
+    "bestiary.floor.6": "Piano %1",
+    "bestiary.floor.final": "la battaglia finale"
 }

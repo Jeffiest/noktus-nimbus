@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "data/data_read.hpp"
+#include "dun/gameloop.hpp"
 #include "dataread.hpp"
 #include "dcdata.hpp"
 #include "enemies/floors.hpp"
@@ -124,22 +125,36 @@ ui::CatalogueEntry Entry(int index) {
     return {.label = species->name, .color = met.defeated > 0 ? ColorGreen : ColorWhite};
 }
 
-// Floor numbers as runs: 1-3, 5.
-std::string Runs(const std::vector<int> &floors) {
-    std::string out;
+// Each dungeon's floors as its floor select names them, a pattern around the floor's number (the painted words of
+// dunenter's "kaisou", each language's own): B1, Territory 1, No. 4 Craters, 300 Years ago.
+constexpr std::array<const char *, 7> kFloorNames = {"B%1", "Territory %1", "Layer %1", "Level %1", "No. %1 Craters", "%1 Years ago", "Floor %1"};
+
+// The number the floor select shows for a floor counted from one: the Gallery of Time's is how many years ago
+// (BtGetFloorLevel), 0 for its last list, the final battle's, which the select doesn't show.
+int FloorNumber(std::size_t dungeon, int floor) {
+    return dungeon == 5 ? BtGetFloorLevel(floor - 1) : floor;
+}
+
+// Floors counted from one as runs, each named as the floor select names it: B1-4, B6, 300-356 Years ago.
+std::string Runs(std::size_t dungeon, const std::vector<int> &floors) {
+    const std::string pattern = LocalizeText(std::format("bestiary.floor.{}", dungeon), kFloorNames[dungeon]);
+    std::string       out;
     for (std::size_t at = 0; at < floors.size();) {
         std::size_t end = at;
-        while (end + 1 < floors.size() && floors[end + 1] == floors[end] + 1) {
+        while (end + 1 < floors.size() && floors[end + 1] == floors[end] + 1 && FloorNumber(dungeon, floors[end + 1]) != 0) {
             end++;
         }
-        out += (out.empty() ? "" : ", ") + (end == at ? std::to_string(floors[at]) : std::format("{}-{}", floors[at], floors[end]));
+        const int   first = FloorNumber(dungeon, floors[at]);
+        const int   last = FloorNumber(dungeon, floors[end]);
+        std::string named = first == 0 ? LocalizeText("bestiary.floor.final", "the final battle")
+                                       : LocalizeFormat(pattern, {end == at ? std::to_string(first) : std::format("{}-{}", first, last)});
+        out += (out.empty() ? "" : ", ") + named;
         at = end + 1;
     }
     return out;
 }
 
-// The floors whose lists lay the entry out (enemies/floors.hpp), a line for each dungeon, counted from one as
-// the floor select counts them.
+// The floors whose lists lay the entry out (enemies/floors.hpp), a line for each dungeon.
 std::string FloorsText(int entry) {
     std::string text;
     for (std::size_t dungeon = 0; dungeon < kDungeonNames.size(); dungeon++) {
@@ -154,9 +169,9 @@ std::string FloorsText(int entry) {
         if (sides[0].empty() && sides[1].empty()) {
             continue;
         }
-        std::string runs = Runs(sides[0]);
+        std::string runs = Runs(dungeon, sides[0]);
         if (!sides[1].empty()) {
-            const std::string back = LocalizeFormat(LocalizeText("bestiary.back", "back side %1"), {Runs(sides[1])});
+            const std::string back = LocalizeFormat(LocalizeText("bestiary.back", "back side %1"), {Runs(dungeon, sides[1])});
             runs += (runs.empty() ? "" : ", ") + back;
         }
         text += std::format("{}{}: {}", text.empty() ? "" : "\n", SystemText(kDungeonNames[dungeon]), runs);
@@ -305,6 +320,14 @@ void AppendStrings(std::vector<std::pair<std::string, std::string>> &out) {
         {"bestiary.family",        "Weak to %1"                           },
         {"bestiary.page.floors",   "Floors"                               },
         {"bestiary.back",          "back side %1"                         },
+        {"bestiary.floor.0",       kFloorNames[0]                         },
+        {"bestiary.floor.1",       kFloorNames[1]                         },
+        {"bestiary.floor.2",       kFloorNames[2]                         },
+        {"bestiary.floor.3",       kFloorNames[3]                         },
+        {"bestiary.floor.4",       kFloorNames[4]                         },
+        {"bestiary.floor.5",       kFloorNames[5]                         },
+        {"bestiary.floor.6",       kFloorNames[6]                         },
+        {"bestiary.floor.final",   "the final battle"                     },
         {"bestiary.no_floors",     "On no floor's list."},
         {"bestiary.percent",       "%1  %2%"                              },
         {"bestiary.items_hidden",  "Defeat one to learn what it carries."},
