@@ -16,6 +16,7 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
   the floors it lives on, how much each element and party member hurts it, and, once you've defeated one, what it can be
   robbed of and its rare drop.
 - Mod makers can change which monsters each dungeon floor holds, front and back: `gameplay/enemies/floors.json`.
+- Quest documents can set the game's flags, numbers and map flags, and have an NPC say one of their own lines.
 - The Journal has a Fish page: each fish you've caught, with your largest and smallest, your best and total fishing
   points, where it bites and how often at each time of day, and the baits it likes best.
 - The title screen shows the game's version under the copyright lines, and the game's log starts with it.
