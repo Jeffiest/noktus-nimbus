@@ -33,7 +33,7 @@ computer.
 
 ## What you need
 
-- **Your own Dark Cloud disc** (PS2, PAL or NTSC), as a disc image (`.iso`) or a folder of its files.
+- **Your own Dark Cloud disc** (PS2, the PAL release), as a disc image (`.iso`) or a folder of its files.
 - **Windows 10 or later, or Linux**, on a 64-bit x86 computer. macOS isn't supported.
 - **A graphics card with Vulkan 1.3.** A GeForce GTX 1060 or its equal plays it well.
 - **About 11 GB of free space** while the game is set up, and about 5.5 GB once it's done.
