@@ -35,6 +35,16 @@ TEST(DungeonLimits, TheFloorsTheScriptsAlwaysLimitNeedNoRoll) {
     EXPECT_EQ(dungeon::FloorLimit(status, 1, 11), RES_LIMIT_ZONE_GORO);
     EXPECT_EQ(dungeon::FloorLimit(status, 3, 4), RES_LIMIT_ZONE_GORO);
     EXPECT_EQ(dungeon::FloorLimit(status, 3, 12), RES_LIMIT_ZONE_UNGAGA);
+    EXPECT_EQ(dungeon::FloorLimit(status, 2, 4), RES_LIMIT_ZONE_XIAO);
+    EXPECT_EQ(dungeon::FloorLimit(status, 2, 11), RES_LIMIT_ZONE_RUBY);
+    EXPECT_EQ(dungeon::FloorLimit(status, 4, 3), RES_LIMIT_ZONE_RUBY);
+    EXPECT_EQ(dungeon::FloorLimit(status, 4, 10), RES_LIMIT_ZONE_OSMOND);
+    // The Gallery of Time's 300 to 356 Years Ago call each character in turn.
+    EXPECT_EQ(dungeon::FloorLimit(status, 5, 18), RES_LIMIT_ZONE_XIAO);
+    EXPECT_EQ(dungeon::FloorLimit(status, 5, 19), RES_LIMIT_ZONE_GORO);
+    EXPECT_EQ(dungeon::FloorLimit(status, 5, 20), RES_LIMIT_ZONE_RUBY);
+    EXPECT_EQ(dungeon::FloorLimit(status, 5, 21), RES_LIMIT_ZONE_UNGAGA);
+    EXPECT_EQ(dungeon::FloorLimit(status, 5, 22), RES_LIMIT_ZONE_OSMOND);
     EXPECT_EQ(dungeon::FloorLimit(status, 0, 0), RES_LIMIT_ZONE_NONE);
     EXPECT_EQ(dungeon::FloorLimit(status, 2, 5), RES_LIMIT_ZONE_NONE);
 }
@@ -55,6 +65,8 @@ TEST(DungeonLimits, ARolledLimitShowsWhereTheFloorsScriptAppliesIt) {
     // The script's own limit is set after the rolled one, and wins.
     status.res_limit_zone_id[1][3] = RES_LIMIT_ZONE_THIRST;
     EXPECT_EQ(dungeon::FloorLimit(status, 1, 3), RES_LIMIT_ZONE_XIAO);
+    status.res_limit_zone_id[5][20] = RES_LIMIT_ZONE_NO_WEAPON_CHANGE;
+    EXPECT_EQ(dungeon::FloorLimit(status, 5, 20), RES_LIMIT_ZONE_RUBY);
 
     EXPECT_EQ(dungeon::FloorLimit(status, 6, 0), RES_LIMIT_ZONE_NONE) << "the Demon Shaft has no limits";
     EXPECT_EQ(dungeon::FloorLimit(status, 1, -1), RES_LIMIT_ZONE_NONE);

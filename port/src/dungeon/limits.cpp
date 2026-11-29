@@ -27,8 +27,17 @@ constexpr std::array kFixedLimits = {
     FixedLimit{0, 10, RES_LIMIT_ZONE_XIAO            },
     FixedLimit{1, 3,  RES_LIMIT_ZONE_XIAO            },
     FixedLimit{1, 11, RES_LIMIT_ZONE_GORO            },
+    FixedLimit{2, 4,  RES_LIMIT_ZONE_XIAO            },
+    FixedLimit{2, 11, RES_LIMIT_ZONE_RUBY            },
     FixedLimit{3, 4,  RES_LIMIT_ZONE_GORO            },
     FixedLimit{3, 12, RES_LIMIT_ZONE_UNGAGA          },
+    FixedLimit{4, 3,  RES_LIMIT_ZONE_RUBY            },
+    FixedLimit{4, 10, RES_LIMIT_ZONE_OSMOND          },
+    FixedLimit{5, 18, RES_LIMIT_ZONE_XIAO            },
+    FixedLimit{5, 19, RES_LIMIT_ZONE_GORO            },
+    FixedLimit{5, 20, RES_LIMIT_ZONE_RUBY            },
+    FixedLimit{5, 21, RES_LIMIT_ZONE_UNGAGA          },
+    FixedLimit{5, 22, RES_LIMIT_ZONE_OSMOND          },
 };
 
 /**
