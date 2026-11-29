@@ -208,6 +208,89 @@ void Links() {
         Check("further than a step, a place is new", link.meshes[0] == -1 && link.meshes[1] == -1);
     }
     {
+        // A copy coming into view as another goes out of it: the one that left was heading elsewhere, so the newcomer is drawn where it stands,
+        // not flown from there (the opening's worshippers' claws). Its motion becomes known with the second tick.
+        noktus::MotionTracker tracker;
+        Tick                  first, second, third;
+        first.serial = 1;
+        second.serial = 2;
+        third.serial = 3;
+        Add(first, Record(1, At(0)));
+        Add(first, Record(1, At(10)));
+        Add(second, Record(1, At(0.5f)));
+        Add(second, Record(1, At(10)));
+        Add(third, Record(1, At(1)));
+        Add(third, Record(1, At(30)));
+        tracker.Link(first, second);
+        const auto link = tracker.Link(second, third);
+        Check("a copy follows its own place", link.meshes[0] == 0);
+        Check("one coming into view isn't flown from where another left", link.meshes[1] == -1);
+        Check("linking the same two again gives the same", tracker.Link(second, third).meshes[1] == -1);
+    }
+    {
+        // A copy whose own predecessor isn't clearly it, beside one new to the tick before: turned down, it takes neither.
+        noktus::MotionTracker tracker;
+        Tick                  first, second, third;
+        first.serial = 1;
+        second.serial = 2;
+        third.serial = 3;
+        Add(first, Record(1, At(0)));
+        Add(first, Record(1, At(100)));
+        Add(second, Record(1, At(0)));
+        Add(second, Record(1, At(100)));
+        Add(second, Record(1, At(1.2f)));
+        Add(third, Record(1, At(0.5f)));
+        Add(third, Record(1, At(100)));
+        tracker.Link(first, second);
+        const auto link = tracker.Link(second, third);
+        Check("an unclear copy doesn't fall back on a newcomer", link.meshes[0] == -1);
+        Check("while a clear one keeps its place", link.meshes[1] == 1);
+    }
+    {
+        // A crowd that stood, then sets off quicker than a place may stray from its heading: drawn where it stands that once, then linked again.
+        noktus::MotionTracker tracker;
+        Tick                  ticks[5];
+        for (int t = 0; t < 5; t++) {
+            ticks[t].serial = static_cast<std::uint64_t>(t + 1);
+            const float gone = 10.0f * static_cast<float>(std::max(0, t - 1));
+            for (const float x : {0.0f, 40.0f, 80.0f}) {
+                Add(ticks[t], Record(1, At(x + gone)));
+            }
+        }
+        tracker.Link(ticks[0], ticks[1]);
+        const auto set_off = tracker.Link(ticks[1], ticks[2]);
+        Check("a crowd setting off is drawn where it stands once", set_off.meshes[0] == -1 && set_off.meshes[1] == -1 && set_off.meshes[2] == -1);
+        const auto going = tracker.Link(ticks[2], ticks[3]);
+        Check("and is linked again the next tick", going.meshes[0] == 0 && going.meshes[1] == 1 && going.meshes[2] == 2);
+        const auto still_going = tracker.Link(ticks[3], ticks[4]);
+        Check("and after", still_going.meshes[0] == 0 && still_going.meshes[1] == 1 && still_going.meshes[2] == 2);
+    }
+    {
+        // A crowd moving together faster than a third of its spacing: known, its heading keeps each copy its own.
+        noktus::MotionTracker tracker;
+        Tick                  ticks[3];
+        for (int t = 0; t < 3; t++) {
+            ticks[t].serial = static_cast<std::uint64_t>(t + 1);
+            for (const float x : {0.0f, 10.0f, 20.0f}) {
+                Add(ticks[t], Record(1, At(x + 4.0f * static_cast<float>(t))));
+            }
+        }
+        const auto started = tracker.Link(ticks[0], ticks[1]);
+        Check("a crowd starting to move keeps its places", started.meshes[0] == 0 && started.meshes[1] == 1 && started.meshes[2] == 2);
+        const auto going = tracker.Link(ticks[1], ticks[2]);
+        Check("and still does once its heading is known", going.meshes[0] == 0 && going.meshes[1] == 1 && going.meshes[2] == 2);
+    }
+    {
+        // Two copies swapping order in the list still each find their own.
+        Tick before, now;
+        Add(before, Record(1, At(0)));
+        Add(before, Record(1, At(12)));
+        Add(now, Record(1, At(11)));
+        Add(now, Record(1, At(1)));
+        const auto link = Link(before, now);
+        Check("order doesn't decide", link.meshes[0] == 1 && link.meshes[1] == 0);
+    }
+    {
         // Having once been seen in several places, an object still counts as that when it's only drawn in one.
         noktus::MotionTracker tracker;
         Tick                  many, one, later;

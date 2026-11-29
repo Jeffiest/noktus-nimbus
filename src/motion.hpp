@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <unordered_set>
 #include <vector>
@@ -65,12 +66,23 @@ TickRewrites FindRewrites(const Tick &tick);
 class MotionTracker {
 public:
     /** Forgets everything, at a break in what's shown. */
-    void Cut() { instanced_.clear(); }
+    void Cut() {
+        instanced_.clear();
+        headings_ = {};
+    }
 
     TickLink Link(const Tick &before, const Tick &now);
 
 private:
+    /** How each mesh record of one tick moved into it from the tick before, where it was linked. */
+    struct Headings {
+        std::uint64_t                    serial = 0;
+        bool                             known = false;
+        std::vector<std::optional<Vec3>> moved;
+    };
+
     std::unordered_set<std::uint64_t> instanced_;
+    std::array<Headings, 2>           headings_; // the last two ticks linked into
 };
 
 } // namespace noktus

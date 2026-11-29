@@ -4,9 +4,13 @@
 #include "motion.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
+#include <limits>
+#include <optional>
 #include <unordered_map>
+#include <vector>
 
 namespace noktus {
 
@@ -14,6 +18,10 @@ namespace {
 
 // How far one place of an object drawn in several may move in a tick and still be the same place.
 constexpr float kInstanceStep = 25.0f;
+// A place whose motion is known from the tick before may stray this far from where it was heading, and must be nearer to it than half the next
+// place that might be it, both ways, to be taken for the same place.
+constexpr float kOffHeading = 8.0f;
+constexpr float kClearlyNearest = 0.5f;
 
 struct Quat {
     float x, y, z, w;
@@ -181,6 +189,8 @@ struct Linking {
     const Tick     &now;
     const TickKeys &before_keys;
     const TickKeys &now_keys;
+    const std::vector<std::optional<Vec3>> *headings = nullptr; // per mesh record of before, how it moved into that tick, where known
+    std::vector<std::optional<Vec3>>       *changed_speed = nullptr; // per mesh record of now: one turned down only for changing speed, its step
 
     bool SameGeometry(std::size_t index, std::size_t candidate) const {
         const Tick::MeshRecord &a = now.meshes[index];
@@ -264,27 +274,99 @@ struct Linking {
                 }
             }
         }
-        for (const std::int32_t index : draws.records) {
-            const auto      i = static_cast<std::size_t>(index);
+        // Then the nearest within a step, the closest pairs first. A place whose motion into the tick before is known is judged by how far it is
+        // from where it was heading, and taken only where that's clearly nearest both ways: so a crowd moving together keeps its places, and a
+        // copy coming into view where another just left isn't drawn flying from there for a frame (the opening's worshippers' claws). A copy with
+        // no clear predecessor is drawn where its tick puts it; after a cut, with nothing known of the tick before, each takes the nearest, as
+        // it always has, so a crowd already moving picks up its headings.
+        constexpr float                   kNone = std::numeric_limits<float>::infinity();
+        std::vector<std::array<float, 2>> now_best(draws.records.size(), {kNone, kNone});
+        std::vector<std::array<float, 2>> earlier_best(earlier.records.size(), {kNone, kNone});
+        const auto keep = [](std::array<float, 2> &best, float off) {
+            if (off < best[0]) {
+                best = {off, best[0]};
+            } else if (off < best[1]) {
+                best[1] = off;
+            }
+        };
+        // What's known of the earlier place's motion: nothing of its tick's (after a cut, or a link skipped), so it goes by the old rule; its
+        // heading; or that it had none, being new to that tick or turned down then, so it has to be clearly the nearest.
+        enum class Known { NothingOfItsTick, Heading, NoHeading };
+        struct Pair {
+            float       off;     // from where the earlier place was heading, or from where it stood
+            std::size_t now;     // in draws.records
+            std::size_t earlier; // in earlier.records
+            Known       known;
+        };
+        std::vector<Pair> pairs;
+        for (std::size_t n = 0; n < draws.records.size(); n++) {
+            const auto      i = static_cast<std::size_t>(draws.records[n]);
             const MeshDraw &draw = now.meshes[i].draw;
             if (draw.still || (*match)[i] >= 0) {
                 continue;
             }
-            float       nearest = std::min(kInstanceStep, draw.jump_distance);
-            std::size_t found = earlier.records.size();
+            const float step = std::min(kInstanceStep, draw.jump_distance);
             for (std::size_t e = 0; e < earlier.records.size(); e++) {
+                if (taken[e]) {
+                    continue;
+                }
                 const auto  candidate = static_cast<std::size_t>(earlier.records[e]);
-                const float moved = Moved(before.meshes[candidate].draw.transform, draw.transform);
-                if (!taken[e] && moved <= nearest && SameFace(i, candidate)) {
-                    nearest = moved;
-                    found = e;
+                const Mat4 &old = before.meshes[candidate].draw.transform;
+                const float moved = Moved(old, draw.transform);
+                // Too far to be it or to stand in its way: spared the geometry's comparison, which for a part drawn as it is reads every vertex.
+                if (moved >= 2.0f * kInstanceStep || !SameFace(i, candidate)) {
+                    continue;
+                }
+                const std::optional<Vec3> heading = Heading(candidate);
+                const Known               known = headings == nullptr ? Known::NothingOfItsTick : heading ? Known::Heading : Known::NoHeading;
+                float                     off = moved;
+                if (heading) {
+                    const float dx = draw.transform[12] - (old[12] + heading->x);
+                    const float dy = draw.transform[13] - (old[13] + heading->y);
+                    const float dz = draw.transform[14] - (old[14] + heading->z);
+                    off = std::sqrt(dx * dx + dy * dy + dz * dz);
+                }
+                keep(now_best[n], off);
+                keep(earlier_best[e], off);
+                if (moved <= step) {
+                    pairs.push_back({off, n, e, known});
                 }
             }
-            if (found != earlier.records.size()) {
-                taken[found] = true;
-                (*match)[i] = earlier.records[found];
+        }
+        std::ranges::sort(pairs, {}, &Pair::off);
+        std::vector<bool> turned_down(draws.records.size(), false); // its nearest wasn't clearly it: nothing farther is either
+        for (const Pair &pair : pairs) {
+            const auto i = static_cast<std::size_t>(draws.records[pair.now]);
+            if (taken[pair.earlier] || (*match)[i] >= 0 || turned_down[pair.now]) {
+                continue;
+            }
+            const std::array<float, 2> &mine = now_best[pair.now];
+            const std::array<float, 2> &theirs = earlier_best[pair.earlier];
+            // Strictly nearer: two that can't be told apart are neither.
+            const bool clearest = pair.off < kClearlyNearest * mine[1] && pair.off < kClearlyNearest * theirs[1];
+            const bool take = pair.known == Known::NothingOfItsTick || (pair.known == Known::Heading && pair.off <= kOffHeading && clearest) ||
+                              (pair.known == Known::NoHeading && clearest);
+            if (take) {
+                taken[pair.earlier] = true;
+                (*match)[i] = earlier.records[pair.earlier];
+            } else {
+                turned_down[pair.now] = true;
+                // Clearly its own, only quicker or slower than it was heading: drawn where its tick puts it this once, its step kept as its
+                // heading, so it's linked again by the next tick rather than judged a newcomer from then on.
+                if (pair.known == Known::Heading && clearest && changed_speed != nullptr) {
+                    const Mat4 &old = before.meshes[static_cast<std::size_t>(earlier.records[pair.earlier])].draw.transform;
+                    const Mat4 &place = now.meshes[i].draw.transform;
+                    (*changed_speed)[i] = Vec3{place[12] - old[12], place[13] - old[13], place[14] - old[14]};
+                }
             }
         }
+    }
+
+    std::optional<Vec3> Heading(std::size_t candidate) const {
+        if (headings == nullptr || candidate >= headings->size()) {
+            return std::nullopt;
+        }
+        return (*headings)[candidate];
     }
 
     // Pairs draws within each surface, not across the whole object: a part culled or added mustn't move every later part off its own predecessor.
@@ -552,7 +634,14 @@ TickLink MotionTracker::Link(const Tick &before, const Tick &now) {
             }
         }
     }
-    const Linking linking = {before, now, before_keys, now_keys};
+    const std::vector<std::optional<Vec3>> *headings = nullptr;
+    for (const Headings &kept : headings_) {
+        if (kept.serial == before.serial && kept.known) {
+            headings = &kept.moved;
+        }
+    }
+    std::vector<std::optional<Vec3>> changed_speed(now.meshes.size());
+    const Linking                    linking = {before, now, before_keys, now_keys, headings, &changed_speed};
     for (const auto &[key, draws] : now_keys.keys) {
         const auto earlier = before_keys.keys.find(key);
         if (earlier == before_keys.keys.end()) {
@@ -575,6 +664,20 @@ TickLink MotionTracker::Link(const Tick &before, const Tick &now) {
     }
     LinkPoses(before, now, &link);
     LinkLights(before, now, &link);
+    // How each of this tick's places moved into it, for the next: kept beside the tick before's, which a second linking of the same two needs.
+    Headings &into = headings_[headings_[0].known && headings_[0].serial == before.serial ? 1 : 0];
+    into.serial = now.serial;
+    into.known = true;
+    into.moved.assign(now.meshes.size(), std::nullopt);
+    for (std::size_t i = 0; i < now.meshes.size(); i++) {
+        if (const std::int32_t from = link.meshes[i]; from >= 0) {
+            const Mat4 &a = before.meshes[static_cast<std::size_t>(from)].draw.transform;
+            const Mat4 &b = now.meshes[i].draw.transform;
+            into.moved[i] = Vec3{b[12] - a[12], b[13] - a[13], b[14] - a[14]};
+        } else {
+            into.moved[i] = changed_speed[i];
+        }
+    }
     return link;
 }
 
