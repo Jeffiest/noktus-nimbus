@@ -21,6 +21,7 @@
 #include <nlohmann/json.hpp>
 
 #include "data_version.hpp"
+#include "export.hpp"
 #include "look.hpp"
 #include "packs.hpp"
 #include "places.hpp"
@@ -61,6 +62,8 @@ struct Launcher {
     SDL_Mutex    *picked_lock = nullptr;
     std::string   picked;       // from the file dialog's own thread
     std::string   picked_saves; // likewise, a folder of saves to copy
+    std::string   picked_export; // likewise, where to export the textures
+    Export        exporting;     // the textures as PNG, for mod makers
     std::vector<ChronicleSaves> chronicle_saves; // Chronicle's, found where it keeps them, offered while this game has none
     bool          offer_chronicle_saves = true;  // the player's setting: false once they say not to ask again
     std::string   saves_note;                    // what the last copy did
@@ -109,6 +112,15 @@ void SDLCALL Picked(void *user, const char *const *files, int) {
 
 void SaveSettings(Launcher &launcher); // with the settings, below
 
+void SDLCALL PickedExport(void *user, const char *const *files, int) {
+    auto *launcher = static_cast<Launcher *>(user);
+    if (files != nullptr && files[0] != nullptr) {
+        SDL_LockMutex(launcher->picked_lock);
+        launcher->picked_export = files[0];
+        SDL_UnlockMutex(launcher->picked_lock);
+    }
+}
+
 void SDLCALL PickedSaves(void *user, const char *const *files, int) {
     auto *launcher = static_cast<Launcher *>(user);
     if (files != nullptr && files[0] != nullptr) {
@@ -133,10 +145,34 @@ void CopySaves(Launcher &launcher, const ChronicleSaves &saves) {
     }
 }
 
+// What the game writes goes to chronicle.log in the save folder, the run before kept as chronicle.previous.log: started from here it has no
+// terminal, and a report needs it. If the log can't be written the game starts all the same.
+SDL_IOStream *OpenGameLog(const Launcher &launcher) {
+    std::error_code error;
+    fs::create_directories(launcher.places.save, error);
+    const fs::path log = launcher.places.save / "chronicle.log";
+    fs::rename(log, launcher.places.save / "chronicle.previous.log", error);
+    return SDL_IOFromFile(ToUtf8(log).c_str(), "w");
+}
+
 void Play(Launcher &launcher) {
     const std::string game = ToUtf8(launcher.places.game);
     const char       *args[] = {game.c_str(), nullptr};
-    SDL_Process      *process = SDL_CreateProcess(args, false);
+    SDL_IOStream     *log = OpenGameLog(launcher);
+    SDL_PropertiesID  properties = SDL_CreateProperties();
+    SDL_SetPointerProperty(properties, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, args);
+    SDL_SetNumberProperty(properties, SDL_PROP_PROCESS_CREATE_STDIN_NUMBER, SDL_PROCESS_STDIO_NULL);
+    if (log != nullptr) {
+        SDL_SetNumberProperty(properties, SDL_PROP_PROCESS_CREATE_STDOUT_NUMBER, SDL_PROCESS_STDIO_REDIRECT);
+        SDL_SetPointerProperty(properties, SDL_PROP_PROCESS_CREATE_STDOUT_POINTER, log);
+        SDL_SetBooleanProperty(properties, SDL_PROP_PROCESS_CREATE_STDERR_TO_STDOUT_BOOLEAN, true);
+    }
+    SDL_Process *process = SDL_CreateProcessWithProperties(properties);
+    SDL_DestroyProperties(properties);
+    // The game has its own copy of the file now.
+    if (log != nullptr) {
+        SDL_CloseIO(log);
+    }
     if (process == nullptr) {
         launcher.message = std::string("Can't start the game: ") + SDL_GetError();
         return;
@@ -256,6 +292,11 @@ bool Installing(const Launcher &launcher) {
 }
 
 void StartSetup(Launcher &launcher) {
+    // Setting up replaces the data the export reads.
+    if (launcher.exporting.state() == Export::State::Running) {
+        launcher.message = "Wait for the texture export to finish, or stop it, on the Mods page.";
+        return;
+    }
     std::string error;
     if (!launcher.setup.Start(launcher.places, FromUtf8(launcher.disc), launcher.pack, error)) {
         launcher.message = error;
@@ -486,6 +527,48 @@ void ModsPage(Launcher &launcher) {
     if (ImGui::Button("Mods folder")) {
         Open(launcher, launcher.places.packs);
     }
+
+    // At the bottom and folded away: it's for making mods, not for using them.
+    ImGui::Spacing();
+    ImGui::Spacing();
+    ImGui::Spacing();
+    // A plain fold, its label dimmed, rather than a header that draws the eye.
+    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+    const bool open = ImGui::TreeNode("For mod makers");
+    ImGui::PopStyleColor();
+    if (open) {
+        ImGui::TextWrapped("Exports the game's textures as PNG files, with its models, into a new folder, to make mods from. Using mods doesn't "
+                           "need this.");
+        Export &exporting = launcher.exporting;
+        if (exporting.state() == Export::State::Running) {
+            ImGui::ProgressBar(exporting.progress(), ImVec2(-1.0f, 0.0f), "Exporting");
+            if (ImGui::Button("Stop##export")) {
+                exporting.Stop();
+            }
+        } else {
+            const bool ready = launcher.data == DataState::Folder || launcher.data == DataState::Archive;
+            ImGui::BeginDisabled(!ready || launcher.setup.state() == Setup::State::Running);
+            if (ImGui::Button("Export textures...")) {
+                SDL_ShowOpenFolderDialog(PickedExport, &launcher, launcher.window, nullptr, false);
+            }
+            ImGui::EndDisabled();
+            if (!ready) {
+                ImGui::SameLine();
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextDisabled("Set the game up first.");
+            }
+            if (!exporting.words().empty()) {
+                if (exporting.state() == Export::State::Failed) {
+                    ImGui::PushTextWrapPos();
+                    ImGui::TextColored(ProblemColour(), "%s", exporting.words().c_str());
+                    ImGui::PopTextWrapPos();
+                } else {
+                    ImGui::TextWrapped("%s", exporting.words().c_str());
+                }
+            }
+        }
+        ImGui::TreePop();
+    }
 }
 
 // The launcher's own settings, beside the game's in the save folder.
@@ -647,6 +730,20 @@ void Frame(Launcher &launcher) {
             launcher.disc = std::move(launcher.picked);
             launcher.picked.clear();
         }
+        if (!launcher.picked_export.empty()) {
+            const fs::path into = FromUtf8(launcher.picked_export);
+            launcher.picked_export.clear();
+            // A setup started while the folder was being chosen would replace the data the export reads.
+            if (launcher.setup.state() == Setup::State::Running) {
+                launcher.message = "Wait for the setup to finish, then export.";
+            } else {
+                const fs::path data = launcher.data == DataState::Archive ? launcher.places.archive : launcher.places.data;
+                std::string    error;
+                if (!launcher.exporting.Start(data, into, error)) {
+                    launcher.message = error;
+                }
+            }
+        }
         if (!launcher.picked_saves.empty()) {
             const fs::path picked = FromUtf8(launcher.picked_saves);
             launcher.picked_saves.clear();
@@ -671,6 +768,7 @@ void Frame(Launcher &launcher) {
     }
     const Setup::State before = launcher.setup.state();
     launcher.setup.Poll();
+    launcher.exporting.Poll();
     if (before == Setup::State::Running && launcher.setup.state() != Setup::State::Running) {
         Refresh(launcher);
     }
@@ -808,7 +906,8 @@ int Run() {
     while (!launcher.quit) {
         SDL_Event event;
         // Nothing moves on its own but a setup, so the window sleeps until something happens, or a moment while one runs.
-        const bool moving = launcher.setup.state() == Setup::State::Running || launcher.updater->busy();
+        const bool moving = launcher.setup.state() == Setup::State::Running || launcher.updater->busy() ||
+                            launcher.exporting.state() == Export::State::Running;
         if (SDL_WaitEventTimeout(&event, shot != nullptr ? 1 : moving ? 100 : 500)) {
             do {
                 ImGui_ImplSDL3_ProcessEvent(&event);

@@ -55,6 +55,8 @@ After that, play from the launcher, or start the game directly with `Play.bat` (
 The launcher finds the saves of a Chronicle installed the usual way and offers to copy them. For a copy of Chronicle in a folder of its
 own, use **Copy saves from Chronicle...** on the Play page and choose that folder. Chronicle's own saves are left as they are.
 
+Controls, options, HDR, logs and known issues: [docs/PLAYING.md](docs/PLAYING.md).
+
 ## Where things are
 
 Everything lives in the game's own folder:
@@ -62,7 +64,7 @@ Everything lives in the game's own folder:
 | What | Where |
 |---|---|
 | The game's data, made from your disc | `data.zip` |
-| Saves and settings | `save/` |
+| Saves, settings and the game's log | `save/` |
 | Mods | `datapacks/` |
 
 Updates never touch these.
