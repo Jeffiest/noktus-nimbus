@@ -33,10 +33,10 @@ TEST(DungeonLimits, TheFloorsTheScriptsAlwaysLimitNeedNoRoll) {
     EXPECT_EQ(dungeon::FloorLimit(status, 0, 10), RES_LIMIT_ZONE_XIAO);
     EXPECT_EQ(dungeon::FloorLimit(status, 1, 3), RES_LIMIT_ZONE_XIAO);
     EXPECT_EQ(dungeon::FloorLimit(status, 1, 11), RES_LIMIT_ZONE_GORO);
-    EXPECT_EQ(dungeon::FloorLimit(status, 3, 4), RES_LIMIT_ZONE_GORO);
-    EXPECT_EQ(dungeon::FloorLimit(status, 3, 12), RES_LIMIT_ZONE_UNGAGA);
     EXPECT_EQ(dungeon::FloorLimit(status, 2, 4), RES_LIMIT_ZONE_XIAO);
     EXPECT_EQ(dungeon::FloorLimit(status, 2, 11), RES_LIMIT_ZONE_RUBY);
+    EXPECT_EQ(dungeon::FloorLimit(status, 3, 4), RES_LIMIT_ZONE_GORO);
+    EXPECT_EQ(dungeon::FloorLimit(status, 3, 12), RES_LIMIT_ZONE_UNGAGA);
     EXPECT_EQ(dungeon::FloorLimit(status, 4, 3), RES_LIMIT_ZONE_RUBY);
     EXPECT_EQ(dungeon::FloorLimit(status, 4, 10), RES_LIMIT_ZONE_OSMOND);
     // The Gallery of Time's 300 to 356 Years Ago call each character in turn.
