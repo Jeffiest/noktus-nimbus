@@ -94,6 +94,24 @@ OpDSprite CurrentSprite() {
 // init_priority keeps this static's place in the order rand() is drawn from; see app/runtime.cpp.
 CWind Wind __attribute__((init_priority(65002)));
 
+// The PS2's screen cut the explanation's stars off at its edges. In a window wider than the frame, the frame's sides would show them past it, over
+// the backdrop's filled sides, so they're cut at the frame's edges instead: what's left of the sprite, its texels cut in proportion.
+void DrawStarInFrame(CTexture *texture, const CRect<int> &screen, const CRect<int> &texel, u_char alpha) {
+    const int left = std::max(screen.x, 0);
+    const int top = std::max(screen.y, 0);
+    const int right = std::min(screen.x + screen.w, ui::metrics::kScreenWidth);
+    const int bottom = std::min(screen.y + screen.h, SCREEN_HEIGHT);
+    if (right <= left || bottom <= top) {
+        return;
+    }
+    const auto cut = [](int from, int length, int texel_from, int texel_length, int at) { return texel_from + (at - from) * texel_length / length; };
+    const int  u0 = cut(screen.x, screen.w, texel.x, texel.w, left);
+    const int  u1 = cut(screen.x, screen.w, texel.x, texel.w, right);
+    const int  v0 = cut(screen.y, screen.h, texel.y, texel.h, top);
+    const int  v1 = cut(screen.y, screen.h, texel.y, texel.h, bottom);
+    set2DSprite(GetVif1Packet(), texture, CRect<int>(left, top, right - left, bottom - top), CRect<int>(u0, v0, u1 - u0, v1 - v0), alpha);
+}
+
 // A rising star turns towards its target above the screen a step at a time and restarts from the
 // bottom once it leaves the top.
 void DrawRisingStar(float &x, float &y, float &rot, float target_x, float start_x) {
@@ -119,8 +137,8 @@ void DrawRisingStar(float &x, float &y, float &rot, float target_x, float start_
 
     const int cut = static_cast<int>((245.0f - y) / 2.0f);
 
-    set2DSprite(GetVif1Packet(), TexManager.GetTexture("0519p", -1), CRect<int>(static_cast<int>(x), static_cast<int>(y), 178 - cut, 191 - cut),
-                CRect<int>(210, 0, 178, 178), static_cast<u_char>(alpha));
+    DrawStarInFrame(TexManager.GetTexture("0519p", -1), CRect<int>(static_cast<int>(x), static_cast<int>(y), 178 - cut, 191 - cut), CRect<int>(210, 0, 178, 178),
+                    static_cast<u_char>(alpha));
 }
 
 // A falling star heads straight for its target and restarts from its start once it reaches it.
@@ -137,8 +155,8 @@ void DrawFallingStar(float &x, float &y, float target_x, float start_x, float st
         y = start_y;
     }
 
-    set2DSprite(GetVif1Packet(), TexManager.GetTexture("0519p", -1), CRect<int>(static_cast<int>(x), static_cast<int>(y), 210, 221),
-                CRect<int>(0, 0, 210, 206), static_cast<u_char>(alpha));
+    DrawStarInFrame(TexManager.GetTexture("0519p", -1), CRect<int>(static_cast<int>(x), static_cast<int>(y), 210, 221), CRect<int>(0, 0, 210, 206),
+                    static_cast<u_char>(alpha));
 }
 
 } // namespace
@@ -149,6 +167,7 @@ static void RollLight(float *target);
 static void EffectSeireiKing(float size);
 static void LensFreaProcess();
 static void Setsumei();
+static void DrawRuinStill(char *name, int fade);
 static void HamonProcess();
 
 static CFrameVu1  *Hamon[4];
@@ -955,17 +974,17 @@ void OpD_DrawProcess() {
 
     if (fade1) {
         TexManager.ReloadTexture(Vif1Packet, 5);
-        set2DSprite(GetVif1Packet(), TexManager.GetTexture("i00002", -1), CRect<int>(0, 0, 640, SCREEN_HEIGHT), CRect<int>(0, 0, 640, 448), static_cast<u_char>(fade1));
+        DrawRuinStill("i00002", fade1);
     }
 
     if (fade2) {
         TexManager.ReloadTexture(Vif1Packet, 5);
-        set2DSprite(GetVif1Packet(), TexManager.GetTexture("i00006", -1), CRect<int>(0, 0, 640, SCREEN_HEIGHT), CRect<int>(0, 0, 640, 448), static_cast<u_char>(fade2));
+        DrawRuinStill("i00006", fade2);
     }
 
     if (fade3) {
         TexManager.ReloadTexture(Vif1Packet, 6);
-        set2DSprite(GetVif1Packet(), TexManager.GetTexture("i00022", -1), CRect<int>(0, 0, 640, SCREEN_HEIGHT), CRect<int>(0, 0, 640, 448), static_cast<u_char>(fade3));
+        DrawRuinStill("i00022", fade3);
     }
 
     switch (CurrentSprite()) {
@@ -1174,6 +1193,18 @@ static void LensFreaProcess() {
             LensFlare(TexManager.GetTexture("lensfler", -1), world, 255, 255, 255);
         }
     }
+}
+
+// A still of the ruined village over the whole frame, kept 4:3 and to the frame as an event's illustration is, its sides filled from its own
+// edges in a wide window rather than left black, fading with it.
+static void DrawRuinStill(char *name, int fade) {
+    const render::FramePictureScope kept_to_frame;
+    CTexture                       *still = TexManager.GetTexture(name, -1);
+    if (still != nullptr) {
+        ui::Picture::DrawSides(still->tex0, 0x41, render::draw2d::SpriteState(), ui::Rect(0, 0, 640, SCREEN_HEIGHT), ui::Rect(0, 0, 640, 448), 128, 128, 128,
+                               fade);
+    }
+    set2DSprite(GetVif1Packet(), still, CRect<int>(0, 0, 640, SCREEN_HEIGHT), CRect<int>(0, 0, 640, 448), static_cast<u_char>(fade));
 }
 
 // Two counters cross-fade groups of caption pieces; each star trail steers towards a point off the
