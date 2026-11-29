@@ -91,11 +91,19 @@ int   BtMiniChrSelecter_Sled;
 int   BtMiniChrSel_Type;
 int   BtMiniChrSelectNo;
 
-int HeldWeaponNo(int chara_no) {
+WEAPON_HAVE *EquippedWeapon(int chara_no) {
     // Ten slots, as the menus count them (DngWeaponEquipModelBuild).
     const int slot = UserStatus->equipped_weapon_slot[chara_no];
-    const int equipped = slot >= 0 && slot < 10 ? UserStatus->chara_weapons[chara_no][slot].item_no : -1;
-    return equipped >= ITEM_WEAPON_START ? equipped : defWeapon[chara_no] + 1;
+    if (slot < 0 || slot >= 10) {
+        return nullptr;
+    }
+    WEAPON_HAVE *weapon = &UserStatus->chara_weapons[chara_no][slot];
+    return weapon->item_no >= ITEM_WEAPON_START ? weapon : nullptr;
+}
+
+int HeldWeaponNo(int chara_no) {
+    const WEAPON_HAVE *weapon = EquippedWeapon(chara_no);
+    return weapon != nullptr ? weapon->item_no : defWeapon[chara_no] + 1;
 }
 
 void selectChrUnit(int chara_no, int reload) {

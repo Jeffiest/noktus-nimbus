@@ -66,6 +66,12 @@ int ConfirmHit(float x, float y);
 void DrawConfirm(int alpha);
 
 /**
+ * Draws the build's version under the title's copyright lines, whose painted row ends at bottom, at alpha as they fade; nothing in a
+ * developer's build, which has none.
+ */
+void DrawVersion(int bottom, int alpha);
+
+/**
  * The menu's translation keys and their English defaults.
  */
 std::vector<std::pair<std::string, std::string>> Strings();

@@ -2942,13 +2942,13 @@ void motionDrive() {
         BtActStatus.event_block_frames--;
     }
 
-    // A weapon that is nearly broken keeps saying so.
+    // A weapon that is nearly broken keeps saying so. A character with none equipped (EquippedWeapon) has nothing to warn of: read as
+    // retail did, the slot before their first, they beeped as long as they led.
     if (BtEventMode == 0) {
-        CUserStatus *status = UserStatus;
-        s8           owner = status->cur_chara;
-        WEAPON_HAVE *weapon = &status->chara_weapons[owner][status->equipped_weapon_slot[owner]];
+        const s8           owner = UserStatus->cur_chara;
+        const WEAPON_HAVE *weapon = EquippedWeapon(owner);
 
-        if (weapon->durability_f <= 10.0f && weapon->item_no != defWeapon__6[owner]) {
+        if (weapon != nullptr && weapon->durability_f <= 10.0f && weapon->item_no != defWeapon__6[owner]) {
             static int warning_cnt = 0;
             auto       wait = static_cast<int>(weapon->durability_f) * 10;
 

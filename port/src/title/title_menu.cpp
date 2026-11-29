@@ -5,8 +5,11 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <format>
 #include <string>
+#include <string_view>
 
+#include "app/version.hpp"
 #include "gamepad.hpp"
 #include "localize/localize.hpp"
 #include "snd.hpp"
@@ -80,6 +83,12 @@ constexpr int kOtherRowsOf = 4;
 // Retail's letters sit in a soft black halo that fades as it reaches out from them.
 constexpr float kHaloReach = 3.75f;
 constexpr float kHaloStrength = 0.55f;
+
+// The copyright lines' left edge in logical pixels (the version starts at their painted row's foot, a few pixels below their letters),
+// and the version's size beside theirs.
+constexpr int   kCopyrightLeft = 70;
+constexpr float kVersionScale = 0.6f;
+constexpr u8    kCopyrightGrey = 224; // the copyright letters' own grey, measured on the title
 
 enum class Choice : int {
     Yes = 0,
@@ -179,6 +188,22 @@ void Draw(int selected, int selected_alpha, int other_alpha) {
                    // Retail's alphas on the painting's doubled texels (above).
                    chosen ? selected_alpha : std::min(other_alpha * 2 * kOtherRowsShare / kOtherRowsOf, 0x80));
     }
+}
+
+void DrawVersion(int bottom, int alpha) {
+    const std::string_view version = app::ReleaseVersion();
+    if (version.empty()) {
+        return;
+    }
+    // In the copyright lines' own lettering, a plain sans with a dark shadow, smaller, its left edge on theirs.
+    ui::TextStyle style;
+    style.align = ui::Alignment::Left;
+    style.weight = ui::FontWeight::Status;
+    style.scale = kVersionScale;
+    style.see_through = true;
+    style.use_custom_rgb = true;
+    style.fill_r = style.fill_g = style.fill_b = kCopyrightGrey;
+    ui::Label(std::format("Noktus Nimbus {}", version), style).Draw(kCopyrightLeft, bottom, alpha);
 }
 
 bool ConfirmOpen() {

@@ -53,6 +53,12 @@ get_target_property(dc_host_sources dc_host SOURCES)
 list(FILTER dc_host_sources EXCLUDE REGEX "/audio/[a-z_]+\\.cpp$|/platform/audio\\.cpp$")
 list(FILTER dc_host_sources EXCLUDE REGEX "/gfx/(displaylist|draw|memory|pipelines|readback|renderer|requirements|resources|thread|vulkan_android)\\.cpp$|\\.spv\\.hpp$")
 set_property(TARGET dc_host PROPERTY SOURCES ${dc_host_sources})
+# The stb single-file libraries Kazarov's glyph and TrueType code includes define more than that code calls: their unused functions are the
+# libraries', not something to answer for here, and they were the from-scratch build's only warnings bar one.
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+    set_source_files_properties(${KAZAROV_SOURCE_DIR}/src/cpp/platform/glyphs.cpp ${KAZAROV_SOURCE_DIR}/src/cpp/platform/ttffont.cpp
+                                PROPERTIES COMPILE_OPTIONS -Wno-unused-function)
+endif()
 # Called from static constructors, so a global that needs constructing here would be used before it was: see G() in the file.
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     set_source_files_properties(src/render/gfx_host.cpp PROPERTIES COMPILE_OPTIONS "-Werror=global-constructors")
@@ -158,6 +164,9 @@ endif()
 # Noktus's credits beside the game: they hold the licences of what it and the launcher carry (Kazarov's, the libraries'), which go with every copy.
 configure_file(${NOKTUS_SOURCE_DIR}/CREDITS.md ${CMAKE_BINARY_DIR}/CREDITS.md COPYONLY)
 add_library(dc_port OBJECT ${PORT_LIB_SOURCES} ${DC_SCE_SOURCES})
+# The release's version (Noktus's NOKTUS_RELEASE_VERSION, which a release build sets), for the game's log and the title screen; empty in a
+# developer's build. On the one file that reads it, so a new version rebuilds only that.
+set_source_files_properties(${PORT_DIR}/app/version.cpp PROPERTIES COMPILE_DEFINITIONS "DC_RELEASE_VERSION=\"${NOKTUS_RELEASE_VERSION}\"")
 target_link_libraries(dc_port PRIVATE dc_options SDL3::SDL3 Vulkan::Vulkan nlohmann_json::nlohmann_json fastgltf::fastgltf kz_port_headers chronicle_zstd noktus_convert)
 # port/src, the generated headers, the header-only disc readers in tools/dcdata and the stb directories: captionfont.cpp
 # rasterizes with stb_truetype and platform/png_image.cpp decodes with stb_image, which Kazarov stages
@@ -205,8 +214,6 @@ function(dc_link_game target)
 endfunction()
 
 add_executable(darkcloud ${PORT_DIR}/main.cpp)
-# The release's version (Noktus's NOKTUS_RELEASE_VERSION, which a release build sets), which the game's log opens with; empty in a developer's build.
-set_source_files_properties(${PORT_DIR}/main.cpp PROPERTIES COMPILE_DEFINITIONS "DC_RELEASE_VERSION=\"${NOKTUS_RELEASE_VERSION}\"")
 set_target_properties(darkcloud PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 dc_link_game(darkcloud)
 if(WIN32)

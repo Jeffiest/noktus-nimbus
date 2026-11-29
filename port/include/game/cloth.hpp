@@ -19,9 +19,10 @@ class CBound;
 class CFrame;
 
 /**
- * Simulates and draws a fixed-capacity grid of cloth vertices.
+ * Simulates and draws a fixed-capacity grid of cloth vertices. Final, as nothing derives from it: it has virtual functions and no virtual
+ * destructor, so deleting one (the tests' unique_ptr) is safe only while no subclass exists, which final makes the compiler hold to.
  */
-class CCloth : public CVisualVu1 {
+class CCloth final : public CVisualVu1 {
 public:
     int           unk_10;
     int           unk_14;

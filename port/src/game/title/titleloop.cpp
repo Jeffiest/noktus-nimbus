@@ -710,6 +710,7 @@ void TitleDraw() {
             }
 
             set2DSprite(GetVif1Packet(), TexManager.GetTexture("start", -1), CRect_i_(64, MenuY(362), 512, 64), CRect_i_(0, 64, 512, 64), static_cast<u_char>(CFade.Get(Fade1)));
+            title::menu::DrawVersion(MenuY(362 + 64), CFade.Get(Fade1));
 
             if (CProcess.no == TITLE_STEP_LOGO) {
                 set2DSprite(GetVif1Packet(), TexManager.GetTexture("start", -1), CRect_i_(64, MenuY(296), 512, 64), CRect_i_(0, 0, 512, 64), static_cast<u_char>(CFade.Get(Fade2)));

@@ -19,6 +19,7 @@
 #include "app/exitcodes.hpp"
 #include "app/gameloop.hpp"
 #include "app/identity.hpp"
+#include "app/version.hpp"
 #include "battle_globals.hpp"
 #include "dun/gameloop.hpp"
 #include "dungeon/loot.hpp"
@@ -400,10 +401,10 @@ int Run(int argc, const char **argv) {
     std::setvbuf(stdout, nullptr, _IOLBF, BUFSIZ);
 #endif
     // First, so a report's log says which build it came from.
-    if constexpr (std::string_view(DC_RELEASE_VERSION).empty()) {
+    if (app::ReleaseVersion().empty()) {
         std::fprintf(stderr, "Noktus Nimbus, a developer's build\n");
     } else {
-        std::fprintf(stderr, "Noktus Nimbus %s\n", DC_RELEASE_VERSION);
+        std::fprintf(stderr, "Noktus Nimbus %.*s\n", static_cast<int>(app::ReleaseVersion().size()), app::ReleaseVersion().data());
     }
     CrashReportInstall();
     GameSetIdentity();
