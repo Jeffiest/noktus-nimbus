@@ -24,6 +24,7 @@
 #include "look.hpp"
 #include "packs.hpp"
 #include "places.hpp"
+#include "saves.hpp"
 #include "setup.hpp"
 #include "update.hpp"
 
@@ -58,7 +59,11 @@ struct Launcher {
     std::string   packs_saved;
     bool          quit = false;
     SDL_Mutex    *picked_lock = nullptr;
-    std::string   picked; // from the file dialog's own thread
+    std::string   picked;       // from the file dialog's own thread
+    std::string   picked_saves; // likewise, a folder of saves to copy
+    std::vector<ChronicleSaves> chronicle_saves; // Chronicle's, found where it keeps them, offered while this game has none
+    bool          offer_chronicle_saves = true;  // the player's setting: false once they say not to ask again
+    std::string   saves_note;                    // what the last copy did
 };
 
 std::string FileUrl(const fs::path &path) {
@@ -99,6 +104,32 @@ void SDLCALL Picked(void *user, const char *const *files, int) {
         SDL_LockMutex(launcher->picked_lock);
         launcher->picked = files[0];
         SDL_UnlockMutex(launcher->picked_lock);
+    }
+}
+
+void SaveSettings(Launcher &launcher); // with the settings, below
+
+void SDLCALL PickedSaves(void *user, const char *const *files, int) {
+    auto *launcher = static_cast<Launcher *>(user);
+    if (files != nullptr && files[0] != nullptr) {
+        SDL_LockMutex(launcher->picked_lock);
+        launcher->picked_saves = files[0];
+        SDL_UnlockMutex(launcher->picked_lock);
+    }
+}
+
+void CopySaves(Launcher &launcher, const ChronicleSaves &saves) {
+    std::string error;
+    fs::path    aside;
+    if (CopyChronicleSaves(saves.folder, launcher.places.save, error, &aside)) {
+        launcher.saves_note = std::format("Copied {} {} from {}. Chronicle's own are as they were.", saves.count, saves.count == 1 ? "save" : "saves",
+                                          ToUtf8(saves.folder));
+        if (!aside.empty()) {
+            launcher.saves_note += std::format(" The saves folder that was here, which held no saves, is now {}.", ToUtf8(aside));
+        }
+        launcher.chronicle_saves.clear();
+    } else {
+        launcher.message = error;
     }
 }
 
@@ -169,6 +200,32 @@ void PlayPage(Launcher &launcher) {
     } else if (!Ready(launcher) && AgeWords(launcher) == nullptr) {
         ImGui::TextWrapped("Set the game up from your disc first, on the Setup page.");
     }
+    // Chronicle's saves, while this game has none of its own.
+    if (!launcher.chronicle_saves.empty() && launcher.offer_chronicle_saves) {
+        const ChronicleSaves &found = launcher.chronicle_saves.front();
+        ImGui::Spacing();
+        ImGui::Spacing();
+        Heading(launcher.fonts, "Your saves from Chronicle");
+        ImGui::TextWrapped("Chronicle has %d %s in %s. Copy %s here to carry on? Chronicle's own stay as they are.", found.count,
+                           found.count == 1 ? "save" : "saves", ToUtf8(found.folder).c_str(), found.count == 1 ? "it" : "them");
+        if (ImGui::Button(found.count == 1 ? "Copy it" : "Copy them")) {
+            CopySaves(launcher, found);
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Not now")) {
+            launcher.chronicle_saves.clear();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Don't ask again")) {
+            launcher.offer_chronicle_saves = false;
+            launcher.chronicle_saves.clear();
+            SaveSettings(launcher);
+        }
+    }
+    if (!launcher.saves_note.empty()) {
+        ImGui::Spacing();
+        ImGui::TextWrapped("%s", launcher.saves_note.c_str());
+    }
     ImGui::Spacing();
     ImGui::Spacing();
     ImGui::SeparatorText("Folders");
@@ -185,6 +242,12 @@ void PlayPage(Launcher &launcher) {
     row("Data", launcher.data == DataState::Archive ? launcher.places.archive.parent_path() : launcher.places.data);
     row("Saves", launcher.places.save);
     row("Mods", launcher.places.packs);
+    ImGui::Spacing();
+    if (ImGui::Button("Copy saves from Chronicle...")) {
+        SDL_ShowOpenFolderDialog(PickedSaves, &launcher, launcher.window, nullptr, false);
+    }
+    ImGui::SetItemTooltip("Choose Chronicle's folder, or its save folder, to copy its saves here. This game must have none yet; Chronicle's own "
+                          "stay as they are.");
 }
 
 // An update being put in place restarts the launcher when it's done, which would stop a setup part way.
@@ -340,6 +403,8 @@ void ModsPage(Launcher &launcher) {
     ImGui::TextWrapped("Packs that are on load in this order: where two change the same thing, the lower one wins. The game reads this when it starts.");
     if (!list.problem.empty()) {
         ImGui::TextColored(ProblemColour(), "%s", list.problem.c_str());
+    } else if (list.defaults) {
+        ImGui::TextDisabled("These are the game's own choices. Once you save, yours are kept instead.");
     }
     if (list.packs.empty()) {
         ImGui::Spacing();
@@ -401,6 +466,7 @@ void ModsPage(Launcher &launcher) {
     if (ImGui::Button("Save")) {
         std::string error;
         if (WritePacks(launcher.places, list.packs, error)) {
+            list.defaults = false;
             launcher.packs_changed = false;
             launcher.packs_saved = "Saved.";
         } else {
@@ -434,6 +500,10 @@ void LoadSettings(Launcher &launcher) {
                                                                                                            found->is_boolean()) {
         launcher.check_updates = found->get<bool>();
     }
+    if (const auto found = settings.is_object() ? settings.find("offer_chronicle_saves") : settings.end(); found != settings.end() &&
+                                                                                                                found->is_boolean()) {
+        launcher.offer_chronicle_saves = found->get<bool>();
+    }
     if (const auto found = settings.is_object() ? settings.find("update_channel") : settings.end(); found != settings.end() && found->is_string()) {
         launcher.channel = ParseChannel(found->get<std::string>());
     }
@@ -456,6 +526,7 @@ void SaveSettings(Launcher &launcher) {
         settings = nlohmann::json::object();
     }
     settings["check_for_updates"] = launcher.check_updates;
+    settings["offer_chronicle_saves"] = launcher.offer_chronicle_saves;
     // Only once picked: a channel never picked follows the build, whichever is installed later.
     if (launcher.channel) {
         settings["update_channel"] = ChannelName(*launcher.channel);
@@ -575,6 +646,17 @@ void Frame(Launcher &launcher) {
         if (!launcher.picked.empty()) {
             launcher.disc = std::move(launcher.picked);
             launcher.picked.clear();
+        }
+        if (!launcher.picked_saves.empty()) {
+            const fs::path picked = FromUtf8(launcher.picked_saves);
+            launcher.picked_saves.clear();
+            SDL_UnlockMutex(launcher.picked_lock);
+            if (const std::optional<ChronicleSaves> saves = ChronicleSavesIn(picked)) {
+                CopySaves(launcher, *saves);
+            } else {
+                launcher.message = "No saves in " + ToUtf8(picked) + ": choose Chronicle's folder, or the save folder in it.";
+            }
+            SDL_LockMutex(launcher.picked_lock);
         }
         SDL_UnlockMutex(launcher.picked_lock);
     }
@@ -706,6 +788,9 @@ int Run() {
     launcher.wizard = launcher.data == DataState::Missing || launcher.data == DataState::Unfinished;
     launcher.updater = std::make_unique<Updater>(launcher.places.folder);
     LoadSettings(launcher);
+    if (launcher.offer_chronicle_saves && CountSaves(launcher.places.save) == 0) {
+        launcher.chronicle_saves = FindChronicleSaves(launcher.places.save);
+    }
     if (launcher.check_updates && launcher.updater->state() != Updater::State::Unsupported && SDL_getenv("NOKTUS_LAUNCHER_SHOT") == nullptr) {
         launcher.updater->Check(FollowedChannel(launcher));
     }

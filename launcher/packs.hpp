@@ -23,6 +23,7 @@ struct Pack {
 struct PackList {
     std::vector<Pack> packs;   /**< Those switched on first, in datapacks.json's order, then the rest by name. */
     std::string       problem; /**< Why datapacks.json couldn't be read, if it couldn't: the game then loads none. */
+    bool              defaults = false; /**< The player has no datapacks.json: these are the packs the game turns on by itself. */
 };
 
 /** Every pack there is, and which the game loads. */

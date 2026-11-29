@@ -82,8 +82,14 @@ PackList ReadPacks(const Places &places) {
 
     std::vector<std::string> order;
     std::error_code          error;
-    if (fs::exists(Config(places), error)) {
-        const nlohmann::json root = ReadJson(Config(places));
+    // No list of the player's: the game turns on the packs its own list names (assets/datapacks/datapacks.json), and so does this.
+    fs::path config = Config(places);
+    if (!fs::exists(config, error) && fs::exists(places.shipped_packs / "datapacks.json", error)) {
+        config = places.shipped_packs / "datapacks.json";
+        list.defaults = true;
+    }
+    if (fs::exists(config, error)) {
+        const nlohmann::json root = ReadJson(config);
         const auto           version = root.is_object() ? root.find("schema_version") : root.end();
         if (!root.is_object() || version == root.end() || !version->is_number_integer() || *version != kSchemaVersion || !root.contains("load_order") ||
             !root["load_order"].is_array()) {

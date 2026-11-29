@@ -148,7 +148,7 @@ if(NOKTUS_LAUNCHER)
     target_include_directories(noktus_imgui SYSTEM PUBLIC third_party/imgui third_party/imgui/backends)
     target_compile_options(noktus_imgui PRIVATE -w) # its own warnings aren't Noktus's to fix
     target_link_libraries(noktus_imgui PUBLIC SDL3::SDL3)
-    add_executable(noktus_launcher launcher/main.cpp launcher/look.cpp launcher/places.cpp launcher/packs.cpp launcher/setup.cpp)
+    add_executable(noktus_launcher launcher/main.cpp launcher/look.cpp launcher/places.cpp launcher/packs.cpp launcher/setup.cpp launcher/saves.cpp)
     set_target_properties(noktus_launcher PROPERTIES OUTPUT_NAME noktus-launcher)
     target_compile_features(noktus_launcher PRIVATE cxx_std_23)
     target_include_directories(noktus_launcher SYSTEM PRIVATE third_party)

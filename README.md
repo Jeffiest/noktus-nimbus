@@ -50,6 +50,11 @@ computer.
 
 After that, play from the launcher, or start the game directly with `Play.bat` (Windows) or `./play.sh` (Linux).
 
+### Coming from Chronicle?
+
+The launcher finds the saves of a Chronicle installed the usual way and offers to copy them. For a copy of Chronicle in a folder of its
+own, use **Copy saves from Chronicle...** on the Play page and choose that folder. Chronicle's own saves are left as they are.
+
 ## Where things are
 
 Everything lives in the game's own folder:
@@ -73,6 +78,9 @@ Updates never touch these.
 
 ## Mods
 
+- **Included:** two packs come with the game:
+  - **Quality of Life**, on by default: healing water restores the whole party, Repair Powder goes in a quick slot, and more;
+  - **Enhanced Fishing**, off by default: Dark Cloud 2's fishing.
 - **Installing:** put a mod's folder in `datapacks/`. The launcher's **Mods folder** button opens it.
 - **Managing:** the launcher's **Mods** page turns each pack on or off and sets their order.
 
