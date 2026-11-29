@@ -23,6 +23,7 @@
 #include "battle_globals.hpp"
 #include "dun/gameloop.hpp"
 #include "dungeon/loot.hpp"
+#include "enemies/floors.hpp"
 #include "dungeon/rules.hpp"
 #include "fishing/host.hpp"
 #include "gamemode.hpp"
@@ -126,8 +127,9 @@ Options g_options;
                  "  --width, --height  window size in pixels (default: config.json, then the monitor's)\n"
                  "  --screenshot-fps   with --screenshot: fail if the FPS counter is off\n"
                  "  --export-text DIR  write the game's message files to DIR as language JSON (docs/LOCALIZATION.md)\n"
-                 "  --export-gameplay DIR  write the item, fishing and Georama tables to DIR as gameplay documents,\n"
-                 "                     a starting point for a datapack (docs/ITEM_FRAMEWORK.md, docs/GEORAMA.md)\n"
+                 "  --export-gameplay DIR  write the item, fishing, dungeon, enemy floor and Georama tables to DIR as\n"
+                 "                     gameplay documents, a starting point for a datapack (docs/ITEM_FRAMEWORK.md,\n"
+                 "                     docs/GEORAMA.md)\n"
                  "  --font FILE        draw message text from this TrueType font (else lang/font.ttf)\n"
                  "  --show-fps         draw the FPS counter on presented frames when headless too\n"
                  "test hooks:\n"
@@ -437,7 +439,7 @@ int Run(int argc, const char **argv) {
         // The tables are compiled in, so this needs no disc data, no window and no game.
         const std::filesystem::path directory = PathsFromUtf8(options.export_gameplay);
         return item::Export(directory) && fishing::Export(directory) && dungeon::ExportRules(directory) && dungeon::ExportLoot(directory) &&
-                       qol::Export(directory) && georama::Export(directory)
+                       enemies::ExportFloors(directory) && qol::Export(directory) && georama::Export(directory)
                    ? kExitOk
                    : kExitFailure;
     }

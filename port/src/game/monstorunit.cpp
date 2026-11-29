@@ -8,6 +8,7 @@
 #include <cstring>
 #include <format>
 #include <print>
+#include <utility>
 #include <string>
 
 #include "btactstatus.hpp"
@@ -2461,6 +2462,18 @@ int CMonstorUnit::SetupBaseModel(int slot, int model_no, int texture_block, CDat
 }
 
 int CMonstorUnit::SetupViewMonstor(int model_no, float *position, int event_flag) {
+    // A kind the floor never loaded holds the last floor's model and script, in an arena since reset: retail's lists
+    // never ask for one, but a pack's can (docs/ENEMIES.md), with an empty list on a built floor or a story floor's
+    // list shorter than its script's slots. The monster is left out rather than run.
+    if (model_no < 0 || model_no >= model_count) {
+        static int told = -2;
+        if (std::exchange(told, model_no) != model_no) {
+            std::println(stderr, "monsters: the floor loaded {} kinds, so kind {} can't be placed; left out", model_count, model_no);
+        }
+        current_monster = -1;
+        return 0;
+    }
+
     current_monster = -1;
 
     for (int i = 0; i < 16; i++) {

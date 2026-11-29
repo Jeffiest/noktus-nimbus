@@ -55,6 +55,7 @@
 #include "input/mouse_look.hpp"
 #include "itembombeffect.hpp"
 #include "itemdata.hpp"
+#include "enemies/floors.hpp"
 #include "journal/bestiary.hpp"
 #include "main.hpp"
 #include "mainitemmodel.hpp"
@@ -3358,16 +3359,11 @@ void BtLoadMonstor(int ura) {
         effects[i].Initialize();
     }
 
-    BT_ENEMY_FLOOR       *floors = ura == 0 ? BtEnemyLayoutList[selectMapNo] : BtUraEnemyLayoutList[selectMapNo];
-    const BT_ENEMY_FLOOR &layout = floors[UserStatus->cur_floor];
-    int                   count = 0;
+    // The floor's species from the enemies' floor lists (gameplay/enemies/floors.json), retail's as compiled without packs.
+    int count = 0;
 
-    for (const auto &entry : layout.monster) {
-        if (entry.monster_no == -1) {
-            break;
-        }
-
-        count += NowMonstorUnit->SetupBaseModel(count, entry.monster_no, 0x26, &MonstorModelBuffer);
+    for (const int species : enemies::FloorSpecies(selectMapNo, UserStatus->cur_floor, ura != 0)) {
+        count += NowMonstorUnit->SetupBaseModel(count, species, 0x26, &MonstorModelBuffer);
     }
 
     MemoryMapDump();

@@ -43,6 +43,7 @@
 #include "georama/tables.hpp"
 #include "item/framework.hpp"
 #include "item/host.hpp"
+#include "enemies/floors.hpp"
 #include "journal/bestiary.hpp"
 #include "journal/heard.hpp"
 #include "langset.hpp"
@@ -1018,6 +1019,7 @@ int RunGame([[maybe_unused]] int argc, [[maybe_unused]] char **argv) {
     fishing::Load();
     dungeon::LoadRules();
     dungeon::LoadLoot();
+    enemies::LoadFloors();
     georama::Load();
     qol::Load();
     // After the items and fishing: a quest document names items, and counts catches.

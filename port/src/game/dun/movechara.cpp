@@ -16,6 +16,7 @@
 #include "btactstatus.hpp"
 #include "btitem.hpp"
 #include "btmisc.hpp"
+#include "enemies/floors.hpp"
 #include "btsysscript.hpp"
 #include "camera.hpp"
 #include "camerafollow.hpp"
@@ -123,11 +124,12 @@ int uraArrivalCell = -1;
 
 // Test hook (--dungeon-ura): the cell the party steps into from the back side's entrance; -1 when the floor has no back side to go to.
 // Retail swaps only from that entrance's gate, which neither the story's fixed maps nor the bosses' floors have: their back-side monster
-// layouts are empty (every one, checked), and placing monsters from one read a null script (CRunScript::load from SetupViewMonstor). So
-// the layout decides, not the back side's map, which such a floor doesn't build again: it may still be the last random floor's. The map's
+// lists are empty (every one of retail's, checked), and placing monsters from one read a null script (CRunScript::load from
+// SetupViewMonstor). So the list decides, not the back side's map, which such a floor doesn't build again: it may still be the last
+// random floor's. A pack that gives such a floor a back-side list (docs/ENEMIES.md) sends the hook there, to that stale map. The map's
 // build puts the entrance only in a room's north wall, a room cell with nothing north of it, so the room goes on south of it.
 int UraEntryCell() {
-    if (BtUraEnemyLayoutList[selectMapNo][UserStatus->cur_floor].monster[0].monster_no == -1) {
+    if (enemies::FloorSpecies(selectMapNo, UserStatus->cur_floor, true).empty()) {
         return -1;
     }
     for (int i = 0; i < kMapCells * (kMapCells - 1); i++) {

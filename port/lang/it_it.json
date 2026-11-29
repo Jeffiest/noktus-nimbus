@@ -498,7 +498,6 @@
     "bestiary.wear": "Assorbimento %1   Usura dell'arma %2",
     "bestiary.gilda": "Gilda: %1 o più, il %2% delle volte",
     "bestiary.family": "Debole a %1",
-    "bestiary.seen_in": "Visto in: %1",
     "bestiary.percent": "%1  %2%",
     "bestiary.items_hidden": "Sconfiggine uno per sapere cosa porta.",
     "bestiary.nothing": "Niente",
@@ -531,5 +530,8 @@
     "journal_fish.time.0": "Giorno",
     "journal_fish.time.1": "Sera",
     "journal_fish.time.2": "Notte",
-    "journal_fish.time.3": "Mattino"
+    "journal_fish.time.3": "Mattino",
+    "bestiary.page.floors": "Piani",
+    "bestiary.back": "lato nascosto %1",
+    "bestiary.no_floors": "Non è nella lista di nessun piano."
 }

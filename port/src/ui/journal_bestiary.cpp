@@ -12,6 +12,8 @@
 #include "data/data_read.hpp"
 #include "dataread.hpp"
 #include "dcdata.hpp"
+#include "enemies/floors.hpp"
+#include "enemies/species.hpp"
 #include "journal/bestiary.hpp"
 #include "localize/localize.hpp"
 #include "main.hpp"
@@ -39,6 +41,11 @@ constexpr int        kElements = 5;
 constexpr int        kParty = 6;
 
 constexpr const char *kControls = "{up} / {down} Select   {left} / {right} Page   {circle} Back";
+
+// Named entries that are no monster of their own: a boss's projectile, the Dark Genie's hands, the kegs of the
+// Moon Sea's boss floor.
+constexpr std::array<std::string_view, 4> kNotMonsters = {"vanilla:ice_arrow", "vanilla:dark_genie_right_hand",
+                                                           "vanilla:dark_genie_left_hand", "vanilla:wine_keg"};
 
 // A species as the bestiary lists it: the table's entries sharing a name, such as a monster and its
 // Demon Shaft copy, or each dungeon's Mimic.
@@ -74,9 +81,9 @@ std::vector<Species> ReadSpecies() {
     std::vector<Species>   species;
     for (int entry = 0; std::cmp_less(entry, std::size(MonstorTable)); entry++) {
         const int number = MonstorTable[entry].name_no;
-        // Effects and parts of a boss that show no name are no monster of the bestiary's.
+        // Effects and parts of a boss that show no name are no monster of the bestiary's, nor those that do but aren't one.
         const std::string name = number > 0 && !names.empty() ? text::GameTextMessage(names.data(), kNameMessage + number) : std::string();
-        if (name.empty()) {
+        if (name.empty() || std::ranges::find(kNotMonsters, enemies::SpeciesId(entry)) != kNotMonsters.end()) {
             continue;
         }
         auto found = std::ranges::find(species, name, &Species::name);
@@ -117,14 +124,44 @@ ui::CatalogueEntry Entry(int index) {
     return {.label = species->name, .color = met.defeated > 0 ? ColorGreen : ColorWhite};
 }
 
-std::string DungeonsOf(std::uint8_t dungeons) {
+// Floor numbers as runs: 1-3, 5.
+std::string Runs(const std::vector<int> &floors) {
     std::string out;
-    for (std::size_t dungeon = 0; dungeon < kDungeonNames.size(); dungeon++) {
-        if ((dungeons & (1U << dungeon)) != 0) {
-            out += (out.empty() ? "" : ", ") + SystemText(kDungeonNames[dungeon]);
+    for (std::size_t at = 0; at < floors.size();) {
+        std::size_t end = at;
+        while (end + 1 < floors.size() && floors[end + 1] == floors[end] + 1) {
+            end++;
         }
+        out += (out.empty() ? "" : ", ") + (end == at ? std::to_string(floors[at]) : std::format("{}-{}", floors[at], floors[end]));
+        at = end + 1;
     }
     return out;
+}
+
+// The floors whose lists lay the entry out (enemies/floors.hpp), a line for each dungeon, counted from one as
+// the floor select counts them.
+std::string FloorsText(int entry) {
+    std::string text;
+    for (std::size_t dungeon = 0; dungeon < kDungeonNames.size(); dungeon++) {
+        std::array<std::vector<int>, 2> sides;
+        for (int back = 0; back < 2; back++) {
+            for (int floor = 0; floor < enemies::FloorCount(static_cast<int>(dungeon)); floor++) {
+                if (std::ranges::contains(enemies::FloorSpecies(static_cast<int>(dungeon), floor, back != 0), entry)) {
+                    sides[back].push_back(floor + 1);
+                }
+            }
+        }
+        if (sides[0].empty() && sides[1].empty()) {
+            continue;
+        }
+        std::string runs = Runs(sides[0]);
+        if (!sides[1].empty()) {
+            const std::string back = LocalizeFormat(LocalizeText("bestiary.back", "back side %1"), {Runs(sides[1])});
+            runs += (runs.empty() ? "" : ", ") + back;
+        }
+        text += std::format("{}{}: {}", text.empty() ? "" : "\n", SystemText(kDungeonNames[dungeon]), runs);
+    }
+    return text.empty() ? LocalizeText("bestiary.no_floors", "On no floor's list.") : text;
 }
 
 std::string Percent(std::string_view label, int value) {
@@ -148,10 +185,8 @@ void AddPages(std::vector<ui::CataloguePage> &pages, int entry, std::string_view
     if (monster.attachment_kind >= 0 && monster.attachment_kind <= 9) {
         profile += '\n' + LocalizeFormat(LocalizeText("bestiary.family", "Weak to %1"), {SystemText(kFamilyNames + monster.attachment_kind)});
     }
-    if (record.dungeons != 0) {
-        profile += '\n' + LocalizeFormat(LocalizeText("bestiary.seen_in", "Seen in %1"), {DungeonsOf(record.dungeons)});
-    }
     pages.push_back({.title = titled(LocalizeText("bestiary.page.profile", "Profile")), .text = profile});
+    pages.push_back({.title = titled(LocalizeText("bestiary.page.floors", "Floors")), .text = FloorsText(entry)});
 
     std::string elements;
     for (int element = 0; element < kElements; element++) {
@@ -268,7 +303,9 @@ void AppendStrings(std::vector<std::pair<std::string, std::string>> &out) {
         {"bestiary.wear",          "ABS %1   Weapon wear %2"              },
         {"bestiary.gilda",         "Gilda %1 or more, %2% of the time"    },
         {"bestiary.family",        "Weak to %1"                           },
-        {"bestiary.seen_in",       "Seen in %1"                           },
+        {"bestiary.page.floors",   "Floors"                               },
+        {"bestiary.back",          "back side %1"                         },
+        {"bestiary.no_floors",     "On no floor's list."},
         {"bestiary.percent",       "%1  %2%"                              },
         {"bestiary.items_hidden",  "Defeat one to learn what it carries."},
         {"bestiary.nothing",       "Nothing"                              },

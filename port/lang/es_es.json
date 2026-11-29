@@ -498,7 +498,6 @@
     "bestiary.wear": "Abs %1   Desgaste de arma %2",
     "bestiary.gilda": "Gildas: %1 o más, el %2% de las veces",
     "bestiary.family": "Débil ante %1",
-    "bestiary.seen_in": "Visto en: %1",
     "bestiary.percent": "%1  %2%",
     "bestiary.items_hidden": "Derrota a uno para saber qué lleva.",
     "bestiary.nothing": "Nada",
@@ -531,5 +530,8 @@
     "journal_fish.time.0": "Día",
     "journal_fish.time.1": "Tarde",
     "journal_fish.time.2": "Noche",
-    "journal_fish.time.3": "Mañana"
+    "journal_fish.time.3": "Mañana",
+    "bestiary.page.floors": "Pisos",
+    "bestiary.back": "lado oculto %1",
+    "bestiary.no_floors": "No figura en la lista de ningún piso."
 }

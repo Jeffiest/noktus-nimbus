@@ -498,7 +498,6 @@
     "bestiary.wear": "Aufnahme %1   Waffenverschleiß %2",
     "bestiary.gilda": "Gilda: %1 oder mehr, in %2% der Fälle",
     "bestiary.family": "Anfällig für %1",
-    "bestiary.seen_in": "Gesehen in: %1",
     "bestiary.percent": "%1  %2%",
     "bestiary.items_hidden": "Besiege eines, um zu erfahren, was es trägt.",
     "bestiary.nothing": "Nichts",
@@ -531,5 +530,8 @@
     "journal_fish.time.0": "Tag",
     "journal_fish.time.1": "Abend",
     "journal_fish.time.2": "Nacht",
-    "journal_fish.time.3": "Morgen"
+    "journal_fish.time.3": "Morgen",
+    "bestiary.page.floors": "Etagen",
+    "bestiary.back": "Rückseite %1",
+    "bestiary.no_floors": "Auf keiner Etagenliste."
 }

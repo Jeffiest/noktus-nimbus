@@ -498,7 +498,6 @@
     "bestiary.wear": "PA %1   Usure d'arme %2",
     "bestiary.gilda": "Gildas : %1 ou plus, %2% du temps",
     "bestiary.family": "Sensible à : %1",
-    "bestiary.seen_in": "Vu dans : %1",
     "bestiary.percent": "%1  %2%",
     "bestiary.items_hidden": "Battez-en un pour savoir ce qu'il porte.",
     "bestiary.nothing": "Rien",
@@ -531,5 +530,8 @@
     "journal_fish.time.0": "Jour",
     "journal_fish.time.1": "Soir",
     "journal_fish.time.2": "Nuit",
-    "journal_fish.time.3": "Matin"
+    "journal_fish.time.3": "Matin",
+    "bestiary.page.floors": "Étages",
+    "bestiary.back": "face cachée %1",
+    "bestiary.no_floors": "Dans la liste d'aucun étage."
 }

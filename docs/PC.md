@@ -2006,7 +2006,7 @@ The glTF bundles in the data point at PNGs
 that aren't there, since the game never reads a glTF's images.
 `gameplay` writes the gameplay documents tracked in
 `port/gameplay`, which the build copies to `assets/gameplay` beside the game, into the data under `gameplay/`,
-so a package ships that folder with the launcher (`docs/ITEM_FRAMEWORK.md`, `docs/FISHING_FRAMEWORK.md`).
+so a package ships that folder with the launcher (`docs/ITEM_FRAMEWORK.md`, `docs/FISHING_FRAMEWORK.md`, `docs/ENEMIES.md`).
 A setup ends by writing `data_version.json`, the layout's version, before it packs; no `noktus-convert`
 command writes it, so data made by hand reads as layout 1 (below), and the game will call it older once the
 layout moves past that.

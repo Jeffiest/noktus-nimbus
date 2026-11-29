@@ -394,8 +394,8 @@ widgets, each with retail's look:
   collections, the Georama reward checklist.
 - **Pages:** paged text and pictures turned as the manuals are. Tutorials, journal entries.
 
-The data comes from what owns it (the bestiary's from the monster table and the journal's records,
-until an enemy framework holds both; the fish page's from fishing) through the callbacks a screen
+The data comes from what owns it (the bestiary's from the monster table, the enemies' floor lists,
+docs/ENEMIES.md, and the journal's records; the fish page's from fishing) through the callbacks a screen
 hands its composite, so the UI framework never knows what a fish or an enemy is.
 
 ## 12. PS2 texture state
