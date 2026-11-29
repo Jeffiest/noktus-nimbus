@@ -8,6 +8,8 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
 
 ## Unreleased
 
+## 1.0.0-rc.2 (2026-11-29)
+
 ### Added
 
 - The title screen shows the game's version under the copyright lines, and the game's log starts with it.
