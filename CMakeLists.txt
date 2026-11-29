@@ -8,6 +8,11 @@ if(NOKTUS_GAME AND NOT CMAKE_CXX_COMPILER AND NOT DEFINED ENV{CXX})
     set(CMAKE_CXX_COMPILER clang++)
 endif()
 project(noktus_nimbus LANGUAGES C CXX)
+
+# No C++ modules here. Without this, CMake 3.28 and later scan every C++20 source for them, and newer CMake also
+# builds `import std` with each target's flags: the game's forced port.h then fails that build without its includes.
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
+
 include(GNUInstallDirs)
 enable_testing()
 
