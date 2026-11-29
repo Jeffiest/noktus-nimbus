@@ -1,7 +1,6 @@
 #!/bin/bash
-# Fails if Chronicle's game code calls the renderer directly, past the seam in port/src/render, or names its types other than through render/types.hpp.
-chronicle="${1:-/mnt/Home/GitHub/Chronicle}"
-cd "$chronicle" || exit 2
+# Fails if the game's code calls the renderer directly, past the seam in port/src/render, or names its types other than through render/types.hpp.
+cd "$(dirname "$0")/.." || exit 2
 types='UiAnchor|UiAnchorScope|Interp2DScope|Rect|LogicalRect|TextureBinding|DrawState|Vertex2D|Vertex3D|MeshConstants|MeshTransform'
 hits=$(git grep -n -E 'gfx::[A-Z][A-Za-z0-9]*\(' -- 'port/src/*.cpp' ':!port/src/tests' ':!port/src/render' ':!port/src/app' ':!port/src/platform' ':!port/src/main.cpp' |
     grep -v -E "gfx::($types)\(")

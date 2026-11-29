@@ -9,7 +9,7 @@ folder=$out/noktus-$version-linux-x64
 zip=$out/noktus-$version-linux-x64.zip
 
 # libc++ is linked in, so the binaries need no C++ library from the player's system; lld as Chronicle's other builds link.
-cmake -S . -B "$build" -G Ninja -DPLATFORM=PC -DCMAKE_BUILD_TYPE=Release \
+cmake -S . -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
     -DCMAKE_CXX_FLAGS=-stdlib=libc++ \
     "-DCMAKE_EXE_LINKER_FLAGS=-stdlib=libc++ -static-libstdc++ -fuse-ld=lld" \

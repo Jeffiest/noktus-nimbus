@@ -54,7 +54,6 @@ modules:
       cxxflags: ''
       cxxflags-override: true
     config-opts:
-      - -DPLATFORM=PC
       - -DCMAKE_BUILD_TYPE=Release
       - -DCMAKE_INSTALL_PREFIX=/app
       - -DCMAKE_PREFIX_PATH=/app
@@ -79,14 +78,12 @@ modules:
           - .flatpak-builder
           - .kazarov
           - build
-          - ps2/build
           - port/build
           - build-dir
           - repo
           - rom
           - data
           - save
-          - ps2/asm
           - .private
           - chronicle.flatpak
           - noktus-nimbus.flatpak
@@ -97,7 +94,7 @@ modules:
       # names goes to flatpak-deps/<name>, which port/CMakeLists.txt hands FetchContent, and a single
       # file _kz_port_vendor takes goes to a KZ_PORT_VENDOR_DIRS directory. A Kazarov pin that adds or
       # bumps one needs it here too; scripts/port/flatpak_sources.py (CI) checks, and prints the entry.
-      # Chronicle's own cmake/ChronicleFormats.cmake downloads the same way (zstd), and is checked too.
+      # The repository's own cmake/ChronicleFormats.cmake downloads the same way (zstd), and is checked too.
       - type: archive
         url: https://codeload.github.com/simdjson/simdjson/tar.gz/refs/tags/v4.6.11
         sha256: 61d948fc24f0d793829ad658058e7597d064988a89b4607ea02e401a82df98ff

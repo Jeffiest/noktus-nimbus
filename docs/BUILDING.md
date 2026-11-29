@@ -2,38 +2,33 @@
 
 For developers. Players install a release: see the [README](../README.md).
 
-## Where the game is built
+## Getting the source
 
-Noktus Nimbus has no game of its own yet. The game is built from the `noktus` branch of
-[SirFancyBacon/Chronicle](https://github.com/SirFancyBacon/Chronicle), which includes:
-
-- this repository at `tools/noktus`, at the commit the branch pins;
-- Kazarov at `tools/kazarov`.
-
-Chronicle's `.gitmodules` names this repository by its SSH address, so cloning needs a GitHub account with an SSH key:
+The game, the renderer, the converter and the launcher are all in this repository. The game's code is in `port/` (its own copy of the
+game, forked from Chronicle's matching decompilation, which stays in the Chronicle repository), the renderer in `src/`, the converter in
+`convert/` and the launcher in `launcher/`. Kazarov is a submodule at `tools/kazarov`:
 
 ```bash
-git clone --branch noktus --recurse-submodules git@github.com:SirFancyBacon/Chronicle.git
-cd Chronicle
+git clone --recurse-submodules https://github.com/SirFancyBacon/noktus-nimbus.git
+cd noktus-nimbus
 ```
 
-After a pull or a branch switch, bring both submodules to the branch's pins:
+After a pull or a branch switch, bring Kazarov to the branch's pin:
 
 ```bash
-git submodule update --init tools/kazarov tools/noktus
+git submodule update --init tools/kazarov
 ```
 
 ## Building the game
 
-Chronicle's README and `docs/` cover the toolchains and the build scripts:
-
 | System | Build | Guide |
 |---|---|---|
-| Linux | `./build.sh linux-x64-release` | Chronicle's README |
-| Linux, as a Flatpak | `port/flatpak.sh`, which builds from the working tree and writes `noktus-nimbus.flatpak` | `docs/FLATPAK.md` |
-| Windows | `build.bat windows-x64-release` | `docs/WINDOWS.md` |
+| Linux | `./build.sh linux-x64-release` | [PC.md](PC.md) |
+| Linux, as a Flatpak | `port/flatpak.sh`, which builds from the working tree and writes `noktus-nimbus.flatpak` | [FLATPAK.md](FLATPAK.md) |
+| Windows | `build.bat windows-x64-release` | [WINDOWS.md](WINDOWS.md) |
 
-Each build also makes the launcher, `noktus-launcher`, beside `darkcloud`.
+Each build also makes the launcher, `noktus-launcher`, beside `darkcloud`. With CMake directly, the top-level `CMakeLists.txt` builds
+everything; `-DNOKTUS_GAME=OFF` leaves the game out (below).
 
 ## Making a release folder
 
@@ -67,8 +62,7 @@ the folder never updates.
 
 The `Release` workflow (`.github/workflows/release.yml`) builds and publishes releases on this repository's Releases page.
 
-- **What it builds:** Chronicle's `noktus` branch, with this repository at the commit that branch pins. It fetches every submodule over
-  https.
+- **What it builds:** this repository's `main` branch, or a branch or commit given when run by hand.
 - **Each night:** a nightly, published as a pre-release, if the branch has changed since the last one. The oldest nightlies beyond 14 are
   deleted.
 - **By hand** (Actions, Release, Run workflow):
@@ -78,15 +72,15 @@ The `Release` workflow (`.github/workflows/release.yml`) builds and publishes re
   Check a draft's notes on the Releases page, then publish it. Its pre-release box decides who gets it: the launcher's Stable channel
   follows only releases not marked as pre-releases. Until the first full release, a release candidate (`1.0.0-rc.2`) is made as a full
   release, for Stable; after it, a version with `-rc.N` or another pre-release part is made a pre-release.
-- **Notes:** from [CHANGELOG.md](../CHANGELOG.md), as the Noktus commit built has it. A nightly's list what's under Unreleased; a release's
-  are its own section. Before running a release, give it that section, commit it, and move Chronicle's pin to that commit:
+- **Notes:** from [CHANGELOG.md](../CHANGELOG.md), as the commit built has it. A nightly's list what's under Unreleased; a release's
+  are its own section. Before running a release, give it that section and commit it:
 
       tools/release/changelog.py release CHANGELOG.md 1.0.0-rc.2 --date 2026-11-30
 
   Without its own section, a release's draft lists Unreleased. `changelog.py --test` runs its cases.
 - **Which version:** `tools/release/plan.py` works out each version (`plan.py --test` runs its cases).
 
-The Linux build runs in an Ubuntu 22.04 container (`tools/linux-release/` in Chronicle):
+The Linux build runs in an Ubuntu 22.04 container (`tools/linux-release/`):
 
 - **Toolchain:** clang 22 with libc++ linked in, and SDL3, glslang and the Vulkan headers built from source.
 - **Where it runs:** Ubuntu 22.04 and later, Linux Mint 21 and later, and Debian 12 and later.
@@ -95,15 +89,19 @@ The Linux build runs in an Ubuntu 22.04 container (`tools/linux-release/` in Chr
 
 The Windows build runs on GitHub's Windows runner with `tools/windows`.
 
-## Building Noktus on its own
+## Building without the game
 
-This repository also builds without the game: the renderer's libraries and tests, `noktus-convert` and `noktus-launcher`. It's a CMake
-project with Ninja and clang, and needs the Vulkan headers and loader, `glslangValidator` and SDL3 3.4:
+`-DNOKTUS_GAME=OFF` builds the renderer's libraries and their own tests (which need a GPU and a window), `noktus-convert` and
+`noktus-launcher`, without the game. It needs Ninja, clang, the Vulkan headers and loader, `glslangValidator` and SDL3 3.4, and not Kazarov:
 
 ```bash
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=clang++
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=clang++ -DNOKTUS_GAME=OFF
 cmake --build build
 ```
+
+A build with the game leaves the renderer's own tests out unless `-DNOKTUS_TESTS=ON`. A build folder made before Chronicle joined
+(2026-11-29) builds the game when it's configured again, with the compiler it has cached: pass `-DNOKTUS_GAME=OFF`, or start a new
+folder.
 
 The first configure downloads zstd 1.5.7, so it needs the network once.
 

@@ -1,5 +1,5 @@
-# The native PC port (docs/PC.md): builds PLATFORM=PC with clang 22 and runs
-# its tests, the headless smoke runs of darkcloud among them, on Mesa's
+# The game (docs/PC.md), with the renderer, converter and launcher: builds with clang 22 and runs
+# the game's tests, the headless smoke runs of darkcloud among them, on Mesa's
 # lavapipe software Vulkan driver. Every library comes from Ubuntu's packages.
 # No game data is needed: the smoke tests build their own fixtures.
 #
@@ -7,12 +7,12 @@
 # the cases that need no Vulkan device. The Flatpak job (docs/FLATPAK.md)
 # packages the Linux build in Flathub's freedesktop 26.08 image. Its manifest
 # uses the commit under test as a git source, and its smoke run checks that the
-# packaged binary reaches its data check. macOS has its own workflow (macos.yml).
+# packaged binary reaches its data check.
 name: PC builds
 
 on:
   push:
-    branches: [master]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -48,7 +48,7 @@ jobs:
       # lavapipe takes seconds to start each renderer, and some of Kazarov's GfxGpu cases start several.
       - name: Configure
         run: |
-          cmake -S . -B port/build/pc -G Ninja -DPLATFORM=PC -DCMAKE_BUILD_TYPE=Debug \
+          cmake -S . -B port/build/pc -G Ninja -DCMAKE_BUILD_TYPE=Debug \
             -DCMAKE_CXX_COMPILER=clang++-22 -DDC_TEST_TIMEOUT=60 -DDC_GPU_TEST_TIMEOUT=300
 
       - name: Build

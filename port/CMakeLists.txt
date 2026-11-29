@@ -1,21 +1,10 @@
 # The x64 port: the game's code built with clang as C++26 for the host.
 #
 # port/src/game and port/include/game are the port's own copy of the game's
-# code, forked from ps2/src and ps2/include; the rest of port/src is the
-# platform layer it runs on. ps2/ is the matching decompilation alone and the
-# port does not compile it.
-
-if(NOT CMAKE_CXX_COMPILER)
-    set(CMAKE_CXX_COMPILER clang++)
-endif()
-enable_language(CXX)
-
-set(CMAKE_CXX_STANDARD 26)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_CXX_EXTENSIONS OFF)
-set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
-# darkcloud is position-independent (DC_LINK_OPTIONS below).
-set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+# code, forked from the matching decompilation (the Chronicle repository's
+# ps2/src and ps2/include); the rest of port/src is the platform layer it runs
+# on. The top-level CMakeLists.txt sets the language standard and makes
+# everything position-independent (DC_LINK_OPTIONS below).
 
 set(KZ_ROOT "${KAZAROV_SOURCE_DIR}")
 if(NOT EXISTS ${KZ_ROOT}/include/kazarov/port.h)
@@ -156,15 +145,10 @@ file(CONFIGURE OUTPUT ${SHADER_HEADER_DIR}/options/credits.hpp
     CONTENT "#pragma once\ninline constexpr const char *kCredits[] = {${credit_names}};\n")
 
 kz_port_sce_sources(DC_SCE_SOURCES LIBS libvu0 libpad libmc sifdev sifrpc eekernel libcdvd libgraph libdma libpkt)
-add_subdirectory(${NOKTUS_SOURCE_DIR} ${CMAKE_BINARY_DIR}/noktus)
-# Noktus's launcher sets the game up, looks after its datapacks and starts it: beside the game, which it finds there.
-if(TARGET noktus_launcher)
-    set_target_properties(noktus_launcher PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
-endif()
-# Noktus's credits beside the game: they hold the licences of what it and the launcher carry (Kazarov's, the libraries'), which go with every copy.
-configure_file(${NOKTUS_SOURCE_DIR}/CREDITS.md ${CMAKE_BINARY_DIR}/CREDITS.md COPYONLY)
+# The credits beside the game: they hold the licences of what it and the launcher carry (Kazarov's, the libraries'), which go with every copy.
+configure_file(${CMAKE_SOURCE_DIR}/CREDITS.md ${CMAKE_BINARY_DIR}/CREDITS.md COPYONLY)
 add_library(dc_port OBJECT ${PORT_LIB_SOURCES} ${DC_SCE_SOURCES})
-# The release's version (Noktus's NOKTUS_RELEASE_VERSION, which a release build sets), for the game's log and the title screen; empty in a
+# The release's version (NOKTUS_RELEASE_VERSION, which a release build sets), for the game's log and the title screen; empty in a
 # developer's build. On the one file that reads it, so a new version rebuilds only that.
 set_source_files_properties(${PORT_DIR}/app/version.cpp PROPERTIES COMPILE_DEFINITIONS "DC_RELEASE_VERSION=\"${NOKTUS_RELEASE_VERSION}\"")
 target_link_libraries(dc_port PRIVATE dc_options SDL3::SDL3 Vulkan::Vulkan nlohmann_json::nlohmann_json fastgltf::fastgltf kz_port_headers chronicle_zstd noktus_convert)
@@ -172,7 +156,7 @@ target_link_libraries(dc_port PRIVATE dc_options SDL3::SDL3 Vulkan::Vulkan nlohm
 # rasterizes with stb_truetype and platform/png_image.cpp decodes with stb_image, which Kazarov stages
 # (or fetches) for dc_host.
 function(dc_port_includes target)
-    target_include_directories(${target} PRIVATE ${NOKTUS_SOURCE_DIR}/include ${PORT_DIR} ${SHADER_HEADER_DIR} ${CMAKE_SOURCE_DIR}/tools/dcdata)
+    target_include_directories(${target} PRIVATE ${CMAKE_SOURCE_DIR}/include ${PORT_DIR} ${SHADER_HEADER_DIR} ${CMAKE_SOURCE_DIR}/tools/dcdata)
     get_target_property(dc_host_includes dc_host INCLUDE_DIRECTORIES)
     foreach(include_dir IN LISTS dc_host_includes)
         if(EXISTS ${include_dir}/stb_truetype.h OR EXISTS ${include_dir}/stb_image.h)
@@ -230,9 +214,6 @@ endif()
 
 include(GNUInstallDirs)
 install(TARGETS darkcloud RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-if(TARGET noktus_launcher)
-    install(TARGETS noktus_launcher RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-endif()
 install(FILES ${CMAKE_BINARY_DIR}/CREDITS.md DESTINATION ${CMAKE_INSTALL_BINDIR})
 
 # The strings the port draws itself, translated (docs/LOCALIZATION.md): lang/ beside the executable, where the

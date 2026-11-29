@@ -1,3 +1,7 @@
+> Chronicle's README as it stood when Chronicle joined Noktus Nimbus (2026-11-29). The PS2 matching decompilation, its disc images and
+> its build, which it describes below, stay in the Chronicle repository; here, `port/` holds the game's code. To build, see
+> [BUILDING.md](BUILDING.md).
+
 <div align="center">
 
 <img src="https://i.imgur.com/pCMkgRM.png" alt="Chronicle" width="700">

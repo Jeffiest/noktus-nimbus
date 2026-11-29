@@ -4,7 +4,7 @@
 #   tools/linux-release/build.sh <version> [output folder]
 # writes <output folder>/noktus-<version>-linux-x64.zip, its files at the top, and the folder it was made from beside it. The output folder is
 # port/build/linux-release by default. Podman is used where there is one, Docker otherwise. The working tree is built as it is: bring the
-# submodules to their pins first (git submodule update --init tools/kazarov tools/noktus).
+# submodules to their pins first (git submodule update --init tools/kazarov).
 set -euo pipefail
 
 version=${1:?usage: tools/linux-release/build.sh <version> [output folder]}

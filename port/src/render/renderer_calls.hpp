@@ -18,7 +18,7 @@ std::vector<std::string> NamedRenderTargetNames();
 } // namespace gfx
 
 // The renderer calls game code makes, other than drawing (render/passes.hpp). Game code goes through these rather than gfx, so
-// that there is one place to move when the renderer changes. tools/check_boundary.sh in Noktus Nimbus keeps it that way.
+// that there is one place to move when the renderer changes. tools/check_boundary.sh keeps it that way.
 
 namespace dc::render {
 

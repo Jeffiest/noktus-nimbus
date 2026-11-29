@@ -110,7 +110,7 @@ The manifest (`port/flatpak/io.github.sirfancybacon.noktus-nimbus.yml`) builds o
 port; SDL3 and the Vulkan headers come from the SDK, and nlohmann/json's header
 from its release archive, for the build alone:
 
-- **The port**, `PLATFORM=PC`, Release, with clang 22 from the
+- **The game**, with the renderer and launcher, Release, with clang 22 from the
   `org.freedesktop.Sdk.Extension.llvm22` extension (the SDK's own compiler is
   GCC, and the port is built with clang everywhere). Shaders are compiled with
   the SDK's glslang, which targets `vulkan1.4`. The SDK's default compiler flags are
@@ -137,15 +137,14 @@ starts:
   `port/CMakeLists.txt`;
 - each library a `FetchContent_Declare` names in the Kazarov module Chronicle
   includes (`cmake/KazarovPort.cmake`) or a module it includes (simdjson and
-  fastgltf, for `KazarovGltf.cmake`), and in Chronicle's own
+  fastgltf, for `KazarovGltf.cmake`), and in the repository's own
   `cmake/ChronicleFormats.cmake` (zstd), as an archive in
   `flatpak-deps/<name>`, which `port/CMakeLists.txt` hands FetchContent as
   `FETCHCONTENT_SOURCE_DIR_<NAME>`. nlohmann/json, declared with
   `FIND_PACKAGE_ARGS`, is a module of its own and is found installed.
 
-Noktus's launcher and converter, built from `tools/noktus` with the game, use
-Chronicle's zstd and the SDK's SDL3, and carry the rest in
-`tools/noktus/third_party`: they download nothing.
+Noktus's launcher and converter, built with the game, use the game's zstd and
+the SDK's SDL3, and carry the rest in `third_party/`: they download nothing.
 
 The module configures with `FETCHCONTENT_FULLY_DISCONNECTED`, so a library the
 manifest leaves out stops the configure at once, naming it, instead of after

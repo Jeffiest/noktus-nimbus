@@ -132,7 +132,13 @@ someone to add later, but don't cater to them.
 - **Credit, and never sold.** Noktus comes from the Chronicle project and says so, crediting its contributors (`CREDITS.md`). Adubbz gave the owner permission to base this work on theirs,
   reported by the owner 2026-11-04, and carrdylan52 the same, reported 2026-11-23: it can't be sold. The project will never go commercial. Decided 2026-11-04.
 - **Code layout.** Renderer code lives in this repo and plugs into Chronicle as a library, as Kazarov does.
-  Chronicle-side work is on Chronicle's `noktus` branch. Decided 2026-11-03.
+  Chronicle-side work is on Chronicle's `noktus` branch. Decided 2026-11-03; superseded by "One repository" (2026-11-29).
+- **One repository.** Chronicle's `noktus` branch is merged into this repository with its history, flattened into the root (`port/`,
+  `tools/`, `scripts/`, `cmake/` beside `src/`, `convert/`, `launcher/`), and one top-level CMake builds the game with the renderer, the
+  converter and the launcher. The PS2 matching decompilation (`ps2/`) and its build stay in the Chronicle repository, which gets a last
+  commit pointing here and is archived. Every Chronicle author's permission is in hand (above), so the rule against copying Chronicle code
+  here is retired. Decided by the owner 2026-11-29; merged the same day, and pushed once 1.0.0-rc.3, built from the
+  two repositories, is out.
 - **Assume a divorce from Chronicle and Kazarov.** Noktus is planned as its own project, not a part of either. Nothing in
   its design may rely on staying attached to them. Decided 2026-11-03.
 - **1.0 ships with our modified Chronicle contained in it; after 1.0 it's replaced system by system.** The game code (the decompilation

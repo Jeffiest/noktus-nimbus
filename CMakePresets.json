@@ -9,10 +9,7 @@
         {
             "name": "pc",
             "hidden": true,
-            "generator": "Ninja",
-            "cacheVariables": {
-                "PLATFORM": "PC"
-            }
+            "generator": "Ninja"
         },
         {
             "name": "linux",

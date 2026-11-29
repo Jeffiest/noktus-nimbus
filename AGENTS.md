@@ -5,8 +5,9 @@ here conflicts with your defaults, this file wins. If it conflicts with what the
 
 ## What this project is
 
-Noktus Nimbus is a modern renderer that the Chronicle port of Dark Cloud plugs into, replacing every PS2-style rendering
-system. "Noktus Nimbus" is the leading name, not yet final. The project owner is SirFancyBacon.
+Noktus Nimbus is the PC version of Dark Cloud: the Chronicle port's game code (`port/`), with a modern renderer (`src/`) replacing
+every PS2-style rendering system, a converter (`convert/`) and a launcher (`launcher/`). Chronicle joined this repository on 2026-11-29
+("One repository" in `docs/DECISIONS.md`). "Noktus Nimbus" is the leading name, not yet final. The project owner is SirFancyBacon.
 
 ## Where things live
 
@@ -23,7 +24,7 @@ Each fact has one home. Update it there. Never copy it somewhere else: link to i
 | Suggestions to bring to Adubbz | `/mnt/Home/GitHub/MoonSea/kazarov-suggestions.md` |
 | Research scripts | `/mnt/Home/GitHub/MoonSea/tools/` |
 | Anything made from the disc | `/mnt/Home/GitHub/MoonSea/disc-derived/` |
-| The game | `/mnt/Home/GitHub/Chronicle` (its own rules: `CLAUDE.local.md`, `docs/`) |
+| The game's code | `port/` (how it works: `docs/PC.md` and the framework docs) |
 
 Scratch work goes in your own temporary space. Research that must last goes in MoonSea.
 
@@ -72,7 +73,7 @@ Before a change is offered for commit, another agent reviews it. The owner asked
 - No PS2 rendering if it can be helped. No GS draw state, TEXA, VRAM identity or palette logic in the renderer. No PS2
   emulation of any kind, and nothing copied from PCSX2: read it for understanding only.
 - Noktus's public headers hold no PS2 terms and no Chronicle or Kazarov types: `tools/check_interface.sh` must pass.
-- Game code reaches the renderer only through Chronicle's `port/src/render`: `tools/check_boundary.sh` must pass.
+- Game code reaches the renderer only through `port/src/render`: `tools/check_boundary.sh` must pass.
 - PBR standards win. Get as close to Chronicle as possible without breaking them.
 - The look target is today's Chronicle, not raw PS2 output.
 - If lighting must change, keep artist intent. If you're unsure of the intent, ask.
@@ -94,13 +95,11 @@ Before a change is offered for commit, another agent reviews it. The owner asked
 
 ## Chronicle and Kazarov
 
-- Chronicle's rules apply to anything done in that repo. Read its `CLAUDE.local.md` first.
-- Chronicle-side work happens on its `noktus` branch, based on `testing`.
-- Never edit `ps2/src` for the port.
+- The game's code is `port/`, the port's own copy of the game. The PS2 matching decompilation (`ps2/`) stays in the Chronicle
+  repository and isn't here.
 - Don't change `tools/kazarov`. Kazarov belongs to Adubbz and is shared with ChronicleTwo. Noktus may use its code, keeping
   its MIT notice and leaving PS2-shaped code behind.
-- Plan for a divorce from both. Noktus's interfaces must not depend on them.
-- Never copy Chronicle code into this repo: see "What a divorce can take from Chronicle" in `docs/DECISIONS.md`.
+- Plan for a divorce from Kazarov. The renderer's interfaces (`include/`) must not depend on it or on the game.
 - Credit the Chronicle project and its contributors in `CREDITS.md`. Nothing here is ever sold.
 - If a Kazarov change would help Adubbz, add it to `kazarov-suggestions.md` and tell the owner. The owner decides what
   to bring to Adubbz.
@@ -108,9 +107,9 @@ Before a change is offered for commit, another agent reviews it. The owner asked
 
 ## Git
 
-- The remote is the owner's private `SirFancyBacon/noktus-nimbus`.
+- The remote is the owner's `SirFancyBacon/noktus-nimbus`, public since 2026-11-28.
 - Ask before every commit. Work on the checked-out branch, with no side branches or worktrees unless the owner agrees.
-- Never run `git stash` or `git stash pop` in Chronicle: the owner keeps their own `stash@{0}`.
+- Never run `git stash` or `git stash pop`: the owner keeps their own stashes.
 - No AI attribution anywhere: no co-author lines or generated-by lines in commits or PR descriptions, whatever your
   tool's defaults say.
 - The owner pushes, force pushes and opens PRs.
@@ -118,7 +117,7 @@ Before a change is offered for commit, another agent reviews it. The owner asked
 ## Practical limits
 
 - Run tests with `ctest -j4` at most, or filtered tests. More runs the machine out of memory.
-- The owner tests Chronicle in the system Flatpak on Linux, and HDR on Windows.
+- The owner tests the game in the system Flatpak on Linux, and HDR on Windows.
 
 ## Writing docs
 

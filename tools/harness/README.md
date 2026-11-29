@@ -1,11 +1,11 @@
 # Comparison harness
 
-Captures a fixed set of scenes from a Chronicle build and compares them with a reference, pixel by pixel. It's how each
+Captures a fixed set of scenes from a build of the game and compares them with a reference, pixel by pixel. It's how each
 step in [BUILD_ORDER.md](../../docs/BUILD_ORDER.md) proves it changed nothing, or shows what it changed.
 
 ## Use
 
-Build Chronicle's `darkcloud` into `port/build/sdk-test`, then:
+Build `darkcloud` into `port/build/sdk-test`, then:
 
     tools/harness/run.sh <label>
 
@@ -74,16 +74,12 @@ Each stop's log is searched for crashes, assertions, files the game couldn't ope
 line is checked for draws it skipped, dropped or couldn't take, and the pass trace (above) for draws outside the count. On the host, `report` adds
 pictures that came out black, writes `tour.md` with the findings by kind and by stop, and writes a contact sheet per group to `sheets/`.
 
-    sdk.sh "python3 tools/harness/tour.py run --build <Chronicle>/port/build/sdk-release --out <MoonSea>/disc-derived/runs/<label>"
+    sdk.sh "python3 tools/harness/tour.py run --build port/build/sdk-release --out <MoonSea>/disc-derived/runs/<label>"
     python3 tools/harness/tour.py report <MoonSea>/disc-derived/runs/<label>
 
 `--only REGEX` runs the stops whose names match, and updates an earlier run's `tour.json`. The black pictures are found by `report`, so they're in
 `tour.md` alone. A sub map or interior reached without its story's state
 can stop where play never would, so a finding there is to be judged, not taken as a bug.
-
-## Which Noktus is compared
-
-`port/build/sdk-test` compiles Chronicle's pinned `tools/noktus`, not this checkout. To compare work not yet pinned, copy it into `tools/noktus` or move the pin first, then check the build has it (`nm -C darkcloud | grep` a new name): otherwise the old Noktus is compared with itself, which happened on 2026-11-08.
 
 ## References
 

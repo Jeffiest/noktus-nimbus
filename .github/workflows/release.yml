@@ -1,15 +1,12 @@
-# Releases (docs/BUILDING.md): the game built from Chronicle's noktus branch, with this repository at the commit that branch pins, for
-# Linux (in tools/linux-release's Ubuntu 22.04 container) and Windows, published here as noktus-<version>-<system>.zip, which the launcher
-# updates from, and as a Flatpak bundle, noktus-<version>-x86_64.flatpak.
+# Releases (docs/BUILDING.md): the game built from this repository's main branch, for Linux (in tools/linux-release's Ubuntu 22.04
+# container) and Windows, published here as noktus-<version>-<system>.zip, which the launcher updates from, and as a Flatpak bundle,
+# noktus-<version>-x86_64.flatpak.
 #
-# - Each night: a nightly, a pre-release, when Chronicle's noktus branch has changed since the last; the oldest nightlies beyond 14 go.
+# - Each night: a nightly, a pre-release, when main has changed since the last; the oldest nightlies beyond 14 go.
 # - By hand (Run workflow): with no version, a nightly now; with a version (1.0.0, or 1.0.0-rc.1), a release of it, made as a draft for its
 #   notes to be checked and published from the Releases page. Its pre-release box decides who gets it: Stable follows releases not marked so.
 #   A release candidate is a full release until the first full release, a pre-release after it (tools/release/plan.py).
-# - Notes: from CHANGELOG.md at the Noktus commit built (tools/release/changelog.py): a nightly lists Unreleased, a release its own section.
-#
-# Chronicle's .gitmodules names this repository by SSH, for development; here every submodule is fetched over https. Chronicle is read with
-# this repository's own token, which reaches it only while it's public: were it made private, the workflow would need a token for it.
+# - Notes: from CHANGELOG.md at the commit built (tools/release/changelog.py): a nightly lists Unreleased, a release its own section.
 name: Release
 
 on:
@@ -21,12 +18,12 @@ on:
         description: "A release's version (1.0.0, 1.0.0-rc.1); empty for a nightly"
         required: false
         default: ""
-      chronicle_ref:
-        description: "Chronicle's branch or commit to build"
+      ref:
+        description: "The branch or commit to build"
         required: false
-        default: noktus
+        default: main
       force:
-        description: "Build a nightly even if Chronicle hasn't changed"
+        description: "Build a nightly even if nothing has changed"
         type: boolean
         default: false
 
@@ -36,9 +33,6 @@ permissions:
 concurrency:
   group: release
   cancel-in-progress: false
-
-env:
-  CHRONICLE: SirFancyBacon/Chronicle
 
 jobs:
   plan:
@@ -52,7 +46,7 @@ jobs:
       prerelease: ${{ steps.plan.outputs.prerelease }}
       draft: ${{ steps.plan.outputs.draft }}
       prune: ${{ steps.plan.outputs.prune }}
-      chronicle: ${{ steps.plan.outputs.chronicle }}
+      commit: ${{ steps.plan.outputs.commit }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -63,22 +57,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
-          REF: ${{ inputs.chronicle_ref || 'noktus' }}
+          REF: ${{ inputs.ref || 'main' }}
           FORCE: ${{ inputs.force && '--force' || '' }}
         run: |
           set -euo pipefail
           # The commit to build: a branch's head, or a commit as given.
           if [[ "$REF" =~ ^[0-9a-f]{40}$ ]]; then
-            chronicle=$REF
+            commit=$REF
           else
-            chronicle=$(git ls-remote "https://github.com/$CHRONICLE.git" "refs/heads/$REF" | cut -f1)
+            commit=$(git ls-remote "https://github.com/$GITHUB_REPOSITORY.git" "refs/heads/$REF" | cut -f1)
           fi
-          if [ -z "$chronicle" ]; then
-            echo "No branch $REF in $CHRONICLE" >&2
+          if [ -z "$commit" ]; then
+            echo "No branch $REF in $GITHUB_REPOSITORY" >&2
             exit 1
           fi
           gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[]' | jq -s . > releases.json
-          python3 tools/release/plan.py --releases releases.json --chronicle "$chronicle" --date "$(date -u +%Y%m%d)" \
+          python3 tools/release/plan.py --releases releases.json --commit "$commit" --date "$(date -u +%Y%m%d)" \
             --version "$VERSION" $FORCE | tee -a "$GITHUB_OUTPUT"
 
   linux:
@@ -87,25 +81,12 @@ jobs:
     if: needs.plan.outputs.build == 'true'
     runs-on: ubuntu-24.04
     steps:
-      - name: Check out Chronicle
+      - name: Check out the commit
         uses: actions/checkout@v7
         with:
-          repository: ${{ env.CHRONICLE }}
-          ref: ${{ needs.plan.outputs.chronicle }}
-          submodules: false
+          ref: ${{ needs.plan.outputs.commit }}
+          submodules: true
           persist-credentials: false
-
-      - name: Fetch the submodules over https
-        shell: bash
-        env:
-          TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          # Development fetches by SSH; here https, with this workflow's token, which can read this repository.
-          git config --global url."https://github.com/".insteadOf "git@github.com:"
-          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
-          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" submodule update --init tools/kazarov tools/noktus
-          git submodule status
 
       - name: Build in the Ubuntu 22.04 container
         run: tools/linux-release/build.sh "${{ needs.plan.outputs.version }}" port/build/linux-release
@@ -125,25 +106,12 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - name: Check out Chronicle
+      - name: Check out the commit
         uses: actions/checkout@v7
         with:
-          repository: ${{ env.CHRONICLE }}
-          ref: ${{ needs.plan.outputs.chronicle }}
-          submodules: false
+          ref: ${{ needs.plan.outputs.commit }}
+          submodules: true
           persist-credentials: false
-
-      - name: Fetch the submodules over https
-        shell: bash
-        env:
-          TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          # Development fetches by SSH; here https, with this workflow's token, which can read this repository.
-          git config --global url."https://github.com/".insteadOf "git@github.com:"
-          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
-          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" submodule update --init tools/kazarov tools/noktus
-          git submodule status
 
       # The Vulkan loader is fetched to link against only: a player's GPU driver installs its own, so the release doesn't carry one.
       - name: Install the toolchain and libraries
@@ -186,25 +154,16 @@ jobs:
       image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-26.08
       options: --privileged
     steps:
-      - name: Check out Chronicle
+      - name: Check out the commit
         uses: actions/checkout@v7
         with:
-          repository: ${{ env.CHRONICLE }}
-          ref: ${{ needs.plan.outputs.chronicle }}
-          submodules: false
+          ref: ${{ needs.plan.outputs.commit }}
+          submodules: true
           persist-credentials: false
 
-      - name: Fetch the submodules over https
-        shell: bash
-        env:
-          TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          # The container's user doesn't own the workspace.
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          git config --global url."https://github.com/".insteadOf "git@github.com:"
-          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
-          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" submodule update --init tools/kazarov tools/noktus
+      # The container's user doesn't own the workspace, which git then refuses to read.
+      - name: Trust the workspace
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       # The release's version, as the ZIPs' builds get it: the launcher says which it is.
       - name: Give the build its version
@@ -244,21 +203,18 @@ jobs:
           TAG: ${{ needs.plan.outputs.tag }}
           VERSION: ${{ needs.plan.outputs.version }}
           KIND: ${{ needs.plan.outputs.kind }}
-          CHRONICLE_COMMIT: ${{ needs.plan.outputs.chronicle }}
+          COMMIT: ${{ needs.plan.outputs.commit }}
           PRERELEASE: ${{ needs.plan.outputs.prerelease }}
           DRAFT: ${{ needs.plan.outputs.draft }}
           FLATPAK: ${{ needs.flatpak.result }}
         run: |
           set -euo pipefail
-          # The tag goes on the Noktus commit the build used: the one Chronicle pins.
-          noktus=$(gh api "repos/$CHRONICLE/contents/tools/noktus?ref=$CHRONICLE_COMMIT" --jq .sha)
           flags=()
           [ "$PRERELEASE" = true ] && flags+=(--prerelease)
           [ "$DRAFT" = true ] && flags+=(--draft)
-          # What changed, from CHANGELOG.md as the build's Noktus commit has it: Unreleased for a nightly, the release's own section (or
-          # Unreleased, until it has one) for a release. A pin from before the changelog has neither file; either way, without them, or
-          # if the script fails, the notes say what they said before.
-          raw() { gh api "repos/$GITHUB_REPOSITORY/contents/$1?ref=$noktus" -H "Accept: application/vnd.github.raw" > "$2"; }
+          # What changed, from CHANGELOG.md as the built commit has it: Unreleased for a nightly, the release's own section (or Unreleased,
+          # until it has one) for a release. If the script fails, the notes say what they said before.
+          raw() { gh api "repos/$GITHUB_REPOSITORY/contents/$1?ref=$COMMIT" -H "Accept: application/vnd.github.raw" > "$2"; }
           changes=""
           if raw CHANGELOG.md changelog.md && raw tools/release/changelog.py changelog.py; then
             if [ "$KIND" = nightly ]; then
@@ -279,10 +235,10 @@ jobs:
           if [ "$FLATPAK" != success ]; then
             notes="$notes"$'\n\n'"This release has no Flatpak: its build failed."
           fi
-          notes="$notes"$'\n\n'"Built from Chronicle $CHRONICLE_COMMIT with Noktus $noktus."
+          notes="$notes"$'\n\n'"Built from $COMMIT."
           shopt -s nullglob
           files=(assets/*.zip assets/*.flatpak)
-          gh release create "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --target "$noktus" --title "$title" --notes "$notes" "${flags[@]}"
+          gh release create "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --target "$COMMIT" --title "$title" --notes "$notes" "${flags[@]}"
 
       - name: Delete the oldest nightlies
         if: needs.plan.outputs.prune != ''

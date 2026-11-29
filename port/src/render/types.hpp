@@ -3,7 +3,7 @@
 #include "gfx/gfx.hpp"
 
 // The renderer's types and constants as game code names them, so that game code says nothing of which renderer is behind them. The calls it makes
-// are in render/renderer_calls.hpp and render/passes.hpp. tools/check_boundary.sh in Noktus Nimbus keeps game code to these.
+// are in render/renderer_calls.hpp and render/passes.hpp. tools/check_boundary.sh keeps game code to these.
 
 namespace dc::render {
 

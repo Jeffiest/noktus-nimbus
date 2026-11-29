@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Plans a release for .github/workflows/release.yml: what version it is, whether to build it, and which old nightlies to delete.
 
-  plan.py --releases <GitHub's releases, as JSON> --chronicle <commit> --date <YYYYMMDD> [--version <version>] [--force]
+  plan.py --releases <GitHub's releases, as JSON> --commit <commit> --date <YYYYMMDD> [--version <version>] [--force]
 
 Without --version it's a nightly (docs/BUILDING.md, "Versions"): after the full release X.Y.Z it's X.Y.(Z+1)-nightly.<date>, after a
 pre-release tag T it's T.nightly.<date>, so it sorts after the release it was built after and before the next. Before any release the base
-is 0.0.0. It isn't built when the newest nightly was built from the same Chronicle commit, unless --force. With --version it's a release of
+is 0.0.0. It isn't built when the newest nightly was built from the same commit, unless --force. With --version it's a release of
 that version, made as a draft for the owner to check its notes and publish: a pre-release if it has a pre-release part (-rc.N) and a full
 release came before it, so that release candidates are Stable's until the first full release. Writes key=value lines for GitHub's step
 outputs.
@@ -18,8 +18,9 @@ import re
 import sys
 
 KEEP_NIGHTLIES = 14
-# Anchored to the publish step's own line: the notes above it come from CHANGELOG.md, whose words could name Chronicle.
-BUILT_FROM = re.compile(r"Built from Chronicle ([0-9a-f]{40})")
+# Anchored to the publish step's own line: the notes above it come from CHANGELOG.md, whose words could name a commit. Nightlies from before
+# Chronicle joined this repository say "Built from Chronicle <its commit>", which no commit here matches.
+BUILT_FROM = re.compile(r"^Built from (?:Chronicle )?([0-9a-f]{40})", re.MULTILINE)
 
 
 def parse(tag):
@@ -55,14 +56,14 @@ def is_nightly(version):
     return any(p.lower() == "nightly" for p in version[1])
 
 
-def plan(releases, chronicle, date, version=None, force=False):
+def plan(releases, commit, date, version=None, force=False):
     known = []  # (version, release) for each release with a readable version
     for release in releases:
         parsed = parse(release.get("tag_name", ""))
         if parsed:
             known.append((parsed, release))
     tags = {release.get("tag_name") for release in releases}
-    out = {"chronicle": chronicle}
+    out = {"commit": commit}
 
     if version:
         parsed = parse(version)
@@ -83,7 +84,7 @@ def plan(releases, chronicle, date, version=None, force=False):
     nightlies = sorted((v for v in known if is_nightly(v[0]) and not v[1].get("draft")), key=lambda v: key(v[0]), reverse=True)
     if nightlies and not force:
         match = BUILT_FROM.search(nightlies[0][1].get("body") or "")
-        if match and match.group(1) == chronicle:
+        if match and match.group(1) == commit:
             out.update(build="false", reason=f"the newest nightly, {nightlies[0][1]['tag_name']}, is of this commit already")
             return out
 
@@ -121,11 +122,13 @@ def test():
         ([rel("v1.0.0"), rel("v1.0.0-rc.1"), rel("v0.9.0")], {}, "1.0.1-nightly.20261128"),
         ([rel("v1.1.0-rc.2"), rel("v1.0.0")], {}, "1.1.0-rc.2.nightly.20261128"),
         ([rel("v1.0.0"), rel("v2.0.0", draft=True)], {}, "1.0.1-nightly.20261128"),
-        ([rel("v1.0.0"), rel("v1.0.1-nightly.20261128", "Built from Chronicle " + other)], {}, "1.0.1-nightly.20261128.2"),
-        ([rel("v1.0.0"), rel("v1.0.1-nightly.20261127", "Built from Chronicle " + sha)], {}, None),
-        ([rel("v1.0.0"), rel("v1.0.1-nightly.20261127", "Built from Chronicle " + sha)], {"force": True}, "1.0.1-nightly.20261128"),
+        ([rel("v1.0.0"), rel("v1.0.1-nightly.20261128", f"Built from {other}.")], {}, "1.0.1-nightly.20261128.2"),
+        ([rel("v1.0.0"), rel("v1.0.1-nightly.20261127", f"Built from {sha}.")], {}, None),
+        ([rel("v1.0.0"), rel("v1.0.1-nightly.20261127", f"Built from {sha}.")], {"force": True}, "1.0.1-nightly.20261128"),
         # The notes before the line, from the changelog, may name another commit: only the line counts.
-        ([rel("v1.0.0"), rel("v1.0.1-nightly.20261127", f"Chronicle {other}\n\nBuilt from Chronicle {sha}")], {}, None),
+        ([rel("v1.0.0"), rel("v1.0.1-nightly.20261127", f"See {other} and Built from {other}\n\nBuilt from {sha}.")], {}, None),
+        # A nightly from before the merge names Chronicle's commit, and the line's old wording is still read.
+        ([rel("v1.0.0"), rel("v1.0.1-nightly.20261127", f"Built from Chronicle {sha} with Noktus {other}.")], {}, None),
         ([rel("latest"), rel("v1.0.0")], {}, "1.0.1-nightly.20261128"),
         ([rel("v1.0.0")], {"version": "1.1.0"}, "1.1.0"),
         ([rel("v1.0.0")], {"version": "v1.1.0-rc.1"}, "1.1.0-rc.1"),
@@ -158,7 +161,7 @@ def test():
             failed += 1
             print(f"FAIL: {a} should sort before {b}")
     # Pruning: with 20 nightlies, the 7 oldest go, so that 14 remain with the new one.
-    many = [rel(f"v0.0.1-nightly.202611{d:02}", "Built from Chronicle " + other) for d in range(1, 21)]
+    many = [rel(f"v0.0.1-nightly.202611{d:02}", f"Built from {other}.") for d in range(1, 21)]
     pruned = plan(many, sha, "20261128")["prune"].split()
     if pruned != [f"v0.0.1-nightly.202611{d:02}" for d in range(7, 0, -1)]:
         failed += 1
@@ -177,7 +180,7 @@ def test():
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--releases")
-    parser.add_argument("--chronicle")
+    parser.add_argument("--commit")
     parser.add_argument("--date")
     parser.add_argument("--version", default="")
     parser.add_argument("--force", action="store_true")
@@ -187,9 +190,9 @@ def main():
         return test()
     with open(args.releases) as f:
         releases = json.load(f)
-    if not re.fullmatch(r"[0-9a-f]{40}", args.chronicle or "") or not re.fullmatch(r"\d{8}", args.date or ""):
-        raise SystemExit("plan: --chronicle takes a full commit, --date YYYYMMDD")
-    for k, v in plan(releases, args.chronicle, args.date, args.version or None, args.force).items():
+    if not re.fullmatch(r"[0-9a-f]{40}", args.commit or "") or not re.fullmatch(r"\d{8}", args.date or ""):
+        raise SystemExit("plan: --commit takes a full commit, --date YYYYMMDD")
+    for k, v in plan(releases, args.commit, args.date, args.version or None, args.force).items():
         print(f"{k}={v}")
     return 0
 

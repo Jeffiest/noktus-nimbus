@@ -9,6 +9,8 @@ Noktus Nimbus comes from the Chronicle project and is built on its contributors'
 
 [Chronicle](https://github.com/TheMoonPeople/Chronicle) is a decompilation of Dark Cloud (PS2), rebuilt as a native PC game: the game's own
 code, running without an emulator. Noktus Nimbus draws that game with a renderer of its own, in place of the PS2's way of drawing.
+This repository holds all of it: the game's code as Chronicle's port carries it (`port/`), the renderer, the converter that sets the
+game up from your disc, and the launcher. [docs/BUILDING.md](docs/BUILDING.md) says how to build it.
 
 The first stage keeps the picture as the game's artists made it. Only how it's drawn and how it moves are new:
 

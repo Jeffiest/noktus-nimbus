@@ -1,5 +1,33 @@
 cmake_minimum_required(VERSION 3.28)
-project(noktus_nimbus LANGUAGES CXX)
+
+# NOKTUS_GAME builds the game (port/, docs/PC.md) with everything below; off, the renderer, audio, converter and launcher alone, with
+# their own tests.
+option(NOKTUS_GAME "Build the game (port/) as well as the renderer, audio, converter and launcher" ON)
+# The game is clang's C++26, so a build with it takes clang unless told another compiler.
+if(NOKTUS_GAME AND NOT CMAKE_CXX_COMPILER AND NOT DEFINED ENV{CXX})
+    set(CMAKE_CXX_COMPILER clang++)
+endif()
+project(noktus_nimbus LANGUAGES C CXX)
+include(GNUInstallDirs)
+enable_testing()
+
+# This build's release version ("1.2.0", or "v1.2.0" as tagged), which a release build sets: the launcher's updates compare it with GitHub's
+# latest release, and the game shows it on the title screen. Empty, a developer's build.
+set(NOKTUS_RELEASE_VERSION "" CACHE STRING "This build's release version, for the launcher's updates; empty for a developer's build")
+
+if(NOKTUS_GAME)
+    # Allows local builds against another Kazarov checkout.
+    set(KAZAROV_SOURCE_DIR "${CMAKE_SOURCE_DIR}/tools/kazarov" CACHE PATH "Kazarov source tree")
+    get_filename_component(KAZAROV_SOURCE_DIR "${KAZAROV_SOURCE_DIR}" ABSOLUTE BASE_DIR "${CMAKE_SOURCE_DIR}")
+    # Everything the game links is built as it is: C++26, position-independent (darkcloud is a PIE).
+    set(CMAKE_CXX_STANDARD 26)
+    set(CMAKE_CXX_STANDARD_REQUIRED ON)
+    set(CMAKE_CXX_EXTENSIONS OFF)
+    set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+    set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+    # First, so the converter below takes its chronicle_zstd.
+    add_subdirectory(port)
+endif()
 
 add_library(noktus INTERFACE)
 target_include_directories(noktus INTERFACE include)
@@ -84,8 +112,8 @@ target_link_libraries(noktus_audio PUBLIC noktus PRIVATE SDL3::SDL3)
 
 # The converter: the game's data from the player's own disc, stage by stage (docs/LAUNCHER_PLAN.md). The launcher links it; noktus-convert is its
 # command line.
-# The textures are packed with zstd 1.5.7, as Chronicle's dcdata packs them, so the same pictures make the same bytes: Chronicle's own build
-# when Chronicle builds Noktus, otherwise fetched at the same hash and built from its sources alone (its CMake installs whatever is asked).
+# The textures are packed with zstd 1.5.7, as the game reads them: the game's own (cmake/ChronicleFormats.cmake) when it is built, otherwise
+# fetched at the same hash and built from its sources alone (its CMake installs whatever is asked).
 if(TARGET chronicle_zstd)
     set(NOKTUS_ZSTD chronicle_zstd)
 else()
@@ -166,10 +194,9 @@ if(NOKTUS_LAUNCHER)
         # As RUNPATH, as the game's is, so a player's LD_LIBRARY_PATH comes first for both.
         target_link_options(noktus_launcher PRIVATE -Wl,--enable-new-dtags)
     endif()
-    # Its updates (docs/LAUNCHER_PLAN.md, slice 9), compared with GitHub's latest release by this build's version ("1.2.0", or "v1.2.0" as
-    # tagged), which a release build sets: empty, a developer's build, never looks. Downloads go through WinHTTP on Windows; elsewhere through
-    # libcurl, opened at run time, so that the launcher needs it only to update.
-    set(NOKTUS_RELEASE_VERSION "" CACHE STRING "This build's release version, for the launcher's updates; empty for a developer's build")
+    # Its updates (docs/LAUNCHER_PLAN.md, slice 9), compared with GitHub's latest release by NOKTUS_RELEASE_VERSION: a developer's build
+    # never looks. Downloads go through WinHTTP on Windows; elsewhere through libcurl, opened at run time, so that the launcher needs it only
+    # to update.
     target_sources(noktus_launcher PRIVATE launcher/http.cpp launcher/unzip.cpp launcher/update.cpp)
     set_source_files_properties(launcher/update.cpp PROPERTIES COMPILE_DEFINITIONS "NOKTUS_RELEASE_VERSION=\"${NOKTUS_RELEASE_VERSION}\"")
     if(WIN32)
@@ -179,9 +206,20 @@ if(NOKTUS_LAUNCHER)
     endif()
 endif()
 
-if(PROJECT_IS_TOP_LEVEL)
-    enable_testing()
+# The launcher sets the game up, looks after its datapacks and starts it: beside the game, which it finds there.
+if(NOKTUS_GAME AND TARGET noktus_launcher)
+    set_target_properties(noktus_launcher PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+    install(TARGETS noktus_launcher RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+endif()
 
+# The renderer's and audio's own tests, which need a GPU and a window: off by default beside the game, whose tests run anywhere.
+if(NOKTUS_GAME)
+    set(noktus_tests_default OFF)
+else()
+    set(noktus_tests_default ON)
+endif()
+option(NOKTUS_TESTS "Build the renderer's and audio's own tests" ${noktus_tests_default})
+if(NOKTUS_TESTS)
     add_executable(noktus_interface_compiles tests/interface_compiles.cpp)
     target_link_libraries(noktus_interface_compiles PRIVATE noktus)
 

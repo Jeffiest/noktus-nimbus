@@ -1,13 +1,13 @@
 # Runs the tests that say why the game isn't showing on this machine, and writes one report to paste back.
 #
-#   powershell -ExecutionPolicy Bypass -File .\chronicle-report.ps1
-#   powershell -ExecutionPolicy Bypass -File .\chronicle-report.ps1 -Checkout D:\src\Chronicle
+#   powershell -ExecutionPolicy Bypass -File .\tools\windows\chronicle-report.ps1
+#   powershell -ExecutionPolicy Bypass -File .\tools\windows\chronicle-report.ps1 -Checkout D:\src\noktus-nimbus
 #
 # Each test opens the game on the title screen for a few seconds. Watch the window, then answer one question. The report holds text only: the
 # picture Noktus draws stays on this machine, and only how bright it is goes in.
 
 param(
-    [string]$Checkout = "$HOME\src\Chronicle",
+    [string]$Checkout = '',
     [string]$Config = 'windows-x64-release',
     [int]$Frames = 400,
     [int]$Seconds = 120
@@ -15,8 +15,11 @@ param(
 
 $ErrorActionPreference = 'Continue'
 
+if (-not $Checkout) {
+    $Checkout = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+}
 if (-not (Test-Path "$Checkout\run.bat")) {
-    Write-Host "No Chronicle checkout at $Checkout. Pass -Checkout, or run chronicle-windows.ps1 first."
+    Write-Host "No checkout at $Checkout. Pass -Checkout, or run chronicle-windows.ps1 first."
     exit 1
 }
 
@@ -113,7 +116,6 @@ function Invoke-Test([string]$Name, [string]$Why, [hashtable]$Settings, [string]
 
 Add-Line "Chronicle Windows report, $(Get-Date -Format 'yyyy-MM-dd HH:mm')"
 Add-Line "Chronicle: $(& git -C $Checkout log -1 --format='%h %s')"
-Add-Line "Noktus pin: $(& git -C "$Checkout\tools\noktus" log -1 --format='%h')"
 Add-Line "Windows: $((Get-CimInstance Win32_OperatingSystem).Caption) $((Get-CimInstance Win32_OperatingSystem).Version)"
 foreach ($gpu in Get-CimInstance Win32_VideoController) {
     Add-Line "GPU: $($gpu.Name), driver $($gpu.DriverVersion), $($gpu.CurrentHorizontalResolution)x$($gpu.CurrentVerticalResolution) at $($gpu.CurrentRefreshRate) Hz"

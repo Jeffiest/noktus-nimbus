@@ -1,11 +1,11 @@
 # PC port
 
-`PLATFORM=PC` builds the game's code as a native x64 Linux program with clang
+The top-level CMake builds the game's code as a native x64 Linux program with clang
 20, as C++26, on SDL3 and Vulkan 1.4 (`docs/MACOS.md` covers macOS on Apple
 Silicon, `docs/WINDOWS.md` x64 Windows). The port accepts PAL and NTSC game data;
 there is no region setting. The game runs 60 ticks a
 second, and the code that sped PAL up for its 50 Hz (`#ifdef PAL_TIMING` in
-ps2/src, which only the PS2 PAL build defines) is left out. `docs/PC_PORT_PLAN.md` is the plan it was built
+the Chronicle repository's ps2/src, which only the PS2 PAL build defines) is left out. `docs/PC_PORT_PLAN.md` is the plan it was built
 to and records the phases; this document describes what is built.
 
 ## Building and running
@@ -889,7 +889,7 @@ them.
 
 ## Rendering
 
-Noktus Nimbus (`tools/noktus`, documented in its own repository) draws the game, with the window or, in a headless run, into a picture.
+Noktus Nimbus (`src/`, documented in [ARCHITECTURE.md](ARCHITECTURE.md)) draws the game, with the window or, in a headless run, into a picture.
 Game code draws through `render::` (`render/passes.hpp` for draws, `render/renderer_calls.hpp` for everything else), which counts each draw
 against a pass and hands it to Noktus through `render/noktus_host.cpp`. The game's calls keep their PS2 terms up to that adapter.
 
@@ -1758,10 +1758,11 @@ initialises the maps, as op_a's constructor did).
 
 ## Layout
 
-The root `CMakeLists.txt` only picks the platform:
+The root `CMakeLists.txt` builds the game (`port/`) with the renderer, the
+converter and the launcher (`docs/BUILDING.md`):
 
-- `ps2/src` and `ps2/include` are the matching decompilation, built only by
-  `ps2/CMakeLists.txt` (with `ps2/cmake/`). The port does not compile them.
+- The matching decompilation, `ps2/src` and `ps2/include`, stays in the
+  Chronicle repository; this one doesn't hold it.
 - `port/src/game` and `port/include/game` are the port's own copy of the
   game's code and headers, forked from `ps2/src` and `ps2/include`. Changes
   the port needs are made there directly; nothing is shared with the PS2
@@ -1962,7 +1963,7 @@ which verifies every image byte for byte.
 ## Game data
 
 The game reads extracted files from a plain directory or a sibling `data.zip` archive, not from the disc.
-Noktus's launcher (`port/build/pc/noktus-launcher`, built from `tools/noktus` beside the game) makes it, in its
+Noktus's launcher (`port/build/pc/noktus-launcher`, built from `launcher/` beside the game) makes it, in its
 Setup page or from a shell:
 
 ```sh

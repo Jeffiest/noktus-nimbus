@@ -14,7 +14,7 @@ features listed in `tools/kazarov/src/cpp/gfx/README.md`, "Device", is required.
 The build system is Kazarov, a submodule at `tools/kazarov`. A clone needs it:
 
 ```bat
-git clone --recurse-submodules https://github.com/TheMoonPeople/Chronicle.git
+git clone --recurse-submodules https://github.com/SirFancyBacon/noktus-nimbus.git
 ```
 
 or `git submodule update --init tools/kazarov` in an existing checkout. `build.bat`
