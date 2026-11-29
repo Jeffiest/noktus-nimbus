@@ -16,7 +16,8 @@ import re
 import sys
 
 KEEP_NIGHTLIES = 14
-BUILT_FROM = re.compile(r"Chronicle ([0-9a-f]{40})")
+# Anchored to the publish step's own line: the notes above it come from CHANGELOG.md, whose words could name Chronicle.
+BUILT_FROM = re.compile(r"Built from Chronicle ([0-9a-f]{40})")
 
 
 def parse(tag):
@@ -115,9 +116,11 @@ def test():
         ([rel("v1.0.0"), rel("v1.0.0-rc.1"), rel("v0.9.0")], {}, "1.0.1-nightly.20261128"),
         ([rel("v1.1.0-rc.2"), rel("v1.0.0")], {}, "1.1.0-rc.2.nightly.20261128"),
         ([rel("v1.0.0"), rel("v2.0.0", draft=True)], {}, "1.0.1-nightly.20261128"),
-        ([rel("v1.0.0"), rel("v1.0.1-nightly.20261128", "Chronicle " + other)], {}, "1.0.1-nightly.20261128.2"),
-        ([rel("v1.0.0"), rel("v1.0.1-nightly.20261127", "Chronicle " + sha)], {}, None),
-        ([rel("v1.0.0"), rel("v1.0.1-nightly.20261127", "Chronicle " + sha)], {"force": True}, "1.0.1-nightly.20261128"),
+        ([rel("v1.0.0"), rel("v1.0.1-nightly.20261128", "Built from Chronicle " + other)], {}, "1.0.1-nightly.20261128.2"),
+        ([rel("v1.0.0"), rel("v1.0.1-nightly.20261127", "Built from Chronicle " + sha)], {}, None),
+        ([rel("v1.0.0"), rel("v1.0.1-nightly.20261127", "Built from Chronicle " + sha)], {"force": True}, "1.0.1-nightly.20261128"),
+        # The notes before the line, from the changelog, may name another commit: only the line counts.
+        ([rel("v1.0.0"), rel("v1.0.1-nightly.20261127", f"Chronicle {other}\n\nBuilt from Chronicle {sha}")], {}, None),
         ([rel("latest"), rel("v1.0.0")], {}, "1.0.1-nightly.20261128"),
         ([rel("v1.0.0")], {"version": "1.1.0"}, "1.1.0"),
         ([rel("v1.0.0")], {"version": "v1.1.0-rc.1"}, "1.1.0-rc.1"),
@@ -137,7 +140,7 @@ def test():
             failed += 1
             print(f"FAIL: {a} should sort before {b}")
     # Pruning: with 20 nightlies, the 7 oldest go, so that 14 remain with the new one.
-    many = [rel(f"v0.0.1-nightly.202611{d:02}", "Chronicle " + other) for d in range(1, 21)]
+    many = [rel(f"v0.0.1-nightly.202611{d:02}", "Built from Chronicle " + other) for d in range(1, 21)]
     pruned = plan(many, sha, "20261128")["prune"].split()
     if pruned != [f"v0.0.1-nightly.202611{d:02}" for d in range(7, 0, -1)]:
         failed += 1

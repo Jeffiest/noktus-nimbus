@@ -1,0 +1,41 @@
+# Changelog
+
+What changes for players, release by release. Nightlies list what's under Unreleased so far.
+
+A change players will notice gets a line under Unreleased, in the group it fits (Added, Changed, Fixed), when it's committed. Before a
+release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY-MM-DD>` turns Unreleased into that release's section
+(docs/BUILDING.md, "Releases").
+
+## Unreleased
+
+### Added
+
+- The title screen shows the game's version under the copyright lines, and the game's log starts with it.
+- The launcher offers to copy your saves from Chronicle, from where Chronicle keeps them or from a folder you choose.
+- A game started from the launcher writes its log to `chronicle.log` in the save folder; the run before is kept as
+  `chronicle.previous.log`. The Play page's button opens that folder.
+- Mod makers can export the game's textures as PNG: Mods page, For mod makers.
+- Every release comes with a Flatpak, `noktus-<version>-x86_64.flatpak`.
+- A player guide, [docs/PLAYING.md](https://github.com/SirFancyBacon/noktus-nimbus/blob/main/docs/PLAYING.md): controls, options, HDR and logs.
+
+### Changed
+
+- The release is called Noktus Nimbus, and its Flatpak is now `io.github.sirfancybacon.noktus-nimbus`.
+- The Quality of Life pack is on by default. Enhanced Fishing stays off.
+- Volume at 100% is now 80% of the sound's full level, which was too loud.
+- With V-Sync on, Frame Limit's default reads Refresh Rate, since frames wait for the display.
+- About fifty fixes to the German, French, Spanish and Italian text, checked against the English and the disc's own words.
+
+### Fixed
+
+- The Genie's worshippers' claws flickered for a frame in the opening with Smooth Motion on.
+- In towns, the modern shadows turned back into the game's own while paused, in the menu, as a door opened or as the time of day changed.
+- In a wide window, the sides of the opening's Atla explanation and its pictures of the ruined village were black or showed stars past
+  the picture.
+- Cloth on a distant character didn't fade into the fog.
+- The debug floor select crashed on a floor that brings out a character who hasn't joined yet, and that character's weapon warning beeped
+  without stopping.
+
+## 1.0.0-rc.1 (2026-11-29)
+
+The first release candidate. Needs your own copy of Dark Cloud (PAL), as an ISO or the disc.

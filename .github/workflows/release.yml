@@ -4,7 +4,8 @@
 #
 # - Each night: a nightly, a pre-release, when Chronicle's noktus branch has changed since the last; the oldest nightlies beyond 14 go.
 # - By hand (Run workflow): with no version, a nightly now; with a version (1.0.0, or 1.0.0-rc.1), a release of it, made as a draft for its
-#   notes to be written and published from the Releases page. Its pre-release box decides who gets it: Stable follows releases not marked so.
+#   notes to be checked and published from the Releases page. Its pre-release box decides who gets it: Stable follows releases not marked so.
+# - Notes: from CHANGELOG.md at the Noktus commit built (tools/release/changelog.py): a nightly lists Unreleased, a release its own section.
 #
 # Chronicle's .gitmodules names this repository by SSH, for development; here every submodule is fetched over https. Chronicle is read with
 # this repository's own token, which reaches it only while it's public: were it made private, the workflow would need a token for it.
@@ -253,12 +254,25 @@ jobs:
           flags=()
           [ "$PRERELEASE" = true ] && flags+=(--prerelease)
           [ "$DRAFT" = true ] && flags+=(--draft)
+          # What changed, from CHANGELOG.md as the build's Noktus commit has it: Unreleased for a nightly, the release's own section (or
+          # Unreleased, until it has one) for a release. A pin from before the changelog has neither file; either way, without them, or
+          # if the script fails, the notes say what they said before.
+          raw() { gh api "repos/$GITHUB_REPOSITORY/contents/$1?ref=$noktus" -H "Accept: application/vnd.github.raw" > "$2"; }
+          changes=""
+          if raw CHANGELOG.md changelog.md && raw tools/release/changelog.py changelog.py; then
+            if [ "$KIND" = nightly ]; then
+              changes=$(python3 -I changelog.py notes changelog.md) || changes=""
+            else
+              changes=$(python3 -I changelog.py notes changelog.md --version "$VERSION") || changes=""
+            fi
+          fi
           if [ "$KIND" = nightly ]; then
             title="Nightly $VERSION"
             notes="A nightly build: the newest work, less tested than a release."
+            [ -n "$changes" ] && notes="$notes"$'\n\n'"Changed since the last release:"$'\n\n'"$changes"
           else
             title="$VERSION"
-            notes="Notes to write before publishing."
+            notes=${changes:-"Notes to write before publishing."}
           fi
           # plan.py finds the commit a nightly was built from in this line.
           if [ "$FLATPAK" != success ]; then

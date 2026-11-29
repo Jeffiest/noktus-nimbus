@@ -75,8 +75,14 @@ The `Release` workflow (`.github/workflows/release.yml`) builds and publishes re
   - with no version, a nightly now;
   - with a version (`1.0.0`, `1.0.0-rc.1`), a release of it, made as a **draft**.
 
-  Write a draft's notes on the Releases page, then publish it. Its pre-release box decides who gets it: the launcher's Stable channel
+  Check a draft's notes on the Releases page, then publish it. Its pre-release box decides who gets it: the launcher's Stable channel
   follows only releases not marked as pre-releases.
+- **Notes:** from [CHANGELOG.md](../CHANGELOG.md), as the Noktus commit built has it. A nightly's list what's under Unreleased; a release's
+  are its own section. Before running a release, give it that section, commit it, and move Chronicle's pin to that commit:
+
+      tools/release/changelog.py release CHANGELOG.md 1.0.0-rc.2 --date 2026-11-30
+
+  Without its own section, a release's draft lists Unreleased. `changelog.py --test` runs its cases.
 - **Which version:** `tools/release/plan.py` works out each version (`plan.py --test` runs its cases).
 
 The Linux build runs in an Ubuntu 22.04 container (`tools/linux-release/` in Chronicle):
