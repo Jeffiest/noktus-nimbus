@@ -37,6 +37,8 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
 - Cloth on a distant character didn't fade into the fog.
 - The debug floor select crashed on a floor that brings out a character who hasn't joined yet, and that character's weapon warning beeped
   without stopping.
+- The floor select showed no limit, or the wrong one, on nine floors that always call one character: Shipwreck 5 and 12, Moon Sea 4 and
+  11, and the Gallery of Time's 300 to 356 Years Ago.
 
 ## 1.0.0-rc.1 (2026-11-29)
 

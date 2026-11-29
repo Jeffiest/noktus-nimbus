@@ -5,6 +5,7 @@
 # - Each night: a nightly, a pre-release, when Chronicle's noktus branch has changed since the last; the oldest nightlies beyond 14 go.
 # - By hand (Run workflow): with no version, a nightly now; with a version (1.0.0, or 1.0.0-rc.1), a release of it, made as a draft for its
 #   notes to be checked and published from the Releases page. Its pre-release box decides who gets it: Stable follows releases not marked so.
+#   A release candidate is a full release until the first full release, a pre-release after it (tools/release/plan.py).
 # - Notes: from CHANGELOG.md at the Noktus commit built (tools/release/changelog.py): a nightly lists Unreleased, a release its own section.
 #
 # Chronicle's .gitmodules names this repository by SSH, for development; here every submodule is fetched over https. Chronicle is read with

@@ -76,7 +76,8 @@ The `Release` workflow (`.github/workflows/release.yml`) builds and publishes re
   - with a version (`1.0.0`, `1.0.0-rc.1`), a release of it, made as a **draft**.
 
   Check a draft's notes on the Releases page, then publish it. Its pre-release box decides who gets it: the launcher's Stable channel
-  follows only releases not marked as pre-releases.
+  follows only releases not marked as pre-releases. Until the first full release, a release candidate (`1.0.0-rc.2`) is made as a full
+  release, for Stable; after it, a version with `-rc.N` or another pre-release part is made a pre-release.
 - **Notes:** from [CHANGELOG.md](../CHANGELOG.md), as the Noktus commit built has it. A nightly's list what's under Unreleased; a release's
   are its own section. Before running a release, give it that section, commit it, and move Chronicle's pin to that commit:
 

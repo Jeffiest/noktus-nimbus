@@ -6,7 +6,9 @@
 Without --version it's a nightly (docs/BUILDING.md, "Versions"): after the full release X.Y.Z it's X.Y.(Z+1)-nightly.<date>, after a
 pre-release tag T it's T.nightly.<date>, so it sorts after the release it was built after and before the next. Before any release the base
 is 0.0.0. It isn't built when the newest nightly was built from the same Chronicle commit, unless --force. With --version it's a release of
-that version, made as a draft for the owner to write its notes and publish. Writes key=value lines for GitHub's step outputs.
+that version, made as a draft for the owner to check its notes and publish: a pre-release if it has a pre-release part (-rc.N) and a full
+release came before it, so that release candidates are Stable's until the first full release. Writes key=value lines for GitHub's step
+outputs.
 
   plan.py --test  runs its own cases."""
 
@@ -71,7 +73,10 @@ def plan(releases, chronicle, date, version=None, force=False):
         tag = "v" + text(parsed)
         if tag in tags:
             raise SystemExit(f"plan: {tag} is released already")
-        out.update(build="true", kind="release", version=text(parsed), tag=tag, prerelease="true" if parsed[1] else "false",
+        # Before the first full release, its candidates are the release Stable players follow (the owner's call); after it, a version
+        # with a pre-release part (1.1.0-rc.1) is a pre-release.
+        released = any(not v[0][1] and not v[1].get("draft") for v in known)
+        out.update(build="true", kind="release", version=text(parsed), tag=tag, prerelease="true" if parsed[1] and released else "false",
                    draft="true", prune="")
         return out
 
@@ -132,6 +137,19 @@ def test():
         if result != want:
             failed += 1
             print(f"FAIL: {[r['tag_name'] for r in releases]} {options}: {result}, wanted {want}")
+    # Release candidates are full releases, which Stable follows, until the first full release; nightlies and drafts don't count as one.
+    boxes = [
+        ([], "1.0.0-rc.2", "false"),
+        ([rel("v1.0.0-rc.1"), rel("v1.0.0-rc.1.nightly.20261128")], "1.0.0-rc.2", "false"),
+        ([rel("v1.0.0", draft=True)], "1.0.0-rc.2", "false"),
+        ([rel("v1.0.0")], "1.1.0-rc.1", "true"),
+        ([rel("v1.0.0-rc.2")], "1.0.0", "false"),
+    ]
+    for releases, version, want in boxes:
+        got = plan(releases, sha, "20261128", version=version)["prerelease"]
+        if got != want:
+            failed += 1
+            print(f"FAIL: {version} after {[r['tag_name'] for r in releases]}: prerelease {got}, wanted {want}")
     # Ordering agrees with the launcher's: each sorts after the one before.
     order = ["0.0.1-nightly.20261128", "1.0.0-rc.1", "1.0.0-rc.1.nightly.20261128", "1.0.0-rc.1.nightly.20261129", "1.0.0-rc.2", "1.0.0",
              "1.0.1-nightly.20261128", "1.0.1-nightly.20261128.2", "1.0.1-nightly.20261129", "1.0.1"]
@@ -152,7 +170,7 @@ def test():
             print(f"FAIL: {bad} accepted as a release version")
         except SystemExit:
             pass
-    print(f"plan: {len(cases) + len(order) + 3} cases, {failed} failed")
+    print(f"plan: {len(cases) + len(boxes) + len(order) + 3} cases, {failed} failed")
     return 1 if failed else 0
 
 
