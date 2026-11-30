@@ -1,27 +1,23 @@
 # Noktus Nimbus
 
-A modern renderer for the Chronicle port of Dark Cloud, replacing every PS2-style rendering system: physically based
-lighting, real shadows, HDR, and better water, while keeping the game's look and the artists' intent.
+A modern port of the game Dark Cloud by Level-5.
+physically based lighting, real shadows, HDR, and better water
 
-Noktus Nimbus comes from the Chronicle project and is built on its contributors' work: see [CREDITS.md](CREDITS.md). It is not for sale, and never will be.
+Noktus Nimbus comes from the Chronicle project and is built on its contributors' work: see [CREDITS.md](CREDITS.md).
 
 ## What it is
 
 [Chronicle](https://github.com/TheMoonPeople/Chronicle) is a decompilation of Dark Cloud (PS2), rebuilt as a native PC game: the game's own
-code, running without an emulator. Noktus Nimbus draws that game with a renderer of its own, in place of the PS2's way of drawing.
-This repository holds all of it: the game's code as Chronicle's port carries it (`port/`), the renderer, the converter that sets the
-game up from your disc, and the launcher. [docs/BUILDING.md](docs/BUILDING.md) says how to build it.
+code, running without an emulator. 
+Noktus Nimbus is a refinement of that project with rebuilt rendering and ease of modding.
 
-The first stage keeps the picture as the game's artists made it. Only how it's drawn and how it moves are new:
-
+Some features:
 - any window size and aspect ratio, and a render resolution of its own;
 - smooth motion at any refresh rate, between the game's own ticks;
 - HDR on HDR displays, with a calibration screen;
 - sun shadows in towns, dungeons and interiors, and ambient occlusion;
 - lights that glow from their own shape, and rivers and lakes drawn as water;
 - graphics presets, the first chosen for your graphics card when the game first starts.
-
-A later stage adds what the PS2 couldn't do. It comes after 1.0.
 
 It comes with a launcher, which:
 
@@ -37,7 +33,7 @@ computer.
 
 - **Your own Dark Cloud disc** (PS2, the PAL release: the launcher won't set up an NTSC disc), as a disc image (`.iso`) or a folder of
   its files.
-- **Windows 10 or later, or Linux**, on a 64-bit x86 computer. macOS isn't supported.
+- **Windows 10 or later, or Linux**, on a 64-bit x86 computer.
 - **A graphics card with Vulkan 1.3.** A GeForce GTX 1060 or its equal plays it well.
 - **About 11 GB of free space** while the game is set up, and about 5.5 GB once it's done.
 
