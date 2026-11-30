@@ -12,7 +12,9 @@
 #include <fstream>
 #include <functional>
 #include <iterator>
+#include <limits>
 #include <map>
+#include <optional>
 #include <set>
 #include <span>
 #include <string>
@@ -21,6 +23,7 @@
 #include "data/data_read.hpp"
 #include "data/model_gltf.hpp"
 #include "dcdata.hpp"
+#include "model_math.hpp"
 #include "platform/paths.hpp"
 #include "platform_fixture.hpp"
 
@@ -573,6 +576,213 @@ TEST(ModelGltf, StrippedDataReadsBackAsTheDisc) {
     }
     EXPECT_EQ(differing, 0) << "of " << files.size() << " files";
     model_gltf::Reset();
+    dc::test::RestoreEnv(environment);
+    PathsReset();
+    PathsConfigure({.app_dir = "chronicle", .env_data = "DC_DATA", .env_save = "DC_SAVE"});
+    DataReadReset();
+}
+
+
+namespace {
+
+// A bundle's glTF and its buffer, read through the data.
+struct GltfFile {
+    nlohmann::json            doc;
+    std::vector<std::uint8_t> bin;
+};
+
+// Where a bundle's file sits in the data, as the runtime finds it: inside a pack's own folder for a pack member's.
+std::string OnDisk(std::string_view path) {
+    return dcdata::PublishedPath(path, [](std::string_view prefix) { return DataFileExists(prefix); });
+}
+
+std::optional<GltfFile> ReadGltf(const std::string &bundle) {
+    std::vector<std::uint8_t> bytes;
+    const std::string         path = OnDisk(bundle);
+    if (!DataReadReadFile(path, bytes)) {
+        return std::nullopt;
+    }
+    GltfFile file{.doc = nlohmann::json::parse(bytes.begin(), bytes.end()), .bin = {}};
+    // A model with nothing drawn has no buffer.
+    const std::string folder = path.substr(0, path.rfind('/') + 1);
+    if (file.doc.contains("buffers") && !DataReadReadFile(folder + file.doc["buffers"].at(0).at("uri").get<std::string>(), file.bin)) {
+        return std::nullopt;
+    }
+    return file;
+}
+
+std::vector<noktus::convert::Matrix> Matrices(const GltfFile &file, std::size_t accessor) {
+    const nlohmann::json &a = file.doc.at("accessors").at(accessor);
+    const nlohmann::json &view = file.doc.at("bufferViews").at(a.at("bufferView").get<std::size_t>());
+    const std::size_t     at = view.value("byteOffset", std::size_t{0}) + a.value("byteOffset", std::size_t{0});
+    std::vector<noktus::convert::Matrix> out(a.at("count").get<std::size_t>());
+    if (at > file.bin.size() || out.size() * sizeof(noktus::convert::Matrix) > file.bin.size() - at) {
+        ADD_FAILURE() << "an accessor runs past its buffer";
+        return {};
+    }
+    std::memcpy(out.data(), file.bin.data() + at, out.size() * sizeof(noktus::convert::Matrix));
+    return out;
+}
+
+noktus::convert::Matrix MatrixOf(const nlohmann::json &values) {
+    noktus::convert::Matrix m{};
+    for (std::size_t i = 0; i < 16; i++) {
+        m[i] = values.at(i).get<float>();
+    }
+    return m;
+}
+
+std::string Stem(const std::string &alias) {
+    const std::string name = alias.substr(alias.rfind('/') + 1);
+    return name.substr(0, name.rfind('.'));
+}
+
+} // namespace
+
+// Each published skin's inverse binds are the game's bind pose (issue #6): the pose's matrices chained as local matrices from the mesh's
+// parent through the frames its weight channels list, as MotionProc2 chains them, against the mesh's own local matrix. This checks the
+// published skins against that reading of MotionProc2, from the sidecar; a mesh skinned both ways at the same pose is the drawing's test.
+TEST(ModelGltf, EverySkinBindsAsTheGameDoes) {
+    const char *data = std::getenv("DC_MODEL_DATA");
+    if (data == nullptr) {
+        GTEST_SKIP() << "Set DC_MODEL_DATA to data that noktus-convert models has converted";
+    }
+    dc::test::EnvSnapshot environment = dc::test::SaveEnv("DC_DATA");
+    dc::test::SetEnv("DC_DATA", data, 1);
+    PathsReset();
+    PathsConfigure({.app_dir = "chronicle", .env_data = "DC_DATA", .env_save = "DC_SAVE"});
+    DataReadReset();
+
+    std::vector<std::uint8_t> bytes;
+    ASSERT_TRUE(DataReadReadFile("models.json", bytes));
+    const nlohmann::json  index = nlohmann::json::parse(bytes.begin(), bytes.end());
+    std::set<std::string> bundles;
+    for (const auto &[alias, entry] : index.items()) {
+        if (entry.at("kind") == "model" && InPart(entry.at("bundle"))) {
+            bundles.insert(entry.at("bundle").get<std::string>());
+        }
+    }
+    int   skins = 0;
+    int   unmatched = 0;
+    int   failures = 0;
+    float largest = 0.0f;
+    for (const std::string &bundle : bundles) {
+        const std::optional<GltfFile> gltf = ReadGltf(bundle);
+        std::vector<std::uint8_t>     side;
+        ASSERT_TRUE(gltf && DataReadReadFile(OnDisk(bundle.substr(0, bundle.size() - 5) + ".game.json"), side)) << bundle;
+        const nlohmann::json  sidecar = nlohmann::json::parse(side.begin(), side.end());
+        const bool            character = sidecar.value("kind", "") == "character";
+        const nlohmann::json &resources = character ? sidecar.at("resources") : sidecar;
+        const nlohmann::json  weights = resources.value("weights", nlohmann::json::array());
+        const nlohmann::json  poses = resources.value("bind_poses", nlohmann::json::array());
+        const nlohmann::json  models = character ? sidecar.at("models") : nlohmann::json::array({sidecar});
+        for (const nlohmann::json &model : models) {
+            const std::size_t     offset = model.value("node_offset", std::size_t{0});
+            const nlohmann::json &frames = model.at("frames");
+            // A joint is a frame's node, or the helper a sheared frame hangs its mesh on.
+            std::map<std::size_t, std::size_t> frame_of;
+            for (std::size_t f = 0; f < frames.size(); f++) {
+                frame_of[offset + f] = f;
+                if (frames[f].contains("rotation_node")) {
+                    frame_of[frames[f].at("rotation_node").get<std::size_t>()] = f;
+                }
+            }
+            for (std::size_t f = 0; f < frames.size(); f++) {
+                const std::size_t     node_index = frames[f].value("rotation_node", offset + f);
+                const nlohmann::json &node = gltf->doc.at("nodes").at(node_index);
+                if (frames[f].at("mdt").is_null() || !node.contains("skin")) {
+                    continue;
+                }
+                skins++;
+                const nlohmann::json &skin = gltf->doc.at("skins").at(node.at("skin").get<std::size_t>());
+                const auto            binds = Matrices(*gltf, skin.at("inverseBindMatrices").get<std::size_t>());
+                if (binds.size() != skin.at("joints").size()) {
+                    ADD_FAILURE() << bundle << " frame " << f << ": " << binds.size() << " inverse binds for " << skin.at("joints").size() << " joints";
+                    continue;
+                }
+                std::set<std::size_t> joints;
+                for (const nlohmann::json &joint : skin.at("joints")) {
+                    joints.insert(frame_of.at(joint.get<std::size_t>()));
+                }
+                const std::int32_t holder = frames[f].at("parent").get<std::int32_t>();
+                // The weights naming this mesh, with this skin's bones, and the bind pose beside them: a character may hold more than one
+                // set for the same mesh, so any of them will do.
+                bool  matched = false;
+                bool  candidate = false;
+                float nearest = std::numeric_limits<float>::max();
+                for (const nlohmann::json &weight : weights) {
+                    std::set<std::size_t> listed;
+                    std::set<std::size_t> weighted;
+                    for (const nlohmann::json &channel : weight.at("channels")) {
+                        const std::int32_t target = channel.at("target").get<std::int32_t>();
+                        if (channel.at("frame").get<std::size_t>() != f || target < 0) {
+                            continue;
+                        }
+                        listed.insert(static_cast<std::size_t>(target));
+                        if (!channel.at("keys").empty()) {
+                            weighted.insert(static_cast<std::size_t>(target));
+                        }
+                    }
+                    // A character's resources name their source file; a lone model's, their alias.
+                    const auto named = [](const nlohmann::json &entry) { return Stem(entry.value("source", entry.value("alias", std::string()))); };
+                    const auto pose = std::ranges::find_if(poses, [&](const nlohmann::json &p) { return named(p) == named(weight); });
+                    if (weighted != joints || pose == poses.end()) {
+                        continue;
+                    }
+                    candidate = true;
+                    // The chain starts at the mesh's parent, as the identity: a weight on the parent leaves a vertex at rest.
+                    std::map<std::size_t, noktus::convert::Matrix> chained;
+                    if (holder >= 0) {
+                        chained[static_cast<std::size_t>(holder)] = noktus::convert::Identity();
+                    }
+                    for (const std::size_t target : listed) {
+                        if (static_cast<std::int32_t>(target) == holder) {
+                            continue;
+                        }
+                        const std::int32_t above = frames[target].at("parent").get<std::int32_t>();
+                        const noktus::convert::Matrix bind = MatrixOf(pose->at("matrices").at(target));
+                        if (above == holder) {
+                            chained[target] = bind;
+                        } else if (above >= 0 && chained.contains(static_cast<std::size_t>(above))) {
+                            chained[target] = noktus::convert::Multiply(chained[static_cast<std::size_t>(above)], bind);
+                        }
+                    }
+                    bool                    all = true;
+                    float                   worst = 0.0f;
+                    const auto              local = MatrixOf(frames[f].at("local_matrix"));
+                    const nlohmann::json   &joint_nodes = skin.at("joints");
+                    for (std::size_t j = 0; j < joint_nodes.size(); j++) {
+                        const std::size_t frame = frame_of.at(joint_nodes[j].get<std::size_t>());
+                        const auto        inverse = chained.contains(frame) ? noktus::convert::Inverse(chained[frame]) : std::nullopt;
+                        if (!inverse) {
+                            all = false;
+                            break;
+                        }
+                        const noktus::convert::Matrix expected = noktus::convert::Multiply(*inverse, local);
+                        for (std::size_t k = 0; k < 16; k++) {
+                            worst = std::max(worst, std::abs(expected[k] - binds[j][k]) / std::max(1.0f, std::abs(expected[k])));
+                        }
+                    }
+                    if (all && worst < 1e-3f) {
+                        matched = true;
+                        largest = std::max(largest, worst);
+                        break;
+                    }
+                    nearest = std::min(nearest, all ? worst : nearest);
+                }
+                if (candidate && !matched && failures++ < 5) {
+                    ADD_FAILURE() << bundle << " frame " << f << ": an inverse bind is off by " << nearest;
+                }
+                if (!candidate && unmatched++ < 10) {
+                    std::printf("no weights and bind pose for %s frame %zu\n", bundle.c_str(), f);
+                }
+            }
+        }
+    }
+    std::printf("%d skins, %d not matched to their weights and bind pose, largest difference %g\n", skins, unmatched, largest);
+    EXPECT_GT(skins, 0);
+    EXPECT_EQ(failures, 0);
+    EXPECT_EQ(unmatched, 0);
     dc::test::RestoreEnv(environment);
     PathsReset();
     PathsConfigure({.app_dir = "chronicle", .env_data = "DC_DATA", .env_save = "DC_SAVE"});

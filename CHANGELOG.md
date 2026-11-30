@@ -21,6 +21,8 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
 
 ### Fixed
 
+- For modders: converted models open in Blender with their bones in the game's bind pose (they were placed wrongly, issue #6). Data set
+  up before this keeps the old skins until the next data update sets it up again.
 - In the Flatpak, the launcher's Play no longer ends the game it has just started as the launcher closes.
 
 ## 1.0.0-rc.3 (2026-11-29)

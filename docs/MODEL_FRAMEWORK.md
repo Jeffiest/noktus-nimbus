@@ -136,6 +136,13 @@ converter, the one Dark Cloud 2 uses, with a **game profile** saying how Dark Cl
 
 Dark Cloud's data needed a few things the converter now handles for any game:
 
+- **Skins.** A bind pose's matrices are local matrices, chained from a skinned mesh's parent through
+  the frames its weight channels list, as `MotionProc2` chains them; the pose's other matrices aren't
+  read and may be empty. Each inverse bind is inverse(chained bind) x the mesh's own local matrix,
+  with the vertices left in the mesh's space, so Blender and other tools rebuild the bind pose as the
+  game has it (corrected 2026-11-30, issue #6: until then the pose was taken as world matrices, which
+  Kazarov's converter still does). A weight on the mesh's parent leaves a vertex at rest, so that
+  joint's inverse bind is the mesh's local matrix. The game itself reads no skin from the glTF.
 - **Collision meshes.** An MDT counting no texture coordinates holds collision triangles
   (`MDT_COLLISION`: vertex indices, an attribute index and a reserved word), as every such MDT on
   the disc does. It becomes a triangle mesh, its attribute records kept in the sidecar.
@@ -330,6 +337,10 @@ unifying the glTF loader with ChronicleTwo's.
   from its bundle equals the disc's bytes; every character motion's channels, sampled at every frame
   of every action, match the disc's within 10⁻³, and no motion comes back with more keys than the
   disc's (the game sizes its arenas for them).
+- Skins on the disc (`DC_MODEL_DATA`): every skin's inverse binds are its bind pose chained as
+  `MotionProc2` chains it, read from its sidecar; a skin it can't pair with its weights and bind pose
+  fails it (all 1,002 skins on the PAL disc, 2026-11-30). It checks the converter against that reading
+  of the game; skinning a mesh both ways at the same pose is the GPU drawing's test.
 - The configuration reader: names from comments, missing commas, index-only comments, texture
   animations in order, cloth across lines, the game's argument checks.
 - Loading: a character from glTF draws the same pose as from its pack at a set of frames; hit-window

@@ -345,7 +345,7 @@ private:
     // ---- Analysing one file ----
     Analysis AnalyzeFile(const File &file, std::vector<std::tuple<std::string, std::uint32_t, std::size_t>> &checksums) const;
     Json     Mesh(GltfBuilder &gltf, View b, std::size_t frame, const std::string &alias, const std::vector<MotionChannel> &weights,
-                  const std::vector<Matrix> &world) const;
+                  const std::vector<Matrix> &bind_world, const Matrix &mesh_bind) const;
     Json     Material(GltfBuilder &gltf, View b, std::size_t at, const std::string &alias) const;
 
     // ---- Publishing ----
@@ -775,7 +775,7 @@ Json CollisionMesh(GltfBuilder &gltf, View b, std::size_t frame, const std::vect
 // A drawn MDT: one primitive for each strip, its corners' stream values as glTF, which stream entries they were in the sidecar. Every
 // corner indexes a position, a normal and a texture coordinate, and a colour when the mesh has colours (Dark Cloud's fixed layout).
 Json Stage::Mesh(GltfBuilder &gltf, View b, std::size_t frame, const std::string &alias, const std::vector<MotionChannel> &weights,
-                 const std::vector<Matrix> &world) const {
+                 const std::vector<Matrix> &bind_world, const Matrix &mesh_bind) const {
     if (const auto polygons = CollisionPolygons(b)) {
         return CollisionMesh(gltf, b, frame, *polygons);
     }
@@ -810,7 +810,7 @@ Json Stage::Mesh(GltfBuilder &gltf, View b, std::size_t frame, const std::string
             Fail("a skin's bone is negative in {}", alias);
         }
         const std::size_t bone = static_cast<std::size_t>(channel.target);
-        if (bone >= world.size()) {
+        if (bone >= bind_world.size()) {
             Fail("a skin's bone is outside the skeleton of {}", alias);
         }
         auto slot_at = std::ranges::find(bones, bone);
@@ -837,11 +837,12 @@ Json Stage::Mesh(GltfBuilder &gltf, View b, std::size_t frame, const std::string
     if (!bones.empty()) {
         std::vector<float> matrices;
         for (const std::size_t bone : bones) {
-            const std::optional<Matrix> inverse = Inverse(world[bone]);
+            const std::optional<Matrix> inverse = Inverse(bind_world[bone]);
             if (!inverse) {
                 Fail("a bind matrix of {} can't be inverted", alias);
             }
-            const Matrix bind = Multiply(*inverse, world[frame]);
+            // The vertices stay in the mesh's own space, which the game starts them from by the mesh's local matrix.
+            const Matrix bind = Multiply(*inverse, mesh_bind);
             matrices.insert(matrices.end(), bind.begin(), bind.end());
         }
         const std::size_t accessor = gltf.Accessor(matrices, 16, "MAT4", false);
@@ -1171,7 +1172,6 @@ Analysis Stage::AnalyzeFile(const File &file, std::vector<std::tuple<std::string
                 }
             }
         }
-        std::vector<Matrix> bind_world = world;
         if (pose != nullptr && !weight_channels.empty()) {
             for (const MotionChannel &channel : weight_channels) {
                 if (channel.keys.empty()) {
@@ -1182,13 +1182,49 @@ Analysis Stage::AnalyzeFile(const File &file, std::vector<std::tuple<std::string
                     Fail("a skin of {} names a bind matrix it hasn't", r.alias);
                 }
             }
-            for (std::size_t i = 0; i < pose->size() && i < bind_world.size(); i++) {
-                bind_world[i] = (*pose)[i];
-            }
         }
         Json meshes = Json::array();
         for (const auto &[frame, at] : mdts) {
-            meshes.push_back(Mesh(gltf, b.subspan(at), frame, r.alias, weight_channels, bind_world));
+            // Without a bind pose, a mesh binds as the frames stand.
+            std::vector<Matrix> bind_world = world;
+            Matrix              mesh_bind = world[frame];
+            if (pose != nullptr && !weight_channels.empty()) {
+                // The game chains the bind pose's matrices as local matrices, from the mesh's parent down through the frames the mesh's
+                // weight channels list, and starts each vertex from the mesh's own local matrix (MotionProc2, port/src/game/gameutil.cpp).
+                // The pose's other matrices aren't read, and may be empty.
+                const std::int32_t    holder = parents[frame];
+                std::set<std::size_t> listed;
+                for (const MotionChannel &channel : weight_channels) {
+                    if (channel.frame == static_cast<std::int32_t>(frame) && channel.target >= 0 && channel.target != holder &&
+                        static_cast<std::size_t>(channel.target) < frames.size() && static_cast<std::size_t>(channel.target) < pose->size()) {
+                        listed.insert(static_cast<std::size_t>(channel.target));
+                    }
+                }
+                // A parent's index is below its children's, so in index order each frame's parent is chained before it.
+                std::vector<std::optional<Matrix>> chained(frames.size());
+                for (const std::size_t target : listed) {
+                    const std::int32_t above = parents[target];
+                    const std::optional<Matrix> base = above == holder ? std::optional<Matrix>(Identity())
+                                                       : above >= 0    ? chained[static_cast<std::size_t>(above)]
+                                                                       : std::nullopt;
+                    if (base) {
+                        chained[target] = Multiply(*base, (*pose)[target]);
+                    }
+                }
+                // A weighted bone the chain doesn't reach would be read from whatever the game last left there.
+                for (const MotionChannel &channel : weight_channels) {
+                    if (channel.frame == static_cast<std::int32_t>(frame) && !channel.keys.empty() && channel.target != holder &&
+                        (channel.target < 0 || static_cast<std::size_t>(channel.target) >= frames.size() ||
+                         !chained[static_cast<std::size_t>(channel.target)])) {
+                        Fail("a skin of {} weights frame {}, which its bind pose doesn't chain to", r.alias, channel.target);
+                    }
+                }
+                for (std::size_t i = 0; i < frames.size(); i++) {
+                    bind_world[i] = chained[i].value_or(Identity());
+                }
+                mesh_bind = locals[frame];
+            }
+            meshes.push_back(Mesh(gltf, b.subspan(at), frame, r.alias, weight_channels, bind_world, mesh_bind));
         }
         std::vector<std::pair<const std::string *, const std::vector<MotionChannel> *>> linked;
         for (const auto &[alias, channels] : parsed) {

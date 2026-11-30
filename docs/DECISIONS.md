@@ -51,6 +51,11 @@ someone to add later, but don't cater to them.
   game's floor builder looked past the edge of its grid, it reads an empty cell (or, for Moon Sea's decorative models, a taken one), rather
   than whatever lay there in memory, and it never places a stair outside the grid nor takes more stair candidates than its list holds, so the
   same seed always builds the same floor. A deliberate change to the game's logic; the builder is otherwise the game's.
+- **Models are drawn as standard glTF, skinned on the GPU** (the owner, 2026-11-30, each as recommended in the git-ignored
+  `roadmap/MODERN_MODELS.md`): the game keeps posing its frames on the CPU, as retail does, and hands Noktus a bone palette per draw
+  worked out with its own skinning math; the retail records stay for the game's logic; a pack's glTF replaces what's drawn. Normals are
+  skinned on the GPU (lighting follows moving limbs, a small look change); the stencil shadow volumes are retired; players set up once
+  more for data version 2; it's in 1.0 (phases 1 to 5, replacing texture packs' slice 3), its clean-up after.
 
 ## Rendering and look
 
