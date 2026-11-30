@@ -56,14 +56,14 @@ recovered, as `CCharacter::ClothStep` does with `PortImagePointer`) fixes the ro
 |---|---|---|---|---|---|---|
 | port/src/game/dataset.cpp:542 | dc::game::LoadMDSFile | port | escapes | `reinterpret_cast < std :: uintptr_t >(data)` | parameter | argument: println |
 | port/src/game/edit_in.cpp:1742 | dc::game::LoadData | port | escapes | `reinterpret_cast < std :: intptr_t >(func_point[i].parts)` | field | argument to unknown: operator[] |
-| port/src/game/editloop.cpp:3591 | dc::game::MainEditMode | port | escapes | `reinterpret_cast < intptr_t >(& EdWind)` | image | store: Chara->wind |
-| port/src/game/editloop.cpp:5224 | dc::game::LoadObjectParts | port | escapes | `reinterpret_cast < intptr_t >(parts->frame[level])` | field | store: parts->preview_frame |
-| port/src/game/editloop.cpp:5321 | dc::game::LoadPTS | port | escapes | `reinterpret_cast < std :: uintptr_t >(header->func)` | field | store: parts->func_data |
+| port/src/game/editloop.cpp:3597 | dc::game::MainEditMode | port | escapes | `reinterpret_cast < intptr_t >(& EdWind)` | image | store: Chara->wind |
+| port/src/game/editloop.cpp:5230 | dc::game::LoadObjectParts | port | escapes | `reinterpret_cast < intptr_t >(parts->frame[level])` | field | store: parts->preview_frame |
+| port/src/game/editloop.cpp:5327 | dc::game::LoadPTS | port | escapes | `reinterpret_cast < std :: uintptr_t >(header->func)` | field | store: parts->func_data |
 | port/src/game/shot_freefuncs.cpp:1018 | dc::game::BtMapJumpLoad | port | escapes | `reinterpret_cast < std :: uintptr_t >(& arena.base[static_cast < std :: ptrdiff_t >(arena.used)* 16])` | arena (base) | return |
 | port/src/game/title/op_b.cpp:926 | dc::game::OpB_InitProcess2 | port | escapes | `reinterpret_cast < std :: intptr_t >(& Wind)` | image | store: Chara__3[8].wind |
 | port/src/game/title/op_c.cpp:892 | dc::game::OpC_InitProcess5 | port | escapes | `reinterpret_cast < intptr_t >(& Wind)` | image | store: Chara__3[11].wind |
 | port/src/game/title/op_c.cpp:1579 | dc::game::OpC_MotionProcess | port | escapes | `reinterpret_cast < intptr_t >(& Wind)` | image | store: Chara__3[11].wind |
-| port/src/game/title/op_d.cpp:606 | dc::game::OpD_MotionProcess | port | escapes | `reinterpret_cast < intptr_t >(& Wind)` | image | store: Chara__3[cloth_actor].wind |
+| port/src/game/title/op_d.cpp:629 | dc::game::OpD_MotionProcess | port | escapes | `reinterpret_cast < intptr_t >(& Wind)` | image | store: Chara__3[cloth_actor].wind |
 | port/src/game/title/rushmovi.cpp:431 | dc::game::MotionProcess | port | escapes | `reinterpret_cast < std :: intptr_t >(& Wind__4)` | image | store: Chara__3[1].wind |
 | port/src/game/title/rushmovi.cpp:433 | dc::game::MotionProcess | port | escapes | `reinterpret_cast < std :: intptr_t >(& Wind__4)` | image | store: Chara__3[0].wind |
 | port/src/game/title/title.cpp:323 | dc::game::InitProcA | port | escapes | `reinterpret_cast < std :: intptr_t >(& Wind__4)` | image | store: Chara__3[0].wind |
