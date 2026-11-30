@@ -23,11 +23,21 @@ $downloads | ForEach-Object -Parallel {
     $archive = Join-Path $using:archives "$leaf.zip"
     $target = Join-Path $using:deps $name
     if (!(Test-Path $archive)) {
-        & curl.exe -fL --retry 3 -o $archive $url 2> (Join-Path $using:archives "$leaf-download.log")
-        if ($LASTEXITCODE) { throw "Download failed: $url" }
+        # Every error is retried, not only the timeouts and few HTTP errors curl retries by default: a GitHub download failed CI once
+        # (2026-11-30) and came down when tried again.
+        & curl.exe -fL --retry 5 --retry-all-errors --retry-delay 5 -o $archive $url 2> (Join-Path $using:archives "$leaf-download.log")
+        if ($LASTEXITCODE) {
+            # A partial archive would be skipped as downloaded on the next run, and fail its hash: removed, it's downloaded again.
+            Remove-Item -Force -ErrorAction SilentlyContinue $archive
+            throw "Download failed: $url"
+        }
     }
     $hash = Get-FileHash $archive -Algorithm SHA256
-    if ($hash.Hash -ne $expected) { throw "SHA-256 mismatch: $archive (expected $expected, got $($hash.Hash))" }
+    if ($hash.Hash -ne $expected) {
+        # Removed, so the next run downloads it again rather than failing on it.
+        Remove-Item -Force $archive
+        throw "SHA-256 mismatch: $archive (expected $expected, got $($hash.Hash))"
+    }
     & $using:sevenZip x -y "-o$target" $archive > (Join-Path $using:archives "$leaf-extract.log")
     if ($LASTEXITCODE) { throw "Extract failed: $archive" }
     $hash | Select-Object Path,Hash
