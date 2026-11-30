@@ -9,6 +9,8 @@
 
 #include <libvu0.h>
 
+#include <array>
+
 #include "character.hpp"
 #include "collision.hpp"
 #include "dataalloc_fwd.hpp"
@@ -479,6 +481,22 @@ public:
  * Turns the grid that the builder worked on into the map parts that draw it.
  */
 void mapPartsFilter();
+
+/**
+ * One cell of a floor's grid as the builder lays it out.
+ */
+struct BuiltCell {
+    s32 part;      /**< MapPartsNo that the cell builds into. */
+    s32 direction; /**< Rotation that the cell's map part uses. */
+    s32 content;   /**< What the cell holds, as the builder's cell flags. */
+};
+
+/**
+ * Lays out a floor's grid from the random numbers to come, as buildRandomMap does: the rooms, the corridors joining them, their objects,
+ * the back floor's entrance and, on a first build, the dividing walls and the stairs, then the map parts. Returns the grid row by row,
+ * and leaves the rooms in the builder's room list.
+ */
+std::array<BuiltCell, 400> BuildFloorGrid(int room_max, int first_build);
 
 STATIC_ASSERT(sizeof(MAP_CELL) == 0x10);
 STATIC_ASSERT(sizeof(ROOM_INFO) == 0x10);

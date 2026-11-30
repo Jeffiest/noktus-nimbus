@@ -1440,8 +1440,8 @@ int CDungeonMap::CreateCollision(CCPoly *poly, CBoxVu0 box, int num) {
     return num;
 }
 
-// The builder reads and writes up to a row past either end of these grids, so
-// they stay plain globals with external linkage, defined in this order.
+// The builder's grids. Where the builder looks past the grid's edge it reads an empty cell (Built). The linked-room scan looks around a door
+// and the stair without that, and stays inside: rooms end by row and column 14, and no door lies on the grid's edge (none in 10,000 floors).
 
 /** Labels each room while a special linked room is selected. */
 s32 scanRoomInfoWork[256];
@@ -1459,6 +1459,16 @@ ROOM_INFO roomStack[16];
 s32 roomStackCnt;
 
 namespace {
+
+const BUILD_MAP_INFO kOutsideGrid = {.kind = MAP_PARTS_NONE, .direction = 0, .link = {}, .content = 0};
+
+// The cell at `index` in buildMapDat, or an empty one outside it. The builder finds a cell's neighbours by their index, as the game does: a
+// cell on the left or right edge finds its neighbour on the row before or after, which stays as the game has it, and a cell on the top or
+// bottom row looks outside the grid. The game read what lay there in memory, the last linked-room scan's labels, so a floor depended on the
+// floors built before it; an empty cell is what it read before the first scan (#5).
+const BUILD_MAP_INFO &Built(int index) {
+    return index >= 0 && index < 400 ? buildMapDat[index] : kOutsideGrid;
+}
 
 int buildRoom(int x, int y, int w, int h, int room_no) {
     int ok = 1;
@@ -1509,10 +1519,10 @@ void mapPartsFilter() {
             // A corridor cell joins every neighbour that shares one of its rooms.
             if ((buildMapDat[col + row * 20].content & BUILD_CELL_CORRIDOR) == BUILD_CELL_CORRIDOR) {
                 int mask = 15;
-                int north = buildMapDat[col + (row - 1) * 20].content;
-                int south = buildMapDat[col + (row + 1) * 20].content;
-                int east = buildMapDat[col + row * 20 + 1].content;
-                int west = buildMapDat[col + row * 20 - 1].content;
+                int north = Built(col + (row - 1) * 20).content;
+                int south = Built(col + (row + 1) * 20).content;
+                int east = Built(col + row * 20 + 1).content;
+                int west = Built(col + row * 20 - 1).content;
 
                 int allow_north = 1;
 
@@ -1520,7 +1530,7 @@ void mapPartsFilter() {
                     allow_north = 0;
                 }
 
-                if ((north & (BUILD_CELL_STAIR_DOWN | BUILD_CELL_STAIR_UP)) != 0 && buildMapDat[col + (row - 1) * 20].direction != 0) {
+                if ((north & (BUILD_CELL_STAIR_DOWN | BUILD_CELL_STAIR_UP)) != 0 && Built(col + (row - 1) * 20).direction != 0) {
                     allow_north = 0;
                 }
 
@@ -1530,7 +1540,7 @@ void mapPartsFilter() {
                     allow_south = 0;
                 }
 
-                if ((south & (BUILD_CELL_STAIR_DOWN | BUILD_CELL_STAIR_UP)) != 0 && buildMapDat[col + (row + 1) * 20].direction != 2) {
+                if ((south & (BUILD_CELL_STAIR_DOWN | BUILD_CELL_STAIR_UP)) != 0 && Built(col + (row + 1) * 20).direction != 2) {
                     allow_south = 0;
                 }
 
@@ -1540,7 +1550,7 @@ void mapPartsFilter() {
                     allow_east = 0;
                 }
 
-                if ((east & (BUILD_CELL_STAIR_DOWN | BUILD_CELL_STAIR_UP)) != 0 && buildMapDat[col + row * 20 + 1].direction != 1) {
+                if ((east & (BUILD_CELL_STAIR_DOWN | BUILD_CELL_STAIR_UP)) != 0 && Built(col + row * 20 + 1).direction != 1) {
                     allow_east = 0;
                 }
 
@@ -1550,25 +1560,25 @@ void mapPartsFilter() {
                     allow_west = 0;
                 }
 
-                if ((west & (BUILD_CELL_STAIR_DOWN | BUILD_CELL_STAIR_UP)) != 0 && buildMapDat[col + row * 20 - 1].direction != 3) {
+                if ((west & (BUILD_CELL_STAIR_DOWN | BUILD_CELL_STAIR_UP)) != 0 && Built(col + row * 20 - 1).direction != 3) {
                     allow_west = 0;
                 }
 
                 for (room_no = 0; room_no < 16; room_no++) {
                     if (buildMapDat[col + row * 20].link[room_no] == 1) {
-                        if (buildMapDat[col + (row - 1) * 20].link[room_no] == 1 && allow_north != 0) {
+                        if (Built(col + (row - 1) * 20).link[room_no] == 1 && allow_north != 0) {
                             mask &= ~1;
                         }
 
-                        if (buildMapDat[col + (row + 1) * 20].link[room_no] == 1 && allow_south != 0) {
+                        if (Built(col + (row + 1) * 20).link[room_no] == 1 && allow_south != 0) {
                             mask &= ~8;
                         }
 
-                        if (buildMapDat[col + row * 20 + 1].link[room_no] == 1 && allow_east != 0) {
+                        if (Built(col + row * 20 + 1).link[room_no] == 1 && allow_east != 0) {
                             mask &= ~2;
                         }
 
-                        if (buildMapDat[col + row * 20 - 1].link[room_no] == 1 && allow_west != 0) {
+                        if (Built(col + row * 20 - 1).link[room_no] == 1 && allow_west != 0) {
                             mask &= ~4;
                         }
                     }
@@ -1618,19 +1628,19 @@ void mapPartsFilter() {
             if ((buildMapDat[col + row * 20].content & (BUILD_CELL_DOOR | BUILD_CELL_ROOM_LINK)) == BUILD_CELL_DOOR) {
                 int mask = 0;
 
-                if ((buildMapDat[col + (row - 1) * 20].content & BUILD_CELL_ROOM) == BUILD_CELL_ROOM) {
+                if ((Built(col + (row - 1) * 20).content & BUILD_CELL_ROOM) == BUILD_CELL_ROOM) {
                     mask |= 1;
                 }
 
-                if ((buildMapDat[col + (row + 1) * 20].content & BUILD_CELL_ROOM) == BUILD_CELL_ROOM) {
+                if ((Built(col + (row + 1) * 20).content & BUILD_CELL_ROOM) == BUILD_CELL_ROOM) {
                     mask |= 8;
                 }
 
-                if ((buildMapDat[col + row * 20 + 1].content & BUILD_CELL_ROOM) == BUILD_CELL_ROOM) {
+                if ((Built(col + row * 20 + 1).content & BUILD_CELL_ROOM) == BUILD_CELL_ROOM) {
                     mask |= 2;
                 }
 
-                if ((buildMapDat[col + row * 20 - 1].content & BUILD_CELL_ROOM) == BUILD_CELL_ROOM) {
+                if ((Built(col + row * 20 - 1).content & BUILD_CELL_ROOM) == BUILD_CELL_ROOM) {
                     mask |= 4;
                 }
 
@@ -2177,9 +2187,9 @@ void setUnderDungeonStart() {
         x = safe[pick * 2];
         y = safe[pick * 2 + 1];
 
-        if (buildMapDat[x + (y - 1) * 20].content == 0) {
-            if ((buildMapDat[x + y * 20 + 1].content & (BUILD_CELL_ROOM | BUILD_CELL_DOOR)) == BUILD_CELL_ROOM) {
-                if ((buildMapDat[x + y * 20 - 1].content & (BUILD_CELL_ROOM | BUILD_CELL_DOOR)) == BUILD_CELL_ROOM) {
+        if (Built(x + (y - 1) * 20).content == 0) {
+            if ((Built(x + y * 20 + 1).content & (BUILD_CELL_ROOM | BUILD_CELL_DOOR)) == BUILD_CELL_ROOM) {
+                if ((Built(x + y * 20 - 1).content & (BUILD_CELL_ROOM | BUILD_CELL_DOOR)) == BUILD_CELL_ROOM) {
                     buildMapDat[x + y * 20].content = BUILD_CELL_ROOM | BUILD_CELL_URA_ENTRANCE;
                     buildMapDat[x + y * 20].kind = MAP_PARTS_ROOM_GATE_NORTH;
                     buildMapDat[x + y * 20].direction = 0;
@@ -2208,7 +2218,7 @@ void setStair() {
     int y;
     int pick;
 
-    // The stair down stands above a corridor that has a free cell over it.
+    // The stair down stands above a corridor that has a free cell over it, inside the grid.
     safe_num = 0;
 
     for (i = 0; i < 120; i++) {
@@ -2218,7 +2228,7 @@ void setStair() {
     for (y = 0; y < 20; y++) {
         for (x = 0; x < 20; x++) {
             if ((buildMapDat[x + y * 20].content & BUILD_CELL_CORRIDOR) == BUILD_CELL_CORRIDOR) {
-                if (buildMapDat[x + (y - 1) * 20].content == 0) {
+                if (y > 0 && buildMapDat[x + (y - 1) * 20].content == 0 && safe_num < 60) {
                     safe[safe_num * 2] = x;
                     safe[safe_num * 2 + 1] = y;
                     safe_num++;
@@ -2243,7 +2253,7 @@ void setStair() {
     buildMapDat[x + (y - 1) * 20].link[buildMapDat[x + y * 20].kind] = 1;
     buildMapDat[x + (y - 1) * 20].direction = 0;
 
-    // The stair up stands below one that has a free cell under it.
+    // The stair up stands below one that has a free cell under it, inside the grid.
     safe_num = 0;
 
     for (i = 0; i < 120; i++) {
@@ -2253,7 +2263,7 @@ void setStair() {
     for (y = 0; y < 20; y++) {
         for (x = 0; x < 20; x++) {
             if ((buildMapDat[x + y * 20].content & BUILD_CELL_CORRIDOR) == BUILD_CELL_CORRIDOR) {
-                if (buildMapDat[x + (y + 1) * 20].content == 0) {
+                if (y < 19 && buildMapDat[x + (y + 1) * 20].content == 0 && safe_num < 60) {
                     safe[safe_num * 2] = x;
                     safe[safe_num * 2 + 1] = y;
                     safe_num++;
@@ -2716,6 +2726,10 @@ void CDungeonMap::buildDummyModel() {
     tries = 0;
     this->dummy_num = 0;
 
+    // A model can lie partly off the grid, where a cell counts as taken: the game read the floor's events and rooms there, which all but
+    // never hold the empty part's number.
+    const auto taken = [this](int index) { return index < 0 || index >= 400 || this->cells[index].parts_no != MAP_PARTS_NONE; };
+
     while (num < 8) {
         x = static_cast<int>((21.0f * static_cast<float>(rand())) / 2147483648.0f) - 1;
         z = static_cast<int>((21.0f * static_cast<float>(rand())) / 2147483648.0f) - 1;
@@ -2730,7 +2744,7 @@ void CDungeonMap::buildDummyModel() {
 
                 for (j = 0; j < 2; j++) {
                     for (i = 0; i < 2; i++) {
-                        if (this->cells[x + (i + (j + z) * 20)].parts_no != MAP_PARTS_NONE) {
+                        if (taken(x + (i + (j + z) * 20))) {
                             kind = -1;
                         }
                     }
@@ -2749,7 +2763,7 @@ void CDungeonMap::buildDummyModel() {
 
                 for (j = 0; j < 2; j++) {
                     for (i = 0; i < 2; i++) {
-                        if (this->cells[x + (i + (j + z) * 20)].parts_no != MAP_PARTS_NONE) {
+                        if (taken(x + (i + (j + z) * 20))) {
                             kind = -1;
                         }
                     }
@@ -2768,7 +2782,7 @@ void CDungeonMap::buildDummyModel() {
 
                 for (j = 0; j < 3; j++) {
                     for (i = 0; i < 3; i++) {
-                        if (this->cells[x + (i + (j + z) * 20)].parts_no != MAP_PARTS_NONE) {
+                        if (taken(x + (i + (j + z) * 20))) {
                             kind = -1;
                         }
                     }
@@ -3339,11 +3353,10 @@ int CDungeonMap::SetCharaDoor(int chara_no) {
     }
 }
 
-void CDungeonMap::buildRandomMap(int room_max, int first_build) {
+std::array<BuiltCell, 400> BuildFloorGrid(int room_max, int first_build) {
     int w;
     int h;
     int j;
-    int i;
     int col;
     int row;
     int x;
@@ -3353,35 +3366,6 @@ void CDungeonMap::buildRandomMap(int room_max, int first_build) {
     int dist;
     int near_no;
     int near_dist;
-
-    // A floor that is built for the first time picks the seed it is built from.
-    if (first_build != 0) {
-        this->map_seed = static_cast<int>(static_cast<float>(rand()) / 100000.0f);
-        srand(this->map_seed);
-    }
-
-    for (i = 0; i < 48; i++) {
-        this->events[i].kind = DNG_EVENT_NONE;
-        this->events[i].reset_flag = 0;
-    }
-
-    for (i = 0; i < 24; i++) {
-        this->boxes[i].used = 0;
-        this->boxes[i].lid_angle = 0;
-        this->boxes[i].trap_no = 0;
-    }
-
-    this->box_num = 0;
-
-    for (i = 0; i < 8; i++) {
-        this->atra[i].used = 0;
-    }
-
-    this->atra_num = 0;
-
-    for (i = 0; i < 4; i++) {
-        this->room_link[i].used = 0;
-    }
 
     for (row = 0; row < 20; row++) {
         for (col = 0; col < 20; col++) {
@@ -3393,7 +3377,6 @@ void CDungeonMap::buildRandomMap(int room_max, int first_build) {
             }
 
             buildMapDat[col + row * 20].content = 0;
-            this->cells[col + row * 20].direction = 0;
         }
     }
 
@@ -3488,14 +3471,54 @@ void CDungeonMap::buildRandomMap(int room_max, int first_build) {
 
     mapPartsFilter();
 
+    std::array<BuiltCell, 400> grid;
+
+    for (std::size_t i = 0; i < grid.size(); i++) {
+        grid[i] = {.part = buildMapDat[i].kind, .direction = buildMapDat[i].direction, .content = buildMapDat[i].content};
+    }
+
+    return grid;
+}
+
+void CDungeonMap::buildRandomMap(int room_max, int first_build) {
+    int i;
+
+    // A floor that is built for the first time picks the seed it is built from.
+    if (first_build != 0) {
+        this->map_seed = static_cast<int>(static_cast<float>(rand()) / 100000.0f);
+        srand(this->map_seed);
+    }
+
+    for (i = 0; i < 48; i++) {
+        this->events[i].kind = DNG_EVENT_NONE;
+        this->events[i].reset_flag = 0;
+    }
+
+    for (i = 0; i < 24; i++) {
+        this->boxes[i].used = 0;
+        this->boxes[i].lid_angle = 0;
+        this->boxes[i].trap_no = 0;
+    }
+
+    this->box_num = 0;
+
+    for (i = 0; i < 8; i++) {
+        this->atra[i].used = 0;
+    }
+
+    this->atra_num = 0;
+
+    for (i = 0; i < 4; i++) {
+        this->room_link[i].used = 0;
+    }
+
+    const std::array<BuiltCell, 400> grid = BuildFloorGrid(room_max, first_build);
     this->room_num = roomStackCnt;
     std::ranges::copy(roomStack, this->rooms);
 
-    for (row = 0; row < 20; row++) {
-        for (col = 0; col < 20; col++) {
-            this->cells[col + row * 20].parts_no = buildMapDat[col + row * 20].kind;
-            this->cells[col + row * 20].direction = buildMapDat[col + row * 20].direction;
-        }
+    for (std::size_t cell = 0; cell < grid.size(); cell++) {
+        this->cells[cell].parts_no = grid[cell].part;
+        this->cells[cell].direction = grid[cell].direction;
     }
 
     if (selectMapNo == DUNGEON_MOON_SEA) {

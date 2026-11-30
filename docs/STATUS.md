@@ -206,6 +206,14 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
 - 2026-11-07: the old renderer is back as a test tool, on the owner's order: `DC_RENDERER=kazarov` draws with it, and with `DC_NOKTUS_MIRROR` Noktus draws alongside. Noktus stays the default, and starts nothing of Kazarov's renderer. `mirror.py`, `between.py` and `perf.py` are back. All 44 scenes pass on Noktus against the frozen pictures, and Noktus's pictures beside it match them too.
 - 2026-11-25: step 13 begun, on the owner's go-ahead: the old renderer and its `DC_RENDERER` toggle left Chronicle's build, with the options and harness tools that only worked with it (`perf.py`, `mirror.py`, `between.py`, `capture.py --renderer`); 54 of 59 scenes byte-identical, the other five no longer repeat run to run. Android and the Switch were removed from Chronicle the same day. The same day, game code outside `render/` named `render::` types and `noktus_mirror` became `noktus_host`. Left: the owner's full playthrough ([REMOVAL_PLAN.md](REMOVAL_PLAN.md)).
 - 2026-11-29: one repository: Chronicle's `noktus` branch merged in with its history, flattened into the root, without the PS2 matching decompilation ("One repository" in [DECISIONS.md](DECISIONS.md)). The top-level `CMakeLists.txt` builds the game with the renderer, the converter and the launcher; the `tools/noktus` pin, Chronicle's own release path and the PS2 lint and matching tooling are gone. The game's 760 tests pass in the SDK build.
+- 2026-11-30: a random floor depends only on its seed (issue #5). The builder looked past the top of its grid for the back floor's
+  entrance and read the last linked-room scan's labels there. Measured on the old builder: 119 of 600 builds (seeds 0 to 299, front and
+  back floors) came out differently with the scan's leftovers in place than from zero. A cell outside the grid now reads as empty, as it
+  did before the first scan; a stair is never placed outside the grid, and its candidate lists keep to the 60 their array holds (the most
+  in 20,000 floors was 23). Measured against the old builder from a fresh start: 3,905 of 4,000 builds (seeds 0 to 1,999) are as before;
+  the other 95 tried the entrance on the top row's first six columns, where the old builder read memory before the scan's labels. Moon Sea's decorative models treat cells above and below the grid
+  as taken, which is what the game's reads of the floor's events and rooms there came to. The grid's build is `BuildFloorGrid`; its tests
+  pin the floors of 300 seeds and check them with and without a scan's leftovers.
 
 ## Noticed
 
@@ -285,3 +293,5 @@ Problems found outside someone's claim, for the owner to sort.
 - HUD status bars briefly count as reaching the frame's edge as they slide in. Marked as differing from the rule on
   purpose; they stay UI in the new renderer.
 - `interior_i01h01_night` lights the characters more brightly than day. Possibly lamp light from the cfg; not checked.
+- 2026-11-30: `MouseCapture.CapturesWhenFullscreenStartupGainsFocusLater` failed once in a full `ctest -j4` run in the SDK build and
+  passed three times alone: likely timing under load. **To verify.**

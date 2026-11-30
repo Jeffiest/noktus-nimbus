@@ -47,6 +47,10 @@ someone to add later, but don't cater to them.
 - **Reverb is the PS2's own** (the owner, 2026-11-15, convinced that Kazarov's approximation isn't better: it sums to mono, is a generic reverb
   shaped per mode, and isn't cleared when the game sets it). The SPU2's reverb is rebuilt in Noktus: [AUDIO_PLAN.md](AUDIO_PLAN.md), slice 5.
 - **Sound banks keep their format** (the owner, 2026-11-15): a WAV file per sample with the bank's JSON, read from `data.zip`, not a file per bank.
+- **A random floor depends only on its seed** (the owner, 2026-11-30, on issue #5: "The random floor fix we can test and merge"). Where the
+  game's floor builder looked past the edge of its grid, it reads an empty cell (or, for Moon Sea's decorative models, a taken one), rather
+  than whatever lay there in memory, and it never places a stair outside the grid nor takes more stair candidates than its list holds, so the
+  same seed always builds the same floor. A deliberate change to the game's logic; the builder is otherwise the game's.
 
 ## Rendering and look
 
