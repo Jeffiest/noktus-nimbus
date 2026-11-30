@@ -44,7 +44,8 @@ computer.
    - Releases marked **Pre-release** are nightly builds and test versions: newer, but less tested.
 2. Unzip it into a folder of its own, somewhere you can write to: not Program Files. Everything the game keeps stays in that folder.
 3. Start the launcher: `noktus-launcher.exe` on Windows, `noktus-launcher` on Linux.
-4. In the launcher, choose your disc with **Disc image...** or **Disc folder...**, then press **Set up**. Setting up takes a few minutes.
+4. Put your disc in the drive, mount your disc image, or put the image (`.iso`) in the game's folder: the launcher finds it and sets the
+   game up. Otherwise choose it with **Disc image...** or **Disc folder...**, then press **Set up**. Setting up takes a few minutes.
 5. Press **Play**.
 
 After that, play from the launcher, or start the game directly with `Play.bat` (Windows) or `./play.sh` (Linux).

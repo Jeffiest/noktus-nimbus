@@ -8,6 +8,19 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
 
 ## Unreleased
 
+### Added
+
+- The launcher finds your Dark Cloud disc by itself: a disc in the drive, a disc image you've mounted, or an `.iso` in the game's folder.
+  On a first start it sets the game up from it straight away.
+
+### Changed
+
+- Starting the game before it's set up opens the launcher, rather than asking first.
+
+### Fixed
+
+- In the Flatpak, the launcher's Play no longer ends the game it has just started as the launcher closes.
+
 ## 1.0.0-rc.3 (2026-11-29)
 
 ### Added

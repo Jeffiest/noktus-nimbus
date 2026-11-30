@@ -22,10 +22,16 @@ It also appears in the desktop's application list as Noktus Nimbus.
 
 The game is set up once from the player's own disc by the launcher, which the
 Flatpak lists as **Noktus Nimbus Launcher** beside the game. Started with no game
-data, or data an older version set up, the game says so in a message and
-offers to open the launcher, then exits with status 3.
+data, or data an older version set up, the game opens the launcher and exits
+with status 3 when the launcher closes. The sandbox ends with the process it
+started, so the game waits for the launcher, and the launcher's **Play** hides
+the launcher and waits for the game, rather than either closing first.
 
-In the launcher's Setup page, **Disc image...** takes a `.iso` of the disc (the
+The launcher looks for the disc in the drives the desktop mounts under
+`/run/media` and `/media`: an inserted disc, or an image opened with the
+desktop's disk image mounter. It reads them through the Flatpak's read-only
+permission for those two places. Found on a first start, the setup starts from
+it at once. Otherwise, in the launcher's Setup page, **Disc image...** takes a `.iso` of the disc (the
 PAL release: an NTSC disc is refused, as NTSC lacks assets the game needs) and
 **Disc folder...** a folder holding `DATA.DAT` and `DATA.HD2`. Inside the
 Flatpak these are the desktop's file-chooser portal, so the launcher reads the

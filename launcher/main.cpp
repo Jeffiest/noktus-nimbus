@@ -14,6 +14,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <vector>
 
 #include <imgui.h>
 #include <imgui_impl_sdl3.h>
@@ -21,6 +22,7 @@
 #include <nlohmann/json.hpp>
 
 #include "data_version.hpp"
+#include "disc_finder.hpp"
 #include "export.hpp"
 #include "look.hpp"
 #include "packs.hpp"
@@ -51,6 +53,10 @@ struct Launcher {
     bool          page_chosen = false; // the first page is chosen for the player, from the data's state; after that the tabs are theirs
     std::string   disc;                // what the player picked, as text
     std::string   message;             // a problem to show, in words
+    SDL_Process  *playing = nullptr;   // the game, which a Flatpak's launcher waits for, hidden
+    DiscFinder    finder;              // looks for the disc while the game isn't set up
+    bool          finder_heard = false;
+    std::vector<std::string> found_discs; // what it found, as text
     Setup         setup;
     std::unique_ptr<Updater> updater;
     bool          check_updates = true; // when the launcher opens: the player's setting
@@ -177,7 +183,13 @@ void Play(Launcher &launcher) {
         launcher.message = std::string("Can't start the game: ") + SDL_GetError();
         return;
     }
-    // The game carries on once this has gone.
+    // A Flatpak's sandbox ends with the process it started, taking the game with it if that's this launcher, so there the launcher hides and
+    // waits for the game. Elsewhere the game carries on once this has gone.
+    if (SDL_getenv("FLATPAK_ID") != nullptr) {
+        launcher.playing = process;
+        SDL_HideWindow(launcher.window);
+        return;
+    }
     SDL_DestroyProcess(process);
     launcher.quit = true;
 }
@@ -308,6 +320,16 @@ void DiscChooser(Launcher &launcher) {
     const ImGuiStyle &style = ImGui::GetStyle();
     const float       buttons = ImGui::CalcTextSize("Disc image...").x + ImGui::CalcTextSize("Disc folder...").x + style.FramePadding.x * 4.0f +
                           style.ItemSpacing.x * 2.0f;
+    if (launcher.finder.looking()) {
+        ImGui::TextDisabled("Looking for your disc beside the game and in your disc drives...");
+    } else if (launcher.found_discs.size() > 1) {
+        ImGui::TextWrapped("Found more than one disc. Choose the one to set up from:");
+        for (const std::string &found : launcher.found_discs) {
+            if (ImGui::RadioButton(found.c_str(), launcher.disc == found)) {
+                launcher.disc = found;
+            }
+        }
+    }
     ImGui::SetNextItemWidth(-buttons);
     ImGui::InputTextWithHint("##disc", "Choose your disc", launcher.disc.data(), launcher.disc.size() + 1, ImGuiInputTextFlags_ReadOnly);
     ImGui::SameLine();
@@ -421,6 +443,7 @@ void Wizard(Launcher &launcher) {
         }
     } else if (step == 1) {
         Heading(launcher.fonts, "Setting up. This takes a few minutes.");
+        ImGui::TextWrapped("From %s", launcher.disc.c_str());
         ImGui::TextDisabled("Closing the window stops it; the next setup carries on from where it got to.");
         ImGui::Spacing();
         SetupProgress(launcher);
@@ -724,6 +747,11 @@ void UpdatesPage(Launcher &launcher) {
 }
 
 void Frame(Launcher &launcher) {
+    if (launcher.playing != nullptr && SDL_WaitProcess(launcher.playing, false, nullptr)) {
+        SDL_DestroyProcess(launcher.playing);
+        launcher.playing = nullptr;
+        launcher.quit = true;
+    }
     {
         SDL_LockMutex(launcher.picked_lock);
         if (!launcher.picked.empty()) {
@@ -771,6 +799,21 @@ void Frame(Launcher &launcher) {
     launcher.exporting.Poll();
     if (before == Setup::State::Running && launcher.setup.state() != Setup::State::Running) {
         Refresh(launcher);
+    }
+    if (!launcher.finder_heard && launcher.finder.done()) {
+        launcher.finder_heard = true;
+        for (const fs::path &found : launcher.finder.found()) {
+            launcher.found_discs.push_back(ToUtf8(found));
+        }
+        // Unless the player has chosen a disc meanwhile: one found is theirs, and a first start sets up from it at once (the owner,
+        // 2026-11-29), where Stop is if it's the wrong one. Several, and they choose.
+        if (launcher.disc.empty() && launcher.found_discs.size() == 1) {
+            launcher.disc = launcher.found_discs.front();
+            if (launcher.wizard && launcher.setup.state() == Setup::State::Idle && !Installing(launcher) &&
+                SDL_getenv("NOKTUS_LAUNCHER_SHOT") == nullptr) {
+                StartSetup(launcher);
+            }
+        }
     }
     Page first = Ready(launcher) ? Page::Play : Page::Setup;
     if (const char *asked = SDL_getenv("NOKTUS_LAUNCHER_PAGE")) {
@@ -895,6 +938,9 @@ int Run() {
     if (const char *wizard = SDL_getenv("NOKTUS_LAUNCHER_WIZARD")) {
         launcher.wizard = std::string_view(wizard) == "1";
     }
+    if (!Ready(launcher)) {
+        launcher.finder.Start(launcher.places);
+    }
     ImGui_ImplSDL3_InitForSDLRenderer(launcher.window, renderer);
     ImGui_ImplSDLRenderer3_Init(renderer);
 
@@ -907,7 +953,7 @@ int Run() {
         SDL_Event event;
         // Nothing moves on its own but a setup, so the window sleeps until something happens, or a moment while one runs.
         const bool moving = launcher.setup.state() == Setup::State::Running || launcher.updater->busy() ||
-                            launcher.exporting.state() == Export::State::Running;
+                            launcher.exporting.state() == Export::State::Running || launcher.finder.looking();
         if (SDL_WaitEventTimeout(&event, shot != nullptr ? 1 : moving ? 100 : 500)) {
             do {
                 ImGui_ImplSDL3_ProcessEvent(&event);

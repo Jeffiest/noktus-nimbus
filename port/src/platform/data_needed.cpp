@@ -43,8 +43,9 @@ fs::path LauncherPath() {
     return base != nullptr ? PathsFromUtf8(base) / kLauncher : fs::path(kLauncher);
 }
 
-// The game's own art and text come from the data it hasn't got, so this is the system's message box, not the game's interface.
-void Ask(bool old, const fs::path &launcher) {
+// The launcher sets the game up, finding the disc itself where it can, so the game opens it and closes without asking (the owner, 2026-11-29).
+// The game's own art and text come from the data it hasn't got, so a problem doing so is the system's message box, not the game's interface.
+void OpenLauncher(bool old, const fs::path &launcher) {
     std::error_code error;
     const bool      beside = fs::is_regular_file(launcher, error);
     const char     *title = old ? "Dark Cloud needs setting up again" : "Dark Cloud needs setting up";
@@ -54,20 +55,6 @@ void Ask(bool old, const fs::path &launcher) {
     if (!beside) {
         text += std::format("\n\nThe launcher, which sets it up, should be beside the game as {}, and isn't: reinstall the game.", kLauncher);
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, title, text.c_str(), nullptr);
-        return;
-    }
-    text += " The launcher does it, in a few minutes, then plays the game.";
-    const SDL_MessageBoxButtonData buttons[] = {
-        {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, "Open the launcher"},
-        {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "Quit"},
-    };
-    const SDL_MessageBoxData box = {SDL_MESSAGEBOX_INFORMATION, nullptr, title, text.c_str(), SDL_arraysize(buttons), buttons, nullptr};
-    int                      chosen = 0;
-    if (!SDL_ShowMessageBox(&box, &chosen)) {
-        std::println(stderr, "can't show the message: {}", SDL_GetError());
-        return;
-    }
-    if (chosen != 1) {
         return;
     }
     const std::string path = PathsDisplay(launcher);
@@ -84,7 +71,6 @@ void Ask(bool old, const fs::path &launcher) {
     const SDL_PropertiesID properties = SDL_CreateProperties();
     SDL_SetPointerProperty(properties, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, args);
     SDL_SetPointerProperty(properties, SDL_PROP_PROCESS_CREATE_ENVIRONMENT_POINTER, environment);
-    // Not waited for: the launcher goes on once the game has gone.
     SDL_Process *process = SDL_CreateProcessWithProperties(properties);
     SDL_DestroyProperties(properties);
     SDL_DestroyEnvironment(environment);
@@ -92,6 +78,11 @@ void Ask(bool old, const fs::path &launcher) {
         std::println(stderr, "can't start the launcher {}: {}", path, SDL_GetError());
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title, std::format("The launcher didn't start: {}", SDL_GetError()).c_str(), nullptr);
         return;
+    }
+    // Elsewhere the launcher goes on once the game has gone. A Flatpak's sandbox ends with the process it started, the game, taking the
+    // launcher with it, so there the game, with no window yet, waits for the launcher to close.
+    if (SDL_getenv("FLATPAK_ID") != nullptr) {
+        SDL_WaitProcess(process, true, nullptr);
     }
     SDL_DestroyProcess(process);
 }
@@ -130,7 +121,7 @@ void RequireCurrentData(bool headless) {
                      PathsDisplay(root), version, noktus::convert::kDataVersion, PathsDisplay(launcher));
     }
     if (!headless) {
-        Ask(missing == nullptr, launcher);
+        OpenLauncher(missing == nullptr, launcher);
     }
     std::exit(app::kExitNoData);
 }

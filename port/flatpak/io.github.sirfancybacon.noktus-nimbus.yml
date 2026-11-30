@@ -20,6 +20,9 @@ finish-args:
   - --device=all
   # Upstream Chronicle's own Flatpak's saves, read only, which the launcher offers to copy.
   - --filesystem=~/.var/app/org.themoonpeople.Chronicle/data/chronicle/save:ro
+  # Mounted discs and disc images, read only, where the launcher looks for the player's Dark Cloud disc.
+  - --filesystem=/run/media:ro
+  - --filesystem=/media:ro
   # Discord Rich Presence.
   - --filesystem=xdg-run/discord-ipc-0
   - --filesystem=xdg-run/app/com.discordapp.Discord:create

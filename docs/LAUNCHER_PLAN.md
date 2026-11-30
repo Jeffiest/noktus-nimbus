@@ -102,6 +102,11 @@ SDL3 and Dear ImGui (MIT, vendored in `third_party/imgui`, drawn with SDL's own 
    one line on stderr names the launcher's command, and with a window a system message box offers to open the launcher beside it (the
    game's own interface draws from the data it hasn't got). Its first-run screen and its extraction are gone. The launcher opens on Setup,
    with Play off, for data older than it reads. The message box is unseen on a real desktop here: the owner's to check.
+   **Changed 2026-11-29 (the owner):** the game opens the launcher without asking, the message box only saying when the launcher is
+   missing or won't start. While the game isn't set up, the launcher looks for the disc on a thread of its own (`launcher/disc_finder.cpp`
+   over `convert::FindDiscs`): beside the game and one folder in, and in inserted or mounted discs (drive letters of the CD kind on
+   Windows; `/run/media` and `/media` elsewhere), not the player's home folders. Only a disc `CheckSupported` takes counts. One found
+   fills the disc in, and on a first start sets up from it at once; several are offered to choose from.
 8. **Kazarov's build pieces leave Chronicle:** `dcdata`, Rust, Corrosion, FFmpeg, cargo sources. The Flatpak gets its two entries.
    **Built 2026-11-28:** Chronicle's build no longer adds `tools/dcdata`, which brought in Kazarov's Rust crate (Corrosion, cxx,
    cxxbridge), FFmpeg and the gameplay seed; the game, its tests and the launcher used none of them, and the disc's movies never played

@@ -2032,9 +2032,12 @@ Before anything else starts, `RequireCurrentData` (`port/src/platform/data_neede
 game with status 3 when the data directory is missing or holds no file and there's no `data.zip`
 beside it, or when the data's `data_version.json` says an older layout than Noktus's
 `convert/data_version.hpp` `kDataVersion` (data without the document is `dcdata`'s, layout 1). It
-prints one line naming the directory and the launcher's command; with a window it also shows a
-system message box offering to open the launcher beside the game (the game's own interface draws
-from the data it hasn't got). Data of a newer layout is only noted. `InitCDFile` would abort on
+prints one line naming the directory and the launcher's command; with a window it also opens the
+launcher beside the game and closes, and the launcher looks for the disc itself (`convert/disc_search.cpp`,
+`launcher/disc_finder.cpp`). In a Flatpak, whose sandbox ends with the process it started, the game waits
+for the launcher instead, and the launcher's Play hides it and waits for the game. Only a launcher
+missing or failing to start gets a system message box
+(the game's own interface draws from the data it hasn't got). Data of a newer layout is only noted. `InitCDFile` would abort on
 missing data too. `InitCDFile` warns
 when `data.hd2` lists a file that is missing or the wrong size. Files the
 game looks for and does not find behave as on the disc: `LoadFile2` returns
