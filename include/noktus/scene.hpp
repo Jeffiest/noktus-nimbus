@@ -268,10 +268,16 @@ enum class Primitive2D : std::uint8_t { Triangles, TriangleStrip, TriangleFan, Q
 /** A texture. Its name is how recipes find it, so it stays the same from run to run. Pixels are RGBA, 8 bits a channel. */
 struct TextureDesc {
     const char   *name = "";
-    std::uint32_t width = 0;
+    std::uint32_t width = 0; /**< In pixels: the size UpdateTexture's rectangles and pixels are given in. */
     std::uint32_t height = 0;
     std::uint32_t levels = 1; /**< Mip levels. */
     bool          has_alpha = true;
+    /**
+     * The size draws and copies address it at, in texels, when it has more pixels than that: a picture redrawn at twice the detail takes the
+     * same u and v and copy rectangles as the one it replaces. 0 for its own width or height.
+     */
+    std::uint32_t logical_width = 0;
+    std::uint32_t logical_height = 0;
 };
 
 /** A rectangle of texels. */

@@ -430,9 +430,15 @@ TextureHandle CreateTexture(const TextureDesc &desc) {
         std::fprintf(stderr, "texture: %ux%u with %u levels can't be made\n", desc.width, desc.height, desc.mip_levels);
         return kNullTexture;
     }
+    if (desc.logical_width > desc.width || desc.logical_height > desc.height) {
+        std::fprintf(stderr, "texture: %ux%u can't be addressed at %ux%u\n", desc.width, desc.height, desc.logical_width, desc.logical_height);
+        return kNullTexture;
+    }
     TextureInfo info = {};
-    info.width = info.pixel_width = desc.width;
-    info.height = info.pixel_height = desc.height;
+    info.pixel_width = desc.width;
+    info.pixel_height = desc.height;
+    info.width = desc.logical_width == 0 ? desc.width : desc.logical_width;
+    info.height = desc.logical_height == 0 ? desc.height : desc.logical_height;
     info.format = desc.format;
     info.mip_levels = desc.mip_levels;
     info.has_alpha = desc.has_alpha;

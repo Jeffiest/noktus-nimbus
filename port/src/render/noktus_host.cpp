@@ -1768,6 +1768,8 @@ void NoktusTexture(gfx::TextureHandle texture, const gfx::TextureDesc &desc) {
         made.height = desc.height;
         made.levels = desc.mip_levels;
         made.has_alpha = desc.has_alpha;
+        made.logical_width = desc.logical_width;
+        made.logical_height = desc.logical_height;
         mirror.textures[texture] = mirror.renderer->CreateTexture(made);
     });
 }

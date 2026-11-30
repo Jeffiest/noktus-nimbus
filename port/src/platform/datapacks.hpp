@@ -1,6 +1,8 @@
 #pragma once
 
 #include <filesystem>
+#include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -34,9 +36,16 @@ void Clear();
 
 /**
  * Every pack file at a relative data path, ignoring ASCII case, highest priority first; empty for a
- * path no pack holds or one that is not a safe relative path.
+ * path no pack holds or one that is not a safe relative path. Only the files a pack held when it
+ * loaded are found.
  */
 std::vector<vfs::Ref> Find(std::string_view relative);
+
+/**
+ * The highest-priority pack's file at the first of `alternatives` it holds (relative data paths, ignoring ASCII case): a higher pack's file
+ * wins over a lower one's whichever alternative each holds. Null when no pack holds any; an unsafe path is never found.
+ */
+vfs::Ref FindFirst(std::span<const std::string> alternatives);
 
 /**
  * The names of the files directly in a relative directory across every pack, ignoring ASCII case, in

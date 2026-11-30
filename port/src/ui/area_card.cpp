@@ -486,6 +486,8 @@ bool Prepare(const std::string &name, PortDecodedTexture &texture) {
     if (plate.empty() || sheet.empty()) {
         return false;
     }
+    // Laid out on the card's texels, which a pack's picture at higher detail doesn't have.
+    render::PortFitToGameSize(texture);
     Layout layout;
     try {
         std::ifstream         stream(sheet);

@@ -11,6 +11,7 @@
 #include <stdexcept>
 #include <string>
 #include <system_error>
+#include <unordered_map>
 #include <utility>
 
 #include "platform/paths.hpp"
@@ -22,9 +23,19 @@ namespace {
 constexpr int kSchemaVersion = 1;
 
 /**
- * Enabled packs' mounts in increasing priority.
+ * An enabled pack and the files it held when it loaded.
  */
-std::vector<std::shared_ptr<const vfs::Mount>> packs;
+struct Pack {
+    std::shared_ptr<const vfs::Mount>            mount;
+    std::unordered_map<std::string, std::size_t> files; /**< Each file's entry, by its case-folded path. */
+};
+
+/**
+ * Enabled packs, highest priority first. A lookup reads only what each pack held when it loaded: the mount would look on disk for a
+ * file it doesn't know, a check per pack on every miss, and on Windows the antivirus scans each one (docs/PC.md, on `pack`). Loaded
+ * once, before anything reads the packs from another thread.
+ */
+std::vector<Pack> packs;
 
 void Diagnostic(const std::filesystem::path &path, std::string_view message) {
     std::println(stderr, "datapacks: {}: {}", PathsDisplay(path), message);
@@ -86,10 +97,19 @@ void Load(const std::filesystem::path &data_root, const std::filesystem::path &s
         }
         config = shipped / "datapacks.json";
     }
+    std::vector<std::shared_ptr<const vfs::Mount>> mounts;
     try {
-        packs = ReadConfig(directory, shipped, config);
+        mounts = ReadConfig(directory, shipped, config);
     } catch (const std::exception &exception) {
         Diagnostic(config, std::string(exception.what()) + "; packs disabled");
+        return;
+    }
+    for (std::shared_ptr<const vfs::Mount> &mount : std::views::reverse(mounts)) {
+        Pack pack{.mount = std::move(mount), .files = {}};
+        for (std::size_t entry = 0; entry < pack.mount->Count(); entry++) {
+            pack.files.emplace(vfs::FoldKey(pack.mount->Name(entry)), entry);
+        }
+        packs.push_back(std::move(pack));
     }
 }
 
@@ -102,12 +122,27 @@ std::vector<vfs::Ref> Find(std::string_view relative) {
     if (!vfs::SafeRelative(relative)) {
         return found;
     }
-    for (const auto &pack : std::views::reverse(packs)) {
-        if (auto file = vfs::Find(pack, relative)) {
-            found.push_back(std::move(file));
+    const std::string key = vfs::FoldKey(relative);
+    for (const Pack &pack : packs) {
+        if (const auto file = pack.files.find(key); file != pack.files.end()) {
+            found.emplace_back(pack.mount, file->second);
         }
     }
     return found;
+}
+
+vfs::Ref FindFirst(std::span<const std::string> alternatives) {
+    for (const Pack &pack : packs) {
+        for (const std::string &relative : alternatives) {
+            if (!vfs::SafeRelative(relative)) {
+                continue;
+            }
+            if (const auto file = pack.files.find(vfs::FoldKey(relative)); file != pack.files.end()) {
+                return {pack.mount, file->second};
+            }
+        }
+    }
+    return {};
 }
 
 std::vector<std::string> Members(std::string_view directory) {
@@ -115,10 +150,13 @@ std::vector<std::string> Members(std::string_view directory) {
     if (!vfs::SafeRelative(directory)) {
         return {};
     }
-    for (const auto &pack : packs) {
-        for (const vfs::Member &member : pack->List(directory)) {
-            if (!member.directory) {
-                names.try_emplace(vfs::FoldKey(member.name), member.name);
+    const std::string prefix = vfs::FoldKey(directory) + "/";
+    // The lowest pack's spelling of a name, as each pack listed its own folder.
+    for (const Pack &pack : std::views::reverse(packs)) {
+        for (const auto &[key, entry] : pack.files) {
+            if (key.starts_with(prefix) && key.find('/', prefix.size()) == std::string::npos) {
+                const std::string name = pack.mount->Name(entry);
+                names.try_emplace(key.substr(prefix.size()), name.substr(name.size() - (key.size() - prefix.size())));
             }
         }
     }

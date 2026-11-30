@@ -302,6 +302,19 @@ int main() {
         renderer->DrawBetweenTicks(1);
         Expect(*renderer, "and its stand-in", ".WWW");
 
+        // The same at twice the detail: its stand-in keeps the rest of it at its own size.
+        const noktus::TextureId   detailed = renderer->CreateTexture({.width = 8, .height = 2, .logical_width = 4, .logical_height = 1});
+        std::vector<std::uint8_t> detailed_white(std::size_t{8} * 2 * 4, 255);
+        renderer->UpdateTexture(detailed, 0, {0, 0, 8, 2}, detailed_white);
+        renderer->BeginTick();
+        renderer->Clear({0, 0, 0, 1}, true, 0.0f, false);
+        renderer->Blit(noktus::TextureId::None, {0, 0, 1, 1}, detailed, {0, 0, 1, 1}, noktus::Filter::Nearest);
+        Show(*renderer, detailed, 4, 1);
+        renderer->EndTick();
+        Expect(*renderer, "a texture at twice the detail written from the frame", ".WWW");
+        renderer->DrawBetweenTicks(1);
+        Expect(*renderer, "and its stand-in", ".WWW");
+
         // Destroyed after the tick, a texture stays for frames drawn from it.
         const noktus::TextureId gone = renderer->CreateTexture({.width = 4, .height = 1});
         renderer->UpdateTexture(gone, 0, {0, 0, 4, 1}, sheet);

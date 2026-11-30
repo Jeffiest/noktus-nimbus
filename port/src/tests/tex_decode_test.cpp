@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <memory>
 #include <random>
@@ -17,6 +18,9 @@
 #include "data/data_read.hpp"
 #include "data_fixture.hpp"
 #include "dataread.hpp"
+#include "ktx2.hpp"
+#include "platform/config.hpp"
+#include "platform/datapacks.hpp"
 #include "platform/paths.hpp"
 #include "tex_fixture.hpp"
 
@@ -532,6 +536,200 @@ TEST(Texture, BakedPngLoaderReadsSchema3ThroughDataVfs) {
     PathsReset();
     std::error_code ignored;
     fs::remove_all(dir, ignored);
+}
+
+namespace {
+
+// A 1x1 PNG of {16, 32, 48, 128}.
+constexpr std::uint8_t kPackPng[] = {
+    0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+    0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x10, 0x50, 0x30, 0x68,
+    0x00, 0x00, 0x01, 0x85, 0x00, 0xE1, 0xE2, 0xC4, 0x23, 0x36, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82};
+
+std::vector<std::uint8_t> Filled(unsigned width, unsigned height, std::array<std::uint8_t, 4> texel) {
+    std::vector<std::uint8_t> rgba;
+    for (unsigned i = 0; i < width * height; i++) {
+        rgba.insert(rgba.end(), texel.begin(), texel.end());
+    }
+    return rgba;
+}
+
+// A 4x4 texture with its three levels in the data, the game's colour throughout, and packs beside the data folder.
+class PackTextures : public ::testing::Test {
+protected:
+    std::filesystem::path                dir = datafix::TempDir("texture_packs");
+    std::filesystem::path                data = dir / "data";
+    static constexpr std::array<std::uint8_t, 4> kGame = {10, 20, 30, 255};
+
+    void SetUp() override {
+        const std::string document =
+            R"({"schema_version":3,"groups":[0],"entries":[{"name":"PACKED","pictures":[{"levels":["p_0.ktx2","p_1.ktx2","p_2.ktx2"]}]}]})";
+        datafix::WriteBytes(data / "textures/img/p_img.json", datafix::Bytes(document.begin(), document.end()));
+        for (unsigned level = 0; level < 3; level++) {
+            const unsigned size = 4u >> level;
+            datafix::WriteBytes(data / std::format("textures/img/p_{}.ktx2", level), dcdata::ktx2::Encode(size, size, Filled(size, size, kGame)));
+        }
+        PathsReset();
+        PathsConfigure({.app_dir = "chronicle", .env_data = "DC_DATA", .env_save = "DC_SAVE"});
+        PathsSetDataRoot(data);
+        InitCDFile();
+    }
+
+    void TearDown() override {
+        platform::datapacks::Clear();
+        DataReadReset();
+        PathsReset();
+        std::error_code ignored;
+        std::filesystem::remove_all(dir, ignored);
+    }
+
+    void Pack(const std::string &pack, const std::string &relative, const std::vector<std::uint8_t> &bytes) const {
+        datafix::WriteBytes(dir / "datapacks" / pack / relative, bytes);
+    }
+
+    void Load(std::string_view order) const {
+        const std::string config = std::format(R"({{"schema_version":1,"load_order":[{}]}})", order);
+        datafix::WriteBytes(dir / "datapacks/datapacks.json", datafix::Bytes(config.begin(), config.end()));
+        platform::datapacks::Load(data, {});
+    }
+
+    static PortDecodedTexture Decoded(unsigned width = 4, unsigned height = 4) {
+        PortDecodedTexture decoded;
+        std::string        error;
+        EXPECT_TRUE(PortLoadBakedTexture("textures/img/p_img.json", "PACKED", 0, width, height, 3, nullptr, 0, decoded, error)) << error;
+        return decoded;
+    }
+};
+
+} // namespace
+
+// A pack's picture at a level's path stands in for it, and the levels under it the pack leaves out are made from it, each texel the mean
+// of the four above.
+TEST_F(PackTextures, APacksLevelReplacesTheGamesAndTheLevelsUnderIt) {
+    std::vector<std::uint8_t> checker;
+    for (unsigned i = 0; i < 16; i++) {
+        const std::uint8_t value = ((i + i / 4) % 2) == 0 ? 0 : 200;
+        checker.insert(checker.end(), {value, value, value, 255});
+    }
+    Pack("hd", "textures/img/p_0.ktx2", dcdata::ktx2::Encode(4, 4, checker));
+    Load(R"("hd")");
+    const PortDecodedTexture decoded = Decoded();
+    ASSERT_EQ(decoded.levels.size(), 3U);
+    EXPECT_EQ(decoded.levels[0], checker);
+    EXPECT_EQ(decoded.levels[1], Filled(2, 2, {100, 100, 100, 255}));
+    EXPECT_EQ(decoded.levels[2], Filled(1, 1, {100, 100, 100, 255}));
+}
+
+// A pack may replace a lower level alone, as a PNG (what export-png writes); the levels above stay the game's. Without the caller's size,
+// the game's picture gives it.
+TEST_F(PackTextures, APNGStandsInForTheKtx2AtTheSamePath) {
+    Pack("hd", "textures/img/P_2.png", datafix::Bytes(std::begin(kPackPng), std::end(kPackPng)));
+    Load(R"("hd")");
+    const PortDecodedTexture decoded = Decoded(0, 0);
+    ASSERT_EQ(decoded.levels.size(), 3U);
+    EXPECT_EQ(decoded.width, 4U);
+    EXPECT_EQ(decoded.levels[0], Filled(4, 4, kGame));
+    EXPECT_EQ(decoded.levels[1], Filled(2, 2, kGame));
+    EXPECT_EQ(decoded.levels[2], (std::vector<std::uint8_t>{16, 32, 48, 128}));
+}
+
+// The highest pack's picture wins, whichever form each pack's takes.
+TEST_F(PackTextures, TheHighestPacksPictureWins) {
+    Pack("low", "textures/img/p_2.ktx2", dcdata::ktx2::Encode(1, 1, Filled(1, 1, {1, 2, 3, 4})));
+    Pack("high", "textures/img/p_2.png", datafix::Bytes(std::begin(kPackPng), std::end(kPackPng)));
+    Load(R"("low","high")");
+    EXPECT_EQ(Decoded().levels[2], (std::vector<std::uint8_t>{16, 32, 48, 128}));
+    Load(R"("high","low")");
+    EXPECT_EQ(Decoded().levels[2], (std::vector<std::uint8_t>{1, 2, 3, 4}));
+}
+
+// A pack's picture of another size, or one that isn't a picture, is passed over for the game's own, and the texture still loads.
+TEST_F(PackTextures, APictureTheGameCantUseFallsBackToItsOwn) {
+    Pack("wrong", "textures/img/p_0.ktx2", dcdata::ktx2::Encode(2, 2, Filled(2, 2, {1, 2, 3, 4})));
+    Pack("wrong", "textures/img/p_1.png", datafix::Bytes(5, 0x55));
+    Load(R"("wrong")");
+    const PortDecodedTexture decoded = Decoded();
+    ASSERT_EQ(decoded.levels.size(), 3U);
+    EXPECT_EQ(decoded.levels[0], Filled(4, 4, kGame));
+    EXPECT_EQ(decoded.levels[1], Filled(2, 2, kGame));
+    EXPECT_EQ(decoded.levels[2], Filled(1, 1, kGame));
+}
+
+// A pack's first level at twice the detail makes the texture twice as detailed, still addressed at the game's size: its levels follow
+// that size down, made from the first where the pack leaves them out, or the pack's own.
+TEST_F(PackTextures, AFirstLevelAtHigherDetailCarriesItsLevels) {
+    Pack("hd", "textures/img/p_0.ktx2", dcdata::ktx2::Encode(8, 8, Filled(8, 8, {200, 100, 50, 255})));
+    Pack("hd", "textures/img/p_2.ktx2", dcdata::ktx2::Encode(2, 2, Filled(2, 2, {1, 2, 3, 4})));
+    Load(R"("hd")");
+    const PortDecodedTexture decoded = Decoded();
+    EXPECT_EQ(decoded.width, 4U);
+    EXPECT_EQ(decoded.scale, 2U);
+    ASSERT_EQ(decoded.levels.size(), 3U);
+    EXPECT_EQ(decoded.levels[0], Filled(8, 8, {200, 100, 50, 255}));
+    EXPECT_EQ(decoded.levels[1], Filled(4, 4, {200, 100, 50, 255}));
+    EXPECT_EQ(decoded.levels[2], Filled(2, 2, {1, 2, 3, 4}));
+}
+
+// 2, 4 or 8 times the game's size, the same along both sides; anything else is passed over for the game's picture.
+TEST_F(PackTextures, OnlyTwoFourOrEightTimesTheDetailIsTaken) {
+    for (const unsigned size : {16u, 32u}) {
+        Pack("hd", "textures/img/p_0.ktx2", dcdata::ktx2::Encode(size, size, Filled(size, size, {9, 9, 9, 255})));
+        Load(R"("hd")");
+        EXPECT_EQ(Decoded().scale, size / 4) << size;
+    }
+    Pack("hd", "textures/img/p_0.ktx2", dcdata::ktx2::Encode(12, 12, Filled(12, 12, {9, 9, 9, 255})));
+    Load(R"("hd")");
+    EXPECT_EQ(Decoded().scale, 1U);
+    EXPECT_EQ(Decoded().levels[0], Filled(4, 4, kGame));
+    Pack("hd", "textures/img/p_0.ktx2", dcdata::ktx2::Encode(8, 4, Filled(8, 4, {9, 9, 9, 255})));
+    Load(R"("hd")");
+    EXPECT_EQ(Decoded().scale, 1U);
+}
+
+// Pack Textures at Game Size: a pack's picture at higher detail is brought down to the game's, each texel the mean of what it covers.
+TEST_F(PackTextures, GameSizeBringsAPacksDetailDown) {
+    std::vector<std::uint8_t> stripes;
+    for (unsigned i = 0; i < 64; i++) {
+        const std::uint8_t value = (i % 2) == 0 ? 0 : 100;
+        stripes.insert(stripes.end(), {value, value, value, 255});
+    }
+    Pack("hd", "textures/img/p_0.ktx2", dcdata::ktx2::Encode(8, 8, stripes));
+    Load(R"("hd")");
+    platform::Config config = platform::ConfigGet();
+    const bool       before = config.pack_textures_game_size;
+    config.pack_textures_game_size = true;
+    ASSERT_TRUE(platform::ConfigChange(config, platform::Saving::Later));
+    const PortDecodedTexture decoded = Decoded();
+    config.pack_textures_game_size = before;
+    ASSERT_TRUE(platform::ConfigChange(config, platform::Saving::Later));
+    EXPECT_EQ(decoded.scale, 1U);
+    ASSERT_EQ(decoded.levels.size(), 3U);
+    EXPECT_EQ(decoded.levels[0], Filled(4, 4, {50, 50, 50, 255}));
+    EXPECT_EQ(decoded.levels[2], Filled(1, 1, {50, 50, 50, 255}));
+}
+
+// Brought down from 8 times the detail in three halvings, each texel is the mean of the 64 pixels it covers, and every level is made again.
+TEST(Texture, FitToGameSizeFromEightTimesTheDetail) {
+    PortDecodedTexture texture;
+    texture.width = 2;
+    texture.height = 2;
+    texture.scale = 8;
+    std::vector<std::uint8_t> pixels;
+    for (unsigned y = 0; y < 16; y++) {
+        for (unsigned x = 0; x < 16; x++) {
+            // The left half alternating 0 and 160 by column, the right half 40.
+            const std::uint8_t value = x < 8 ? ((x % 2) == 0 ? 0 : 160) : 40;
+            pixels.insert(pixels.end(), {value, value, value, 255});
+        }
+    }
+    texture.levels = {pixels, Filled(8, 8, {1, 1, 1, 1})};
+    PortFitToGameSize(texture);
+    EXPECT_EQ(texture.scale, 1U);
+    ASSERT_EQ(texture.levels.size(), 2U);
+    EXPECT_EQ(texture.levels[0], (std::vector<std::uint8_t>{80, 80, 80, 255, 40, 40, 40, 255, 80, 80, 80, 255, 40, 40, 40, 255}));
+    EXPECT_EQ(texture.levels[1], Filled(1, 1, {60, 60, 60, 255}));
+    PortFitToGameSize(texture);
+    EXPECT_EQ(texture.levels[1], Filled(1, 1, {60, 60, 60, 255}));
 }
 
 TEST(Texture, DuplicateTextureNamesUseExactSourceImgOrdinal) {

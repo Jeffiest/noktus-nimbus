@@ -10,6 +10,8 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
 
 ### Added
 
+- Mods can replace the game's textures, at the game's size or with up to 8 times the detail. Options, Display, Pack Textures shows them
+  at the game's size instead, for less GPU memory, from the next area you enter.
 - The launcher finds your Dark Cloud disc by itself: a disc in the drive, a disc image you've mounted, or an `.iso` in the game's folder.
   On a first start it sets the game up from it straight away.
 

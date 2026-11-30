@@ -16,10 +16,13 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <format>
 #include <limits>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <print>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -29,6 +32,8 @@
 
 #include "data/data_read.hpp"
 #include "ktx2.hpp"
+#include "platform/config.hpp"
+#include "platform/datapacks.hpp"
 #include "platform/load_work_profile.hpp"
 #include "platform/png_image.hpp"
 #include "render/gs_state.hpp"
@@ -407,6 +412,97 @@ bool ResolveSide(unsigned tbp, unsigned psm, Side &side) {
     return side.texture != gfx::kNullTexture;
 }
 
+// A picture's bytes as RGBA, KTX2 or PNG by what they are: the setup bakes KTX2, which unpacks about six times faster than a PNG decodes;
+// data baked before it, and a pack's picture, may be PNG.
+bool DecodePicture(std::span<const std::uint8_t> bytes, int &width, int &height, std::vector<std::uint8_t> &rgba, bool &cache_hit,
+                   std::string &why) {
+    if (dcdata::ktx2::IsKtx2(bytes)) {
+        std::uint32_t ktx2_width = 0;
+        std::uint32_t ktx2_height = 0;
+        if (!dcdata::ktx2::Decode(bytes, ktx2_width, ktx2_height, rgba, &why)) {
+            return false;
+        }
+        width = static_cast<int>(ktx2_width);
+        height = static_cast<int>(ktx2_height);
+        return true;
+    }
+    if (!PngDecodeRgba(bytes, width, height, rgba, &cache_hit)) {
+        why = "isn't a PNG or KTX2 the game can read";
+        return false;
+    }
+    return true;
+}
+
+// The level below an RGBA level, each texel the mean of the two by two above it: for the levels a pack's picture leaves out under one it
+// replaces, which the game's own levels wouldn't match.
+std::vector<std::uint8_t> HalveRgba(const std::vector<std::uint8_t> &above, unsigned width, unsigned height) {
+    const unsigned            half_width = std::max(1u, width >> 1);
+    const unsigned            half_height = std::max(1u, height >> 1);
+    std::vector<std::uint8_t> below(static_cast<std::size_t>(half_width) * half_height * 4);
+    for (unsigned y = 0; y < half_height; y++) {
+        for (unsigned x = 0; x < half_width; x++) {
+            const unsigned x0 = std::min(x * 2, width - 1);
+            const unsigned x1 = std::min(x * 2 + 1, width - 1);
+            const unsigned y0 = std::min(y * 2, height - 1);
+            const unsigned y1 = std::min(y * 2 + 1, height - 1);
+            for (unsigned channel = 0; channel < 4; channel++) {
+                const auto texel = [&](unsigned tx, unsigned ty) {
+                    return static_cast<unsigned>(above[(static_cast<std::size_t>(ty) * width + tx) * 4 + channel]);
+                };
+                below[(static_cast<std::size_t>(y) * half_width + x) * 4 + channel] =
+                    static_cast<std::uint8_t>((texel(x0, y0) + texel(x1, y0) + texel(x0, y1) + texel(x1, y1) + 2) / 4);
+            }
+        }
+    }
+    return below;
+}
+
+// A pack's picture for a baked level at `path`: the same path, as the KTX2 the data holds or as a PNG, which export-png writes for modders.
+vfs::Ref PackPicture(std::string_view path) {
+    std::string base(path);
+    if (base.ends_with(".ktx2")) {
+        base.resize(base.size() - 5);
+    } else if (base.ends_with(".png")) {
+        base.resize(base.size() - 4);
+    } else {
+        return {};
+    }
+    const std::array<std::string, 2> alternatives = {base + ".ktx2", base + ".png"};
+    return platform::datapacks::FindFirst(alternatives);
+}
+
+// What packs have given so far, said as it doubles: a pack at 8x takes 64 times the GPU memory a texture did.
+void CountPackTexture(std::string_view document, std::string_view name, unsigned picture_index, const PortDecodedTexture &texture) {
+    static std::mutex            mutex;
+    static std::set<std::string> seen;
+    static std::size_t           detailed = 0;
+    static std::uint64_t         bytes = 0;
+    const std::lock_guard        lock(mutex);
+    if (!seen.insert(std::format("{}#{}#{}", document, name, picture_index)).second) {
+        return;
+    }
+    detailed += texture.scale > 1 ? 1 : 0;
+    for (const std::vector<std::uint8_t> &level : texture.levels) {
+        bytes += level.size();
+    }
+    if (std::has_single_bit(seen.size())) {
+        std::println(stderr, "datapacks: {} textures from packs so far, {} at higher detail, {} MB of pixels", seen.size(), detailed,
+                     (bytes + (1u << 19)) >> 20);
+    }
+}
+
+// Says once per picture why a pack's picture isn't used: a texture loads many times. The game's own picture stands in for it, or under a level a
+// pack replaced, one made from that level.
+void ReportPackPicture(const vfs::Ref &picture, std::string_view why) {
+    static std::mutex            mutex;
+    static std::set<std::string> reported;
+    std::string                  display = picture.Display();
+    const std::lock_guard        lock(mutex);
+    if (reported.insert(display).second) {
+        std::println(stderr, "datapacks: {}: {}; not used", display, why);
+    }
+}
+
 } // namespace
 
 bool PortLegacyTexturePath() {
@@ -548,6 +644,64 @@ bool PortLoadBakedTexture(std::string_view document, std::string_view name, unsi
     out = PortDecodedTexture{};
     out.format = gfx::TextureFormat::Rgba8;
     out.has_alpha = source_bpp != 3;
+    // A level from the data: false, with `error` said, if it's missing or isn't a picture.
+    const auto game_level = [&](const std::string &path, std::vector<std::uint8_t> &rgba, int &decoded_width, int &decoded_height) {
+        std::vector<std::uint8_t> bytes;
+        const auto                read_start = trace ? BakedLoadClock::now() : BakedLoadClock::time_point{};
+        if (!DataReadReadFile(path, bytes)) {
+            error = "missing baked picture " + path;
+            return false;
+        }
+        if (trace) {
+            ++trace->png_reads;
+            trace->png_bytes += bytes.size();
+            trace->png_read_ms += BakedLoadMilliseconds(read_start, BakedLoadClock::now());
+        }
+        const auto  decode_start = trace ? BakedLoadClock::now() : BakedLoadClock::time_point{};
+        bool        cache_hit = false;
+        std::string why;
+        if (!DecodePicture(bytes, decoded_width, decoded_height, rgba, cache_hit, why)) {
+            error = "invalid baked picture " + path + ": " + why;
+            return false;
+        }
+        if (trace) {
+            trace->png_decodes += cache_hit ? 0 : 1;
+            trace->png_cache_hits += cache_hit ? 1 : 0;
+            trace->rgba_bytes += rgba.size();
+            trace->png_decode_ms += BakedLoadMilliseconds(decode_start, BakedLoadClock::now());
+        }
+        return true;
+    };
+    // A pack's picture for a level, if it's one the game can use there: of the level's size, or for the first level 2, 4 or 8 times it,
+    // the detail it then gives the texture in `scale`. Otherwise said once, and false.
+    const auto pack_level = [](const vfs::Ref &picture, unsigned level_width, unsigned level_height, bool first, unsigned &scale,
+                               std::vector<std::uint8_t> &rgba) {
+        std::vector<std::uint8_t> bytes;
+        int                       decoded_width = 0;
+        int                       decoded_height = 0;
+        bool                      cache_hit = false;
+        std::string               why = "can't be read";
+        if (!vfs::Read(picture, bytes) || !DecodePicture(bytes, decoded_width, decoded_height, rgba, cache_hit, why)) {
+            ReportPackPicture(picture, why);
+            return false;
+        }
+        for (const unsigned times : {1u, 2u, 4u, 8u}) {
+            if (std::cmp_equal(decoded_width, level_width * times) && std::cmp_equal(decoded_height, level_height * times)) {
+                scale = times;
+                return true;
+            }
+            if (!first) {
+                break;
+            }
+        }
+        ReportPackPicture(picture, first ? std::format("is {}x{}, not the texture's {}x{} or 2, 4 or 8 times it", decoded_width, decoded_height,
+                                                       level_width, level_height)
+                                         : std::format("is {}x{}, not the level's {}x{}", decoded_width, decoded_height, level_width,
+                                                       level_height));
+        return false;
+    };
+    // Once a pack replaces a level, the levels under it that the pack leaves out are made from it: the game's own wouldn't match it.
+    bool replaced_above = false;
     for (unsigned level = 0; level < levels->size(); level++) {
         const Json &level_path = (*levels)[level];
         if (!level_path.is_string()) {
@@ -560,60 +714,93 @@ bool PortLoadBakedTexture(std::string_view document, std::string_view name, unsi
             error = "unsafe baked level path " + relative;
             return false;
         }
-        std::vector<std::uint8_t> png_bytes;
         const std::string         png_path = parent + relative;
-        const auto                png_read_start = trace ? BakedLoadClock::now() : BakedLoadClock::time_point{};
-        if (!DataReadReadFile(png_path, png_bytes)) {
-            error = "missing baked picture " + png_path;
-            return false;
-        }
-        if (trace) {
-            ++trace->png_reads;
-            trace->png_bytes += png_bytes.size();
-            trace->png_read_ms += BakedLoadMilliseconds(png_read_start, BakedLoadClock::now());
-        }
-        int                       decoded_width = 0;
-        int                       decoded_height = 0;
+        const vfs::Ref  picture = PackPicture(png_path);
         std::vector<std::uint8_t> rgba;
-        const auto                png_decode_start = trace ? BakedLoadClock::now() : BakedLoadClock::time_point{};
-        bool                      png_cache_hit = false;
-        // The setup bakes KTX2, which unpacks about six times faster than a PNG decodes; data baked before it is PNG.
-        if (dcdata::ktx2::IsKtx2(png_bytes)) {
-            std::uint32_t ktx2_width = 0;
-            std::uint32_t ktx2_height = 0;
-            std::string   why;
-            if (!dcdata::ktx2::Decode(png_bytes, ktx2_width, ktx2_height, rgba, &why)) {
-                error = "invalid baked KTX2 " + png_path + ": " + why;
-                return false;
-            }
-            decoded_width = static_cast<int>(ktx2_width);
-            decoded_height = static_cast<int>(ktx2_height);
-        } else if (!PngDecodeRgba(png_bytes, decoded_width, decoded_height, rgba, &png_cache_hit)) {
-            error = "invalid baked PNG " + png_path;
-            return false;
-        }
-        if (trace) {
-            trace->png_decodes += png_cache_hit ? 0 : 1;
-            trace->png_cache_hits += png_cache_hit ? 1 : 0;
-            trace->rgba_bytes += rgba.size();
-            trace->png_decode_ms += BakedLoadMilliseconds(png_decode_start, BakedLoadClock::now());
-        }
         if (level == 0) {
+            int  decoded_width = 0;
+            int  decoded_height = 0;
+            bool have_game = false;
+            // Without the caller's size, the game's own picture says it.
+            if (width == 0 || height == 0 || !picture) {
+                if (!game_level(png_path, rgba, decoded_width, decoded_height)) {
+                    return false;
+                }
+                have_game = true;
+            }
             out.width = width == 0 ? static_cast<unsigned>(decoded_width) : width;
             out.height = height == 0 ? static_cast<unsigned>(decoded_height) : height;
+            std::vector<std::uint8_t> pack_rgba;
+            if (picture && pack_level(picture, out.width, out.height, true, out.scale, pack_rgba)) {
+                out.levels.push_back(std::move(pack_rgba));
+                replaced_above = true;
+                continue;
+            }
+            if (!have_game && !game_level(png_path, rgba, decoded_width, decoded_height)) {
+                return false;
+            }
+            if (std::cmp_not_equal(decoded_width, out.width) || std::cmp_not_equal(decoded_height, out.height)) {
+                error = "baked picture dimensions differ for " + png_path;
+                return false;
+            }
+            out.levels.push_back(std::move(rgba));
+            continue;
         }
-        const unsigned expected_width = std::max(1u, out.width >> level);
-        const unsigned expected_height = std::max(1u, out.height >> level);
-        if (std::cmp_not_equal(decoded_width, expected_width) || std::cmp_not_equal(decoded_height, expected_height)) {
+        const unsigned level_width = std::max(1u, (out.width * out.scale) >> level);
+        const unsigned level_height = std::max(1u, (out.height * out.scale) >> level);
+        unsigned       same = 1;
+        if (picture && pack_level(picture, level_width, level_height, false, same, rgba)) {
+            out.levels.push_back(std::move(rgba));
+            replaced_above = true;
+            continue;
+        }
+        if (replaced_above) {
+            out.levels.push_back(HalveRgba(out.levels.back(), std::max(1u, (out.width * out.scale) >> (level - 1)),
+                                           std::max(1u, (out.height * out.scale) >> (level - 1))));
+            continue;
+        }
+        int decoded_width = 0;
+        int decoded_height = 0;
+        if (!game_level(png_path, rgba, decoded_width, decoded_height)) {
+            return false;
+        }
+        if (std::cmp_not_equal(decoded_width, level_width) || std::cmp_not_equal(decoded_height, level_height)) {
             error = "baked picture dimensions differ for " + png_path;
             return false;
         }
         out.levels.push_back(std::move(rgba));
     }
+    if (replaced_above) {
+        if (out.scale > 1 && ConfigGet().pack_textures_game_size) {
+            PortFitToGameSize(out);
+        }
+        CountPackTexture(document, name, picture_index, out);
+    }
     if (trace) {
         trace->success = true;
     }
     return true;
+}
+
+void PortFitToGameSize(PortDecodedTexture &texture) {
+    if (texture.scale <= 1 || texture.levels.empty()) {
+        return;
+    }
+    unsigned                  width = texture.width * texture.scale;
+    unsigned                  height = texture.height * texture.scale;
+    std::vector<std::uint8_t> first = std::move(texture.levels[0]);
+    while (width > texture.width || height > texture.height) {
+        first = HalveRgba(first, width, height);
+        width = std::max(1u, width >> 1);
+        height = std::max(1u, height >> 1);
+    }
+    const std::size_t count = texture.levels.size();
+    texture.levels.clear();
+    texture.levels.push_back(std::move(first));
+    for (std::size_t level = 1; level < count; level++) {
+        texture.levels.push_back(HalveRgba(texture.levels.back(), std::max(1u, texture.width >> (level - 1)), std::max(1u, texture.height >> (level - 1))));
+    }
+    texture.scale = 1;
 }
 
 void PortUnswizzle8(int width, int height, const u_char *swizzled, u_char *linear) {
@@ -761,18 +948,21 @@ unsigned PortCreateTexture(const PortDecodedTexture &decoded, PortTextureOwner o
     entry.has_alpha = decoded.has_alpha;
     NoteGlow(entry, decoded);
     if (RendererUp()) {
+        // At its pixels, addressed at the game's size: a pack's picture at higher detail takes the game's draws and copies as they are.
         gfx::TextureDesc desc;
-        desc.width = decoded.width;
-        desc.height = decoded.height;
+        desc.width = decoded.width * decoded.scale;
+        desc.height = decoded.height * decoded.scale;
         desc.format = decoded.format;
         desc.mip_levels = static_cast<uint32_t>(decoded.levels.size());
         desc.has_alpha = decoded.has_alpha;
+        desc.logical_width = decoded.scale > 1 ? decoded.width : 0;
+        desc.logical_height = decoded.scale > 1 ? decoded.height : 0;
         entry.texture = gfx::CreateTexture(desc);
         entry.owns_texture = true;
         NoktusTexture(entry.texture, desc);
         for (size_t level = 0; entry.texture != gfx::kNullTexture && level < decoded.levels.size(); level++) {
-            const uint32_t level_width = std::max(1u, decoded.width >> level);
-            const uint32_t level_height = std::max(1u, decoded.height >> level);
+            const uint32_t level_width = std::max(1u, desc.width >> level);
+            const uint32_t level_height = std::max(1u, desc.height >> level);
             gfx::UpdateTexture(entry.texture, static_cast<uint32_t>(level), 0, 0, level_width, level_height,
                                decoded.levels[level].data());
             NoktusTexturePixels(entry.texture, static_cast<uint32_t>(level), 0, 0, level_width, level_height, decoded.levels[level].data());

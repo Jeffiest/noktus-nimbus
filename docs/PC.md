@@ -196,6 +196,7 @@ key is optional; these are the defaults:
         "hdr_peak": 0,              // the most nits to send; 0 takes the system's
         "soft_focus": true,         // depth of field; drawn by Noktus, off is none at all (retail's off dropped only the far plane)
         "cloth": "original",        // original: the PS2's cloth; enhanced: also kept out of the body (docs/MODEL_FRAMEWORK.md)
+        "pack_textures": "full",    // a datapack's textures at the detail it gives (full, up to 8x) or at the game's own size (game), for less GPU memory; from the next load
         "reflections": "planar",    // water's reflections: planar (the scene mirrored in it) or screen (what's on the screen, cheaper); DC_NOKTUS_REFLECTIONS overrides
         "shadow_quality": "high",   // the sun's shadows: low, medium, high or ultra, the map's size (1024 to 4096) and how far they reach together
         "ambient_occlusion": true,  // corners and where things meet darkened; DC_NOKTUS_AO overrides
@@ -2005,6 +2006,26 @@ decode as PNG (stb_image) and 0.73 s to unpack as KTX2, and went from 365 MB to
 167 MB; every baked picture together went from 1,130 MB to 549 MB.
 The glTF bundles in the data point at PNGs
 that aren't there, since the game never reads a glTF's images.
+
+A datapack (`docs/ITEM_FRAMEWORK.md`, "Datapacks") replaces a texture's picture by holding a file at the
+same path as one of its levels, as a KTX2 or as the PNG `noktus-convert export-png` writes there: a
+document's level `p_0.ktx2` beside `textures/img/p_img.json` is replaced by
+`textures/img/p_0.png` (or `.ktx2`) in the pack, the highest-priority pack's file winning whichever form
+it takes. A level is the same size as the game's, or for the first level 2, 4 or 8 times it along both
+sides: the texture is then drawn at that detail, still addressed at the game's size, so the game's draws
+and copies take it as they are. The levels under a replaced one that the pack leaves out are made from
+it, each pixel the mean of the four above, at whatever detail the first gave. A picture of another size,
+or one that isn't a PNG or KTX2 the game reads, is reported once (`datapacks: <file>: ...; not used`):
+the game's own level is used in its place, or under a level a pack replaced, one made from that level.
+Options, Display, Pack Textures (`video.pack_textures`) at Game Size brings a pack's higher detail down
+to the game's size as textures load, from the next area loaded, for less GPU memory: 8x takes 64 times
+a texture's memory. The log counts what packs have given as it doubles
+(`datapacks: N textures from packs so far, ...`). A few textures the game edits by their texels after
+loading are brought down to the game's size first: a language's translated picture, which wins over a
+pack's, the area cards, the dungeon name plates and three dungeon grounds made to tile; the painted
+menu captions are measured on a copy and drawn at the pack's detail. Packs are read at start-up, and
+only the files a pack held then are found. Textures read from data set up without baking (the raw
+path) aren't replaced.
 `gameplay` writes the gameplay documents tracked in
 `port/gameplay`, which the build copies to `assets/gameplay` beside the game, into the data under `gameplay/`,
 so a package ships that folder with the launcher (`docs/ITEM_FRAMEWORK.md`, `docs/FISHING_FRAMEWORK.md`, `docs/ENEMIES.md`).

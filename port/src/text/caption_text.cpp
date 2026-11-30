@@ -1502,6 +1502,14 @@ void PreparePainted(const char *name, const PortDecodedTexture &texture) {
         (texture.format != render::TextureFormat::Index8 && texture.format != render::TextureFormat::Rgba8)) {
         return;
     }
+    // Measured on the game's texels; a pack's picture at higher detail is measured on a copy brought down to them, and drawn as it is.
+    render::PortDecodedTexture fitted;
+    if (texture.scale > 1) {
+        fitted = texture;
+        render::PortFitToGameSize(fitted);
+        PreparePainted(name, fitted);
+        return;
+    }
     const size_t bytes = texture.format == render::TextureFormat::Index8 ? 1 : 4;
     if (texture.levels[0].size() < static_cast<size_t>(texture.width) * texture.height * bytes) {
         return;

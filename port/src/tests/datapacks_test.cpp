@@ -159,6 +159,29 @@ TEST_F(Datapacks, UnlistedMissingAndZipPacksAreSkipped) {
     EXPECT_EQ(Texts("chara/hero.dat"), std::vector<std::string>{"listed"});
 }
 
+// A pack is read as it was when it loaded: a file added later isn't looked for on disk, since every lookup a pack can't answer would
+// cost a check per pack.
+TEST_F(Datapacks, OnlyFilesPresentAtLoadAreFound) {
+    Write("files", "Chara/Hero.dat", "replacement");
+    Config(R"({"schema_version":1,"load_order":["files"]})");
+    Write("files", "Chara/Later.dat", "later");
+    EXPECT_TRUE(datapacks::Find("chara/later.dat").empty());
+    datapacks::Load(data);
+    EXPECT_EQ(Texts("chara/later.dat"), std::vector<std::string>{"later"});
+}
+
+// A folder's files across every pack, each name once, in the lowest pack's spelling; not its folders, nor files further down.
+TEST_F(Datapacks, MembersListAFoldersFilesAcrossPacks) {
+    Write("first", "gameplay/Fishing/species/Bobo.json", "first");
+    Write("first", "gameplay/fishing/species/deep/Gobbler.json", "deeper");
+    Write("second", "gameplay/fishing/Species/BOBO.json", "second");
+    Write("second", "gameplay/fishing/species/Nonky.json", "second");
+    Config(R"({"schema_version":1,"load_order":["first","second"]})");
+    EXPECT_EQ(datapacks::Members("gameplay/fishing/species"), (std::vector<std::string>{"Bobo.json", "Nonky.json"}));
+    EXPECT_TRUE(datapacks::Members("gameplay/fishing/none").empty());
+    EXPECT_TRUE(datapacks::Members("../gameplay").empty());
+}
+
 // A document is taken from the highest-priority pack whose schema, kind and contents are valid.
 TEST_F(Datapacks, AGameplayDocumentFallsBackPastBadOnes) {
     Write("good", "gameplay/items/prices.json", R"({"schema_version":2,"kind":"prices","value":2})");

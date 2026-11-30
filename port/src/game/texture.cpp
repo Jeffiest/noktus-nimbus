@@ -304,8 +304,8 @@ void DumpTexture(const char *name, const PortDecodedTexture &texture) {
     if (dir == nullptr || texture.levels.empty()) {
         return;
     }
-    const unsigned       width = texture.width;
-    const unsigned       height = texture.height;
+    const unsigned       width = texture.width * texture.scale;
+    const unsigned       height = texture.height * texture.scale;
     std::vector<uint8_t> rgba(static_cast<size_t>(width) * height * 4);
     for (size_t pixel = 0; pixel < static_cast<size_t>(width) * height; pixel++) {
         if (texture.format == render::TextureFormat::Index8) {
@@ -387,6 +387,8 @@ void MakeGroundPeriodic(std::string_view name, PortDecodedTexture &texture) {
         texture.levels.empty()) {
         return;
     }
+    // Blended at the game's texels.
+    PortFitToGameSize(texture);
 
     const unsigned        horizontal_band = name == "d02b05" ? 32 : 8;
     const unsigned        vertical_band = name == "d02b06" ? 32 : 8;

@@ -862,6 +862,9 @@ constexpr Row kDisplayRows[] = {
     NamedRow<&Config::enhanced_cloth>("video.cloth", "Cloth",
                                       "\"Cloth\"\nOriginal: the PS2's.\nEnhanced: the body no\nlonger passes through.",
                                       "Original|Enhanced"),
+    NamedRow<&Config::pack_textures_game_size>("video.pack_textures", "Pack Textures",
+                                               "\"Pack Textures\"\nFull: a mod's textures\nin all their detail.\nGame Size: the PS2's,\nfor less GPU memory.\nFrom the next area.",
+                                               "Full|Game Size"),
     SettingRow("video.hdr", "HDR", "\"HDR\"\nNeeds HDR on in your\nsystem's display\nsettings.", Three, HdrChoice, SetHdr,
                nullptr, "Off|HDR10|scRGB"),
     ActionRow("video.hdr_calibrate", "Calibrate HDR",
@@ -889,12 +892,13 @@ constexpr Row kDesktopDisplayRows[] = {
     kDisplayRows[8],  // FPS Counter
     kDisplayRows[9],  // FPS Info
     kDisplayRows[15], // Cloth
-    kDisplayRows[16], // HDR
-    kDisplayRows[17], // Calibrate HDR
-    kDisplayRows[18], // Paper White
-    kDisplayRows[19], // Peak Brightness
+    kDisplayRows[16], // Pack Textures
+    kDisplayRows[17], // HDR
+    kDisplayRows[18], // Calibrate HDR
+    kDisplayRows[19], // Paper White
+    kDisplayRows[20], // Peak Brightness
 };
-static_assert(std::size(kDisplayRows) == 20, "kDesktopDisplayRows and kQualityRows pick from kDisplayRows by place");
+static_assert(std::size(kDisplayRows) == 21, "kDesktopDisplayRows and kQualityRows pick from kDisplayRows by place");
 
 constexpr Row kQualityRows[] = {
     SettingRow("video.quality", "Quality", "\"Quality\"\nSets the rows below,\nbut not the picture's\nsize or Soft Focus.\nCustom: one changed.",

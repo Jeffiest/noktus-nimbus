@@ -52,6 +52,7 @@ One line per agent at work. See "Before you start any work" in [AGENTS.md](../AG
 | Step 9 | Claude | 2026-11-15 | Ambient occlusion, on the owner's decision: [STEP9_PLAN.md](STEP9_PLAN.md), built, strength and radius for the owner |
 | Step 12 | Claude | 2026-11-21 | Presets, with the optimisation pass folded in, on the owner's go-ahead: [STEP12_PLAN.md](STEP12_PLAN.md), slice 0 (measure) done, slice 1 (optimise) done but for the laptop's check: far cascades kept between ticks, lean first playings, sent with the frame shown after, no hidden frame at all, the present schedule's second jump gone; slices 2 to 5 built (every setting a row, the Quality row, its numbers, the first start's pick), and a large window's finishing made cheaper (one draw out, a lighter upscale); slice 6, the owner's checks on each machine, next |
 | Step 10 | Claude | 2026-11-15 | Water, on the owner's direction to carry on through Stage 1: [STEP10_PLAN.md](STEP10_PLAN.md), slices 1 (water drawn from what's behind it), 2 (real water, with waves since the owner's first look) and 3 (planar reflections), 4a (generic cube maps from the sky) and 4b (the area's own, a probe at the camera) built |
+| Textures and models from datapacks | Claude | 2026-11-30 | On the owner's go-ahead (1.0's mod support, step 3): slices 0 to 2 built (packs found by an index loaded before anything is prepared ahead; textures from packs at the game's size or 2, 4 or 8 times its detail, Pack Textures in Options); slice 3, models, waits on a Blender round trip |
 
 ## Done so far
 

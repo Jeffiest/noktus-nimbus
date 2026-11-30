@@ -117,6 +117,8 @@ bool Prepare(const char *name, render::PortDecodedTexture &texture) {
     if (width != kPlateWidth || height != kPlateHeight) {
         plate = localize::LocalizeResample(plate.data(), width, height, kPlateWidth, kPlateHeight);
     }
+    // The plates go in at the sheet's texels, which a pack's picture at higher detail doesn't have.
+    render::PortFitToGameSize(texture);
 
     // The sheet as straight RGBA, as a language's picture leaves it (localize_texture.cpp).
     const auto           sheet_width = static_cast<int>(texture.width);

@@ -313,6 +313,11 @@ public:
         const std::scoped_lock gpu(gpu_lock_);
         Image image = gpu_.MakeImage(desc.width, desc.height, desc.levels, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
         image.has_alpha = desc.has_alpha;
+        // Addressed at its logical size: its placement carries texels to its pixels, as a surface's does.
+        image.logical_width = desc.logical_width == 0 ? desc.width : desc.logical_width;
+        image.logical_height = desc.logical_height == 0 ? desc.height : desc.logical_height;
+        image.scale_x = static_cast<float>(desc.width) / static_cast<float>(image.logical_width);
+        image.scale_y = static_cast<float>(desc.height) / static_cast<float>(image.logical_height);
         const auto id = static_cast<TextureId>(++next_texture_);
         // A load makes hundreds, and the queue may be busy showing a frame for a whole refresh. Paced, only a tick after this one can use it, and that's played by a frame that clears it first.
         if (host_.paced) {
@@ -321,7 +326,8 @@ public:
             gpu_.OneShot([&](VkCommandBuffer commands) { ClearNewTexture(commands, image); });
         }
         textures_[id] = image;
-        known_textures_[id] = {.width = image.width, .height = image.height, .levels = image.levels, .has_alpha = desc.has_alpha};
+        known_textures_[id] = {.width = image.width, .height = image.height, .logical_width = image.logical_width, .logical_height = image.logical_height, .levels = image.levels,
+                               .has_alpha = desc.has_alpha};
         return id;
     }
 
@@ -491,8 +497,8 @@ public:
                 // Wholly replaced by a plain picture, it's no longer one of the screen. A surface's rectangles are in the size it was asked for.
                 const TextureFacts &facts = known_textures_.at(to);
                 const auto          desc = surface_descs_.find(to);
-                const std::uint32_t width = desc != surface_descs_.end() ? desc->second.width : facts.width;
-                const std::uint32_t height = desc != surface_descs_.end() ? desc->second.height : facts.height;
+                const std::uint32_t width = desc != surface_descs_.end() ? desc->second.width : facts.logical_width;
+                const std::uint32_t height = desc != surface_descs_.end() ? desc->second.height : facts.logical_height;
                 if (width != 0 && height != 0 && to_rect.x == 0 && to_rect.y == 0 && to_rect.width >= width && to_rect.height >= height) {
                     screen_pictures_.erase(to);
                 }
@@ -1294,8 +1300,10 @@ private:
 
     // What the game's thread knows of a texture.
     struct TextureFacts {
-        std::uint32_t width = 0;
+        std::uint32_t width = 0; // in pixels
         std::uint32_t height = 0;
+        std::uint32_t logical_width = 0; // in texels, as draws and copies give it
+        std::uint32_t logical_height = 0;
         std::uint32_t levels = 1;
         bool          surface = false;
         bool          own_depth = false;
@@ -2337,7 +2345,7 @@ private:
                 for (const TextureId texture : std::exchange(promotions_, {})) {
                     const Image    &made = twins_.at(texture).image;
                     const Image    &canonical = textures_.at(texture);
-                    const TexelRect all = {0, 0, canonical.surface ? canonical.logical_width : canonical.width, canonical.surface ? canonical.logical_height : canonical.height};
+                    const TexelRect all = {0, 0, canonical.logical_width, canonical.logical_height};
                     Copy(made, all, canonical, all, VK_FILTER_NEAREST);
                 }
             }
@@ -3723,8 +3731,8 @@ private:
         if (!twin->second.active) {
             twin->second.active = true;
             if (keep_contents) {
-                // A plain texture has no logical size of its own: its rectangles are texels.
-                const TexelRect all = {0, 0, image.surface ? image.logical_width : image.width, image.surface ? image.logical_height : image.height};
+                // In texels: a texture at more detail than its logical size carries its rectangles to its pixels, as a surface does.
+                const TexelRect all = {0, 0, image.logical_width, image.logical_height};
                 Copy(image, all, twin->second.image, all, VK_FILTER_NEAREST);
             }
         }

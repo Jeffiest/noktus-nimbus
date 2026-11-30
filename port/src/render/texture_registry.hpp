@@ -76,8 +76,13 @@ enum class PortTextureOwner : uint8_t {
  * already in renderer units; the palette is in index order (the CSM1 order the GS reads applied).
  */
 struct PortDecodedTexture {
-    unsigned                          width = 0;
+    unsigned                          width = 0; /**< The size the game addresses it at, in texels. */
     unsigned                          height = 0;
+    /**
+     * Pixels per texel along each side: 1, or 2, 4 or 8 for a pack's picture at higher detail. Level n holds (width * scale) >> n by
+     * (height * scale) >> n pixels. Anything that edits texels by their place calls PortFitToGameSize first.
+     */
+    unsigned                          scale = 1;
     gfx::TextureFormat                format = gfx::TextureFormat::Rgba8;
     bool                              has_alpha = true;
     std::vector<std::vector<uint8_t>> levels;
@@ -110,6 +115,12 @@ bool PortLoadBakedTexture(std::string_view document, std::string_view name, unsi
                           PortDecodedTexture &out, std::string &error,
                           std::optional<unsigned> entry_index = std::nullopt,
                           int                     source_bpp = -1);
+
+/**
+ * Brings a texture at higher detail down to the game's size, each texel the mean of the pixels it covers, its levels made again from the
+ * first. Nothing for one already at it.
+ */
+void PortFitToGameSize(PortDecodedTexture &texture);
 
 /**
  * Remembers the CLUT bytes of a named texture so baked palette variants can be matched against

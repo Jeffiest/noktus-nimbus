@@ -82,6 +82,30 @@ TEST(Caption, PaintedBoundsFollowEachLanguagesSpriteAndTextureScale) {
     LanguageCode = language;
 }
 
+// A pack's painted sheet at twice the detail is measured on the game's texels, and left at its own detail.
+TEST(Caption, PaintedBoundsOfAPacksSheetAtHigherDetail) {
+    PortDecodedTexture texture;
+    texture.width = 640;
+    texture.height = 240;
+    texture.scale = 2;
+    texture.format = gfx::TextureFormat::Rgba8;
+    texture.levels.emplace_back(std::size_t{1280} * 480 * 4, 0);
+    const MENU_ICON_INFO &info = *GetMenuIconInfo(0);
+    for (int y = (info.label_v + 4) * 2; y < (info.label_v + 24) * 2; y++) {
+        for (int x = (info.label_u + 3) * 2; x < (info.label_u + 33) * 2; x++) {
+            texture.levels[0][(static_cast<size_t>(y) * 1280 + x) * 4 + 3] = 255;
+        }
+    }
+    const auto original = texture.levels;
+    caption::PreparePainted("stayframe", texture);
+    const auto bounds = caption::PaintedBounds(0);
+    ASSERT_TRUE(bounds.has_value());
+    EXPECT_FLOAT_EQ(bounds->left, 3);
+    EXPECT_FLOAT_EQ(bounds->width, 30);
+    EXPECT_EQ(texture.levels, original);
+    EXPECT_EQ(texture.scale, 2U);
+}
+
 TEST(Caption, MissingPaintedWordsClearThePreviousBounds) {
     PortDecodedTexture texture;
     texture.width = 640;

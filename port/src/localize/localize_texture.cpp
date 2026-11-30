@@ -221,6 +221,8 @@ bool LocalizeTexture(const char *name, PortDecodedTexture &texture) {
         }
         return false;
     }
+    // The language's picture wins over a pack's at higher detail, laid over the texture at the game's size.
+    PortFitToGameSize(texture);
     if (std::optional<Kind> kind = KindOf(name)) {
         int percent = ConfigGet().*kind->percent;
         if (percent > 0) {

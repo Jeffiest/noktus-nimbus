@@ -173,6 +173,31 @@ int main() {
         DrawTexture(*renderer, to, 0, 640);
         renderer->EndTick();
         Expect("between textures", Columns(*renderer, 0, 640), "BGBW");
+
+        // A texture at twice the detail is addressed at its logical size: the same u, v and copy rectangles as the stripes at their own.
+        const noktus::TextureId   detailed = renderer->CreateTexture({.name = "detailed", .width = 8, .height = 2, .logical_width = 4, .logical_height = 1});
+        std::vector<std::uint8_t> doubled;
+        for (int row = 0; row < 2; row++) {
+            for (std::size_t x = 0; x < 8; x++) {
+                doubled.insert(doubled.end(), kStripes.begin() + static_cast<std::ptrdiff_t>(x / 2 * 4), kStripes.begin() + static_cast<std::ptrdiff_t>(x / 2 * 4 + 4));
+            }
+        }
+        renderer->UpdateTexture(detailed, 0, {0, 0, 8, 2}, doubled);
+        renderer->BeginTick();
+        DrawTexture(*renderer, detailed, 0, 640);
+        renderer->EndTick();
+        Expect("at twice the detail", Columns(*renderer, 0, 640), "RGBW");
+        const noktus::TextureId plain = Stripes(*renderer);
+        renderer->BeginTick();
+        renderer->Blit(detailed, {2, 0, 1, 1}, plain, {0, 0, 1, 1}, noktus::Filter::Nearest);
+        DrawTexture(*renderer, plain, 0, 640);
+        renderer->EndTick();
+        Expect("from twice the detail", Columns(*renderer, 0, 640), "BGBW");
+        renderer->BeginTick();
+        renderer->Blit(plain, {1, 0, 1, 1}, detailed, {3, 0, 1, 1}, noktus::Filter::Nearest);
+        DrawTexture(*renderer, detailed, 0, 640);
+        renderer->EndTick();
+        Expect("into twice the detail", Columns(*renderer, 0, 640), "RGBG");
     }
     std::puts(g_failures == 0 ? "copies: passed" : "copies: FAILED");
     return g_failures == 0 ? 0 : 1;

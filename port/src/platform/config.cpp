@@ -663,6 +663,9 @@ bool Apply(Config &config, std::string_view name, const Json &value) {
     if (name == "video.cloth") {
         return ReadChoice(value, "original", "enhanced", config.enhanced_cloth);
     }
+    if (name == "video.pack_textures") {
+        return ReadChoice(value, "full", "game", config.pack_textures_game_size);
+    }
     if (name == "video.reflections") {
         return ReadChoice(value, "screen", "planar", config.planar_reflections);
     }
@@ -920,6 +923,7 @@ std::string ConfigSerialize(const Config &config) {
     root["video"]["hdr_peak"] = config.hdr_peak;
     root["video"]["soft_focus"] = options.soft_focus;
     root["video"]["cloth"] = config.enhanced_cloth ? "enhanced" : "original";
+    root["video"]["pack_textures"] = config.pack_textures_game_size ? "game" : "full";
     root["video"]["reflections"] = config.planar_reflections ? "planar" : "screen";
     root["video"]["shadow_quality"] = kShadowQualityNames[std::clamp(config.shadow_quality, 0, 3)];
     root["video"]["ambient_occlusion"] = config.ambient_occlusion;
