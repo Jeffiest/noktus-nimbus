@@ -2,6 +2,7 @@
 
 #include <format>
 
+#include "export_model.hpp"
 #include "export_png.hpp"
 #include "places.hpp"
 
@@ -13,16 +14,17 @@ Export::~Export() {
     stop_ = true;
 }
 
-bool Export::Start(const fs::path &data, const fs::path &into, std::string &error) {
+bool Export::Start(Kind kind, const fs::path &data, const fs::path &into, std::string &error) {
     if (state_ == State::Running) {
         error = "An export is already running.";
         return false;
     }
     // A new folder of its own: the export never writes into one that's there.
-    std::error_code exists;
-    fs::path        out = into / "Dark Cloud textures";
+    std::error_code   exists;
+    const std::string name = kind == Kind::Models ? "Dark Cloud models" : "Dark Cloud textures";
+    fs::path          out = into / name;
     for (int n = 2; fs::exists(fs::symlink_status(out, exists)) || fs::exists(fs::symlink_status(fs::path(out) += ".part", exists)); n++) {
-        out = into / std::format("Dark Cloud textures {}", n);
+        out = into / std::format("{} {}", name, n);
     }
     if (worker_.joinable()) {
         worker_.join();
@@ -33,7 +35,8 @@ bool Export::Start(const fs::path &data, const fs::path &into, std::string &erro
     result_.clear();
     words_.clear();
     state_ = State::Running;
-    worker_ = std::jthread([this, data, out] {
+    kind_ = kind;
+    worker_ = std::jthread([this, kind, data, out] {
         convert::Report report;
         report.progress = [this](const convert::RawProgress &now) {
             done_ = now.bytes;
@@ -43,8 +46,13 @@ bool Export::Start(const fs::path &data, const fs::path &into, std::string &erro
         bool        failed = false;
         std::string result;
         try {
-            const convert::ExportSummary summary = convert::ExportPng(data, out, report);
-            result = std::format("Exported {} textures as PNG, with the models, to {}.", summary.pictures, ToUtf8(out));
+            if (kind == Kind::Models) {
+                const convert::ModelExportSummary summary = convert::ExportModels(data, out, report);
+                result = std::format("Exported {} models as .glb files, their textures in them, to {}.", summary.models, ToUtf8(out));
+            } else {
+                const convert::ExportSummary summary = convert::ExportPng(data, out, report);
+                result = std::format("Exported {} textures as PNG, with the models, to {}.", summary.pictures, ToUtf8(out));
+            }
         } catch (const std::exception &failure) {
             failed = true;
             result = stop_ ? "The export was stopped. Nothing was left behind." : std::format("The export failed: {}", failure.what());

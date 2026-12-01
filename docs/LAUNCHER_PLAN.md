@@ -164,7 +164,9 @@ SDL3 and Dear ImGui (MIT, vendored in `third_party/imgui`, drawn with SDL's own 
    model's images open. It reads a data.zip in place (`StoredArchive`, the archive's listing, read on every thread at once), checks each
    level a document names is a picture the data has, refuses names that would land outside its folder or collide, and builds in
    `<folder>.part`, moved into place once whole. On the owner's disc it matched dcdata's export byte for byte, all 33,742 files, from the
-   folder and from data.zip, in about 7 to 10 s. Next: a button for it in the launcher's Mods page, since releases ship the launcher and not
-   `noktus-convert`.
+   folder and from data.zip, in about 7 to 10 s. Since releases ship the launcher and not `noktus-convert`, the launcher's Mods page
+   runs it ("For mod makers", Export textures), and export-model beside it (Export models, 2026-12-01: each model a `.glb` for Blender,
+   docs/MODEL_FRAMEWORK.md, "Exported for modders"), each into a new folder of its own in the one picked. The owner (2026-12-01) means to
+   move both into a modding toolkit later.
 
 Each slice is reviewed, and each converter slice is proven against `dcdata`'s output on the owner's disc before the launcher relies on it.

@@ -205,8 +205,9 @@ draw would make (`CVisualVu1::CreateVUdataFromMDT`), so a renderer can draw the 
 | a cloth file | its typed commands in the character's sidecar (section 8) |
 | textures a model uses | named in the glTF as PNGs; the data holds them as KTX2, so those PNGs aren't there |
 
-**Exported for modders** (2026-12-01). `noktus-convert export-model <data folder or data.zip> <new
-folder>` writes each model as a `.glb` of its own: a bundle's only scene as `<bundle>.glb`, each of
+**Exported for modders** (2026-12-01). The launcher's Mods page (For mod makers, Export models), or
+`noktus-convert export-model <data folder or data.zip> <new folder>`, writes each model as a `.glb` of
+its own: a bundle's only scene as `<bundle>.glb`, each of
 several as `<bundle>/<scene>.glb` (`chara/c01d/c01d.glb`, the body; `chara/c01d/c01s.glb`, its shadow),
 so a body and its shadow model don't meet in Blender. Each holds its scene's nodes, meshes, skins,
 materials and clips alone, its pictures in it as PNG (the very texels of the data's KTX2), a clip

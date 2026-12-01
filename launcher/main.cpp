@@ -68,7 +68,8 @@ struct Launcher {
     SDL_Mutex    *picked_lock = nullptr;
     std::string   picked;       // from the file dialog's own thread
     std::string   picked_saves; // likewise, a folder of saves to copy
-    std::string   picked_export; // likewise, where to export the textures
+    std::string   picked_export; // likewise, where to export the textures or the models
+    Export::Kind  picked_kind = Export::Kind::Textures; // which, with the folder picked for it
     Export        exporting;     // the textures as PNG, for mod makers
     std::vector<ChronicleSaves> chronicle_saves; // Chronicle's, found where it keeps them, offered while this game has none
     bool          offer_chronicle_saves = true;  // the player's setting: false once they say not to ask again
@@ -118,13 +119,23 @@ void SDLCALL Picked(void *user, const char *const *files, int) {
 
 void SaveSettings(Launcher &launcher); // with the settings, below
 
-void SDLCALL PickedExport(void *user, const char *const *files, int) {
+// Each export's own, so the kind comes back with its folder: a dialog that doesn't hold the window could have the other button pressed meanwhile.
+void PickedExport(void *user, const char *const *files, Export::Kind kind) {
     auto *launcher = static_cast<Launcher *>(user);
     if (files != nullptr && files[0] != nullptr) {
         SDL_LockMutex(launcher->picked_lock);
         launcher->picked_export = files[0];
+        launcher->picked_kind = kind;
         SDL_UnlockMutex(launcher->picked_lock);
     }
+}
+
+void SDLCALL PickedTextureExport(void *user, const char *const *files, int) {
+    PickedExport(user, files, Export::Kind::Textures);
+}
+
+void SDLCALL PickedModelExport(void *user, const char *const *files, int) {
+    PickedExport(user, files, Export::Kind::Models);
 }
 
 void SDLCALL PickedSaves(void *user, const char *const *files, int) {
@@ -306,7 +317,7 @@ bool Installing(const Launcher &launcher) {
 void StartSetup(Launcher &launcher) {
     // Setting up replaces the data the export reads.
     if (launcher.exporting.state() == Export::State::Running) {
-        launcher.message = "Wait for the texture export to finish, or stop it, on the Mods page.";
+        launcher.message = "Wait for the export to finish, or stop it, on the Mods page.";
         return;
     }
     std::string error;
@@ -560,11 +571,12 @@ void ModsPage(Launcher &launcher) {
     const bool open = ImGui::TreeNode("For mod makers");
     ImGui::PopStyleColor();
     if (open) {
-        ImGui::TextWrapped("Exports the game's textures as PNG files, with its models, into a new folder, to make mods from. Using mods doesn't "
-                           "need this.");
+        ImGui::TextWrapped("Exports the game's textures as PNG files, with its models, or each model as a .glb file for Blender, its textures in it, "
+                           "into a new folder, to make mods from. Using mods doesn't need this.");
         Export &exporting = launcher.exporting;
         if (exporting.state() == Export::State::Running) {
-            ImGui::ProgressBar(exporting.progress(), ImVec2(-1.0f, 0.0f), "Exporting");
+            ImGui::ProgressBar(exporting.progress(), ImVec2(-1.0f, 0.0f),
+                               exporting.kind() == Export::Kind::Models ? "Exporting models" : "Exporting textures");
             if (ImGui::Button("Stop##export")) {
                 exporting.Stop();
             }
@@ -572,7 +584,11 @@ void ModsPage(Launcher &launcher) {
             const bool ready = launcher.data == DataState::Folder || launcher.data == DataState::Archive;
             ImGui::BeginDisabled(!ready || launcher.setup.state() == Setup::State::Running);
             if (ImGui::Button("Export textures...")) {
-                SDL_ShowOpenFolderDialog(PickedExport, &launcher, launcher.window, nullptr, false);
+                SDL_ShowOpenFolderDialog(PickedTextureExport, &launcher, launcher.window, nullptr, false);
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("Export models...")) {
+                SDL_ShowOpenFolderDialog(PickedModelExport, &launcher, launcher.window, nullptr, false);
             }
             ImGui::EndDisabled();
             if (!ready) {
@@ -767,7 +783,7 @@ void Frame(Launcher &launcher) {
             } else {
                 const fs::path data = launcher.data == DataState::Archive ? launcher.places.archive : launcher.places.data;
                 std::string    error;
-                if (!launcher.exporting.Start(data, into, error)) {
+                if (!launcher.exporting.Start(launcher.picked_kind, data, into, error)) {
                     launcher.message = error;
                 }
             }
