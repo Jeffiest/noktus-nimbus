@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstring>
 #include <map>
+#include <memory>
 #include <print>
 #include <span>
 #include <string>
@@ -11,6 +12,7 @@
 #include <utility>
 #include <vector>
 
+#include "data/model_meshes.hpp"
 #include "dataalloc.hpp"
 #include "dataset.hpp"
 #include "mathutil.hpp"
@@ -672,6 +674,11 @@ void SpanWholeTexture(Draw3DVisual &visual, std::span<const TextureRun> runs) {
     }
 }
 
+void BuildFromMdt(Draw3DVisual &visual, const MdtView &view, std::vector<TextureRun> &runs);
+bool BuildFromGltf(Draw3DVisual &visual, const MdtView &view, const data::model_meshes::Mesh &mesh, std::vector<TextureRun> &runs);
+void FinishBuild(Draw3DVisual &visual, std::span<const TextureRun> runs);
+void TakeStripMaterial(Draw3DStrip &current, MDT_MATERIAL &entry);
+
 } // namespace
 
 int CVisualVu1::DrawVu1(u_int * /*packet*/, float (*matrix)[4], RenderInfo *info, VU1_PROGRAM program,
@@ -685,9 +692,9 @@ int CVisualVu1::DrawVu1(u_int * /*packet*/, float (*matrix)[4], RenderInfo *info
     return 0;
 }
 
-// Every {v, n, uv[, colour]} entry of a strip becomes one vertex; strips (GS prim 4) become lists
-// wound as their first triangle, other prims are lists already. A strip whose material is -1 keeps
-// the previous strip's material and texture, as VU1's memory did.
+// With DC_GLTF_MODELS=1, the model's glTF mesh where the data has one for these bytes (data/model_meshes.hpp). Otherwise every
+// {v, n, uv[, colour]} entry of a strip becomes one vertex; strips (GS prim 4) become lists wound as their first triangle, other prims
+// are lists already. A strip whose material is -1 keeps the previous strip's material and texture, as VU1's memory did.
 int CVisualVu1::CreateVUdataFromMDT(u_int *block, u_int *data, int /*unknown0*/, int /*unknown1*/) {
     const dc::platform::load_profile::Span profile(dc::platform::load_profile::Kind::Visual);
     vu_data = block;
@@ -696,8 +703,32 @@ int CVisualVu1::CreateVUdataFromMDT(u_int *block, u_int *data, int /*unknown0*/,
     MdtView       view = View(data);
     visual.vertex_colour = view.colour != nullptr;
 
-    Draw3DStrip             current;
     std::vector<TextureRun> runs;
+    const std::shared_ptr<const data::model_meshes::Mesh> gltf = data::model_meshes::On() ? data::model_meshes::Find(data) : nullptr;
+    const bool                                            from_gltf = gltf && BuildFromGltf(visual, view, *gltf, runs);
+    if (!from_gltf) {
+        BuildFromMdt(visual, view, runs);
+    }
+    if (data::model_meshes::Checking()) {
+        static std::size_t drawn[2] = {0, 0};
+        drawn[from_gltf ? 1 : 0]++;
+        if (!from_gltf) {
+            std::println(stderr, "gltf models check: an MDT of {} bytes is drawn from its MDT: {}", view.header->size,
+                         gltf ? "its glTF doesn't fit it" : "the data has no glTF for it");
+        }
+        if ((drawn[0] + drawn[1]) % 100 == 0) {
+            std::println(stderr, "gltf models check: {} models drawn from their glTF, {} from their MDT", drawn[1], drawn[0]);
+        }
+    }
+    FinishBuild(visual, runs);
+    return vu_size;
+}
+
+namespace {
+
+// One vertex for every {v, n, uv[, colour]} entry of a strip, as retail's VU1 data had them.
+void BuildFromMdt(Draw3DVisual &visual, const MdtView &view, std::vector<TextureRun> &runs) {
+    Draw3DStrip             current;
     u_int                  *index = view.strip;
     for (int s = 0; s < view.strips; s++) {
         uint32_t count = index[1];
@@ -706,13 +737,7 @@ int CVisualVu1::CreateVUdataFromMDT(u_int *block, u_int *data, int /*unknown0*/,
         index += 3;
 
         if (material != -1) {
-            MDT_MATERIAL &entry = view.materials[material];
-            int           handle = TexManager.GetTextureHandle(entry.texture, -1);
-            current.texture = handle;
-            current.texture_name = handle >= 0 ? TexManager.GetTexture(handle)->name : "";
-            current.tex0 = TexManager.GetTexture(handle)->tex0;
-            current.tex1 = TexManager.GetTexture(handle)->tex1;
-            TakeMaterial(current, entry);
+            TakeStripMaterial(current, view.materials[material]);
         }
 
         float su = 1.0f;
@@ -744,7 +769,58 @@ int CVisualVu1::CreateVUdataFromMDT(u_int *block, u_int *data, int /*unknown0*/,
         strip.index_count = static_cast<uint32_t>(visual.indices.size()) - strip.first_index;
         visual.strips.push_back(strip);
     }
+}
 
+// The draw state a material gives its strips, as the MDT path takes it.
+void TakeStripMaterial(Draw3DStrip &current, MDT_MATERIAL &entry) {
+    int handle = TexManager.GetTextureHandle(entry.texture, -1);
+    current.texture = handle;
+    current.texture_name = handle >= 0 ? TexManager.GetTexture(handle)->name : "";
+    current.tex0 = TexManager.GetTexture(handle)->tex0;
+    current.tex1 = TexManager.GetTexture(handle)->tex1;
+    TakeMaterial(current, entry);
+}
+
+// The model's glTF mesh (data/model_meshes.hpp): its welded vertices, a strip for each run of a material, each vertex remembering the MDT
+// entries the game rewrites it from. False, with nothing built, where the glTF doesn't fit the MDT in memory.
+bool BuildFromGltf(Draw3DVisual &visual, const MdtView &view, const data::model_meshes::Mesh &mesh, std::vector<TextureRun> &runs) {
+    const auto material_count = static_cast<uint32_t>(std::max(view.header->uv[2], 0));
+    if (mesh.colours.empty() != (view.colour == nullptr) ||
+        std::ranges::any_of(mesh.runs, [&](const data::model_meshes::Run &run) { return run.material && *run.material >= material_count; })) {
+        return false;
+    }
+    Draw3DStrip current;
+    for (const data::model_meshes::Run &run : mesh.runs) {
+        if (run.material) {
+            TakeStripMaterial(current, view.materials[*run.material]);
+        }
+        float su = 1.0f;
+        float sv = 1.0f;
+        UvScale(current, su, sv);
+        for (uint32_t v = run.first_vertex; v < run.first_vertex + run.vertex_count; v++) {
+            render::Vertex3D vertex = {};
+            std::memcpy(vertex.position, mesh.positions[v].data(), sizeof(vertex.position));
+            std::memcpy(vertex.normal, mesh.normals[v].data(), sizeof(vertex.normal));
+            vertex.uv[0] = mesh.uvs[v][0] * su;
+            vertex.uv[1] = mesh.uvs[v][1] * sv;
+            for (int c = 0; c < 4; c++) {
+                vertex.color[c] = mesh.colours.empty() ? 0x80 : ColourByte(mesh.colours[v][c]);
+            }
+            visual.vertices.push_back(vertex);
+            visual.mdt_sources.push_back({mesh.sources[v][0], mesh.sources[v][3]});
+        }
+        runs.push_back({.first_vertex = run.first_vertex, .count = run.vertex_count, .texture = current.texture});
+        Draw3DStrip strip = current;
+        strip.first_index = static_cast<uint32_t>(visual.indices.size());
+        visual.indices.insert(visual.indices.end(), run.indices.begin(), run.indices.end());
+        strip.index_count = static_cast<uint32_t>(run.indices.size());
+        visual.strips.push_back(strip);
+        visual.mdt_materials.push_back(run.material ? static_cast<int32_t>(*run.material) : -1);
+    }
+    return true;
+}
+
+void FinishBuild(Draw3DVisual &visual, std::span<const TextureRun> runs) {
     SpanWholeTexture(visual, runs);
     AddForestGroundTransitions(visual);
     AddForestGroundBorders(visual);
@@ -758,26 +834,40 @@ int CVisualVu1::CreateVUdataFromMDT(u_int *block, u_int *data, int /*unknown0*/,
     visual.cache_strip_runs_on_finish = true;
     visual.keep_indices = skin_draw::KeepingIndices();
     Draw3DFinishVisual(visual);
-    return vu_size;
 }
+
+} // namespace
 
 namespace {
 
 // Each corner's joints and weights, from the model's vertex it was built from (skin_draw::VertexWeights).
-std::vector<render::SkinWeights> CornerWeights(const Draw3DVisual &visual, const MdtView &view, const skin_draw::Skin &skin, std::size_t *folded) {
-    std::vector<render::SkinWeights> weights(visual.vertices.size());
-    u_int                           *index = view.strip;
-    std::size_t                      corner = 0;
+// Each vertex as built, the MDT position it was made from: as its glTF says, or each strip corner's in turn.
+std::vector<uint32_t> CornerPositions(const Draw3DVisual &visual, const MdtView &view) {
+    std::vector<uint32_t> positions;
+    if (!visual.mdt_sources.empty()) {
+        for (const std::array<uint16_t, 2> &source : visual.mdt_sources) {
+            positions.push_back(source[0]);
+        }
+        return positions;
+    }
+    u_int *index = view.strip;
     for (int s = 0; s < view.strips; s++) {
         const uint32_t count = index[1];
         index += 3;
-        for (uint32_t i = 0; i < count; i++, index += view.stride, corner++) {
-            if (corner < weights.size()) {
-                bool cut = false;
-                weights[corner] = skin_draw::VertexWeights(skin, index[0], &cut);
-                *folded += cut ? 1 : 0;
-            }
+        for (uint32_t i = 0; i < count; i++, index += view.stride) {
+            positions.push_back(index[0]);
         }
+    }
+    return positions;
+}
+
+std::vector<render::SkinWeights> CornerWeights(const Draw3DVisual &visual, const MdtView &view, const skin_draw::Skin &skin, std::size_t *folded) {
+    std::vector<render::SkinWeights> weights(visual.vertices.size());
+    const std::vector<uint32_t>      positions = CornerPositions(visual, view);
+    for (std::size_t corner = 0; corner < positions.size() && corner < weights.size(); corner++) {
+        bool cut = false;
+        weights[corner] = skin_draw::VertexWeights(skin, positions[corner], &cut);
+        *folded += cut ? 1 : 0;
     }
     return weights;
 }
@@ -837,18 +927,13 @@ void CheckPose(const void *owner, const Draw3DVisual &visual, const MdtView &vie
             }
         }
     }
-    u_int      *index = view.strip;
-    std::size_t corner = 0;
-    float       gap = 0.0f;
-    for (int s = 0; s < view.strips; s++) {
-        const uint32_t count = index[1];
-        index += 3;
-        for (uint32_t i = 0; i < count; i++, index += view.stride, corner++) {
-            if (corner >= visual.vertices.size()) {
-                continue;
-            }
+    const std::vector<uint32_t> positions = CornerPositions(visual, view);
+    float                       gap = 0.0f;
+    {
+        for (std::size_t corner = 0; corner < positions.size() && corner < visual.vertices.size(); corner++) {
+            const uint32_t             source = positions[corner];
             bool                       cut = false;
-            const render::SkinWeights  weights = skin_draw::VertexWeights(skin, index[0], &cut);
+            const render::SkinWeights  weights = skin_draw::VertexWeights(skin, source, &cut);
             const float               *rest = visual.vertices[corner].position;
             std::array<float, 3>       posed = {0.0f, 0.0f, 0.0f};
             float                      still = 1.0f;
@@ -863,7 +948,7 @@ void CheckPose(const void *owner, const Draw3DVisual &visual, const MdtView &vie
                 still -= weights.weights[k];
             }
             for (int r = 0; r < 3; r++) {
-                gap = std::max(gap, std::fabs(posed[r] + still * rest[r] - view.vertex[index[0]][r]));
+                gap = std::max(gap, std::fabs(posed[r] + still * rest[r] - view.vertex[source][r]));
             }
         }
     }
@@ -874,6 +959,9 @@ void CheckPose(const void *owner, const Draw3DVisual &visual, const MdtView &vie
         std::println(stderr, "skinning check: a model's GPU pose is within {:.6f} of the CPU's", gap);
     }
 }
+
+void RemakeFromStrips(Draw3DVisual &visual, const MdtView &view, bool posed);
+void RemakeFromSources(Draw3DVisual &visual, const MdtView &view, bool posed);
 
 } // namespace
 
@@ -904,38 +992,10 @@ int CVisualVu1::CreateVUdataFromMDTRemake(u_int *block, u_int *data, int /*unkno
         visual->kept_indices = {};
     }
     const bool posed = skin != nullptr && visual->skinned;
-    u_int     *index = view.strip;
-    size_t     vertex = 0;
-    size_t     strip_number = 0;
-    for (int s = 0; s < view.strips; s++) {
-        uint32_t count = index[1];
-        int      material = static_cast<int>(index[2]);
-        index += 3;
-        if (strip_number < visual->strips.size()) {
-            Draw3DStrip &strip = visual->strips[strip_number];
-            if (material != -1) {
-                TakeMaterial(strip, view.materials[material]);
-            } else if (strip_number > 0) {
-                const Draw3DStrip &previous = visual->strips[strip_number - 1];
-                std::memcpy(strip.diffuse, previous.diffuse, sizeof(strip.diffuse));
-                std::memcpy(strip.ambient, previous.ambient, sizeof(strip.ambient));
-                std::memcpy(strip.specular, previous.specular, sizeof(strip.specular));
-            }
-        }
-        strip_number++;
-        if (posed) {
-            index += static_cast<std::size_t>(count) * view.stride;
-            continue;
-        }
-        for (uint32_t i = 0; i < count && vertex < visual->vertices.size(); i++, index += view.stride, vertex++) {
-            render::Vertex3D &out = visual->vertices[vertex];
-            std::memcpy(out.position, view.vertex[index[0]], sizeof(out.position));
-            if (view.colour) {
-                for (int c = 0; c < 4; c++) {
-                    out.color[c] = ColourByte(view.colour[index[3]][c]);
-                }
-            }
-        }
+    if (!visual->mdt_sources.empty()) {
+        RemakeFromSources(*visual, view, posed);
+    } else {
+        RemakeFromStrips(*visual, view, posed);
     }
     // Record stationary poses too: a display frame needs both ends when animation starts or stops.
     Draw3DInvalidateStripRuns(*visual);
@@ -951,6 +1011,68 @@ int CVisualVu1::CreateVUdataFromMDTRemake(u_int *block, u_int *data, int /*unkno
     }
     return vu_size;
 }
+
+namespace {
+
+// A model built from its MDT: its strips' corners in turn, the materials as the strips name them.
+void RemakeFromStrips(Draw3DVisual &visual, const MdtView &view, bool posed) {
+    u_int *index = view.strip;
+    size_t vertex = 0;
+    size_t strip_number = 0;
+    for (int s = 0; s < view.strips; s++) {
+        uint32_t count = index[1];
+        int      material = static_cast<int>(index[2]);
+        index += 3;
+        if (strip_number < visual.strips.size()) {
+            Draw3DStrip &strip = visual.strips[strip_number];
+            if (material != -1) {
+                TakeMaterial(strip, view.materials[material]);
+            } else if (strip_number > 0) {
+                const Draw3DStrip &previous = visual.strips[strip_number - 1];
+                std::memcpy(strip.diffuse, previous.diffuse, sizeof(strip.diffuse));
+                std::memcpy(strip.ambient, previous.ambient, sizeof(strip.ambient));
+                std::memcpy(strip.specular, previous.specular, sizeof(strip.specular));
+            }
+        }
+        strip_number++;
+        if (posed) {
+            index += static_cast<std::size_t>(count) * view.stride;
+            continue;
+        }
+        for (uint32_t i = 0; i < count && vertex < visual.vertices.size(); i++, index += view.stride, vertex++) {
+            render::Vertex3D &out = visual.vertices[vertex];
+            std::memcpy(out.position, view.vertex[index[0]], sizeof(out.position));
+            if (view.colour) {
+                for (int c = 0; c < 4; c++) {
+                    out.color[c] = ColourByte(view.colour[index[3]][c]);
+                }
+            }
+        }
+    }
+}
+
+// A model built from its glTF: each vertex from the MDT position and colour it was made from, each strip's material as its run names it.
+void RemakeFromSources(Draw3DVisual &visual, const MdtView &view, bool posed) {
+    for (std::size_t s = 0; s < visual.mdt_materials.size() && s < visual.strips.size(); s++) {
+        if (visual.mdt_materials[s] >= 0) {
+            TakeMaterial(visual.strips[s], view.materials[visual.mdt_materials[s]]);
+        }
+    }
+    if (posed) {
+        return;
+    }
+    for (std::size_t v = 0; v < visual.mdt_sources.size() && v < visual.vertices.size(); v++) {
+        render::Vertex3D &out = visual.vertices[v];
+        std::memcpy(out.position, view.vertex[visual.mdt_sources[v][0]], sizeof(out.position));
+        if (view.colour) {
+            for (int c = 0; c < 4; c++) {
+                out.color[c] = ColourByte(view.colour[visual.mdt_sources[v][1]][c]);
+            }
+        }
+    }
+}
+
+} // namespace
 
 // One host mesh serves every display buffer, so consecutive poses keep the same surface identity;
 // the renderer orders a remake after a draw of the same frame by itself.

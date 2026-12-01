@@ -442,6 +442,26 @@ std::vector<std::uint32_t> HeaderWords(View b, std::size_t face) {
     return words;
 }
 
+std::optional<std::string> MeshKey(View mdt) {
+    if (mdt.size() < 12) {
+        return std::nullopt;
+    }
+    // Within its size word, the bytes its header reaches: a scene's last MDT may say it runs past the scene's own bytes, where the game,
+    // holding the whole file, would read further than the converter can.
+    std::size_t extent = 0;
+    try {
+        extent = MeshExtent(mdt.first(std::min<std::size_t>(Word(mdt, 8), mdt.size())));
+    } catch (const Failure &) {
+        return std::nullopt;
+    }
+    // FNV-1a, 64 bits: across the disc's tens of thousands of meshes a collision of both hash and length is out of reach.
+    std::uint64_t hash = 0xcbf29ce484222325ull;
+    for (const unsigned char byte : mdt.first(extent)) {
+        hash = (hash ^ byte) * 0x100000001b3ull;
+    }
+    return std::format("{:016x}-{}", hash, extent);
+}
+
 std::uint32_t Crc32(View bytes) {
     static const std::array<std::uint32_t, 256> kTable = [] {
         std::array<std::uint32_t, 256> table{};

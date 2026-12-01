@@ -137,7 +137,7 @@ std::vector<File> ModelFiles(const fs::path &data) {
             continue;
         }
         if (name.ends_with(".gltf") || name.ends_with(".gltf.bin") || name.ends_with(".game.json") ||
-            (it.depth() == 0 && (name == "models.json" || name == "models.stripped"))) {
+            (it.depth() == 0 && (name == "models.json" || name == "model_meshes.json" || name == "models.stripped"))) {
             continue;
         }
         files.push_back({Text(it->path().lexically_relative(data)), it->path(), it->file_size(kind)});
@@ -383,6 +383,15 @@ struct Job {
     std::vector<ExternalMotion>          externals;
 };
 
+/** A drawn mesh as published: the MDT it was made from (MeshKey), its bundle, its mesh and its node there. */
+struct DrawnMesh {
+    std::string key;
+    std::string bundle;
+    std::size_t mesh = 0;
+    std::size_t node = 0;
+    bool        skinned = false;
+};
+
 /** What publishing a job adds to the stage's record. */
 struct Published {
     std::vector<std::string>    files;
@@ -451,6 +460,7 @@ private:
     std::mutex                                                     lock_; // over what follows, which publishing threads share
     std::map<std::string, std::string>                             on_disk_;
     std::map<std::string, std::vector<std::pair<std::string, Json>>> index_; // each sidecar's sources, in its order
+    std::map<std::string, std::vector<DrawnMesh>>                  drawn_; // each bundle's drawn meshes, as last published
     std::set<std::string>                                          written_;
 
     // Where the bar stands when what follows the last file begins, and how far that takes it.
@@ -833,7 +843,8 @@ Json CollisionMesh(GltfBuilder &gltf, View b, std::size_t frame, const std::vect
 // list's odd triangles turned, a strip naming no material (-1) drawn with the one before it. Consecutive strips of one material make one
 // indexed primitive, its corners welded where they take the same entries of every stream, so the triangles are drawn in the game's order.
 // Each vertex says which stream entries it was made from (_SOURCE: position, normal, texture coordinate, colour, 0xFFFF for none), so the
-// game can still move the ones it rewrites, and each primitive which of the mesh's materials the game gives it (extras.game_material).
+// game can still move the ones it rewrites; the mesh says which of its materials the game gives each primitive (extras.game_materials)
+// and which MDT it was made from (extras.game_mdt).
 //
 // An unskinned mesh's vertices stay in its frame's space. A skinned mesh's are carried into the model's, as glTF wants them, and its
 // joints bound as MotionProc2 skins it (port/src/game/gameutil.cpp): from the holder's world, its inverse bind is the game's rigid inverse
@@ -1075,6 +1086,8 @@ Json Stage::Mesh(GltfBuilder &gltf, View b, std::size_t frame, const std::string
     }
 
     Json primitives = Json::array();
+    Json game_materials = Json::array();
+    const std::size_t clamped_before = stats.clamped_colours;
     Json metadata = Json::array();
     for (const Run &run : runs) {
         if (run.indices.empty()) {
@@ -1085,7 +1098,13 @@ Json Stage::Mesh(GltfBuilder &gltf, View b, std::size_t frame, const std::string
         std::vector<std::vector<std::uint16_t>> joints(groups);
         std::vector<std::vector<float>>         joint_weights(groups);
         Json                                    source_vertices = Json::array();
-        for (const std::array<std::uint32_t, 4> &ids : run.sources) {
+        // A vertex only triangles of no area or a strip's leftover corners take is never drawn: its colour can't draw darker.
+        std::vector<bool> drawn(run.sources.size(), false);
+        for (const std::uint32_t index : run.indices) {
+            drawn[index] = true;
+        }
+        for (std::size_t vertex = 0; vertex < run.sources.size(); vertex++) {
+            const std::array<std::uint32_t, 4> &ids = run.sources[vertex];
             std::vector<float> position = Floats(b, offsets[0] + ids[0] * 16, 3);
             std::vector<float> normal = Floats(b, offsets[1] + ids[1] * 16, 3);
             if (skin != nullptr) {
@@ -1117,7 +1136,7 @@ Json Stage::Mesh(GltfBuilder &gltf, View b, std::size_t frame, const std::string
             if (has_colours) {
                 std::vector<float> colour = Floats(b, offsets[3] + ids[3] * 16, 4);
                 for (float &x : colour) {
-                    if (x < 0.0f || x > 1.0f) {
+                    if ((x < 0.0f || x > 1.0f) && drawn[vertex]) {
                         stats.clamped_colours++;
                     }
                     x = x < 0 ? 0.0f : (x > 1 ? 1.0f : x);
@@ -1162,8 +1181,8 @@ Json Stage::Mesh(GltfBuilder &gltf, View b, std::size_t frame, const std::string
         Json primitive = {{"attributes", std::move(attributes)}, {"indices", gltf.Indices(run.indices)}, {"mode", 4}};
         if (run.material) {
             primitive["material"] = material_base + *run.material;
-            primitive["extras"] = {{"game_material", *run.material}};
         }
+        game_materials.push_back(run.material ? Json(*run.material) : Json());
         primitives.push_back(std::move(primitive));
         metadata.push_back({{"source_vertices", std::move(source_vertices)}});
         stats.primitives++;
@@ -1171,7 +1190,14 @@ Json Stage::Mesh(GltfBuilder &gltf, View b, std::size_t frame, const std::string
         stats.triangles += run.indices.size() / 3;
     }
     if (!primitives.empty()) {
-        gltf.doc["meshes"].push_back({{"primitives", std::move(primitives)}});
+        // Which of the disc's MDTs this is, by which the game finds it to draw (model_meshes.json), and per primitive which of the mesh's
+        // materials the game gives it.
+        Json mesh = {{"primitives", std::move(primitives)}, {"extras", {{"game_materials", std::move(game_materials)}}}};
+        // One whose colours glTF had to clamp would draw darker than the game: the game draws it from its MDT (none on the PAL disc).
+        if (const std::optional<std::string> key = MeshKey(b); key && stats.clamped_colours == clamped_before) {
+            mesh["extras"]["game_mdt"] = *key;
+        }
+        gltf.doc["meshes"].push_back(std::move(mesh));
         gltf.doc["nodes"][frame]["mesh"] = gltf.doc["meshes"].size() - 1;
     }
     // The positions as the disc has them, which a morph's keys are measured from; not published.
@@ -1757,10 +1783,36 @@ void Stage::PublishPair(const std::string &path, GltfDocument &gltf, Json &metad
     if (!images.empty()) {
         metadata["images"] = std::move(images);
     }
+    // Each drawn mesh's place, by the MDT it was made from: its node, and whether its vertices are in the model's space.
+    std::vector<DrawnMesh> drawn;
     if (gltf.doc.contains("meshes")) {
-        for (Json &mesh : gltf.doc["meshes"]) {
-            mesh.erase("extras");
+        std::map<std::size_t, std::size_t> node_of;
+        for (std::size_t n = 0; gltf.doc.contains("nodes") && n < gltf.doc["nodes"].size(); n++) {
+            if (const auto mesh = Unsigned(gltf.doc["nodes"][n].value("mesh", Json()))) {
+                node_of.emplace(*mesh, n);
+            }
         }
+        for (std::size_t m = 0; m < gltf.doc["meshes"].size(); m++) {
+            Json      &mesh = gltf.doc["meshes"][m];
+            const auto key = mesh.contains("extras") ? StringField(mesh["extras"], "game_mdt") : std::nullopt;
+            // A collision mesh's mark is the sidecar's to say.
+            if (mesh.contains("extras") && mesh["extras"].is_object()) {
+                mesh["extras"].erase("collision");
+                if (mesh["extras"].empty()) {
+                    mesh.erase("extras");
+                }
+            }
+            if (!key) {
+                continue;
+            }
+            if (const auto node = node_of.find(m); node != node_of.end()) {
+                drawn.push_back({*key, path, m, node->second, gltf.doc["nodes"][node->second].contains("skin")});
+            }
+        }
+    }
+    {
+        std::lock_guard guard(lock_);
+        drawn_[path] = std::move(drawn);
     }
     gltf.doc.erase("extras");
     Prune(metadata);
@@ -2857,6 +2909,32 @@ void Stage::WriteIndex() {
     }
     const std::string text = Dump(index);
     WriteWhole(data_ / "models.json", std::span(reinterpret_cast<const unsigned char *>(text.data()), text.size()));
+
+    // model_meshes.json: each drawn MDT the game may meet, by its MeshKey, to a mesh made from it: [bundle, mesh, node] with the bundles
+    // listed once. The same MDT in several bundles is drawn the same from any; one whose vertices stay in its own space is taken first,
+    // as nothing need be undone, then the first by bundle.
+    std::vector<const DrawnMesh *> all;
+    for (const auto &[bundle, list] : drawn_) {
+        for (const DrawnMesh &mesh : list) {
+            all.push_back(&mesh);
+        }
+    }
+    std::ranges::stable_sort(all, {}, [](const DrawnMesh *mesh) { return std::tuple(mesh->skinned, mesh->bundle, mesh->mesh); });
+    Json                          bundles = Json::array();
+    std::map<std::string, std::size_t> bundle_ids;
+    Json                          meshes = Json::object();
+    for (const DrawnMesh *mesh : all) {
+        if (meshes.contains(mesh->key)) {
+            continue;
+        }
+        const auto [id, added] = bundle_ids.try_emplace(mesh->bundle, bundle_ids.size());
+        if (added) {
+            bundles.push_back(mesh->bundle);
+        }
+        meshes[mesh->key] = {id->second, mesh->mesh, mesh->node};
+    }
+    const std::string drawn = Dump({{"schema_version", 1}, {"kind", "model_meshes"}, {"bundles", std::move(bundles)}, {"meshes", std::move(meshes)}});
+    WriteWhole(data_ / "model_meshes.json", std::span(reinterpret_cast<const unsigned char *>(drawn.data()), drawn.size()));
 }
 
 std::size_t Stage::Run() {
@@ -3104,7 +3182,7 @@ std::size_t Stage::Run() {
         report_.say(std::format("models: {} skinned meshes without a bind pose, bound as their frames stand: {}", m.not_posed_count, some(m.not_posed)));
     }
     if (m.clamped_colours > 0) {
-        report_.say(std::format("models: {} colour lanes outside 0 to 1 clamped", m.clamped_colours));
+        report_.say(std::format("models: {} colour lanes outside 0 to 1 clamped, their meshes drawn from their MDT", m.clamped_colours));
     }
     report_.say(std::format("published {} model files and models.json, textures planned in {:.1f} s, in {:.1f} s", written_.size(), planned, seconds()));
     return written_.size();

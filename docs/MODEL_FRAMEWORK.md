@@ -160,8 +160,9 @@ draw would make (`CVisualVu1::CreateVUdataFromMDT`), so a renderer can draw the 
   disc 8.6 million corners become 4.7 million vertices and 4.4 million triangles.
 - **What each vertex was made from.** A custom attribute, `_SOURCE`, gives each vertex the stream
   entries it took (position, normal, texture coordinate, colour; 65535 for none), so the game can still
-  move the vertices it rewrites (morphs, cloth, the CPU's skinning), and each primitive's
-  `extras.game_material` names which of the mesh's materials the game gives it.
+  move the vertices it rewrites (morphs, cloth, the CPU's skinning). The mesh's
+  `extras.game_materials` names which of its materials the game gives each primitive (null for none),
+  and `extras.game_mdt` which MDT it was made from, by which the game finds it (section 5).
 - **Skins.** A skinned mesh's vertices are in its model's space, its holder's world times its own
   local matrix, as glTF wants them. Each bone's inverse bind is the game's rigid inverse of its
   chained bind times the inverse of the holder's world, and the holder is a joint of its own taking
@@ -222,6 +223,37 @@ place of the disc's; layout 2 (section 4, "Drawn as the game draws") removed it.
   action and on each action's first and last frame, the channels glTF has no place for (morphs,
   camera, material, visibility), and the rotation and scale keys of frames the converter rebaked
   from the pose.
+
+**Drawn from the glTF** (with `DC_GLTF_MODELS=1`, 2026-12-01, until the pictures are signed off). The
+game's logic still reads the MDT, and `CVisualVu1::CreateVUdataFromMDT` builds the model's visual from
+its glTF mesh instead of the MDT's strips (`port/src/data/model_meshes.cpp`):
+
+- **Found by its bytes.** The converter writes `model_meshes.json` at the data's root: each drawn MDT's
+  `MeshKey` (its bytes, as far as its header reaches, hashed, and how many) to a bundle, a mesh and the
+  node holding it, one bundle for MDTs several hold, preferring one whose vertices stay in their own
+  space; a mesh whose colours glTF had to clamp (none on the PAL disc) isn't listed. The game names the
+  MDT in memory the same way, however it was loaded: a pack member, a scene inside a file, a copy. An
+  MDT changed in memory before it's built would no longer match, and is built from itself. Data set up
+  before the index existed has none, so the data's layout is raised when drawing from the glTF becomes
+  the default.
+- **Read cheaply.** A bundle's glTF is parsed once (fastgltf, its animations left out), only the table of
+  its meshes kept; a mesh's own bytes are then read straight from the buffer (`DataReadReadRange`, from
+  the archive without reading the rest of the entry). In the debug build Toan's bundle, 8.5 MB of glTF,
+  and his 26 meshes read in 0.27 s, and every drawn mesh on the PAL disc in 12.8 s, 2,367 bundles parsed
+  once each.
+- **Drawn as before.** A run of a material is a strip of the visual, with the game's own material and
+  texture; a skinned mesh's vertices come back into the MDT's space by its node's world at rest. The
+  game rewrites positions and colours through each vertex's `_SOURCE`, and its skinning, on the CPU or
+  posed on the GPU, takes each vertex's weights by its MDT position, as before. A model whose glTF
+  doesn't fit the MDT in memory (its colours or materials don't match), or whose bytes the index
+  doesn't have, is built from the MDT.
+- **Checked.** `ModelGltf.TheGameReadsEveryDrawnMesh` finds every drawn MDT on the disc and reads its
+  mesh as the game does: the game's triangles in its order, each run's material, each vertex where its
+  MDT entries put it (within 5×10⁻⁶ after a skinned mesh's round trip), its colour as the MDT has it.
+  The visual built from it is checked by pictures (2026-12-01): the harness's 59 scenes captured both
+  ways differ only where the disc's normals aren't of unit length (by at most 5 of 255, in a few
+  hundred pixels; with the disc's normals the repeating scenes were identical, docs/DECISIONS.md), and
+  the tour's 393 stops ran clean, every model drawn from its glTF.
 
 **Chronicle's own loader.** The glTF is read with fastgltf, which Kazarov already builds, by a loader
 in Chronicle's `port/src`. ChronicleTwo's loader does the same

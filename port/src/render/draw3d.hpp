@@ -296,6 +296,12 @@ struct Draw3DVisual {
     bool                                immediate = false;                  /**< Whether the geometry is drawn per frame. */
     bool                                cache_strip_runs_on_finish = false; /**< Model builders opt in before finalization. */
     bool                                strip_runs_cached = false;          /**< Whether cached runs match the current strips. */
+    /**
+     * A model built from its glTF (data/model_meshes.hpp): per vertex, the MDT position and colour it is rewritten from; per strip it
+     * was built with, the MDT material it takes, -1 for none. Empty for one built from its MDT.
+     */
+    std::vector<std::array<uint16_t, 2>> mdt_sources;
+    std::vector<int32_t>                 mdt_materials;
 };
 
 /**

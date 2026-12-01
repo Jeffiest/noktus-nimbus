@@ -71,6 +71,13 @@ std::vector<std::uint32_t> HeaderWords(View mdt, std::size_t face);
 
 std::uint32_t Crc32(View bytes);
 
+/**
+ * What names a drawn MDT among the data's models (model_meshes.json): the bytes its header reaches (MeshExtent, within its size word at 8)
+ * hashed, and how many. The game names the MDT it is about to draw the same way, from its bytes in memory, given as far as its size word
+ * says; nothing if they aren't an MDT, or it reaches past them.
+ */
+std::optional<std::string> MeshKey(View mdt);
+
 // ---- Aliases ----
 
 /** After the last '.', with an "#entry:" marker left off first: "mds", or "scn#offset:96" for a record in a scene file. */

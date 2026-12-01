@@ -502,6 +502,79 @@ const DataArchive::Entry &DataArchive::GetEntry(std::size_t index) const {
     return records_.at(index).entry;
 }
 
+bool DataArchive::CheckLocalHeader(Record &record) const {
+    // A local header's 32-bit sizes may be saturated, the real ones then in its own ZIP64 field, which the central directory's already gave.
+    const auto matches = [](std::uint32_t local, std::uint64_t central) { return local == kSaturated32 || local == central; };
+    std::array<std::uint8_t, kLocalHeaderSize> local{};
+    if (!ReadAt(record.local_header_offset, local) || Read32(local) != kLocalSignature ||
+        Read16(local, 6) != record.flags || Read16(local, 8) != std::to_underlying(record.method)) {
+        return false;
+    }
+    const std::uint16_t       local_name_size = Read16(local, 26);
+    const std::uint16_t       local_extra_size = Read16(local, 28);
+    std::vector<std::uint8_t> named(static_cast<std::size_t>(local_name_size) + local_extra_size);
+    if (!ReadAt(record.local_header_offset + kLocalHeaderSize, named)) {
+        return false;
+    }
+    const std::string_view              local_name(reinterpret_cast<const char *>(named.data()), local_name_size);
+    const std::span<const std::uint8_t> local_extra = std::span<const std::uint8_t>(named).subspan(local_name_size);
+    if (local_name != record.entry.name) {
+        return false;
+    }
+    for (std::size_t at = 0; at < local_extra.size();) {
+        if (local_extra.size() - at < 4) {
+            return false;
+        }
+        const std::uint16_t length = Read16(local_extra, at + 2);
+        at += 4;
+        if (length > local_extra.size() - at) {
+            return false;
+        }
+        at += length;
+    }
+    if ((record.flags & kDataDescriptorFlag) == 0 &&
+        (Read32(local, 14) != record.crc ||
+         !matches(Read32(local, 18), record.compressed_size) ||
+         !matches(Read32(local, 22), record.entry.size))) {
+        return false;
+    }
+    const std::uint64_t first_data = record.local_header_offset + kLocalHeaderSize + local_name_size + local_extra_size;
+    if (first_data > central_directory_offset_ || record.compressed_size > central_directory_offset_ - first_data) {
+        return false;
+    }
+    record.data_offset = first_data;
+    record.local_header_checked = true;
+    return true;
+}
+
+bool DataArchive::ReadRange(std::size_t index, std::uint64_t offset, std::span<std::uint8_t> output) const {
+    if (index >= records_.size()) {
+        return false;
+    }
+    Record &record = records_[index];
+    if (record.entry.name.back() == '/' || offset > record.entry.size || output.size() > record.entry.size - offset) {
+        return false;
+    }
+    // A deflated entry can't be read from the middle: the whole of it is.
+    if (record.method != Method::Stored) {
+        std::vector<std::uint8_t> whole(static_cast<std::size_t>(record.entry.size));
+        if (!Read(index, whole)) {
+            return false;
+        }
+        std::copy_n(whole.begin() + static_cast<std::ptrdiff_t>(offset), output.size(), output.begin());
+        return true;
+    }
+    std::uint64_t data_offset = 0;
+    {
+        std::scoped_lock lock(header_mutex_);
+        if (!record.local_header_checked && !CheckLocalHeader(record)) {
+            return false;
+        }
+        data_offset = record.data_offset;
+    }
+    return record.compressed_size == record.entry.size && ReadAt(data_offset + offset, output);
+}
+
 bool DataArchive::Read(std::size_t index, std::span<std::uint8_t> output) const {
     const bool perf_load = LoadPerfEnabled();
     const auto started = perf_load ? LoadClock::now() : LoadClock::time_point{};
@@ -514,8 +587,6 @@ bool DataArchive::Read(std::size_t index, std::span<std::uint8_t> output) const 
         record.compressed_size > static_cast<std::uint64_t>(std::numeric_limits<int>::max())) {
         return false;
     }
-    // A local header's 32-bit sizes may be saturated, the real ones then in its own ZIP64 field, which the central directory's already gave.
-    const auto                matches = [](std::uint32_t local, std::uint64_t central) { return local == kSaturated32 || local == central; };
     std::vector<std::uint8_t> compressed;
     LoadClock::time_point     locked;
     const auto                lock_started = perf_load ? LoadClock::now() : LoadClock::time_point{};
@@ -526,46 +597,8 @@ bool DataArchive::Read(std::size_t index, std::span<std::uint8_t> output) const 
         if (perf_load) {
             locked = LoadClock::now();
         }
-        if (!record.local_header_checked) {
-            std::array<std::uint8_t, kLocalHeaderSize> local{};
-            if (!ReadAt(record.local_header_offset, local) || Read32(local) != kLocalSignature ||
-                Read16(local, 6) != record.flags || Read16(local, 8) != std::to_underlying(record.method)) {
-                return false;
-            }
-            const std::uint16_t       local_name_size = Read16(local, 26);
-            const std::uint16_t       local_extra_size = Read16(local, 28);
-            std::vector<std::uint8_t> named(static_cast<std::size_t>(local_name_size) + local_extra_size);
-            if (!ReadAt(record.local_header_offset + kLocalHeaderSize, named)) {
-                return false;
-            }
-            const std::string_view              local_name(reinterpret_cast<const char *>(named.data()), local_name_size);
-            const std::span<const std::uint8_t> local_extra = std::span<const std::uint8_t>(named).subspan(local_name_size);
-            if (local_name != record.entry.name) {
-                return false;
-            }
-            for (std::size_t at = 0; at < local_extra.size();) {
-                if (local_extra.size() - at < 4) {
-                    return false;
-                }
-                const std::uint16_t length = Read16(local_extra, at + 2);
-                at += 4;
-                if (length > local_extra.size() - at) {
-                    return false;
-                }
-                at += length;
-            }
-            if ((record.flags & kDataDescriptorFlag) == 0 &&
-                (Read32(local, 14) != record.crc ||
-                 !matches(Read32(local, 18), record.compressed_size) ||
-                 !matches(Read32(local, 22), record.entry.size))) {
-                return false;
-            }
-            const std::uint64_t first_data = record.local_header_offset + kLocalHeaderSize + local_name_size + local_extra_size;
-            if (first_data > central_directory_offset_ || record.compressed_size > central_directory_offset_ - first_data) {
-                return false;
-            }
-            record.data_offset = first_data;
-            record.local_header_checked = true;
+        if (!record.local_header_checked && !CheckLocalHeader(record)) {
+            return false;
         }
         data_offset = record.data_offset;
         crc_known = record.crc_checked;

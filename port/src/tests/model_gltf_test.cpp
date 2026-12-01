@@ -2,6 +2,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -21,6 +22,7 @@
 #include <vector>
 
 #include "data/data_read.hpp"
+#include "data/model_meshes.hpp"
 #include "dcdata.hpp"
 #include "model_math.hpp"
 #include "model_records.hpp"
@@ -258,6 +260,12 @@ std::vector<GameRun> GameRuns(std::span<const std::uint8_t> mdt) {
             material = named;
         }
         at += 12;
+        // A count past the record's own bytes isn't a strip's.
+        const std::size_t stride = colours ? 16 : 12;
+        if (at > mdt.size() || count > (mdt.size() - at) / stride) {
+            ADD_FAILURE() << "a strip runs past its MDT";
+            return {};
+        }
         std::vector<Corner> corners;
         for (std::uint32_t i = 0; i < count; i++) {
             corners.push_back({Word(mdt, at), Word(mdt, at + 4), Word(mdt, at + 8), colours ? Word(mdt, at + 12) : 0xFFFFu});
@@ -323,30 +331,36 @@ public:
         }
     }
 
-    // Calls `visit` for each model the index names in this process's part.
-    void ForEach(const std::function<void(const Published &)> &visit) {
+    // Calls `visit` for each model the index names in this process's part, a bundle at a time: only one bundle's glTF and sidecar are
+    // held at once, as every bundle's together come to gigabytes. Without `bundles`, neither is read, for a test that needs only the
+    // models' own bytes.
+    void ForEach(const std::function<void(const Published &)> &visit, bool bundles = true) {
         std::vector<std::uint8_t> bytes;
         ASSERT_TRUE(DataReadReadFile("models.json", bytes));
-        const nlohmann::json index = nlohmann::json::parse(bytes.begin(), bytes.end());
-        for (const auto &[alias, entry] : index.items()) {
-            const std::string bundle = entry.at("bundle").get<std::string>();
-            if (entry.at("kind") != "model" || !InPart(bundle)) {
-                continue;
+        std::map<std::string, std::vector<std::pair<std::string, std::optional<std::size_t>>>> by_bundle;
+        {
+            const nlohmann::json index = nlohmann::json::parse(bytes.begin(), bytes.end());
+            for (const auto &[alias, entry] : index.items()) {
+                const std::string bundle = entry.at("bundle").get<std::string>();
+                if (entry.at("kind") == "model" && InPart(bundle)) {
+                    by_bundle[bundle].emplace_back(alias, entry.contains("index") ? std::optional(entry.at("index").get<std::size_t>()) : std::nullopt);
+                }
             }
-            if (!gltfs_.contains(bundle)) {
-                std::optional<GltfFile> gltf = ReadGltf(bundle);
-                ASSERT_TRUE(gltf.has_value()) << bundle;
-                std::vector<std::uint8_t> side;
-                ASSERT_TRUE(DataReadReadFile(OnDisk(bundle.substr(0, bundle.size() - 5) + ".game.json"), side)) << bundle;
-                gltfs_[bundle] = std::move(*gltf);
-                sidecars_[bundle] = nlohmann::json::parse(side.begin(), side.end());
+        }
+        for (const auto &[bundle, models] : by_bundle) {
+            std::optional<GltfFile>   gltf = bundles ? ReadGltf(bundle) : GltfFile{};
+            std::vector<std::uint8_t> side;
+            ASSERT_TRUE(gltf.has_value()) << bundle;
+            ASSERT_TRUE(!bundles || DataReadReadFile(OnDisk(bundle.substr(0, bundle.size() - 5) + ".game.json"), side)) << bundle;
+            const nlohmann::json sidecar = bundles ? nlohmann::json::parse(side.begin(), side.end()) : nlohmann::json::object();
+            side = {};
+            for (const auto &[alias, index] : models) {
+                Published model{.alias = alias, .bytes = Original(root_, alias), .gltf = &*gltf, .sidecar = &sidecar, .model = &sidecar};
+                if (sidecar.value("kind", "") == "character") {
+                    model.model = &sidecar.at("models").at(index.value_or(0));
+                }
+                visit(model);
             }
-            const nlohmann::json &sidecar = sidecars_[bundle];
-            Published model{.alias = alias, .bytes = Original(root_, alias), .gltf = &gltfs_[bundle], .sidecar = &sidecar, .model = &sidecar};
-            if (sidecar.value("kind", "") == "character") {
-                model.model = &sidecar.at("models").at(entry.at("index").get<std::size_t>());
-            }
-            visit(model);
         }
     }
 
@@ -357,10 +371,8 @@ private:
         DataReadReset();
     }
 
-    std::filesystem::path                 root_;
-    dc::test::EnvSnapshot                 environment_;
-    std::map<std::string, GltfFile>       gltfs_;
-    std::map<std::string, nlohmann::json> sidecars_;
+    std::filesystem::path root_;
+    dc::test::EnvSnapshot environment_;
 };
 
 // The glTF node a frame's mesh hangs on: its own, or the helper a sheared frame keeps its basis in.
@@ -418,10 +430,11 @@ TEST(ModelGltf, EveryMeshDrawsTheGamesTriangles) {
             const std::optional<Matrix> from_model = noktus::convert::Inverse(to_model);
             const bool                  no_uvs = static_cast<std::int32_t>(Word(mdt, 48)) <= 0;
             const bool                  colours = static_cast<std::int32_t>(Word(mdt, 32)) > 0;
+            const nlohmann::json &mesh_extras = model.gltf->doc.at("meshes").at(node.at("mesh").get<std::size_t>()).at("extras");
             for (std::size_t p = 0; p < runs.size(); p++) {
                 const nlohmann::json            &primitive = primitives[p];
-                const std::optional<std::size_t> material =
-                    primitive.contains("extras") ? std::optional(primitive["extras"].at("game_material").get<std::size_t>()) : std::nullopt;
+                const nlohmann::json            &named = mesh_extras.at("game_materials").at(p);
+                const std::optional<std::size_t> material = named.is_null() ? std::nullopt : std::optional(named.get<std::size_t>());
                 const nlohmann::json              &attributes = primitive.at("attributes");
                 const std::vector<float>           sources = Values(*model.gltf, attributes.at("_SOURCE").get<std::size_t>());
                 const std::vector<float>           indices = Values(*model.gltf, primitive.at("indices").get<std::size_t>());
@@ -787,6 +800,123 @@ TEST(ModelGltf, EverySkinPosesAsTheGameDoes) {
     EXPECT_GT(skins, 0);
     EXPECT_EQ(failures, 0);
     EXPECT_EQ(unmatched, 0);
+    EXPECT_LT(largest, 1e-4f);
+}
+
+// The game's reader (data/model_meshes.hpp) finds every drawn MDT on the disc by its bytes and reads its mesh as the game draws it: the
+// game's triangles in its order, each run's material, and each vertex where its MDT entries put it in the MDT's own space, a skinned
+// mesh's brought back from its model's, its colour as the MDT has it (a mesh whose colours glTF clamps isn't indexed).
+TEST(ModelGltf, TheGameReadsEveryDrawnMesh) {
+    ModelData data;
+    if (!data.Open()) {
+        GTEST_SKIP() << "Set DC_MODEL_DATA to data that noktus-convert models has converted";
+    }
+    data::model_meshes::Reset();
+    int    meshes = 0;
+    int    missing = 0;
+    int    failures = 0;
+    float  largest = 0.0f;
+    double seconds = 0.0;
+    data.ForEach([&](const Published &model) {
+        const std::vector<SourceFrame> frames = SourceFrames(model.bytes);
+        for (std::size_t f = 0; f < frames.size(); f++) {
+            if (!frames[f].mdt) {
+                continue;
+            }
+            const std::span<const std::uint8_t> mdt = std::span<const std::uint8_t>(model.bytes).subspan(*frames[f].mdt);
+            // A collision mesh's triangles aren't strips.
+            if (noktus::convert::CollisionPolygons(mdt)) {
+                continue;
+            }
+            const std::vector<GameRun> runs = GameRuns(mdt);
+            if (runs.empty()) {
+                continue;
+            }
+            // One whose colours glTF clamps is drawn from its MDT, and isn't indexed.
+            bool clamped = false;
+            if (static_cast<std::int32_t>(Word(mdt, 32)) > 0) {
+                for (const GameRun &run : runs) {
+                    for (const std::array<Corner, 3> &triangle : run.triangles) {
+                        for (const Corner &corner : triangle) {
+                            for (const float lane : Lanes(mdt, Word(mdt, 32) + std::size_t{corner[3]} * 16)) {
+                                clamped = clamped || lane < 0.0f || lane > 1.0f;
+                            }
+                        }
+                    }
+                }
+            }
+            if (clamped) {
+                continue;
+            }
+            meshes++;
+            const std::string where = model.alias + " frame " + std::to_string(f);
+            const auto        started = std::chrono::steady_clock::now();
+            const std::shared_ptr<const data::model_meshes::Mesh> mesh = data::model_meshes::Find(mdt.data());
+            seconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+            if (!mesh) {
+                if (missing++ < 10) {
+                    ADD_FAILURE() << where << ": not found";
+                }
+                continue;
+            }
+            bool same = mesh->runs.size() == runs.size();
+            for (std::size_t r = 0; same && r < runs.size(); r++) {
+                const data::model_meshes::Run &run = mesh->runs[r];
+                std::vector<std::array<Corner, 3>> triangles;
+                for (std::size_t t = 0; t + 2 < run.indices.size(); t += 3) {
+                    std::array<Corner, 3> triangle{};
+                    for (std::size_t k = 0; k < 3; k++) {
+                        for (std::size_t c = 0; c < 4; c++) {
+                            triangle[k][c] = mesh->sources[run.indices[t + k]][c];
+                        }
+                    }
+                    triangles.push_back(triangle);
+                }
+                same = run.material == runs[r].material && triangles == runs[r].triangles;
+            }
+            if (!same) {
+                if (failures++ < 10) {
+                    ADD_FAILURE() << where << ": its runs aren't the game's";
+                }
+                continue;
+            }
+            const bool no_uvs = static_cast<std::int32_t>(Word(mdt, 48)) <= 0;
+            for (std::size_t v = 0; v < mesh->positions.size(); v++) {
+                const std::array<std::uint16_t, 4> &source = mesh->sources[v];
+                const std::array<float, 4>          position = Lanes(mdt, Word(mdt, 16) + std::size_t{source[0]} * 16);
+                const std::array<float, 4>          facing = Lanes(mdt, Word(mdt, 24) + std::size_t{source[1]} * 16);
+                const std::array<float, 4>          texel = Lanes(mdt, (no_uvs ? Word(mdt, 16) : Word(mdt, 48)) + std::size_t{source[2]} * 16);
+                const float                         length = std::sqrt(facing[0] * facing[0] + facing[1] * facing[1] + facing[2] * facing[2]);
+                bool                                turned = true;
+                for (std::size_t r = 0; r < 3; r++) {
+                    largest = std::max(largest, std::fabs(mesh->positions[v][r] - position[r]) / std::max(1.0f, std::fabs(position[r])));
+                    if (length > 1e-6f) {
+                        turned = turned && std::fabs(mesh->normals[v][r] - facing[r] / length) < 1e-3f;
+                    }
+                }
+                bool tinted = mesh->colours.empty() == (static_cast<std::int32_t>(Word(mdt, 32)) <= 0);
+                if (tinted && !mesh->colours.empty()) {
+                    const std::array<float, 4> colour = Lanes(mdt, Word(mdt, 32) + std::size_t{source[3]} * 16);
+                    for (std::size_t c = 0; c < 4; c++) {
+                        tinted = tinted && mesh->colours[v][c] == colour[c];
+                    }
+                }
+                if (!turned || !tinted || mesh->uvs[v][0] != texel[0] || mesh->uvs[v][1] != texel[1]) {
+                    if (failures++ < 10) {
+                        ADD_FAILURE() << where << " vertex " << v << ": its " << (!turned ? "normal" : !tinted ? "colour" : "texture coordinate")
+                                      << " isn't the MDT's";
+                    }
+                    break;
+                }
+            }
+        }
+    }, false);
+    std::printf("%d drawn meshes read in %.2f s, %d not found, positions within %g of the MDT's\n", meshes, seconds, missing,
+                static_cast<double>(largest));
+    data::model_meshes::Reset();
+    EXPECT_GT(meshes, 0);
+    EXPECT_EQ(missing, 0);
+    EXPECT_EQ(failures, 0);
     EXPECT_LT(largest, 1e-4f);
 }
 

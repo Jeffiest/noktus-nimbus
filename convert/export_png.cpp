@@ -255,7 +255,8 @@ ExportSummary ExportPng(const fs::path &data, const fs::path &out, const Report 
     for (const Source::File &file : source.files()) {
         const std::string lower = Lower(file.name);
         const bool        texture = lower.starts_with("textures/");
-        const bool        model = lower.ends_with(".gltf") || lower.ends_with(".gltf.bin") || lower.ends_with(".game.json") || lower == "models.json";
+        const bool        model = lower.ends_with(".gltf") || lower.ends_with(".gltf.bin") || lower.ends_with(".game.json") || lower == "models.json" ||
+                                    lower == "model_meshes.json";
         if (!texture && !model) {
             continue;
         }

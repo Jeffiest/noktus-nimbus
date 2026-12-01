@@ -50,6 +50,12 @@ public:
      */
     bool Read(std::size_t index, std::span<std::uint8_t> output) const;
 
+    /**
+     * Reads output.size() bytes of one entry from offset: straight from the archive for a stored entry, the whole entry inflated for a
+     * deflated one. Its CRC-32 isn't checked, as only part of it is read.
+     */
+    bool ReadRange(std::size_t index, std::uint64_t offset, std::span<std::uint8_t> output) const;
+
 private:
     /**
      * ZIP compression methods the archive accepts.
@@ -70,6 +76,11 @@ private:
         mutable bool          local_header_checked = false;
         mutable bool          crc_checked = false; // its bytes matched its CRC once: an archive isn't changed while the game runs
     };
+
+    /**
+     * Checks an entry's local header against the central directory and finds where its data starts; under header_mutex_.
+     */
+    bool CheckLocalHeader(Record &record) const;
 
     /**
      * Reads exactly output.size() bytes at offset of the archive, from any thread.

@@ -56,6 +56,9 @@ someone to add later, but don't cater to them.
   worked out with its own skinning math; the retail records stay for the game's logic; a pack's glTF replaces what's drawn. Normals are
   skinned on the GPU (lighting follows moving limbs, a small look change); the stencil shadow volumes are retired; players set up once
   more for data version 2; it's in 1.0 (phases 1 to 5, replacing texture packs' slice 3), its clean-up after.
+- **Models drawn from glTF take its unit normals** (the owner, 2026-12-01): the disc's normals aren't quite unit length, so lighting
+  interpolated across a triangle shifts by at most 5 of 255 in a few hundred pixels of the harness scenes; with the disc's normals the
+  repeating scenes were identical. Standard glTF, pack models and the native route need unit normals, so the drawing takes them.
 
 ## Rendering and look
 

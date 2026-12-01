@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -55,6 +56,12 @@ std::vector<std::string> DataReadListFiles();
  * cleared) when the file is missing or cannot be read.
  */
 bool DataReadReadFile(std::string_view path, std::vector<std::uint8_t> &bytes);
+
+/**
+ * Reads bytes.size() bytes of a data file from offset, without reading the rest of it; false, with bytes left as they were, when
+ * the data has no such file or the range runs past its end.
+ */
+bool DataReadReadRange(std::string_view path, std::uint64_t offset, std::span<std::uint8_t> bytes);
 
 /**
  * Reads the one indexed file whose source path matches source_path; false (and bytes cleared) when

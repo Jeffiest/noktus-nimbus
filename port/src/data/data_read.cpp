@@ -567,6 +567,21 @@ bool DataReadReadFile(std::string_view path, std::vector<std::uint8_t> &bytes) {
     return true;
 }
 
+bool DataReadReadRange(std::string_view path, std::uint64_t offset, std::span<std::uint8_t> bytes) {
+    const platform::load_profile::Span profile(platform::load_profile::Kind::Files);
+    const IndexedFile *file = Lookup(path);
+    if (!file || offset > file->size || bytes.size() > file->size - offset) {
+        return false;
+    }
+    if (file->archived) {
+        return data_archive->ReadRange(file->archive_index, offset, bytes);
+    }
+    std::ifstream stream(file->path, std::ios::binary);
+    stream.seekg(static_cast<std::streamoff>(offset));
+    stream.read(reinterpret_cast<char *>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    return static_cast<std::size_t>(stream.gcount()) == bytes.size();
+}
+
 DataTextureReadStats DataReadTextureReadStats() {
     std::scoped_lock lock(texture_read_stats_mutex);
     return texture_read_stats;
