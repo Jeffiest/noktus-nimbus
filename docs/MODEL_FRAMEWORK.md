@@ -182,33 +182,21 @@ weights). Kazarov places a motion pack's motions into every model they fit, as f
 ## 5. Loading
 
 The game's own loaders (`LoadMDSFile`, `LoadCollisionFile`, `CreateAnimeDataEX`, cloth, vertex
-animation) stay as they are, and so do their 200-odd callers. What changes is where their records
-come from: `port/src/data/model_gltf.cpp` rebuilds them from the published bundles.
+animation) stay as they are, and so do their 200-odd callers. Since 2026-11-30 they read the disc's own model files, which the data
+keeps (docs/DECISIONS.md, "Models are drawn as standard glTF"; the git-ignored roadmap/MODERN_MODELS.md, phase 4): the glTF is
+becoming what's drawn, free to take a modern layout, and the game's logic is to move to documents converted ahead after that.
 
-- **When the game reads a file**, every published model, motion, weight and bind pose inside it,
-  in nested packs and in scenes at offsets alike, is rebuilt from its bundle and written into the
-  game's buffer where the disc has it. The game then edits it in place as it does on the PS2 (shadow
-  edge flags, for one), and the bytes live as long as the buffer does.
-- **Models, weights and bind poses** come back byte for byte: the glTF holds the geometry and the
+Until then `port/src/data/model_gltf.cpp` still rebuilds a model's records from its bundle, byte for byte, but only for the
+tests that prove the bundles hold everything (section 10); the game no longer splices rebuilt records over what it reads, nor
+rebuilds the menus' models ahead. As it did:
+
+- **Models, weights and bind poses** came back byte for byte: the glTF holds the geometry and the
   sidecar the rest.
-- **Motions** come back from their glTF actions: each action's clip gives the transform keys inside
+- **Motions** came back from their glTF actions: each action's clip gives the transform keys inside
   it at their source frames. The sidecar keeps what a clip can't give back: the keys outside every
   action and on each action's first and last frame, the channels glTF has no place for (morphs,
   camera, material, visibility), and the rotation and scale keys of frames the converter rebaked
-  from the pose. Every motion keeps the disc's key frames, so none grows past the disc's, whose
-  sizes the game's arenas are made for.
-- Frames keep their names, attributes and order, so `SearchFrame`, attachments and hit windows work
-  as before.
-
-Georama scenes (`.scn`), dungeon map parts (`.mpd`), the opening's scenes (`.sne`) and the title load
-the same way: the converter finds their scenes, and the rebuild puts each back at its offset.
-
-**Kept.** Parsed bundles are kept while they're among the last 16 used, and rebuilt sources up to
-128 MB, so a file read again isn't rebuilt again. The menus' models (everything under `commenu/`,
-690 sources, about 33 MB) are rebuilt as the game starts, on a thread of their own, one source at a
-time, and kept for good (`model_gltf::PrepareAhead`): the first opening of the weapon menu otherwise
-waited about 70 ms while all of a character's weapons were rebuilt. A rebuild the game asks for
-meanwhile waits for one source at most. Indexing the data again stops it first.
+  from the pose.
 
 **Chronicle's own loader.** The glTF is read with fastgltf, which Kazarov already builds, by a loader
 in Chronicle's `port/src`. ChronicleTwo's loader does the same
@@ -243,8 +231,7 @@ shadow models; it goes once those read the GPU's poses or are retired.
 
 ## 6. Datapacks
 
-**Later.** For now the loader takes a bundle only where it rebuilds the disc's bytes (section 12,
-"Safeguards"), so a datapack's model isn't loaded yet. The plan:
+**Later.** No glTF reaches the game while it plays yet (section 5), so a datapack's model isn't loaded. The plan:
 
 A datapack replaces a model by its published path with its own glTF (and optionally its sidecar).
 A replacement may change topology, materials and textures; its actions are matched by name, and a
@@ -260,7 +247,7 @@ model, as ChronicleTwo's loader does.
 | MDS/MDT/MOT/WGT/BBP/CHR to glTF; textures linked | the pack layout and which files are models |
 | the character configuration as typed commands, from a game's table | Dark Cloud's command table and `.cfg` reading |
 | the motion name table | Dark Cloud's names added to it |
-| | the glTF loader, which rebuilds the retail records from the bundles |
+| | the rebuild of the retail records from the bundles, for the tests (section 5) |
 | | `CCloth`'s step, original and enhanced (section 8), and the Options row |
 
 ---
@@ -384,7 +371,8 @@ Decided (r2):
 Decided (r3):
 
 - **Kazarov takes a game profile;** the configuration syntax stays in Chronicle.
-- **The game's loaders stay;** Chronicle rebuilds their records from the bundles.
+- **The game's loaders stay;** Chronicle rebuilt their records from the bundles until 2026-11-30, when they went back to reading
+  the disc's own files (section 5), the loaders to be rewritten for documents converted ahead after that.
 
 Open:
 
@@ -403,7 +391,7 @@ Open:
   launcher's setup now does it with Noktus's converter (`noktus-convert models <data>`).
 - **Phase 2, loading:** on the PAL disc, every model, weight and bind pose rebuilds byte for byte,
   and every one of the 2,450 motions keeps its poses in every action (largest difference 9×10⁻⁶),
-  never with more keys than the disc's. The loader rebuilds every source as its file is read.
+  never with more keys than the disc's. The loader rebuilt every source as its file was read, until 2026-11-30 (section 5).
   `dcdata bake-assets <raw> <data>` published the models into a data folder. Tested in play
   in Norune and the attract movie.
 - **Phase 3, the rest:** every model source on the disc is indexed (11,949: scenes, georama `.scn`
@@ -423,10 +411,10 @@ Open:
 - **Later:** datapack models (section 6), the game reading cloth from its typed commands, GPU
   skinning, and unifying the loader with ChronicleTwo's.
 
-**Safeguards.** Each source's size and CRC-32 are in `models.json`. The loader writes a rebuilt
-source only over the bytes it was converted from, or the zeros stripping left of them, so a pack a
-mod changed keeps what it has. A rebuilt model, weight or bind pose must match its CRC, or the file
-keeps what it read. A motion keeps the disc's key frames in every channel: the game reads every
+**Safeguards** (while the game rebuilt its records, until 2026-11-30). Each source's size and CRC-32 are in `models.json`. The
+loader wrote a rebuilt source only over the bytes it was converted from, or the zeros stripping left of them, so a pack a
+mod changed kept what it had. A rebuilt model, weight or bind pose had to match its CRC, or the file
+kept what it read. A motion keeps the disc's key frames in every channel: the game reads every
 vertex channel of a frame at the first one's key, and blends towards keys by frame. The channels'
 order matters for the same reason: a vertex animation read against the wrong first channel writes past
 its mesh. So the sidecar
@@ -435,5 +423,5 @@ of a file: tool leftovers), and keeps with their words the keys a clip can't giv
 (glTF's unit rotations change the last bit of a disc rotation that wasn't quite one); every motion
 rebuilds as the disc has it, and one that doesn't goes into a pack only if it matches the disc's CRC.
 `ModelGltf.MotionsGoInOnlyAsTheDiscHasThem` checks every motion in every pack. Stripped data
-(`models.stripped`) refuses to run, with a message to rebake, when its index is missing or a
-source can't be rebuilt, rather than handing the game zeros.
+(`models.stripped`, from the old `dcdata strip-models`, which the launcher never ran) refused to run when a source couldn't be
+rebuilt; it holds no layout version, so the game counts it as layout 1, refused as old once the layout moves past it.

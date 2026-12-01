@@ -24,7 +24,6 @@
 #include <utility>
 #include <vector>
 
-#include "data/model_gltf.hpp"
 #include "dataalloc.hpp"
 #include "dcdata.hpp"
 #include "platform/data_archive.hpp"
@@ -379,8 +378,6 @@ std::string IndexedPath(const IndexedFile &file) {
 } // namespace
 
 void DataReadIndex() {
-    // Its thread reads through the index this clears.
-    model_gltf::StopPreparing();
     data_generation.fetch_add(1, std::memory_order_relaxed);
     ResetMetadataSnapshots();
     const fs::path &root = PathsDataRoot();
@@ -508,8 +505,8 @@ bool DataReadLoadFile(std::string_view path, void *buffer, int *size) {
     }
     ForgetPackCapacities(buffer);
     std::size_t capacity = 0;
+    // The game's logic reads its own model files as the disc has them; the converted glTF is what's drawn (docs/MODEL_FRAMEWORK.md, "Loading").
     *size = ReadWhole(*file, buffer, &capacity);
-    model_gltf::Splice(IndexedPath(*file), std::span(static_cast<std::uint8_t *>(buffer), static_cast<std::size_t>(*size)));
     ForgetOverwrittenCapacities(buffer, capacity);
     TrackPackCapacity(buffer, capacity, buffer, IndexedPath(*file), {}, 0, static_cast<std::size_t>(*size));
     return true;
@@ -774,7 +771,6 @@ void DataReadForgetPackCapacities(const void *owner) {
 }
 
 void DataReadReset() {
-    model_gltf::Reset();
     ResetMetadataSnapshots();
     loaded_capacities.clear();
     source_index.clear();

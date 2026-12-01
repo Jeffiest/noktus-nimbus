@@ -1997,8 +1997,8 @@ listed twice, only the first is written, as the game only ever finds the
 first. `sound` publishes the sound packs in ChronicleTwo's bank, sample and sequence formats
 beside the originals, which the game plays in their place (`docs/AUDIO_FRAMEWORK.md`).
 `models` converts the models, motions, skin weights and bind poses to
-glTF beside the originals, indexed by `models.json`; the game rebuilds the
-retail records from them as it reads a file (`docs/MODEL_FRAMEWORK.md`). It runs after `textures`, whose
+glTF beside the originals, indexed by `models.json`; the game's logic reads the
+originals (`docs/MODEL_FRAMEWORK.md`, "Loading"). It runs after `textures`, whose
 pictures the materials name.
 Baked textures are KTX2 (`tools/dcdata/ktx2.hpp` reads them): each picture level is
 RGBA8 in sRGB, compressed with Zstandard, which loses nothing, beside a document for each source under `textures/`.
@@ -2109,8 +2109,8 @@ renderer, took longer than a tick, which a frame then waits on: `hitch: frame N,
 in it (reads, PNGs, textures, model builds, meshes; these can hold one another, so they don't
 add up). Handing over isn't counted, since a renderer holding it up shows as frames held in
 Noktus's pacing line. What had caused them: Noktus waited on the GPU for each surface a menu
-made, the weapon and map menus rebuilt their models from glTF as they opened (now done as the
-game starts, see [MODEL_FRAMEWORK.md](MODEL_FRAMEWORK.md)), and Options asked the system for the
+made, the weapon and map menus rebuilt their models from glTF as they opened (the game now reads the
+disc's own model files, see [MODEL_FRAMEWORK.md](MODEL_FRAMEWORK.md), "Loading"), and Options asked the system for the
 monitor's display modes (now kept from the start, and asked again only after SDL reports a
 display change), and the weapon dialog painted its buttons' lettering and made their plates' surfaces as
 it opened (now painted ahead, see [UI_FRAMEWORK.md](UI_FRAMEWORK.md), "Painted"). Loading as a game

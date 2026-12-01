@@ -25,7 +25,6 @@
 #include "battlemenu/main_ring.hpp"
 #include "btsysscript.hpp"
 #include "data/data_read.hpp"
-#include "data/model_gltf.hpp"
 #include "dataread.hpp"
 #include "dataset.hpp"
 #include "dngstatusdata.hpp"
@@ -92,26 +91,6 @@ using namespace dc::render;
 using namespace dc::save;
 
 namespace {
-
-// The opening's and the attract movie's models and motions, rebuilt from their glTF on a thread of their own while they play: each scene otherwise
-// rebuilt its own as it loaded, on the game's thread, for up to a second (most of it reading JSON), and the attract's held the game a quarter of a
-// second at each change of scene. Let go once it's over, as nothing else reads them.
-void PrepareModelsFor(int mode) {
-    static std::string_view prepared;
-    const std::string_view  wanted = mode == GAME_MODE_OPENING ? "opdat/" : mode == GAME_MODE_RUSH_MOVIE ? "rmdat/" : "";
-    if (wanted == prepared) {
-        return;
-    }
-    if (!prepared.empty()) {
-        data::model_gltf::LetGo(prepared);
-    }
-    prepared = wanted;
-    if (!wanted.empty()) {
-        data::model_gltf::PrepareAhead({std::string(wanted), "commenu/"}); // the movie's first: it reads from the start
-    } else {
-        data::model_gltf::PrepareAhead({"commenu/"});
-    }
-}
 
 using LoadTraceClock = std::chrono::steady_clock;
 
@@ -1006,12 +985,8 @@ int RunGame([[maybe_unused]] int argc, [[maybe_unused]] char **argv) {
     main_select_menu_no = 0;
     SetMainSelectParam("e01");
     InitCDFile();
-    // The items read their documents from the data as well as the packs, so they load once it is indexed. Before the models are
-    // prepared ahead, since a pack can replace one.
+    // The items read their documents from the data as well as the packs, so they load once it is indexed.
     datapacks::Load(PathsDataRoot());
-    // The menus' models, rebuilt from their glTF on a thread of their own: the first opening of the weapon menu otherwise waited while all of a
-    // character's weapons were rebuilt.
-    data::model_gltf::PrepareAhead({"commenu/"});
     // The packs' strings join the game's own.
     LocalizeReloadLanguage();
     item::Load();
@@ -1127,7 +1102,6 @@ int RunGame([[maybe_unused]] int argc, [[maybe_unused]] char **argv) {
 
         // The last mode's effects let go of their pictures, which would otherwise add up, mode after mode, past what a GPU holds.
         PortDropUnheldTargets();
-        PrepareModelsFor(mode);
         LoadOverlay(mode);
         GameLoadTraceCheckpoint("overlay_done");
         MGSetRenderInfo(800.0f, 10.0f, 65535.0f);
