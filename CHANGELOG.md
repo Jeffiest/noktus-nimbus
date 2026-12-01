@@ -18,6 +18,8 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
 ### Changed
 
 - Starting the game before it's set up opens the launcher, rather than asking first.
+- The game data is set up again once after this update: the launcher asks for it on the next start. Converted models are now laid
+  out as the game draws them, which modders' tools read as ordinary glTF, skinned meshes in their model's space.
 
 ### Fixed
 

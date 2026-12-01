@@ -2,10 +2,9 @@
 
 // The arithmetic of the model stage: matrices, rotations and the game's motion keys sampled as its evaluator samples them.
 //
-// Every result here lands in a published buffer or is compared with a threshold that decides what's published, and the game rebuilds
-// its records from those buffers bit for bit. So each sum is taken in a fixed order and in single precision, as the data's glTF have
-// always been made: a sum starts from -0, which keeps a sum of negative zeros negative, and nothing may be contracted into a fused
-// multiply-add (the build turns contraction off for this stage).
+// Every result here lands in a published buffer or is compared with a threshold that decides what's published. Each sum is taken in a
+// fixed order and in single precision, so a disc converts to the same bytes on every machine: a sum starts from -0, which keeps a sum of
+// negative zeros negative, and nothing may be contracted into a fused multiply-add (the build turns contraction off for this stage).
 
 #include <array>
 #include <cstdint>
@@ -48,6 +47,11 @@ Matrix Identity();
 Matrix Multiply(const Matrix &a, const Matrix &b);
 /** The inverse by Gauss-Jordan elimination with partial pivoting; none for a singular matrix. */
 std::optional<Matrix> Inverse(const Matrix &m);
+/**
+ * The game's inverse of a rigid transform (sceVu0InversMatrix): the turn transposed, the move carried back through it, the last element
+ * kept. For a matrix that isn't rigid it isn't the inverse, and the game still takes it.
+ */
+Matrix RigidInverse(const Matrix &m);
 
 /** A transform split into translation, rotation and scale; a mirrored one takes its mirror on x. */
 struct Decomposed {

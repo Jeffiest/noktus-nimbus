@@ -48,6 +48,8 @@ constexpr std::size_t kMostFrames = 16384;
 // The most bones weighting one vertex: every corner of a skinned mesh carries a joint and a weight for each, in fours. The PAL disc's
 // most is 10 (2026-11-28).
 constexpr std::size_t kMostInfluences = 64;
+// A sidecar's shape: 2 since the drawn glTF (2026-11-30), whose sidecars keep nothing only rebuilding the disc's bytes needed.
+constexpr int kSidecarVersion = 2;
 
 fs::path PathOf(const fs::path &data, std::string_view key) {
     return data / fs::path(std::u8string(reinterpret_cast<const char8_t *>(key.data()), key.size()));
@@ -296,11 +298,65 @@ struct Artifact {
     Json         animations = Json::array(); // [{"alias", "clips":[{"game","start","end","index"}]}]
 };
 
+/** What the meshes came to, for the stage's log. */
+struct MeshStats {
+    std::size_t              strips = 0;
+    std::size_t              corners = 0;
+    std::size_t              degenerate = 0; /**< Triangles of no area, a strip's joins, left out. */
+    std::size_t              primitives = 0;
+    std::size_t              vertices = 0;
+    std::size_t              triangles = 0;
+    std::size_t              skinned = 0;
+    std::size_t              weights_past_one = 0; /**< Skinned vertices whose weights sum past 1. */
+    std::size_t              weights_below_zero = 0; /**< Skinned vertices with a weight below 0. */
+    std::size_t              clamped_colours = 0;  /**< Colour lanes outside 0 to 1, which glTF can't hold. */
+    std::size_t              not_rigid_count = 0;
+    std::size_t              animated_count = 0;
+    std::size_t              not_posed_count = 0;
+    std::vector<std::string> past_one;  /**< A few skinned meshes with weights past 1. */
+    std::vector<std::string> not_rigid; /**< A few skinned meshes whose local matrix isn't rigid. */
+    std::vector<std::string> animated;  /**< A few skinned meshes whose own frame a motion moves. */
+    std::vector<std::string> not_posed; /**< A few skinned meshes without a bind pose, bound as their frames stand. */
+
+    void Add(const MeshStats &other) {
+        strips += other.strips;
+        corners += other.corners;
+        degenerate += other.degenerate;
+        primitives += other.primitives;
+        vertices += other.vertices;
+        triangles += other.triangles;
+        skinned += other.skinned;
+        weights_past_one += other.weights_past_one;
+        weights_below_zero += other.weights_below_zero;
+        clamped_colours += other.clamped_colours;
+        not_rigid_count += other.not_rigid_count;
+        animated_count += other.animated_count;
+        not_posed_count += other.not_posed_count;
+        for (const auto &[list, from] : {std::pair(&past_one, &other.past_one), std::pair(&not_rigid, &other.not_rigid), std::pair(&animated, &other.animated),
+                                         std::pair(&not_posed, &other.not_posed)}) {
+            for (const std::string &name : *from) {
+                if (list->size() < 8) {
+                    list->push_back(name);
+                }
+            }
+        }
+    }
+};
+
+/** Where a skinned mesh's vertices are carried to and its joints bound, as MotionProc2 skins it (port/src/game/gameutil.cpp). */
+struct SkinPlace {
+    std::size_t                        holder = 0;     /**< The mesh's parent, where the game's chain starts. */
+    Matrix                             holder_world{}; /**< The holder's world at rest. */
+    Matrix                             local{};        /**< The mesh's local matrix. */
+    std::vector<std::optional<Matrix>> binds;          /**< Per frame: its bind pose chained from the holder, none where the chain doesn't reach. */
+};
+
 struct ModelOutput {
     std::string              alias;
     Artifact                 artifact;
     std::vector<std::string> catalog; // the motions, poses and weights it took in
     TransformStats           stats;
+    MeshStats                meshes;
 };
 
 enum class Step { Skip, Done, Invalid, Motion, Standalone };
@@ -345,7 +401,7 @@ private:
     // ---- Analysing one file ----
     Analysis AnalyzeFile(const File &file, std::vector<std::tuple<std::string, std::uint32_t, std::size_t>> &checksums) const;
     Json     Mesh(GltfBuilder &gltf, View b, std::size_t frame, const std::string &alias, const std::vector<MotionChannel> &weights,
-                  const std::vector<Matrix> &bind_world, const Matrix &mesh_bind) const;
+                  const SkinPlace *skin, MeshStats &stats) const;
     Json     Material(GltfBuilder &gltf, View b, std::size_t at, const std::string &alias) const;
 
     // ---- Publishing ----
@@ -389,6 +445,7 @@ private:
     std::vector<ExternalMotion>                    externals_;
     std::vector<std::string>                       files_;
     TransformStats                                 stats_;
+    MeshStats                                      mesh_stats_;
     std::map<std::string, std::pair<std::uint32_t, std::size_t>> checksums_;
 
     std::mutex                                                     lock_; // over what follows, which publishing threads share
@@ -550,7 +607,7 @@ void Stage::Indexed(const std::string &sidecar, const Json &metadata) {
             }
         }
     } else {
-        if (metadata.contains("record_u32")) {
+        if (metadata.value("kind", "") == "model") {
             add_source(metadata, {{"bundle", bundle}, {"kind", "model"}});
         }
         for (const char *key : {"motion_channels", "weights"}) {
@@ -772,10 +829,18 @@ Json CollisionMesh(GltfBuilder &gltf, View b, std::size_t frame, const std::vect
             {"streams", {{"positions", std::move(streams)}}}};
 }
 
-// A drawn MDT: one primitive for each strip, its corners' stream values as glTF, which stream entries they were in the sidecar. Every
-// corner indexes a position, a normal and a texture coordinate, and a colour when the mesh has colours (Dark Cloud's fixed layout).
+// A drawn MDT, as the game draws it (CreateVUdataFromMDT, port/src/game/visualvu1.cpp): each strip's corners joined into triangles, a strip
+// list's odd triangles turned, a strip naming no material (-1) drawn with the one before it. Consecutive strips of one material make one
+// indexed primitive, its corners welded where they take the same entries of every stream, so the triangles are drawn in the game's order.
+// Each vertex says which stream entries it was made from (_SOURCE: position, normal, texture coordinate, colour, 0xFFFF for none), so the
+// game can still move the ones it rewrites, and each primitive which of the mesh's materials the game gives it (extras.game_material).
+//
+// An unskinned mesh's vertices stay in its frame's space. A skinned mesh's are carried into the model's, as glTF wants them, and its
+// joints bound as MotionProc2 skins it (port/src/game/gameutil.cpp): from the holder's world, its inverse bind is the game's rigid inverse
+// of the bone's bind pose chained from the holder; what a vertex's weights leave below 1 rides on the holder itself, as the game leaves it
+// where the mesh's local matrix put it.
 Json Stage::Mesh(GltfBuilder &gltf, View b, std::size_t frame, const std::string &alias, const std::vector<MotionChannel> &weights,
-                 const std::vector<Matrix> &bind_world, const Matrix &mesh_bind) const {
+                 const SkinPlace *skin, MeshStats &stats) const {
     if (const auto polygons = CollisionPolygons(b)) {
         return CollisionMesh(gltf, b, frame, *polygons);
     }
@@ -798,65 +863,134 @@ Json Stage::Mesh(GltfBuilder &gltf, View b, std::size_t frame, const std::string
         materials.push_back(Material(gltf, b, Word(b, 56) + i * 96, alias));
     }
 
-    // The skin: each vertex's bones and weights, from the weight channels of this frame.
-    std::vector<std::vector<std::pair<std::uint16_t, float>>> influences(counts[0]);
+    // The skin: each vertex's bones and their weights as MotionProc2 reads them. A key on the holder names a vertex but moves it nowhere,
+    // and a vertex past the mesh's count isn't skinned at all. The holder is the last joint.
+    const std::size_t                                          vertex_count = counts[0];
+    std::vector<std::vector<std::pair<std::uint16_t, float>>> influences;
+    std::vector<std::size_t>                                  joint_frames;
     std::size_t                                               dropped = 0;
-    std::vector<std::size_t>                                  bones;
-    for (const MotionChannel &channel : weights) {
-        if (channel.frame < 0 || static_cast<std::size_t>(channel.frame) != frame || channel.keys.empty()) {
-            continue;
-        }
-        if (channel.target < 0) {
-            Fail("a skin's bone is negative in {}", alias);
-        }
-        const std::size_t bone = static_cast<std::size_t>(channel.target);
-        if (bone >= bind_world.size()) {
-            Fail("a skin's bone is outside the skeleton of {}", alias);
-        }
-        auto slot_at = std::ranges::find(bones, bone);
-        if (slot_at == bones.end()) {
-            bones.push_back(bone);
-            slot_at = bones.end() - 1;
-        }
-        const auto slot = static_cast<std::uint16_t>(slot_at - bones.begin());
-        for (const MotionKey &key : channel.keys) {
-            const std::size_t vertex = key.frame;
-            if (vertex >= influences.size()) {
-                // Like the strips, a skin may weight a vertex past the stream's count that the mesh still holds. Weights past all of it
-                // (a character given another's weight file) would land outside the mesh, and are dropped.
-                // The mesh's bytes, not its size word, bound what it can hold.
-                if (offsets[0] + (vertex + 1) * 16 > std::min(size, b.size())) {
+    // Why the game poses this skin otherwise than glTF can, if it does.
+    std::optional<std::string>                                differs;
+    Matrix                                                    to_model = Identity();
+    Basis                                                     normal_basis = BasisOf(Identity());
+    if (skin != nullptr) {
+        influences.resize(vertex_count);
+        for (const MotionChannel &channel : weights) {
+            if (channel.frame < 0 || static_cast<std::size_t>(channel.frame) != frame || channel.keys.empty()) {
+                continue;
+            }
+            if (channel.target < 0 || static_cast<std::size_t>(channel.target) >= skin->binds.size()) {
+                Fail("a skin's bone is outside the skeleton of {}", alias);
+            }
+            const auto bone = static_cast<std::size_t>(channel.target);
+            const bool on_holder = bone == skin->holder;
+            if (!on_holder && !skin->binds[bone]) {
+                Fail("a skin of {} weights frame {}, which its bind pose doesn't chain to", alias, bone);
+            }
+            std::uint16_t slot = 0;
+            if (!on_holder) {
+                auto found = std::ranges::find(joint_frames, bone);
+                if (found == joint_frames.end()) {
+                    joint_frames.push_back(bone);
+                    found = joint_frames.end() - 1;
+                }
+                slot = static_cast<std::uint16_t>(found - joint_frames.begin());
+            }
+            for (const MotionKey &key : channel.keys) {
+                if (key.frame >= vertex_count) {
                     dropped++;
                     continue;
                 }
-                influences.resize(vertex + 1);
+                const float weight = 0.01f * key.value[0];
+                if (on_holder || weight == 0.0f) {
+                    continue;
+                }
+                auto &list = influences[key.frame];
+                if (const auto same = std::ranges::find(list, slot, &std::pair<std::uint16_t, float>::first); same != list.end()) {
+                    same->second += weight;
+                } else {
+                    list.emplace_back(slot, weight);
+                }
             }
-            influences[vertex].emplace_back(slot, key.value[0] / 100.0f);
         }
-    }
-    if (!bones.empty()) {
-        std::vector<float> matrices;
-        for (const std::size_t bone : bones) {
-            const std::optional<Matrix> inverse = Inverse(bind_world[bone]);
-            if (!inverse) {
-                Fail("a bind matrix of {} can't be inverted", alias);
+        const auto holder_slot = static_cast<std::uint16_t>(joint_frames.size());
+        joint_frames.push_back(skin->holder);
+        bool past_one = false;
+        bool below_zero = false;
+        for (auto &list : influences) {
+            // Below 0, a bone pushes a vertex away from where it goes, which glTF's weights can't say either: such a weight is left out.
+            if (std::erase_if(list, [](const auto &influence) { return influence.second < 0.0f; }) > 0) {
+                below_zero = true;
+                stats.weights_below_zero++;
             }
-            // The vertices stay in the mesh's own space, which the game starts them from by the mesh's local matrix.
-            const Matrix bind = Multiply(*inverse, mesh_bind);
+            float total = -0.0f;
+            for (const auto &[slot, weight] : list) {
+                total += weight;
+            }
+            // Past 1, the game moves a vertex further than its bones together, which glTF's weights can't say: they're scaled to 1.
+            if (total > 1.0f + 1e-4f) {
+                past_one = true;
+                stats.weights_past_one++;
+                for (auto &[slot, weight] : list) {
+                    weight /= total;
+                }
+                continue;
+            }
+            if (const float left = 1.0f - total; left > 0.0f || list.empty()) {
+                list.emplace_back(holder_slot, list.empty() ? 1.0f : left);
+            }
+        }
+        if (below_zero) {
+            differs = "weights below 0";
+        } else if (past_one) {
+            differs = "weights past 1";
+            if (stats.past_one.size() < 8) {
+                stats.past_one.push_back(std::format("{} frame {}", alias, frame));
+            }
+        }
+        const std::optional<Matrix> holder_inverse = Inverse(skin->holder_world);
+        if (!holder_inverse) {
+            Fail("the frame holding a skin of {} can't be inverted", alias);
+        }
+        std::vector<float> matrices;
+        for (std::size_t j = 0; j + 1 < joint_frames.size(); j++) {
+            const Matrix bind = Multiply(RigidInverse(*skin->binds[joint_frames[j]]), *holder_inverse);
             matrices.insert(matrices.end(), bind.begin(), bind.end());
         }
-        const std::size_t accessor = gltf.Accessor(matrices, 16, "MAT4", false);
+        matrices.insert(matrices.end(), holder_inverse->begin(), holder_inverse->end());
         if (!gltf.doc.contains("skins")) {
             gltf.doc["skins"] = Json::array();
         }
-        gltf.doc["skins"].push_back({{"joints", bones}, {"inverseBindMatrices", accessor}});
+        gltf.doc["skins"].push_back({{"joints", joint_frames}, {"inverseBindMatrices", gltf.Accessor(matrices, 16, "MAT4", false)}});
         gltf.doc["nodes"][frame]["skin"] = gltf.doc["skins"].size() - 1;
-    }
 
-    const std::size_t face = Word(b, 40);
-    std::size_t       at = face + Word(b, face + 4);
-    const std::size_t strips = Word(b, face + 8);
-    std::size_t       most = 0;
+        // MotionProc2 skins from the mesh's local matrix and back by its rigid inverse: the two cancel only where it's rigid.
+        const Matrix step = Multiply(RigidInverse(skin->local), skin->local);
+        const Matrix identity = Identity();
+        for (std::size_t i = 0; i < 16; i++) {
+            if (std::fabs(step[i] - identity[i]) > 1e-4f) {
+                differs = "local matrix not rigid";
+                if (stats.not_rigid.size() < 8) {
+                    stats.not_rigid.push_back(std::format("{} frame {}", alias, frame));
+                }
+                stats.not_rigid_count++;
+                break;
+            }
+        }
+        to_model = Multiply(skin->holder_world, skin->local);
+        const std::optional<Matrix> inverse = Inverse(to_model);
+        if (!inverse) {
+            Fail("a skinned mesh of {} can't be carried into its model", alias);
+        }
+        // Normals by the inverse transpose, row by row.
+        for (std::size_t r = 0; r < 3; r++) {
+            for (std::size_t c = 0; c < 3; c++) {
+                normal_basis[r][c] = (*inverse)[r * 4 + c];
+            }
+        }
+        stats.skinned++;
+    }
+    std::size_t most = 0;
     for (const auto &influence : influences) {
         most = std::max(most, influence.size());
     }
@@ -864,20 +998,37 @@ Json Stage::Mesh(GltfBuilder &gltf, View b, std::size_t frame, const std::string
         Fail("a vertex of {} is weighted by {} bones, past the {} this reads", alias, most, kMostInfluences);
     }
     const std::size_t groups = (std::max<std::size_t>(most, 1) + 3) / 4;
-    Json              primitives = Json::array();
-    Json              metadata = Json::array();
-    Json              empty_strips = Json::array();
-    const std::array<bool, 4> enabled = {true, true, true, has_colours};
+
+    struct Run {
+        std::optional<std::size_t>                              material;
+        std::map<std::array<std::uint32_t, 4>, std::uint32_t>   welded;
+        std::vector<std::array<std::uint32_t, 4>>               sources;
+        std::vector<std::uint32_t>                              indices;
+    };
+    std::vector<Run>           runs;
+    std::optional<std::size_t> material;
+    const std::size_t          face = Word(b, 40);
+    std::size_t                at = face + Word(b, face + 4);
+    const std::size_t          strips = Word(b, face + 8);
+    const std::array<bool, 4>  enabled = {true, true, true, has_colours};
     for (std::size_t strip = 0; strip < strips; strip++) {
         const std::uint32_t kind = Word(b, at);
         const std::size_t   corners = Word(b, at + 4);
-        const std::size_t   material = Word(b, at + 8);
+        const std::uint32_t named = Word(b, at + 8);
         at += 12;
-        std::array<std::vector<float>, 4>                                   streams;
-        std::array<std::vector<std::size_t>, 4>                             ids;
-        std::vector<std::vector<std::uint16_t>>                             joints(groups);
-        std::vector<std::vector<float>>                                     joint_weights(groups);
+        if (named != 0xFFFFFFFFu) {
+            if (named >= material_count) {
+                Fail("a strip of {} names material {} of {}", alias, named, material_count);
+            }
+            material = named;
+        }
+        if (runs.empty() || runs.back().material != material) {
+            runs.push_back({.material = material});
+        }
+        Run                       &run = runs.back();
+        std::vector<std::uint32_t> vertices;
         for (std::size_t corner = 0; corner < corners; corner++) {
+            std::array<std::uint32_t, 4> ids = {0, 0, 0, 0xFFFF};
             for (std::size_t s = 0; s < 4; s++) {
                 if (!enabled[s]) {
                     continue;
@@ -888,51 +1039,109 @@ Json Stage::Mesh(GltfBuilder &gltf, View b, std::size_t frame, const std::string
                 if (id >= counts[s] && offsets[s] + (id + 1) * 16 > size) {
                     Fail("stream {} index {} outside {} ({})", s, id, counts[s], alias);
                 }
-                ids[s].push_back(id);
-                std::vector<float> v = Floats(b, offsets[s] + id * 16, s == 2 ? 2 : (s == 3 ? 4 : 3));
-                if (s == 1) {
-                    float squares = -0.0f;
-                    for (const float x : v) {
-                        squares += x * x;
-                    }
-                    const float length = std::sqrt(squares);
-                    if (length > 1e-20f) {
-                        for (float &x : v) {
-                            x /= length;
-                        }
-                    } else {
-                        v[1] = 1;
-                    }
+                if (id >= 0xFFFF) {
+                    Fail("stream {} index {} of {} is past what a vertex's source can say", s, id, alias);
                 }
-                if (s == 3) {
-                    for (float &x : v) {
-                        x = x < 0 ? 0.0f : (x > 1 ? 1.0f : x);
-                    }
+                ids[s] = static_cast<std::uint32_t>(id);
+            }
+            const auto [found, added] = run.welded.try_emplace(ids, static_cast<std::uint32_t>(run.sources.size()));
+            if (added) {
+                run.sources.push_back(ids);
+            }
+            vertices.push_back(found->second);
+        }
+        stats.strips++;
+        stats.corners += corners;
+        const auto triangle = [&](std::uint32_t a, std::uint32_t c, std::uint32_t d) {
+            if (a == c || c == d || a == d) {
+                stats.degenerate++;
+                return;
+            }
+            run.indices.insert(run.indices.end(), {a, c, d});
+        };
+        if (kind == 4) {
+            for (std::size_t k = 0; k + 2 < vertices.size(); k++) {
+                if ((k & 1) != 0) {
+                    triangle(vertices[k + 1], vertices[k], vertices[k + 2]);
+                } else {
+                    triangle(vertices[k], vertices[k + 1], vertices[k + 2]);
                 }
-                streams[s].insert(streams[s].end(), v.begin(), v.end());
-                if (s == 0 && !bones.empty()) {
-                    if (id >= influences.size()) {
-                        Fail("a skinned corner of {} indexes a vertex past its weights", alias);
+            }
+        } else {
+            for (std::size_t k = 0; k + 2 < vertices.size(); k += 3) {
+                triangle(vertices[k], vertices[k + 1], vertices[k + 2]);
+            }
+        }
+    }
+
+    Json primitives = Json::array();
+    Json metadata = Json::array();
+    for (const Run &run : runs) {
+        if (run.indices.empty()) {
+            continue;
+        }
+        std::array<std::vector<float>, 4>       streams;
+        std::vector<std::uint16_t>              sources;
+        std::vector<std::vector<std::uint16_t>> joints(groups);
+        std::vector<std::vector<float>>         joint_weights(groups);
+        Json                                    source_vertices = Json::array();
+        for (const std::array<std::uint32_t, 4> &ids : run.sources) {
+            std::vector<float> position = Floats(b, offsets[0] + ids[0] * 16, 3);
+            std::vector<float> normal = Floats(b, offsets[1] + ids[1] * 16, 3);
+            if (skin != nullptr) {
+                std::vector<float> moved(3, 0.0f);
+                std::vector<float> turned(3, 0.0f);
+                for (std::size_t r = 0; r < 3; r++) {
+                    moved[r] = to_model[r] * position[0] + to_model[4 + r] * position[1] + to_model[8 + r] * position[2] + to_model[12 + r];
+                    turned[r] = normal_basis[r][0] * normal[0] + normal_basis[r][1] * normal[1] + normal_basis[r][2] * normal[2];
+                }
+                position = moved;
+                normal = turned;
+            }
+            float squares = -0.0f;
+            for (const float x : normal) {
+                squares += x * x;
+            }
+            const float length = std::sqrt(squares);
+            if (length > 1e-20f) {
+                for (float &x : normal) {
+                    x /= length;
+                }
+            } else {
+                normal = {0.0f, 1.0f, 0.0f};
+            }
+            streams[0].insert(streams[0].end(), position.begin(), position.end());
+            streams[1].insert(streams[1].end(), normal.begin(), normal.end());
+            const std::vector<float> uv = Floats(b, offsets[2] + ids[2] * 16, 2);
+            streams[2].insert(streams[2].end(), uv.begin(), uv.end());
+            if (has_colours) {
+                std::vector<float> colour = Floats(b, offsets[3] + ids[3] * 16, 4);
+                for (float &x : colour) {
+                    if (x < 0.0f || x > 1.0f) {
+                        stats.clamped_colours++;
                     }
-                    const auto &influence = influences[id];
-                    float       total = -0.0f;
-                    for (const auto &[slot, weight] : influence) {
-                        total += weight;
-                    }
-                    for (std::size_t group = 0; group < groups; group++) {
-                        for (std::size_t component = 0; component < 4; component++) {
-                            const std::size_t k = group * 4 + component;
-                            joints[group].push_back(k < influence.size() ? influence[k].first : 0);
-                            joint_weights[group].push_back(k < influence.size() ? influence[k].second / (total > 0 ? total : 1.0f)
-                                                                                : (total == 0 && k == 0 ? 1.0f : 0.0f));
-                        }
+                    x = x < 0 ? 0.0f : (x > 1 ? 1.0f : x);
+                }
+                streams[3].insert(streams[3].end(), colour.begin(), colour.end());
+            }
+            for (const std::uint32_t id : ids) {
+                sources.push_back(static_cast<std::uint16_t>(id));
+            }
+            source_vertices.push_back(ids[0]);
+            if (skin != nullptr) {
+                // A corner past the mesh's count rides on the holder alone: the game never moves it.
+                static const std::vector<std::pair<std::uint16_t, float>> kHeld;
+                const auto &influence = ids[0] < influences.size() ? influences[ids[0]] : kHeld;
+                const auto  holder_slot = static_cast<std::uint16_t>(joint_frames.size() - 1);
+                for (std::size_t group = 0; group < groups; group++) {
+                    for (std::size_t component = 0; component < 4; component++) {
+                        const std::size_t k = group * 4 + component;
+                        const bool        held = influence.empty() && k == 0;
+                        joints[group].push_back(k < influence.size() ? influence[k].first : (held ? holder_slot : 0));
+                        joint_weights[group].push_back(k < influence.size() ? influence[k].second : (held ? 1.0f : 0.0f));
                     }
                 }
             }
-        }
-        if (corners == 0) {
-            empty_strips.push_back({{"index", strip}, {"type", kind}, {"material", material}});
-            continue;
         }
         Json attributes = Json::object();
         static constexpr std::array<const char *, 4> kAttributes = {"POSITION", "NORMAL", "TEXCOORD_0", "COLOR_0"};
@@ -943,66 +1152,47 @@ Json Stage::Mesh(GltfBuilder &gltf, View b, std::size_t frame, const std::string
             const std::size_t width = s == 2 ? 2 : (s == 3 ? 4 : 3);
             attributes[kAttributes[s]] = gltf.Accessor(streams[s], width, width == 2 ? "VEC2" : (width == 4 ? "VEC4" : "VEC3"), s == 0);
         }
-        if (!bones.empty()) {
+        if (skin != nullptr) {
             for (std::size_t group = 0; group < groups; group++) {
                 attributes[std::format("JOINTS_{}", group)] = gltf.Joints(joints[group]);
                 attributes[std::format("WEIGHTS_{}", group)] = gltf.Accessor(joint_weights[group], 4, "VEC4", false);
             }
         }
-        // Dark Cloud's strip word says only how corners join: 4 a strip, anything else a list.
-        Json primitive = {{"attributes", std::move(attributes)}, {"mode", kind == 4 ? 5 : 4}};
-        if (material < materials.size()) {
-            primitive["material"] = material_base + material;
+        attributes["_SOURCE"] = gltf.Joints(sources);
+        Json primitive = {{"attributes", std::move(attributes)}, {"indices", gltf.Indices(run.indices)}, {"mode", 4}};
+        if (run.material) {
+            primitive["material"] = material_base + *run.material;
+            primitive["extras"] = {{"game_material", *run.material}};
         }
         primitives.push_back(std::move(primitive));
-        metadata.push_back({{"type", kind},
-                            {"material", material},
-                            {"source_vertices", ids[0]},
-                            {"source_normals", ids[1]},
-                            {"source_uvs", ids[2]},
-                            {"source_colours", ids[3]}});
+        metadata.push_back({{"source_vertices", std::move(source_vertices)}});
+        stats.primitives++;
+        stats.vertices += run.sources.size();
+        stats.triangles += run.indices.size() / 3;
     }
     if (!primitives.empty()) {
         gltf.doc["meshes"].push_back({{"primitives", std::move(primitives)}});
         gltf.doc["nodes"][frame]["mesh"] = gltf.doc["meshes"].size() - 1;
     }
-    Json originals = Json::object();
-    static constexpr std::array<const char *, 4> kStreams = {"positions", "normals", "uvs", "colours"};
-    for (std::size_t s = 0; s < 4; s++) {
-        Json values = Json::array();
-        for (std::size_t i = 0; i < header_counts[s]; i++) {
-            values.push_back(FloatList(Floats(b, header_offsets[s] + i * 16, 4)));
-        }
-        originals[kStreams[s]] = std::move(values);
+    // The positions as the disc has them, which a morph's keys are measured from; not published.
+    Json positions = Json::array();
+    for (std::size_t i = 0; i < header_counts[0]; i++) {
+        positions.push_back(FloatList(Floats(b, header_offsets[0] + i * 16, 4)));
     }
     Json out = {{"frame", frame},
                 {"vertex_count", header_counts[0]},
-                {"normal_count", header_counts[1]},
-                {"uv_count", header_counts[2]},
-                {"colour_count", header_counts[3]},
                 {"primitives", std::move(metadata)},
                 {"materials", std::move(materials)},
-                {"reserved_u32", {Word(b, 8), Word(b, 60)}},
-                {"face_reserved_u32", {Word(b, face), Word(b, face + 12)}},
-                {"streams", std::move(originals)}};
+                {"streams", {{"positions", std::move(positions)}}}};
+    if (skin != nullptr) {
+        out["to_model"] = MatrixJson(to_model);
+    }
+    // The game's own pass poses such a skin where glTF's can't: it is drawn from that pass (docs/MODEL_FRAMEWORK.md, "Skinning").
+    if (differs) {
+        out["skin_differs"] = *differs;
+    }
     if (dropped > 0) {
         out["dropped_weights"] = dropped;
-    }
-    if (!empty_strips.empty()) {
-        out["empty_strips"] = std::move(empty_strips);
-    }
-    out["record_u32"] = HeaderWords(b, face);
-    std::vector<std::pair<std::size_t, std::size_t>> covered = {{0, 64}, {face, at}};
-    for (std::size_t s = 0; s < 4; s++) {
-        if (static_cast<std::int32_t>(header_offsets[s]) > 0) {
-            covered.emplace_back(header_offsets[s], header_offsets[s] + header_counts[s] * 16);
-        }
-    }
-    const std::size_t material_offset = Word(b, 56);
-    covered.emplace_back(material_offset, material_offset + material_count * 96);
-    const auto padding = PaddingWords(b, size, covered);
-    if (!padding.empty()) {
-        out["padding_u32"] = padding;
     }
     return out;
 }
@@ -1183,48 +1373,50 @@ Analysis Stage::AnalyzeFile(const File &file, std::vector<std::tuple<std::string
                 }
             }
         }
-        Json meshes = Json::array();
+        Json      meshes = Json::array();
+        MeshStats mesh_stats;
         for (const auto &[frame, at] : mdts) {
-            // Without a bind pose, a mesh binds as the frames stand.
-            std::vector<Matrix> bind_world = world;
-            Matrix              mesh_bind = world[frame];
-            if (pose != nullptr && !weight_channels.empty()) {
+            const bool weighted = std::ranges::any_of(weight_channels, [&](const MotionChannel &channel) {
+                return channel.frame == static_cast<std::int32_t>(frame) && !channel.keys.empty();
+            });
+            std::optional<SkinPlace> skin;
+            if (weighted) {
+                const std::int32_t holder = parents[frame];
+                if (holder < 0) {
+                    Fail("a skinned mesh of {} has no frame holding it", r.alias);
+                }
+                skin = SkinPlace{.holder = static_cast<std::size_t>(holder), .holder_world = world[static_cast<std::size_t>(holder)],
+                                 .local = locals[frame], .binds = std::vector<std::optional<Matrix>>(frames.size())};
+                const std::optional<Matrix> holder_inverse = Inverse(skin->holder_world);
+                if (!holder_inverse) {
+                    Fail("the frame holding a skin of {} can't be inverted", r.alias);
+                }
                 // The game chains the bind pose's matrices as local matrices, from the mesh's parent down through the frames the mesh's
-                // weight channels list, and starts each vertex from the mesh's own local matrix (MotionProc2, port/src/game/gameutil.cpp).
-                // The pose's other matrices aren't read, and may be empty.
-                const std::int32_t    holder = parents[frame];
+                // weight channels list (MotionProc2, port/src/game/gameutil.cpp); the pose's other matrices aren't read, and may be empty.
+                // Without a bind pose, a mesh binds as the frames stand.
                 std::set<std::size_t> listed;
                 for (const MotionChannel &channel : weight_channels) {
                     if (channel.frame == static_cast<std::int32_t>(frame) && channel.target >= 0 && channel.target != holder &&
-                        static_cast<std::size_t>(channel.target) < frames.size() && static_cast<std::size_t>(channel.target) < pose->size()) {
+                        static_cast<std::size_t>(channel.target) < frames.size() && (pose == nullptr || static_cast<std::size_t>(channel.target) < pose->size())) {
                         listed.insert(static_cast<std::size_t>(channel.target));
                     }
                 }
                 // A parent's index is below its children's, so in index order each frame's parent is chained before it.
-                std::vector<std::optional<Matrix>> chained(frames.size());
                 for (const std::size_t target : listed) {
-                    const std::int32_t above = parents[target];
+                    const std::int32_t          above = parents[target];
                     const std::optional<Matrix> base = above == holder ? std::optional<Matrix>(Identity())
-                                                       : above >= 0    ? chained[static_cast<std::size_t>(above)]
+                                                       : above >= 0    ? skin->binds[static_cast<std::size_t>(above)]
                                                                        : std::nullopt;
                     if (base) {
-                        chained[target] = Multiply(*base, (*pose)[target]);
+                        skin->binds[target] = Multiply(*base, pose != nullptr ? (*pose)[target] : locals[target]);
                     }
                 }
-                // A weighted bone the chain doesn't reach would be read from whatever the game last left there.
-                for (const MotionChannel &channel : weight_channels) {
-                    if (channel.frame == static_cast<std::int32_t>(frame) && !channel.keys.empty() && channel.target != holder &&
-                        (channel.target < 0 || static_cast<std::size_t>(channel.target) >= frames.size() ||
-                         !chained[static_cast<std::size_t>(channel.target)])) {
-                        Fail("a skin of {} weights frame {}, which its bind pose doesn't chain to", r.alias, channel.target);
-                    }
+                if (pose == nullptr && mesh_stats.not_posed.size() < 8) {
+                    mesh_stats.not_posed.push_back(std::format("{} frame {}", r.alias, frame));
                 }
-                for (std::size_t i = 0; i < frames.size(); i++) {
-                    bind_world[i] = chained[i].value_or(Identity());
-                }
-                mesh_bind = locals[frame];
+                mesh_stats.not_posed_count += pose == nullptr ? 1 : 0;
             }
-            meshes.push_back(Mesh(gltf, b.subspan(at), frame, r.alias, weight_channels, bind_world, mesh_bind));
+            meshes.push_back(Mesh(gltf, b.subspan(at), frame, r.alias, weight_channels, skin ? &*skin : nullptr, mesh_stats));
         }
         std::vector<std::pair<const std::string *, const std::vector<MotionChannel> *>> linked;
         for (const auto &[alias, channels] : parsed) {
@@ -1235,6 +1427,20 @@ Analysis Stage::AnalyzeFile(const File &file, std::vector<std::tuple<std::string
         std::vector<MotionChannel> motion_channels;
         for (const auto &[alias, channels] : linked) {
             motion_channels.insert(motion_channels.end(), channels->begin(), channels->end());
+        }
+        // A skinned mesh is drawn from its holder's world: a motion moving the mesh's own frame would move it in the game but not in glTF.
+        for (Json &mesh : meshes) {
+            if (!mesh.contains("to_model")) {
+                continue;
+            }
+            const auto frame = mesh["frame"].get<std::int32_t>();
+            if (std::ranges::any_of(motion_channels, [&](const MotionChannel &c) { return c.frame == frame && c.type >= 0 && c.type <= 2 && !c.keys.empty(); })) {
+                mesh_stats.animated_count++;
+                mesh["skin_differs"] = "own frame animated";
+                if (mesh_stats.animated.size() < 8) {
+                    mesh_stats.animated.push_back(std::format("{} frame {}", r.alias, frame));
+                }
+            }
         }
         PrepareMorphs(gltf, meshes, motion_channels);
         std::vector<std::span<const MotionChannel>> motions;
@@ -1276,7 +1482,7 @@ Analysis Stage::AnalyzeFile(const File &file, std::vector<std::tuple<std::string
         if (!weight_channels.empty()) {
             weights.push_back({{"alias", weights_alias}, {"channels", ChannelsJson(weight_channels)}});
         }
-        Json metadata = {{"schema_version", 1},
+        Json metadata = {{"schema_version", kSidecarVersion},
                          {"source", r.alias},
                          {"frames", std::move(frames)},
                          {"meshes", std::move(meshes)},
@@ -1304,7 +1510,7 @@ Analysis Stage::AnalyzeFile(const File &file, std::vector<std::tuple<std::string
             metadata["size"] = b.size();
         }
         const TransformStats stats = gltf.stats;
-        ModelOutput          output{r.alias, {gltf.Finish(), std::move(metadata), std::move(animations)}, {}, stats};
+        ModelOutput          output{r.alias, {gltf.Finish(), std::move(metadata), std::move(animations)}, {}, stats, std::move(mesh_stats)};
         for (const auto &[alias, channels] : linked) {
             output.catalog.push_back(*alias);
         }
@@ -1385,7 +1591,7 @@ Analysis Stage::AnalyzeFile(const File &file, std::vector<std::tuple<std::string
                 bind_poses.push_back(BindPoseJson(r.alias, pose->second));
             }
             step.artifact = {gltf.Finish(),
-                             {{"schema_version", 1},
+                             {{"schema_version", kSidecarVersion},
                               {"source", r.alias},
                               {"frames", Json::array()},
                               {"meshes", Json::array()},
@@ -1444,8 +1650,9 @@ std::set<std::uint64_t> RebakedFrames(const Json &frames) {
     return rebaked;
 }
 
-// What standard glTF can't say, and the game's rebuild needs: the stream values glTF changes (normalized normals, clamped colours, the
-// values no corner uses) become overrides; nothing else of the records is dropped.
+// What a sidecar keeps besides its glTF: what the game's logic and tools need of a model (frames, materials, collision, motions' keys, weights,
+// bind poses, configurations). What only rebuilding the disc's bytes needed goes: the records' header, padding and spare words, the disc's
+// streams, and which stream entries each corner took, which the glTF's _SOURCE says now.
 void Prune(Json &value) {
     if (value.is_array()) {
         for (Json &child : value) {
@@ -1456,67 +1663,16 @@ void Prune(Json &value) {
     if (!value.is_object()) {
         return;
     }
-    value.erase("frames_per_second");
-    if (const auto streams_at = value.find("streams"); streams_at != value.end()) {
-        const Json streams = std::move(*streams_at);
-        value.erase(streams_at);
-        Json overrides = Json::object();
-        struct Stream {
-            const char *name;
-            const char *map;
-            std::size_t width;
-            float       w;
-        };
-        for (const Stream &stream : {Stream{"positions", "source_vertices", 3, 1.0f}, Stream{"normals", "source_normals", 3, 0.0f},
-                                     Stream{"uvs", "source_uvs", 2, 0.0f}, Stream{"colours", "source_colours", 4, 0.0f}}) {
-            std::set<std::uint64_t> used;
-            if (value.contains("primitives")) {
-                for (const Json &primitive : value["primitives"]) {
-                    if (primitive.contains(stream.map) && primitive[stream.map].is_array()) {
-                        for (const Json &index : primitive[stream.map]) {
-                            if (const auto i = Unsigned(index)) {
-                                used.insert(*i);
-                            }
-                        }
-                    }
-                }
-            }
-            Json retained = Json::array();
-            if (streams.contains(stream.name) && streams[stream.name].is_array()) {
-                const Json &list = streams[stream.name];
-                for (std::size_t index = 0; index < list.size(); index++) {
-                    std::array<float, 4> original{};
-                    for (std::size_t c = 0; c < 4; c++) {
-                        original[c] = static_cast<float>(list[index][c].get<double>());
-                    }
-                    const float length = std::sqrt(-0.0f + original[0] * original[0] + original[1] * original[1] + original[2] * original[2]);
-                    for (std::size_t component = 0; component < 4; component++) {
-                        float standard = 0;
-                        if (!used.contains(index)) {
-                            standard = 0;
-                        } else if (component >= stream.width) {
-                            standard = component == 3 ? stream.w : 0.0f;
-                        } else if (std::string_view(stream.name) == "normals") {
-                            standard = length > 1e-20f ? original[component] / length : (component == 1 ? 1.0f : 0.0f);
-                        } else if (std::string_view(stream.name) == "colours") {
-                            const float c = original[component];
-                            standard = c < 0 ? 0.0f : (c > 1 ? 1.0f : c);
-                        } else {
-                            standard = original[component];
-                        }
-                        if (std::bit_cast<std::uint32_t>(original[component]) != std::bit_cast<std::uint32_t>(standard)) {
-                            retained.push_back({index, component, double(original[component])});
-                        }
-                    }
-                }
-            }
-            if (!retained.empty()) {
-                overrides[stream.name] = std::move(retained);
-            }
-        }
-        if (!overrides.empty()) {
-            value["stream_overrides"] = std::move(overrides);
-        }
+    for (const char *key : {"frames_per_second", "streams", "to_model", "record_u32", "reserved_u32", "face_reserved_u32", "padding_u32"}) {
+        value.erase(key);
+    }
+    // A model's: the size of its scene record.
+    if (value.contains("frames")) {
+        value.erase("size");
+    }
+    // A drawn mesh's primitives are its glTF's.
+    if (value.contains("primitives") && value.contains("materials") && value.value("kind", "") != "collision") {
+        value.erase("primitives");
     }
     if (value.contains("id") && value.contains("mdt")) {
         value.erase("name");
@@ -1970,7 +2126,7 @@ Published Stage::PublishNative(const Job &job) {
             }
             emitted.insert(source);
         }
-        Json native = {{"schema_version", 1},
+        Json native = {{"schema_version", kSidecarVersion},
                        {"kind", "character"},
                        {"models", std::move(models)},
                        {"profiles", Json::object()},
@@ -2649,7 +2805,7 @@ void Stage::PublishExternal() {
                     channels.push_back(std::move(channel));
                 }
                 own_bundles.emplace_back(NativePath(motion.source, "motion.gltf"),
-                                         Json{{"schema_version", 1}, {"kind", "animation"}, {"source", motion.source}, {"motion_channels", std::move(channels)}});
+                                         Json{{"schema_version", kSidecarVersion}, {"kind", "animation"}, {"source", motion.source}, {"motion_channels", std::move(channels)}});
             }
             continue;
         }
@@ -2800,6 +2956,7 @@ std::size_t Stage::Run() {
             }
             for (ModelOutput &model : analysis.models) {
                 stats_.Add(model.stats);
+                mesh_stats_.Add(model.meshes);
                 converted_.insert(model.alias);
                 catalog_.insert(model.catalog.begin(), model.catalog.end());
                 job.artifacts.insert_or_assign(model.alias, std::move(model.artifact));
@@ -2917,6 +3074,38 @@ std::size_t Stage::Run() {
     std::size_t helpers = stats_.helpers.size();
     report_.say(std::format("models: {} plain, {} rebaked (largest pose error {:.2e}), {} shear helpers, {} boundary keys, {} motions of other packs",
                             stats_.plain, stats_.baked, stats_.baked_error, helpers, stats_.boundary_keys, externals_.size()));
+    const MeshStats &m = mesh_stats_;
+    report_.say(std::format("models: {} strips of {} corners drawn as {} primitives of {} vertices and {} triangles ({} without area left out); {} "
+                            "skinned meshes",
+                            m.strips, m.corners, m.primitives, m.vertices, m.triangles, m.degenerate, m.skinned));
+    const auto some = [](const std::vector<std::string> &list) {
+        std::string out;
+        for (const std::string &name : list) {
+            out += (out.empty() ? "" : ", ") + name;
+        }
+        return out;
+    };
+    if (m.weights_past_one > 0) {
+        report_.say(std::format("models: {} skinned vertices weighted past 1, scaled to 1 in glTF, their meshes marked skin_differs: {}", m.weights_past_one,
+                                some(m.past_one)));
+    }
+    if (m.not_rigid_count > 0) {
+        report_.say(std::format("models: {} skinned meshes whose local matrix isn't rigid, which the game skins askew, marked skin_differs: {}", m.not_rigid_count,
+                                some(m.not_rigid)));
+    }
+    if (m.animated_count > 0) {
+        report_.say(std::format("models: {} skinned meshes whose own frame a motion moves, which glTF draws unmoved, marked skin_differs: {}", m.animated_count,
+                                some(m.animated)));
+    }
+    if (m.weights_below_zero > 0) {
+        report_.say(std::format("models: {} skinned vertices with a weight below 0, left out in glTF, their meshes marked skin_differs", m.weights_below_zero));
+    }
+    if (m.not_posed_count > 0) {
+        report_.say(std::format("models: {} skinned meshes without a bind pose, bound as their frames stand: {}", m.not_posed_count, some(m.not_posed)));
+    }
+    if (m.clamped_colours > 0) {
+        report_.say(std::format("models: {} colour lanes outside 0 to 1 clamped", m.clamped_colours));
+    }
     report_.say(std::format("published {} model files and models.json, textures planned in {:.1f} s, in {:.1f} s", written_.size(), planned, seconds()));
     return written_.size();
 }

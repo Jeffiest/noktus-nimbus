@@ -110,6 +110,20 @@ std::optional<Matrix> Inverse(const Matrix &m) {
     return out;
 }
 
+Matrix RigidInverse(const Matrix &m) {
+    Matrix out{};
+    for (int column = 0; column < 3; column++) {
+        for (int row = 0; row < 3; row++) {
+            out[column * 4 + row] = m[row * 4 + column];
+        }
+    }
+    for (int row = 0; row < 3; row++) {
+        out[12 + row] = -(out[row] * m[12] + out[4 + row] * m[13] + out[8 + row] * m[14]);
+    }
+    out[15] = m[15];
+    return out;
+}
+
 Decomposed Decompose(const Matrix &m) {
     Decomposed out;
     for (int c = 0; c < 3; c++) {

@@ -4,32 +4,36 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
-#include <format>
 #include <fstream>
 #include <functional>
 #include <iterator>
-#include <limits>
 #include <map>
 #include <optional>
+#include <random>
 #include <set>
 #include <span>
 #include <string>
 #include <vector>
 
 #include "data/data_read.hpp"
-#include "data/model_gltf.hpp"
 #include "dcdata.hpp"
 #include "model_math.hpp"
+#include "model_records.hpp"
 #include "platform/paths.hpp"
 #include "platform_fixture.hpp"
 
+// The models' glTF against the disc's own records (docs/MODEL_FRAMEWORK.md, "Drawn as the game draws"): every mesh's triangles as the game
+// draws them, and every skinned mesh posed where MotionProc2 puts it. Both need data that noktus-convert models has converted, in
+// DC_MODEL_DATA; DC_MODEL_PART=k/parts splits the bundles across processes run side by side, DC_MODEL_ONLY=<bundle> checks one.
 namespace dc::test {
 
 using namespace dc::data;
+using noktus::convert::Matrix;
 
 namespace {
 
@@ -84,10 +88,7 @@ std::vector<std::uint8_t> Original(const std::filesystem::path &raw, const std::
     return bytes;
 }
 
-// Whether this process checks the sources of `bundle`: DC_MODEL_PART=k/parts splits a disc's bundles
-// across processes run side by side, each parsing only its own.
 bool InPart(const std::string &bundle) {
-    // DC_MODEL_ONLY narrows a run to the sources of one bundle.
     if (const char *only = std::getenv("DC_MODEL_ONLY")) {
         return bundle == only;
     }
@@ -100,490 +101,6 @@ bool InPart(const std::string &bundle) {
     }
     return n % parts == k;
 }
-
-struct Channel {
-    std::int32_t                      type = 0;
-    std::vector<std::uint32_t>        frames;
-    std::vector<std::array<float, 4>> values;
-};
-
-// A MOT's channels by frame, type and target.
-std::map<std::array<std::int64_t, 3>, Channel> ReadChannels(const std::vector<std::uint8_t> &bytes) {
-    std::map<std::array<std::int64_t, 3>, Channel> channels;
-    std::size_t                                    at = 0;
-    while (at + 32 <= bytes.size()) {
-        std::int32_t header[8];
-        std::memcpy(header, bytes.data() + at, sizeof header);
-        Channel &channel = channels[{header[0], header[2], header[1]}];
-        channel.type = header[2];
-        at += 32;
-        for (std::int32_t k = 0; k < header[4] && at + 32 <= bytes.size(); k++, at += 32) {
-            std::uint32_t        frame;
-            std::array<float, 4> value;
-            std::memcpy(&frame, bytes.data() + at, 4);
-            std::memcpy(value.data(), bytes.data() + at + 16, 16);
-            channel.frames.push_back(frame);
-            channel.values.push_back(value);
-        }
-        if (header[5] == 0) {
-            break;
-        }
-    }
-    return channels;
-}
-
-// A channel's value at a frame, as the retail evaluator interpolates its keys: linearly, and a
-// rotation along the arc between its normalized keys.
-std::array<float, 4> Sample(const Channel &channel, float frame) {
-    const std::size_t upper = static_cast<std::size_t>(
-        std::upper_bound(channel.frames.begin(), channel.frames.end(), frame,
-                         [](float at, std::uint32_t key) { return at < float(key); }) -
-        channel.frames.begin());
-    auto normal = [&](std::array<float, 4> q) {
-        if (channel.type != 0) {
-            return q;
-        }
-        const float length = std::sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
-        for (float &v : q) {
-            v /= length > 1e-20f ? length : 1.0f;
-        }
-        return q;
-    };
-    if (upper == 0) {
-        return normal(channel.values.front());
-    }
-    if (upper == channel.frames.size()) {
-        return normal(channel.values.back());
-    }
-    // Visibility holds its value until the next key.
-    if (channel.type == 50 || channel.type == 51) {
-        return channel.values[upper - 1];
-    }
-    const float          t = (frame - channel.frames[upper - 1]) / float(channel.frames[upper] - channel.frames[upper - 1]);
-    std::array<float, 4> a = normal(channel.values[upper - 1]);
-    std::array<float, 4> b = normal(channel.values[upper]);
-    if (channel.type == 0) {
-        float cosine = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
-        if (cosine < 0) {
-            cosine = -cosine;
-            for (float &v : b) {
-                v = -v;
-            }
-        }
-        float from = 1 - t;
-        float to = t;
-        if (1 - cosine > 0.01f) {
-            const float angle = std::acos(std::min(cosine, 1.0f));
-            from = std::sin((1 - t) * angle) / std::sin(angle);
-            to = std::sin(t * angle) / std::sin(angle);
-        }
-        return normal({from * a[0] + to * b[0], from * a[1] + to * b[1], from * a[2] + to * b[2], from * a[3] + to * b[3]});
-    }
-    return {a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t};
-}
-
-float Difference(const Channel &channel, const std::array<float, 4> &a, const std::array<float, 4> &b) {
-    if (channel.type == 0) {
-        return 1 - std::abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]);
-    }
-    float largest = 0;
-    // Translations, scales and colours use three lanes; a rotation all four.
-    for (std::size_t c = 0; c < (channel.type <= 2 ? 3u : 4u); c++) {
-        largest = std::max(largest, std::abs(a[c] - b[c]) / std::max(1.0f, std::abs(a[c])));
-    }
-    return largest;
-}
-
-} // namespace
-
-TEST(ModelGltf, EveryPublishedSourceRebuildsByteForByte) {
-    const char *data = std::getenv("DC_MODEL_DATA");
-    const char *raw = std::getenv("DC_MODEL_RAW");
-    if (data == nullptr || raw == nullptr) {
-        GTEST_SKIP() << "Set DC_MODEL_RAW to a raw tree (noktus-convert raw) and DC_MODEL_DATA to a copy "
-                        "of it that noktus-convert models has converted";
-    }
-    dc::test::EnvSnapshot environment = dc::test::SaveEnv("DC_DATA");
-    dc::test::SetEnv("DC_DATA", data, 1);
-    PathsReset();
-    PathsConfigure({.app_dir = "chronicle", .env_data = "DC_DATA", .env_save = "DC_SAVE"});
-    DataReadReset();
-    model_gltf::Reset();
-
-    std::vector<std::uint8_t> bytes;
-    ASSERT_TRUE(DataReadReadFile("models.json", bytes));
-    const nlohmann::json       index = nlohmann::json::parse(bytes.begin(), bytes.end());
-    std::map<std::string, int> failures;
-    int                        checked = 0;
-    for (const auto &[alias, entry] : index.items()) {
-        // Motions too: the game reads a motion's vertex channels by their place in it.
-        if (entry.at("kind") == "cloths" || entry.at("kind") == "children" || !InPart(entry.at("bundle"))) {
-            continue;
-        }
-        checked++;
-        const std::vector<std::uint8_t> *rebuilt = model_gltf::Rebuild(alias);
-        std::vector<std::uint8_t>        original = Original(raw, alias);
-        std::string                      failure;
-        if (rebuilt == nullptr) {
-            failure = "not rebuilt";
-        } else if (original.size() < rebuilt->size()) {
-            failure = "longer than the source";
-        } else {
-            original.resize(rebuilt->size());
-            if (original != *rebuilt) {
-                failure = "differs";
-            }
-        }
-        if (!failure.empty() && failures[entry.at("kind").get<std::string>() + " " + failure]++ < 5) {
-            ADD_FAILURE() << alias << ": " << failure;
-        }
-    }
-    EXPECT_GT(checked, 0);
-    for (const auto &[failure, count] : failures) {
-        ADD_FAILURE() << count << " sources " << failure;
-    }
-    model_gltf::Reset();
-    dc::test::RestoreEnv(environment);
-    PathsReset();
-    PathsConfigure({.app_dir = "chronicle", .env_data = "DC_DATA", .env_save = "DC_SAVE"});
-    DataReadReset();
-}
-
-TEST(ModelGltf, EveryMotionKeepsItsPosesInEveryAction) {
-    const char *data = std::getenv("DC_MODEL_DATA");
-    const char *raw = std::getenv("DC_MODEL_RAW");
-    if (data == nullptr || raw == nullptr) {
-        GTEST_SKIP() << "Set DC_MODEL_RAW to a raw tree (noktus-convert raw) and DC_MODEL_DATA to a copy "
-                        "of it that noktus-convert models has converted";
-    }
-    dc::test::EnvSnapshot environment = dc::test::SaveEnv("DC_DATA");
-    dc::test::SetEnv("DC_DATA", data, 1);
-    PathsReset();
-    PathsConfigure({.app_dir = "chronicle", .env_data = "DC_DATA", .env_save = "DC_SAVE"});
-    DataReadReset();
-    model_gltf::Reset();
-
-    std::vector<std::uint8_t> bytes;
-    ASSERT_TRUE(DataReadReadFile("models.json", bytes));
-    const nlohmann::json                  index = nlohmann::json::parse(bytes.begin(), bytes.end());
-    std::map<std::string, nlohmann::json> sidecars;
-    int                                   motions = 0;
-    int                                   bad = 0;
-    int                                   larger = 0;
-    double                                worst = 0;
-    for (const auto &[alias, entry] : index.items()) {
-        if ((entry.at("kind") != "animations" && entry.at("kind") != "motion_channels") || !InPart(entry.at("bundle"))) {
-            continue;
-        }
-        motions++;
-        const std::string bundle = entry.at("bundle");
-        if (!sidecars.contains(bundle)) {
-            const std::string sidecar = dcdata::PublishedPath(bundle.substr(0, bundle.size() - 5) + ".game.json",
-                                                              [](std::string_view prefix) { return DataFileSize(prefix) > 0; });
-            ASSERT_TRUE(DataReadReadFile(sidecar, bytes)) << sidecar;
-            sidecars[bundle] = nlohmann::json::parse(bytes.begin(), bytes.end());
-        }
-        // A scene's own motion plays whole; a character's, action by action.
-        const bool            scene = entry.at("kind") == "motion_channels";
-        const nlohmann::json &resource =
-            scene ? sidecars[bundle] : sidecars[bundle].at("resources").at("animations").at(entry.at("index").get<std::size_t>());
-        const std::vector<std::uint8_t> *rebuilt = model_gltf::Rebuild(alias);
-        if (rebuilt == nullptr) {
-            if (bad++ < 5) {
-                ADD_FAILURE() << alias << ": not rebuilt";
-            }
-            continue;
-        }
-        // DC_MODEL_DUMP=<directory> keeps each rebuilt motion there, to compare with the disc's.
-        if (const char *dump = std::getenv("DC_MODEL_DUMP")) {
-            std::string name = alias;
-            std::replace(name.begin(), name.end(), '/', '_');
-            std::ofstream(std::filesystem::path(dump) / name, std::ios::binary)
-                .write(reinterpret_cast<const char *>(rebuilt->data()), static_cast<std::streamsize>(rebuilt->size()));
-        }
-        const auto  original = ReadChannels(Original(raw, alias));
-        const auto  copy = ReadChannels(*rebuilt);
-        std::size_t original_keys = 0;
-        std::size_t copy_keys = 0;
-        for (const auto &[_, channel] : original) {
-            original_keys += channel.frames.size();
-        }
-        for (const auto &[_, channel] : copy) {
-            copy_keys += channel.frames.size();
-        }
-        // The game reads every vertex channel of a frame at the first one's key and blends towards
-        // keys by frame, so each channel keeps the disc's key frames, and none is added.
-        bool same_frames = true;
-        for (const auto &[id, channel] : original) {
-            const auto found = copy.find(id);
-            if (!channel.frames.empty() && (found == copy.end() || found->second.frames != channel.frames)) {
-                same_frames = false;
-            }
-        }
-        for (const auto &[id, channel] : copy) {
-            if (!channel.frames.empty() && (!original.contains(id) || original.at(id).frames.empty())) {
-                same_frames = false;
-            }
-        }
-        if (!same_frames && larger++ < 5) {
-            ADD_FAILURE() << alias << ": key frames differ from the disc's (" << copy_keys << " keys, the disc's "
-                          << original_keys << ")";
-        }
-        float         largest = 0;
-        std::string   where;
-        std::uint32_t last = 0;
-        for (const auto &[_, channel] : original) {
-            for (std::uint32_t frame : channel.frames) {
-                last = std::max(last, frame);
-            }
-        }
-        const nlohmann::json actions =
-            scene ? nlohmann::json::array({
-                        {{"start", 0}, {"end", last}}
-        })
-                  : resource.at("actions");
-        for (const auto &[id, channel] : original) {
-            if (channel.frames.empty()) {
-                continue;
-            }
-            const auto found = copy.find(id);
-            for (const nlohmann::json &action : actions) {
-                for (std::uint32_t f = action.at("start"); f <= action.at("end").get<std::uint32_t>(); f++) {
-                    float difference = 1;
-                    if (found != copy.end() && !found->second.frames.empty()) {
-                        difference = Difference(channel, Sample(channel, f), Sample(found->second, f));
-                    }
-                    if (difference > largest) {
-                        largest = difference;
-                        where = std::format("frame {} type {} target {} at {}", id[0], id[1], id[2], f);
-                    }
-                }
-            }
-        }
-        worst = std::max(worst, double(largest));
-        if (largest > 1e-3f && bad++ < 10) {
-            ADD_FAILURE() << alias << ": " << largest << " at " << where;
-        }
-    }
-    EXPECT_GT(motions, 0);
-    EXPECT_EQ(bad, 0) << "of " << motions << " motions";
-    EXPECT_EQ(larger, 0) << "motions rebuilt with other key frames than the disc's";
-    std::printf("%d motions, largest difference %g\n", motions, worst);
-    model_gltf::Reset();
-    dc::test::RestoreEnv(environment);
-    PathsReset();
-    PathsConfigure({.app_dir = "chronicle", .env_data = "DC_DATA", .env_save = "DC_SAVE"});
-    DataReadReset();
-}
-
-TEST(ModelGltf, SplicingPutsAnEmptiedPackMemberBack) {
-    const char *data = std::getenv("DC_MODEL_DATA");
-    const char *raw = std::getenv("DC_MODEL_RAW");
-    if (data == nullptr || raw == nullptr) {
-        GTEST_SKIP() << "Set DC_MODEL_RAW to a raw tree (noktus-convert raw) and DC_MODEL_DATA to a copy "
-                        "of it that noktus-convert models has converted";
-    }
-    dc::test::EnvSnapshot environment = dc::test::SaveEnv("DC_DATA");
-    dc::test::SetEnv("DC_DATA", data, 1);
-    PathsReset();
-    PathsConfigure({.app_dir = "chronicle", .env_data = "DC_DATA", .env_save = "DC_SAVE"});
-    DataReadReset();
-
-    // Toan's pack with his model and weights emptied, as stripping the converted data leaves them.
-    std::vector<std::uint8_t> original = Original(raw, "chara/c01d.chr");
-    ASSERT_FALSE(original.empty());
-    std::vector<std::uint8_t> stripped = original;
-    for (const char *name : {"c01d.mds", "c01dbas.wgt", "c01dbas.bbp"}) {
-        std::size_t at = 0;
-        while (at + 76 <= stripped.size() && std::strcmp(reinterpret_cast<char *>(stripped.data() + at), name) != 0) {
-            std::uint32_t next;
-            std::memcpy(&next, stripped.data() + at + 72, 4);
-            at += next;
-        }
-        ASSERT_LT(at + 76, stripped.size()) << name;
-        std::uint32_t offset;
-        std::uint32_t size;
-        std::memcpy(&offset, stripped.data() + at + 64, 4);
-        std::memcpy(&size, stripped.data() + at + 68, 4);
-        std::fill_n(stripped.begin() + at + offset, size, 0);
-        std::fill_n(stripped.begin() + at + 68, 4, 0);
-    }
-    model_gltf::Splice("chara/c01d.chr", stripped);
-    const auto members = dcdata::ReadPack(stripped);
-    for (const auto &member : dcdata::ReadPack(original)) {
-        if (member.name == "c01d.mds" || member.name.ends_with(".wgt") || member.name.ends_with(".bbp")) {
-            const auto found = std::find_if(members.begin(), members.end(),
-                                            [&](const auto &other) { return other.name == member.name; });
-            ASSERT_NE(found, members.end());
-            EXPECT_TRUE(found->data == member.data) << member.name;
-        }
-    }
-    model_gltf::Reset();
-    dc::test::RestoreEnv(environment);
-    PathsReset();
-    PathsConfigure({.app_dir = "chronicle", .env_data = "DC_DATA", .env_save = "DC_SAVE"});
-    DataReadReset();
-}
-
-namespace {
-
-// The byte ranges of the motion members inside a pack file, by walking its packs as the game does.
-void MotionRanges(std::span<const std::uint8_t> bytes, std::size_t base, std::vector<std::pair<std::size_t, std::size_t>> &out,
-                  int depth = 0) {
-    std::size_t at = 0;
-    while (depth < 6 && at + 76 <= bytes.size() && bytes[at] != 0) {
-        std::uint32_t offset;
-        std::uint32_t size;
-        std::uint32_t next;
-        std::memcpy(&offset, bytes.data() + at + 64, 4);
-        std::memcpy(&size, bytes.data() + at + 68, 4);
-        std::memcpy(&next, bytes.data() + at + 72, 4);
-        if (offset < 76 || next < 76 || at + offset + size > bytes.size() || std::memchr(bytes.data() + at, 0, 64) == nullptr) {
-            return;
-        }
-        const std::string_view name(reinterpret_cast<const char *>(bytes.data() + at));
-        if (name.ends_with(".mot") || name.ends_with(".MOT")) {
-            out.emplace_back(base + at + 68, base + at + 72);
-            out.emplace_back(base + at + offset, base + at + next);
-        } else {
-            MotionRanges(bytes.subspan(at + offset, size), base + at + offset, out, depth + 1);
-        }
-        at += next;
-    }
-}
-
-} // namespace
-
-// The data with its converted sources emptied (the old dcdata strip-models) reads back as the disc: every
-// file, spliced from the published models as the game reads it, equals the disc's, but for the
-// motions, which come back from their actions and are compared pose by pose above.
-// The game reads every vertex channel of a motion at its first channel's key, so a motion's channels
-// must stay in the disc's order: rebuilt in another, Saget's vertex animation in the attract movie wrote
-// past his mesh and crashed. Every motion inside a pack comes back as the disc has it.
-TEST(ModelGltf, MotionsGoInOnlyAsTheDiscHasThem) {
-    const char *data = std::getenv("DC_MODEL_DATA");
-    const char *raw = std::getenv("DC_MODEL_RAW");
-    if (data == nullptr || raw == nullptr) {
-        GTEST_SKIP() << "Set DC_MODEL_RAW to a raw tree (noktus-convert raw) and DC_MODEL_DATA to a copy "
-                        "of it that noktus-convert models has converted";
-    }
-    dc::test::EnvSnapshot environment = dc::test::SaveEnv("DC_DATA");
-    dc::test::SetEnv("DC_DATA", data, 1);
-    PathsReset();
-    PathsConfigure({.app_dir = "chronicle", .env_data = "DC_DATA", .env_save = "DC_SAVE"});
-    DataReadReset();
-    model_gltf::Reset();
-
-    std::vector<std::uint8_t> bytes;
-    ASSERT_TRUE(DataReadReadFile("models.json", bytes));
-    const nlohmann::json  index = nlohmann::json::parse(bytes.begin(), bytes.end());
-    std::set<std::string> files;
-    for (const auto &[alias, entry] : index.items()) {
-        if (entry.at("kind") != "animations" && entry.at("kind") != "motion_channels") {
-            continue;
-        }
-        std::string file;
-        std::size_t start = 0;
-        for (;;) {
-            const std::size_t slash = alias.find('/', start);
-            const std::string part = alias.substr(start, slash - start);
-            file += (file.empty() ? "" : "/") + part.substr(0, part.find('#'));
-            if (std::filesystem::is_regular_file(std::filesystem::path(raw) / file) || slash == std::string::npos) {
-                break;
-            }
-            start = slash + 1;
-        }
-        if (file != alias && InPart(file)) {
-            files.insert(file);
-        }
-    }
-    int differing = 0;
-    for (const std::string &file : files) {
-        std::vector<std::uint8_t> read;
-        ASSERT_TRUE(DataReadReadFile(file, read)) << file;
-        model_gltf::Splice(file, read);
-        const std::vector<std::uint8_t>                  original = Original(raw, file);
-        std::vector<std::pair<std::size_t, std::size_t>> motions;
-        MotionRanges(original, 0, motions);
-        for (const auto &[first, last] : motions) {
-            if (last > read.size() || !std::equal(read.begin() + first, read.begin() + last, original.begin() + first)) {
-                if (differing++ < 10) {
-                    ADD_FAILURE() << file << ": a motion differs from the disc's at byte " << first;
-                }
-                break;
-            }
-        }
-    }
-    EXPECT_GT(files.size(), 0u);
-    EXPECT_EQ(differing, 0) << "of " << files.size() << " files";
-    model_gltf::Reset();
-    dc::test::RestoreEnv(environment);
-    PathsReset();
-    PathsConfigure({.app_dir = "chronicle", .env_data = "DC_DATA", .env_save = "DC_SAVE"});
-    DataReadReset();
-}
-
-TEST(ModelGltf, StrippedDataReadsBackAsTheDisc) {
-    const char *data = std::getenv("DC_MODEL_STRIPPED");
-    const char *raw = std::getenv("DC_MODEL_RAW");
-    if (data == nullptr || raw == nullptr) {
-        GTEST_SKIP() << "Set DC_MODEL_STRIPPED to data stripped by the old dcdata strip-models, and DC_MODEL_RAW to the "
-                        "disc's raw tree (noktus-convert raw)";
-    }
-    dc::test::EnvSnapshot environment = dc::test::SaveEnv("DC_DATA");
-    dc::test::SetEnv("DC_DATA", data, 1);
-    PathsReset();
-    PathsConfigure({.app_dir = "chronicle", .env_data = "DC_DATA", .env_save = "DC_SAVE"});
-    DataReadReset();
-
-    std::vector<std::uint8_t> bytes;
-    ASSERT_TRUE(DataReadReadFile("models.json", bytes));
-    const nlohmann::json  index = nlohmann::json::parse(bytes.begin(), bytes.end());
-    std::set<std::string> files;
-    for (const auto &[alias, entry] : index.items()) {
-        std::string file;
-        std::size_t start = 0;
-        for (;;) {
-            const std::size_t slash = alias.find('/', start);
-            const std::string part = alias.substr(start, slash - start);
-            file += (file.empty() ? "" : "/") + part.substr(0, part.find('#'));
-            if (std::filesystem::is_regular_file(std::filesystem::path(raw) / file) || slash == std::string::npos) {
-                break;
-            }
-            start = slash + 1;
-        }
-        if (InPart(file)) {
-            files.insert(file);
-        }
-    }
-    int differing = 0;
-    for (const std::string &file : files) {
-        std::vector<std::uint8_t> read;
-        ASSERT_TRUE(DataReadReadFile(file, read)) << file;
-        model_gltf::Splice(file, read);
-        // Motions too: they come back as the disc has them, channel order and all.
-        const std::vector<std::uint8_t> original = Original(raw, file);
-        std::size_t                     first = original.size();
-        for (std::size_t at = 0; at < std::min(original.size(), read.size()); at++) {
-            if (read[at] != original[at]) {
-                first = at;
-                break;
-            }
-        }
-        if ((first < original.size() || read.size() != original.size()) && differing++ < 10) {
-            ADD_FAILURE() << file << ": differs from the disc at byte " << first;
-        }
-    }
-    EXPECT_EQ(differing, 0) << "of " << files.size() << " files";
-    model_gltf::Reset();
-    dc::test::RestoreEnv(environment);
-    PathsReset();
-    PathsConfigure({.app_dir = "chronicle", .env_data = "DC_DATA", .env_save = "DC_SAVE"});
-    DataReadReset();
-}
-
-
-namespace {
 
 // A bundle's glTF and its buffer, read through the data.
 struct GltfFile {
@@ -611,25 +128,72 @@ std::optional<GltfFile> ReadGltf(const std::string &bundle) {
     return file;
 }
 
-std::vector<noktus::convert::Matrix> Matrices(const GltfFile &file, std::size_t accessor) {
+std::size_t Width(const std::string &type) {
+    return type == "SCALAR" ? 1 : type == "VEC2" ? 2 : type == "VEC3" ? 3 : type == "VEC4" ? 4 : 16;
+}
+
+// An accessor's values as floats, whatever its components are (the converter never strides them).
+std::vector<float> Values(const GltfFile &file, std::size_t accessor) {
     const nlohmann::json &a = file.doc.at("accessors").at(accessor);
     const nlohmann::json &view = file.doc.at("bufferViews").at(a.at("bufferView").get<std::size_t>());
     const std::size_t     at = view.value("byteOffset", std::size_t{0}) + a.value("byteOffset", std::size_t{0});
-    std::vector<noktus::convert::Matrix> out(a.at("count").get<std::size_t>());
-    if (at > file.bin.size() || out.size() * sizeof(noktus::convert::Matrix) > file.bin.size() - at) {
+    const std::size_t     count = a.at("count").get<std::size_t>() * Width(a.at("type").get<std::string>());
+    const int             component = a.at("componentType").get<int>();
+    const std::size_t     size = component == 5126 || component == 5125 ? 4 : component == 5123 ? 2 : 1;
+    std::vector<float>    out(count);
+    if (at > file.bin.size() || count * size > file.bin.size() - at) {
         ADD_FAILURE() << "an accessor runs past its buffer";
         return {};
     }
-    std::memcpy(out.data(), file.bin.data() + at, out.size() * sizeof(noktus::convert::Matrix));
+    for (std::size_t i = 0; i < count; i++) {
+        const std::uint8_t *p = file.bin.data() + at + i * size;
+        if (component == 5126) {
+            std::memcpy(&out[i], p, 4);
+        } else if (component == 5125) {
+            std::uint32_t value = 0;
+            std::memcpy(&value, p, 4);
+            out[i] = static_cast<float>(value);
+        } else if (component == 5123) {
+            std::uint16_t value = 0;
+            std::memcpy(&value, p, 2);
+            out[i] = static_cast<float>(value);
+        } else {
+            out[i] = static_cast<float>(*p);
+        }
+    }
     return out;
 }
 
-noktus::convert::Matrix MatrixOf(const nlohmann::json &values) {
-    noktus::convert::Matrix m{};
+Matrix MatrixOf(const nlohmann::json &values) {
+    Matrix m{};
     for (std::size_t i = 0; i < 16; i++) {
         m[i] = values.at(i).get<float>();
     }
     return m;
+}
+
+std::array<float, 3> Apply(const Matrix &m, const std::array<float, 3> &v) {
+    std::array<float, 3> out{};
+    for (std::size_t r = 0; r < 3; r++) {
+        out[r] = m[r] * v[0] + m[4 + r] * v[1] + m[8 + r] * v[2] + m[12 + r];
+    }
+    return out;
+}
+
+std::uint32_t Word(std::span<const std::uint8_t> bytes, std::size_t at) {
+    std::uint32_t value = 0;
+    if (at + 4 <= bytes.size()) {
+        std::memcpy(&value, bytes.data() + at, 4);
+    }
+    return value;
+}
+
+std::array<float, 4> Lanes(std::span<const std::uint8_t> bytes, std::size_t at) {
+    std::array<float, 4> value{};
+    if (at + 16 <= bytes.size()) {
+        std::memcpy(value.data(), bytes.data() + at, 16);
+    }
+    return value;
 }
 
 std::string Stem(const std::string &alias) {
@@ -637,156 +201,593 @@ std::string Stem(const std::string &alias) {
     return name.substr(0, name.rfind('.'));
 }
 
-} // namespace
+// A model's frames as the disc has them: each one's parent, local matrix and mesh (where it starts in the model's bytes); a lone MDT is one
+// frame, its mesh the whole.
+struct SourceFrame {
+    std::int32_t               parent = -1;
+    Matrix                     local{};
+    std::optional<std::size_t> mdt;
+};
 
-// Each published skin's inverse binds are the game's bind pose (issue #6): the pose's matrices chained as local matrices from the mesh's
-// parent through the frames its weight channels list, as MotionProc2 chains them, against the mesh's own local matrix. This checks the
-// published skins against that reading of MotionProc2, from the sidecar; a mesh skinned both ways at the same pose is the drawing's test.
-TEST(ModelGltf, EverySkinBindsAsTheGameDoes) {
-    const char *data = std::getenv("DC_MODEL_DATA");
-    if (data == nullptr) {
-        GTEST_SKIP() << "Set DC_MODEL_DATA to data that noktus-convert models has converted";
+std::vector<SourceFrame> SourceFrames(std::span<const std::uint8_t> bytes) {
+    std::vector<SourceFrame> frames;
+    if (bytes.size() >= 4 && std::memcmp(bytes.data(), "MDT\0", 4) == 0) {
+        frames.push_back({.parent = -1, .local = noktus::convert::Identity(), .mdt = 0});
+        return frames;
     }
-    dc::test::EnvSnapshot environment = dc::test::SaveEnv("DC_DATA");
-    dc::test::SetEnv("DC_DATA", data, 1);
-    PathsReset();
-    PathsConfigure({.app_dir = "chronicle", .env_data = "DC_DATA", .env_save = "DC_SAVE"});
-    DataReadReset();
+    std::size_t at = Word(bytes, 12);
+    for (std::size_t id = 0; id < Word(bytes, 8) && at + 112 <= bytes.size(); id++) {
+        SourceFrame frame;
+        if (const std::size_t mdt = Word(bytes, at + 40); mdt > 0) {
+            frame.mdt = mdt;
+        }
+        frame.parent = static_cast<std::int32_t>(Word(bytes, at + 44));
+        std::memcpy(frame.local.data(), bytes.data() + at + 48, 64);
+        frames.push_back(frame);
+        at += Word(bytes, at + 4);
+    }
+    return frames;
+}
 
-    std::vector<std::uint8_t> bytes;
-    ASSERT_TRUE(DataReadReadFile("models.json", bytes));
-    const nlohmann::json  index = nlohmann::json::parse(bytes.begin(), bytes.end());
-    std::set<std::string> bundles;
-    for (const auto &[alias, entry] : index.items()) {
-        if (entry.at("kind") == "model" && InPart(entry.at("bundle"))) {
-            bundles.insert(entry.at("bundle").get<std::string>());
+std::vector<Matrix> Worlds(const std::vector<SourceFrame> &frames, const std::vector<Matrix> &locals) {
+    std::vector<Matrix> world(frames.size());
+    for (std::size_t f = 0; f < frames.size(); f++) {
+        world[f] = frames[f].parent >= 0 ? noktus::convert::Multiply(world[static_cast<std::size_t>(frames[f].parent)], locals[f]) : locals[f];
+    }
+    return world;
+}
+
+// The game's triangles of a drawn MDT (CreateVUdataFromMDT, port/src/game/visualvu1.cpp), each corner its four stream entries (0xFFFF for
+// no colour), in runs of a material: a strip naming none (-1) is drawn with the one before it. Triangles of no area are left out.
+using Corner = std::array<std::uint32_t, 4>;
+struct GameRun {
+    std::optional<std::size_t>         material;
+    std::vector<std::array<Corner, 3>> triangles;
+};
+
+std::vector<GameRun> GameRuns(std::span<const std::uint8_t> mdt) {
+    const bool                 colours = static_cast<std::int32_t>(Word(mdt, 32)) > 0;
+    const std::size_t          face = Word(mdt, 40);
+    std::size_t                at = face + Word(mdt, face + 4);
+    std::vector<GameRun>       runs;
+    std::optional<std::size_t> material;
+    for (std::size_t strip = 0; strip < Word(mdt, face + 8); strip++) {
+        const std::uint32_t kind = Word(mdt, at);
+        const std::uint32_t count = Word(mdt, at + 4);
+        if (const std::uint32_t named = Word(mdt, at + 8); named != 0xFFFFFFFFu) {
+            material = named;
+        }
+        at += 12;
+        std::vector<Corner> corners;
+        for (std::uint32_t i = 0; i < count; i++) {
+            corners.push_back({Word(mdt, at), Word(mdt, at + 4), Word(mdt, at + 8), colours ? Word(mdt, at + 12) : 0xFFFFu});
+            at += colours ? 16 : 12;
+        }
+        if (runs.empty() || runs.back().material != material) {
+            runs.push_back({.material = material, .triangles = {}});
+        }
+        const auto add = [&](const Corner &a, const Corner &b, const Corner &c) {
+            if (a != b && b != c && a != c) {
+                runs.back().triangles.push_back({a, b, c});
+            }
+        };
+        if (kind == 4) {
+            for (std::size_t k = 0; k + 2 < corners.size(); k++) {
+                if ((k & 1) != 0) {
+                    add(corners[k + 1], corners[k], corners[k + 2]);
+                } else {
+                    add(corners[k], corners[k + 1], corners[k + 2]);
+                }
+            }
+        } else {
+            for (std::size_t k = 0; k + 2 < corners.size(); k += 3) {
+                add(corners[k], corners[k + 1], corners[k + 2]);
+            }
         }
     }
+    std::erase_if(runs, [](const GameRun &run) { return run.triangles.empty(); });
+    return runs;
+}
+
+// A published model: its source's bytes, its bundle's glTF, and the sidecar with its own part of it.
+struct Published {
+    std::string               alias;
+    std::vector<std::uint8_t> bytes;
+    const GltfFile           *gltf = nullptr;
+    const nlohmann::json     *sidecar = nullptr;
+    const nlohmann::json     *model = nullptr;
+};
+
+class ModelData {
+public:
+    ModelData() = default;
+    ModelData(const ModelData &) = delete;
+    ModelData &operator=(const ModelData &) = delete;
+
+    bool Open() {
+        const char *data = std::getenv("DC_MODEL_DATA");
+        if (data == nullptr) {
+            return false;
+        }
+        root_ = data;
+        environment_ = dc::test::SaveEnv("DC_DATA");
+        dc::test::SetEnv("DC_DATA", data, 1);
+        Configure();
+        return true;
+    }
+
+    ~ModelData() {
+        if (!root_.empty()) {
+            dc::test::RestoreEnv(environment_);
+            Configure();
+        }
+    }
+
+    // Calls `visit` for each model the index names in this process's part.
+    void ForEach(const std::function<void(const Published &)> &visit) {
+        std::vector<std::uint8_t> bytes;
+        ASSERT_TRUE(DataReadReadFile("models.json", bytes));
+        const nlohmann::json index = nlohmann::json::parse(bytes.begin(), bytes.end());
+        for (const auto &[alias, entry] : index.items()) {
+            const std::string bundle = entry.at("bundle").get<std::string>();
+            if (entry.at("kind") != "model" || !InPart(bundle)) {
+                continue;
+            }
+            if (!gltfs_.contains(bundle)) {
+                std::optional<GltfFile> gltf = ReadGltf(bundle);
+                ASSERT_TRUE(gltf.has_value()) << bundle;
+                std::vector<std::uint8_t> side;
+                ASSERT_TRUE(DataReadReadFile(OnDisk(bundle.substr(0, bundle.size() - 5) + ".game.json"), side)) << bundle;
+                gltfs_[bundle] = std::move(*gltf);
+                sidecars_[bundle] = nlohmann::json::parse(side.begin(), side.end());
+            }
+            const nlohmann::json &sidecar = sidecars_[bundle];
+            Published model{.alias = alias, .bytes = Original(root_, alias), .gltf = &gltfs_[bundle], .sidecar = &sidecar, .model = &sidecar};
+            if (sidecar.value("kind", "") == "character") {
+                model.model = &sidecar.at("models").at(entry.at("index").get<std::size_t>());
+            }
+            visit(model);
+        }
+    }
+
+private:
+    static void Configure() {
+        PathsReset();
+        PathsConfigure({.app_dir = "chronicle", .env_data = "DC_DATA", .env_save = "DC_SAVE"});
+        DataReadReset();
+    }
+
+    std::filesystem::path                 root_;
+    dc::test::EnvSnapshot                 environment_;
+    std::map<std::string, GltfFile>       gltfs_;
+    std::map<std::string, nlohmann::json> sidecars_;
+};
+
+// The glTF node a frame's mesh hangs on: its own, or the helper a sheared frame keeps its basis in.
+std::size_t MeshNode(const Published &model, std::size_t frame) {
+    const nlohmann::json &frames = model.model->at("frames");
+    return frames.at(frame).value("rotation_node", model.model->value("node_offset", std::size_t{0}) + frame);
+}
+
+} // namespace
+
+// Every drawn mesh's primitives are the game's triangles, in its order, a primitive to each run of a material, each vertex made from the
+// stream entries it says (_SOURCE): its position, normal, texture coordinate and colour. An unskinned mesh's are in its frame's space, a
+// skinned mesh's carried into its model's by its holder's world and its own local matrix.
+TEST(ModelGltf, EveryMeshDrawsTheGamesTriangles) {
+    ModelData data;
+    if (!data.Open()) {
+        GTEST_SKIP() << "Set DC_MODEL_DATA to data that noktus-convert models has converted";
+    }
+    int   meshes = 0;
+    int   failures = 0;
+    float largest = 0.0f;
+    data.ForEach([&](const Published &model) {
+        const std::vector<SourceFrame> frames = SourceFrames(model.bytes);
+        std::vector<Matrix>            locals;
+        for (const SourceFrame &frame : frames) {
+            locals.push_back(frame.local);
+        }
+        const std::vector<Matrix> world = Worlds(frames, locals);
+        for (std::size_t f = 0; f < frames.size(); f++) {
+            if (!frames[f].mdt) {
+                continue;
+            }
+            const std::span<const std::uint8_t> mdt = std::span<const std::uint8_t>(model.bytes).subspan(*frames[f].mdt);
+            if (noktus::convert::CollisionPolygons(mdt)) {
+                continue;
+            }
+            const std::vector<GameRun> runs = GameRuns(mdt);
+            const nlohmann::json      &node = model.gltf->doc.at("nodes").at(MeshNode(model, f));
+            const std::string          where = model.alias + " frame " + std::to_string(f);
+            if (!node.contains("mesh")) {
+                if (!runs.empty() && failures++ < 10) {
+                    ADD_FAILURE() << where << ": drawn by the game, but no mesh";
+                }
+                continue;
+            }
+            meshes++;
+            const nlohmann::json &primitives = model.gltf->doc.at("meshes").at(node.at("mesh").get<std::size_t>()).at("primitives");
+            if (primitives.size() != runs.size()) {
+                if (failures++ < 10) {
+                    ADD_FAILURE() << where << ": " << primitives.size() << " primitives for the game's " << runs.size() << " runs of a material";
+                }
+                continue;
+            }
+            const Matrix                to_model = node.contains("skin") ? world[f] : noktus::convert::Identity();
+            const std::optional<Matrix> from_model = noktus::convert::Inverse(to_model);
+            const bool                  no_uvs = static_cast<std::int32_t>(Word(mdt, 48)) <= 0;
+            const bool                  colours = static_cast<std::int32_t>(Word(mdt, 32)) > 0;
+            for (std::size_t p = 0; p < runs.size(); p++) {
+                const nlohmann::json            &primitive = primitives[p];
+                const std::optional<std::size_t> material =
+                    primitive.contains("extras") ? std::optional(primitive["extras"].at("game_material").get<std::size_t>()) : std::nullopt;
+                const nlohmann::json              &attributes = primitive.at("attributes");
+                const std::vector<float>           sources = Values(*model.gltf, attributes.at("_SOURCE").get<std::size_t>());
+                const std::vector<float>           indices = Values(*model.gltf, primitive.at("indices").get<std::size_t>());
+                const std::vector<float>           positions = Values(*model.gltf, attributes.at("POSITION").get<std::size_t>());
+                const std::vector<float>           uvs = Values(*model.gltf, attributes.at("TEXCOORD_0").get<std::size_t>());
+                const std::vector<float>           normals = Values(*model.gltf, attributes.at("NORMAL").get<std::size_t>());
+                const std::vector<float>           tints =
+                    colours ? Values(*model.gltf, attributes.at("COLOR_0").get<std::size_t>()) : std::vector<float>();
+                std::vector<std::array<Corner, 3>> triangles;
+                for (std::size_t t = 0; t + 2 < indices.size(); t += 3) {
+                    std::array<Corner, 3> triangle{};
+                    for (std::size_t k = 0; k < 3; k++) {
+                        const auto vertex = static_cast<std::size_t>(indices[t + k]);
+                        for (std::size_t s = 0; s < 4; s++) {
+                            triangle[k][s] = static_cast<std::uint32_t>(sources.at(vertex * 4 + s));
+                        }
+                    }
+                    triangles.push_back(triangle);
+                }
+                if (material != runs[p].material || triangles != runs[p].triangles) {
+                    if (failures++ < 10) {
+                        ADD_FAILURE() << where << " primitive " << p << ": " << triangles.size() << " triangles of material "
+                                      << (material ? static_cast<int>(*material) : -1) << ", the game's " << runs[p].triangles.size() << " of "
+                                      << (runs[p].material ? static_cast<int>(*runs[p].material) : -1);
+                    }
+                    continue;
+                }
+                // Each vertex where its stream entries put it.
+                for (std::size_t v = 0; v < sources.size() / 4; v++) {
+                    const auto                 position = static_cast<std::size_t>(sources[v * 4]);
+                    const auto                 uv = static_cast<std::size_t>(sources[v * 4 + 2]);
+                    const std::array<float, 4> stream = Lanes(mdt, Word(mdt, 16) + position * 16);
+                    const std::array<float, 3> expected = Apply(to_model, {stream[0], stream[1], stream[2]});
+                    for (std::size_t r = 0; r < 3; r++) {
+                        largest = std::max(largest, std::fabs(positions[v * 3 + r] - expected[r]) / std::max(1.0f, std::fabs(expected[r])));
+                    }
+                    const std::array<float, 4> texel = Lanes(mdt, (no_uvs ? Word(mdt, 16) : Word(mdt, 48)) + uv * 16);
+                    // Its normal turned by the inverse transpose and made unit, one of no length pointing up; its colour within 0 to 1.
+                    const std::array<float, 4> facing = Lanes(mdt, Word(mdt, 24) + static_cast<std::size_t>(sources[v * 4 + 1]) * 16);
+                    std::array<float, 3>       normal{};
+                    float                      length = 0.0f;
+                    for (std::size_t r = 0; r < 3; r++) {
+                        for (std::size_t c = 0; c < 3; c++) {
+                            normal[r] += (*from_model)[r * 4 + c] * facing[c];
+                        }
+                    }
+                    for (const float x : normal) {
+                        length += x * x;
+                    }
+                    length = std::sqrt(length);
+                    bool turned = true;
+                    for (std::size_t r = 0; r < 3; r++) {
+                        const float expected_normal = length > 1e-20f ? normal[r] / length : (r == 1 ? 1.0f : 0.0f);
+                        turned = turned && std::fabs(normals[v * 3 + r] - expected_normal) < 1e-4f;
+                    }
+                    bool tinted = true;
+                    if (colours) {
+                        const std::array<float, 4> colour = Lanes(mdt, Word(mdt, 32) + static_cast<std::size_t>(sources[v * 4 + 3]) * 16);
+                        for (std::size_t c = 0; c < 4; c++) {
+                            tinted = tinted && tints[v * 4 + c] == std::clamp(colour[c], 0.0f, 1.0f);
+                        }
+                    }
+                    if (uvs[v * 2] != texel[0] || uvs[v * 2 + 1] != texel[1] || !turned || !tinted) {
+                        if (failures++ < 10) {
+                            ADD_FAILURE() << where << " vertex " << v << ": its " << (!turned ? "normal" : !tinted ? "colour" : "texture coordinate")
+                                          << " isn't its stream's";
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+    });
+    std::printf("%d drawn meshes, positions within %g of the game's\n", meshes, static_cast<double>(largest));
+    EXPECT_GT(meshes, 0);
+    EXPECT_EQ(failures, 0);
+    EXPECT_LT(largest, 1e-5f);
+}
+
+namespace {
+
+// A turn about an axis, as a matrix.
+Matrix Turn(std::array<float, 3> axis, float angle) {
+    const float length = std::sqrt(axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2]);
+    for (float &x : axis) {
+        x /= length;
+    }
+    const float c = std::cos(angle);
+    const float s = std::sin(angle);
+    const float t = 1.0f - c;
+    const auto [x, y, z] = axis;
+    return {t * x * x + c,     t * x * y + s * z, t * x * z - s * y, 0, t * x * y - s * z, t * y * y + c, t * y * z + s * x, 0,
+            t * x * z + s * y, t * y * z - s * x, t * z * z + c,     0, 0,                 0,             0,                 1};
+}
+
+// A node's local matrix at rest: its matrix, or its translation, rotation and scale.
+Matrix NodeLocal(const nlohmann::json &node) {
+    if (node.contains("matrix")) {
+        return MatrixOf(node.at("matrix"));
+    }
+    const auto lane = [&](const char *key, std::size_t i, float otherwise) { return node.contains(key) ? node[key].at(i).get<float>() : otherwise; };
+    const float x = lane("rotation", 0, 0.0f);
+    const float y = lane("rotation", 1, 0.0f);
+    const float z = lane("rotation", 2, 0.0f);
+    const float w = lane("rotation", 3, 1.0f);
+    const std::array<float, 3> scale = {lane("scale", 0, 1.0f), lane("scale", 1, 1.0f), lane("scale", 2, 1.0f)};
+    Matrix m = {1 - 2 * (y * y + z * z), 2 * (x * y + z * w),     2 * (x * z - y * w),     0,
+                2 * (x * y - z * w),     1 - 2 * (x * x + z * z), 2 * (y * z + x * w),     0,
+                2 * (x * z + y * w),     2 * (y * z - x * w),     1 - 2 * (x * x + y * y), 0,
+                lane("translation", 0, 0.0f), lane("translation", 1, 0.0f), lane("translation", 2, 0.0f), 1};
+    for (std::size_t c = 0; c < 3; c++) {
+        for (std::size_t r = 0; r < 3; r++) {
+            m[c * 4 + r] *= scale[c];
+        }
+    }
+    return m;
+}
+
+// Each node's parent, from the nodes' children.
+std::map<std::size_t, std::size_t> NodeParents(const nlohmann::json &doc) {
+    std::map<std::size_t, std::size_t> parents;
+    const nlohmann::json              &nodes = doc.at("nodes");
+    for (std::size_t n = 0; n < nodes.size(); n++) {
+        for (const nlohmann::json &child : nodes[n].value("children", nlohmann::json::array())) {
+            parents[child.get<std::size_t>()] = n;
+        }
+    }
+    return parents;
+}
+
+// A node's world: its local matrix (as posed, if `posed` has it) under its parents'.
+Matrix NodeWorld(const nlohmann::json &doc, const std::map<std::size_t, std::size_t> &parents, const std::map<std::size_t, Matrix> &posed,
+                 std::size_t node) {
+    const auto found = posed.find(node);
+    const Matrix local = found != posed.end() ? found->second : NodeLocal(doc.at("nodes").at(node));
+    const auto parent = parents.find(node);
+    return parent == parents.end() ? local : noktus::convert::Multiply(NodeWorld(doc, parents, posed, parent->second), local);
+}
+
+} // namespace
+
+// Every skinned mesh, posed, is drawn where MotionProc2 puts it (port/src/game/gameutil.cpp): each frame turned and moved at random, the game's
+// skinning worked from the disc's frames and vertices with the published weights and bind pose, and glTF's as a viewer poses it, from its own
+// nodes, joints, inverse binds and weights.
+TEST(ModelGltf, EverySkinPosesAsTheGameDoes) {
+    ModelData data;
+    if (!data.Open()) {
+        GTEST_SKIP() << "Set DC_MODEL_DATA to data that noktus-convert models has converted";
+    }
     int   skins = 0;
+    int   differing = 0;
     int   unmatched = 0;
     int   failures = 0;
     float largest = 0.0f;
-    for (const std::string &bundle : bundles) {
-        const std::optional<GltfFile> gltf = ReadGltf(bundle);
-        std::vector<std::uint8_t>     side;
-        ASSERT_TRUE(gltf && DataReadReadFile(OnDisk(bundle.substr(0, bundle.size() - 5) + ".game.json"), side)) << bundle;
-        const nlohmann::json  sidecar = nlohmann::json::parse(side.begin(), side.end());
-        const bool            character = sidecar.value("kind", "") == "character";
-        const nlohmann::json &resources = character ? sidecar.at("resources") : sidecar;
-        const nlohmann::json  weights = resources.value("weights", nlohmann::json::array());
-        const nlohmann::json  poses = resources.value("bind_poses", nlohmann::json::array());
-        const nlohmann::json  models = character ? sidecar.at("models") : nlohmann::json::array({sidecar});
-        for (const nlohmann::json &model : models) {
-            const std::size_t     offset = model.value("node_offset", std::size_t{0});
-            const nlohmann::json &frames = model.at("frames");
-            // A joint is a frame's node, or the helper a sheared frame hangs its mesh on.
-            std::map<std::size_t, std::size_t> frame_of;
-            for (std::size_t f = 0; f < frames.size(); f++) {
-                frame_of[offset + f] = f;
-                if (frames[f].contains("rotation_node")) {
-                    frame_of[frames[f].at("rotation_node").get<std::size_t>()] = f;
-                }
+    data.ForEach([&](const Published &model) {
+        const std::vector<SourceFrame> frames = SourceFrames(model.bytes);
+        const bool                     character = model.sidecar->value("kind", "") == "character";
+        const nlohmann::json          &resources = character ? model.sidecar->at("resources") : *model.sidecar;
+        const nlohmann::json           weights = resources.value("weights", nlohmann::json::array());
+        const nlohmann::json           poses = resources.value("bind_poses", nlohmann::json::array());
+        const std::size_t              offset = model.model->value("node_offset", std::size_t{0});
+        const nlohmann::json          &frame_list = model.model->at("frames");
+        // A joint is a frame's node, or the helper a sheared frame keeps its basis in.
+        std::map<std::size_t, std::size_t> frame_of;
+        for (std::size_t f = 0; f < frame_list.size(); f++) {
+            frame_of[offset + f] = f;
+            if (frame_list[f].contains("rotation_node")) {
+                frame_of[frame_list[f].at("rotation_node").get<std::size_t>()] = f;
             }
-            for (std::size_t f = 0; f < frames.size(); f++) {
-                const std::size_t     node_index = frames[f].value("rotation_node", offset + f);
-                const nlohmann::json &node = gltf->doc.at("nodes").at(node_index);
-                if (frames[f].at("mdt").is_null() || !node.contains("skin")) {
-                    continue;
+        }
+        const std::map<std::size_t, std::size_t> parents = NodeParents(model.gltf->doc);
+        for (std::size_t f = 0; f < frames.size(); f++) {
+            const nlohmann::json &node = model.gltf->doc.at("nodes").at(MeshNode(model, f));
+            if (!frames[f].mdt || !node.contains("skin")) {
+                continue;
+            }
+            skins++;
+            // One the game poses otherwise than glTF can is drawn from the game's own pass, and marked so.
+            const nlohmann::json &mesh = model.model->at("meshes").at(frame_list.at(f).at("mdt").get<std::size_t>());
+            if (mesh.contains("skin_differs")) {
+                differing++;
+                continue;
+            }
+            const std::string                   where = model.alias + " frame " + std::to_string(f);
+            const std::span<const std::uint8_t> mdt = std::span<const std::uint8_t>(model.bytes).subspan(*frames[f].mdt);
+            const nlohmann::json               &skin = model.gltf->doc.at("skins").at(node.at("skin").get<std::size_t>());
+            const std::vector<float>            bind_values = Values(*model.gltf, skin.at("inverseBindMatrices").get<std::size_t>());
+            std::vector<std::size_t>            joint_frames;
+            for (const nlohmann::json &joint : skin.at("joints")) {
+                joint_frames.push_back(frame_of.at(joint.get<std::size_t>()));
+            }
+            const auto holder = static_cast<std::size_t>(frames[f].parent);
+            if (joint_frames.empty() || joint_frames.back() != holder || bind_values.size() != joint_frames.size() * 16) {
+                if (failures++ < 10) {
+                    ADD_FAILURE() << where << ": the holder isn't the skin's last joint, or the inverse binds aren't one a joint";
                 }
-                skins++;
-                const nlohmann::json &skin = gltf->doc.at("skins").at(node.at("skin").get<std::size_t>());
-                const auto            binds = Matrices(*gltf, skin.at("inverseBindMatrices").get<std::size_t>());
-                if (binds.size() != skin.at("joints").size()) {
-                    ADD_FAILURE() << bundle << " frame " << f << ": " << binds.size() << " inverse binds for " << skin.at("joints").size() << " joints";
-                    continue;
-                }
-                std::set<std::size_t> joints;
-                for (const nlohmann::json &joint : skin.at("joints")) {
-                    joints.insert(frame_of.at(joint.get<std::size_t>()));
-                }
-                const std::int32_t holder = frames[f].at("parent").get<std::int32_t>();
-                // The weights naming this mesh, with this skin's bones, and the bind pose beside them: a character may hold more than one
-                // set for the same mesh, so any of them will do.
-                bool  matched = false;
-                bool  candidate = false;
-                float nearest = std::numeric_limits<float>::max();
-                for (const nlohmann::json &weight : weights) {
-                    std::set<std::size_t> listed;
-                    std::set<std::size_t> weighted;
-                    for (const nlohmann::json &channel : weight.at("channels")) {
-                        const std::int32_t target = channel.at("target").get<std::int32_t>();
-                        if (channel.at("frame").get<std::size_t>() != f || target < 0) {
-                            continue;
-                        }
-                        listed.insert(static_cast<std::size_t>(target));
-                        if (!channel.at("keys").empty()) {
-                            weighted.insert(static_cast<std::size_t>(target));
-                        }
+                continue;
+            }
+            const std::set<std::size_t> bones(joint_frames.begin(), joint_frames.end() - 1);
+
+            // A pose: every frame but the mesh's own turned and moved at random, the same each run, on the disc's frames and on the glTF's
+            // nodes alike. A sheared frame's node holds its move and its helper its basis, so the helper takes the turn.
+            std::mt19937                          random(static_cast<std::uint32_t>(std::hash<std::string>{}(where)));
+            std::uniform_real_distribution<float> spread(-1.0f, 1.0f);
+            std::vector<Matrix>                   locals;
+            std::map<std::size_t, Matrix>         node_locals;
+            for (std::size_t g = 0; g < frames.size(); g++) {
+                Matrix local = frames[g].local;
+                if (g != f) {
+                    const std::array<float, 3> axis = {spread(random), spread(random), spread(random) + 2.0f};
+                    const Matrix               turn = Turn(axis, 0.6f * spread(random));
+                    const std::array<float, 3> move = {0.1f * spread(random), 0.1f * spread(random), 0.1f * spread(random)};
+                    local = noktus::convert::Multiply(local, turn);
+                    const std::size_t frame_node = offset + g;
+                    const std::size_t turned_node = frame_list.at(g).value("rotation_node", frame_node);
+                    node_locals[turned_node] = noktus::convert::Multiply(NodeLocal(model.gltf->doc.at("nodes").at(turned_node)), turn);
+                    if (!node_locals.contains(frame_node)) {
+                        node_locals[frame_node] = NodeLocal(model.gltf->doc.at("nodes").at(frame_node));
                     }
-                    // A character's resources name their source file; a lone model's, their alias.
-                    const auto named = [](const nlohmann::json &entry) { return Stem(entry.value("source", entry.value("alias", std::string()))); };
-                    const auto pose = std::ranges::find_if(poses, [&](const nlohmann::json &p) { return named(p) == named(weight); });
-                    if (weighted != joints || pose == poses.end()) {
+                    for (std::size_t r = 0; r < 3; r++) {
+                        local[12 + r] += move[r];
+                        node_locals[frame_node][12 + r] += move[r];
+                    }
+                }
+                locals.push_back(local);
+            }
+            const std::vector<Matrix> world = Worlds(frames, locals);
+
+            // The weights and bind pose the game skins this mesh with: a character may hold more than one set with the same bones, so the
+            // model's own first (as its configuration names them), then any whose bones are the skin's.
+            const auto named = [](const nlohmann::json &entry) { return Stem(entry.value("source", entry.value("alias", std::string()))); };
+            std::vector<const nlohmann::json *> candidates;
+            for (const nlohmann::json &weight : weights) {
+                candidates.push_back(&weight);
+            }
+            std::ranges::stable_partition(candidates, [&](const nlohmann::json *weight) { return named(*weight) == Stem(model.alias); });
+            const nlohmann::json *channels = nullptr;
+            const nlohmann::json *pose = nullptr;
+            for (const nlohmann::json *candidate : candidates) {
+                const nlohmann::json &weight = *candidate;
+                std::set<std::size_t> weighted;
+                for (const nlohmann::json &channel : weight.at("channels")) {
+                    const std::int32_t target = channel.at("target").get<std::int32_t>();
+                    if (channel.at("frame").get<std::size_t>() != f || target < 0 || static_cast<std::size_t>(target) == holder) {
                         continue;
                     }
-                    candidate = true;
-                    // The chain starts at the mesh's parent, as the identity: a weight on the parent leaves a vertex at rest.
-                    std::map<std::size_t, noktus::convert::Matrix> chained;
-                    if (holder >= 0) {
-                        chained[static_cast<std::size_t>(holder)] = noktus::convert::Identity();
+                    if (std::ranges::any_of(channel.at("keys"), [](const nlohmann::json &key) { return key.at("value").at(0).get<float>() != 0.0f; })) {
+                        weighted.insert(static_cast<std::size_t>(target));
                     }
-                    for (const std::size_t target : listed) {
-                        if (static_cast<std::int32_t>(target) == holder) {
-                            continue;
+                }
+                const auto found = std::ranges::find_if(poses, [&](const nlohmann::json &p) { return named(p) == named(weight); });
+                if (weighted == bones && found != poses.end()) {
+                    channels = &weight.at("channels");
+                    pose = &*found;
+                    break;
+                }
+            }
+            if (channels == nullptr) {
+                if (unmatched++ < 10) {
+                    std::printf("no weights and bind pose for %s\n", where.c_str());
+                }
+                continue;
+            }
+
+            // MotionProc2: the chain from the holder, as the identity, through the frames this mesh's channels list, each frame's bind and
+            // this pose's bone; each vertex a key names moved from the mesh's local matrix and back by its rigid inverse.
+            std::map<std::size_t, Matrix> binds;
+            std::map<std::size_t, Matrix> chain;
+            binds[holder] = chain[holder] = noktus::convert::Identity();
+            std::map<std::uint32_t, std::vector<std::pair<std::size_t, float>>> keys;
+            for (const nlohmann::json &channel : *channels) {
+                const std::int32_t target = channel.at("target").get<std::int32_t>();
+                if (channel.at("frame").get<std::size_t>() != f || target < 0) {
+                    continue;
+                }
+                const auto t = static_cast<std::size_t>(target);
+                if (t != holder) {
+                    const std::int32_t above = frames[t].parent;
+                    if (above < 0 || !binds.contains(static_cast<std::size_t>(above))) {
+                        continue;
+                    }
+                    binds[t] = noktus::convert::Multiply(binds[static_cast<std::size_t>(above)], MatrixOf(pose->at("matrices").at(t)));
+                    chain[t] = noktus::convert::Multiply(chain[static_cast<std::size_t>(above)], locals[t]);
+                }
+                for (const nlohmann::json &key : channel.at("keys")) {
+                    keys[key.at("frame").get<std::uint32_t>()].emplace_back(t, 0.01f * key.at("value").at(0).get<float>());
+                }
+            }
+            const Matrix      local = frames[f].local;
+            const Matrix      back = noktus::convert::RigidInverse(local);
+            const std::size_t vertex_count = Word(mdt, 12);
+
+            // glTF's: each joint node's world from the glTF's own hierarchy, as a viewer poses it.
+            std::vector<Matrix> steps;
+            for (std::size_t j = 0; j < joint_frames.size(); j++) {
+                Matrix bind{};
+                std::copy_n(bind_values.begin() + static_cast<std::ptrdiff_t>(j * 16), 16, bind.begin());
+                const std::size_t joint = skin.at("joints").at(j).get<std::size_t>();
+                steps.push_back(noktus::convert::Multiply(NodeWorld(model.gltf->doc, parents, node_locals, joint), bind));
+            }
+            const nlohmann::json &primitives = model.gltf->doc.at("meshes").at(node.at("mesh").get<std::size_t>()).at("primitives");
+            for (const nlohmann::json &primitive : primitives) {
+                const nlohmann::json           &attributes = primitive.at("attributes");
+                const std::vector<float>        sources = Values(*model.gltf, attributes.at("_SOURCE").get<std::size_t>());
+                const std::vector<float>        positions = Values(*model.gltf, attributes.at("POSITION").get<std::size_t>());
+                std::vector<std::vector<float>> joints;
+                std::vector<std::vector<float>> joint_weights;
+                for (std::size_t group = 0; attributes.contains("JOINTS_" + std::to_string(group)); group++) {
+                    joints.push_back(Values(*model.gltf, attributes.at("JOINTS_" + std::to_string(group)).get<std::size_t>()));
+                    joint_weights.push_back(Values(*model.gltf, attributes.at("WEIGHTS_" + std::to_string(group)).get<std::size_t>()));
+                }
+                for (std::size_t v = 0; v < sources.size() / 4; v++) {
+                    const auto                 source = static_cast<std::uint32_t>(sources[v * 4]);
+                    const std::array<float, 4> stream = Lanes(mdt, Word(mdt, 16) + source * 16);
+                    const std::array<float, 3> rest = {stream[0], stream[1], stream[2]};
+                    std::array<float, 3>       skinned = rest;
+                    if (const auto found = keys.find(source); found != keys.end() && source < vertex_count) {
+                        const std::array<float, 3> start = Apply(local, rest);
+                        std::array<float, 3>       sum = start;
+                        for (const auto &[t, weight] : found->second) {
+                            if (!binds.contains(t)) {
+                                continue;
+                            }
+                            const std::array<float, 3> moved = Apply(noktus::convert::Multiply(chain[t], noktus::convert::RigidInverse(binds[t])), start);
+                            for (std::size_t r = 0; r < 3; r++) {
+                                sum[r] += weight * (moved[r] - start[r]);
+                            }
                         }
-                        const std::int32_t above = frames[target].at("parent").get<std::int32_t>();
-                        const noktus::convert::Matrix bind = MatrixOf(pose->at("matrices").at(target));
-                        if (above == holder) {
-                            chained[target] = bind;
-                        } else if (above >= 0 && chained.contains(static_cast<std::size_t>(above))) {
-                            chained[target] = noktus::convert::Multiply(chained[static_cast<std::size_t>(above)], bind);
+                        skinned = Apply(back, sum);
+                    }
+                    const std::array<float, 3> game = Apply(world[f], skinned);
+                    const std::array<float, 3> u = {positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2]};
+                    std::array<float, 3>       drawn{};
+                    for (std::size_t group = 0; group < joints.size(); group++) {
+                        for (std::size_t k = 0; k < 4; k++) {
+                            const float weight = joint_weights[group][v * 4 + k];
+                            if (weight == 0.0f) {
+                                continue;
+                            }
+                            const std::array<float, 3> at = Apply(steps.at(static_cast<std::size_t>(joints[group][v * 4 + k])), u);
+                            for (std::size_t r = 0; r < 3; r++) {
+                                drawn[r] += weight * at[r];
+                            }
                         }
                     }
-                    bool                    all = true;
-                    float                   worst = 0.0f;
-                    const auto              local = MatrixOf(frames[f].at("local_matrix"));
-                    const nlohmann::json   &joint_nodes = skin.at("joints");
-                    for (std::size_t j = 0; j < joint_nodes.size(); j++) {
-                        const std::size_t frame = frame_of.at(joint_nodes[j].get<std::size_t>());
-                        const auto        inverse = chained.contains(frame) ? noktus::convert::Inverse(chained[frame]) : std::nullopt;
-                        if (!inverse) {
-                            all = false;
-                            break;
-                        }
-                        const noktus::convert::Matrix expected = noktus::convert::Multiply(*inverse, local);
-                        for (std::size_t k = 0; k < 16; k++) {
-                            worst = std::max(worst, std::abs(expected[k] - binds[j][k]) / std::max(1.0f, std::abs(expected[k])));
-                        }
+                    float gap = 0.0f;
+                    for (std::size_t r = 0; r < 3; r++) {
+                        gap = std::max(gap, std::fabs(drawn[r] - game[r]) / std::max(1.0f, std::fabs(game[r])));
                     }
-                    if (all && worst < 1e-3f) {
-                        matched = true;
-                        largest = std::max(largest, worst);
+                    largest = std::max(largest, gap);
+                    if (gap > 1e-3f) {
+                        if (failures++ < 10) {
+                            ADD_FAILURE() << where << " vertex " << v << " (the disc's " << source << ") is off by " << gap;
+                        }
                         break;
                     }
-                    nearest = std::min(nearest, all ? worst : nearest);
-                }
-                if (candidate && !matched && failures++ < 5) {
-                    ADD_FAILURE() << bundle << " frame " << f << ": an inverse bind is off by " << nearest;
-                }
-                if (!candidate && unmatched++ < 10) {
-                    std::printf("no weights and bind pose for %s frame %zu\n", bundle.c_str(), f);
                 }
             }
         }
-    }
-    std::printf("%d skins, %d not matched to their weights and bind pose, largest difference %g\n", skins, unmatched, largest);
+    });
+    std::printf("%d skins (%d the game poses otherwise, marked), %d not matched to their weights and bind pose, posed within %g of the game\n", skins,
+                differing, unmatched, static_cast<double>(largest));
     EXPECT_GT(skins, 0);
     EXPECT_EQ(failures, 0);
     EXPECT_EQ(unmatched, 0);
-    dc::test::RestoreEnv(environment);
-    PathsReset();
-    PathsConfigure({.app_dir = "chronicle", .env_data = "DC_DATA", .env_save = "DC_SAVE"});
-    DataReadReset();
+    EXPECT_LT(largest, 1e-4f);
 }
 
 } // namespace dc::test

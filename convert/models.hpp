@@ -1,18 +1,21 @@
 #pragma once
 
-// The model stage: every model in the raw files published as glTF for the game, beside the originals, which the game rebuilds from it.
+// The model stage: every model in the raw files published as glTF beside the originals, which the game's logic still reads.
 //
 // A bundle is `<name>.gltf`, its buffers in `<name>.gltf.bin`, and a sidecar `<name>.game.json` holding what glTF has no place for: the
-// game's own header and material words, the stream values glTF changes, motion keys a clip can't give back, a character's configurations
-// with their actions named in English. A character pack (.chr) makes one bundle of all its models, motions, weights and bind poses; any
-// other model, and every scene found inside another file, one of its own. A motion of no character of its own is published into the
-// characters whose skeleton it drives, as the game's scripts load them.
+// game's materials, its collision, motion keys a clip can't give back, a character's weights, bind poses and configurations with their
+// actions named in English. A character pack (.chr) makes one bundle of all its models, motions, weights and bind poses; any other model,
+// and every scene found inside another file, one of its own. A motion of no character of its own is published into the characters whose
+// skeleton it drives, as the game's scripts load them.
 //
-// models.json at the data's root indexes every source a bundle rebuilds: its bundle, what it became there, and the CRC-32 and size of the
-// disc's bytes, which the game checks before splicing a rebuilt source in (Chronicle's data/model_gltf.cpp).
+// The meshes are drawn as the game draws them: indexed triangles welded per run of a material, each vertex saying which stream entries it
+// was made from (_SOURCE), a skinned mesh in its model's space, bound as the game skins it (docs/MODEL_FRAMEWORK.md, "Drawn as the game
+// draws").
 //
-// The bundles are those Chronicle's dcdata has published since Kazarov's model converter, for Dark Cloud; the stage only reads Dark Cloud's
-// data. The texture stage must have run: materials name its pictures.
+// models.json at the data's root indexes every source published: its bundle, what it became there, and the CRC-32 and size of the disc's
+// bytes it was converted from.
+//
+// The texture stage must have run: materials name its pictures.
 
 #include <cstddef>
 #include <filesystem>

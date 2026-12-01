@@ -169,7 +169,28 @@ std::size_t GltfBuilder::Joints(std::span<const std::uint16_t> values) {
     return doc["accessors"].size() - 1;
 }
 
-std::size_t GltfBuilder::SparseAxis(std::size_t count, std::span<const std::uint32_t> indices, std::size_t axis) {
+std::size_t GltfBuilder::Indices(std::span<const std::uint32_t> values) {
+    Align();
+    // An index buffer may not hold its type's largest value, which restarts a strip.
+    const bool        narrow = std::ranges::all_of(values, [](std::uint32_t value) { return value < 0xFFFF; });
+    const std::size_t offset = buffer_.size();
+    for (const std::uint32_t value : values) {
+        const std::size_t at = buffer_.size();
+        if (narrow) {
+            buffer_.push_back(static_cast<unsigned char>(value));
+            buffer_.push_back(static_cast<unsigned char>(value >> 8));
+        } else {
+            buffer_.resize(at + 4);
+            PutWord(buffer_, at, value);
+        }
+    }
+    Json &views = doc["bufferViews"];
+    views.push_back({{"buffer", 0}, {"byteOffset", offset}, {"byteLength", buffer_.size() - offset}, {"target", 34963}});
+    doc["accessors"].push_back({{"bufferView", views.size() - 1}, {"componentType", narrow ? 5123 : 5125}, {"count", values.size()}, {"type", "SCALAR"}});
+    return doc["accessors"].size() - 1;
+}
+
+std::size_t GltfBuilder::SparseMove(std::size_t count, std::span<const std::uint32_t> indices, const Vector3 &move) {
     Align();
     const std::size_t index_offset = buffer_.size();
     for (const std::uint32_t index : indices) {
@@ -181,23 +202,24 @@ std::size_t GltfBuilder::SparseAxis(std::size_t count, std::span<const std::uint
     views.push_back({{"buffer", 0}, {"byteOffset", index_offset}, {"byteLength", indices.size() * 4}});
     const std::size_t index_view = views.size() - 1;
     const std::size_t value_offset = buffer_.size();
-    std::vector<float> unit;
+    std::vector<float> moves;
     for (std::size_t i = 0; i < indices.size(); i++) {
-        for (std::size_t c = 0; c < 3; c++) {
-            unit.push_back(c == axis ? 1.0f : 0.0f);
-        }
+        moves.insert(moves.end(), move.begin(), move.end());
     }
-    PutFloats(buffer_, unit);
+    PutFloats(buffer_, moves);
     views.push_back({{"buffer", 0}, {"byteOffset", value_offset}, {"byteLength", indices.size() * 12}});
     const std::size_t value_view = views.size() - 1;
-    Json              maximum = Json::array();
+    // The vertices it doesn't list stay still, at 0.
+    Json minimum = Json::array();
+    Json maximum = Json::array();
     for (std::size_t i = 0; i < 3; i++) {
-        maximum.push_back(i == axis ? 1 : 0);
+        minimum.push_back(double(std::min(0.0f, move[i])));
+        maximum.push_back(double(std::max(0.0f, move[i])));
     }
     doc["accessors"].push_back({{"componentType", 5126},
                                 {"count", count},
                                 {"type", "VEC3"},
-                                {"min", {0, 0, 0}},
+                                {"min", std::move(minimum)},
                                 {"max", std::move(maximum)},
                                 {"sparse",
                                  {{"count", indices.size()},

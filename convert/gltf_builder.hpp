@@ -65,9 +65,12 @@ public:
 
     std::size_t Accessor(std::span<const float> values, std::size_t width, const char *type, bool bounds);
     std::size_t AnimationAccessor(std::span<const float> values, std::size_t width, bool bounds);
+    /** Four unsigned shorts a vertex: its joints, or the game's stream entries it was made from. */
     std::size_t Joints(std::span<const std::uint16_t> values);
-    /** A morph target moving `indices` by 1 along `axis`, every other corner still. */
-    std::size_t SparseAxis(std::size_t count, std::span<const std::uint32_t> indices, std::size_t axis);
+    /** A primitive's triangles, as indices of its vertices: unsigned shorts where they all fit below 65535, else unsigned words. */
+    std::size_t Indices(std::span<const std::uint32_t> values);
+    /** A morph target moving `indices` by `move`, every other vertex still. */
+    std::size_t SparseMove(std::size_t count, std::span<const std::uint32_t> indices, const Vector3 &move);
 
     /** The document and its one buffer; empty lists and a scene without nodes left out. */
     GltfDocument Finish();

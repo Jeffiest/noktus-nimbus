@@ -125,9 +125,10 @@ converter, the one Dark Cloud 2 uses, with a **game profile** saying how Dark Cl
   - **fixed strip streams.** Every Dark Cloud strip corner indexes a position, normal and texture
     coordinate, plus a colour when the mesh has colours, as `CVisualVu1::CreateVUdataFromMDT`
     reads them; Dark Cloud 2's prim-word flags don't apply.
-  - **source records.** Sidecars keep what rebuilding each source file byte for byte needs (its
+  - **source records.** Sidecars kept what rebuilding each source file byte for byte needed (its
     header and reserved words, local matrices, whole material records, the words no reader looks
-    at), and `data/models.json` indexes every source by its retail name.
+    at), and `data/models.json` indexes every source by its retail name. Since layout 2 they keep only
+    what the game's logic and tools need (see "Drawn as the game draws" below).
 - **Chronicle** (`tools/dcdata/character_profile.hpp`) reads `.cfg` and `.clo` word for word as
   `ReadInfo`, `CTextureAnime::LoadCFGFile` and `InitCloth` do. A `KEY`'s name is the comment on its
   line, without the index after it (`KEY 10, 20, 0.05 //立ち 0`), and becomes Dark Cloud 2's
@@ -138,11 +139,9 @@ Dark Cloud's data needed a few things the converter now handles for any game:
 
 - **Skins.** A bind pose's matrices are local matrices, chained from a skinned mesh's parent through
   the frames its weight channels list, as `MotionProc2` chains them; the pose's other matrices aren't
-  read and may be empty. Each inverse bind is inverse(chained bind) x the mesh's own local matrix,
-  with the vertices left in the mesh's space, so Blender and other tools rebuild the bind pose as the
-  game has it (corrected 2026-11-30, issue #6: until then the pose was taken as world matrices, which
-  Kazarov's converter still does). A weight on the mesh's parent leaves a vertex at rest, so that
-  joint's inverse bind is the mesh's local matrix. The game itself reads no skin from the glTF.
+  read and may be empty (corrected 2026-11-30, issue #6: until then the pose was taken as world
+  matrices, which Kazarov's converter still does). How the skin is published is in "Drawn as the
+  game draws" below.
 - **Collision meshes.** An MDT counting no texture coordinates holds collision triangles
   (`MDT_COLLISION`: vertex indices, an attribute index and a reserved word), as every such MDT on
   the disc does. It becomes a triangle mesh, its attribute records kept in the sidecar.
@@ -150,6 +149,33 @@ Dark Cloud's data needed a few things the converter now handles for any game:
   that the mesh still holds; the converter reads it from the mesh's own bytes, as the game does.
 - **Unused key lanes** whose bits aren't numbers keep their words.
 - **Animated memory card icons**: the other shapes become morph targets.
+
+**Drawn as the game draws** (layout 2, 2026-11-30). Each drawn MDT becomes primitives the game's own
+draw would make (`CVisualVu1::CreateVUdataFromMDT`), so a renderer can draw the glTF as it is:
+
+- **Triangles.** A strip's corners are joined as the game joins them, a strip list's odd triangles
+  turned; a strip naming no material (-1) takes the one before it. Consecutive strips of one material
+  make one indexed primitive, keeping the game's drawing order, its corners welded where they take
+  the same entries of every stream; triangles of no area, a strip's joins, are left out. On the PAL
+  disc 8.6 million corners become 4.7 million vertices and 4.4 million triangles.
+- **What each vertex was made from.** A custom attribute, `_SOURCE`, gives each vertex the stream
+  entries it took (position, normal, texture coordinate, colour; 65535 for none), so the game can still
+  move the vertices it rewrites (morphs, cloth, the CPU's skinning), and each primitive's
+  `extras.game_material` names which of the mesh's materials the game gives it.
+- **Skins.** A skinned mesh's vertices are in its model's space, its holder's world times its own
+  local matrix, as glTF wants them. Each bone's inverse bind is the game's rigid inverse of its
+  chained bind times the inverse of the holder's world, and the holder is a joint of its own taking
+  what a vertex's weights leave below 1, which the game leaves where the mesh's local matrix put it.
+  Posed at random, every skin lands where `MotionProc2` puts it (section 10), but where glTF can't
+  say what the game does: a local matrix that isn't rigid, which `MotionProc2` skins askew; weights
+  past 1, which would need one below 0; a weight below 0; or a motion moving the mesh's own frame,
+  which `MotionProc2` skins from as it was made. Such a mesh's sidecar entry says `skin_differs` and
+  why, so the game draws it from its own pass; its glTF skin is the standard one. On the PAL disc
+  four meshes are marked: three not rigid, one with three vertices weighted past 1. A morph moves a
+  skinned vertex along the mesh's axes turned into the model's.
+- **Sidecars** keep what the game's logic and tools need: frames, materials, collision, motions'
+  keys, weights, bind poses, configurations. The records' headers, padding and spare words, the
+  disc's streams and the stream overrides went with the byte-for-byte rebuild.
 
 | Disc | Published |
 |---|---|
@@ -169,8 +195,8 @@ motion is for in the game rather than word for word (`釣り上げられ中` is 
 motion-slot number before a name becomes a suffix (`0立ち` → `idle_0`). An unnamed key takes its
 motion's name (`c01dbas`, `c01dbas_v2`...).
 
-**Checks** run on the real disc (section 10): every model, weight and bind pose rebuilt from its
-bundle equals the disc's bytes, and every character motion keeps its poses in every action.
+**Checks** run on the real disc (section 10): every mesh's triangles are the game's, and every skin
+poses as the game's does.
 
 **Measured** on the PAL disc: all 5,166 files holding models convert, in about four and a half
 minutes; 11,782 sources are indexed (6,737 models, 1,953 character motions, 1,409 bind poses, 1,342
@@ -186,9 +212,8 @@ animation) stay as they are, and so do their 200-odd callers. Since 2026-11-30 t
 keeps (docs/DECISIONS.md, "Models are drawn as standard glTF"; the git-ignored roadmap/MODERN_MODELS.md, phase 4): the glTF is
 becoming what's drawn, free to take a modern layout, and the game's logic is to move to documents converted ahead after that.
 
-Until then `port/src/data/model_gltf.cpp` still rebuilds a model's records from its bundle, byte for byte, but only for the
-tests that prove the bundles hold everything (section 10); the game no longer splices rebuilt records over what it reads, nor
-rebuilds the menus' models ahead. As it did:
+Until then `port/src/data/model_gltf.cpp` rebuilt a model's records from its bundle, byte for byte, and the game read those in
+place of the disc's; layout 2 (section 4, "Drawn as the game draws") removed it. As it did:
 
 - **Models, weights and bind poses** came back byte for byte: the glTF holds the geometry and the
   sidecar the rest.
@@ -247,7 +272,6 @@ model, as ChronicleTwo's loader does.
 | MDS/MDT/MOT/WGT/BBP/CHR to glTF; textures linked | the pack layout and which files are models |
 | the character configuration as typed commands, from a game's table | Dark Cloud's command table and `.cfg` reading |
 | the motion name table | Dark Cloud's names added to it |
-| | the rebuild of the retail records from the bundles, for the tests (section 5) |
 | | `CCloth`'s step, original and enhanced (section 8), and the Options row |
 
 ---
@@ -341,14 +365,17 @@ unifying the glTF loader with ChronicleTwo's.
 
 - The converter: Dark Cloud's `KEY` lines become named actions with their frames; the three-file
   `MOTION` form gives a skin; `TEX_ANIME` and `CLOTH` reach the sidecar; fixtures made in code.
-- Parity on the disc (`DC_MODEL_DATA`, `DC_MODEL_RAW`): every model, weight and bind pose rebuilt
-  from its bundle equals the disc's bytes; every character motion's channels, sampled at every frame
-  of every action, match the disc's within 10⁻³, and no motion comes back with more keys than the
-  disc's (the game sizes its arenas for them).
-- Skins on the disc (`DC_MODEL_DATA`): every skin's inverse binds are its bind pose chained as
-  `MotionProc2` chains it, read from its sidecar; a skin it can't pair with its weights and bind pose
-  fails it (all 1,002 skins on the PAL disc, 2026-11-30). It checks the converter against that reading
-  of the game; skinning a mesh both ways at the same pose is the GPU drawing's test.
+- Drawn as the game draws, on the disc (`DC_MODEL_DATA`, data the converter has made from it):
+  `ModelGltf.EveryMeshDrawsTheGamesTriangles` reads every drawn MDT as `CreateVUdataFromMDT` does and
+  finds its triangles, materials, positions, normals, texture coordinates and colours in the glTF, in
+  its order (40,901 meshes on the PAL disc, positions exact, 2026-11-30).
+  `ModelGltf.EverySkinPosesAsTheGameDoes` turns and moves every frame at random, skins each mesh as
+  `MotionProc2` does from the disc's frames and vertices and the published weights and bind pose, and
+  poses the glTF as a viewer does, from its own nodes, joints, inverse binds and weights:
+  all 1,002 skins land within 5×10⁻⁵ of the game, but the four marked `skin_differs`.
+- Until layout 2, the bundles were checked by rebuilding: every model, weight and bind pose equalled
+  the disc's bytes, and every motion's channels matched the disc's within 10⁻³ at every frame of every
+  action.
 - The configuration reader: names from comments, missing commas, index-only comments, texture
   animations in order, cloth across lines, the game's argument checks.
 - Loading: a character from glTF draws the same pose as from its pack at a set of frames; hit-window
@@ -393,12 +420,12 @@ Open:
   and every one of the 2,450 motions keeps its poses in every action (largest difference 9×10⁻⁶),
   never with more keys than the disc's. The loader rebuilt every source as its file was read, until 2026-11-30 (section 5).
   `dcdata bake-assets <raw> <data>` published the models into a data folder. Tested in play
-  in Norune and the attract movie.
+  in Norune and the attract movie. Since layout 2 the game reads the disc's own model files, and the
+  glTF is drawn as the game draws (section 4).
 - **Phase 3, the rest:** every model source on the disc is indexed (11,949: scenes, georama `.scn`
   slots, dungeon `.mpd` parts, the opening's `.sne`, title and menu packs, collision models, items,
   weapons, cutscene motion sets). `dcdata strip-models <data>` emptied the converted sources in
-  place, and stripped data read back as the disc's (`ModelGltf.StrippedDataReadsBackAsTheDisc`,
-  given such data).
+  place, and stripped data read back as the disc's while the game rebuilt its records.
 - **Phase 4, cloth:** Enhanced (the PS2's step plus the body) and its Options row. Tests: on a
   skeleton, Enhanced keeps the cloth out of a leg the Original passes through; an arm pushes cloth out
   of it, presses it only as far as the chest and never deeper than it rests, and leaves cloth that
@@ -422,6 +449,6 @@ lists every channel of a motion in its order, with its header words (the same th
 of a file: tool leftovers), and keeps with their words the keys a clip can't give back bit for bit
 (glTF's unit rotations change the last bit of a disc rotation that wasn't quite one); every motion
 rebuilds as the disc has it, and one that doesn't goes into a pack only if it matches the disc's CRC.
-`ModelGltf.MotionsGoInOnlyAsTheDiscHasThem` checks every motion in every pack. Stripped data
+A test checked every motion in every pack. Stripped data
 (`models.stripped`, from the old `dcdata strip-models`, which the launcher never ran) refused to run when a source couldn't be
-rebuilt; it holds no layout version, so the game counts it as layout 1, refused as old once the layout moves past it.
+rebuilt; it holds no layout version, so the game counts it as layout 1, and refuses it as old since layout 2.

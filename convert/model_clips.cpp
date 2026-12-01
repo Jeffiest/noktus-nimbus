@@ -256,6 +256,13 @@ void PrepareMorphs(GltfBuilder &gltf, const Json &meshes, std::span<const Motion
                 targets.emplace_back(vertex - 1, axis);
             }
         }
+        // A key moves a vertex along an axis of the mesh's own space; a skinned mesh's vertices are in the model's, where that axis is turned.
+        Matrix to_model = Identity();
+        if (mesh.contains("to_model")) {
+            for (std::size_t i = 0; i < 16; i++) {
+                to_model[i] = mesh["to_model"][i].get<float>();
+            }
+        }
         const Json &primitives = mesh.at("primitives");
         for (std::size_t p = 0; p < primitives.size(); p++) {
             const Json &source = primitives[p].at("source_vertices");
@@ -267,8 +274,9 @@ void PrepareMorphs(GltfBuilder &gltf, const Json &meshes, std::span<const Motion
                         indices.push_back(static_cast<std::uint32_t>(i));
                     }
                 }
+                const Vector3     move = {to_model[axis * 4], to_model[axis * 4 + 1], to_model[axis * 4 + 2]};
                 const std::size_t accessor = indices.empty() ? gltf.Accessor(std::vector<float>(source.size() * 3, 0.0f), 3, "VEC3", true)
-                                                             : gltf.SparseAxis(source.size(), indices, axis);
+                                                             : gltf.SparseMove(source.size(), indices, move);
                 morphs.push_back({{"POSITION", accessor}});
             }
             gltf.doc["meshes"][mesh_id]["primitives"][p]["targets"] = std::move(morphs);
