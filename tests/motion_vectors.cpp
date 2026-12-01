@@ -204,6 +204,47 @@ int main() {
         renderer->EndTick();
         Check("a mesh never posed stands still", At(noktus::ReadMotion(*renderer), 320, 240).x == 0.0f);
 
+        // A skinned mesh posed on the GPU, its one joint a tenth of clip space further right each tick: as a pose given as vertices.
+        const auto                       rest = Quad(0.5f, 0.5f);
+        const std::array<noktus::SkinWeights, 4> weights = [] {
+            std::array<noktus::SkinWeights, 4> all{};
+            for (noktus::SkinWeights &weight : all) {
+                weight.weights[0] = 1.0f;
+            }
+            return all;
+        }();
+        const std::array<noktus::Mat4, 1> bind = {kIdentity};
+        const noktus::MeshId              skinned = renderer->CreateSkinnedMesh(rest, kIndices, weights, bind);
+        noktus::MeshDraw                  figure = Solid(skinned);
+        figure.key = static_cast<noktus::ObjectKey>(13);
+        figure.vertices_move = true;
+        const auto pose = [&](float x) {
+            const std::array<noktus::Mat4, 1> joint = {At(x)};
+            renderer->BeginTick();
+            renderer->PoseMesh(skinned, joint);
+            renderer->Draw(figure);
+            renderer->EndTick();
+        };
+        pose(0.0f);
+        pose(0.1f);
+        centre = At(noktus::ReadMotion(*renderer), 330, 240);
+        std::printf("       skinned: %.4f %.4f\n", centre.x, centre.y);
+        Check("a skinned pose says where it was", Near(centre.x, -0.05f) && Near(centre.y, 0.0f));
+        noktus::ReadMoment(*renderer, 0.5f, &width, &height);
+        centre = At(noktus::ReadMotion(*renderer), 330, 240);
+        std::printf("       skinned, halfway after the end: %.4f\n", centre.x);
+        Check("and between ticks too", Near(centre.x, 0.025f));
+        renderer->BeginTick();
+        renderer->Draw(figure);
+        renderer->EndTick();
+        const float skinned_stopping = At(noktus::ReadMotion(*renderer), 330, 240).x;
+        renderer->BeginTick();
+        renderer->Draw(figure);
+        renderer->EndTick();
+        const float skinned_stopped = At(noktus::ReadMotion(*renderer), 330, 240).x;
+        std::printf("       a skinned pose stopping: %.4f, then %.4f\n", skinned_stopping, skinned_stopped);
+        Check("a skinned pose that stops arrives, then stands still", Near(skinned_stopping, -0.025f) && skinned_stopped == 0.0f);
+
         // A sprite in the scene, standing still in the world: the game places it where each tick's camera sees it, a tenth of the picture further right
         // once the camera has moved, so it was where the camera before saw it. Left of the quad, so only the sprite says so.
         const auto sprite = [&](float left) {

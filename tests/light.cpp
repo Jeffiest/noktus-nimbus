@@ -252,6 +252,7 @@ struct Shaded {
     bool  casts = true;        // the small quad casts
     float distance = 100.0f;   // the sun's shadow distance
     bool  posed = false;       // the small quad is a mesh of its own, posed during the tick two units to the right (its shadow from 6 to 8)
+    bool  skinned = false;     // with posed, a skinned mesh, its one joint moved two units right
     bool  shadow_only = false; // the small quad casts and isn't seen
     bool  on_top = false;      // the small quad drawn over what's there whatever its depth, so it's seen (this projection's depth runs the other way)
     bool  cut = false;         // the small quad casts only up to x 0 (MeshDraw::cast_up along +x): its shadow from 4 to 5
@@ -350,8 +351,20 @@ std::vector<int> SunShadowRow(const Shaded &shaded) {
     }
     noktus::MeshId posed = noktus::MeshId::None;
     if (shaded.posed) {
-        posed = renderer->CreateMesh(quad(-1, 1, -1, 1, 5, darker), indices);
-        renderer->UpdateMesh(posed, 0, quad(1, 3, -1, 1, 5, darker));
+        const auto rest = quad(-1, 1, -1, 1, 5, darker);
+        if (shaded.skinned) {
+            std::vector<noktus::SkinWeights> weights(rest.size());
+            for (noktus::SkinWeights &weight : weights) {
+                weight.weights[0] = 1.0f;
+            }
+            noktus::Mat4                      moved = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 2, 0, 0, 1};
+            const std::array<noktus::Mat4, 1> bind = {noktus::Mat4{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}};
+            posed = renderer->CreateSkinnedMesh(rest, indices, weights, bind);
+            renderer->PoseMesh(posed, std::span(&moved, 1));
+        } else {
+            posed = renderer->CreateMesh(rest, indices);
+            renderer->UpdateMesh(posed, 0, quad(1, 3, -1, 1, 5, darker));
+        }
         caster.mesh = posed;
         renderer->Draw(caster);
     } else {
@@ -669,6 +682,9 @@ int main() {
         const std::vector<int> posed = SunShadowRow({.posed = true});
         std::printf("sun's shadow of a posed mesh: where its pose went %d, where it was %d\n", posed[544], posed[470]);
         Check("a posed mesh casts the pose it's drawn in", posed[544] <= 2 && std::abs(posed[470] - row[160]) <= 2);
+        const std::vector<int> skinned = SunShadowRow({.posed = true, .skinned = true});
+        std::printf("sun's shadow of a skinned mesh: where its pose went %d, where it was %d\n", skinned[544], skinned[470]);
+        Check("a skinned mesh casts the pose it's drawn in", skinned[544] <= 2 && std::abs(skinned[470] - row[160]) <= 2);
         // Drawn into the shadows alone: its shadow falls as before, and where it would stand the far quad shows, lit.
         // Seen, it shows only drawn over what's there (on_top), which no longer casts: so the two are run apart.
         const int              casting = SunShadowRow({.shadow_only = true})[480];

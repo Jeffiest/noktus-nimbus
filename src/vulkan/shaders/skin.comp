@@ -1,0 +1,86 @@
+#version 460
+// A skinned mesh posed: each vertex moved from its place at rest by the joints that carry it, its normal turned with them. What its weights leave
+// below 1 stays where it was at rest.
+
+layout(local_size_x = 64) in;
+
+// As GpuVertex3D: position, normal, uv, colour.
+struct Vertex {
+    float px, py, pz;
+    float nx, ny, nz;
+    float u, v;
+    float r, g, b, a;
+};
+
+// Eight joints, two to a word, and their weights.
+struct Influence {
+    uvec4 joints;
+    vec4  first;
+    vec4  second;
+};
+
+// A joint's pose times its inverse bind, and the inverse transpose of its turn for normals.
+struct Joint {
+    mat4 skin;
+    vec4 normal_x;
+    vec4 normal_y;
+    vec4 normal_z;
+};
+
+layout(std430, set = 0, binding = 0) readonly buffer Rest {
+    Vertex rest[];
+};
+layout(std430, set = 0, binding = 1) readonly buffer Influences {
+    Influence influences[];
+};
+layout(std430, set = 0, binding = 2) readonly buffer Palette {
+    Joint palette[];
+};
+layout(std430, set = 0, binding = 3) writeonly buffer Posed {
+    Vertex posed[];
+};
+
+layout(push_constant) uniform Constants {
+    uint vertex_count;
+};
+
+void main() {
+    const uint index = gl_GlobalInvocationID.x;
+    if (index >= vertex_count) {
+        return;
+    }
+    Vertex          vertex = rest[index];
+    const Influence influence = influences[index];
+    const vec3      position = vec3(vertex.px, vertex.py, vertex.pz);
+    const vec3      normal = vec3(vertex.nx, vertex.ny, vertex.nz);
+    vec3            moved = vec3(0.0);
+    vec3            turned = vec3(0.0);
+    float           still = 1.0;
+    for (uint k = 0; k < 8; k++) {
+        const float weight = k < 4 ? influence.first[k] : influence.second[k - 4];
+        if (weight == 0.0) {
+            continue;
+        }
+        const uint  word = influence.joints[k >> 1];
+        const uint  joint = (k & 1u) == 0u ? (word & 0xFFFFu) : (word >> 16);
+        const Joint pose = palette[joint];
+        moved += weight * (pose.skin * vec4(position, 1.0)).xyz;
+        turned += weight * (mat3(pose.normal_x.xyz, pose.normal_y.xyz, pose.normal_z.xyz) * normal);
+        still -= weight;
+    }
+    moved += still * position;
+    turned += still * normal;
+    const float length_squared = dot(turned, turned);
+    if (length_squared > 0.0) {
+        turned *= inversesqrt(length_squared);
+    } else {
+        turned = normal;
+    }
+    vertex.px = moved.x;
+    vertex.py = moved.y;
+    vertex.pz = moved.z;
+    vertex.nx = turned.x;
+    vertex.ny = turned.y;
+    vertex.nz = turned.z;
+    posed[index] = vertex;
+}

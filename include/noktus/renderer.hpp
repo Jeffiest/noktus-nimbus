@@ -25,6 +25,21 @@ public:
     virtual void   UpdateMesh(MeshId mesh, std::uint32_t first, std::span<const Vertex3D> vertices) = 0;
     virtual void   DestroyMesh(MeshId mesh) = 0;
 
+    /**
+     * A mesh its joints move, posed on the GPU: its vertices at rest, each one's weights, each joint's inverse bind (from the mesh's space to the
+     * joint's at rest) and each joint's parent among them, -1 for none, a parent coming before its children. Between ticks a joint turns about its
+     * parent, so a limb's joints stay together; with no parents given, each turns on its own. Drawn as any mesh is; until it's posed, at rest. None
+     * if the weights don't match the vertices or name a joint it hasn't, or the parents don't match the joints or come after them.
+     */
+    virtual MeshId CreateSkinnedMesh(std::span<const Vertex3D> vertices, std::span<const std::uint32_t> indices, std::span<const SkinWeights> weights,
+                                     std::span<const Mat4> inverse_binds, std::span<const std::int32_t> parents = {}) = 0;
+    /**
+     * Poses a skinned mesh: each joint's matrix, from the joint's space to the mesh's, in the order of its inverse binds. As UpdateMesh, it takes its
+     * place among the tick's draws, so a mesh drawn twice can be posed twice; between ticks the joints, not the vertices, move from the last pose to
+     * this one, each about its parent. Ignored with the wrong number of joints, or for a mesh made without a skin.
+     */
+    virtual void PoseMesh(MeshId mesh, std::span<const Mat4> joints) = 0;
+
     /** Starts a tick, or carries on with one that was never ended. */
     virtual void BeginTick() = 0;
     virtual void EndTick() = 0;

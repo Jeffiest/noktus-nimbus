@@ -424,7 +424,23 @@ void LinkPoses(const Tick &before, const Tick &now, TickLink *link) {
         }
         const Tick::MeshUpdateRecord &a = before.mesh_updates[static_cast<std::size_t>(old)];
         const Tick::MeshUpdateRecord &b = now.mesh_updates[static_cast<std::size_t>(pose)];
-        if (a.first != b.first || a.vertex_count != b.vertex_count) {
+        if (a.first != b.first || a.vertex_count != b.vertex_count || a.joint_count != b.joint_count) {
+            continue;
+        }
+        if (b.Posed()) {
+            // A skinned mesh's joints move as its vertices would: a joint's place stepping further than the jump is a jump.
+            const auto old_joints = before.Joints(a);
+            const auto new_joints = now.Joints(b);
+            bool       same = true;
+            bool       jumped = false;
+            for (std::size_t j = 0; j < new_joints.size() && !jumped; j++) {
+                same = same && new_joints[j] == old_joints[j];
+                const Vec3 step = {new_joints[j][12] - old_joints[j][12], new_joints[j][13] - old_joints[j][13], new_joints[j][14] - old_joints[j][14]};
+                jumped = std::sqrt(Dot(step, step)) > now.meshes[i].draw.jump_distance;
+            }
+            if (!same && !jumped) {
+                link->poses[static_cast<std::size_t>(pose)] = old;
+            }
             continue;
         }
         const auto old_vertices = before.Vertices(a.first_vertex, a.vertex_count);

@@ -211,6 +211,15 @@ struct Vertex3D {
     Color color;
 };
 
+/**
+ * Which joints move a skinned mesh's vertex, and by how much: up to eight, a weight of 0 standing for none. Weights below 1 in all leave the rest
+ * at the vertex's place at rest, as an unweighted vertex stays.
+ */
+struct SkinWeights {
+    std::array<std::uint16_t, 8> joints{};
+    std::array<float, 8>         weights{};
+};
+
 struct Vertex2D {
     float x = 0.0f;
     float y = 0.0f;

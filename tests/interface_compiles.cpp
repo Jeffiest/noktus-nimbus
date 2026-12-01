@@ -14,6 +14,11 @@ public:
     noktus::MeshId CreateMesh(std::span<const noktus::Vertex3D>, std::span<const std::uint32_t>) override { return noktus::MeshId::None; }
     void UpdateMesh(noktus::MeshId, std::uint32_t, std::span<const noktus::Vertex3D>) override {}
     void DestroyMesh(noktus::MeshId) override {}
+    noktus::MeshId CreateSkinnedMesh(std::span<const noktus::Vertex3D>, std::span<const std::uint32_t>, std::span<const noktus::SkinWeights>,
+                                     std::span<const noktus::Mat4>, std::span<const std::int32_t>) override {
+        return noktus::MeshId::None;
+    }
+    void PoseMesh(noktus::MeshId, std::span<const noktus::Mat4>) override {}
     void BeginTick() override {}
     void EndTick() override {}
     void SetCamera(const noktus::Camera &) override {}

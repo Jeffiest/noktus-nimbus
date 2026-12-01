@@ -18,6 +18,7 @@
 #include "bloom_down_frag.h"
 #include "bloom_up_frag.h"
 #include "cluster_comp.h"
+#include "skin_comp.h"
 #include "depth_copy_frag.h"
 #include "draw2d_frag.h"
 #include "draw2d_frag_motion.h"
@@ -195,6 +196,30 @@ Pipelines::Pipelines(VkDevice device, VkPhysicalDevice physical, std::filesystem
     compute.stage.module = cluster_module_;
     compute.layout = cluster_layout_;
     Check(vkCreateComputePipelines(device_, cache_, 1, &compute, nullptr, &cluster_), "vkCreateComputePipelines");
+    // Skinning: a skinned mesh posed on the GPU (skin.comp).
+    std::array<VkDescriptorSetLayoutBinding, 4> skin_bindings = {};
+    for (std::uint32_t i = 0; i < skin_bindings.size(); i++) {
+        skin_bindings[i].binding = i;
+        skin_bindings[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        skin_bindings[i].descriptorCount = 1;
+        skin_bindings[i].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+    }
+    VkDescriptorSetLayoutCreateInfo skin_set = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+    skin_set.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
+    skin_set.bindingCount = static_cast<std::uint32_t>(skin_bindings.size());
+    skin_set.pBindings = skin_bindings.data();
+    Check(vkCreateDescriptorSetLayout(device_, &skin_set, nullptr, &skin_set_layout_), "vkCreateDescriptorSetLayout");
+    const VkPushConstantRange skin_push = {VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(std::uint32_t)};
+    pipeline.pSetLayouts = &skin_set_layout_;
+    pipeline.pushConstantRangeCount = 1;
+    pipeline.pPushConstantRanges = &skin_push;
+    Check(vkCreatePipelineLayout(device_, &pipeline, nullptr, &skin_layout_), "vkCreatePipelineLayout");
+    pipeline.pushConstantRangeCount = 0;
+    pipeline.pPushConstantRanges = nullptr;
+    skin_module_ = Module(k_skin_comp, sizeof(k_skin_comp));
+    compute.stage.module = skin_module_;
+    compute.layout = skin_layout_;
+    Check(vkCreateComputePipelines(device_, cache_, 1, &compute, nullptr, &skin_), "vkCreateComputePipelines");
     // The generic environment, made from the frame's sky (sky_cube.comp): the cube's faces to write, and the screen's copy to read.
     std::array<VkDescriptorSetLayoutBinding, 3> sky_cube_bindings = {};
     sky_cube_bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
@@ -279,6 +304,7 @@ Pipelines::~Pipelines() {
     vkDestroyPipeline(device_, smaa_blend_, nullptr);
     vkDestroyPipeline(device_, finish_, nullptr);
     vkDestroyPipeline(device_, cluster_, nullptr);
+    vkDestroyPipeline(device_, skin_, nullptr);
     vkDestroyPipeline(device_, sky_cube_, nullptr);
     vkDestroyPipeline(device_, shadow_, nullptr);
     vkDestroyPipeline(device_, occlusion_depth_, nullptr);
@@ -326,6 +352,9 @@ Pipelines::~Pipelines() {
     vkDestroyPipelineLayout(device_, cluster_layout_, nullptr);
     vkDestroyDescriptorSetLayout(device_, cluster_set_layout_, nullptr);
     vkDestroyShaderModule(device_, cluster_module_, nullptr);
+    vkDestroyPipelineLayout(device_, skin_layout_, nullptr);
+    vkDestroyDescriptorSetLayout(device_, skin_set_layout_, nullptr);
+    vkDestroyShaderModule(device_, skin_module_, nullptr);
     vkDestroyPipelineLayout(device_, sky_cube_layout_, nullptr);
     vkDestroyDescriptorSetLayout(device_, sky_cube_set_layout_, nullptr);
     vkDestroyShaderModule(device_, sky_cube_module_, nullptr);

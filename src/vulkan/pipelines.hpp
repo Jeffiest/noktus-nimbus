@@ -40,6 +40,19 @@ struct GpuVertex3D {
     float px, py, pz, nx, ny, nz, u, v, r, g, b, a;
 };
 
+// Matches skin.comp's Influence: eight joints, two to a word, and their weights.
+struct GpuInfluence {
+    std::uint32_t joints[4] = {};
+    float         first[4] = {};
+    float         second[4] = {};
+};
+
+// Matches skin.comp's Joint: the joint's pose times its inverse bind, and the inverse transpose of its turn, by columns.
+struct GpuJoint {
+    float skin[16];
+    float normal[3][4];
+};
+
 // Matches mesh.vert's Object.
 struct ObjectConstants {
     float         mvp[16];
@@ -350,6 +363,10 @@ public:
     VkSampler                     ShadowSampler() const { return shadow_sampler_; }
     VkPipeline                    Cluster() const { return cluster_; }
     VkPipelineLayout              ClusterLayout() const { return cluster_layout_; }
+    /** Skinning (skin.comp): a skinned mesh's vertices at rest, its influences, its joints' palette and the vertices it writes, storage buffers at
+     *  bindings 0 to 3; the vertex count a push constant. */
+    VkPipeline                    Skin() const { return skin_; }
+    VkPipelineLayout              SkinLayout() const { return skin_layout_; }
     VkPipeline                    SkyCube() const { return sky_cube_; }
     VkPipelineLayout              SkyCubeLayout() const { return sky_cube_layout_; }
     VkPipelineLayout              FinishLayout() const { return finish_layout_; }
@@ -473,6 +490,10 @@ private:
     VkPipelineLayout                  cluster_layout_ = VK_NULL_HANDLE;
     VkShaderModule                    cluster_module_ = VK_NULL_HANDLE;
     VkPipeline                        cluster_ = VK_NULL_HANDLE;
+    VkDescriptorSetLayout             skin_set_layout_ = VK_NULL_HANDLE;
+    VkPipelineLayout                  skin_layout_ = VK_NULL_HANDLE;
+    VkShaderModule                    skin_module_ = VK_NULL_HANDLE;
+    VkPipeline                        skin_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout             sky_cube_set_layout_ = VK_NULL_HANDLE;
     VkPipelineLayout                  sky_cube_layout_ = VK_NULL_HANDLE;
     VkShaderModule                    sky_cube_module_ = VK_NULL_HANDLE;

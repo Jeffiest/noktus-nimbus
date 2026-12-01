@@ -65,6 +65,8 @@ constexpr std::size_t   kMostObjects = 16384;
 constexpr VkDeviceSize  kObjectBytes = kObjectStride * kMostObjects;
 static_assert(kMostCascades == 3, "PointLightHeader and lights.glsl hold three cascades");
 constexpr VkDeviceSize  kUploadBytes = 32u << 20;
+// Where a storage buffer's range starts within the uploads: no GPU asks more of its offsets (minStorageBufferOffsetAlignment).
+constexpr VkDeviceSize  kStorageAlignment = 256;
 
 // How long the render thread waits on the display at a stretch: it looks up between waits, since a game can be waiting on it, and gives up on a frame after the longest.
 constexpr std::uint64_t kDisplayWait = 2'000'000;
@@ -419,6 +421,88 @@ public:
         }
         known_meshes_.erase(id);
         doomed_meshes_[id] = TicksStillUsing();
+    }
+
+    MeshId CreateSkinnedMesh(std::span<const Vertex3D> vertices, std::span<const std::uint32_t> indices, std::span<const SkinWeights> weights,
+                             std::span<const Mat4> inverse_binds, std::span<const std::int32_t> parents) override {
+        if (weights.size() != vertices.size() || inverse_binds.empty() || inverse_binds.size() > 0x10000 || (!parents.empty() && parents.size() != inverse_binds.size())) {
+            return MeshId::None;
+        }
+        for (std::size_t j = 0; j < parents.size(); j++) {
+            if (parents[j] >= static_cast<std::int32_t>(j) || parents[j] < -1) {
+                return MeshId::None;
+            }
+        }
+        std::vector<GpuInfluence> influences(weights.size());
+        for (std::size_t i = 0; i < weights.size(); i++) {
+            for (std::size_t k = 0; k < 8; k++) {
+                if (weights[i].weights[k] != 0.0f && weights[i].joints[k] >= inverse_binds.size()) {
+                    return MeshId::None;
+                }
+                influences[i].joints[k / 2] |= static_cast<std::uint32_t>(weights[i].joints[k]) << (16 * (k % 2));
+                (k < 4 ? influences[i].first : influences[i].second)[k % 4] = weights[i].weights[k];
+            }
+        }
+        const std::scoped_lock gpu(gpu_lock_);
+        Mesh               mesh;
+        const VkDeviceSize bytes = std::max<VkDeviceSize>(vertices.size() * sizeof(GpuVertex3D), 16);
+        mesh.vertices = gpu_.MakeBuffer(bytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+                                                   (pipelines_.Motion() ? VK_BUFFER_USAGE_TRANSFER_SRC_BIT : 0u));
+        mesh.rest = gpu_.MakeBuffer(bytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+        mesh.influences = gpu_.MakeBuffer(std::max<VkDeviceSize>(influences.size() * sizeof(GpuInfluence), 16), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+        mesh.vertex_count = vertices.size();
+        mesh.indices = gpu_.MakeBuffer(std::max<VkDeviceSize>(indices.size_bytes(), 16), VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
+        WriteVertices(static_cast<GpuVertex3D *>(mesh.vertices.mapped), vertices);
+        WriteVertices(static_cast<GpuVertex3D *>(mesh.rest.mapped), vertices);
+        std::memcpy(mesh.influences.mapped, influences.data(), influences.size() * sizeof(GpuInfluence));
+        std::memcpy(mesh.indices.mapped, indices.data(), indices.size_bytes());
+        mesh.inverse_binds.assign(inverse_binds.begin(), inverse_binds.end());
+        mesh.parents.assign(parents.begin(), parents.end());
+        mesh.parents.resize(inverse_binds.size(), -1);
+        const auto id = static_cast<MeshId>(++next_mesh_);
+        meshes_[id] = std::move(mesh);
+        const Bounds rest = BoundsOf(vertices);
+        known_meshes_[id] = {vertices.size(), LeastAlpha(vertices), rest, {inverse_binds.begin(), inverse_binds.end()}, rest};
+        return id;
+    }
+
+    void PoseMesh(MeshId id, std::span<const Mat4> joints) override {
+        const auto facts = known_meshes_.find(id);
+        if (facts == known_meshes_.end() || facts->second.inverse_binds.empty() || joints.size() != facts->second.inverse_binds.size()) {
+            return;
+        }
+        // Each posed point is its rest place carried by its joints, weighed, and what's left at rest: within the boxes the joints carry the rest's
+        // box to, and the rest's own.
+        const Bounds &rest = facts->second.rest;
+        Bounds        posed = rest;
+        if (!rest.Empty()) {
+            for (std::size_t j = 0; j < joints.size(); j++) {
+                const Mat4 skin = Multiply(joints[j], facts->second.inverse_binds[j]);
+                for (int corner = 0; corner < 8; corner++) {
+                    const Vec3 at = {(corner & 1) != 0 ? rest.high.x : rest.low.x, (corner & 2) != 0 ? rest.high.y : rest.low.y,
+                                     (corner & 4) != 0 ? rest.high.z : rest.low.z};
+                    posed.Add({skin[0] * at.x + skin[4] * at.y + skin[8] * at.z + skin[12], skin[1] * at.x + skin[5] * at.y + skin[9] * at.z + skin[13],
+                               skin[2] * at.x + skin[6] * at.y + skin[10] * at.z + skin[14]});
+                }
+            }
+        }
+        facts->second.bounds.Merge(posed);
+        if (Describing()) {
+            const auto first_joint = static_cast<std::uint32_t>(tick_->joints.size());
+            tick_->joints.insert(tick_->joints.end(), joints.begin(), joints.end());
+            tick_->mesh_updates.push_back({.mesh = id, .first_joint = first_joint, .joint_count = static_cast<std::uint32_t>(joints.size())});
+            tick_->Record(Tick::UpdateMesh{static_cast<std::uint32_t>(tick_->mesh_updates.size() - 1)}, PassNow());
+            return;
+        }
+        // Between ticks, posed at once.
+        const std::scoped_lock gpu(gpu_lock_);
+        Mesh                  &mesh = meshes_.at(id);
+        const VkDeviceSize     bytes = joints.size() * sizeof(GpuJoint);
+        Buffer                 staging = gpu_.MakeBuffer(bytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+        WritePalette(static_cast<GpuJoint *>(staging.mapped), mesh, joints);
+        mesh.fresh = 2;
+        Recording([&](VkCommandBuffer commands) { RecordSkin(commands, mesh, mesh.vertices.buffer, staging.buffer, 0, bytes); });
+        gpu_.DestroyBuffer(staging);
     }
 
     SurfaceId Surface(const SurfaceDesc &desc) override {
@@ -1167,6 +1251,10 @@ private:
         Buffer      vertices;
         Buffer      indices;
         std::size_t vertex_count = 0;
+        Buffer      rest;       // skinned: its vertices at rest, which every pose starts from
+        Buffer      influences; // skinned: each vertex's joints and weights (skin.comp's Influence)
+        std::vector<Mat4> inverse_binds; // skinned: each joint's, from the mesh's space to the joint's at rest
+        std::vector<std::int32_t> parents; // skinned: each joint's parent among them, -1 for none, before it
         Buffer      previous; // with motion, once posed: where the frame shown before drew its vertices, laid out as vertices is
         std::uint8_t fresh = 0; // frames that count still to keep it for: written in this one or the one before, it may have moved
     };
@@ -1318,6 +1406,8 @@ private:
         std::size_t vertices = 0;
         float       min_alpha = 1.0f; // the least vertex alpha it has held
         Bounds      bounds;           // every point it has held
+        std::vector<Mat4> inverse_binds; // skinned: as Mesh's, for the box a pose can reach
+        Bounds      rest;             // skinned: its vertices at rest
     };
 
     const TextureFacts *LiveTexture(TextureId id) const {
@@ -1417,8 +1507,10 @@ private:
         const auto found = meshes_.find(id);
         Retiring().retired_buffers.push_back(found->second.vertices);
         Retiring().retired_buffers.push_back(found->second.indices);
-        if (found->second.previous.buffer != VK_NULL_HANDLE) {
-            Retiring().retired_buffers.push_back(found->second.previous);
+        for (const Buffer *kept : {&found->second.previous, &found->second.rest, &found->second.influences}) {
+            if (kept->buffer != VK_NULL_HANDLE) {
+                Retiring().retired_buffers.push_back(*kept);
+            }
         }
         meshes_.erase(found);
     }
@@ -2446,6 +2538,9 @@ private:
         now.pose_first.assign(tick.mesh_updates.size(), 0);
         now.pose_count.assign(tick.mesh_updates.size(), 0);
         now.positions.clear();
+        now.joint_first.assign(tick.mesh_updates.size(), 0);
+        now.joint_count.assign(tick.mesh_updates.size(), 0);
+        now.joints.clear();
     }
 
     // Where the frame before found what this frame's record (or view) is, or -1.
@@ -3625,7 +3720,8 @@ private:
         VkDeviceSize bytes = 0;
         for (std::size_t i = 0; Moving() && i < tick.mesh_updates.size(); i++) {
             if (NeedsRestoring(i)) {
-                bytes += (tick.mesh_updates[i].vertex_count * sizeof(GpuVertex3D) + 15) & ~VkDeviceSize{15};
+                const Tick::MeshUpdateRecord &update = tick.mesh_updates[i];
+                bytes += update.Posed() ? update.joint_count * sizeof(GpuJoint) + kStorageAlignment : (update.vertex_count * sizeof(GpuVertex3D) + 15) & ~VkDeviceSize{15};
             }
         }
         return bytes;
@@ -4605,6 +4701,10 @@ private:
 
     void Run(const Tick &tick, const Tick::UpdateMesh &step) {
         const Tick::MeshUpdateRecord &update = tick.mesh_updates[step.index];
+        if (update.Posed()) {
+            RunPose(tick, update, step.index);
+            return;
+        }
         std::span<const Vertex3D>     vertices = tick.Vertices(update.first_vertex, update.vertex_count);
         bool                          place = true;
         if (moment_ != nullptr) {
@@ -4625,20 +4725,168 @@ private:
         }
     }
 
+    // A skinned mesh posed: between ticks, its joints a way from the pose it moves on from to this one.
+    void RunPose(const Tick &tick, const Tick::MeshUpdateRecord &update, std::size_t index) {
+        std::span<const Mat4> joints = tick.Joints(update);
+        bool                  place = true;
+        if (moment_ != nullptr) {
+            const std::int32_t pose = Moving() ? link_.poses[index] : -1;
+            if (pose >= 0) {
+                BlendJoints(meshes_.at(update.mesh), before_->Joints(before_->mesh_updates[static_cast<std::size_t>(pose)]), joints, moment_->at);
+                joints = blended_joints_;
+            } else if (rewrites_.repeated[index] == 0) {
+                place = false; // the mesh already holds it, and only a mesh posed more than once in the tick needs each pose again
+            }
+        }
+        Mesh &mesh = meshes_.at(update.mesh);
+        if (place) {
+            mesh.fresh = 2;
+            Skin(mesh, mesh.vertices.buffer, joints);
+        }
+        if (keeps_history_) {
+            PreviousPose(update, index, joints);
+        }
+    }
+
+    // A pose a way between two: each joint turned about its parent, the parent's way placed first, so the joints of a limb stay together as it
+    // swings; a root, or a joint whose parent can't be undone, between the two places it has in the mesh.
+    void BlendJoints(const Mesh &mesh, std::span<const Mat4> from, std::span<const Mat4> to, float moment) {
+        blended_joints_.resize(to.size());
+        for (std::size_t j = 0; j < to.size(); j++) {
+            const std::int32_t parent = mesh.parents[j];
+            Mat4               from_parent;
+            Mat4               to_parent;
+            if (parent >= 0 && Invert(from[static_cast<std::size_t>(parent)], &from_parent) && Invert(to[static_cast<std::size_t>(parent)], &to_parent)) {
+                Mat4 local;
+                Interpolate(Multiply(from_parent, from[j]), Multiply(to_parent, to[j]), moment, &local);
+                blended_joints_[j] = Multiply(blended_joints_[static_cast<std::size_t>(parent)], local);
+            } else {
+                Interpolate(from[j], to[j], moment, &blended_joints_[j]);
+            }
+        }
+    }
+
+    // As PlacePrevious, for a skinned mesh: posed in its previous positions as the frame shown before posed it, its joints kept for the next frame.
+    void PreviousPose(const Tick::MeshUpdateRecord &update, std::size_t index, std::span<const Mat4> joints) {
+        Mesh &mesh = meshes_.at(update.mesh);
+        KeepPrevious(mesh);
+        mesh.fresh = 2;
+        History &now = history_[history_now_];
+        now.joint_first[index] = static_cast<std::uint32_t>(now.joints.size());
+        now.joint_count[index] = static_cast<std::uint32_t>(joints.size());
+        now.joints.insert(now.joints.end(), joints.begin(), joints.end());
+        const History        &before = history_[history_now_ ^ 1];
+        const std::int32_t    earlier = Earlier(link_.poses, index);
+        std::span<const Mat4> was = joints;
+        if (earlier >= 0 && static_cast<std::size_t>(earlier) < before.joint_count.size() && before.joint_count[static_cast<std::size_t>(earlier)] == joints.size()) {
+            was = std::span(before.joints).subspan(before.joint_first[static_cast<std::size_t>(earlier)], joints.size());
+        }
+        Skin(mesh, mesh.previous.buffer, was, false);
+    }
+
+    // A mesh's previous positions, made the first time it's posed: everything else in it stands where the mesh has it.
+    void KeepPrevious(Mesh &mesh) {
+        if (mesh.previous.buffer != VK_NULL_HANDLE) {
+            return;
+        }
+        const VkDeviceSize bytes = std::max<VkDeviceSize>(mesh.vertex_count * sizeof(GpuVertex3D), 16);
+        mesh.previous = gpu_.MakeBuffer(bytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT |
+                                                   (mesh.inverse_binds.empty() ? 0u : VK_BUFFER_USAGE_STORAGE_BUFFER_BIT));
+        const VkBufferCopy whole = {0, 0, bytes};
+        Recording([&](VkCommandBuffer commands) {
+            vkCmdCopyBuffer(commands, mesh.vertices.buffer, mesh.previous.buffer, 1, &whole);
+            CopiesDone(commands);
+        });
+    }
+
+    // Each joint's pose times its inverse bind, and the inverse transpose of its turn for normals (skin.comp's Joint).
+    static void WritePalette(GpuJoint *out, const Mesh &mesh, std::span<const Mat4> joints) {
+        for (std::size_t j = 0; j < joints.size(); j++) {
+            const Mat4 skin = Multiply(joints[j], mesh.inverse_binds[j]);
+            GpuJoint  &joint = out[j];
+            std::memcpy(joint.skin, skin.data(), sizeof(joint.skin));
+            const auto  cross = [](const Vec3 &u, const Vec3 &v) { return Vec3{u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x}; };
+            const Vec3  a = {skin[0], skin[1], skin[2]};
+            const Vec3  b = {skin[4], skin[5], skin[6]};
+            const Vec3  c = {skin[8], skin[9], skin[10]};
+            const Vec3  bc = cross(b, c);
+            const Vec3  ca = cross(c, a);
+            const Vec3  ab = cross(a, b);
+            const float determinant = a.x * bc.x + a.y * bc.y + a.z * bc.z;
+            // A joint flattened to nothing turns normals as it turns points; the shader normalises them after.
+            const float scale = std::fabs(determinant) > 1e-12f ? 1.0f / determinant : 1.0f;
+            const std::array<Vec3, 3> columns = std::fabs(determinant) > 1e-12f ? std::array<Vec3, 3>{bc, ca, ab} : std::array<Vec3, 3>{a, b, c};
+            for (std::size_t k = 0; k < 3; k++) {
+                joint.normal[k][0] = columns[k].x * scale;
+                joint.normal[k][1] = columns[k].y * scale;
+                joint.normal[k][2] = columns[k].z * scale;
+                joint.normal[k][3] = 0.0f;
+            }
+        }
+    }
+
+    // Poses a skinned mesh into one of its vertex buffers, in its place among the frame's commands. seen: as PlaceInBuffer's.
+    void Skin(const Mesh &mesh, VkBuffer target, std::span<const Mat4> joints, bool seen = true) {
+        Frame             &frame = frames_[frame_index_];
+        const VkDeviceSize bytes = joints.size() * sizeof(GpuJoint);
+        const VkDeviceSize offset = (uploads_used_ + kStorageAlignment - 1) & ~(kStorageAlignment - 1);
+        VkBuffer           palette = frame.uploads.buffer;
+        VkDeviceSize       at = offset;
+        GpuJoint          *out = nullptr;
+        if (offset + bytes + restoring_bytes_ > kUploadBytes) {
+            if (moment_ != nullptr) {
+                dropped_ += seen ? 1 : 0; // a frame between ticks can go without, since the mesh keeps the tick's own pose
+                return;
+            }
+            const Buffer staging = gpu_.MakeBuffer(bytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+            frame.retired_buffers.push_back(staging);
+            palette = staging.buffer;
+            at = 0;
+            out = static_cast<GpuJoint *>(staging.mapped);
+        } else {
+            out = reinterpret_cast<GpuJoint *>(static_cast<std::uint8_t *>(frame.uploads.mapped) + offset);
+            uploads_used_ = offset + bytes;
+        }
+        WritePalette(out, mesh, joints);
+        Recording([&](VkCommandBuffer commands) { RecordSkin(commands, mesh, target, palette, at, bytes); });
+    }
+
+    void RecordSkin(VkCommandBuffer commands, const Mesh &mesh, VkBuffer target, VkBuffer palette, VkDeviceSize offset, VkDeviceSize bytes) const {
+        // What drew from or copied the target before this has finished with it.
+        VkMemoryBarrier2 before = {VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
+        before.srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+        before.srcAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT;
+        before.dstStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+        before.dstAccessMask = VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
+        VkDependencyInfo dependency = {VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+        dependency.memoryBarrierCount = 1;
+        dependency.pMemoryBarriers = &before;
+        vkCmdPipelineBarrier2(commands, &dependency);
+        vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_COMPUTE, pipelines_.Skin());
+        const VkDeviceSize                          vertex_bytes = std::max<VkDeviceSize>(mesh.vertex_count * sizeof(GpuVertex3D), 16);
+        const std::array<VkDescriptorBufferInfo, 4> buffers = {VkDescriptorBufferInfo{mesh.rest.buffer, 0, vertex_bytes},
+                                                               VkDescriptorBufferInfo{mesh.influences.buffer, 0, VK_WHOLE_SIZE},
+                                                               VkDescriptorBufferInfo{palette, offset, bytes}, VkDescriptorBufferInfo{target, 0, vertex_bytes}};
+        std::array<VkWriteDescriptorSet, 4> writes = {};
+        for (std::uint32_t i = 0; i < writes.size(); i++) {
+            writes[i] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+            writes[i].dstBinding = i;
+            writes[i].descriptorCount = 1;
+            writes[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+            writes[i].pBufferInfo = &buffers[i];
+        }
+        pipelines_.PushDescriptors()(commands, VK_PIPELINE_BIND_POINT_COMPUTE, pipelines_.SkinLayout(), 0, static_cast<std::uint32_t>(writes.size()), writes.data());
+        const auto count = static_cast<std::uint32_t>(mesh.vertex_count);
+        vkCmdPushConstants(commands, pipelines_.SkinLayout(), VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(count), &count);
+        vkCmdDispatch(commands, (count + 63) / 64, 1, 1);
+        CopiesDone(commands);
+    }
+
     // With motion: keeps where the mesh holds this pose as drawn, and puts where the frame shown before had it, at the same place in the frame, in the
     // mesh's previous positions, so that what's drawn between here and the next pose finds both.
     void PlacePrevious(const Tick::MeshUpdateRecord &update, std::size_t index, std::span<const Vertex3D> vertices) {
         Mesh &mesh = meshes_.at(update.mesh);
-        if (mesh.previous.buffer == VK_NULL_HANDLE) {
-            // First posed: everything else in it stands where the mesh has it.
-            const VkDeviceSize bytes = std::max<VkDeviceSize>(mesh.vertex_count * sizeof(GpuVertex3D), 16);
-            mesh.previous = gpu_.MakeBuffer(bytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT);
-            const VkBufferCopy whole = {0, 0, bytes};
-            Recording([&](VkCommandBuffer commands) {
-                vkCmdCopyBuffer(commands, mesh.vertices.buffer, mesh.previous.buffer, 1, &whole);
-                CopiesDone(commands);
-            });
-        }
+        KeepPrevious(mesh);
         mesh.fresh = 2;
         History &now = history_[history_now_];
         now.pose_first[index] = static_cast<std::uint32_t>(now.positions.size());
@@ -4727,7 +4975,13 @@ private:
         for (std::size_t i = 0; i < tick.mesh_updates.size(); i++) {
             if (NeedsRestoring(i)) {
                 const Tick::MeshUpdateRecord &update = tick.mesh_updates[i];
-                PlaceInMesh(update, tick.Vertices(update.first_vertex, update.vertex_count));
+                if (update.Posed()) {
+                    Mesh &mesh = meshes_.at(update.mesh);
+                    mesh.fresh = 2;
+                    Skin(mesh, mesh.vertices.buffer, tick.Joints(update));
+                } else {
+                    PlaceInMesh(update, tick.Vertices(update.first_vertex, update.vertex_count));
+                }
             }
         }
     }
@@ -6825,7 +7079,8 @@ private:
                 frame.lean_objects = gpu_.MakeBuffer(kObjectBytes, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
                 frame.lean_point_lights = gpu_.MakeBuffer(kPointLightBytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
             }
-            frame.uploads = gpu_.MakeBuffer(kUploadBytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
+            frame.uploads = gpu_.MakeBuffer(kUploadBytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
+                                                              VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
         }
         shadow_stand_in_ = MakeClearedShadowMap(1);
         environment_ = gpu_.MakeEnvironmentMap(kEnvironmentSize); // made from the start, so water can always bind it; filled at a frame's first water
@@ -6850,8 +7105,10 @@ private:
         for (auto &[id, mesh] : meshes_) {
             gpu_.DestroyBuffer(mesh.vertices);
             gpu_.DestroyBuffer(mesh.indices);
-            if (mesh.previous.buffer != VK_NULL_HANDLE) {
-                gpu_.DestroyBuffer(mesh.previous);
+            for (Buffer *kept : {&mesh.previous, &mesh.rest, &mesh.influences}) {
+                if (kept->buffer != VK_NULL_HANDLE) {
+                    gpu_.DestroyBuffer(*kept);
+                }
             }
         }
         gpu_.DestroyImage(older_frame_);
@@ -7698,6 +7955,9 @@ private:
         std::vector<std::uint32_t> pose_first;     // per mesh update, into positions, for what the mesh held there as drawn
         std::vector<std::uint32_t> pose_count;
         std::vector<Vec3>          positions;
+        std::vector<std::uint32_t> joint_first;    // per mesh update that posed a skinned mesh, into joints, for the pose as drawn
+        std::vector<std::uint32_t> joint_count;
+        std::vector<Mat4>          joints;
     };
     enum class Follows : std::uint8_t { Nothing, SameTick, NextTick };
     std::array<History, 2>                history_;          // the frame being drawn, and the one before
@@ -7865,6 +8125,7 @@ private:
     std::vector<std::optional<Mat4>>      earlier_carries_; // render thread, with motion: carries to the frame before's cameras, by scene
     std::vector<Vertex2D>                 earlier_carried_;
     std::vector<Vertex3D>                 blended_;
+    std::vector<Mat4>                     blended_joints_; // render thread: a skinned mesh's joints between two ticks' poses
     std::vector<Vertex2D>                 carried_;
     std::map<TextureId, Twin>             twins_;
     std::int32_t                          scene_ = -1;

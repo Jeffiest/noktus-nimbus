@@ -216,7 +216,9 @@ for Dark Cloud 2's; the general parts of the two (documents and their datapack c
 accessors, skins, the animation samplers) can move into Kazarov as one layer later, once both games
 are ready for it.
 
-**Skinning** stays on the CPU, as today. Kazarov's GPU skinning path can come later, measured.
+**Skinning** stays on the CPU, as today, until the game hands Noktus its poses: Noktus skins on the GPU since 2026-11-30
+(`CreateSkinnedMesh`, `PoseMesh`, docs/ARCHITECTURE.md "Interface"), and the owner decided the same day that models will be
+drawn that way (docs/DECISIONS.md).
 
 ---
 

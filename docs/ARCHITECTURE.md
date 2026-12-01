@@ -35,6 +35,15 @@ through `noktus::Renderer`; `tools/check_interface.sh` keeps PS2 terms out. Mate
 hardware once drew it. Opacity is its own value, separate from light. First draft, 2026-11-03: expect it to grow as the
 adapter needs more.
 
+**Skinned meshes** (2026-11-30): `CreateSkinnedMesh` takes a mesh's vertices at rest, each vertex's joints and weights (up to
+eight; what the weights leave below 1 stays at rest), each joint's inverse bind and each joint's parent among them. `PoseMesh` gives one matrix per joint, in
+its place among the tick's draws, as `UpdateMesh` gives vertices. A compute pass (`skin.comp`) poses the mesh into its own
+vertex buffer when the frame plays it, its normals turned with the joints, so every pass that draws it (the screen, the sun's
+cascades, ambient occlusion, motion vectors) draws the pose as it draws any mesh. Between ticks the joints are interpolated,
+not the vertices: each joint turns about its parent, placed first, so with its parents given a swinging limb keeps its length
+and its joints stay together; a joint given no parent moves on its own. The frame before's joints pose the previous positions motion vectors are
+read from.
+
 ## Planned passes
 
 Draft, to refine. 3D runs in linear HDR; 2D and UI have their own SDR target, so they can stay exact in both modes.
