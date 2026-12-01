@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "gfx/gfx.hpp"
+#include "render/types.hpp"
 
 struct SDL_Window;
 
@@ -237,6 +238,14 @@ void NoktusBlit(gfx::TextureHandle from, gfx::Rect from_rect, gfx::TextureHandle
 void NoktusCreateMesh(gfx::MeshHandle mesh, std::span<const gfx::Vertex3D> vertices, std::span<const std::uint32_t> indices);
 void NoktusUpdateMesh(gfx::MeshHandle mesh, std::uint32_t first, std::span<const gfx::Vertex3D> vertices);
 void NoktusDestroyMesh(gfx::MeshHandle mesh);
+/**
+ * Makes a mesh skinned, posed on the GPU from now on: made again from its vertices at rest and its indices, with each vertex's weights, each joint's
+ * inverse bind and parent. False, the mesh left as it was, if it can't be.
+ */
+bool NoktusSkinMesh(gfx::MeshHandle mesh, std::span<const gfx::Vertex3D> rest, std::span<const std::uint32_t> indices, std::span<const render::SkinWeights> weights,
+                    std::span<const render::Matrix4> inverse_binds, std::span<const std::int32_t> parents);
+/** Poses a mesh NoktusSkinMesh made skinned: each joint's matrix, in its place among the tick's draws. */
+void NoktusPoseMesh(gfx::MeshHandle mesh, std::span<const render::Matrix4> joints);
 void NoktusDrawMesh(gfx::MeshHandle mesh, std::uint32_t first_index, std::uint32_t index_count, const gfx::MeshConstants &constants,
                     const gfx::TextureBinding &texture, const gfx::DrawState &state, const gfx::MeshTransform *transform);
 void NoktusDrawImmediate(std::span<const gfx::Vertex3D> vertices, std::span<const std::uint32_t> indices, const gfx::MeshConstants &constants,

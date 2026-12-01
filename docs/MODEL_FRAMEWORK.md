@@ -216,9 +216,28 @@ for Dark Cloud 2's; the general parts of the two (documents and their datapack c
 accessors, skins, the animation samplers) can move into Kazarov as one layer later, once both games
 are ready for it.
 
-**Skinning** stays on the CPU, as today, until the game hands Noktus its poses: Noktus skins on the GPU since 2026-11-30
-(`CreateSkinnedMesh`, `PoseMesh`, docs/ARCHITECTURE.md "Interface"), and the owner decided the same day that models will be
-drawn that way (docs/DECISIONS.md).
+**Skinning** runs on the CPU (`MotionProc2`), and with `DC_GPU_SKINNING=1` (2026-11-30, until the pictures are signed off) a
+skinned model is drawn posed on the GPU instead (docs/DECISIONS.md, "Models are drawn as standard glTF"). The mesh is the one
+built from the model's records, as before; only where it's skinned moves. `port/src/game/skin_draw.cpp` learns each model's skin
+from `MotionProc2`'s first pass over it (each frame its chain goes through, from the mesh's parent, as a joint with its parent
+among them, its bind pose and its weights) and keeps each later pass's bones. When the model is first rebuilt for drawing, its
+mesh is made skinned in Noktus (`CreateSkinnedMesh`, docs/ARCHITECTURE.md "Interface") from its vertices as built and the
+indices a kept model keeps for it; from then on each rebuild hands Noktus a palette instead of its vertices. The palette is the
+game's own step: each joint is rigid-inverse(the mesh's local matrix) x its bone, each inverse bind rigid-inverse(its bind) x
+the local matrix, the rigid inverse being `sceVu0InversMatrix`'s, which transposes the turn rather than inverting it, as
+`MotionProc2` does. What a vertex's weights leave below 1 stays where `MotionProc2` leaves it: at rest, or where the mesh's local
+matrix has scale or shear, at rigid-inverse(local) x local x its place, given a joint of its own; a vertex no key names, not even one on
+the mesh's parent or one of no weight, is never touched, and stays at rest. A joint keyed twice for a vertex
+has its weights added. A model with a corner past eight joints (one in the tour of 2026-11-30, the world map menu's, 60 joints, every
+corner past eight) stays skinned on the CPU, as it looked.
+`skin_draw_test.cpp` checks the palette against `SkinVertex`'s steps; `DC_GPU_SKINNING_CHECK=1` skins each pose on the CPU from
+the palette and weights Noktus is given and compares it with `MotionProc2`'s vertices: on Toan, Norune's people and the Wise Owl
+Forest's monsters, within 0.000006, their weights summing 0.5 to 1, none needing a joint for what's left (2026-11-30). A model rebuilt for drawing before its first pass
+was whole, or whose passes later change, stays skinned on the CPU, its vertices sent as before; the check says which. Vertex keys
+(`MOTION_KEY_VERTEX`) on a skinned model aren't shown when it's posed on the GPU, where a key moves a vertex no bone carries;
+the check would show it. Normals are skinned too, so moving limbs are lit as they turn, where the CPU's
+skinning left them lit as at rest; the pictures otherwise match. The CPU's skinning still runs, for cloth's body fit and the
+shadow models; it goes once those read the GPU's poses or are retired.
 
 ---
 

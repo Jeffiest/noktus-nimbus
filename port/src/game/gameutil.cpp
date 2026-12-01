@@ -35,6 +35,7 @@
 #include "render/draw2d.hpp"
 #include "render/texture_registry.hpp"
 #include "render/types.hpp"
+#include "skin_draw.hpp"
 #include "snd.hpp"
 #include "sound/backend.hpp"
 #include "texture.hpp"
@@ -504,6 +505,14 @@ Mot_List *MotionProc2(CFrame *frame, tagMOTION_TYPE *motion, tagFRAME_INF *frame
         owner->attr.remake_pending = 1;
         sceVu0UnitMatrix(frame_info[list->target].bone_base_matrix);
         sceVu0UnitMatrix(frame_info[list->target].bone_matrix);
+        if (skin_draw::On()) {
+            skin_draw::Begin(owner->GetVisual(), static_cast<int>(list->frame), static_cast<int>(list->target), frame_info[list->frame].matrix);
+            if (skin_draw::Learning(owner->GetVisual())) {
+                for (u_int i = 0; i < list->key_count; i++) {
+                    skin_draw::Named(owner->GetVisual(), list->keys[i].frame);
+                }
+            }
+        }
     } else {
         sceVu0FMATRIX local;
         sceVu0FVECTOR translation;
@@ -517,6 +526,16 @@ Mot_List *MotionProc2(CFrame *frame, tagMOTION_TYPE *motion, tagFRAME_INF *frame
         sceVu0CopyVector(translation, g_bone_matrix_base[3]);
         sceVu0InversMatrix(g_bone_matrix_base, g_bone_matrix_base);
         sceVu0CopyVector(g_bone_matrix_base[3], translation);
+        if (skin_draw::On()) {
+            const void *visual = frames[list->frame].GetVisual();
+            skin_draw::Bone(visual, static_cast<int>(list->target), frame_info[list->target].parent_frame, frame_info[list->target].bone_matrix,
+                            frame_info[list->target].bone_base_matrix);
+            if (skin_draw::Learning(visual)) {
+                for (u_int i = 0; i < list->key_count; i++) {
+                    skin_draw::Weight(visual, list->keys[i].frame, 0.01f * list->keys[i].value[0]);
+                }
+            }
+        }
     }
 
     for (u_int i = 0; i < list->key_count; i++) {

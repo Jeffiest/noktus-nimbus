@@ -263,6 +263,17 @@ inline void UpdateMeshVertices(gfx::MeshHandle mesh, std::uint32_t first, std::s
     gfx::UpdateMeshVertices(mesh, first, vertices);
 }
 
+/** A mesh skinned and posed on the GPU from now on (NoktusSkinMesh); false, the mesh left as it was, if it can't be. */
+inline bool SkinMesh(gfx::MeshHandle mesh, std::span<const gfx::Vertex3D> rest, std::span<const std::uint32_t> indices, std::span<const SkinWeights> weights,
+                     std::span<const Matrix4> inverse_binds, std::span<const std::int32_t> parents) {
+    return NoktusSkinMesh(mesh, rest, indices, weights, inverse_binds, parents);
+}
+
+/** A skinned mesh posed: each joint's matrix, in its place among the tick's draws. */
+inline void PoseMesh(gfx::MeshHandle mesh, std::span<const Matrix4> joints) {
+    NoktusPoseMesh(mesh, joints);
+}
+
 inline void Clear(bool color, const std::uint8_t *rgba, bool depth, float depth_value, const gfx::LogicalRect *rect = nullptr) {
     NoktusClear(color, rgba, depth, depth_value, rect);
 }

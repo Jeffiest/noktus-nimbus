@@ -1,11 +1,22 @@
 #pragma once
 
+#include <array>
+#include <cstdint>
+
 #include "gfx/gfx.hpp"
 
 // The renderer's types and constants as game code names them, so that game code says nothing of which renderer is behind them. The calls it makes
 // are in render/renderer_calls.hpp and render/passes.hpp. tools/check_boundary.sh keeps game code to these.
 
 namespace dc::render {
+
+/** A skinned mesh's vertex: which of its joints move it, and by how much (up to eight; a weight of 0 for none, what they leave below 1 at rest). */
+struct SkinWeights {
+    std::array<std::uint16_t, 8> joints{};
+    std::array<float, 8>         weights{};
+};
+/** A 4x4 matrix by columns, as sceVu0FMATRIX holds one. */
+using Matrix4 = std::array<float, 16>;
 
 using gfx::AspectMode;
 using gfx::CompareOp;

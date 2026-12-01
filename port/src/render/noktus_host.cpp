@@ -2061,6 +2061,47 @@ void NoktusUpdateMesh(gfx::MeshHandle mesh, std::uint32_t first, std::span<const
     }
 }
 
+bool NoktusSkinMesh(gfx::MeshHandle mesh, std::span<const gfx::Vertex3D> rest, std::span<const std::uint32_t> indices, std::span<const render::SkinWeights> weights,
+                    std::span<const render::Matrix4> inverse_binds, std::span<const std::int32_t> parents) {
+    if (!NoktusOn()) {
+        return false;
+    }
+    Mirror          &mirror = State();
+    std::scoped_lock guard(mirror.lock);
+    const auto       found = mirror.meshes.find(mesh);
+    if (found == mirror.meshes.end() || !mirror.renderer) {
+        return false;
+    }
+    std::vector<noktus::SkinWeights> skin(weights.size());
+    for (std::size_t i = 0; i < weights.size(); i++) {
+        skin[i].joints = weights[i].joints;
+        skin[i].weights = weights[i].weights;
+    }
+    const std::vector<noktus::Mat4> binds(inverse_binds.begin(), inverse_binds.end());
+    noktus::MeshId                  made = noktus::MeshId::None;
+    Guarded([&] { made = mirror.renderer->CreateSkinnedMesh(Converted(rest), indices, skin, binds, parents); });
+    if (made == noktus::MeshId::None) {
+        return false;
+    }
+    // Draws already given this tick keep the mesh they named, which goes once no tick needs it.
+    Guarded([&] { mirror.renderer->DestroyMesh(found->second); });
+    found->second = made;
+    return true;
+}
+
+void NoktusPoseMesh(gfx::MeshHandle mesh, std::span<const render::Matrix4> joints) {
+    if (!NoktusOn()) {
+        return;
+    }
+    Mirror          &mirror = State();
+    std::scoped_lock guard(mirror.lock);
+    const auto       found = mirror.meshes.find(mesh);
+    if (found != mirror.meshes.end() && mirror.renderer) {
+        const std::vector<noktus::Mat4> posed(joints.begin(), joints.end());
+        Guarded([&] { mirror.renderer->PoseMesh(found->second, posed); });
+    }
+}
+
 void NoktusDestroyMesh(gfx::MeshHandle mesh) {
     if (!NoktusOn()) {
         return;

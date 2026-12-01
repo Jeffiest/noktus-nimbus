@@ -3,6 +3,8 @@
 #include <bit>
 #include <cmath>
 #include <cstring>
+#include <map>
+#include <print>
 #include <span>
 #include <string>
 #include <string_view>
@@ -19,6 +21,7 @@
 #include "render/renderer_calls.hpp"
 #include "render/types.hpp"
 #include "renderinfo.hpp"
+#include "skin_draw.hpp"
 #include "texture.hpp"
 #include "tim2.hpp"
 #include "visual.hpp"
@@ -753,9 +756,126 @@ int CVisualVu1::CreateVUdataFromMDT(u_int *block, u_int *data, int /*unknown0*/,
         }
     }
     visual.cache_strip_runs_on_finish = true;
+    visual.keep_indices = skin_draw::KeepingIndices();
     Draw3DFinishVisual(visual);
     return vu_size;
 }
+
+namespace {
+
+// Each corner's joints and weights, from the model's vertex it was built from (skin_draw::VertexWeights).
+std::vector<render::SkinWeights> CornerWeights(const Draw3DVisual &visual, const MdtView &view, const skin_draw::Skin &skin, std::size_t *folded) {
+    std::vector<render::SkinWeights> weights(visual.vertices.size());
+    u_int                           *index = view.strip;
+    std::size_t                      corner = 0;
+    for (int s = 0; s < view.strips; s++) {
+        const uint32_t count = index[1];
+        index += 3;
+        for (uint32_t i = 0; i < count; i++, index += view.stride, corner++) {
+            if (corner < weights.size()) {
+                bool cut = false;
+                weights[corner] = skin_draw::VertexWeights(skin, index[0], &cut);
+                *folded += cut ? 1 : 0;
+            }
+        }
+    }
+    return weights;
+}
+
+// The mesh made skinned from its vertices at rest, as built: false if it can't be.
+bool MakeSkinned(Draw3DVisual &visual, const MdtView &view, const skin_draw::Skin &skin) {
+    std::size_t                            folded = 0;
+    const std::vector<render::SkinWeights> weights = CornerWeights(visual, view, skin, &folded);
+    // Past eight joints a corner can't be posed as the game poses it: the model stays skinned on the CPU, as it looked.
+    if (folded > 0) {
+        if (skin_draw::Checking()) {
+            std::println(stderr, "skinning check: a model of {} corners stays skinned on the CPU: {} of its corners have more than eight joints",
+                         visual.vertices.size(), folded);
+        }
+        return false;
+    }
+    if (!render::SkinMesh(visual.mesh, visual.vertices, visual.kept_indices, weights, skin_draw::InverseBinds(skin), skin_draw::Parents(skin))) {
+        if (skin_draw::Checking()) {
+            std::println(stderr, "skinning check: a model of {} corners stays skinned on the CPU: the renderer refused its skin", visual.vertices.size());
+        }
+        return false;
+    }
+    if (skin_draw::Checking()) {
+        // Whether any vertex weighs past 1 in all, or below 0, its bones' weights alone: Noktus's box for a pose assumes neither.
+        const auto rest = static_cast<std::uint16_t>(skin.frames.size());
+        float      least = 1.0f;
+        float      most = 0.0f;
+        for (const render::SkinWeights &corner : weights) {
+            float sum = 0.0f;
+            for (std::size_t k = 0; k < 8; k++) {
+                sum += corner.joints[k] == rest && skin_draw::RestJoint(skin) ? 0.0f : corner.weights[k];
+            }
+            least = std::min(least, sum);
+            most = std::max(most, sum);
+        }
+        std::println(stderr, "skinning check: a model of {} corners made skinned, {} joints{}, weights summing {:.3f} to {:.3f}", visual.vertices.size(),
+                     skin.frames.size(), skin_draw::RestJoint(skin) ? " and one for what's left at rest" : "", least, most);
+    }
+    visual.skinned = true;
+    return true;
+}
+
+// DC_GPU_SKINNING_CHECK: where Noktus puts each corner, from the palette and the weights it was given, against where MotionProc2 put its vertex,
+// the largest gap said as it grows.
+void CheckPose(const void *owner, const Draw3DVisual &visual, const MdtView &view, const skin_draw::Skin &skin, std::span<const render::Matrix4> joints) {
+    static std::map<const void *, float> largest;
+    const std::vector<render::Matrix4>   binds = skin_draw::InverseBinds(skin);
+    std::vector<render::Matrix4>         steps(joints.size());
+    for (std::size_t j = 0; j < joints.size(); j++) {
+        for (std::size_t c = 0; c < 4; c++) {
+            for (std::size_t r = 0; r < 4; r++) {
+                float sum = 0.0f;
+                for (std::size_t k = 0; k < 4; k++) {
+                    sum += joints[j][k * 4 + r] * binds[j][c * 4 + k];
+                }
+                steps[j][c * 4 + r] = sum;
+            }
+        }
+    }
+    u_int      *index = view.strip;
+    std::size_t corner = 0;
+    float       gap = 0.0f;
+    for (int s = 0; s < view.strips; s++) {
+        const uint32_t count = index[1];
+        index += 3;
+        for (uint32_t i = 0; i < count; i++, index += view.stride, corner++) {
+            if (corner >= visual.vertices.size()) {
+                continue;
+            }
+            bool                       cut = false;
+            const render::SkinWeights  weights = skin_draw::VertexWeights(skin, index[0], &cut);
+            const float               *rest = visual.vertices[corner].position;
+            std::array<float, 3>       posed = {0.0f, 0.0f, 0.0f};
+            float                      still = 1.0f;
+            for (std::size_t k = 0; k < 8; k++) {
+                if (weights.weights[k] == 0.0f) {
+                    continue;
+                }
+                const render::Matrix4 &m = steps[weights.joints[k]];
+                for (int r = 0; r < 3; r++) {
+                    posed[r] += weights.weights[k] * (m[r] * rest[0] + m[4 + r] * rest[1] + m[8 + r] * rest[2] + m[12 + r]);
+                }
+                still -= weights.weights[k];
+            }
+            for (int r = 0; r < 3; r++) {
+                gap = std::max(gap, std::fabs(posed[r] + still * rest[r] - view.vertex[index[0]][r]));
+            }
+        }
+    }
+    const auto [found, first] = largest.try_emplace(owner, gap);
+    float     &worst = found->second;
+    if (first || gap > worst * 2.0f + 1e-6f) {
+        worst = gap;
+        std::println(stderr, "skinning check: a model's GPU pose is within {:.6f} of the CPU's", gap);
+    }
+}
+
+} // namespace
 
 // Retail rewrites positions, colours and materials in place after skinning, morphs and material
 // animation; normals and UVs stay as built.
@@ -767,9 +887,26 @@ int CVisualVu1::CreateVUdataFromMDTRemake(u_int *block, u_int *data, int /*unkno
         return vu_size;
     }
     MdtView view = View(data);
-    u_int  *index = view.strip;
-    size_t  vertex = 0;
-    size_t  strip_number = 0;
+    // Skinned on the GPU (skin_draw.hpp): the mesh made skinned the first time, from its vertices as built, then posed from the game's bones. One
+    // already rewritten, or whose indices weren't kept, stays rewritten.
+    const skin_draw::Skin *skin = skin_draw::On() && !visual->skin_refused ? skin_draw::Posed(this) : nullptr;
+    if (skin != nullptr && !visual->skinned) {
+        if ((visual->rewritten || visual->kept_indices.empty()) && skin_draw::Checking()) {
+            std::println(stderr, "skinning check: a model of {} corners stays skinned on the CPU: {}", visual->vertices.size(),
+                         visual->rewritten ? "rewritten before its skin was whole" : "its indices weren't kept");
+        }
+        visual->skin_refused = visual->rewritten || visual->kept_indices.empty() || !MakeSkinned(*visual, view, *skin);
+    } else if (skin == nullptr && visual->skinned && !visual->rewritten && skin_draw::Checking()) {
+        std::println(stderr, "skinning check: a model made skinned is rewritten on the CPU: its pass changed or was cut short");
+    }
+    // Kept only to make the mesh skinned: once it is, or won't be, let go.
+    if (visual->skinned || skin == nullptr) {
+        visual->kept_indices = {};
+    }
+    const bool posed = skin != nullptr && visual->skinned;
+    u_int     *index = view.strip;
+    size_t     vertex = 0;
+    size_t     strip_number = 0;
     for (int s = 0; s < view.strips; s++) {
         uint32_t count = index[1];
         int      material = static_cast<int>(index[2]);
@@ -786,6 +923,10 @@ int CVisualVu1::CreateVUdataFromMDTRemake(u_int *block, u_int *data, int /*unkno
             }
         }
         strip_number++;
+        if (posed) {
+            index += static_cast<std::size_t>(count) * view.stride;
+            continue;
+        }
         for (uint32_t i = 0; i < count && vertex < visual->vertices.size(); i++, index += view.stride, vertex++) {
             render::Vertex3D &out = visual->vertices[vertex];
             std::memcpy(out.position, view.vertex[index[0]], sizeof(out.position));
@@ -798,8 +939,15 @@ int CVisualVu1::CreateVUdataFromMDTRemake(u_int *block, u_int *data, int /*unkno
     }
     // Record stationary poses too: a display frame needs both ends when animation starts or stops.
     Draw3DInvalidateStripRuns(*visual);
-    if (visual->mesh != render::kNullMesh) {
+    if (posed) {
+        const std::vector<render::Matrix4> joints = skin_draw::Joints(*skin);
+        if (skin_draw::Checking()) {
+            CheckPose(this, *visual, view, *skin, joints);
+        }
+        render::PoseMesh(visual->mesh, joints);
+    } else if (visual->mesh != render::kNullMesh) {
         render::UpdateMeshVertices(visual->mesh, 0, visual->vertices);
+        visual->rewritten = true;
     }
     return vu_size;
 }

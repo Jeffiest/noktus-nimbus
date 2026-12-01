@@ -288,6 +288,11 @@ struct Draw3DVisual {
      */
     std::vector<std::array<int32_t, 3>> shadow_neighbours;
     bool                                vertex_colour = false;              /**< Whether vertices carry their own colour. */
+    bool                                keep_indices = false;               /**< A model that may be skinned: its indices are kept once its mesh is made. */
+    std::vector<uint32_t>               kept_indices;                       /**< Those, until its mesh is made skinned. */
+    bool                                rewritten = false;                  /**< Its vertices have been rewritten since it was built. */
+    bool                                skinned = false;                    /**< Its mesh is skinned, posed on the GPU. */
+    bool                                skin_refused = false;               /**< Its mesh couldn't be made skinned: its vertices are rewritten instead. */
     bool                                immediate = false;                  /**< Whether the geometry is drawn per frame. */
     bool                                cache_strip_runs_on_finish = false; /**< Model builders opt in before finalization. */
     bool                                strip_runs_cached = false;          /**< Whether cached runs match the current strips. */

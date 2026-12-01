@@ -24,6 +24,7 @@
 #include "mathutil.hpp"
 #include "mds.hpp"
 #include "mdt.hpp"
+#include "skin_draw.hpp"
 #include "mglib.hpp"
 #include "platform/arena.hpp"
 #include "visual.hpp"
@@ -637,6 +638,9 @@ CVisualMDTVu1 *CreateVisual(u_int *data, CDataAlloc2<1> *alloc, int attr) {
 
     visual->Initialize();
     alloc->Align64();
+    // A kept model may be skinned, posed on the GPU: its visuals keep their indices to be made skinned again from (skin_draw.hpp).
+    skin_draw::Forget(visual);
+    const skin_draw::KeepIndices keep((attr & kAttrKeepModel) != 0 && (attr & kAttrShadow) == 0 && skin_draw::On());
 
     auto *model = reinterpret_cast<MDT_HEADER *>(data);
 
@@ -672,6 +676,8 @@ CVisualMDTVu1 *CreateVisual(u_int *data, CDataAlloc2<1> *alloc, int attr) {
             if ((attr & kAttrShadow) != 0) {
                 static_cast<CVisualShadow *>(visual)->CreateVUdataShadow(NextBlock(alloc), data);
             } else {
+                // Only the first block is rebuilt for drawing (RemakeData), so only it can be made skinned.
+                const skin_draw::KeepIndices second(false);
                 visual->CreateVUdataFromMDT(NextBlock(alloc), data, 0, 0);
             }
 
