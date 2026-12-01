@@ -13,6 +13,7 @@
 #include "textures.hpp"
 #include "models.hpp"
 #include "archive.hpp"
+#include "export_model.hpp"
 #include "export_png.hpp"
 
 namespace {
@@ -25,13 +26,15 @@ int Usage() {
                "       noktus-convert models <data folder> [motion names table]\n"
                "       noktus-convert pack <data folder> [output.zip]\n"
                "       noktus-convert export-png <data folder or data.zip> <new folder>\n"
+               "       noktus-convert export-model <data folder or data.zip> <new folder>\n"
                "  raw   the disc's files as the game reads them, with its fixes, data.hd2 and languages.json\n"
                "  gameplay  the game's tables as documents, from assets/gameplay beside it\n"
                "  sound the sound packs in a raw data folder, published for the audio engine\n"
                "  textures  the pictures in a raw data folder, baked as KTX2 with their documents under textures/\n"
                "  models    the models in a raw data folder, published as glTF with their sidecars and models.json\n"
                "  pack  the data folder as one stored ZIP for the game, by default data.zip beside it\n"
-               "  export-png  the textures as PNG, their documents naming those, with the models' glTF: the files to mod from\n",
+               "  export-png  the textures as PNG, their documents naming those, with the models' glTF: the files to mod from\n"
+               "  export-model  each model as a .glb of its own with its pictures, for Blender, and what the game knows of it beside it\n",
                stderr);
     return 2;
 }
@@ -135,6 +138,26 @@ int ExportPngs(const std::filesystem::path &data, const std::filesystem::path &o
     return 0;
 }
 
+int ExportGlbs(const std::filesystem::path &data, const std::filesystem::path &out) {
+    using namespace noktus::convert;
+    const auto started = std::chrono::steady_clock::now();
+    Report     report;
+    int        last = -1;
+    report.progress = [&last](const RawProgress &now) {
+        const int percent = now.total_bytes == 0 ? 100 : static_cast<int>(now.bytes * 100 / now.total_bytes);
+        if (percent / 10 != last / 10) {
+            std::printf("exporting: %d%% (%zu of %zu bundles)\n", percent, now.files, now.total_files);
+            std::fflush(stdout);
+            last = percent;
+        }
+        return true;
+    };
+    const ModelExportSummary summary = ExportModels(data, out, report);
+    std::printf("%zu models from %zu bundles, with %zu pictures (%zu missing), in %s, in %.1f s\n", summary.models, summary.bundles, summary.pictures,
+                summary.missing, Text(out).c_str(), std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count());
+    return 0;
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -144,7 +167,8 @@ int main(int argc, char **argv) {
     const bool models = (argc == 3 || argc == 4) && std::string_view(argv[1]) == "models";
     const bool pack = (argc == 3 || argc == 4) && std::string_view(argv[1]) == "pack";
     const bool export_png = argc == 4 && std::string_view(argv[1]) == "export-png";
-    if (!sound && !textures && !gameplay && !models && !pack && !export_png && (argc != 4 || std::string_view(argv[1]) != "raw")) {
+    const bool export_model = argc == 4 && std::string_view(argv[1]) == "export-model";
+    if (!sound && !textures && !gameplay && !models && !pack && !export_png && !export_model && (argc != 4 || std::string_view(argv[1]) != "raw")) {
         return Usage();
     }
     using namespace noktus::convert;
@@ -160,6 +184,9 @@ int main(int argc, char **argv) {
         }
         if (export_png) {
             return ExportPngs(Path(argv[2]), Path(argv[3]));
+        }
+        if (export_model) {
+            return ExportGlbs(Path(argv[2]), Path(argv[3]));
         }
         if (pack) {
             return Pack(Path(argv[2]), argc == 4 ? Path(argv[3]) : std::filesystem::path());

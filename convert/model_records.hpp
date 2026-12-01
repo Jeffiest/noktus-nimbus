@@ -78,6 +78,20 @@ std::uint32_t Crc32(View bytes);
  */
 std::optional<std::string> MeshKey(View mdt);
 
+/** How the game draws a frame's model, from the codes after the first "__" in its name, read as SetFrameAttr reads them. */
+struct FrameCodes {
+    std::string        codes;              /**< As the name has them ("CFS"), empty for none. */
+    bool               self_lit = false;   /**< C: at its own colour, the scene's light kept off it. */
+    bool               boosted = false;    /**< T: lit, its ambient raised by the main light (C then left aside). */
+    bool               unfogged = false;   /**< F. */
+    bool               one_sided = false;  /**< S: a triangle facing away isn't drawn (the program with culling). */
+    bool               depth_write = true; /**< Z clears it. */
+    int                blend = 0;          /**< APP adds (1), ANN takes away (-1); otherwise the usual blend. */
+    std::optional<int> alpha_ref;          /**< Axx, hexadecimal: the alpha test's reference, 0x80 opaque. */
+    bool               light = false;      /**< Self-lit and unfogged with the usual blend, and not a sky: a lamp, a window at night. */
+};
+FrameCodes ReadFrameCodes(std::string_view name);
+
 // ---- Aliases ----
 
 /** After the last '.', with an "#entry:" marker left off first: "mds", or "scn#offset:96" for a record in a scene file. */

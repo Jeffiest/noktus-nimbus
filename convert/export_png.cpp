@@ -17,8 +17,8 @@
 
 #include <nlohmann/json.hpp>
 
-#include "archive.hpp"
 #include "bytes.hpp"
+#include "data_files.hpp"
 #include "index.hpp"
 #include "ktx2.hpp"
 #include "png.hpp"
@@ -36,61 +36,6 @@ std::string Lower(std::string_view text) {
     std::string lower(text);
     std::ranges::transform(lower, lower.begin(), [](unsigned char c) { return static_cast<char>(c >= 'A' && c <= 'Z' ? c + 32 : c); });
     return lower;
-}
-
-fs::path FromName(std::string_view name) {
-    return fs::path(std::u8string(reinterpret_cast<const char8_t *>(name.data()), name.size()));
-}
-
-// A name the export can write under its folder: relative, '/' between plain parts. An archive or a folder could hold any other.
-bool Plain(std::string_view name) {
-    if (name.empty() || name.front() == '/' || name.find('\\') != std::string_view::npos || name.find(':') != std::string_view::npos) {
-        return false;
-    }
-    for (std::size_t at = 0;;) {
-        const std::size_t      slash = name.find('/', at);
-        const std::string_view part = name.substr(at, slash - at);
-        if (part.empty() || part == "." || part == "..") {
-            return false;
-        }
-        if (slash == std::string_view::npos) {
-            return true;
-        }
-        at = slash + 1;
-    }
-}
-
-// A document's level, from the data's root: its folder, then the level's own path, with any ".." taken back. None if it climbs out.
-std::optional<std::string> LevelPath(std::string_view document, std::string_view level) {
-    std::vector<std::string_view> parts;
-    const auto                    add = [&parts](std::string_view path) {
-        for (std::size_t at = 0;;) {
-            const std::size_t      slash = path.find('/', at);
-            const std::string_view part = path.substr(at, slash - at);
-            if (part == "..") {
-                if (parts.empty()) {
-                    return false;
-                }
-                parts.pop_back();
-            } else if (!part.empty() && part != ".") {
-                parts.push_back(part);
-            }
-            if (slash == std::string_view::npos) {
-                return true;
-            }
-            at = slash + 1;
-        }
-    };
-    const std::size_t slash = document.rfind('/');
-    if (!add(slash == std::string_view::npos ? std::string_view() : document.substr(0, slash)) || !add(level)) {
-        return std::nullopt;
-    }
-    std::string path;
-    for (const std::string_view part : parts) {
-        path += path.empty() ? "" : "/";
-        path += part;
-    }
-    return path;
 }
 
 // Every level a document names, wherever its entries keep them (a picture's, a variant's): each string ending .ktx2 in a "levels" list.
@@ -118,71 +63,13 @@ std::string AsPng(std::string_view ktx2) {
     return std::string(ktx2.substr(0, ktx2.size() - 5)) + ".png";
 }
 
-/** The data's files, from a folder or its data.zip, by name ('/' between parts, as the archive has them). */
-class Source {
-public:
-    explicit Source(const fs::path &data) {
-        std::error_code error;
-        if (fs::is_regular_file(data, error)) {
-            archive_ = std::make_unique<StoredArchive>(data);
-            for (const StoredFile &file : archive_->files()) {
-                if (!file.name.ends_with('/')) { // a folder's own entry, which pack never writes
-                    files_.push_back({file.name, file.size, archive_index_++});
-                } else {
-                    archive_index_++;
-                }
-            }
-            return;
-        }
-        if (!fs::is_directory(data, error)) {
-            Fail("{} is neither a data folder nor a data.zip", Text(data));
-        }
-        folder_ = data;
-        // Symbolic links aren't followed: what's exported is what's in the folder.
-        for (fs::recursive_directory_iterator it(data, error), end; !error && it != end; it.increment(error)) {
-            if (it->is_symlink(error) || !it->is_regular_file(error)) {
-                continue;
-            }
-            const std::u8string name = it->path().lexically_relative(data).generic_u8string();
-            files_.push_back({std::string(name.begin(), name.end()), it->file_size(error), 0});
-        }
-        if (error) {
-            Fail("can't list {}: {}", Text(data), error.message());
-        }
-    }
-
-    struct File {
-        std::string   name;
-        std::uint64_t size = 0;
-        std::size_t   index = 0; // in the archive
-    };
-
-    const std::vector<File> &files() const { return files_; }
-
-    Bytes Read(const File &file, std::uint64_t most = UINT64_MAX) const {
-        if (archive_) {
-            return archive_->Read(file.index, most);
-        }
-        if (file.size > most) {
-            Fail("{} is {} bytes, more than the {} expected", file.name, file.size, most);
-        }
-        return ReadWhole(folder_ / FromName(file.name));
-    }
-
-private:
-    std::unique_ptr<StoredArchive> archive_;
-    std::size_t                    archive_index_ = 0;
-    fs::path                       folder_;
-    std::vector<File>              files_;
-};
-
 struct Job {
-    const Source::File *file = nullptr;
+    const DataFiles::File *file = nullptr;
     bool                picture = false; // a KTX2 to write as PNG; otherwise copied
 };
 
 struct Exporting {
-    const Source              &source;
+    const DataFiles           &source;
     const fs::path            &out;
     std::vector<Job>           jobs; // largest first, so the big ones don't finish last on one thread
     std::atomic<std::size_t>   next = 0;
@@ -245,14 +132,14 @@ ExportSummary ExportPng(const fs::path &data, const fs::path &out, const Report 
         }
     }
 
-    const Source source(data);
+    const DataFiles source(data);
     // What goes: every KTX2 under textures/, the documents, the rest of textures/, and the models' files.
-    std::vector<const Source::File *> documents;
+    std::vector<const DataFiles::File *> documents;
     std::vector<Job>                  jobs;
     std::set<std::string>             pictures; // folded
     std::set<std::string>             outputs;  // folded: two names one file system takes for one would overwrite each other
     std::uint64_t                     total = 0;
-    for (const Source::File &file : source.files()) {
+    for (const DataFiles::File &file : source.files()) {
         const std::string lower = Lower(file.name);
         const bool        texture = lower.starts_with("textures/");
         const bool        model = lower.ends_with(".gltf") || lower.ends_with(".gltf.bin") || lower.ends_with(".game.json") || lower == "models.json" ||
@@ -260,7 +147,7 @@ ExportSummary ExportPng(const fs::path &data, const fs::path &out, const Report 
         if (!texture && !model) {
             continue;
         }
-        if (!Plain(file.name)) {
+        if (!PlainName(file.name)) {
             Fail("the data names a file {}, which can't be written under the export's folder", file.name);
         }
         const std::string written = FoldPath(texture && lower.ends_with(".ktx2") ? AsPng(file.name) : file.name);
@@ -289,7 +176,7 @@ ExportSummary ExportPng(const fs::path &data, const fs::path &out, const Report 
             Fail("can't make {}: {}", Text(part), error.message());
         }
         // The documents first, on this thread: each level checked to be a picture the data has, then named as its PNG.
-        for (const Source::File *file : documents) {
+        for (const DataFiles::File *file : documents) {
             const Bytes    bytes = source.Read(*file, kLargestDocument);
             nlohmann::json document = nlohmann::json::parse(bytes.begin(), bytes.end(), nullptr, false);
             if (document.is_discarded()) {
@@ -297,7 +184,7 @@ ExportSummary ExportPng(const fs::path &data, const fs::path &out, const Report 
             }
             ForEachLevel(document, [&](nlohmann::json &level) {
                 const std::string          name = level.get<std::string>();
-                const std::optional<std::string> path = LevelPath(file->name, name);
+                const std::optional<std::string> path = RelativeName(file->name, name);
                 if (!path || !pictures.contains(FoldPath(*path))) {
                     Fail("{} names a picture the data doesn't have: {}", file->name, name);
                 }

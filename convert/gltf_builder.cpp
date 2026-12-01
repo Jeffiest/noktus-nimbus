@@ -1,10 +1,12 @@
 #include "gltf_builder.hpp"
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 #include <cstring>
 #include <format>
+#include <set>
 
 namespace noktus::convert {
 
@@ -94,6 +96,14 @@ void TransformStats::Add(const TransformStats &other) {
     baked_error = std::max(baked_error, other.baked_error);
     helpers.insert(helpers.end(), other.helpers.begin(), other.helpers.end());
     boundary_keys += other.boundary_keys;
+    morphed += other.morphed;
+    morph_targets += other.morph_targets;
+    morph_unlike += other.morph_unlike;
+    for (const std::string &name : other.morph_unlike_names) {
+        if (morph_unlike_names.size() < 8) {
+            morph_unlike_names.push_back(name);
+        }
+    }
 }
 
 GltfBuilder::GltfBuilder() {
@@ -190,7 +200,10 @@ std::size_t GltfBuilder::Indices(std::span<const std::uint32_t> values) {
     return doc["accessors"].size() - 1;
 }
 
-std::size_t GltfBuilder::SparseMove(std::size_t count, std::span<const std::uint32_t> indices, const Vector3 &move) {
+std::size_t GltfBuilder::SparseMoves(std::size_t count, std::span<const std::uint32_t> indices, std::span<const float> moves) {
+    if (indices.empty() || moves.size() != indices.size() * 3) {
+        Fail("a morph target moves no vertex, or its moves don't match its vertices");
+    }
     Align();
     const std::size_t index_offset = buffer_.size();
     for (const std::uint32_t index : indices) {
@@ -202,19 +215,21 @@ std::size_t GltfBuilder::SparseMove(std::size_t count, std::span<const std::uint
     views.push_back({{"buffer", 0}, {"byteOffset", index_offset}, {"byteLength", indices.size() * 4}});
     const std::size_t index_view = views.size() - 1;
     const std::size_t value_offset = buffer_.size();
-    std::vector<float> moves;
-    for (std::size_t i = 0; i < indices.size(); i++) {
-        moves.insert(moves.end(), move.begin(), move.end());
-    }
     PutFloats(buffer_, moves);
-    views.push_back({{"buffer", 0}, {"byteOffset", value_offset}, {"byteLength", indices.size() * 12}});
+    views.push_back({{"buffer", 0}, {"byteOffset", value_offset}, {"byteLength", moves.size() * 4}});
     const std::size_t value_view = views.size() - 1;
     // The vertices it doesn't list stay still, at 0.
+    std::array<float, 3> least = {0, 0, 0};
+    std::array<float, 3> most = {0, 0, 0};
+    for (std::size_t i = 0; i < moves.size(); i++) {
+        least[i % 3] = std::min(least[i % 3], moves[i]);
+        most[i % 3] = std::max(most[i % 3], moves[i]);
+    }
     Json minimum = Json::array();
     Json maximum = Json::array();
     for (std::size_t i = 0; i < 3; i++) {
-        minimum.push_back(double(std::min(0.0f, move[i])));
-        maximum.push_back(double(std::max(0.0f, move[i])));
+        minimum.push_back(double(least[i]));
+        maximum.push_back(double(most[i]));
     }
     doc["accessors"].push_back({{"componentType", 5126},
                                 {"count", count},
@@ -226,6 +241,24 @@ std::size_t GltfBuilder::SparseMove(std::size_t count, std::span<const std::uint
                                   {"indices", {{"bufferView", index_view}, {"componentType", 5125}}},
                                   {"values", {{"bufferView", value_view}}}}}});
     return doc["accessors"].size() - 1;
+}
+
+void NameExtensions(Json &doc) {
+    std::set<std::string> used;
+    if (const auto materials = doc.find("materials"); materials != doc.end() && materials->is_array()) {
+        for (const Json &material : *materials) {
+            if (const auto extensions = material.find("extensions"); extensions != material.end() && extensions->is_object()) {
+                for (const auto &[name, value] : extensions->items()) {
+                    used.insert(name);
+                }
+            }
+        }
+    }
+    if (used.empty()) {
+        doc.erase("extensionsUsed");
+    } else {
+        doc["extensionsUsed"] = used;
+    }
 }
 
 GltfDocument GltfBuilder::Finish() {
@@ -243,6 +276,7 @@ GltfDocument GltfBuilder::Finish() {
         doc["buffers"] = Json::array({{{"byteLength", buffer_.size()}}});
         out.buffers.push_back(std::move(buffer_));
     }
+    NameExtensions(doc);
     for (const char *key : {"meshes", "materials", "accessors", "bufferViews", "animations", "skins", "images", "textures", "samplers"}) {
         if (const auto found = doc.find(key); found != doc.end() && found->is_array() && found->empty()) {
             doc.erase(found);
@@ -352,6 +386,7 @@ std::map<std::string, std::size_t> MergeGltf(GltfDocument &target, const GltfDoc
         }
     }
     target.buffers.insert(target.buffers.end(), source.buffers.begin(), source.buffers.end());
+    NameExtensions(target.doc);
     if (target.doc.contains("scenes") && target.doc["scenes"].is_array() && !target.doc["scenes"].empty()) {
         target.doc["scene"] = 0;
     }

@@ -37,6 +37,11 @@ struct TransformStats {
     float                    baked_error = 0;
     std::vector<std::string> helpers;     /**< Frames that keep a shear helper node, and why. */
     std::size_t              boundary_keys = 0;
+    std::size_t              morphed = 0;        /**< Meshes with morph targets. */
+    std::size_t              morph_targets = 0;
+    std::size_t              morph_unlike = 0;   /**< Vertex channels keyed at other frames than their frame's first, moved by its keys;
+                                                      and frames whose vertex channels aren't one run of their own. */
+    std::vector<std::string> morph_unlike_names; /**< A few of them. */
 
     void Add(const TransformStats &other);
 };
@@ -54,14 +59,17 @@ public:
     std::set<std::size_t> baked;
     /** The authored matrix of each node a clip has split into translation, rotation and scale. */
     std::map<std::size_t, Matrix> authored;
-    /** Each morphed mesh's targets: the vertex and axis each moves, and where that vertex rests. */
-    struct MorphTarget {
-        std::size_t vertex = 0;
-        std::size_t axis = 0;
-        float       base = 0;
+    /** A morphed mesh's poses in one motion: the motion's key frames for the mesh's vertices, in order, and which target each is (none
+     *  at rest). Between two, the mesh is the blend of the two. */
+    struct MorphPoses {
+        std::vector<std::uint64_t>              frames;
+        std::vector<std::optional<std::size_t>> targets;
     };
-    std::map<std::size_t, std::vector<MorphTarget>> morph_targets;
-    TransformStats                                  stats;
+    /** Each morphed mesh's number of targets. */
+    std::map<std::size_t, std::size_t> morph_targets;
+    /** Each morphed mesh's poses, by the motion: its channels' first address. */
+    std::map<std::pair<std::size_t, const void *>, MorphPoses> morph_poses;
+    TransformStats                                             stats;
 
     std::size_t Accessor(std::span<const float> values, std::size_t width, const char *type, bool bounds);
     std::size_t AnimationAccessor(std::span<const float> values, std::size_t width, bool bounds);
@@ -69,8 +77,8 @@ public:
     std::size_t Joints(std::span<const std::uint16_t> values);
     /** A primitive's triangles, as indices of its vertices: unsigned shorts where they all fit below 65535, else unsigned words. */
     std::size_t Indices(std::span<const std::uint32_t> values);
-    /** A morph target moving `indices` by `move`, every other vertex still. */
-    std::size_t SparseMove(std::size_t count, std::span<const std::uint32_t> indices, const Vector3 &move);
+    /** A morph target of `count` vertices moving `indices` by `moves` (three floats each), every other vertex still. */
+    std::size_t SparseMoves(std::size_t count, std::span<const std::uint32_t> indices, std::span<const float> moves);
 
     /** The document and its one buffer; empty lists and a scene without nodes left out. */
     GltfDocument Finish();
@@ -84,6 +92,8 @@ private:
     std::map<std::tuple<std::vector<std::uint32_t>, std::size_t, bool>, std::size_t> shared_;
 };
 
+/** Lists in "extensionsUsed" the extensions the document's materials use (none: the list left out). */
+void NameExtensions(nlohmann::json &doc);
 /** A document of nothing but its "asset". */
 GltfDocument EmptyGltf();
 /** Appends `source`'s lists to `target`'s, its indices moved past `target`'s; returns where each list of `source` begins in `target`. */

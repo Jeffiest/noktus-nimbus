@@ -462,6 +462,71 @@ std::optional<std::string> MeshKey(View mdt) {
     return std::format("{:016x}-{}", hash, extent);
 }
 
+FrameCodes ReadFrameCodes(std::string_view name) {
+    FrameCodes codes;
+    const auto at = [&](std::size_t i) { return i < name.size() ? name[i] : '\0'; };
+    // As SetFrameAttr (port/src/game/dataset.cpp): the codes start at the second '_' of the first "__" after the first letter.
+    std::size_t pos = 1;
+    for (;;) {
+        if (name.empty() || at(pos) == '\0') {
+            return codes;
+        }
+        if (at(pos) == '_' && at(pos - 1) == '_') {
+            break;
+        }
+        pos++;
+    }
+    codes.codes = std::string(name.substr(pos + 1));
+    const auto hex = [](char c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : 0; };
+    const auto upper = [](char c) { return c >= 'a' && c <= 'z' ? static_cast<char>(c - 32) : c; };
+    bool       cut_short = false;
+    for (; at(pos) != '\0'; pos++) {
+        switch (upper(at(pos))) {
+            case 'C': codes.self_lit = true; break;
+            case 'T': codes.boosted = true; break;
+            case 'F': codes.unfogged = true; break;
+            case 'S': codes.one_sided = true; break;
+            case 'Z': codes.depth_write = false; break;
+            case 'A': {
+                // Two characters follow: PP or NN a blend, otherwise the test's reference in hexadecimal (a letter past F counting 0).
+                // With one, the game takes it alone as the reference, then reads on past the name's end: the codes stop here.
+                const char first = upper(at(pos + 1));
+                const char second = first == '\0' ? '\0' : upper(at(pos + 2));
+                if (second == '\0') {
+                    if (first != '\0') {
+                        codes.alpha_ref = hex(first);
+                    }
+                    cut_short = true;
+                    pos = name.size() - 1;
+                    break;
+                }
+                pos += 2;
+                if (first == 'P' && second == 'P') {
+                    codes.blend = 1;
+                } else if (first == 'N' && second == 'N') {
+                    codes.blend = -1;
+                } else {
+                    codes.alpha_ref = hex(first) * 16 + hex(second);
+                }
+                break;
+            }
+            case 'B':
+                // A billboard, with the axis after it.
+                if (at(pos + 1) != '\0') {
+                    pos++;
+                }
+                break;
+            default: break;
+        }
+    }
+    // FrameNameIsLight and the light scope in CFrame::Draw (port/src/game/frame.cpp): every sky's name begins sky or tenkyu.
+    const std::string lower = LowerAscii(name.substr(0, 6));
+    const bool        sky = lower.starts_with("sky") || lower.starts_with("tenkyu");
+    // FrameNameIsLight gives up on a name whose A is cut short.
+    codes.light = codes.self_lit && codes.unfogged && !codes.boosted && codes.blend == 0 && !sky && !cut_short;
+    return codes;
+}
+
 std::uint32_t Crc32(View bytes) {
     static const std::array<std::uint32_t, 256> kTable = [] {
         std::array<std::uint32_t, 256> table{};

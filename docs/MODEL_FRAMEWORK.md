@@ -172,8 +172,28 @@ draw would make (`CVisualVu1::CreateVUdataFromMDT`), so a renderer can draw the 
   past 1, which would need one below 0; a weight below 0; or a motion moving the mesh's own frame,
   which `MotionProc2` skins from as it was made. Such a mesh's sidecar entry says `skin_differs` and
   why, so the game draws it from its own pass; its glTF skin is the standard one. On the PAL disc
-  four meshes are marked: three not rigid, one with three vertices weighted past 1. A morph moves a
-  skinned vertex along the mesh's axes turned into the model's.
+  four meshes are marked: three not rigid, one with three vertices weighted past 1.
+- **Materials** say how the game draws each frame's model, from the codes after `__` in the frame's
+  name (`SetFrameAttr`), for tools and packs; the game still draws its own models with its own states.
+  Everything blends (`BLEND`), but where the frame names an alpha test (`A` and a reference in
+  hexadecimal, such as `A7F`) its texels are cut at that reference (`MASK`, the cut-off the reference
+  doubled over 255, as the data's texels are). One-sided where the game culls (`S`), glTF's
+  counter-clockwise side the one kept, as the title's sky dome shows; self-lit (`C`, without `T`)
+  unlit (`KHR_materials_unlit`); a light (self-lit and unfogged, not a sky) glowing with its own
+  picture. `extras.game_codes` keeps the codes as the name has them, for what glTF can't say: an added
+  (`APP`) or taken-away (`ANN`) blend, no depth written (`Z`), billboards. On the PAL disc 104,320
+  materials blend, 6,749 are cut, 11,889 unlit, 857 lights and 13,593 one-sided.
+- **Morphs.** `MotionProc` finds the key and how far towards the next from a frame's first vertex
+  channel, and moves every vertex of the frame by the keys of those numbers in its own channel. So each
+  key of the first channel gives a pose, the vertices at their keys of that number; each pose is one
+  morph target, the same pose once, named for the motion and frame it first comes at
+  (`extras.targetNames`, as Blender names shape keys), and a clip's weights blend the two poses around
+  each moment, as the game does. The model stage reports vertex channels keyed at other frames than
+  their frame's first (moved by its keys all the same), and frames whose vertex channels come in two
+  runs or with a channel of another kind among them, which the game would read otherwise: none on the
+  PAL disc, where 306 meshes have
+  11,460 targets, the most 489 (one a moved vertex and axis until 2026-12-01: up to 1,200). A morph
+  moves a skinned vertex along the mesh's axes turned into the model's.
 - **Sidecars** keep what the game's logic and tools need: frames, materials, collision, motions'
   keys, weights, bind poses, configurations. The records' headers, padding and spare words, the
   disc's streams and the stream overrides went with the byte-for-byte rebuild.
@@ -184,6 +204,21 @@ draw would make (`CVisualVu1::CreateVUdataFromMDT`), so a renderer can draw the 
 | a loose model, `dun/item/main_data/<name>.mds` | `<name>.gltf` and a minimal `.game.json` |
 | a cloth file | its typed commands in the character's sidecar (section 8) |
 | textures a model uses | named in the glTF as PNGs; the data holds them as KTX2, so those PNGs aren't there |
+
+**Exported for modders** (2026-12-01). `noktus-convert export-model <data folder or data.zip> <new
+folder>` writes each model as a `.glb` of its own: a bundle's only scene as `<bundle>.glb`, each of
+several as `<bundle>/<scene>.glb` (`chara/c01d/c01d.glb`, the body; `chara/c01d/c01s.glb`, its shadow),
+so a body and its shadow model don't meet in Blender. Each holds its scene's nodes, meshes, skins,
+materials and clips alone, its pictures in it as PNG (the very texels of the data's KTX2), a clip
+placed for that scene (`walk@c01s`) named as its motion's. Beside it, `<same>.json` (kind
+`model_export`) says what glTF can't: the model's source, its shadow model or the model it shadows,
+each clip's motion and the frames it takes there, and each frame's roles (`mesh`, `collision`,
+`joint`, `cloth`, `cloth_bound`). The frames stand at rest as the game's model files place them; a
+skin whose bind pose differs (735 of 1,002 on the PAL disc, such as monsters bound in another pose)
+shows posed accordingly, as the game would pose it there, and Blender's importer takes the bind pose
+for the bones' rest from the inverse binds (its Guess Original Bind Pose, on by default). Placing the
+frames at the bind pose instead would change every clip's frames it doesn't key. On the PAL disc 7,410
+models from 6,099 bundles, 2.6 GB, in 82 s (8 threads, at most 1.5 GB of memory).
 
 **Actions keep their frames.** Each `KEY` becomes one named glTF action, and the sidecar records its
 original start and end frame. The runtime places each action back at those frames, so retail code
@@ -405,6 +440,12 @@ unifying the glTF loader with ChronicleTwo's.
   `MotionProc2` does from the disc's frames and vertices and the published weights and bind pose, and
   poses the glTF as a viewer does, from its own nodes, joints, inverse binds and weights:
   all 1,002 skins land within 5×10⁻⁵ of the game, but the four marked `skin_differs`.
+- Materials and morphs, on fixtures made in code (`ConvertModels`): frame-name codes read as
+  `SetFrameAttr` reads them; a mesh's poses become one target each, and a clip's weights put every
+  vertex where `MotionProc` does, a channel keyed at other frames too, at each key and between.
+- Exported for modders, on the disc: `ExportModel.EveryModelLoadsWhole` exports every model and reads
+  each `.glb` with fastgltf, which validates it; its pictures are in it, and its document names only
+  clips it has (7,410 models, 2026-12-01).
 - Until layout 2, the bundles were checked by rebuilding: every model, weight and bind pose equalled
   the disc's bytes, and every motion's channels matched the disc's within 10⁻³ at every frame of every
   action.

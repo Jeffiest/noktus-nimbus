@@ -12,6 +12,9 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
 
 - Mods can replace the game's textures, at the game's size or with up to 8 times the detail. Options, Display, Pack Textures shows them
   at the game's size instead, for less GPU memory, from the next area you enter.
+- For modders: `noktus-convert export-model` writes each model as a `.glb` of its own for Blender, its textures inside, with a small
+  file beside it of its actions' frames and what the game does with each frame. Converted models' materials say how the game draws
+  them (cut-out, one-sided, self-lit and glowing parts), and their shape keys are one a pose rather than one a vertex.
 - The launcher finds your Dark Cloud disc by itself: a disc in the drive, a disc image you've mounted, or an `.iso` in the game's folder.
   On a first start it sets the game up from it straight away.
 

@@ -409,9 +409,9 @@ public:
 private:
     // ---- Analysing one file ----
     Analysis AnalyzeFile(const File &file, std::vector<std::tuple<std::string, std::uint32_t, std::size_t>> &checksums) const;
-    Json     Mesh(GltfBuilder &gltf, View b, std::size_t frame, const std::string &alias, const std::vector<MotionChannel> &weights,
-                  const SkinPlace *skin, MeshStats &stats) const;
-    Json     Material(GltfBuilder &gltf, View b, std::size_t at, const std::string &alias) const;
+    Json     Mesh(GltfBuilder &gltf, View b, std::size_t frame, const FrameCodes &codes, const std::string &alias,
+                  const std::vector<MotionChannel> &weights, const SkinPlace *skin, MeshStats &stats) const;
+    Json     Material(GltfBuilder &gltf, View b, std::size_t at, const FrameCodes &codes, const std::string &alias) const;
 
     // ---- Publishing ----
     Published PublishNative(const Job &job);
@@ -682,7 +682,7 @@ std::map<std::string, std::set<std::string>> ScriptLinks(const std::vector<Resou
     return links;
 }
 
-Json Stage::Material(GltfBuilder &gltf, View b, std::size_t at, const std::string &alias) const {
+Json Stage::Material(GltfBuilder &gltf, View b, std::size_t at, const FrameCodes &codes, const std::string &alias) const {
     const std::vector<float> diffuse = Floats(b, at, 4);
     const std::vector<float> ambient = Floats(b, at + 16, 4);
     const std::vector<float> specular = Floats(b, at + 32, 4);
@@ -761,7 +761,29 @@ Json Stage::Material(GltfBuilder &gltf, View b, std::size_t at, const std::strin
         }
         embedded = std::move(pictures);
     }
-    gltf.doc["materials"].push_back({{"name", texture}, {"pbrMetallicRoughness", std::move(pbr)}, {"doubleSided", true}, {"alphaMode", "BLEND"}});
+    // The game's look as glTF says it, for tools and packs; the game draws its own models with its own states. Everything blends, but an
+    // alpha-tested frame (A and a reference) is cut where the test fails, its texels doubled as the data holds them; one-sided where the
+    // program culls (S, the glTF's counter-clockwise side kept); self-lit (C) unlit, and a light glowing with its own picture.
+    Json material = {{"name", texture}, {"pbrMetallicRoughness", std::move(pbr)}, {"doubleSided", !codes.one_sided}};
+    if (codes.alpha_ref && *codes.alpha_ref > 0 && codes.blend == 0) {
+        material["alphaMode"] = "MASK";
+        material["alphaCutoff"] = std::min(*codes.alpha_ref * 2, 255) / 255.0;
+    } else {
+        material["alphaMode"] = "BLEND";
+    }
+    if (codes.self_lit && !codes.boosted) {
+        material["extensions"] = {{"KHR_materials_unlit", Json::object()}};
+    }
+    if (codes.light) {
+        material["emissiveFactor"] = {1.0, 1.0, 1.0};
+        if (material["pbrMetallicRoughness"].contains("baseColorTexture")) {
+            material["emissiveTexture"] = material["pbrMetallicRoughness"]["baseColorTexture"];
+        }
+    }
+    if (!codes.codes.empty()) {
+        material["extras"] = {{"game_codes", codes.codes}};
+    }
+    gltf.doc["materials"].push_back(std::move(material));
     std::vector<std::uint32_t> record;
     for (std::size_t k = 0; k < 24; k++) {
         record.push_back(Word(b, at + k * 4));
@@ -850,8 +872,8 @@ Json CollisionMesh(GltfBuilder &gltf, View b, std::size_t frame, const std::vect
 // joints bound as MotionProc2 skins it (port/src/game/gameutil.cpp): from the holder's world, its inverse bind is the game's rigid inverse
 // of the bone's bind pose chained from the holder; what a vertex's weights leave below 1 rides on the holder itself, as the game leaves it
 // where the mesh's local matrix put it.
-Json Stage::Mesh(GltfBuilder &gltf, View b, std::size_t frame, const std::string &alias, const std::vector<MotionChannel> &weights,
-                 const SkinPlace *skin, MeshStats &stats) const {
+Json Stage::Mesh(GltfBuilder &gltf, View b, std::size_t frame, const FrameCodes &codes, const std::string &alias,
+                 const std::vector<MotionChannel> &weights, const SkinPlace *skin, MeshStats &stats) const {
     if (const auto polygons = CollisionPolygons(b)) {
         return CollisionMesh(gltf, b, frame, *polygons);
     }
@@ -871,7 +893,7 @@ Json Stage::Mesh(GltfBuilder &gltf, View b, std::size_t frame, const std::string
     Json              materials = Json::array();
     const std::size_t material_count = Word(b, 52);
     for (std::size_t i = 0; i < material_count; i++) {
-        materials.push_back(Material(gltf, b, Word(b, 56) + i * 96, alias));
+        materials.push_back(Material(gltf, b, Word(b, 56) + i * 96, codes, alias));
     }
 
     // The skin: each vertex's bones and their weights as MotionProc2 reads them. A key on the holder names a vertex but moves it nowhere,
@@ -1442,7 +1464,8 @@ Analysis Stage::AnalyzeFile(const File &file, std::vector<std::tuple<std::string
                 }
                 mesh_stats.not_posed_count += pose == nullptr ? 1 : 0;
             }
-            meshes.push_back(Mesh(gltf, b.subspan(at), frame, r.alias, weight_channels, skin ? &*skin : nullptr, mesh_stats));
+            const FrameCodes codes = ReadFrameCodes(frames[frame].value("name", ""));
+            meshes.push_back(Mesh(gltf, b.subspan(at), frame, codes, r.alias, weight_channels, skin ? &*skin : nullptr, mesh_stats));
         }
         std::vector<std::pair<const std::string *, const std::vector<MotionChannel> *>> linked;
         for (const auto &[alias, channels] : parsed) {
@@ -1468,7 +1491,11 @@ Analysis Stage::AnalyzeFile(const File &file, std::vector<std::tuple<std::string
                 }
             }
         }
-        PrepareMorphs(gltf, meshes, motion_channels);
+        std::vector<MorphMotion> morph_motions;
+        for (const auto &[alias, channels] : linked) {
+            morph_motions.push_back({LeafStem(*alias), *channels});
+        }
+        PrepareMorphs(gltf, meshes, morph_motions);
         std::vector<std::span<const MotionChannel>> motions;
         for (const auto &[alias, channels] : linked) {
             motions.emplace_back(*channels);
@@ -3152,6 +3179,16 @@ std::size_t Stage::Run() {
     std::size_t helpers = stats_.helpers.size();
     report_.say(std::format("models: {} plain, {} rebaked (largest pose error {:.2e}), {} shear helpers, {} boundary keys, {} motions of other packs",
                             stats_.plain, stats_.baked, stats_.baked_error, helpers, stats_.boundary_keys, externals_.size()));
+    report_.say(std::format("models: {} morphed meshes with {} targets; {} vertex channels keyed at other frames than their frame's first (moved "
+                            "by its keys as the game moves them) or frames whose vertex channels the game reads otherwise{}{}",
+                            stats_.morphed, stats_.morph_targets, stats_.morph_unlike, stats_.morph_unlike_names.empty() ? "" : ": ",
+                            [&] {
+                                std::string list;
+                                for (const std::string &name : stats_.morph_unlike_names) {
+                                    list += (list.empty() ? "" : ", ") + name;
+                                }
+                                return list;
+                            }()));
     const MeshStats &m = mesh_stats_;
     report_.say(std::format("models: {} strips of {} corners drawn as {} primitives of {} vertices and {} triangles ({} without area left out); {} "
                             "skinned meshes",
