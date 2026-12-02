@@ -27,6 +27,7 @@
 #include "mglib.hpp"
 #include "nowload.hpp"
 #include "platform/clock.hpp"
+#include "platform/hitches.hpp"
 #include "rect.hpp"
 #include "render/gs_state.hpp"
 #include "render/passes.hpp"
@@ -342,6 +343,7 @@ int check_now_loading() {
         return 1;
     }
     if (end_flag == 0) {
+        const platform::HitchLoadingWait waiting;
         ClockSyncV();
     }
     return end_flag;
@@ -406,6 +408,7 @@ void wait_now_loading_vsync() {
         clear_now_loading_vsync_end();
 
         do {
+            const platform::HitchLoadingWait waiting;
             ClockSyncV();
         } while (check_now_loading_vsync_end() == 0 && ClockGetTickCallback() == VSyncCallBack_Load);
     }

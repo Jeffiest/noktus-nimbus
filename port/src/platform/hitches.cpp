@@ -25,14 +25,17 @@ double Ms(double seconds) {
 } // namespace
 
 std::optional<std::string> HitchLog::Note(const TickWork &tick, std::int64_t frame) {
-    // Only the game's own work: a renderer that holds the hand-over up shows in Noktus's pacing report, as frames held.
-    if (tick.work > tick_seconds_) {
+    // Only the game's own work: a renderer that holds the hand-over up shows in Noktus's pacing report, as frames held, and the loading screen shows
+    // itself while the game waits on it.
+    const double work = tick.work - tick.waiting;
+    if (work > tick_seconds_) {
         first_ = ticks_ == 0 ? frame : first_;
         last_ = frame;
         ticks_++;
-        longest_ = std::max(longest_, tick.work);
-        sum_.work += tick.work;
+        longest_ = std::max(longest_, work);
+        sum_.work += work;
         sum_.handing += tick.handing;
+        sum_.waiting += tick.waiting;
         for (std::size_t i = 0; i < sum_.loads.size(); i++) {
             sum_.loads[i] += tick.loads[i];
         }
@@ -49,7 +52,11 @@ std::optional<std::string> HitchLog::Flush() {
     std::string line = ticks_ == 1 ? std::format("hitch: frame {}, a tick of {:.1f} ms took the game {:.1f} ms", first_, Ms(tick_seconds_), Ms(longest_))
                                    : std::format("hitch: frames {} to {}, {} ticks of {:.1f} ms in a row took the game {:.1f} ms, the longest {:.1f} ms", first_, last_, ticks_,
                                                  Ms(tick_seconds_), Ms(sum_.work), Ms(longest_));
-    line += std::format(" (and handing {} over {:.1f})", ticks_ == 1 ? "it" : "them", Ms(sum_.handing));
+    line += std::format(" (and handing {} over {:.1f}", ticks_ == 1 ? "it" : "them", Ms(sum_.handing));
+    if (sum_.waiting >= 0.00005) {
+        line += std::format(", waiting on the loading screen {:.1f}", Ms(sum_.waiting));
+    }
+    line += ")";
     std::string loads;
     for (std::size_t i = 0; i < sum_.loads.size(); i++) {
         if (sum_.loads[i] >= 0.00005) {
@@ -76,6 +83,8 @@ struct GameThread {
     Clock::time_point                  woke;
     Clock::time_point                  work_ended;
     Clock::time_point                  handed;
+    Clock::time_point                  wait_began;
+    double                             waited = 0.0; // this tick, on the loading screen
     decltype(load_profile::counters)   loads_at_wake{};
 };
 
@@ -113,6 +122,7 @@ void HitchTickWorkBegins() {
         TickWork tick;
         tick.work = Seconds(state.work_ended - state.woke);
         tick.handing = Seconds(state.handed - state.work_ended);
+        tick.waiting = std::min(state.waited, tick.work);
         for (unsigned i = 0; i < tick.loads.size(); i++) {
             tick.loads[i] = load_profile::MillisecondsSince(state.loads_at_wake, static_cast<load_profile::Kind>(i)) / 1000.0;
         }
@@ -122,7 +132,7 @@ void HitchTickWorkBegins() {
         if (const std::optional<std::string> line = state.log.Note(tick, app::GameFrameCount())) {
             std::fprintf(stderr, "%s\n", line->c_str());
             HitchSamplerReport(Label(*line));
-        } else if (tick.work <= 1.0 / ClockTickRate()) {
+        } else if (tick.work - tick.waiting <= 1.0 / ClockTickRate()) {
             HitchSamplerDiscard();
         }
     } else {
@@ -132,7 +142,20 @@ void HitchTickWorkBegins() {
     load_profile::active = true;
     state.started = true;
     state.woke = now;
+    state.waited = 0.0;
     state.loads_at_wake = load_profile::counters;
+    HitchSamplerTickBegins();
+}
+
+// The sampler rests meanwhile, keeping what it found: a long wait's stacks would crowd out those of the work around it.
+HitchLoadingWait::HitchLoadingWait() {
+    HitchSamplerTickEnds();
+    State().wait_began = Clock::now();
+}
+
+HitchLoadingWait::~HitchLoadingWait() {
+    GameThread &state = State();
+    state.waited += Seconds(Clock::now() - state.wait_began);
     HitchSamplerTickBegins();
 }
 

@@ -74,4 +74,20 @@ TEST(PlatformHitches, TheTickLengthFollowsTheTickRate) {
     EXPECT_FALSE(log.Flush().has_value());
 }
 
+// The boot logos hold one tick of the game's for 13.6 s while the loading screen shows them: not a hitch, but a long tick waiting on it still says how
+// long it waited.
+TEST(PlatformHitches, WaitingOnTheLoadingScreenIsntCounted) {
+    HitchLog log(1.0 / 60.0);
+    TickWork logos = Took(13.6334);
+    logos.waiting = 13.6230;
+    EXPECT_FALSE(log.Note(logos, 160).has_value());
+    EXPECT_FALSE(log.Flush().has_value());
+    TickWork town = Took(0.5);
+    town.waiting = 0.3;
+    EXPECT_FALSE(log.Note(town, 2002).has_value());
+    const std::optional<std::string> line = log.Flush();
+    ASSERT_TRUE(line.has_value());
+    EXPECT_EQ(*line, "hitch: frame 2002, a tick of 16.7 ms took the game 200.0 ms (and handing it over 0.0, waiting on the loading screen 300.0)");
+}
+
 } // namespace dc::test

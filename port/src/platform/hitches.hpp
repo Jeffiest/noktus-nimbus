@@ -13,6 +13,7 @@ namespace dc::platform {
 struct TickWork {
     double work = 0.0;    /**< From the thread waking for the tick to handing it to the renderer: the game's logic and its drawing described. */
     double handing = 0.0; /**< Handing it over, up to waiting for the next tick. */
+    double waiting = 0.0; /**< Of the work, waiting on the loading screen, which shows itself meanwhile: not counted as the game's work. */
     /** Of the whole, each kind of loading work load_profile times. Kinds can hold one another (a model's build its textures), so they don't add up. */
     std::array<double, static_cast<unsigned>(load_profile::Kind::Count)> loads{};
     std::uint64_t files = 0; /**< Files the data gave. */
@@ -55,5 +56,17 @@ void HitchTickWorkBegins();
 
 /** Writes a run still going, as the game ends. */
 void HitchFlush();
+
+/**
+ * Around the game's thread waiting a tick on the loading screen (check_now_loading, wait_now_loading_vsync), which shows itself meanwhile: a mode's
+ * start can hold one tick of the game's for as long as that lasts (the boot logos 13.6 s), which isn't a hitch.
+ */
+class HitchLoadingWait {
+public:
+    HitchLoadingWait();
+    ~HitchLoadingWait();
+    HitchLoadingWait(const HitchLoadingWait &) = delete;
+    HitchLoadingWait &operator=(const HitchLoadingWait &) = delete;
+};
 
 } // namespace dc::platform

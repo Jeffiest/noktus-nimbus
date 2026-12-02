@@ -2110,7 +2110,9 @@ renderer, took longer than a tick, which a frame then waits on: `hitch: frame N,
 16.7 ms took the game X ms`, a run of them in a row as one line, with what load_profile timed
 in it (reads, PNGs, textures, model builds, meshes; these can hold one another, so they don't
 add up). Handing over isn't counted, since a renderer holding it up shows as frames held in
-Noktus's pacing line. What had caused them: Noktus waited on the GPU for each surface a menu
+Noktus's pacing line, nor waiting on the loading screen, which shows itself meanwhile: the boot logos
+hold one tick of the game's for 13.6 s (`HitchLoadingWait`), and a tick slow besides says how long it
+waited there. The sampler below rests while the game waits there. What had caused them: Noktus waited on the GPU for each surface a menu
 made, the weapon and map menus rebuilt their models from glTF as they opened (the game now reads the
 disc's own model files, see [MODEL_FRAMEWORK.md](MODEL_FRAMEWORK.md), "Loading"), and Options asked the system for the
 monitor's display modes (now kept from the start, and asked again only after SDL reports a
