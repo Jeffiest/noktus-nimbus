@@ -122,7 +122,9 @@ device), `DC_AUDIO_WAV` and `DC_AUDIO_TRACE` (see "Audio"), `DC_PASS_TRACE=<path
 `port/src/render/passes.hpp`), `DC_FISHING_TRACE=1` (print a fishing session's steps and each fish's actions about the
 bait, docs/FISHING_FRAMEWORK.md), `DC_GPU_SKINNING=0` (skinned models skinned on the CPU, as before, rather than posed on the GPU,
 docs/MODEL_FRAMEWORK.md "Skinning"; `DC_GPU_SKINNING_CHECK=1` compares each GPU pose with the CPU's skinning, the largest gap per model
-said as it grows), `DC_GLTF_MODELS=0` (models built from their MDTs, as before, rather than drawn from their glTF, docs/MODEL_FRAMEWORK.md
+said as it grows), `DC_GPU_MORPHS=0` (vertex channels move models' vertices on the CPU, as before, rather than posing them by morph
+targets on the GPU, docs/MODEL_FRAMEWORK.md "Shape keys on the GPU"; `DC_GPU_MORPHS_CHECK=1` says each visual morphed on the GPU or the
+CPU), `DC_GLTF_MODELS=0` (models built from their MDTs, as before, rather than drawn from their glTF, docs/MODEL_FRAMEWORK.md
 "Loading"; `DC_GLTF_MODELS_CHECK=1` says each model drawn from its MDT instead, with a running count), `DC_SURFACE_DETAIL=0` (the world's surfaces drawn flat whatever Options, Quality, Surface Detail says, docs/SURFACE_DETAIL.md), `DC_MODEL_MATERIALS=0`
 (models drawn from the registers their frames set, as before, rather than as their surfaces' looks say, docs/MODEL_FRAMEWORK.md
 "Materials drive the drawing"; `DC_MODEL_MATERIALS_CHECK=1` builds both and says each frame where they differ), and SDL's own

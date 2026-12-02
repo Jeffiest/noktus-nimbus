@@ -6,7 +6,7 @@
 #include "test_window.hpp"
 
 // Skinned meshes posed on the GPU: at rest until posed, moved by their joints, what weights leave below 1 kept at rest, posed more than once in a
-// tick, and between ticks turned at their joints rather than sliding straight.
+// tick, and between ticks turned at their joints rather than sliding straight; and morph targets weighed, blending between ticks.
 namespace {
 
 constexpr noktus::Mat4      kIdentity = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
@@ -231,6 +231,59 @@ int main() {
         Tick(*renderer, {kIdentity, Translate(0.25f, 0.4f)}, halved);
         Expect(*renderer, "half weighted, lifted by half", 0.48f, 0.19f, true);
         Expect(*renderer, "half weighted, not lifted whole", 0.48f, 0.39f, false);
+
+        // Morph targets (MorphMesh): a small square at the origin, all of it carried by one joint at rest, with two targets, one lifting it by
+        // 0.4, one moving it right by 0.4.
+        const noktus::Color              white = {1, 1, 1, 1};
+        std::vector<noktus::Vertex3D>    square;
+        std::vector<noktus::SkinWeights> whole;
+        for (const float x : {-0.05f, 0.05f}) {
+            for (const float y : {-0.05f, 0.05f}) {
+                square.push_back({.position = {x, y, 0.5f}, .normal = {0, 0, -1}, .color = white});
+                noktus::SkinWeights weights;
+                weights.weights[0] = 1.0f;
+                whole.push_back(weights);
+            }
+        }
+        const std::vector<std::uint32_t> corners = {0, 2, 3, 0, 3, 1};
+        const std::array<noktus::Mat4, 1> one = {kIdentity};
+        const noktus::MeshId              morphed = renderer->CreateSkinnedMesh(square, corners, whole, one);
+        std::vector<noktus::Vec3>         offsets;
+        for (int target = 0; target < 2; target++) {
+            for (std::size_t v = 0; v < square.size(); v++) {
+                offsets.push_back(target == 0 ? noktus::Vec3{0.0f, 0.4f, 0.0f} : noktus::Vec3{0.4f, 0.0f, 0.0f});
+            }
+        }
+        const auto pose = [&](std::vector<noktus::MorphWeight> morphs) {
+            renderer->BeginTick();
+            renderer->SetCamera({kIdentity, kIdentity});
+            renderer->PoseMesh(morphed, one, morphs);
+            noktus::MeshDraw draw = Draw(morphed);
+            draw.index_count = 6;
+            renderer->Draw(draw);
+            renderer->EndTick();
+        };
+        renderer->MorphMesh(morphed, std::span(offsets).first(3), 2); // not a set a vertex for each target: ignored
+        pose({{0, 1.0f}});
+        Expect(*renderer, "targets refused, a pose naming one ignored", 0.0f, 0.0f, true);
+        renderer->MorphMesh(morphed, offsets, 2);
+        pose({{0, 1.0f}});
+        Expect(*renderer, "a target taken whole, lifted", 0.0f, 0.4f, true);
+        Expect(*renderer, "a target taken whole, not at rest", 0.0f, 0.0f, false);
+        pose({{0, 0.5f}, {1, 0.5f}});
+        Expect(*renderer, "two by halves, between them", 0.2f, 0.2f, true);
+        pose({{2, 1.0f}});
+        Expect(*renderer, "a target it hasn't, ignored", 0.2f, 0.2f, true);
+        pose({});
+        Expect(*renderer, "none weighed, at rest", 0.0f, 0.0f, true);
+        // Between a tick lifting it and one moving it right, the weights blend: halfway, between the two.
+        pose({{0, 1.0f}});
+        pose({{1, 1.0f}});
+        renderer->DrawBetweenTicks(0.5f);
+        Expect(*renderer, "halfway between two targets, between them", 0.2f, 0.2f, true);
+        Expect(*renderer, "halfway, not at the last", 0.4f, 0.0f, false);
+        renderer->DrawBetweenTicks(1.0f);
+        Expect(*renderer, "at the last tick, moved right", 0.4f, 0.0f, true);
     }
     std::puts(g_failures == 0 ? "skinning: passed" : "skinning: FAILED");
     return g_failures == 0 ? 0 : 1;

@@ -112,6 +112,8 @@ struct Tick {
         std::uint32_t vertex_count = 0;
         std::uint32_t first_joint = 0;  /**< Into joints. */
         std::uint32_t joint_count = 0;  /**< 0 for vertices given. */
+        std::uint32_t first_morph = 0;  /**< Into morphs: the morph targets the pose weighs. */
+        std::uint32_t morph_count = 0;
 
         bool Posed() const { return joint_count != 0; }
     };
@@ -210,6 +212,7 @@ struct Tick {
     std::optional<SunRecord> sun;
     std::vector<Vertex3D>      vertices;
     std::vector<Mat4>          joints; /**< Skinned meshes' poses, each joint's matrix. */
+    std::vector<MorphWeight>   morphs; /**< And the morph targets they weigh. */
     std::vector<std::uint32_t> indices;
     std::vector<Vertex2D>      flat_vertices;
     std::vector<std::uint8_t>  pixels;
@@ -248,6 +251,7 @@ struct Tick {
         sun.reset();
         vertices.clear();
         joints.clear();
+        morphs.clear();
         indices.clear();
         flat_vertices.clear();
         pixels.clear();
@@ -280,6 +284,7 @@ struct Tick {
 
     std::span<const Vertex3D> Vertices(std::uint32_t first, std::uint32_t count) const { return std::span(vertices).subspan(first, count); }
     std::span<const Mat4>     Joints(const MeshUpdateRecord &update) const { return std::span(joints).subspan(update.first_joint, update.joint_count); }
+    std::span<const MorphWeight> Morphs(const MeshUpdateRecord &update) const { return std::span(morphs).subspan(update.first_morph, update.morph_count); }
     std::span<const std::uint32_t> Indices(const MeshRecord &record) const { return std::span(indices).subspan(record.first_index, record.index_count); }
     std::span<const Vertex2D> FlatVertices(const FlatRecord &record) const { return std::span(flat_vertices).subspan(record.first_vertex, record.vertex_count); }
 };

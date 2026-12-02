@@ -34,11 +34,20 @@ public:
     virtual MeshId CreateSkinnedMesh(std::span<const Vertex3D> vertices, std::span<const std::uint32_t> indices, std::span<const SkinWeights> weights,
                                      std::span<const Mat4> inverse_binds, std::span<const std::int32_t> parents = {}) = 0;
     /**
-     * Poses a skinned mesh: each joint's matrix, from the joint's space to the mesh's, in the order of its inverse binds. As UpdateMesh, it takes its
-     * place among the tick's draws, so a mesh drawn twice can be posed twice; between ticks the joints, not the vertices, move from the last pose to
-     * this one, each about its parent. Ignored with the wrong number of joints, or for a mesh made without a skin.
+     * Poses a skinned mesh: each joint's matrix, from the joint's space to the mesh's, in the order of its inverse binds; and with morph targets
+     * (MorphMesh), up to kMostMorphWeights of them weighed (a target named twice, or none, ignores the pose), added to its rest before its joints
+     * move it. As UpdateMesh, it takes its place among the
+     * tick's draws, so a mesh drawn twice can be posed twice; between ticks the joints, not the vertices, move from the last pose to this one, each
+     * about its parent, and the targets' weights blend. Ignored with the wrong number of joints, a target it hasn't or too many weights, or for a
+     * mesh made without a skin.
      */
-    virtual void PoseMesh(MeshId mesh, std::span<const Mat4> joints) = 0;
+    virtual void PoseMesh(MeshId mesh, std::span<const Mat4> joints, std::span<const MorphWeight> morphs = {}) = 0;
+    /**
+     * Gives a skinned mesh morph targets, once, before it's first posed: `targets` sets of an offset a vertex, target by target, each added to its
+     * rest positions as much as a pose weighs it (normals stay as they are). Ignored for a mesh made without a skin, one that has targets already,
+     * or offsets that aren't a set a vertex for each target.
+     */
+    virtual void MorphMesh(MeshId mesh, std::span<const Vec3> offsets, std::uint32_t targets) = 0;
 
     /** Starts a tick, or carries on with one that was never ended. */
     virtual void BeginTick() = 0;

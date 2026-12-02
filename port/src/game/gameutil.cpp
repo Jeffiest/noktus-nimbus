@@ -35,6 +35,7 @@
 #include "render/draw2d.hpp"
 #include "render/texture_registry.hpp"
 #include "render/types.hpp"
+#include "morph_draw.hpp"
 #include "skin_draw.hpp"
 #include "snd.hpp"
 #include "sound/backend.hpp"
@@ -317,6 +318,18 @@ Mot_List *MotionProc(CFrame *frame, MOTION_STATE *state, Mot_List *list) {
 
                 target->attr.remake_pending = 1;
                 frame_no = list->frame;
+
+                // Posed on the GPU (morph_draw.hpp): the moment noted for the visual's remake, the vertices left as they are.
+                if (morph_draw::Wants(target->GetVisual())) {
+                    morph_draw::Note(target->GetVisual(), {.first = list, .key = key, .next = next, .t = t});
+                    while (frame_no == list->frame) {
+                        list = list->next;
+                        if (list == nullptr) {
+                            return nullptr;
+                        }
+                    }
+                    return list;
+                }
 
                 if (!(t <= 0.0001f) && t < 0.9999f) {
                     while (frame_no == list->frame) {

@@ -350,6 +350,7 @@ struct Draw3DVisual {
     std::vector<uint32_t>               kept_indices;                       /**< Those, until its mesh is made skinned. */
     bool                                rewritten = false;                  /**< Its vertices have been rewritten since it was built. */
     bool                                skinned = false;                    /**< Its mesh is skinned, posed on the GPU. */
+    bool                                morphed = false;                    /**< Its mesh is posed by morph targets on the GPU (game/morph_draw.hpp). */
     bool                                skin_refused = false;               /**< Its mesh couldn't be made skinned: its vertices are rewritten instead. */
     bool                                immediate = false;                  /**< Whether the geometry is drawn per frame. */
     bool                                cache_strip_runs_on_finish = false; /**< Model builders opt in before finalization. */

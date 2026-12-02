@@ -17,6 +17,11 @@ struct SkinWeights {
 };
 /** A 4x4 matrix by columns, as sceVu0FMATRIX holds one. */
 using Matrix4 = std::array<float, 16>;
+/** One of a skinned mesh's morph targets (MorphMesh) and how much of it a pose takes; a pose weighs two at most, a key and the next. */
+struct MorphWeight {
+    std::uint32_t target = 0;
+    float         weight = 0.0f;
+};
 
 using gfx::AspectMode;
 using gfx::CompareOp;

@@ -18,7 +18,8 @@ public:
                                      std::span<const noktus::Mat4>, std::span<const std::int32_t>) override {
         return noktus::MeshId::None;
     }
-    void PoseMesh(noktus::MeshId, std::span<const noktus::Mat4>) override {}
+    void PoseMesh(noktus::MeshId, std::span<const noktus::Mat4>, std::span<const noktus::MorphWeight>) override {}
+    void MorphMesh(noktus::MeshId, std::span<const noktus::Vec3>, std::uint32_t) override {}
     void BeginTick() override {}
     void EndTick() override {}
     void SetCamera(const noktus::Camera &) override {}

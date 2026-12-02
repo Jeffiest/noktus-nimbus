@@ -2314,7 +2314,7 @@ bool NoktusSkinMesh(gfx::MeshHandle mesh, std::span<const gfx::Vertex3D> rest, s
     return true;
 }
 
-void NoktusPoseMesh(gfx::MeshHandle mesh, std::span<const render::Matrix4> joints) {
+void NoktusPoseMesh(gfx::MeshHandle mesh, std::span<const render::Matrix4> joints, std::span<const render::MorphWeight> morphs) {
     if (!NoktusOn()) {
         return;
     }
@@ -2323,7 +2323,28 @@ void NoktusPoseMesh(gfx::MeshHandle mesh, std::span<const render::Matrix4> joint
     const auto       found = mirror.meshes.find(mesh);
     if (found != mirror.meshes.end() && mirror.renderer) {
         const std::vector<noktus::Mat4> posed(joints.begin(), joints.end());
-        Guarded([&] { mirror.renderer->PoseMesh(found->second, posed); });
+        std::vector<noktus::MorphWeight> weighed;
+        for (const render::MorphWeight &morph : morphs) {
+            weighed.push_back({morph.target, morph.weight});
+        }
+        Guarded([&] { mirror.renderer->PoseMesh(found->second, posed, weighed); });
+    }
+}
+
+void NoktusMorphMesh(gfx::MeshHandle mesh, std::span<const std::array<float, 3>> offsets, std::uint32_t targets) {
+    if (!NoktusOn()) {
+        return;
+    }
+    Mirror          &mirror = State();
+    std::scoped_lock guard(mirror.lock);
+    const auto       found = mirror.meshes.find(mesh);
+    if (found != mirror.meshes.end() && mirror.renderer) {
+        std::vector<noktus::Vec3> moved;
+        moved.reserve(offsets.size());
+        for (const auto &offset : offsets) {
+            moved.push_back({offset[0], offset[1], offset[2]});
+        }
+        Guarded([&] { mirror.renderer->MorphMesh(found->second, moved, targets); });
     }
 }
 

@@ -379,6 +379,22 @@ shadow models stay the game's; the pack's model is drawn on them.
   levels at the edges of his hat and poncho; with a hat on his head's joint, his cap moved and his body's colour tinted, each shows as
   changed. `DC_PACK_MODELS_TRACE=1` lists which frames draw which of a pack's meshes.
 
+### Shape keys on the GPU
+
+Where a motion moves a model's vertices one by one (`MOTION_KEY_VERTEX`: the dungeons' animated objects, fishing Toan's line, a few fish
+and monsters; on the PAL disc 330 meshes, none skinned), the game no longer rewrites them on the CPU and sends the mesh again
+(`game/morph_draw.hpp`, M2). `MotionProc` notes the frame's key, next key and how far between; the visual's remake makes its mesh a skinned
+one with one joint at rest, gives it a morph target for each key of the motion the first time it meets it (each corner's offset from where it
+rests, from the keys in memory; the mesh made again with every target so far), and poses it with the key and the next weighed 1 - t and t,
+as `MotionProc` blends them. Noktus (`Renderer::MorphMesh`, `PoseMesh`'s morph weights) adds the weighed targets to the rest in skin.comp
+before the joints move it, and blends the weights between ticks, as it does joints. Normals stay as built, as the CPU's morphs leave them.
+A visual it can't morph (not kept, skinned, a shadow model's, channels keyed otherwise than the first, or motions moving different
+vertices, which the CPU leaves where the last motion put them) is moved on the CPU as before, from then on. It rides on GPU skinning's
+meshes: with `DC_GPU_SKINNING=0` every morph is on the CPU. On by
+default; `DC_GPU_MORPHS=0` moves them all on the CPU, for comparing; `DC_GPU_MORPHS_CHECK=1` says each visual morphed on the GPU or the CPU.
+Checked on the PAL disc: the dungeon and cutscene scenes, and the first four floors of every dungeon (48 tour stops, 8 with a morphing
+visual), identical to the CPU's, picture for picture.
+
 ### Occlusion from the shape
 
 Characters, monsters, townspeople and the shop's (`chara/`, a town's `chara/`, `dun/mainchara/`, `dun/monstor/`, `commenu/shopchara/`)

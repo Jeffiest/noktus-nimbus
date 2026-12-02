@@ -26,6 +26,7 @@
 #include "data/pack_models.hpp"
 #include "mdt.hpp"
 #include "pack_model_draw.hpp"
+#include "morph_draw.hpp"
 #include "skin_draw.hpp"
 #include "mglib.hpp"
 #include "platform/arena.hpp"
@@ -687,7 +688,12 @@ CVisualMDTVu1 *CreateVisual(u_int *data, CDataAlloc2<1> *alloc, int attr) {
     alloc->Align64();
     // A kept model may be skinned, posed on the GPU: its visuals keep their indices to be made skinned again from (skin_draw.hpp).
     skin_draw::Forget(visual);
-    const skin_draw::KeepIndices keep((attr & kAttrKeepModel) != 0 && (attr & kAttrShadow) == 0 && skin_draw::On());
+    morph_draw::Forget(visual);
+    // A shadow model's remake is its own (CVisualShadow): its vertex channels stay on the CPU, where its shadow volume reads them.
+    if ((attr & kAttrShadow) != 0) {
+        morph_draw::Refuse(visual);
+    }
+    const skin_draw::KeepIndices keep((attr & kAttrKeepModel) != 0 && (attr & kAttrShadow) == 0 && skin_draw::On());  // skinned, or morphed (morph_draw)
 
     auto *model = reinterpret_cast<MDT_HEADER *>(data);
 

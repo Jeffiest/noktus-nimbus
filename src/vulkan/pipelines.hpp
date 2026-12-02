@@ -40,6 +40,15 @@ struct GpuVertex3D {
     float px, py, pz, nx, ny, nz, u, v, r, g, b, a, occlusion;
 };
 
+// Matches skin.comp's Constants: its vertices, and the morph targets the pose weighs (MorphMesh): which, how much, how many.
+struct SkinConstants {
+    std::uint32_t vertex_count = 0;
+    std::uint32_t morph_count = 0;
+    std::uint32_t padding[2] = {};
+    std::uint32_t morph_targets[4] = {};
+    float         morph_weights[4] = {};
+};
+
 // Matches skin.comp's Influence: eight joints, two to a word, and their weights.
 struct GpuInfluence {
     std::uint32_t joints[4] = {};

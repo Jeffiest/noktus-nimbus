@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -250,7 +251,9 @@ void NoktusDestroyMesh(gfx::MeshHandle mesh);
 bool NoktusSkinMesh(gfx::MeshHandle mesh, std::span<const gfx::Vertex3D> rest, std::span<const std::uint32_t> indices, std::span<const render::SkinWeights> weights,
                     std::span<const render::Matrix4> inverse_binds, std::span<const std::int32_t> parents);
 /** Poses a mesh NoktusSkinMesh made skinned: each joint's matrix, in its place among the tick's draws. */
-void NoktusPoseMesh(gfx::MeshHandle mesh, std::span<const render::Matrix4> joints);
+void NoktusPoseMesh(gfx::MeshHandle mesh, std::span<const render::Matrix4> joints, std::span<const render::MorphWeight> morphs = {});
+/** A skinned mesh's morph targets (noktus::Renderer::MorphMesh). */
+void NoktusMorphMesh(gfx::MeshHandle mesh, std::span<const std::array<float, 3>> offsets, std::uint32_t targets);
 void NoktusDrawMesh(gfx::MeshHandle mesh, std::uint32_t first_index, std::uint32_t index_count, const gfx::MeshConstants &constants,
                     const gfx::TextureBinding &texture, const gfx::DrawState &state, const gfx::MeshTransform *transform);
 void NoktusDrawImmediate(std::span<const gfx::Vertex3D> vertices, std::span<const std::uint32_t> indices, const gfx::MeshConstants &constants,

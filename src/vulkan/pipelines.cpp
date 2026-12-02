@@ -205,7 +205,7 @@ Pipelines::Pipelines(VkDevice device, VkPhysicalDevice physical, std::filesystem
     compute.layout = cluster_layout_;
     Check(vkCreateComputePipelines(device_, cache_, 1, &compute, nullptr, &cluster_), "vkCreateComputePipelines");
     // Skinning: a skinned mesh posed on the GPU (skin.comp).
-    std::array<VkDescriptorSetLayoutBinding, 4> skin_bindings = {};
+    std::array<VkDescriptorSetLayoutBinding, 5> skin_bindings = {}; // rest, influences, palette, posed, morph targets
     for (std::uint32_t i = 0; i < skin_bindings.size(); i++) {
         skin_bindings[i].binding = i;
         skin_bindings[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
@@ -217,7 +217,7 @@ Pipelines::Pipelines(VkDevice device, VkPhysicalDevice physical, std::filesystem
     skin_set.bindingCount = static_cast<std::uint32_t>(skin_bindings.size());
     skin_set.pBindings = skin_bindings.data();
     Check(vkCreateDescriptorSetLayout(device_, &skin_set, nullptr, &skin_set_layout_), "vkCreateDescriptorSetLayout");
-    const VkPushConstantRange skin_push = {VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(std::uint32_t)};
+    const VkPushConstantRange skin_push = {VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(SkinConstants)};
     pipeline.pSetLayouts = &skin_set_layout_;
     pipeline.pushConstantRangeCount = 1;
     pipeline.pPushConstantRanges = &skin_push;

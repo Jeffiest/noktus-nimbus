@@ -41,8 +41,18 @@ layout(std430, set = 0, binding = 3) writeonly buffer Posed {
     Vertex posed[];
 };
 
+// Each morph target's offset for each vertex, target by target (MorphMesh); a pose adds the targets it weighs to the rest before the joints
+// move it. Normals stay as they are, as the game's own morphs leave them.
+layout(std430, set = 0, binding = 4) readonly buffer Targets {
+    vec4 offsets[];
+};
+
 layout(push_constant) uniform Constants {
-    uint vertex_count;
+    uint  vertex_count;
+    uint  morph_count;
+    uvec2 padding;
+    uvec4 morph_targets;
+    vec4  morph_weights;
 };
 
 void main() {
@@ -52,7 +62,10 @@ void main() {
     }
     Vertex          vertex = rest[index];
     const Influence influence = influences[index];
-    const vec3      position = vec3(vertex.px, vertex.py, vertex.pz);
+    vec3            position = vec3(vertex.px, vertex.py, vertex.pz);
+    for (uint m = 0; m < morph_count; m++) {
+        position += morph_weights[m] * offsets[morph_targets[m] * vertex_count + index].xyz;
+    }
     const vec3      normal = vec3(vertex.nx, vertex.ny, vertex.nz);
     vec3            moved = vec3(0.0);
     vec3            turned = vec3(0.0);

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstddef>
+#include <cstdint>
 #include <limits>
 #include <span>
 
@@ -220,6 +222,15 @@ struct SkinWeights {
     std::array<std::uint16_t, 8> joints{};
     std::array<float, 8>         weights{};
 };
+
+/** One of a mesh's morph targets and how much of it a pose takes (Renderer::MorphMesh, PoseMesh). */
+struct MorphWeight {
+    std::uint32_t target = 0;
+    float         weight = 0.0f;
+};
+
+/** How many morph targets a pose can weigh at once: a pose between two keys (a frame between ticks blends two poses, four at most). */
+inline constexpr std::size_t kMostMorphWeights = 2;
 
 struct Vertex2D {
     float x = 0.0f;

@@ -431,7 +431,11 @@ void LinkPoses(const Tick &before, const Tick &now, TickLink *link) {
             // A skinned mesh's joints move as its vertices would: a joint's place stepping further than the jump is a jump.
             const auto old_joints = before.Joints(a);
             const auto new_joints = now.Joints(b);
-            bool       same = true;
+            // Its morph targets weighed otherwise move it too.
+            const auto old_morphs = before.Morphs(a);
+            const auto new_morphs = now.Morphs(b);
+            bool       same = old_morphs.size() == new_morphs.size() &&
+                        std::ranges::equal(old_morphs, new_morphs, [](const MorphWeight &x, const MorphWeight &y) { return x.target == y.target && x.weight == y.weight; });
             bool       jumped = false;
             for (std::size_t j = 0; j < new_joints.size() && !jumped; j++) {
                 same = same && new_joints[j] == old_joints[j];

@@ -9,6 +9,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -23,6 +24,8 @@
 #include "render/renderer_calls.hpp"
 #include "render/types.hpp"
 #include "renderinfo.hpp"
+#include "gameutil.hpp"
+#include "morph_draw.hpp"
 #include "skin_draw.hpp"
 #include "texture.hpp"
 #include "tim2.hpp"
@@ -868,6 +871,120 @@ std::vector<uint32_t> CornerPositions(const Draw3DVisual &visual, const MdtView 
     return positions;
 }
 
+// A morphed mesh's one joint, at rest: it moves only by its targets.
+constexpr render::Matrix4 kRestJoint = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+
+// A frame's vertex channels (morph_draw.hpp) as morph targets of its mesh: a target for each key of the motion's, the offset of each corner from
+// where it rests, built the first time the motion is met (and the mesh made again with every target so far); then posed with the key and the
+// next weighed as MotionProc's t blends them. False, nothing changed, where the mesh can't be: not kept, skinned, or channels it can't read.
+bool MorphOnGpu(Draw3DVisual &visual, const MdtView &view, const void *self, const morph_draw::Pending &pending) {
+    const Mot_List *head = pending.first;
+    // GPU morphs ride on GPU skinning's meshes; with it off (DC_GPU_SKINNING=0), MotionProc2 may skin on the CPU what a morph would pose.
+    if (head == nullptr || !skin_draw::On() || visual.immediate || visual.skinned || visual.mesh == render::kNullMesh || visual.kept_indices.empty()) {
+        return false;
+    }
+    morph_draw::Targets &targets = morph_draw::TargetsOf(self);
+    // A motion by where its channels lie and what its first channel's keys hold: other motion data loaded at the same place is another motion.
+    std::uint64_t print = 0xcbf29ce484222325ull;
+    for (const std::byte byte : std::as_bytes(std::span(head->keys, head->key_count))) {
+        print = (print ^ static_cast<std::uint64_t>(byte)) * 0x100000001b3ull;
+    }
+    auto motion = targets.first.find(head);
+    if (motion != targets.first.end() && motion->second.print != print) {
+        targets.first.erase(motion);
+        motion = targets.first.end();
+    }
+    if (motion == targets.first.end()) {
+        const std::vector<uint32_t> corners = CornerPositions(visual, view);
+        if (corners.size() != visual.vertices.size() || head->key_count == 0) {
+            return false;
+        }
+        // Each MDT vertex the channels move, and by which; every channel keyed as the first is (MotionProc reads them all by its keys).
+        std::unordered_map<uint32_t, const Mot_List *> moved;
+        std::vector<uint32_t>                          moved_set;
+        for (const Mot_List *channel = head; channel != nullptr && channel->frame == head->frame; channel = channel->next) {
+            if (channel->type != MOTION_KEY_VERTEX || channel->key_count != head->key_count || channel->target == 0 ||
+                channel->target > static_cast<u32>(view.header->vertex_num)) {
+                return false;
+            }
+            moved[channel->target - 1] = channel;
+            moved_set.push_back(channel->target - 1);
+        }
+        // On the CPU a vertex one motion moved and the next doesn't stays where the first left it; targets measured from rest would put it back.
+        // Every motion of the visual moving the same vertices, the two agree; otherwise it stays on the CPU.
+        std::ranges::sort(moved_set);
+        moved_set.erase(std::unique(moved_set.begin(), moved_set.end()), moved_set.end());
+        if (!targets.first.empty() && moved_set != targets.moved) {
+            return false;
+        }
+        const auto first = static_cast<uint32_t>(targets.count);
+        for (u32 key = 0; key < head->key_count; key++) {
+            for (const uint32_t corner : corners) {
+                const auto found = moved.find(corner);
+                if (found == moved.end()) {
+                    targets.offsets.push_back({0.0f, 0.0f, 0.0f});
+                    continue;
+                }
+                const float *to = found->second->keys[key].value;
+                const float *rest = view.vertex[corner];
+                targets.offsets.push_back({to[0] - rest[0], to[1] - rest[1], to[2] - rest[2]});
+            }
+        }
+        targets.count += head->key_count;
+        targets.moved = std::move(moved_set);
+        // Made again with every target so far: a mesh takes its targets once, before it's posed.
+        const std::vector<render::SkinWeights> weights(visual.vertices.size(), [] {
+            render::SkinWeights whole;
+            whole.weights[0] = 1.0f;
+            return whole;
+        }());
+        const std::array<render::Matrix4, 1> binds = {kRestJoint};
+        const std::array<int32_t, 1>         parents = {-1};
+        if (!render::SkinMesh(visual.mesh, visual.vertices, visual.kept_indices, weights, binds, parents)) {
+            targets.offsets.resize(static_cast<std::size_t>(first) * visual.vertices.size());
+            targets.count = first;
+            return false;
+        }
+        render::MorphMesh(visual.mesh, targets.offsets, targets.count);
+        motion = targets.first.emplace(head, morph_draw::Targets::Motion{first, print}).first;
+        visual.morphed = true;
+    }
+    // As MotionProc blends: the key alone near its start, the next alone near its end, between them by t.
+    const uint32_t                  base = motion->second.first;
+    std::vector<render::MorphWeight> weighed;
+    if (pending.t <= 0.0001f || pending.key == pending.next) {
+        weighed.push_back({base + static_cast<uint32_t>(pending.key), 1.0f});
+    } else if (!(pending.t < 0.9999f)) {
+        weighed.push_back({base + static_cast<uint32_t>(pending.next), 1.0f});
+    } else {
+        weighed.push_back({base + static_cast<uint32_t>(pending.key), 1.0f - pending.t});
+        weighed.push_back({base + static_cast<uint32_t>(pending.next), pending.t});
+    }
+    const std::array<render::Matrix4, 1> joint = {kRestJoint};
+    render::PoseMesh(visual.mesh, joint, weighed);
+    return true;
+}
+
+// The vertex channels' moment as MotionProc set it on the CPU: each channel's vertex between its key and the next.
+void MorphOnCpu(const MdtView &view, const morph_draw::Pending &pending) {
+    const Mot_List *channel = pending.first;
+    if (channel == nullptr) {
+        return;
+    }
+    const u32   frame = channel->frame;
+    const float t = pending.t;
+    for (; channel != nullptr && channel->frame == frame; channel = channel->next) {
+        float *vertex = view.vertex[channel->target - 1];
+        if (!(t <= 0.0001f) && t < 0.9999f) {
+            sceVu0InterVectorXYZ(vertex, channel->keys[pending.next].value, channel->keys[pending.key].value, t);
+        } else if (t <= 0.0001f) {
+            sceVu0CopyVectorXYZ(vertex, channel->keys[pending.key].value);
+        } else {
+            sceVu0CopyVectorXYZ(vertex, channel->keys[pending.next].value);
+        }
+    }
+}
+
 std::vector<render::SkinWeights> CornerWeights(const Draw3DVisual &visual, const MdtView &view, const skin_draw::Skin &skin, std::size_t *folded) {
     std::vector<render::SkinWeights> weights(visual.vertices.size());
     const std::vector<uint32_t>      positions = CornerPositions(visual, view);
@@ -968,6 +1085,8 @@ void CheckPose(const void *owner, const Draw3DVisual &visual, const MdtView &vie
 }
 
 void RemakeFromStrips(Draw3DVisual &visual, const MdtView &view, bool posed);
+bool MorphOnGpu(Draw3DVisual &visual, const MdtView &view, const void *self, const morph_draw::Pending &pending);
+void MorphOnCpu(const MdtView &view, const morph_draw::Pending &pending);
 void RemakeFromSources(Draw3DVisual &visual, const MdtView &view, bool posed);
 
 } // namespace
@@ -994,11 +1113,27 @@ int CVisualVu1::CreateVUdataFromMDTRemake(u_int *block, u_int *data, int /*unkno
     } else if (skin == nullptr && visual->skinned && !visual->rewritten && skin_draw::Checking()) {
         std::println(stderr, "skinning check: a model made skinned is rewritten on the CPU: its pass changed or was cut short");
     }
-    // Kept only to make the mesh skinned: once it is, or won't be, let go.
-    if (visual->skinned || skin == nullptr) {
+    // Vertex channels (morph_draw.hpp): the mesh posed by morph targets on the GPU, or, where it can't be, its vertices moved on the CPU as
+    // MotionProc moved them before.
+    if (const std::optional<morph_draw::Pending> morph = morph_draw::On() ? morph_draw::Take(this) : std::nullopt) {
+        const bool was_morphed = visual->morphed;
+        if (skin != nullptr || !MorphOnGpu(*visual, view, this, *morph)) {
+            morph_draw::Refuse(this);
+            MorphOnCpu(view, *morph);
+            // Morphed before: from now on its vertices are the CPU's, uploaded with every remake (nothing poses the mesh again).
+            visual->morphed = false;
+            if (morph_draw::Checking()) {
+                morph_draw::Counted(false);
+            }
+        } else if (!was_morphed && morph_draw::Checking()) {
+            morph_draw::Counted(true);
+        }
+    }
+    // Kept only to make the mesh skinned, or morphed (again, for a motion it hasn't met): once it is skinned, or can be neither, let go.
+    if (visual->skinned || (skin == nullptr && !morph_draw::Wants(this))) {
         visual->kept_indices = {};
     }
-    const bool posed = skin != nullptr && visual->skinned;
+    const bool posed = (skin != nullptr && visual->skinned) || visual->morphed;
     if (!visual->mdt_sources.empty()) {
         RemakeFromSources(*visual, view, posed);
     } else {
@@ -1006,7 +1141,9 @@ int CVisualVu1::CreateVUdataFromMDTRemake(u_int *block, u_int *data, int /*unkno
     }
     // Record stationary poses too: a display frame needs both ends when animation starts or stops.
     Draw3DInvalidateStripRuns(*visual);
-    if (posed) {
+    if (posed && visual->morphed) {
+        // Posed by MorphOnGpu, or holding its last pose.
+    } else if (posed) {
         const std::vector<render::Matrix4> joints = skin_draw::Joints(*skin);
         if (skin_draw::Checking()) {
             CheckPose(this, *visual, view, *skin, joints);

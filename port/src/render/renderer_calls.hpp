@@ -269,9 +269,14 @@ inline bool SkinMesh(gfx::MeshHandle mesh, std::span<const gfx::Vertex3D> rest, 
     return NoktusSkinMesh(mesh, rest, indices, weights, inverse_binds, parents);
 }
 
-/** A skinned mesh posed: each joint's matrix, in its place among the tick's draws. */
-inline void PoseMesh(gfx::MeshHandle mesh, std::span<const Matrix4> joints) {
-    NoktusPoseMesh(mesh, joints);
+/** A skinned mesh posed: each joint's matrix, and the morph targets it weighs, in its place among the tick's draws. */
+inline void PoseMesh(gfx::MeshHandle mesh, std::span<const Matrix4> joints, std::span<const MorphWeight> morphs = {}) {
+    NoktusPoseMesh(mesh, joints, morphs);
+}
+
+/** A skinned mesh's morph targets, once, before it's posed: an offset a vertex for each target, target by target. */
+inline void MorphMesh(gfx::MeshHandle mesh, std::span<const std::array<float, 3>> offsets, std::uint32_t targets) {
+    NoktusMorphMesh(mesh, offsets, targets);
 }
 
 inline void Clear(bool color, const std::uint8_t *rgba, bool depth, float depth_value, const gfx::LogicalRect *rect = nullptr) {

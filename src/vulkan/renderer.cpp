@@ -541,15 +541,31 @@ public:
         return id;
     }
 
-    void PoseMesh(MeshId id, std::span<const Mat4> joints) override {
+    void PoseMesh(MeshId id, std::span<const Mat4> joints, std::span<const MorphWeight> morphs) override {
         const auto facts = known_meshes_.find(id);
-        if (facts == known_meshes_.end() || facts->second.inverse_binds.empty() || joints.size() != facts->second.inverse_binds.size()) {
+        if (facts == known_meshes_.end() || facts->second.inverse_binds.empty() || joints.size() != facts->second.inverse_binds.size() ||
+            morphs.size() > kMostMorphWeights) {
             return;
         }
-        // Each posed point is its rest place carried by its joints, weighed, and what's left at rest: within the boxes the joints carry the rest's
-        // box to, and the rest's own.
-        const Bounds &rest = facts->second.rest;
-        Bounds        posed = rest;
+        float reach = 0.0f; // how far the targets can carry the rest, at most
+        for (std::size_t m = 0; m < morphs.size(); m++) {
+            if (morphs[m].target >= facts->second.targets || !std::isfinite(morphs[m].weight) || (m > 0 && morphs[m].target == morphs[0].target)) {
+                return;
+            }
+            reach += std::fabs(morphs[m].weight);
+        }
+        // Each posed point is its rest place, moved by its targets, carried by its joints, weighed, and what's left at rest: within the boxes the
+        // joints carry the rest's box to (grown by as far as the targets reach), and that box's own.
+        Bounds rest = facts->second.rest;
+        if (reach > 0.0f && !rest.Empty()) {
+            // Either way along each axis as far as the offsets go either way: a weight below 0 turns an offset about.
+            const Vec3 &low = facts->second.morph_low;
+            const Vec3 &high = facts->second.morph_high;
+            const Vec3  most = {std::max(-low.x, high.x), std::max(-low.y, high.y), std::max(-low.z, high.z)};
+            rest.low = {rest.low.x - reach * most.x, rest.low.y - reach * most.y, rest.low.z - reach * most.z};
+            rest.high = {rest.high.x + reach * most.x, rest.high.y + reach * most.y, rest.high.z + reach * most.z};
+        }
+        Bounds posed = rest;
         if (!rest.Empty()) {
             for (std::size_t j = 0; j < joints.size(); j++) {
                 const Mat4 skin = Multiply(joints[j], facts->second.inverse_binds[j]);
@@ -565,7 +581,10 @@ public:
         if (Describing()) {
             const auto first_joint = static_cast<std::uint32_t>(tick_->joints.size());
             tick_->joints.insert(tick_->joints.end(), joints.begin(), joints.end());
-            tick_->mesh_updates.push_back({.mesh = id, .first_joint = first_joint, .joint_count = static_cast<std::uint32_t>(joints.size())});
+            const auto first_morph = static_cast<std::uint32_t>(tick_->morphs.size());
+            tick_->morphs.insert(tick_->morphs.end(), morphs.begin(), morphs.end());
+            tick_->mesh_updates.push_back({.mesh = id, .first_joint = first_joint, .joint_count = static_cast<std::uint32_t>(joints.size()),
+                                           .first_morph = first_morph, .morph_count = static_cast<std::uint32_t>(morphs.size())});
             tick_->Record(Tick::UpdateMesh{static_cast<std::uint32_t>(tick_->mesh_updates.size() - 1)}, PassNow());
             return;
         }
@@ -576,8 +595,36 @@ public:
         Buffer                 staging = gpu_.MakeBuffer(bytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
         WritePalette(static_cast<GpuJoint *>(staging.mapped), mesh, joints);
         mesh.fresh = 2;
-        Recording([&](VkCommandBuffer commands) { RecordSkin(commands, mesh, mesh.vertices.buffer, staging.buffer, 0, bytes); });
+        Recording([&](VkCommandBuffer commands) { RecordSkin(commands, mesh, mesh.vertices.buffer, staging.buffer, 0, bytes, morphs); });
         gpu_.DestroyBuffer(staging);
+    }
+
+    void MorphMesh(MeshId id, std::span<const Vec3> offsets, std::uint32_t targets) override {
+        const auto facts = known_meshes_.find(id);
+        if (facts == known_meshes_.end() || facts->second.inverse_binds.empty() || facts->second.targets != 0 || targets == 0 ||
+            offsets.size() != static_cast<std::size_t>(targets) * facts->second.vertices) {
+            return;
+        }
+        Vec3 low{};
+        Vec3 high{};
+        for (const Vec3 &offset : offsets) {
+            low = {std::min(low.x, offset.x), std::min(low.y, offset.y), std::min(low.z, offset.z)};
+            high = {std::max(high.x, offset.x), std::max(high.y, offset.y), std::max(high.z, offset.z)};
+        }
+        const std::scoped_lock gpu(gpu_lock_);
+        Mesh                  &mesh = meshes_.at(id);
+        mesh.targets = gpu_.MakeBuffer(std::max<VkDeviceSize>(offsets.size() * 4 * sizeof(float), 16), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+        auto *out = static_cast<float *>(mesh.targets.mapped);
+        for (std::size_t i = 0; i < offsets.size(); i++) {
+            out[i * 4] = offsets[i].x;
+            out[i * 4 + 1] = offsets[i].y;
+            out[i * 4 + 2] = offsets[i].z;
+            out[i * 4 + 3] = 0.0f;
+        }
+        mesh.target_count = targets;
+        facts->second.targets = targets;
+        facts->second.morph_low = low;
+        facts->second.morph_high = high;
     }
 
     SurfaceId Surface(const SurfaceDesc &desc) override {
@@ -1330,6 +1377,8 @@ private:
         Buffer      influences; // skinned: each vertex's joints and weights (skin.comp's Influence)
         std::vector<Mat4> inverse_binds; // skinned: each joint's, from the mesh's space to the joint's at rest
         std::vector<std::int32_t> parents; // skinned: each joint's parent among them, -1 for none, before it
+        Buffer      targets;      // skinned, with morph targets (MorphMesh): each target's offset for each vertex, as vec4s
+        std::uint32_t target_count = 0;
         Buffer      previous; // with motion, once posed: where the frame shown before drew its vertices, laid out as vertices is
         std::uint8_t fresh = 0; // frames that count still to keep it for: written in this one or the one before, it may have moved
     };
@@ -1491,6 +1540,9 @@ private:
         Bounds      bounds;           // every point it has held
         std::vector<Mat4> inverse_binds; // skinned: as Mesh's, for the box a pose can reach
         Bounds      rest;             // skinned: its vertices at rest
+        std::uint32_t targets = 0;    // with morph targets: how many
+        Vec3        morph_low{};      // and the least and most of their offsets, each way, for the box a weighed pose can reach
+        Vec3        morph_high{};
     };
 
     const TextureFacts *LiveTexture(TextureId id) const {
@@ -1590,7 +1642,7 @@ private:
         const auto found = meshes_.find(id);
         Retiring().retired_buffers.push_back(found->second.vertices);
         Retiring().retired_buffers.push_back(found->second.indices);
-        for (const Buffer *kept : {&found->second.previous, &found->second.rest, &found->second.influences}) {
+        for (const Buffer *kept : {&found->second.previous, &found->second.rest, &found->second.influences, &found->second.targets}) {
             if (kept->buffer != VK_NULL_HANDLE) {
                 Retiring().retired_buffers.push_back(*kept);
             }
@@ -2624,6 +2676,9 @@ private:
         now.joint_first.assign(tick.mesh_updates.size(), 0);
         now.joint_count.assign(tick.mesh_updates.size(), 0);
         now.joints.clear();
+        now.morph_first.assign(tick.mesh_updates.size(), 0);
+        now.morph_count.assign(tick.mesh_updates.size(), 0);
+        now.morphs.clear();
     }
 
     // Where the frame before found what this frame's record (or view) is, or -1.
@@ -4819,13 +4874,17 @@ private:
 
     // A skinned mesh posed: between ticks, its joints a way from the pose it moves on from to this one.
     void RunPose(const Tick &tick, const Tick::MeshUpdateRecord &update, std::size_t index) {
-        std::span<const Mat4> joints = tick.Joints(update);
-        bool                  place = true;
+        std::span<const Mat4>        joints = tick.Joints(update);
+        std::span<const MorphWeight> morphs = tick.Morphs(update);
+        bool                         place = true;
         if (moment_ != nullptr) {
             const std::int32_t pose = Moving() ? link_.poses[index] : -1;
             if (pose >= 0) {
-                BlendJoints(meshes_.at(update.mesh), before_->Joints(before_->mesh_updates[static_cast<std::size_t>(pose)]), joints, moment_->at);
+                const Tick::MeshUpdateRecord &earlier = before_->mesh_updates[static_cast<std::size_t>(pose)];
+                BlendJoints(meshes_.at(update.mesh), before_->Joints(earlier), joints, moment_->at);
                 joints = blended_joints_;
+                BlendMorphs(before_->Morphs(earlier), morphs, moment_->at, &blended_morphs_);
+                morphs = blended_morphs_;
             } else if (rewrites_.repeated[index] == 0) {
                 place = false; // the mesh already holds it, and only a mesh posed more than once in the tick needs each pose again
             }
@@ -4833,10 +4892,30 @@ private:
         Mesh &mesh = meshes_.at(update.mesh);
         if (place) {
             mesh.fresh = 2;
-            Skin(mesh, mesh.vertices.buffer, joints);
+            Skin(mesh, mesh.vertices.buffer, joints, morphs);
         }
         if (keeps_history_) {
-            PreviousPose(update, index, joints);
+            PreviousPose(update, index, joints, morphs);
+        }
+    }
+
+    // The targets a pose a way between two weighs: each target's weight in either, blended (four at most, two from each).
+    static void BlendMorphs(std::span<const MorphWeight> from, std::span<const MorphWeight> to, float moment, std::vector<MorphWeight> *out) {
+        out->clear();
+        const auto add = [&](std::uint32_t target, float weight) {
+            for (MorphWeight &had : *out) {
+                if (had.target == target) {
+                    had.weight += weight;
+                    return;
+                }
+            }
+            out->push_back({target, weight});
+        };
+        for (const MorphWeight &morph : from) {
+            add(morph.target, morph.weight * (1.0f - moment));
+        }
+        for (const MorphWeight &morph : to) {
+            add(morph.target, morph.weight * moment);
         }
     }
 
@@ -4859,7 +4938,7 @@ private:
     }
 
     // As PlacePrevious, for a skinned mesh: posed in its previous positions as the frame shown before posed it, its joints kept for the next frame.
-    void PreviousPose(const Tick::MeshUpdateRecord &update, std::size_t index, std::span<const Mat4> joints) {
+    void PreviousPose(const Tick::MeshUpdateRecord &update, std::size_t index, std::span<const Mat4> joints, std::span<const MorphWeight> morphs) {
         Mesh &mesh = meshes_.at(update.mesh);
         KeepPrevious(mesh);
         mesh.fresh = 2;
@@ -4867,13 +4946,18 @@ private:
         now.joint_first[index] = static_cast<std::uint32_t>(now.joints.size());
         now.joint_count[index] = static_cast<std::uint32_t>(joints.size());
         now.joints.insert(now.joints.end(), joints.begin(), joints.end());
-        const History        &before = history_[history_now_ ^ 1];
-        const std::int32_t    earlier = Earlier(link_.poses, index);
-        std::span<const Mat4> was = joints;
+        now.morph_first[index] = static_cast<std::uint32_t>(now.morphs.size());
+        now.morph_count[index] = static_cast<std::uint32_t>(morphs.size());
+        now.morphs.insert(now.morphs.end(), morphs.begin(), morphs.end());
+        const History               &before = history_[history_now_ ^ 1];
+        const std::int32_t           earlier = Earlier(link_.poses, index);
+        std::span<const Mat4>        was = joints;
+        std::span<const MorphWeight> was_morphed = morphs;
         if (earlier >= 0 && static_cast<std::size_t>(earlier) < before.joint_count.size() && before.joint_count[static_cast<std::size_t>(earlier)] == joints.size()) {
             was = std::span(before.joints).subspan(before.joint_first[static_cast<std::size_t>(earlier)], joints.size());
+            was_morphed = std::span(before.morphs).subspan(before.morph_first[static_cast<std::size_t>(earlier)], before.morph_count[static_cast<std::size_t>(earlier)]);
         }
-        Skin(mesh, mesh.previous.buffer, was, false);
+        Skin(mesh, mesh.previous.buffer, was, was_morphed, false);
     }
 
     // A mesh's previous positions, made the first time it's posed: everything else in it stands where the mesh has it.
@@ -4918,7 +5002,7 @@ private:
     }
 
     // Poses a skinned mesh into one of its vertex buffers, in its place among the frame's commands. seen: as PlaceInBuffer's.
-    void Skin(const Mesh &mesh, VkBuffer target, std::span<const Mat4> joints, bool seen = true) {
+    void Skin(const Mesh &mesh, VkBuffer target, std::span<const Mat4> joints, std::span<const MorphWeight> morphs, bool seen = true) {
         Frame             &frame = frames_[frame_index_];
         const VkDeviceSize bytes = joints.size() * sizeof(GpuJoint);
         const VkDeviceSize offset = (uploads_used_ + kStorageAlignment - 1) & ~(kStorageAlignment - 1);
@@ -4940,10 +5024,11 @@ private:
             uploads_used_ = offset + bytes;
         }
         WritePalette(out, mesh, joints);
-        Recording([&](VkCommandBuffer commands) { RecordSkin(commands, mesh, target, palette, at, bytes); });
+        Recording([&](VkCommandBuffer commands) { RecordSkin(commands, mesh, target, palette, at, bytes, morphs); });
     }
 
-    void RecordSkin(VkCommandBuffer commands, const Mesh &mesh, VkBuffer target, VkBuffer palette, VkDeviceSize offset, VkDeviceSize bytes) const {
+    void RecordSkin(VkCommandBuffer commands, const Mesh &mesh, VkBuffer target, VkBuffer palette, VkDeviceSize offset, VkDeviceSize bytes,
+                    std::span<const MorphWeight> morphs) const {
         // What drew from or copied the target before this has finished with it.
         VkMemoryBarrier2 before = {VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
         before.srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
@@ -4956,10 +5041,13 @@ private:
         vkCmdPipelineBarrier2(commands, &dependency);
         vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_COMPUTE, pipelines_.Skin());
         const VkDeviceSize                          vertex_bytes = std::max<VkDeviceSize>(mesh.vertex_count * sizeof(GpuVertex3D), 16);
-        const std::array<VkDescriptorBufferInfo, 4> buffers = {VkDescriptorBufferInfo{mesh.rest.buffer, 0, vertex_bytes},
+        // A mesh without targets binds its rest in their place, never read: no weights are given.
+        const VkBuffer                              targets = mesh.targets.buffer != VK_NULL_HANDLE ? mesh.targets.buffer : mesh.rest.buffer;
+        const std::array<VkDescriptorBufferInfo, 5> buffers = {VkDescriptorBufferInfo{mesh.rest.buffer, 0, vertex_bytes},
                                                                VkDescriptorBufferInfo{mesh.influences.buffer, 0, VK_WHOLE_SIZE},
-                                                               VkDescriptorBufferInfo{palette, offset, bytes}, VkDescriptorBufferInfo{target, 0, vertex_bytes}};
-        std::array<VkWriteDescriptorSet, 4> writes = {};
+                                                               VkDescriptorBufferInfo{palette, offset, bytes}, VkDescriptorBufferInfo{target, 0, vertex_bytes},
+                                                               VkDescriptorBufferInfo{targets, 0, VK_WHOLE_SIZE}};
+        std::array<VkWriteDescriptorSet, 5> writes = {};
         for (std::uint32_t i = 0; i < writes.size(); i++) {
             writes[i] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
             writes[i].dstBinding = i;
@@ -4968,9 +5056,17 @@ private:
             writes[i].pBufferInfo = &buffers[i];
         }
         pipelines_.PushDescriptors()(commands, VK_PIPELINE_BIND_POINT_COMPUTE, pipelines_.SkinLayout(), 0, static_cast<std::uint32_t>(writes.size()), writes.data());
-        const auto count = static_cast<std::uint32_t>(mesh.vertex_count);
-        vkCmdPushConstants(commands, pipelines_.SkinLayout(), VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(count), &count);
-        vkCmdDispatch(commands, (count + 63) / 64, 1, 1);
+        SkinConstants constants;
+        constants.vertex_count = static_cast<std::uint32_t>(mesh.vertex_count);
+        for (const MorphWeight &morph : morphs) {
+            if (mesh.target_count != 0 && morph.target < mesh.target_count && constants.morph_count < std::size(constants.morph_targets) && morph.weight != 0.0f) {
+                constants.morph_targets[constants.morph_count] = morph.target;
+                constants.morph_weights[constants.morph_count] = morph.weight;
+                constants.morph_count++;
+            }
+        }
+        vkCmdPushConstants(commands, pipelines_.SkinLayout(), VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(constants), &constants);
+        vkCmdDispatch(commands, (constants.vertex_count + 63) / 64, 1, 1);
         CopiesDone(commands);
     }
 
@@ -5070,7 +5166,7 @@ private:
                 if (update.Posed()) {
                     Mesh &mesh = meshes_.at(update.mesh);
                     mesh.fresh = 2;
-                    Skin(mesh, mesh.vertices.buffer, tick.Joints(update));
+                    Skin(mesh, mesh.vertices.buffer, tick.Joints(update), tick.Morphs(update));
                 } else {
                     PlaceInMesh(update, tick.Vertices(update.first_vertex, update.vertex_count));
                 }
@@ -7201,7 +7297,7 @@ private:
         for (auto &[id, mesh] : meshes_) {
             gpu_.DestroyBuffer(mesh.vertices);
             gpu_.DestroyBuffer(mesh.indices);
-            for (Buffer *kept : {&mesh.previous, &mesh.rest, &mesh.influences}) {
+            for (Buffer *kept : {&mesh.previous, &mesh.rest, &mesh.influences, &mesh.targets}) {
                 if (kept->buffer != VK_NULL_HANDLE) {
                     gpu_.DestroyBuffer(*kept);
                 }
@@ -8083,6 +8179,9 @@ private:
         std::vector<std::uint32_t> joint_first;    // per mesh update that posed a skinned mesh, into joints, for the pose as drawn
         std::vector<std::uint32_t> joint_count;
         std::vector<Mat4>          joints;
+        std::vector<std::uint32_t> morph_first;    // and the morph targets it weighed
+        std::vector<std::uint32_t> morph_count;
+        std::vector<MorphWeight>   morphs;
     };
     enum class Follows : std::uint8_t { Nothing, SameTick, NextTick };
     std::array<History, 2>                history_;          // the frame being drawn, and the one before
@@ -8251,6 +8350,7 @@ private:
     std::vector<Vertex2D>                 earlier_carried_;
     std::vector<Vertex3D>                 blended_;
     std::vector<Mat4>                     blended_joints_; // render thread: a skinned mesh's joints between two ticks' poses
+    std::vector<MorphWeight>              blended_morphs_; // and the morph targets it weighs
     std::vector<Vertex2D>                 carried_;
     std::map<TextureId, Twin>             twins_;
     std::int32_t                          scene_ = -1;
