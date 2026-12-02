@@ -4,12 +4,13 @@
 
 layout(local_size_x = 64) in;
 
-// As GpuVertex3D: position, normal, uv, colour.
+// As GpuVertex3D: position, normal, uv, colour, baked occlusion.
 struct Vertex {
     float px, py, pz;
     float nx, ny, nz;
     float u, v;
     float r, g, b, a;
+    float occlusion;
 };
 
 // Eight joints, two to a word, and their weights.

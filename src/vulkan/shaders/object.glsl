@@ -27,6 +27,7 @@ const uint kObjectFogged = 4u;
 const uint kObjectTextured = 8u;
 const uint kObjectScreenUv = 16u;
 const uint kObjectWorldUv = 32u;
+const uint kObjectVertexOcclusion = 32768u; // lit, its vertices' occlusion baked from its shape (a_occlusion) taking its ambient down
 const uint kObjectDetailOcclusion = 16384u; // lit, with an occlusion map (binding 10) taking its ambient down
 const uint kObjectDetail = 8192u;       // lit, with a normal map (binding 9) tilting its normal at each pixel
 const uint kObjectWaterPattern = 4096u; // water with a pattern of its own (binding 8), at its uvs, which are no ripple

@@ -69,6 +69,7 @@ struct Mesh {
     std::vector<std::array<float, 2>>         uvs;      /**< As the MDT has them, before the game scales them to its texture. */
     std::vector<std::array<float, 4>>         colours;  /**< Empty where the MDT has none. */
     std::vector<std::array<std::uint16_t, 4>> sources;  /**< Per vertex: the MDT's position, normal, texture coordinate and colour (0xFFFF none). */
+    std::vector<float>                        occlusion; /**< Per vertex, a world model's from its shape: 1 open, 0 closed in. Empty where it has none. */
     std::vector<Run>                          runs;
 };
 

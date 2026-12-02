@@ -61,6 +61,7 @@ struct PrimitiveTable {
     Span                         colour;
     Span                         source;
     Span                         indices;
+    Span                         occlusion; // a world model's, from its shape (convert/vertex_occlusion.hpp)
 };
 
 struct BundleTable {
@@ -245,6 +246,7 @@ std::shared_ptr<BundleTable> LoadBundle(const std::string &bundle) {
             entry.uv = attribute("TEXCOORD_0");
             entry.colour = attribute("COLOR_0");
             entry.source = attribute("_SOURCE");
+            entry.occlusion = attribute("_OCCLUSION");
             entry.indices = span(primitive.indicesAccessor ? std::optional(*primitive.indicesAccessor) : std::nullopt);
             table->meshes[m].push_back(entry);
         }
@@ -373,6 +375,30 @@ std::shared_ptr<const Mesh> Read(const BundleTable &table, const Place &place) {
         mesh->colours.insert(mesh->colours.end(), colours.begin(), colours.end());
         mesh->sources.insert(mesh->sources.end(), sources.begin(), sources.end());
         mesh->runs.push_back(std::move(run));
+    }
+    // The occlusion from the model's shape lies in a buffer of its own, after the rest: a read of its own, where every primitive has it.
+    if (std::ranges::all_of(primitives, [](const PrimitiveTable &p) {
+            return p.occlusion.present && p.occlusion.components == 1 && p.occlusion.type == fastgltf::ComponentType::UnsignedByte;
+        })) {
+        std::uint64_t first = ~0ull;
+        std::uint64_t last = 0;
+        for (const PrimitiveTable &primitive : primitives) {
+            first = std::min(first, primitive.occlusion.offset);
+            last = std::max(last, primitive.occlusion.offset + primitive.occlusion.count * primitive.occlusion.stride);
+        }
+        std::vector<std::uint8_t> shade(static_cast<std::size_t>(last - first));
+        bool                      whole = last > first && last - first <= kMostBytes && DataReadReadRange(table.bin, first, shade);
+        std::vector<float>        occlusion;
+        for (std::size_t p = 0; whole && p < primitives.size(); p++) {
+            std::vector<std::array<float, 1>> values;
+            whole = Decode(shade, first, primitives[p].occlusion, values) && values.size() == mesh->runs[p].vertex_count;
+            for (const auto &[value] : values) {
+                occlusion.push_back(value / 255.0f);
+            }
+        }
+        if (whole) {
+            mesh->occlusion = std::move(occlusion);
+        }
     }
     // A skinned mesh's vertices are in its model's space, its node's world at rest: back into the MDT's own, where the game draws them.
     if (table.skinned[place.node]) {

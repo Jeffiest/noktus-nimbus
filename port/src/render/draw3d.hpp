@@ -338,6 +338,7 @@ struct Draw3DVisual {
     std::vector<Draw3DStrip>    strips;                /**< Strips in draw order. */
     std::vector<Draw3DStripRun> strip_runs;            /**< Cached merged strip runs. */
     std::vector<gfx::Vertex3D>  vertices;              /**< Vertices as built. */
+    std::vector<float>          occlusion;             /**< The first vertices' occlusion baked from the model's shape (1 open), where its glTF has it. */
     std::vector<uint32_t>       indices;               /**< Kept only for immediate (per-frame) visuals. */
     /**
      * A shadow mesh's triangles' neighbours across each edge (corner i to i + 1): the one other

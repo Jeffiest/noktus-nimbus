@@ -960,21 +960,24 @@ VkPipeline Pipelines::MakeMaterial(const PipelineKey &key) const {
     const bool                                     previous = moving;
     const std::array<VkVertexInputBindingDescription, 2> bindings = {
         {{0, static_cast<std::uint32_t>(mesh ? sizeof(GpuVertex3D) : sizeof(GpuVertex)), VK_VERTEX_INPUT_RATE_VERTEX}, {1, sizeof(GpuVertex3D), VK_VERTEX_INPUT_RATE_VERTEX}}};
-    const std::array<VkVertexInputAttributeDescription, 5> attributes =
-        mesh ? std::array<VkVertexInputAttributeDescription, 5>{{{0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(GpuVertex3D, px)},
+    // The stream of the frame before last, so it can be left out; a mesh's baked occlusion (location 5) before it.
+    const std::array<VkVertexInputAttributeDescription, 6> attributes =
+        mesh ? std::array<VkVertexInputAttributeDescription, 6>{{{0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(GpuVertex3D, px)},
                                                                  {1, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(GpuVertex3D, nx)},
                                                                  {2, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(GpuVertex3D, u)},
                                                                  {3, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(GpuVertex3D, r)},
+                                                                 {5, 0, VK_FORMAT_R32_SFLOAT, offsetof(GpuVertex3D, occlusion)},
                                                                  {4, 1, VK_FORMAT_R32G32B32_SFLOAT, 0}}}
-             : std::array<VkVertexInputAttributeDescription, 5>{{{0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(GpuVertex, x)},
+             : std::array<VkVertexInputAttributeDescription, 6>{{{0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(GpuVertex, x)},
                                                                  {1, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(GpuVertex, u)},
                                                                  {2, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(GpuVertex, r)},
                                                                  {3, 0, VK_FORMAT_R32_SFLOAT, offsetof(GpuVertex, fog)},
                                                                  {4, 1, VK_FORMAT_R32G32B32_SFLOAT, offsetof(GpuVertex, x)}}};
+    const std::uint32_t own = mesh ? 5u : 4u;
     VkPipelineVertexInputStateCreateInfo input = {VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
     input.vertexBindingDescriptionCount = previous ? 2u : 1u;
     input.pVertexBindingDescriptions = bindings.data();
-    input.vertexAttributeDescriptionCount = previous ? 5u : 4u;
+    input.vertexAttributeDescriptionCount = previous ? own + 1u : own;
     input.pVertexAttributeDescriptions = attributes.data();
     VkPipelineInputAssemblyStateCreateInfo assembly = {VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
     assembly.topology = lines ? VK_PRIMITIVE_TOPOLOGY_LINE_LIST : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;

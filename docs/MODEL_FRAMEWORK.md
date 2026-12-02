@@ -379,6 +379,27 @@ shadow models stay the game's; the pack's model is drawn on them.
   levels at the edges of his hat and poncho; with a hat on his head's joint, his cap moved and his body's colour tinted, each shows as
   changed. `DC_PACK_MODELS_TRACE=1` lists which frames draw which of a pack's meshes.
 
+### Occlusion from the shape
+
+Characters, monsters, townspeople and the shop's (`chara/`, a town's `chara/`, `dun/mainchara/`, `dun/monstor/`, `commenu/shopchara/`)
+carry ambient occlusion baked from their own shape, per vertex: a face under its hat's brim, a neck under a scarf, armpits, folds
+(`convert/vertex_occlusion.hpp`, the owner's choice of 2026-12-02 after Jeffie's measurements in issue 9). The screen-space occlusion
+leaves a character out of its own occlusion, so this is all there is of it. Per vertex suits them: their triangles are small beside the
+reach (1-3% of their surface on longer ones, where the world's is 97-99%, which is why the world isn't baked this way), their own uvs
+overlap and mirror too much to hold a map, and their art has almost none of it painted in.
+
+The model stage bakes each scene apart (a character's shadow model is a scene of its own), every drawn primitive placed at rest, a skinned
+one carried from its bind by its joints as linear blend skinning poses it. Vertices at one place facing one side, split among the strips with normals
+of their own, are baked once, facing as their normals do together (a card's two sides apart), so the game's faceting doesn't show in it (the native counterpart of what
+ReShade's Launchpad does to the screen's normals). From each, 32 cosine-weighted rays reach 15% of the model's size (Toan's about three
+units); a hit at t closes (1 - t / reach) squared of its ray's share. The result is `_OCCLUSION`, an unsigned byte a vertex. The game
+reads it with the mesh (`data::model_meshes::Mesh::occlusion`), keeps it through GPU skinning and a pack's model (which keeps it as
+export-model writes it), and Noktus takes the ambient down by it (`Vertex3D::occlusion`, `MeshDraw::vertex_occlusion`), with Options,
+Quality, Ambient Occlusion: in linear light the darker of it and the screen's, as the screen's darkens; in the game's own lighting, the
+ambient (characters had no occlusion in either before). On the PAL disc 910 models, 1.15
+million vertices, about 2 s more of the model stage. Baked in the rest pose: what a pose brings together (an arm against the body) is the
+screen's to darken.
+
 ---
 
 ## 7. What lives where

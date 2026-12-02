@@ -1,5 +1,5 @@
 // Surface detail's maps (convert/surface_detail.hpp): the world rule, normal and occlusion maps from a picture's own height, and their BC4 and
-// BC5 blocks through KTX2, on pictures made here.
+// BC5 blocks through KTX2, on pictures made here; and occlusion from a model's shape (convert/vertex_occlusion.hpp), on shapes made here.
 
 #include <gtest/gtest.h>
 
@@ -8,6 +8,7 @@
 
 #include "ktx2.hpp"
 #include "surface_detail.hpp"
+#include "vertex_occlusion.hpp"
 
 namespace {
 
@@ -104,6 +105,168 @@ TEST(SurfaceDetail, BlocksReadBackThroughKtx2) {
         EXPECT_GT(read.rgba[i * 4 + 2], 240) << "a gentle tilt's blue is nearly whole";
         EXPECT_EQ(read.rgba[i * 4 + 3], 255);
     }
+}
+
+// A floor 100 across with a wall 40 high standing on it along x = 0: a point on the floor at the wall's foot is half closed in, one far
+// out in the open sees all the sky, one under a roof over the floor sees little.
+noktus::convert::Occluders FloorAndWall(bool roof) {
+    noktus::convert::Occluders shape;
+    const auto quad = [&](std::array<float, 3> a, std::array<float, 3> b, std::array<float, 3> c, std::array<float, 3> d) {
+        const auto first = static_cast<std::uint32_t>(shape.positions.size());
+        shape.positions.insert(shape.positions.end(), {a, b, c, d});
+        shape.indices.insert(shape.indices.end(), {first, first + 1, first + 2, first, first + 2, first + 3});
+    };
+    quad({-50, 0, -50}, {50, 0, -50}, {50, 0, 50}, {-50, 0, 50});
+    quad({0, 0, -50}, {0, 40, -50}, {0, 40, 50}, {0, 0, 50});
+    if (roof) {
+        quad({-50, 4, -50}, {50, 4, -50}, {50, 4, 50}, {-50, 4, 50});
+    }
+    return shape;
+}
+
+TEST(VertexOcclusion, CornersCloseInAndTheOpenDoesNot) {
+    const std::array<std::array<float, 3>, 3> points = {{{1, 0, 0}, {40, 0, 0}, {-1, 0, 0}}};
+    const std::array<std::array<float, 3>, 3> normals = {{{0, 1, 0}, {0, 1, 0}, {0, 1, 0}}};
+    const std::vector<float> open = noktus::convert::VertexOcclusion(FloorAndWall(false), points, normals, 32.0f);
+    EXPECT_LT(open[0], 0.8f) << "at the wall's foot";
+    EXPECT_GT(open[0], 0.4f);
+    EXPECT_EQ(open[1], 1.0f) << "beyond the rays' reach of the wall";
+    EXPECT_NEAR(open[2], open[0], 0.05f) << "either side of the wall alike";
+    const std::vector<float> roofed = noktus::convert::VertexOcclusion(FloorAndWall(true), points, normals, 32.0f);
+    EXPECT_LT(roofed[1], 0.5f) << "a low roof closes it in";
+}
+
+// A model's glTF gains the occlusion of its vertices, placed by their node, as an attribute; a skinned mesh's are left alone.
+TEST(VertexOcclusion, AModelsPrimitivesGainIt) {
+    noktus::convert::GltfBuilder gltf;
+    const std::vector<float> positions = {-50, 0, -50, 50, 0, -50, 50, 0, 50, -50, 0, 50, 0, 0, -50, 0, 40, -50, 0, 40, 50, 0, 0, 50};
+    const std::vector<float> normals = {0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0};
+    const std::vector<std::uint32_t> indices = {0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7};
+    nlohmann::json attributes = {{"POSITION", gltf.Accessor(positions, 3, "VEC3", true)}, {"NORMAL", gltf.Accessor(normals, 3, "VEC3", false)}};
+    gltf.doc["meshes"] = nlohmann::json::array({{{"primitives", {{{"attributes", attributes}, {"indices", gltf.Indices(indices)}, {"mode", 4}}}}}});
+    gltf.doc["nodes"] = nlohmann::json::array({{{"mesh", 0}, {"translation", {0, 10, 0}}}});
+    gltf.doc["scenes"] = nlohmann::json::array({{{"nodes", {0}}}});
+    noktus::convert::GltfDocument document = gltf.Finish();
+    ASSERT_EQ(noktus::convert::BakeVertexOcclusion(document), 8u);
+    const nlohmann::json &baked = document.doc["meshes"][0]["primitives"][0]["attributes"];
+    ASSERT_TRUE(baked.contains("_OCCLUSION"));
+    const nlohmann::json &accessor = document.doc["accessors"][baked["_OCCLUSION"].get<std::size_t>()];
+    EXPECT_EQ(accessor["componentType"], 5121);
+    EXPECT_EQ(accessor["count"], 8);
+    ASSERT_EQ(document.buffers.size(), 2u);
+    const auto &bytes = document.buffers[1];
+    EXPECT_EQ(bytes[0], 255) << "the floor's far corner";
+    EXPECT_LT(bytes[4], 255) << "the wall's foot faces the floor";
+}
+
+
+// A floor 20 across and, over it, a roof 2 above: as one model's two scenes (a body and its shadow model) they stay apart; as one scene,
+// or with the roof a skinned mesh bound flat on the floor and carried 2 up by its joint at rest, the roof closes the floor in.
+struct FloorAndRoof {
+    noktus::convert::GltfBuilder gltf;
+    std::size_t                  Quad(float y) {
+        const std::vector<float>         positions = {-10, y, -10, 10, y, -10, 10, y, 10, -10, y, 10};
+        const std::vector<float>         normals = {0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0};
+        const std::vector<std::uint32_t> indices = {0, 1, 2, 0, 2, 3};
+        nlohmann::json attributes = {{"POSITION", gltf.Accessor(positions, 3, "VEC3", true)}, {"NORMAL", gltf.Accessor(normals, 3, "VEC3", false)}};
+        gltf.doc["meshes"].push_back({{"primitives", {{{"attributes", attributes}, {"indices", gltf.Indices(indices)}, {"mode", 4}}}}});
+        return gltf.doc["meshes"].size() - 1;
+    }
+};
+
+std::uint8_t FloorMiddle(noktus::convert::GltfDocument &document) {
+    // The floor's corner: a quarter of its sky the roof's.
+    const std::size_t accessor = document.doc["meshes"][0]["primitives"][0]["attributes"]["_OCCLUSION"].get<std::size_t>();
+    const auto       &view = document.doc["bufferViews"][document.doc["accessors"][accessor]["bufferView"].get<std::size_t>()];
+    return document.buffers.back()[view.value("byteOffset", std::size_t{0})];
+}
+
+TEST(VertexOcclusion, ScenesStayApart) {
+    FloorAndRoof model;
+    model.gltf.doc["meshes"] = nlohmann::json::array();
+    model.Quad(0);
+    model.Quad(2);
+    model.gltf.doc["nodes"] = nlohmann::json::array({{{"mesh", 0}}, {{"mesh", 1}}});
+    model.gltf.doc["scenes"] = nlohmann::json::array({{{"nodes", {0}}}, {{"nodes", {1}}}});
+    noktus::convert::GltfDocument apart = model.gltf.Finish();
+    ASSERT_GT(noktus::convert::BakeVertexOcclusion(apart, 0.5f), 0u);
+    EXPECT_EQ(FloorMiddle(apart), 255) << "a shadow model's scene doesn't close its body in";
+
+    FloorAndRoof together;
+    together.gltf.doc["meshes"] = nlohmann::json::array();
+    together.Quad(0);
+    together.Quad(2);
+    together.gltf.doc["nodes"] = nlohmann::json::array({{{"mesh", 0}}, {{"mesh", 1}}});
+    together.gltf.doc["scenes"] = nlohmann::json::array({{{"nodes", {0, 1}}}});
+    noktus::convert::GltfDocument one = together.gltf.Finish();
+    noktus::convert::BakeVertexOcclusion(one, 0.5f);
+    EXPECT_LT(FloorMiddle(one), 240);
+}
+
+TEST(VertexOcclusion, SkinsArePosedAtRest) {
+    FloorAndRoof model;
+    model.gltf.doc["meshes"] = nlohmann::json::array();
+    model.Quad(0);
+    const std::size_t roof = model.Quad(0); // bound flat on the floor
+    auto             &attributes = model.gltf.doc["meshes"][roof]["primitives"][0]["attributes"];
+    attributes["JOINTS_0"] = model.gltf.Joints(std::vector<std::uint16_t>(16, 0));
+    attributes["WEIGHTS_0"] = model.gltf.Accessor(std::vector<float>{1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0}, 4, "VEC4", false);
+    const std::vector<float> bind = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+    model.gltf.doc["skins"] = nlohmann::json::array({{{"joints", {2}}, {"inverseBindMatrices", model.gltf.Accessor(bind, 16, "MAT4", false)}}});
+    model.gltf.doc["nodes"] = nlohmann::json::array({{{"mesh", 0}}, {{"mesh", roof}, {"skin", 0}}, {{"name", "joint"}, {"translation", {0, 2, 0}}}});
+    model.gltf.doc["scenes"] = nlohmann::json::array({{{"nodes", {0, 1, 2}}}});
+    noktus::convert::GltfDocument document = model.gltf.Finish();
+    ASSERT_GT(noktus::convert::BakeVertexOcclusion(document, 0.5f), 0u);
+    EXPECT_LT(FloorMiddle(document), 240) << "the roof carried up by its joint closes the floor in";
+}
+
+// Vertices at one place, split among strips with normals of their own, are baked once, facing as they face together.
+TEST(VertexOcclusion, ACornerSplitAmongStripsSharesOneAnswer) {
+    noktus::convert::GltfBuilder gltf;
+    const std::vector<float> positions = {0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1};
+    const std::vector<float> normals = {0, 1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0};
+    const std::vector<std::uint32_t> indices = {0, 1, 2, 3, 4, 5};
+    nlohmann::json attributes = {{"POSITION", gltf.Accessor(positions, 3, "VEC3", true)}, {"NORMAL", gltf.Accessor(normals, 3, "VEC3", false)}};
+    gltf.doc["meshes"] = nlohmann::json::array({{{"primitives", {{{"attributes", attributes}, {"indices", gltf.Indices(indices)}, {"mode", 4}}}}}});
+    gltf.doc["nodes"] = nlohmann::json::array({{{"mesh", 0}}});
+    gltf.doc["scenes"] = nlohmann::json::array({{{"nodes", {0}}}});
+    noktus::convert::GltfDocument document = gltf.Finish();
+    ASSERT_EQ(noktus::convert::BakeVertexOcclusion(document), 6u);
+    const auto &bytes = document.buffers.back();
+    EXPECT_EQ(bytes[0], bytes[3]) << "the corner where both pieces meet";
+    EXPECT_EQ(bytes[2], bytes[5]);
+}
+
+// A card's two sides at one place stay apart: welded, their normals would cancel and leave each facing nowhere it faces. Baked once more
+// (a bundle published again), nothing is added.
+TEST(VertexOcclusion, ACardsSidesStayApart) {
+    noktus::convert::GltfBuilder gltf;
+    // A floor, and over it a card: up and down faces at the same place, 0.3 above (the reach is 1.5, 15% of the model's 10).
+    const std::vector<float> positions = {-5, 0, -5, 5, 0, -5, 5, 0, 5, -5, 0, 5, 0, 0.3f, 0, 1, 0.3f, 0, 0, 0.3f, 1, 0, 0.3f, 0, 0, 0.3f, 1, 1, 0.3f, 0};
+    const std::vector<float> normals = {0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0};
+    const std::vector<std::uint32_t> indices = {0, 1, 2, 0, 2, 3, 4, 5, 6, 7, 8, 9};
+    nlohmann::json attributes = {{"POSITION", gltf.Accessor(positions, 3, "VEC3", true)}, {"NORMAL", gltf.Accessor(normals, 3, "VEC3", false)}};
+    gltf.doc["meshes"] = nlohmann::json::array({{{"primitives", {{{"attributes", attributes}, {"indices", gltf.Indices(indices)}, {"mode", 4}}}}}});
+    gltf.doc["nodes"] = nlohmann::json::array({{{"mesh", 0}}});
+    gltf.doc["scenes"] = nlohmann::json::array({{{"nodes", {0}}}});
+    noktus::convert::GltfDocument document = gltf.Finish();
+    ASSERT_EQ(noktus::convert::BakeVertexOcclusion(document), 10u);
+    const auto &bytes = document.buffers.back();
+    EXPECT_EQ(bytes[4], 255) << "the card's upper side sees the sky";
+    EXPECT_LT(bytes[7], 200) << "its lower side faces the floor";
+    EXPECT_EQ(noktus::convert::BakeVertexOcclusion(document), 0u);
+}
+
+TEST(VertexOcclusion, CharactersMonstersAndTownspeopleAreBaked) {
+    using noktus::convert::AnimatedModel;
+    EXPECT_TRUE(AnimatedModel("chara/c01d.gltf"));
+    EXPECT_TRUE(AnimatedModel("gedit/e01/chara/e01p01.gltf"));
+    EXPECT_TRUE(AnimatedModel("dun/monstor/c13a.gltf"));
+    EXPECT_TRUE(AnimatedModel("dun/mainchara/c01d_dun.gltf"));
+    EXPECT_TRUE(AnimatedModel("commenu/shopchara/s01.gltf"));
+    EXPECT_FALSE(AnimatedModel("gedit/e01/scene.scn.offset_105488.gltf"));
+    EXPECT_FALSE(AnimatedModel("dun/mpd_pack/d01main_a.mpd.entry_0.gltf"));
+    EXPECT_FALSE(AnimatedModel("dun/item/main_data/sword.gltf"));
 }
 
 } // namespace

@@ -146,7 +146,9 @@ void Draw3DFinishVisual(Draw3DVisual &visual) {
         return;
     }
     visual.mesh = gfx::CreateMesh(visual.vertices, visual.indices);
-    NoktusCreateMesh(visual.mesh, visual.vertices, visual.indices);
+    NoktusCreateMesh(visual.mesh, visual.vertices, visual.indices, visual.occlusion);
+    visual.occlusion.clear();
+    visual.occlusion.shrink_to_fit();
     if (visual.keep_indices) {
         visual.kept_indices = std::move(visual.indices);
     }

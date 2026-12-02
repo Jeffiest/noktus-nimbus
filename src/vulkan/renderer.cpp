@@ -3787,6 +3787,7 @@ private:
                        (in_scene ? kObjectInScene : 0u) | (in_scene && material.lit && draw.point_lit ? kObjectPointLights : 0u) | (water ? kObjectWater : 0u) |
                        (in_scene && material.lit && mesh_character_[index] == 0 ? kObjectContact : 0u) | (patterned ? kObjectWaterPattern : 0u) |
                        (Detailed(draw) ? kObjectDetail : 0u) | (Occluded(draw) ? kObjectDetailOcclusion : 0u) |
+                       (material.lit && draw.vertex_occlusion && occlusion_now_ ? kObjectVertexOcclusion : 0u) |
                        (occluding_ && material.lit && record.view == occlusion_view_ && record.projection == occlusion_projection_
                             ? kObjectOccluded
                             : 0u);
@@ -7157,7 +7158,7 @@ private:
     static void WriteVertices(GpuVertex3D *out, std::span<const Vertex3D> vertices) {
         for (const Vertex3D &vertex : vertices) {
             *out++ = {vertex.position.x, vertex.position.y, vertex.position.z, vertex.normal.x, vertex.normal.y, vertex.normal.z,
-                      vertex.u,          vertex.v,          vertex.color.r,    vertex.color.g,  vertex.color.b,  vertex.color.a};
+                      vertex.u,          vertex.v,          vertex.color.r,    vertex.color.g,  vertex.color.b,  vertex.color.a, vertex.occlusion};
         }
     }
 

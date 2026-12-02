@@ -13,6 +13,9 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
 - Surface Detail (Options, Quality, on by default): towns, interiors and dungeons catch the light with bumps and creases worked out from
   the game's own textures, and their crevices take less of the ambient light. It shows once the game data is set up again with this version.
   Mods can replace any surface's maps, at any detail.
+- Ambient Occlusion (Options, Quality) now shades characters, monsters and townspeople from their own shape too: under a hat's brim,
+  a scarf or a poncho, in folds and creases, where before only the world around them darkened them. It shows once the game data is set
+  up again with this version.
 - Mods can replace the game's models: export a model, change it in Blender (its shape, materials and pictures, a hat on a character's
   head) and put it in a mod at the same path. The game moves it with its own animations; a model it can't use is left out, with the
   reason in the log. It works once the game data is set up again with this version. Cloth (Toan's poncho) stays the game's for now.

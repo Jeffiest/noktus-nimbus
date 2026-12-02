@@ -61,6 +61,7 @@ struct Primitive {
     std::vector<std::array<float, 4>>         colours;  /**< Empty where it has none: white. */
     std::vector<std::array<std::uint16_t, 8>> joints;   /**< Skinned: the skin's joints moving each vertex, by weight. */
     std::vector<std::array<float, 8>>         weights;
+    std::vector<float>                        occlusion; /**< `_OCCLUSION`, as export-model keeps it from the model stage (1 open); empty without. */
     std::vector<std::uint32_t>                indices;  /**< Triangles. */
     std::optional<std::size_t>                material;
 };

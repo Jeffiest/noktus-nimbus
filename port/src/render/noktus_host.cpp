@@ -155,6 +155,7 @@ struct Mirror {
     std::unique_ptr<noktus::Renderer>                        renderer;
     std::unordered_map<gfx::TextureHandle, noktus::TextureId> textures;
     std::unordered_map<gfx::MeshHandle, noktus::MeshId>       meshes;
+    std::unordered_map<gfx::MeshHandle, std::vector<float>>   mesh_occlusion; // a world model's, baked from its shape: kept for its updates
     std::unordered_map<gfx::TextureHandle, noktus::SurfaceId> surfaces;
     bool                                                     target_known = true; // false: drawing to a target Noktus lacks
     std::uint64_t                                            meshes_drawn = 0;
@@ -356,6 +357,7 @@ void WriteLastPicture() {
         // Nothing here means anything to a renderer started after this one.
         mirror.textures.clear();
         mirror.meshes.clear();
+        mirror.mesh_occlusion.clear();
         mirror.surfaces.clear();
         mirror.indexed.clear();
         mirror.palettes.clear();
@@ -775,11 +777,15 @@ void Start(Mirror &mirror) {
     std::atexit(WriteLastPicture);
 }
 
-std::vector<noktus::Vertex3D> Converted(std::span<const gfx::Vertex3D> vertices) {
+// The game's vertices as Noktus's; the first's occlusion baked from its model's shape `occlusion[first]` on, where it has it (1 past it).
+std::vector<noktus::Vertex3D> Converted(std::span<const gfx::Vertex3D> vertices, std::span<const float> occlusion = {}, std::size_t first = 0) {
     std::vector<noktus::Vertex3D> out;
     out.reserve(vertices.size());
     for (const gfx::Vertex3D &vertex : vertices) {
         noktus::Vertex3D made;
+        if (first + out.size() < occlusion.size()) {
+            made.occlusion = occlusion[first + out.size()];
+        }
         made.position = {vertex.position[0], vertex.position[1], vertex.position[2]};
         made.normal = {vertex.normal[0], vertex.normal[1], vertex.normal[2]};
         made.u = vertex.uv[0];
@@ -2246,16 +2252,21 @@ void NoktusClearStencil() {
     }
 }
 
-void NoktusCreateMesh(gfx::MeshHandle mesh, std::span<const gfx::Vertex3D> vertices, std::span<const std::uint32_t> indices) {
+void NoktusCreateMesh(gfx::MeshHandle mesh, std::span<const gfx::Vertex3D> vertices, std::span<const std::uint32_t> indices, std::span<const float> occlusion) {
     const platform::load_profile::Span profile(platform::load_profile::Kind::GpuObjects);
     if (!NoktusOn()) {
         return;
     }
     Mirror          &mirror = State();
     std::scoped_lock guard(mirror.lock);
+    if (occlusion.empty()) {
+        mirror.mesh_occlusion.erase(mesh);
+    } else {
+        mirror.mesh_occlusion[mesh].assign(occlusion.begin(), occlusion.end());
+    }
     Guarded([&] {
         Start(mirror);
-        mirror.meshes[mesh] = mirror.renderer->CreateMesh(Converted(vertices), indices);
+        mirror.meshes[mesh] = mirror.renderer->CreateMesh(Converted(vertices, occlusion), indices);
     });
 }
 
@@ -2267,7 +2278,9 @@ void NoktusUpdateMesh(gfx::MeshHandle mesh, std::uint32_t first, std::span<const
     std::scoped_lock guard(mirror.lock);
     const auto       found = mirror.meshes.find(mesh);
     if (found != mirror.meshes.end() && mirror.renderer) {
-        Guarded([&] { mirror.renderer->UpdateMesh(found->second, first, Converted(vertices)); });
+        const auto        shade = mirror.mesh_occlusion.find(mesh);
+        std::span<const float> occlusion = shade != mirror.mesh_occlusion.end() ? std::span<const float>(shade->second) : std::span<const float>();
+        Guarded([&] { mirror.renderer->UpdateMesh(found->second, first, Converted(vertices, occlusion, first)); });
     }
 }
 
@@ -2289,7 +2302,9 @@ bool NoktusSkinMesh(gfx::MeshHandle mesh, std::span<const gfx::Vertex3D> rest, s
     }
     const std::vector<noktus::Mat4> binds(inverse_binds.begin(), inverse_binds.end());
     noktus::MeshId                  made = noktus::MeshId::None;
-    Guarded([&] { made = mirror.renderer->CreateSkinnedMesh(Converted(rest), indices, skin, binds, parents); });
+    const auto             shade = mirror.mesh_occlusion.find(mesh);
+    std::span<const float> occlusion = shade != mirror.mesh_occlusion.end() ? std::span<const float>(shade->second) : std::span<const float>();
+    Guarded([&] { made = mirror.renderer->CreateSkinnedMesh(Converted(rest, occlusion), indices, skin, binds, parents); });
     if (made == noktus::MeshId::None) {
         return false;
     }
@@ -2323,6 +2338,7 @@ void NoktusDestroyMesh(gfx::MeshHandle mesh) {
         Guarded([&] { mirror.renderer->DestroyMesh(found->second); });
         mirror.meshes.erase(found);
     }
+    mirror.mesh_occlusion.erase(mesh);
 }
 
 void NoktusDrawMesh(gfx::MeshHandle mesh, std::uint32_t first_index, std::uint32_t index_count, const gfx::MeshConstants &constants,
@@ -2337,6 +2353,7 @@ void NoktusDrawMesh(gfx::MeshHandle mesh, std::uint32_t first_index, std::uint32
     draw.mesh = found->second;
     draw.first_index = first_index;
     draw.index_count = index_count;
+    draw.vertex_occlusion = draw.material.lit && mirror.mesh_occlusion.contains(mesh);
     Guarded([&] { mirror.renderer->Draw(draw); });
     mirror.meshes_drawn++;
 }

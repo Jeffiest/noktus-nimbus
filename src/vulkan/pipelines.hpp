@@ -37,7 +37,7 @@ struct GpuVertex {
 };
 
 struct GpuVertex3D {
-    float px, py, pz, nx, ny, nz, u, v, r, g, b, a;
+    float px, py, pz, nx, ny, nz, u, v, r, g, b, a, occlusion;
 };
 
 // Matches skin.comp's Influence: eight joints, two to a word, and their weights.
@@ -82,6 +82,7 @@ constexpr std::uint32_t kObjectFogged = 4;
 constexpr std::uint32_t kObjectTextured = 8;
 constexpr std::uint32_t kObjectScreenUv = 16;
 constexpr std::uint32_t kObjectWorldUv = 32;
+constexpr std::uint32_t kObjectVertexOcclusion = 32768; // lit, its vertices' baked occlusion (MeshDraw::vertex_occlusion) taking its ambient down
 constexpr std::uint32_t kObjectDetailOcclusion = 16384; // lit, with an occlusion map (MeshDraw::detail_occlusion, binding 10) taking its ambient down
 constexpr std::uint32_t kObjectDetail = 8192;   // lit, with a normal map (MeshDraw::detail_normal, binding 9) tilting its normal at each pixel
 constexpr std::uint32_t kObjectWaterPattern = 4096; // water (kObjectWater) with a pattern of its own (MeshDraw::water_pattern): its uvs are the pattern's

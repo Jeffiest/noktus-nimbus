@@ -224,6 +224,15 @@ std::unique_ptr<Piece> Build(const Model &model, std::size_t m, Kind kind, const
             }
         }
         const auto first = static_cast<std::uint32_t>(visual.vertices.size());
+        // Occlusion from the shape where the pack's model keeps it; open for the primitives without, once any has it.
+        if (!primitive.occlusion.empty() || !visual.occlusion.empty()) {
+            visual.occlusion.resize(first, 1.0f);
+            if (primitive.occlusion.empty()) {
+                visual.occlusion.resize(first + primitive.positions.size(), 1.0f);
+            } else {
+                visual.occlusion.insert(visual.occlusion.end(), primitive.occlusion.begin(), primitive.occlusion.end());
+            }
+        }
         for (std::size_t v = 0; v < primitive.positions.size(); v++) {
             render::Vertex3D vertex = {};
             const auto       position = kind == Kind::Carried ? Place(carry, primitive.positions[v]) : primitive.positions[v];

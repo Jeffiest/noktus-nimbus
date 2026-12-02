@@ -209,6 +209,7 @@ struct Vertex3D {
     float u = 0.0f;
     float v = 0.0f;
     Color color;
+    float occlusion = 1.0f; /**< How much of the sky it sees from its surroundings, baked (1 open): drawn with MeshDraw::vertex_occlusion. */
 };
 
 /**
@@ -276,6 +277,8 @@ struct MeshDraw {
     TextureId            detail_occlusion = TextureId::None;
     float                detail_strength = 1.0f;
     float                detail_tiles = 1.0f;
+    /** Lit: its vertices' occlusion (Vertex3D::occlusion) takes its ambient down, with VulkanHost::ambient_occlusion on. */
+    bool                 vertex_occlusion = false;
     std::array<float, 4> world_u{};
     std::array<float, 4> world_v{};
     std::uint32_t first_index = 0;

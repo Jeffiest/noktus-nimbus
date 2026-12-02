@@ -29,6 +29,7 @@
 #include "model_records.hpp"
 #include "export_model.hpp"
 #include "surface_detail.hpp"
+#include "vertex_occlusion.hpp"
 #include "model_scripts.hpp"
 #include "texture_names.hpp"
 #include "texture_plan.hpp"
@@ -478,6 +479,9 @@ private:
     mutable std::mutex                                             detail_lock_;
     mutable std::set<std::string>                                  detail_pictures_; // what world models' materials use, by first level
     mutable std::set<std::pair<std::string, std::string>>          detail_names_;    // and the textures' names they use, by area
+    std::atomic<std::size_t>                                       occlusion_models_ = 0;   // animated models given occlusion from their shape
+    std::atomic<std::size_t>                                       occlusion_vertices_ = 0; // and their vertices
+    std::atomic<std::uint64_t>                                     occlusion_micros_ = 0;   // the time it took, over all threads
 
     // Where the bar stands when what follows the last file begins, and how far that takes it.
     std::uint64_t finish_from_ = 0;
@@ -1774,6 +1778,16 @@ void Prune(Json &value) {
 }
 
 void Stage::PublishPair(const std::string &path, GltfDocument &gltf, Json &metadata, std::vector<std::string> &files) {
+    // An animated model's occlusion from its own shape (convert/vertex_occlusion.hpp), before its buffers become one.
+    if (AnimatedModel(path)) {
+        const auto        started = std::chrono::steady_clock::now();
+        const std::size_t baked = BakeVertexOcclusion(gltf);
+        if (baked != 0) {
+            occlusion_models_++;
+            occlusion_vertices_ += baked;
+        }
+        occlusion_micros_ += static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - started).count());
+    }
     // Its scenes' names, by which models.json says where export-model writes each (ExportPaths).
     {
         std::vector<std::string> scenes;
@@ -3381,6 +3395,8 @@ std::size_t Stage::Run() {
     }
 
     WriteIndex();
+    report_.say(std::format("occlusion from the shape: {} animated models, {} vertices, {:.1f} s over all threads", occlusion_models_.load(),
+                            occlusion_vertices_.load(), static_cast<double>(occlusion_micros_.load()) / 1e6));
     BakeSurfaceDetail();
     progress_.files = progress_.total_files;
     Advance(progress_.total_bytes);

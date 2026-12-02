@@ -84,6 +84,7 @@ layout(location = 7) in vec3 v_cluster;
 layout(location = 8) in float v_clip;
 layout(location = 9) in vec2 v_ripple;
 layout(location = 10) in vec3 v_place;
+layout(location = 11) in float v_occlusion;
 #endif
 
 layout(location = 0) out vec4 out_color;
@@ -194,7 +195,7 @@ vec3 Light() {
     for (uint i = 0u; i < min(object.light_count & 0xFFu, 4u); i++) {
         light += max(dot(normal, -object.light_direction[i].xyz), 0.0) * object.light_color[i].rgb;
     }
-    return object.ambient.rgb * object.ambient_tint.rgb * MapOcclusion() + light * object.tint.rgb;
+    return object.ambient.rgb * object.ambient_tint.rgb * MapOcclusion() * v_occlusion + light * object.tint.rgb;
 }
 
 // How much of the ambient falls on a surface facing this way (SceneLight): what faces up or sideways gets the ambient itself, as the game lit it,
@@ -353,7 +354,9 @@ vec3 LinearLight() {
     // (taking the sun's light) and at dawn and night (the sky's ambient then most of the light) alike (the owner's looks, 2026-11-16). They take from
     // the ambient and the scene's lights, never from a fire's or a lamp's close by.
     const float contact = covered < 1.0 ? mix(ContactReaches(normalize(mat3(point_lights.view) * normal)), 1.0, covered) : 1.0;
-    const float occluded = OcclusionReaches();
+    // The occlusion baked from its own model's shape where it has it (kObjectVertexOcclusion), the frame's where that closes it in more: a corner
+    // both see is darkened once.
+    const float occluded = min(OcclusionReaches(), v_occlusion);
     vec3        light = object.linear_ambient.rgb * Hemisphere(normal) * occluded * contact * MapOcclusion();
     // The sun's light, where its shadow map shades it and the world's own surfaces cast in it, takes only its shadow; past it, or where only what
     // stands and moves casts (a room, its stools and counter casting nothing), the occlusion as other lights do.

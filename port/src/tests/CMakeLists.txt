@@ -26,8 +26,8 @@ set_target_properties(darkcloud_tests PROPERTIES SOURCES "${darkcloud_test_sourc
 target_link_libraries(darkcloud_tests PRIVATE GTest::gtest nlohmann_json::nlohmann_json)
 # The converter is built with its own copy of nlohmann/json (third_party), which the game's may not be: a system's is taken where there is one
 # (Ubuntu's is 3.11). A test handing the converter's functions its documents takes the converter's copy, or the two don't link: any test
-# including gltf_builder.hpp, model_clips.hpp, model_motion.hpp, model_scripts.hpp or texture_plan.hpp belongs in this list.
-set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/convert_models_test.cpp PROPERTIES INCLUDE_DIRECTORIES
+# including gltf_builder.hpp, model_clips.hpp, model_motion.hpp, model_scripts.hpp, texture_plan.hpp or vertex_occlusion.hpp belongs in this list.
+set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/convert_models_test.cpp ${CMAKE_CURRENT_SOURCE_DIR}/surface_detail_test.cpp PROPERTIES INCLUDE_DIRECTORIES
     ${CMAKE_CURRENT_SOURCE_DIR}/../../../third_party)
 
 # A test that stalls is cut off; graphics startup can take several seconds on some systems. The clock

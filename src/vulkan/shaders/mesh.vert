@@ -5,6 +5,7 @@ layout(location = 0) in vec3 a_position;
 layout(location = 1) in vec3 a_normal;
 layout(location = 2) in vec2 a_uv;
 layout(location = 3) in vec4 a_color;
+layout(location = 5) in float a_occlusion; // baked from its surroundings, 1 open
 #ifdef MOTION
 layout(location = 4) in vec3 a_previous_position; // where this frame's frame before drew the vertex, in the object
 #endif
@@ -29,6 +30,7 @@ layout(location = 7) out vec3 v_cluster; // and its clip x, y and w, unsnapped, 
 layout(location = 8) out float v_clip;   // drawn into water's reflection: how far above the water's plane, below which it isn't drawn
 layout(location = 9) out vec2 v_ripple;  // water (kObjectWater): its ripple's shift alone, for the fragment shader to add to where on the screen it is
 layout(location = 10) out vec3 v_place; // with kObjectDetail: where it is in the light's space, for the normal map's tangents
+layout(location = 11) out float v_occlusion; // with kObjectVertexOcclusion: how much of the sky its surroundings leave it, 1 without
 #ifdef MOTION
 layout(location = 3) out vec4 v_current;  // clip, unsnapped and unjittered
 layout(location = 4) out vec4 v_previous; // the frame before's clip
@@ -74,8 +76,10 @@ void main() {
         v_normal = axes * a_normal;
         color = vec3(1.0);
         v_place = (object.flags & kObjectDetail) != 0u ? axes * a_position : vec3(0.0);
+        v_occlusion = (object.flags & kObjectVertexOcclusion) != 0u ? a_occlusion : 1.0;
     } else {
         v_place = vec3(0.0);
+        v_occlusion = 1.0;
         // Water's waves are laid where it is in the world, in metres, so they stay put as the camera moves, or as the water's object is moved
         // (the dungeons' moves to the nearest pool): draw2d.frag with REFRACT.
         const mat3 world = mat3(object.normal_axes[0].xyz, object.normal_axes[1].xyz, object.normal_axes[2].xyz);

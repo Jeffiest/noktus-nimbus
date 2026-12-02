@@ -295,6 +295,12 @@ std::shared_ptr<const Model> Read(std::span<const std::uint8_t> file, std::strin
                     }
                 }
             }
+            if (const auto occlusion = Attribute(primitive, "_OCCLUSION")) {
+                std::vector<float> values;
+                if (Elements(asset, *occlusion, fastgltf::AccessorType::Scalar, values) && values.size() == count) {
+                    read.occlusion = std::move(values);
+                }
+            }
             if (mesh.skin) {
                 read.joints.assign(count, {});
                 read.weights.assign(count, {});

@@ -822,6 +822,8 @@ bool BuildFromGltf(Draw3DVisual &visual, const MdtView &view, const data::model_
         visual.strips.push_back(strip);
         visual.mdt_materials.push_back(run.material ? static_cast<int32_t>(*run.material) : -1);
     }
+    // Its vertices are the mesh's, in order: so is their occlusion (the ground's transitions and borders, added after, are open).
+    visual.occlusion = mesh.occlusion;
     return true;
 }
 

@@ -239,7 +239,8 @@ void NoktusPalette(gfx::TextureHandle palette, const std::uint32_t *colors, std:
 bool NoktusCopyDepth(const gfx::LogicalRect &source);
 void NoktusBlit(gfx::TextureHandle from, gfx::Rect from_rect, gfx::TextureHandle to, gfx::Rect to_rect, gfx::Filter filter);
 
-void NoktusCreateMesh(gfx::MeshHandle mesh, std::span<const gfx::Vertex3D> vertices, std::span<const std::uint32_t> indices);
+/** A mesh, with its vertices' occlusion baked from its model's shape where it has it (data::model_meshes::Mesh::occlusion; shorter: open past it). */
+void NoktusCreateMesh(gfx::MeshHandle mesh, std::span<const gfx::Vertex3D> vertices, std::span<const std::uint32_t> indices, std::span<const float> occlusion = {});
 void NoktusUpdateMesh(gfx::MeshHandle mesh, std::uint32_t first, std::span<const gfx::Vertex3D> vertices);
 void NoktusDestroyMesh(gfx::MeshHandle mesh);
 /**

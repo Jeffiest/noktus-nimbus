@@ -245,9 +245,11 @@ disc-derived and can't ship.
   what GTAO can't see: what's off the screen, behind something, or on a wall seen edge-on. How it's stored (per vertex, a second set of UVs, or
   a volume per map) is to be chosen from the meshes' density. Interiors already have furniture shadows painted into their morning, evening
   and night textures (survey decision 1), so a bake there must not darken them twice. Judge each against the painted art.
-- **Per-character AO maps.** Each character's and enemy's own creases (face under the hat's brim, folds, joints) baked into glTF's occlusion
-  texture, so a character is no longer left out of its own occlusion as Stage 1 does. Needs UVs that don't overlap or mirror, which
-  have to be checked per model. Posed characters bake in their rest pose, as games do.
+- **Per-character AO, per vertex** (the owner, 2026-12-02, after Jeffie's measurements in issue 9; built, MODEL_FRAMEWORK.md "Occlusion from
+  the shape"). Each character's and enemy's own creases (face under the hat's brim, folds, joints), so a character is no longer left out of
+  its own occlusion as Stage 1 does. Not glTF's occlusion texture: most characters' uvs overlap or mirror (3 of 24 `chara/` models clean),
+  and their triangles are small enough for per vertex to hold it. Baked in the rest pose, as games do. Real AO maps for the world come later
+  on a second set of uvs, per part (issue 9's other calls); nothing here stands in their way.
 - With GTAO on top, the darker of the two counts rather than their product, so the same corner isn't darkened twice. Like all
   occlusion, both darken every light that casts no real shadow (above).
 
