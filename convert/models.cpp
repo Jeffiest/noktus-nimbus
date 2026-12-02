@@ -27,6 +27,7 @@
 #include "model_math.hpp"
 #include "model_motion.hpp"
 #include "model_records.hpp"
+#include "export_model.hpp"
 #include "surface_detail.hpp"
 #include "model_scripts.hpp"
 #include "texture_names.hpp"
@@ -383,6 +384,7 @@ struct Analysis {
     std::vector<ModelOutput>                                    models;
     std::vector<std::pair<std::string, Standalone>>             standalone;
     std::vector<Resource>                                       resources;
+    std::vector<std::pair<std::string, std::string>>            model_keys; // each model's ModelKey, by its alias
 };
 
 struct Job {
@@ -465,6 +467,8 @@ private:
     TransformStats                                 stats_;
     MeshStats                                      mesh_stats_;
     std::map<std::string, std::pair<std::uint32_t, std::size_t>> checksums_;
+    std::map<std::string, std::string>                            model_keys_; // each model's ModelKey, by its source
+    std::map<std::string, std::vector<std::string>>               scenes_;     // each published bundle's scenes' names, in order
 
     std::mutex                                                     lock_; // over what follows, which publishing threads share
     std::map<std::string, std::string>                             on_disk_;
@@ -1299,6 +1303,9 @@ Analysis Stage::AnalyzeFile(const File &file, std::vector<std::tuple<std::string
     Discover(ReadWhole(file.path), file.key, resources);
     for (const Resource &r : resources) {
         checksums.emplace_back(r.alias, Crc32(r.data), r.data.size());
+        if (const std::optional<std::string> key = ModelKey(r.data)) {
+            analysis.model_keys.emplace_back(r.alias, *key);
+        }
     }
     for (const Resource &r : resources) {
         if (LowerAscii(AliasExtension(r.alias)) == "ico") {
@@ -1767,6 +1774,17 @@ void Prune(Json &value) {
 }
 
 void Stage::PublishPair(const std::string &path, GltfDocument &gltf, Json &metadata, std::vector<std::string> &files) {
+    // Its scenes' names, by which models.json says where export-model writes each (ExportPaths).
+    {
+        std::vector<std::string> scenes;
+        if (gltf.doc.contains("scenes") && gltf.doc["scenes"].is_array()) {
+            for (std::size_t s = 0; s < gltf.doc["scenes"].size(); s++) {
+                scenes.push_back(gltf.doc["scenes"][s].value("name", std::format("scene_{}", s)));
+            }
+        }
+        std::lock_guard guard(lock_);
+        scenes_[path] = std::move(scenes);
+    }
     if (metadata.value("kind", "") == "character") {
         for (Json &model : metadata["models"]) {
             for (const char *key : {"name", "motion_channels", "bind_poses", "weights", "schema_version"}) {
@@ -3105,6 +3123,18 @@ void Stage::WriteIndex() {
             entry["crc32"] = found->second.first;
             entry["size"] = found->second.second;
         }
+        // A model's key, by which the game knows the model it's loading, and where export-model writes it, where a pack's model for it lies
+        // (data/pack_models.hpp).
+        if (const auto key = model_keys_.find(alias); key != model_keys_.end() && entry.value("kind", "") == "model") {
+            entry["model_key"] = key->second;
+            const std::string bundle = entry.value("bundle", "");
+            if (const auto scenes = scenes_.find(bundle); scenes != scenes_.end()) {
+                const std::vector<std::string> paths = ExportPaths(bundle, scenes->second);
+                if (const std::size_t scene = entry.value("index", std::size_t{0}); scene < paths.size()) {
+                    entry["export"] = paths[scene];
+                }
+            }
+        }
     }
     const std::string text = Dump(index);
     WriteWhole(data_ / "models.json", std::span(reinterpret_cast<const unsigned char *>(text.data()), text.size()));
@@ -3208,6 +3238,11 @@ std::size_t Stage::Run() {
             Result &result = results[i];
             for (auto &[alias, crc, size] : result.checksums) {
                 checksums_[alias] = {crc, size};
+            }
+            if (result.analysis) {
+                for (auto &[alias, key] : result.analysis->model_keys) {
+                    model_keys_[alias] = key;
+                }
             }
             const std::string &alias = files[first + i].key;
             if (result.error) {

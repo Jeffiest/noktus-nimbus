@@ -351,12 +351,33 @@ shadow models; it goes once those read the GPU's poses or are retired.
 
 ## 6. Datapacks
 
-**Later.** No glTF reaches the game while it plays yet (section 5), so a datapack's model isn't loaded. The plan:
+**A pack's model replaces the game's** (phase 5, 2026-12-02; the owner's choices in docs/DECISIONS.md, "Models from datapacks"). Export a model
+(section 4, "Exported for modders"), change it in Blender, and put it in a datapack at the very path it was exported to, `.glb` or
+`.gltf` with its files beside it: `chara/c01d/c01d.glb` replaces Toan. The game's frames, motions, collision, attachment points, cloth and
+shadow models stay the game's; the pack's model is drawn on them.
 
-A datapack replaces a model by its published path with its own glTF (and optionally its sidecar).
-A replacement may change topology, materials and textures; its actions are matched by name, and a
-replacement that lacks one of the original's actions, or is malformed, falls back to the published
-model, as ChronicleTwo's loader does.
+- **Which model.** The game knows a model as it loads it by its bytes: `models.json` gives each model's `model_key` (the MDS's bytes as
+  far as its frames and meshes reach, hashed) and `export`, where export-model writes it (`data/pack_models.hpp`). A model whose bytes are
+  another's exactly (a character's copy in a dungeon's pack) is replaced by a pack's model at any of their paths. Nothing is read unless a
+  pack holds a `.glb` or `.gltf`.
+- **Checks.** Read once, the pack's model must be glTF the game can read, triangles only; every joint named as one of the model's frames
+  (its name before `__`, ASCII case aside, the converter's shear helper `<frame>.rotation` standing for its frame; a `func_` object,
+  which the game never places, is no frame; a new bone makes the model fall back, in 1.0); at most 8 joints a vertex; pictures PNG, at
+  most 4096 a side; at most a million vertices. A `.gltf`'s buffers and pictures come from its own pack. Failing any, the game draws its own model and the log says the file and why.
+- **Drawing** (`game/pack_model_draw.hpp`). A mesh on a node named as a frame with a mesh of its own draws as that frame does, shown and
+  hidden with it; a skinned one is posed from the frames its joints are, each joint the drawing frame's world inverted times the joint
+  frame's world, Noktus applying the pack's inverse binds. Every other mesh (a hat on the head's joint, a body on a node of its own) draws
+  with the model's first mesh frame, skinned, a rigid one carried wholly by the frame nearest above its node.
+- **Materials and pictures.** Each primitive is drawn as its material says (M1's looks; a material keeping export-model's
+  `extras.game_codes` as the game's frame codes say); its base colour factor tints it. A picture keeping export-model's
+  `extras.game_texture` is the game's texture of that name, with its animation (blinking eyes) and any texture pack over it; any other
+  picture is the pack's own pixels, repeating beyond 0 to 1 as glTF's default sampler does. `KHR_texture_transform` isn't read.
+- **Not yet.** Cloth frames (`cloth1`, the poncho) are drawn by the cloth system from the game's mesh, so a pack's meshes on them aren't
+  drawn until M3. A frame is still culled by the game's model's bounds, and lit as its own first surface says. New bones and
+  actions come later.
+- **Measured** on the PAL disc: Toan exported and put back unchanged draws as without the pack to the eye, the largest difference a few
+  levels at the edges of his hat and poncho; with a hat on his head's joint, his cap moved and his body's colour tinted, each shows as
+  changed. `DC_PACK_MODELS_TRACE=1` lists which frames draw which of a pack's meshes.
 
 ---
 

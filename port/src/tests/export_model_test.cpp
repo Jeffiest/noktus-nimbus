@@ -21,6 +21,15 @@ namespace fs = std::filesystem;
 
 // Data the model stage made from the disc (DC_MODEL_DATA, as the other model tests take it). Exported into a folder of its own beside the
 // tests (2.6 GB from the PAL disc, which a /tmp in memory would hold in RAM), taken away after.
+// A pack model binds the game's texture by the name export-model gives each of the model's own pictures; animation frames and palette
+// variants aren't textures of their own.
+TEST(ExportModel, PicturesNameTheirGameTexture) {
+    EXPECT_EQ(noktus::convert::GameTexture("chara/c01d.chr/c01d01.img/c01d03"), "c01d03");
+    EXPECT_EQ(noktus::convert::GameTexture("chara/c01d.chr/c01d01.img:c01d03_2"), std::nullopt);
+    EXPECT_EQ(noktus::convert::GameTexture("c01d_5.png"), std::nullopt);
+    EXPECT_EQ(noktus::convert::GameTexture("chara/c01d.chr/c01d01.img/"), std::nullopt);
+}
+
 TEST(ExportModel, EveryModelLoadsWhole) {
     const char *data = std::getenv("DC_MODEL_DATA");
     if (data == nullptr) {

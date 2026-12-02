@@ -23,7 +23,9 @@
 #include "framevu1.hpp"
 #include "mathutil.hpp"
 #include "mds.hpp"
+#include "data/pack_models.hpp"
 #include "mdt.hpp"
+#include "pack_model_draw.hpp"
 #include "skin_draw.hpp"
 #include "mglib.hpp"
 #include "platform/arena.hpp"
@@ -565,6 +567,17 @@ CFrameVu1 *LoadMDSFile(u_int *data, CDataAlloc2<1> *alloc, int attr, char **doub
 
     auto *header = reinterpret_cast<MDS_HEADER *>(data);
 
+    // A pack's model for this one (game/pack_model_draw.hpp), known by the MDS's bytes before anything is built from them. Shadow models
+    // stay the game's.
+    const std::optional<data::pack_models::Identity> pack_identity =
+        (attr & kAttrShadow) == 0 ? data::pack_models::Identify(data) : std::nullopt;
+    std::vector<std::string>               pack_names;
+    std::vector<std::vector<const void *>> pack_blocks;
+    if (pack_identity) {
+        pack_names.resize(header->object_num);
+        pack_blocks.resize(header->object_num);
+    }
+
     dset_mds_packet = 0;
     dset_mds_objnum = header->object_num;
 
@@ -574,6 +587,9 @@ CFrameVu1 *LoadMDSFile(u_int *data, CDataAlloc2<1> *alloc, int attr, char **doub
     for (u_int i = 0; i < header->object_num; i++) {
         auto *object = AtOffset<MDS_OBJECT>(header, sizeof(MDS_HEADER) + (i * sizeof(MDS_OBJECT)));
 
+        if (pack_identity) {
+            pack_names[i] = std::string(object->name, strnlen(object->name, sizeof(object->name)));
+        }
         if (std::string_view(object->name).starts_with("func_")) {
             continue;
         }
@@ -626,8 +642,19 @@ CFrameVu1 *LoadMDSFile(u_int *data, CDataAlloc2<1> *alloc, int attr, char **doub
                 }
             }
 
-            node->SetVisual(CreateVisual(reinterpret_cast<u_int *>(model), alloc, object_attr));
+            CVisualMDTVu1 *visual = CreateVisual(reinterpret_cast<u_int *>(model), alloc, object_attr);
+            node->SetVisual(visual);
+            if (pack_identity && visual != nullptr) {
+                pack_blocks[i].push_back(visual->vu_data);
+                if ((object_attr & kAttrKeepModel) != 0) {
+                    pack_blocks[i].push_back(visual->vu_data_buffer[0]);
+                    pack_blocks[i].push_back(visual->vu_data_buffer[1]);
+                }
+            }
         }
+    }
+    if (pack_identity) {
+        pack_model_draw::Attach(*pack_identity, frames, pack_names, pack_blocks);
     }
 
     return frames;

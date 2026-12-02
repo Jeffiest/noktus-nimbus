@@ -442,6 +442,20 @@ std::vector<std::uint32_t> HeaderWords(View b, std::size_t face) {
     return words;
 }
 
+std::optional<std::string> ModelKey(View mds) {
+    std::size_t extent = 0;
+    try {
+        extent = SceneExtent(mds);
+    } catch (const Failure &) {
+        return std::nullopt;
+    }
+    std::uint64_t hash = 0xcbf29ce484222325ull;
+    for (const unsigned char byte : mds.first(extent)) {
+        hash = (hash ^ byte) * 0x100000001b3ull;
+    }
+    return std::format("{:016x}-{}", hash, extent);
+}
+
 std::optional<std::string> MeshKey(View mdt) {
     if (mdt.size() < 12) {
         return std::nullopt;

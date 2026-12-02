@@ -78,6 +78,13 @@ std::uint32_t Crc32(View bytes);
  */
 std::optional<std::string> MeshKey(View mdt);
 
+/**
+ * What names a model (an MDS) among the data's (models.json's "model_key"): the bytes its frames and meshes reach (SceneExtent) hashed, and
+ * how many. The game names the model it is loading the same way, from its bytes in memory, by which a pack's model for it is found;
+ * nothing if they aren't an MDS.
+ */
+std::optional<std::string> ModelKey(View mds);
+
 /** How the game draws a frame's model, from the codes after the first "__" in its name, read as SetFrameAttr reads them. */
 struct FrameCodes {
     std::string        codes;              /**< As the name has them ("CFS"), empty for none. */

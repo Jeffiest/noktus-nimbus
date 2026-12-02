@@ -30,6 +30,20 @@ namespace noktus::convert {
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 
+std::optional<std::string> GameTexture(std::string_view image) {
+    // The model stage names a texture's own picture "<its picture file>/<the game's name>" (models.cpp), and the frames of its animation
+    // and its palette variants "<file>:<reference>".
+    const std::size_t slash = image.rfind('/');
+    if (slash == std::string_view::npos || slash + 1 == image.size() || image.find(':') != std::string_view::npos) {
+        return std::nullopt;
+    }
+    const std::string_view name = image.substr(slash + 1);
+    if (name.find('.') != std::string_view::npos) {
+        return std::nullopt;
+    }
+    return std::string(name);
+}
+
 namespace {
 
 constexpr auto          kReportEvery = std::chrono::milliseconds(100);
@@ -234,6 +248,9 @@ private:
             Json copy = {{"mimeType", "image/png"}};
             if (image.contains("name")) {
                 copy["name"] = image["name"];
+                if (const std::optional<std::string> game = GameTexture(image["name"].get<std::string>())) {
+                    copy["extras"] = {{"game_texture", *game}};
+                }
             }
             const std::size_t at = Append(*png);
             copy["bufferView"] = Add(doc, "bufferViews", {{"buffer", 0}, {"byteOffset", at}, {"byteLength", png->size()}});
@@ -834,6 +851,10 @@ ModelExportSummary ExportModels(const fs::path &data, const fs::path &out, const
         throw;
     }
     return summary;
+}
+
+std::vector<std::string> ExportPaths(std::string_view bundle, const std::vector<std::string> &scenes) {
+    return ModelPaths(bundle, scenes);
 }
 
 } // namespace noktus::convert

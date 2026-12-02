@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
 #include <span>
 #include <string>
@@ -52,5 +53,14 @@ vfs::Ref FindFirst(std::span<const std::string> alternatives);
  * name order; empty when no pack has the directory or it is not a safe relative path.
  */
 std::vector<std::string> Members(std::string_view directory);
+
+/**
+ * Whether any pack holds a file ending in `extension` (ASCII case ignored, ".glb" with its dot): a walk of every pack's files, for asking
+ * once whether a kind of file is worth looking for at all.
+ */
+bool HoldsAny(std::string_view extension);
+
+/** How many times the packs have been loaded or forgotten: what a reader keeps from them is stale once this has moved. */
+std::uint64_t Generation();
 
 } // namespace dc::platform::datapacks

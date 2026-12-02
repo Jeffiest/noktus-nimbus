@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -307,6 +308,8 @@ struct Draw3DStrip {
     bool        ground_uv_flip_v = false;  /**< Whether world UVs flip the v axis. */
     /** How its surface is drawn, as its glTF material says: a model built from its glTF (data/model_meshes.hpp). */
     std::optional<data::model_meshes::Look> look;
+    /** tex0's TBP0 is a texture of its own in the registry (a pack's model's picture, PortCreateTexture), not a TexManager handle's. */
+    bool own_texture = false;
 };
 
 /**
@@ -317,6 +320,14 @@ struct Draw3DStripRun {
     std::size_t first_strip = 0;
     std::size_t strip_count = 0;
     uint32_t    index_count = 0;
+};
+
+/**
+ * What draws in a visual's place (a pack's model, game/pack_model_draw.hpp): given the visual's draw as it comes, at the frame's matrix.
+ */
+struct Draw3DReplacement {
+    virtual ~Draw3DReplacement() = default;
+    virtual void Draw(const float model[4][4], const game::RenderInfo &info, int program) const = 0;
 };
 
 /**
@@ -348,6 +359,8 @@ struct Draw3DVisual {
      */
     std::vector<std::array<uint16_t, 2>> mdt_sources;
     std::vector<int32_t>                 mdt_materials;
+    /** Drawn instead of the visual, where a pack replaces its model; it goes with the visual. */
+    std::shared_ptr<const Draw3DReplacement> replacement;
 };
 
 /**
@@ -371,6 +384,9 @@ void Draw3DSweepVisuals();
  * Uploads the record's vertices and indices as a mesh, or keeps them for immediate draws.
  */
 void Draw3DFinishVisual(Draw3DVisual &visual);
+
+/** Lets go of what a visual made (its mesh), for a visual its maker keeps itself rather than registering. */
+void Draw3DReleaseVisual(Draw3DVisual &visual);
 
 /**
  * Discards cached strip boundaries after a visual's materials or strip layout changes.

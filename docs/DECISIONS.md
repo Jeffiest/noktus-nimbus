@@ -71,6 +71,11 @@ someone to add later, but don't cater to them.
   default with an Options row to turn it off; baked ahead by the converter beside each texture, so that a pack can replace any map, at the
   game's size or with more detail, as it replaces textures: the owner expects the community to bring upscale packs with their own normals.
   The maps reach players with route C's layout raise (M4), one setup for both, rather than a raise of their own.
+- **Models from datapacks** (the owner, 2026-12-02, each as recommended): a pack's model lies at the very path export-model writes it,
+  `.glb` or `.gltf`; a joint that isn't one of the model's frames makes the model fall back in 1.0 (new bones later); a picture keeping
+  export-model's game texture name binds the game's texture, so faces keep blinking and texture packs apply; shadow models stay the game's
+  until real shadows retire them; a mesh on a node with no frame mesh of its own draws with the model's first mesh frame, skinned.
+  Per-vertex occlusion from the world's shape was tried and dropped the same day: soft on the game's coarse meshes.
 
 ## Rendering and look
 

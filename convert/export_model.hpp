@@ -7,6 +7,10 @@
 
 #include <cstddef>
 #include <filesystem>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
 
 #include "raw.hpp"
 
@@ -18,6 +22,18 @@ struct ModelExportSummary {
     std::size_t pictures = 0; /**< Pictures put in them as PNG, counted once a model. */
     std::size_t missing = 0;  /**< Pictures a material names that the data hasn't: the material left untextured. */
 };
+
+/**
+ * The game's name for the texture a bundle's picture of this name is (`extras.game_texture` in an exported model, by which a pack model
+ * binds the game's texture, its animation and any texture pack over it); none for a frame of an animation or a palette variant.
+ */
+std::optional<std::string> GameTexture(std::string_view image);
+
+/**
+ * Where export-model writes each scene of a bundle (`<bundle>.gltf` and its scenes' names, in order), without ".glb": the bundle's stem for
+ * its only scene, else a file in a folder of its stem named after the scene. A pack's model for a scene lies at that path.
+ */
+std::vector<std::string> ExportPaths(std::string_view bundle, const std::vector<std::string> &scenes);
 
 /**
  * Writes the models of `data`, a data folder or its data.zip, into `out`, which mustn't exist yet: built in `out`.part, then moved there

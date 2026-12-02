@@ -47,7 +47,8 @@ bool SameMaterial(const Draw3DStrip &a, const Draw3DStrip &b) {
            std::memcmp(a.ambient, b.ambient, sizeof(a.ambient)) == 0 &&
            std::memcmp(a.specular, b.specular, sizeof(a.specular)) == 0 &&
            a.ground_transition == b.ground_transition && a.ground_world_uv == b.ground_world_uv &&
-           a.ground_uv_period == b.ground_uv_period && a.ground_uv_flip_v == b.ground_uv_flip_v && a.look == b.look;
+           a.ground_uv_period == b.ground_uv_period && a.ground_uv_flip_v == b.ground_uv_flip_v && a.look == b.look &&
+           a.own_texture == b.own_texture;
 }
 
 void BuildStripRuns(Draw3DVisual &visual) {
@@ -127,6 +128,10 @@ void Draw3DSweepVisuals() {
         Release(*entry.second);
         return true;
     });
+}
+
+void Draw3DReleaseVisual(Draw3DVisual &visual) {
+    Release(visual);
 }
 
 void Draw3DFinishVisual(Draw3DVisual &visual) {
@@ -288,6 +293,10 @@ void Draw3DCheckFrameLighting(const char *name, bool attr_use_color, bool attr_b
 // shadow passes, FGE when the frame takes fog and it is not a shadow pass, ABE always.
 void Draw3DDrawVisual(const Draw3DVisual &visual, const float model[4][4], const RenderInfo &info,
                       [[maybe_unused]] int program) {
+    if (visual.replacement) {
+        visual.replacement->Draw(model, info, program);
+        return;
+    }
     if (visual.strips.empty() || (!visual.immediate && visual.mesh == gfx::kNullMesh)) {
         return;
     }
@@ -373,23 +382,29 @@ void Draw3DDrawVisual(const Draw3DVisual &visual, const float model[4][4], const
         }
 
         gfx::TextureBinding binding;
-        if (lit && strip.texture >= 0) {
-            int handle = strip.texture;
-            if (!strip.texture_name.empty() &&
-                std::string_view(TexManager.GetTexture(handle)->name) != strip.texture_name) {
-                std::string name = strip.texture_name;
-                int         moved = TexManager.GetTextureHandle(name.data(), -1);
-                if (moved >= 0) {
-                    handle = moved;
+        if (lit && (strip.texture >= 0 || strip.own_texture)) {
+            PortTextureRef ref;
+            if (strip.own_texture) {
+                ref = PortTextureFromTex0(strip.tex0, strip.tex1);
+            } else {
+                int handle = strip.texture;
+                if (!strip.texture_name.empty() &&
+                    std::string_view(TexManager.GetTexture(handle)->name) != strip.texture_name) {
+                    std::string name = strip.texture_name;
+                    int         moved = TexManager.GetTextureHandle(name.data(), -1);
+                    if (moved >= 0) {
+                        handle = moved;
+                    }
                 }
+                ref = Draw3DResolveHandle(handle);
             }
-            PortTextureRef ref = Draw3DResolveHandle(handle);
             if (ref.valid) {
                 binding = ref.binding;
                 // SetEnv sends CLAMP_1 = 5 every frame; TEX1's MMAG picks the filter.
                 binding.wrap_u = gfx::Wrap::Clamp;
                 binding.wrap_v = gfx::Wrap::Clamp;
-                if (strip.ground_transition || strip.ground_world_uv) {
+                // A pack's own picture repeats, as glTF's default sampler does.
+                if (strip.ground_transition || strip.ground_world_uv || strip.own_texture) {
                     binding.wrap_u = gfx::Wrap::Repeat;
                     binding.wrap_v = gfx::Wrap::Repeat;
                 }

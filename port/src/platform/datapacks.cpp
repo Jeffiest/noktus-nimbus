@@ -2,6 +2,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <atomic>
 #include <fstream>
 #include <iterator>
 #include <map>
@@ -36,6 +37,7 @@ struct Pack {
  * once, before anything reads the packs from another thread.
  */
 std::vector<Pack> packs;
+std::atomic<std::uint64_t> generation = 0;
 
 void Diagnostic(const std::filesystem::path &path, std::string_view message) {
     std::println(stderr, "datapacks: {}: {}", PathsDisplay(path), message);
@@ -115,6 +117,23 @@ void Load(const std::filesystem::path &data_root, const std::filesystem::path &s
 
 void Clear() {
     packs.clear();
+    generation++;
+}
+
+bool HoldsAny(std::string_view extension) {
+    const std::string folded = vfs::FoldKey(extension);
+    for (const Pack &pack : packs) {
+        for (const auto &[path, entry] : pack.files) {
+            if (path.ends_with(folded)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+std::uint64_t Generation() {
+    return generation.load();
 }
 
 std::vector<vfs::Ref> Find(std::string_view relative) {

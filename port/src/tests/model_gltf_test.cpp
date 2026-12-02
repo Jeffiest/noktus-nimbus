@@ -19,10 +19,12 @@
 #include <set>
 #include <span>
 #include <string>
+#include <print>
 #include <vector>
 
 #include "data/data_read.hpp"
 #include "data/model_meshes.hpp"
+#include "data/pack_models.hpp"
 #include "dcdata.hpp"
 #include "model_math.hpp"
 #include "model_records.hpp"
@@ -323,6 +325,8 @@ public:
         Configure();
         return true;
     }
+
+    const std::filesystem::path &Root() const { return root_; }
 
     ~ModelData() {
         if (!root_.empty()) {
@@ -918,6 +922,49 @@ TEST(ModelGltf, TheGameReadsEveryDrawnMesh) {
     EXPECT_EQ(missing, 0);
     EXPECT_EQ(failures, 0);
     EXPECT_LT(largest, 1e-4f);
+}
+
+
+// Phase 5's first step: the game knows each model it loads from its bytes (models.json's model_key), and from that the path export-model
+// writes it at, where a pack's model for it lies. Models whose bytes are another's exactly are that one.
+TEST(ModelGltf, EveryModelIsKnownByItsBytes) {
+    ModelData data;
+    if (!data.Open()) {
+        GTEST_SKIP() << "Set DC_MODEL_DATA to data that noktus-convert models has converted";
+    }
+    std::vector<std::uint8_t> bytes;
+    ASSERT_TRUE(DataReadReadFile("models.json", bytes));
+    const nlohmann::json index = nlohmann::json::parse(bytes.begin(), bytes.end());
+    std::size_t          known = 0;
+    std::size_t          same_bytes = 0;
+    std::size_t          failures = 0;
+    for (const auto &[alias, entry] : index.items()) {
+        if (entry.value("kind", "") != "model" || !entry.contains("model_key")) {
+            continue;
+        }
+        const std::vector<std::uint8_t> mds = Original(data.Root(), alias);
+        const auto identity = dc::data::pack_models::Identify(mds.data(), mds.size(), true);
+        if (!identity) {
+            failures++;
+            ADD_FAILURE() << alias << " isn't known by its bytes";
+            continue;
+        }
+        if (identity->bundle != entry["bundle"].get<std::string>() || identity->scene != entry.value("index", std::size_t{0})) {
+            same_bytes++; // the index keeps the first of models with the same bytes
+            continue;
+        }
+        known++;
+    }
+    std::println("{} models known by their bytes, {} the same bytes as another", known, same_bytes);
+    EXPECT_EQ(failures, 0u);
+    EXPECT_GT(known, 1000u);
+    const std::vector<std::uint8_t> toan = Original(data.Root(), "chara/c01d.chr/c01d.mds");
+    const auto                      identity = dc::data::pack_models::Identify(toan.data(), toan.size(), true);
+    ASSERT_TRUE(identity.has_value());
+    EXPECT_EQ(identity->path, "chara/c01d/c01d");
+    EXPECT_EQ(identity->paths.front(), "chara/c01d/c01d");
+    // And without its size, as the game has it in memory: as far as its frames and meshes say.
+    EXPECT_EQ(dc::data::pack_models::Identify(toan.data(), 0, true)->path, "chara/c01d/c01d");
 }
 
 } // namespace dc::test
