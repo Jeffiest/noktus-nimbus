@@ -3703,14 +3703,20 @@ private:
                        (draw.uv_source == UvSource::World ? kObjectWorldUv : 0u) |
                        (in_scene ? kObjectInScene : 0u) | (in_scene && material.lit && draw.point_lit ? kObjectPointLights : 0u) | (water ? kObjectWater : 0u) |
                        (in_scene && material.lit && mesh_character_[index] == 0 ? kObjectContact : 0u) | (patterned ? kObjectWaterPattern : 0u) |
+                       (Detailed(draw) ? kObjectDetail : 0u) |
                        (occluding_ && material.lit && record.view == occlusion_view_ && record.projection == occlusion_projection_
                             ? kObjectOccluded
                             : 0u);
+        object.detail[0] = draw.detail_strength;
+        object.detail[1] = draw.detail_tiles;
         std::memcpy(static_cast<std::uint8_t *>(Objects().mapped) + index * kObjectStride, &object, sizeof(object));
         if (index < object_copies_.size()) {
             object_copies_[index] = object; // for water's reflection, which mustn't read back from memory the GPU sees
         }
     }
+
+    // A lit mesh with a normal map that's there.
+    bool Detailed(const MeshDraw &draw) const { return draw.material.lit && draw.detail_normal != TextureId::None && textures_.contains(draw.detail_normal); }
 
     // The last write to a range, if a frame between ticks may have left anything else there.
     bool NeedsRestoring(std::size_t update) const { return rewrites_.last[update] != 0 && (link_.poses[update] >= 0 || rewrites_.repeated[update] != 0); }
@@ -7090,6 +7096,10 @@ private:
         white_ = CreateTexture({.name = "white", .width = 1, .height = 1});
         const std::array<std::uint8_t, 4> white = {255, 255, 255, 255};
         UpdateTexture(white_, 0, {0, 0, 1, 1}, white);
+        // And lit ones without a normal map, a flat one.
+        flat_ = CreateTexture({.name = "flat normal", .width = 1, .height = 1});
+        const std::array<std::uint8_t, 4> flat = {128, 128, 255, 255};
+        UpdateTexture(flat_, 0, {0, 0, 1, 1}, flat);
         if (pipelines_.Motion()) {
             MakeSmaaTables();
         }
@@ -7213,7 +7223,7 @@ private:
         const float mip_bias = object != nullptr && taa_ && drawing_to_ == TextureId::None && !drawing_interface_ && !split_ ? taa_mip_bias_ : 0.0f;
         VkDescriptorImageInfo descriptor = {pipelines_.SamplerFor(material, object != nullptr ? std::min(anisotropy_.load(), gpu_.MostAnisotropy()) : 0, mip_bias), image.view,
                                             image.surface || refracting_ ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-        std::array<VkWriteDescriptorSet, 9> writes = {};
+        std::array<VkWriteDescriptorSet, 10> writes = {};
         writes[0] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
         writes[0].descriptorCount = 1;
         writes[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
@@ -7290,6 +7300,21 @@ private:
             writes[written].descriptorCount = 1;
             writes[written].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
             writes[written].pImageInfo = &pattern;
+            written++;
+        }
+        // A lit mesh's normal map (RecordMesh's), repeating, filtered with its mips; otherwise a flat one it doesn't read.
+        Material detailed = smooth;
+        detailed.wrap_u = detailed.wrap_v = Wrap::Repeat;
+        detailed.filter = Filter::Linear;
+        const Image                &detail_image = detail_image_ != nullptr ? *detail_image_ : Current(flat_);
+        const VkDescriptorImageInfo detail = {pipelines_.SamplerFor(detailed, std::min(anisotropy_.load(), gpu_.MostAnisotropy()), mip_bias), detail_image.view,
+                                              VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        if (object != nullptr) {
+            writes[written] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+            writes[written].dstBinding = 9;
+            writes[written].descriptorCount = 1;
+            writes[written].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            writes[written].pImageInfo = &detail;
             written++;
         }
         pipelines_.PushDescriptors()(frame.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.Layout(), 0, written, writes.data());
@@ -7391,6 +7416,7 @@ private:
         const bool      textured = draw.refracts || material.albedo != TextureId::None;
         const Image    &image = refract ? haze_copy_ : patterned ? Current(draw.water_pattern) : draw.refracts ? Current(last_frame_) : Current(textured ? material.albedo : white_);
         water_pattern_ = refract && patterned ? &Current(draw.water_pattern) : nullptr;
+        detail_image_ = Detailed(draw) ? &Current(draw.detail_normal) : nullptr;
         if (material.writes_color) {
             BeforeWrite(false);
         }
@@ -7415,6 +7441,7 @@ private:
         bind_vertices(motion.role);
         vkCmdBindIndexBuffer(frame.commands, indices, index_offset, VK_INDEX_TYPE_UINT32);
         BindSurface(frame, material, textured, image, classed, &binding, nullptr, nullptr, false, motion);
+        detail_image_ = nullptr;
         vkCmdDrawIndexed(frame.commands, draw.index_count, 1, draw.first_index, 0, 0);
         if (refract) {
             EndRefraction();
@@ -8320,6 +8347,8 @@ private:
     std::map<TextureId, Image>            textures_;
     std::uint32_t                         next_texture_ = 0;
     TextureId                             white_ = TextureId::None;
+    TextureId                             flat_ = TextureId::None;
+    const Image                          *detail_image_ = nullptr; // while playing: the normal map of the mesh being drawn
 };
 
 } // namespace

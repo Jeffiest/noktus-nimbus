@@ -18,6 +18,7 @@ layout(set = 0, binding = 1) uniform Object {
     vec4 hemisphere;   // the scene's light (SceneLight): up, none for ambient alike from every side, then the ground's share of the ambient
     vec4 linear_ambient;  // the ambient in linear light (LinearLight in draw2d.frag), worked out once per draw
     vec4 linear_light[4]; // each light's intensity in linear light, likewise
+    vec4 detail;          // with kObjectDetail: the normal map's strength, then how many times it repeats over the uvs
 } object;
 
 const uint kObjectLit = 1u;
@@ -26,6 +27,7 @@ const uint kObjectFogged = 4u;
 const uint kObjectTextured = 8u;
 const uint kObjectScreenUv = 16u;
 const uint kObjectWorldUv = 32u;
+const uint kObjectDetail = 8192u;       // lit, with a normal map (binding 9) tilting its normal at each pixel
 const uint kObjectWaterPattern = 4096u; // water with a pattern of its own (binding 8), at its uvs, which are no ripple
 const uint kObjectContact = 2048u;    // the contact shadows darken it (lights.glsl)
 const uint kObjectOccluded = 1024u;   // lit, of the camera the frame's ambient occlusion was made from: its eye distance is passed on (v_cluster.z)

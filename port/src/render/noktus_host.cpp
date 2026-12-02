@@ -41,6 +41,8 @@
 #include "render/passes.hpp"
 #include "render/renderer_calls.hpp"
 #include "render/supersampling.hpp"
+#include "render/surface_detail.hpp"
+#include "platform/png_image.hpp"
 
 namespace dc::render {
 
@@ -120,6 +122,7 @@ struct Expanded {
 };
 
 struct Mirror {
+    std::unordered_map<std::string, noktus::TextureId>        detail_textures; // the surface-detail prototype's normal maps, by their PNG
     std::string                                              path;
     SDL_Window                                              *window = nullptr;
     int                                                      ticks_since_report = 0;
@@ -823,6 +826,69 @@ float LightShare() {
 }
 
 // A mesh draw as Noktus takes it, or false for one it can't take yet.
+// The surface-detail prototype's normal map at a PNG, made once with its mip levels (each the one above's average, renormalised); none if it
+// can't be read.
+noktus::TextureId DetailTexture(Mirror &mirror, const std::string &path) {
+    if (const auto found = mirror.detail_textures.find(path); found != mirror.detail_textures.end()) {
+        return found->second;
+    }
+    noktus::TextureId          made = noktus::TextureId::None;
+    int                        width = 0;
+    int                        height = 0;
+    std::vector<std::uint8_t> rgba;
+    if (platform::PngLoadRgba(path, width, height, rgba) && width > 0 && height > 0) {
+        std::vector<std::vector<std::uint8_t>> levels = {rgba};
+        std::vector<std::pair<int, int>>        sizes = {{width, height}};
+        while (sizes.back().first > 1 || sizes.back().second > 1) {
+            const auto [above_width, above_height] = sizes.back();
+            const int                  next_width = std::max(above_width / 2, 1);
+            const int                  next_height = std::max(above_height / 2, 1);
+            const std::vector<std::uint8_t> &above = levels.back();
+            std::vector<std::uint8_t>        level(static_cast<std::size_t>(next_width) * next_height * 4);
+            for (int y = 0; y < next_height; y++) {
+                for (int x = 0; x < next_width; x++) {
+                    float sum[3] = {0.0f, 0.0f, 0.0f};
+                    for (int dy = 0; dy < 2; dy++) {
+                        for (int dx = 0; dx < 2; dx++) {
+                            const int sx = std::min(x * 2 + dx, above_width - 1);
+                            const int sy = std::min(y * 2 + dy, above_height - 1);
+                            for (int c = 0; c < 3; c++) {
+                                sum[c] += above[(static_cast<std::size_t>(sy) * above_width + sx) * 4 + c] / 127.5f - 1.0f;
+                            }
+                        }
+                    }
+                    const float length = std::sqrt(sum[0] * sum[0] + sum[1] * sum[1] + sum[2] * sum[2]);
+                    for (int c = 0; c < 3; c++) {
+                        const float unit = length > 1e-6f ? sum[c] / length : (c == 2 ? 1.0f : 0.0f);
+                        level[(static_cast<std::size_t>(y) * next_width + x) * 4 + c] = static_cast<std::uint8_t>(std::lround((unit + 1.0f) * 127.5f));
+                    }
+                    level[(static_cast<std::size_t>(y) * next_width + x) * 4 + 3] = 255;
+                }
+            }
+            levels.push_back(std::move(level));
+            sizes.emplace_back(next_width, next_height);
+        }
+        Guarded([&] {
+            noktus::TextureDesc desc;
+            desc.name = "surface detail";
+            desc.width = static_cast<std::uint32_t>(width);
+            desc.height = static_cast<std::uint32_t>(height);
+            desc.levels = static_cast<std::uint32_t>(levels.size());
+            desc.has_alpha = false;
+            made = mirror.renderer->CreateTexture(desc);
+            for (std::size_t level = 0; level < levels.size(); level++) {
+                mirror.renderer->UpdateTexture(made, static_cast<std::uint32_t>(level),
+                                               {0, 0, static_cast<std::uint32_t>(sizes[level].first), static_cast<std::uint32_t>(sizes[level].second)},
+                                               levels[level]);
+            }
+        });
+    } else {
+        std::fprintf(stderr, "surface detail: %s can't be read\n", path.c_str());
+    }
+    mirror.detail_textures[path] = made;
+    return made;
+}
+
 bool Prepare(Mirror &mirror, const gfx::MeshConstants &constants, const gfx::TextureBinding &texture, const gfx::DrawState &state,
              const gfx::MeshTransform *transform, noktus::MeshDraw &draw) {
     if (!mirror.open || transform == nullptr) {
@@ -857,6 +923,11 @@ bool Prepare(Mirror &mirror, const gfx::MeshConstants &constants, const gfx::Tex
     if (Draw3DIsLight()) {
         const float share = LightShare();
         scene.draw.material.emissive = {share, share, share, 1.0f};
+    }
+    if (const surface_detail::Detail *detail = surface_detail::Current(); detail != nullptr && scene.draw.material.lit) {
+        scene.draw.detail_normal = DetailTexture(mirror, detail->normal);
+        scene.draw.detail_strength = detail->strength;
+        scene.draw.detail_tiles = detail->tiles;
     }
     // The scene's light falls on what's lit, not on what shows its own colour.
     const noktus::SceneLight wanted = Draw3DSelfLit() ? noktus::SceneLight{} : SceneLightOfTheWorld();

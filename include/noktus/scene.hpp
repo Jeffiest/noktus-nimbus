@@ -266,6 +266,14 @@ struct MeshDraw {
     TextureId     water_pattern = TextureId::None; /**< With refracts, unlit: real water whose surface carries this texture at its vertices' uvs (UvSource::Mesh), as
                                                         a river's scrolling texture: laid over the water at a share, its brightness's slope bending what's seen
                                                         through it, so it still flows. Where water can't be drawn from the screen, the texture as it is. */
+    /**
+     * Lit: a normal map tilting the surface's normal at each pixel (tangent space, green towards +v, down the picture, as DirectX's), at its uvs times
+     * detail_tiles, tilted by detail_strength (0 flat, 1 as the map says). None: the surface's own normal. A surface-detail prototype
+     * (roadmap: the owner's side-by-side), which a material's own normal map replaces once one is chosen.
+     */
+    TextureId            detail_normal = TextureId::None;
+    float                detail_strength = 1.0f;
+    float                detail_tiles = 1.0f;
     std::array<float, 4> world_u{};
     std::array<float, 4> world_v{};
     std::uint32_t first_index = 0;

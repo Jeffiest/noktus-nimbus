@@ -16,7 +16,7 @@
 
 namespace noktus {
 
-constexpr VkDeviceSize kObjectStride = 512;
+constexpr VkDeviceSize kObjectStride = 768;
 
 // Beside the scene when motion is asked for (VulkanHost::motion): where each pixel was in the frame shown before less where it is, in fractions of the
 // image, and how little its history counts.
@@ -72,6 +72,7 @@ struct ObjectConstants {
     float         hemisphere[4];    // SceneLight: up, then the ground's share of the ambient
     float         linear_ambient[4];   // the ambient in linear light (the mesh fragment shader's LinearLight), worked out once per draw
     float         linear_light[4][4];  // each light's intensity in linear light, likewise
+    float         detail[4];           // with kObjectDetail: the normal map's strength, then how many times it repeats over the uvs
 };
 static_assert(sizeof(ObjectConstants) <= kObjectStride);
 
@@ -81,6 +82,7 @@ constexpr std::uint32_t kObjectFogged = 4;
 constexpr std::uint32_t kObjectTextured = 8;
 constexpr std::uint32_t kObjectScreenUv = 16;
 constexpr std::uint32_t kObjectWorldUv = 32;
+constexpr std::uint32_t kObjectDetail = 8192;   // lit, with a normal map (MeshDraw::detail_normal, binding 9) tilting its normal at each pixel
 constexpr std::uint32_t kObjectWaterPattern = 4096; // water (kObjectWater) with a pattern of its own (MeshDraw::water_pattern): its uvs are the pattern's
 constexpr std::uint32_t kObjectContact = 2048;   // lit, in the scene, and not a character's: the contact shadows darken it
 constexpr std::uint32_t kObjectOccluded = 1024;  // lit, of the camera the frame's ambient occlusion was made from (RenderOcclusion)

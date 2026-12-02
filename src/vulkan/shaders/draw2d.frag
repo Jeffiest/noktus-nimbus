@@ -8,6 +8,7 @@
 #include "lights.glsl"
 layout(set = 0, binding = 3) uniform sampler2DArrayShadow shadow_map; // the sun's cascades
 layout(set = 0, binding = 7) uniform sampler2D occlusion; // with kOccluded: ambient occlusion at half the screen's size, r reaching, g eye distance
+layout(set = 0, binding = 9) uniform sampler2D detail_normal; // with kObjectDetail: a normal map tilting the normal at each pixel
 #endif
 #ifdef REFRACT
 layout(set = 0, binding = 4) uniform sampler2D scene_depth; // the scene's, attached read-only meanwhile
@@ -81,6 +82,7 @@ layout(location = 6) in vec3 v_eye;
 layout(location = 7) in vec3 v_cluster;
 layout(location = 8) in float v_clip;
 layout(location = 9) in vec2 v_ripple;
+layout(location = 10) in vec3 v_place;
 #endif
 
 layout(location = 0) out vec4 out_color;
@@ -140,9 +142,36 @@ bool Passes(float alpha) {
 
 #ifdef MESH
 // The pixel's normal. Where a triangle's corners face opposite ways it passes through nothing: there, none, so the ambient alone, never NaN.
+// With a normal map, tilted as the map says, in the tangent frame the triangle's place and uvs give across the screen (no tangents stored).
 vec3 Normal() {
+    // The derivatives first, while every pixel of the quad runs this: past a branch that differs between them they'd be undefined.
+    const vec2  uv = v_uv * object.detail.y;
+    const vec3  across = dFdx(v_place);
+    const vec3  down = dFdy(v_place);
+    const vec2  uv_across = dFdx(uv);
+    const vec2  uv_down = dFdy(uv);
     const float length_ = length(v_normal);
-    return length_ > 1e-6 ? v_normal / length_ : vec3(0.0);
+    if (length_ <= 1e-6) {
+        return vec3(0.0);
+    }
+    const vec3 normal = v_normal / length_;
+    if ((object.flags & kObjectDetail) == 0u) {
+        return normal;
+    }
+    const vec3  down_side = cross(down, normal);
+    const vec3  across_side = cross(normal, across);
+    const vec3  tangent = down_side * uv_across.x + across_side * uv_down.x;
+    const vec3  bitangent = down_side * uv_across.y + across_side * uv_down.y;
+    const float largest = max(dot(tangent, tangent), dot(bitangent, bitangent));
+    if (largest <= 1e-20) {
+        return normal;
+    }
+    const float scale = inversesqrt(largest);
+    vec3        tilt = textureGrad(detail_normal, uv, uv_across, uv_down).xyz * 2.0 - 1.0;
+    tilt.xy *= object.detail.x;
+    const vec3 tilted = mat3(tangent * scale, bitangent * scale, normal) * tilt;
+    const float tilted_length = length(tilted);
+    return tilted_length > 1e-6 ? tilted / tilted_length : normal;
 }
 
 // The game's light on a lit mesh, for this pixel: the ambient, and each light by how squarely the surface faces it, in the game's units (1 is the art's
