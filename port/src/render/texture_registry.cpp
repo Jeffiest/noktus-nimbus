@@ -19,6 +19,7 @@
 #include <format>
 #include <limits>
 #include <memory>
+#include <filesystem>
 #include <mutex>
 #include <optional>
 #include <print>
@@ -536,6 +537,7 @@ void PortRememberTextureClut(std::string_view name, const u_char *clut, std::siz
     texture_cluts[std::string(name)] = std::vector<std::uint8_t>(clut, clut + clut_bytes);
 }
 
+
 bool PortLoadBakedTexture(std::string_view document, std::string_view name, unsigned picture_index,
                           unsigned width, unsigned height,
                           [[maybe_unused]] unsigned level_count, const u_char *clut, std::size_t clut_bytes,
@@ -641,7 +643,27 @@ bool PortLoadBakedTexture(std::string_view document, std::string_view name, unsi
 
     const std::size_t slash = document.rfind('/');
     const std::string parent = slash == std::string_view::npos ? std::string{} : std::string(document.substr(0, slash + 1));
+    // Surface detail's maps, where the converter baked them for the world's pictures (convert/surface_detail.hpp): they go with the texture
+    // to Noktus, which reads them as it's made (PortCreateTexture).
+    auto maps = std::make_shared<PortSurfaceMaps>();
+    {
+        const auto      paths = [&](const char *key, std::vector<std::string> &into) {
+            if (picture.contains(key) && picture[key].is_object() && picture[key].contains("levels") && picture[key]["levels"].is_array()) {
+                for (const Json &level : picture[key]["levels"]) {
+                    if (level.is_string()) {
+                        // A map another set of the same picture shares lies in its folder: "../" taken back.
+                        into.push_back(std::filesystem::path(parent + level.get<std::string>()).lexically_normal().generic_string());
+                    }
+                }
+            }
+        };
+        paths("normal", maps->normal);
+        paths("occlusion", maps->occlusion);
+    }
     out = PortDecodedTexture{};
+    if (!maps->normal.empty() || !maps->occlusion.empty()) {
+        out.surface_maps = std::move(maps);
+    }
     out.format = gfx::TextureFormat::Rgba8;
     out.has_alpha = source_bpp != 3;
     // A level from the data: false, with `error` said, if it's missing or isn't a picture.
@@ -966,6 +988,9 @@ unsigned PortCreateTexture(const PortDecodedTexture &decoded, PortTextureOwner o
             gfx::UpdateTexture(entry.texture, static_cast<uint32_t>(level), 0, 0, level_width, level_height,
                                decoded.levels[level].data());
             NoktusTexturePixels(entry.texture, static_cast<uint32_t>(level), 0, 0, level_width, level_height, decoded.levels[level].data());
+        }
+        if (decoded.surface_maps && entry.texture != gfx::kNullTexture) {
+            NoktusTextureSurfaceMaps(entry.texture, decoded.surface_maps);
         }
     }
     if (decoded.format == gfx::TextureFormat::Index8) {

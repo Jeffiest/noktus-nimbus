@@ -911,6 +911,8 @@ constexpr Row kQualityRows[] = {
                ShadowQualityChoice, SetShadowQuality, nullptr, "Low|Medium|High|Ultra"),
     OnOffRow<&Config::ambient_occlusion>("video.ambient_occlusion", "Ambient Occlusion",
                                          "\"Ambient Occlusion\"\nDarkens corners and\nwhere things meet."),
+    OnOffRow<&Config::surface_detail>("video.surface_detail", "Surface Detail",
+                                      "\"Surface Detail\"\nBumps and creases from\nthe game's own art, in\ntowns and dungeons.\nOff: as the PS2 drew."),
     SettingRow("video.lights", "Lights", "\"Lights\"\nHow many lamps and\nfires light the scene,\nthe nearest first.", Four,
                PointLightsChoice, SetPointLights, nullptr, "32|64|128|256"),
     kDisplayRows[14], // Reflections

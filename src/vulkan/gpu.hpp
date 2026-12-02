@@ -59,6 +59,7 @@ struct Image : Placement {
     VkImageView    view = VK_NULL_HANDLE;
     std::uint32_t  levels = 1;
     bool           has_alpha = true;
+    bool           compressed = false; // in blocks (BC4, BC5): never cleared, copied or drawn to, only uploaded whole blocks
     // Surfaces stay in one layout, so they can be drawn to and read from in order within a tick.
     bool           surface = false;
     VkImage        depth = VK_NULL_HANDLE;
@@ -151,6 +152,7 @@ public:
     bool                            HoldsFrames() const { return holds_frames_.load(); }
     /** The most samples a sampler can take, or 0 if it can't filter that way at all. */
     int                             MostAnisotropy() const { return most_anisotropy_; }
+    bool                            CompressedTextures() const { return compressed_textures_; } /**< BC formats sampled as they are. */
     /** Whether attachments can blend each their own way, as drawing motion beside the scene needs. */
     bool                            IndependentBlend() const { return independent_blend_; }
     /** Whether a pass can have no depth attached and still use pipelines made for depth: depth tests pass and nothing's written. */
@@ -298,6 +300,7 @@ private:
     PFN_vkSetHdrMetadataEXT  set_hdr_metadata_ = nullptr;
     std::atomic<bool>        holds_frames_ = true;
     int                      most_anisotropy_ = 0;
+    bool                     compressed_textures_ = false;
     bool                     independent_blend_ = false;
     bool                     clip_distance_ = false;
     float                    widest_line_ = 1.0f;

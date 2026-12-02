@@ -682,6 +682,9 @@ bool Apply(Config &config, std::string_view name, const Json &value) {
         }
         return false;
     }
+    if (name == "video.surface_detail") {
+        return ReadBool(value, config.surface_detail);
+    }
     if (name == "video.ambient_occlusion") {
         return ReadBool(value, config.ambient_occlusion);
     }
@@ -926,6 +929,7 @@ std::string ConfigSerialize(const Config &config) {
     root["video"]["pack_textures"] = config.pack_textures_game_size ? "game" : "full";
     root["video"]["reflections"] = config.planar_reflections ? "planar" : "screen";
     root["video"]["shadow_quality"] = kShadowQualityNames[std::clamp(config.shadow_quality, 0, 3)];
+    root["video"]["surface_detail"] = config.surface_detail;
     root["video"]["ambient_occlusion"] = config.ambient_occlusion;
     root["video"]["lights"] = config.point_lights;
     root["video"]["water"] = config.real_water ? "real" : "original";

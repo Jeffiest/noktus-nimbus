@@ -524,6 +524,23 @@ int main() {
         noktus::SetAnisotropy(*renderer, 16);
         Check("the tick rate and filtering can change while running", ticks_for(0.2) > 0);
     }
+    // A compressed texture updated in a tick after an ordinary one: its bytes in the tick start on a whole block (16 for BC5), as a copy's buffer
+    // offset must (the validation layer sees one that doesn't), and it's drawn as given, or unpacked where the GPU has no BC formats.
+    {
+        auto                    renderer = noktus::CreateVulkanRenderer(host);
+        const noktus::TextureId plain = renderer->CreateTexture({.width = 1, .height = 1});
+        const noktus::TextureId packed = renderer->CreateTexture({.width = 4, .height = 4, .has_alpha = false, .format = noktus::TextureFormat::Bc5});
+        std::array<std::uint8_t, 16> block = {};
+        block[0] = block[1] = 255; // red's ends both 255, so every texel's red; green's both 0
+        renderer->BeginTick();
+        renderer->UpdateTexture(plain, 0, {0, 0, 1, 1}, kWhite);
+        renderer->UpdateTexture(packed, 0, {0, 0, 4, 4}, block);
+        Show(*renderer, packed, 4, 4);
+        renderer->EndTick();
+        Check("a BC5 texture updated in a tick after an RGBA one", Eighths(*renderer, 1)[3] == 'W');
+        renderer->DestroyTexture(plain);
+        renderer->DestroyTexture(packed);
+    }
     std::puts(g_failures == 0 ? "paced: passed" : "paced: FAILED");
     return g_failures == 0 ? 0 : 1;
 }

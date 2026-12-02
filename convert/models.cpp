@@ -27,6 +27,7 @@
 #include "model_math.hpp"
 #include "model_motion.hpp"
 #include "model_records.hpp"
+#include "surface_detail.hpp"
 #include "model_scripts.hpp"
 #include "texture_names.hpp"
 #include "texture_plan.hpp"
@@ -168,6 +169,13 @@ struct Textures {
     std::map<std::string, std::vector<std::size_t>> by_name; // lower case
     std::set<std::string>                           pictures;
 };
+
+// What surface detail calls a model's or a texture document's area (past "textures/"): its first two folders, "gedit/e01", "dun/mpd_pack".
+std::string DetailArea(std::string_view path) {
+    const std::size_t first = path.find('/');
+    const std::size_t second = first == std::string_view::npos ? first : path.find('/', first + 1);
+    return LowerAscii(path.substr(0, second));
+}
 
 std::string Folder(std::string_view path) {
     const std::size_t slash = path.rfind('/');
@@ -418,6 +426,7 @@ private:
     void      PublishPair(const std::string &path, GltfDocument &gltf, Json &metadata, std::vector<std::string> &files);
     Json      EmbedTextureSet(GltfDocument &gltf, const TextureDocument &document) const;
     void      PublishExternal();
+    void      BakeSurfaceDetail();
     void      PlaceInto(const std::string &path, const std::vector<std::pair<std::size_t, std::size_t>> &list,
                         const std::vector<std::set<std::uint64_t>> &rebaked);
     void      WriteIndex();
@@ -462,6 +471,9 @@ private:
     std::map<std::string, std::vector<std::pair<std::string, Json>>> index_; // each sidecar's sources, in its order
     std::map<std::string, std::vector<DrawnMesh>>                  drawn_; // each bundle's drawn meshes, as last published
     std::set<std::string>                                          written_;
+    mutable std::mutex                                             detail_lock_;
+    mutable std::set<std::string>                                  detail_pictures_; // what world models' materials use, by first level
+    mutable std::set<std::pair<std::string, std::string>>          detail_names_;    // and the textures' names they use, by area
 
     // Where the bar stands when what follows the last file begins, and how far that takes it.
     std::uint64_t finish_from_ = 0;
@@ -699,6 +711,25 @@ Json Stage::Material(GltfBuilder &gltf, View b, std::size_t at, const FrameCodes
     const ModelTexture *selected = ResolveTexture(textures_, alias, texture);
     if (selected != nullptr && selected->canvas) {
         selected = nullptr;
+    }
+    // Surface detail: the pictures the world draws with get normal maps (BakeSurfaceDetail): the one this resolves to, and every other of the
+    // name in the model's area, as a house's sets for the times of day (i01h01e, m, n) the game swaps.
+    if (WorldModel(alias) && !texture.empty()) {
+        std::lock_guard guard(detail_lock_);
+        detail_names_.emplace(LowerAscii(texture), DetailArea(alias));
+    }
+    if (selected != nullptr && WorldModel(alias)) {
+        std::lock_guard guard(detail_lock_);
+        for (const Json &picture : selected->pictures) {
+            if (picture.contains("levels") && picture["levels"].is_array() && !picture["levels"].empty() && picture["levels"][0].is_string()) {
+                // Named here as the glTF names it, a PNG; the data holds the KTX2 of the same name.
+                std::string first = Picture(selected->folder, picture["levels"][0].get<std::string>());
+                if (first.ends_with(".png")) {
+                    first.replace(first.size() - 4, 4, ".ktx2");
+                }
+                detail_pictures_.insert(std::move(first));
+            }
+        }
     }
     Json embedded;
     if (selected != nullptr) {
@@ -2918,6 +2949,147 @@ void Stage::PublishExternal() {
     }
 }
 
+// Surface detail (docs/DECISIONS.md): each picture a world model uses gets a normal map (BC5) and a small-scale occlusion map (BC4) beside it,
+// every level its own KTX2 ("<first level>_n.ktx2", "_n1.ktx2", ...; "_o.ktx2", ...), named in its document's picture as
+// "normal": {"levels": [...]} and "occlusion": {"levels": [...]}. The documents are the texture stage's, read back and written as it writes them.
+void Stage::BakeSurfaceDetail() {
+    const auto started = std::chrono::steady_clock::now();
+    struct Job {
+        std::size_t              document;
+        std::size_t              entry;
+        std::size_t              picture;
+        std::string              path;      // its first level, from the data's root
+        std::string              key;       // its texture's name and area: a house's sets for the times of day share one bake
+        bool                     exact = false; // the very picture a world model resolved to, which the shared bake prefers
+        std::vector<std::string> normal;    // the maps' levels, from the data's root
+        std::vector<std::string> occlusion;
+    };
+    std::vector<Json> documents;
+    std::vector<Job>  jobs;
+    for (std::size_t d = 0; d < textures_.documents.size(); d++) {
+        const std::string &path = textures_.documents[d].path;
+        documents.push_back(Json());
+        if (!fs::exists(PathOf(data_, path))) {
+            continue;
+        }
+        documents.back() = ReadJson(path);
+        Json &document = documents.back();
+        if (!document.contains("entries") || !document["entries"].is_array()) {
+            continue;
+        }
+        const std::string folder = Folder(path);
+        for (std::size_t e = 0; e < document["entries"].size(); e++) {
+            Json &entry = document["entries"][e];
+            if (!entry.contains("pictures") || !entry["pictures"].is_array()) {
+                continue;
+            }
+            for (std::size_t p = 0; p < entry["pictures"].size(); p++) {
+                Json &picture = entry["pictures"][p];
+                picture.erase("normal"); // an earlier run's, made again
+                picture.erase("occlusion");
+                if (!picture.contains("levels") || !picture["levels"].is_array() || picture["levels"].empty() || !picture["levels"][0].is_string()) {
+                    continue;
+                }
+                const std::string first = picture["levels"][0].get<std::string>();
+                const std::string data_path = Picture(folder, first);
+                const bool        named = entry.contains("name") && entry["name"].is_string() &&
+                                   detail_names_.contains({LowerAscii(entry["name"].get<std::string>()), DetailArea(path.substr(path.find('/') + 1))});
+                const bool exact = detail_pictures_.contains(data_path);
+                if ((exact || named) && first.ends_with(".ktx2")) {
+                    const std::string name = entry.contains("name") && entry["name"].is_string() ? LowerAscii(entry["name"].get<std::string>()) : data_path;
+                    jobs.push_back({d, e, p, data_path, name + "|" + DetailArea(path.substr(path.find('/') + 1)), exact, {}, {}});
+                }
+            }
+        }
+    }
+    // One bake a key, of its exact picture where there is one; the rest take its files.
+    std::map<std::string, std::size_t> baked_by;
+    for (std::size_t i = 0; i < jobs.size(); i++) {
+        const auto [at, added] = baked_by.try_emplace(jobs[i].key, i);
+        if (!added && jobs[i].exact && !jobs[at->second].exact) {
+            at->second = i;
+        }
+    }
+    std::vector<std::size_t> baking;
+    for (const auto &[key, index] : baked_by) {
+        baking.push_back(index);
+    }
+    std::atomic<std::size_t>   next = 0;
+    std::atomic<std::uint64_t> bytes = 0;
+    std::atomic<std::size_t>   levels = 0;
+    std::mutex                 failure_lock;
+    std::exception_ptr         failure;
+    const auto                 work = [&] {
+        try {
+            for (std::size_t b; (b = next.fetch_add(1)) < baking.size();) {
+                Job               &job = jobs[baking[b]];
+                const Rgba8        picture = ReadKtx2(ReadWhole(PathOf(data_, OnDisk(job.path))));
+                const std::string  stem = job.path.substr(0, job.path.size() - 5);
+
+                // zstd 9: as small within a percent as 19, and several times quicker.
+                const auto write = [&](const std::string &suffix, std::size_t level, const Bytes &file, std::vector<std::string> &names) {
+                    const std::string name = level == 0 ? suffix : std::format("{}{}", suffix, level);
+                    WriteWhole(PathOf(data_, OnDisk(stem + name + ".ktx2")), file);
+                    bytes += file.size();
+                    levels++;
+                    names.push_back(stem + name + ".ktx2");
+                };
+                const std::vector<Rgba8> normal = NormalLevels(NormalMap(picture));
+                for (std::size_t level = 0; level < normal.size(); level++) {
+                    write("_n", level, Ktx2Blocks(normal[level].width, normal[level].height, EncodeBc5(normal[level]), true, 9), job.normal);
+                }
+                const std::vector<Plane> occlusion = OcclusionLevels(OcclusionMap(picture));
+                for (std::size_t level = 0; level < occlusion.size(); level++) {
+                    write("_o", level, Ktx2Blocks(occlusion[level].width, occlusion[level].height, EncodeBc4(occlusion[level]), false, 9), job.occlusion);
+                }
+            }
+        } catch (...) {
+            std::lock_guard guard(failure_lock);
+            if (!failure) {
+                failure = std::current_exception();
+            }
+            next = baking.size();
+        }
+    };
+    {
+        std::vector<std::jthread> workers;
+        const unsigned            count = threads_ != 0 ? threads_ : std::clamp(std::thread::hardware_concurrency(), 1u, 16u);
+        for (unsigned t = 0; t < count; t++) {
+            workers.emplace_back(work);
+        }
+    }
+    if (failure) {
+        std::rethrow_exception(failure);
+    }
+    std::set<std::size_t> changed;
+    for (const Job &job : jobs) {
+        // Its key's bake, named from the document's folder (another set's, "../" where it lies elsewhere).
+        const Job        &baked = jobs[baked_by.at(job.key)];
+        const fs::path    folder = fs::path(Folder(textures_.documents[job.document].path));
+        const auto        levels_of = [&](const std::vector<std::string> &paths) {
+            Json list = Json::array();
+            for (const std::string &level : paths) {
+                list.push_back(fs::path(level).lexically_relative(folder).generic_string());
+            }
+            return Json{{"levels", std::move(list)}};
+        };
+        Json &picture = documents[job.document]["entries"][job.entry]["pictures"][job.picture];
+        picture["normal"] = levels_of(baked.normal);
+        picture["occlusion"] = levels_of(baked.occlusion);
+        changed.insert(job.document);
+    }
+    for (std::size_t d = 0; d < documents.size(); d++) {
+        if (documents[d].is_object() && documents[d].contains("entries")) {
+            // As the texture stage writes them; a document an earlier run gave maps to loses them if the world no longer uses its pictures.
+            const std::string text = documents[d].dump(2) + "\n";
+            WriteWhole(PathOf(data_, OnDisk(textures_.documents[d].path)), std::span(reinterpret_cast<const unsigned char *>(text.data()), text.size()));
+        }
+    }
+    report_.say(std::format("surface detail: normal and occlusion maps for {} of the world's pictures ({} baked, the rest sharing a set's), {} levels, {} MB, in {} documents, in {:.1f} s", jobs.size(), baking.size(),
+                            levels.load(), (bytes.load() + (1u << 19)) >> 20, changed.size(),
+                            std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count()));
+}
+
 void Stage::WriteIndex() {
     Json index = Json::object();
     for (const auto &[sidecar, entries] : index_) {
@@ -3174,6 +3346,7 @@ std::size_t Stage::Run() {
     }
 
     WriteIndex();
+    BakeSurfaceDetail();
     progress_.files = progress_.total_files;
     Advance(progress_.total_bytes);
     std::size_t helpers = stats_.helpers.size();

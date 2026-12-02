@@ -41,6 +41,56 @@ namespace noktus {
 
 namespace {
 
+// One BC4 block's sixteen values (BC5 is two of them, red then green): two ends, then three bits a texel picking one of the eight they give.
+std::array<std::uint8_t, 16> UnpackBc4(const std::uint8_t *block) {
+    std::array<int, 8> values = {block[0], block[1]};
+    if (values[0] > values[1]) {
+        for (int i = 1; i < 7; i++) {
+            values[i + 1] = ((7 - i) * values[0] + i * values[1] + 3) / 7;
+        }
+    } else {
+        for (int i = 1; i < 5; i++) {
+            values[i + 1] = ((5 - i) * values[0] + i * values[1] + 2) / 5;
+        }
+        values[6] = 0;
+        values[7] = 255;
+    }
+    std::uint64_t picks = 0;
+    for (int i = 0; i < 6; i++) {
+        picks |= static_cast<std::uint64_t>(block[2 + i]) << (8 * i);
+    }
+    std::array<std::uint8_t, 16> out{};
+    for (int i = 0; i < 16; i++) {
+        out[i] = static_cast<std::uint8_t>(values[(picks >> (3 * i)) & 7]);
+    }
+    return out;
+}
+
+// A compressed update unpacked to RGBA, for a GPU without BC formats: BC4 into red, BC5 into red and green, blue 0, alpha opaque.
+std::vector<std::uint8_t> UnpackBlocks(TextureFormat format, std::uint32_t width, std::uint32_t height, std::span<const std::uint8_t> blocks) {
+    std::vector<std::uint8_t> rgba(static_cast<std::size_t>(width) * height * 4, 0);
+    const std::uint32_t       across = (width + 3) / 4;
+    const std::size_t         block_bytes = format == TextureFormat::Bc4 ? 8 : 16;
+    for (std::uint32_t by = 0; by < (height + 3) / 4; by++) {
+        for (std::uint32_t bx = 0; bx < across; bx++) {
+            const std::uint8_t                *block = blocks.data() + (static_cast<std::size_t>(by) * across + bx) * block_bytes;
+            const std::array<std::uint8_t, 16> red = UnpackBc4(block);
+            const std::array<std::uint8_t, 16> green = format == TextureFormat::Bc5 ? UnpackBc4(block + 8) : std::array<std::uint8_t, 16>{};
+            for (std::uint32_t i = 0; i < 16; i++) {
+                const std::uint32_t x = bx * 4 + i % 4;
+                const std::uint32_t y = by * 4 + i / 4;
+                if (x < width && y < height) {
+                    std::uint8_t *texel = rgba.data() + (static_cast<std::size_t>(y) * width + x) * 4;
+                    texel[0] = red[i];
+                    texel[1] = green[i];
+                    texel[3] = 255;
+                }
+            }
+        }
+    }
+    return rgba;
+}
+
 constexpr std::uint32_t kFramesInFlight = 2;
 // Timestamps a frame can write. The game's ticks change pass a dozen times at most; past this, later passes count towards the one before.
 constexpr std::uint32_t kMostTimestamps = 128;
@@ -313,8 +363,12 @@ public:
 
     TextureId CreateTexture(const TextureDesc &desc) override {
         const std::scoped_lock gpu(gpu_lock_);
-        Image image = gpu_.MakeImage(desc.width, desc.height, desc.levels, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
+        const bool             compressed = desc.format != TextureFormat::Rgba8 && gpu_.CompressedTextures();
+        const VkFormat         format = !compressed ? kColorFormat : desc.format == TextureFormat::Bc4 ? VK_FORMAT_BC4_UNORM_BLOCK : VK_FORMAT_BC5_UNORM_BLOCK;
+        Image image = gpu_.MakeImage(desc.width, desc.height, desc.levels,
+                                     VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | (compressed ? 0u : VK_IMAGE_USAGE_TRANSFER_SRC_BIT), format);
         image.has_alpha = desc.has_alpha;
+        image.compressed = compressed;
         // Addressed at its logical size: its placement carries texels to its pixels, as a surface's does.
         image.logical_width = desc.logical_width == 0 ? desc.width : desc.logical_width;
         image.logical_height = desc.logical_height == 0 ? desc.height : desc.logical_height;
@@ -329,7 +383,7 @@ public:
         }
         textures_[id] = image;
         known_textures_[id] = {.width = image.width, .height = image.height, .logical_width = image.logical_width, .logical_height = image.logical_height, .levels = image.levels,
-                               .has_alpha = desc.has_alpha};
+                               .has_alpha = desc.has_alpha, .format = desc.format, .unpacked = desc.format != TextureFormat::Rgba8 && !compressed};
         return id;
     }
 
@@ -344,12 +398,33 @@ public:
         if (rect.x >= width || rect.width > width - rect.x || rect.y >= height || rect.height > height - rect.y) {
             return;
         }
-        const std::size_t bytes = static_cast<std::size_t>(rect.width) * rect.height * 4;
+        // Compressed: whole blocks, from a block's corner, but where the level's edge ends one.
+        std::vector<std::uint8_t> unpacked;
+        std::size_t               bytes = static_cast<std::size_t>(rect.width) * rect.height * 4;
+        if (image->format != TextureFormat::Rgba8) {
+            const bool whole = rect.x % 4 == 0 && rect.y % 4 == 0 && (rect.width % 4 == 0 || rect.x + rect.width == width) &&
+                               (rect.height % 4 == 0 || rect.y + rect.height == height);
+            const std::size_t blocks = static_cast<std::size_t>((rect.width + 3) / 4) * ((rect.height + 3) / 4);
+            const std::size_t block_bytes = image->format == TextureFormat::Bc4 ? 8 : 16;
+            if (!whole || pixels.size() < blocks * block_bytes) {
+                return;
+            }
+            if (image->unpacked) {
+                unpacked = UnpackBlocks(image->format, rect.width, rect.height, pixels.first(blocks * block_bytes));
+                pixels = unpacked;
+            } else {
+                bytes = blocks * block_bytes;
+            }
+        }
         if (pixels.size() < bytes) {
             return;
         }
-        NoteAlpha(known_textures_.at(texture), level, rect, pixels.first(bytes));
+        if (image->format == TextureFormat::Rgba8) {
+            NoteAlpha(known_textures_.at(texture), level, rect, pixels.first(bytes));
+        }
         if (Describing()) {
+            // A copy's buffer offset must be a whole texel block (16 bytes for BC5) as well as a texel (4): every update starts on 16.
+            tick_->pixels.resize((tick_->pixels.size() + 15) & ~std::size_t(15));
             const std::size_t first_byte = tick_->pixels.size();
             tick_->pixels.insert(tick_->pixels.end(), pixels.begin(), pixels.begin() + static_cast<std::ptrdiff_t>(bytes));
             tick_->Record(Tick::UpdateTexture{texture, level, rect, first_byte}, PassNow());
@@ -1294,6 +1369,12 @@ private:
     };
 
     void ClearNewTexture(VkCommandBuffer commands, const Image &image) {
+        // A compressed one can't be cleared: it's readied as it is, its uploads following in the same tick.
+        if (image.compressed) {
+            Barrier(commands, image.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_NONE, 0,
+                    VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_READ_BIT, image.levels);
+            return;
+        }
         Barrier(commands, image.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
                 VK_ACCESS_2_TRANSFER_WRITE_BIT, image.levels);
         const VkClearColorValue       nothing = {};
@@ -1400,6 +1481,8 @@ private:
         AlphaFacts    seen = {};      // every update's pixels, merged
         std::uint32_t whole_levels = 0; // a bit for each level that's had a whole picture since the texture was made or copied into
         bool          has_alpha = true;
+        TextureFormat format = TextureFormat::Rgba8;
+        bool          unpacked = false; // compressed, on a GPU without BC formats: held as RGBA, each update unpacked
     };
 
     struct MeshFacts {
@@ -3703,7 +3786,7 @@ private:
                        (draw.uv_source == UvSource::World ? kObjectWorldUv : 0u) |
                        (in_scene ? kObjectInScene : 0u) | (in_scene && material.lit && draw.point_lit ? kObjectPointLights : 0u) | (water ? kObjectWater : 0u) |
                        (in_scene && material.lit && mesh_character_[index] == 0 ? kObjectContact : 0u) | (patterned ? kObjectWaterPattern : 0u) |
-                       (Detailed(draw) ? kObjectDetail : 0u) |
+                       (Detailed(draw) ? kObjectDetail : 0u) | (Occluded(draw) ? kObjectDetailOcclusion : 0u) |
                        (occluding_ && material.lit && record.view == occlusion_view_ && record.projection == occlusion_projection_
                             ? kObjectOccluded
                             : 0u);
@@ -3717,6 +3800,8 @@ private:
 
     // A lit mesh with a normal map that's there.
     bool Detailed(const MeshDraw &draw) const { return draw.material.lit && draw.detail_normal != TextureId::None && textures_.contains(draw.detail_normal); }
+    // And one with an occlusion map.
+    bool Occluded(const MeshDraw &draw) const { return draw.material.lit && draw.detail_occlusion != TextureId::None && textures_.contains(draw.detail_occlusion); }
 
     // The last write to a range, if a frame between ticks may have left anything else there.
     bool NeedsRestoring(std::size_t update) const { return rewrites_.last[update] != 0 && (link_.poses[update] >= 0 || rewrites_.repeated[update] != 0); }
@@ -7223,7 +7308,7 @@ private:
         const float mip_bias = object != nullptr && taa_ && drawing_to_ == TextureId::None && !drawing_interface_ && !split_ ? taa_mip_bias_ : 0.0f;
         VkDescriptorImageInfo descriptor = {pipelines_.SamplerFor(material, object != nullptr ? std::min(anisotropy_.load(), gpu_.MostAnisotropy()) : 0, mip_bias), image.view,
                                             image.surface || refracting_ ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-        std::array<VkWriteDescriptorSet, 10> writes = {};
+        std::array<VkWriteDescriptorSet, 11> writes = {};
         writes[0] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
         writes[0].descriptorCount = 1;
         writes[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
@@ -7309,12 +7394,22 @@ private:
         const Image                &detail_image = detail_image_ != nullptr ? *detail_image_ : Current(flat_);
         const VkDescriptorImageInfo detail = {pipelines_.SamplerFor(detailed, std::min(anisotropy_.load(), gpu_.MostAnisotropy()), mip_bias), detail_image.view,
                                               VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        // And its occlusion map, else white: all the ambient.
+        const Image                &occlusion_map = occlusion_image_ != nullptr ? *occlusion_image_ : Current(white_);
+        const VkDescriptorImageInfo occluding = {pipelines_.SamplerFor(detailed, std::min(anisotropy_.load(), gpu_.MostAnisotropy()), mip_bias), occlusion_map.view,
+                                                 VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         if (object != nullptr) {
             writes[written] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
             writes[written].dstBinding = 9;
             writes[written].descriptorCount = 1;
             writes[written].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
             writes[written].pImageInfo = &detail;
+            written++;
+            writes[written] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+            writes[written].dstBinding = 10;
+            writes[written].descriptorCount = 1;
+            writes[written].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            writes[written].pImageInfo = &occluding;
             written++;
         }
         pipelines_.PushDescriptors()(frame.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines_.Layout(), 0, written, writes.data());
@@ -7417,6 +7512,7 @@ private:
         const Image    &image = refract ? haze_copy_ : patterned ? Current(draw.water_pattern) : draw.refracts ? Current(last_frame_) : Current(textured ? material.albedo : white_);
         water_pattern_ = refract && patterned ? &Current(draw.water_pattern) : nullptr;
         detail_image_ = Detailed(draw) ? &Current(draw.detail_normal) : nullptr;
+        occlusion_image_ = Occluded(draw) ? &Current(draw.detail_occlusion) : nullptr;
         if (material.writes_color) {
             BeforeWrite(false);
         }
@@ -7442,6 +7538,7 @@ private:
         vkCmdBindIndexBuffer(frame.commands, indices, index_offset, VK_INDEX_TYPE_UINT32);
         BindSurface(frame, material, textured, image, classed, &binding, nullptr, nullptr, false, motion);
         detail_image_ = nullptr;
+        occlusion_image_ = nullptr;
         vkCmdDrawIndexed(frame.commands, draw.index_count, 1, draw.first_index, 0, 0);
         if (refract) {
             EndRefraction();
@@ -8349,6 +8446,7 @@ private:
     TextureId                             white_ = TextureId::None;
     TextureId                             flat_ = TextureId::None;
     const Image                          *detail_image_ = nullptr; // while playing: the normal map of the mesh being drawn
+    const Image                          *occlusion_image_ = nullptr; // and its occlusion map
 };
 
 } // namespace

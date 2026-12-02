@@ -412,8 +412,8 @@ void Draw3DDrawVisual(const Draw3DVisual &visual, const float model[4][4], const
             }
         }
 
-        // The surface-detail prototype's normal map for this texture, where DC_SURFACE_DETAIL gives one (render/surface_detail.hpp).
-        const surface_detail::Scope detail(lit && !projected && !strip.texture_name.empty() ? surface_detail::Find(strip.texture_name) : nullptr);
+        // Surface detail's maps, where the texture has them (render/surface_detail.hpp).
+        const surface_detail::Scope detail(lit && !projected);
         if (visual.immediate) {
             render::DrawMeshImmediate(visual.vertices,
                                    std::span<const uint32_t>(visual.indices).subspan(strip.first_index, index_count),

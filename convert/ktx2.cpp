@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <memory>
 #include <string_view>
 
@@ -64,6 +65,65 @@ struct FreeUnpacker {
     void operator()(ZSTD_DCtx *context) const { ZSTD_freeDCtx(context); }
 };
 
+// A BC4 block's sixteen values: its two ends and the steps between them, three bits a texel.
+std::array<int, 16> Bc4Values(const unsigned char *block) {
+    std::array<int, 8> steps = {block[0], block[1]};
+    if (steps[0] > steps[1]) {
+        for (int i = 1; i < 7; i++) {
+            steps[i + 1] = ((7 - i) * steps[0] + i * steps[1] + 3) / 7;
+        }
+    } else {
+        for (int i = 1; i < 5; i++) {
+            steps[i + 1] = ((5 - i) * steps[0] + i * steps[1] + 2) / 5;
+        }
+        steps[6] = 0;
+        steps[7] = 255;
+    }
+    std::uint64_t picks = 0;
+    for (int i = 0; i < 6; i++) {
+        picks |= std::uint64_t(block[2 + i]) << (8 * i);
+    }
+    std::array<int, 16> out{};
+    for (int i = 0; i < 16; i++) {
+        out[i] = steps[(picks >> (3 * i)) & 7];
+    }
+    return out;
+}
+
+// Blocks as RGBA, as a modder opens them: BC4 grey; BC5 a normal map, its blue worked out from red and green as the game does.
+Bytes UnpackBlocks(std::uint32_t width, std::uint32_t height, std::span<const unsigned char> blocks, bool bc5) {
+    Bytes               rgba(std::size_t(width) * height * 4);
+    const std::uint32_t across = (width + 3) / 4;
+    const std::size_t   block_bytes = bc5 ? 16 : 8;
+    for (std::uint32_t by = 0; by < (height + 3) / 4; by++) {
+        for (std::uint32_t bx = 0; bx < across; bx++) {
+            const unsigned char      *block = blocks.data() + (std::size_t(by) * across + bx) * block_bytes;
+            const std::array<int, 16> red = Bc4Values(block);
+            const std::array<int, 16> green = bc5 ? Bc4Values(block + 8) : red;
+            for (std::uint32_t i = 0; i < 16; i++) {
+                const std::uint32_t x = bx * 4 + i % 4;
+                const std::uint32_t y = by * 4 + i / 4;
+                if (x >= width || y >= height) {
+                    continue;
+                }
+                unsigned char *texel = &rgba[(std::size_t(y) * width + x) * 4];
+                if (bc5) {
+                    const float nx = red[i] / 127.5f - 1.0f;
+                    const float ny = green[i] / 127.5f - 1.0f;
+                    const float nz = std::sqrt(std::max(1.0f - nx * nx - ny * ny, 0.0f));
+                    texel[0] = static_cast<unsigned char>(red[i]);
+                    texel[1] = static_cast<unsigned char>(green[i]);
+                    texel[2] = static_cast<unsigned char>(std::lround((nz + 1.0f) * 127.5f));
+                } else {
+                    texel[0] = texel[1] = texel[2] = static_cast<unsigned char>(red[i]);
+                }
+                texel[3] = 255;
+            }
+        }
+    }
+    return rgba;
+}
+
 std::uint64_t Long(std::span<const unsigned char> bytes, std::size_t at) {
     return Word(bytes, at) | std::uint64_t(Word(bytes, at + 4)) << 32;
 }
@@ -123,6 +183,75 @@ Bytes Ktx2(std::uint32_t width, std::uint32_t height, std::span<const unsigned c
     return out;
 }
 
+Bytes Ktx2Blocks(std::uint32_t width, std::uint32_t height, std::span<const unsigned char> blocks, bool bc5, int zstd_level) {
+    const std::size_t block_bytes = bc5 ? 16 : 8;
+    const std::size_t expected = std::size_t((width + 3) / 4) * ((height + 3) / 4) * block_bytes;
+    if (width == 0 || height == 0 || blocks.size() != expected) {
+        Fail("a compressed KTX2 of {} by {} can't hold {} bytes of blocks", width, height, blocks.size());
+    }
+    thread_local std::unique_ptr<ZSTD_CCtx, FreeContext> context(ZSTD_createCCtx());
+    if (context == nullptr) {
+        Fail("zstd couldn't make a context to pack pictures with: out of memory");
+    }
+    Bytes             packed(ZSTD_compressBound(blocks.size()));
+    const std::size_t packed_size = ZSTD_compressCCtx(context.get(), packed.data(), packed.size(), blocks.data(), blocks.size(), zstd_level);
+    if (ZSTD_isError(packed_size) != 0) {
+        Fail("zstd couldn't pack a picture: {}", ZSTD_getErrorName(packed_size));
+    }
+    // The format's descriptor: one basic block of BC4 or BC5 (colour models 131, 132), BT.709, linear, a four by four block of 8 or 16 bytes,
+    // and a sample for each channel: red, then green at bit 64.
+    const std::uint32_t samples = bc5 ? 2 : 1;
+    const std::uint32_t descriptor_bytes = 4 + 24 + 16 * samples;
+    constexpr std::size_t descriptor_at = 48 + 32 + 24;
+    const std::size_t   keys_at = descriptor_at + descriptor_bytes;
+    constexpr std::string_view kKey = "KTXwriter";
+    const std::size_t          pair = kKey.size() + 1 + kWriter.size() + 1;
+    const std::size_t          keys = 4 + pair + (4 - pair % 4) % 4;
+    const std::size_t          level_at = keys_at + keys;
+
+    Bytes out(kIdentifier.begin(), kIdentifier.end());
+    out.reserve(level_at + packed_size);
+    Put32(out, bc5 ? 141 : 139); // VK_FORMAT_BC5_UNORM_BLOCK, VK_FORMAT_BC4_UNORM_BLOCK
+    Put32(out, 1);
+    Put32(out, width);
+    Put32(out, height);
+    Put32(out, 0);
+    Put32(out, 0);
+    Put32(out, 1);
+    Put32(out, 1);
+    Put32(out, kZstandard);
+    Put32(out, static_cast<std::uint32_t>(descriptor_at));
+    Put32(out, descriptor_bytes);
+    Put32(out, static_cast<std::uint32_t>(keys_at));
+    Put32(out, static_cast<std::uint32_t>(keys));
+    Put64(out, 0);
+    Put64(out, 0);
+    Put64(out, level_at);
+    Put64(out, packed_size);
+    Put64(out, blocks.size());
+    Put32(out, descriptor_bytes);
+    Put32(out, 0);
+    Put32(out, 2 | (descriptor_bytes - 4) << 16);
+    Put32(out, (bc5 ? 132u : 131u) | 1u << 8 | 1u << 16); // BC5 or BC4, BT.709, linear, straight alpha
+    Put32(out, 3 | 3 << 8);                                  // a block of four by four texels
+    Put32(out, static_cast<std::uint32_t>(block_bytes));    // its bytes in the first plane
+    Put32(out, 0);
+    for (std::uint32_t i = 0; i < samples; i++) {
+        Put32(out, (i * 64) | 63 << 16 | i << 24); // where its bits start, 64 of them, and which channel
+        Put32(out, 0);
+        Put32(out, 0);
+        Put32(out, 0xFFFFFFFF);
+    }
+    Put32(out, static_cast<std::uint32_t>(pair));
+    out.insert(out.end(), kKey.begin(), kKey.end());
+    out.push_back(0);
+    out.insert(out.end(), kWriter.begin(), kWriter.end());
+    out.push_back(0);
+    out.resize(level_at, 0);
+    out.insert(out.end(), packed.begin(), packed.begin() + static_cast<std::ptrdiff_t>(packed_size));
+    return out;
+}
+
 Rgba8 ReadKtx2(std::span<const unsigned char> file) {
     constexpr std::size_t kLevelAt = 80; // the identifier, header and index, then the first level's entry
     if (file.size() < kLevelAt + 24 || !std::equal(kIdentifier.begin(), kIdentifier.end(), file.begin())) {
@@ -133,8 +262,10 @@ Rgba8 ReadKtx2(std::span<const unsigned char> file) {
     Rgba8               picture;
     picture.width = Word(file, 20);
     picture.height = Word(file, 24);
-    if ((format != kSrgbRgba8 && format != kRgba8) || Word(file, 16) != 1) {
-        Fail("a KTX2 of format {}, where only RGBA8 is read", format);
+    const bool bc4 = format == 139; // VK_FORMAT_BC4_UNORM_BLOCK
+    const bool bc5 = format == 141; // VK_FORMAT_BC5_UNORM_BLOCK
+    if ((format != kSrgbRgba8 && format != kRgba8 && !bc4 && !bc5) || Word(file, 16) != 1) {
+        Fail("a KTX2 of format {}, where only RGBA8, BC4 and BC5 are read", format);
     }
     // One 2D picture: no depth, no array or one layer, one face, one level (0 asks a reader to make them, which is one here too).
     if (Word(file, 28) != 0 || Word(file, 32) > 1 || Word(file, 36) != 1 || Word(file, 40) > 1) {
@@ -143,7 +274,9 @@ Rgba8 ReadKtx2(std::span<const unsigned char> file) {
     if (picture.width == 0 || picture.height == 0 || picture.width > kLargestSide || picture.height > kLargestSide) {
         Fail("a KTX2 of {} by {} texels", picture.width, picture.height);
     }
-    const std::uint64_t texels = std::uint64_t(picture.width) * picture.height * 4;
+    // Its level's bytes: four a texel, or 8 (BC4) or 16 (BC5) a block of four by four.
+    const std::uint64_t texels = bc4 || bc5 ? std::uint64_t((picture.width + 3) / 4) * ((picture.height + 3) / 4) * (bc5 ? 16 : 8)
+                                            : std::uint64_t(picture.width) * picture.height * 4;
     const std::uint64_t at = Long(file, kLevelAt);
     const std::uint64_t length = Long(file, kLevelAt + 8);
     const std::uint64_t unpacked = Long(file, kLevelAt + 16);
@@ -202,6 +335,9 @@ Rgba8 ReadKtx2(std::span<const unsigned char> file) {
         picture.rgba.resize(made);
     } else {
         Fail("a KTX2 packed with scheme {}, where only Zstandard is read", scheme);
+    }
+    if (bc4 || bc5) {
+        picture.rgba = UnpackBlocks(picture.width, picture.height, picture.rgba, bc5);
     }
     return picture;
 }

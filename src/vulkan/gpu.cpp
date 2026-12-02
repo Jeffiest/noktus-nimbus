@@ -523,6 +523,7 @@ void Gpu::PickDevice() {
             VkPhysicalDeviceFeatures features = {};
             vkGetPhysicalDeviceFeatures(device, &features);
             most_anisotropy_ = features.samplerAnisotropy == VK_TRUE ? static_cast<int>(properties.limits.maxSamplerAnisotropy) : 0;
+            compressed_textures_ = features.textureCompressionBC == VK_TRUE;
             independent_blend_ = features.independentBlend == VK_TRUE;
             clip_distance_ = features.shaderClipDistance == VK_TRUE;
             widest_line_ = features.wideLines == VK_TRUE ? properties.limits.lineWidthRange[1] : 1.0f;
@@ -625,6 +626,7 @@ void Gpu::CreateDevice() {
     }
     VkPhysicalDeviceFeatures features = {};
     features.samplerAnisotropy = most_anisotropy_ > 0 ? VK_TRUE : VK_FALSE;
+    features.textureCompressionBC = compressed_textures_ ? VK_TRUE : VK_FALSE; // the surfaces' normal maps (BC5) and occlusion (BC4)
     features.independentBlend = independent_blend_ ? VK_TRUE : VK_FALSE; // motion's images blend apart from the scene
     features.wideLines = widest_line_ > 1.0f ? VK_TRUE : VK_FALSE;      // lines as wide as the render scale, so supersampling doesn't thin them
     features.shaderClipDistance = clip_distance_ ? VK_TRUE : VK_FALSE;  // casters cut at their height (shadow.vert's CUT)

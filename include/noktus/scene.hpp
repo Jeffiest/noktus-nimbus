@@ -272,6 +272,8 @@ struct MeshDraw {
      * (roadmap: the owner's side-by-side), which a material's own normal map replaces once one is chosen.
      */
     TextureId            detail_normal = TextureId::None;
+    /** Lit: a map of how much of the ambient light reaches each texel (red, 1 all of it), at the same uvs: creases and the gaps between boards. */
+    TextureId            detail_occlusion = TextureId::None;
     float                detail_strength = 1.0f;
     float                detail_tiles = 1.0f;
     std::array<float, 4> world_u{};
@@ -282,7 +284,15 @@ struct MeshDraw {
 
 enum class Primitive2D : std::uint8_t { Triangles, TriangleStrip, TriangleFan, Quads, Lines, LineStrip };
 
-/** A texture. Its name is how recipes find it, so it stays the same from run to run. Pixels are RGBA, 8 bits a channel. */
+/**
+ * How a texture's pixels come: RGBA, 8 bits a channel; or compressed in blocks of four by four, BC4 one channel in 8 bytes a block, BC5 two
+ * channels in 16 (a normal map's x and y). A compressed texture's updates start on a block and are whole blocks, but where a level's edge
+ * ends one; its blocks come in rows, top first. On a GPU without BC formats they're unpacked to RGBA as they come (BC4 into red, BC5 into
+ * red and green, the rest 0 and opaque).
+ */
+enum class TextureFormat : std::uint8_t { Rgba8, Bc4, Bc5 };
+
+/** A texture. Its name is how recipes find it, so it stays the same from run to run. Pixels are RGBA, 8 bits a channel, but as `format` says. */
 struct TextureDesc {
     const char   *name = "";
     std::uint32_t width = 0; /**< In pixels: the size UpdateTexture's rectangles and pixels are given in. */
@@ -295,6 +305,7 @@ struct TextureDesc {
      */
     std::uint32_t logical_width = 0;
     std::uint32_t logical_height = 0;
+    TextureFormat format = TextureFormat::Rgba8;
 };
 
 /** A rectangle of texels. */

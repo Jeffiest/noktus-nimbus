@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -15,6 +16,7 @@ namespace dc::render {
 
 enum class Pass : std::uint8_t;
 enum class Step : std::uint8_t;
+struct PortSurfaceMaps;
 
 // DC_NOKTUS_MIRROR=<path>: writes the last picture to path at exit.
 // DC_NOKTUS_HDR=hdr10, scrgb or off overrides the HDR setting for a run, for scripted tests. DC_NOKTUS_HDR_FORCE=1 says the display is in HDR when the system says it isn't.
@@ -221,6 +223,8 @@ void NoktusTexture(gfx::TextureHandle texture, const gfx::TextureDesc &desc);
 void NoktusTexturePixels(gfx::TextureHandle texture, std::uint32_t level, std::uint32_t x, std::uint32_t y, std::uint32_t width,
                          std::uint32_t height, const void *pixels);
 void NoktusDestroyTexture(gfx::TextureHandle texture);
+/** A texture's surface-detail maps (render/surface_detail.hpp): read for it now, and gone with it. */
+void NoktusTextureSurfaceMaps(gfx::TextureHandle texture, std::shared_ptr<const PortSurfaceMaps> maps);
 
 void NoktusCopyTexture(gfx::TextureHandle from, gfx::Rect rect, gfx::TextureHandle to, std::int32_t x, std::int32_t y);
 void NoktusClear(bool color, const std::uint8_t *rgba, bool depth, float depth_value, const gfx::LogicalRect *rect);

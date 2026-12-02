@@ -10,6 +10,9 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
 
 ### Added
 
+- Surface Detail (Options, Quality, on by default): towns, interiors and dungeons catch the light with bumps and creases worked out from
+  the game's own textures, and their crevices take less of the ambient light. It shows once the game data is set up again with this version.
+  Mods can replace any surface's maps, at any detail.
 - Mods can replace the game's textures, at the game's size or with up to 8 times the detail. Options, Display, Pack Textures shows them
   at the game's size instead, for less GPU memory, from the next area you enter.
 - For modders: the launcher's Mods page can export each model as a `.glb` file of its own for Blender (For mod makers, Export models),

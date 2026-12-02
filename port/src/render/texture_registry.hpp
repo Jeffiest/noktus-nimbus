@@ -5,6 +5,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -75,6 +76,12 @@ enum class PortTextureOwner : uint8_t {
  * A TIM2 picture decoded into what the renderer takes. RGBA levels are r,g,b,a bytes with alpha
  * already in renderer units; the palette is in index order (the CSM1 order the GS reads applied).
  */
+/** A baked texture's surface-detail maps: its picture's normal (BC5) and occlusion (BC4) levels, each a path from the data's root. */
+struct PortSurfaceMaps {
+    std::vector<std::string> normal;
+    std::vector<std::string> occlusion;
+};
+
 struct PortDecodedTexture {
     unsigned                          width = 0; /**< The size the game addresses it at, in texels. */
     unsigned                          height = 0;
@@ -88,6 +95,8 @@ struct PortDecodedTexture {
     std::vector<std::vector<uint8_t>> levels;
     std::array<uint32_t, 256>         palette = {};
     bool                              four_bit = false;
+    /** Its surface-detail maps, where its document gives them (only the world's pictures): made with the texture, gone with it. */
+    std::shared_ptr<const PortSurfaceMaps> surface_maps;
 };
 
 /**

@@ -42,7 +42,11 @@
 #include "render/renderer_calls.hpp"
 #include "render/supersampling.hpp"
 #include "render/surface_detail.hpp"
+#include "render/texture_registry.hpp"
 #include "platform/png_image.hpp"
+#include "platform/datapacks.hpp"
+#include "data/data_read.hpp"
+#include "ktx2.hpp"
 
 namespace dc::render {
 
@@ -121,8 +125,24 @@ struct Expanded {
     std::uint64_t     palette_version = 0;
 };
 
+// A surface-detail map in Noktus (render/surface_detail.hpp), shared by every texture whose maps are the same bake, as a house's sets for the times
+// of day: gone with the last of them.
+struct DetailMap {
+    noktus::TextureId id = noktus::TextureId::None; // None: it couldn't be read
+    int               users = 0;
+};
+
+// A texture's surface-detail maps: their paths as its document gave them, and once made, the maps they are.
+struct Detailed {
+    std::shared_ptr<const PortSurfaceMaps> maps;
+    bool                                   made = false;
+    noktus::TextureId                      normal = noktus::TextureId::None;
+    noktus::TextureId                      occlusion = noktus::TextureId::None;
+};
+
 struct Mirror {
-    std::unordered_map<std::string, noktus::TextureId>        detail_textures; // the surface-detail prototype's normal maps, by their PNG
+    std::unordered_map<std::string, DetailMap>               detail_maps; // by their first level's path
+    std::unordered_map<gfx::TextureHandle, Detailed>         detailed;    // the textures that have maps
     std::string                                              path;
     SDL_Window                                              *window = nullptr;
     int                                                      ticks_since_report = 0;
@@ -341,6 +361,8 @@ void WriteLastPicture() {
         mirror.palettes.clear();
         mirror.expanded.clear();
         mirror.frame_images.clear();
+        mirror.detailed.clear();
+        mirror.detail_maps.clear();
         mirror.frames_at_rate = 0;
         mirror.frames_per_second = 0.0;
         mirror.rate_since = std::chrono::steady_clock::now();
@@ -826,67 +848,161 @@ float LightShare() {
 }
 
 // A mesh draw as Noktus takes it, or false for one it can't take yet.
-// The surface-detail prototype's normal map at a PNG, made once with its mip levels (each the one above's average, renormalised); none if it
-// can't be read.
-noktus::TextureId DetailTexture(Mirror &mirror, const std::string &path) {
-    if (const auto found = mirror.detail_textures.find(path); found != mirror.detail_textures.end()) {
-        return found->second;
-    }
-    noktus::TextureId          made = noktus::TextureId::None;
-    int                        width = 0;
-    int                        height = 0;
-    std::vector<std::uint8_t> rgba;
-    if (platform::PngLoadRgba(path, width, height, rgba) && width > 0 && height > 0) {
-        std::vector<std::vector<std::uint8_t>> levels = {rgba};
-        std::vector<std::pair<int, int>>        sizes = {{width, height}};
-        while (sizes.back().first > 1 || sizes.back().second > 1) {
-            const auto [above_width, above_height] = sizes.back();
-            const int                  next_width = std::max(above_width / 2, 1);
-            const int                  next_height = std::max(above_height / 2, 1);
-            const std::vector<std::uint8_t> &above = levels.back();
-            std::vector<std::uint8_t>        level(static_cast<std::size_t>(next_width) * next_height * 4);
-            for (int y = 0; y < next_height; y++) {
-                for (int x = 0; x < next_width; x++) {
-                    float sum[3] = {0.0f, 0.0f, 0.0f};
-                    for (int dy = 0; dy < 2; dy++) {
-                        for (int dx = 0; dx < 2; dx++) {
-                            const int sx = std::min(x * 2 + dx, above_width - 1);
-                            const int sy = std::min(y * 2 + dy, above_height - 1);
-                            for (int c = 0; c < 3; c++) {
-                                sum[c] += above[(static_cast<std::size_t>(sy) * above_width + sx) * 4 + c] / 127.5f - 1.0f;
-                            }
-                        }
-                    }
-                    const float length = std::sqrt(sum[0] * sum[0] + sum[1] * sum[1] + sum[2] * sum[2]);
-                    for (int c = 0; c < 3; c++) {
-                        const float unit = length > 1e-6f ? sum[c] / length : (c == 2 ? 1.0f : 0.0f);
-                        level[(static_cast<std::size_t>(y) * next_width + x) * 4 + c] = static_cast<std::uint8_t>(std::lround((unit + 1.0f) * 127.5f));
-                    }
-                    level[(static_cast<std::size_t>(y) * next_width + x) * 4 + 3] = 255;
+// The level below, each texel the mean of the two by two above it; a normal map's made unit again (in red and green; blue worked out by the shader).
+std::vector<std::uint8_t> HalveMap(const std::vector<std::uint8_t> &above, int width, int height, bool normal) {
+    const int                 half_width = std::max(width / 2, 1);
+    const int                 half_height = std::max(height / 2, 1);
+    std::vector<std::uint8_t> below(static_cast<std::size_t>(half_width) * half_height * 4);
+    for (int y = 0; y < half_height; y++) {
+        for (int x = 0; x < half_width; x++) {
+            float sum[4] = {};
+            for (int d = 0; d < 4; d++) {
+                const int sx = std::min(x * 2 + d % 2, width - 1);
+                const int sy = std::min(y * 2 + d / 2, height - 1);
+                for (int c = 0; c < 4; c++) {
+                    sum[c] += above[(static_cast<std::size_t>(sy) * width + sx) * 4 + c] / 4.0f;
                 }
             }
-            levels.push_back(std::move(level));
-            sizes.emplace_back(next_width, next_height);
-        }
-        Guarded([&] {
-            noktus::TextureDesc desc;
-            desc.name = "surface detail";
-            desc.width = static_cast<std::uint32_t>(width);
-            desc.height = static_cast<std::uint32_t>(height);
-            desc.levels = static_cast<std::uint32_t>(levels.size());
-            desc.has_alpha = false;
-            made = mirror.renderer->CreateTexture(desc);
-            for (std::size_t level = 0; level < levels.size(); level++) {
-                mirror.renderer->UpdateTexture(made, static_cast<std::uint32_t>(level),
-                                               {0, 0, static_cast<std::uint32_t>(sizes[level].first), static_cast<std::uint32_t>(sizes[level].second)},
-                                               levels[level]);
+            std::uint8_t *texel = &below[(static_cast<std::size_t>(y) * half_width + x) * 4];
+            if (normal) {
+                float v[3];
+                for (int c = 0; c < 3; c++) {
+                    v[c] = sum[c] / 127.5f - 1.0f;
+                }
+                const float length = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+                for (int c = 0; c < 3; c++) {
+                    texel[c] = static_cast<std::uint8_t>(std::lround(((length > 1e-6f ? v[c] / length : (c == 2 ? 1.0f : 0.0f)) + 1.0f) * 127.5f));
+                }
+                texel[3] = 255;
+            } else {
+                for (int c = 0; c < 4; c++) {
+                    texel[c] = static_cast<std::uint8_t>(std::lround(sum[c]));
+                }
             }
-        });
-    } else {
-        std::fprintf(stderr, "surface detail: %s can't be read\n", path.c_str());
+        }
     }
-    mirror.detail_textures[path] = made;
+    return below;
+}
+
+// A surface-detail map (render/surface_detail.hpp), made once: from a pack, its picture at the first level's path (a PNG or an RGBA KTX2, any
+// size, its levels made here); otherwise the data's levels as they are, BC5 for a normal map, BC4 for occlusion. None if neither can be read.
+noktus::TextureId MapTexture(Mirror &mirror, const std::vector<std::string> &levels, bool normal) {
+    if (levels.empty()) {
+        return noktus::TextureId::None;
+    }
+    noktus::TextureId made = noktus::TextureId::None;
+    const std::string base = levels.front().substr(0, levels.front().size() - 5);
+    const std::array<std::string, 2> alternatives = {base + ".ktx2", base + ".png"};
+    std::vector<std::uint8_t>        bytes;
+    if (const vfs::Ref picture = platform::datapacks::FindFirst(alternatives); picture && vfs::Read(picture, bytes)) {
+        std::vector<std::uint8_t> rgba;
+        int                       width = 0;
+        int                       height = 0;
+        std::uint32_t             ktx2_width = 0;
+        std::uint32_t             ktx2_height = 0;
+        bool                      read = false;
+        if (dcdata::ktx2::IsKtx2(bytes)) {
+            read = dcdata::ktx2::Decode(bytes, ktx2_width, ktx2_height, rgba);
+            width = static_cast<int>(ktx2_width);
+            height = static_cast<int>(ktx2_height);
+        } else {
+            read = platform::PngDecodeRgba(bytes, width, height, rgba);
+        }
+        if (read && width > 0 && height > 0) {
+            std::vector<std::vector<std::uint8_t>> chain = {std::move(rgba)};
+            std::vector<std::pair<int, int>>        sizes = {{width, height}};
+            while (sizes.back().first > 1 || sizes.back().second > 1) {
+                chain.push_back(HalveMap(chain.back(), sizes.back().first, sizes.back().second, normal));
+                sizes.emplace_back(std::max(sizes.back().first / 2, 1), std::max(sizes.back().second / 2, 1));
+            }
+            Guarded([&] {
+                made = mirror.renderer->CreateTexture({.name = "surface detail", .width = static_cast<std::uint32_t>(width), .height = static_cast<std::uint32_t>(height),
+                                                       .levels = static_cast<std::uint32_t>(chain.size()), .has_alpha = false});
+                for (std::size_t level = 0; level < chain.size(); level++) {
+                    mirror.renderer->UpdateTexture(made, static_cast<std::uint32_t>(level),
+                                                   {0, 0, static_cast<std::uint32_t>(sizes[level].first), static_cast<std::uint32_t>(sizes[level].second)}, chain[level]);
+                }
+            });
+        } else {
+            std::fprintf(stderr, "datapacks: %s: a surface map the game can't read; not used\n", picture.Display().c_str());
+        }
+    }
+    if (made == noktus::TextureId::None) {
+        std::vector<std::vector<std::uint8_t>> blocks;
+        std::uint32_t                          width = 0;
+        std::uint32_t                          height = 0;
+        bool                                   whole = true;
+        for (std::size_t level = 0; level < levels.size() && whole; level++) {
+            std::uint32_t level_width = 0;
+            std::uint32_t level_height = 0;
+            std::uint32_t format = 0;
+            blocks.emplace_back();
+            whole = data::DataReadReadFile(levels[level], bytes) && dcdata::ktx2::DecodeBlocks(bytes, level_width, level_height, format, blocks.back()) &&
+                    format == (normal ? dcdata::ktx2::kBc5Unorm : dcdata::ktx2::kBc4Unorm);
+            if (level == 0) {
+                width = level_width;
+                height = level_height;
+            }
+            whole = whole && level_width == std::max(width >> level, 1u) && level_height == std::max(height >> level, 1u);
+        }
+        if (whole) {
+            Guarded([&] {
+                made = mirror.renderer->CreateTexture({.name = "surface detail", .width = width, .height = height, .levels = static_cast<std::uint32_t>(levels.size()),
+                                                       .has_alpha = false, .format = normal ? noktus::TextureFormat::Bc5 : noktus::TextureFormat::Bc4});
+                for (std::size_t level = 0; level < levels.size(); level++) {
+                    mirror.renderer->UpdateTexture(made, static_cast<std::uint32_t>(level), {0, 0, std::max(width >> level, 1u), std::max(height >> level, 1u)}, blocks[level]);
+                }
+            });
+        } else {
+            std::fprintf(stderr, "surface detail: %s can't be read\n", levels.front().c_str());
+        }
+    }
     return made;
+}
+
+// A texture's map, shared with the others whose maps are the same bake: read the first time (as the texture's made, or as it's first drawn
+// when surface detail was off then).
+noktus::TextureId AcquireMap(Mirror &mirror, const std::vector<std::string> &levels, bool normal) {
+    if (levels.empty()) {
+        return noktus::TextureId::None;
+    }
+    if (const auto found = mirror.detail_maps.find(levels.front()); found != mirror.detail_maps.end()) {
+        found->second.users++;
+        return found->second.id;
+    }
+    const noktus::TextureId made = MapTexture(mirror, levels, normal);
+    mirror.detail_maps[levels.front()] = {.id = made, .users = 1};
+    return made;
+}
+
+void ReleaseMap(Mirror &mirror, const std::vector<std::string> &levels) {
+    if (levels.empty()) {
+        return;
+    }
+    const auto found = mirror.detail_maps.find(levels.front());
+    if (found == mirror.detail_maps.end() || --found->second.users > 0) {
+        return;
+    }
+    if (found->second.id != noktus::TextureId::None && mirror.renderer) {
+        Guarded([&] { mirror.renderer->DestroyTexture(found->second.id); });
+    }
+    mirror.detail_maps.erase(found);
+}
+
+void MakeMaps(Mirror &mirror, Detailed &detailed) {
+    if (!detailed.made && mirror.renderer) {
+        detailed.normal = AcquireMap(mirror, detailed.maps->normal, true);
+        detailed.occlusion = AcquireMap(mirror, detailed.maps->occlusion, false);
+        detailed.made = true;
+    }
+}
+
+void ReleaseMaps(Mirror &mirror, Detailed &detailed) {
+    if (detailed.made) {
+        ReleaseMap(mirror, detailed.maps->normal);
+        ReleaseMap(mirror, detailed.maps->occlusion);
+        detailed = {.maps = detailed.maps};
+    }
 }
 
 bool Prepare(Mirror &mirror, const gfx::MeshConstants &constants, const gfx::TextureBinding &texture, const gfx::DrawState &state,
@@ -924,10 +1040,14 @@ bool Prepare(Mirror &mirror, const gfx::MeshConstants &constants, const gfx::Tex
         const float share = LightShare();
         scene.draw.material.emissive = {share, share, share, 1.0f};
     }
-    if (const surface_detail::Detail *detail = surface_detail::Current(); detail != nullptr && scene.draw.material.lit) {
-        scene.draw.detail_normal = DetailTexture(mirror, detail->normal);
-        scene.draw.detail_strength = detail->strength;
-        scene.draw.detail_tiles = detail->tiles;
+    if (scene.draw.material.lit && texture.texture != gfx::kNullTexture && surface_detail::Wanted()) {
+        if (const auto detailed = mirror.detailed.find(texture.texture); detailed != mirror.detailed.end()) {
+            MakeMaps(mirror, detailed->second);
+            scene.draw.detail_normal = detailed->second.normal;
+            scene.draw.detail_occlusion = detailed->second.occlusion;
+            scene.draw.detail_strength = surface_detail::kStrength;
+            scene.draw.detail_tiles = surface_detail::kTiles;
+        }
     }
     // The scene's light falls on what's lit, not on what shows its own colour.
     const noktus::SceneLight wanted = Draw3DSelfLit() ? noktus::SceneLight{} : SceneLightOfTheWorld();
@@ -1912,10 +2032,29 @@ void NoktusDestroyTexture(gfx::TextureHandle texture) {
             made = mirror.expanded.erase(made);
         }
     }
+    if (const auto detailed = mirror.detailed.find(texture); detailed != mirror.detailed.end()) {
+        ReleaseMaps(mirror, detailed->second);
+        mirror.detailed.erase(detailed);
+    }
     const auto found = mirror.textures.find(texture);
     if (found != mirror.textures.end() && mirror.renderer) {
         mirror.renderer->DestroyTexture(found->second);
         mirror.textures.erase(found);
+    }
+}
+
+void NoktusTextureSurfaceMaps(gfx::TextureHandle texture, std::shared_ptr<const PortSurfaceMaps> maps) {
+    if (!NoktusOn() || texture == gfx::kNullTexture || !maps) {
+        return;
+    }
+    Mirror          &mirror = State();
+    std::scoped_lock guard(mirror.lock);
+    Detailed        &detailed = mirror.detailed[texture];
+    ReleaseMaps(mirror, detailed);
+    detailed = {.maps = std::move(maps)};
+    // Read now, as the texture's made (while a scene loads), rather than as it's first drawn. With surface detail off, not until it's drawn with it.
+    if (surface_detail::On()) {
+        MakeMaps(mirror, detailed);
     }
 }
 

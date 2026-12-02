@@ -9,6 +9,7 @@
 layout(set = 0, binding = 3) uniform sampler2DArrayShadow shadow_map; // the sun's cascades
 layout(set = 0, binding = 7) uniform sampler2D occlusion; // with kOccluded: ambient occlusion at half the screen's size, r reaching, g eye distance
 layout(set = 0, binding = 9) uniform sampler2D detail_normal; // with kObjectDetail: a normal map tilting the normal at each pixel
+layout(set = 0, binding = 10) uniform sampler2D detail_occlusion; // with kObjectDetailOcclusion: how much of the ambient reaches each texel
 #endif
 #ifdef REFRACT
 layout(set = 0, binding = 4) uniform sampler2D scene_depth; // the scene's, attached read-only meanwhile
@@ -167,11 +168,22 @@ vec3 Normal() {
         return normal;
     }
     const float scale = inversesqrt(largest);
-    vec3        tilt = textureGrad(detail_normal, uv, uv_across, uv_down).xyz * 2.0 - 1.0;
+    // Red and green alone (BC5 holds no more), blue worked out: a picture's own blue is the same for a map of unit normals.
+    const vec2  slope = textureGrad(detail_normal, uv, uv_across, uv_down).xy * 2.0 - 1.0;
+    vec3        tilt = vec3(slope, sqrt(max(1.0 - dot(slope, slope), 0.0)));
     tilt.xy *= object.detail.x;
     const vec3 tilted = mat3(tangent * scale, bitangent * scale, normal) * tilt;
     const float tilted_length = length(tilted);
     return tilted_length > 1e-6 ? tilted / tilted_length : normal;
+}
+
+// How much of the ambient its occlusion map lets reach this pixel (kObjectDetailOcclusion), 1 without one. Its derivatives are taken where every
+// pixel of the quad runs this.
+float MapOcclusion() {
+    const vec2 uv = v_uv * object.detail.y;
+    const vec2 across = dFdx(uv);
+    const vec2 down = dFdy(uv);
+    return (object.flags & kObjectDetailOcclusion) != 0u ? textureGrad(detail_occlusion, uv, across, down).r : 1.0;
 }
 
 // The game's light on a lit mesh, for this pixel: the ambient, and each light by how squarely the surface faces it, in the game's units (1 is the art's
@@ -182,7 +194,7 @@ vec3 Light() {
     for (uint i = 0u; i < min(object.light_count & 0xFFu, 4u); i++) {
         light += max(dot(normal, -object.light_direction[i].xyz), 0.0) * object.light_color[i].rgb;
     }
-    return object.ambient.rgb * object.ambient_tint.rgb + light * object.tint.rgb;
+    return object.ambient.rgb * object.ambient_tint.rgb * MapOcclusion() + light * object.tint.rgb;
 }
 
 // How much of the ambient falls on a surface facing this way (SceneLight): what faces up or sideways gets the ambient itself, as the game lit it,
@@ -342,7 +354,7 @@ vec3 LinearLight() {
     // the ambient and the scene's lights, never from a fire's or a lamp's close by.
     const float contact = covered < 1.0 ? mix(ContactReaches(normalize(mat3(point_lights.view) * normal)), 1.0, covered) : 1.0;
     const float occluded = OcclusionReaches();
-    vec3        light = object.linear_ambient.rgb * Hemisphere(normal) * occluded * contact;
+    vec3        light = object.linear_ambient.rgb * Hemisphere(normal) * occluded * contact * MapOcclusion();
     // The sun's light, where its shadow map shades it and the world's own surfaces cast in it, takes only its shadow; past it, or where only what
     // stands and moves casts (a room, its stools and counter casting nothing), the occlusion as other lights do.
     const float sun_occluded = sun * contact * mix(occluded, 1.0, point_lights.world_casts != 0u ? covered : 0.0);
