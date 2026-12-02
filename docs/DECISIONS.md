@@ -65,6 +65,13 @@ someone to add later, but don't cater to them.
   posed on the GPU, cloth moves to a modern path (Original and Enhanced kept), and the game reads no PS2 model format in play (route C).
   All within stage 1's same look; look upgrades stay stage 2's, each with the owner's yes.
 
+- **Surface detail: normal maps worked out from the game's own textures** (the owner, 2026-12-01, after a side-by-side on Norune against
+  AmbientCG's CC0 surfaces by kind): each texture's brightness, its broad painted shading taken away, read as height. The world only for
+  now (towns, dungeons, interiors, Georama parts; not characters or monsters, whose painted faces and clothes read wrongly as shape); on by
+  default with an Options row to turn it off; baked ahead by the converter beside each texture, so that a pack can replace any map, at the
+  game's size or with more detail, as it replaces textures: the owner expects the community to bring upscale packs with their own normals.
+  The maps reach players with route C's layout raise (M4), one setup for both, rather than a raise of their own.
+
 ## Rendering and look
 
 - **Stage 1's bar:** it must look visually the same as Chronicle and PS2, so that it looks correct.
