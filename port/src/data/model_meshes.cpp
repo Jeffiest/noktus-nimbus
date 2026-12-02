@@ -54,6 +54,7 @@ struct Span {
 
 struct PrimitiveTable {
     std::optional<std::uint32_t> material;
+    std::optional<Look>          look;
     Span                         position;
     Span                         normal;
     Span                         uv;
@@ -112,12 +113,25 @@ bool LoadIndex() {
     }
 }
 
-// The mesh extras the converter writes: which of its materials the game gives each primitive.
+// What the converter writes in extras: each mesh's materials the game gives its primitives, and each material's frame codes.
+struct Extras {
+    std::map<std::size_t, std::vector<std::optional<std::uint32_t>>> materials; // by mesh
+    std::map<std::size_t, std::string>                                codes;     // by glTF material
+};
+
 void ReadExtras(simdjson::dom::object *extras, std::size_t object, fastgltf::Category category, void *user) {
+    auto &read = *static_cast<Extras *>(user);
+    if (category == fastgltf::Category::Materials) {
+        std::string_view codes;
+        if ((*extras)["game_codes"].get_string().get(codes) == simdjson::SUCCESS) {
+            read.codes[object] = std::string(codes);
+        }
+        return;
+    }
     if (category != fastgltf::Category::Meshes) {
         return;
     }
-    auto                                     &materials = *static_cast<std::map<std::size_t, std::vector<std::optional<std::uint32_t>>> *>(user);
+    auto                                     &materials = read.materials;
     simdjson::dom::array                      list;
     if ((*extras)["game_materials"].get_array().get(list) != simdjson::SUCCESS) {
         return;
@@ -130,6 +144,31 @@ void ReadExtras(simdjson::dom::object *extras, std::size_t object, fastgltf::Cat
     materials[object] = std::move(out);
 }
 
+bool Variable(const char *name) {
+    const char *value = std::getenv(name);
+    return value != nullptr && std::string_view(value) == "1";
+}
+
+bool ReadLooks() {
+    return LooksOn() || LooksChecking();
+}
+
+// A glTF material as a look: standard glTF, then the game's codes over it where the converter kept them.
+Look LookOf(const fastgltf::Material &material, const std::string *codes) {
+    const AlphaMode mode = material.alphaMode == fastgltf::AlphaMode::Opaque ? AlphaMode::Opaque
+                           : material.alphaMode == fastgltf::AlphaMode::Mask ? AlphaMode::Mask
+                                                                              : AlphaMode::Blend;
+    const bool emissive = material.emissiveTexture.has_value() || material.emissiveFactor.x() > 0.0f || material.emissiveFactor.y() > 0.0f ||
+                          material.emissiveFactor.z() > 0.0f;
+    Look look = StandardLook(mode, material.alphaCutoff, material.doubleSided, material.unlit, emissive);
+    if (codes != nullptr) {
+        look = CodedLook(look, *codes);
+    }
+    // Every model the data holds is the game's own.
+    look.coded = true;
+    return look;
+}
+
 std::shared_ptr<BundleTable> LoadBundle(const std::string &bundle) {
     std::vector<std::uint8_t> bytes;
     const std::string         path = OnDisk(bundle);
@@ -140,13 +179,19 @@ std::shared_ptr<BundleTable> LoadBundle(const std::string &bundle) {
     if (input.error() != fastgltf::Error::None) {
         return nullptr;
     }
-    std::map<std::size_t, std::vector<std::optional<std::uint32_t>>> materials;
-    fastgltf::Parser                                                 parser;
+    Extras           extras;
+    auto            &materials = extras.materials;
+    fastgltf::Parser parser(fastgltf::Extensions::KHR_materials_unlit);
     parser.setExtrasParseCallback(ReadExtras);
-    parser.setUserPointer(&materials);
+    parser.setUserPointer(&extras);
     // A character's animations are most of its glTF, and none of what's drawn.
-    constexpr auto categories = fastgltf::Category::Buffers | fastgltf::Category::BufferViews | fastgltf::Category::Accessors |
-                                fastgltf::Category::Meshes | fastgltf::Category::Nodes | fastgltf::Category::Skins;
+    // The materials only where models are drawn as they say (render/draw3d.hpp, Draw3DMaterialsOn and its check), so that otherwise nothing
+    // about them can fail a bundle.
+    constexpr auto drawn = fastgltf::Category::Buffers | fastgltf::Category::BufferViews | fastgltf::Category::Accessors |
+                           fastgltf::Category::Meshes | fastgltf::Category::Nodes | fastgltf::Category::Skins;
+    const auto categories = ReadLooks() ? drawn | fastgltf::Category::Materials | fastgltf::Category::Textures |
+                                              fastgltf::Category::Images | fastgltf::Category::Samplers
+                                        : drawn;
     auto parsed = parser.loadGltfJson(input.get(), {}, fastgltf::Options::None, categories);
     if (parsed.error() != fastgltf::Error::None) {
         std::println(stderr, "{} can't be read: {}", path, fastgltf::getErrorMessage(parsed.error()));
@@ -191,6 +236,10 @@ std::shared_ptr<BundleTable> LoadBundle(const std::string &bundle) {
             };
             PrimitiveTable entry;
             entry.material = p < found->second.size() ? found->second[p] : std::nullopt;
+            if (primitive.materialIndex && *primitive.materialIndex < asset.materials.size()) {
+                const auto codes = extras.codes.find(*primitive.materialIndex);
+                entry.look = LookOf(asset.materials[*primitive.materialIndex], codes != extras.codes.end() ? &codes->second : nullptr);
+            }
             entry.position = attribute("POSITION");
             entry.normal = attribute("NORMAL");
             entry.uv = attribute("TEXCOORD_0");
@@ -310,7 +359,7 @@ std::shared_ptr<const Mesh> Read(const BundleTable &table, const Place &place) {
             (!mesh->runs.empty() && colours.empty() != mesh->colours.empty())) {
             return nullptr;
         }
-        Run run{.material = primitive.material, .first_vertex = static_cast<std::uint32_t>(mesh->positions.size()),
+        Run run{.material = primitive.material, .look = primitive.look, .first_vertex = static_cast<std::uint32_t>(mesh->positions.size()),
                 .vertex_count = static_cast<std::uint32_t>(count), .indices = {}};
         for (const auto &[index] : indices) {
             if (index >= count) {
@@ -353,6 +402,41 @@ std::shared_ptr<const Mesh> Read(const BundleTable &table, const Place &place) {
 }
 
 } // namespace
+
+Look StandardLook(AlphaMode mode, float cutoff, bool double_sided, bool unlit, bool emissive) {
+    Look look;
+    look.blend = mode == AlphaMode::Blend ? Look::Blend::Alpha : Look::Blend::Opaque;
+    if (mode == AlphaMode::Mask) {
+        look.alpha_ref = static_cast<int>(std::lround(std::clamp(static_cast<double>(cutoff), 0.0, 1.0) * 128.0));
+    }
+    look.cull = !double_sided;
+    look.self_lit = unlit;
+    look.light = emissive;
+    return look;
+}
+
+Look CodedLook(Look look, std::string_view codes) {
+    // Everything the game does blends, testing too where the frame asks; the light was told from the frame's whole name.
+    const noktus::convert::FrameCodes game = noktus::convert::ReadFrameCodes("x__" + std::string(codes));
+    look.blend = game.blend > 0 ? Look::Blend::Add : game.blend < 0 ? Look::Blend::Subtract : Look::Blend::Alpha;
+    look.alpha_ref = game.alpha_ref.value_or(-1);
+    look.depth_write = game.depth_write;
+    look.ignore_depth = game.ignore_depth;
+    look.cull = game.one_sided;
+    look.self_lit = game.self_lit;
+    look.boosted = game.boosted;
+    return look;
+}
+
+bool LooksOn() {
+    static const bool on = Variable("DC_MODEL_MATERIALS");
+    return on;
+}
+
+bool LooksChecking() {
+    static const bool checking = Variable("DC_MODEL_MATERIALS_CHECK");
+    return checking;
+}
 
 bool On() {
     static const bool on = [] {

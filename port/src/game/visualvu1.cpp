@@ -681,6 +681,10 @@ void TakeStripMaterial(Draw3DStrip &current, MDT_MATERIAL &entry);
 
 } // namespace
 
+const data::model_meshes::Look *VisualLook(const void *visual) {
+    return visual != nullptr ? render::Draw3DVisualLook(static_cast<const CVisualVu1 *>(visual)->vu_data) : nullptr;
+}
+
 int CVisualVu1::DrawVu1(u_int * /*packet*/, float (*matrix)[4], RenderInfo *info, VU1_PROGRAM program,
                         u_long128 * /*draw_state*/, int /*unknown1*/, int /*unknown2*/) {
     if (vu_data == nullptr || vu_size == 0) {
@@ -811,6 +815,7 @@ bool BuildFromGltf(Draw3DVisual &visual, const MdtView &view, const data::model_
         }
         runs.push_back({.first_vertex = run.first_vertex, .count = run.vertex_count, .texture = current.texture});
         Draw3DStrip strip = current;
+        strip.look = run.look;
         strip.first_index = static_cast<uint32_t>(visual.indices.size());
         visual.indices.insert(visual.indices.end(), run.indices.begin(), run.indices.end());
         strip.index_count = static_cast<uint32_t>(run.indices.size());

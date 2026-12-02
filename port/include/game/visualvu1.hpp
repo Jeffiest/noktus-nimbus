@@ -8,9 +8,16 @@
 
 struct sceVif1Packet;
 
+namespace dc::data::model_meshes {
+struct Look;
+}
+
 namespace dc::game {
 
 struct RenderInfo;
+
+/** The look of a visual's first surface built from its glTF (docs/MODEL_FRAMEWORK.md, "Materials drive the drawing"), if any. */
+const data::model_meshes::Look *VisualLook(const void *visual);
 
 class CVisualVu1 {
 public:

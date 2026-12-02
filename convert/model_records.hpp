@@ -86,6 +86,7 @@ struct FrameCodes {
     bool               unfogged = false;   /**< F. */
     bool               one_sided = false;  /**< S: a triangle facing away isn't drawn (the program with culling). */
     bool               depth_write = true; /**< Z clears it. */
+    bool               ignore_depth = false; /**< O: drawn whatever is nearer. */
     int                blend = 0;          /**< APP adds (1), ANN takes away (-1); otherwise the usual blend. */
     std::optional<int> alpha_ref;          /**< Axx, hexadecimal: the alpha test's reference, 0x80 opaque. */
     bool               light = false;      /**< Self-lit and unfogged with the usual blend, and not a sky: a lamp, a window at night. */

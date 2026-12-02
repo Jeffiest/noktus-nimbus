@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstring>
+#include <optional>
 #include <span>
 #include <string_view>
 
@@ -1001,11 +1002,60 @@ int CFrameVu1::DrawVu1(unsigned int *packet, RenderInfo *info) {
             current.alpha = alpha;
         }
 
+        // A model built from its glTF is drawn as its materials say (docs/MODEL_FRAMEWORK.md, "Materials drive the drawing"): its surfaces'
+        // states (Draw3DDrawVisual) and its lighting from its look, but for what the game's code has changed since the frame's name set it.
+        bool                           use_color = attr.use_color;
+        bool                           ambient_boost = attr.ambient_boost;
+        bool                           named_light = FrameNameIsLight(name);
+        int                            blend_mode = attr.blend_mode;
+        render::Draw3DFrameOwns        owns;
+        const data::model_meshes::Look *look = nullptr;
+        data::model_meshes::Look        named_look;
+        if (!info->shadow_pass && (render::Draw3DMaterialsOn() || render::Draw3DMaterialsChecking())) {
+            look = VisualLook(visual);
+            if (look != nullptr) {
+                const CFrameAttr named = NamedFrameAttr(name);
+                // The game's own model takes this frame's codes: its mesh may be shared with frames named otherwise.
+                using Blend = data::model_meshes::Look::Blend;
+                named_look = {.blend = named.blend_mode > 0 ? Blend::Add : named.blend_mode < 0 ? Blend::Subtract : Blend::Alpha,
+                              .alpha_ref = named.alpha_ref,
+                              .depth_write = named.depth_write != 0,
+                              .ignore_depth = named.ignore_depth != 0,
+                              .cull = named.program_option != 0,
+                              .self_lit = named.use_color != 0,
+                              .boosted = named.ambient_boost != 0,
+                              .light = named_light,
+                              .coded = true};
+                if (look->coded) {
+                    look = &named_look;
+                }
+                owns.blend = attr.blend_mode != named.blend_mode;
+                owns.alpha_ref = attr.alpha_ref != named.alpha_ref;
+                owns.depth_write = attr.depth_write != named.depth_write;
+                owns.ignore_depth = attr.ignore_depth != named.ignore_depth;
+                owns.cull = attr.program_option != named.program_option;
+                const bool looked_use_color = attr.use_color != named.use_color ? attr.use_color : look->self_lit;
+                const bool looked_boost = attr.ambient_boost != named.ambient_boost ? attr.ambient_boost : look->boosted;
+                const int  looked_blend = owns.blend ? attr.blend_mode : look->blend == Blend::Add ? 1 : look->blend == Blend::Subtract ? -1 : 0;
+                // A light is its frame's whole name's to say (skies aren't), so a look from the game's codes keeps the name's; a pack's says it.
+                const bool looked_light = look->coded ? named_light : look->light;
+                if (render::Draw3DMaterialsChecking()) {
+                    render::Draw3DCheckFrameLighting(name, use_color, ambient_boost, named_light, looked_use_color, looked_boost, looked_light);
+                }
+                if (render::Draw3DMaterialsOn()) {
+                    use_color = looked_use_color;
+                    ambient_boost = looked_boost;
+                    named_light = looked_light;
+                    blend_mode = looked_blend;
+                }
+            }
+        }
+
         // A face or eyes, with modern light: lit as the rest of the character is, the game's own colour a floor under the ambient (decision 2).
-        const bool lit_face = attr.use_color && !attr.ambient_boost && !info->shadow_pass && render::ModernLight() && FrameNameIsFace(name);
+        const bool lit_face = use_color && !ambient_boost && !info->shadow_pass && render::ModernLight() && FrameNameIsFace(name);
         // A self-lit map's frame lit by its main light, where that's asked (a dungeon's map), so real shadows fall on it: not its lamps, which are
         // lights.
-        const bool painted = attr.use_color && !attr.ambient_boost && !info->shadow_pass && !lit_face && render::PaintedLit() && !FrameNameIsLight(name);
+        const bool painted = use_color && !ambient_boost && !info->shadow_pass && !lit_face && render::PaintedLit() && !named_light;
         if (painted) {
             // Light 0 is the main light, its column pointing towards it (sceVu0NormalLightMatrix); y is up.
             sceVu0CopyMatrix(light, info->light_direction);
@@ -1027,11 +1077,11 @@ int CFrameVu1::DrawVu1(unsigned int *packet, RenderInfo *info) {
             for (int i = 0; i < 3; i++) {
                 info->ambient[i] = std::max(info->ambient[i], kFaceFloor * attr.color[i]);
             }
-        } else if (attr.use_color || attr.ambient_boost) {
+        } else if (use_color || ambient_boost) {
             sceVu0CopyMatrix(light, info->light_direction);
             ZeroMatrix(info->light_direction);
             sceVu0CopyVector(ambient, info->ambient);
-            if (attr.ambient_boost) {
+            if (ambient_boost) {
                 color[0] = info->light_color[0][0];
                 color[1] = info->light_color[0][1];
                 color[2] = info->light_color[0][2];
@@ -1054,19 +1104,22 @@ int CFrameVu1::DrawVu1(unsigned int *packet, RenderInfo *info) {
             Draw3DIdentityScope identity(this, kDraw3DTeleportDistance);
             // Named self-lit and unfogged, and solid (FrameNameIsLight): night windows, lamps and torches' bodies, signs. The game shows them at
             // their own colour whatever the light; with the linear scene they're lights, and bloom.
-            Draw3DLightScope light(!info->shadow_pass && attr.use_color && !attr.ambient_boost && !attr.fog_enable && attr.blend_mode == 0 &&
-                                   FrameNameIsLight(name));
+            Draw3DLightScope light(!info->shadow_pass && use_color && !ambient_boost && !attr.fog_enable && blend_mode == 0 && named_light);
             // A river's or a lake's water lying flat becomes real water (render::RiverWater); standing upright, it's a waterfall, falling white water
             // rather than a surface to see through, and stays as the game drew it, lit.
             const render::RiverWaterScope river_water(render::RiverWater() && !Upright(*this));
             // Self-lit (the 'C' code): its own colour, the scene's light falling on it no more than the game's lights did.
-            Draw3DSelfLitScope self_lit(!info->shadow_pass && attr.use_color && !attr.ambient_boost && !lit_face && !painted);
+            Draw3DSelfLitScope self_lit(!info->shadow_pass && use_color && !ambient_boost && !lit_face && !painted);
             // Inside a caster-only draw (a dungeon cell the view leaves out), what's on the screen stays a caster too.
             const render::ShadowOnlyScope only_casting(shadow_only || render::ShadowOnly());
+            std::optional<render::Draw3DFrameScope> materials;
+            if (look != nullptr) {
+                materials.emplace(owns, name, &named_look);
+            }
             visual->DrawVu1(packet, matrix, info, VU1_PROGRAM_UNKNOWN6, nullptr, 0, 0);
         }
 
-        if (attr.use_color || attr.ambient_boost) {
+        if (use_color || ambient_boost) {
             sceVu0CopyMatrix(info->light_direction, light);
             sceVu0CopyVector(info->ambient, ambient);
         }

@@ -487,15 +487,15 @@ FrameCodes ReadFrameCodes(std::string_view name) {
             case 'F': codes.unfogged = true; break;
             case 'S': codes.one_sided = true; break;
             case 'Z': codes.depth_write = false; break;
+            case 'O': codes.ignore_depth = true; break;
             case 'A': {
                 // Two characters follow: PP or NN a blend, otherwise the test's reference in hexadecimal (a letter past F counting 0).
-                // With one, the game takes it alone as the reference, then reads on past the name's end: the codes stop here.
+                // Cut short, the game reads what's there as the reference (htoi of nothing is 0, so a last "A" clears an earlier one),
+                // then reads on past the name's end: the codes stop here.
                 const char first = upper(at(pos + 1));
                 const char second = first == '\0' ? '\0' : upper(at(pos + 2));
                 if (second == '\0') {
-                    if (first != '\0') {
-                        codes.alpha_ref = hex(first);
-                    }
+                    codes.alpha_ref = first == '\0' ? 0 : hex(first);
                     cut_short = true;
                     pos = name.size() - 1;
                     break;

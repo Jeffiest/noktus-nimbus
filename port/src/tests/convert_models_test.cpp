@@ -40,9 +40,10 @@ TEST(ConvertModels, FrameCodesReadAsTheGameReadsThem) {
     EXPECT_FALSE(codes.alpha_ref);
     EXPECT_FALSE(codes.light) << "an added flame isn't drawn as a light";
 
-    codes = ReadFrameCodes("shade__ANNz");
+    codes = ReadFrameCodes("shade__ANNzo");
     EXPECT_EQ(codes.blend, -1);
     EXPECT_FALSE(codes.depth_write);
+    EXPECT_TRUE(codes.ignore_depth);
 
     codes = ReadFrameCodes("window__CTF");
     EXPECT_TRUE(codes.self_lit && codes.boosted);
@@ -54,6 +55,8 @@ TEST(ConvertModels, FrameCodesReadAsTheGameReadsThem) {
 
     // A test's reference cut short is the one character, as htoi reads it, and the codes stop; FrameNameIsLight gives such a name up.
     EXPECT_EQ(ReadFrameCodes("cut__A7").alpha_ref, 7);
+    // A last A with nothing after it clears the reference (the Queens waterfall, taki1__a01a).
+    EXPECT_EQ(ReadFrameCodes("taki1__a01a").alpha_ref, 0);
     EXPECT_FALSE(ReadFrameCodes("lamp__CFA7").light);
 
     codes = ReadFrameCodes("body");

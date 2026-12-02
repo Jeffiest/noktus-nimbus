@@ -251,6 +251,9 @@ int FrameNameComp(char *left, char *right);
  */
 void SetFrameAttr(CFrame *frame, int recurse);
 
+/** The attributes a frame's name alone gives it, as SetFrameAttr sets them: what the game's code may have changed since is the frame's own. */
+CFrameAttr NamedFrameAttr(const char *name);
+
 /**
  * Turns a frame towards a world-space point.
  */

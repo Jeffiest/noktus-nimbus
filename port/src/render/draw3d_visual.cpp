@@ -1,5 +1,10 @@
+#include <cstdlib>
 #include <cstring>
+#include <format>
 #include <memory>
+#include <tuple>
+#include <print>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -41,7 +46,7 @@ bool SameMaterial(const Draw3DStrip &a, const Draw3DStrip &b) {
            std::memcmp(a.ambient, b.ambient, sizeof(a.ambient)) == 0 &&
            std::memcmp(a.specular, b.specular, sizeof(a.specular)) == 0 &&
            a.ground_transition == b.ground_transition && a.ground_world_uv == b.ground_world_uv &&
-           a.ground_uv_period == b.ground_uv_period && a.ground_uv_flip_v == b.ground_uv_flip_v;
+           a.ground_uv_period == b.ground_uv_period && a.ground_uv_flip_v == b.ground_uv_flip_v && a.look == b.look;
 }
 
 void BuildStripRuns(Draw3DVisual &visual) {
@@ -156,6 +161,125 @@ void Draw3DStripToList(std::vector<uint32_t> &indices, uint32_t first_vertex, ui
         } else {
             indices.insert(indices.end(), {a, a + 1, a + 2});
         }
+    }
+}
+
+namespace {
+
+const Draw3DFrameOwns          *g_owns = nullptr; // game thread: the CFrame being drawn's, on the scene
+const char                     *g_frame_name = nullptr;
+const data::model_meshes::Look *g_named = nullptr;
+
+// A surface's draw state from its look, over what the frame's registers gave; what the frame owns (changed by the game's code since its
+// name set it) stays the frame's. The rest is the draw's own: fog, the scissor, TEXA.
+gfx::DrawState LookState(gfx::DrawState state, const data::model_meshes::Look &look, const Draw3DFrameOwns &owns) {
+    using Blend = data::model_meshes::Look::Blend;
+    if (!owns.blend) {
+        state.blend = look.blend != Blend::Opaque;
+        if (look.blend == Blend::Alpha) {
+            state.alpha.a = 0, state.alpha.b = 1, state.alpha.c = 0, state.alpha.d = 1; // Cs·As + Cd·(1 − As), mgAlpha
+        } else if (look.blend == Blend::Add) {
+            state.alpha.a = 0, state.alpha.b = 2, state.alpha.c = 0, state.alpha.d = 1; // Cs·As + Cd
+        } else if (look.blend == Blend::Subtract) {
+            state.alpha.a = 2, state.alpha.b = 0, state.alpha.c = 0, state.alpha.d = 1; // Cd − Cs·As
+        }
+    }
+    if (!owns.alpha_ref) {
+        state.alpha_test = mgPixelTest.bits.ate != 0;
+        state.alpha_func = static_cast<gfx::AlphaFunc>(mgPixelTest.bits.atst);
+        state.alpha_ref = static_cast<uint8_t>(look.alpha_ref >= 0 ? look.alpha_ref : mgPixelTest.bits.aref);
+    }
+    if (!owns.depth_write) {
+        state.depth_write = look.depth_write;
+    }
+    if (!owns.ignore_depth) {
+        state.depth_test = look.ignore_depth ? gfx::DepthTest::Always : static_cast<gfx::DepthTest>(mgPixelTest.bits.ztst);
+    }
+    if (!owns.cull) {
+        state.cull = look.cull ? gfx::CullMode::Back : gfx::CullMode::None;
+    }
+    return state;
+}
+
+// Under the check, each frame and way a look's state differs from its attributes', said once.
+void Report(const std::string &what) {
+    static std::set<std::string> said;
+    static int                   count = 0;
+    count++;
+    if (said.size() < 200 && said.insert(what).second) {
+        std::println(stderr, "model materials check: {} ({} differing draws so far)", what, count);
+    }
+}
+
+std::string Describe(const gfx::DrawState &from_look, const gfx::DrawState &from_frame) {
+    std::string out;
+    const auto  add = [&](std::string_view field, int look, int frame) {
+        out += std::format("{}{} {} (frame {})", out.empty() ? "" : ", ", field, look, frame);
+    };
+    if (from_look.blend != from_frame.blend) {
+        add("blend", from_look.blend, from_frame.blend);
+    }
+    if (std::tie(from_look.alpha.a, from_look.alpha.b, from_look.alpha.c, from_look.alpha.d) !=
+        std::tie(from_frame.alpha.a, from_frame.alpha.b, from_frame.alpha.c, from_frame.alpha.d)) {
+        add("equation", from_look.alpha.a * 1000 + from_look.alpha.b * 100 + from_look.alpha.c * 10 + from_look.alpha.d,
+            from_frame.alpha.a * 1000 + from_frame.alpha.b * 100 + from_frame.alpha.c * 10 + from_frame.alpha.d);
+    }
+    if (from_look.alpha_test != from_frame.alpha_test || from_look.alpha_ref != from_frame.alpha_ref ||
+        from_look.alpha_func != from_frame.alpha_func) {
+        add("alpha test reference", from_look.alpha_test ? from_look.alpha_ref : -1, from_frame.alpha_test ? from_frame.alpha_ref : -1);
+    }
+    if (from_look.depth_write != from_frame.depth_write) {
+        add("depth write", from_look.depth_write, from_frame.depth_write);
+    }
+    if (from_look.depth_test != from_frame.depth_test) {
+        add("depth test", static_cast<int>(from_look.depth_test), static_cast<int>(from_frame.depth_test));
+    }
+    if (from_look.cull != from_frame.cull) {
+        add("cull", static_cast<int>(from_look.cull), static_cast<int>(from_frame.cull));
+    }
+    return out.empty() ? "another field" : out;
+}
+
+} // namespace
+
+bool Draw3DMaterialsOn() {
+    return data::model_meshes::LooksOn();
+}
+
+bool Draw3DMaterialsChecking() {
+    return data::model_meshes::LooksChecking();
+}
+
+Draw3DFrameScope::Draw3DFrameScope(const Draw3DFrameOwns &owns, const char *name, const data::model_meshes::Look *named)
+    : previous_owns(g_owns), previous_name(g_frame_name), previous_named(g_named) {
+    g_owns = &owns;
+    g_frame_name = name;
+    g_named = named;
+}
+
+Draw3DFrameScope::~Draw3DFrameScope() {
+    g_owns = previous_owns;
+    g_frame_name = previous_name;
+    g_named = previous_named;
+}
+
+const data::model_meshes::Look *Draw3DVisualLook(const void *vu_data) {
+    const Draw3DVisual *visual = vu_data != nullptr ? Draw3DFindVisual(vu_data) : nullptr;
+    if (visual != nullptr) {
+        for (const Draw3DStrip &strip : visual->strips) {
+            if (strip.look) {
+                return &*strip.look;
+            }
+        }
+    }
+    return nullptr;
+}
+
+void Draw3DCheckFrameLighting(const char *name, bool attr_use_color, bool attr_boosted, bool attr_light, bool use_color, bool boosted,
+                              bool light) {
+    if (attr_use_color != use_color || attr_boosted != boosted || attr_light != light) {
+        Report(std::format("{}: lighting self-lit {} boosted {} light {} (frame {} {} {})", name != nullptr ? name : "?", use_color, boosted,
+                           light, attr_use_color, attr_boosted, attr_light));
     }
 }
 
@@ -276,6 +400,15 @@ void Draw3DDrawVisual(const Draw3DVisual &visual, const float model[4][4], const
         if (strip.ground_transition) {
             strip_state.alpha = {.a = 0, .b = 1, .c = 0, .d = 1, .fix = 0x80};
             strip_state.depth_write = false;
+        } else if (strip.look && g_owns != nullptr && info.shadow_pass == 0 && (Draw3DMaterialsOn() || Draw3DMaterialsChecking())) {
+            const data::model_meshes::Look &look = strip.look->coded && g_named != nullptr ? *g_named : *strip.look;
+            const gfx::DrawState            looked = LookState(strip_state, look, *g_owns);
+            if (Draw3DMaterialsChecking() && !(looked == strip_state)) {
+                Report(std::format("{}: {}", g_frame_name != nullptr ? g_frame_name : "?", Describe(looked, strip_state)));
+            }
+            if (Draw3DMaterialsOn()) {
+                strip_state = looked;
+            }
         }
 
         if (visual.immediate) {

@@ -3,9 +3,11 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
+#include "data/model_meshes.hpp"
 #include "gfx/gfx.hpp"
 #include "render/gs_state.hpp"
 #include "render/texture_registry.hpp"
@@ -220,6 +222,48 @@ private:
 /** Whether what's being drawn is self-lit (Draw3DSelfLitScope). */
 bool Draw3DSelfLit();
 
+/**
+ * Whether models are drawn as their glTF materials say (docs/MODEL_FRAMEWORK.md, "Materials drive the drawing"), DC_MODEL_MATERIALS=1;
+ * and whether each draw's state is compared with the one the frame's attributes give, DC_MODEL_MATERIALS_CHECK=1.
+ */
+bool Draw3DMaterialsOn();
+bool Draw3DMaterialsChecking();
+
+/** Which of a frame's attributes the game's code changed since its name set them: those stay the frame's over its surfaces' looks. */
+struct Draw3DFrameOwns {
+    bool blend = false;
+    bool alpha_ref = false;
+    bool depth_write = false;
+    bool ignore_depth = false;
+    bool cull = false;
+};
+
+/**
+ * Around a CFrame's visual draw on the scene (no shadow pass): what it owns, its name for the check's report, and the look its name's
+ * codes give, which the game's own model takes (Look::coded): a mesh the game finds by its bytes can be shared by frames whose names say
+ * otherwise. Restored after.
+ */
+class Draw3DFrameScope {
+public:
+    Draw3DFrameScope(const Draw3DFrameOwns &owns, const char *name, const data::model_meshes::Look *named);
+    ~Draw3DFrameScope();
+
+    Draw3DFrameScope(const Draw3DFrameScope &) = delete;
+    Draw3DFrameScope &operator=(const Draw3DFrameScope &) = delete;
+
+private:
+    const Draw3DFrameOwns          *previous_owns;
+    const char                     *previous_name;
+    const data::model_meshes::Look *previous_named;
+};
+
+/** The first strip's look of the visual a vu_data block stands for, if it's a model built from its glTF. */
+const data::model_meshes::Look *Draw3DVisualLook(const void *vu_data);
+
+/** Says, under DC_MODEL_MATERIALS_CHECK, a frame whose lighting from its look differs from its attributes'. */
+void Draw3DCheckFrameLighting(const char *name, bool attr_use_color, bool attr_boosted, bool attr_light, bool use_color, bool boosted,
+                              bool light);
+
 /** Whether the mesh draws being made are a light (Draw3DLightScope). */
 bool Draw3DIsLight();
 
@@ -261,6 +305,8 @@ struct Draw3DStrip {
     bool        ground_world_uv = false;   /**< Whether texture coordinates come from world position. */
     float       ground_uv_period = 160.0f; /**< World units per texture repeat for world UVs. */
     bool        ground_uv_flip_v = false;  /**< Whether world UVs flip the v axis. */
+    /** How its surface is drawn, as its glTF material says: a model built from its glTF (data/model_meshes.hpp). */
+    std::optional<data::model_meshes::Look> look;
 };
 
 /**

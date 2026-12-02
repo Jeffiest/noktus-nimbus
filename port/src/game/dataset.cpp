@@ -399,12 +399,12 @@ bool FrameNameIsLight(const char *name) {
     return self_lit && unfogged;
 }
 
-void SetFrameAttr(CFrame *frame, int recurse) {
-    char *name = frame->name;
-    bool  has_codes = true;
+namespace {
 
-    frame->attr.clip_enable = true;
-    frame->attr.clip_depth = 150.0f;
+// The codes after a name's first "__" read into attr, as SetFrameAttr reads them; true where V asks for the frame's flags to be 2.
+bool ApplyFrameCodes(const char *name, CFrameAttr &attr) {
+    bool has_codes = true;
+    bool flagged = false;
 
     if (name[0] == '\0') {
         has_codes = false;
@@ -434,15 +434,15 @@ void SetFrameAttr(CFrame *frame, int recurse) {
         switch (name[pos]) {
             case 'c':
             case 'C':
-                frame->attr.use_color = true;
-                frame->attr.color[0] = 128.0f;
-                frame->attr.color[1] = 128.0f;
-                frame->attr.color[2] = 128.0f;
-                frame->attr.color[3] = 128.0f;
+                attr.use_color = true;
+                attr.color[0] = 128.0f;
+                attr.color[1] = 128.0f;
+                attr.color[2] = 128.0f;
+                attr.color[3] = 128.0f;
                 break;
             case 'n':
             case 'N':
-                frame->attr.clip_enable = false;
+                attr.clip_enable = false;
                 break;
             case 'a':
             case 'A': {
@@ -461,30 +461,30 @@ void SetFrameAttr(CFrame *frame, int recurse) {
                 }
 
                 if (blend_code[0] == 'P' && blend_code[1] == 'P') {
-                    frame->attr.blend_mode = 1;
+                    attr.blend_mode = 1;
                 } else if (blend_code[0] == 'N' && blend_code[1] == 'N') {
-                    frame->attr.blend_mode = -1;
+                    attr.blend_mode = -1;
                 } else {
-                    frame->attr.alpha_ref = htoi(blend_code.data());
+                    attr.alpha_ref = htoi(blend_code.data());
                 }
 
                 break;
             }
             case 'z':
             case 'Z':
-                frame->attr.depth_write = false;
+                attr.depth_write = false;
                 break;
             case 'f':
             case 'F':
-                frame->attr.fog_enable = false;
+                attr.fog_enable = false;
                 break;
             case 's':
             case 'S':
-                frame->attr.program_option = 1;
+                attr.program_option = 1;
                 break;
             case 'm':
             case 'M':
-                frame->attr.eye_relative = true;
+                attr.eye_relative = true;
                 break;
             case 'b':
             case 'B':
@@ -496,26 +496,26 @@ void SetFrameAttr(CFrame *frame, int recurse) {
                 }
 
                 if (name[pos] == 'Y' || name[pos] == 'y') {
-                    frame->attr.billboard = 2;
+                    attr.billboard = 2;
                 }
 
                 if (name[pos] == 'A' || name[pos] == 'a') {
-                    frame->attr.billboard = 3;
+                    attr.billboard = 3;
                 }
 
                 break;
             case 't':
             case 'T':
-                frame->attr.ambient_boost = true;
+                attr.ambient_boost = true;
                 break;
             case 'o':
             case 'O':
-                frame->attr.ignore_depth = true;
+                attr.ignore_depth = true;
                 break;
             case 'v':
             case 'V':
-                frame->attr.draw_on = 2;
-                frame->flags = 2;
+                attr.draw_on = 2;
+                flagged = true;
                 break;
             default:
                 break;
@@ -524,11 +524,31 @@ void SetFrameAttr(CFrame *frame, int recurse) {
         pos++;
     }
 
+    return flagged;
+}
+
+} // namespace
+
+void SetFrameAttr(CFrame *frame, int recurse) {
+    frame->attr.clip_enable = true;
+    frame->attr.clip_depth = 150.0f;
+    if (ApplyFrameCodes(frame->name, frame->attr)) {
+        frame->flags = 2;
+    }
+
     if (recurse != 0) {
         for (CFrame *child = frame->child; child != nullptr; child = child->brother) {
             SetFrameAttr(child, recurse);
         }
     }
+}
+
+CFrameAttr NamedFrameAttr(const char *name) {
+    CFrameAttr attr;
+    attr.clip_enable = true;
+    attr.clip_depth = 150.0f;
+    ApplyFrameCodes(name, attr);
+    return attr;
 }
 
 // Every object gets a frame in file order, so a parent index indexes the
