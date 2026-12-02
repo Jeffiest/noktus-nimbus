@@ -20,6 +20,8 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
 
 ### Changed
 
+- Models are drawn from their converted glTF, welded into fewer vertices, and characters are posed on the GPU: up to a sixth less GPU time
+  a frame in towns and fights. Lighting on models is a touch smoother, from their normals made exact.
 - Starting the game before it's set up opens the launcher, rather than asking first.
 - The game data is set up again once after this update: the launcher asks for it on the next start. Converted models are now laid
   out as the game draws them, which modders' tools read as ordinary glTF, skinned meshes in their model's space.

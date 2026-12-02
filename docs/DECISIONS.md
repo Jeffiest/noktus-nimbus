@@ -60,6 +60,11 @@ someone to add later, but don't cater to them.
   interpolated across a triangle shifts by at most 5 of 255 in a few hundred pixels of the harness scenes; with the disc's normals the
   repeating scenes were identical. Standard glTF, pack models and the native route need unit normals, so the drawing takes them.
 
+- **Every aspect of the models is modernised** (the owner, 2026-12-01), not only their storage and drawing: before 1.0, besides phases 1 to
+  5, the glTF's materials drive the drawing of every model (the game's states only overriding what it changes in play), shape keys are
+  posed on the GPU, cloth moves to a modern path (Original and Enhanced kept), and the game reads no PS2 model format in play (route C).
+  All within stage 1's same look; look upgrades stay stage 2's, each with the owner's yes.
+
 ## Rendering and look
 
 - **Stage 1's bar:** it must look visually the same as Chronicle and PS2, so that it looks correct.

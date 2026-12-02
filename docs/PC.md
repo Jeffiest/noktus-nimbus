@@ -120,10 +120,10 @@ a language the data lacks, and its English button reads as the disc's art does.
 Environment: `DC_DATA` and `DC_SAVE` (above), `DC_INPUT` (above), `DC_AUDIO=off` (no audio
 device), `DC_AUDIO_WAV` and `DC_AUDIO_TRACE` (see "Audio"), `DC_PASS_TRACE=<path>` (write each shape of frame seen, its render passes in order with their draws and copies, and its steps (water, depth of field, haze, depth reads) with what Noktus found each reads and writes, as JSON at exit;
 `port/src/render/passes.hpp`), `DC_FISHING_TRACE=1` (print a fishing session's steps and each fish's actions about the
-bait, docs/FISHING_FRAMEWORK.md), `DC_GPU_SKINNING=1` (skinned models posed on the GPU, docs/MODEL_FRAMEWORK.md "Skinning";
-`DC_GPU_SKINNING_CHECK=1` with it compares each pose with the CPU's skinning, the largest gap per model said as it grows),
-`DC_GLTF_MODELS=1` (models drawn from their glTF, docs/MODEL_FRAMEWORK.md "Loading"; `DC_GLTF_MODELS_CHECK=1` with it says each model
-drawn from its MDT instead, with a running count), and SDL's own
+bait, docs/FISHING_FRAMEWORK.md), `DC_GPU_SKINNING=0` (skinned models skinned on the CPU, as before, rather than posed on the GPU,
+docs/MODEL_FRAMEWORK.md "Skinning"; `DC_GPU_SKINNING_CHECK=1` compares each GPU pose with the CPU's skinning, the largest gap per model
+said as it grows), `DC_GLTF_MODELS=0` (models built from their MDTs, as before, rather than drawn from their glTF, docs/MODEL_FRAMEWORK.md
+"Loading"; `DC_GLTF_MODELS_CHECK=1` says each model drawn from its MDT instead, with a running count), and SDL's own
 variables.
 
 Exit statuses (`port/src/app/exitcodes.hpp`): 0 when the window was closed or

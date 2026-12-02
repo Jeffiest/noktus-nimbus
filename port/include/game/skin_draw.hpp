@@ -3,7 +3,7 @@
 /**
  * @file
  * Skinned models posed on the GPU (docs/MODEL_FRAMEWORK.md, "Skinning"): what MotionProc2 skins on the CPU, learnt as it does it, so a model's mesh
- * is drawn posed by Noktus from the game's own bones rather than rewritten each tick. Behind DC_GPU_SKINNING=1 until the pictures match.
+ * is drawn posed by Noktus from the game's own bones rather than rewritten each tick. DC_GPU_SKINNING=0 skins them on the CPU, for comparing.
  */
 
 #include <cstddef>
@@ -31,7 +31,7 @@ struct Skin {
     bool        broken = false;           /**< A pass didn't go as the first did: it isn't posed on the GPU. */
 };
 
-/** Whether skinned models are posed on the GPU (DC_GPU_SKINNING=1). */
+/** Whether skinned models are posed on the GPU: unless DC_GPU_SKINNING=0. */
 bool On();
 
 /** Whether each GPU pose is checked against the CPU's skinning, the largest difference reported (DC_GPU_SKINNING_CHECK=1). */

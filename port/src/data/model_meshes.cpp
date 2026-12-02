@@ -356,8 +356,9 @@ std::shared_ptr<const Mesh> Read(const BundleTable &table, const Place &place) {
 
 bool On() {
     static const bool on = [] {
+        // On unless DC_GLTF_MODELS=0, for comparing with the models built from their MDTs.
         const char *value = std::getenv("DC_GLTF_MODELS");
-        return value != nullptr && std::string_view(value) == "1";
+        return value == nullptr || std::string_view(value) != "0";
     }();
     return on;
 }

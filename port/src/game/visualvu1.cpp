@@ -692,7 +692,7 @@ int CVisualVu1::DrawVu1(u_int * /*packet*/, float (*matrix)[4], RenderInfo *info
     return 0;
 }
 
-// With DC_GLTF_MODELS=1, the model's glTF mesh where the data has one for these bytes (data/model_meshes.hpp). Otherwise every
+// The model's glTF mesh where the data has one for these bytes (data/model_meshes.hpp; not with DC_GLTF_MODELS=0). Otherwise every
 // {v, n, uv[, colour]} entry of a strip becomes one vertex; strips (GS prim 4) become lists wound as their first triangle, other prims
 // are lists already. A strip whose material is -1 keeps the previous strip's material and texture, as VU1's memory did.
 int CVisualVu1::CreateVUdataFromMDT(u_int *block, u_int *data, int /*unknown0*/, int /*unknown1*/) {

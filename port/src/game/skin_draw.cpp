@@ -20,6 +20,12 @@ bool Flag(const char *name) {
     return value != nullptr && std::string_view(value) == "1";
 }
 
+// On unless the variable says 0: for comparing with the CPU's skinning.
+bool Unless(const char *name) {
+    const char *value = std::getenv(name);
+    return value == nullptr || std::string_view(value) != "0";
+}
+
 std::unordered_map<const void *, Skin> &Skins() {
     static std::unordered_map<const void *, Skin> skins;
     return skins;
@@ -36,7 +42,7 @@ render::Matrix4 Copied(const float matrix[4][4]) {
 } // namespace
 
 bool On() {
-    static const bool on = Flag("DC_GPU_SKINNING");
+    static const bool on = Unless("DC_GPU_SKINNING");
     return on;
 }
 

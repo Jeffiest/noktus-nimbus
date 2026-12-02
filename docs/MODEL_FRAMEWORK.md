@@ -260,7 +260,7 @@ place of the disc's; layout 2 (section 4, "Drawn as the game draws") removed it.
   camera, material, visibility), and the rotation and scale keys of frames the converter rebaked
   from the pose.
 
-**Drawn from the glTF** (with `DC_GLTF_MODELS=1`, 2026-12-01, until the pictures are signed off). The
+**Drawn from the glTF** (2026-12-01; `DC_GLTF_MODELS=0` builds them from the MDTs as before, for comparing). The
 game's logic still reads the MDT, and `CVisualVu1::CreateVUdataFromMDT` builds the model's visual from
 its glTF mesh instead of the MDT's strips (`port/src/data/model_meshes.cpp`):
 
@@ -269,9 +269,10 @@ its glTF mesh instead of the MDT's strips (`port/src/data/model_meshes.cpp`):
   node holding it, one bundle for MDTs several hold, preferring one whose vertices stay in their own
   space; a mesh whose colours glTF had to clamp (none on the PAL disc) isn't listed. The game names the
   MDT in memory the same way, however it was loaded: a pack member, a scene inside a file, a copy. An
-  MDT changed in memory before it's built would no longer match, and is built from itself. Data set up
-  before the index existed has none, so the data's layout is raised when drawing from the glTF becomes
-  the default.
+  MDT changed in memory before it's built would no longer match, and is built from itself. Layout 2's
+  data always has the index: no build was released between layout 2 (e7408cc2) and the index
+  (8e705f84), the nightlies of 2026-11-30 and 2026-12-02 falling either side. Data without it would be
+  built from its MDTs, as before.
 - **Read cheaply.** A bundle's glTF is parsed once (fastgltf, its animations left out), only the table of
   its meshes kept; a mesh's own bytes are then read straight from the buffer (`DataReadReadRange`, from
   the archive without reading the rest of the entry). In the debug build Toan's bundle, 8.5 MB of glTF,
@@ -290,6 +291,12 @@ its glTF mesh instead of the MDT's strips (`port/src/data/model_meshes.cpp`):
   ways differ only where the disc's normals aren't of unit length (by at most 5 of 255, in a few
   hundred pixels; with the disc's normals the repeating scenes were identical, docs/DECISIONS.md), and
   the tour's 393 stops ran clean, every model drawn from its glTF.
+- **Measured** (2026-12-01, release build, 1080p offscreen and unpaced on the RTX 3070, where the GPU
+  sets the pace): a frame's cost as before, drawn from the glTF, and with GPU skinning too. Norune 2.15,
+  2.10, 2.14 ms; Matataki 2.62, 2.46, 2.69; Queens 3.59, 3.15, 3.27; the Wise Owl Forest's monsters
+  2.30, 1.99, 2.06; a fight 2.54, 2.11, 2.20; the attract movie 1.71, 1.57, 1.63. The welded triangles
+  take up to 17% off; GPU skinning's compute pass costs about 0.1 ms back on the GPU, and saves posing
+  every vertex on the CPU each tick, which an unpaced run doesn't show.
 
 **Chronicle's own loader.** The glTF is read with fastgltf, which Kazarov already builds, by a loader
 in Chronicle's `port/src`. ChronicleTwo's loader does the same
@@ -297,7 +304,7 @@ for Dark Cloud 2's; the general parts of the two (documents and their datapack c
 accessors, skins, the animation samplers) can move into Kazarov as one layer later, once both games
 are ready for it.
 
-**Skinning** runs on the CPU (`MotionProc2`), and with `DC_GPU_SKINNING=1` (2026-11-30, until the pictures are signed off) a
+**Skinning** runs on the CPU (`MotionProc2`), and since 2026-12-01 (`DC_GPU_SKINNING=0` turns it off, for comparing) a
 skinned model is drawn posed on the GPU instead (docs/DECISIONS.md, "Models are drawn as standard glTF"). The mesh is the one
 built from the model's records, as before; only where it's skinned moves. `port/src/game/skin_draw.cpp` learns each model's skin
 from `MotionProc2`'s first pass over it (each frame its chain goes through, from the mesh's parent, as a joint with its parent

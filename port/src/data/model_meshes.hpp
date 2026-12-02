@@ -4,8 +4,8 @@
  * @file
  * The models' meshes as their glTF has them (docs/MODEL_FRAMEWORK.md, "Drawn as the game draws"), for the game to draw in place of
  * building them from the disc's MDTs: each MDT is found by its bytes in model_meshes.json, then its mesh read from its bundle, the bundle's
- * glTF parsed once (its animations left out) and only the mesh's own bytes read from the buffer. Behind DC_GLTF_MODELS=1 until the pictures
- * are signed off.
+ * glTF parsed once (its animations left out) and only the mesh's own bytes read from the buffer. DC_GLTF_MODELS=0 builds them from the
+ * MDTs, as before, for comparing.
  */
 
 #include <array>
@@ -34,7 +34,7 @@ struct Mesh {
     std::vector<Run>                          runs;
 };
 
-/** Whether the game draws its models from their glTF (DC_GLTF_MODELS=1). */
+/** Whether the game draws its models from their glTF: unless DC_GLTF_MODELS=0. */
 bool On();
 
 /** Whether each model drawn from its MDT instead is said, with a running count (DC_GLTF_MODELS_CHECK=1). */
