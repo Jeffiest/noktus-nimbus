@@ -223,7 +223,7 @@ private:
 bool Draw3DSelfLit();
 
 /**
- * Whether models are drawn as their glTF materials say (docs/MODEL_FRAMEWORK.md, "Materials drive the drawing"), DC_MODEL_MATERIALS=1;
+ * Whether models are drawn as their glTF materials say (docs/MODEL_FRAMEWORK.md, "Materials drive the drawing"), unless DC_MODEL_MATERIALS=0;
  * and whether each draw's state is compared with the one the frame's attributes give, DC_MODEL_MATERIALS_CHECK=1.
  */
 bool Draw3DMaterialsOn();

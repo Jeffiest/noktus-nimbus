@@ -304,8 +304,8 @@ for Dark Cloud 2's; the general parts of the two (documents and their datapack c
 accessors, skins, the animation samplers) can move into Kazarov as one layer later, once both games
 are ready for it.
 
-**Materials drive the drawing** (with `DC_MODEL_MATERIALS=1`, 2026-12-01, until the pictures are signed
-off). A model built from its glTF is drawn as its surfaces' looks say (`data::model_meshes::Look`), not
+**Materials drive the drawing** (2026-12-01; `DC_MODEL_MATERIALS=0` goes back to the registers the
+frames set, for comparing). A model built from its glTF is drawn as its surfaces' looks say (`data::model_meshes::Look`), not
 from the GS registers its frame's attributes set: blend (alpha, added, taken away, or none), the alpha
 test and its reference, depth write and test, culling, and its lighting (self-lit, boosted, a light).
 - **Whose look.** A pack's model (phase 5) is drawn as its glTF material says, in standard glTF's terms:
@@ -317,11 +317,12 @@ test and its reference, depth write and test, culling, and its lighting (self-li
 - **What stays the frame's.** An attribute the game's code changed since the name set it (a sky layer's
   depth write turned off, an alpha test set for a shadow's far stand-in, culling set by a loader) is the
   frame's own, over the look; fog, fade opacity, lights, colour, clipping and the shadow passes are the
-  draw's, as before. Without the switch the materials aren't read at all.
+  draw's, as before. With `DC_MODEL_MATERIALS=0` the materials aren't read at all.
 - **Checked.** `DC_MODEL_MATERIALS_CHECK=1` builds every model draw's state both ways and says each frame
   where they differ: none in the harness's 59 scenes (2026-12-01), after two corrections it found (the
   shared meshes above, and a name's last `A` with nothing after it clearing the alpha test's reference, as
-  the Queens waterfall `taki1__a01a` has it).
+  the Queens waterfall `taki1__a01a` has it). The harness's 55 repeating scenes are pixel-identical with
+  it, and the tour's 393 stops ran clean with the check on.
 
 **Skinning** runs on the CPU (`MotionProc2`), and since 2026-12-01 (`DC_GPU_SKINNING=0` turns it off, for comparing) a
 skinned model is drawn posed on the GPU instead (docs/DECISIONS.md, "Models are drawn as standard glTF"). The mesh is the one

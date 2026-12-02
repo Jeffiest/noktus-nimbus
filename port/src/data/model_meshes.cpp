@@ -429,7 +429,11 @@ Look CodedLook(Look look, std::string_view codes) {
 }
 
 bool LooksOn() {
-    static const bool on = Variable("DC_MODEL_MATERIALS");
+    // On unless DC_MODEL_MATERIALS=0, for comparing with the registers the frames set.
+    static const bool on = [] {
+        const char *value = std::getenv("DC_MODEL_MATERIALS");
+        return value == nullptr || std::string_view(value) != "0";
+    }();
     return on;
 }
 

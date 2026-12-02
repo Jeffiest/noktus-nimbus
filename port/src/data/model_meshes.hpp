@@ -85,8 +85,8 @@ bool Checking();
 std::shared_ptr<const Mesh> Find(const void *mdt);
 
 /**
- * Whether models are drawn as their materials say (DC_MODEL_MATERIALS=1), and whether each draw's state is checked against the one the
- * frame's attributes give (DC_MODEL_MATERIALS_CHECK=1): with either, the materials are read.
+ * Whether models are drawn as their materials say (unless DC_MODEL_MATERIALS=0), and whether each draw's state is checked against the one
+ * the frame's attributes give (DC_MODEL_MATERIALS_CHECK=1): with either, the materials are read.
  */
 bool LooksOn();
 bool LooksChecking();
