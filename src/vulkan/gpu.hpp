@@ -177,7 +177,14 @@ public:
     VkColorSpaceKHR                 ImageColorSpace() const { return image_color_space_; }
     const std::vector<VkSemaphore> &Rendered() const { return rendered_; }
 
-    Buffer MakeBuffer(VkDeviceSize size, VkBufferUsageFlags usage) const;
+    /**
+     * Where a buffer the CPU maps lives. Staging, short-lived, the CPU writing it once: system memory where the GPU has any it can map apart from
+     * its own. Shared, kept and read by the GPU (meshes, skinned and morphed vertices, a frame's constants and uploads): the GPU's own memory
+     * where the CPU can write it (resizable BAR, and the small window without it), within the budget the driver gives, else system memory.
+     * Readback, the CPU reading what the GPU wrote: system memory the CPU caches, as reading the GPU's own across the bus is very slow.
+     */
+    enum class Placement : std::uint8_t { Staging, Shared, Readback };
+    Buffer MakeBuffer(VkDeviceSize size, VkBufferUsageFlags usage, Placement placement = Placement::Staging) const;
     void   DestroyBuffer(Buffer &buffer) const;
     Image  MakeImage(std::uint32_t width, std::uint32_t height, std::uint32_t levels, VkImageUsageFlags usage, VkFormat format = kColorFormat) const;
     void   DestroyImage(Image &image) const;

@@ -206,7 +206,7 @@ VmaAllocation Gpu::MakeImageMemory(const VkImageCreateInfo &info, VkImage *image
     return allocation;
 }
 
-Buffer Gpu::MakeBuffer(VkDeviceSize size, VkBufferUsageFlags usage) const {
+Buffer Gpu::MakeBuffer(VkDeviceSize size, VkBufferUsageFlags usage, Placement placement) const {
     Buffer             buffer;
     VkBufferCreateInfo info = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
     info.size = size;
@@ -216,10 +216,27 @@ Buffer Gpu::MakeBuffer(VkDeviceSize size, VkBufferUsageFlags usage) const {
     VmaAllocationCreateInfo wanted = {};
     wanted.flags = VMA_ALLOCATION_CREATE_MAPPED_BIT;
     wanted.requiredFlags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+    if (placement == Placement::Shared) {
+        // Within the GPU's budget: past it VMA turns to the next kind of memory (the host's) rather than asking the driver for more of the
+        // GPU's, which Windows grants and then pages out, and the small window without resizable BAR is soon spent.
+        wanted.preferredFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+        wanted.flags |= VMA_ALLOCATION_CREATE_WITHIN_BUDGET_BIT;
+    } else if (placement == Placement::Readback) {
+        wanted.preferredFlags = VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
+    } else {
+        // Staging keeps out of the GPU's own memory where there's any other the CPU can map: a driver may list its small window first.
+        std::uint32_t host = 0;
+        for (std::uint32_t i = 0; i < memory_properties_.memoryTypeCount; i++) {
+            if ((memory_properties_.memoryTypes[i].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) == 0) {
+                host |= 1u << i;
+            }
+        }
+        wanted.memoryTypeBits = host; // 0, as on an integrated GPU where every type is the device's: any
+    }
     VmaAllocationInfo made = {};
     const VkResult    result = vmaCreateBuffer(allocator_, &info, &wanted, &buffer.buffer, &buffer.allocation, &made);
     if (result != VK_SUCCESS) {
-        OutOfMemory(result, size, false);
+        OutOfMemory(result, size, placement == Placement::Shared);
     }
     buffer.mapped = made.pMappedData;
     Held(buffer.allocation);

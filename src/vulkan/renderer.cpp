@@ -453,9 +453,9 @@ public:
         const std::scoped_lock gpu(gpu_lock_);
         Mesh mesh;
         mesh.vertices = gpu_.MakeBuffer(std::max<VkDeviceSize>(vertices.size() * sizeof(GpuVertex3D), 16),
-                                        VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | (pipelines_.Motion() ? VK_BUFFER_USAGE_TRANSFER_SRC_BIT : 0u));
+                                        VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | (pipelines_.Motion() ? VK_BUFFER_USAGE_TRANSFER_SRC_BIT : 0u), Gpu::Placement::Shared);
         mesh.vertex_count = vertices.size();
-        mesh.indices = gpu_.MakeBuffer(std::max<VkDeviceSize>(indices.size_bytes(), 16), VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
+        mesh.indices = gpu_.MakeBuffer(std::max<VkDeviceSize>(indices.size_bytes(), 16), VK_BUFFER_USAGE_INDEX_BUFFER_BIT, Gpu::Placement::Shared);
         WriteVertices(static_cast<GpuVertex3D *>(mesh.vertices.mapped), vertices);
         std::memcpy(mesh.indices.mapped, indices.data(), indices.size_bytes());
         const auto id = static_cast<MeshId>(++next_mesh_);
@@ -522,11 +522,11 @@ public:
         Mesh               mesh;
         const VkDeviceSize bytes = std::max<VkDeviceSize>(vertices.size() * sizeof(GpuVertex3D), 16);
         mesh.vertices = gpu_.MakeBuffer(bytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
-                                                   (pipelines_.Motion() ? VK_BUFFER_USAGE_TRANSFER_SRC_BIT : 0u));
-        mesh.rest = gpu_.MakeBuffer(bytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
-        mesh.influences = gpu_.MakeBuffer(std::max<VkDeviceSize>(influences.size() * sizeof(GpuInfluence), 16), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+                                                   (pipelines_.Motion() ? VK_BUFFER_USAGE_TRANSFER_SRC_BIT : 0u), Gpu::Placement::Shared);
+        mesh.rest = gpu_.MakeBuffer(bytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, Gpu::Placement::Shared);
+        mesh.influences = gpu_.MakeBuffer(std::max<VkDeviceSize>(influences.size() * sizeof(GpuInfluence), 16), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, Gpu::Placement::Shared);
         mesh.vertex_count = vertices.size();
-        mesh.indices = gpu_.MakeBuffer(std::max<VkDeviceSize>(indices.size_bytes(), 16), VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
+        mesh.indices = gpu_.MakeBuffer(std::max<VkDeviceSize>(indices.size_bytes(), 16), VK_BUFFER_USAGE_INDEX_BUFFER_BIT, Gpu::Placement::Shared);
         WriteVertices(static_cast<GpuVertex3D *>(mesh.vertices.mapped), vertices);
         WriteVertices(static_cast<GpuVertex3D *>(mesh.rest.mapped), vertices);
         std::memcpy(mesh.influences.mapped, influences.data(), influences.size() * sizeof(GpuInfluence));
@@ -613,7 +613,7 @@ public:
         }
         const std::scoped_lock gpu(gpu_lock_);
         Mesh                  &mesh = meshes_.at(id);
-        mesh.targets = gpu_.MakeBuffer(std::max<VkDeviceSize>(offsets.size() * 4 * sizeof(float), 16), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+        mesh.targets = gpu_.MakeBuffer(std::max<VkDeviceSize>(offsets.size() * 4 * sizeof(float), 16), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, Gpu::Placement::Shared);
         auto *out = static_cast<float *>(mesh.targets.mapped);
         for (std::size_t i = 0; i < offsets.size(); i++) {
             out[i * 4] = offsets[i].x;
@@ -1282,7 +1282,7 @@ public:
         const VkColorSpaceKHR space = sent == DisplayOutput::Hdr10 ? VK_COLOR_SPACE_HDR10_ST2084_EXT : sent == DisplayOutput::ScRgb ? VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT : VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
         // At the window's size: a picture drawn larger is filtered down to it, as the window's is.
         const VkDeviceSize    bytes = static_cast<VkDeviceSize>(out_width_) * out_height_ * (sent == DisplayOutput::ScRgb ? 8 : 4);
-        Buffer                readback = gpu_.MakeBuffer(bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+        Buffer                readback = gpu_.MakeBuffer(bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT, Gpu::Placement::Readback);
         Image                 output = gpu_.MakeImage(out_width_, out_height_, 1, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, format);
         gpu_.OneShot([&](VkCommandBuffer commands) {
             Barrier(commands, output.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, 0,
@@ -1324,8 +1324,8 @@ public:
         CloseOpenFrame();
         vkDeviceWaitIdle(gpu_.Device());
         const VkDeviceSize pixels = static_cast<VkDeviceSize>(target_width_) * target_height_;
-        Buffer             motion = gpu_.MakeBuffer(pixels * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
-        Buffer             reactive = gpu_.MakeBuffer(pixels, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+        Buffer             motion = gpu_.MakeBuffer(pixels * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, Gpu::Placement::Readback);
+        Buffer             reactive = gpu_.MakeBuffer(pixels, VK_BUFFER_USAGE_TRANSFER_DST_BIT, Gpu::Placement::Readback);
         gpu_.OneShot([&](VkCommandBuffer commands) {
             VkBufferImageCopy copy = {};
             copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
@@ -4967,7 +4967,7 @@ private:
         }
         const VkDeviceSize bytes = std::max<VkDeviceSize>(mesh.vertex_count * sizeof(GpuVertex3D), 16);
         mesh.previous = gpu_.MakeBuffer(bytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT |
-                                                   (mesh.inverse_binds.empty() ? 0u : VK_BUFFER_USAGE_STORAGE_BUFFER_BIT));
+                                                   (mesh.inverse_binds.empty() ? 0u : VK_BUFFER_USAGE_STORAGE_BUFFER_BIT), Gpu::Placement::Shared);
         const VkBufferCopy whole = {0, 0, bytes};
         Recording([&](VkCommandBuffer commands) {
             vkCmdCopyBuffer(commands, mesh.vertices.buffer, mesh.previous.buffer, 1, &whole);
@@ -5256,7 +5256,7 @@ private:
             return;
         }
         if (frame.depth_reads.buffer == VK_NULL_HANDLE) {
-            frame.depth_reads = gpu_.MakeBuffer(static_cast<VkDeviceSize>(kDepthReads) * kDepthReadBytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+            frame.depth_reads = gpu_.MakeBuffer(static_cast<VkDeviceSize>(kDepthReads) * kDepthReadBytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT, Gpu::Placement::Readback);
         }
         PauseRendering();
         constexpr VkImageLayout kAttachment = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
@@ -7260,15 +7260,15 @@ private:
 
     void CreateDrawing() {
         for (Frame &frame : frames_) {
-            frame.vertices = gpu_.MakeBuffer(kVertexBytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
-            frame.objects = gpu_.MakeBuffer(kObjectBytes, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
-            frame.point_lights = gpu_.MakeBuffer(kPointLightBytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+            frame.vertices = gpu_.MakeBuffer(kVertexBytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, Gpu::Placement::Shared);
+            frame.objects = gpu_.MakeBuffer(kObjectBytes, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, Gpu::Placement::Shared);
+            frame.point_lights = gpu_.MakeBuffer(kPointLightBytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, Gpu::Placement::Shared);
             if (host_.paced && host_.lean_ticks) {
-                frame.lean_objects = gpu_.MakeBuffer(kObjectBytes, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
-                frame.lean_point_lights = gpu_.MakeBuffer(kPointLightBytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+                frame.lean_objects = gpu_.MakeBuffer(kObjectBytes, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, Gpu::Placement::Shared);
+                frame.lean_point_lights = gpu_.MakeBuffer(kPointLightBytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, Gpu::Placement::Shared);
             }
             frame.uploads = gpu_.MakeBuffer(kUploadBytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
-                                                              VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+                                                              VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, Gpu::Placement::Shared);
         }
         shadow_stand_in_ = MakeClearedShadowMap(1);
         environment_ = gpu_.MakeEnvironmentMap(kEnvironmentSize); // made from the start, so water can always bind it; filled at a frame's first water

@@ -29,6 +29,8 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
 
 ### Changed
 
+- Faster drawing on graphics cards with resizable BAR (Smart Access Memory): the game's models now live in the card's own memory, up to a
+  fifth less GPU time a frame.
 - Models are drawn from their converted glTF, welded into fewer vertices, and characters are posed on the GPU: up to a sixth less GPU time
   a frame in towns and fights. Lighting on models is a touch smoother, from their normals made exact.
 - Starting the game before it's set up opens the launcher, rather than asking first.
