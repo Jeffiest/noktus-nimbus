@@ -80,6 +80,12 @@ public:
         : frames_(frames), model_(std::move(model)), pictures_(std::move(pictures)), frame_(std::move(frame)) {}
 
     std::vector<std::unique_ptr<Piece>> pieces;
+    std::vector<std::size_t>            own_meshes; // the pack's meshes on this frame's own node, unskinned, for LoneMesh
+    bool                                own_skinned = false;
+
+    const Model                    &model() const { return *model_; }
+    const Pictures                 &pictures() const { return *pictures_; }
+    const std::string              &frame() const { return frame_; }
 
     void Draw(const float model[4][4], const RenderInfo &info, int program) const override {
         if (Tracing() && !drawn_.exchange(true)) {
@@ -293,6 +299,44 @@ std::unique_ptr<Piece> Build(const Model &model, std::size_t m, Kind kind, const
 
 } // namespace
 
+std::optional<FrameMesh> LoneMesh(const void *block) {
+    const render::Draw3DVisual *visual = render::Draw3DFindVisual(block);
+    if (visual == nullptr || !visual->replacement) {
+        return std::nullopt;
+    }
+    const auto *replacement = dynamic_cast<const Replacement *>(visual->replacement.get());
+    if (replacement == nullptr || (replacement->own_meshes.empty() && !replacement->own_skinned)) {
+        return std::nullopt;
+    }
+    const Model &model = replacement->model();
+    FrameMesh    found;
+    found.file = model.file;
+    found.frame = replacement->frame();
+    found.drawing = visual->replacement;
+    if (replacement->own_meshes.size() != 1 || replacement->own_skinned ||
+        model.meshes[replacement->own_meshes.front()].primitives.size() != 1) {
+        return found;
+    }
+    const data::pack_models::Primitive &primitive = model.meshes[replacement->own_meshes.front()].primitives.front();
+    found.lone = true;
+    found.positions = primitive.positions;
+    found.uvs = primitive.uvs;
+    found.indices = primitive.indices;
+    if (primitive.material && *primitive.material < model.materials.size()) {
+        const data::pack_models::Material &material = model.materials[*primitive.material];
+        found.colour = material.colour;
+        if (material.picture) {
+            found.picture = true;
+            if (model.pictures[*material.picture].game_texture) {
+                found.game_texture = model.pictures[*material.picture].game_texture;
+            } else {
+                found.own_texture = replacement->pictures().keys[*material.picture];
+            }
+        }
+    }
+    return found;
+}
+
 void Attach(const data::pack_models::Identity &identity, CFrameVu1 *frames, std::span<const std::string> names,
             std::span<const std::vector<const void *>> blocks) {
     const std::shared_ptr<const Model> model = data::pack_models::Find(identity, names);
@@ -336,6 +380,13 @@ void Attach(const data::pack_models::Identity &identity, CFrameVu1 *frames, std:
         const bool                       own = frame && *frame < blocks.size() && !blocks[*frame].empty();
         const Kind kind = mesh.skin ? Kind::Skinned : (own ? Kind::Rigid : Kind::Carried);
         replacements[own ? *frame : root]->pieces.push_back(Build(*model, m, kind, rest, *pictures, frames, blocks.size()));
+        if (own) {
+            if (kind == Kind::Rigid) {
+                replacements[*frame]->own_meshes.push_back(m);
+            } else {
+                replacements[*frame]->own_skinned = true;
+            }
+        }
     }
     for (std::size_t f = 0; f < blocks.size(); f++) {
         std::size_t found = 0;

@@ -554,8 +554,14 @@ CFrameAttr NamedFrameAttr(const char *name) {
     return attr;
 }
 
+const void *FrameBlock(CFrameVu1 *frame) {
+    CVisualVu1 *visual = frame != nullptr ? frame->GetVisual() : nullptr;
+    return visual != nullptr ? visual->vu_data : nullptr;
+}
+
 // Every object gets a frame in file order, so a parent index indexes the
 // returned array; objects named "func_..." are left uninitialised.
+
 CFrameVu1 *LoadMDSFile(u_int *data, CDataAlloc2<1> *alloc, int attr, char **double_names, char **retain_names) {
     if (data == nullptr) {
         return nullptr;

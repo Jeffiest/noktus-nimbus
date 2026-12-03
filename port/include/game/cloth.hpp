@@ -6,6 +6,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -104,6 +105,13 @@ public:
     virtual void Initialize(MDT_HEADER *header, CDataAlloc2<1> *alloc);
 
     /**
+     * Initialize from a model's mesh, taking a datapack model's mesh on the same frame (`block`, the frame's visual's) as the rest shape,
+     * texture coordinates and picture where it's a grid of the cloth's size (cloth_pack::MatchGrid); any other mesh there is drawn rigidly on
+     * the frame beside the game's cloth.
+     */
+    void InitializeFrom(MDT_HEADER *header, CDataAlloc2<1> *alloc, const void *block);
+
+    /**
      * Rebuilds the cloth's packet for this frame and draws it through the vector unit.
      */
     virtual int DrawVu1(u_int *packet, float (*matrix)[4], RenderInfo *info, VU1_PROGRAM program, u_long128 *draw_state, int unknown1, int unknown2);
@@ -174,5 +182,19 @@ float Clearance(const Capsule &limb, const float *home);
 void PushOutOfBody(std::span<const Capsule> capsules, std::span<const float> clearances, const float *home, float *vertex);
 
 } // namespace cloth_body
+
+namespace cloth_pack {
+
+/**
+ * Which of a mesh's vertices stands for each point of a cloth's grid (`rows` by `columns`, row by row), if the mesh is that grid: its
+ * vertices welded by place and texture coordinate, the triangles one pair to each square of neighbours, whatever the vertices' order, the
+ * squares' diagonals or the grid's shape. Of the ways the grid can lie on the mesh (turned, mirrored), the one nearest `home`, the grid's
+ * points at rest, is taken.
+ */
+std::optional<std::vector<std::uint32_t>> MatchGrid(std::span<const std::array<float, 3>> positions,
+                                                    std::span<const std::array<float, 2>> uvs, std::span<const std::uint32_t> indices,
+                                                    int rows, int columns, std::span<const std::array<float, 3>> home);
+
+} // namespace cloth_pack
 
 } // namespace dc::game

@@ -18,7 +18,8 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
   up again with this version.
 - Mods can replace the game's models: export a model, change it in Blender (its shape, materials and pictures, a hat on a character's
   head) and put it in a mod at the same path. The game moves it with its own animations; a model it can't use is left out, with the
-  reason in the log. It works once the game data is set up again with this version. Cloth (Toan's poncho) stays the game's for now.
+  reason in the log. It works once the game data is set up again with this version. Cloth (Toan's poncho and turban) can be reshaped
+  and repainted too, keeping its grid of points, and still moves as cloth.
 - Mods can replace the game's textures, at the game's size or with up to 8 times the detail. Options, Display, Pack Textures shows them
   at the game's size instead, for less GPU memory, from the next area you enter.
 - For modders: the launcher's Mods page can export each model as a `.glb` file of its own for Blender (For mod makers, Export models),

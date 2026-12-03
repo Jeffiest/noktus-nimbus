@@ -9,12 +9,20 @@
  * Noktus applying the pack's inverse binds. The game's own frames, motions, collision and shadow models stay as they are.
  */
 
+#include <array>
 #include <cstddef>
+#include <cstdint>
+#include <memory>
 #include <optional>
 #include <span>
+#include <string>
 #include <vector>
 
 #include "data/pack_models.hpp"
+
+namespace dc::render {
+struct Draw3DReplacement;
+} // namespace dc::render
 
 namespace dc::game {
 
@@ -28,6 +36,26 @@ namespace pack_model_draw {
  */
 void Attach(const data::pack_models::Identity &identity, CFrameVu1 *frames, std::span<const std::string> names,
             std::span<const std::vector<const void *>> blocks);
+
+/**
+ * A pack's meshes on a frame something else draws in its place (cloth, M3 part 3), as a frame's visual's block finds them: the pack's
+ * drawing of the frame (`drawing`, which keeps the rest alive and draws the meshes given the frame's world matrix), and where they're one
+ * mesh of one primitive, unskinned (`lone`), its vertices in the frame's space and its picture. None where the frame has no pack mesh.
+ */
+struct FrameMesh {
+    std::string                                       file;
+    std::string                                       frame;
+    bool                                              lone = false;
+    bool                                              picture = false; /**< Its material has a picture (which may have failed to load). */
+    std::span<const std::array<float, 3>>             positions;
+    std::span<const std::array<float, 2>>             uvs;
+    std::span<const std::uint32_t>                    indices;
+    std::optional<std::string>                        game_texture; /**< The game's texture of that name, as export-model keeps it. */
+    unsigned                                          own_texture = 0; /**< Else the pack's own picture, a texture key; 0 for none. */
+    std::array<float, 4>                              colour{1.0f, 1.0f, 1.0f, 1.0f};
+    std::shared_ptr<const render::Draw3DReplacement> drawing;
+};
+std::optional<FrameMesh> LoneMesh(const void *block);
 
 } // namespace pack_model_draw
 

@@ -9,10 +9,17 @@
 #include <cstdint>
 #include <cstring>
 #include <iterator>
+#include <limits>
+#include <map>
 #include <memory>
 #include <numbers>
+#include <optional>
+#include <print>
+#include <set>
 #include <span>
+#include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "bound.hpp"
@@ -21,6 +28,7 @@
 #include "framevu1.hpp"
 #include "mdt.hpp"
 #include "mglib.hpp"
+#include "pack_model_draw.hpp"
 #include "platform/config.hpp"
 #include "render/draw3d.hpp"
 #include "render/renderer_calls.hpp"
@@ -906,10 +914,27 @@ std::unordered_map<const CCloth *, std::unique_ptr<ClothMesh>> &ClothMeshes() {
     return *meshes;
 }
 
+// A datapack model's mesh on the cloth's frame (M3 part 3): the grid's shape, so its picture and tint, or drawn rigidly beside it.
+struct ClothPack {
+    std::shared_ptr<const Draw3DReplacement> drawing;
+    bool                                     shaped = false;
+    bool                                     picture = false;
+    std::optional<std::string>               game_texture;
+    unsigned                                 own_texture = 0;
+    std::array<float, 4>                     colour{1.0f, 1.0f, 1.0f, 1.0f};
+};
+
+// Game thread; never let go at exit, as ClothMeshes.
+std::unordered_map<const CCloth *, ClothPack> &ClothPacks() {
+    static auto *packs = new std::unordered_map<const CCloth *, ClothPack>();
+    return *packs;
+}
+
 } // namespace
 
 void CCloth::ForgetMesh() {
     ClothMeshes().erase(this);
+    ClothPacks().erase(this);
 }
 
 void CCloth::SteppedForMesh() {
@@ -935,11 +960,31 @@ int CCloth::DrawVu1(u_int * /*packet*/, float (* /*matrix*/)[4], RenderInfo *inf
     for (float &value : strip.specular) {
         value = 1.0f;
     }
-    float     su = 1.0f;
-    float     sv = 1.0f;
-    CTexture *texture = TexManager.GetTexture(material.texture, -1);
+    float            su = 1.0f;
+    float            sv = 1.0f;
+    const auto       pack_found = ClothPacks().find(this);
+    const ClothPack *pack = pack_found != ClothPacks().end() ? &pack_found->second : nullptr;
+    const bool       shaped = pack != nullptr && pack->shaped;
+    std::string      pack_texture = shaped && pack->game_texture ? *pack->game_texture : std::string();
+    CTexture        *texture = nullptr;
+    if (shaped) {
+        for (int c = 0; c < 4; c++) {
+            strip.diffuse[c] = pack->colour[static_cast<std::size_t>(c)];
+        }
+        for (int c = 0; c < 3; c++) {
+            strip.ambient[c] *= pack->colour[static_cast<std::size_t>(c)];
+        }
+    }
+    if (shaped && pack->own_texture != 0) {
+        strip.own_texture = true;
+        strip.tex0 = static_cast<u_long>(pack->own_texture) | (1ull << 34); // TCC: its alpha counts, as pack_model_draw's
+    } else if (shaped && pack->picture && !pack->game_texture) {
+        // The pack's own picture that didn't load: untextured, as phase 5 draws such a primitive.
+    } else {
+        texture = pack_texture.empty() ? TexManager.GetTexture(material.texture, -1) : TexManager.GetTexture(pack_texture.data(), -1);
+    }
     if (texture != nullptr) {
-        strip.texture = TexManager.GetTextureHandle(material.texture, -1);
+        strip.texture = TexManager.GetTextureHandle(pack_texture.empty() ? material.texture : pack_texture.data(), -1);
         strip.texture_name = texture->name;
         strip.tex0 = texture->tex0;
         strip.tex1 = texture->tex1;
@@ -1020,8 +1065,17 @@ int CCloth::DrawVu1(u_int * /*packet*/, float (* /*matrix*/)[4], RenderInfo *inf
             held->stepped = false;
         }
     }
-    Draw3DIdentityScope identity(this, kClothResetDistance, true);
-    Draw3DDrawVisual(held->visual, model, *info, program);
+    {
+        Draw3DIdentityScope identity(this, kClothResetDistance, true);
+        Draw3DDrawVisual(held->visual, model, *info, program);
+    }
+    // A pack's mesh on the frame that isn't the cloth's grid: drawn as phase 5 draws a mesh on its frame, with the frame.
+    if (pack != nullptr && !pack->shaped && pack->drawing && frame != nullptr) {
+        sceVu0FMATRIX world;
+        frame->GetLWMatrix(world);
+        Draw3DIdentityScope identity(frame, kDraw3DTeleportDistance);
+        pack->drawing->Draw(world, *info, program);
+    }
     return 0;
 }
 
@@ -1087,6 +1141,7 @@ void CCloth::InitParam() {
 CCloth::CCloth(int grid_i, int grid_j, float grid_pitch) {
     // Cloths live in arenas that are reset without destroying them, so a new cloth may take an old one's address.
     SettledOn().erase(this);
+    ForgetMesh();
     InitParam();
     num_i = grid_i;
     num_j = grid_j;
@@ -1168,6 +1223,10 @@ void CCloth::Initialize(CDataAlloc2<1> *alloc) {
 }
 
 void CCloth::Initialize(MDT_HEADER *header, CDataAlloc2<1> *alloc) {
+    InitializeFrom(header, alloc, nullptr);
+}
+
+void CCloth::InitializeFrom(MDT_HEADER *header, CDataAlloc2<1> *alloc, const void *block) {
     if (header == nullptr) {
         return;
     }
@@ -1206,7 +1265,222 @@ void CCloth::Initialize(MDT_HEADER *header, CDataAlloc2<1> *alloc) {
         }
     }
 
+    const std::optional<pack_model_draw::FrameMesh> mesh_of_pack = block != nullptr ? pack_model_draw::LoneMesh(block) : std::nullopt;
+    bool                                            shaped = false;
+    if (mesh_of_pack && !mesh_of_pack->lone) {
+        std::println(stderr, "datapacks: {}: cloth frame {} holds more than one mesh, or a skinned one; the cloth stays the game's and the meshes "
+                             "are drawn on the frame",
+                     mesh_of_pack->file, mesh_of_pack->frame);
+    } else if (mesh_of_pack && num_i >= 2 && num_j >= 2) {
+        std::vector<std::array<float, 3>> home_grid;
+        for (int i = 0; i < num_i; i++) {
+            for (int j = 0; j < num_j; j++) {
+                home_grid.push_back({point[i][j][0], point[i][j][1], point[i][j][2]});
+            }
+        }
+        const auto matched = cloth_pack::MatchGrid(mesh_of_pack->positions, mesh_of_pack->uvs, mesh_of_pack->indices, num_i, num_j, home_grid);
+        if (matched) {
+            for (int i = 0; i < num_i; i++) {
+                for (int j = 0; j < num_j; j++) {
+                    const std::uint32_t v = (*matched)[static_cast<std::size_t>(i * num_j + j)];
+                    point[i][j][0] = mesh_of_pack->positions[v][0];
+                    point[i][j][1] = mesh_of_pack->positions[v][1];
+                    point[i][j][2] = mesh_of_pack->positions[v][2];
+                    texture_coord[i][j][0] = mesh_of_pack->uvs[v][0];
+                    texture_coord[i][j][1] = mesh_of_pack->uvs[v][1];
+                }
+            }
+            shaped = true;
+            std::println(stderr, "datapacks: {}: the cloth on {} takes the pack's shape", mesh_of_pack->file, mesh_of_pack->frame);
+        } else {
+            std::println(stderr, "datapacks: {}: the mesh on cloth frame {} isn't a grid of {} by {} points; the cloth stays the game's and the mesh "
+                                 "is drawn on the frame",
+                         mesh_of_pack->file, mesh_of_pack->frame, num_i, num_j);
+        }
+    }
+
     Initialize(alloc);
+
+    if (mesh_of_pack) {
+        ClothPack &pack = ClothPacks()[this];
+        pack.drawing = mesh_of_pack->drawing;
+        pack.shaped = shaped;
+        pack.picture = mesh_of_pack->picture;
+        pack.game_texture = mesh_of_pack->game_texture;
+        pack.own_texture = mesh_of_pack->own_texture;
+        pack.colour = mesh_of_pack->colour;
+    }
+}
+
+std::optional<std::vector<std::uint32_t>> cloth_pack::MatchGrid(std::span<const std::array<float, 3>> positions,
+                                                                std::span<const std::array<float, 2>> uvs,
+                                                                std::span<const std::uint32_t> indices, int rows, int columns,
+                                                                std::span<const std::array<float, 3>> home) {
+    const auto points = static_cast<std::size_t>(rows) * static_cast<std::size_t>(columns);
+    if (rows < 2 || columns < 2 || home.size() != points || uvs.size() != positions.size() || indices.size() % 3 != 0 ||
+        indices.size() / 3 != 2 * static_cast<std::size_t>(rows - 1) * static_cast<std::size_t>(columns - 1)) {
+        return std::nullopt;
+    }
+    // Welded by place and texture coordinate: an exporter splits a point wherever its normals part.
+    std::map<std::array<float, 5>, std::uint32_t> seen;
+    std::vector<std::uint32_t>                    welded(positions.size());
+    std::vector<std::uint32_t>                    first;
+    for (std::size_t v = 0; v < positions.size(); v++) {
+        const std::array<float, 5> key = {positions[v][0], positions[v][1], positions[v][2], uvs[v][0], uvs[v][1]};
+        if (!std::ranges::all_of(key, [](float value) { return std::isfinite(value); })) {
+            return std::nullopt;
+        }
+        const auto [at, added] = seen.try_emplace(key, static_cast<std::uint32_t>(first.size()));
+        if (added) {
+            first.push_back(static_cast<std::uint32_t>(v));
+        }
+        welded[v] = at->second;
+    }
+    if (first.size() != points) {
+        return std::nullopt;
+    }
+    // Each edge and how many triangles share it.
+    std::map<std::pair<std::uint32_t, std::uint32_t>, int> edges;
+    std::vector<std::set<std::uint32_t>>                   next(points);
+    for (std::size_t t = 0; t < indices.size(); t += 3) {
+        std::array<std::uint32_t, 3> corner{};
+        for (std::size_t k = 0; k < 3; k++) {
+            if (indices[t + k] >= positions.size()) {
+                return std::nullopt;
+            }
+            corner[k] = welded[indices[t + k]];
+        }
+        for (std::size_t k = 0; k < 3; k++) {
+            const std::uint32_t a = corner[k];
+            const std::uint32_t b = corner[(k + 1) % 3];
+            if (a == b) {
+                return std::nullopt;
+            }
+            edges[std::minmax(a, b)]++;
+            next[a].insert(b);
+            next[b].insert(a);
+        }
+    }
+    // The edge round the grid: every edge of one triangle, each point on it meeting two of them.
+    std::vector<std::vector<std::uint32_t>> around(points);
+    for (const auto &[edge, shared] : edges) {
+        if (shared > 2) {
+            return std::nullopt;
+        }
+        if (shared == 1) {
+            around[edge.first].push_back(edge.second);
+            around[edge.second].push_back(edge.first);
+        }
+    }
+    const auto start = std::ranges::find_if(around, [](const std::vector<std::uint32_t> &list) { return !list.empty(); });
+    if (start == around.end()) {
+        return std::nullopt;
+    }
+    std::vector<std::uint32_t> ring;
+    std::uint32_t              previous = std::numeric_limits<std::uint32_t>::max();
+    std::uint32_t              at = static_cast<std::uint32_t>(start - around.begin());
+    do {
+        if (around[at].size() != 2 || ring.size() > points) {
+            return std::nullopt;
+        }
+        ring.push_back(at);
+        const std::uint32_t onward = around[at][0] != previous ? around[at][0] : around[at][1];
+        previous = at;
+        at = onward;
+    } while (at != ring.front());
+    const auto length = static_cast<std::size_t>(2 * (rows + columns) - 4);
+    if (ring.size() != length ||
+        static_cast<std::size_t>(std::ranges::count_if(around, [](const std::vector<std::uint32_t> &list) { return !list.empty(); })) != length ||
+        edges.size() != static_cast<std::size_t>(rows * (columns - 1) + columns * (rows - 1) + (rows - 1) * (columns - 1))) {
+        return std::nullopt;
+    }
+
+    const auto                 r = static_cast<std::size_t>(rows);
+    const auto                 c = static_cast<std::size_t>(columns);
+    std::optional<std::vector<std::uint32_t>> best;
+    double                                    best_distance = 0.0;
+    // Each corner of the ring, the first row running one way round it and the first column the other.
+    for (std::size_t k = 0; k < length; k++) {
+        for (const std::size_t step : {std::size_t{1}, length - 1}) {
+            std::vector<std::uint32_t> grid(points, std::numeric_limits<std::uint32_t>::max());
+            std::vector<bool>          used(points, false);
+            for (std::size_t j = 0; j < c; j++) {
+                grid[j] = ring[(k + step * j) % length];
+            }
+            for (std::size_t i = 1; i < r; i++) {
+                grid[i * c] = ring[(k + (length - step) * i) % length];
+            }
+            for (std::size_t j = 0; j < c; j++) {
+                used[grid[j]] = true;
+            }
+            for (std::size_t i = 1; i < r; i++) {
+                used[grid[i * c]] = true;
+            }
+            // Every other point is the one neighbour of the points above and before it besides the one diagonally back.
+            bool fits = true;
+            for (std::size_t i = 1; i < r && fits; i++) {
+                for (std::size_t j = 1; j < c && fits; j++) {
+                    std::uint32_t found = std::numeric_limits<std::uint32_t>::max();
+                    int           count = 0;
+                    for (const std::uint32_t candidate : next[grid[(i - 1) * c + j]]) {
+                        if (candidate != grid[(i - 1) * c + j - 1] && !used[candidate] && next[grid[i * c + j - 1]].contains(candidate)) {
+                            found = candidate;
+                            count++;
+                        }
+                    }
+                    fits = count == 1;
+                    if (fits) {
+                        grid[i * c + j] = found;
+                        used[found] = true;
+                    }
+                }
+            }
+            if (!fits) {
+                continue;
+            }
+            // Every edge joins neighbours, across or along, or one diagonal of a square, and each square has one diagonal.
+            std::vector<std::size_t> place(points);
+            for (std::size_t g = 0; g < points; g++) {
+                place[grid[g]] = g;
+            }
+            std::vector<int> diagonals((r - 1) * (c - 1), 0);
+            for (const auto &[edge, shared] : edges) {
+                const std::size_t a = place[edge.first];
+                const std::size_t b = place[edge.second];
+                const std::size_t ai = a / c;
+                const std::size_t aj = a % c;
+                const std::size_t bi = b / c;
+                const std::size_t bj = b % c;
+                const std::size_t di = ai > bi ? ai - bi : bi - ai;
+                const std::size_t dj = aj > bj ? aj - bj : bj - aj;
+                if (di > 1 || dj > 1) {
+                    fits = false;
+                    break;
+                }
+                if (di == 1 && dj == 1) {
+                    diagonals[std::min(ai, bi) * (c - 1) + std::min(aj, bj)]++;
+                }
+            }
+            if (!fits || std::ranges::any_of(diagonals, [](int count) { return count != 1; })) {
+                continue;
+            }
+            double distance = 0.0;
+            for (std::size_t g = 0; g < points; g++) {
+                for (std::size_t axis = 0; axis < 3; axis++) {
+                    const double d = static_cast<double>(positions[first[grid[g]]][axis]) - static_cast<double>(home[g][axis]);
+                    distance += d * d;
+                }
+            }
+            if (!best || distance < best_distance) {
+                for (std::uint32_t &g : grid) {
+                    g = first[g];
+                }
+                best = std::move(grid);
+                best_distance = distance;
+            }
+        }
+    }
+    return best;
 }
 
 } // namespace dc::game

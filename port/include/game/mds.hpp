@@ -62,6 +62,12 @@ CFrameVu1 *LoadMDSFile(u_int *data, CDataAlloc2<1> *alloc, int attr, char **doub
 CFrameVu1 *LoadMDSFile(u_int *data, int attr, int unused);
 
 /**
+ * The block a frame's visual was built into, as LoadMDSFile registered it for a datapack's model on the frame; none without a visual.
+ * Here, as the visual's layout is known where the visuals are built.
+ */
+const void *FrameBlock(CFrameVu1 *frame);
+
+/**
  * Turns the four levels of detail of a scene into frames, one data pointer and one frame
  * pointer per level; a level with no data gets a null frame.
  */

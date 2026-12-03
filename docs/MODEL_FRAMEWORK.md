@@ -372,9 +372,10 @@ shadow models stay the game's; the pack's model is drawn on them.
   `extras.game_codes` as the game's frame codes say); its base colour factor tints it. A picture keeping export-model's
   `extras.game_texture` is the game's texture of that name, with its animation (blinking eyes) and any texture pack over it; any other
   picture is the pack's own pixels, repeating beyond 0 to 1 as glTF's default sampler does. `KHR_texture_transform` isn't read.
-- **Not yet.** Cloth frames (`cloth1`, the poncho) are drawn by the cloth system from the game's mesh, so a pack's meshes on them aren't
-  drawn until M3. A frame is still culled by the game's model's bounds, and lit as its own first surface says. New bones and
-  actions come later.
+- **Cloth frames** (`cloth1` to `cloth3`, Toan's turban and poncho) are drawn by the cloth system: a pack's mesh on one is the cloth's
+  shape where it's a grid of the cloth's size (section 8, "Packs' cloth"), and otherwise drawn on the frame beside the game's cloth.
+- **Not yet.** A frame is still culled by the game's model's bounds, and lit as its own first surface says. New bones and actions come
+  later.
 - **Measured** on the PAL disc: Toan exported and put back unchanged draws as without the pack to the eye, the largest difference a few
   levels at the edges of his hat and poncho; with a hat on his head's joint, his cap moved and his body's colour tinted, each shows as
   changed. `DC_PACK_MODELS_TRACE=1` lists which frames draw which of a pack's meshes.
@@ -442,6 +443,17 @@ wind, and is pushed out of the boxes and off the floor. Toan's turban and poncho
 **Converted.** The grid travels in the glTF as a mesh. Its parameters are published as typed
 commands in the character's sidecar, as Dark Cloud 2's cloth commands are; the game still reads the
 `.clo` itself, as the PS2 does.
+
+**Packs' cloth** (M3 part 3). A datapack model's mesh on a cloth's frame, one mesh of one primitive, is the cloth's rest shape, texture
+coordinates and picture if it's a grid of the cloth's points (`cloth_pack::MatchGrid`): welded by place and texture coordinate, as many
+points as the `.clo`'s `SIZE`, two triangles to each square of neighbours. The points' order, each square's diagonal and the shape don't
+matter, so a grid moved, stretched or re-exported from Blender still fits; of the ways it lies on the grid (turned, mirrored) the one
+nearest the game's rest shape is taken. The material's picture (the game's texture export-model names, or the pack's own) and base
+colour factor draw the cloth; the triangles stay the cloth's own, the simulation moves the new shape as the game's, and Enhanced fits it
+to the body as it settles. Any other mesh there (a seam splitting a point, a hole, another grid size, more than one mesh or primitive, a
+skinned one) leaves the cloth the game's and is drawn on the frame, with the reason in the log. A pack without a mesh on the frame leaves
+the game's cloth: a pack can't take a cloth away. A pack's own picture that fails to load leaves the cloth untextured, as phase 5 draws
+such a mesh; the pack's vertex colours aren't used, the cloth lit as the game's.
 
 **Original.** The PS2's simulation, as the port runs it now: the cloth looks and moves exactly as it
 does on the PS2.

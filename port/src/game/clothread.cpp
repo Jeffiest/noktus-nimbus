@@ -20,6 +20,7 @@
 #include "dataread.hpp"
 #include "dataset.hpp"
 #include "framevu1.hpp"
+#include "mds.hpp"
 #include "gameutil.hpp"
 #include "mathutil.hpp"
 #include "mglib.hpp"
@@ -107,7 +108,7 @@ void CommandFRAME(ArgumentList &arguments) {
     if (frame != nullptr) {
         frame->attr.draw_on = 2;
         CVisualVu1 *visual = frame->GetVisual();
-        pCloth->Initialize(reinterpret_cast<MDT_HEADER *>(visual->GetMDTDataAddress()), DataBuffer);
+        pCloth->InitializeFrom(reinterpret_cast<MDT_HEADER *>(visual->GetMDTDataAddress()), DataBuffer, FrameBlock(frame));
     }
 }
 
