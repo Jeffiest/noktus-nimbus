@@ -181,9 +181,10 @@ public:
      * Where a buffer the CPU maps lives. Staging, short-lived, the CPU writing it once: system memory where the GPU has any it can map apart from
      * its own. Shared, kept and read by the GPU (meshes, skinned and morphed vertices, a frame's constants and uploads): the GPU's own memory
      * where the CPU can write it (resizable BAR, and the small window without it), within the budget the driver gives, else system memory.
-     * Readback, the CPU reading what the GPU wrote: system memory the CPU caches, as reading the GPU's own across the bus is very slow.
+     * Readback, the CPU reading what the GPU wrote: system memory the CPU caches, as reading the GPU's own across the bus is very slow. Device,
+     * what the GPU alone writes and reads, or the CPU fills by a copy (meshes): the GPU's own memory, unmapped, whatever the card offers the CPU.
      */
-    enum class Placement : std::uint8_t { Staging, Shared, Readback };
+    enum class Placement : std::uint8_t { Staging, Shared, Readback, Device };
     Buffer MakeBuffer(VkDeviceSize size, VkBufferUsageFlags usage, Placement placement = Placement::Staging) const;
     void   DestroyBuffer(Buffer &buffer) const;
     Image  MakeImage(std::uint32_t width, std::uint32_t height, std::uint32_t levels, VkImageUsageFlags usage, VkFormat format = kColorFormat) const;
@@ -239,6 +240,7 @@ private:
     void               Held(VmaAllocation allocation) const;
     void               Released(VmaAllocation allocation) const;
     [[noreturn]] void  OutOfMemory(VkResult result, VkDeviceSize size, bool device) const;
+    std::uint32_t      HostTypes() const;
     void               CreateInstance();
     bool               CanTimePresents();
     bool               ChooseTimeDomain();

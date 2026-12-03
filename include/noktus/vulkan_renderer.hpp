@@ -82,6 +82,7 @@ struct VulkanHost {
     std::uint32_t shadow_map_size = 2048;              /**< At start: see SetShadowMapSize. */
     std::uint32_t point_lights = 256;                  /**< At start: see SetPointLights. */
     bool          keep_far_cascades = true;            /**< Between a tick's frames, only the sun's near cascade is drawn again, the far ones kept from the tick's first playing (a far shadow a tick behind at most). Off, every frame draws them all. */
+    bool          no_resizable_bar = false;            /**< For measuring: buffers kept out of the GPU's own memory the CPU can map, as on a card without resizable BAR whose small window is spent. */
     bool          ambient_occlusion = true;            /**< With linear, what's lit there darkened where its surroundings close it in (corners, and where things meet): the ambient, point lights and lights casting no real shadow, never the sun's light where its shadows fall. */
     float         occlusion_strength = 2.0f;           /**< With ambient_occlusion, how strongly: the share of that light reaching raised to this, 1 as GTAO works it out, more darker, 0 none. 2, the owner finding 1 too faint (2026-11-17). */
     float         occlusion_radius = 1.0f;             /**< With ambient_occlusion, how far round a pixel what stands there counts, in metres (world_units_per_metre). 1, its halo round what stands on the ground too wide at 1.5 once it took lamps' and fires' light (the owner, 2026-11-17). */

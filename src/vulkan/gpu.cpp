@@ -206,6 +206,17 @@ VmaAllocation Gpu::MakeImageMemory(const VkImageCreateInfo &info, VkImage *image
     return allocation;
 }
 
+// The memory types outside the GPU's own heaps; 0, as on an integrated GPU where every type is the device's, for any.
+std::uint32_t Gpu::HostTypes() const {
+    std::uint32_t host = 0;
+    for (std::uint32_t i = 0; i < memory_properties_.memoryTypeCount; i++) {
+        if ((memory_properties_.memoryTypes[i].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) == 0) {
+            host |= 1u << i;
+        }
+    }
+    return host;
+}
+
 Buffer Gpu::MakeBuffer(VkDeviceSize size, VkBufferUsageFlags usage, Placement placement) const {
     Buffer             buffer;
     VkBufferCreateInfo info = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
@@ -216,27 +227,43 @@ Buffer Gpu::MakeBuffer(VkDeviceSize size, VkBufferUsageFlags usage, Placement pl
     VmaAllocationCreateInfo wanted = {};
     wanted.flags = VMA_ALLOCATION_CREATE_MAPPED_BIT;
     wanted.requiredFlags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
-    if (placement == Placement::Shared) {
+    if (placement == Placement::Device) {
+        // The GPU's own memory, within its budget, and not the small window the CPU can write where there's other: the window is the Shared
+        // buffers'. Where the budget's spent, below.
+        wanted.flags = VMA_ALLOCATION_CREATE_WITHIN_BUDGET_BIT;
+        wanted.requiredFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+        std::uint32_t plain = 0;
+        for (std::uint32_t i = 0; i < memory_properties_.memoryTypeCount; i++) {
+            const VkMemoryPropertyFlags flags = memory_properties_.memoryTypes[i].propertyFlags;
+            if ((flags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) != 0 && (flags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) == 0) {
+                plain |= 1u << i;
+            }
+        }
+        wanted.memoryTypeBits = plain; // 0, where every device type is visible (an integrated GPU): any
+    } else if (placement == Placement::Shared && !host_.no_resizable_bar) {
         // Within the GPU's budget: past it VMA turns to the next kind of memory (the host's) rather than asking the driver for more of the
         // GPU's, which Windows grants and then pages out, and the small window without resizable BAR is soon spent.
         wanted.preferredFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
         wanted.flags |= VMA_ALLOCATION_CREATE_WITHIN_BUDGET_BIT;
+    } else if (placement == Placement::Shared) {
+        wanted.memoryTypeBits = HostTypes(); // as without resizable BAR, its window spent
     } else if (placement == Placement::Readback) {
         wanted.preferredFlags = VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
     } else {
         // Staging keeps out of the GPU's own memory where there's any other the CPU can map: a driver may list its small window first.
-        std::uint32_t host = 0;
-        for (std::uint32_t i = 0; i < memory_properties_.memoryTypeCount; i++) {
-            if ((memory_properties_.memoryTypes[i].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) == 0) {
-                host |= 1u << i;
-            }
-        }
-        wanted.memoryTypeBits = host; // 0, as on an integrated GPU where every type is the device's: any
+        wanted.memoryTypeBits = HostTypes();
     }
     VmaAllocationInfo made = {};
-    const VkResult    result = vmaCreateBuffer(allocator_, &info, &wanted, &buffer.buffer, &buffer.allocation, &made);
+    VkResult          result = vmaCreateBuffer(allocator_, &info, &wanted, &buffer.buffer, &buffer.allocation, &made);
+    if (result != VK_SUCCESS && placement == Placement::Device) {
+        // The GPU's memory spent: memory the CPU sees does as well, filled by the same copies (slower to draw from, but drawn).
+        wanted = {};
+        wanted.flags = VMA_ALLOCATION_CREATE_MAPPED_BIT;
+        wanted.requiredFlags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+        result = vmaCreateBuffer(allocator_, &info, &wanted, &buffer.buffer, &buffer.allocation, &made);
+    }
     if (result != VK_SUCCESS) {
-        OutOfMemory(result, size, placement == Placement::Shared);
+        OutOfMemory(result, size, placement == Placement::Shared || placement == Placement::Device);
     }
     buffer.mapped = made.pMappedData;
     Held(buffer.allocation);

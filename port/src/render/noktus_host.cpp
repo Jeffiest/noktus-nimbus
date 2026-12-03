@@ -727,6 +727,10 @@ void Start(Mirror &mirror) {
     }
     // Ambient occlusion (Noktus's step 9), Quality's row; DC_NOKTUS_AO=0 leaves it out, 1 puts it in, to compare.
     host.ambient_occlusion = AmbientOcclusion(g_settings);
+    // DC_NOKTUS_NO_REBAR=1: Noktus's buffers kept out of the GPU's memory the CPU can map, to measure a card without resizable BAR.
+    if (const char *rebar = std::getenv("DC_NOKTUS_NO_REBAR")) {
+        host.no_resizable_bar = std::string_view(rebar) == "1";
+    }
     // DC_NOKTUS_AO_STRENGTH (0 for none) and DC_NOKTUS_AO_RADIUS (in metres) tune it, by eye; anything but a number leaves Noktus's own.
     const auto number = [](const char *name, float *into) {
         if (const char *asked = std::getenv(name)) {

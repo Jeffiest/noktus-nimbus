@@ -453,11 +453,11 @@ public:
         const std::scoped_lock gpu(gpu_lock_);
         Mesh mesh;
         mesh.vertices = gpu_.MakeBuffer(std::max<VkDeviceSize>(vertices.size() * sizeof(GpuVertex3D), 16),
-                                        VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | (pipelines_.Motion() ? VK_BUFFER_USAGE_TRANSFER_SRC_BIT : 0u), Gpu::Placement::Shared);
+                                        VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | (pipelines_.Motion() ? VK_BUFFER_USAGE_TRANSFER_SRC_BIT : 0u), Gpu::Placement::Device);
         mesh.vertex_count = vertices.size();
-        mesh.indices = gpu_.MakeBuffer(std::max<VkDeviceSize>(indices.size_bytes(), 16), VK_BUFFER_USAGE_INDEX_BUFFER_BIT, Gpu::Placement::Shared);
-        WriteVertices(static_cast<GpuVertex3D *>(mesh.vertices.mapped), vertices);
-        std::memcpy(mesh.indices.mapped, indices.data(), indices.size_bytes());
+        mesh.indices = gpu_.MakeBuffer(std::max<VkDeviceSize>(indices.size_bytes(), 16), VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, Gpu::Placement::Device);
+        FillVertices(mesh.vertices.buffer, vertices);
+        Fill(mesh.indices.buffer, indices.data(), indices.size_bytes());
         const auto id = static_cast<MeshId>(++next_mesh_);
         meshes_[id] = mesh;
         known_meshes_[id] = {vertices.size(), LeastAlpha(vertices), BoundsOf(vertices)};
@@ -521,16 +521,17 @@ public:
         const std::scoped_lock gpu(gpu_lock_);
         Mesh               mesh;
         const VkDeviceSize bytes = std::max<VkDeviceSize>(vertices.size() * sizeof(GpuVertex3D), 16);
+        constexpr VkBufferUsageFlags filled = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
         mesh.vertices = gpu_.MakeBuffer(bytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
-                                                   (pipelines_.Motion() ? VK_BUFFER_USAGE_TRANSFER_SRC_BIT : 0u), Gpu::Placement::Shared);
-        mesh.rest = gpu_.MakeBuffer(bytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, Gpu::Placement::Shared);
-        mesh.influences = gpu_.MakeBuffer(std::max<VkDeviceSize>(influences.size() * sizeof(GpuInfluence), 16), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, Gpu::Placement::Shared);
+                                                   (pipelines_.Motion() ? VK_BUFFER_USAGE_TRANSFER_SRC_BIT : 0u), Gpu::Placement::Device);
+        mesh.rest = gpu_.MakeBuffer(bytes, filled, Gpu::Placement::Device);
+        mesh.influences = gpu_.MakeBuffer(std::max<VkDeviceSize>(influences.size() * sizeof(GpuInfluence), 16), filled, Gpu::Placement::Device);
         mesh.vertex_count = vertices.size();
-        mesh.indices = gpu_.MakeBuffer(std::max<VkDeviceSize>(indices.size_bytes(), 16), VK_BUFFER_USAGE_INDEX_BUFFER_BIT, Gpu::Placement::Shared);
-        WriteVertices(static_cast<GpuVertex3D *>(mesh.vertices.mapped), vertices);
-        WriteVertices(static_cast<GpuVertex3D *>(mesh.rest.mapped), vertices);
-        std::memcpy(mesh.influences.mapped, influences.data(), influences.size() * sizeof(GpuInfluence));
-        std::memcpy(mesh.indices.mapped, indices.data(), indices.size_bytes());
+        mesh.indices = gpu_.MakeBuffer(std::max<VkDeviceSize>(indices.size_bytes(), 16), VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, Gpu::Placement::Device);
+        FillVertices(mesh.vertices.buffer, vertices);
+        FillVertices(mesh.rest.buffer, vertices);
+        Fill(mesh.influences.buffer, influences.data(), influences.size() * sizeof(GpuInfluence));
+        Fill(mesh.indices.buffer, indices.data(), indices.size_bytes());
         mesh.inverse_binds.assign(inverse_binds.begin(), inverse_binds.end());
         mesh.parents.assign(parents.begin(), parents.end());
         mesh.parents.resize(inverse_binds.size(), -1);
@@ -613,14 +614,15 @@ public:
         }
         const std::scoped_lock gpu(gpu_lock_);
         Mesh                  &mesh = meshes_.at(id);
-        mesh.targets = gpu_.MakeBuffer(std::max<VkDeviceSize>(offsets.size() * 4 * sizeof(float), 16), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, Gpu::Placement::Shared);
-        auto *out = static_cast<float *>(mesh.targets.mapped);
+        mesh.targets = gpu_.MakeBuffer(std::max<VkDeviceSize>(offsets.size() * 4 * sizeof(float), 16), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                                       Gpu::Placement::Device);
+        std::vector<float> out(offsets.size() * 4, 0.0f);
         for (std::size_t i = 0; i < offsets.size(); i++) {
             out[i * 4] = offsets[i].x;
             out[i * 4 + 1] = offsets[i].y;
             out[i * 4 + 2] = offsets[i].z;
-            out[i * 4 + 3] = 0.0f;
         }
+        Fill(mesh.targets.buffer, out.data(), out.size() * sizeof(float));
         mesh.target_count = targets;
         facts->second.targets = targets;
         facts->second.morph_low = low;
@@ -1640,6 +1642,16 @@ private:
 
     void RetireMesh(MeshId id) {
         const auto found = meshes_.find(id);
+        // Made and gone before a frame began: its fills go with it.
+        std::erase_if(fills_, [&](PendingFill &fill) {
+            const Mesh &mesh = found->second;
+            const bool  its = fill.target == mesh.vertices.buffer || fill.target == mesh.indices.buffer || fill.target == mesh.rest.buffer ||
+                             fill.target == mesh.influences.buffer || fill.target == mesh.targets.buffer;
+            if (its) {
+                gpu_.DestroyBuffer(fill.staging);
+            }
+            return its;
+        });
         Retiring().retired_buffers.push_back(found->second.vertices);
         Retiring().retired_buffers.push_back(found->second.indices);
         for (const Buffer *kept : {&found->second.previous, &found->second.rest, &found->second.influences, &found->second.targets}) {
@@ -4967,7 +4979,7 @@ private:
         }
         const VkDeviceSize bytes = std::max<VkDeviceSize>(mesh.vertex_count * sizeof(GpuVertex3D), 16);
         mesh.previous = gpu_.MakeBuffer(bytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT |
-                                                   (mesh.inverse_binds.empty() ? 0u : VK_BUFFER_USAGE_STORAGE_BUFFER_BIT), Gpu::Placement::Shared);
+                                                   (mesh.inverse_binds.empty() ? 0u : VK_BUFFER_USAGE_STORAGE_BUFFER_BIT), Gpu::Placement::Device);
         const VkBufferCopy whole = {0, 0, bytes};
         Recording([&](VkCommandBuffer commands) {
             vkCmdCopyBuffer(commands, mesh.vertices.buffer, mesh.previous.buffer, 1, &whole);
@@ -5624,6 +5636,7 @@ private:
             uploads_used_ = 0;
         }
         Stamp(kStarting);
+        FlushFills(frame.commands, frame.retired_buffers); // meshes made since the last frame began
         for (const TextureId texture : uncleared_textures_) {
             // One made and destroyed between ticks can be retired before a frame begins, when the frames between are a picture shown again.
             const auto found = textures_.find(texture);
@@ -7154,15 +7167,52 @@ private:
             // thread gets here then, between frames.
             CloseOpenFrame();
             // The frame just submitted may still be reading or writing the same things.
+            std::vector<Buffer> filled;
             gpu_.OneShot([&](VkCommandBuffer commands) {
                 CopiesDone(commands);
+                FlushFills(commands, filled);
                 record(commands);
                 CopiesDone(commands);
             });
+            for (Buffer &staging : filled) {
+                gpu_.DestroyBuffer(staging);
+            }
             return;
         }
         PauseRendering();
+        FlushFills(frames_[frame_index_].commands, frames_[frame_index_].retired_buffers);
         record(frames_[frame_index_].commands);
+    }
+
+    // A buffer in the GPU's own memory (Gpu::Placement::Device) filled by a copy from staging, queued: done before anything that could use it,
+    // as the next frame begins or the next recording outside one (FlushFills). The caller holds gpu_lock_.
+    void Fill(VkBuffer target, const void *data, VkDeviceSize bytes) {
+        if (bytes == 0) {
+            return;
+        }
+        Buffer staging = gpu_.MakeBuffer(bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
+        std::memcpy(staging.mapped, data, bytes);
+        fills_.push_back({staging, target, bytes});
+    }
+
+    void FillVertices(VkBuffer target, std::span<const Vertex3D> vertices) {
+        std::vector<GpuVertex3D> out(vertices.size());
+        WriteVertices(out.data(), vertices);
+        Fill(target, out.data(), out.size() * sizeof(GpuVertex3D));
+    }
+
+    // The fills queued, copied; their staging handed to `retire`, to go once the copies are done.
+    void FlushFills(VkCommandBuffer commands, std::vector<Buffer> &retire) {
+        if (fills_.empty()) {
+            return;
+        }
+        for (const PendingFill &fill : fills_) {
+            const VkBufferCopy copy = {0, 0, fill.bytes};
+            vkCmdCopyBuffer(commands, fill.staging.buffer, fill.target, 1, &copy);
+            retire.push_back(fill.staging);
+        }
+        fills_.clear();
+        CopiesDone(commands);
     }
 
     void Copy(const Image &from, const TexelRect &from_rect, const Image &to, const TexelRect &to_rect, VkFilter filter) {
@@ -7294,6 +7344,10 @@ private:
         for (auto &[id, twin] : twins_) {
             gpu_.DestroyImage(twin.image);
         }
+        for (PendingFill &fill : fills_) {
+            gpu_.DestroyBuffer(fill.staging);
+        }
+        fills_.clear();
         for (auto &[id, mesh] : meshes_) {
             gpu_.DestroyBuffer(mesh.vertices);
             gpu_.DestroyBuffer(mesh.indices);
@@ -8358,6 +8412,12 @@ private:
     std::unordered_set<TextureId>         screen_pictures_; // game thread: surfaces given a picture of the screen (grabbed, copied or drawn from one), until they're freed or wholly copied over from a plain picture: some are filled one tick and drawn from the next
     std::map<TextureId, int>              doomed_textures_; // and the ticks to wait
     std::vector<TextureId>                uncleared_textures_; // textures and surfaces made since the last frame began
+    struct PendingFill {
+        Buffer        staging;
+        VkBuffer      target = VK_NULL_HANDLE;
+        VkDeviceSize  bytes = 0;
+    };
+    std::vector<PendingFill>              fills_; // meshes' buffers in the GPU's own memory, still to be copied into (Fill), under gpu_lock_
     std::vector<TextureId>                uncleared_depths_;   // surfaces' depth made since the last frame began
     std::map<MeshId, int>                 doomed_meshes_;
     std::vector<Image>                    unused_images_;  // the GPU has finished with them
