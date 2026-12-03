@@ -32,6 +32,8 @@ difference images to `diffs/`, and exits with status 1 if any scene differs.
   `e02_night`, `georama`, `queens_night`, `temple_s40` and `thunder_s40` differ between two runs of one build (found 2026-11-25), so compare
   those by eye or by capturing each build twice.
 - A different GPU or driver may change pixels, so keep reference and candidate on the same machine and driver.
+- Cloth is Enhanced by default since 2026-12-02, so against an older build Toan's poncho differs. To draw Original in a newer build,
+  seed both `"cloth": "original"` and `"cloth_enhanced_once": true` in `video` (an older build only warns about the second).
 
 ## Looks correct
 

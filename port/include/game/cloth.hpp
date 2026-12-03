@@ -26,7 +26,7 @@ class CCloth final : public CVisualVu1 {
 public:
     int           unk_10;
     int           unk_14;
-    u_int        *vu_data;               /**< VU packet the base class draws, pointed at this frame's buffer. */
+    u_int        *vu_data;               /**< Retail's VU packet; the port draws the cloth from a mesh of its own (DrawVu1). */
     u_int         vu_size;               /**< Size of one VU packet buffer in quadwords. */
     int           init_20;               /**< Cleared when the parameters reset and never read. */
     u_int        *vu_block[2];           /**< VU packet data for each display buffer. */
@@ -63,6 +63,10 @@ public:
      * Draws the simulated cloth through a temporary world-space frame.
      */
     void Draw();
+    /** Lets go of the mesh the cloth is drawn from (made again at its next draw). */
+    void ForgetMesh();
+    /** Notes a step for its mesh: its points are sent at its next draw. */
+    void SteppedForMesh();
 
     /**
      * Puts every vertex back where its frame says it rests and stops it moving.

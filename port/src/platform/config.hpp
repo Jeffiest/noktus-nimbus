@@ -87,7 +87,7 @@ struct Config : HostSettings {
     ConfigHdr         hdr = ConfigHdr::Off;
     int               hdr_paper_white = 0; // nits; 0 takes what the system says
     int               hdr_peak = 0;        // nits; 0 takes what the system says
-    bool              enhanced_cloth = false;     /**< video.cloth: false runs the PS2's cloth, true also keeps it out of the body. */
+    bool              enhanced_cloth = true;      /**< video.cloth: false runs the PS2's cloth, true (the default, the owner's of 2026-12-02) also keeps it out of the body. */
     bool              pack_textures_game_size = false; /**< video.pack_textures: a pack's textures at the detail it gives them ("full"), or at the game's own size ("game"), for less GPU memory. */
     bool               planar_reflections = true;  /**< video.reflections: water reflects the scene mirrored in it (planar), or what's on the screen (screen). */
     int                shadow_quality = 2;         /**< video.shadow_quality: the sun's shadows, 0 to 3 ("low" to "ultra"): the map's size and how far they reach. */
@@ -165,7 +165,7 @@ int ConfigQualityPreset(const Config &config);
  * audio, input and discord. Unknown keys and bad values are reported on stderr and leave the default in
  * place, as does a text that is not JSON; an empty text is the defaults.
  */
-Config ConfigParse(std::string_view text);
+Config ConfigParse(std::string_view text, bool *cloth_switched = nullptr); // cloth_switched: a file saved by a build without video.cloth_enhanced_once turned to Enhanced cloth, to save at once
 
 /**
  * The JSON text ConfigParse reads back as the same settings.

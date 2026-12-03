@@ -23,6 +23,7 @@
 #include "mglib.hpp"
 #include "platform/config.hpp"
 #include "render/draw3d.hpp"
+#include "render/renderer_calls.hpp"
 #include "render/types.hpp"
 #include "renderinfo.hpp"
 #include "texture.hpp"
@@ -658,6 +659,7 @@ void CCloth::Step(int step) {
     if (num_i <= 0 || num_i > 16 || num_j <= 0 || num_j > 16) {
         return;
     }
+    SteppedForMesh();
 
     if (step < 0) {
         SettledOn().erase(this);
@@ -880,37 +882,48 @@ void CCloth::Step(int step) {
     }
 }
 
+namespace {
+
+// A cloth's own mesh (M3, Chronicle's roadmap/CLOTH_M3.md part 1): its grid welded, a vertex a point, the triangles as the strips the PS2 drew
+// (each row pair, from the far side where polygon_divide says), made once its grid is known and again if the grid changes; each draw hands
+// over the points' places and normals, relative to the frame it hangs from, when they've moved since. Noktus blends them between ticks.
+struct ClothMesh {
+    Draw3DVisual                  visual;
+    int                           rows = 0;
+    int                           columns = 0;
+    std::array<int, 16>           divide{};
+    std::vector<render::Vertex3D> sent;
+    bool                          stepped = false; // the simulation has stepped since its points were last sent
+    ClothMesh() = default;
+    ClothMesh(const ClothMesh &) = delete;
+    ClothMesh &operator=(const ClothMesh &) = delete;
+    ~ClothMesh() { Draw3DReleaseVisual(visual); }
+};
+
+// Game thread. Never let go at exit, as the visuals' own table isn't: by then the renderer is gone.
+std::unordered_map<const CCloth *, std::unique_ptr<ClothMesh>> &ClothMeshes() {
+    static auto *meshes = new std::unordered_map<const CCloth *, std::unique_ptr<ClothMesh>>();
+    return *meshes;
+}
+
+} // namespace
+
+void CCloth::ForgetMesh() {
+    ClothMeshes().erase(this);
+}
+
+void CCloth::SteppedForMesh() {
+    if (const auto found = ClothMeshes().find(this); found != ClothMeshes().end() && found->second) {
+        found->second->stepped = true;
+    }
+}
+
 int CCloth::DrawVu1(u_int * /*packet*/, float (* /*matrix*/)[4], RenderInfo *info, VU1_PROGRAM program,
                     u_long128 * /*draw_state*/, int /*unknown1*/, int /*unknown2*/) {
-    CreateVUData(vu_block[DBuffID]);
-    vu_data = vu_block[DBuffID];
-    if (const Draw3DVisual *visual = Draw3DFindVisual(vu_data)) {
-        sceVu0FMATRIX model;
-        ClothDrawMatrix(frame, model);
-        Draw3DIdentityScope identity(this, kClothResetDistance, true);
-        Draw3DDrawVisual(*visual, model, *info, program);
+    // A grid of one row or one column has no triangles, as retail's strips had none.
+    if (num_i < 2 || num_i > 16 || num_j < 2 || num_j > 16) {
+        return 0;
     }
-    return 0;
-}
-
-int CCloth::DrawVu1(sceVif1Packet * /*packet*/, float (*matrix)[4], RenderInfo *info, VU1_PROGRAM program,
-                    u_long128 *draw_state, int unknown1, int unknown2) {
-    return CCloth::DrawVu1(static_cast<u_int *>(nullptr), matrix, info, program, draw_state, unknown1, unknown2);
-}
-
-// The grid is rebuilt every frame from the simulation, so it is drawn as an immediate triangle
-// list: one strip per row pair, each row drawn from the far side (wound the other way) when
-// polygon_divide says so, all with the fixed cloth material and the model's texture. The vertices
-// are relative to the attachment frame, so display frames carry them with the body's rotation
-// while interpolating the simulated deformation separately.
-int CCloth::CreateVUData(u_int *packet) {
-    if (packet == nullptr) {
-        return kDraw3DBlockQuads;
-    }
-    if (num_i <= 0 || num_i > 16 || num_j <= 0 || num_j > 16) {
-        return kDraw3DBlockQuads;
-    }
-    Draw3DVisual &visual = Draw3DRegisterVisual(packet, true);
     sceVu0FMATRIX model;
     sceVu0FMATRIX inverse;
     ClothDrawMatrix(frame, model);
@@ -927,6 +940,7 @@ int CCloth::CreateVUData(u_int *packet) {
     CTexture *texture = TexManager.GetTexture(material.texture, -1);
     if (texture != nullptr) {
         strip.texture = TexManager.GetTextureHandle(material.texture, -1);
+        strip.texture_name = texture->name;
         strip.tex0 = texture->tex0;
         strip.tex1 = texture->tex1;
         if (texture->width > 0 && texture->height > 0) {
@@ -934,38 +948,91 @@ int CCloth::CreateVUData(u_int *packet) {
             sv = static_cast<float>(1u << ((texture->tex0 >> 30) & 0xF)) / static_cast<float>(texture->height);
         }
     }
-
-    auto add = [&](int i, int j) {
-        render::Vertex3D vertex = {};
-        sceVu0FVECTOR world_point = {point[i][j][0], point[i][j][1], point[i][j][2], 1.0f};
-        sceVu0FVECTOR local_point;
-        sceVu0FVECTOR local_normal;
-        sceVu0ApplyMatrix(local_point, inverse, world_point);
-        sceVu0FVECTOR world_normal = {normal_grid[i][j][0], normal_grid[i][j][1], normal_grid[i][j][2], 0.0f};
-        sceVu0ApplyMatrix(local_normal, inverse, world_normal);
-        std::memcpy(vertex.position, local_point, sizeof(vertex.position));
-        std::memcpy(vertex.normal, local_normal, sizeof(vertex.normal));
-        vertex.uv[0] = texture_coord[i][j][0] * su;
-        vertex.uv[1] = texture_coord[i][j][1] * sv;
-        vertex.color[0] = vertex.color[1] = vertex.color[2] = vertex.color[3] = 0x80;
-        visual.vertices.push_back(vertex);
-    };
-
-    for (int i = 0; i < num_i - 1; i++) {
-        auto first = static_cast<uint32_t>(visual.vertices.size());
+    // Each point as the strips drew it: its place and normal in the frame's space, its texture coordinate.
+    std::vector<render::Vertex3D> vertices;
+    vertices.reserve(static_cast<std::size_t>(num_i * num_j));
+    for (int i = 0; i < num_i; i++) {
         for (int j = 0; j < num_j; j++) {
-            if (polygon_divide[i] != 0) {
-                add(i + 1, j);
-                add(i, j);
-            } else {
-                add(i, j);
-                add(i + 1, j);
+            render::Vertex3D vertex = {};
+            sceVu0FVECTOR    world_point = {point[i][j][0], point[i][j][1], point[i][j][2], 1.0f};
+            sceVu0FVECTOR    world_normal = {normal_grid[i][j][0], normal_grid[i][j][1], normal_grid[i][j][2], 0.0f};
+            sceVu0FVECTOR    local_point;
+            sceVu0FVECTOR    local_normal;
+            sceVu0ApplyMatrix(local_point, inverse, world_point);
+            sceVu0ApplyMatrix(local_normal, inverse, world_normal);
+            std::memcpy(vertex.position, local_point, sizeof(vertex.position));
+            std::memcpy(vertex.normal, local_normal, sizeof(vertex.normal));
+            vertex.uv[0] = texture_coord[i][j][0] * su;
+            vertex.uv[1] = texture_coord[i][j][1] * sv;
+            vertex.color[0] = vertex.color[1] = vertex.color[2] = vertex.color[3] = 0x80;
+            vertices.push_back(vertex);
+        }
+    }
+
+    std::unique_ptr<ClothMesh> &held = ClothMeshes()[this];
+    std::array<int, 16>         divide{};
+    std::copy_n(polygon_divide, num_i, divide.begin());
+    if (!held || held->rows != num_i || held->columns != num_j || held->divide != divide || held->visual.mesh == render::kNullMesh) {
+        held = std::make_unique<ClothMesh>();
+        held->rows = num_i;
+        held->columns = num_j;
+        held->divide = divide;
+        Draw3DVisual &visual = held->visual;
+        visual.vertices = vertices;
+        // The strips' triangles, as Draw3DStripToList winds them, each corner the welded point it stands for.
+        for (int i = 0; i < num_i - 1; i++) {
+            std::vector<uint32_t> corners;
+            for (int j = 0; j < num_j; j++) {
+                const auto here = static_cast<uint32_t>(i * num_j + j);
+                const auto below = static_cast<uint32_t>((i + 1) * num_j + j);
+                if (polygon_divide[i] != 0) {
+                    corners.insert(corners.end(), {below, here});
+                } else {
+                    corners.insert(corners.end(), {here, below});
+                }
+            }
+            for (std::size_t k = 0; k + 2 < corners.size(); k++) {
+                if ((k & 1) != 0) {
+                    visual.indices.insert(visual.indices.end(), {corners[k + 1], corners[k], corners[k + 2]});
+                } else {
+                    visual.indices.insert(visual.indices.end(), {corners[k], corners[k + 1], corners[k + 2]});
+                }
             }
         }
-        Draw3DStripToList(visual.indices, first, static_cast<uint32_t>(num_j * 2));
+        strip.index_count = static_cast<uint32_t>(visual.indices.size());
+        visual.strips.push_back(strip);
+        visual.cache_strip_runs_on_finish = true;
+        Draw3DFinishVisual(visual);
+        held->sent = std::move(vertices);
+    } else {
+        // The material as it stands (its texture may have been reloaded).
+        Draw3DStrip &kept = held->visual.strips.front();
+        if (kept.texture != strip.texture || kept.tex0 != strip.tex0 || kept.tex1 != strip.tex1) {
+            strip.first_index = kept.first_index;
+            strip.index_count = kept.index_count;
+            kept = strip;
+        }
+        // The points after every step, still or not: Noktus blends a tick's points from the tick before's, which it must have been sent. Drawn
+        // again in the same tick (the shadow passes), only if they've moved.
+        if (held->stepped || std::memcmp(vertices.data(), held->sent.data(), vertices.size() * sizeof(render::Vertex3D)) != 0) {
+            render::UpdateMeshVertices(held->visual.mesh, 0, vertices);
+            held->sent = std::move(vertices);
+            held->stepped = false;
+        }
     }
-    strip.index_count = static_cast<uint32_t>(visual.indices.size());
-    visual.strips.push_back(strip);
+    Draw3DIdentityScope identity(this, kClothResetDistance, true);
+    Draw3DDrawVisual(held->visual, model, *info, program);
+    return 0;
+}
+
+int CCloth::DrawVu1(sceVif1Packet * /*packet*/, float (*matrix)[4], RenderInfo *info, VU1_PROGRAM program,
+                    u_long128 *draw_state, int unknown1, int unknown2) {
+    return CCloth::DrawVu1(static_cast<u_int *>(nullptr), matrix, info, program, draw_state, unknown1, unknown2);
+}
+
+// Retail built the cloth's VU packet here, and its size the allocator reserves. The port draws the cloth from a mesh of its own (DrawVu1),
+// so there's nothing to build: the size alone.
+int CCloth::CreateVUData(u_int * /*packet*/) {
     return kDraw3DBlockQuads;
 }
 
@@ -1030,6 +1097,7 @@ void CCloth::Initialize(CDataAlloc2<1> *alloc) {
     if (alloc == nullptr) {
         alloc = &VisualData;
     }
+    ForgetMesh(); // a cloth made again here, as arenas are reused
 
     alloc->Align64();
     vu_block[0] = reinterpret_cast<u_int *>(&alloc->base[static_cast<std::ptrdiff_t>(alloc->used) * 16]);

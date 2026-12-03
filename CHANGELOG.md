@@ -29,6 +29,8 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
 
 ### Changed
 
+- Cloth is Enhanced by default: Toan's poncho and turban no longer pass through his arms and body. Your settings switch to it once with this
+  version; choose Original again in Options, Display, Cloth and it stays.
 - Faster drawing: the game's models now live in the graphics card's own memory, with or without resizable BAR (Smart Access Memory), up to
   a quarter less GPU time a frame.
 - Models are drawn from their converted glTF, welded into fewer vertices, and characters are posed on the GPU: up to a sixth less GPU time

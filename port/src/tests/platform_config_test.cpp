@@ -30,6 +30,21 @@ TEST(PlatformConfig, Defaults) {
     ASSERT_TRUE(config.shadow_distance == 0.0f);
 }
 
+// Enhanced cloth became the default on 2026-12-02, when every saved setting said "original" (each build saved it on its first start): such a
+// setting turns to Enhanced once; one saved with the marker keeps Original, as a player who chose it after.
+TEST(PlatformConfig, ClothTurnsEnhancedOnce) {
+    bool   switched = false;
+    Config before = ConfigParse(R"({"video": {"cloth": "original"}})", &switched);
+    EXPECT_TRUE(before.enhanced_cloth);
+    EXPECT_TRUE(switched);
+    before.enhanced_cloth = false; // chosen again afterwards
+    switched = false;
+    const Config after = ConfigParse(ConfigSerialize(before), &switched);
+    EXPECT_FALSE(after.enhanced_cloth);
+    EXPECT_FALSE(switched);
+    EXPECT_TRUE(ConfigParse("").enhanced_cloth) << "a new install";
+}
+
 TEST(PlatformConfig, DetailDistance) {
     ASSERT_TRUE(ConfigParse(R"({"video": {"detail_distance": 450}})").detail_distance == 450.0f);
     ASSERT_TRUE(ConfigParse(R"({"video": {"detail_distance": -1}})").detail_distance == 0.0f);

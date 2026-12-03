@@ -663,6 +663,9 @@ bool Apply(Config &config, std::string_view name, const Json &value) {
     if (name == "video.cloth") {
         return ReadChoice(value, "original", "enhanced", config.enhanced_cloth);
     }
+    if (name == "video.cloth_enhanced_once") {
+        return true; // read by ConfigParse itself
+    }
     if (name == "video.pack_textures") {
         return ReadChoice(value, "full", "game", config.pack_textures_game_size);
     }
@@ -849,7 +852,7 @@ int ConfigQualityPreset(const Config &config) {
     return -1;
 }
 
-Config ConfigParse(std::string_view text) {
+Config ConfigParse(std::string_view text, bool *cloth_switched) {
     Config config;
     if (Trim(text).empty()) {
         return config;
@@ -870,6 +873,14 @@ Config ConfigParse(std::string_view text) {
             if (!Apply(config, name, value)) {
                 Ignore(name, value);
             }
+        }
+    }
+    // Enhanced cloth became the default on 2026-12-02 (the owner's), and every earlier build saved "original" on its first start: a setting
+    // saved before then is turned to Enhanced once, which the marker saved with it records, so Original chosen after sticks.
+    if (!root.contains("video") || !root["video"].is_object() || !root["video"].contains("cloth_enhanced_once")) {
+        config.enhanced_cloth = true;
+        if (cloth_switched != nullptr) {
+            *cloth_switched = true;
         }
     }
     return config;
@@ -926,6 +937,7 @@ std::string ConfigSerialize(const Config &config) {
     root["video"]["hdr_peak"] = config.hdr_peak;
     root["video"]["soft_focus"] = options.soft_focus;
     root["video"]["cloth"] = config.enhanced_cloth ? "enhanced" : "original";
+    root["video"]["cloth_enhanced_once"] = true;
     root["video"]["pack_textures"] = config.pack_textures_game_size ? "game" : "full";
     root["video"]["reflections"] = config.planar_reflections ? "planar" : "screen";
     root["video"]["shadow_quality"] = kShadowQualityNames[std::clamp(config.shadow_quality, 0, 3)];
@@ -991,8 +1003,12 @@ bool ConfigLoad() {
     }
     std::ostringstream text;
     text << file.rdbuf();
-    g_config = ConfigParse(text.str());
+    bool switched = false;
+    g_config = ConfigParse(text.str(), &switched);
     g_saved = true;
+    if (switched) {
+        ConfigSave(); // with its marker at once, so the switch is made only this once
+    }
     std::println(stderr, "config: loaded {}", PathsDisplay(path));
     return true;
 }
