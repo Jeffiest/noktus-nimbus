@@ -1,0 +1,69 @@
+#pragma once
+
+/**
+ * @file
+ * Route C's names (Chronicle roadmap/ROUTE_C_M4.md, C1): the disc's model files the game loads, known by the names the converter gave them,
+ * so their loaders can read the converted documents instead. A name is the loaded bytes' file, the pack members inside it ("chara/c01d.chr/
+ * c01d.mds", "#entry:N" for a name repeated in its pack) and "#offset:N" for a model found inside a file or member at that offset, as
+ * models.json indexes them; a configuration is its character's document's profile of the file's stem. DC_ROUTE_C_CHECK=1 has every loader
+ * resolve what it's given and say what doesn't.
+ */
+
+#include <cstddef>
+#include <cstdint>
+#include <initializer_list>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+
+namespace dc::data::model_index {
+
+/** One of models.json's sources: its bundle, what it is there (model, animations, bind_poses, weights, motion_channels, cloths, children)
+ * and which, and its bytes' CRC-32 and size where the converter recorded them. */
+struct Entry {
+    std::string                  alias;
+    std::string                  bundle;
+    std::string                  kind;
+    std::optional<std::size_t>   index;
+    std::optional<std::uint32_t> crc32;
+    std::optional<std::uint64_t> size;
+};
+
+/** The name of the loaded bytes at `bytes`, as the converter names them; none where the data layer can't tell where they came from. */
+std::optional<std::string> AliasOf(const void *bytes);
+
+/** models.json's entry for a name, ASCII case aside; a whole file's name also finds a model the converter found at its start
+ * ("#offset:0"). */
+std::optional<Entry> Find(std::string_view alias);
+
+/** A configuration's profile: its character's document, as the data keeps it, and the profile's name in it. */
+struct Profile {
+    std::string document;
+    std::string name;
+};
+
+/** The profile a configuration (`<character pack>/<stem>.cfg`) became, if its character's document holds one of that name. */
+std::optional<Profile> FindProfile(std::string_view alias);
+
+/** IEEE CRC-32, as the converter records sources'. */
+std::uint32_t Crc32(std::span<const std::uint8_t> bytes);
+
+/** Whether DC_ROUTE_C_CHECK=1. */
+bool Checking();
+
+/**
+ * With checking on: whether the bytes a loader was given resolve to a source of one of `kinds` (or, for {"profile"}, a configuration's
+ * profile) whose CRC-32 matches, and whose size is `size` where the loader knows it, counted, and the first failure of each name said.
+ * Without checking, nothing.
+ */
+void Check(std::string_view loader, const void *bytes, std::initializer_list<std::string_view> kinds, std::size_t size = 0);
+
+/** The counts so far: loads resolved, and not. */
+struct Counts {
+    std::size_t resolved = 0;
+    std::size_t unresolved = 0;
+};
+Counts Counted();
+
+} // namespace dc::data::model_index

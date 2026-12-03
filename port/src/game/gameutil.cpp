@@ -42,6 +42,7 @@
 #include "texture.hpp"
 #include "visualvu1.hpp"
 #include "vu0_ops.hpp"
+#include "data/model_index.hpp"
 
 namespace dc::game {
 
@@ -635,6 +636,15 @@ void SetMotionEX(CFrame *frame, tagMOTION_TYPE *motion, MOTION_INFO *info, MOTIO
 }
 
 int CreateAnimeDataEX(tagMOTION_TYPE *motion, CDataAlloc2<1> *arena, MOTION_FILE_INFO *files) {
+    if (files[0].name != nullptr) {
+        data::model_index::Check("CreateAnimeDataEX", files[0].data, {"bind_poses"}, static_cast<std::size_t>(files[0].size));
+    }
+    if (files[1].name != nullptr) {
+        data::model_index::Check("CreateAnimeDataEX", files[1].data, {"animations", "motion_channels"}, static_cast<std::size_t>(files[1].size));
+    }
+    if (files[2].name != nullptr) {
+        data::model_index::Check("CreateAnimeDataEX", files[2].data, {"weights"}, static_cast<std::size_t>(files[2].size));
+    }
     if (files[0].name != nullptr) {
         motion->base_matrices = reinterpret_cast<sceVu0FMATRIX *>(arena->Alloc((files[0].size >> 4) + 1));
         std::memcpy(motion->base_matrices, files[0].data, files[0].size);

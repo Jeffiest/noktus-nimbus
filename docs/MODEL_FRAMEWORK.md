@@ -249,6 +249,21 @@ animation) stay as they are, and so do their 200-odd callers. Since 2026-11-30 t
 keeps (docs/DECISIONS.md, "Models are drawn as standard glTF"; the git-ignored roadmap/MODERN_MODELS.md, phase 4): the glTF is
 becoming what's drawn, free to take a modern layout, and the game's logic is to move to documents converted ahead after that.
 
+**Route C, the loaders reading documents** (decided 2026-12-02; Chronicle's roadmap/ROUTE_C_M4.md): the loaders are to build the game's
+own structures from the converted documents, the code that plays with them unchanged, slice by slice, each checked identical to the disc's
+path before that path goes, until the disc's model files leave the data. Built so far:
+
+- **C1, names** (`port/src/data/model_index.hpp`): the bytes a loader is given are known by the name the converter gave their source,
+  from where the data layer read them (`DataReadSourceRange`): the file, each pack member (`#entry:N` where a name repeats in its pack),
+  `#offset:N` for a model found inside a file or member. That name finds the source in `models.json` (its bundle, what it is there and
+  which, its bytes' CRC-32), and a configuration finds its character's document's profile of the file's stem. `DC_ROUTE_C_CHECK=1` has
+  `LoadMDSFile`, `LoadCollisionFile`, `CreateAnimeDataEX`, `ReadInfo` and `InitCloth` each resolve what they're given and say what
+  doesn't, with a count at exit. `ModelIndex.EverySourceIsNamedAsTheGameLoadsIt` loads every source `models.json` indexes as the game
+  does: on the PAL disc all 12,129 are named as indexed with the bytes converted, and all 1,407 configurations in characters' packs are
+  profiles (2026-12-02). Two spellings still differ from the converter's, on no disc: a name repeated after an empty member of that
+  name (the converter lets an empty member claim no name) and a name holding `%` or byte 127 (escaped differently); such a source would
+  fail the check by its name.
+
 Until then `port/src/data/model_gltf.cpp` rebuilt a model's records from its bundle, byte for byte, and the game read those in
 place of the disc's; layout 2 (section 4, "Drawn as the game draws") removed it. As it did:
 

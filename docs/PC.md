@@ -125,7 +125,8 @@ docs/MODEL_FRAMEWORK.md "Skinning"; `DC_GPU_SKINNING_CHECK=1` compares each GPU 
 said as it grows), `DC_NOKTUS_NO_REBAR=1` (Noktus's per-frame buffers kept out of the GPU's memory the CPU can map, to measure a card
 without resizable BAR whose small window is spent; meshes stay in the GPU's memory, filled by copies), `DC_GPU_MORPHS=0` (vertex channels move models' vertices on the CPU, as before, rather than posing them by morph
 targets on the GPU, docs/MODEL_FRAMEWORK.md "Shape keys on the GPU"; `DC_GPU_MORPHS_CHECK=1` says each visual morphed on the GPU or the
-CPU), `DC_GLTF_MODELS=0` (models built from their MDTs, as before, rather than drawn from their glTF, docs/MODEL_FRAMEWORK.md
+CPU), `DC_ROUTE_C_CHECK=1` (the model loaders each resolve the disc file they're given to its converted document, saying each one that
+doesn't and counting at exit, docs/MODEL_FRAMEWORK.md "Loading"), `DC_GLTF_MODELS=0` (models built from their MDTs, as before, rather than drawn from their glTF, docs/MODEL_FRAMEWORK.md
 "Loading"; `DC_GLTF_MODELS_CHECK=1` says each model drawn from its MDT instead, with a running count), `DC_SURFACE_DETAIL=0` (the world's surfaces drawn flat whatever Options, Quality, Surface Detail says, docs/SURFACE_DETAIL.md), `DC_MODEL_MATERIALS=0`
 (models drawn from the registers their frames set, as before, rather than as their surfaces' looks say, docs/MODEL_FRAMEWORK.md
 "Materials drive the drawing"; `DC_MODEL_MATERIALS_CHECK=1` builds both and says each frame where they differ), and SDL's own

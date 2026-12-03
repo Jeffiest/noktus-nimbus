@@ -31,6 +31,7 @@
 #include "mglib.hpp"
 #include "platform/arena.hpp"
 #include "visual.hpp"
+#include "data/model_index.hpp"
 
 namespace dc::game {
 
@@ -566,6 +567,7 @@ CFrameVu1 *LoadMDSFile(u_int *data, CDataAlloc2<1> *alloc, int attr, char **doub
     if (data == nullptr) {
         return nullptr;
     }
+    data::model_index::Check("LoadMDSFile", data, {"model"});
 
     // Everything inside the file is addressed in quadwords from its start.
     if (reinterpret_cast<std::uintptr_t>(data) % 16 != 0) {
@@ -765,6 +767,7 @@ void LoadMDSFileLOD(CFrameVu1 **frame, u_int **data, CDataAlloc2<1> *alloc, int 
 // The scene loader without drawing: each object carries a collision shape and
 // the file's transform as-is.
 CFrameVu1 *LoadCollisionFile(u_int *data, CDataAlloc2<1> *alloc) {
+    data::model_index::Check("LoadCollisionFile", data, {"model"});
     auto *header = reinterpret_cast<MDS_HEADER *>(data);
 
     if (header->object_num == 0) {

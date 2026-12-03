@@ -25,6 +25,7 @@
 #include "sysmes.hpp"
 #include "texture.hpp"
 #include "vu0_ops.hpp"
+#include "data/model_index.hpp"
 
 namespace dc::game {
 
@@ -195,6 +196,7 @@ void ReadInfo(CCharacter *chara, u_int *pack, char *name, CDataAlloc2<1> *model_
         return;
     }
 
+    data::model_index::Check("ReadInfo", config_text, {"profile"});
     config_file = config_text;
     config_file_size = file_size;
     input_str input;

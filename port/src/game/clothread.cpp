@@ -32,6 +32,7 @@
 #include "sound.hpp"
 #include "sysmes.hpp"
 #include "visualvu1.hpp"
+#include "data/model_index.hpp"
 
 namespace dc::game {
 
@@ -414,6 +415,7 @@ CCloth *InitCloth(CFrameVu1 *frame, input_str &input, CDataAlloc2<1> *alloc) {
     if (pCloth == nullptr) {
         return nullptr;
     }
+    data::model_index::Check("InitCloth", input.data, {"cloths"});
 
     SkipSpace(input);
 
