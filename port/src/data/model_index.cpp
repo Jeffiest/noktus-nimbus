@@ -180,7 +180,8 @@ void Check(std::string_view loader, const void *bytes, std::initializer_list<std
     static const bool summed = [] {
         return std::atexit([] {
             const Counts counts = Counted();
-            std::println(stderr, "route C check: {} loads resolved, {} not", counts.resolved, counts.unresolved);
+            std::println(stderr, "route C check: {} loads resolved, {} not, {} read differently from documents", counts.resolved,
+                         counts.unresolved, counts.differing);
         }) == 0;
     }();
     (void)summed;
@@ -225,6 +226,17 @@ void Check(std::string_view loader, const void *bytes, std::initializer_list<std
     if (tally.said.insert(std::format("{} {}", loader, name)).second) {
         std::println(stderr, "route C check: {}: {}: {} ({} resolved, {} not so far)", loader, name, problem, tally.counts.resolved,
                      tally.counts.unresolved);
+    }
+}
+
+void Differs(std::string_view loader, std::string_view alias, std::string_view what) {
+    if (!Checking()) {
+        return;
+    }
+    std::lock_guard guard(lock);
+    tally.counts.differing++;
+    if (tally.said.insert(std::format("differs {} {}", loader, alias)).second) {
+        std::println(stderr, "route C check: {}: {}: its document differs: {} ({} so far)", loader, alias, what, tally.counts.differing);
     }
 }
 

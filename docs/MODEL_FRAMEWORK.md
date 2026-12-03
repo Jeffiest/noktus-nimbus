@@ -263,6 +263,18 @@ path before that path goes, until the disc's model files leave the data. Built s
   profiles (2026-12-02). Two spellings still differ from the converter's, on no disc: a name repeated after an empty member of that
   name (the converter lets an empty member claim no name) and a name holding `%` or byte 127 (escaped differently); such a source would
   fail the check by its name.
+- **C2, frames** (`port/src/data/model_scenes.hpp`): the converter keeps each scene frame's name as its record holds it and gives the
+  box the game makes from its mesh's vertices (`bounds`, `min` and `max`, from the first vertex widened by every one, as `CreateBBox`);
+  `LoadMDSFile` takes the frames' names, matrices, parents and boxes from the scene's document wherever the data's documents hold them
+  and they fit the file's records (as many, a mesh where the file has one), the meshes still from the file until C3. A bundle's
+  document is read once a data generation, on demand (simdjson), passing over its animations: the largest character's 14 MB document
+  takes about 10 ms at release optimisation, where parsing it whole took 230. A document holding what a scene file couldn't (a name of
+  32 bytes or more, a parent that isn't an earlier frame) is refused, as it may come from a datapack, and the file read; a malformed
+  document is refused whole, even where scenes before the fault were read. `DC_ROUTE_C=0` reads the file as before; with
+  `DC_ROUTE_C_CHECK=1` every frame is compared with the file's, bit for bit, and a difference is said and the file read instead. On the
+  PAL disc, reconverted: all 6,723 scenes' frames are their files', bit for bit, and none refused
+  (`ModelIndex.EverySourceIsNamedAsTheGameLoadsIt`, 2026-12-03). Data converted before has no names or boxes there, and the game reads
+  the files.
 
 Until then `port/src/data/model_gltf.cpp` rebuilt a model's records from its bundle, byte for byte, and the game read those in
 place of the disc's; layout 2 (section 4, "Drawn as the game draws") removed it. As it did:

@@ -32,6 +32,7 @@
 #include "platform/arena.hpp"
 #include "visual.hpp"
 #include "data/model_index.hpp"
+#include "data/model_scenes.hpp"
 
 namespace dc::game {
 
@@ -199,8 +200,10 @@ int htoi(std::string_view text) {
     return value;
 }
 
+// A record's name fills its 32 bytes without an end where it's that long; the frame's copy keeps 31 and its end, where retail's copy ran
+// past both.
 void CopyName(char *dest, const char *src) {
-    const std::string_view name(src);
+    const std::string_view name(src, strnlen(src, sizeof(CFrame::name) - 1));
     std::ranges::copy(name, dest);
     dest[name.size()] = '\0';
 }
@@ -231,13 +234,8 @@ void CreateBBox(CBox3<float> *box, sceVu0FVECTOR *vertex, int num) {
     }
 }
 
-// Fills a frame's bound and its eight corners from the model's vertices.
-void SetFrameBounds(CFrameVu1 *node, MDT_HEADER *model) {
-    auto     *vertex = reinterpret_cast<sceVu0FVECTOR *>(reinterpret_cast<char *>(model) + model->vertex_ofs);
-    const int vertex_num = model->vertex_num;
-
-    CreateBBox(reinterpret_cast<CBox3<float> *>(node->max), vertex, vertex_num);
-
+// A frame's eight corners from its box.
+void SetFrameCorners(CFrameVu1 *node) {
     const std::array<float *, 2> extremes = {node->min, node->max};
 
     for (int corner = 0; corner < 8; corner++) {
@@ -246,6 +244,60 @@ void SetFrameBounds(CFrameVu1 *node, MDT_HEADER *model) {
         node->corner[corner][1] = extremes[(corner & 2) != 0][1];
         node->corner[corner][2] = extremes[(corner & 4) != 0][2];
     }
+}
+
+// Route C (C2): a scene's frames from its document where the data's documents hold them and they fit the file's records (as many, a mesh
+// where the file has one). With DC_ROUTE_C_CHECK=1 each is compared with the file's, bit for bit, and on any difference the file is read.
+std::shared_ptr<const data::model_scenes::Scene> DocumentScene(u_int *data, MDS_HEADER *header) {
+    if (!data::model_scenes::On()) {
+        return nullptr;
+    }
+    std::shared_ptr<const data::model_scenes::Scene> scene = data::model_scenes::Find(data);
+    if (!scene) {
+        return nullptr;
+    }
+    std::string problem;
+    if (scene->frames.size() != header->object_num) {
+        problem = std::format("{} frames where the file has {}", scene->frames.size(), header->object_num);
+    }
+    for (u_int i = 0; problem.empty() && i < header->object_num; i++) {
+        const auto                         *object = AtOffset<MDS_OBJECT>(header, sizeof(MDS_HEADER) + (i * sizeof(MDS_OBJECT)));
+        const data::model_scenes::Frame &frame = scene->frames[i];
+        if ((object->data_ofs != 0) != frame.bounds.has_value()) {
+            problem = std::format("frame {} {} a mesh", i, frame.bounds ? "has" : "lacks");
+        } else if (data::model_index::Checking()) {
+            const std::string_view name(object->name, strnlen(object->name, sizeof(object->name)));
+            if (name != frame.name) {
+                problem = std::format("frame {} is named {} where the file says {}", i, frame.name, name);
+            } else if (object->parent != frame.parent) {
+                problem = std::format("frame {}'s parent is {} where the file says {}", i, frame.parent, object->parent);
+            } else if (std::memcmp(object->matrix, frame.matrix.data(), sizeof(frame.matrix)) != 0) {
+                problem = std::format("frame {}'s matrix", i);
+            } else if (frame.bounds) {
+                CBox3<float> box;
+                auto        *model = AtOffset<MDT_HEADER>(header, object->data_ofs);
+                CreateBBox(&box, reinterpret_cast<sceVu0FVECTOR *>(reinterpret_cast<char *>(model) + model->vertex_ofs), model->vertex_num);
+                if (std::memcmp(box.min, (*frame.bounds)[0].data(), sizeof(float) * 3) != 0 ||
+                    std::memcmp(box.max, (*frame.bounds)[1].data(), sizeof(float) * 3) != 0) {
+                    problem = std::format("frame {}'s box", i);
+                }
+            }
+        }
+    }
+    if (!problem.empty()) {
+        data::model_index::Differs("LoadMDSFile", scene->alias, problem);
+        return nullptr;
+    }
+    return scene;
+}
+
+// Fills a frame's bound and its eight corners from the model's vertices.
+void SetFrameBounds(CFrameVu1 *node, MDT_HEADER *model) {
+    auto     *vertex = reinterpret_cast<sceVu0FVECTOR *>(reinterpret_cast<char *>(model) + model->vertex_ofs);
+    const int vertex_num = model->vertex_num;
+
+    CreateBBox(reinterpret_cast<CBox3<float> *>(node->max), vertex, vertex_num);
+    SetFrameCorners(node);
 }
 
 // Two edges with the same corners in opposite order are shared by two
@@ -587,6 +639,10 @@ CFrameVu1 *LoadMDSFile(u_int *data, CDataAlloc2<1> *alloc, int attr, char **doub
         pack_blocks.resize(header->object_num);
     }
 
+    // The frames' names, matrices, parents and boxes from the scene's document where the data holds them (route C); the file still gives
+    // the meshes, until the models' own data replaces them.
+    const std::shared_ptr<const data::model_scenes::Scene> scene = DocumentScene(data, header);
+
     dset_mds_packet = 0;
     dset_mds_objnum = header->object_num;
 
@@ -594,12 +650,15 @@ CFrameVu1 *LoadMDSFile(u_int *data, CDataAlloc2<1> *alloc, int attr, char **doub
     auto   *frames = new (block) CFrameVu1[header->object_num];
 
     for (u_int i = 0; i < header->object_num; i++) {
-        auto *object = AtOffset<MDS_OBJECT>(header, sizeof(MDS_HEADER) + (i * sizeof(MDS_OBJECT)));
+        auto                             *object = AtOffset<MDS_OBJECT>(header, sizeof(MDS_HEADER) + (i * sizeof(MDS_OBJECT)));
+        const data::model_scenes::Frame *document = scene ? &scene->frames[i] : nullptr;
+        const std::string                name =
+            document ? document->name : std::string(object->name, strnlen(object->name, sizeof(object->name)));
 
         if (pack_identity) {
-            pack_names[i] = std::string(object->name, strnlen(object->name, sizeof(object->name)));
+            pack_names[i] = name;
         }
-        if (std::string_view(object->name).starts_with("func_")) {
+        if (name.starts_with("func_")) {
             continue;
         }
 
@@ -611,25 +670,36 @@ CFrameVu1 *LoadMDSFile(u_int *data, CDataAlloc2<1> *alloc, int attr, char **doub
 
         sceVu0FMATRIX matrix;
 
-        for (int col = 0; col < 4; col++) {
-            for (int row = 0; row < 4; row++) {
-                matrix[row][col] = object->matrix[row][col];
+        if (document) {
+            std::memcpy(matrix, document->matrix.data(), sizeof(matrix));
+        } else {
+            for (int col = 0; col < 4; col++) {
+                for (int row = 0; row < 4; row++) {
+                    matrix[row][col] = object->matrix[row][col];
+                }
             }
         }
 
-        CopyName(node->name, object->name);
+        CopyName(node->name, name.c_str());
         node->SetTransMatrix(matrix);
         SetFrameAttr(node, 0);
 
-        if (object->parent < 0) {
+        const int parent = document ? document->parent : object->parent;
+        if (parent < 0) {
             node->SetParent(nullptr);
         } else {
-            node->SetParent(&frames[object->parent]);
+            node->SetParent(&frames[parent]);
         }
 
         if (object->data_ofs != 0) {
             auto *model = AtOffset<MDT_HEADER>(header, object->data_ofs);
-            SetFrameBounds(node, model);
+            if (document) {
+                std::copy_n((*document->bounds)[0].data(), 3, node->min);
+                std::copy_n((*document->bounds)[1].data(), 3, node->max);
+                SetFrameCorners(node);
+            } else {
+                SetFrameBounds(node, model);
+            }
 
             int object_attr = attr;
 

@@ -59,10 +59,14 @@ bool Checking();
  */
 void Check(std::string_view loader, const void *bytes, std::initializer_list<std::string_view> kinds, std::size_t size = 0);
 
-/** The counts so far: loads resolved, and not. */
+/** With checking on: a document's reading of a source that differs from the disc's (`what`), counted and said once a name. */
+void Differs(std::string_view loader, std::string_view alias, std::string_view what);
+
+/** The counts so far: loads resolved, not, and read from documents differing from the disc's. */
 struct Counts {
     std::size_t resolved = 0;
     std::size_t unresolved = 0;
+    std::size_t differing = 0;
 };
 Counts Counted();
 

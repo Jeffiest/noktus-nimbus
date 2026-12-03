@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -17,6 +18,7 @@
 
 #include "data/data_read.hpp"
 #include "data/model_index.hpp"
+#include "data/model_scenes.hpp"
 #include "data_fixture.hpp"
 #include "dataread.hpp"
 #include "dcdata.hpp"
@@ -139,9 +141,100 @@ TEST(ModelIndex, NamesLoadedBytesAsTheConverterDoes) {
     fs::remove_all(dir);
 }
 
+// A scene's frames from its document (route C, C2): read whole where they're as a scene file could hold them, refused otherwise, so the
+// game reads the file.
+TEST(ModelScenes, ReadsWholeScenesAndRefusesWhatTheGameCant) {
+    fs::path dir = TempDir("model_scenes_read");
+    Disc     disc = StandardDisc();
+    WriteBytes(dir / "disc.iso", MakeIso("DATA.DAT;1", disc.dat, "DATA.HD2;1", disc.hd2));
+    dcdata::Extract(dcdata::OpenArchive(dir / "disc.iso"), dir / "data", nullptr);
+
+    const nlohmann::json identity = nlohmann::json::array({1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1});
+    const nlohmann::json box = {{"min", {-1.0, -2.0, -0.0}}, {"max", {1.0, 2.0, 3.5}}};
+    const auto frame = [&](std::string name, int parent, bool mesh) {
+        nlohmann::json json = {{"name", std::move(name)}, {"parent", parent}, {"local_matrix", identity}, {"mdt", nullptr}};
+        if (mesh) {
+            json["mdt"] = 0;
+            json["bounds"] = box;
+        }
+        return json;
+    };
+    std::map<std::string, nlohmann::json> scenes = {
+        {"good",       nlohmann::json::array({frame("root", -1, false), frame("arm%41__m", 0, true)})},
+        {"long_name",  nlohmann::json::array({frame(std::string(32, 'n'), -1, false)})},
+        {"late_parent", nlohmann::json::array({frame("a", 1, false), frame("b", -1, false)})},
+        {"no_box",     nlohmann::json::array({frame("a", -1, false)})},
+        {"null_value", nlohmann::json::array({frame("a", -1, false)})},
+        {"old",        nlohmann::json::array({{{"parent", -1}, {"local_matrix", identity}, {"mdt", nullptr}}})},
+    };
+    scenes["no_box"][0]["mdt"] = 0;
+    scenes["null_value"][0]["local_matrix"][5] = nullptr;
+    nlohmann::json index = nlohmann::json::object();
+    for (const auto &[name, frames] : scenes) {
+        index[name + ".mds"] = {{"bundle", name + ".gltf"}, {"kind", "model"}};
+        const std::string document = nlohmann::json{{"kind", "model"}, {"source", name + ".mds"}, {"frames", frames}}.dump();
+        WriteBytes(dir / "data" / (name + ".game.json"), Bytes(document.begin(), document.end()));
+    }
+    // Written as text: a character's document (its kind after its models, as a datapack may order them), and documents the reader gives up
+    // on partway, each refused whole even where frames before the fault were read.
+    const std::string matrix = identity.dump();
+    const std::string one = R"({"source":"one.mds","frames":[{"parent":-1,"name":"one","local_matrix":)" + matrix + R"(}]})";
+    const std::string two = R"({"frames":[{"mdt":0,"bounds":{"max":[1,1,1],"min":[0,0,0]},"parent":-1,"name":"two","local_matrix":)" + matrix +
+                            R"(}],"source":"two.mds"})";
+    const std::map<std::string, std::string> texts = {
+        {"chara", R"({"models":[)" + one + "," + two + R"(],"resources":{"animations":[[1,2,3]]},"kind":"character"})"},
+        {"cut", R"({"kind":"model","source":"cut.mds","frames":[{"name":"a","parent":-1,"local_matrix":)" + matrix + R"(,"mdt":null},{"name":"b","par)"},
+        {"comma", R"({"kind":"character","models":[{"source":"comma.mds","frames":[{"name":"a","parent":-1,"local_matrix":)" + matrix +
+                      R"(}]},{"source":"comma_two.mds","frames":[{"name":"b" "parent":-1,"local_matrix":)" + matrix + R"(}]}]})"},
+        {"stray", R"({"kind":"model","source":"stray.mds","frames":[{"name":"a","parent":-1,"local_matrix":)" + matrix + R"(,"mdt":null}],]})"},
+    };
+    for (const auto &[name, document] : texts) {
+        WriteBytes(dir / "data" / (name + ".game.json"), Bytes(document.begin(), document.end()));
+    }
+    index["one.mds"] = {{"bundle", "chara.gltf"}, {"kind", "model"}};
+    index["two.mds"] = {{"bundle", "chara.gltf"}, {"kind", "model"}};
+    index["cut.mds"] = {{"bundle", "cut.gltf"}, {"kind", "model"}};
+    index["comma.mds"] = {{"bundle", "comma.gltf"}, {"kind", "model"}}; // read whole before the fault in the model after it
+    index["comma_two.mds"] = {{"bundle", "comma.gltf"}, {"kind", "model"}};
+    index["stray.mds"] = {{"bundle", "stray.gltf"}, {"kind", "model"}};
+    const std::string text = index.dump();
+    WriteBytes(dir / "data/models.json", Bytes(text.begin(), text.end()));
+    PathsSetDataRoot(dir / "data");
+    PathsSetSaveRoot(dir / "save");
+    DataReadReset();
+    InitCDFile();
+    model_scenes::Reset();
+
+    const auto good = model_scenes::FindByName("good.mds");
+    ASSERT_TRUE(good);
+    ASSERT_EQ(good->frames.size(), 2u);
+    EXPECT_EQ(good->frames[1].name, "armA__m");
+    EXPECT_EQ(good->frames[1].parent, 0);
+    EXPECT_FALSE(good->frames[0].bounds);
+    ASSERT_TRUE(good->frames[1].bounds);
+    EXPECT_TRUE(std::signbit((*good->frames[1].bounds)[0][2])); // -0 kept
+    EXPECT_EQ((*good->frames[1].bounds)[1][2], 3.5f);
+    EXPECT_EQ(good->frames[1].matrix[15], 1.0f);
+    const auto first = model_scenes::FindByName("one.mds");
+    const auto second = model_scenes::FindByName("two.mds");
+    ASSERT_TRUE(first && second);
+    EXPECT_EQ(first->frames[0].name, "one");
+    EXPECT_FALSE(first->frames[0].bounds);
+    ASSERT_TRUE(second->frames[0].bounds); // its box before its mesh
+    EXPECT_EQ((*second->frames[0].bounds)[1][0], 1.0f);
+    EXPECT_EQ(second->alias, "two.mds");
+    for (const char *refused : {"long_name.mds", "late_parent.mds", "no_box.mds", "null_value.mds", "old.mds", "absent.mds", "cut.mds", "comma.mds", "comma_two.mds", "stray.mds"}) {
+        EXPECT_FALSE(model_scenes::FindByName(refused)) << refused;
+    }
+
+    model_scenes::Reset();
+    DataReadReset();
+    fs::remove_all(dir);
+}
+
 // Every source models.json indexes, loaded as the game loads it (its file, then each pack member in turn, an offset into the last), is
-// named by the data layer as the index has it and holds the bytes the converter read; and every configuration in a character's pack is
-// one of its document's profiles.
+// named by the data layer as the index has it and holds the bytes the converter read; every configuration in a character's pack is one
+// of its document's profiles; and where the documents hold scenes' frames (route C, C2), every one is its file's, bit for bit.
 TEST(ModelIndex, EverySourceIsNamedAsTheGameLoadsIt) {
     const char *root = std::getenv("DC_MODEL_DATA");
     if (root == nullptr) {
@@ -186,6 +279,9 @@ TEST(ModelIndex, EverySourceIsNamedAsTheGameLoadsIt) {
     std::size_t wrong = 0;
     std::size_t profiles = 0;
     std::size_t profiles_missing = 0;
+    std::size_t scenes = 0;
+    std::size_t scenes_differing = 0;
+    std::vector<std::string> scenes_refused; // data converted with frames' names: none, where any scene is read
     for (const auto &[file, aliases] : by_file) {
         std::vector<std::uint8_t> whole;
         ASSERT_TRUE(DataReadReadFile(file, whole)) << file;
@@ -240,6 +336,55 @@ TEST(ModelIndex, EverySourceIsNamedAsTheGameLoadsIt) {
                 continue;
             }
             named++;
+            // Route C, C2: a scene's frames as its document holds them, where the data's documents do, are the file's, bit for bit.
+            if (entry.value("kind", "") == "model" && std::memcmp(start, "MDS", 4) == 0) {
+                if (const auto scene = model_scenes::FindByName(alias)) {
+                    std::uint32_t count = 0;
+                    std::memcpy(&count, start + 8, 4);
+                    std::string problem = scene->frames.size() == count ? "" : "frame count";
+                    for (std::uint32_t f = 0; problem.empty() && f < count; f++) {
+                        // MDS_OBJECT: two words, a 32-byte name, the mesh's offset, the parent, the matrix.
+                        const std::uint8_t *record = start + 16 + f * 112;
+                        const model_scenes::Frame &frame = scene->frames[f];
+                        std::int32_t mesh = 0;
+                        std::int32_t parent = 0;
+                        std::memcpy(&mesh, record + 40, 4);
+                        std::memcpy(&parent, record + 44, 4);
+                        const std::string_view record_name(reinterpret_cast<const char *>(record + 8), strnlen(reinterpret_cast<const char *>(record + 8), 32));
+                        if (record_name != frame.name || parent != frame.parent || std::memcmp(record + 48, frame.matrix.data(), 64) != 0 ||
+                            (mesh != 0) != frame.bounds.has_value()) {
+                            problem = std::format("frame {}", f);
+                        } else if (frame.bounds) {
+                            const std::uint8_t *mdt = start + mesh;
+                            std::uint32_t       vertices = 0;
+                            std::uint32_t       at_vertex = 0;
+                            std::memcpy(&vertices, mdt + 12, 4);
+                            std::memcpy(&at_vertex, mdt + 16, 4);
+                            std::array<std::array<float, 3>, 2> box{};
+                            std::memcpy(box[0].data(), mdt + at_vertex, 12);
+                            box[1] = box[0];
+                            for (std::uint32_t v = 0; v < vertices; v++) {
+                                float vertex[3];
+                                std::memcpy(vertex, mdt + at_vertex + v * 16, 12);
+                                for (int axis = 0; axis < 3; axis++) {
+                                    box[0][axis] = std::min(box[0][axis], vertex[axis]);
+                                    box[1][axis] = std::max(box[1][axis], vertex[axis]);
+                                }
+                            }
+                            if (std::memcmp(box.data(), frame.bounds->data(), sizeof(box)) != 0) {
+                                problem = std::format("frame {}'s box", f);
+                            }
+                        }
+                    }
+                    scenes++;
+                    if (!problem.empty()) {
+                        scenes_differing++;
+                        ADD_FAILURE() << alias << ": its document's frames differ from the file's: " << problem;
+                    }
+                } else {
+                    scenes_refused.push_back(alias);
+                }
+            }
             // A character's pack, whose configurations are profiles: the parent of a model the converter made a character of.
             if (entry.value("kind", "") == "model" && alias.substr(0, alias.rfind('/')).ends_with(".chr") && offset == 0) {
                 const std::string parent = alias.substr(0, alias.rfind('/'));
@@ -278,6 +423,11 @@ TEST(ModelIndex, EverySourceIsNamedAsTheGameLoadsIt) {
                 }
             }
         }
+    }
+    std::println("{} scenes' frames read from their documents, {} differing from their files, {} refused", scenes, scenes_differing,
+                 scenes_refused.size());
+    if (scenes > 0) {
+        EXPECT_TRUE(scenes_refused.empty()) << scenes_refused.size() << " scenes refused, the first " << scenes_refused.front();
     }
     std::println("{} sources named as indexed in {} files, {} not; {} configurations their characters' profiles, {} not", named,
                  by_file.size(), wrong + no_file, profiles, profiles_missing);

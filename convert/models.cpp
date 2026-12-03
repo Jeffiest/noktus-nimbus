@@ -1,6 +1,7 @@
 #include "models.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -72,6 +73,24 @@ Json FloatList(std::span<const float> values) {
 
 Json MatrixJson(const Matrix &m) {
     return FloatList(m);
+}
+
+// A frame's box as the game makes it from its mesh's vertices (dataset.cpp, CreateBBox): from the first vertex, widened by every one,
+// for the game to read rather than work out (route C). Values as the vertices hold them.
+Json MeshBounds(View mesh) {
+    const std::size_t count = Word(mesh, 12);
+    const std::size_t at = Word(mesh, 16);
+    // Read as the game reads them, whatever they hold.
+    const auto value = [&](std::size_t v, std::size_t axis) { return std::bit_cast<float>(Word(mesh, at + v * 16 + axis * 4)); };
+    std::array<float, 3> low = {value(0, 0), value(0, 1), value(0, 2)};
+    std::array<float, 3> high = low;
+    for (std::size_t v = 0; v < count; v++) {
+        for (std::size_t axis = 0; axis < 3; axis++) {
+            low[axis] = std::min(low[axis], value(v, axis));
+            high[axis] = std::max(high[axis], value(v, axis));
+        }
+    }
+    return {{"min", FloatList(low)}, {"max", FloatList(high)}};
 }
 
 std::string WithExtension(std::string_view path, std::string_view extension) {
@@ -1387,6 +1406,9 @@ Analysis Stage::AnalyzeFile(const File &file, std::vector<std::tuple<std::string
                                   {"mdt", mdt > 0 ? Json(mdts.size()) : Json()},
                                   {"reserved_u32", {Word(b, at)}},
                                   {"record_u32", {Word(b, at + 4), static_cast<std::uint32_t>(mdt)}}});
+                if (mdt > 0) {
+                    frames.back()["bounds"] = MeshBounds(b.subspan(mdt));
+                }
                 locals.push_back(matrix);
                 parents.push_back(parent);
                 if (mdt > 0) {
@@ -1769,9 +1791,6 @@ void Prune(Json &value) {
     if (value.contains("primitives") && value.contains("materials") && value.value("kind", "") != "collision") {
         value.erase("primitives");
     }
-    if (value.contains("id") && value.contains("mdt")) {
-        value.erase("name");
-    }
     for (auto &[key, child] : value.items()) {
         Prune(child);
     }
@@ -1838,9 +1857,10 @@ void Stage::PublishPair(const std::string &path, GltfDocument &gltf, Json &metad
     }
     const auto minimal = [](Json &model) {
         if (model.contains("frames") && model["frames"].is_array()) {
+            // A frame keeps its name as its scene record holds it (route C's frames are read from here), the glTF's node names
+            // being free to differ.
             for (Json &frame : model["frames"]) {
                 frame.erase("id");
-                frame.erase("name");
             }
         }
         if (model.contains("meshes") && model["meshes"].is_array()) {
