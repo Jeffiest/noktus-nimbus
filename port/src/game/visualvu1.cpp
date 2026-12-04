@@ -18,6 +18,7 @@
 #include "dataset.hpp"
 #include "mathutil.hpp"
 #include "mdt.hpp"
+#include "model_data.hpp"
 #include "mglib.hpp"
 #include "platform/load_work_profile.hpp"
 #include "render/draw3d.hpp"
@@ -298,18 +299,18 @@ CVisualVu1::CVisualVu1() {
     Initialize();
 }
 
-void CVisualMDTVu1::SetMDTDataAddress(u_int *data) {
-    this->data = data;
+void CVisualMDTVu1::SetModelData(ModelData *model) {
+    this->model = model;
 }
 
-u_int *CVisualMDTVu1::GetMDTDataAddress() {
-    return data;
+ModelData *CVisualMDTVu1::GetModelData() {
+    return model;
 }
 
 void CVisualMDTVu1::Initialize() {
     CVisualVu1::Initialize();
     copy_on_draw = false;
-    data = nullptr;
+    model = nullptr;
     vu_data_buffer[1] = nullptr;
     vu_data_buffer[0] = nullptr;
 }
@@ -321,7 +322,7 @@ CVisualMDTVu1::CVisualMDTVu1() {
 namespace {
 
 struct MdtView {
-    MDT_HEADER *header;
+    const ModelData *model;
     u_int      *strip;
     int         strips;
     float (*vertex)[4];
@@ -332,19 +333,17 @@ struct MdtView {
     int           stride;
 };
 
-MdtView View(u_int *data) {
+MdtView View(const ModelData *model) {
     MdtView view = {};
-    view.header = reinterpret_cast<MDT_HEADER *>(data);
-    auto  at = [&](int offset) { return reinterpret_cast<float (*)[4]>(reinterpret_cast<u_char *>(data) + offset); };
-    auto *mesh = reinterpret_cast<u_int *>(reinterpret_cast<u_char *>(data) + view.header->mesh_ofs);
-    view.vertex = at(view.header->vertex_ofs);
-    view.normal = at(view.header->normal[1]);
-    view.uv = view.header->uv[1] <= 0 ? view.vertex : at(view.header->uv[1]);
-    view.colour = view.header->colour_ofs <= 0 ? nullptr : at(view.header->colour_ofs);
-    view.stride = view.colour ? 4 : 3;
-    view.materials = reinterpret_cast<MDT_MATERIAL *>(reinterpret_cast<u_char *>(data) + view.header->info_ofs);
-    view.strips = static_cast<int>(mesh[2]);
-    view.strip = mesh + 4;
+    view.model = model;
+    view.vertex = model->vertex;
+    view.normal = model->normal;
+    view.uv = model->uv;
+    view.colour = model->colour;
+    view.stride = model->corner_words;
+    view.materials = model->materials;
+    view.strips = model->strip_count;
+    view.strip = model->strips;
     return view;
 }
 
@@ -699,19 +698,19 @@ int CVisualVu1::DrawVu1(u_int * /*packet*/, float (*matrix)[4], RenderInfo *info
     return 0;
 }
 
-// The model's glTF mesh where the data has one for these bytes (data/model_meshes.hpp; not with DC_GLTF_MODELS=0). Otherwise every
+// The model's glTF mesh where the data has one for its key (data/model_meshes.hpp; not with DC_GLTF_MODELS=0). Otherwise every
 // {v, n, uv[, colour]} entry of a strip becomes one vertex; strips (GS prim 4) become lists wound as their first triangle, other prims
 // are lists already. A strip whose material is -1 keeps the previous strip's material and texture, as VU1's memory did.
-int CVisualVu1::CreateVUdataFromMDT(u_int *block, u_int *data, int /*unknown0*/, int /*unknown1*/) {
+int CVisualVu1::CreateVUdata(u_int *block, const ModelData *model) {
     const dc::platform::load_profile::Span profile(dc::platform::load_profile::Kind::Visual);
     vu_data = block;
     vu_size = kDraw3DBlockQuads;
     Draw3DVisual &visual = Draw3DRegisterVisual(block, false);
-    MdtView       view = View(data);
+    MdtView       view = View(model);
     visual.vertex_colour = view.colour != nullptr;
 
     std::vector<TextureRun> runs;
-    const std::shared_ptr<const data::model_meshes::Mesh> gltf = data::model_meshes::On() ? data::model_meshes::Find(data) : nullptr;
+    const std::shared_ptr<const data::model_meshes::Mesh> gltf = data::model_meshes::On() ? data::model_meshes::FindByKey(model->mesh_key) : nullptr;
     const bool                                            from_gltf = gltf && BuildFromGltf(visual, view, *gltf, runs);
     if (!from_gltf) {
         BuildFromMdt(visual, view, runs);
@@ -720,7 +719,7 @@ int CVisualVu1::CreateVUdataFromMDT(u_int *block, u_int *data, int /*unknown0*/,
         static std::size_t drawn[2] = {0, 0};
         drawn[from_gltf ? 1 : 0]++;
         if (!from_gltf) {
-            std::println(stderr, "gltf models check: an MDT of {} bytes is drawn from its MDT: {}", view.header->size,
+            std::println(stderr, "gltf models check: an MDT of {} vertices is drawn from its MDT: {}", view.model->vertex_num,
                          gltf ? "its glTF doesn't fit it" : "the data has no glTF for it");
         }
         if ((drawn[0] + drawn[1]) % 100 == 0) {
@@ -791,7 +790,7 @@ void TakeStripMaterial(Draw3DStrip &current, MDT_MATERIAL &entry) {
 // The model's glTF mesh (data/model_meshes.hpp): its welded vertices, a strip for each run of a material, each vertex remembering the MDT
 // entries the game rewrites it from. False, with nothing built, where the glTF doesn't fit the MDT in memory.
 bool BuildFromGltf(Draw3DVisual &visual, const MdtView &view, const data::model_meshes::Mesh &mesh, std::vector<TextureRun> &runs) {
-    const auto material_count = static_cast<uint32_t>(std::max(view.header->uv[2], 0));
+    const auto material_count = static_cast<uint32_t>(std::max(view.model->material_num, 0));
     if (mesh.colours.empty() != (view.colour == nullptr) ||
         std::ranges::any_of(mesh.runs, [&](const data::model_meshes::Run &run) { return run.material && *run.material >= material_count; })) {
         return false;
@@ -904,7 +903,7 @@ bool MorphOnGpu(Draw3DVisual &visual, const MdtView &view, const void *self, con
         std::vector<uint32_t>                          moved_set;
         for (const Mot_List *channel = head; channel != nullptr && channel->frame == head->frame; channel = channel->next) {
             if (channel->type != MOTION_KEY_VERTEX || channel->key_count != head->key_count || channel->target == 0 ||
-                channel->target > static_cast<u32>(view.header->vertex_num)) {
+                channel->target > static_cast<u32>(view.model->vertex_num)) {
                 return false;
             }
             moved[channel->target - 1] = channel;
@@ -1093,14 +1092,14 @@ void RemakeFromSources(Draw3DVisual &visual, const MdtView &view, bool posed);
 
 // Retail rewrites positions, colours and materials in place after skinning, morphs and material
 // animation; normals and UVs stay as built.
-int CVisualVu1::CreateVUdataFromMDTRemake(u_int *block, u_int *data, int /*unknown0*/) {
+int CVisualVu1::RemakeVUdata(u_int *block, ModelData *model) {
     vu_data = block;
     vu_size = kDraw3DBlockQuads;
     Draw3DVisual *visual = Draw3DFindVisual(block);
     if (visual == nullptr) {
         return vu_size;
     }
-    MdtView view = View(data);
+    MdtView view = View(model);
     // Skinned on the GPU (skin_draw.hpp): the mesh made skinned the first time, from its vertices as built, then posed from the game's bones. One
     // already rewritten, or whose indices weren't kept, stays rewritten.
     const skin_draw::Skin *skin = skin_draw::On() && !visual->skin_refused ? skin_draw::Posed(this) : nullptr;
@@ -1235,10 +1234,10 @@ int CVisualMDTVu1::DrawVu1(sceVif1Packet * /*packet*/, float (*matrix)[4], Rende
 }
 
 int CVisualMDTVu1::RemakeData(u_int * /*block*/) {
-    if (data == nullptr) {
+    if (model == nullptr) {
         return 0;
     }
-    return CreateVUdataFromMDTRemake(vu_data_buffer[0], data, 1);
+    return RemakeVUdata(vu_data_buffer[0], model);
 }
 
 } // namespace dc::game

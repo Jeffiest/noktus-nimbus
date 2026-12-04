@@ -1,10 +1,12 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <optional>
 
 #include "bits64_fixture.hpp"
 #include "mds.hpp"
 #include "mdt.hpp"
+#include "model_data.hpp"
 #include "visual.hpp"
 
 namespace dc::test {
@@ -27,7 +29,9 @@ TEST(Bits64Placement, CreateVisualKeepsTheVisualClearOfItsBlock) {
             header->vertex_ofs = 64;
             header->mesh_ofs = 64;
 
-            CVisualMDTVu1 *visual = CreateVisual(data.data(), &arena.alloc, attr);
+            const std::optional<ModelSource> source = ModelSourceOfMDT(data.data());
+            ASSERT_TRUE(source);
+            CVisualMDTVu1 *visual = CreateVisual(*source, &arena.alloc, attr);
 
             ASSERT_NE(visual, nullptr);
             const std::size_t size = attr == 0 ? sizeof(CVisualVu1) : sizeof(CVisualMDTVu1);

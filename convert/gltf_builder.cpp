@@ -179,6 +179,18 @@ std::size_t GltfBuilder::Joints(std::span<const std::uint16_t> values) {
     return doc["accessors"].size() - 1;
 }
 
+std::size_t GltfBuilder::Words(std::span<const std::uint32_t> values) {
+    Align();
+    const std::size_t offset = buffer_.size();
+    buffer_.resize(offset + values.size() * 4);
+    for (std::size_t i = 0; i < values.size(); i++) {
+        PutWord(buffer_, offset + i * 4, values[i]);
+    }
+    Json &views = doc["bufferViews"];
+    views.push_back({{"buffer", 0}, {"byteOffset", offset}, {"byteLength", values.size() * 4}});
+    return views.size() - 1;
+}
+
 std::size_t GltfBuilder::Indices(std::span<const std::uint32_t> values) {
     Align();
     // An index buffer may not hold its type's largest value, which restarts a strip.

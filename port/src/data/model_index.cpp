@@ -26,6 +26,7 @@ struct Index {
     std::unordered_map<std::string, Entry>       entries;
     std::unordered_map<std::string, std::string> bundles;  // a source's folded parent, its bundle
     std::map<std::string, std::set<std::string>> profiles; // a document's profiles, read when first asked
+    std::unordered_map<std::string, bool>        converted; // a source's loaded bytes are those converted, once asked
 };
 
 std::mutex lock;
@@ -67,6 +68,15 @@ void Fresh() {
             }
             if (value.contains("crc32") && value["crc32"].is_number_unsigned()) {
                 entry.crc32 = value["crc32"].get<std::uint32_t>();
+            }
+            if (value.contains("records") && value["records"].is_object() && value["records"].value("offset", nlohmann::json()).is_number_unsigned()) {
+                const nlohmann::json &records = value["records"];
+                const auto            count = [&](const char *key) { return records.contains(key) && records[key].is_number_unsigned() ? records[key].get<std::uint64_t>() : 0; };
+                entry.records = MotionPlace{.offset = records["offset"].get<std::uint64_t>(),
+                                            .channels = count("channels"),
+                                            .keys = count("keys"),
+                                            .matrices = count("matrices"),
+                                            .bind = records.contains("matrices")};
             }
             if (value.contains("size") && value["size"].is_number_unsigned()) {
                 entry.size = value["size"].get<std::uint64_t>();
@@ -128,6 +138,32 @@ std::optional<std::string> AliasOf(const void *bytes) {
         alias += std::format("#offset:{}", source.offset - start);
     }
     return alias;
+}
+
+bool Converted(const void *bytes, const Entry &entry) {
+    if (bytes == nullptr || !entry.size || !entry.crc32) {
+        return false;
+    }
+    {
+        std::lock_guard guard(lock);
+        Fresh();
+        if (const auto known = index.converted.find(Fold(entry.alias)); known != index.converted.end()) {
+            return known->second;
+        }
+    }
+    // As many bytes as the source had, within the loaded member or file, and the same CRC-32.
+    DataReadSource source;
+    bool           same = false;
+    if (DataReadSourceRange(bytes, 1, source)) {
+        const std::uint64_t start = source.member_source_offsets.empty() ? 0 : source.member_source_offsets.back();
+        const std::uint64_t end = source.member_sizes.empty() ? start + source.range_size : start + source.member_sizes.back();
+        const std::uint64_t held = end > source.offset ? end - source.offset : 0;
+        same = held >= *entry.size &&
+               Crc32({static_cast<const std::uint8_t *>(bytes), static_cast<std::size_t>(*entry.size)}) == *entry.crc32;
+    }
+    std::lock_guard guard(lock);
+    index.converted[Fold(entry.alias)] = same;
+    return same;
 }
 
 std::optional<Entry> Find(std::string_view alias) {

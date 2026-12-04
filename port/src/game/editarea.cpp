@@ -5,7 +5,9 @@
 #include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <print>
 #include <span>
+#include <utility>
 
 #include "collision.hpp"
 #include "editground.hpp"
@@ -13,6 +15,7 @@
 #include "framevu1.hpp"
 #include "mapparts.hpp"
 #include "mdt.hpp"
+#include "model_data.hpp"
 #include "mglib.hpp"
 #include "rect.hpp"
 #include "vector3.hpp"
@@ -433,20 +436,29 @@ void CEditArea::RemakeGrid() {
         return;
     }
 
-    auto *model = reinterpret_cast<MDT_HEADER *>(visual->GetMDTDataAddress());
+    ModelData *model = visual->GetModelData();
 
     if (model == nullptr) {
         return;
     }
 
-    // Each cell owns four consecutive overlay vertices, cells laid out row by row.
-    auto                          *first_vertex = reinterpret_cast<sceVu0FVECTOR *>(reinterpret_cast<std::byte *>(model) + model->vertex_ofs);
-    const std::span<sceVu0FVECTOR> vertices(first_vertex,
-                                            static_cast<std::size_t>(std::max(width * height, 0)) * 4);
+    // Each cell owns four consecutive overlay vertices, cells laid out row by row. Retail wrote past a grid model holding fewer, into the
+    // rest of its copy; only the cells it holds are rewritten.
+    const int cells = std::min(std::max(width * height, 0), model->vertex_held / 4);
+    if (cells < width * height) {
+        static bool said = false;
+        if (!std::exchange(said, true)) {
+            std::println(stderr, "Georama grid: its model holds {} of {} cells' vertices", cells, width * height);
+        }
+    }
+    const std::span<sceVu0FVECTOR> vertices(model->vertex, static_cast<std::size_t>(cells) * 4);
 
     for (int x = 0; x < width; x++) {
         for (int y = 0; y < height; y++) {
-            const auto     index = static_cast<std::size_t>(x + y * width) * 4;
+            const auto index = static_cast<std::size_t>(x + y * width) * 4;
+            if (index >= vertices.size()) {
+                continue;
+            }
             sceVu0FVECTOR &origin = vertices[index];
 
             if (GetCode(x, y) == 0x81) {

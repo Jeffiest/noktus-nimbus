@@ -2,6 +2,7 @@
 
 namespace dc::game {
 struct RenderInfo;
+struct ModelData;
 } // namespace dc::game
 
 namespace dc::render {
@@ -29,7 +30,7 @@ struct ShadowClipTriangle {
  * perspective, light_direction column 0, shadow_point, shadow_normal and near[2]. Returns how many
  * triangles the pass has, which may exceed capacity.
  */
-int ShadowClipBuild(ShadowClipTriangle *out, int capacity, unsigned int *model_data, game::RenderInfo *info,
+int ShadowClipBuild(ShadowClipTriangle *out, int capacity, const game::ModelData *model, game::RenderInfo *info,
                     float (*matrix)[4], int pass);
 
 } // namespace dc::render

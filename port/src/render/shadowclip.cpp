@@ -8,6 +8,7 @@
 #include "character.hpp"
 #include "mathutil.hpp"
 #include "mdt.hpp"
+#include "model_data.hpp"
 #include "renderinfo.hpp"
 #include "vu0_ops.hpp"
 
@@ -15,9 +16,9 @@ namespace dc::render {
 
 using namespace dc::game;
 
-int ShadowClipBuild(ShadowClipTriangle *out, int capacity, unsigned int *model_data, RenderInfo *info,
+int ShadowClipBuild(ShadowClipTriangle *out, int capacity, const ModelData *model, RenderInfo *info,
                     float (*matrix)[4], int pass) {
-    if (model_data == nullptr) {
+    if (model == nullptr) {
         return 0;
     }
 
@@ -57,9 +58,7 @@ int ShadowClipBuild(ShadowClipTriangle *out, int capacity, unsigned int *model_d
     MulMatrix(shadow_to_eye, info->view_scaled, shadow_matrix);
     sceVu0CopyMatrix(clip, info->perspective);
 
-    auto *model = reinterpret_cast<MDT_HEADER *>(model_data);
-    auto *shadow = reinterpret_cast<MDT_SHADOW *>(reinterpret_cast<unsigned char *>(model) + model->mesh_ofs);
-    auto *vertices = reinterpret_cast<sceVu0FVECTOR *>(reinterpret_cast<unsigned char *>(model) + model->vertex_ofs);
+    auto *vertices = model->vertex;
 
     std::vector<std::array<float, 4>> eye(model->vertex_num);
     std::vector<std::array<float, 4>> projected(model->vertex_num);
@@ -70,9 +69,10 @@ int ShadowClipBuild(ShadowClipTriangle *out, int capacity, unsigned int *model_d
     }
 
     int   total = 0;
-    auto *corner = reinterpret_cast<MDT_SVERTEX *>(shadow->shape);
+    // A shadow model's strips are its shapes (MDT_SSHAPE).
+    auto *corner = reinterpret_cast<MDT_SVERTEX *>(model->strips);
 
-    for (int shape_index = 0; shape_index < shadow->shape_num; shape_index++) {
+    for (int shape_index = 0; shape_index < model->strip_count; shape_index++) {
         int index_num = reinterpret_cast<MDT_SSHAPE *>(corner)->index_num;
         corner = reinterpret_cast<MDT_SSHAPE *>(corner)->vertex;
 

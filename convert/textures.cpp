@@ -558,7 +558,8 @@ std::vector<File> Files(const fs::path &data) {
         }
         // The conversion's own outputs, and a root manifest.txt, which Kazarov leaves out too.
         if (name.ends_with(".gltf") || name.ends_with(".gltf.bin") || name.ends_with(".game.json") ||
-            (it.depth() == 0 && (name == "models.json" || name == "model_meshes.json" || name == "models.stripped" || name == "manifest.txt"))) {
+            (it.depth() == 0 && (name == "models.json" || name == "model_meshes.json" || name == "models.stripped" || name == "manifest.txt" ||
+                                  name == "motion_records.bin"))) {
             continue;
         }
         files.push_back({Text(it->path().lexically_relative(data)), it->path(), it->file_size(kind)});

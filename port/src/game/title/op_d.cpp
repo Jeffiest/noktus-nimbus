@@ -25,6 +25,7 @@
 #include "mathutil.hpp"
 #include "mds.hpp"
 #include "mdt.hpp"
+#include "model_data.hpp"
 #include "mglib.hpp"
 #include "renderinfo.hpp"
 #include "snd.hpp"
@@ -535,15 +536,16 @@ static void SkyColor(CFrameVu1 *frame) {
         return;
     }
 
-    auto *model = reinterpret_cast<MDT_HEADER *>(visual->GetMDTDataAddress());
-
-    if (model == nullptr || model->colour_count == 0) {
-        return;
-    }
+    ModelData *model = visual->GetModelData();
 
     constexpr int vertex_count = 32;
 
-    std::span     colors{reinterpret_cast<sceVu0FVECTOR *>(reinterpret_cast<char *>(model) + model->colour_ofs), vertex_count};
+    if (model == nullptr || model->colour_count == 0 || model->colour == nullptr) {
+        return;
+    }
+
+    // Retail wrote past a sky model holding fewer colours, into the rest of its copy; only those it holds are set.
+    std::span     colors{model->colour, static_cast<std::size_t>(std::min(model->colour_held, vertex_count))};
     sceVu0FVECTOR sky_color = {50.0f, 100.0f, 255.0f, 0.0f};
     sceVu0FVECTOR band_color = {255.0f, 255.0f, 255.0f, 0.0f};
 
@@ -554,7 +556,7 @@ static void SkyColor(CFrameVu1 *frame) {
     band_color[1] = band_color[1] / 128.0f;
     band_color[2] = band_color[2] / 128.0f;
 
-    for (int i = 0; i < vertex_count; i++) {
+    for (std::size_t i = 0; i < colors.size(); i++) {
         const sceVu0FVECTOR &source = i % 4 < 2 ? sky_color : band_color;
 
         colors[i][0] = source[0];

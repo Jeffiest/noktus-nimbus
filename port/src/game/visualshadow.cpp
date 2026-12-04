@@ -19,6 +19,7 @@
 #include "dataset.hpp"
 #include "mathutil.hpp"
 #include "mdt.hpp"
+#include "model_data.hpp"
 #include "mglib.hpp"
 #include "render/draw3d.hpp"
 #include "render/passes.hpp"
@@ -629,19 +630,18 @@ bool DirectShadowClipEnabled() {
     return enabled;
 }
 
-int BuildSelectedShadowVolume(Volume &volume, const Projection &projection, unsigned int *model_data,
+int BuildSelectedShadowVolume(Volume &volume, const Projection &projection, const ModelData *model,
                               const RenderInfo &info, float (*matrix)[4], float near_cap) {
     sceVu0FVECTOR light = {info.light_direction[0][0], info.light_direction[1][0], info.light_direction[2][0], 0.0f};
     sceVu0FMATRIX transpose;
     sceVu0FVECTOR local_light;
     sceVu0TransposeMatrix(transpose, matrix);
     sceVu0ApplyMatrix(local_light, transpose, light);
-    auto *model = reinterpret_cast<MDT_HEADER *>(model_data);
-    auto *shadow = reinterpret_cast<MDT_SHADOW *>(reinterpret_cast<unsigned char *>(model) + model->mesh_ofs);
-    auto *vertices = reinterpret_cast<sceVu0FVECTOR *>(reinterpret_cast<unsigned char *>(model) + model->vertex_ofs);
-    auto *corner = reinterpret_cast<MDT_SVERTEX *>(shadow->shape);
+    // A shadow model's strips are its shapes (MDT_SSHAPE): a corner's words its vertex, a spare and its edge flag.
+    auto *vertices = model->vertex;
+    auto *corner = reinterpret_cast<MDT_SVERTEX *>(model->strips);
     int   selected = 0;
-    for (int shape = 0; shape < shadow->shape_num; ++shape) {
+    for (int shape = 0; shape < model->strip_count; ++shape) {
         const int index_count = reinterpret_cast<MDT_SSHAPE *>(corner)->index_num;
         corner = reinterpret_cast<MDT_SSHAPE *>(corner)->vertex;
         for (int emitted = 0; emitted < index_count; emitted += 3, corner += 3) {
@@ -696,7 +696,7 @@ int CVisualShadow::DrawVu1(u_int *packet, float (*matrix)[4], RenderInfo *info, 
         const bool trace = ShadowVolumePhasesEnabled();
         const auto start = trace ? ShadowVolumeClock::now() : ShadowVolumeClock::time_point{};
         ActiveData->Align64();
-        ActiveData->Alloc(CreateVUdataShadowCLIP(reinterpret_cast<u_int *>(ActiveData->base + static_cast<ptrdiff_t>(ActiveData->used) * 16), data,
+        ActiveData->Alloc(CreateVUdataShadowCLIP(reinterpret_cast<u_int *>(ActiveData->base + static_cast<ptrdiff_t>(ActiveData->used) * 16), model,
                                                  info, matrix));
         const auto built = trace ? ShadowVolumeClock::now() : ShadowVolumeClock::time_point{};
         auto       assembled = built;
@@ -814,19 +814,17 @@ int CVisualShadow::DrawVu1(sceVif1Packet * /*packet*/, float (*matrix)[4], Rende
 }
 
 // The shadow mesh's triangles, three model-space corners each, for the fast programs to extrude.
-int CVisualShadow::CreateVUdataShadow(u_int *block, u_int *model_data) {
-    if (block == nullptr || model_data == nullptr) {
+int CVisualShadow::CreateVUdataShadow(u_int *block, const ModelData *model) {
+    if (block == nullptr || model == nullptr) {
         return 0;
     }
     vu_data = block;
     vu_size = kDraw3DBlockQuads;
     Draw3DVisual &visual = Draw3DRegisterVisual(block, false);
 
-    auto *model = reinterpret_cast<MDT_HEADER *>(model_data);
-    auto *shadow = reinterpret_cast<MDT_SHADOW *>(reinterpret_cast<u_char *>(model) + model->mesh_ofs);
-    auto *vertices = reinterpret_cast<sceVu0FVECTOR *>(reinterpret_cast<u_char *>(model) + model->vertex_ofs);
-    auto *corner = reinterpret_cast<MDT_SVERTEX *>(shadow->shape);
-    for (int shape = 0; shape < shadow->shape_num; shape++) {
+    auto *vertices = model->vertex;
+    auto *corner = reinterpret_cast<MDT_SVERTEX *>(model->strips);
+    for (int shape = 0; shape < model->strip_count; shape++) {
         int index_num = reinterpret_cast<MDT_SSHAPE *>(corner)->index_num;
         corner = reinterpret_cast<MDT_SSHAPE *>(corner)->vertex;
         for (int emitted = 0; emitted + 3 <= index_num; emitted += 3, corner += 3) {
@@ -858,15 +856,15 @@ int CVisualShadow::CreateVUdataShadow(u_int *block, u_int *model_data) {
 }
 
 int CVisualShadow::RemakeData(u_int * /*block*/) {
-    if (data == nullptr) {
+    if (model == nullptr) {
         return 0;
     }
-    return CreateVUdataShadow(vu_data_buffer[DBuffID], data);
+    return CreateVUdataShadow(vu_data_buffer[DBuffID], model);
 }
 
 // This frame's volume of the selected triangles, in eye space: the faces both passes draw, those
 // only subtracted and the near-plane sections, as the record's three strips.
-int CVisualShadow::CreateVUdataShadowCLIP(u_int *block, u_int *model_data, RenderInfo *info, float (*matrix)[4]) {
+int CVisualShadow::CreateVUdataShadowCLIP(u_int *block, const ModelData *model_data, RenderInfo *info, float (*matrix)[4]) {
     if (model_data == nullptr) {
         return 0;
     }

@@ -12,6 +12,8 @@ class CCollisionMDT;
 class CFrame;
 class CFrameVu1;
 class CVisualMDTVu1;
+struct ModelSource;
+struct CollisionSource;
 
 /**
  * Header of a scene file: one fixed-size record per object follows it, then the model files those
@@ -103,13 +105,13 @@ CFrame *CopyFrame(CFrame *frame, CDataAlloc2<1> *alloc);
 void LoadLODData(CFrameVu1 **frame, char **name, u_int *data, int attr);
 
 /**
- * Turns one model file into the visual that draws it.
+ * Turns one model's host data (model_data.hpp: from its converted records, or its MDT) into the visual that draws it.
  */
-CVisualMDTVu1 *CreateVisual(u_int *data, CDataAlloc2<1> *alloc, int attr);
+CVisualMDTVu1 *CreateVisual(const ModelSource &source, CDataAlloc2<1> *alloc, int attr);
 
 /**
  * Turns one collision model file into the object that answers queries about it.
  */
-CCollisionMDT *CreateCollisionMDT(u_int *data, CDataAlloc2<1> *alloc);
+CCollisionMDT *CreateCollisionMDT(const CollisionSource &source, CDataAlloc2<1> *alloc);
 
 } // namespace dc::game

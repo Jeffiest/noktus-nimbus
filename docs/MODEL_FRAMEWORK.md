@@ -275,6 +275,42 @@ path before that path goes, until the disc's model files leave the data. Built s
   PAL disc, reconverted: all 6,723 scenes' frames are their files', bit for bit, and none refused
   (`ModelIndex.EverySourceIsNamedAsTheGameLoadsIt`, 2026-12-03). Data converted before has no names or boxes there, and the game reads
   the files.
+- **C3, meshes, and C4, collision** (`port/include/game/model_data.hpp`, `port/src/data/mesh_records.hpp`): what the game's logic reads
+  of a mesh by the MDT's own numbering, which the glTF's welded vertices can't give back, is published beside it as **records**: buffer
+  views of the bundle's buffer that no accessor uses, named from the document's mesh entry (`records`). A drawn or shadow mesh's:
+  `counts` (the header's vertices, normals, colours, texture coordinates, materials), `positions`, `normals`, `uvs` (null where the MDT
+  indexes its positions in their place) and `colours` (null where it has none), four words an entry and each as far as any strip reads
+  it (past the header's count where the disc relies on the bytes after), `materials` (MDT_MATERIAL's 24 words each), `strips` (each a
+  kind, a corner count and a material or -1, then 3 or 4 words a corner: position, normal, texture coordinate, colour; a shadow model's
+  shapes are strips of three words a corner, its vertex, a spare and its edge flag), `strip_count`, and `key`, the MDT's bytes' key by
+  which `model_meshes.json` finds its glTF mesh. A collision mesh's: `vertex_count`, `polygon_count`, `positions`, `polygons` (five
+  words each: three positions, the attribute record or -1, a spare) and `info` (the attribute records' four words each, null where the
+  MDT has no table). They are the disc's words: interim, until each reader is replaced by a system of its own (section 9), as the game's
+  in-memory shapes are after 1.0.
+  The game holds a kept model's as `ModelData`, and a collision mesh's as `CollisionData`: plain data in the arena where the MDT's copy
+  was, made from the records where the scene's document has them, else from the MDT. Every reader moved to them: the motion keys,
+  `MotionProc2`'s skinning and its base vertices, the remake, morphs on the GPU and the CPU, the skin's set-up and its check, the shadow
+  model's volume at load, remake and every clipped draw, the shadow's edge flags (set on its host data now, no longer in the file's
+  bytes), cloth's grid and Enhanced cloth's body, the Georama grid, the skies' colours in towns and the attract movie, and every
+  collision query. A drawn mesh finds its glTF mesh by the key the data carries. What retail did past an array (a sky of fewer than 32
+  colours, a grid of fewer vertices than its cells, a cloth strip naming no material, which read the bytes before the table) now stays
+  within it: only what's held is written, and the strip keeps the material before it. `mesh_records` refuses records a reader couldn't
+  index unchecked (a corner past a stream, a material past the count, a view of another buffer or of part entries), and the MDT is read.
+  A collision triangle naming a position the mesh doesn't hold is left out, the rest kept, where retail read whatever lay there. Every
+  document and record is read only for the very bytes it was converted from, as many and of the same CRC-32 as `models.json` says (once
+  a source a data generation), so a datapack's own file for a source is the game's to read. With `DC_ROUTE_C_CHECK=1` both are made and
+  compared. On the PAL disc, reconverted (2026-12-03): all 45,775 meshes' records (4,874 of them collision meshes) are their MDTs' as
+  the game reads them, bit for bit, none missing; the host data takes 258.6 MB where the MDTs' copies took 262.4 MB, no model more than
+  96 bytes over its copy. The tour's 393 stops ran clean both ways, every load resolved, the pictures the disc's but where a stop's play
+  depends on how long its loads take (d5_f008_back).
+- **C5, motions** (`port/src/data/motion_records.hpp`): each motion's, weights' and bind pose's words as `CreateAnimeDataEX` copies
+  them, in one store at the data's root, `motion_records.bin` (a header first: "MREC", its version, its words), in their sources' order;
+  each `models.json` entry says where its own lie (`records`: `offset`, and `channels` and `keys`, or `matrices`). A channel is its
+  frame, target, type and key count; the keys follow every channel's, eight words each (Mot_Key), in order; a bind pose is its matrices'
+  words. The game builds its key lists and bind matrices from them as from the file (the same allocations in the same order), or from
+  the file where the data has none; with the check on, each is compared with the file word for word first. The glTF's clips stay what's
+  drawn and exported: the records are what the game's logic plays, until animation is replaced after 1.0 (section 9). On the PAL disc,
+  reconverted: all 5,232 sources' records are their files' words, none missing (363 MB, as the files).
 
 Until then `port/src/data/model_gltf.cpp` rebuilt a model's records from its bundle, byte for byte, and the game read those in
 place of the disc's; layout 2 (section 4, "Drawn as the game draws") removed it. As it did:

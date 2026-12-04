@@ -21,6 +21,15 @@ namespace dc::data::model_index {
 
 /** One of models.json's sources: its bundle, what it is there (model, animations, bind_poses, weights, motion_channels, cloths, children)
  * and which, and its bytes' CRC-32 and size where the converter recorded them. */
+/** Where a motion's, weights' or bind pose's records lie in motion_records.bin (route C, C5): channels' and keys' counts, or matrices'. */
+struct MotionPlace {
+    std::uint64_t offset = 0;
+    std::uint64_t channels = 0;
+    std::uint64_t keys = 0;
+    std::uint64_t matrices = 0;
+    bool          bind = false;
+};
+
 struct Entry {
     std::string                  alias;
     std::string                  bundle;
@@ -28,6 +37,7 @@ struct Entry {
     std::optional<std::size_t>   index;
     std::optional<std::uint32_t> crc32;
     std::optional<std::uint64_t> size;
+    std::optional<MotionPlace>   records;
 };
 
 /** The name of the loaded bytes at `bytes`, as the converter names them; none where the data layer can't tell where they came from. */
@@ -36,6 +46,12 @@ std::optional<std::string> AliasOf(const void *bytes);
 /** models.json's entry for a name, ASCII case aside; a whole file's name also finds a model the converter found at its start
  * ("#offset:0"). */
 std::optional<Entry> Find(std::string_view alias);
+
+/**
+ * Whether the loaded bytes at `bytes` are those `entry` was converted from: as many within their member or file, and the same CRC-32
+ * (asked once a source a data generation). Route C reads a source's documents only then, so a datapack's own file for it is played.
+ */
+bool Converted(const void *bytes, const Entry &entry);
 
 /** A configuration's profile: its character's document, as the data keeps it, and the profile's name in it. */
 struct Profile {

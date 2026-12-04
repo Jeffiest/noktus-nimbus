@@ -232,9 +232,9 @@ int scissior(float out[][4], float first[][4], float second[][4], float near_z) 
     return count;
 }
 
-void CVisualVu1::SetMDTDataAddress(unsigned int * /*data*/) {}
+void CVisualVu1::SetModelData(ModelData * /*model*/) {}
 
-unsigned int *CVisualVu1::GetMDTDataAddress() {
+ModelData *CVisualVu1::GetModelData() {
     return nullptr;
 }
 

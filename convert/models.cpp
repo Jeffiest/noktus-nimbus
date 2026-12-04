@@ -159,7 +159,7 @@ std::vector<File> ModelFiles(const fs::path &data) {
             continue;
         }
         if (name.ends_with(".gltf") || name.ends_with(".gltf.bin") || name.ends_with(".game.json") ||
-            (it.depth() == 0 && (name == "models.json" || name == "model_meshes.json" || name == "models.stripped"))) {
+            (it.depth() == 0 && (name == "models.json" || name == "model_meshes.json" || name == "models.stripped" || name == "motion_records.bin"))) {
             continue;
         }
         files.push_back({Text(it->path().lexically_relative(data)), it->path(), it->file_size(kind)});
@@ -495,6 +495,9 @@ private:
     std::map<std::string, std::vector<std::pair<std::string, Json>>> index_; // each sidecar's sources, in its order
     std::map<std::string, std::vector<DrawnMesh>>                  drawn_; // each bundle's drawn meshes, as last published
     std::set<std::string>                                          written_;
+    mutable std::mutex                                             motion_lock_;
+    mutable std::map<std::string, std::pair<std::vector<std::uint32_t>, Json>> motion_records_; // route C (C5): each motion's, weights'
+                                                                                                // and bind pose's words, by its source
     mutable std::mutex                                             detail_lock_;
     mutable std::set<std::string>                                  detail_pictures_; // what world models' materials use, by first level
     mutable std::set<std::pair<std::string, std::string>>          detail_names_;    // and the textures' names they use, by area
@@ -859,6 +862,37 @@ Json Stage::Material(GltfBuilder &gltf, View b, std::size_t at, const FrameCodes
             {"record_u32", record}};
 }
 
+// Route C (C5): a motion's or weights' channels as CreateAnimeDataEX copies them, each channel's frame, target, type and key count, then
+// every key's eight words in order; a bind pose's matrices' words, as it copies them whole. The words, and what they hold.
+std::pair<std::vector<std::uint32_t>, Json> MotionRecords(const Resource &resource) {
+    const View                 b = resource.data;
+    std::vector<std::uint32_t> words;
+    if (AliasExtension(resource.alias) == "bbp") {
+        for (std::size_t at = 0; at + 4 <= b.size(); at += 4) {
+            words.push_back(Word(b, at));
+        }
+        return {std::move(words), {{"matrices", b.size() / 64}}};
+    }
+    std::vector<std::uint32_t> keys;
+    std::size_t                channels = 0;
+    for (std::size_t at = 0; !b.empty();) {
+        const std::size_t count = Word(b, at + 16);
+        words.insert(words.end(), {Word(b, at), Word(b, at + 4), Word(b, at + 8), static_cast<std::uint32_t>(count)});
+        for (std::size_t i = 0; i < count * 8; i++) {
+            keys.push_back(Word(b, at + 32 + i * 4));
+        }
+        channels++;
+        const std::uint32_t more = Word(b, at + 20);
+        at += 32 + count * 32;
+        if (more == 0) {
+            break;
+        }
+    }
+    const std::size_t key_count = keys.size() / 8;
+    words.insert(words.end(), keys.begin(), keys.end());
+    return {std::move(words), {{"channels", channels}, {"keys", key_count}}};
+}
+
 // A collision MDT: its triangles as one mesh, each triangle's attribute record and the records themselves in the sidecar.
 Json CollisionMesh(GltfBuilder &gltf, View b, std::size_t frame, const std::vector<std::array<std::uint32_t, 5>> &polygons) {
     const std::size_t               vertex_count = Word(b, 12);
@@ -905,8 +939,28 @@ Json CollisionMesh(GltfBuilder &gltf, View b, std::size_t frame, const std::vect
                                           {info_offset, info_offset + info_count * 16}})) {
         padding.push_back(word);
     }
+    // Route C (C4): what the game's collision reads, as the disc's words: the positions, the triangles' records (three positions, the
+    // attribute record or -1, a spare word) and the attribute records, where the MDT has them.
+    std::vector<std::uint32_t> position_words(vertex_count * 4);
+    for (std::size_t i = 0; i < position_words.size(); i++) {
+        position_words[i] = Word(b, vertex_offset + i * 4);
+    }
+    std::vector<std::uint32_t> polygon_words;
+    for (const auto &polygon : polygons) {
+        polygon_words.insert(polygon_words.end(), polygon.begin(), polygon.end());
+    }
+    std::vector<std::uint32_t> info_words(info_count * 4);
+    for (std::size_t i = 0; i < info_words.size(); i++) {
+        info_words[i] = Word(b, info_offset + i * 4);
+    }
+    const Json records = {{"vertex_count", vertex_count},
+                          {"polygon_count", polygons.size()},
+                          {"positions", gltf.Words(position_words)},
+                          {"polygons", gltf.Words(polygon_words)},
+                          {"info", info_offset != 0 ? Json(gltf.Words(info_words)) : Json()}};
     return {{"frame", frame},
             {"kind", "collision"},
+            {"records", records},
             {"vertex_count", vertex_count},
             {"primitives", Json::array()},
             {"materials", Json::array()},
@@ -1102,6 +1156,8 @@ Json Stage::Mesh(GltfBuilder &gltf, View b, std::size_t frame, const FrameCodes 
     std::size_t                at = face + Word(b, face + 4);
     const std::size_t          strips = Word(b, face + 8);
     const std::array<bool, 4>  enabled = {true, true, true, has_colours};
+    const std::size_t          strips_begin = at;
+    std::array<std::size_t, 4> reach = counts; // each stream's entries as far as a strip reads them
     for (std::size_t strip = 0; strip < strips; strip++) {
         const std::uint32_t kind = Word(b, at);
         const std::size_t   corners = Word(b, at + 4);
@@ -1134,6 +1190,9 @@ Json Stage::Mesh(GltfBuilder &gltf, View b, std::size_t frame, const FrameCodes 
                     Fail("stream {} index {} of {} is past what a vertex's source can say", s, id, alias);
                 }
                 ids[s] = static_cast<std::uint32_t>(id);
+                // The game reads a missing texture coordinate from the positions: its index reaches into them.
+                const std::size_t stream = s == 2 && static_cast<std::int32_t>(Word(b, 48)) <= 0 ? 0 : s;
+                reach[stream] = std::max(reach[stream], id + 1);
             }
             const auto [found, added] = run.welded.try_emplace(ids, static_cast<std::uint32_t>(run.sources.size()));
             if (added) {
@@ -1280,6 +1339,40 @@ Json Stage::Mesh(GltfBuilder &gltf, View b, std::size_t frame, const FrameCodes 
         gltf.doc["meshes"].push_back(std::move(mesh));
         gltf.doc["nodes"][frame]["mesh"] = gltf.doc["meshes"].size() - 1;
     }
+    // Route C (C3): what the game's logic reads by the MDT's own numbering, which the glTF's welded vertices can't give back, as the disc's
+    // words: each stream as far as a strip reads it, the material records, the strips (a shadow model's shapes are strips of three words a
+    // corner: vertex, a spare, the edge flag).
+    const auto stream = [&](std::size_t s) -> Json {
+        if (s == 2 && static_cast<std::int32_t>(Word(b, 48)) <= 0) {
+            return nullptr; // indexes the positions in their place
+        }
+        if (s == 3 && !has_colours) {
+            return nullptr;
+        }
+        std::vector<std::uint32_t> words(reach[s] * 4);
+        for (std::size_t i = 0; i < words.size(); i++) {
+            words[i] = Word(b, offsets[s] + i * 4);
+        }
+        return gltf.Words(words);
+    };
+    std::vector<std::uint32_t> material_words(material_count * 24);
+    for (std::size_t i = 0; i < material_words.size(); i++) {
+        material_words[i] = Word(b, Word(b, 56) + i * 4);
+    }
+    std::vector<std::uint32_t> strip_words((at - strips_begin) / 4);
+    for (std::size_t i = 0; i < strip_words.size(); i++) {
+        strip_words[i] = Word(b, strips_begin + i * 4);
+    }
+    const Json records = {{"counts", {Word(b, 12), Word(b, 20), Word(b, 28), Word(b, 44), material_count}},
+                          {"positions", stream(0)},
+                          {"normals", stream(1)},
+                          {"uvs", stream(2)},
+                          {"colours", stream(3)},
+                          {"materials", gltf.Words(material_words)},
+                          {"strips", gltf.Words(strip_words)},
+                          {"strip_count", strips},
+                          {"key", MeshKey(b) ? Json(*MeshKey(b)) : Json()}}; // as model_meshes.json finds its glTF mesh
+
     // The positions as the disc has them, which a morph's keys are measured from; not published.
     Json positions = Json::array();
     for (std::size_t i = 0; i < header_counts[0]; i++) {
@@ -1289,6 +1382,7 @@ Json Stage::Mesh(GltfBuilder &gltf, View b, std::size_t frame, const FrameCodes 
                 {"vertex_count", header_counts[0]},
                 {"primitives", std::move(metadata)},
                 {"materials", std::move(materials)},
+                {"records", records},
                 {"streams", {{"positions", std::move(positions)}}}};
     if (skin != nullptr) {
         out["to_model"] = MatrixJson(to_model);
@@ -1374,7 +1468,12 @@ Analysis Stage::AnalyzeFile(const File &file, std::vector<std::tuple<std::string
             parsed[r.alias] = ReadChannels(r);
         } else if (extension == "bbp") {
             poses[r.alias] = ReadBindPose(r);
+        } else {
+            continue;
         }
+        auto            records = MotionRecords(r);
+        std::lock_guard guard(motion_lock_);
+        motion_records_.try_emplace(r.alias, std::move(records));
     }
 
     for (const Resource &r : resources) {
@@ -1765,6 +1864,24 @@ std::set<std::uint64_t> RebakedFrames(const Json &frames) {
         }
     }
     return rebaked;
+}
+
+// A mesh's records (route C, C3) name buffer views of its own glTF: moved with it into a bundle.
+void ShiftRecords(Json &meshes, std::size_t views) {
+    if (!meshes.is_array()) {
+        return;
+    }
+    for (Json &mesh : meshes) {
+        if (!mesh.is_object() || !mesh.contains("records")) {
+            continue;
+        }
+        for (const char *key : {"positions", "normals", "uvs", "colours", "materials", "strips", "polygons", "info"}) {
+            Json &view = mesh["records"][key];
+            if (view.is_number_unsigned()) {
+                view = view.get<std::size_t>() + views;
+            }
+        }
+    }
 }
 
 // What a sidecar keeps besides its glTF: what the game's logic and tools need of a model (frames, materials, collision, motions' keys, weights,
@@ -2209,6 +2326,7 @@ Published Stage::PublishNative(const Job &job) {
                         frame["rotation_node"] = frame["rotation_node"].get<std::size_t>() + offsets.at("nodes");
                     }
                 }
+                ShiftRecords(metadata["meshes"], offsets.at("bufferViews"));
                 for (Json &mesh : metadata["meshes"]) {
                     for (Json &material : mesh["materials"]) {
                         if (const auto texture_source = StringField(material, "texture_source")) {
@@ -2502,6 +2620,7 @@ Published Stage::PublishNative(const Job &job) {
             const Artifact &artifact = *entries[i].second;
             const auto      offsets = MergeGltf(gltf, artifact.gltf);
             if (i == 0) {
+                ShiftRecords(metadata["meshes"], offsets.at("bufferViews"));
                 for (Json &mesh : metadata["meshes"]) {
                     for (Json &material : mesh["materials"]) {
                         if (const auto texture_source = StringField(material, "texture_source")) {
@@ -3170,6 +3289,27 @@ void Stage::WriteIndex() {
             }
         }
     }
+    // Route C (C5): the motions', weights' and bind poses' records, one after another in motion_records.bin in their sources' order, each
+    // entry saying where its own lie (from the file's start). A header first: "MREC", its version, and how many words follow, so the game
+    // can refuse a file that isn't this one's.
+    Bytes motion_bytes(16, 0);
+    for (const auto &[alias, record] : motion_records_) {
+        if (!index.contains(alias)) {
+            continue;
+        }
+        Json place = record.second;
+        place["offset"] = motion_bytes.size();
+        const std::size_t at = motion_bytes.size();
+        motion_bytes.resize(at + record.first.size() * 4);
+        for (std::size_t i = 0; i < record.first.size(); i++) {
+            PutWord(motion_bytes, at + i * 4, record.first[i]);
+        }
+        index[alias]["records"] = std::move(place);
+    }
+    std::memcpy(motion_bytes.data(), "MREC", 4);
+    PutWord(motion_bytes, 4, 1);
+    PutWord(motion_bytes, 8, static_cast<std::uint32_t>((motion_bytes.size() - 16) / 4));
+    WriteWhole(data_ / "motion_records.bin", motion_bytes);
     const std::string text = Dump(index);
     WriteWhole(data_ / "models.json", std::span(reinterpret_cast<const unsigned char *>(text.data()), text.size()));
 

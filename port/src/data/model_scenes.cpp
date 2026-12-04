@@ -73,8 +73,9 @@ bool Floats(simdjson::ondemand::value value, std::size_t count, float *out) {
 constexpr std::size_t kNameBytes = 32;
 
 struct Reading {
-    std::string            source;
-    std::shared_ptr<Scene> scene; // null where there are no frames or one couldn't be taken
+    std::string                             source;
+    std::shared_ptr<Scene>                  scene; // null where there are no frames or one couldn't be taken
+    std::vector<std::optional<RecordViews>> meshes;
 };
 
 bool ReadFrame(simdjson::ondemand::object json, Frame &frame, std::size_t before) {
@@ -101,6 +102,10 @@ bool ReadFrame(simdjson::ondemand::object json, Frame &frame, std::size_t before
             placed = Floats(value, 16, frame.matrix.data());
         } else if (key == "mdt") {
             meshed = !value.is_null();
+            std::uint64_t mesh = 0;
+            if (meshed && value.get_uint64().get(mesh) == simdjson::SUCCESS && mesh <= UINT32_MAX) {
+                frame.mesh = static_cast<std::uint32_t>(mesh);
+            }
         } else if (key == "bounds") {
             simdjson::ondemand::object bounds;
             std::array<std::array<float, 3>, 2> box{};
@@ -127,6 +132,7 @@ bool ReadFrame(simdjson::ondemand::object json, Frame &frame, std::size_t before
     }
     if (!meshed) {
         frame.bounds.reset();
+        frame.mesh.reset();
     }
     return (!meshed || boxed) && named && parented && placed && frame.name.size() < kNameBytes && frame.name.find('\0') == std::string::npos &&
            (frame.parent < 0 || static_cast<std::size_t>(frame.parent) < before);
@@ -151,7 +157,99 @@ void ReadFrames(simdjson::ondemand::value value, Reading &reading) {
     }
 }
 
-// A model document's source and frames; everything else in it is passed over.
+// A mesh's records' views, where the converter wrote them whole.
+std::optional<RecordViews> ReadRecordViews(simdjson::ondemand::value value) {
+    simdjson::ondemand::object records;
+    if (value.get_object().get(records) != simdjson::SUCCESS) {
+        return std::nullopt;
+    }
+    RecordViews views;
+    bool        counted = false;
+    bool        good = true;
+    for (auto field : records) {
+        std::string_view key;
+        if (field.unescaped_key().get(key) != simdjson::SUCCESS) {
+            return std::nullopt;
+        }
+        simdjson::ondemand::value item = field.value();
+        if (key == "counts") {
+            simdjson::ondemand::array counts;
+            std::size_t               taken = 0;
+            counted = item.get_array().get(counts) == simdjson::SUCCESS;
+            if (counted) {
+                for (auto count : counts) {
+                    std::uint64_t number = 0;
+                    if (count.get_uint64().get(number) != simdjson::SUCCESS || number > UINT32_MAX || taken >= views.counts.size()) {
+                        counted = false;
+                    } else {
+                        views.counts[taken] = static_cast<std::uint32_t>(number);
+                    }
+                    taken++;
+                }
+            }
+            counted = counted && taken == views.counts.size();
+        } else if (key == "key") {
+            std::string_view text;
+            if (item.get_string().get(text) == simdjson::SUCCESS) {
+                views.key = text;
+            }
+        } else if (key == "strip_count" || key == "vertex_count" || key == "polygon_count") {
+            std::uint64_t count = 0;
+            good = good && item.get_uint64().get(count) == simdjson::SUCCESS && count <= UINT32_MAX;
+            (key == "strip_count" ? views.strip_count : key == "vertex_count" ? views.vertex_count : views.polygon_count) = static_cast<std::uint32_t>(count);
+        } else {
+            std::optional<std::uint32_t> *slot = key == "positions"   ? &views.positions
+                                                 : key == "normals"   ? &views.normals
+                                                 : key == "uvs"       ? &views.uvs
+                                                 : key == "colours"   ? &views.colours
+                                                 : key == "materials" ? &views.materials
+                                                 : key == "strips"    ? &views.strips
+                                                 : key == "polygons"  ? &views.polygons
+                                                 : key == "info"      ? &views.info
+                                                                      : nullptr;
+            if (slot == nullptr || item.is_null()) {
+                continue;
+            }
+            std::uint64_t view = 0;
+            if (item.get_uint64().get(view) != simdjson::SUCCESS || view > UINT32_MAX) {
+                good = false;
+                continue;
+            }
+            *slot = static_cast<std::uint32_t>(view);
+        }
+    }
+    views.collision = views.polygons.has_value();
+    if (!good || !views.positions || (views.collision ? false : !counted || !views.normals || !views.materials || !views.strips)) {
+        return std::nullopt;
+    }
+    return views;
+}
+
+// A model's meshes' records, in order.
+void ReadMeshes(simdjson::ondemand::value value, std::vector<std::optional<RecordViews>> &meshes) {
+    simdjson::ondemand::array list;
+    if (value.get_array().get(list) != simdjson::SUCCESS) {
+        return;
+    }
+    for (auto item : list) {
+        std::optional<RecordViews> views;
+        simdjson::ondemand::object mesh;
+        if (item.get_object().get(mesh) == simdjson::SUCCESS) {
+            for (auto field : mesh) {
+                std::string_view key;
+                if (field.unescaped_key().get(key) != simdjson::SUCCESS) {
+                    break;
+                }
+                if (key == "records") {
+                    views = ReadRecordViews(field.value());
+                }
+            }
+        }
+        meshes.push_back(views);
+    }
+}
+
+// A model document's source, frames and meshes' records; everything else in it is passed over.
 Reading ReadModel(simdjson::ondemand::object model) {
     Reading reading;
     for (auto field : model) {
@@ -166,6 +264,8 @@ Reading ReadModel(simdjson::ondemand::object model) {
             }
         } else if (key == "frames") {
             ReadFrames(field.value(), reading);
+        } else if (key == "meshes") {
+            ReadMeshes(field.value(), reading.meshes);
         }
     }
     if (reading.scene) {
@@ -224,6 +324,10 @@ void ReadBundle(const std::string &bundle) {
         }
     } shrink;
     const auto take = [&](const Reading &reading) {
+        if (reading.scene) {
+            reading.scene->bundle = bundle;
+            reading.scene->meshes = reading.meshes;
+        }
         if (!reading.source.empty()) {
             state.scenes[dcdata::FoldPath(reading.source)] = reading.scene;
         }
@@ -258,6 +362,8 @@ void ReadBundle(const std::string &bundle) {
                 }
             } else if (key == "frames") {
                 ReadFrames(field.value(), whole);
+            } else if (key == "meshes") {
+                ReadMeshes(field.value(), whole.meshes);
             }
         }
         // A malformed document ends every loop quietly where the reader gave up (simdjson abandons the document): taken whole or not at all.
@@ -292,7 +398,15 @@ bool On() {
 
 std::shared_ptr<const Scene> Find(const void *mds) {
     const std::optional<std::string> alias = model_index::AliasOf(mds);
-    return alias ? FindByName(*alias) : nullptr;
+    if (!alias) {
+        return nullptr;
+    }
+    // Only for the very bytes converted: a datapack's own file for the scene is the game's to read.
+    const std::optional<model_index::Entry> entry = model_index::Find(*alias);
+    if (!entry || !model_index::Converted(mds, *entry)) {
+        return nullptr;
+    }
+    return FindByName(*alias);
 }
 
 std::shared_ptr<const Scene> FindByName(std::string_view alias) {

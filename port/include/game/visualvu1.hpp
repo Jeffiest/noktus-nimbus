@@ -15,6 +15,7 @@ struct Look;
 namespace dc::game {
 
 struct RenderInfo;
+struct ModelData;
 
 /** The look of a visual's first surface built from its glTF (docs/MODEL_FRAMEWORK.md, "Materials drive the drawing"), if any. */
 const data::model_meshes::Look *VisualLook(const void *visual);
@@ -32,16 +33,14 @@ public:
     virtual void Initialize();
 
     /**
-     * Takes the address that the model data of the object is read from. The
-     * base object keeps none.
+     * Takes the model's host data (model_data.hpp) that a kept model is read and rewritten through. The base object keeps none.
      */
-    virtual void SetMDTDataAddress(unsigned int *data);
+    virtual void SetModelData(ModelData *model);
 
     /**
-     * Gets the address that the model data of the object is read from. The
-     * base object keeps none.
+     * The model's host data, where it's kept: none for the base object.
      */
-    virtual unsigned int *GetMDTDataAddress();
+    virtual ModelData *GetModelData();
 
     /**
      * Returns zero because this visual has no retained model data to rebuild.
@@ -66,14 +65,14 @@ public:
     CVisualVu1();
 
     /**
-     * Builds a model's VU data block and returns its size in quadwords.
+     * Builds a model's drawn block from its host data and returns its size in quadwords.
      */
-    int CreateVUdataFromMDT(unsigned int *block, unsigned int *data, int unknown0, int unknown1);
+    int CreateVUdata(unsigned int *block, const ModelData *model);
 
     /**
-     * Rebuilds a VU data block from retained model data and returns its size in quadwords.
+     * Rebuilds a drawn block from a kept model's host data and returns its size in quadwords.
      */
-    int CreateVUdataFromMDTRemake(unsigned int *block, unsigned int *data, int unknown0);
+    int RemakeVUdata(unsigned int *block, ModelData *model);
 };
 
 class CVisualPolyVu1 : public CVisualVu1 {

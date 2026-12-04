@@ -8,6 +8,7 @@
  */
 
 #include <array>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
@@ -23,11 +24,33 @@ struct Frame {
     int                                                      parent = -1;
     std::array<float, 16>                                    matrix{};
     std::optional<std::array<std::array<float, 3>, 2>>       bounds; /**< min, then max */
+    std::optional<std::uint32_t>                             mesh;   /**< Which of the scene's meshes is its MDT. */
+};
+
+/** Where a mesh's records (C3: the arrays the game reads by the MDT's own numbering) lie in its bundle: buffer views of the glTF. */
+struct RecordViews {
+    std::array<std::uint32_t, 5>                counts{}; /**< As the MDT's header says: vertices, normals, colours, texture coordinates, materials. */
+    std::optional<std::uint32_t>                positions;
+    std::optional<std::uint32_t>                normals;
+    std::optional<std::uint32_t>                uvs;      /**< None where the MDT indexes its positions in their place. */
+    std::optional<std::uint32_t>                colours;  /**< None where it has none. */
+    std::optional<std::uint32_t>                materials;
+    std::optional<std::uint32_t>                strips;
+    std::uint32_t                               strip_count = 0;
+    std::string                                 key;      /**< The MDT's bytes' key, by which model_meshes.json finds its glTF mesh. */
+    /** A collision mesh's (C4) instead of the rest: its triangles' records, its attribute records (none where it has no table). */
+    bool                                        collision = false;
+    std::optional<std::uint32_t>                polygons;
+    std::optional<std::uint32_t>                info;
+    std::uint32_t                               vertex_count = 0;
+    std::uint32_t                               polygon_count = 0;
 };
 
 struct Scene {
-    std::string        alias;
-    std::vector<Frame> frames;
+    std::string                               alias;
+    std::string                               bundle; /**< The glTF its records' views are of. */
+    std::vector<Frame>                        frames;
+    std::vector<std::optional<RecordViews>>   meshes; /**< By the frames' `mesh`; none where the data kept no records. */
 };
 
 /** Whether the game builds frames from documents where it can: unless DC_ROUTE_C=0. */

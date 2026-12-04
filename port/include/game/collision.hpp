@@ -21,6 +21,7 @@ enum AreaKind {
 // clang-format on
 
 struct MDT_HEADER;
+struct CollisionData;
 
 /**
  * Holds the maximum and minimum corners of an axis-aligned bound.
@@ -97,7 +98,7 @@ public:
  */
 class CCollisionMDT : public CCollision {
 public:
-    MDT_HEADER *model;      /**< MDT resource the collision geometry is read from. */
+    CollisionData *model;   /**< The collision mesh's host data (model_data.hpp), the geometry the queries read. */
     CCPolyBox  *mesh;       /**< Bounded polygons the collision tests against. */
     int         mesh_count; /**< Number of bounded polygons in mesh. */
 

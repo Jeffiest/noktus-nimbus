@@ -25,6 +25,7 @@
 #include "mds.hpp"
 #include "data/pack_models.hpp"
 #include "mdt.hpp"
+#include "model_data.hpp"
 #include "pack_model_draw.hpp"
 #include "morph_draw.hpp"
 #include "skin_draw.hpp"
@@ -32,6 +33,7 @@
 #include "platform/arena.hpp"
 #include "visual.hpp"
 #include "data/model_index.hpp"
+#include "data/mesh_records.hpp"
 #include "data/model_scenes.hpp"
 
 namespace dc::game {
@@ -291,6 +293,44 @@ std::shared_ptr<const data::model_scenes::Scene> DocumentScene(u_int *data, MDS_
     return scene;
 }
 
+// Route C (C3): a frame's mesh, as its host data is made: from its converted records where the scene's document has them, else from its
+// MDT. With DC_ROUTE_C_CHECK=1 both are made and compared, and on a difference the MDT is read. The records outlive the source's views.
+struct MeshSource {
+    std::shared_ptr<const data::mesh_records::Records> records;
+    std::optional<ModelSource>                         source;
+};
+
+MeshSource MeshSourceOf(const data::model_scenes::Scene *scene, const data::model_scenes::Frame *document, u_int *mdt) {
+    MeshSource mesh;
+    if (scene != nullptr && document != nullptr && document->mesh) {
+        mesh.records = data::mesh_records::Read(*scene, *document->mesh);
+    }
+    if (!mesh.records) {
+        mesh.source = ModelSourceOfMDT(mdt);
+        return mesh;
+    }
+    mesh.source = ModelSourceOfRecords(*mesh.records);
+    if (data::model_index::Checking()) {
+        const std::optional<ModelSource> disc = ModelSourceOfMDT(mdt);
+        std::string                      problem = disc ? "" : "the MDT's strips run past it";
+        if (disc) {
+            const auto placed = [](const ModelSource &source, std::vector<std::uint8_t> &bytes) {
+                bytes.resize(ModelDataBytes(source) + 16);
+                return PlaceModelData(reinterpret_cast<void *>((reinterpret_cast<std::uintptr_t>(bytes.data()) + 15) & ~std::uintptr_t{15}), source);
+            };
+            std::vector<std::uint8_t> a;
+            std::vector<std::uint8_t> b;
+            problem = ModelDataDiffers(*placed(*mesh.source, a), *placed(*disc, b));
+        }
+        if (!problem.empty()) {
+            data::model_index::Differs("CreateVisual", scene->alias, std::format("frame {}'s mesh: {}", document->name, problem));
+            mesh.records = nullptr;
+            mesh.source = disc;
+        }
+    }
+    return mesh;
+}
+
 // Fills a frame's bound and its eight corners from the model's vertices.
 void SetFrameBounds(CFrameVu1 *node, MDT_HEADER *model) {
     auto     *vertex = reinterpret_cast<sceVu0FVECTOR *>(reinterpret_cast<char *>(model) + model->vertex_ofs);
@@ -302,19 +342,18 @@ void SetFrameBounds(CFrameVu1 *node, MDT_HEADER *model) {
 
 // Two edges with the same corners in opposite order are shared by two
 // triangles; if those face nearly the same way the edge is interior and its
-// flag is set in the model, leaving the silhouette edges clear.
-void ArrangeShadowMDT(u_int *data) {
+// flag is set in the model's host data, leaving the silhouette edges clear.
+void ArrangeShadow(ModelData &model) {
     auto          edges = std::make_unique<SHADOW_EDGE[]>(kMaxShadowEdges);
     sceVu0FVECTOR side0;
     sceVu0FVECTOR side1;
     sceVu0FVECTOR face;
 
-    auto *model = reinterpret_cast<MDT_HEADER *>(data);
-    auto *mesh = AtOffset<MDT_SHADOW>(model, model->mesh_ofs);
-    auto *vertex = reinterpret_cast<sceVu0FVECTOR *>(reinterpret_cast<char *>(model) + model->vertex_ofs);
+    // A shadow model's strips are its shapes (MDT_SSHAPE): a corner's words its vertex, a spare and its edge flag.
+    auto *vertex = model.vertex;
 
-    const int   shape_num = mesh->shape_num;
-    MDT_SSHAPE *shape = mesh->shape;
+    const int   shape_num = model.strip_count;
+    auto       *shape = reinterpret_cast<MDT_SSHAPE *>(model.strips);
     int         edge_count = 0;
 
     for (int shape_index = 0; shape_index < shape_num; shape_index++) {
@@ -721,7 +760,12 @@ CFrameVu1 *LoadMDSFile(u_int *data, CDataAlloc2<1> *alloc, int attr, char **doub
                 }
             }
 
-            CVisualMDTVu1 *visual = CreateVisual(reinterpret_cast<u_int *>(model), alloc, object_attr);
+            const MeshSource mesh = MeshSourceOf(scene.get(), document, reinterpret_cast<u_int *>(model));
+            if (!mesh.source) {
+                std::println(stderr, "{}: frame {}'s model can't be read: its strips run past it", node->name, i);
+                continue;
+            }
+            CVisualMDTVu1 *visual = CreateVisual(*mesh.source, alloc, object_attr);
             node->SetVisual(visual);
             if (pack_identity && visual != nullptr) {
                 pack_blocks[i].push_back(visual->vu_data);
@@ -739,13 +783,10 @@ CFrameVu1 *LoadMDSFile(u_int *data, CDataAlloc2<1> *alloc, int attr, char **doub
     return frames;
 }
 
-// The attribute picks the visual's kind, whether the model is copied beside
-// the built block, and whether a second block is built to alternate with.
-CVisualMDTVu1 *CreateVisual(u_int *data, CDataAlloc2<1> *alloc, int attr) {
-    if (data == nullptr) {
-        return nullptr;
-    }
-
+// The attribute picks the visual's kind, whether the model's host data is kept beside the built block, and whether a second block is
+// built to alternate with. A kept model's data (model_data.hpp) is placed in the arena, where its MDT's copy was; another's only lives
+// while its block is built.
+CVisualMDTVu1 *CreateVisual(const ModelSource &source, CDataAlloc2<1> *alloc, int attr) {
     CVisualMDTVu1 *visual = nullptr;
 
     if ((attr & kAttrKeepModel) != 0) {
@@ -773,17 +814,26 @@ CVisualMDTVu1 *CreateVisual(u_int *data, CDataAlloc2<1> *alloc, int attr) {
     }
     const skin_draw::KeepIndices keep((attr & kAttrKeepModel) != 0 && (attr & kAttrShadow) == 0 && skin_draw::On());  // skinned, or morphed (morph_draw)
 
-    auto *model = reinterpret_cast<MDT_HEADER *>(data);
+    const std::size_t         bytes = ModelDataBytes(source);
+    std::vector<std::uint8_t> passing;
+    ModelData                *model = nullptr;
+    if ((attr & kAttrKeepModel) != 0) {
+        model = PlaceModelData(alloc->Alloc(static_cast<int>(bytes / 16)), source);
+        alloc->Align64();
+    } else {
+        passing.resize(bytes + 16);
+        model = PlaceModelData(reinterpret_cast<void *>((reinterpret_cast<std::uintptr_t>(passing.data()) + 15) & ~std::uintptr_t{15}), source);
+    }
 
     // The block is built at the allocator's next address and reserved after,
     // since only the visual knows how large it turned out.
     if ((attr & kAttrShadow) != 0) {
-        static_cast<CVisualShadow *>(visual)->CreateVUdataShadow(NextBlock(alloc), data);
+        static_cast<CVisualShadow *>(visual)->CreateVUdataShadow(NextBlock(alloc), model);
         visual->vu_data_buffer[0] = visual->vu_data;
         visual->vu_data_buffer[1] = visual->vu_data;
-        ArrangeShadowMDT(data);
+        ArrangeShadow(*model);
     } else {
-        visual->CreateVUdataFromMDT(NextBlock(alloc), data, 0, 0);
+        visual->CreateVUdata(NextBlock(alloc), model);
     }
 
     alloc->Alloc(visual->vu_size);
@@ -791,10 +841,7 @@ CVisualMDTVu1 *CreateVisual(u_int *data, CDataAlloc2<1> *alloc, int attr) {
     alloc->Align64();
 
     if ((attr & kAttrKeepModel) != 0) {
-        alloc->Align64();
-        u_char *copy = alloc->Alloc(static_cast<int>((model->size >> 4) + 1));
-        std::memcpy(copy, data, model->size);
-        visual->SetMDTDataAddress(reinterpret_cast<u_int *>(copy));
+        visual->SetModelData(model);
 
         if ((attr & kAttrCopyOnDraw) != 0) {
             visual->copy_on_draw = true;
@@ -805,11 +852,11 @@ CVisualMDTVu1 *CreateVisual(u_int *data, CDataAlloc2<1> *alloc, int attr) {
             visual->vu_data_buffer[0] = visual->vu_data;
 
             if ((attr & kAttrShadow) != 0) {
-                static_cast<CVisualShadow *>(visual)->CreateVUdataShadow(NextBlock(alloc), data);
+                static_cast<CVisualShadow *>(visual)->CreateVUdataShadow(NextBlock(alloc), model);
             } else {
                 // Only the first block is rebuilt for drawing (RemakeData), so only it can be made skinned.
                 const skin_draw::KeepIndices second(false);
-                visual->CreateVUdataFromMDT(NextBlock(alloc), data, 0, 0);
+                visual->CreateVUdata(NextBlock(alloc), model);
             }
 
             alloc->Alloc(visual->vu_size);
@@ -836,6 +883,48 @@ void LoadMDSFileLOD(CFrameVu1 **frame, u_int **data, CDataAlloc2<1> *alloc, int 
 
 // The scene loader without drawing: each object carries a collision shape and
 // the file's transform as-is.
+// Route C (C4): a collision mesh's source, as MeshSourceOf makes a drawn one's: its converted records where the scene's document has them,
+// else its MDT, both compared with DC_ROUTE_C_CHECK=1.
+struct CollisionMeshSource {
+    std::shared_ptr<const data::mesh_records::Records> records;
+    std::optional<CollisionSource>                     source;
+};
+
+CollisionMeshSource CollisionSourceOf(const data::model_scenes::Scene *scene, const data::model_scenes::Frame *document, u_int *mdt) {
+    CollisionMeshSource mesh;
+    if (scene != nullptr && document != nullptr && document->mesh) {
+        mesh.records = data::mesh_records::Read(*scene, *document->mesh);
+        if (mesh.records && !mesh.records->collision) {
+            data::model_index::Differs("LoadCollisionFile", scene->alias, std::format("frame {}'s mesh was converted as a drawn one", document->name));
+            mesh.records = nullptr;
+        }
+    }
+    if (!mesh.records) {
+        mesh.source = CollisionSourceOfMDT(mdt);
+        return mesh;
+    }
+    mesh.source = CollisionSourceOfRecords(*mesh.records);
+    if (data::model_index::Checking()) {
+        const std::optional<CollisionSource> disc = CollisionSourceOfMDT(mdt);
+        std::string                          problem = disc ? "" : "the MDT's triangles run past it";
+        if (disc) {
+            const auto placed = [](const CollisionSource &source, std::vector<std::uint8_t> &bytes) {
+                bytes.resize(CollisionDataBytes(source) + 16);
+                return PlaceCollisionData(reinterpret_cast<void *>((reinterpret_cast<std::uintptr_t>(bytes.data()) + 15) & ~std::uintptr_t{15}), source);
+            };
+            std::vector<std::uint8_t> a;
+            std::vector<std::uint8_t> b;
+            problem = CollisionDataDiffers(*placed(*mesh.source, a), *placed(*disc, b));
+        }
+        if (!problem.empty()) {
+            data::model_index::Differs("LoadCollisionFile", scene->alias, std::format("frame {}'s mesh: {}", document->name, problem));
+            mesh.records = nullptr;
+            mesh.source = disc;
+        }
+    }
+    return mesh;
+}
+
 CFrameVu1 *LoadCollisionFile(u_int *data, CDataAlloc2<1> *alloc) {
     data::model_index::Check("LoadCollisionFile", data, {"model"});
     auto *header = reinterpret_cast<MDS_HEADER *>(data);
@@ -844,62 +933,75 @@ CFrameVu1 *LoadCollisionFile(u_int *data, CDataAlloc2<1> *alloc) {
         return nullptr;
     }
 
+    // Route C (C2, C4): the frames and their collision meshes from the scene's document, where the data holds it.
+    const std::shared_ptr<const data::model_scenes::Scene> scene = DocumentScene(data, header);
+
     u_char *block = alloc->Alloc(static_cast<int>(header->object_num * sizeof(CFrameVu1) / 16));
     auto   *frames = new (block) CFrameVu1[header->object_num];
 
     for (u_int i = 0; i < header->object_num; i++) {
-        auto *object = AtOffset<MDS_OBJECT>(header, sizeof(MDS_HEADER) + (i * sizeof(MDS_OBJECT)));
+        auto                            *object = AtOffset<MDS_OBJECT>(header, sizeof(MDS_HEADER) + (i * sizeof(MDS_OBJECT)));
+        const data::model_scenes::Frame *document = scene ? &scene->frames[i] : nullptr;
 
         CFrameVu1 *node = &frames[i];
         node->Initialize();
 
         sceVu0FMATRIX matrix;
 
-        for (int col = 0; col < 4; col++) {
-            for (int row = 0; row < 4; row++) {
-                matrix[row][col] = object->matrix[row][col];
+        if (document) {
+            std::memcpy(matrix, document->matrix.data(), sizeof(matrix));
+        } else {
+            for (int col = 0; col < 4; col++) {
+                for (int row = 0; row < 4; row++) {
+                    matrix[row][col] = object->matrix[row][col];
+                }
             }
         }
 
-        CopyName(node->name, object->name);
+        CopyName(node->name, document ? document->name.c_str() : object->name);
         node->SetTransMatrix(matrix);
 
-        if (object->parent < 0) {
+        const int parent = document ? document->parent : object->parent;
+        if (parent < 0) {
             node->SetParent(nullptr);
         } else {
-            node->SetParent(&frames[object->parent]);
+            node->SetParent(&frames[parent]);
         }
 
         if (object->data_ofs != 0) {
             auto *model = AtOffset<MDT_HEADER>(header, object->data_ofs);
 
-            node->SetCollision(CreateCollisionMDT(reinterpret_cast<u_int *>(model), alloc));
-            SetFrameBounds(node, model);
+            const CollisionMeshSource mesh = CollisionSourceOf(scene.get(), document, reinterpret_cast<u_int *>(model));
+            if (mesh.source) {
+                node->SetCollision(CreateCollisionMDT(*mesh.source, alloc));
+            } else {
+                std::println(stderr, "{}: frame {}'s collision can't be read: its triangles run past it", node->name, i);
+            }
+            if (document) {
+                std::copy_n((*document->bounds)[0].data(), 3, node->min);
+                std::copy_n((*document->bounds)[1].data(), 3, node->max);
+                SetFrameCorners(node);
+            } else {
+                SetFrameBounds(node, model);
+            }
         }
     }
 
     return frames;
 }
 
-// The model is copied into the allocator first, since the collision points
-// into that copy; each triangle is stored with its bound so box queries can
-// reject it without reading vertices.
-CCollisionMDT *CreateCollisionMDT(u_int *data, CDataAlloc2<1> *alloc) {
-    auto *source = reinterpret_cast<MDT_HEADER *>(data);
-    auto *model = reinterpret_cast<MDT_HEADER *>(alloc->Alloc64(static_cast<int>((source->size >> 4) + 1)));
-    std::memcpy(model, source, source->size);
+CCollisionMDT *CreateCollisionMDT(const CollisionSource &source, CDataAlloc2<1> *alloc) {
+    CollisionData *model = PlaceCollisionData(alloc->Alloc64(static_cast<int>(CollisionDataBytes(source) / 16)), source);
 
     auto *collision = new (ObjectRun(alloc, 4)) CCollisionMDT;
     collision->model = model;
     collision->CreateBBox();
 
-    auto      *vertex = AtOffset<u_long128>(model, model->vertex_ofs);
-    auto      *info = AtOffset<u_long128>(model, model->info_ofs);
-    auto      *poly_set = &AtOffset<MDT_COLLISION>(model, model->mesh_ofs)->set;
-    MDT_CPOLY *poly = poly_set->poly;
+    auto       *vertex = reinterpret_cast<u_long128 *>(model->vertex);
+    MDT_CPOLY  *poly = model->polys;
 
-    auto       *built = reinterpret_cast<CCPolyBox *>(alloc->Alloc(static_cast<int>(poly_set->num * sizeof(CCPolyBox) / 16)));
-    const u_int poly_count = poly_set->num;
+    auto       *built = reinterpret_cast<CCPolyBox *>(alloc->Alloc(static_cast<int>(model->poly_num * sizeof(CCPolyBox) / 16)));
+    const auto  poly_count = static_cast<u_int>(model->poly_num);
 
     for (u_int i = 0; i < poly_count; i++) {
         CCPoly &out = built[i].poly;
@@ -910,10 +1012,10 @@ CCollisionMDT *CreateCollisionMDT(u_int *data, CDataAlloc2<1> *alloc) {
 
         const int index = poly[i].info_index;
 
-        if (model->info_ofs == 0 || index < 0) {
+        if (model->info == nullptr || index < 0) {
             std::memset(&out.info, 0, 16);
         } else {
-            std::memcpy(&out.info, &info[index], 16);
+            std::memcpy(&out.info, &model->info[index], 16);
         }
 
         VectorMaxMin(built[i].box.max, built[i].box.min, out.vertex[0], out.vertex[1], out.vertex[2]);
@@ -922,6 +1024,10 @@ CCollisionMDT *CreateCollisionMDT(u_int *data, CDataAlloc2<1> *alloc) {
 
     collision->mesh = built;
     collision->mesh_count = poly_count;
+    if (static_cast<std::size_t>(poly_count) < source.polys.size() / 5) {
+        std::println(stderr, "collision: {} of {} triangles name positions the mesh doesn't hold, left out", source.polys.size() / 5 - poly_count,
+                     source.polys.size() / 5);
+    }
     return collision;
 }
 

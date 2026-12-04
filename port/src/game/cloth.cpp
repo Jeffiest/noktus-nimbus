@@ -378,11 +378,11 @@ void BodyMesh(CFrame *frame, cloth_body::Mesh &body) {
         if (!drawn || visual == nullptr) {
             continue;
         }
-        const auto *model = reinterpret_cast<const MDT_HEADER *>(visual->GetMDTDataAddress());
+        const ModelData *model = visual->GetModelData();
         if (model == nullptr) {
             continue;
         }
-        const auto   *local = reinterpret_cast<const sceVu0FVECTOR *>(reinterpret_cast<const u_char *>(model) + model->vertex_ofs);
+        const auto   *local = model->vertex;
         sceVu0FMATRIX matrix;
         frame_at->GetLWMatrix(matrix);
         const auto first = static_cast<std::uint32_t>(body.vertices.size());
@@ -394,10 +394,9 @@ void BodyMesh(CFrame *frame, cloth_body::Mesh &body) {
         }
         // The strips as visualvu1.cpp reads them: each a primitive, a count and a material, then for each
         // corner its vertex, normal and texture coordinate indices, and colour's when the model has them.
-        const auto  *mesh = reinterpret_cast<const u_int *>(reinterpret_cast<const u_char *>(model) + model->mesh_ofs);
-        const int    stride = model->colour_ofs > 0 ? 4 : 3;
-        const u_int *index = mesh + 4;
-        for (u_int strip = 0; strip < mesh[2]; strip++) {
+        const int    stride = model->corner_words;
+        const u_int *index = model->strips;
+        for (u_int strip = 0; strip < static_cast<u_int>(model->strip_count); strip++) {
             const u_int prim = index[0];
             const u_int count = index[1];
             index += 3;
@@ -1222,24 +1221,22 @@ void CCloth::Initialize(CDataAlloc2<1> *alloc) {
     }
 }
 
-void CCloth::Initialize(MDT_HEADER *header, CDataAlloc2<1> *alloc) {
-    InitializeFrom(header, alloc, nullptr);
+void CCloth::Initialize(ModelData *model, CDataAlloc2<1> *alloc) {
+    InitializeFrom(model, alloc, nullptr);
 }
 
-void CCloth::InitializeFrom(MDT_HEADER *header, CDataAlloc2<1> *alloc, const void *block) {
-    if (header == nullptr) {
+void CCloth::InitializeFrom(ModelData *model, CDataAlloc2<1> *alloc, const void *block) {
+    if (model == nullptr) {
         return;
     }
 
-    auto *resource = reinterpret_cast<u_char *>(header);
-    auto *vertices = reinterpret_cast<sceVu0FVECTOR *>(&resource[header->vertex_ofs]);
-    auto *uvs = reinterpret_cast<sceVu0FVECTOR *>(&resource[header->uv[1]]);
-    auto *materials = reinterpret_cast<MDT_MATERIAL *>(&resource[header->info_ofs]);
-    auto *mesh = reinterpret_cast<int *>(&resource[header->mesh_ofs]);
+    auto *vertices = model->vertex;
+    auto *uvs = model->uv;
+    auto *materials = model->materials;
     // Each strip: a three-word header (word 1 corner count, word 2 material), then three-word corners
     // (word 0 vertex, word 2 texture coordinate).
-    const int *strips = &mesh[4];
-    int        strip_count = mesh[2];
+    const auto *strips = reinterpret_cast<const int *>(model->strips);
+    int         strip_count = model->strip_count;
 
     for (int i = 0; i < num_i; i++) {
         for (int j = 0; j < num_j; j++) {
@@ -1249,7 +1246,10 @@ void CCloth::InitializeFrom(MDT_HEADER *header, CDataAlloc2<1> *alloc, const voi
 
             for (int strip_no = 0; strip_no < strip_count; strip_no++) {
                 int corner_count = strips[strip_pos + 1];
-                material = materials[strips[strip_pos + 2]];
+                // A strip naming no material (-1) keeps the one before, as the drawing does; retail read the bytes before the table.
+                if (strips[strip_pos + 2] >= 0 && strips[strip_pos + 2] < model->material_num) {
+                    material = materials[strips[strip_pos + 2]];
+                }
                 strip_pos += 3;
 
                 for (int corner_no = 0; corner_no < corner_count; corner_no++) {

@@ -30,6 +30,7 @@
 #include "framevu1.hpp"
 #include "mathutil.hpp"
 #include "mdt.hpp"
+#include "model_data.hpp"
 #include "mglib.hpp"
 #include "rect.hpp"
 #include "render/draw2d.hpp"
@@ -43,6 +44,8 @@
 #include "visualvu1.hpp"
 #include "vu0_ops.hpp"
 #include "data/model_index.hpp"
+#include "data/model_scenes.hpp"
+#include "data/motion_records.hpp"
 
 namespace dc::game {
 
@@ -197,24 +200,24 @@ void SetRotationMatrixFromDir(sceVu0FMATRIX matrix, float *direction, float angl
 }
 
 /**
- * Reads the vertex array of a model's MDT data.
+ * Reads the vertex array of a kept model's host data.
  */
-sceVu0FVECTOR *ModelVertices(MDT_HEADER *model) {
-    return reinterpret_cast<sceVu0FVECTOR *>(reinterpret_cast<u_char *>(model) + model->vertex_ofs);
+sceVu0FVECTOR *ModelVertices(ModelData *model) {
+    return model->vertex;
 }
 
 /**
- * Reads the material array of a model's MDT data.
+ * Reads the material array of a kept model's host data.
  */
-MDT_MATERIAL *ModelMaterials(MDT_HEADER *model) {
-    return reinterpret_cast<MDT_MATERIAL *>(reinterpret_cast<u_char *>(model) + model->info_ofs);
+MDT_MATERIAL *ModelMaterials(ModelData *model) {
+    return model->materials;
 }
 
 /**
- * Reads the MDT data of the visual a frame draws.
+ * Reads the host data of the visual a frame draws.
  */
-MDT_HEADER *FrameModel(CFrameVu1 *frame) {
-    return reinterpret_cast<MDT_HEADER *>(frame->GetVisual()->GetMDTDataAddress());
+ModelData *FrameModel(CFrameVu1 *frame) {
+    return frame->GetVisual()->GetModelData();
 }
 
 } // namespace
@@ -492,10 +495,9 @@ Mot_List *MotionProc2(CFrame *frame, tagMOTION_TYPE *motion, tagFRAME_INF *frame
 
     if (list->target == static_cast<u32>(frame_info[list->frame].parent_frame)) {
         CFrameVu1 *owner = &frames[list->frame];
-        auto      *model = reinterpret_cast<MDT_HEADER *>(owner->GetVisual()->GetMDTDataAddress());
+        ModelData *model = owner->GetVisual()->GetModelData();
 
-        g_skinned_vertices =
-            reinterpret_cast<sceVu0FVECTOR *>(reinterpret_cast<u_char *>(model) + model->vertex_ofs);
+        g_skinned_vertices = model->vertex;
 
         const int vertex_count = frame_info[list->frame].vertex_count;
         if (vertex_count < 0) {
@@ -635,6 +637,57 @@ void SetMotionEX(CFrame *frame, tagMOTION_TYPE *motion, MOTION_INFO *info, MOTIO
     }
 }
 
+namespace {
+
+// Route C (C5): a motion's, weights' or bind pose's records where the data has them (unless DC_ROUTE_C=0); with DC_ROUTE_C_CHECK=1 compared
+// with the file, word for word, and on a difference the file read.
+std::shared_ptr<const data::motion_records::Records> MotionRecordsOf(const MOTION_FILE_INFO &file, bool bind) {
+    if (file.name == nullptr || file.data == nullptr || !data::model_scenes::On()) {
+        return nullptr;
+    }
+    auto records = data::motion_records::Find(file.data);
+    if (!records || records->bind != bind) {
+        return nullptr;
+    }
+    if (data::model_index::Checking()) {
+        if (const std::string problem = data::motion_records::Differ(*records, file.data, static_cast<std::size_t>(file.size)); !problem.empty()) {
+            data::model_index::Differs("CreateAnimeDataEX", records->alias, problem);
+            return nullptr;
+        }
+    }
+    return records;
+}
+
+// The key lists, in the arena as the file's are built: each list, then its keys, in the file's order.
+Mot_List *ListsFromRecords(const data::motion_records::Records &records, CDataAlloc2<1> *arena) {
+    Mot_List   *head = nullptr;
+    std::size_t key = 0;
+    for (const std::array<std::uint32_t, 4> &channel : records.channels) {
+        auto *list = reinterpret_cast<Mot_List *>(arena->Alloc((sizeof(Mot_List) / 16) + 1));
+        list->frame = channel[0];
+        list->target = channel[1];
+        list->key_count = channel[3];
+        list->type = static_cast<s32>(channel[2]);
+        list->keys = reinterpret_cast<Mot_Key *>(arena->Alloc(static_cast<int>((list->key_count * sizeof(Mot_Key) / 16) + 1)));
+        if (list->key_count > 0) {
+            std::memcpy(list->keys, records.keys[key].data(), list->key_count * sizeof(Mot_Key));
+        }
+        key += list->key_count;
+        list->next = head;
+        head = list;
+    }
+    Mot_List *reversed = nullptr;
+    while (head != nullptr) {
+        Mot_List *node = head;
+        head = node->next;
+        node->next = reversed;
+        reversed = node;
+    }
+    return reversed;
+}
+
+} // namespace
+
 int CreateAnimeDataEX(tagMOTION_TYPE *motion, CDataAlloc2<1> *arena, MOTION_FILE_INFO *files) {
     if (files[0].name != nullptr) {
         data::model_index::Check("CreateAnimeDataEX", files[0].data, {"bind_poses"}, static_cast<std::size_t>(files[0].size));
@@ -645,12 +698,19 @@ int CreateAnimeDataEX(tagMOTION_TYPE *motion, CDataAlloc2<1> *arena, MOTION_FILE
     if (files[2].name != nullptr) {
         data::model_index::Check("CreateAnimeDataEX", files[2].data, {"weights"}, static_cast<std::size_t>(files[2].size));
     }
-    if (files[0].name != nullptr) {
+    const auto bind = MotionRecordsOf(files[0], true);
+    if (bind) {
+        const auto bytes = static_cast<int>(bind->matrices.size() * 4);
+        motion->base_matrices = reinterpret_cast<sceVu0FMATRIX *>(arena->Alloc((bytes >> 4) + 1));
+        std::memcpy(motion->base_matrices, bind->matrices.data(), static_cast<std::size_t>(bytes));
+    } else if (files[0].name != nullptr) {
         motion->base_matrices = reinterpret_cast<sceVu0FMATRIX *>(arena->Alloc((files[0].size >> 4) + 1));
         std::memcpy(motion->base_matrices, files[0].data, files[0].size);
     }
 
-    if (files[1].name != nullptr) {
+    if (const auto records = MotionRecordsOf(files[1], false)) {
+        motion->proc_list = ListsFromRecords(*records, arena);
+    } else if (files[1].name != nullptr) {
         Mot_List      *list = nullptr;
         Mot_File_List *record = nullptr;
         u_char        *data = nullptr;
@@ -696,7 +756,9 @@ int CreateAnimeDataEX(tagMOTION_TYPE *motion, CDataAlloc2<1> *arena, MOTION_FILE
         motion->proc_list = reversed;
     }
 
-    if (files[2].name != nullptr) {
+    if (const auto records = MotionRecordsOf(files[2], false)) {
+        motion->proc_list2 = ListsFromRecords(*records, arena);
+    } else if (files[2].name != nullptr) {
         Mot_List      *list = nullptr;
         Mot_File_List *record = nullptr;
         u_char        *data = nullptr;
@@ -799,7 +861,7 @@ int AnimeDataInit(CFrame *frame, tagMOTION_TYPE *motion, CDataAlloc2<1> *arena, 
         CVisualVu1 *visual = current->GetVisual();
 
         if (visual != nullptr) {
-            auto          *model = reinterpret_cast<MDT_HEADER *>(visual->GetMDTDataAddress());
+            ModelData     *model = visual->GetModelData();
             sceVu0FVECTOR *vertices = ModelVertices(model);
             sceVu0FMATRIX  matrix;
 

@@ -56,6 +56,7 @@
 #include "mapparts.hpp"
 #include "mathutil.hpp"
 #include "mdt.hpp"
+#include "model_data.hpp"
 #include "menu_draw.hpp"
 #include "menu_misc.hpp"
 #include "menu_save.hpp"
@@ -2391,10 +2392,12 @@ void EdSetLightParam(float clock, int fixed, EDIT_MAP_INFO *info, CFrameVu1 *sky
         CVisualVu1 *visual = sky->GetVisual();
 
         if (visual != nullptr) {
-            auto *model = reinterpret_cast<MDT_HEADER *>(visual->GetMDTDataAddress());
+            ModelData *model = visual->GetModelData();
 
-            if (model != nullptr && model->colour_count != 0) {
-                auto         *vertices = reinterpret_cast<sceVu0FVECTOR *>(reinterpret_cast<char *>(model) + model->colour_ofs);
+            // The sky's 32 colours. Retail wrote past a sky model holding fewer, into the rest of its copy; only those it holds are set.
+            if (model != nullptr && model->colour_count != 0 && model->colour != nullptr) {
+                auto         *vertices = model->colour;
+                const int     held = std::min(model->colour_held, 32);
                 sceVu0FVECTOR primary;
                 sceVu0FVECTOR secondary;
                 sceVu0FVECTOR second_current;
@@ -2412,7 +2415,7 @@ void EdSetLightParam(float clock, int fixed, EDIT_MAP_INFO *info, CFrameVu1 *sky
                 secondary[1] /= 128.0f;
                 secondary[2] /= 128.0f;
 
-                for (int i = 0; i < 32; i++) {
+                for (int i = 0; i < held; i++) {
                     if (i % 4 < 2) {
                         vertices[i][0] = primary[0];
                         vertices[i][1] = primary[1];

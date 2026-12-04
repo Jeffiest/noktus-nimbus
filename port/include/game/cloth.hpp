@@ -12,6 +12,7 @@
 
 #include "dataalloc.hpp"
 #include "mdt.hpp"
+#include "model_data.hpp"
 #include "visualvu1.hpp"
 
 namespace dc::game {
@@ -102,14 +103,14 @@ public:
     /**
      * Builds the grid from a model's mesh, then initialises from an arena.
      */
-    virtual void Initialize(MDT_HEADER *header, CDataAlloc2<1> *alloc);
+    virtual void Initialize(ModelData *model, CDataAlloc2<1> *alloc);
 
     /**
      * Initialize from a model's mesh, taking a datapack model's mesh on the same frame (`block`, the frame's visual's) as the rest shape,
      * texture coordinates and picture where it's a grid of the cloth's size (cloth_pack::MatchGrid); any other mesh there is drawn rigidly on
      * the frame beside the game's cloth.
      */
-    void InitializeFrom(MDT_HEADER *header, CDataAlloc2<1> *alloc, const void *block);
+    void InitializeFrom(ModelData *model, CDataAlloc2<1> *alloc, const void *block);
 
     /**
      * Rebuilds the cloth's packet for this frame and draws it through the vector unit.

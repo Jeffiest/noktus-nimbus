@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <optional>
 
 #include "bits64_fixture.hpp"
 #include "bound.hpp"
@@ -13,6 +14,7 @@
 #include "framevu1.hpp"
 #include "mds.hpp"
 #include "mdt.hpp"
+#include "model_data.hpp"
 #include "objanime.hpp"
 #include "sysmes.hpp"
 
@@ -149,7 +151,9 @@ TEST(Bits64Placement, CreateCollisionMDTKeepsItsTrianglesWhole) {
     set.poly[0].vertex[2] = 2;
     set.poly[0].info_index = -1;
 
-    CCollisionMDT *collision = CreateCollisionMDT(data.data(), &arena.alloc);
+    const std::optional<CollisionSource> source = CollisionSourceOfMDT(data.data());
+    ASSERT_TRUE(source);
+    CCollisionMDT *collision = CreateCollisionMDT(*source, &arena.alloc);
 
     EXPECT_LE(End(collision), reinterpret_cast<const u_char *>(collision->mesh));
     EXPECT_EQ(collision->mesh_count, 1);

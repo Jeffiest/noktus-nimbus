@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -84,6 +85,12 @@ bool Checking();
  * these bytes, or its glTF can't be read.
  */
 std::shared_ptr<const Mesh> Find(const void *mdt);
+
+/** The same by the MDT's key (route C's records carry it): its bytes, as far as its header reaches, hashed, and how many. */
+std::shared_ptr<const Mesh> FindByKey(std::string_view key);
+
+/** An MDT's key, as model_meshes.json has it; none where its header's size can't be read. */
+std::optional<std::string> KeyOf(const void *mdt);
 
 /**
  * Whether models are drawn as their materials say (unless DC_MODEL_MATERIALS=0), and whether each draw's state is checked against the one

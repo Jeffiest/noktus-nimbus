@@ -109,7 +109,7 @@ void CommandFRAME(ArgumentList &arguments) {
     if (frame != nullptr) {
         frame->attr.draw_on = 2;
         CVisualVu1 *visual = frame->GetVisual();
-        pCloth->InitializeFrom(reinterpret_cast<MDT_HEADER *>(visual->GetMDTDataAddress()), DataBuffer, FrameBlock(frame));
+        pCloth->InitializeFrom(visual->GetModelData(), DataBuffer, FrameBlock(frame));
     }
 }
 

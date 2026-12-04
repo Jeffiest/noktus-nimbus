@@ -75,6 +75,9 @@ public:
     std::size_t AnimationAccessor(std::span<const float> values, std::size_t width, bool bounds);
     /** Four unsigned shorts a vertex: its joints, or the game's stream entries it was made from. */
     std::size_t Joints(std::span<const std::uint16_t> values);
+    /** Little-endian words in a buffer view of their own, for what the game reads that glTF has no place for (a model's records, route C):
+     *  the view's index. */
+    std::size_t Words(std::span<const std::uint32_t> values);
     /** A primitive's triangles, as indices of its vertices: unsigned shorts where they all fit below 65535, else unsigned words. */
     std::size_t Indices(std::span<const std::uint32_t> values);
     /** A morph target of `count` vertices moving `indices` by `moves` (three floats each), every other vertex still. */

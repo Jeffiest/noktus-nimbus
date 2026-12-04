@@ -485,12 +485,20 @@ bool Checking() {
     return checking;
 }
 
-std::shared_ptr<const Mesh> Find(const void *mdt) {
-    const platform::load_profile::Span profile(platform::load_profile::Kind::Mesh);
-    std::uint32_t                      size = 0;
+std::optional<std::string> KeyOf(const void *mdt) {
+    std::uint32_t size = 0;
     std::memcpy(&size, static_cast<const std::uint8_t *>(mdt) + 8, 4);
-    const std::optional<std::string> key = noktus::convert::MeshKey(std::span(static_cast<const unsigned char *>(mdt), size));
-    if (!key) {
+    return noktus::convert::MeshKey(std::span(static_cast<const unsigned char *>(mdt), size));
+}
+
+std::shared_ptr<const Mesh> Find(const void *mdt) {
+    const std::optional<std::string> key = KeyOf(mdt);
+    return key ? FindByKey(*key) : nullptr;
+}
+
+std::shared_ptr<const Mesh> FindByKey(std::string_view key) {
+    const platform::load_profile::Span profile(platform::load_profile::Kind::Mesh);
+    if (key.empty()) {
         return nullptr;
     }
     std::shared_ptr<BundleTable> table;
@@ -506,7 +514,7 @@ std::shared_ptr<const Mesh> Find(const void *mdt) {
             // After reading: reading the index may be what indexes the data.
             generation = DataReadGeneration();
         }
-        const auto found = index->meshes.find(*key);
+        const auto found = index->meshes.find(std::string(key));
         if (found == index->meshes.end()) {
             return nullptr;
         }

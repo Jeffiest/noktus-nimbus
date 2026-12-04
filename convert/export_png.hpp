@@ -20,7 +20,7 @@ struct ExportSummary {
 /**
  * Writes the export of `data`, a data folder or its data.zip, into `out`, which mustn't exist yet: built in `out`.part, then moved there
  * once whole. Every KTX2 under textures/ becomes a PNG of the same name, every texture document names those, and the other files under
- * textures/, the glTF bundles, their sidecars and models.json are copied. On `threads` threads (0: the machine's, up to 16); progress through
+ * textures/, the glTF bundles, their sidecars, models.json and motion_records.bin are copied. On `threads` threads (0: the machine's, up to 16); progress through
  * Report::progress, by the bytes read, where false stops it. A Failure says what went wrong, and leaves nothing behind.
  */
 ExportSummary ExportPng(const std::filesystem::path &data, const std::filesystem::path &out, const Report &report, unsigned threads = 0);

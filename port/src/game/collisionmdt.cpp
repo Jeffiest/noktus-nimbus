@@ -7,6 +7,7 @@
 #include <span>
 
 #include "mathutil.hpp"
+#include "model_data.hpp"
 #include "vu0_ops.hpp"
 
 namespace dc::game {
@@ -60,17 +61,12 @@ namespace {
 
 constexpr float kNoFloor = -100000000.0f;
 
-sceVu0FVECTOR *VertexTable(MDT_HEADER *model) {
-    return reinterpret_cast<sceVu0FVECTOR *>(reinterpret_cast<char *>(model) + model->vertex_ofs);
+sceVu0FVECTOR *VertexTable(CollisionData *model) {
+    return model->vertex;
 }
 
-MDT_COLLISION *CollisionSection(MDT_HEADER *model) {
-    return reinterpret_cast<MDT_COLLISION *>(reinterpret_cast<char *>(model) + model->mesh_ofs);
-}
-
-std::span<const MDT_CPOLY> CollisionTriangles(MDT_HEADER *model) {
-    const MDT_CPOLY_SET &set = CollisionSection(model)->set;
-    return {set.poly, set.num};
+std::span<const MDT_CPOLY> CollisionTriangles(CollisionData *model) {
+    return {model->polys, static_cast<std::size_t>(model->poly_num)};
 }
 
 void CopyVector(sceVu0FVECTOR destination, const sceVu0FVECTOR source) {
@@ -114,7 +110,7 @@ int CCollisionMDT::GetPolygon(int index, sceVu0FMATRIX /*v0*/, sceVu0FMATRIX /*v
     }
 
     // Unsigned comparison: a negative index is out of range.
-    if (static_cast<unsigned int>(index) >= CollisionSection(model)->set.num) {
+    if (static_cast<unsigned int>(index) >= static_cast<unsigned int>(model->poly_num)) {
         return 0;
     }
 

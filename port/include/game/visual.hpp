@@ -8,6 +8,7 @@ namespace dc::game {
 
 class RenderInfo;
 struct MDT_MATERIAL;
+struct ModelData;
 
 /**
  * Which of the Vector Unit's drawing modes a visual is drawn in. Only the value a frame passes is
@@ -62,22 +63,22 @@ public:
     CVisualVu1();
 
     /**
-     * Builds a model's VU data block and returns its size in quadwords.
+     * Builds a model's drawn block from its host data and returns its size in quadwords.
      */
-    int CreateVUdataFromMDT(u_int *block, u_int *data, int unknown0, int unknown1);
+    int CreateVUdata(u_int *block, const ModelData *model);
 
     /**
-     * Rebuilds a VU data block from retained model data and returns its size in quadwords.
+     * Rebuilds a drawn block from a kept model's host data and returns its size in quadwords.
      */
-    int CreateVUdataFromMDTRemake(u_int *block, u_int *data, int unknown0);
+    int RemakeVUdata(u_int *block, ModelData *model);
 
     // Declaration order fixes the vtable slot each call site reaches.
     /**
      * Clears the vector-unit visual's packet pointers and sizes.
      */
-    void           Initialize() override;
-    virtual void   SetMDTDataAddress(u_int *data);
-    virtual u_int *GetMDTDataAddress();
+    void               Initialize() override;
+    virtual void       SetModelData(ModelData *model);
+    virtual ModelData *GetModelData();
     /**
      * Returns zero because this visual has no retained model data to rebuild.
      */
@@ -96,7 +97,7 @@ public:
  */
 class CVisualMDTVu1 : public CVisualVu1 {
 public:
-    u_int *data;              /**< Retained source MDT image used to rebuild the visual. */
+    ModelData *model;         /**< A kept model's host data (model_data.hpp), which it's rebuilt and rewritten through; none otherwise. */
     int    copy_on_draw;      /**< Whether each draw works from a copy of the built block in the frame's data arena. */
     u_int *vu_data_buffer[2]; /**< Built block each display buffer draws from. */
 
@@ -109,8 +110,8 @@ public:
      * Clears the model visual's data pointer and packet buffers.
      */
     void   Initialize() override;
-    void   SetMDTDataAddress(u_int *data) override;
-    u_int *GetMDTDataAddress() override;
+    void       SetModelData(ModelData *model) override;
+    ModelData *GetModelData() override;
     /**
      * Rebuilds VU data and returns its size in quadwords, or zero if no MDT model is retained.
      */
@@ -151,12 +152,12 @@ public:
     /**
      * Writes one model's shadow geometry and returns its size in quadwords.
      */
-    int CreateVUdataShadow(u_int *block, u_int *model_data);
+    int CreateVUdataShadow(u_int *block, const ModelData *model);
 
     /**
      * Writes visible shadow geometry and returns its size in quadwords.
      */
-    int CreateVUdataShadowCLIP(u_int *block, u_int *model_data, RenderInfo *info, float (*matrix)[4]);
+    int CreateVUdataShadowCLIP(u_int *block, const ModelData *model, RenderInfo *info, float (*matrix)[4]);
 };
 
 } // namespace dc::game
