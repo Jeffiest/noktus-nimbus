@@ -1,5 +1,7 @@
 #pragma once
 
+#include <string>
+
 #include "common.h"
 
 #include <libpkt.h>
@@ -44,5 +46,11 @@ float unitRotation(CFrameVu1 *frame, float heading);
  * The direction only orders overlapping transfers within one buffer.
  */
 void MoveImageTest(sceVif1Packet *packet, int src_base, int src_width, int src_format, const CRect_i_ &rect, int dst_base, int dst_width, int dst_format, int dst_x, int dst_y, int direction);
+
+/**
+ * Route C (C6): where a cloth's profile, rendered (data/profiles.hpp), reads otherwise than the disc's text through InitCloth's own parser:
+ * the first command that does; nothing where none do.
+ */
+std::string ClothDiffers(const char *disc, int size, const std::string &profile);
 
 } // namespace dc::game

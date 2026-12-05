@@ -1,6 +1,11 @@
 #include "textureanime.hpp"
 
+#include <algorithm>
 #include <array>
+#include <format>
+#include <memory>
+#include <string>
+#include <vector>
 
 #include "render/texture_registry.hpp"
 #include "scriptinterpreter.hpp"
@@ -424,6 +429,58 @@ void CTextureAnime::Disable(int group) {
     enabled[group] = 0;
     current[group] = first[group];
     frame[group] = 0;
+}
+
+namespace {
+
+// What LoadCFGFile's interpreter makes of a script: each tag it reads, GetArg's status and, where they read, its arguments' bytes.
+struct TagStep {
+    int                      tag;
+    int                      status;
+    std::vector<std::string> arguments;
+};
+
+std::vector<TagStep> TagSteps(std::string text) {
+    std::vector<TagStep> steps;
+    auto                 interpreter = std::make_unique<CScriptInterpreter>();
+    interpreter->SetScript(text.data(), static_cast<int>(text.size()));
+    interpreter->SetTAG(Command.data(), static_cast<int>(Command.size()));
+    // GetNextTAG's loop, ending where it would stop, or spin on an argument it can't read.
+    for (;;) {
+        do {
+            if (!interpreter->ControlCode() || !interpreter->SearchCommand(&interpreter->current_tag)) {
+                return steps;
+            }
+        } while (interpreter->current_tag >= interpreter->tag_count || interpreter->current_tag < 0);
+        TAG_PARAM       &tag = Command[static_cast<std::size_t>(interpreter->current_tag)];
+        TagStep          step{interpreter->current_tag, tag.argument_types[0] >= 0 ? interpreter->GetArg(tag.argument_types) : 1, {}};
+        for (int i = 0; step.status > 0 && tag.argument_types[i] >= 0; i++) {
+            const char *argument = static_cast<const char *>(interpreter->arguments[i]);
+            step.arguments.push_back(tag.argument_types[i] == SCRIPT_ARGUMENT_STRING ? std::string(argument) : std::string(argument, 4));
+        }
+        steps.push_back(std::move(step));
+        if (steps.back().status <= 0) {
+            return steps;
+        }
+    }
+}
+
+} // namespace
+
+std::string TexAnimeDiffers(const char *disc, int size, const std::string &profile) {
+    const std::vector<TagStep> a = TagSteps(std::string(disc, static_cast<std::size_t>(std::max(size, 0))));
+    const std::vector<TagStep> b = TagSteps(profile);
+    for (std::size_t i = 0; i < std::max(a.size(), b.size()); i++) {
+        if (i >= a.size() || i >= b.size() || a[i].tag != b[i].tag || a[i].status != b[i].status) {
+            return std::format("tag {} ({})", i, i < a.size() ? Command[static_cast<std::size_t>(a[i].tag)].name : "none");
+        }
+        for (std::size_t argument = 0; argument < a[i].arguments.size(); argument++) {
+            if (a[i].arguments[argument] != b[i].arguments[argument]) {
+                return std::format("{}'s argument {}", Command[static_cast<std::size_t>(a[i].tag)].name, argument);
+            }
+        }
+    }
+    return {};
 }
 
 void CTextureAnime::LoadCFGFile(char *script, int script_size) {

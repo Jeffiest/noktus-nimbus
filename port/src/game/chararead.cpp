@@ -6,15 +6,20 @@
 #include <cstdlib>
 #include <cstring>
 #include <iterator>
+#include <format>
 #include <memory>
+#include <optional>
 #include <print>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "character.hpp"
 #include "cloth.hpp"
 #include "clothread.hpp"
 #include "data/data_read.hpp"
+#include "data/model_index.hpp"
+#include "data/profiles.hpp"
 #include "dataalloc.hpp"
 #include "dataread.hpp"
 #include "frame.hpp"
@@ -24,8 +29,8 @@
 #include "scriptinterpreter.hpp"
 #include "sysmes.hpp"
 #include "texture.hpp"
+#include "textureanime.hpp"
 #include "vu0_ops.hpp"
-#include "data/model_index.hpp"
 
 namespace dc::game {
 
@@ -99,6 +104,7 @@ int             fsound_num;
 int             tex_anime_list;
 char           *config_file;
 int             config_file_size;
+int             config_disc_size; // the configuration's own size, when config_file is its profile rendered
 
 std::array<std::string, ALLOC_NAME_MAX> alloc_mdt;
 std::array<std::string, ALLOC_NAME_MAX> alloc_dbuff;
@@ -153,6 +159,86 @@ constexpr std::array<void (*)(void **), COMMAND_COUNT> CommandExe = {
 
 } // namespace
 
+namespace {
+
+// What the parser makes of a configuration, as ReadInfo reads it: each command it finds, how its arguments read (GetArg's status) and its
+// argument buffers then, kept across commands as ReadInfo keeps them.
+struct Step {
+    int                                                 command;
+    int                                                 status;
+    std::array<std::array<char, ARGUMENT_SIZE>, ARGUMENT_MAX> args;
+};
+
+std::vector<Step> Steps(std::string text) {
+    std::vector<Step> steps;
+    input_str         input;
+    input.data = text.data();
+    input.size = static_cast<int>(text.size());
+    input.pos = 0;
+    PreProcess(input);
+    SkipSpace(input);
+    auto                             storage = std::make_unique<std::array<std::array<char, ARGUMENT_SIZE>, ARGUMENT_MAX>>();
+    std::array<void *, ARGUMENT_MAX> argv{};
+    for (int i = 0; i < ARGUMENT_MAX; i++) {
+        argv[i] = (*storage)[i].data();
+    }
+    int command = 0;
+    while (SearchCommand(input, &command)) {
+        if (command < COMMAND_COUNT && command >= 0) {
+            const int status = GetArg(input, Command[command].arg_types, argv.data());
+            steps.push_back({command, status, *storage});
+            if (status == 0) {
+                break;
+            }
+        }
+    }
+    return steps;
+}
+
+} // namespace
+
+std::string ConfigurationDiffers(const char *disc, int size, const std::string &profile) {
+    const std::vector<Step> a = Steps(std::string(disc, static_cast<std::size_t>(std::max(size, 0))));
+    const std::vector<Step> b = Steps(profile);
+    std::string             problem;
+    for (std::size_t i = 0; problem.empty() && i < std::max(a.size(), b.size()); i++) {
+        if (i >= a.size() || i >= b.size() || a[i].command != b[i].command || a[i].status != b[i].status) {
+            problem = std::format("command {} ({})", i, i < a.size() ? Command[a[i].command].name : "none");
+            continue;
+        }
+        for (int arg = 0; problem.empty() && arg < ARGUMENT_MAX && Command[a[i].command].arg_types[arg] >= 0; arg++) {
+            const bool text = Command[a[i].command].arg_types[arg] == SCRIPT_ARGUMENT_STRING;
+            const bool same = text ? std::strcmp(a[i].args[arg].data(), b[i].args[arg].data()) == 0
+                                   : std::memcmp(a[i].args[arg].data(), b[i].args[arg].data(), 4) == 0;
+            if (!same) {
+                problem = std::format("{}'s argument {}", Command[a[i].command].name, arg);
+            }
+        }
+    }
+    return problem;
+}
+
+namespace {
+
+// Whether the profile's text reads as the disc's, command by command (with DC_ROUTE_C_CHECK=1; without, the profile is the game's).
+bool ProfileMatches(const char *disc, int size, const std::string &profile) {
+    if (!data::model_index::Checking()) {
+        return true;
+    }
+    // Texture animation reads the same text, through its own parser (CommandIMG_END, the character's copy).
+    std::string problem = ConfigurationDiffers(disc, size, profile);
+    if (problem.empty()) {
+        problem = TexAnimeDiffers(disc, size, profile);
+    }
+    if (problem.empty()) {
+        return true;
+    }
+    data::model_index::Differs("ReadInfo", data::model_index::AliasOf(disc).value_or("?"), problem);
+    return false;
+}
+
+} // namespace
+
 void ReadInfo(CCharacter *chara, u_int *pack, char *name, CDataAlloc2<1> *model_alloc, CDataAlloc2<1> *motion_alloc, CDataAlloc2<1> *extra_alloc, int texture_block_no, CDataAlloc2<1> *image_alloc, int visual_type, int keep_textures) {
     def_vtype = visual_type;
     mds_buffer = model_alloc;
@@ -199,6 +285,16 @@ void ReadInfo(CCharacter *chara, u_int *pack, char *name, CDataAlloc2<1> *model_
     data::model_index::Check("ReadInfo", config_text, {"profile"});
     config_file = config_text;
     config_file_size = file_size;
+    config_disc_size = file_size;
+    // Route C (C6): the configuration as its profile renders it, for the same parser; kept until the next, as config_file points into it
+    // while texture animation reads it (CommandIMG_END).
+    static std::string rendered;
+    if (const std::optional<std::string> text = data::profiles::Render(config_text); text && ProfileMatches(config_text, file_size, *text)) {
+        rendered = *text;
+        config_file = rendered.data();
+        config_file_size = static_cast<int>(rendered.size());
+        file_size = config_file_size;
+    }
     input_str input;
     input.data = config_file;
     input.size = file_size;
@@ -280,7 +376,8 @@ void CommandMODEL(void **argv) {
         character->frame = LoadMDSFile(mds_file, mds_buffer, visual_type, nullptr, nullptr);
     }
 
-    character->config = reinterpret_cast<char *>(mds_buffer->Alloc((config_file_size >> 4) + 1));
+    // At least the space the disc's text took, so what's allocated after lies where it would without route C.
+    character->config = reinterpret_cast<char *>(mds_buffer->Alloc((std::max(config_file_size, config_disc_size) >> 4) + 1));
     character->config_size = config_file_size;
     std::memcpy(character->config, config_file, config_file_size);
 }

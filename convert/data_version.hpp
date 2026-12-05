@@ -17,6 +17,13 @@ namespace noktus::convert {
  */
 constexpr int kDataVersion = 2;
 
+/**
+ * The syntax of the profiles' commands the game renders back into a configuration's text (route C, C6), marked on each profile and cloth
+ * (`syntax`): raised whenever what the converter keeps of a command changes, so the game reads the text of data an older converter made.
+ * 1 (2026-12-05): the arguments as the game's parser read them, KEY's frames unclamped, rewritten references keeping the game's text.
+ */
+constexpr int kProfileSyntax = 1;
+
 /** The document's name at the data's root, as the game reads it. */
 constexpr const char *kDataVersionName = "data_version.json";
 

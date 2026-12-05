@@ -972,6 +972,14 @@ CFrameVu1 *LoadCollisionFile(u_int *data, CDataAlloc2<1> *alloc) {
             auto *model = AtOffset<MDT_HEADER>(header, object->data_ofs);
 
             const CollisionMeshSource mesh = CollisionSourceOf(scene.get(), document, reinterpret_cast<u_int *>(model));
+            // The collision audit: every collision mesh read, and whose records it took (the converter's own for it, a drawn mesh's copy
+            // beside, or none: the file), so the converter can be told which meshes collision loaders read.
+            if (data::model_index::Checking()) {
+                const bool copy = scene && document && document->mesh && *document->mesh < scene->collision_meshes.size() &&
+                                  scene->collision_meshes[*document->mesh];
+                std::println(stderr, "route C check: collision {} frame {} from {}", data::model_index::AliasOf(data).value_or("?"), node->name,
+                             !mesh.records ? "the file" : copy ? "a drawn mesh's copy" : "its own records");
+            }
             if (mesh.source) {
                 node->SetCollision(CreateCollisionMDT(*mesh.source, alloc));
             } else {

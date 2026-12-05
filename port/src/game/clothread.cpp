@@ -6,11 +6,14 @@
 #include <array>
 #include <cstdlib>
 #include <cstring>
+#include <format>
 #include <memory>
+#include <optional>
 #include <numbers>
 #include <print>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "bound.hpp"
 #include "btsysscript.hpp"
@@ -33,6 +36,7 @@
 #include "sysmes.hpp"
 #include "visualvu1.hpp"
 #include "data/model_index.hpp"
+#include "data/profiles.hpp"
 
 namespace dc::game {
 
@@ -402,6 +406,55 @@ bool SearchCommand(input_str &input, int &command) {
 
 } // namespace
 
+namespace {
+
+// What InitCloth's parser makes of a cloth's text: each command it knows, its arguments' status and their slots then.
+struct ClothStep {
+    int          command;
+    int          status;
+    ArgumentList args;
+};
+
+std::vector<ClothStep> ClothSteps(std::string text) {
+    std::vector<ClothStep> steps;
+    input_str              input;
+    input.data = text.data();
+    input.size = static_cast<int>(text.size());
+    input.pos = 0;
+    SkipSpace(input);
+    const auto arguments = std::make_unique<ArgumentList>();
+    int        command = 0;
+    while (SearchCommand(input, command)) {
+        if (command >= 9 || command < 0) {
+            continue;
+        }
+        const int status = GetArg(input, Command[command].arg_types, *arguments);
+        steps.push_back({command, status, *arguments});
+        if (status == 0) {
+            break;
+        }
+    }
+    return steps;
+}
+
+} // namespace
+
+std::string ClothDiffers(const char *disc, int size, const std::string &profile) {
+    const std::vector<ClothStep> a = ClothSteps(std::string(disc, static_cast<std::size_t>(std::max(size, 0))));
+    const std::vector<ClothStep> b = ClothSteps(profile);
+    for (std::size_t i = 0; i < std::max(a.size(), b.size()); i++) {
+        if (i >= a.size() || i >= b.size() || a[i].command != b[i].command || a[i].status != b[i].status) {
+            return std::format("command {}", i);
+        }
+        for (int arg = 0; arg < 16 && Command[a[i].command].arg_types[arg] >= 0; arg++) {
+            if (a[i].args[arg] != b[i].args[arg]) {
+                return std::format("command {}'s argument {}", i, arg);
+            }
+        }
+    }
+    return {};
+}
+
 CCloth *InitCloth(CFrameVu1 *frame, input_str &input, CDataAlloc2<1> *alloc) {
     DataBuffer = alloc;
     pCloth = new (reinterpret_cast<u_long128 *>(alloc->Alloc(0x856))) CCloth(16, 16, 1.0f);
@@ -415,7 +468,21 @@ CCloth *InitCloth(CFrameVu1 *frame, input_str &input, CDataAlloc2<1> *alloc) {
     if (pCloth == nullptr) {
         return nullptr;
     }
-    data::model_index::Check("InitCloth", input.data, {"cloths"});
+    data::model_index::Check("InitCloth", input.data, {"cloths", "profile"}); // a cloth outside a character is a profile of its own
+    // Route C (C6): the cloth as its profile renders it, for the same parser, where its text reads the same (compared with
+    // DC_ROUTE_C_CHECK=1). Kept until the next, as the parse below reads it.
+    static std::string rendered;
+    if (const std::optional<std::string> text = data::profiles::Render(input.data)) {
+        const std::string problem = data::model_index::Checking() ? ClothDiffers(input.data, input.size, *text) : std::string();
+        if (problem.empty()) {
+            rendered = *text;
+            input.data = rendered.data();
+            input.size = static_cast<int>(rendered.size());
+            input.pos = 0;
+        } else {
+            data::model_index::Differs("InitCloth", data::model_index::AliasOf(input.data).value_or("?"), problem);
+        }
+    }
 
     SkipSpace(input);
 

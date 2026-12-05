@@ -22,6 +22,7 @@
 #include <nlohmann/json.hpp>
 
 #include "bytes.hpp"
+#include "data_version.hpp"
 #include "gltf_builder.hpp"
 #include "memory_card_icon.hpp"
 #include "model_clips.hpp"
@@ -158,7 +159,7 @@ std::vector<File> ModelFiles(const fs::path &data) {
         if (!it->is_regular_file(kind)) {
             continue;
         }
-        if (name.ends_with(".gltf") || name.ends_with(".gltf.bin") || name.ends_with(".game.json") ||
+        if (name.ends_with(".gltf") || name.ends_with(".gltf.bin") || name.ends_with(".game.json") || name.ends_with(".profile.json") ||
             (it.depth() == 0 && (name == "models.json" || name == "model_meshes.json" || name == "models.stripped" || name == "motion_records.bin"))) {
             continue;
         }
@@ -495,9 +496,11 @@ private:
     std::map<std::string, std::vector<std::pair<std::string, Json>>> index_; // each sidecar's sources, in its order
     std::map<std::string, std::vector<DrawnMesh>>                  drawn_; // each bundle's drawn meshes, as last published
     std::set<std::string>                                          written_;
+    std::set<std::string>                                          collision_sources_; // route C (C4): the models collision loaders read
     mutable std::mutex                                             motion_lock_;
-    mutable std::map<std::string, std::pair<std::vector<std::uint32_t>, Json>> motion_records_; // route C (C5): each motion's, weights'
-                                                                                                // and bind pose's words, by its source
+    mutable std::map<std::string, std::pair<std::vector<std::uint32_t>, Json>> motion_records_; // route C (C5): each motion's, weights' and
+                                                                                                 // bind pose's words, by its source
+    mutable std::map<std::string, Json>                            plain_profiles_; // route C (C6): configurations and cloth outside characters
     mutable std::mutex                                             detail_lock_;
     mutable std::set<std::string>                                  detail_pictures_; // what world models' materials use, by first level
     mutable std::set<std::pair<std::string, std::string>>          detail_names_;    // and the textures' names they use, by area
@@ -649,6 +652,11 @@ void Stage::Indexed(const std::string &sidecar, const Json &metadata) {
         if (metadata.contains("models")) {
             for (std::size_t i = 0; i < metadata["models"].size(); i++) {
                 add_source(metadata["models"][i], {{"bundle", bundle}, {"kind", "model"}, {"index", i}});
+            }
+        }
+        if (metadata.contains("profiles") && metadata["profiles"].is_object()) {
+            for (const auto &[name, profile] : metadata["profiles"].items()) {
+                add_source(profile, {{"bundle", bundle}, {"kind", "profile"}, {"name", name}});
             }
         }
         if (metadata.contains("resources") && metadata["resources"].is_object()) {
@@ -1414,11 +1422,8 @@ Json Stage::Mesh(GltfBuilder &gltf, View b, std::size_t frame, const FrameCodes 
                 {"records", records},
                 {"streams", {{"positions", std::move(positions)}}}};
     // A drawn MDT's mesh section may read as a collision set too, and a collision loader reads it so (C4): its collision records beside.
-    // Only where every triangle names a position the mesh holds: strip words that merely look like a set seldom do.
-    const auto whole = [&](const std::vector<std::array<std::uint32_t, 5>> &set) {
-        return std::ranges::all_of(set, [&](const auto &p) { return p[0] < header_counts[0] && p[1] < header_counts[0] && p[2] < header_counts[0]; });
-    };
-    if (const auto set = CollisionSet(b); set && !set->empty() && whole(*set)) {
+    // Only a model a collision loader reads (CollisionSources), whatever its bytes look like.
+    if (const auto set = collision_sources_.contains(LowerAscii(alias)) ? CollisionSet(b) : std::nullopt) {
         if (std::optional<Json> collision = CollisionRecords(gltf, b, *set)) {
             out["collision_records"] = std::move(*collision);
         }
@@ -1495,6 +1500,13 @@ Analysis Stage::AnalyzeFile(const File &file, std::vector<std::tuple<std::string
         if (AliasExtension(r.alias) == "cfg" && CharacterParent(r.alias)) {
             if (std::optional<Json> profile = ReadProfile(r.alias, r.data)) {
                 profiles.emplace_back(r.alias, std::move(*profile));
+            }
+        } else if ((AliasExtension(r.alias) == "cfg" || AliasExtension(r.alias) == "clo") && !CharacterParent(r.alias)) {
+            // Route C (C6): a configuration or cloth outside a character (cutscenes, the opening, the title, the menus): a profile of its
+            // own, its file arguments kept as written, for the game to run.
+            if (std::optional<Json> profile = ReadProfile(r.alias, r.data)) {
+                std::lock_guard guard(motion_lock_);
+                plain_profiles_.try_emplace(r.alias, std::move(*profile));
             }
         }
     }
@@ -2236,7 +2248,7 @@ Json RewriteProfile(Json document, const std::string &profile, const std::string
                 motion = id;
             }
             if (const auto found = unbound.find(motion); found != unbound.end()) {
-                args[1] = {{"type", "resource"}, {"kind", "animation"}, {"index", found->second}};
+                args[1] = {{"type", "resource"}, {"kind", "animation"}, {"index", found->second}, {"game", args[1].value("value", Json())}};
             }
         } else if (command == "KEY") {
             const std::uint64_t start = args.size() > 1 ? value_of(args[1]).value_or(0) : 0;
@@ -2246,8 +2258,8 @@ Json RewriteProfile(Json document, const std::string &profile, const std::string
             if (args.size() < 4) {
                 Fail("a KEY without its step in {}", profile);
             }
-            Json step = args[3];
-            args = Json::array({{{"type", "string"}, {"value", name}}, {{"type", "int"}, {"value", start}}, {{"type", "int"}, {"value", end}}, std::move(step)});
+            // Only the name changes: the frames stay as the game reads them (an end before the start too, which only the action clamps).
+            args[0] = {{"type", "string"}, {"value", name}};
             continue;
         } else if (command == "SE" || command == "SELP") {
             if (args.empty()) {
@@ -2287,7 +2299,8 @@ Json RewriteProfile(Json document, const std::string &profile, const std::string
             }
             const std::string alias = std::format("{}/{}", command == "EFFECT" ? effect_container : container, Slashed(value));
             const auto        reference = references.find({*kind, alias});
-            args[a] = {{"type", "resource"}, {"kind", *kind}, {"index", reference == references.end() ? Json() : Json(reference->second)}};
+            // The game's own text beside (route C, C6): what the game is given where the reference can't be followed.
+            args[a] = {{"type", "resource"}, {"kind", *kind}, {"index", reference == references.end() ? Json() : Json(reference->second)}, {"game", value}};
             if (command == "EFFECT_START") {
                 effect_container = alias;
             }
@@ -2549,6 +2562,7 @@ Published Stage::PublishNative(const Job &job) {
             } else if (kind == "cloth") {
                 if (std::optional<Json> document = ReadProfile(resource.alias, resource.data)) {
                     value["commands"] = std::move((*document)["commands"]);
+                    value["syntax"] = kProfileSyntax;
                 }
             } else if (kind == "script") {
                 // The script itself isn't the model stage's to publish.
@@ -2634,6 +2648,8 @@ Published Stage::PublishNative(const Job &job) {
                 native["default_profile"] = name;
             }
             native["profiles"][name] = RewriteProfile(std::move(document), profile, alias, references, book, unbound);
+            native["profiles"][name]["source"] = profile; // so models.json indexes the configuration, its size and CRC-32 (C6)
+            native["profiles"][name]["syntax"] = kProfileSyntax;
         }
         Json game_names = Json::object();
         for (const auto &[name, game] : book.Names()) {
@@ -3354,6 +3370,29 @@ void Stage::WriteIndex() {
     PutWord(motion_bytes, 4, 1);
     PutWord(motion_bytes, 8, static_cast<std::uint32_t>((motion_bytes.size() - 16) / 4));
     WriteWhole(data_ / "motion_records.bin", motion_bytes);
+    // Route C (C6): each configuration and cloth outside a character, a document of its own beside it, indexed as a profile; named with
+    // its extension, as a pack may hold a .cfg and a .clo of one stem.
+    std::set<std::string> profile_paths;
+    for (auto &[alias, profile] : plain_profiles_) {
+        if (index.contains(alias)) {
+            continue;
+        }
+        const std::string path = NativePath(alias, std::format("{}.profile.json", AliasExtension(alias)));
+        if (!profile_paths.insert(LowerAscii(path)).second) {
+            Fail("two configurations' profiles would be {}", path);
+        }
+        profile["kind"] = "profile";
+        profile["source"] = alias;
+        profile["syntax"] = kProfileSyntax;
+        const std::string text = Dump(profile);
+        WriteWhole(PathOf(data_, OnDisk(path)), std::span(reinterpret_cast<const unsigned char *>(text.data()), text.size()));
+        Json entry = {{"bundle", path}, {"kind", "profile"}};
+        if (const auto found = checksums_.find(alias); found != checksums_.end()) {
+            entry["crc32"] = found->second.first;
+            entry["size"] = found->second.second;
+        }
+        index[alias] = std::move(entry);
+    }
     const std::string text = Dump(index);
     WriteWhole(data_ / "models.json", std::span(reinterpret_cast<const unsigned char *>(text.data()), text.size()));
 
@@ -3384,8 +3423,84 @@ void Stage::WriteIndex() {
     WriteWhole(data_ / "model_meshes.json", std::span(reinterpret_cast<const unsigned char *>(drawn.data()), drawn.size()));
 }
 
+// Route C (C4): every model the game's collision loaders read (LoadCollisionFile's callers), by its name as the converter names
+// sources, folded: towns' and interiors' parts' collision and camera models (each scene file's part records), the dungeon scripts'
+// PT_COLS, PT_CAM and DRANS_COLS members of their map's pack, the literal names (atrcol.mds; each map pack's ibox_a.mds and
+// iboxs_a.mds) and the opening's and cutscenes' CRD and ADD_CRD files. Such a model's meshes carry collision records, whatever their
+// bytes look like; no other drawn mesh does.
+std::set<std::string> CollisionSources(const fs::path &data) {
+    std::set<std::string> sources;
+    std::error_code       error;
+    const auto            relative = [&](const fs::path &path) { return LowerAscii(Text(path.lexically_relative(data))); };
+    // The quoted arguments of a script's lines that begin with one of `commands`.
+    const auto quoted = [](const Bytes &bytes, std::initializer_list<std::string_view> commands) {
+        std::vector<std::string> found;
+        const std::string_view   text(reinterpret_cast<const char *>(bytes.data()), bytes.size());
+        for (std::size_t at = 0; at < text.size();) {
+            const std::size_t end = std::min(text.find_first_of("\r\n", at), text.size());
+            std::string_view  line = text.substr(at, end - at);
+            at = end + 1;
+            line.remove_prefix(std::min(line.find_first_not_of(" \t"), line.size()));
+            for (const std::string_view command : commands) {
+                if (line.starts_with(command) && line.size() > command.size() && (line[command.size()] == ' ' || line[command.size()] == '\t')) {
+                    const std::size_t open = line.find('"');
+                    const std::size_t close = open == std::string_view::npos ? open : line.find('"', open + 1);
+                    if (close != std::string_view::npos) {
+                        found.emplace_back(line.substr(open + 1, close - open - 1));
+                    }
+                }
+            }
+        }
+        return found;
+    };
+    const auto last_part = [](std::string_view path) { return path.substr(path.find_last_of('/') + 1); };
+    for (fs::recursive_directory_iterator it(data, fs::directory_options::skip_permission_denied, error), end; !error && it != end; it.increment(error)) {
+        if (!it->is_regular_file(error)) {
+            continue;
+        }
+        const std::string name = relative(it->path());
+        if (name.starts_with("gedit/") && name.ends_with(".scn")) {
+            // A table of parts: the count at 4, entries of 0x30 bytes from 0x10 each naming its record's offset at 0x10; a record's
+            // collision model at its 0x78 (size 0x7C), its camera model at 0xC0 (0xC4), loaded only where it has a level 0 model (0x58).
+            const Bytes b = ReadWhole(it->path());
+            const auto  word = [&](std::size_t at) { return at + 4 <= b.size() ? std::optional(Word(b, at)) : std::nullopt; };
+            const auto  count = word(4).value_or(0);
+            for (std::uint32_t i = 0; i < count && i < 4096; i++) {
+                const auto record = word(0x10 + i * 0x30 + 0x10);
+                if (!record || !word(*record + 0xDC) || static_cast<std::int32_t>(*word(*record + 0x58)) <= 0) {
+                    continue;
+                }
+                for (const std::size_t slot : {0x78, 0xC0}) {
+                    if (static_cast<std::int32_t>(*word(*record + slot + 4)) > 0) {
+                        sources.insert(std::format("{}#offset:{}", name, std::size_t{*record} + *word(*record + slot)));
+                    }
+                }
+            }
+        } else if (name.starts_with("dun/") && name.ends_with(".cfg") && name.find('/', 4) == std::string::npos) {
+            const std::string pack = std::format("dun/mpd_pack/{}.mpd/", name.substr(4, name.size() - 8));
+            for (const std::string &file : quoted(ReadWhole(it->path()), {"PT_COLS", "PT_CAM", "DRANS_COLS"})) {
+                sources.insert(pack + LowerAscii(last_part(file)));
+            }
+        } else if (name.starts_with("dun/mpd_pack/") && name.ends_with(".mpd")) {
+            sources.insert(name + "/ibox_a.mds");
+            sources.insert(name + "/iboxs_a.mds");
+        } else if ((name.starts_with("opdat/") || name.starts_with("rmdat/")) && name.ends_with(".cfg")) {
+            for (std::string file : quoted(ReadWhole(it->path()), {"CRD", "ADD_CRD"})) {
+                if (file.starts_with("sim:")) {
+                    file.erase(0, 4);
+                }
+                sources.insert(LowerAscii(file));
+            }
+        }
+    }
+    sources.insert("dun/pack/maindat.pac/atrcol.mds");
+    sources.insert("dun/etc/atrcol.mds");
+    return sources;
+}
+
 std::size_t Stage::Run() {
     const auto started = std::chrono::steady_clock::now();
+    collision_sources_ = CollisionSources(data_);
     const auto seconds = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count(); };
 
     std::vector<File> files;

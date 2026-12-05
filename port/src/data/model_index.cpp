@@ -63,6 +63,9 @@ void Fresh() {
             entry.alias = alias;
             entry.bundle = value["bundle"].get<std::string>();
             entry.kind = value.value("kind", "");
+            if (value.contains("name") && value["name"].is_string()) {
+                entry.name = value["name"].get<std::string>();
+            }
             if (value.contains("index") && value["index"].is_number_unsigned()) {
                 entry.index = value["index"].get<std::size_t>();
             }
@@ -225,10 +228,6 @@ void Check(std::string_view loader, const void *bytes, std::initializer_list<std
     std::string                      problem;
     if (!alias) {
         problem = "bytes the data layer can't place";
-    } else if (kinds.size() == 1 && *kinds.begin() == "profile") {
-        if (!FindProfile(*alias)) {
-            problem = "no profile in its character's document";
-        }
     } else if (const std::optional<Entry> entry = Find(*alias); !entry) {
         problem = "not in models.json";
     } else if (std::ranges::find(kinds, std::string_view(entry->kind)) == kinds.end()) {

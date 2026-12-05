@@ -1,5 +1,7 @@
 #pragma once
 
+#include <string>
+
 #include "common.h"
 
 #include "dataalloc_fwd.hpp"
@@ -33,5 +35,11 @@ float vuabs(float *vector);
  * Assigns an image whose script-provided slot is also its image number.
  */
 void CommandIMG(void **argv);
+
+/**
+ * Route C (C6): where a configuration's profile, rendered (data/profiles.hpp), reads otherwise than the disc's text (`size` bytes at
+ * `disc`) through ReadInfo's own parser: the first command whose name, argument status or argument buffers differ; nothing where none do.
+ */
+std::string ConfigurationDiffers(const char *disc, int size, const std::string &profile);
 
 } // namespace dc::game

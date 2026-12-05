@@ -174,6 +174,7 @@ Rules:
 | Maps | glTF plus JSON placement | same | The piece a Creation Kit-style editor would edit |
 | Game data | JSON documents | same | `schema_version` + `kind`, as ChronicleTwo |
 | Model records (route C, interim) | converter output, not edited | buffer views in the bundle's glTF; `motion_records.bin` | What the game's logic still reads by the disc's numbering until its systems are replaced after 1.0: meshes' and collision's arrays, motions' channels and keys, bind matrices, as the disc's words (MODEL_FRAMEWORK.md section 5). Read only for the very bytes converted (size and CRC-32), so a datapack's own file is still the game's; `motion_records.bin` starts with "MREC" and its version |
+| Character configurations, cloth (route C) | JSON profiles (the bundle's `.game.json`, or a plain pack's `.profile.json`) | same | Read by the game: rendered back into the script's syntax for the game's own parsers (MODEL_FRAMEWORK.md section 5, C6), for the very bytes converted; the disc's text where a profile can't be rendered |
 | Retail audio | WAV | FLAC or WAV | Already lossy on disc; don't compress again |
 | New music, voice | WAV or FLAC | Opus | |
 | Scripts | Luau | same | |

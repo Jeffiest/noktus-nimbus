@@ -303,6 +303,11 @@ path before that path goes, until the disc's model files leave the data. Built s
   the game reads them, bit for bit, none missing; the host data takes 258.6 MB where the MDTs' copies took 262.4 MB, no model more than
   96 bytes over its copy. The tour's 393 stops ran clean both ways, every load resolved, the pictures the disc's but where a stop's play
   depends on how long its loads take (d5_f008_back).
+  A drawn mesh that a collision loader also reads carries collision records beside its own (`collision_records`), which
+  `LoadCollisionFile` takes first. The converter knows which from the game's own loaders: the scenes' part tables (each part's collision
+  and camera models), the floors' configurations (`PT_COLS`, `PT_CAM`, `DRANS_COLS`), each floor pack's `ibox_a.mds` and `iboxs_a.mds`,
+  the event configurations' `CRD` and `ADD_CRD`, and the floors' `atrcol.mds`. On the PAL disc that is one drawn mesh (s31's obj7); a
+  tour logging every collision load (`DC_ROUTE_C_CHECK=1`) found all 59,927 from records, none from a file (2026-12-05).
 - **C5, motions** (`port/src/data/motion_records.hpp`): each motion's, weights' and bind pose's words as `CreateAnimeDataEX` copies
   them, in one store at the data's root, `motion_records.bin` (a header first: "MREC", its version, its words), in their sources' order;
   each `models.json` entry says where its own lie (`records`: `offset`, and `channels` and `keys`, or `matrices`). A channel is its
@@ -311,6 +316,26 @@ path before that path goes, until the disc's model files leave the data. Built s
   the file where the data has none; with the check on, each is compared with the file word for word first. The glTF's clips stay what's
   drawn and exported: the records are what the game's logic plays, until animation is replaced after 1.0 (section 9). On the PAL disc,
   reconverted: all 5,232 sources' records are their files' words, none missing (363 MB, as the files).
+- **C6, configurations** (`port/src/data/profiles.hpp`): a character's configuration (`ReadInfo`, and texture animation, which reads
+  the character's copy of it) and a cloth (`InitCloth`) are read from their profiles, the documents modders edit, rendered back into the
+  script's own syntax for the game's own parser, so every quirk of that parser stays the game's (a comment blanked in place, a word
+  its type rejects leaving the buffer as the line before left it, a short line taking the next line's words). Numbers are written as
+  the shortest text that reads back the same, strings quoted, a file the profile refers to by its name in the configuration's pack, or
+  the game's own text the converter kept beside the reference (`game`) where that still names it or nothing else can; an argument the
+  game rejected as a word it rejects too; KEY's name, which the game only ever saw in a comment, left out. The converter keeps KEY's
+  frames as the game reads them (an end before the start too: only the action's span is clamped). Every configuration and cloth
+  outside a character (the plain packs `rmdat`, `opdat`, `title_eu` and `commenu`, and the floors' `dun/*.cfg`, which `ReadInfo` never
+  reads) is published as a document of its own beside it, named with its extension (`01c08c.cfg.profile.json`). Each profile and cloth
+  is marked with the syntax its commands were written for (`syntax`, `kProfileSyntax` in `convert/data_version.hpp`), and data an older
+  converter made is read as text. A profile is read only for the very bytes it was converted from. One that can't be written for the
+  parsers to read back isn't rendered, said once on stderr, and the configuration's own text is read: a string that isn't ASCII (the
+  game reads Shift-JIS; on the PAL disc only the cloth template `dun/cloth/default.clo`) or that holds a space, comma or quote, which
+  end a word, or a comment's start (`//`, `/*`), which the parser blanks even inside quotes. A negative int is written as the text
+  would have it, which most of the parsers reject, as they would the text. The arena keeps at least the space the disc's text took for the character's copy, so what's allocated after lies where it did unless
+  the rendered text is the longer (an edited profile). With `DC_ROUTE_C_CHECK=1` both
+  texts are parsed and compared command by command (each command, its arguments' status and buffers, through `ReadInfo`'s, the texture
+  animation's and the cloth's parsers), and the disc's text is read where they differ. On the PAL disc, reconverted (2026-12-05):
+  all 2,006 configurations' and cloths' profiles read as their text through every parser that reads them.
 
 Until then `port/src/data/model_gltf.cpp` rebuilt a model's records from its bundle, byte for byte, and the game read those in
 place of the disc's; layout 2 (section 4, "Drawn as the game draws") removed it. As it did:

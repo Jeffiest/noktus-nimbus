@@ -5,7 +5,7 @@
  * Route C's names (Chronicle roadmap/ROUTE_C_M4.md, C1): the disc's model files the game loads, known by the names the converter gave them,
  * so their loaders can read the converted documents instead. A name is the loaded bytes' file, the pack members inside it ("chara/c01d.chr/
  * c01d.mds", "#entry:N" for a name repeated in its pack) and "#offset:N" for a model found inside a file or member at that offset, as
- * models.json indexes them; a configuration is its character's document's profile of the file's stem. DC_ROUTE_C_CHECK=1 has every loader
+ * models.json indexes them; a configuration is indexed as a profile (C6). DC_ROUTE_C_CHECK=1 has every loader
  * resolve what it's given and say what doesn't.
  */
 
@@ -19,8 +19,6 @@
 
 namespace dc::data::model_index {
 
-/** One of models.json's sources: its bundle, what it is there (model, animations, bind_poses, weights, motion_channels, cloths, children)
- * and which, and its bytes' CRC-32 and size where the converter recorded them. */
 /** Where a motion's, weights' or bind pose's records lie in motion_records.bin (route C, C5): channels' and keys' counts, or matrices'. */
 struct MotionPlace {
     std::uint64_t offset = 0;
@@ -30,6 +28,8 @@ struct MotionPlace {
     bool          bind = false;
 };
 
+/** One of models.json's sources: its bundle, what it is there (model, animations, bind_poses, weights, motion_channels, cloths, children,
+ * profile) and which, and its bytes' CRC-32 and size where the converter recorded them. */
 struct Entry {
     std::string                  alias;
     std::string                  bundle;
@@ -38,6 +38,7 @@ struct Entry {
     std::optional<std::uint32_t> crc32;
     std::optional<std::uint64_t> size;
     std::optional<MotionPlace>   records;
+    std::string                  name; /**< A profile's name in its character's document (C6). */
 };
 
 /** The name of the loaded bytes at `bytes`, as the converter names them; none where the data layer can't tell where they came from. */

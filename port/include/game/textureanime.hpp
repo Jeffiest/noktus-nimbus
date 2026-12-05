@@ -1,5 +1,7 @@
 #pragma once
 
+#include <string>
+
 #include "common.h"
 
 namespace dc::game {
@@ -137,5 +139,11 @@ public:
 };
 
 STATIC_ASSERT(sizeof(CTextureAnime) == 0x1F0);
+
+/**
+ * Route C (C6): where a configuration's profile, rendered (data/profiles.hpp), reads otherwise than the disc's text (`size` bytes at
+ * `disc`) through LoadCFGFile's parser: the first tag whose number, argument status or arguments differ; nothing where none do.
+ */
+std::string TexAnimeDiffers(const char *disc, int size, const std::string &profile);
 
 } // namespace dc::game

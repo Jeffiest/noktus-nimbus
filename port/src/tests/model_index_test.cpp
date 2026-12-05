@@ -17,14 +17,18 @@
 
 #include <nlohmann/json.hpp>
 
+#include "chararead.hpp"
+#include "clothread.hpp"
 #include "data/data_read.hpp"
-#include "data/model_index.hpp"
 #include "data/mesh_records.hpp"
-#include "data/motion_records.hpp"
+#include "data/model_index.hpp"
 #include "data/model_scenes.hpp"
+#include "data/motion_records.hpp"
+#include "data/profiles.hpp"
 #include "data_fixture.hpp"
-#include "game/model_data.hpp"
 #include "dataread.hpp"
+#include "game/model_data.hpp"
+#include "textureanime.hpp"
 #include "dcdata.hpp"
 #include "platform/paths.hpp"
 #include "platform_fixture.hpp"
@@ -467,6 +471,9 @@ TEST(ModelIndex, EverySourceIsNamedAsTheGameLoadsIt) {
     std::size_t              collision_recorded = 0;
     std::size_t              both_recorded = 0;
     std::size_t              motions_recorded = 0;
+    std::size_t              profiles_read = 0;
+    std::size_t              profiles_differing = 0;
+    std::vector<std::string> profiles_unrendered;
     std::size_t              motions_differing = 0;
     std::vector<std::string> motions_without_records;
     std::int64_t             most_grown = 0;
@@ -527,6 +534,31 @@ TEST(ModelIndex, EverySourceIsNamedAsTheGameLoadsIt) {
                 continue;
             }
             named++;
+            // Route C, C6: a configuration's profile, rendered, reads as its text through ReadInfo's parser.
+            if (const std::string kind = entry.value("kind", ""); kind == "cloths" || (kind == "profile" && alias.ends_with(".clo"))) {
+                const std::optional<std::string> rendered = profiles::Render(start);
+                if (!rendered) {
+                    profiles_unrendered.push_back(alias);
+                } else if (const std::string differs = ClothDiffers(reinterpret_cast<const char *>(start), entry.value("size", 0), *rendered);
+                           !differs.empty()) {
+                    profiles_differing++;
+                    ADD_FAILURE() << alias << ": its cloth profile reads otherwise than its text: " << differs;
+                } else {
+                    profiles_read++;
+                }
+            }
+            if (entry.value("kind", "") == "profile" && !alias.ends_with(".clo")) {
+                const std::optional<std::string> rendered = profiles::Render(start);
+                if (!rendered) {
+                    profiles_unrendered.push_back(alias);
+                } else if (std::string differs = ConfigurationDiffers(reinterpret_cast<const char *>(start), entry.value("size", 0), *rendered);
+                           !differs.empty() || !(differs = TexAnimeDiffers(reinterpret_cast<const char *>(start), entry.value("size", 0), *rendered)).empty()) {
+                    profiles_differing++;
+                    ADD_FAILURE() << alias << ": its profile reads otherwise than its text: " << differs;
+                } else {
+                    profiles_read++;
+                }
+            }
             // Route C, C5: a motion's, weights' or bind pose's records are the file's words, as CreateAnimeDataEX reads them.
             if (const std::string kind = entry.value("kind", "");
                 kind == "animations" || kind == "motion_channels" || kind == "weights" || kind == "bind_poses") {
@@ -665,6 +697,8 @@ TEST(ModelIndex, EverySourceIsNamedAsTheGameLoadsIt) {
                  meshes_without_records.empty() ? "" : ", the first ", meshes_without_records.empty() ? "" : meshes_without_records.front());
     std::println("{} drawn meshes carry collision records beside", both_recorded);
     std::println("host data {} bytes where the MDTs' copies took {}; one model's most grown by {} bytes", total_now, total_was, most_grown);
+    std::println("{} configurations' profiles read as their text, {} otherwise, {} not rendered{}{}", profiles_read, profiles_differing,
+                 profiles_unrendered.size(), profiles_unrendered.empty() ? "" : ", the first ", profiles_unrendered.empty() ? "" : profiles_unrendered.front());
     std::println("{} motions', weights' and bind poses' records their files' words, {} differing, {} without records{}{}", motions_recorded,
                  motions_differing, motions_without_records.size(), motions_without_records.empty() ? "" : ", the first ",
                  motions_without_records.empty() ? "" : motions_without_records.front());
