@@ -24,6 +24,7 @@
 #include "data/model_index.hpp"
 #include "data/model_scenes.hpp"
 #include "data/motion_records.hpp"
+#include "data/pack_models.hpp"
 #include "data/profiles.hpp"
 #include "data_fixture.hpp"
 #include "dataread.hpp"
@@ -467,6 +468,8 @@ TEST(ModelIndex, EverySourceIsNamedAsTheGameLoadsIt) {
     std::size_t scenes = 0;
     std::size_t scenes_differing = 0;
     std::vector<std::string> scenes_refused;
+    std::size_t              identities_same = 0;
+    std::size_t              identities_differing = 0;
     std::size_t              meshes_recorded = 0;
     std::size_t              collision_recorded = 0;
     std::size_t              both_recorded = 0;
@@ -642,6 +645,17 @@ TEST(ModelIndex, EverySourceIsNamedAsTheGameLoadsIt) {
                             }
                         }
                     }
+                    // Route C, C8: the pack model known by the scene's name is the one its bytes give.
+                    const auto named_model = pack_models::IdentifyNamed(alias, true);
+                    const auto bytes_model = pack_models::Identify(start, entry.value("size", std::size_t{0}), true);
+                    if (named_model.has_value() != bytes_model.has_value() ||
+                        (named_model && (named_model->path != bytes_model->path || named_model->paths != bytes_model->paths))) {
+                        identities_differing++;
+                        ADD_FAILURE() << alias << ": its pack model by name is " << (named_model ? named_model->path : "none") << ", by its bytes "
+                                      << (bytes_model ? bytes_model->path : "none");
+                    } else {
+                        identities_same += named_model ? 1 : 0;
+                    }
                     scenes++;
                     if (!problem.empty()) {
                         scenes_differing++;
@@ -696,6 +710,7 @@ TEST(ModelIndex, EverySourceIsNamedAsTheGameLoadsIt) {
                  collision_recorded, meshes_without_records.size(),
                  meshes_without_records.empty() ? "" : ", the first ", meshes_without_records.empty() ? "" : meshes_without_records.front());
     std::println("{} drawn meshes carry collision records beside", both_recorded);
+    std::println("{} scenes' pack models known by name as by their bytes, {} otherwise", identities_same, identities_differing);
     std::println("host data {} bytes where the MDTs' copies took {}; one model's most grown by {} bytes", total_now, total_was, most_grown);
     std::println("{} configurations' profiles read as their text, {} otherwise, {} not rendered{}{}", profiles_read, profiles_differing,
                  profiles_unrendered.size(), profiles_unrendered.empty() ? "" : ", the first ", profiles_unrendered.empty() ? "" : profiles_unrendered.front());

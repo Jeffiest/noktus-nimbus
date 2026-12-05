@@ -23,6 +23,7 @@
 #include <simdjson.h>
 
 #include "data/data_read.hpp"
+#include "dcdata.hpp"
 #include "model_math.hpp"
 #include "model_records.hpp"
 #include "platform/datapacks.hpp"
@@ -45,6 +46,7 @@ struct State {
     bool                                                  any = false;  // whether any pack holds a model
     bool                                                  indexed = false;
     std::unordered_map<std::string, std::vector<Known>>   models;       // by ModelKey: every model of those bytes, models.json's order
+    std::unordered_map<std::string, std::string>          keys;         // by source, its path folded: its ModelKey
     std::map<std::string, std::shared_ptr<const Model>>   read;         // each model's pack model, by its path, null for none or failing
 };
 
@@ -79,6 +81,7 @@ void ReadIndex() {
         for (const auto &[source, entry] : index.items()) {
             if (entry.is_object() && entry.value("kind", "") == "model" && entry.contains("model_key") && entry.contains("bundle") &&
                 entry.contains("export")) {
+                state.keys[dcdata::FoldPath(source)] = entry["model_key"].get<std::string>();
                 state.models[entry["model_key"].get<std::string>()].push_back(
                     Known{entry["bundle"].get<std::string>(), entry.value("index", std::size_t{0}), entry["export"].get<std::string>()});
             }
@@ -482,6 +485,24 @@ std::optional<Matrix> Inverse(const Matrix &m) {
     return noktus::convert::Inverse(m);
 }
 
+namespace {
+
+// Every model of a key's bytes, the first models.json lists as its own. The lock held.
+std::optional<Identity> IdentityOf(const std::string &key) {
+    const auto known = state.models.find(key);
+    if (known == state.models.end()) {
+        return std::nullopt;
+    }
+    const Known &first = known->second.front();
+    Identity     identity{first.bundle, first.scene, first.path, {}};
+    for (const Known &model : known->second) {
+        identity.paths.push_back(model.path);
+    }
+    return identity;
+}
+
+} // namespace
+
 std::optional<Identity> Identify(const void *mds, std::size_t size, bool always) {
     if (mds == nullptr) {
         return std::nullopt;
@@ -495,19 +516,20 @@ std::optional<Identity> Identify(const void *mds, std::size_t size, bool always)
         ReadIndex();
     }
     const std::optional<std::string> key = noktus::convert::ModelKey(std::span(static_cast<const unsigned char *>(mds), size != 0 ? size : kMostBytes));
-    if (!key) {
+    return key ? IdentityOf(*key) : std::nullopt;
+}
+
+std::optional<Identity> IdentifyNamed(std::string_view alias, bool always) {
+    const std::scoped_lock guard(lock);
+    Fresh();
+    if (!state.any && !always) {
         return std::nullopt;
     }
-    const auto known = state.models.find(*key);
-    if (known == state.models.end()) {
-        return std::nullopt;
+    if (!state.indexed) {
+        ReadIndex();
     }
-    const Known &first = known->second.front();
-    Identity     identity{first.bundle, first.scene, first.path, {}};
-    for (const Known &model : known->second) {
-        identity.paths.push_back(model.path);
-    }
-    return identity;
+    const auto key = state.keys.find(dcdata::FoldPath(alias));
+    return key != state.keys.end() ? IdentityOf(key->second) : std::nullopt;
 }
 
 void Reset() {

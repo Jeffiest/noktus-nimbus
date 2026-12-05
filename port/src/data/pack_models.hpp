@@ -38,6 +38,12 @@ struct Identity {
  */
 std::optional<Identity> Identify(const void *mds, std::size_t size = 0, bool always = false);
 
+/**
+ * The model the data has under `alias` (models.json's source, as a scene's document was found by it), by that source's "model_key": route C
+ * (C8) knows a model by its name, not its bytes. As Identify otherwise.
+ */
+std::optional<Identity> IdentifyNamed(std::string_view alias, bool always = false);
+
 /** A 4x4 transform, column by column, as glTF keeps it (and the game's matrices lie in memory). */
 using Matrix = std::array<float, 16>;
 

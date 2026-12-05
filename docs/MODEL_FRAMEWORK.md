@@ -336,6 +336,9 @@ path before that path goes, until the disc's model files leave the data. Built s
   texts are parsed and compared command by command (each command, its arguments' status and buffers, through `ReadInfo`'s, the texture
   animation's and the cloth's parsers), and the disc's text is read where they differ. On the PAL disc, reconverted (2026-12-05):
   all 2,006 configurations' and cloths' profiles read as their text through every parser that reads them.
+- **C8.1, the loaders from the documents.** With a scene's document, `LoadMDSFile` and `LoadCollisionFile` walk its frames (how many, which
+  hold a mesh); the file's header is read only by the document's check and where the data has no document. A pack's model is known by the
+  scene's name (above, section 6). The disc's model files leave the data next (C8.2).
 
 Until then `port/src/data/model_gltf.cpp` rebuilt a model's records from its bundle, byte for byte, and the game read those in
 place of the disc's; layout 2 (section 4, "Drawn as the game draws") removed it. As it did:
@@ -448,9 +451,11 @@ shadow models; it goes once those read the GPU's poses or are retired.
 `.gltf` with its files beside it: `chara/c01d/c01d.glb` replaces Toan. The game's frames, motions, collision, attachment points, cloth and
 shadow models stay the game's; the pack's model is drawn on them.
 
-- **Which model.** The game knows a model as it loads it by its bytes: `models.json` gives each model's `model_key` (the MDS's bytes as
-  far as its frames and meshes reach, hashed) and `export`, where export-model writes it (`data/pack_models.hpp`). A model whose bytes are
-  another's exactly (a character's copy in a dungeon's pack) is replaced by a pack's model at any of their paths. Nothing is read unless a
+- **Which model.** The game knows a model as it loads it by its name (route C, C8.1: the source the scene's document was found by), or by
+  its bytes where the data has no document for it: `models.json` gives each model's `model_key` (the MDS's bytes as far as its frames and
+  meshes reach, hashed) and `export`, where export-model writes it (`data/pack_models.hpp`). A model whose bytes are another's exactly (a
+  character's copy in a dungeon's pack) is replaced by a pack's model at any of their paths. On the PAL disc all 6,723 scenes are known by
+  name as by their bytes (`ModelIndex.EverySourceIsNamedAsTheGameLoadsIt`). Nothing is read unless a
   pack holds a `.glb` or `.gltf`.
 - **Checks.** Read once, the pack's model must be glTF the game can read, triangles only; every joint named as one of the model's frames
   (its name before `__`, ASCII case aside, the converter's shear helper `<frame>.rotation` standing for its frame; a `func_` object,
