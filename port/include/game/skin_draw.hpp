@@ -6,6 +6,7 @@
  * is drawn posed by Noktus from the game's own bones rather than rewritten each tick. DC_GPU_SKINNING=0 skins them on the CPU, for comparing.
  */
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <utility>
@@ -26,6 +27,8 @@ struct Skin {
     std::vector<render::Matrix4> bones;   /**< Per joint: this pass's pose chained from the holder. */
     std::vector<std::vector<std::pair<std::uint16_t, float>>> influences; /**< Per vertex of the model: its joints and weights. */
     std::vector<std::uint8_t> named;      /**< Per vertex of the model: whether a key names it, the holder's included, so the pass moves it at all. */
+    std::vector<std::array<float, 3>> rest; /**< Per vertex of the model: where it rests, the base MotionProc2 skins from. */
+    std::vector<std::vector<std::pair<std::uint16_t, float>>> carried; /**< Per vertex of the model: Influences, kept once the skin is posed. */
     std::size_t cursor = 0;               /**< Joints this pass has reached. */
     bool        learning = true;          /**< Its first pass is still being learnt. */
     bool        broken = false;           /**< A pass didn't go as the first did: it isn't posed on the GPU. */
@@ -52,11 +55,14 @@ private:
 /** Whether the visual being built keeps its indices. */
 bool KeepingIndices();
 
+/** Whether MotionProc2 skins the visual at all, posed or not: a morph on the GPU would show it unskinned. */
+bool Known(const void *visual);
+
 /** A visual made at this address: whatever was learnt of one before it is forgotten. */
 void Forget(const void *visual);
 
-/** MotionProc2, at the start of a mesh's pass: the mesh's frame, its parent, and its local matrix as it was made. */
-void Begin(const void *visual, int frame, int holder, const float local[4][4]);
+/** MotionProc2, at the start of a mesh's pass: the mesh's frame, its parent, its local matrix as it was made, and its `count` vertices at rest. */
+void Begin(const void *visual, int frame, int holder, const float local[4][4], const float (*base)[4] = nullptr, int count = 0);
 
 /** MotionProc2, for each frame the pass chains through after the holder: its parent frame, this pass's bone, and the bind pose chained. */
 void Bone(const void *visual, int frame, int parent, const float bone[4][4], const float bind[4][4]);
@@ -97,5 +103,26 @@ std::vector<std::int32_t> Parents(const Skin &skin);
  * *folded set.
  */
 render::SkinWeights VertexWeights(const Skin &skin, std::uint32_t vertex, bool *folded);
+
+/** A vertex of the model's joints and weights, every one, a joint keyed twice summed and the rest joint's share added: VertexWeights's before it keeps
+ * eight. */
+std::vector<std::pair<std::uint16_t, float>> Influences(const Skin &skin, std::uint32_t vertex);
+
+/** A joint as skin.comp poses with it (Noktus's WritePalette): Joints x InverseBinds, and the inverse transpose of its turn for normals, by column. */
+struct PaletteJoint {
+    render::Matrix4                     skin{};
+    std::array<std::array<float, 3>, 3> normal{};
+};
+
+/** This pass's palette. */
+std::vector<PaletteJoint> Palette(const Skin &skin);
+
+/**
+ * Route C (C3.3): a vertex of the model posed on the CPU as skin.comp poses it on the GPU, for a model that can't be posed there (a corner past eight
+ * joints, a mesh rewritten before its skin was whole): from where it rests, by every joint that carries it, what its weights leave below 1 staying at
+ * rest; its normal `rest_normal` turned with them and made unit length again. False, nothing written, for a vertex the skin has no rest for.
+ */
+bool PoseVertex(const Skin &skin, const std::vector<PaletteJoint> &palette, std::uint32_t vertex, const float rest_normal[3], float position[3],
+                float normal[3]);
 
 } // namespace dc::game::skin_draw

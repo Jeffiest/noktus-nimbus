@@ -3,6 +3,7 @@
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <vector>
 
 #include <libvu0.h>
 
@@ -224,6 +225,123 @@ TEST(SkinDraw, ThePalettePosesAsMotionProc2Does) {
     }
     EXPECT_FALSE(skin_draw::RestJoint(TwoBones(Placed(0.7f, 1.0f, 0.5f, 2, -1))));
     EXPECT_TRUE(skin_draw::RestJoint(TwoBones(Placed(0.7f, 1.5f, 0.5f, 2, -1))));
+}
+
+// Route C (C3.3): a vertex posed on the CPU as skin.comp poses it: from where it rests, by its weights, what they leave below 1 at rest.
+TEST(SkinDraw, PosesAVertexOnTheCpuAsTheGpuDoes) {
+    skin_draw::Forget(kVisual);
+    const float base[5][4] = {{0, 0, 0, 1}, {3, 1, 2, 1}, {0, 0, 0, 1}, {0, 0, 0, 1}, {0, 0, 0, 1}};
+    const Moved local(0.0f);
+    skin_draw::Begin(kVisual, 5, 4, local.m, base, 5);
+    skin_draw::Forget(kVisual);
+    // Learnt from a first pass that gives the base, then posed after a pass moving both bones 0.5 along x.
+    skin_draw::Begin(kVisual, 5, 4, local.m, base, 5);
+    const Moved bind6(1.0f);
+    skin_draw::Bone(kVisual, 6, 4, bind6.m, bind6.m);
+    skin_draw::Weight(kVisual, 1, 0.25f);
+    const Moved bind7(2.0f);
+    skin_draw::Bone(kVisual, 7, 6, bind7.m, bind7.m);
+    skin_draw::Weight(kVisual, 1, 0.5f);
+    ASSERT_NE(skin_draw::Posed(kVisual), nullptr);
+    skin_draw::Begin(kVisual, 5, 4, local.m, base, 5);
+    const Moved bone6(1.5f);
+    skin_draw::Bone(kVisual, 6, 4, bone6.m, bind6.m);
+    const Moved bone7(2.5f);
+    skin_draw::Bone(kVisual, 7, 6, bone7.m, bind7.m);
+    const skin_draw::Skin *skin = skin_draw::Posed(kVisual);
+    ASSERT_NE(skin, nullptr);
+    const std::vector<skin_draw::PaletteJoint> palette = skin_draw::Palette(*skin);
+    const float rest_normal[3] = {0.0f, 0.0f, 1.0f};
+    float       position[3];
+    float       normal[3];
+    ASSERT_TRUE(skin_draw::PoseVertex(*skin, palette, 1, rest_normal, position, normal));
+    // Three quarters of it moved 0.5, a quarter left at rest; a move turns no normal.
+    EXPECT_NEAR(position[0], 3.375f, 1e-6f);
+    EXPECT_NEAR(position[1], 1.0f, 1e-6f);
+    EXPECT_NEAR(position[2], 2.0f, 1e-6f);
+    EXPECT_NEAR(normal[2], 1.0f, 1e-6f);
+    // A vertex the skin has no rest for isn't posed.
+    EXPECT_FALSE(skin_draw::PoseVertex(*skin, palette, 9, rest_normal, position, normal));
+    skin_draw::Forget(kVisual);
+}
+
+// A turned joint turns a normal as it turns the points around it, unit length.
+TEST(SkinDraw, TurnsNormalsWithTheirPoints) {
+    skin_draw::Forget(kVisual);
+    const float base[2][4] = {{0, 0, 0, 1}, {1, 0, 0, 1}};
+    const Moved local(0.0f);
+    const Moved bind(0.0f);
+    const float turn[4][4] = {{0, 1, 0, 0}, {-1, 0, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}};
+    skin_draw::Begin(kVisual, 5, 4, local.m, base, 2);
+    skin_draw::Bone(kVisual, 6, 4, turn, bind.m);
+    skin_draw::Weight(kVisual, 0, 1.0f);
+    skin_draw::Weight(kVisual, 1, 1.0f);
+    const skin_draw::Skin *skin = skin_draw::Posed(kVisual);
+    ASSERT_NE(skin, nullptr);
+    const std::vector<skin_draw::PaletteJoint> palette = skin_draw::Palette(*skin);
+    const float rest_normal[3] = {2.0f, 0.0f, 0.0f};
+    float       origin[3];
+    float       tip[3];
+    float       normal[3];
+    float       unused[3];
+    ASSERT_TRUE(skin_draw::PoseVertex(*skin, palette, 0, rest_normal, origin, normal));
+    ASSERT_TRUE(skin_draw::PoseVertex(*skin, palette, 1, rest_normal, tip, unused));
+    for (int r = 0; r < 3; r++) {
+        EXPECT_NEAR(normal[r], tip[r] - origin[r], 1e-6f) << r;
+    }
+    EXPECT_NEAR(std::fabs(normal[0]) + std::fabs(normal[1]), 1.0f, 1e-6f); // turned off x, not left on it
+    skin_draw::Forget(kVisual);
+}
+
+// The CPU poses by every joint that carries a vertex, where the GPU's eight would leave some out.
+TEST(SkinDraw, PosesByEveryJointOnTheCpu) {
+    skin_draw::Forget(kVisual);
+    const float base[1][4] = {{3, 1, 2, 1}};
+    const Moved local(0.0f);
+    skin_draw::Begin(kVisual, 5, 4, local.m, base, 1);
+    // Ten joints, each a tenth of the vertex, the k-th moving it k tenths along x.
+    for (int k = 1; k <= 10; k++) {
+        const Moved bind(static_cast<float>(k));
+        const Moved bone(static_cast<float>(k) + 0.1f * static_cast<float>(k));
+        skin_draw::Bone(kVisual, 5 + k, k == 1 ? 4 : 4 + k, bone.m, bind.m);
+        skin_draw::Weight(kVisual, 0, 0.1f);
+    }
+    const skin_draw::Skin *skin = skin_draw::Posed(kVisual);
+    ASSERT_NE(skin, nullptr);
+    const float rest_normal[3] = {0.0f, 1.0f, 0.0f};
+    float       position[3];
+    float       normal[3];
+    ASSERT_TRUE(skin_draw::PoseVertex(*skin, skin_draw::Palette(*skin), 0, rest_normal, position, normal));
+    EXPECT_NEAR(position[0], 3.55f, 1e-5f);
+    EXPECT_NEAR(position[1], 1.0f, 1e-5f);
+    EXPECT_NEAR(position[2], 2.0f, 1e-5f);
+    skin_draw::Forget(kVisual);
+}
+
+// A joint flattened to nothing along z turns normals by its own columns, as Noktus's palette does: what's left of one made unit length, one
+// flattened wholly left as it rests.
+TEST(SkinDraw, AFlattenedJointKeepsNormalsReadable) {
+    skin_draw::Forget(kVisual);
+    const float base[1][4] = {{0, 0, 0, 1}};
+    const Moved local(0.0f);
+    const Moved bind(0.0f);
+    const float flat[4][4] = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 0, 0}, {0, 0, 0, 1}};
+    skin_draw::Begin(kVisual, 5, 4, local.m, base, 1);
+    skin_draw::Bone(kVisual, 6, 4, flat, bind.m);
+    skin_draw::Weight(kVisual, 0, 1.0f);
+    const skin_draw::Skin *skin = skin_draw::Posed(kVisual);
+    ASSERT_NE(skin, nullptr);
+    const std::vector<skin_draw::PaletteJoint> palette = skin_draw::Palette(*skin);
+    float       position[3];
+    float       normal[3];
+    const float slanted[3] = {1.0f, 0.0f, 1.0f};
+    ASSERT_TRUE(skin_draw::PoseVertex(*skin, palette, 0, slanted, position, normal));
+    EXPECT_NEAR(normal[0], 1.0f, 1e-6f);
+    EXPECT_NEAR(normal[2], 0.0f, 1e-6f);
+    const float upward[3] = {0.0f, 0.0f, 1.0f};
+    ASSERT_TRUE(skin_draw::PoseVertex(*skin, palette, 0, upward, position, normal));
+    EXPECT_NEAR(normal[2], 1.0f, 1e-6f);
+    skin_draw::Forget(kVisual);
 }
 
 } // namespace dc::test

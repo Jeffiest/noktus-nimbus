@@ -425,14 +425,18 @@ the local matrix, the rigid inverse being `sceVu0InversMatrix`'s, which transpos
 matrix has scale or shear, at rigid-inverse(local) x local x its place, given a joint of its own; a vertex no key names, not even one on
 the mesh's parent or one of no weight, is never touched, and stays at rest. A joint keyed twice for a vertex
 has its weights added. A model with a corner past eight joints (one in the tour of 2026-11-30, the world map menu's, 60 joints, every
-corner past eight) stays skinned on the CPU, as it looked.
+corner past eight) can't be posed on the GPU, and is posed on the CPU with the GPU's arithmetic instead (C3.3, 2026-12-05): the same
+palette, from where `MotionProc2` rests its vertices, every joint a corner names (none dropped past eight), its normals turned by the
+palette's inverse transpose and made unit length, as skin.comp turns them (`skin_draw::Palette`, `PoseVertex`).
 `skin_draw_test.cpp` checks the palette against `SkinVertex`'s steps; `DC_GPU_SKINNING_CHECK=1` skins each pose on the CPU from
 the palette and weights Noktus is given and compares it with `MotionProc2`'s vertices: on Toan, Norune's people and the Wise Owl
 Forest's monsters, within 0.000006, their weights summing 0.5 to 1, none needing a joint for what's left (2026-11-30). A model rebuilt for drawing before its first pass
-was whole, or whose passes later change, stays skinned on the CPU, its vertices sent as before; the check says which. Vertex keys
+was whole is posed on the CPU the same way, and one whose passes later change keeps `MotionProc2`'s rewrite (positions only, its normals
+as built), its vertices sent as before; the check says which, and how far a model posed on the CPU lies from `MotionProc2`'s (the world map menu's within 0.000004, its picture within one level of before, in the
+tour of 2026-12-05). Vertex keys
 (`MOTION_KEY_VERTEX`) on a skinned model aren't shown when it's posed on the GPU, where a key moves a vertex no bone carries;
-the check would show it. Normals are skinned too, so moving limbs are lit as they turn, where the CPU's
-skinning left them lit as at rest; the pictures otherwise match. The CPU's skinning still runs, for cloth's body fit and the
+the check would show it; a skin posed on the CPU loses them the same way. Normals are skinned too, so moving limbs are lit as they turn, where
+`MotionProc2`'s skinning left them lit as at rest; the pictures otherwise match. The CPU's skinning still runs, for cloth's body fit and the
 shadow models; it goes once those read the GPU's poses or are retired.
 
 ---
@@ -477,12 +481,13 @@ one with one joint at rest, gives it a morph target for each key of the motion t
 rests, from the keys in memory; the mesh made again with every target so far), and poses it with the key and the next weighed 1 - t and t,
 as `MotionProc` blends them. Noktus (`Renderer::MorphMesh`, `PoseMesh`'s morph weights) adds the weighed targets to the rest in skin.comp
 before the joints move it, and blends the weights between ticks, as it does joints. Normals stay as built, as the CPU's morphs leave them.
-A visual it can't morph (not kept, skinned, a shadow model's, channels keyed otherwise than the first, or motions moving different
+A visual it can't morph (not kept, skinned, posed by the GPU or not, a shadow model's, channels keyed otherwise than the first, or motions moving different
 vertices, which the CPU leaves where the last motion put them) is moved on the CPU as before, from then on. It rides on GPU skinning's
 meshes: with `DC_GPU_SKINNING=0` every morph is on the CPU. On by
 default; `DC_GPU_MORPHS=0` moves them all on the CPU, for comparing; `DC_GPU_MORPHS_CHECK=1` says each visual morphed on the GPU or the CPU.
 Checked on the PAL disc: the dungeon and cutscene scenes, and the first four floors of every dungeon (48 tour stops, 8 with a morphing
-visual), identical to the CPU's, picture for picture.
+visual), identical to the CPU's, picture for picture. A visual moved on the CPU is moved by the same blend (the key and the next weighed
+1 - t and t), so the CPU's morphs are already the GPU's arithmetic.
 
 ### Occlusion from the shape
 

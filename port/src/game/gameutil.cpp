@@ -522,7 +522,8 @@ Mot_List *MotionProc2(CFrame *frame, tagMOTION_TYPE *motion, tagFRAME_INF *frame
         sceVu0UnitMatrix(frame_info[list->target].bone_base_matrix);
         sceVu0UnitMatrix(frame_info[list->target].bone_matrix);
         if (skin_draw::On()) {
-            skin_draw::Begin(owner->GetVisual(), static_cast<int>(list->frame), static_cast<int>(list->target), frame_info[list->frame].matrix);
+            skin_draw::Begin(owner->GetVisual(), static_cast<int>(list->frame), static_cast<int>(list->target), frame_info[list->frame].matrix,
+                             frame_info[list->frame].base_vertices, vertex_count);
             if (skin_draw::Learning(owner->GetVisual())) {
                 for (u_int i = 0; i < list->key_count; i++) {
                     skin_draw::Named(owner->GetVisual(), list->keys[i].frame);

@@ -67,7 +67,7 @@ void Forget(const void *visual) {
     Skins().erase(visual);
 }
 
-void Begin(const void *visual, int frame, int holder, const float local[4][4]) {
+void Begin(const void *visual, int frame, int holder, const float local[4][4], const float (*base)[4], int count) {
     Skin &skin = Skins()[visual];
     // A second pass begun before a remake ended the first learns no more: the first was whole.
     if (skin.learning && !skin.frames.empty()) {
@@ -80,6 +80,12 @@ void Begin(const void *visual, int frame, int holder, const float local[4][4]) {
     skin.holder = holder;
     if (skin.learning) {
         skin.local = Copied(local);
+        if (skin.rest.empty() && base != nullptr && count > 0) {
+            skin.rest.resize(static_cast<std::size_t>(count));
+            for (std::size_t v = 0; v < skin.rest.size(); v++) {
+                skin.rest[v] = {base[v][0], base[v][1], base[v][2]};
+            }
+        }
     }
     skin.cursor = 0;
 }
@@ -144,6 +150,11 @@ void Named(const void *visual, std::uint32_t vertex) {
     skin.named[vertex] = 1;
 }
 
+bool Known(const void *visual) {
+    const auto found = Skins().find(visual);
+    return found != Skins().end() && !found->second.frames.empty();
+}
+
 bool Learning(const void *visual) {
     const auto found = Skins().find(visual);
     return found != Skins().end() && found->second.learning;
@@ -159,6 +170,13 @@ const Skin *Posed(const void *visual) {
     // Noktus numbers joints in 16 bits, a rest joint perhaps among them.
     if (skin.broken || skin.frames.empty() || skin.cursor != skin.frames.size() || skin.frames.size() >= 0xFFFF) {
         return nullptr;
+    }
+    // Learnt now: what carries each vertex no longer changes, so the CPU's pose (PoseVertex) needn't work it out every tick.
+    if (skin.carried.empty()) {
+        skin.carried.resize(std::max(skin.influences.size(), skin.named.size()));
+        for (std::size_t v = 0; v < skin.carried.size(); v++) {
+            skin.carried[v] = Influences(skin, static_cast<std::uint32_t>(v));
+        }
     }
     return &skin;
 }
@@ -238,7 +256,7 @@ std::vector<std::int32_t> Parents(const Skin &skin) {
     return parents;
 }
 
-render::SkinWeights VertexWeights(const Skin &skin, std::uint32_t vertex, bool *folded) {
+std::vector<std::pair<std::uint16_t, float>> Influences(const Skin &skin, std::uint32_t vertex) {
     std::vector<std::pair<std::uint16_t, float>> summed;
     if (vertex < skin.influences.size()) {
         for (const auto &[joint, weight] : skin.influences[vertex]) {
@@ -259,6 +277,11 @@ render::SkinWeights VertexWeights(const Skin &skin, std::uint32_t vertex, bool *
             summed.emplace_back(static_cast<std::uint16_t>(skin.frames.size()), left);
         }
     }
+    return summed;
+}
+
+render::SkinWeights VertexWeights(const Skin &skin, std::uint32_t vertex, bool *folded) {
+    std::vector<std::pair<std::uint16_t, float>> summed = Influences(skin, vertex);
     if (summed.size() > 8) {
         std::ranges::sort(summed, [](const auto &a, const auto &b) { return std::fabs(a.second) > std::fabs(b.second); });
         summed.resize(8);
@@ -270,6 +293,80 @@ render::SkinWeights VertexWeights(const Skin &skin, std::uint32_t vertex, bool *
         out.weights[k] = summed[k].second;
     }
     return out;
+}
+
+std::vector<PaletteJoint> Palette(const Skin &skin) {
+    const std::vector<render::Matrix4> joints = Joints(skin);
+    const std::vector<render::Matrix4> binds = InverseBinds(skin);
+    std::vector<PaletteJoint>          palette(joints.size());
+    for (std::size_t j = 0; j < joints.size(); j++) {
+        // Column-major, as Noktus multiplies them.
+        render::Matrix4 &m = palette[j].skin;
+        for (std::size_t c = 0; c < 4; c++) {
+            for (std::size_t r = 0; r < 4; r++) {
+                float sum = 0.0f;
+                for (std::size_t k = 0; k < 4; k++) {
+                    sum += joints[j][k * 4 + r] * binds[j][c * 4 + k];
+                }
+                m[c * 4 + r] = sum;
+            }
+        }
+        using Vec3 = std::array<float, 3>;
+        const auto  cross = [](const Vec3 &u, const Vec3 &v) { return Vec3{u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]}; };
+        const Vec3  a = {m[0], m[1], m[2]};
+        const Vec3  b = {m[4], m[5], m[6]};
+        const Vec3  c = {m[8], m[9], m[10]};
+        const Vec3  bc = cross(b, c);
+        const Vec3  ca = cross(c, a);
+        const Vec3  ab = cross(a, b);
+        const float determinant = a[0] * bc[0] + a[1] * bc[1] + a[2] * bc[2];
+        // A joint flattened to nothing turns normals as it turns points; they're made unit length after.
+        const bool  flat = std::fabs(determinant) <= 1e-12f;
+        const float scale = flat ? 1.0f : 1.0f / determinant;
+        const std::array<Vec3, 3> columns = flat ? std::array<Vec3, 3>{a, b, c} : std::array<Vec3, 3>{bc, ca, ab};
+        for (std::size_t k = 0; k < 3; k++) {
+            for (std::size_t r = 0; r < 3; r++) {
+                palette[j].normal[k][r] = columns[k][r] * scale;
+            }
+        }
+    }
+    return palette;
+}
+
+bool PoseVertex(const Skin &skin, const std::vector<PaletteJoint> &palette, std::uint32_t vertex, const float rest_normal[3], float position[3],
+                float normal[3]) {
+    if (vertex >= skin.rest.size()) {
+        return false;
+    }
+    const std::array<float, 3> &rest = skin.rest[vertex];
+    std::array<float, 3>        moved = {0.0f, 0.0f, 0.0f};
+    std::array<float, 3>        turned = {0.0f, 0.0f, 0.0f};
+    float                       still = 1.0f;
+    std::vector<std::pair<std::uint16_t, float>> worked_out; // a skin not yet posed (the tests') keeps none
+    if (vertex >= skin.carried.size()) {
+        worked_out = Influences(skin, vertex);
+    }
+    for (const auto &[joint, weight] : vertex < skin.carried.size() ? skin.carried[vertex] : worked_out) {
+        if (weight == 0.0f || joint >= palette.size()) {
+            continue;
+        }
+        const PaletteJoint &pose = palette[joint];
+        for (std::size_t r = 0; r < 3; r++) {
+            moved[r] += weight * (pose.skin[r] * rest[0] + pose.skin[4 + r] * rest[1] + pose.skin[8 + r] * rest[2] + pose.skin[12 + r]);
+            turned[r] += weight * (pose.normal[0][r] * rest_normal[0] + pose.normal[1][r] * rest_normal[1] + pose.normal[2][r] * rest_normal[2]);
+        }
+        still -= weight;
+    }
+    for (std::size_t r = 0; r < 3; r++) {
+        moved[r] += still * rest[r];
+        turned[r] += still * rest_normal[r];
+    }
+    const float length_squared = turned[0] * turned[0] + turned[1] * turned[1] + turned[2] * turned[2];
+    for (std::size_t r = 0; r < 3; r++) {
+        position[r] = moved[r];
+        normal[r] = length_squared > 0.0f ? turned[r] / std::sqrt(length_squared) : rest_normal[r];
+    }
+    return true;
 }
 
 } // namespace dc::game::skin_draw

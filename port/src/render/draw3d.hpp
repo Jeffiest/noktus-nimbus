@@ -352,6 +352,8 @@ struct Draw3DVisual {
     bool                                skinned = false;                    /**< Its mesh is skinned, posed on the GPU. */
     bool                                morphed = false;                    /**< Its mesh is posed by morph targets on the GPU (game/morph_draw.hpp). */
     bool                                skin_refused = false;               /**< Its mesh couldn't be made skinned: its vertices are rewritten instead. */
+    bool                                cpu_morphed = false;                /**< Its vertex channels have moved it on the CPU (MotionProc's way). */
+    std::vector<std::array<float, 3>>   rest_normals;                       /**< Its vertices' normals as built, once it's posed on the CPU (C3.3). */
     bool                                immediate = false;                  /**< Whether the geometry is drawn per frame. */
     bool                                cache_strip_runs_on_finish = false; /**< Model builders opt in before finalization. */
     bool                                strip_runs_cached = false;          /**< Whether cached runs match the current strips. */

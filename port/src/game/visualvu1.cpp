@@ -1088,6 +1088,38 @@ bool MorphOnGpu(Draw3DVisual &visual, const MdtView &view, const void *self, con
 void MorphOnCpu(const MdtView &view, const morph_draw::Pending &pending);
 void RemakeFromSources(Draw3DVisual &visual, const MdtView &view, bool posed);
 
+// A skinned model the GPU can't pose (C3.3): its corners posed on the CPU as skin.comp poses them, from where they rest, its normals turned too,
+// where MotionProc2's own rewrite moves positions only. DC_GPU_SKINNING_CHECK=1 says how far the positions lie from MotionProc2's.
+void PoseOnCpu(const void *owner, Draw3DVisual &visual, const MdtView &view, const skin_draw::Skin &skin) {
+    if (visual.rest_normals.size() != visual.vertices.size()) {
+        // The normals as built: nothing has turned them before this first pose.
+        visual.rest_normals.resize(visual.vertices.size());
+        for (std::size_t corner = 0; corner < visual.vertices.size(); corner++) {
+            std::memcpy(visual.rest_normals[corner].data(), visual.vertices[corner].normal, sizeof(float) * 3);
+        }
+    }
+    const std::vector<skin_draw::PaletteJoint> palette = skin_draw::Palette(skin);
+    const std::vector<uint32_t>                positions = CornerPositions(visual, view);
+    float                                      gap = 0.0f;
+    for (std::size_t corner = 0; corner < positions.size() && corner < visual.vertices.size(); corner++) {
+        render::Vertex3D &out = visual.vertices[corner];
+        if (!skin_draw::PoseVertex(skin, palette, positions[corner], visual.rest_normals[corner].data(), out.position, out.normal)) {
+            continue;
+        }
+        for (int r = 0; r < 3 && skin_draw::Checking(); r++) {
+            gap = std::max(gap, std::fabs(out.position[r] - view.vertex[positions[corner]][r]));
+        }
+    }
+    if (skin_draw::Checking()) {
+        static std::map<const void *, float> largest;
+        const auto [found, first] = largest.try_emplace(owner, gap);
+        if (first || gap > found->second * 2.0f + 1e-6f) {
+            found->second = gap;
+            std::println(stderr, "skinning check: a model posed on the CPU as the GPU poses is within {:.6f} of MotionProc2's", gap);
+        }
+    }
+}
+
 } // namespace
 
 // Retail rewrites positions, colours and materials in place after skinning, morphs and material
@@ -1102,7 +1134,8 @@ int CVisualVu1::RemakeVUdata(u_int *block, ModelData *model) {
     MdtView view = View(model);
     // Skinned on the GPU (skin_draw.hpp): the mesh made skinned the first time, from its vertices as built, then posed from the game's bones. One
     // already rewritten, or whose indices weren't kept, stays rewritten.
-    const skin_draw::Skin *skin = skin_draw::On() && !visual->skin_refused ? skin_draw::Posed(this) : nullptr;
+    const skin_draw::Skin *learnt = skin_draw::On() ? skin_draw::Posed(this) : nullptr;
+    const skin_draw::Skin *skin = visual->skin_refused ? nullptr : learnt;
     if (skin != nullptr && !visual->skinned) {
         if ((visual->rewritten || visual->kept_indices.empty()) && skin_draw::Checking()) {
             std::println(stderr, "skinning check: a model of {} corners stays skinned on the CPU: {}", visual->vertices.size(),
@@ -1116,9 +1149,11 @@ int CVisualVu1::RemakeVUdata(u_int *block, ModelData *model) {
     // MotionProc moved them before.
     if (const std::optional<morph_draw::Pending> morph = morph_draw::On() ? morph_draw::Take(this) : std::nullopt) {
         const bool was_morphed = visual->morphed;
-        if (skin != nullptr || !MorphOnGpu(*visual, view, this, *morph)) {
+        // A skin the GPU poses, or one it can't (posed on the CPU, or MotionProc2's rewrite): a morph on the GPU would show it unskinned.
+        if (skin != nullptr || skin_draw::Known(this) || !MorphOnGpu(*visual, view, this, *morph)) {
             morph_draw::Refuse(this);
             MorphOnCpu(view, *morph);
+            visual->cpu_morphed = true;
             // Morphed before: from now on its vertices are the CPU's, uploaded with every remake (nothing poses the mesh again).
             visual->morphed = false;
             if (morph_draw::Checking()) {
@@ -1149,6 +1184,16 @@ int CVisualVu1::RemakeVUdata(u_int *block, ModelData *model) {
         }
         render::PoseMesh(visual->mesh, joints);
     } else if (visual->mesh != render::kNullMesh) {
+        // A skin the GPU can't pose is posed here with its arithmetic, normals turned too (C3.3); vertex channels keep MotionProc's way.
+        if (learnt != nullptr && !visual->cpu_morphed) {
+            PoseOnCpu(this, *visual, view, *learnt);
+        } else if (!visual->rest_normals.empty()) {
+            // No longer posed here (its pass broke, or vertex channels took it): MotionProc2's positions with the normals as built.
+            for (std::size_t corner = 0; corner < visual->rest_normals.size() && corner < visual->vertices.size(); corner++) {
+                std::memcpy(visual->vertices[corner].normal, visual->rest_normals[corner].data(), sizeof(float) * 3);
+            }
+            visual->rest_normals.clear();
+        }
         render::UpdateMeshVertices(visual->mesh, 0, visual->vertices);
         visual->rewritten = true;
     }
