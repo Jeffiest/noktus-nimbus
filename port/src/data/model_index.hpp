@@ -49,10 +49,20 @@ std::optional<std::string> AliasOf(const void *bytes);
 std::optional<Entry> Find(std::string_view alias);
 
 /**
- * Whether the loaded bytes at `bytes` are those `entry` was converted from: as many within their member or file, and the same CRC-32
- * (asked once a source a data generation). Route C reads a source's documents only then, so a datapack's own file for it is played.
+ * Whether the loaded bytes at `bytes` are those `entry` was converted from: its handle (C8.2), or as many bytes within their member or file
+ * and the same CRC-32 (asked once a source a data generation). A configuration's profile is read only then, so a datapack's own text for it
+ * is played.
  */
 bool Converted(const void *bytes, const Entry &entry);
+
+/** Whether `bytes` are a handle naming `entry` (C8.2: the setup's last step replaces the disc's model files with them). */
+bool IsHandle(const void *bytes, const Entry &entry);
+
+/**
+ * A model, motion, weights or bind pose is read by its name (C8.2), whatever the loader was given: its handle, or the disc's own file where the
+ * data was set up before handles. Other bytes under its name (a datapack's own PS2 file) are said once on stderr.
+ */
+void ByName(const void *bytes, const Entry &entry);
 
 /** A configuration's profile: its character's document, as the data keeps it, and the profile's name in it. */
 struct Profile {

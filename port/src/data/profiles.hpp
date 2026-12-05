@@ -28,7 +28,4 @@ std::optional<std::string> Render(const void *text);
 /** The text `entry`'s profile renders to from `document`, the JSON its bundle names (for tests; Render reads the document itself). */
 std::optional<std::string> RenderDocument(std::string_view document, const model_index::Entry &entry);
 
-/** Whether the game reads configurations from their profiles: unless DC_ROUTE_C=0. */
-bool On();
-
 } // namespace dc::data::profiles

@@ -14,6 +14,7 @@
 #include "data_version.hpp"
 #include "disc.hpp"
 #include "gameplay.hpp"
+#include "model_handles.hpp"
 #include "models.hpp"
 #include "sound.hpp"
 #include "textures.hpp"
@@ -309,6 +310,8 @@ void Setup::Begin(int stage) {
                 for (const fs::path &file : partial) {
                     fs::remove(file, error);
                 }
+                // The disc's model files, converted, give way to handles naming them (route C): the game reads only the documents.
+                convert::ReplaceModelsWithHandles(target, report);
                 convert::WriteDataVersion(target);
                 fs::remove(packed, error);
                 if (!pack) {

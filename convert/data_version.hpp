@@ -13,9 +13,10 @@ namespace noktus::convert {
  * The data's layout, as this converter makes it. Raised whenever what the converter writes changes in a way the game must know of: a
  * document's shape, a file's place, a format. 1 is the first layout Noktus's converter wrote (2026-11-28), the same as dcdata's, which writes
  * no version. 2 (2026-11-30): the models' glTF drawn as the game draws them (welded triangles, skinned meshes in the model's space), their
- * sidecars without what rebuilding the disc's bytes needed.
+ * sidecars without what rebuilding the disc's bytes needed. 3 (2026-12-05, route C): the disc's model files replaced by handles naming them
+ * (model_handles.hpp), the game reading every model from its converted documents; surface detail's maps with them.
  */
-constexpr int kDataVersion = 2;
+constexpr int kDataVersion = 3;
 
 /**
  * The syntax of the profiles' commands the game renders back into a configuration's text (route C, C6), marked on each profile and cloth

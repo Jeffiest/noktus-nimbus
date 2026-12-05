@@ -15,6 +15,7 @@
 
 #include "data/data_read.hpp"
 #include "dcdata.hpp"
+#include "model_handles.hpp"
 
 namespace dc::data::model_index {
 
@@ -127,8 +128,15 @@ std::uint32_t Crc32(std::span<const std::uint8_t> bytes) {
 }
 
 std::optional<std::string> AliasOf(const void *bytes) {
+    if (bytes == nullptr) {
+        return std::nullopt;
+    }
+    // A handle names its model itself (C8.2), wherever the game keeps it.
+    if (const std::optional<std::string_view> named = noktus::convert::ModelHandleName(bytes)) {
+        return std::string(*named);
+    }
     DataReadSource source;
-    if (bytes == nullptr || !DataReadSourceRange(bytes, 1, source)) {
+    if (!DataReadSourceRange(bytes, 1, source)) {
         return std::nullopt;
     }
     std::string alias = source.path;
@@ -143,7 +151,27 @@ std::optional<std::string> AliasOf(const void *bytes) {
     return alias;
 }
 
+bool IsHandle(const void *bytes, const Entry &entry) {
+    const std::optional<std::string_view> named = bytes != nullptr ? noktus::convert::ModelHandleName(bytes) : std::nullopt;
+    return named && Fold(*named) == Fold(entry.alias);
+}
+
+void ByName(const void *bytes, const Entry &entry) {
+    if (IsHandle(bytes, entry) || Converted(bytes, entry)) {
+        return;
+    }
+    std::lock_guard guard(lock);
+    if (tally.said.insert(std::format("foreign {}", Fold(entry.alias))).second) {
+        std::println(stderr, "route C: {} isn't the file the data converted (a datapack's own?): its converted model is read, as packs replace "
+                             "models with glTF",
+                     entry.alias);
+    }
+}
+
 bool Converted(const void *bytes, const Entry &entry) {
+    if (IsHandle(bytes, entry)) {
+        return true;
+    }
     if (bytes == nullptr || !entry.size || !entry.crc32) {
         return false;
     }
@@ -232,6 +260,8 @@ void Check(std::string_view loader, const void *bytes, std::initializer_list<std
         problem = "not in models.json";
     } else if (std::ranges::find(kinds, std::string_view(entry->kind)) == kinds.end()) {
         problem = std::format("indexed as {}", entry->kind);
+    } else if (IsHandle(bytes, *entry)) {
+        // A handle is the model it names.
     } else if (size != 0 && entry->size && size != *entry->size) {
         problem = std::format("{} bytes where {} were converted", size, *entry->size);
     } else if (entry->crc32 && entry->size) {

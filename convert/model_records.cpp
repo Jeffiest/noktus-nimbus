@@ -7,6 +7,7 @@
 #include <limits>
 #include <set>
 
+#include "model_handles.hpp"
 #include "model_scripts.hpp"
 
 namespace noktus::convert {
@@ -271,6 +272,9 @@ void Keep(std::vector<Resource> &out, Budget &budget, std::string alias, View by
 void Discover(View b, const std::string &alias, std::vector<Resource> &out, int depth, Budget &budget) {
     if (++budget.visits > kMostVisits) {
         Fail("{} nests more than {} members", alias, kMostVisits);
+    }
+    if (b.size() >= sizeof(kModelHandleMagic) && std::memcmp(b.data(), kModelHandleMagic, sizeof(kModelHandleMagic)) == 0) {
+        Fail("{} is a finished setup's handle, not the disc's model: remove the data folder and set up again from the disc", alias);
     }
     if (depth > 16) {
         Fail("packs nested deeper than 16 at {}", alias);

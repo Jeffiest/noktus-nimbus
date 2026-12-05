@@ -29,6 +29,7 @@
 #include "frame.hpp"
 #include "framevu1.hpp"
 #include "mathutil.hpp"
+#include "mds.hpp"
 #include "mdt.hpp"
 #include "model_data.hpp"
 #include "mglib.hpp"
@@ -571,6 +572,11 @@ void SetMotionEX(CFrame *frame, tagMOTION_TYPE *motion, MOTION_INFO *info, MOTIO
     Mot_List *list = nullptr;
     Mot_List *list2 = nullptr;
 
+    // A model without a document (route C, C8.2) has no frames for the motion's lists to move.
+    if (IsEmptyModel(frame)) {
+        return;
+    }
+
     if (state->playing_no != state->motion_no || state->blending != 0) {
         if (state->blending == 0) {
             state->blend = 0.0f;
@@ -640,21 +646,20 @@ void SetMotionEX(CFrame *frame, tagMOTION_TYPE *motion, MOTION_INFO *info, MOTIO
 
 namespace {
 
-// Route C (C5): a motion's, weights' or bind pose's records where the data has them (unless DC_ROUTE_C=0); with DC_ROUTE_C_CHECK=1 compared
-// with the file, word for word, and on a difference the file read.
+// Route C (C5, C8.2): a motion's, weights' or bind pose's records, found by its name; none (said once) where the data has none for it, which
+// a setup always makes.
 std::shared_ptr<const data::motion_records::Records> MotionRecordsOf(const MOTION_FILE_INFO &file, bool bind) {
-    if (file.name == nullptr || file.data == nullptr || !data::model_scenes::On()) {
+    if (file.name == nullptr || file.data == nullptr) {
         return nullptr;
     }
     auto records = data::motion_records::Find(file.data);
     if (!records || records->bind != bind) {
-        return nullptr;
-    }
-    if (data::model_index::Checking()) {
-        if (const std::string problem = data::motion_records::Differ(*records, file.data, static_cast<std::size_t>(file.size)); !problem.empty()) {
-            data::model_index::Differs("CreateAnimeDataEX", records->alias, problem);
-            return nullptr;
+        static std::set<std::string> said;
+        const std::string            name = data::model_index::AliasOf(file.data).value_or(file.name);
+        if (said.insert(name).second) {
+            std::println(stderr, "CreateAnimeDataEX: {} has no converted records; set the game up again from the disc", name);
         }
+        return nullptr;
     }
     return records;
 }
@@ -699,110 +704,23 @@ int CreateAnimeDataEX(tagMOTION_TYPE *motion, CDataAlloc2<1> *arena, MOTION_FILE
     if (files[2].name != nullptr) {
         data::model_index::Check("CreateAnimeDataEX", files[2].data, {"weights"}, static_cast<std::size_t>(files[2].size));
     }
-    const auto bind = MotionRecordsOf(files[0], true);
-    if (bind) {
-        const auto bytes = static_cast<int>(bind->matrices.size() * 4);
-        motion->base_matrices = reinterpret_cast<sceVu0FMATRIX *>(arena->Alloc((bytes >> 4) + 1));
-        std::memcpy(motion->base_matrices, bind->matrices.data(), static_cast<std::size_t>(bytes));
-    } else if (files[0].name != nullptr) {
-        motion->base_matrices = reinterpret_cast<sceVu0FMATRIX *>(arena->Alloc((files[0].size >> 4) + 1));
-        std::memcpy(motion->base_matrices, files[0].data, files[0].size);
-    }
-
-    if (const auto records = MotionRecordsOf(files[1], false)) {
-        motion->proc_list = ListsFromRecords(*records, arena);
-    } else if (files[1].name != nullptr) {
-        Mot_List      *list = nullptr;
-        Mot_File_List *record = nullptr;
-        u_char        *data = nullptr;
-        Mot_List      *reversed = nullptr;
-        Mot_List      *previous = nullptr;
-        Mot_List      *node = nullptr;
-        u_char        *keys = nullptr;
-
-        data = reinterpret_cast<u_char *>(files[1].data);
-        motion->proc_list = nullptr;
-
-        do {
-            record = reinterpret_cast<Mot_File_List *>(data);
-            list = reinterpret_cast<Mot_List *>(arena->Alloc((sizeof(Mot_List) / 16) + 1));
-            list->frame = record->frame;
-            list->target = record->target;
-            list->key_count = record->key_count;
-            list->type = record->type;
-            list->keys = reinterpret_cast<Mot_Key *>(arena->Alloc(static_cast<int>((list->key_count * sizeof(Mot_Key) / 16) + 1)));
-            data += sizeof(Mot_File_List);
-            keys = data;
-            data += list->key_count * sizeof(Mot_Key);
-            std::memcpy(list->keys, keys, list->key_count * sizeof(Mot_Key));
-
-            if (motion->proc_list == nullptr) {
-                list->next = nullptr;
-            } else {
-                list->next = motion->proc_list;
-            }
-
-            motion->proc_list = list;
-        } while (record->more != 0);
-
-        reversed = nullptr;
-
-        while ((node = motion->proc_list) != nullptr) {
-            previous = reversed;
-            reversed = node;
-            motion->proc_list = node->next;
-            node->next = previous;
+    // As retail, each file named sets its field; one without records leaves its list empty, and weights without their bind pose are left
+    // out, as applying them reads it.
+    if (files[0].name != nullptr) {
+        motion->base_matrices = nullptr;
+        if (const auto bind = MotionRecordsOf(files[0], true)) {
+            const auto bytes = static_cast<int>(bind->matrices.size() * 4);
+            motion->base_matrices = reinterpret_cast<sceVu0FMATRIX *>(arena->Alloc((bytes >> 4) + 1));
+            std::memcpy(motion->base_matrices, bind->matrices.data(), static_cast<std::size_t>(bytes));
         }
-
-        motion->proc_list = reversed;
     }
-
-    if (const auto records = MotionRecordsOf(files[2], false)) {
-        motion->proc_list2 = ListsFromRecords(*records, arena);
-    } else if (files[2].name != nullptr) {
-        Mot_List      *list = nullptr;
-        Mot_File_List *record = nullptr;
-        u_char        *data = nullptr;
-        Mot_List      *reversed = nullptr;
-        Mot_List      *previous = nullptr;
-        Mot_List      *node = nullptr;
-        u_char        *keys = nullptr;
-
-        data = reinterpret_cast<u_char *>(files[2].data);
-        motion->proc_list2 = nullptr;
-
-        do {
-            record = reinterpret_cast<Mot_File_List *>(data);
-            list = reinterpret_cast<Mot_List *>(arena->Alloc((sizeof(Mot_List) / 16) + 1));
-            list->frame = record->frame;
-            list->target = record->target;
-            list->key_count = record->key_count;
-            list->type = record->type;
-            list->keys = reinterpret_cast<Mot_Key *>(arena->Alloc(static_cast<int>((list->key_count * sizeof(Mot_Key) / 16) + 1)));
-            data += sizeof(Mot_File_List);
-            keys = data;
-            data += list->key_count * sizeof(Mot_Key);
-            std::memcpy(list->keys, keys, list->key_count * sizeof(Mot_Key));
-
-            if (motion->proc_list2 == nullptr) {
-                list->next = nullptr;
-            } else {
-                list->next = motion->proc_list2;
-            }
-
-            motion->proc_list2 = list;
-        } while (record->more != 0);
-
-        reversed = nullptr;
-
-        while ((node = motion->proc_list2) != nullptr) {
-            previous = reversed;
-            reversed = node;
-            motion->proc_list2 = node->next;
-            node->next = previous;
-        }
-
-        motion->proc_list2 = reversed;
+    if (files[1].name != nullptr) {
+        const auto records = MotionRecordsOf(files[1], false);
+        motion->proc_list = records ? ListsFromRecords(*records, arena) : nullptr;
+    }
+    if (files[2].name != nullptr) {
+        const auto records = MotionRecordsOf(files[2], false);
+        motion->proc_list2 = records && motion->base_matrices != nullptr ? ListsFromRecords(*records, arena) : nullptr;
     }
 
     return 1;
@@ -829,6 +747,9 @@ int AnimeDataInit(CFrame *frame, tagMOTION_TYPE *motion, CDataAlloc2<1> *arena, 
         sceVu0CopyMatrix(info->matrix, current->local);
         parent = current->parent;
         info->parent_frame = static_cast<CFrameVu1 *>(parent) - frames;
+    }
+    if (IsEmptyModel(frame)) {
+        return 1;
     }
 
     for (; list != nullptr; list = list->next) {

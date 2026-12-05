@@ -395,24 +395,17 @@ void ReadBundle(const std::string &bundle) {
 
 } // namespace
 
-bool On() {
-    static const bool on = [] {
-        const char *value = std::getenv("DC_ROUTE_C");
-        return value == nullptr || std::string_view(value) != "0";
-    }();
-    return on;
-}
-
 std::shared_ptr<const Scene> Find(const void *mds) {
     const std::optional<std::string> alias = model_index::AliasOf(mds);
     if (!alias) {
         return nullptr;
     }
-    // Only for the very bytes converted: a datapack's own file for the scene is the game's to read.
+    // By its name (C8.2): the game reads no model format.
     const std::optional<model_index::Entry> entry = model_index::Find(*alias);
-    if (!entry || !model_index::Converted(mds, *entry)) {
+    if (!entry) {
         return nullptr;
     }
+    model_index::ByName(mds, *entry);
     return FindByName(*alias);
 }
 

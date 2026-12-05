@@ -88,6 +88,12 @@ CFrameVu1 *LoadCollisionFile(u_int *data, CDataAlloc2<1> *alloc);
 CFrameVu1 *LoadCollisionFile(u_int *data);
 
 /**
+ * Whether a frame is what LoadMDSFile or LoadCollisionFile gave for a model without a converted document: one frame with nothing to draw or
+ * collide with, marked by its name. Motions leave it alone, as their lists index the frames of a model it isn't.
+ */
+bool IsEmptyModel(const CFrame *frame);
+
+/**
  * Copies a drawable frame subtree into an allocator. The copies are parented to each other rather
  * than to the originals.
  */

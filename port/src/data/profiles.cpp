@@ -228,18 +228,11 @@ std::optional<std::string> RenderEntry(const model_index::Entry &entry) {
 
 } // namespace
 
-bool On() {
-    return model_scenes::On();
-}
-
 std::optional<std::string> RenderDocument(std::string_view document, const model_index::Entry &entry) {
     return RenderBytes(reinterpret_cast<const std::uint8_t *>(document.data()), document.size(), entry).text;
 }
 
 std::optional<std::string> Render(const void *text) {
-    if (!On()) {
-        return std::nullopt;
-    }
     const std::optional<std::string> alias = model_index::AliasOf(text);
     if (!alias) {
         return std::nullopt;

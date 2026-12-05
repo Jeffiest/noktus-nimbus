@@ -12,6 +12,8 @@
 #include "sound.hpp"
 #include "textures.hpp"
 #include "models.hpp"
+#include "model_handles.hpp"
+#include "data_version.hpp"
 #include "archive.hpp"
 #include "export_model.hpp"
 #include "export_png.hpp"
@@ -24,6 +26,7 @@ int Usage() {
                "       noktus-convert sound <data folder>\n"
                "       noktus-convert textures <data folder>\n"
                "       noktus-convert models <data folder> [motion names table]\n"
+               "       noktus-convert handles <data folder>\n"
                "       noktus-convert pack <data folder> [output.zip]\n"
                "       noktus-convert export-png <data folder or data.zip> <new folder>\n"
                "       noktus-convert export-model <data folder or data.zip> <new folder>\n"
@@ -32,6 +35,7 @@ int Usage() {
                "  sound the sound packs in a raw data folder, published for the audio engine\n"
                "  textures  the pictures in a raw data folder, baked as KTX2 with their documents under textures/\n"
                "  models    the models in a raw data folder, published as glTF with their sidecars and models.json\n"
+               "  handles   once the models are published, the disc's model files replaced by handles naming them (the setup's last step)\n"
                "  pack  the data folder as one stored ZIP for the game, by default data.zip beside it\n"
                "  export-png  the textures as PNG, their documents naming those, with the models' glTF: the files to mod from\n"
                "  export-model  each model as a .glb of its own with its pictures, for Blender, and what the game knows of it beside it\n",
@@ -166,9 +170,10 @@ int main(int argc, char **argv) {
     const bool gameplay = argc == 4 && std::string_view(argv[1]) == "gameplay";
     const bool models = (argc == 3 || argc == 4) && std::string_view(argv[1]) == "models";
     const bool pack = (argc == 3 || argc == 4) && std::string_view(argv[1]) == "pack";
+    const bool handles = argc == 3 && std::string_view(argv[1]) == "handles";
     const bool export_png = argc == 4 && std::string_view(argv[1]) == "export-png";
     const bool export_model = argc == 4 && std::string_view(argv[1]) == "export-model";
-    if (!sound && !textures && !gameplay && !models && !pack && !export_png && !export_model && (argc != 4 || std::string_view(argv[1]) != "raw")) {
+    if (!sound && !textures && !gameplay && !models && !handles && !pack && !export_png && !export_model && (argc != 4 || std::string_view(argv[1]) != "raw")) {
         return Usage();
     }
     using namespace noktus::convert;
@@ -181,6 +186,19 @@ int main(int argc, char **argv) {
         }
         if (models) {
             return Models(Path(argv[2]), argc == 4 ? Path(argv[3]) : std::filesystem::path());
+        }
+        if (handles) {
+            Report report;
+            report.say = [](std::string_view line) { std::printf("%.*s\n", static_cast<int>(line.size()), line.data()); };
+            ReplaceModelsWithHandles(Path(argv[2]), report);
+            // The setup's last step: data a setup had finished, at an earlier layout, is now of this one, as the launcher marks it. Data
+            // never finished stays unmarked, so the game doesn't take a folder only some stages ran in for a whole one.
+            if (const std::optional<int> was = ReadDataVersion(Path(argv[2]), {}); was && *was >= 2) {
+                WriteDataVersion(Path(argv[2]));
+            } else {
+                std::printf("the data wasn't a finished setup's, so it stays unmarked\n");
+            }
+            return 0;
         }
         if (export_png) {
             return ExportPngs(Path(argv[2]), Path(argv[3]));

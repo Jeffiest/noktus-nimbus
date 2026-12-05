@@ -26,6 +26,7 @@
 #include "gltf_builder.hpp"
 #include "memory_card_icon.hpp"
 #include "model_clips.hpp"
+#include "model_handles.hpp"
 #include "model_math.hpp"
 #include "model_motion.hpp"
 #include "model_records.hpp"
@@ -3771,6 +3772,11 @@ std::size_t Stage::Run() {
 } // namespace
 
 std::size_t PublishModels(const fs::path &data, const Report &report, unsigned threads, const fs::path &motion_names) {
+    // The disc's model files are handles once a setup is finished (model_handles.hpp): there's nothing left to convert.
+    if (std::error_code error; fs::exists(data / kModelHandlesName, error)) {
+        Fail("the models in {} are already converted, their files replaced by handles ({}); set the game up from the disc again to convert them",
+             Text(data), kModelHandlesName);
+    }
     const unsigned count = threads != 0 ? threads : std::clamp(std::thread::hardware_concurrency(), 1u, 16u);
     Stage          stage(data, report, count, motion_names);
     return stage.Run();

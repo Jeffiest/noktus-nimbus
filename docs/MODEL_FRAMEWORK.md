@@ -251,7 +251,9 @@ becoming what's drawn, free to take a modern layout, and the game's logic is to 
 
 **Route C, the loaders reading documents** (decided 2026-12-02; Chronicle's roadmap/ROUTE_C_M4.md): the loaders are to build the game's
 own structures from the converted documents, the code that plays with them unchanged, slice by slice, each checked identical to the disc's
-path before that path goes, until the disc's model files leave the data. Built so far:
+path before that path goes, until the disc's model files leave the data. Done (C8.2, 2026-12-05): the game reads every model, motion,
+weights and bind pose from its documents by name and no model format at all; what the slices below say of reading the file instead, of
+`DC_ROUTE_C=0` and of comparing with the file under `DC_ROUTE_C_CHECK=1` is how each was checked before the disc's paths went. The slices:
 
 - **C1, names** (`port/src/data/model_index.hpp`): the bytes a loader is given are known by the name the converter gave their source,
   from where the data layer read them (`DataReadSourceRange`): the file, each pack member (`#entry:N` where a name repeats in its pack),
@@ -338,7 +340,28 @@ path before that path goes, until the disc's model files leave the data. Built s
   all 2,006 configurations' and cloths' profiles read as their text through every parser that reads them.
 - **C8.1, the loaders from the documents.** With a scene's document, `LoadMDSFile` and `LoadCollisionFile` walk its frames (how many, which
   hold a mesh); the file's header is read only by the document's check and where the data has no document. A pack's model is known by the
-  scene's name (above, section 6). The disc's model files leave the data next (C8.2).
+  scene's name (above, section 6).
+- **C8.2, handles** (`convert/model_handles.hpp`, data layout 3). The setup's last step replaces each whole model file the model stage
+  converted, a file or a pack's member (scenes, motions, weights, bind poses), with a handle: "NKMODEL", its version, and the source's
+  name as `models.json` has it. Containers keep their other members, which the game still reads (textures, configurations, cloth,
+  sounds), and a model found inside another file (`#offset:N`, 1,200 on the PAL disc) stays, its file read for the rest.
+  `model_handles.json` lists each file changed with its size and the disc's, so the game's check of `data.hd2` takes the new size. The
+  changed files are written beside their originals and moved over them only once the list, itself written whole, names them all, so a
+  setup stopped part way never leaves a handle the list misses; the room for them is checked first. The model stage refuses data with the list, and any handle it meets; the
+  raw stage, copying the disc's files again, removes the list and the files it names, which are copied whole (a handle may be the size
+  of what it replaced). On the PAL disc 10,755 sources in
+  1,856 files become handles, the data 525.9 MB smaller, in about 5 seconds. The game finds every model, motion, weights and bind pose
+  by its name (a handle names itself; otherwise the data layer names the bytes, as since C1) and reads only the converted documents: the
+  disc's paths (an MDT made into host data, collision from the MDT, key lists from the file, the header's walk), their comparisons, and
+  `DC_ROUTE_C=0` are gone. Bytes under a model's name that are neither its handle nor the file converted (a datapack's own PS2 model file)
+  are said once and the converted model read all the same: packs replace models with glTF (section 6). A model with no document (a datapack's
+  own PS2 model under a new name, or a setup not finished) loads as one empty frame, and a motion, weights or bind pose without records
+  as empty lists (weights without their bind pose left out), as the loaders' callers use what they're given unchecked. The frame is
+  marked by its name (`IsEmptyModel`), and motions leave it alone, as their lists index a model's frames it doesn't have. The log says to
+  set the game up again. A configuration's or cloth's profile keeps its CRC gate,
+  so a datapack's edited text still plays, and `DC_ROUTE_C_CHECK=1` still compares profiles with their text and counts every load
+  resolved by name. `ModelSourceOfMDT` and `CollisionSourceOfMDT` stay for the disc-wide test, which compares the converter's records
+  with the disc's MDTs on data set up without handles (`noktus-convert models` alone).
 
 Until then `port/src/data/model_gltf.cpp` rebuilt a model's records from its bundle, byte for byte, and the game read those in
 place of the disc's; layout 2 (section 4, "Drawn as the game draws") removed it. As it did:
@@ -451,8 +474,8 @@ shadow models; it goes once those read the GPU's poses or are retired.
 `.gltf` with its files beside it: `chara/c01d/c01d.glb` replaces Toan. The game's frames, motions, collision, attachment points, cloth and
 shadow models stay the game's; the pack's model is drawn on them.
 
-- **Which model.** The game knows a model as it loads it by its name (route C, C8.1: the source the scene's document was found by), or by
-  its bytes where the data has no document for it: `models.json` gives each model's `model_key` (the MDS's bytes as far as its frames and
+- **Which model.** The game knows a model as it loads it by its name (route C, C8.1: the source the scene's document was found by):
+  `models.json` gives each model's `model_key` (the MDS's bytes as far as its frames and
   meshes reach, hashed) and `export`, where export-model writes it (`data/pack_models.hpp`). A model whose bytes are another's exactly (a
   character's copy in a dungeon's pack) is replaced by a pack's model at any of their paths. On the PAL disc all 6,723 scenes are known by
   name as by their bytes (`ModelIndex.EverySourceIsNamedAsTheGameLoadsIt`). Nothing is read unless a

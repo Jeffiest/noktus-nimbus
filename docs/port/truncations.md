@@ -31,7 +31,7 @@ a function), **stack**, **arena** (an arena allocation or global), **parameter**
 |---|---|---|---|---|---|---|
 | round-trip | 0 | 0 | 0 | 0 | 0 | 0 |
 | resolved | 0 | 0 | 0 | 0 | 0 | 0 |
-| escapes | 0 | 23 | 0 | 0 | 0 | 23 |
+| escapes | 0 | 22 | 0 | 0 | 0 | 22 |
 | low-bits | 0 | 1 | 0 | 0 | 0 | 1 |
 
 Round-trip sites that can run (retail and port), by origin: none.
@@ -50,11 +50,10 @@ recovered, as `CCharacter::ClothStep` does with `PortImagePointer`) fixes the ro
 | site | function | state | class | expression | origin | use |
 |---|---|---|---|---|---|---|
 
-## Escaping sites that can run (23)
+## Escaping sites that can run (22)
 
 | site | function | state | class | expression | origin | use |
 |---|---|---|---|---|---|---|
-| port/src/game/dataset.cpp:692 | dc::game::LoadMDSFile | port | escapes | `reinterpret_cast < std :: uintptr_t >(data)` | parameter | argument: println |
 | port/src/game/edit_in.cpp:1742 | dc::game::LoadData | port | escapes | `reinterpret_cast < std :: intptr_t >(func_point[i].parts)` | field | argument to unknown: operator[] |
 | port/src/game/editloop.cpp:3597 | dc::game::MainEditMode | port | escapes | `reinterpret_cast < intptr_t >(& EdWind)` | image | store: Chara->wind |
 | port/src/game/editloop.cpp:5230 | dc::game::LoadObjectParts | port | escapes | `reinterpret_cast < intptr_t >(parts->frame[level])` | field | store: parts->preview_frame |

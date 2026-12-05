@@ -44,10 +44,11 @@ std::shared_ptr<const Records> Find(const void *bytes) {
         return nullptr;
     }
     const std::optional<model_index::Entry> entry = model_index::Find(*alias);
-    // Only for the very bytes converted: a datapack's own file is the game's to read.
-    if (!entry || !entry->records || !model_index::Converted(bytes, *entry)) {
+    // By its name (C8.2): the game reads no motion format.
+    if (!entry || !entry->records) {
         return nullptr;
     }
+    model_index::ByName(bytes, *entry);
     const model_index::MotionPlace &place = *entry->records;
     // Within the store, as its header says it runs, so an entry's words can't make the game reserve past it.
     const std::uint64_t held = StoreWords();

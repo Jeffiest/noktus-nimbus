@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <format>
 #include <map>
 #include <memory>
@@ -25,6 +26,7 @@
 #include "data/model_scenes.hpp"
 #include "data/motion_records.hpp"
 #include "data/pack_models.hpp"
+#include "model_handles.hpp"
 #include "data/profiles.hpp"
 #include "data_fixture.hpp"
 #include "dataread.hpp"
@@ -425,6 +427,10 @@ TEST(ModelIndex, EverySourceIsNamedAsTheGameLoadsIt) {
     const char *root = std::getenv("DC_MODEL_DATA");
     if (root == nullptr) {
         GTEST_SKIP() << "Set DC_MODEL_DATA to data that noktus-convert models has converted";
+    }
+    // It compares the documents with the disc's own model files, which a finished setup has replaced with handles (C8.2).
+    if (std::filesystem::exists(std::filesystem::path(root) / noktus::convert::kModelHandlesName)) {
+        GTEST_SKIP() << "DC_MODEL_DATA's model files are handles: give it data converted by noktus-convert models alone";
     }
     const dc::test::EnvSnapshot environment = dc::test::SaveEnv("DC_DATA");
     dc::test::SetEnv("DC_DATA", root, 1);

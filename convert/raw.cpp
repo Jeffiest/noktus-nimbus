@@ -12,8 +12,11 @@
 #include <thread>
 #include <unordered_set>
 
+#include <nlohmann/json.hpp>
+
 #include "containers.hpp"
 #include "index.hpp"
+#include "model_handles.hpp"
 
 namespace noktus::convert {
 
@@ -593,6 +596,21 @@ RawSummary ExtractRaw(const Disc &disc, const fs::path &data, const Report &repo
     fs::create_directories(data, made);
     if (made) {
         Fail("can't make {}: {}", Text(data), made.message());
+    }
+    // A finished setup's model files are handles (model_handles.hpp): taken away, the files its list names are copied again below, the
+    // models there to convert once more. A handle may be the size of what it replaced, so the copy's size check alone wouldn't catch it.
+    if (fs::exists(data / kModelHandlesName, made)) {
+        const Bytes listed_bytes = ReadWhole(data / kModelHandlesName);
+        const auto  listed = nlohmann::json::parse(listed_bytes.begin(), listed_bytes.end(), nullptr, false);
+        if (listed.is_object() && listed.contains("files") && listed["files"].is_object()) {
+            for (const auto &[name, file] : listed["files"].items()) {
+                const fs::path place = fs::path(name).lexically_normal();
+                if (!place.empty() && place.is_relative() && *place.begin() != "..") {
+                    fs::remove(data / place, made);
+                }
+            }
+        }
+        fs::remove(data / kModelHandlesName, made);
     }
     const unsigned count = threads != 0 ? threads : std::clamp(std::thread::hardware_concurrency(), 1u, 16u);
     {

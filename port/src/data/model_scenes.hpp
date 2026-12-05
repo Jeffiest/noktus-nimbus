@@ -54,9 +54,6 @@ struct Scene {
     std::vector<std::optional<RecordViews>>   collision_meshes; /**< A drawn mesh's as a collision loader reads it, where it reads so too. */
 };
 
-/** Whether the game builds frames from documents where it can: unless DC_ROUTE_C=0. */
-bool On();
-
 /** The scene the loaded scene file at `mds` was converted into, if the data's documents hold its frames whole and as a scene file could:
  * names shorter than 32 bytes, each parent a frame before (or none, negative). */
 std::shared_ptr<const Scene> Find(const void *mds);

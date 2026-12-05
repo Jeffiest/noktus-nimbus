@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <limits>
 #include <memory>
@@ -24,8 +25,11 @@
 #include <utility>
 #include <vector>
 
+#include <nlohmann/json.hpp>
+
 #include "dataalloc.hpp"
 #include "dcdata.hpp"
+#include "model_handles.hpp"
 #include "platform/data_archive.hpp"
 #include "platform/load_work_profile.hpp"
 #include "platform/paths.hpp"
@@ -248,30 +252,50 @@ std::string FoldArchivePath(std::string_view path) {
     std::abort();
 }
 
+// An indexed file's bytes, read while the index is still being checked.
+std::vector<unsigned char> ReadIndexedWhole(const IndexedFile &file, std::string_view name) {
+    std::vector<unsigned char> bytes(static_cast<std::size_t>(file.size));
+    if (file.archived) {
+        if (!data_archive->Read(file.archive_index, bytes)) {
+            throw std::runtime_error(std::format("cannot read {} from data.zip", name));
+        }
+    } else {
+        std::ifstream stream(file.path, std::ios::binary);
+        stream.read(reinterpret_cast<char *>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+        if (static_cast<std::size_t>(stream.gcount()) != bytes.size()) {
+            throw std::runtime_error(std::format("cannot read {}", name));
+        }
+    }
+    return bytes;
+}
+
 void CheckAgainstIndex(const fs::path &root) {
     auto found = data_index.find("data.hd2");
     if (found == data_index.end()) {
         return;
     }
     try {
-        std::vector<unsigned char> hd2(static_cast<std::size_t>(found->second.size));
-        if (found->second.archived) {
-            if (!data_archive->Read(found->second.archive_index, hd2)) {
-                throw std::runtime_error("cannot read data.hd2 from data.zip");
-            }
-        } else {
-            std::ifstream stream(found->second.path, std::ios::binary);
-            stream.read(reinterpret_cast<char *>(hd2.data()), static_cast<std::streamsize>(hd2.size()));
-            if (static_cast<std::size_t>(stream.gcount()) != hd2.size()) {
-                throw std::runtime_error("cannot read data.hd2");
+        const std::vector<unsigned char> hd2 = ReadIndexedWhole(found->second, "data.hd2");
+        std::vector<dcdata::Record>      records = dcdata::ParseIndex(hd2);
+        // The files whose models a setup replaced with handles (route C, C8.2) at the sizes it left them.
+        std::unordered_map<std::string, std::uint64_t> handled;
+        if (const auto handles = data_index.find(noktus::convert::kModelHandlesName); handles != data_index.end()) {
+            const std::vector<unsigned char> listed = ReadIndexedWhole(handles->second, noktus::convert::kModelHandlesName);
+            const nlohmann::json document = nlohmann::json::parse(listed.begin(), listed.end(), nullptr, false);
+            if (document.is_object() && document.contains("files") && document["files"].is_object()) {
+                for (const auto &[name, file] : document["files"].items()) {
+                    if (file.is_object() && file.contains("size") && file["size"].is_number_unsigned()) {
+                        handled[data_archive ? FoldArchivePath(name) : dcdata::FoldPath(name)] = file["size"].get<std::uint64_t>();
+                    }
+                }
             }
         }
-        std::vector<dcdata::Record> records = dcdata::ParseIndex(hd2);
-        std::size_t                 bad = 0;
+        std::size_t bad = 0;
         for (const dcdata::Record &record : records) {
             const std::string key = data_archive ? FoldArchivePath(record.path) : dcdata::FoldPath(record.path);
             const auto        asset = data_base_index.find(key);
-            bad += asset == data_base_index.end() || asset->second.size != record.size;
+            const auto        listed = handled.find(key);
+            bad += asset == data_base_index.end() || asset->second.size != (listed != handled.end() ? listed->second : record.size);
         }
         if (bad != 0) {
             std::println(stderr,

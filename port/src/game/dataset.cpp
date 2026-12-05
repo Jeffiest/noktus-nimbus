@@ -11,6 +11,7 @@
 #include <memory>
 #include <print>
 #include <ranges>
+#include <set>
 #include <string>
 #include <string_view>
 
@@ -248,96 +249,52 @@ void SetFrameCorners(CFrameVu1 *node) {
     }
 }
 
-// Route C (C2): a scene's frames from its document where the data's documents hold them and they fit the file's records (as many, a mesh
-// where the file has one). With DC_ROUTE_C_CHECK=1 each is compared with the file's, bit for bit, and on any difference the file is read.
-std::shared_ptr<const data::model_scenes::Scene> DocumentScene(u_int *data, MDS_HEADER *header) {
-    if (!data::model_scenes::On()) {
-        return nullptr;
-    }
+// Route C: a scene's frames, meshes and collision from its documents, found by the model's name (C8.2: the setup replaces the disc's model
+// files with handles naming them; the game reads no model format). None where the data has no document for it: a pack's own raw model, or data
+// a setup didn't finish.
+std::shared_ptr<const data::model_scenes::Scene> DocumentScene(u_int *data, std::string_view loader) {
     std::shared_ptr<const data::model_scenes::Scene> scene = data::model_scenes::Find(data);
     if (!scene) {
-        return nullptr;
-    }
-    std::string problem;
-    if (scene->frames.size() != header->object_num) {
-        problem = std::format("{} frames where the file has {}", scene->frames.size(), header->object_num);
-    }
-    for (u_int i = 0; problem.empty() && i < header->object_num; i++) {
-        const auto                         *object = AtOffset<MDS_OBJECT>(header, sizeof(MDS_HEADER) + (i * sizeof(MDS_OBJECT)));
-        const data::model_scenes::Frame &frame = scene->frames[i];
-        if ((object->data_ofs != 0) != frame.bounds.has_value()) {
-            problem = std::format("frame {} {} a mesh", i, frame.bounds ? "has" : "lacks");
-        } else if (data::model_index::Checking()) {
-            const std::string_view name(object->name, strnlen(object->name, sizeof(object->name)));
-            if (name != frame.name) {
-                problem = std::format("frame {} is named {} where the file says {}", i, frame.name, name);
-            } else if (object->parent != frame.parent) {
-                problem = std::format("frame {}'s parent is {} where the file says {}", i, frame.parent, object->parent);
-            } else if (std::memcmp(object->matrix, frame.matrix.data(), sizeof(frame.matrix)) != 0) {
-                problem = std::format("frame {}'s matrix", i);
-            } else if (frame.bounds) {
-                CBox3<float> box;
-                auto        *model = AtOffset<MDT_HEADER>(header, object->data_ofs);
-                CreateBBox(&box, reinterpret_cast<sceVu0FVECTOR *>(reinterpret_cast<char *>(model) + model->vertex_ofs), model->vertex_num);
-                if (std::memcmp(box.min, (*frame.bounds)[0].data(), sizeof(float) * 3) != 0 ||
-                    std::memcmp(box.max, (*frame.bounds)[1].data(), sizeof(float) * 3) != 0) {
-                    problem = std::format("frame {}'s box", i);
-                }
-            }
+        static std::set<std::string> said;
+        const std::string            name = data::model_index::AliasOf(data).value_or("a model the data can't name");
+        if (said.insert(name).second) {
+            std::println(stderr, "{}: {} has no converted document; set the game up again from the disc", loader, name);
         }
-    }
-    if (!problem.empty()) {
-        data::model_index::Differs("LoadMDSFile", scene->alias, problem);
-        return nullptr;
     }
     return scene;
 }
 
-// Route C (C3): a frame's mesh, as its host data is made: from its converted records where the scene's document has them, else from its
-// MDT. With DC_ROUTE_C_CHECK=1 both are made and compared, and on a difference the MDT is read. The records outlive the source's views.
+// Marks the empty frame by its name, which no model's frame has: it lives in the arenas, whose memory is reused, so it can't be known by
+// its place.
+constexpr char kEmptyModelName[] = "(no model)";
+
+// What a loader gives for a model without a document: one frame with nothing to draw or collide with, as retail's loaders never give none for
+// a file they were handed and many callers use the frame unchecked.
+CFrameVu1 *EmptyFrame(CDataAlloc2<1> *alloc) {
+    auto *frame = new (ObjectRun(alloc, sizeof(CFrameVu1) / 16)) CFrameVu1;
+    frame->Initialize();
+    frame->SetScale(1.0f, 1.0f, 1.0f);
+    frame->SetRotation(0.0f, 0.0f, 0.0f);
+    frame->SetPosition(0.0f, 0.0f, 0.0f);
+    CopyName(frame->name, kEmptyModelName);
+    return frame;
+}
+
+// A frame's mesh, as its host data is made: from its converted records. The records outlive the source's views.
 struct MeshSource {
     std::shared_ptr<const data::mesh_records::Records> records;
     std::optional<ModelSource>                         source;
 };
 
-MeshSource MeshSourceOf(const data::model_scenes::Scene *scene, const data::model_scenes::Frame *document, u_int *mdt) {
+MeshSource MeshSourceOf(const data::model_scenes::Scene &scene, const data::model_scenes::Frame &document) {
     MeshSource mesh;
-    if (scene != nullptr && document != nullptr && document->mesh) {
-        mesh.records = data::mesh_records::Read(*scene, *document->mesh);
+    if (document.mesh) {
+        mesh.records = data::mesh_records::Read(scene, *document.mesh);
     }
-    if (!mesh.records) {
-        mesh.source = ModelSourceOfMDT(mdt);
-        return mesh;
-    }
-    mesh.source = ModelSourceOfRecords(*mesh.records);
-    if (data::model_index::Checking()) {
-        const std::optional<ModelSource> disc = ModelSourceOfMDT(mdt);
-        std::string                      problem = disc ? "" : "the MDT's strips run past it";
-        if (disc) {
-            const auto placed = [](const ModelSource &source, std::vector<std::uint8_t> &bytes) {
-                bytes.resize(ModelDataBytes(source) + 16);
-                return PlaceModelData(reinterpret_cast<void *>((reinterpret_cast<std::uintptr_t>(bytes.data()) + 15) & ~std::uintptr_t{15}), source);
-            };
-            std::vector<std::uint8_t> a;
-            std::vector<std::uint8_t> b;
-            problem = ModelDataDiffers(*placed(*mesh.source, a), *placed(*disc, b));
-        }
-        if (!problem.empty()) {
-            data::model_index::Differs("CreateVisual", scene->alias, std::format("frame {}'s mesh: {}", document->name, problem));
-            mesh.records = nullptr;
-            mesh.source = disc;
-        }
+    if (mesh.records) {
+        mesh.source = ModelSourceOfRecords(*mesh.records);
     }
     return mesh;
-}
-
-// Fills a frame's bound and its eight corners from the model's vertices.
-void SetFrameBounds(CFrameVu1 *node, MDT_HEADER *model) {
-    auto     *vertex = reinterpret_cast<sceVu0FVECTOR *>(reinterpret_cast<char *>(model) + model->vertex_ofs);
-    const int vertex_num = model->vertex_num;
-
-    CreateBBox(reinterpret_cast<CBox3<float> *>(node->max), vertex, vertex_num);
-    SetFrameCorners(node);
 }
 
 // Two edges with the same corners in opposite order are shared by two
@@ -651,35 +608,12 @@ const void *FrameBlock(CFrameVu1 *frame) {
     return visual != nullptr ? visual->vu_data : nullptr;
 }
 
-// A frame's MDT in the file: the disc's reading where the document has no records for its mesh, and what the check compares them with.
-// Gone with the disc's model files (route C, C8.2).
-MDT_HEADER *DiscModel(MDS_HEADER *header, const MDS_OBJECT *object, const data::model_scenes::Frame * /*document*/) {
-    return object->data_ofs != 0 ? AtOffset<MDT_HEADER>(header, object->data_ofs) : nullptr;
+// The pack model for a scene (game/pack_model_draw.hpp), known by its name. Shadow models stay the game's.
+std::optional<data::pack_models::Identity> PackIdentity(const data::model_scenes::Scene &scene, int attr) {
+    return (attr & kAttrShadow) == 0 ? data::pack_models::IdentifyNamed(scene.alias) : std::nullopt;
 }
 
-// The pack model for a scene (game/pack_model_draw.hpp): by its name where the data has its document, else by the MDS's bytes. Under the
-// check both, which must agree. Shadow models stay the game's.
-std::optional<data::pack_models::Identity> PackIdentity(u_int *data, const data::model_scenes::Scene *scene, int attr) {
-    if ((attr & kAttrShadow) != 0) {
-        return std::nullopt;
-    }
-    if (scene == nullptr) {
-        return data::pack_models::Identify(data);
-    }
-    std::optional<data::pack_models::Identity> named = data::pack_models::IdentifyNamed(scene->alias);
-    if (data::model_index::Checking()) {
-        const std::optional<data::pack_models::Identity> bytes = data::pack_models::Identify(data);
-        if (named.has_value() != bytes.has_value() || (named && (named->path != bytes->path || named->paths != bytes->paths))) {
-            data::model_index::Differs("LoadMDSFile", scene->alias,
-                                       std::format("its pack model by name is {}, by its bytes {}", named ? named->path : "none",
-                                                   bytes ? bytes->path : "none"));
-        }
-    }
-    return named;
-}
-
-// Every object gets a frame in file order, so a parent index indexes the
-// returned array; objects named "func_..." are left uninitialised.
+// Every frame in the document's order, so a parent index indexes the returned array; frames named "func_..." are left uninitialised.
 
 CFrameVu1 *LoadMDSFile(u_int *data, CDataAlloc2<1> *alloc, int attr, char **double_names, char **retain_names) {
     if (data == nullptr) {
@@ -687,21 +621,15 @@ CFrameVu1 *LoadMDSFile(u_int *data, CDataAlloc2<1> *alloc, int attr, char **doub
     }
     data::model_index::Check("LoadMDSFile", data, {"model"});
 
-    // Everything inside the file is addressed in quadwords from its start.
-    if (reinterpret_cast<std::uintptr_t>(data) % 16 != 0) {
-        std::println("address error!! {} ", static_cast<int>(reinterpret_cast<std::uintptr_t>(data)));
+    // The frames, their names, matrices, parents, boxes and meshes, from the scene's document (route C).
+    const std::shared_ptr<const data::model_scenes::Scene> scene = DocumentScene(data, "LoadMDSFile");
+    if (!scene) {
+        return EmptyFrame(alloc);
     }
+    const auto object_num = static_cast<u_int>(scene->frames.size());
 
-    auto *header = reinterpret_cast<MDS_HEADER *>(data);
-
-    // The frames, their names, matrices, parents, boxes and meshes from the scene's document where the data holds it (route C); the file
-    // only where it doesn't.
-    const std::shared_ptr<const data::model_scenes::Scene> scene = DocumentScene(data, header);
-    const u_int                                            object_num = scene ? static_cast<u_int>(scene->frames.size()) : header->object_num;
-
-    // A pack's model for this one (game/pack_model_draw.hpp), known by its name (C8), or by the MDS's bytes before anything is built from
-    // them where the data has no document for it. Shadow models stay the game's.
-    const std::optional<data::pack_models::Identity> pack_identity = PackIdentity(data, scene.get(), attr);
+    // A pack's model for this one (game/pack_model_draw.hpp), known before anything is built.
+    const std::optional<data::pack_models::Identity> pack_identity = PackIdentity(*scene, attr);
     std::vector<std::string>                         pack_names;
     std::vector<std::vector<const void *>>           pack_blocks;
     if (pack_identity) {
@@ -716,11 +644,8 @@ CFrameVu1 *LoadMDSFile(u_int *data, CDataAlloc2<1> *alloc, int attr, char **doub
     auto   *frames = new (block) CFrameVu1[object_num];
 
     for (u_int i = 0; i < object_num; i++) {
-        // The file's object, read only where there's no document (and by the document's check, DocumentScene).
-        auto                             *object = AtOffset<MDS_OBJECT>(header, sizeof(MDS_HEADER) + (i * sizeof(MDS_OBJECT)));
-        const data::model_scenes::Frame *document = scene ? &scene->frames[i] : nullptr;
-        const std::string                name =
-            document ? document->name : std::string(object->name, strnlen(object->name, sizeof(object->name)));
+        const data::model_scenes::Frame &document = scene->frames[i];
+        const std::string               &name = document.name;
 
         if (pack_identity) {
             pack_names[i] = name;
@@ -736,38 +661,17 @@ CFrameVu1 *LoadMDSFile(u_int *data, CDataAlloc2<1> *alloc, int attr, char **doub
         node->SetPosition(0.0f, 0.0f, 0.0f);
 
         sceVu0FMATRIX matrix;
-
-        if (document) {
-            std::memcpy(matrix, document->matrix.data(), sizeof(matrix));
-        } else {
-            for (int col = 0; col < 4; col++) {
-                for (int row = 0; row < 4; row++) {
-                    matrix[row][col] = object->matrix[row][col];
-                }
-            }
-        }
+        std::memcpy(matrix, document.matrix.data(), sizeof(matrix));
 
         CopyName(node->name, name.c_str());
         node->SetTransMatrix(matrix);
         SetFrameAttr(node, 0);
+        node->SetParent(document.parent < 0 ? nullptr : &frames[document.parent]);
 
-        const int parent = document ? document->parent : object->parent;
-        if (parent < 0) {
-            node->SetParent(nullptr);
-        } else {
-            node->SetParent(&frames[parent]);
-        }
-
-        if (document ? document->bounds.has_value() : object->data_ofs != 0) {
-            // The MDT, for the disc's reading where the document has no records for the mesh, or to compare under the check.
-            auto *model = DiscModel(header, object, document);
-            if (document) {
-                std::copy_n((*document->bounds)[0].data(), 3, node->min);
-                std::copy_n((*document->bounds)[1].data(), 3, node->max);
-                SetFrameCorners(node);
-            } else {
-                SetFrameBounds(node, model);
-            }
+        if (document.bounds) {
+            std::copy_n((*document.bounds)[0].data(), 3, node->min);
+            std::copy_n((*document.bounds)[1].data(), 3, node->max);
+            SetFrameCorners(node);
 
             int object_attr = attr;
 
@@ -789,9 +693,9 @@ CFrameVu1 *LoadMDSFile(u_int *data, CDataAlloc2<1> *alloc, int attr, char **doub
                 }
             }
 
-            const MeshSource mesh = MeshSourceOf(scene.get(), document, reinterpret_cast<u_int *>(model));
+            const MeshSource mesh = MeshSourceOf(*scene, document);
             if (!mesh.source) {
-                std::println(stderr, "{}: frame {}'s model can't be read: its strips run past it", node->name, i);
+                std::println(stderr, "{}: {} frame {}'s mesh has no records the game can read", scene->alias, node->name, i);
                 continue;
             }
             CVisualMDTVu1 *visual = CreateVisual(*mesh.source, alloc, object_attr);
@@ -910,117 +814,74 @@ void LoadMDSFileLOD(CFrameVu1 **frame, u_int **data, CDataAlloc2<1> *alloc, int 
     }
 }
 
-// The scene loader without drawing: each object carries a collision shape and
-// the file's transform as-is.
-// Route C (C4): a collision mesh's source, as MeshSourceOf makes a drawn one's: its converted records where the scene's document has them,
-// else its MDT, both compared with DC_ROUTE_C_CHECK=1.
+// The scene loader without drawing: each frame carries a collision shape and its transform as the document has it.
+// Route C (C4): a collision mesh's source, from its converted records (its own, or a drawn mesh's collision records beside).
 struct CollisionMeshSource {
     std::shared_ptr<const data::mesh_records::Records> records;
     std::optional<CollisionSource>                     source;
 };
 
-CollisionMeshSource CollisionSourceOf(const data::model_scenes::Scene *scene, const data::model_scenes::Frame *document, u_int *mdt) {
+CollisionMeshSource CollisionSourceOf(const data::model_scenes::Scene &scene, const data::model_scenes::Frame &document) {
     CollisionMeshSource mesh;
-    if (scene != nullptr && document != nullptr && document->mesh) {
-        mesh.records = data::mesh_records::ReadCollision(*scene, *document->mesh);
-        if (mesh.records && !mesh.records->collision) {
-            data::model_index::Differs("LoadCollisionFile", scene->alias, std::format("frame {}'s mesh was converted as a drawn one", document->name));
-            mesh.records = nullptr;
-        }
+    if (document.mesh) {
+        mesh.records = data::mesh_records::ReadCollision(scene, *document.mesh);
     }
-    if (!mesh.records) {
-        mesh.source = CollisionSourceOfMDT(mdt);
-        return mesh;
+    if (mesh.records && !mesh.records->collision) {
+        std::println(stderr, "{}: frame {}'s mesh was converted as a drawn one, not as collision", scene.alias, document.name);
+        mesh.records = nullptr;
     }
-    mesh.source = CollisionSourceOfRecords(*mesh.records);
-    if (data::model_index::Checking()) {
-        const std::optional<CollisionSource> disc = CollisionSourceOfMDT(mdt);
-        std::string                          problem = disc ? "" : "the MDT's triangles run past it";
-        if (disc) {
-            const auto placed = [](const CollisionSource &source, std::vector<std::uint8_t> &bytes) {
-                bytes.resize(CollisionDataBytes(source) + 16);
-                return PlaceCollisionData(reinterpret_cast<void *>((reinterpret_cast<std::uintptr_t>(bytes.data()) + 15) & ~std::uintptr_t{15}), source);
-            };
-            std::vector<std::uint8_t> a;
-            std::vector<std::uint8_t> b;
-            problem = CollisionDataDiffers(*placed(*mesh.source, a), *placed(*disc, b));
-        }
-        if (!problem.empty()) {
-            data::model_index::Differs("LoadCollisionFile", scene->alias, std::format("frame {}'s mesh: {}", document->name, problem));
-            mesh.records = nullptr;
-            mesh.source = disc;
-        }
+    if (mesh.records) {
+        mesh.source = CollisionSourceOfRecords(*mesh.records);
     }
     return mesh;
 }
 
 CFrameVu1 *LoadCollisionFile(u_int *data, CDataAlloc2<1> *alloc) {
     data::model_index::Check("LoadCollisionFile", data, {"model"});
-    auto *header = reinterpret_cast<MDS_HEADER *>(data);
 
-    // Route C (C2, C4, C8): the frames and their collision meshes from the scene's document, where the data holds it; the file otherwise.
-    const std::shared_ptr<const data::model_scenes::Scene> scene = DocumentScene(data, header);
-    const u_int                                            object_num = scene ? static_cast<u_int>(scene->frames.size()) : header->object_num;
-    if (object_num == 0) {
+    // Route C (C2, C4): the frames and their collision meshes from the scene's document.
+    const std::shared_ptr<const data::model_scenes::Scene> scene = DocumentScene(data, "LoadCollisionFile");
+    if (!scene) {
+        return EmptyFrame(alloc);
+    }
+    if (scene->frames.empty()) {
         return nullptr;
     }
+    const auto object_num = static_cast<u_int>(scene->frames.size());
 
     u_char *block = alloc->Alloc(static_cast<int>(object_num * sizeof(CFrameVu1) / 16));
     auto   *frames = new (block) CFrameVu1[object_num];
 
     for (u_int i = 0; i < object_num; i++) {
-        auto                            *object = AtOffset<MDS_OBJECT>(header, sizeof(MDS_HEADER) + (i * sizeof(MDS_OBJECT)));
-        const data::model_scenes::Frame *document = scene ? &scene->frames[i] : nullptr;
+        const data::model_scenes::Frame &document = scene->frames[i];
 
         CFrameVu1 *node = &frames[i];
         node->Initialize();
 
         sceVu0FMATRIX matrix;
+        std::memcpy(matrix, document.matrix.data(), sizeof(matrix));
 
-        if (document) {
-            std::memcpy(matrix, document->matrix.data(), sizeof(matrix));
-        } else {
-            for (int col = 0; col < 4; col++) {
-                for (int row = 0; row < 4; row++) {
-                    matrix[row][col] = object->matrix[row][col];
-                }
-            }
-        }
-
-        CopyName(node->name, document ? document->name.c_str() : object->name);
+        CopyName(node->name, document.name.c_str());
         node->SetTransMatrix(matrix);
+        node->SetParent(document.parent < 0 ? nullptr : &frames[document.parent]);
 
-        const int parent = document ? document->parent : object->parent;
-        if (parent < 0) {
-            node->SetParent(nullptr);
-        } else {
-            node->SetParent(&frames[parent]);
-        }
-
-        if (document ? document->bounds.has_value() : object->data_ofs != 0) {
-            auto *model = DiscModel(header, object, document);
-
-            const CollisionMeshSource mesh = CollisionSourceOf(scene.get(), document, reinterpret_cast<u_int *>(model));
-            // The collision audit: every collision mesh read, and whose records it took (the converter's own for it, a drawn mesh's copy
-            // beside, or none: the file), so the converter can be told which meshes collision loaders read.
+        if (document.bounds) {
+            const CollisionMeshSource mesh = CollisionSourceOf(*scene, document);
+            // The collision audit: every collision mesh read, and whose records it took (the converter's own for it, or a drawn mesh's copy
+            // beside), so the converter can be told which meshes collision loaders read.
             if (data::model_index::Checking()) {
-                const bool copy = scene && document && document->mesh && *document->mesh < scene->collision_meshes.size() &&
-                                  scene->collision_meshes[*document->mesh];
-                std::println(stderr, "route C check: collision {} frame {} from {}", data::model_index::AliasOf(data).value_or("?"), node->name,
-                             !mesh.records ? "the file" : copy ? "a drawn mesh's copy" : "its own records");
+                const bool copy = document.mesh && *document.mesh < scene->collision_meshes.size() && scene->collision_meshes[*document.mesh];
+                std::println(stderr, "route C check: collision {} frame {} from {}", scene->alias, node->name,
+                             !mesh.records ? "nothing" : copy ? "a drawn mesh's copy" : "its own records");
             }
             if (mesh.source) {
                 node->SetCollision(CreateCollisionMDT(*mesh.source, alloc));
             } else {
-                std::println(stderr, "{}: frame {}'s collision can't be read: its triangles run past it", node->name, i);
+                std::println(stderr, "{}: frame {}'s collision has no records the game can read", scene->alias, node->name);
             }
-            if (document) {
-                std::copy_n((*document->bounds)[0].data(), 3, node->min);
-                std::copy_n((*document->bounds)[1].data(), 3, node->max);
-                SetFrameCorners(node);
-            } else {
-                SetFrameBounds(node, model);
-            }
+            std::copy_n((*document.bounds)[0].data(), 3, node->min);
+            std::copy_n((*document.bounds)[1].data(), 3, node->max);
+            SetFrameCorners(node);
         }
     }
 
@@ -1111,6 +972,10 @@ void LoadLODData(CFrameVu1 ** /*frame*/, char ** /*name*/, u_int * /*data*/, int
 
 CFrameVu1 *LoadCollisionFile(u_int *data) {
     return LoadCollisionFile(data, &VisualData);
+}
+
+bool IsEmptyModel(const CFrame *frame) {
+    return frame != nullptr && std::strcmp(frame->name, kEmptyModelName) == 0;
 }
 
 int CCollision::GetPolygon(int /*index*/, sceVu0FMATRIX /*v0*/, sceVu0FMATRIX /*v1*/, sceVu0FMATRIX /*v2*/) {

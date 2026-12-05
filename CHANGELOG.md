@@ -38,7 +38,9 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
   a frame in towns and fights. Lighting on models is a touch smoother, from their normals made exact.
 - Starting the game before it's set up opens the launcher, rather than asking first.
 - The game data is set up again once after this update: the launcher asks for it on the next start. Converted models are now laid
-  out as the game draws them, which modders' tools read as ordinary glTF, skinned meshes in their model's space.
+  out as the game draws them, which modders' tools read as ordinary glTF, skinned meshes in their model's space. The game then reads
+  its models only in their converted form, and the data takes about half a gigabyte less. A mod's models in the disc's own formats,
+  replacing the game's or adding new ones, are no longer read (the log says so); mods bring models as glTF.
 
 ### Fixed
 
