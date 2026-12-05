@@ -362,6 +362,14 @@ weights and bind pose from its documents by name and no model format at all; wha
   so a datapack's edited text still plays, and `DC_ROUTE_C_CHECK=1` still compares profiles with their text and counts every load
   resolved by name. `ModelSourceOfMDT` and `CollisionSourceOfMDT` stay for the disc-wide test, which compares the converter's records
   with the disc's MDTs on data set up without handles (`noktus-convert models` alone).
+- **C8.3, measured** (PAL disc, 2026-12-05). A fresh setup from the disc image by the launcher (`noktus-launcher --setup <disc>
+  --folder`, `DC_DATA` naming a test folder) takes 567 seconds, its six stages all done. The data holds 69,030 files in 4.39 GB, against
+  the image's 1.90 GB: model documents 1.77 GB, the disc's files the game still reads 1.19 GB, textures 0.74 GB, the motions' records
+  (`motion_records.bin`) 0.36 GB, sound 0.30 GB, the other documents 0.02 GB; handles took 525.9 MB off. Packed (`noktus-convert pack`,
+  8 seconds) it is a 4.40 GB `data.zip`. The tour ran its 393 stops without a finding on the folder and again on the archive alone, each
+  finding all 108,610 model loads by name, none unresolved, and its pictures were the handled data's of C8.2 but for the stops that vary
+  from run to run. Scripted plays on the archive (a minute of the opening, a fight and a walk on the first floor, a walk in a town, the
+  title) ended normally, their logs without a model left unconverted or unread.
 
 Until then `port/src/data/model_gltf.cpp` rebuilt a model's records from its bundle, byte for byte, and the game read those in
 place of the disc's; layout 2 (section 4, "Drawn as the game draws") removed it. As it did:
