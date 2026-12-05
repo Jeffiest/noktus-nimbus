@@ -64,6 +64,10 @@ std::string RecordName(View bytes);
 
 /** A collision mesh's triangles (three positions, an attribute record, a spare word), or none if the MDT is drawn. */
 std::optional<std::vector<std::array<std::uint32_t, 5>>> CollisionPolygons(View mdt);
+
+/** The MDT's mesh section read as a collision set, whatever else it reads as (a collision loader reads any MDT so): its triangles, if
+ * they lie within its size, each as it is (one naming a position the MDT doesn't hold is the game's to leave out). */
+std::optional<std::vector<std::array<std::uint32_t, 5>>> CollisionSet(View mdt);
 /** The words of `bytes[..size]` that are nonzero and outside every covered range, as [offset, word]. */
 std::vector<std::array<std::uint32_t, 2>> PaddingWords(View bytes, std::size_t size, const std::vector<std::pair<std::size_t, std::size_t>> &covered);
 /** An MDT's 16 header words and the 4 that open its mesh section. */

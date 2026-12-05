@@ -893,7 +893,7 @@ struct CollisionMeshSource {
 CollisionMeshSource CollisionSourceOf(const data::model_scenes::Scene *scene, const data::model_scenes::Frame *document, u_int *mdt) {
     CollisionMeshSource mesh;
     if (scene != nullptr && document != nullptr && document->mesh) {
-        mesh.records = data::mesh_records::Read(*scene, *document->mesh);
+        mesh.records = data::mesh_records::ReadCollision(*scene, *document->mesh);
         if (mesh.records && !mesh.records->collision) {
             data::model_index::Differs("LoadCollisionFile", scene->alias, std::format("frame {}'s mesh was converted as a drawn one", document->name));
             mesh.records = nullptr;
@@ -1012,7 +1012,7 @@ CCollisionMDT *CreateCollisionMDT(const CollisionSource &source, CDataAlloc2<1> 
 
         const int index = poly[i].info_index;
 
-        if (model->info == nullptr || index < 0) {
+        if (model->info == nullptr || index < 0 || index >= model->info_held) {
             std::memset(&out.info, 0, 16);
         } else {
             std::memcpy(&out.info, &model->info[index], 16);

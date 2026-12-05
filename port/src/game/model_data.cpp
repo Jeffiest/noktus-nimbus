@@ -236,10 +236,9 @@ std::optional<CollisionSource> CollisionSourceOfMDT(const u_int *mdt) {
         }
     }
     if (source.has_info) {
+        // As many as the MDT holds: a triangle naming one past its end has none (CreateCollisionMDT), where retail read past it.
         const auto at = static_cast<std::size_t>(header->info_ofs);
-        if (at + info * 16 > size) {
-            return std::nullopt;
-        }
+        info = at < size ? std::min(info, (size - at) / 16) : 0;
         source.info = std::span(bytes + at / 4, info * 4);
     }
     return source;
@@ -298,7 +297,7 @@ std::string CollisionDataDiffers(const CollisionData &a, const CollisionData &b)
         return "triangles";
     }
     if ((a.info == nullptr) != (b.info == nullptr) || a.info_held != b.info_held || !same(a.info, b.info, std::size_t(a.info_held) * 16)) {
-        return "attribute records";
+        return std::format("attribute records ({} and {} held, {} and {})", a.info_held, b.info_held, a.info != nullptr, b.info != nullptr);
     }
     return {};
 }

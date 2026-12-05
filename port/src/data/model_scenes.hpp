@@ -51,6 +51,7 @@ struct Scene {
     std::string                               bundle; /**< The glTF its records' views are of. */
     std::vector<Frame>                        frames;
     std::vector<std::optional<RecordViews>>   meshes; /**< By the frames' `mesh`; none where the data kept no records. */
+    std::vector<std::optional<RecordViews>>   collision_meshes; /**< A drawn mesh's as a collision loader reads it, where it reads so too. */
 };
 
 /** Whether the game builds frames from documents where it can: unless DC_ROUTE_C=0. */

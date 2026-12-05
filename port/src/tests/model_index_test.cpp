@@ -322,7 +322,8 @@ TEST(MeshRecords, ReadsWholeRecordsAndRefusesWhatTheGameCant) {
     EXPECT_EQ(whole->key, "k-1");
     EXPECT_FALSE(whole->has_colours);
     EXPECT_TRUE(mesh_records::Read(*scene, 1));
-    for (const std::uint32_t refused : {2u, 3u, 4u, 5u, 6u, 7u, 10u}) {
+    EXPECT_TRUE(mesh_records::Read(*scene, 10)); // an attribute record past the table reads as none, as from the MDT
+    for (const std::uint32_t refused : {2u, 3u, 4u, 5u, 6u, 7u}) {
         EXPECT_FALSE(mesh_records::Read(*scene, refused)) << "mesh " << refused;
     }
     const auto collision = mesh_records::Read(*scene, 8);
@@ -464,6 +465,7 @@ TEST(ModelIndex, EverySourceIsNamedAsTheGameLoadsIt) {
     std::vector<std::string> scenes_refused;
     std::size_t              meshes_recorded = 0;
     std::size_t              collision_recorded = 0;
+    std::size_t              both_recorded = 0;
     std::size_t              motions_recorded = 0;
     std::size_t              motions_differing = 0;
     std::vector<std::string> motions_without_records;
@@ -583,6 +585,17 @@ TEST(ModelIndex, EverySourceIsNamedAsTheGameLoadsIt) {
                             } else if (const std::string differs = RecordsDiffer(*records, mdt); !differs.empty()) {
                                 problem = std::format("frame {}'s records: {}", f, differs);
                             } else {
+                                // A drawn mesh that reads as a collision set too carries its collision records beside, for a collision loader.
+                                // Compared where the game reads the MDT as a collision set too; a section only seeming one is never a collision loader's.
+                                if (frame.mesh && *frame.mesh < scene->collision_meshes.size() && scene->collision_meshes[*frame.mesh] &&
+                                    CollisionSourceOfMDT(reinterpret_cast<const u_int *>(mdt))) {
+                                    const auto collision = mesh_records::ReadCollision(*scene, *frame.mesh);
+                                    const std::string differs = collision ? RecordsDiffer(*collision, mdt) : "unreadable";
+                                    if (!differs.empty()) {
+                                        problem = std::format("frame {}'s collision records: {}", f, differs);
+                                    }
+                                    both_recorded++;
+                                }
                                 meshes_recorded++;
                                 collision_recorded += records->collision ? 1 : 0;
                                 // What a kept model's host data takes of its arena, against the MDT's copy it replaced ((size >> 4) + 1 quads).
@@ -650,6 +663,7 @@ TEST(ModelIndex, EverySourceIsNamedAsTheGameLoadsIt) {
     std::println("{} meshes' records their MDTs' words ({} of them collision meshes), {} meshes without records{}{}", meshes_recorded,
                  collision_recorded, meshes_without_records.size(),
                  meshes_without_records.empty() ? "" : ", the first ", meshes_without_records.empty() ? "" : meshes_without_records.front());
+    std::println("{} drawn meshes carry collision records beside", both_recorded);
     std::println("host data {} bytes where the MDTs' copies took {}; one model's most grown by {} bytes", total_now, total_was, most_grown);
     std::println("{} motions', weights' and bind poses' records their files' words, {} differing, {} without records{}{}", motions_recorded,
                  motions_differing, motions_without_records.size(), motions_without_records.empty() ? "" : ", the first ",

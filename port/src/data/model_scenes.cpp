@@ -76,6 +76,7 @@ struct Reading {
     std::string                             source;
     std::shared_ptr<Scene>                  scene; // null where there are no frames or one couldn't be taken
     std::vector<std::optional<RecordViews>> meshes;
+    std::vector<std::optional<RecordViews>> collision_meshes;
 };
 
 bool ReadFrame(simdjson::ondemand::object json, Frame &frame, std::size_t before) {
@@ -226,13 +227,15 @@ std::optional<RecordViews> ReadRecordViews(simdjson::ondemand::value value) {
 }
 
 // A model's meshes' records, in order.
-void ReadMeshes(simdjson::ondemand::value value, std::vector<std::optional<RecordViews>> &meshes) {
+void ReadMeshes(simdjson::ondemand::value value, std::vector<std::optional<RecordViews>> &meshes,
+                std::vector<std::optional<RecordViews>> &collision_meshes) {
     simdjson::ondemand::array list;
     if (value.get_array().get(list) != simdjson::SUCCESS) {
         return;
     }
     for (auto item : list) {
         std::optional<RecordViews> views;
+        std::optional<RecordViews> collision;
         simdjson::ondemand::object mesh;
         if (item.get_object().get(mesh) == simdjson::SUCCESS) {
             for (auto field : mesh) {
@@ -242,10 +245,13 @@ void ReadMeshes(simdjson::ondemand::value value, std::vector<std::optional<Recor
                 }
                 if (key == "records") {
                     views = ReadRecordViews(field.value());
+                } else if (key == "collision_records") {
+                    collision = ReadRecordViews(field.value());
                 }
             }
         }
         meshes.push_back(views);
+        collision_meshes.push_back(collision && collision->collision ? collision : std::nullopt);
     }
 }
 
@@ -265,7 +271,7 @@ Reading ReadModel(simdjson::ondemand::object model) {
         } else if (key == "frames") {
             ReadFrames(field.value(), reading);
         } else if (key == "meshes") {
-            ReadMeshes(field.value(), reading.meshes);
+            ReadMeshes(field.value(), reading.meshes, reading.collision_meshes);
         }
     }
     if (reading.scene) {
@@ -327,6 +333,7 @@ void ReadBundle(const std::string &bundle) {
         if (reading.scene) {
             reading.scene->bundle = bundle;
             reading.scene->meshes = reading.meshes;
+            reading.scene->collision_meshes = reading.collision_meshes;
         }
         if (!reading.source.empty()) {
             state.scenes[dcdata::FoldPath(reading.source)] = reading.scene;
@@ -363,7 +370,7 @@ void ReadBundle(const std::string &bundle) {
             } else if (key == "frames") {
                 ReadFrames(field.value(), whole);
             } else if (key == "meshes") {
-                ReadMeshes(field.value(), whole.meshes);
+                ReadMeshes(field.value(), whole.meshes, whole.collision_meshes);
             }
         }
         // A malformed document ends every loop quietly where the reader gave up (simdjson abandons the document): taken whole or not at all.

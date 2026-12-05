@@ -41,6 +41,9 @@ struct Records {
 /** The records of `scene`'s mesh `mesh`, read from its bundle's buffer; null where the data has none or they can't be read whole. */
 std::shared_ptr<const Records> Read(const model_scenes::Scene &scene, std::uint32_t mesh);
 
+/** The records a collision loader reads of `scene`'s mesh `mesh`: its collision records, beside a drawn mesh's or its own. */
+std::shared_ptr<const Records> ReadCollision(const model_scenes::Scene &scene, std::uint32_t mesh);
+
 /** Forgets the bundles' views read, for a test that changes the data. */
 void Reset();
 

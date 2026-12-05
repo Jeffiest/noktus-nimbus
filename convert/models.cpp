@@ -893,6 +893,53 @@ std::pair<std::vector<std::uint32_t>, Json> MotionRecords(const Resource &resour
     return {std::move(words), {{"channels", channels}, {"keys", key_count}}};
 }
 
+// Route C (C4): what the game's collision reads, as the disc's words: the positions, the triangles' records (three positions, the attribute
+// record or -1, a spare word) and the attribute records, as many as the triangles reach, where the MDT has them.
+std::optional<Json> CollisionRecords(GltfBuilder &gltf, View b, const std::vector<std::array<std::uint32_t, 5>> &polygons) {
+    const std::size_t          vertex_count = Word(b, 12);
+    const std::size_t          vertex_offset = Word(b, 16);
+    const std::size_t          info_offset = Word(b, 56);
+    std::size_t                info_count = 0;
+    std::vector<std::uint32_t> position_words(vertex_count * 4);
+    for (std::size_t i = 0; i < position_words.size(); i++) {
+        position_words[i] = Word(b, vertex_offset + i * 4);
+    }
+    std::vector<std::uint32_t> polygon_words;
+    for (const auto &polygon : polygons) {
+        polygon_words.insert(polygon_words.end(), polygon.begin(), polygon.end());
+        // As the game counts them: only a triangle it keeps reads its attribute record.
+        if (info_offset != 0 && static_cast<std::int32_t>(polygon[3]) >= 0 && polygon[0] < vertex_count && polygon[1] < vertex_count &&
+            polygon[2] < vertex_count) {
+            info_count = std::max<std::size_t>(info_count, std::size_t{polygon[3]} + 1);
+        }
+    }
+    // As the game's own reading takes an MDT (CollisionSourceOfMDT), or none published: its size word within the bytes held, and the
+    // offsets it reads non-negative, on a word and within that size.
+    const std::size_t size = Word(b, 8);
+    const auto        readable = [&](std::uint32_t offset) { return static_cast<std::int32_t>(offset) >= 0 && offset <= size && offset % 4 == 0; };
+    if (size > b.size() || !readable(Word(b, 40)) || (vertex_count > 0 && !readable(static_cast<std::uint32_t>(vertex_offset))) ||
+        (info_offset != 0 && !readable(static_cast<std::uint32_t>(info_offset)))) {
+        return std::nullopt;
+    }
+    // The attribute records the MDT holds, as the game takes them: a triangle naming one past its end has none.
+    if (info_count > 0) {
+        info_count = info_offset < size ? std::min(info_count, (size - info_offset) / 16) : 0;
+    }
+    // Every position within the MDT, or none published (a drawn MDT's section only seeming a collision set).
+    if (vertex_offset + vertex_count * 16 > size) {
+        return std::nullopt;
+    }
+    std::vector<std::uint32_t> info_words(info_count * 4);
+    for (std::size_t i = 0; i < info_words.size(); i++) {
+        info_words[i] = Word(b, info_offset + i * 4);
+    }
+    return Json{{"vertex_count", vertex_count},
+            {"polygon_count", polygons.size()},
+            {"positions", gltf.Words(position_words)},
+            {"polygons", gltf.Words(polygon_words)},
+            {"info", info_offset != 0 ? Json(gltf.Words(info_words)) : Json()}};
+}
+
 // A collision MDT: its triangles as one mesh, each triangle's attribute record and the records themselves in the sidecar.
 Json CollisionMesh(GltfBuilder &gltf, View b, std::size_t frame, const std::vector<std::array<std::uint32_t, 5>> &polygons) {
     const std::size_t               vertex_count = Word(b, 12);
@@ -939,25 +986,7 @@ Json CollisionMesh(GltfBuilder &gltf, View b, std::size_t frame, const std::vect
                                           {info_offset, info_offset + info_count * 16}})) {
         padding.push_back(word);
     }
-    // Route C (C4): what the game's collision reads, as the disc's words: the positions, the triangles' records (three positions, the
-    // attribute record or -1, a spare word) and the attribute records, where the MDT has them.
-    std::vector<std::uint32_t> position_words(vertex_count * 4);
-    for (std::size_t i = 0; i < position_words.size(); i++) {
-        position_words[i] = Word(b, vertex_offset + i * 4);
-    }
-    std::vector<std::uint32_t> polygon_words;
-    for (const auto &polygon : polygons) {
-        polygon_words.insert(polygon_words.end(), polygon.begin(), polygon.end());
-    }
-    std::vector<std::uint32_t> info_words(info_count * 4);
-    for (std::size_t i = 0; i < info_words.size(); i++) {
-        info_words[i] = Word(b, info_offset + i * 4);
-    }
-    const Json records = {{"vertex_count", vertex_count},
-                          {"polygon_count", polygons.size()},
-                          {"positions", gltf.Words(position_words)},
-                          {"polygons", gltf.Words(polygon_words)},
-                          {"info", info_offset != 0 ? Json(gltf.Words(info_words)) : Json()}};
+    const Json records = CollisionRecords(gltf, b, polygons).value_or(Json());
     return {{"frame", frame},
             {"kind", "collision"},
             {"records", records},
@@ -1384,6 +1413,16 @@ Json Stage::Mesh(GltfBuilder &gltf, View b, std::size_t frame, const FrameCodes 
                 {"materials", std::move(materials)},
                 {"records", records},
                 {"streams", {{"positions", std::move(positions)}}}};
+    // A drawn MDT's mesh section may read as a collision set too, and a collision loader reads it so (C4): its collision records beside.
+    // Only where every triangle names a position the mesh holds: strip words that merely look like a set seldom do.
+    const auto whole = [&](const std::vector<std::array<std::uint32_t, 5>> &set) {
+        return std::ranges::all_of(set, [&](const auto &p) { return p[0] < header_counts[0] && p[1] < header_counts[0] && p[2] < header_counts[0]; });
+    };
+    if (const auto set = CollisionSet(b); set && !set->empty() && whole(*set)) {
+        if (std::optional<Json> collision = CollisionRecords(gltf, b, *set)) {
+            out["collision_records"] = std::move(*collision);
+        }
+    }
     if (skin != nullptr) {
         out["to_model"] = MatrixJson(to_model);
     }
@@ -1872,13 +1911,18 @@ void ShiftRecords(Json &meshes, std::size_t views) {
         return;
     }
     for (Json &mesh : meshes) {
-        if (!mesh.is_object() || !mesh.contains("records")) {
-            continue;
-        }
-        for (const char *key : {"positions", "normals", "uvs", "colours", "materials", "strips", "polygons", "info"}) {
-            Json &view = mesh["records"][key];
-            if (view.is_number_unsigned()) {
-                view = view.get<std::size_t>() + views;
+        for (const char *records : {"records", "collision_records"}) {
+            if (!mesh.is_object() || !mesh.contains(records)) {
+                continue;
+            }
+            for (const char *key : {"positions", "normals", "uvs", "colours", "materials", "strips", "polygons", "info"}) {
+                if (!mesh[records].contains(key)) {
+                    continue;
+                }
+                Json &view = mesh[records][key];
+                if (view.is_number_unsigned()) {
+                    view = view.get<std::size_t>() + views;
+                }
             }
         }
     }

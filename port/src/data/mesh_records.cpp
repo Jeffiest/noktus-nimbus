@@ -152,19 +152,11 @@ bool StripsFit(const Records &records) {
     return at == records.strips.size();
 }
 
-// Whether every triangle names positions held and an attribute record held (or none, negative), so a query can index them unchecked.
-bool CollisionFits(const Records &records) {
-    for (const std::array<std::uint32_t, 5> &polygon : records.polygons) {
-        if (polygon[0] >= records.positions.size() || polygon[1] >= records.positions.size() || polygon[2] >= records.positions.size()) {
-            return false;
-        }
-        const auto info = static_cast<std::int32_t>(polygon[3]);
-        if (records.has_info && info >= 0 && static_cast<std::size_t>(info) >= records.info.size()) {
-            return false;
-        }
-    }
-    return true;
-}
+} // namespace
+
+namespace {
+
+std::shared_ptr<const Records> ReadViews(const model_scenes::Scene &scene, const model_scenes::RecordViews &views);
 
 } // namespace
 
@@ -172,7 +164,19 @@ std::shared_ptr<const Records> Read(const model_scenes::Scene &scene, std::uint3
     if (mesh >= scene.meshes.size() || !scene.meshes[mesh]) {
         return nullptr;
     }
-    const model_scenes::RecordViews &views = *scene.meshes[mesh];
+    return ReadViews(scene, *scene.meshes[mesh]);
+}
+
+std::shared_ptr<const Records> ReadCollision(const model_scenes::Scene &scene, std::uint32_t mesh) {
+    if (mesh < scene.collision_meshes.size() && scene.collision_meshes[mesh]) {
+        return ReadViews(scene, *scene.collision_meshes[mesh]);
+    }
+    return Read(scene, mesh);
+}
+
+namespace {
+
+std::shared_ptr<const Records> ReadViews(const model_scenes::Scene &scene, const model_scenes::RecordViews &views) {
     std::shared_ptr<Bundle>          bundle;
     {
         std::lock_guard guard(lock);
@@ -222,7 +226,7 @@ std::shared_ptr<const Records> Read(const model_scenes::Scene &scene, std::uint3
         records->vertex_count = views.vertex_count;
         records->has_info = views.info.has_value();
         if (!read(views.positions, 16, records->positions) || !read(views.polygons, 20, records->polygons) || !read(views.info, 16, records->info) ||
-            records->positions.size() != views.vertex_count || records->polygons.size() != views.polygon_count || !CollisionFits(*records)) {
+            records->positions.size() != views.vertex_count || records->polygons.size() != views.polygon_count) {
             return nullptr;
         }
         return records;
@@ -239,6 +243,8 @@ std::shared_ptr<const Records> Read(const model_scenes::Scene &scene, std::uint3
     }
     return records;
 }
+
+} // namespace
 
 void Reset() {
     std::lock_guard guard(lock);

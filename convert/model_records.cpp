@@ -1,5 +1,6 @@
 #include "model_records.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <format>
@@ -154,6 +155,15 @@ std::optional<std::vector<std::array<std::uint32_t, 5>>> CollisionPolygons(View 
     if (!uvs || *uvs != 0 || StripsFit(b)) {
         return std::nullopt;
     }
+    const auto polygons = CollisionSet(b);
+    const auto vertices = TryWord(b, 12);
+    if (!polygons || std::ranges::any_of(*polygons, [&](const auto &p) { return p[0] >= *vertices || p[1] >= *vertices || p[2] >= *vertices; })) {
+        return std::nullopt;
+    }
+    return polygons;
+}
+
+std::optional<std::vector<std::array<std::uint32_t, 5>>> CollisionSet(View b) {
     const auto vertices = TryWord(b, 12);
     const auto face = TryWord(b, 40);
     if (!vertices || !face) {
@@ -174,9 +184,7 @@ std::optional<std::vector<std::array<std::uint32_t, 5>>> CollisionPolygons(View 
         for (std::size_t k = 0; k < 5; k++) {
             polygon[k] = TryWord(b, at + k * 4).value_or(std::numeric_limits<std::uint32_t>::max());
         }
-        if (polygon[0] >= *vertices || polygon[1] >= *vertices || polygon[2] >= *vertices) {
-            return std::nullopt;
-        }
+
         polygons.push_back(polygon);
     }
     return polygons;
@@ -314,7 +322,24 @@ void Discover(View b, const std::string &alias, std::vector<Resource> &out, int 
             size.reset();
         }
         if (size) {
-            Keep(out, budget, std::format("{}#offset:{}", alias, at), candidate.first(*size));
+            // Kept as far as its meshes' own size words reach (within the file), which the game reads to, past the extent its records
+            // reach; the next model is still searched for after the extent.
+            std::size_t declared = *size;
+            const auto  word = [&](std::size_t offset) { return TryWord(candidate, offset); };
+            if (Starts(candidate, kScene)) {
+                const auto count = word(8);
+                const auto first = word(12);
+                for (std::size_t i = 0; count && first && i < *count && i < 4096; i++) {
+                    const auto mdt = word(*first + i * 112 + 40);
+                    const auto mdt_size = mdt && *mdt != 0 ? word(*mdt + 8) : std::nullopt;
+                    if (mdt_size) {
+                        declared = std::max<std::size_t>(declared, std::size_t{*mdt} + *mdt_size);
+                    }
+                }
+            } else if (const auto mdt_size = word(8)) {
+                declared = std::max<std::size_t>(declared, *mdt_size);
+            }
+            Keep(out, budget, std::format("{}#offset:{}", alias, at), candidate.first(std::min(declared, candidate.size())));
             at += *size;
         } else {
             at++;
