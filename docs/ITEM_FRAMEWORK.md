@@ -269,7 +269,7 @@ A pack adds a weapon with a document of its own, `gameplay/items/weapons/<namesp
   carries them, and a weapon levelled with spheres keeps theirs, as in retail.
 - **Traits** (below): its base's, with what its `traits` object states over them.
 - Town scripts asking which weapon a character holds see a custom weapon's base.
-- `icon`: a picture of its own (below), in place of its base's. Not yet: its own model (weapon framework step 6b).
+- `icon`: a picture of its own (below), in place of its base's; `model`: a model of its own (below).
 - A character's broken and starting weapons keep their rules by their place in the character's weapons (no wear when
   broken, repairs, the stamina trap, what can't be sold or scrapped); a custom weapon is never either.
 
@@ -341,7 +341,30 @@ A pack adds an attachment with a document of its own, `gameplay/items/attachment
   that weapon's base, and the chunk gives it back too. Without its pack an attachment plays as its base under the base's
   name (wherever the game names it, by its row or its number: `item::OrphanBaseMessage`), with its own values, and is saved
   under its own ID until the pack returns. Orphan weapons are named the same way.
-- `icon`: a picture of its own (below), in place of its base's.
+- `icon`: a picture of its own (below), in place of its base's; `model`: a model of its own in a chest (below).
+
+## Custom models
+
+A custom weapon or attachment may have a model of its own, a pack's glTF (`.glb` or `.gltf`, from the data's root), drawn on
+its base's model's frames, which the game still loads underneath (docs/MODEL_FRAMEWORK.md, section 6): `"model":
+"models/frost_dagger.glb"` for every place it is seen, or one a place, `{"held": ..., "menu": ..., "pickup": ...}` (a weapon
+in hand, in the weapon menus, in a chest; an attachment only `pickup`), a place left out keeping its base's model. Export the
+base's model (export-model), keep its node names, and change the mesh.
+
+- The game asks for it as it loads the base's model there (`item::PackModelOf`, `data::pack_models::ItemModel`), the very
+  file the document names; its checks are a pack model's, and every mesh must sit on one of that model's frames. One that
+  fails leaves the base's game model there (not another pack's replacement of it), said once.
+- **One file or one a place:** a weapon's chest model (`dun/item/main_wep`) has other frames than its hand's for 37 of the
+  PAL disc's 107 weapons, so for those bases one file can't fit both: export both and give `pickup` its own.
+- **Gameplay points:** its nodes named `dcol...` (a weapon's hit line and swing trail) and `eff30` (where shots leave) place
+  the base's frames of those names, under the same parent, so a longer or shorter blade hits and trails along its own
+  length (owner, 2026-12-05); a node under the converter's `<frame>.rotation` helper has the helper's transform composed in.
+  They are placed as the model loads, so a point a weapon's motion keys would be moved back by it. Collision boxes and
+  culling stay the base's.
+- The weapon menu loads one model a place in the character's run and custom model, so two weapons share it only when both
+  match. An orphan shows its base's model.
+- Not yet seen in the game: a custom model in a chest (no chest held a custom weapon in the checks); in hand and in the
+  weapon menu, checked.
 
 ## Icon pictures
 

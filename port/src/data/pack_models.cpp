@@ -47,7 +47,8 @@ struct State {
     bool                                                  indexed = false;
     std::unordered_map<std::string, std::vector<Known>>   models;       // by ModelKey: every model of those bytes, models.json's order
     std::unordered_map<std::string, std::string>          keys;         // by source, its path folded: its ModelKey
-    std::map<std::string, std::shared_ptr<const Model>>   read;         // each model's pack model, by its path, null for none or failing
+    std::map<std::string, std::shared_ptr<const Model>>   read;         // each pack model by its path and the frames it was read against
+                                                                        // (one file may sit on different models), null for none or failing
 };
 
 std::mutex lock;
@@ -432,11 +433,23 @@ std::shared_ptr<const Model> Read(std::span<const std::uint8_t> file, std::strin
 namespace {
 
 std::shared_ptr<const Model> FindUnlocked(const Identity &identity, std::span<const std::string> frames) {
-    if (const auto known = state.read.find(identity.path); known != state.read.end()) {
+    // Its nodes' frames are indices into these frames: the same file read against another model's frames is another entry.
+    std::string key = identity.file.empty() ? identity.path : identity.file;
+    for (const std::string &frame : frames) {
+        key += '\n';
+        key += frame;
+    }
+    if (const auto known = state.read.find(key); known != state.read.end()) {
         return known->second;
     }
     std::vector<std::string> alternatives;
+    if (!identity.file.empty()) {
+        alternatives.push_back(identity.file);
+    }
     for (const std::string &path : identity.paths) {
+        if (!identity.file.empty()) {
+            break;
+        }
         alternatives.push_back(path + ".glb");
         alternatives.push_back(path + ".gltf");
     }
@@ -463,7 +476,7 @@ std::shared_ptr<const Model> FindUnlocked(const Identity &identity, std::span<co
             std::println(stderr, "datapacks: {}: a model the game can't use, so it draws its own: {}", ref.Display(), why);
         }
     }
-    return state.read[identity.path] = model;
+    return state.read[key] = model;
 }
 
 } // namespace
@@ -535,6 +548,34 @@ std::optional<Identity> IdentifyNamed(std::string_view alias, bool always) {
 void Reset() {
     const std::scoped_lock guard(lock);
     state = State{};
+}
+
+namespace {
+
+// The custom item model the loads in progress take (ItemModel), on this thread: the game loads on one.
+thread_local std::vector<std::string> item_models;
+
+} // namespace
+
+ItemModel::ItemModel(std::string path) {
+    item_models.push_back(std::move(path));
+}
+
+ItemModel::~ItemModel() {
+    item_models.pop_back();
+}
+
+std::optional<Identity> ScopedItemModel() {
+    if (item_models.empty() || item_models.back().empty()) {
+        return std::nullopt;
+    }
+    std::string path = item_models.back();
+    for (const std::string_view extension : {".glb", ".gltf"}) {
+        if (vfs::FoldKey(path).ends_with(extension)) {
+            path.resize(path.size() - extension.size());
+        }
+    }
+    return Identity{.path = path, .paths = {path}, .file = item_models.back()};
 }
 
 } // namespace dc::data::pack_models

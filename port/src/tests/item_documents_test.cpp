@@ -21,6 +21,7 @@
 #include "btmisc.hpp"
 #include "clsmes.hpp"
 #include "data/data_read.hpp"
+#include "data/pack_models.hpp"
 #include "data_fixture.hpp"
 #include "dngstatusdata.hpp"
 #include "fishing.hpp"
@@ -1029,6 +1030,65 @@ TEST_F(ItemDocuments, AnIconPictureIsAPathThePacksHold) {
     Pack("gems", "custom/gems.bread.json", bread);
     Order(R"("gems")");
     EXPECT_GE(GetCommonItemInfo(item::Find("gems:bread")->number)->icon_index, 0);
+}
+
+TEST_F(ItemDocuments, AWeaponsOwnModelIsAPackGlTFForEveryPlaceOrEach) {
+    nlohmann::json every = FrostDagger();
+    every["model"] = "models/frost.glb";
+    nlohmann::json each = FrostDagger("blades:each");
+    each["model"] = {{"held", "models/frost.glb"}, {"pickup", "models/frost_lying.gltf"}, {"worn", "models/frost.glb"}};
+    nlohmann::json missing = FrostDagger("blades:missing");
+    missing["model"] = "models/nowhere.glb";
+    nlohmann::json mds = FrostDagger("blades:mds");
+    mds["model"] = "models/frost.mds";
+    nlohmann::json shard = IceShard();
+    shard["model"] = {{"pickup", "models/frost.glb"}, {"held", "models/frost.glb"}};
+    Pack("blades", "weapons/blades.frost_dagger.json", every);
+    Pack("blades", "weapons/blades.each.json", each);
+    Pack("blades", "weapons/blades.missing.json", missing);
+    Pack("blades", "weapons/blades.mds.json", mds);
+    Pack("blades", "attachments/gems.ice_shard.json", shard);
+    for (const char *file : {"models/frost.glb", "models/frost_lying.gltf", "models/frost.mds"}) {
+        const fs::path at = directory / "datapacks/blades" / file;
+        fs::create_directories(at.parent_path());
+        std::ofstream(at) << "model";
+    }
+    testing::internal::CaptureStderr();
+    Order(R"("blades")");
+    const std::string said = testing::internal::GetCapturedStderr();
+    const int frost = item::Find("blades:frost_dagger")->number;
+    for (const item::ModelUse use : {item::ModelUse::Held, item::ModelUse::Menu, item::ModelUse::Pickup}) {
+        EXPECT_EQ(item::PackModelOf(frost, use), "models/frost.glb");
+    }
+    const int split = item::Find("blades:each")->number;
+    EXPECT_EQ(item::PackModelOf(split, item::ModelUse::Held), "models/frost.glb");
+    EXPECT_EQ(item::PackModelOf(split, item::ModelUse::Menu), "") << "a place it doesn't name keeps its base's";
+    EXPECT_EQ(item::PackModelOf(split, item::ModelUse::Pickup), "models/frost_lying.gltf");
+    EXPECT_TRUE(said.contains("model.worn")) << said;
+    EXPECT_EQ(item::Find("blades:missing"), nullptr);
+    EXPECT_EQ(item::Find("blades:mds"), nullptr);
+    EXPECT_TRUE(said.contains("model models/nowhere.glb is in no pack")) << said;
+    EXPECT_TRUE(said.contains("is not a .glb or .gltf")) << said;
+    const int gem = item::Find("gems:ice_shard")->number;
+    EXPECT_EQ(item::PackModelOf(gem, item::ModelUse::Pickup), "models/frost.glb");
+    EXPECT_EQ(item::PackModelOf(gem, item::ModelUse::Held), "") << "an attachment is only ever seen in a chest";
+    EXPECT_TRUE(said.contains("model.held")) << said;
+    EXPECT_EQ(item::PackModelOf(ITEM_WEAPON_DAGGER, item::ModelUse::Held), "");
+}
+
+TEST(PackItemModels, AScopeNamesTheModelTheLoadsInItTake) {
+    EXPECT_FALSE(data::pack_models::ScopedItemModel());
+    {
+        const data::pack_models::ItemModel outer("models/frost.GLB");
+        ASSERT_TRUE(data::pack_models::ScopedItemModel());
+        EXPECT_EQ(data::pack_models::ScopedItemModel()->path, "models/frost") << "found as .glb or .gltf, as a pack's model is";
+        {
+            const data::pack_models::ItemModel none("");
+            EXPECT_FALSE(data::pack_models::ScopedItemModel()) << "an empty one is the game's own model";
+        }
+        EXPECT_EQ(data::pack_models::ScopedItemModel()->path, "models/frost");
+    }
+    EXPECT_FALSE(data::pack_models::ScopedItemModel());
 }
 
 TEST_F(ItemDocuments, APatchRetailCannotReadIsRefusedWhole) {

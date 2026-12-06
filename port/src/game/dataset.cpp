@@ -608,9 +608,90 @@ const void *FrameBlock(CFrameVu1 *frame) {
     return visual != nullptr ? visual->vu_data : nullptr;
 }
 
-// The pack model for a scene (game/pack_model_draw.hpp), known by its name. Shadow models stay the game's.
+// The pack model for a scene (game/pack_model_draw.hpp): a custom item's own while one is being loaded, else the one known by its name.
+// Shadow models stay the game's.
 std::optional<data::pack_models::Identity> PackIdentity(const data::model_scenes::Scene &scene, int attr) {
-    return (attr & kAttrShadow) == 0 ? data::pack_models::IdentifyNamed(scene.alias) : std::nullopt;
+    if ((attr & kAttrShadow) != 0) {
+        return std::nullopt;
+    }
+    if (std::optional<data::pack_models::Identity> item = data::pack_models::ScopedItemModel()) {
+        return item;
+    }
+    return data::pack_models::IdentifyNamed(scene.alias);
+}
+
+// A frame's name as a pack model's nodes match it: before "__", lower case.
+std::string NameStem(std::string_view name) {
+    std::string stem(name.substr(0, name.find("__")));
+    std::ranges::transform(stem, stem.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return stem;
+}
+
+// Whether a custom item model fits the model it's drawn on there: every mesh on one of its frames. A weapon's chest model may have other
+// frames than its hand's (37 of the PAL disc's 107); one that doesn't fit leaves the base's model there, said once.
+bool FitsItsHost(const data::pack_models::Identity &identity, std::span<const std::string> names, std::string_view alias) {
+    const std::shared_ptr<const data::pack_models::Model> model = data::pack_models::Find(identity, names);
+    if (!model) {
+        return false;
+    }
+    const bool fits = std::ranges::all_of(model->meshes, [&model](const data::pack_models::Mesh &mesh) {
+        return mesh.skin.has_value() || model->nodes[mesh.node].frame.has_value();
+    });
+    if (!fits) {
+        static std::set<std::string> said;
+        if (said.insert(identity.file + "\n" + std::string(alias)).second) {
+            std::println(stderr, "datapacks: {}: a mesh isn't on a frame of {}, so that shows the game's model there (give this place a model of "
+                                 "its own)",
+                         identity.file, alias);
+        }
+    }
+    return fits;
+}
+
+// A custom item model's gameplay points: its nodes named dcol... (the weapon's hit line and trail) and eff30 (where shots leave) place
+// the frames of those names, under the same parent, so the points follow a longer or shorter blade (owner, 2026-12-05).
+void MoveGameplayPoints(const data::pack_models::Identity &identity, CFrameVu1 *frames, std::span<const std::string> names) {
+    const std::shared_ptr<const data::pack_models::Model> model = data::pack_models::Find(identity, names);
+    if (!model) {
+        return;
+    }
+    for (const data::pack_models::Node &node : model->nodes) {
+        if (!node.frame || *node.frame >= names.size()) {
+            continue;
+        }
+        const std::string stem = NameStem(names[*node.frame]);
+        if ((!stem.starts_with("dcol") && stem != "eff30") || node.name.ends_with(".rotation")) {
+            continue;
+        }
+        // A point a motion turns has its own helper (<frame>.rotation, a child holding all but the translation): composed in.
+        data::pack_models::Matrix local = node.local;
+        const std::size_t         index = static_cast<std::size_t>(&node - model->nodes.data());
+        for (const data::pack_models::Node &child : model->nodes) {
+            if (child.parent == static_cast<int>(index) && child.name == node.name + ".rotation") {
+                local = data::pack_models::Multiply(local, child.local);
+            }
+        }
+        // Under its parent frame's helper, which stands for that frame: the helper's transform composed in.
+        int above = node.parent;
+        if (above >= 0 && model->nodes[static_cast<std::size_t>(above)].name.ends_with(".rotation")) {
+            local = data::pack_models::Multiply(model->nodes[static_cast<std::size_t>(above)].local, local);
+            above = model->nodes[static_cast<std::size_t>(above)].parent;
+        }
+        CFrameVu1      &frame = frames[*node.frame];
+        const CFrame   *parent = frame.parent;
+        const long      parent_index = parent != nullptr ? static_cast<const CFrameVu1 *>(parent) - frames : -1;
+        const long      node_parent = above >= 0 && model->nodes[static_cast<std::size_t>(above)].frame
+                                          ? static_cast<long>(*model->nodes[static_cast<std::size_t>(above)].frame)
+                                          : -1;
+        if (node_parent != parent_index) {
+            std::println(stderr, "datapacks: {}: {} isn't under the frame it is in the game's model, so it stays where that has it", model->file,
+                         node.name);
+            continue;
+        }
+        sceVu0FMATRIX matrix;
+        std::memcpy(matrix, local.data(), sizeof(matrix));
+        frame.SetTransMatrix(matrix);
+    }
 }
 
 // Every frame in the document's order, so a parent index indexes the returned array; frames named "func_..." are left uninitialised.
@@ -710,7 +791,13 @@ CFrameVu1 *LoadMDSFile(u_int *data, CDataAlloc2<1> *alloc, int attr, char **doub
         }
     }
     if (pack_identity) {
-        pack_model_draw::Attach(*pack_identity, frames, pack_names, pack_blocks);
+        const bool item_model = data::pack_models::ScopedItemModel().has_value();
+        if (!item_model || FitsItsHost(*pack_identity, pack_names, scene->alias)) {
+            pack_model_draw::Attach(*pack_identity, frames, pack_names, pack_blocks);
+        }
+        if (item_model && FitsItsHost(*pack_identity, pack_names, scene->alias)) {
+            MoveGameplayPoints(*pack_identity, frames, pack_names);
+        }
     }
 
     return frames;

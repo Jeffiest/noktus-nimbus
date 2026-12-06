@@ -29,6 +29,7 @@ struct Identity {
     /** Every model with its very bytes (a character's copy in a dungeon's pack): a pack's model at any of their paths replaces it, `path`
      *  first. */
     std::vector<std::string> paths;
+    std::string              file;   /**< A custom item's model: the very file its document names, in place of `paths` with either extension. */
 };
 
 /**
@@ -129,5 +130,21 @@ std::shared_ptr<const Model> Find(const Identity &identity, std::span<const std:
 
 /** Forgets what was read, for when the data or the packs change. */
 void Reset();
+
+/**
+ * While it lives, the models the game loads on this thread (not their shadows) are drawn as a custom item's own model, a pack's glTF at
+ * `path` (from the data's root, `.glb` or `.gltf`; empty for none, the game's own), on the frames of the model loaded underneath, its
+ * base's (docs/ITEM_FRAMEWORK.md, "Custom models"). Nested ones stand for their time.
+ */
+class ItemModel {
+public:
+    explicit ItemModel(std::string path);
+    ~ItemModel();
+    ItemModel(const ItemModel &) = delete;
+    ItemModel &operator=(const ItemModel &) = delete;
+};
+
+/** The custom item model the loads in progress take (ItemModel), as the identity pack models are found by; none outside one. */
+std::optional<Identity> ScopedItemModel();
 
 } // namespace dc::data::pack_models

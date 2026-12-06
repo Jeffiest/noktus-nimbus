@@ -23,6 +23,7 @@
 #include "btmisc.hpp"
 #include "character.hpp"
 #include "clsmes.hpp"
+#include "data/pack_models.hpp"
 #include "dataalloc.hpp"
 #include "dataread.hpp"
 #include "dngstatusdata.hpp"
@@ -768,6 +769,17 @@ void WeaponModelBuildFunc(int chara, int texture_block) {
     std::tie(name, cfg) = WeaponNames(chara, 1);
     DngWeaponFrm[1].LoadPackData3(*data, cfg.data(), &MenuExCashBuffer, texture_block, &MenuExCashBuffer, 1, 0);
 
+    // The models loaded so far past the two the character always has: each its frame, its place in the run and the custom model drawn
+    // on it (empty for the game's), so weapons sharing both share it.
+    // DngWeaponFrm's (battlemenu.cpp).
+    constexpr int kMenuWeaponFrames = 12;
+    struct Loaded {
+        int         frame;
+        unsigned    kind;
+        std::string model;
+    };
+    std::vector<Loaded> loaded;
+
     for (int i = 0; i < 10; i++) {
         WEAPON_HAVE *weapon = &weapons[i];
 
@@ -792,32 +804,31 @@ void WeaponModelBuildFunc(int chara, int texture_block) {
             continue;
         }
 
-        if (kind < 2U) {
+        // A custom weapon's own model for the menu, drawn on its base's.
+        const std::string model = item::PackModelOf(item_no, item::ModelUse::Menu);
+
+        if (kind < 2U && model.empty()) {
             SetMenuWeaponModelReference(i, kind, kind);
             continue;
         }
 
-        bool found = false;
+        const auto found = std::ranges::find_if(loaded, [&](const Loaded &entry) { return entry.kind == kind && entry.model == model; });
 
-        for (int j = 0; j < 10; j++) {
-            int *info = GetMenuWeaponModelInfo(j);
-
-            if (std::cmp_equal(info[1], kind)) {
-                found = true;
-                SetMenuWeaponModelReference(i, info[0], info[1]);
-                break;
-            }
-        }
-
-        if (!found) {
+        if (found != loaded.end()) {
+            SetMenuWeaponModelReference(i, found->frame, kind);
+        } else if (next >= kMenuWeaponFrames) {
+            SetMenuWeaponModelReference(i, kind < 2U ? kind : -2, kind < 2U ? kind : -1);
+        } else {
             u_int **pack = GetMenuWeaponModelData(kind);
 
             if (*pack == nullptr) {
                 std::println("{} pack data is NULL", kind);
             } else {
                 std::tie(name, cfg) = WeaponNames(chara, static_cast<int>(kind));
+                const data::pack_models::ItemModel scope(model);
                 DngWeaponFrm[next].LoadPackData3(*pack, cfg.data(), &MenuExCashBuffer, texture_block, &MenuExCashBuffer, 1, 0);
                 SetMenuWeaponModelReference(i, next, kind);
+                loaded.push_back({.frame = next, .kind = kind, .model = model});
                 next++;
             }
         }

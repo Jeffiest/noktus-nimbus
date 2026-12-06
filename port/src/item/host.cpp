@@ -642,6 +642,7 @@ struct Custom {
     int                             roll = -1;      /**< The stat (0 attack to 3 magic) a custom attachment rolls 1 to 3 into; -1 for none. */
     std::string                     file;           /**< Where it was read, for what the build-up chart reports. */
     std::string                     icon;           /**< A pack's picture for its icon (a path the packs hold); empty for a cell of the game's. */
+    std::array<std::string, 3>      pack_model;     /**< A weapon's or attachment's own model by ModelUse (pack glTF paths); empty for the base's. */
 };
 
 /**
@@ -722,6 +723,44 @@ std::string ParseIconPicture(const Json &icon) {
         throw std::runtime_error(std::format("icon {} is in no pack", path));
     }
     return path;
+}
+
+// A document's own model: a pack glTF for every place, or one a place ({"held", "menu", "pickup"}), drawn on its base's model's frames.
+std::array<std::string, 3> ParsePackModel(const Json &model, std::span<const std::string_view> places, std::set<std::string> &unknown) {
+    const auto path = [](const Json &value) {
+        if (!value.is_string()) {
+            throw std::runtime_error("model must be a pack's .glb or .gltf path");
+        }
+        const std::string &file = value.get_ref<const std::string &>();
+        const std::string  folded = vfs::FoldKey(file);
+        if (!folded.ends_with(".glb") && !folded.ends_with(".gltf")) {
+            throw std::runtime_error(std::format("model {} is not a .glb or .gltf", file));
+        }
+        if (datapacks::Find(file).empty()) {
+            throw std::runtime_error(std::format("model {} is in no pack", file));
+        }
+        return file;
+    };
+    static constexpr std::array<std::string_view, 3> kPlaces = {"held", "menu", "pickup"};
+    std::array<std::string, 3>                         models;
+    if (model.is_string()) {
+        const std::string file = path(model);
+        for (const std::string_view place : places) {
+            models[static_cast<std::size_t>(std::ranges::find(kPlaces, place) - kPlaces.begin())] = file;
+        }
+        return models;
+    }
+    if (!model.is_object()) {
+        throw std::runtime_error("model must be a pack's glTF path, or one for each place");
+    }
+    for (const auto &[place, value] : model.items()) {
+        if (std::ranges::find(places, place) == places.end()) {
+            unknown.insert("model." + place);
+            continue;
+        }
+        models[static_cast<std::size_t>(std::ranges::find(kPlaces, place) - kPlaces.begin())] = path(value);
+    }
+    return models;
 }
 
 // A custom item's or weapon's id, checked against the file it is in: namespace.name.json.
@@ -1043,7 +1082,7 @@ Custom ParseCustomWeapon(std::string_view file, const Json &document) {
     for (const auto &[key, value] : document.items()) {
         static constexpr std::array kKnown = {"schema_version", "kind", "id", "base", "stats", "max", "holes", "elements",
                                               "families", "exp", "text", "builds_from", "builds_into",
-                                              "abilities", "traits", "icon"};
+                                              "abilities", "traits", "icon", "model"};
         if (std::ranges::find(kKnown, key) == kKnown.end()) {
             unknown.insert(key);
         }
@@ -1123,6 +1162,10 @@ Custom ParseCustomWeapon(std::string_view file, const Json &document) {
     }
     custom.traits = VanillaTraits(custom.base);
     ParseTraits(document, WeaponOwner(custom.base), custom.traits, unknown);
+    if (const auto model = document.find("model"); model != document.end()) {
+        static constexpr std::array<std::string_view, 3> kWeaponPlaces = {"held", "menu", "pickup"};
+        custom.pack_model = ParsePackModel(*model, kWeaponPlaces, unknown);
+    }
     if (const auto icon = document.find("icon"); icon != document.end()) {
         if (!icon->is_string()) {
             throw std::runtime_error("icon must be a picture's path in the pack");
@@ -1173,7 +1216,8 @@ Custom ParseCustomAttachment(std::string_view file, const Json &document) {
     ATTACH_DATA row = AttachList[custom.base - ITEM_ATTACH_START];
     std::set<std::string> unknown;
     for (const auto &[key, value] : document.items()) {
-        static constexpr std::array kKnown = {"schema_version", "kind", "id", "base", "stats", "elements", "families", "roll", "abilities", "text", "icon"};
+        static constexpr std::array kKnown = {"schema_version", "kind",      "id",   "base", "stats", "elements", "families",
+                                              "roll",           "abilities", "text", "icon", "model"};
         if (std::ranges::find(kKnown, key) == kKnown.end()) {
             unknown.insert(key);
         }
@@ -1250,6 +1294,11 @@ Custom ParseCustomAttachment(std::string_view file, const Json &document) {
             throw std::runtime_error("icon must be a picture's path in the pack");
         }
         custom.icon = ParseIconPicture(*icon);
+    }
+    if (const auto model = document.find("model"); model != document.end()) {
+        // An attachment is only ever seen in a chest.
+        static constexpr std::array<std::string_view, 1> kAttachmentPlaces = {"pickup"};
+        custom.pack_model = ParsePackModel(*model, kAttachmentPlaces, unknown);
     }
     custom.text = ParseText(document);
     custom.attachment = row;
@@ -1556,6 +1605,12 @@ const WeaponTraits &TraitsOf(int number) {
     }
     const Custom *custom = number >= kCustomFirst ? CustomAt(number) : nullptr;
     return custom != nullptr && custom->weapon ? custom->traits : kNone;
+}
+
+const std::string &PackModelOf(int number, ModelUse use) {
+    static const std::string kNone;
+    const Custom            *custom = number >= kCustomFirst ? CustomAt(number) : nullptr;
+    return custom != nullptr && !custom->orphan ? custom->pack_model[static_cast<std::size_t>(use)] : kNone;
 }
 
 const std::string &CustomIconPicture(int number) {

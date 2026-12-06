@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cstdint>
 #include <filesystem>
 #include <string>
 #include <string_view>
@@ -138,6 +139,21 @@ game::ITEM_DATA *CustomItemData(int number);
  * A custom weapon's row of WeaponList's kind (its base's, with what its document states), or null.
  */
 game::WEAPON_DATA *CustomWeaponData(int number);
+
+/**
+ * Where a weapon's or attachment's model is drawn.
+ */
+enum class ModelUse : std::uint8_t {
+    Held,   /**< In the character's hand. */
+    Menu,   /**< In the weapon menus. */
+    Pickup, /**< In a chest. */
+};
+
+/**
+ * A custom weapon's or attachment's own model for a place (a pack's glTF path), drawn on its base's model's frames
+ * (data::pack_models::ItemModel); empty for the base's own (none given, or an orphan).
+ */
+const std::string &PackModelOf(int number, ModelUse use);
 
 /**
  * A custom item's, weapon's or attachment's icon picture (a path in the packs, PNG or KTX2), drawn in place of its cell; empty for

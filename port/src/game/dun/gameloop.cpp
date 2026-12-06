@@ -29,6 +29,7 @@
 #include "clsmes.hpp"
 #include "collision.hpp"
 #include "collisiondata.hpp"
+#include "data/pack_models.hpp"
 #include "dataalloc.hpp"
 #include "dataread.hpp"
 #include "dataset.hpp"
@@ -3429,7 +3430,11 @@ void LoadWeapon2(unsigned int *crash_data, unsigned int *default_data, unsigned 
     const int model_no = item::WeaponModelIndex(HeldWeaponNo(owner));
     BtGetWeaponNamePath2(weapon_name.data(), weapon_model_path.data(), chara, model_no);
     MainWeapon.Initialize();
-    MainWeapon.LoadPackData3(main_data, weapon_model_path.data(), &WeaponModelBuffer, 0x1D, &WeaponModelBuffer, 1, 0);
+    {
+        // A custom weapon's own model in hand, drawn on its base's.
+        const data::pack_models::ItemModel scope(item::PackModelOf(HeldWeaponNo(owner), item::ModelUse::Held));
+        MainWeapon.LoadPackData3(main_data, weapon_model_path.data(), &WeaponModelBuffer, 0x1D, &WeaponModelBuffer, 1, 0);
+    }
     EquipWeaponFrame(&MainWeapon, chara, CharaMainHandViewFlag);
 
     // The effect models take whatever the weapon models leave.

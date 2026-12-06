@@ -16,6 +16,7 @@
 #include "character.hpp"
 #include "clsmes.hpp"
 #include "collision.hpp"
+#include "data/pack_models.hpp"
 #include "dataalloc.hpp"
 #include "dataread.hpp"
 #include "dataset.hpp"
@@ -325,7 +326,11 @@ int BtGetTreasureboxBig_Loop() {
         case 0:
             if (SndSPSeSyncBG() == 0 && ReadBGSync() == 0) {
                 SetTempTexture(0x1C, reinterpret_cast<char *>(item_img));
-                itemBoxModel = LoadMDSFile(reinterpret_cast<u_int *>(item_mds), &BtCashBuffer, 0, nullptr, nullptr);
+                {
+                    // A custom weapon's or attachment's own model in the chest, drawn on its base's.
+                    const data::pack_models::ItemModel scope(item::PackModelOf(TreasureboxBig_itemNo, item::ModelUse::Pickup));
+                    itemBoxModel = LoadMDSFile(reinterpret_cast<u_int *>(item_mds), &BtCashBuffer, 0, nullptr, nullptr);
+                }
                 CharaMain.LoadPackData(itemOpenItemChr, "base2.cfg", &BtCashBuffer, &BtCashBuffer);
                 BtActStatus.shadow_visible = false;
                 BtGetTreasurebox_Sled++;
@@ -565,7 +570,10 @@ int BtGetTreasureboxSmall_Loop() {
             if (ReadBGSync() == 0) {
                 SndSPSeSyncBG();
                 SetTempTexture(0x1C, reinterpret_cast<char *>(item_img));
-                itemBoxModel = LoadMDSFile(reinterpret_cast<u_int *>(item_mds), &BtCashBuffer, 0, nullptr, nullptr);
+                {
+                    const data::pack_models::ItemModel scope(item::PackModelOf(BtGetTreasureboxSmall_itemNo, item::ModelUse::Pickup));
+                    itemBoxModel = LoadMDSFile(reinterpret_cast<u_int *>(item_mds), &BtCashBuffer, 0, nullptr, nullptr);
+                }
                 CharaMain.LoadPackData(itemOpenItemChr, "base2.cfg", &BtCashBuffer, &BtCashBuffer);
                 BtActStatus.shadow_visible = false;
                 BtGetTreasurebox_Sled++;

@@ -6,11 +6,15 @@
 #include <array>
 #include <cstdint>
 #include <cstring>
+#include <filesystem>
 #include <format>
+#include <fstream>
 #include <string>
 #include <vector>
 
 #include "data/pack_models.hpp"
+#include "platform/datapacks.hpp"
+#include "tests/platform_fixture.hpp"
 
 namespace {
 
@@ -136,6 +140,49 @@ TEST(PackModels, WhatIsntGltfFallsBack) {
     const auto none = [](std::string_view, std::vector<std::uint8_t> &) { return false; };
     EXPECT_EQ(Read(std::span(reinterpret_cast<const std::uint8_t *>(junk.data()), junk.size()), "a.gltf", frames, none, why), nullptr);
     EXPECT_FALSE(why.empty());
+}
+
+// A custom item's model (data::pack_models::ItemModel) is read from the very file its document names, once for each model it is
+// drawn on, as its nodes' frames are that model's.
+TEST(PackModels, AnItemModelIsItsVeryFileReadForEachModelItSitsOn) {
+    namespace fs = std::filesystem;
+    const fs::path directory = fs::temp_directory_path() / std::format("dc_item_models_{}", dc::test::ProcessId());
+    fs::remove_all(directory);
+    fs::create_directories(directory / "data");
+    const Fixture fixture;
+    const fs::path models = directory / "datapacks/blades/models";
+    fs::create_directories(models);
+    std::ofstream(models / "frost.gltf") << fixture.gltf;
+    std::ofstream(models / "model.bin", std::ios::binary).write(reinterpret_cast<const char *>(fixture.bin.data()),
+                                                                static_cast<std::streamsize>(fixture.bin.size()));
+    std::ofstream(directory / "datapacks/datapacks.json") << R"({"schema_version":1,"load_order":["blades"]})";
+    dc::platform::datapacks::Load(directory / "data");
+    dc::data::pack_models::Reset();
+    // Forgotten whichever way the test ends, so no later test sees this pack.
+    struct Cleanup {
+        fs::path directory;
+        ~Cleanup() {
+            dc::platform::datapacks::Clear();
+            dc::data::pack_models::Reset();
+            fs::remove_all(directory);
+        }
+    } cleanup{directory};
+
+    const std::array<std::string, 3> hand = {"root", "HEAD__v", "hat"};
+    const std::array<std::string, 2> chest = {"root", "hat"};
+    {
+        const dc::data::pack_models::ItemModel scope("models/frost.gltf");
+        const auto identity = dc::data::pack_models::ScopedItemModel();
+        ASSERT_TRUE(identity);
+        EXPECT_NE(dc::data::pack_models::Find(*identity, hand), nullptr);
+        EXPECT_EQ(dc::data::pack_models::Find(*identity, chest), nullptr) << "read again against the chest's frames, which lack its joint";
+        EXPECT_NE(dc::data::pack_models::Find(*identity, hand), nullptr);
+    }
+    {
+        const dc::data::pack_models::ItemModel scope("models/frost.glb");
+        EXPECT_EQ(dc::data::pack_models::Find(*dc::data::pack_models::ScopedItemModel(), hand), nullptr)
+            << "the file named, not the .gltf beside its name";
+    }
 }
 
 } // namespace

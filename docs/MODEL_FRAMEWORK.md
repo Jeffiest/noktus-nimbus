@@ -487,7 +487,10 @@ shadow models stay the game's; the pack's model is drawn on them.
   meshes reach, hashed) and `export`, where export-model writes it (`data/pack_models.hpp`). A model whose bytes are another's exactly (a
   character's copy in a dungeon's pack) is replaced by a pack's model at any of their paths. On the PAL disc all 6,723 scenes are known by
   name as by their bytes (`ModelIndex.EverySourceIsNamedAsTheGameLoadsIt`). Nothing is read unless a
-  pack holds a `.glb` or `.gltf`.
+  pack holds a `.glb` or `.gltf`. A custom weapon's or attachment's own model (docs/ITEM_FRAMEWORK.md, "Custom models") is
+  found another way: while the game loads its base's model for it, a scope (`ItemModel`) names the pack's file, which then
+  stands in for that load alone. A read model is kept by its file and the frames it was read against, as one file may sit
+  on different models.
 - **Checks.** Read once, the pack's model must be glTF the game can read, triangles only; every joint named as one of the model's frames
   (its name before `__`, ASCII case aside, the converter's shear helper `<frame>.rotation` standing for its frame; a `func_` object,
   which the game never places, is no frame; a new bone makes the model fall back, in 1.0); at most 8 joints a vertex; pictures PNG, at
