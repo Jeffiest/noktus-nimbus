@@ -34,6 +34,12 @@ bool Read(std::string_view relative, std::string_view kind, const std::function<
 int ReadEach(std::string_view relative, std::string_view kind, const std::function<void(const Json &)> &parse);
 
 /**
+ * ReadEach, also passing where each document was read from (a pack's file as the log names it, or the data's path), for
+ * a reader that says which pack changed what.
+ */
+int ReadEach(std::string_view relative, std::string_view kind, const std::function<void(const Json &, std::string_view)> &parse);
+
+/**
  * Prints one diagnostic about a gameplay document.
  */
 void Report(std::string_view path, std::string_view message);

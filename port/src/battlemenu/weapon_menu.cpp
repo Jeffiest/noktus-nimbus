@@ -1,4 +1,7 @@
+#include <algorithm>
 #include <array>
+#include <cstddef>
+#include <vector>
 
 #include "battlemenu/internal.hpp"
 
@@ -376,17 +379,49 @@ void PortDrawWeaponSelectDialog(int x, int y, int alpha) {
     }
 }
 
+namespace {
+
+// The most targets the build-up list shows at once: vanilla's weapons have three at most; a pack's chart may give more,
+// and the list then scrolls.
+constexpr int kBuildUpRows = 5;
+
+// Where the build-up list draws its box, as the weapon menu places it.
+constexpr int kBuildUpX = 0x58;
+constexpr int kBuildUpY = 0x9C;
+
+// The first target the build-up list shows, kept so the list moves only when the cursor leaves it.
+int           build_up_top = 0;
+ui::ScrollBar build_up_bar;
+
+int BuildUpFirstRowY(int y) {
+    return y + CommonMenuMes1.char_height + 0x1E;
+}
+
+// Moves the list's first row so the cursor's row shows, for the list and the hand cursor alike; returns it.
+int FollowBuildUpCursor(int cursor, int count) {
+    if (cursor < build_up_top) {
+        build_up_top = cursor;
+    } else if (cursor >= build_up_top + kBuildUpRows) {
+        build_up_top = cursor - kBuildUpRows + 1;
+    }
+    build_up_top = std::clamp(build_up_top, 0, std::max(0, count - kBuildUpRows));
+    return build_up_top;
+}
+
+} // namespace
+
 void PortDrawBuildUpWeaponSelect(int x, int y, int cursor) {
     WEAPON_HAVE *weapon = GetNowSelectWeaponPort();
     if (weapon == nullptr) {
         return;
     }
 
-    int       build = 0;
-    const int count = WeaponStatusBuildUp(weapon, build);
+    const std::vector<WEP_BUILDUP_INFO> builds = BuildUpChoices(weapon);
+    const int                           count = static_cast<int>(builds.size());
+    const int                           shown = std::min(count, kBuildUpRows);
 
-    WEP_BUILDUP_INFO builds[8]{};
-    EnableBuildUpModel(builds, weapon);
+    const int previous_top = build_up_top;
+    FollowBuildUpCursor(cursor, count);
 
     std::string header = DecodeMesFromBuffer(CommonMenuMes1.buff, 0x75);
     if (header.empty()) {
@@ -396,7 +431,7 @@ void PortDrawBuildUpWeaponSelect(int x, int y, int cursor) {
     std::vector<std::string> h_lines = ui::WrapText(header, 220, 0.86f);
     const int                header_h = std::max(1, static_cast<int>(h_lines.size())) * 20 + 14;
     constexpr int            box_w = 252;
-    const int                box_h = header_h + count * 0x26 + 22;
+    const int                box_h = header_h + shown * 0x26 + 22;
 
     ui::HelpBox::Draw(x - 14, y - 12, box_w, box_h, 0x80);
 
@@ -405,15 +440,17 @@ void PortDrawBuildUpWeaponSelect(int x, int y, int cursor) {
             .Draw(x + 4, y + static_cast<int>(i) * 20, 0x80);
     }
 
-    int row_y = y + CommonMenuMes1.char_height + 0x1E;
-    for (int i = 0; i < count; i++) {
-        const bool selected = (i == cursor);
-        const int  brightness = selected ? 0x88 : 0x68;
+    const int first_row_y = BuildUpFirstRowY(y);
+    int       row_y = first_row_y;
+    for (int i = build_up_top; i < build_up_top + shown; i++) {
+        const WEP_BUILDUP_INFO &build = builds[static_cast<std::size_t>(i)];
+        const bool              selected = (i == cursor);
+        const int               brightness = selected ? 0x88 : 0x68;
 
         std::string target_name = "???";
         u32         text_col = ui::ColorWhite;
-        if (builds[i].enabled != 0 && builds[i].weapon_no > 0) {
-            target_name = DecodeItemNamePort(builds[i].weapon_no, "???");
+        if (build.enabled != 0 && build.weapon_no > 0) {
+            target_name = DecodeItemNamePort(build.weapon_no, "???");
             text_col = selected ? ui::ColorYellow : ui::ColorWhite;
         }
 
@@ -433,6 +470,23 @@ void PortDrawBuildUpWeaponSelect(int x, int y, int cursor) {
 
         row_y += 0x26;
     }
+
+    if (count > kBuildUpRows) {
+        build_up_bar.Update(build_up_top != previous_top);
+        build_up_bar.Draw(x + 0xE2, first_row_y, shown * 0x26 - 7, count, kBuildUpRows, build_up_top);
+    }
+}
+
+int BuildUpTargetAt(float x, float y) {
+    const int count = static_cast<int>(BuildUpChoices(GetNowSelectWeaponPort()).size());
+    const int first_row_y = BuildUpFirstRowY(kBuildUpY);
+    for (int row = 0; row < kBuildUpRows && build_up_top + row < count; row++) {
+        const int top = first_row_y + row * 0x26;
+        if (x >= kBuildUpX + 0x10 && x < kBuildUpX + 0x10 + 0xCC && y >= top && y < top + 0x1F) {
+            return build_up_top + row;
+        }
+    }
+    return -1;
 }
 
 void PortDrawAallWeapon(int x, int y, float depth, CCharacter *model,
@@ -783,8 +837,7 @@ void PortWeaponMenuDraw() {
         RepairAndLevelUpDraw(repair_x[BtlMenuNowLang], 0x164, alpha);
     }
 
-    constexpr int    dialog_pos = 0x70;
-    WEP_BUILDUP_INFO builds[4]{};
+    constexpr int dialog_pos = 0x70;
 
     switch (WepMenu.mode) {
         case WEP_MENU_LEVELUP_CONFIRM:
@@ -803,11 +856,13 @@ void PortWeaponMenuDraw() {
             AllFadeForMenu(0x40);
             MenuTextureReload(BtlMenuReadBlock);
             DrawBtlMenuLRCursor(0x158, 0x6E, 0xD4, alpha);
-            EnableBuildUpModel(builds, GetNowSelectWeaponPort());
-            DrawWeaponTagBoardPort(0x16C, 0x78, GetNowSelectWeaponPort(), 1, builds[WepMenu.board.cursor].weapon_no, 0x80);
+            if (const std::vector<WEP_BUILDUP_INFO> builds = BuildUpChoices(GetNowSelectWeaponPort());
+                WepMenu.board.cursor >= 0 && WepMenu.board.cursor < static_cast<int>(builds.size())) {
+                DrawWeaponTagBoardPort(0x16C, 0x78, GetNowSelectWeaponPort(), 1, builds[static_cast<std::size_t>(WepMenu.board.cursor)].weapon_no, 0x80);
+            }
             [[fallthrough]];
         case WEP_MENU_BUILDUP_SELECT:
-            DrawBuildUpWeaponSelect(0x58, 0x9C, WepMenu.board.cursor);
+            DrawBuildUpWeaponSelect(kBuildUpX, kBuildUpY, WepMenu.board.cursor);
             break;
         case WEP_MENU_ELEMENT:
             DrawWeaponTagBoardPort(0x18A, 0x64, GetNowSelectWeaponPort(), 0, 0, 0x80);
@@ -863,7 +918,10 @@ void PortWeaponMenuDraw() {
     const s16 dialog_y = row + 0xDC;
     cursor_pos[3][1] = dialog_y;
     cursor_pos[4][1] = row + 0xF2;
-    const s16 build_y = CommonMenuMes1.char_height + static_cast<s16>(WepMenu.board.cursor * 0x26 + 0xBA);
+    // The list scrolls past five targets (PortDrawBuildUpWeaponSelect): the cursor points at the row as shown.
+    const bool listing = WepMenu.mode == WEP_MENU_BUILDUP_SELECT || WepMenu.mode == WEP_MENU_BUILDUP_PREVIEW;
+    const int  shown_top = listing ? FollowBuildUpCursor(WepMenu.board.cursor, static_cast<int>(BuildUpChoices(GetNowSelectWeaponPort()).size())) : 0;
+    const s16 build_y = CommonMenuMes1.char_height + static_cast<s16>((WepMenu.board.cursor - shown_top) * 0x26 + 0xBA);
     cursor_pos[5][1] = build_y;
     cursor_pos[6][1] = dialog_y;
     cursor_pos[7][1] = build_y;

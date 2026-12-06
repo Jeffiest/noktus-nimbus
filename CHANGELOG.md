@@ -25,6 +25,10 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
 - For modders: the launcher's Mods page can export each model as a `.glb` file of its own for Blender (For mod makers, Export models),
   its textures inside, with a small file beside it of its actions' frames and what the game does with each frame. Converted models' materials say how the game draws
   them (cut-out, one-sided, self-lit and glowing parts), and their shape keys are one a pose rather than one a vertex.
+- Mods can add to the weapons' build-up chart without undoing each other: each mod adds, changes or removes single links (this weapon
+  builds up into that one, needing these stats), so mods whose weapons build from or into the same weapon all keep theirs. A weapon may
+  have any number of targets, and the build-up list scrolls past five. A link that would let a weapon build back into itself is left out,
+  with the reason in the log.
 - The launcher finds your Dark Cloud disc by itself: a disc in the drive, a disc image you've mounted, or an `.iso` in the game's folder.
   On a first start it sets the game up from it straight away.
 

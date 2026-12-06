@@ -131,6 +131,47 @@ data set up without the documents (before them) uses. The items load once the ga
 not read is reported and ignored. A bad `datapacks.json` disables every pack; a listed pack that is
 missing, or is a ZIP, is skipped.
 
+## Build-up
+
+Which weapons a weapon builds up into is a chart of **links** (`port/src/item/buildup.hpp`), each `from` a weapon `into`
+another with what the held weapon `needs`. Vanilla's links are the weapon table's build-up masks as the documents leave
+them (`buildup_mask0`, `buildup_mask1`: each bit a place in the owner's run, in retail's order), Mardan Eins and Twei's
+needing the Mardan Garayan caught, as retail's rule does, and nothing else. Packs then add, change and remove links with
+`gameplay/items/buildup.patch.json`, the lowest priority's first, so packs that add weapons building from, or into, the
+same weapon all keep theirs:
+
+```json
+{
+  "schema_version": 2,
+  "kind": "weapon_buildup_patch",
+  "links": [
+    { "from": "vanilla:weapon_dagger", "into": "vanilla:weapon_crysknife", "needs": { "attack": 30, "ice": 15 } },
+    { "from": "vanilla:weapon_baselard", "into": "vanilla:weapon_shamshir", "remove": true }
+  ]
+}
+```
+
+- **Needs:** `attack`, `magic`, the elements (`fire`, `ice`, `thunder`, `wind`, `holy`), the monster families
+  (`dragon`, `undead`, `marine`, `rock`, `plant`, `beast`, `sky`, `metal`, `mimic`, `mage`) and `mardan_caught`, the
+  Mardan Garayan caught (retail's count, which it clears when Mardan Eins or Twei builds up; a pack's link from any
+  other weapon reads the same count and leaves it). A value
+  is the least the held weapon must have, a negative one the most of its size, as retail's are; attack and magic take
+  -32767 to 32767, the elements and families -127 to 127, compared as retail compares them. A need left out is the
+  target's own value, as retail's build-up asks, unless the link says `"unstated": "none"`, when only the stated ones
+  count.
+- **A link is known by its two weapons.** A new one is added after the ones before it; one that exists changes only the
+  needs a pack names, the later pack's winning; `remove` takes one away, and a later pack stating it again brings it
+  back at its place with only what that pack says. Each time a pack changes or removes a link another set, the log says
+  so once, naming both.
+- **Any number of targets:** the build-up list shows five at a time and scrolls past them; vanilla's weapons have three
+  at most.
+- **Left out and reported, the rest kept:** a link naming a weapon no loaded pack has, another character's weapon, a
+  weapon into itself, a broken weapon building up, or a broken or starting weapon as a target; and a link that would
+  let a weapon build back into itself through any chain (the earlier links stand, so vanilla's always do). A patch that
+  can't be read (a link listed twice, a need out of range, a removed link with needs) is refused whole.
+- Saves hold no chart: a weapon's targets are worked out when the menu asks, so changing packs changes what a held
+  weapon can become next and nothing it already is.
+
 ## Custom items
 
 A pack adds a bag item with a document of its own, `gameplay/items/custom/<namespace>.<name>.json`

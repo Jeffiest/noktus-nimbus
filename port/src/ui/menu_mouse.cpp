@@ -938,6 +938,35 @@ bool WeaponMouse(const MenuPointerTake &take) {
             }
             return true;
         }
+        case WEP_MENU_BUILDUP_SELECT: {
+            // The list of targets: a row under the pointer takes the cursor, a click picks it, the wheel scrolls.
+            if (!take.pointing) {
+                return true;
+            }
+            const int hit = BuildUpTargetAt(x, y);
+            if (hit >= 0 && hit != WepMenu.board.cursor && (take.moved || clicked)) {
+                WepMenu.board.cursor = hit;
+                ComMenuSePlay(MENU_SOUND_CURSOR);
+            }
+            if (take.wheel != 0.0f) {
+                MenuPointerPress(take.wheel < 0.0f ? kInputDown : kInputUp);
+            } else if (clicked) {
+                if (hit >= 0) {
+                    MenuPointerPress(kInputCross);
+                }
+            } else if ((take.clicked & 2) != 0) {
+                MenuPointerPress(kInputCircle);
+            }
+            return true;
+        }
+        case WEP_MENU_BUILDUP_PREVIEW:
+            // A target's needs over the list: the wheel turns its pages as L1 and R1 do, a right click goes back.
+            if (take.wheel != 0.0f) {
+                MenuPointerPress(take.wheel < 0.0f ? kInputR1 : kInputL1);
+            } else if ((take.clicked & 2) != 0) {
+                MenuPointerPress(kInputCircle);
+            }
+            return true;
         case WEP_MENU_LEVELUP_CONFIRM:
         case WEP_MENU_BUILDUP_CONFIRM:
             YesNoMouse(take, 0x88, 0xDD, &WepMenu.board.cursor);

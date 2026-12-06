@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "battlemenu.hpp"
 #include "btitem.hpp"
 #include "btmisc.hpp"
 #include "clsmes.hpp"
@@ -21,9 +22,11 @@
 #include "data_fixture.hpp"
 #include "dngstatusdata.hpp"
 #include "fishing.hpp"
+#include "item/buildup.hpp"
 #include "item/framework.hpp"
 #include "item/host.hpp"
 #include "itemdata.hpp"
+#include "menu_inventory.hpp"
 #include "mainselect.hpp"
 #include "platform/datapacks.hpp"
 #include "platform/paths.hpp"
@@ -31,6 +34,7 @@
 #include "shop.hpp"
 #include "tests/platform_fixture.hpp"
 #include "text/gametext.hpp"
+#include "weapon_buildup.hpp"
 
 namespace dc::test {
 
@@ -67,6 +71,20 @@ nlohmann::json &Row(nlohmann::json &document, const char *rows, int item) {
         }
     }
     throw std::runtime_error("no such row");
+}
+
+// The weapons a weapon builds up into, in the chart's order.
+std::vector<int> Targets(int from) {
+    std::vector<int> targets;
+    for (const item::BuildUpLink &link : item::BuildUpLinks(from)) {
+        targets.push_back(link.into);
+    }
+    return targets;
+}
+
+// A build-up patch document of these links.
+nlohmann::json Links(const nlohmann::json &links) {
+    return {{"schema_version", 2}, {"kind", "weapon_buildup_patch"}, {"links", links}};
 }
 
 // A data folder with a datapacks folder beside it, and the exported documents to start packs from.
@@ -253,8 +271,8 @@ TEST_F(ItemDocuments, AWeaponsOwnerAndModelAreItsPlaceInRetailsRuns) {
     }
 }
 
-TEST_F(ItemDocuments, AWeaponsHolesCanChangeKindButNotPlaceAndItsBuildUpTargetsAreAtMostThree) {
-    // The Dagger: a hole may become the sphere's kind, but holes moved, or a fourth target, go back as compiled.
+TEST_F(ItemDocuments, AWeaponsHolesCanChangeKindButNotPlaceAndItsMasksNameAnyNumberOfTargets) {
+    // The Dagger: a hole may become the sphere's kind, but holes moved go back as compiled; four targets stand.
     const WEAPON_DATA retail = *GetWeaponData(ITEM_WEAPON_DAGGER);
     const auto        first = std::ranges::find_if(retail.hole, [](s8 hole) { return hole != 0; }) - std::begin(retail.hole);
     const auto        empty = std::ranges::find(retail.hole, 0) - std::begin(retail.hole);
@@ -275,8 +293,216 @@ TEST_F(ItemDocuments, AWeaponsHolesCanChangeKindButNotPlaceAndItsBuildUpTargetsA
          {{"schema_version", 2}, {"kind", "weapons_patch"}, {"weapons", {{{"item_no", ITEM_WEAPON_DAGGER}, {"buildup_mask0", 0x3C}, {"buildup_mask1", 0}}}}});
     Order(R"("moved","branches")");
     EXPECT_TRUE(std::ranges::equal(GetWeaponData(ITEM_WEAPON_DAGGER)->hole, retail.hole));
-    EXPECT_EQ(GetWeaponData(ITEM_WEAPON_DAGGER)->buildup_mask0, retail.buildup_mask0);
-    EXPECT_EQ(GetWeaponData(ITEM_WEAPON_DAGGER)->buildup_mask1, retail.buildup_mask1);
+    EXPECT_EQ(GetWeaponData(ITEM_WEAPON_DAGGER)->buildup_mask0, 0x3Cu);
+    EXPECT_EQ(Targets(ITEM_WEAPON_DAGGER), (std::vector<int>{ITEM_WEAPON_DAGGER_BROKEN + 2, ITEM_WEAPON_DAGGER_BROKEN + 3,
+                                                               ITEM_WEAPON_DAGGER_BROKEN + 4, ITEM_WEAPON_DAGGER_BROKEN + 5}));
+}
+
+TEST_F(ItemDocuments, TheVanillaChartIsRetailsMasksInRetailsOrder) {
+    Order("");
+    for (std::size_t index = 0; index < std::size(WeaponList); index++) {
+        const int          from = ITEM_WEAPON_START + static_cast<int>(index);
+        const WEAPON_DATA &weapon = WeaponList[index];
+        std::vector<int>   expected;
+        if (from == ITEM_WEAPON_MARDAN_EINS || from == ITEM_WEAPON_MARDAN_TWEI) {
+            expected = {from + 1};
+        } else if (weapon.owner >= 0 && weapon.owner < 6) {
+            for (int position = 2; position <= MenuCharaWeaponMax[weapon.owner]; position++) {
+                const bool low = position > 20 || (weapon.buildup_mask0 & (1U << position)) != 0;
+                const bool high = position <= 20 || (weapon.buildup_mask1 & (1U << (position - 20))) != 0;
+                if (low && high) {
+                    expected.push_back(MenuDefaultWeaponNo[weapon.owner] + position);
+                }
+            }
+        }
+        EXPECT_EQ(Targets(from), expected) << from;
+        // Retail offers build-up for a weapon whose masks name anything.
+        EXPECT_EQ(IsNotBuildUpWeapon(from) == 0, weapon.buildup_mask0 != 0 || weapon.buildup_mask1 != 0) << from;
+        for (const item::BuildUpLink &link : item::BuildUpLinks(from)) {
+            const bool mardan = from == ITEM_WEAPON_MARDAN_EINS || from == ITEM_WEAPON_MARDAN_TWEI;
+            EXPECT_EQ(link.needs.from_target, !mardan) << from;
+            EXPECT_EQ(link.needs.mardan_caught.has_value(), mardan) << from;
+            EXPECT_FALSE(link.needs.attack || link.needs.magic) << from;
+        }
+    }
+    EXPECT_EQ(item::BuildUpLinks(ITEM_WEAPON_MARDAN_EINS).at(0).needs.mardan_caught, 5);
+    EXPECT_EQ(item::BuildUpLinks(ITEM_WEAPON_MARDAN_TWEI).at(0).needs.mardan_caught, 15);
+}
+
+TEST_F(ItemDocuments, PacksBuildingFromTheSameWeaponAllKeepTheirLinks) {
+    Order("");
+    const std::vector<int> vanilla = Targets(ITEM_WEAPON_DAGGER);
+    // Two packs each add two of Toan's weapons to the Dagger: five targets or more, none lost.
+    Pack("frost", "buildup.patch.json",
+         Links({{{"from", "vanilla:weapon_dagger"}, {"into", "vanilla:weapon_crysknife"}, {"needs", {{"attack", 30}, {"ice", 15}}}},
+                {{"from", "vanilla:weapon_dagger"}, {"into", "vanilla:weapon_antique_sword"}}}));
+    Pack("flame", "buildup.patch.json",
+         Links({{{"from", "vanilla:weapon_dagger"}, {"into", "vanilla:weapon_buster_sword"}},
+                {{"from", "vanilla:weapon_dagger"}, {"into", "vanilla:weapon_wise_owl_sword"}}}));
+    Order(R"("frost","flame")");
+    std::vector<int> expected = vanilla;
+    expected.insert(expected.end(), {ITEM_WEAPON_CRYSKNIFE, ITEM_WEAPON_ANTIQUE_SWORD, ITEM_WEAPON_BUSTER_SWORD, ITEM_WEAPON_WISE_OWL_SWORD});
+    EXPECT_EQ(Targets(ITEM_WEAPON_DAGGER), expected);
+    const item::BuildUpLink &crysknife = item::BuildUpLinks(ITEM_WEAPON_DAGGER)[vanilla.size()];
+    EXPECT_EQ(crysknife.needs.attack, 30);
+    EXPECT_EQ(crysknife.needs.elements[1], 15);
+    EXPECT_FALSE(crysknife.needs.magic);
+    EXPECT_TRUE(crysknife.needs.from_target);
+    // Many into one: a second weapon builds into the Crysknife too.
+    Pack("flame", "buildup.patch.json", Links({{{"from", "vanilla:weapon_gladius"}, {"into", "vanilla:weapon_crysknife"}}}));
+    Order(R"("frost","flame")");
+    EXPECT_EQ(Targets(ITEM_WEAPON_GLADIUS).back(), ITEM_WEAPON_CRYSKNIFE);
+    EXPECT_EQ(Targets(ITEM_WEAPON_DAGGER).at(vanilla.size()), ITEM_WEAPON_CRYSKNIFE);
+}
+
+TEST_F(ItemDocuments, ALaterPackChangesALinksFieldsItNamesAndIsTold) {
+    Pack("first", "buildup.patch.json",
+         Links({{{"from", "vanilla:weapon_dagger"}, {"into", "vanilla:weapon_crysknife"}, {"needs", {{"attack", 10}, {"fire", 5}}}}}));
+    Pack("second", "buildup.patch.json",
+         Links({{{"from", "vanilla:weapon_dagger"}, {"into", "vanilla:weapon_crysknife"}, {"needs", {{"attack", 20}, {"unstated", "none"}}}}}));
+    testing::internal::CaptureStderr();
+    Order(R"("first","second")");
+    const std::string said = testing::internal::GetCapturedStderr();
+    const item::BuildUpLink &link = item::BuildUpLinks(ITEM_WEAPON_DAGGER).back();
+    EXPECT_EQ(link.into, ITEM_WEAPON_CRYSKNIFE);
+    EXPECT_EQ(link.needs.attack, 20);
+    EXPECT_EQ(link.needs.elements[0], 5);
+    EXPECT_FALSE(link.needs.from_target);
+    EXPECT_TRUE(said.contains("vanilla:weapon_dagger into vanilla:weapon_crysknife: changes what")) << said;
+    EXPECT_TRUE(said.contains("first")) << said;
+
+    // A pack stating a link as it already stands changes nothing and says nothing.
+    Order("");
+    const std::string vanilla = item::Find(Targets(ITEM_WEAPON_BASELARD).at(0))->id;
+    Pack("same", "buildup.patch.json", Links({{{"from", "vanilla:weapon_baselard"}, {"into", vanilla}}}));
+    testing::internal::CaptureStderr();
+    Order(R"("same")");
+    EXPECT_FALSE(testing::internal::GetCapturedStderr().contains("changes what"));
+}
+
+TEST_F(ItemDocuments, APackRemovesALinkAndALaterOneBringsItBack) {
+    Order("");
+    const std::vector<int> vanilla = Targets(ITEM_WEAPON_BASELARD);
+    ASSERT_FALSE(vanilla.empty());
+    const std::string into = item::Find(vanilla.front())->id;
+    Pack("prune", "buildup.patch.json", Links({{{"from", "vanilla:weapon_baselard"}, {"into", into}, {"remove", true}}}));
+    Order(R"("prune")");
+    EXPECT_EQ(Targets(ITEM_WEAPON_BASELARD), std::vector<int>(vanilla.begin() + 1, vanilla.end()));
+    if (vanilla.size() == 1) {
+        EXPECT_NE(IsNotBuildUpWeapon(ITEM_WEAPON_BASELARD), 0);
+    }
+    Pack("graft", "buildup.patch.json", Links({{{"from", "vanilla:weapon_baselard"}, {"into", into}, {"needs", {{"magic", 9}}}}}));
+    Order(R"("prune","graft")");
+    EXPECT_EQ(Targets(ITEM_WEAPON_BASELARD), vanilla) << "it comes back at its place";
+    EXPECT_EQ(item::BuildUpLinks(ITEM_WEAPON_BASELARD).front().needs.magic, 9);
+}
+
+TEST_F(ItemDocuments, ALinkThatWouldCloseALoopIsLeftOutAndTold) {
+    Order("");
+    const std::vector<int> vanilla = Targets(ITEM_WEAPON_BASELARD);
+    ASSERT_FALSE(vanilla.empty());
+    const int         next = vanilla.front();
+    const std::string next_id = item::Find(next)->id;
+    // Baselard into next is vanilla's; next into the Crysknife and the Crysknife into the Baselard close a loop of three.
+    Pack("loop", "buildup.patch.json",
+         Links({{{"from", next_id}, {"into", "vanilla:weapon_crysknife"}}, {{"from", "vanilla:weapon_crysknife"}, {"into", "vanilla:weapon_baselard"}}}));
+    testing::internal::CaptureStderr();
+    Order(R"("loop")");
+    const std::string said = testing::internal::GetCapturedStderr();
+    if (next != ITEM_WEAPON_CRYSKNIFE) {
+        EXPECT_EQ(Targets(next).back(), ITEM_WEAPON_CRYSKNIFE);
+    }
+    EXPECT_FALSE(std::ranges::contains(Targets(ITEM_WEAPON_CRYSKNIFE), static_cast<int>(ITEM_WEAPON_BASELARD)));
+    EXPECT_TRUE(said.contains("vanilla:weapon_crysknife into vanilla:weapon_baselard left out: it would close a loop")) << said;
+}
+
+TEST_F(ItemDocuments, LinksThatCannotStandAreLeftOutAndTheRestKept) {
+    Pack("odd", "buildup.patch.json",
+         Links({{{"from", "vanilla:weapon_dagger"}, {"into", "vanilla:weapon_wooden_slingshot"}},
+                {{"from", "vanilla:weapon_dagger"}, {"into", "vanilla:weapon_dagger"}},
+                {{"from", "vanilla:weapon_baselard"}, {"into", "vanilla:weapon_dagger_broken"}},
+                {{"from", "vanilla:weapon_dagger"}, {"into", "nopack:weapon_gone"}},
+                {{"from", "vanilla:weapon_dagger"}, {"into", "vanilla:weapon_crysknife"}, {"glow", 1}}}));
+    testing::internal::CaptureStderr();
+    Order(R"("odd")");
+    const std::string said = testing::internal::GetCapturedStderr();
+    EXPECT_EQ(Targets(ITEM_WEAPON_DAGGER).back(), ITEM_WEAPON_CRYSKNIFE);
+    for (const int number : Targets(ITEM_WEAPON_DAGGER)) {
+        EXPECT_EQ(item::WeaponOwner(number), 0) << number;
+    }
+    EXPECT_TRUE(said.contains("is another character's weapon")) << said;
+    EXPECT_TRUE(said.contains("a weapon can't build up into itself")) << said;
+    EXPECT_TRUE(said.contains("is a broken or starting weapon")) << said;
+    EXPECT_TRUE(said.contains("no loaded weapon is nopack:weapon_gone")) << said;
+    EXPECT_TRUE(said.contains("fields this version does not read: glow")) << said;
+}
+
+TEST_F(ItemDocuments, ABuildUpPatchThatCannotBeReadIsRefusedWhole) {
+    Order("");
+    const std::vector<int> vanilla = Targets(ITEM_WEAPON_DAGGER);
+    Pack("twice", "buildup.patch.json",
+         Links({{{"from", "vanilla:weapon_dagger"}, {"into", "vanilla:weapon_crysknife"}},
+                {{"from", "vanilla:weapon_dagger"}, {"into", "vanilla:weapon_crysknife"}}}));
+    Pack("loud", "buildup.patch.json",
+         Links({{{"from", "vanilla:weapon_dagger"}, {"into", "vanilla:weapon_gladius"}, {"needs", {{"fire", 200}}}}}));
+    testing::internal::CaptureStderr();
+    Order(R"("twice","loud")");
+    const std::string said = testing::internal::GetCapturedStderr();
+    EXPECT_EQ(Targets(ITEM_WEAPON_DAGGER), vanilla);
+    EXPECT_TRUE(said.contains("is listed twice")) << said;
+    EXPECT_TRUE(said.contains("fire is 200, outside -127 to 127")) << said;
+}
+
+TEST_F(ItemDocuments, AHeldWeaponMeetsALinksNeedsAsRetailComparesThem) {
+    alignas(64) static CSaveData save;
+    CSaveData *const             saved = SaveData;
+    save.Initialize();
+    SaveData = &save;
+    Pack("needs", "buildup.patch.json",
+         Links({{{"from", "vanilla:weapon_dagger"}, {"into", "vanilla:weapon_crysknife"}, {"needs", {{"attack", 20}, {"magic", -5}, {"unstated", "none"}}}},
+                {{"from", "vanilla:weapon_dagger"}, {"into", "vanilla:weapon_gladius"}}}));
+    Order(R"("needs")");
+    WEAPON_HAVE dagger{};
+    WepDataListToHaveCopy(ITEM_WEAPON_DAGGER, &dagger);
+    const auto enabled = [](WEAPON_HAVE &weapon, int into) {
+        for (const WEP_BUILDUP_INFO &choice : BuildUpChoices(&weapon)) {
+            if (choice.weapon_no == into) {
+                return static_cast<int>(choice.enabled);
+            }
+        }
+        return -1;
+    };
+
+    // Stated alone: at least 20 attack, at most 5 magic.
+    dagger.attack = 20;
+    dagger.magic = 5;
+    EXPECT_EQ(enabled(dagger, ITEM_WEAPON_CRYSKNIFE), 1);
+    dagger.attack = 19;
+    EXPECT_EQ(enabled(dagger, ITEM_WEAPON_CRYSKNIFE), 0);
+    dagger.attack = 20;
+    dagger.magic = 6;
+    EXPECT_EQ(enabled(dagger, ITEM_WEAPON_CRYSKNIFE), 0);
+
+    // Nothing stated: the Gladius's own values, retail's rule (attack 10, magic 6, holy 5, undead 15).
+    WEAPON_HAVE gladius{};
+    WepDataListToHaveCopy(ITEM_WEAPON_GLADIUS, &gladius);
+    dagger.attack = gladius.attack;
+    dagger.magic = gladius.magic;
+    std::ranges::copy(gladius.elem, dagger.elem);
+    std::ranges::copy(gladius.vs_monster, dagger.vs_monster);
+    EXPECT_EQ(enabled(dagger, ITEM_WEAPON_GLADIUS), 1);
+    dagger.elem[4] = static_cast<s8>(gladius.elem[4] - 1);
+    EXPECT_EQ(enabled(dagger, ITEM_WEAPON_GLADIUS), 0);
+
+    // Mardan Eins: the fish caught, its stats not asked.
+    WEAPON_HAVE eins{};
+    WepDataListToHaveCopy(ITEM_WEAPON_MARDAN_EINS, &eins);
+    eins.attack = 0;
+    SetFishMardanGarayanNum(4);
+    EXPECT_EQ(enabled(eins, ITEM_WEAPON_MARDAN_TWEI), 0);
+    SetFishMardanGarayanNum(1);
+    EXPECT_EQ(enabled(eins, ITEM_WEAPON_MARDAN_TWEI), 1);
+    SaveData = saved;
 }
 
 TEST_F(ItemDocuments, APatchRetailCannotReadIsRefusedWhole) {

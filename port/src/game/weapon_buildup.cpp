@@ -2,8 +2,12 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
+#include <optional>
+#include <vector>
 
 #include "battlemenu.hpp"
+#include "item/buildup.hpp"
 #include "itemdata.hpp"
 #include "menu_draw.hpp"
 #include "menu_dungeon.hpp"
@@ -52,37 +56,53 @@ constexpr std::array<s16, 15> kLastWeapons = {
     -1,
 };
 
-constexpr std::array<int, 2> kRequiredMardanFish = {5, 15};
+// Whether a held weapon meets a link's needs: each stated one, and each unstated one as the target's own value where the
+// link takes them from it, compared as retail's CompareBuildUpModelData2 compares them (attack and magic 16-bit,
+// elements and families 8-bit). Retail's Mardan rule counts the fish caught alone.
+bool MeetsNeeds(const item::BuildUpLink &link, WEAPON_HAVE *weapon) {
+    const item::BuildUpNeeds &needs = link.needs;
+    if (needs.mardan_caught && GetFishMardanGarayanNum() < *needs.mardan_caught) {
+        return false;
+    }
 
-} // namespace
+    WEAPON_HAVE target{};
+    if (needs.from_target) {
+        WepDataListToHaveCopy(link.into, &target);
+    }
 
-int CompareBuildUpModelData2(WEAPON_HAVE *destination, WEAPON_HAVE *weapon) {
     WEAPON_HAVE held_values;
     WeaponAllValueSet(weapon, &held_values, 1);
 
-    const std::array<s16, 2> held_status = {held_values.attack, held_values.magic};
-    const std::array<s16, 2> required_status = {destination->attack, destination->magic};
+    const auto required = [&needs](const std::optional<int> &stated, int target_value) -> std::optional<int> {
+        return stated ? stated : (needs.from_target ? std::optional<int>(target_value) : std::nullopt);
+    };
 
-    for (int i = 0; i < 2; i++) {
-        if (!BuildMenuCompVolume(required_status[i], held_status[i])) {
-            return 0;
+    const std::array<std::optional<int>, 2> required_status = {required(needs.attack, target.attack), required(needs.magic, target.magic)};
+    const std::array<s16, 2>                held_status = {held_values.attack, held_values.magic};
+    for (std::size_t i = 0; i < required_status.size(); i++) {
+        if (required_status[i] && !BuildMenuCompVolume(static_cast<short>(*required_status[i]), held_status[i])) {
+            return false;
         }
     }
 
-    for (int i = 0; i < 5; i++) {
-        if (!BuildMenuCompVolume(destination->elem[i], held_values.elem[i])) {
-            return 0;
+    for (std::size_t i = 0; i < needs.elements.size(); i++) {
+        const std::optional<int> requirement = required(needs.elements[i], target.elem[i]);
+        if (requirement && !BuildMenuCompVolume(static_cast<char>(*requirement), static_cast<char>(held_values.elem[i]))) {
+            return false;
         }
     }
 
-    for (int i = 0; i < 10; i++) {
-        if (!BuildMenuCompVolume(destination->vs_monster[i], held_values.vs_monster[i])) {
-            return 0;
+    for (std::size_t i = 0; i < needs.families.size(); i++) {
+        const std::optional<int> requirement = required(needs.families[i], target.vs_monster[i]);
+        if (requirement && !BuildMenuCompVolume(static_cast<char>(*requirement), held_values.vs_monster[i])) {
+            return false;
         }
     }
 
-    return 1;
+    return true;
 }
+
+} // namespace
 
 int IsLastWeapon(int weapon_no) {
     for (const s16 last_weapon : kLastWeapons) {
@@ -105,13 +125,7 @@ int IsNotBuildUpWeapon(int weapon_no) {
         return 1;
     }
 
-    const WEAPON_DATA *weapon = GetWeaponData(weapon_no);
-
-    if (weapon->buildup_mask0 != 0 || weapon->buildup_mask1 != 0) {
-        return 0;
-    }
-
-    return 1;
+    return item::BuildUpLinks(weapon_no).empty() ? 1 : 0;
 }
 
 void SetWeaponBuildValue(WEAPON_HAVE *weapon, int destination_no) {
@@ -122,70 +136,17 @@ void SetWeaponBuildValue(WEAPON_HAVE *weapon, int destination_no) {
     weapon->durability = std::max(weapon->durability, destination->durability);
 }
 
-int EnableBuildUpModelSpecial(WEP_BUILDUP_INFO *build_info, WEAPON_HAVE *weapon) {
+std::vector<WEP_BUILDUP_INFO> BuildUpChoices(WEAPON_HAVE *weapon) {
+    std::vector<WEP_BUILDUP_INFO> choices;
     if (weapon == nullptr) {
-        return 0;
+        return choices;
     }
 
-    int result = 0;
-
-    build_info[0].weapon_no = -1;
-    build_info[0].enabled = false;
-
-    if (weapon->item_no == ITEM_WEAPON_MARDAN_EINS || weapon->item_no == ITEM_WEAPON_MARDAN_TWEI) {
-        build_info[0].enabled = false;
-        build_info[0].weapon_no = static_cast<s16>(weapon->item_no + 1);
-
-        const int fish_count = GetFishMardanGarayanNum();
-
-        if (kRequiredMardanFish[weapon->item_no - ITEM_WEAPON_MARDAN_EINS] <= fish_count) {
-            result = 1;
-            build_info[0].enabled = true;
-        }
+    for (const item::BuildUpLink &link : item::BuildUpLinks(weapon->item_no)) {
+        choices.push_back({.weapon_no = static_cast<s16>(link.into), .enabled = static_cast<s16>(MeetsNeeds(link, weapon) ? 1 : 0)});
     }
 
-    build_info[1].weapon_no = -1;
-    build_info[1].enabled = false;
-    return result;
-}
-
-int EnableBuildUpModel(WEP_BUILDUP_INFO *build_info, WEAPON_HAVE *weapon) {
-    if (weapon == nullptr) {
-        return 0;
-    }
-
-    const int weapon_no = weapon->item_no;
-
-    if (weapon_no == ITEM_WEAPON_MARDAN_EINS || weapon_no == ITEM_WEAPON_MARDAN_TWEI) {
-        EnableBuildUpModelSpecial(build_info, weapon);
-        return 1;
-    }
-
-    const WEAPON_DATA *weapon_data = GetWeaponData(weapon_no);
-    const s8           owner = weapon_data->owner;
-    const int          default_weapon_no = GetDefaultWeaponNo(owner);
-    const int          weapon_max = MenuCharaWeaponMax[owner];
-    int                count = 0;
-
-    // Positions 0-20 are flagged in buildup_mask0, positions above 20 in buildup_mask1.
-    for (int position = 2; position <= weapon_max; position++) {
-        const bool low_allowed = position > 20 || (weapon_data->buildup_mask0 & (1U << position)) != 0;
-        const bool high_allowed = position <= 20 || (weapon_data->buildup_mask1 & (1U << (position - 20))) != 0;
-
-        if (low_allowed && high_allowed) {
-            build_info[count].weapon_no = static_cast<s16>(default_weapon_no + position);
-
-            WEAPON_HAVE destination_have;
-            WepDataListToHaveCopy(build_info[count].weapon_no, &destination_have);
-
-            build_info[count].enabled = CompareBuildUpModelData2(&destination_have, weapon) ? 1 : 0;
-
-            count++;
-        }
-    }
-
-    build_info[count].weapon_no = -1;
-    return 1;
+    return choices;
 }
 
 } // namespace dc::game

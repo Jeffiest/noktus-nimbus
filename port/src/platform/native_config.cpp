@@ -74,13 +74,18 @@ bool Read(std::string_view relative, std::string_view kind, const std::function<
 }
 
 int ReadEach(std::string_view relative, std::string_view kind, const std::function<void(const Json &)> &parse) {
+    return ReadEach(relative, kind, [&parse](const Json &document, std::string_view) { parse(document); });
+}
+
+int ReadEach(std::string_view relative, std::string_view kind, const std::function<void(const Json &, std::string_view)> &parse) {
     const std::string path = std::format("gameplay/{}", relative);
-    int               used = UseData(path, kind, parse) ? 1 : 0;
+    int               used = UseData(path, kind, [&](const Json &document) { parse(document, path); }) ? 1 : 0;
     const auto        files = datapacks::Find(path);
     for (auto file = files.rbegin(); file != files.rend(); ++file) {
         std::vector<std::uint8_t> bytes;
         const bool                read = vfs::Read(*file, bytes);
-        if (Use(file->Display(), read, bytes, kind, parse)) {
+        const std::string         display = file->Display();
+        if (Use(display, read, bytes, kind, [&](const Json &document) { parse(document, display); })) {
             used++;
         }
     }

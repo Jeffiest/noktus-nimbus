@@ -105,12 +105,6 @@ int WeaponOwner(int number);
 int WeaponModelIndex(int number);
 
 /**
- * The most weapons one can be built up into: the build-up screen's room (WEP_BUILDUP_INFO's four, the
- * last its end marker).
- */
-inline constexpr int kMostBuildUpTargets = 3;
-
-/**
  * A custom item's row of ComItemInfo: a bag item with no row in retail's tables, its icon, and its
  * own number as its message number. Null for a number that is not a custom item.
  */

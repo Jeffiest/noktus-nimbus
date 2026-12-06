@@ -80,6 +80,11 @@ void PortDrawWeaponSelectDialog(int x, int y, int alpha);
 void PortDrawBuildUpWeaponSelect(int x, int y, int cursor);
 
 /**
+ * The build-up target under a point of the logical screen, as the list last drew (it shows five and scrolls), or -1.
+ */
+int BuildUpTargetAt(float x, float y);
+
+/**
  * Draws one weapon of a character's weapon list, its model at depth and its row at (x, y).
  */
 void PortDrawAallWeapon(int x, int y, float depth, game::CCharacter *model, game::WEAPON_HAVE *weapon,

@@ -30,6 +30,7 @@
 #include "data/data_read.hpp"
 #include "dngstatusdata.hpp"
 #include "fishing.hpp"
+#include "item/buildup.hpp"
 #include "item/dungeon_keys.hpp"
 #include "item/framework.hpp"
 #include "battlemenu.hpp"
@@ -863,23 +864,8 @@ Def CustomDef(int number, const Custom &custom) {
 
 namespace {
 
-// How many weapons a row lets its weapon be built up into, as EnableBuildUpModel (weapon_buildup.cpp) counts them.
-int BuildUpTargets(const WEAPON_DATA &weapon) {
-    if (weapon.owner < 0 || weapon.owner >= 6) {
-        return 0;
-    }
-    int count = 0;
-    for (int position = 2; position <= MenuCharaWeaponMax[weapon.owner]; position++) {
-        const bool low = position > 20 || (weapon.buildup_mask0 & (1U << position)) != 0;
-        const bool high = position <= 20 || (weapon.buildup_mask1 & (1U << (position - 20))) != 0;
-        count += low && high ? 1 : 0;
-    }
-    return count;
-}
-
 // What the game can't take from a weapon's row, set back as compiled and reported: holes moved or added, under the
-// attachments saves keep in them (a hole may change its kind), and more build-up targets than the build-up screen
-// holds (three, before its end marker).
+// attachments saves keep in them (a hole may change its kind).
 void CheckWeapons() {
     for (std::size_t index = 0; index < std::size(WeaponList); index++) {
         WEAPON_DATA       &weapon = WeaponList[index];
@@ -888,12 +874,6 @@ void CheckWeapons() {
         if (!std::ranges::equal(weapon.hole, compiled.hole, [](s8 a, s8 b) { return (a != 0) == (b != 0); })) {
             std::ranges::copy(compiled.hole, weapon.hole);
             native_config::Report("gameplay/items/weapons.json", std::format("{}: a hole may change its kind, not be moved or added; set back", id));
-        }
-        if (BuildUpTargets(weapon) > kMostBuildUpTargets) {
-            weapon.buildup_mask0 = compiled.buildup_mask0;
-            weapon.buildup_mask1 = compiled.buildup_mask1;
-            native_config::Report("gameplay/items/weapons.json",
-                                  std::format("{}: more than {} build-up targets; set back", id, kMostBuildUpTargets));
         }
     }
 }
@@ -936,6 +916,7 @@ void Load() {
         native_config::Report("gameplay/items/dungeon_keys.json", std::format("no loaded item is {}; left out", id));
     }
     RebindCopies();
+    LoadBuildUp();
     RegisterSaveChunk();
 }
 

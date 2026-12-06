@@ -480,22 +480,15 @@ int WeaponStatusBuildUp(WEAPON_HAVE *weapon, int &enabled_count) {
         return 0;
     }
 
-    WEP_BUILDUP_INFO build_info[8];
-    EnableBuildUpModel(build_info, weapon);
+    const std::vector<WEP_BUILDUP_INFO> build_info = BuildUpChoices(weapon);
 
-    int total = 0;
-
-    while (build_info[total].weapon_no != -1 && total < 5) {
-        total++;
-    }
-
-    for (int i = 0; i < total; i++) {
-        if (build_info[i].enabled == 1) {
+    for (const WEP_BUILDUP_INFO &build : build_info) {
+        if (build.enabled == 1) {
             enabled_count++;
         }
     }
 
-    return total;
+    return static_cast<int>(build_info.size());
 }
 
 void MenuWeaponSpSet(CCharacter *chara, WEAPON_HAVE *weapon) {

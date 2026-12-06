@@ -2,11 +2,13 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <cstddef>
 #include <cstdlib>
 #include <cstring>
 #include <format>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "battle_globals.hpp"
 #include "battlemenu.hpp"
@@ -2934,7 +2936,7 @@ void WeaponMenuSelect() {
     int              name_mes = -1;
     int              name_no = -0x1F3;
     int              value = 0;
-    WEP_BUILDUP_INFO builds[4];
+    std::vector<WEP_BUILDUP_INFO> builds;
     auto            *attachments = reinterpret_cast<ATTACH_LIST *>(static_cast<CUserStatus *>(BtlMenuStatusPt)->consumable_items);
     WEAPON_HAVE     *weapon = &DngWepHavePt[WepMenu.weapon_slot];
 
@@ -2977,28 +2979,21 @@ void WeaponMenuSelect() {
             break;
         case WEP_MENU_BUILDUP_SELECT:
         case WEP_MENU_BUILDUP_PREVIEW: {
-            EnableBuildUpModel(builds, weapon);
-            int i = 0;
+            builds = BuildUpChoices(weapon);
 
-            while (builds[i].weapon_no != -1) {
-                COM_ITEM_INFO *info = GetCommonItemInfo(builds[i].weapon_no);
+            for (WEP_BUILDUP_INFO &build : builds) {
+                COM_ITEM_INFO *info = GetCommonItemInfo(build.weapon_no);
 
                 if (info != nullptr) {
-                    builds[i].weapon_no = info->msg;
+                    build.weapon_no = info->msg;
 
-                    if (builds[i].enabled == 0) {
-                        builds[i].weapon_no = 2;
+                    if (build.enabled == 0) {
+                        build.weapon_no = 2;
                     }
-                }
-
-                i++;
-
-                if (i > 4) {
-                    break;
                 }
             }
 
-            if (WepMenu.mode == WEP_MENU_BUILDUP_SELECT) {
+            if (WepMenu.mode == WEP_MENU_BUILDUP_SELECT && WepMenu.board.cursor >= 0 && WepMenu.board.cursor < static_cast<int>(builds.size())) {
                 s16 enabled = builds[WepMenu.board.cursor].enabled;
 
                 if (enabled != 0) {
@@ -3133,19 +3128,21 @@ void WeaponMenuSelect() {
         s16 previous[3];
 
         for (int i = 0; i < 3; i++) {
+            // The message's three name slots take the first targets; past the last, retail's end marker.
+            const WEP_BUILDUP_INFO build = i < static_cast<int>(builds.size()) ? builds[static_cast<std::size_t>(i)] : WEP_BUILDUP_INFO{-1, 0};
             previous[i] = CommonMenuMes1.mes_no[i];
 
-            if (previous[i] != builds[i].weapon_no + 100 && previous[i] > 100) {
+            if (previous[i] != build.weapon_no + 100 && previous[i] > 100) {
                 changed = 1;
             }
 
-            if (builds[i].enabled == 1) {
-                CommonMenuMes1.mes_no[i] = builds[i].weapon_no + 100;
-            } else if (builds[i].enabled == 0) {
+            if (build.enabled == 1) {
+                CommonMenuMes1.mes_no[i] = build.weapon_no + 100;
+            } else if (build.enabled == 0) {
                 CommonMenuMes1.mes_no[i] = 2;
             }
 
-            if (builds[i].weapon_no <= 0) {
+            if (build.weapon_no <= 0) {
                 CommonMenuMes1.mes_no[i] = -1;
             }
         }
@@ -3724,11 +3721,10 @@ int WeaponSelectKey() {
 
             break;
         case WEP_MENU_BUILDUP_SELECT: {
-            WEAPON_HAVE     *weapon = GetNowSelectWeapon();
-            WEP_BUILDUP_INFO info[7];
-            int              build_up = 0;
-            EnableBuildUpModel(info, weapon);
-            int count = WeaponStatusBuildUp(weapon, build_up);
+            WEAPON_HAVE                        *weapon = GetNowSelectWeapon();
+            const std::vector<WEP_BUILDUP_INFO> info = BuildUpChoices(weapon);
+            int                                 build_up = 0;
+            int                                 count = WeaponStatusBuildUp(weapon, build_up);
 
             if (GamePad.Down(PAD_UP)) {
                 WepMenu.board.cursor--;
@@ -3749,7 +3745,7 @@ int WeaponSelectKey() {
             if (GamePad.Down(PAD_CIRCLE)) {
                 WepMenu.board.cursor = WEP_ACTION_BUILDUP;
                 WepMenu.mode = WEP_MENU_ACTION;
-            } else if (GamePad.Down(PAD_CROSS)) {
+            } else if (GamePad.Down(PAD_CROSS) && WepMenu.board.cursor >= 0 && WepMenu.board.cursor < static_cast<int>(info.size())) {
                 int attached = 0;
 
                 for (int i = 0; i < GetWeaponHoleNum(weapon->item_no); i++) {
