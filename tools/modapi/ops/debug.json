@@ -1,0 +1,293 @@
+{
+  "schema_version": 1,
+  "kind": "api_domain",
+  "domain": "debug",
+  "summary": "Read-only diagnostics about the scene and the calling mod's own counters, and a one-line diagnostic overlay.",
+  "operations": [
+    {
+      "name": "debug.inspect",
+      "summary": "A small snapshot of where the game is: scene, native mode, map and floor numbers.",
+      "description": "Takes no arguments. Returns only scalar identifiers: scene_id, the game's native mode number, the native map number when a town or dungeon map is active (else null), and the current floor number in a dungeon (else null). Never exposes addresses or memory.",
+      "phase": "any",
+      "permission": "debug.inspect",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "scene_id": {
+            "type": "string",
+            "enum": [
+              "title",
+              "edit",
+              "town",
+              "dungeon",
+              "menu",
+              "other"
+            ],
+            "description": "Dark Cloud reports a town as \"edit\" here (its native town/Georama mode)."
+          },
+          "native_mode": {
+            "type": "integer"
+          },
+          "native_map_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "native_floor_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "scene_id",
+          "native_mode",
+          "native_map_id",
+          "native_floor_id"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local s = assert(game.debug.inspect())\nprint(s.scene_id, s.native_mode, s.native_map_id, s.native_floor_id)",
+      "moonmod_notes": "Reads the global mode (GAME_MODE_*), MapNo and CDngStatusData::cur_floor from CurrentStatus().",
+      "source": "MoonMod docs/api/runtime.md#debug-inspection-and-profiling-debug; chronicle_adapter.cpp InspectNativeRuntime",
+      "confidence": "from_code"
+    },
+    {
+      "name": "debug.profile",
+      "summary": "The calling mod's own resource counters: Lua memory, subscriptions, localization, resources, storage.",
+      "description": "Takes no arguments. Reports only the calling mod's bounded counters: Lua allocator use and limit, event names subscribed and subscription count, localization keys/translations/bytes, loaded package-resource handles and bytes with their limits (64 handles, 1 MiB), and its save/storage keys, bytes, the 128 KiB limit and whether unsaved changes are pending. It does not see other mods and does not measure frame time.",
+      "phase": "any",
+      "permission": "debug.inspect",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "lua_memory": {
+            "type": "object",
+            "properties": {
+              "used_bytes": {
+                "type": "integer"
+              },
+              "limit_bytes": {
+                "type": "integer"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "used_bytes",
+              "limit_bytes"
+            ]
+          },
+          "events": {
+            "type": "object",
+            "properties": {
+              "event_names": {
+                "type": "integer"
+              },
+              "subscriptions": {
+                "type": "integer"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "event_names",
+              "subscriptions"
+            ]
+          },
+          "localization": {
+            "type": "object",
+            "properties": {
+              "keys": {
+                "type": "integer"
+              },
+              "translations": {
+                "type": "integer"
+              },
+              "bytes": {
+                "type": "integer"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "keys",
+              "translations",
+              "bytes"
+            ]
+          },
+          "resources": {
+            "type": "object",
+            "properties": {
+              "handles": {
+                "type": "integer"
+              },
+              "bytes": {
+                "type": "integer"
+              },
+              "handle_limit": {
+                "type": "integer",
+                "const": 64
+              },
+              "byte_limit": {
+                "type": "integer",
+                "const": 1048576
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "handles",
+              "bytes",
+              "handle_limit",
+              "byte_limit"
+            ]
+          },
+          "storage": {
+            "type": "object",
+            "properties": {
+              "keys": {
+                "type": "integer"
+              },
+              "bytes": {
+                "type": "integer"
+              },
+              "limit_bytes": {
+                "type": "integer",
+                "const": 131072
+              },
+              "dirty": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "keys",
+              "bytes",
+              "limit_bytes",
+              "dirty"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "lua_memory",
+          "events",
+          "localization",
+          "resources",
+          "storage"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local p = assert(game.debug.profile())\nprint(p.lua_memory.used_bytes, p.events.subscriptions, p.storage.bytes)",
+      "moonmod_notes": "Runtime-side DebugProfile: counts from the mod's own Lua state (memory, callbacks, localizations, resources, storage).",
+      "source": "MoonMod docs/api/runtime.md#debug-inspection-and-profiling-debug; lua_runtime.cpp DebugProfile",
+      "confidence": "from_code"
+    },
+    {
+      "name": "debug.overlay_register",
+      "summary": "Show or update one line of diagnostic text in the game's top-left overlay.",
+      "description": "Takes {id, text}, exactly those two fields. id is a local id in the caller's namespace, so a mod only ever replaces its own line; calling again with the same id updates the text. text is 1-48 characters of ASCII letters, digits, space and the punctuation . , : ; / ( ) + - _ % ' [ ] ? ~. The combined overlay shows at most 64 characters. The docs give at most four mod lines at once; the Dark Cloud code allows twelve. An id already used by a render layer (render.layer_register) is refused. Lines are removed when their mod unloads. No per-frame callback and no arbitrary drawing.",
+      "phase": "render",
+      "permission": "debug.inspect",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The line's id and text.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Local id in the caller's namespace."
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 48,
+                "pattern": "^[A-Za-z0-9 .,:;/()+\\-_%'\\[\\]?~]+$"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "text"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The qualified id, mod:id."
+          },
+          "text": {
+            "type": "string"
+          },
+          "status": {
+            "const": "registered"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "text",
+          "status"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {id, text}; id is not a local id of this mod; text is empty, over 48 characters or has unsupported characters; the id is used by a render layer."
+        },
+        {
+          "code": "failed",
+          "when": "The overlay already holds the most mod lines allowed."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "assert(game.debug.overlay_register({id = \"status\", text = \"NEW DUNGEON READY\"}))",
+      "moonmod_notes": "Stored in g_debug_overlays keyed by qualified id; the port's diagnostic overlay draws them each frame.",
+      "source": "MoonMod docs/api/ui.md#diagnostic-overlay-debugoverlay_register; chronicle_adapter.cpp RegisterDebugOverlay",
+      "confidence": "from_code"
+    }
+  ],
+  "events": []
+}

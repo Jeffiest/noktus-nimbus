@@ -1,0 +1,4117 @@
+{
+  "schema_version": 1,
+  "kind": "api_domain",
+  "domain": "items",
+  "summary": "The party's items: built-in and registered item definitions, the bag and quick slots, using items, Dark Cloud's charm slots and the gear system (wearable pieces with effects).",
+  "operations": [
+    {
+      "name": "items.icon_set",
+      "summary": "Give a built-in item a mod's own menu icon, or put the native one back.",
+      "description": "Takes {id, icon?}. id is a built-in dungeon item (chronicle:item:<n> or the number, 132-256). With icon (the stem of an icons/<stem>.png the mod provides) every menu draws that picture for the item, at any size scaled into the 32x32 cell; leaving icon out (or null) puts the native icon back. One mod per item: another mod's icon on the same item is refused. The icon is not saved; unloading the mod puts the native icons back.",
+      "phase": "simulation",
+      "permission": "content.register",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The item and its new icon.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "description": "chronicle:item:<n>"
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 132,
+                    "maximum": 256
+                  }
+                ]
+              },
+              "icon": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "description": "The stem of icons/<stem>.png that the mod provides with resources.override: 1-48 bytes, no path separators or dot.",
+                    "minLength": 1,
+                    "maxLength": 48
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "icon": {
+            "oneOf": [
+              {
+                "type": "string",
+                "description": "icons/<stem>.png"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null when the native icon was put back."
+          }
+        },
+        "required": [
+          "id",
+          "icon"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "id is missing or not a built-in dungeon item; icon is not a valid stem; an unknown field is passed."
+        },
+        {
+          "code": "failed",
+          "when": "Another mod already set this item's icon."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": {
+        "kind": "item_common_patch",
+        "note": "A game item's icon cell is item_common_patch's icon_index. A new picture for one of the game's icons is a texture pack's: a PNG or KTX2 at the icon texture's path, up to 8 times its size (docs/PC.md). A picture path in icon exists only for a pack's own items, weapons and attachments.",
+        "example": {
+          "schema_version": 2,
+          "kind": "item_common_patch",
+          "records": [
+            {
+              "item_no": 148,
+              "icon_index": 40
+            }
+          ]
+        }
+      },
+      "example": "game.items.icon_set({ id = \"chronicle:item:148\", icon = \"bread_hd\" })\ngame.items.icon_set({ id = \"chronicle:item:148\" }) -- native icon again",
+      "moonmod_notes": "SetItemIconOverride(item_no, \"icons/<stem>.png\") swaps the texture the menu draws; owners kept in g_builtin_icon_owners and cleared in the unload hook.",
+      "source": "MoonMod docs/api/items-weapons.md#weapons-and-items-with-their-own-model-and-icon-chronicle; chronicle_adapter.cpp SetBuiltinItemIcon",
+      "confidence": "from_code"
+    },
+    {
+      "name": "items.list",
+      "summary": "List built-in and registered item definitions.",
+      "description": "Takes no arguments. Returns every built-in non-weapon item definition (Dark Cloud: item rows 81-376 whose kind is an item, including attachments; Dark Chronicle: every loaded non-weapon item) followed by every mod-registered item. A row a mod item occupies is listed once, as the mod item. Works without a save.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [],
+      "returns": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Stable id: chronicle:item:<n> (Dark Cloud), chronicle-two:item:<n> (Dark Chronicle), or <mod>:<local> for a registered item."
+            },
+            "item_no": {
+              "type": "integer",
+              "description": "The game's item number."
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "consumable",
+                "item"
+              ]
+            },
+            "name": {
+              "type": "string",
+              "description": "The registered item's name (mod items only)."
+            },
+            "message_id": {
+              "type": "integer",
+              "description": "Index of the item's name/description message."
+            },
+            "icon_index": {
+              "type": "integer",
+              "description": "Index into the game's item icon sheet."
+            },
+            "sort_key": {
+              "type": "integer"
+            },
+            "use_flags": {
+              "type": "integer",
+              "description": "What using the item does, as the game's bit flags."
+            },
+            "kind_flags": {
+              "type": "integer",
+              "description": "How the item is used (consumable, use on a character...), as the game's bit flags."
+            },
+            "initial_volume": {
+              "type": "integer",
+              "description": "The effect's amount (HP healed, water restored...)."
+            },
+            "volume_range": {
+              "type": "integer"
+            },
+            "stack_kind": {
+              "type": "integer",
+              "description": "How the item stacks in the bag."
+            },
+            "effect": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "heal",
+                    "restore_water",
+                    "cure_status",
+                    "cure_all",
+                    "power"
+                  ]
+                },
+                "amount": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 32767
+                },
+                "status": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "additionalProperties": false,
+              "description": "Registered items only."
+            },
+            "native_item_no": {
+              "type": "integer",
+              "description": "Registered items: the game row the item lives in."
+            },
+            "template_item": {
+              "type": "integer",
+              "description": "Registered items: the template's item number."
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "registered",
+                "pending"
+              ],
+              "description": "Dark Chronicle: pending until the game's item tables load."
+            },
+            "mod_owned": {
+              "type": "boolean"
+            },
+            "assets": {
+              "type": "object",
+              "properties": {
+                "icon": {
+                  "type": "string",
+                  "description": "icons/<stem>.png"
+                }
+              },
+              "additionalProperties": false,
+              "description": "Registered items: the mod's own icon, if any."
+            }
+          },
+          "required": [
+            "id",
+            "item_no"
+          ]
+        }
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        },
+        {
+          "code": "failed",
+          "when": "Dark Chronicle: the game's item tables are not loaded yet."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "for _, item in ipairs(game.items.list()) do\n  print(item.id, item.item_no, item.kind)\nend",
+      "moonmod_notes": "Dark Cloud walks GetCommonItemInfo/GetItemData for item numbers 81..376; Dark Chronicle walks GameItemDataManage.common_data, skipping weapons.",
+      "source": "MoonMod docs/api/items-weapons.md#built-in-items-quick-slots-and-charm-slots-chronicle; chronicle_adapter.cpp ListItems; ports/chronicle-two/moonfactory-chronicle-two.patch items.list",
+      "confidence": "from_code"
+    },
+    {
+      "name": "items.get",
+      "summary": "Read one item definition by stable id.",
+      "description": "Takes one selector: a stable id string, an item number (Dark Cloud), or {id} / {item_no}. Returns the same record items.list gives for it; a registered item's id returns the mod item's record with its name and effect.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "item",
+          "required": true,
+          "description": "Which item.",
+          "schema": {
+            "oneOf": [
+              {
+                "type": "string",
+                "description": "Stable item id."
+              },
+              {
+                "type": "integer",
+                "minimum": 81,
+                "maximum": 376,
+                "description": "Dark Cloud item number."
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "A stable item id (built-in, registered, or on Dark Chronicle also a registered weapon's id)."
+                  },
+                  "item_no": {
+                    "type": "integer",
+                    "minimum": 81,
+                    "maximum": 376,
+                    "description": "Dark Cloud only: the item number, instead of id."
+                  }
+                },
+                "additionalProperties": false
+              }
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable id: chronicle:item:<n> (Dark Cloud), chronicle-two:item:<n> (Dark Chronicle), or <mod>:<local> for a registered item."
+          },
+          "item_no": {
+            "type": "integer",
+            "description": "The game's item number."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "consumable",
+              "item"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "description": "The registered item's name (mod items only)."
+          },
+          "message_id": {
+            "type": "integer",
+            "description": "Index of the item's name/description message."
+          },
+          "icon_index": {
+            "type": "integer",
+            "description": "Index into the game's item icon sheet."
+          },
+          "sort_key": {
+            "type": "integer"
+          },
+          "use_flags": {
+            "type": "integer",
+            "description": "What using the item does, as the game's bit flags."
+          },
+          "kind_flags": {
+            "type": "integer",
+            "description": "How the item is used (consumable, use on a character...), as the game's bit flags."
+          },
+          "initial_volume": {
+            "type": "integer",
+            "description": "The effect's amount (HP healed, water restored...)."
+          },
+          "volume_range": {
+            "type": "integer"
+          },
+          "stack_kind": {
+            "type": "integer",
+            "description": "How the item stacks in the bag."
+          },
+          "effect": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "heal",
+                  "restore_water",
+                  "cure_status",
+                  "cure_all",
+                  "power"
+                ]
+              },
+              "amount": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 32767
+              },
+              "status": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "additionalProperties": false,
+            "description": "Registered items only."
+          },
+          "native_item_no": {
+            "type": "integer",
+            "description": "Registered items: the game row the item lives in."
+          },
+          "template_item": {
+            "type": "integer",
+            "description": "Registered items: the template's item number."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "registered",
+              "pending"
+            ],
+            "description": "Dark Chronicle: pending until the game's item tables load."
+          },
+          "mod_owned": {
+            "type": "boolean"
+          },
+          "assets": {
+            "type": "object",
+            "properties": {
+              "icon": {
+                "type": "string",
+                "description": "icons/<stem>.png"
+              }
+            },
+            "additionalProperties": false,
+            "description": "Registered items: the mod's own icon, if any."
+          }
+        },
+        "required": [
+          "id",
+          "item_no"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "The selector is not an item id or number in range."
+        },
+        {
+          "code": "failed",
+          "when": "No built-in or registered item has that id (or it is a weapon)."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local bread = assert(game.items.get(\"chronicle:item:148\"))\nprint(bread.use_flags, bread.initial_volume, bread.stack_kind)",
+      "moonmod_notes": "Dark Cloud: ReadItemNumber then GetCommonItemInfo/GetItemData; Dark Chronicle: g_items first, then GameItemDataManage.GetCommonData.",
+      "source": "MoonMod docs/api/items-weapons.md#built-in-items-quick-slots-and-charm-slots-chronicle; chronicle_adapter.cpp GetItem; ports/chronicle-two/moonfactory-chronicle-two.patch items.get",
+      "confidence": "from_code"
+    },
+    {
+      "name": "items.register",
+      "summary": "Register a data-defined consumable item, optionally with its own menu icon.",
+      "description": "Registers one consumable copied from a built-in template item. id is a local id (1-64 letters, digits, '.', '_', '-'), namespaced to <mod>:<id>; a fully qualified id must use the caller's own namespace. name is 1-95 bytes. kind, if given, must be \"consumable\"; assets, if given, must be empty. effect is required in Dark Cloud: {kind = heal|restore_water, amount = 1..32767} needs a template that heals HP / restores water the same way; {kind = cure_status, status = freeze|poison|curse|goo} or {kind = cure_all} needs a single-effect character-cure template (such as item 154). template_item defaults to Bread (148). Dark Cloud also takes icon (a 1-15 character lowercase stem of icons/<stem>.png the mod owns). Dark Cloud puts the item in a free row of the game's fixed item table (11 reserved rows first, then unused consumable rows) and remembers the id-to-row assignment in the save folder (moonmod/game-content/chronicle-item-slots.json), keeping it as a tombstone if the mod goes so a saved item number is never reused for another item; the menus show the template's localized name. Dark Chronicle takes max_count (1-999, default 99) and max_stack (1..max_count, default min(10, max_count)), effect optional (heal with amount, power, cure_status with poison|slow|stop|curse|stone|dry, cure_all), allows 32 mod items per session, and may register before the item tables load (status = \"pending\" until they do). Registering the same id twice from another mod is refused. A mod that registers items cannot be turned off until the next restart; the item is gone from a game started without the mod.",
+      "phase": "content",
+      "permission": "content.register",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "definition",
+          "required": true,
+          "description": "The item definition.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Local id, or <mod>:<local>.",
+                "minLength": 1
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 95
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "consumable"
+                ],
+                "default": "consumable"
+              },
+              "template_item": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "A built-in item number to copy presentation and behaviour from (Dark Cloud 81-256, default 148)."
+              },
+              "effect": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "heal",
+                      "restore_water",
+                      "cure_status",
+                      "cure_all",
+                      "power"
+                    ],
+                    "description": "restore_water: Dark Cloud only; power: Dark Chronicle only."
+                  },
+                  "amount": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 32767,
+                    "description": "heal / restore_water only."
+                  },
+                  "status": {
+                    "type": "string",
+                    "description": "cure_status only. Dark Cloud: freeze, poison, curse, goo. Dark Chronicle: poison, slow, stop, curse, stone, dry."
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "additionalProperties": false,
+                "description": "Required in Dark Cloud; optional in Dark Chronicle (the template's effect is kept)."
+              },
+              "icon": {
+                "type": "string",
+                "description": "Dark Cloud: lowercase stem (1-15 letters, digits, '_' or '-') of icons/<stem>.png the mod owns via resources.override.",
+                "maxLength": 15
+              },
+              "max_count": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 999,
+                "description": "Dark Chronicle only.",
+                "default": 99
+              },
+              "max_stack": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 999,
+                "description": "Dark Chronicle only; at most max_count."
+              },
+              "assets": {
+                "description": "Must be empty ({} or []) if given."
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable id: chronicle:item:<n> (Dark Cloud), chronicle-two:item:<n> (Dark Chronicle), or <mod>:<local> for a registered item."
+          },
+          "item_no": {
+            "type": "integer",
+            "description": "The game's item number."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "consumable",
+              "item"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "description": "The registered item's name (mod items only)."
+          },
+          "message_id": {
+            "type": "integer",
+            "description": "Index of the item's name/description message."
+          },
+          "icon_index": {
+            "type": "integer",
+            "description": "Index into the game's item icon sheet."
+          },
+          "sort_key": {
+            "type": "integer"
+          },
+          "use_flags": {
+            "type": "integer",
+            "description": "What using the item does, as the game's bit flags."
+          },
+          "kind_flags": {
+            "type": "integer",
+            "description": "How the item is used (consumable, use on a character...), as the game's bit flags."
+          },
+          "initial_volume": {
+            "type": "integer",
+            "description": "The effect's amount (HP healed, water restored...)."
+          },
+          "volume_range": {
+            "type": "integer"
+          },
+          "stack_kind": {
+            "type": "integer",
+            "description": "How the item stacks in the bag."
+          },
+          "effect": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "heal",
+                  "restore_water",
+                  "cure_status",
+                  "cure_all",
+                  "power"
+                ]
+              },
+              "amount": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 32767
+              },
+              "status": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "additionalProperties": false,
+            "description": "Registered items only."
+          },
+          "native_item_no": {
+            "type": "integer",
+            "description": "Registered items: the game row the item lives in."
+          },
+          "template_item": {
+            "type": "integer",
+            "description": "Registered items: the template's item number."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "registered",
+              "pending"
+            ],
+            "description": "Dark Chronicle: pending until the game's item tables load."
+          },
+          "mod_owned": {
+            "type": "boolean"
+          },
+          "assets": {
+            "type": "object",
+            "properties": {
+              "icon": {
+                "type": "string",
+                "description": "icons/<stem>.png"
+              }
+            },
+            "additionalProperties": false,
+            "description": "Registered items: the mod's own icon, if any."
+          }
+        },
+        "required": [
+          "id",
+          "item_no"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "id or name is missing or malformed; a qualified id uses another namespace; kind is not consumable; assets is not empty; the effect is unknown, has extra fields, or does not match the template's behaviour; icon is not an owned resource; another mod owns this id; Dark Chronicle: the id is already registered or max_count/max_stack are out of order."
+        },
+        {
+          "code": "failed",
+          "when": "No free item row is left (Dark Cloud) or 32 items are already registered (Dark Chronicle); the persisted row cannot be safely reused."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": {
+        "kind": "item",
+        "note": "Noktus's item document (gameplay/items/custom/<namespace>.<name>.json, docs/ITEM_FRAMEWORK.md): the game's item fields (kind_flags, use_flags, vol, vol_range, sort_key, stack_kind and the rest), prices, icon (a game icon number or a PNG or KTX2 picture in the pack), model, text by language, and bait, rod and per-copy state. MoonMod's template_item has no counterpart. **To verify:** MoonMod's heal effect looks expressible as use_flags and vol, as the game's own healing items are read, but no custom item has been tried that way. Dark Chronicle's max_count and max_stack have no field.",
+        "example": {
+          "schema_version": 2,
+          "kind": "item",
+          "id": "my_mod:starlight_tonic",
+          "icon": "icons/starlight.png",
+          "buy_price": 120,
+          "sell_price": 60,
+          "text": {
+            "en_gb": {
+              "name": "Starlight Tonic",
+              "description": "\"Starlight Tonic\"\nSmells faintly of the night sky."
+            }
+          }
+        }
+      },
+      "example": "local item = assert(game.items.register({\n  id = \"starlight-tonic\",\n  name = \"Starlight Tonic\",\n  kind = \"consumable\",\n  template_item = 148,\n  effect = { kind = \"heal\", amount = 25 }\n}))",
+      "moonmod_notes": "Dark Cloud: AllocateModItemSlot picks a row and writes COM_ITEM_INFO (kind, icon_index, msg from the template) and ITEM_DATA (use_flags, kind_flags, vol, stack_kind); SetItemIconOverride for icon. Dark Chronicle: queued in g_items and materialized after the item tables and messages load.",
+      "source": "MoonMod docs/api/items-weapons.md#data-only-items-chronicle; MoonMod docs/api/items-weapons.md#data-only-items-chronicle-two; chronicle_adapter.cpp RegisterItem; ports/chronicle-two/moonfactory-chronicle-two.patch RegisterItem",
+      "confidence": "from_code"
+    },
+    {
+      "name": "items.give",
+      "summary": "Give a built-in or registered item to the party's inventory.",
+      "description": "Takes {id or item_no, count = 1..999 (default 1)}. Adds one at a time through the game's own pickup routine until count is reached or the bag is full, and reports how many went in. Dark Cloud counts the item bag's capacity (bag slots plus quick-slot counts; a bag already in overflow is refused) and, for an attachment, the 40-cell attachment board. Dark Chronicle also accepts a registered weapon's id. Needs a loaded save.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The item and how many.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "A stable item id (built-in, registered, or on Dark Chronicle also a registered weapon's id)."
+              },
+              "item_no": {
+                "type": "integer",
+                "minimum": 81,
+                "maximum": 376,
+                "description": "Dark Cloud only: the item number, instead of id."
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 999,
+                "default": 1
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "requested": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999
+          },
+          "added": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many actually went in."
+          },
+          "remaining_capacity": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Dark Cloud: free room left."
+          }
+        },
+        "required": [
+          "id",
+          "requested",
+          "added"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "The id/number does not name an item, or count is outside 1..999."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded; the item is not a built-in or registered item; Dark Cloud: the bag's capacity is out of range or already overflowing."
+        }
+      ],
+      "emits": [
+        "game.item_given"
+      ],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local grant = assert(game.items.give({ id = \"chronicle:item:148\", count = 2 }))\nprint(\"added\", grant.added)",
+      "moonmod_notes": "Dark Cloud: CDngStatusData::GetItem(item_no, 0) per unit against item_pack.num; Dark Chronicle: CUserDataManager::GetItem(item_no, count).",
+      "source": "MoonMod docs/api/items-weapons.md#built-in-items-quick-slots-and-charm-slots-chronicle; chronicle_adapter.cpp GiveItems; ports/chronicle-two/moonfactory-chronicle-two.patch items.give",
+      "confidence": "from_code"
+    },
+    {
+      "name": "items.remove",
+      "summary": "Remove a quantity of an item from the party's inventory.",
+      "description": "Takes {id or item_no, count = 1..999 (default 1)}. Removes up to count from the bag and quick slots (Dark Cloud attachments: from the attachment board, last cell first) and reports how many were removed and how many remain. Removing more than is held removes what there is and still succeeds. Needs a loaded save.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The item and how many.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "A stable item id (built-in, registered, or on Dark Chronicle also a registered weapon's id)."
+              },
+              "item_no": {
+                "type": "integer",
+                "minimum": 81,
+                "maximum": 376,
+                "description": "Dark Cloud only: the item number, instead of id."
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 999,
+                "default": 1
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "requested": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999
+          },
+          "removed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "remaining": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "id",
+          "requested",
+          "removed",
+          "remaining"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "The id/number does not name an item, or count is outside 1..999."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded, or the item is not a built-in or registered item."
+        }
+      ],
+      "emits": [
+        "game.item_removed"
+      ],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local removed = assert(game.items.remove({ id = \"chronicle:item:148\", count = 1 }))\nprint(removed.removed, removed.remaining)",
+      "moonmod_notes": "Dark Cloud: DeleteItemAfterUseItem per unit while GetNowItemNum > 0; Dark Chronicle: CUserDataManager::DeleteItem then GetNumSameItem.",
+      "source": "MoonMod docs/api/items-weapons.md#built-in-items-quick-slots-and-charm-slots-chronicle; chronicle_adapter.cpp RemoveItems; ports/chronicle-two/moonfactory-chronicle-two.patch items.remove",
+      "confidence": "from_code"
+    },
+    {
+      "name": "items.use",
+      "summary": "Use one owned item on a character through the game's own item rules.",
+      "description": "Takes {id or item_no, character?} (Dark Cloud) or {id, target?} (Dark Chronicle) and consumes exactly one item after the game's own use routine accepts it. Dark Cloud supports HP-healing and water consumables, the four single-status cures and a cure-all item (built-in or registered); character is \"active\" (default) or a joined character id; it fails when the target is dead, already at full HP, too full of water, or lacks the ailment the item cures. Other items (random foods, weapon-repair, etc.) answer unsupported. Dark Chronicle uses any item the game allows on a character; target is \"active\", \"max\" (the default) or \"monica\", and must be allowed by the item's target flags.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The item and who it is for.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "A stable item id (built-in, registered, or on Dark Chronicle also a registered weapon's id)."
+              },
+              "item_no": {
+                "type": "integer",
+                "minimum": 81,
+                "maximum": 376,
+                "description": "Dark Cloud only: the item number, instead of id."
+              },
+              "character": {
+                "type": "string",
+                "description": "Dark Cloud: \"active\" or a joined character id.",
+                "default": "active"
+              },
+              "target": {
+                "type": "string",
+                "enum": [
+                  "active",
+                  "max",
+                  "monica"
+                ],
+                "description": "Dark Chronicle: whom to use it on.",
+                "default": "max"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "item_no": {
+            "type": "integer"
+          },
+          "character": {
+            "type": "string",
+            "description": "Dark Cloud: who it was used on."
+          },
+          "target": {
+            "type": "string",
+            "description": "Dark Chronicle: max or monica."
+          },
+          "consumed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "remaining": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "effect": {
+            "type": "string",
+            "enum": [
+              "heal",
+              "water",
+              "cure_status",
+              "cure_all"
+            ],
+            "description": "Dark Cloud."
+          },
+          "hp": {
+            "type": "integer"
+          },
+          "hp_target": {
+            "type": "integer"
+          },
+          "healing": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Dark Cloud heal: HP the item will restore."
+          },
+          "water": {
+            "type": "number"
+          },
+          "water_restored": {
+            "type": "number"
+          },
+          "water_max": {
+            "type": "number"
+          },
+          "cured_status": {
+            "type": "string"
+          },
+          "removed": {
+            "type": "boolean"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "remaining_ailments": {
+            "type": "integer"
+          },
+          "effects_applied": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Dark Chronicle: effects the game applied."
+          },
+          "hp_before": {
+            "type": "number"
+          },
+          "hp_after": {
+            "type": "number"
+          },
+          "healed": {
+            "type": "number"
+          },
+          "status_flags_before": {
+            "type": "integer"
+          },
+          "status_flags_after": {
+            "type": "integer"
+          },
+          "status_changed": {
+            "type": "boolean"
+          },
+          "power_duration_frames": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "consumed",
+          "remaining"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "The id is not an item; an unknown field is passed; character/target is not a valid value; Dark Chronicle: the item cannot target that character."
+        },
+        {
+          "code": "unsupported",
+          "when": "Dark Cloud: the item is not an HP/water consumable, single-status cure or cure-all."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded; the character is not in the party; none is held; the target cannot benefit now (dead, full HP, full water, no such ailment); the game's rules refused the use."
+        }
+      ],
+      "emits": [
+        "game.item_used"
+      ],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local use, err = game.items.use({ id = \"chronicle:item:148\", character = \"xiao\" })\nif use then print(\"healing\", use.healing) else print(err.message) end",
+      "moonmod_notes": "Dark Cloud: ItemUseFunc(status, item_no, character, ITEM_USE_ON_CHARA) then DeleteItemAfterUseItem; Dark Chronicle: CMenuItemUse::UseItem(owned, ITEM_USE_TARGET_CHARA, target).",
+      "source": "MoonMod docs/api/items-weapons.md#built-in-items-quick-slots-and-charm-slots-chronicle; chronicle_adapter.cpp UseItem; ports/chronicle-two/moonfactory-chronicle-two.patch UseNativeItem",
+      "confidence": "from_code"
+    },
+    {
+      "name": "items.owned",
+      "summary": "The items the party carries (bag and quick slots), each with its id, name and count.",
+      "description": "Takes no arguments. Returns each dungeon item held in the bag or the three quick slots once, with its total count and its menu name (\"Item <n>\" when the name cannot be read), in bag order; attachments on the attachment board come separately, grouped by kind, only when there are any. Needs a loaded save.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "item_no": {
+                  "type": "integer"
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "item_no",
+                "count",
+                "name"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "item_no": {
+                  "type": "integer"
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "item_no",
+                "count",
+                "name"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Present only when the board holds attachments."
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded (title screen)."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "for _, it in ipairs(assert(game.items.owned()).items) do\n  print(it.name, it.count)\nend",
+      "moonmod_notes": "Walks item_pack.item[0..num) and quick_item_slot, counting with GetNowItemNum; names decoded from SystemMes (OwnedItemName); attachments from the ATTACH_LIST board in consumable_items.",
+      "source": "chronicle_adapter.cpp items.owned (inline in the dispatcher)",
+      "confidence": "from_code"
+    },
+    {
+      "name": "items.quick_slots",
+      "summary": "Read the three dungeon quick-item slots and their counts.",
+      "description": "Takes no arguments. Returns three records, slot 1 to 3, each with the item number, stable id and count; an empty slot has null item_no and id and count 0. Needs a loaded save.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1"
+      ],
+      "args": [],
+      "returns": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "slot": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 3
+            },
+            "item_no": {
+              "oneOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "id": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "count": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "slot",
+            "item_no",
+            "id",
+            "count"
+          ],
+          "additionalProperties": false
+        },
+        "minItems": 3,
+        "maxItems": 3
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded (title screen)."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "for _, slot in ipairs(game.items.quick_slots()) do\n  print(slot.slot, slot.id, slot.count)\nend",
+      "moonmod_notes": "Reads item_pack.quick_item_slot[3] and quick_item_qty[3].",
+      "source": "MoonMod docs/api/items-weapons.md#built-in-items-quick-slots-and-charm-slots-chronicle; chronicle_adapter.cpp GetQuickItemSlots",
+      "confidence": "from_code"
+    },
+    {
+      "name": "items.charm_slots",
+      "summary": "Read the item page's charm slots: how many are open and the amulet in each.",
+      "description": "Takes no arguments. Returns how many amulet slots are open for every character, whether the Feather slot is open, and each character's shown slots: the open ones plus any further one still holding an amulet (so an amulet is never out of reach after its mod closes the slots). Works without a save (then every slot is empty).",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "open": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4
+          },
+          "feather": {
+            "type": "boolean"
+          },
+          "characters": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "slot": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Position on the page."
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "amulet",
+                      "feather"
+                    ]
+                  },
+                  "item_no": {
+                    "oneOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "id": {
+                    "oneOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "uses": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "slot",
+                  "kind",
+                  "item_no",
+                  "id",
+                  "uses"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "description": "By character id: the slots shown (open ones, plus any further one still holding an amulet)."
+          }
+        },
+        "required": [
+          "open",
+          "feather",
+          "characters"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local charms = game.items.charm_slots()\nfor _, s in ipairs(charms.characters.toan) do print(s.slot, s.kind, s.id, s.uses) end",
+      "moonmod_notes": "CharmSlotsOpen/CharmFeatherOpen and CharmSlotAt per character (game/charm_slots.hpp).",
+      "source": "MoonMod docs/api/items-weapons.md#built-in-items-quick-slots-and-charm-slots-chronicle; chronicle_adapter.cpp GetCharmSlots",
+      "confidence": "from_code"
+    },
+    {
+      "name": "items.charm_slots_set",
+      "summary": "Open 0-4 charm slots on the item page, where an amulet guards without taking a quick slot.",
+      "description": "Takes {count = 0..4, feather?}. Opens count amulet slots for every character beside the weapon and shield on the item page; with feather = true one more slot after them that takes only Dran's Feather (amulet slots refuse the Feather and its slot refuses amulets). 0 and no feather is the game's own page. An amulet in a charm slot leaves the bag, guards the active character against its ailment before the quick slots are checked, spends uses as the game's amulets do, and shows on the dungeon HUD. A worn amulet sells for its price times uses left over full uses, nothing once below half. The Feather in its slot halves a dodge_run's drain, spending a use per tick of running. What each slot holds is kept beside the save (charms.json in the save slot's folder, by character id) and comes back with it whether or not the mod is loaded; closing slots leaves their amulets shown until taken out. The open count is not released when the mod unloads.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "How many slots to open.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "count": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4
+              },
+              "feather": {
+                "type": "boolean",
+                "default": false
+              }
+            },
+            "required": [
+              "count"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "open": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4
+          },
+          "feather": {
+            "type": "boolean"
+          },
+          "characters": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "slot": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Position on the page."
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "amulet",
+                      "feather"
+                    ]
+                  },
+                  "item_no": {
+                    "oneOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "id": {
+                    "oneOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "uses": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "slot",
+                  "kind",
+                  "item_no",
+                  "id",
+                  "uses"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "description": "By character id: the slots shown (open ones, plus any further one still holding an amulet)."
+          }
+        },
+        "required": [
+          "open",
+          "feather",
+          "characters"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "count is missing or outside 0..4, feather is not a boolean, or another field is passed."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "game.items.charm_slots_set({ count = 2, feather = true })",
+      "moonmod_notes": "SetCharmSlotsOpen(count) and SetCharmFeatherOpen(feather); the item page (battlemenu), the ailment roll and the HUD read them.",
+      "source": "MoonMod docs/api/items-weapons.md#built-in-items-quick-slots-and-charm-slots-chronicle; chronicle_adapter.cpp SetCharmSlots",
+      "confidence": "from_code"
+    },
+    {
+      "name": "items.gear",
+      "summary": "Read every gear piece, the gear bag, and what each character wears and its effects.",
+      "description": "Takes no arguments. Returns every gear piece (worn or in the bag), the bag's count and its size (99), for each character the uid worn in each of the five slots (null if none) and the summed effects of what they wear, whether the gear page is open, and how many item-bag slots worn pouches have added.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "pieces": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "uid": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "Numbers the piece for good in this save; never reused."
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "hat",
+                    "tunic",
+                    "gloves",
+                    "boots",
+                    "pouch"
+                  ]
+                },
+                "rarity": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4
+                },
+                "name": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 65535
+                },
+                "effects": {
+                  "type": "object",
+                  "properties": {
+                    "guard": {
+                      "type": "object",
+                      "properties": {
+                        "freeze": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 90,
+                          "description": "Percent chance a freeze roll is shrugged off."
+                        },
+                        "poison": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 90,
+                          "description": "Percent chance a poison roll is shrugged off."
+                        },
+                        "curse": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 90,
+                          "description": "Percent chance a curse roll is shrugged off."
+                        },
+                        "goo": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 90,
+                          "description": "Percent chance a goo roll is shrugged off."
+                        }
+                      },
+                      "additionalProperties": false,
+                      "description": "Percent chance per ailment to ignore it; summed across worn pieces, 90 at most."
+                    },
+                    "stamina": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 120,
+                      "description": "Stamina gauge refilled per second, added to the refill."
+                    },
+                    "lightness": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 50,
+                      "description": "Percent off each swing's stamina cost."
+                    },
+                    "defence": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 99,
+                      "description": "Taken off each hit, with the character's own defence."
+                    },
+                    "run_cost": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 75,
+                      "description": "Percent off what a dodge_run drains."
+                    },
+                    "poise": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 8,
+                      "description": "Points of hits taken without a stagger (light hit 1, heavy 2)."
+                    },
+                    "bag": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 50,
+                      "description": "Item-bag slots added (the largest any party member wears counts; never past 100)."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "description": "Each effect is optional."
+                },
+                "worn_by": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Character id wearing it, or null in the bag."
+                },
+                "icon": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "icons/<stem>.png, or null for the kind's icon."
+                },
+                "color": {
+                  "type": "object",
+                  "properties": {
+                    "r": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 255
+                    },
+                    "g": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 255
+                    },
+                    "b": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 255
+                    }
+                  },
+                  "required": [
+                    "r",
+                    "g",
+                    "b"
+                  ],
+                  "additionalProperties": false,
+                  "description": "A colour, each channel 0 to 255."
+                }
+              },
+              "required": [
+                "uid",
+                "kind",
+                "rarity",
+                "name",
+                "value",
+                "effects",
+                "worn_by",
+                "icon",
+                "color"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "bag": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Pieces in the gear bag (not worn)."
+          },
+          "bag_max": {
+            "const": 99
+          },
+          "worn": {
+            "type": "object",
+            "description": "By character id.",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "slots": {
+                  "type": "object",
+                  "properties": {
+                    "hat": {
+                      "oneOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "tunic": {
+                      "oneOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "gloves": {
+                      "oneOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "boots": {
+                      "oneOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "pouch": {
+                      "oneOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "description": "uid worn in each slot."
+                },
+                "effects": {
+                  "type": "object",
+                  "properties": {
+                    "guard": {
+                      "type": "object",
+                      "properties": {
+                        "freeze": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 90,
+                          "description": "Percent chance a freeze roll is shrugged off."
+                        },
+                        "poison": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 90,
+                          "description": "Percent chance a poison roll is shrugged off."
+                        },
+                        "curse": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 90,
+                          "description": "Percent chance a curse roll is shrugged off."
+                        },
+                        "goo": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 90,
+                          "description": "Percent chance a goo roll is shrugged off."
+                        }
+                      },
+                      "additionalProperties": false,
+                      "description": "Percent chance per ailment to ignore it; summed across worn pieces, 90 at most."
+                    },
+                    "stamina": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 120,
+                      "description": "Stamina gauge refilled per second, added to the refill."
+                    },
+                    "lightness": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 50,
+                      "description": "Percent off each swing's stamina cost."
+                    },
+                    "defence": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 99,
+                      "description": "Taken off each hit, with the character's own defence."
+                    },
+                    "run_cost": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 75,
+                      "description": "Percent off what a dodge_run drains."
+                    },
+                    "poise": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 8,
+                      "description": "Points of hits taken without a stagger (light hit 1, heavy 2)."
+                    },
+                    "bag": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 50,
+                      "description": "Item-bag slots added (the largest any party member wears counts; never past 100)."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "description": "Each effect is optional."
+                }
+              },
+              "required": [
+                "slots",
+                "effects"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "page": {
+            "type": "boolean",
+            "description": "Whether the gear page is open (items.gear_page_set)."
+          },
+          "bag_slots": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Item-bag slots the engine has added for worn pouches."
+          }
+        },
+        "required": [
+          "pieces",
+          "bag",
+          "bag_max",
+          "worn",
+          "page",
+          "bag_slots"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local gear = game.items.gear()\nprint(gear.bag, \"/\", gear.bag_max, gear.worn.toan.slots.boots)",
+      "moonmod_notes": "GearPieces/WornGear/GearWornEffects/GearBagCount (game/gear.hpp).",
+      "source": "MoonMod docs/api/items-weapons.md#gear-chronicle; chronicle_adapter.cpp GetGear",
+      "confidence": "from_code"
+    },
+    {
+      "name": "items.gear_give",
+      "summary": "Make a gear piece (hat, tunic, gloves, boots or pouch) with a name, rarity, value and effects, into the gear bag.",
+      "description": "Takes {kind, name, rarity?, value?, icon?, color?, effects?}. Makes a new piece in the gear bag (99 pieces besides those worn) and returns it with a uid that is never reused in that save. icon is an icons/<stem>.png the mod provides (without it the piece shows its kind's icon); color tints the icon. Gear pieces are not the game's items and take no item-bag room. Gear is kept beside the save as gear.json, read and written with it, so pieces outlive the mod; a piece worn by a character no mod registers any more stays theirs. The engine applies the active character's worn effects where the game decides each thing, summed and capped (guard 90%, stamina 120, lightness 50%, defence 99, run_cost 75%, poise 8, bag 50).",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "piece",
+          "required": true,
+          "description": "The piece to make.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "hat",
+                  "tunic",
+                  "gloves",
+                  "boots",
+                  "pouch"
+                ]
+              },
+              "name": {
+                "type": "string",
+                "description": "1-32 bytes.",
+                "minLength": 1,
+                "maxLength": 32
+              },
+              "rarity": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4,
+                "description": "0 common, 1 uncommon, 2 rare, 3 epic, 4 legendary.",
+                "default": 0
+              },
+              "value": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 65535,
+                "description": "Gilda it sells for.",
+                "default": 0
+              },
+              "icon": {
+                "type": "string",
+                "description": "The stem of icons/<stem>.png that the mod provides with resources.override: 1-48 bytes, no path separators or dot.",
+                "minLength": 1,
+                "maxLength": 48
+              },
+              "color": {
+                "type": "object",
+                "properties": {
+                  "r": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 255
+                  },
+                  "g": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 255
+                  },
+                  "b": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 255
+                  }
+                },
+                "required": [
+                  "r",
+                  "g",
+                  "b"
+                ],
+                "additionalProperties": false,
+                "description": "A colour, each channel 0 to 255."
+              },
+              "effects": {
+                "type": "object",
+                "properties": {
+                  "guard": {
+                    "type": "object",
+                    "properties": {
+                      "freeze": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 90,
+                        "description": "Percent chance a freeze roll is shrugged off."
+                      },
+                      "poison": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 90,
+                        "description": "Percent chance a poison roll is shrugged off."
+                      },
+                      "curse": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 90,
+                        "description": "Percent chance a curse roll is shrugged off."
+                      },
+                      "goo": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 90,
+                        "description": "Percent chance a goo roll is shrugged off."
+                      }
+                    },
+                    "additionalProperties": false,
+                    "description": "Percent chance per ailment to ignore it; summed across worn pieces, 90 at most."
+                  },
+                  "stamina": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 120,
+                    "description": "Stamina gauge refilled per second, added to the refill."
+                  },
+                  "lightness": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 50,
+                    "description": "Percent off each swing's stamina cost."
+                  },
+                  "defence": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 99,
+                    "description": "Taken off each hit, with the character's own defence."
+                  },
+                  "run_cost": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 75,
+                    "description": "Percent off what a dodge_run drains."
+                  },
+                  "poise": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 8,
+                    "description": "Points of hits taken without a stagger (light hit 1, heavy 2)."
+                  },
+                  "bag": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 50,
+                    "description": "Item-bag slots added (the largest any party member wears counts; never past 100)."
+                  }
+                },
+                "additionalProperties": false,
+                "description": "Each effect is optional."
+              }
+            },
+            "required": [
+              "kind",
+              "name"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "uid": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Numbers the piece for good in this save; never reused."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "hat",
+              "tunic",
+              "gloves",
+              "boots",
+              "pouch"
+            ]
+          },
+          "rarity": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4
+          },
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 65535
+          },
+          "effects": {
+            "type": "object",
+            "properties": {
+              "guard": {
+                "type": "object",
+                "properties": {
+                  "freeze": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 90,
+                    "description": "Percent chance a freeze roll is shrugged off."
+                  },
+                  "poison": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 90,
+                    "description": "Percent chance a poison roll is shrugged off."
+                  },
+                  "curse": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 90,
+                    "description": "Percent chance a curse roll is shrugged off."
+                  },
+                  "goo": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 90,
+                    "description": "Percent chance a goo roll is shrugged off."
+                  }
+                },
+                "additionalProperties": false,
+                "description": "Percent chance per ailment to ignore it; summed across worn pieces, 90 at most."
+              },
+              "stamina": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 120,
+                "description": "Stamina gauge refilled per second, added to the refill."
+              },
+              "lightness": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 50,
+                "description": "Percent off each swing's stamina cost."
+              },
+              "defence": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 99,
+                "description": "Taken off each hit, with the character's own defence."
+              },
+              "run_cost": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 75,
+                "description": "Percent off what a dodge_run drains."
+              },
+              "poise": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 8,
+                "description": "Points of hits taken without a stagger (light hit 1, heavy 2)."
+              },
+              "bag": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 50,
+                "description": "Item-bag slots added (the largest any party member wears counts; never past 100)."
+              }
+            },
+            "additionalProperties": false,
+            "description": "Each effect is optional."
+          },
+          "worn_by": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Character id wearing it, or null in the bag."
+          },
+          "icon": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "icons/<stem>.png, or null for the kind's icon."
+          },
+          "color": {
+            "type": "object",
+            "properties": {
+              "r": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              },
+              "g": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              }
+            },
+            "required": [
+              "r",
+              "g",
+              "b"
+            ],
+            "additionalProperties": false,
+            "description": "A colour, each channel 0 to 255."
+          }
+        },
+        "required": [
+          "uid",
+          "kind",
+          "rarity",
+          "name",
+          "value",
+          "effects",
+          "worn_by",
+          "icon",
+          "color"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "kind is not one of the five; name is empty or over 32 bytes; rarity, value or an effect is out of range; an unknown field or ailment is named; icon or color is malformed."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded (title screen)."
+        },
+        {
+          "code": "failed",
+          "when": "The gear bag is full (99 pieces)."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local piece = assert(game.items.gear_give({ kind = \"boots\", name = \"Swift Boots\", rarity = 1, value = 180,\n  effects = { run_cost = 16, guard = { goo = 30 } } }))\nprint(piece.uid)",
+      "moonmod_notes": "ReadGearPiece then AddGear (game/gear.cpp); gear.json is written with the save.",
+      "source": "MoonMod docs/api/items-weapons.md#gear-chronicle; chronicle_adapter.cpp GiveGear",
+      "confidence": "from_code"
+    },
+    {
+      "name": "items.gear_page_set",
+      "summary": "Open the item board's Equipment tab and the gear slots on the hero page, with each kind's icon.",
+      "description": "Takes {icons = {hat, tunic, gloves, boots, pouch?}, parts?}, or {} to close everything. icons are png stems; the first four are required, and naming pouch adds a pouch slot. Opening adds an Equipment tab to the personal board (pick up, put back, trash a piece; the help box names the piece with rarity, price and effects) and replaces the character card with a hero page holding charm, weapon, shield and gear slots; a weapon dropped on the hand is equipped with the weapon menu's checks. While open, a native shop shows the Equipment tab so pieces can be sold for their value. parts (optional) draws each hero's own clothes in place of the icons: for a character id, each kind names frames of that character's menu model, as a list or as {draw, fit?, bare?, below?, turn?, tilt?}; bare frames are hidden on that character's models while nothing is worn in that slot. Not released when the mod unloads.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The page's icons and optional model parts; {} closes it.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "icons": {
+                "type": "object",
+                "properties": {
+                  "hat": {
+                    "type": "string",
+                    "description": "The stem of icons/<stem>.png that the mod provides with resources.override: 1-48 bytes, no path separators or dot.",
+                    "minLength": 1,
+                    "maxLength": 48
+                  },
+                  "tunic": {
+                    "type": "string",
+                    "description": "The stem of icons/<stem>.png that the mod provides with resources.override: 1-48 bytes, no path separators or dot.",
+                    "minLength": 1,
+                    "maxLength": 48
+                  },
+                  "gloves": {
+                    "type": "string",
+                    "description": "The stem of icons/<stem>.png that the mod provides with resources.override: 1-48 bytes, no path separators or dot.",
+                    "minLength": 1,
+                    "maxLength": 48
+                  },
+                  "boots": {
+                    "type": "string",
+                    "description": "The stem of icons/<stem>.png that the mod provides with resources.override: 1-48 bytes, no path separators or dot.",
+                    "minLength": 1,
+                    "maxLength": 48
+                  },
+                  "pouch": {
+                    "type": "string",
+                    "description": "The stem of icons/<stem>.png that the mod provides with resources.override: 1-48 bytes, no path separators or dot.",
+                    "minLength": 1,
+                    "maxLength": 48
+                  }
+                },
+                "required": [
+                  "hat",
+                  "tunic",
+                  "gloves",
+                  "boots"
+                ],
+                "additionalProperties": false
+              },
+              "parts": {
+                "type": "object",
+                "description": "By character id: {<kind> = frame names or {draw, fit, bare, below, turn, tilt}}.",
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "hat": {
+                      "oneOf": [
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 31
+                          },
+                          "minItems": 1,
+                          "maxItems": 8
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "draw": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 31
+                              },
+                              "minItems": 1,
+                              "maxItems": 8
+                            },
+                            "fit": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 31
+                              },
+                              "minItems": 1,
+                              "maxItems": 8
+                            },
+                            "bare": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 31
+                              },
+                              "minItems": 1,
+                              "maxItems": 8
+                            },
+                            "below": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 31
+                              },
+                              "minItems": 1,
+                              "maxItems": 8
+                            },
+                            "turn": {
+                              "type": "number",
+                              "minimum": -180,
+                              "maximum": 180
+                            },
+                            "tilt": {
+                              "type": "number",
+                              "minimum": -90,
+                              "maximum": 90
+                            }
+                          },
+                          "required": [
+                            "draw"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    },
+                    "tunic": {
+                      "oneOf": [
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 31
+                          },
+                          "minItems": 1,
+                          "maxItems": 8
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "draw": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 31
+                              },
+                              "minItems": 1,
+                              "maxItems": 8
+                            },
+                            "fit": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 31
+                              },
+                              "minItems": 1,
+                              "maxItems": 8
+                            },
+                            "bare": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 31
+                              },
+                              "minItems": 1,
+                              "maxItems": 8
+                            },
+                            "below": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 31
+                              },
+                              "minItems": 1,
+                              "maxItems": 8
+                            },
+                            "turn": {
+                              "type": "number",
+                              "minimum": -180,
+                              "maximum": 180
+                            },
+                            "tilt": {
+                              "type": "number",
+                              "minimum": -90,
+                              "maximum": 90
+                            }
+                          },
+                          "required": [
+                            "draw"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    },
+                    "gloves": {
+                      "oneOf": [
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 31
+                          },
+                          "minItems": 1,
+                          "maxItems": 8
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "draw": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 31
+                              },
+                              "minItems": 1,
+                              "maxItems": 8
+                            },
+                            "fit": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 31
+                              },
+                              "minItems": 1,
+                              "maxItems": 8
+                            },
+                            "bare": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 31
+                              },
+                              "minItems": 1,
+                              "maxItems": 8
+                            },
+                            "below": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 31
+                              },
+                              "minItems": 1,
+                              "maxItems": 8
+                            },
+                            "turn": {
+                              "type": "number",
+                              "minimum": -180,
+                              "maximum": 180
+                            },
+                            "tilt": {
+                              "type": "number",
+                              "minimum": -90,
+                              "maximum": 90
+                            }
+                          },
+                          "required": [
+                            "draw"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    },
+                    "boots": {
+                      "oneOf": [
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 31
+                          },
+                          "minItems": 1,
+                          "maxItems": 8
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "draw": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 31
+                              },
+                              "minItems": 1,
+                              "maxItems": 8
+                            },
+                            "fit": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 31
+                              },
+                              "minItems": 1,
+                              "maxItems": 8
+                            },
+                            "bare": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 31
+                              },
+                              "minItems": 1,
+                              "maxItems": 8
+                            },
+                            "below": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 31
+                              },
+                              "minItems": 1,
+                              "maxItems": 8
+                            },
+                            "turn": {
+                              "type": "number",
+                              "minimum": -180,
+                              "maximum": 180
+                            },
+                            "tilt": {
+                              "type": "number",
+                              "minimum": -90,
+                              "maximum": 90
+                            }
+                          },
+                          "required": [
+                            "draw"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    },
+                    "pouch": {
+                      "oneOf": [
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 31
+                          },
+                          "minItems": 1,
+                          "maxItems": 8
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "draw": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 31
+                              },
+                              "minItems": 1,
+                              "maxItems": 8
+                            },
+                            "fit": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 31
+                              },
+                              "minItems": 1,
+                              "maxItems": 8
+                            },
+                            "bare": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 31
+                              },
+                              "minItems": 1,
+                              "maxItems": 8
+                            },
+                            "below": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 31
+                              },
+                              "minItems": 1,
+                              "maxItems": 8
+                            },
+                            "turn": {
+                              "type": "number",
+                              "minimum": -180,
+                              "maximum": 180
+                            },
+                            "tilt": {
+                              "type": "number",
+                              "minimum": -90,
+                              "maximum": 90
+                            }
+                          },
+                          "required": [
+                            "draw"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "page"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "A field other than icons/parts is passed; icons lacks one of the first four kinds or names an unknown one; a stem is malformed; parts names an unknown kind, too many or too long frame names, or turn/tilt out of range."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "game.items.gear_page_set({ icons = { hat = \"gear_hat\", tunic = \"gear_tunic\", gloves = \"gear_gloves\", boots = \"gear_boots\" } })",
+      "moonmod_notes": "SetGearKindIcon, SetGearParts, SetGearPageOpen (game/gear.hpp); the item page code in battlemenu draws it.",
+      "source": "MoonMod docs/api/items-weapons.md#gear-chronicle; chronicle_adapter.cpp SetGearPage",
+      "confidence": "from_code"
+    },
+    {
+      "name": "items.gear_stock_set",
+      "summary": "Stock a shop with gear pieces to buy, beside its own goods.",
+      "description": "Takes {shop, goods}. shop is the shop's number as shops.* uses it (0-17 for the game's own; any 0-255 is accepted). goods is up to 10 pieces, each as items.gear_give takes it plus price (0-65535 Gilda; its value when left out); {shop, goods = {}} takes the shop's gear away. The pieces lie in the shop's empty cells after its own goods; buying one moves it into the gear bag (refused past a full bag or a thin wallet) and it is gone from that shop until stocked again. Shown only while the gear page is open. Stock lasts for the session, not the save, and is not released when the mod unloads.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The shop and its gear.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "shop": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              },
+              "goods": {
+                "type": "array",
+                "maxItems": 10,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "hat",
+                        "tunic",
+                        "gloves",
+                        "boots",
+                        "pouch"
+                      ]
+                    },
+                    "name": {
+                      "type": "string",
+                      "description": "1-32 bytes.",
+                      "minLength": 1,
+                      "maxLength": 32
+                    },
+                    "rarity": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 4,
+                      "description": "0 common, 1 uncommon, 2 rare, 3 epic, 4 legendary.",
+                      "default": 0
+                    },
+                    "value": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 65535,
+                      "description": "Gilda it sells for.",
+                      "default": 0
+                    },
+                    "icon": {
+                      "type": "string",
+                      "description": "The stem of icons/<stem>.png that the mod provides with resources.override: 1-48 bytes, no path separators or dot.",
+                      "minLength": 1,
+                      "maxLength": 48
+                    },
+                    "color": {
+                      "type": "object",
+                      "properties": {
+                        "r": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 255
+                        },
+                        "g": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 255
+                        },
+                        "b": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 255
+                        }
+                      },
+                      "required": [
+                        "r",
+                        "g",
+                        "b"
+                      ],
+                      "additionalProperties": false,
+                      "description": "A colour, each channel 0 to 255."
+                    },
+                    "effects": {
+                      "type": "object",
+                      "properties": {
+                        "guard": {
+                          "type": "object",
+                          "properties": {
+                            "freeze": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 90,
+                              "description": "Percent chance a freeze roll is shrugged off."
+                            },
+                            "poison": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 90,
+                              "description": "Percent chance a poison roll is shrugged off."
+                            },
+                            "curse": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 90,
+                              "description": "Percent chance a curse roll is shrugged off."
+                            },
+                            "goo": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 90,
+                              "description": "Percent chance a goo roll is shrugged off."
+                            }
+                          },
+                          "additionalProperties": false,
+                          "description": "Percent chance per ailment to ignore it; summed across worn pieces, 90 at most."
+                        },
+                        "stamina": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 120,
+                          "description": "Stamina gauge refilled per second, added to the refill."
+                        },
+                        "lightness": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 50,
+                          "description": "Percent off each swing's stamina cost."
+                        },
+                        "defence": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 99,
+                          "description": "Taken off each hit, with the character's own defence."
+                        },
+                        "run_cost": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 75,
+                          "description": "Percent off what a dodge_run drains."
+                        },
+                        "poise": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 8,
+                          "description": "Points of hits taken without a stagger (light hit 1, heavy 2)."
+                        },
+                        "bag": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 50,
+                          "description": "Item-bag slots added (the largest any party member wears counts; never past 100)."
+                        }
+                      },
+                      "additionalProperties": false,
+                      "description": "Each effect is optional."
+                    },
+                    "price": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 65535
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "name"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "shop",
+              "goods"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "shop": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
+          "goods": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10,
+            "description": "Pieces now stocked."
+          }
+        },
+        "required": [
+          "shop",
+          "goods"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "shop or goods is missing or another field is passed; more than 10 goods; a piece or price is malformed (the message names which)."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "game.items.gear_stock_set({ shop = 3, goods = { { kind = \"hat\", name = \"Wide Brim\", value = 90, price = 150 } } })",
+      "moonmod_notes": "SetGearStock(shop_no, goods) (game/gear.hpp); the shop board draws and sells them.",
+      "source": "MoonMod docs/api/items-weapons.md#gear-chronicle; chronicle_adapter.cpp StockGear",
+      "confidence": "from_code"
+    },
+    {
+      "name": "items.gear_equip",
+      "summary": "Put a gear piece on a character; what they wore in that slot goes to the bag.",
+      "description": "Takes {uid, character?}. character is a character id or \"active\" (the default). The piece is taken off whoever wore it and put in its kind's slot; the piece it replaces goes to the bag. The item bag is resized for pouches straight after. Returns the whole gear state.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The piece and who wears it.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "uid": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 4294967295
+              },
+              "character": {
+                "type": "string",
+                "description": "A character id or \"active\" (the default).",
+                "default": "active"
+              }
+            },
+            "required": [
+              "uid"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "pieces": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "uid": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "Numbers the piece for good in this save; never reused."
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "hat",
+                    "tunic",
+                    "gloves",
+                    "boots",
+                    "pouch"
+                  ]
+                },
+                "rarity": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4
+                },
+                "name": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 65535
+                },
+                "effects": {
+                  "type": "object",
+                  "properties": {
+                    "guard": {
+                      "type": "object",
+                      "properties": {
+                        "freeze": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 90,
+                          "description": "Percent chance a freeze roll is shrugged off."
+                        },
+                        "poison": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 90,
+                          "description": "Percent chance a poison roll is shrugged off."
+                        },
+                        "curse": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 90,
+                          "description": "Percent chance a curse roll is shrugged off."
+                        },
+                        "goo": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 90,
+                          "description": "Percent chance a goo roll is shrugged off."
+                        }
+                      },
+                      "additionalProperties": false,
+                      "description": "Percent chance per ailment to ignore it; summed across worn pieces, 90 at most."
+                    },
+                    "stamina": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 120,
+                      "description": "Stamina gauge refilled per second, added to the refill."
+                    },
+                    "lightness": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 50,
+                      "description": "Percent off each swing's stamina cost."
+                    },
+                    "defence": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 99,
+                      "description": "Taken off each hit, with the character's own defence."
+                    },
+                    "run_cost": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 75,
+                      "description": "Percent off what a dodge_run drains."
+                    },
+                    "poise": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 8,
+                      "description": "Points of hits taken without a stagger (light hit 1, heavy 2)."
+                    },
+                    "bag": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 50,
+                      "description": "Item-bag slots added (the largest any party member wears counts; never past 100)."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "description": "Each effect is optional."
+                },
+                "worn_by": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Character id wearing it, or null in the bag."
+                },
+                "icon": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "icons/<stem>.png, or null for the kind's icon."
+                },
+                "color": {
+                  "type": "object",
+                  "properties": {
+                    "r": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 255
+                    },
+                    "g": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 255
+                    },
+                    "b": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 255
+                    }
+                  },
+                  "required": [
+                    "r",
+                    "g",
+                    "b"
+                  ],
+                  "additionalProperties": false,
+                  "description": "A colour, each channel 0 to 255."
+                }
+              },
+              "required": [
+                "uid",
+                "kind",
+                "rarity",
+                "name",
+                "value",
+                "effects",
+                "worn_by",
+                "icon",
+                "color"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "bag": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Pieces in the gear bag (not worn)."
+          },
+          "bag_max": {
+            "const": 99
+          },
+          "worn": {
+            "type": "object",
+            "description": "By character id.",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "slots": {
+                  "type": "object",
+                  "properties": {
+                    "hat": {
+                      "oneOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "tunic": {
+                      "oneOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "gloves": {
+                      "oneOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "boots": {
+                      "oneOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "pouch": {
+                      "oneOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "description": "uid worn in each slot."
+                },
+                "effects": {
+                  "type": "object",
+                  "properties": {
+                    "guard": {
+                      "type": "object",
+                      "properties": {
+                        "freeze": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 90,
+                          "description": "Percent chance a freeze roll is shrugged off."
+                        },
+                        "poison": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 90,
+                          "description": "Percent chance a poison roll is shrugged off."
+                        },
+                        "curse": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 90,
+                          "description": "Percent chance a curse roll is shrugged off."
+                        },
+                        "goo": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 90,
+                          "description": "Percent chance a goo roll is shrugged off."
+                        }
+                      },
+                      "additionalProperties": false,
+                      "description": "Percent chance per ailment to ignore it; summed across worn pieces, 90 at most."
+                    },
+                    "stamina": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 120,
+                      "description": "Stamina gauge refilled per second, added to the refill."
+                    },
+                    "lightness": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 50,
+                      "description": "Percent off each swing's stamina cost."
+                    },
+                    "defence": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 99,
+                      "description": "Taken off each hit, with the character's own defence."
+                    },
+                    "run_cost": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 75,
+                      "description": "Percent off what a dodge_run drains."
+                    },
+                    "poise": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 8,
+                      "description": "Points of hits taken without a stagger (light hit 1, heavy 2)."
+                    },
+                    "bag": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 50,
+                      "description": "Item-bag slots added (the largest any party member wears counts; never past 100)."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "description": "Each effect is optional."
+                }
+              },
+              "required": [
+                "slots",
+                "effects"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "page": {
+            "type": "boolean",
+            "description": "Whether the gear page is open (items.gear_page_set)."
+          },
+          "bag_slots": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Item-bag slots the engine has added for worn pouches."
+          }
+        },
+        "required": [
+          "pieces",
+          "bag",
+          "bag_max",
+          "worn",
+          "page",
+          "bag_slots"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "uid names no piece, or character is not a character id / \"active\" (or no save is loaded for \"active\")."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "game.items.gear_equip({ uid = piece.uid, character = \"xiao\" })",
+      "moonmod_notes": "EquipGear(chara, uid) then GearSyncBag(item_pack).",
+      "source": "MoonMod docs/api/items-weapons.md#gear-chronicle; chronicle_adapter.cpp EquipGearPiece",
+      "confidence": "from_code"
+    },
+    {
+      "name": "items.gear_unequip",
+      "summary": "Take a character's gear piece in one slot off into the bag.",
+      "description": "Takes {kind, character?} (\"active\" by default). Moves the worn piece of that kind to the gear bag and resizes the item bag for pouches. Returns the whole gear state.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The slot and whose.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "hat",
+                  "tunic",
+                  "gloves",
+                  "boots",
+                  "pouch"
+                ]
+              },
+              "character": {
+                "type": "string",
+                "description": "A character id or \"active\" (the default).",
+                "default": "active"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "pieces": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "uid": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "Numbers the piece for good in this save; never reused."
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "hat",
+                    "tunic",
+                    "gloves",
+                    "boots",
+                    "pouch"
+                  ]
+                },
+                "rarity": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4
+                },
+                "name": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 65535
+                },
+                "effects": {
+                  "type": "object",
+                  "properties": {
+                    "guard": {
+                      "type": "object",
+                      "properties": {
+                        "freeze": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 90,
+                          "description": "Percent chance a freeze roll is shrugged off."
+                        },
+                        "poison": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 90,
+                          "description": "Percent chance a poison roll is shrugged off."
+                        },
+                        "curse": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 90,
+                          "description": "Percent chance a curse roll is shrugged off."
+                        },
+                        "goo": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 90,
+                          "description": "Percent chance a goo roll is shrugged off."
+                        }
+                      },
+                      "additionalProperties": false,
+                      "description": "Percent chance per ailment to ignore it; summed across worn pieces, 90 at most."
+                    },
+                    "stamina": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 120,
+                      "description": "Stamina gauge refilled per second, added to the refill."
+                    },
+                    "lightness": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 50,
+                      "description": "Percent off each swing's stamina cost."
+                    },
+                    "defence": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 99,
+                      "description": "Taken off each hit, with the character's own defence."
+                    },
+                    "run_cost": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 75,
+                      "description": "Percent off what a dodge_run drains."
+                    },
+                    "poise": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 8,
+                      "description": "Points of hits taken without a stagger (light hit 1, heavy 2)."
+                    },
+                    "bag": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 50,
+                      "description": "Item-bag slots added (the largest any party member wears counts; never past 100)."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "description": "Each effect is optional."
+                },
+                "worn_by": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Character id wearing it, or null in the bag."
+                },
+                "icon": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "icons/<stem>.png, or null for the kind's icon."
+                },
+                "color": {
+                  "type": "object",
+                  "properties": {
+                    "r": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 255
+                    },
+                    "g": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 255
+                    },
+                    "b": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 255
+                    }
+                  },
+                  "required": [
+                    "r",
+                    "g",
+                    "b"
+                  ],
+                  "additionalProperties": false,
+                  "description": "A colour, each channel 0 to 255."
+                }
+              },
+              "required": [
+                "uid",
+                "kind",
+                "rarity",
+                "name",
+                "value",
+                "effects",
+                "worn_by",
+                "icon",
+                "color"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "bag": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Pieces in the gear bag (not worn)."
+          },
+          "bag_max": {
+            "const": 99
+          },
+          "worn": {
+            "type": "object",
+            "description": "By character id.",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "slots": {
+                  "type": "object",
+                  "properties": {
+                    "hat": {
+                      "oneOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "tunic": {
+                      "oneOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "gloves": {
+                      "oneOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "boots": {
+                      "oneOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "pouch": {
+                      "oneOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "description": "uid worn in each slot."
+                },
+                "effects": {
+                  "type": "object",
+                  "properties": {
+                    "guard": {
+                      "type": "object",
+                      "properties": {
+                        "freeze": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 90,
+                          "description": "Percent chance a freeze roll is shrugged off."
+                        },
+                        "poison": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 90,
+                          "description": "Percent chance a poison roll is shrugged off."
+                        },
+                        "curse": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 90,
+                          "description": "Percent chance a curse roll is shrugged off."
+                        },
+                        "goo": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 90,
+                          "description": "Percent chance a goo roll is shrugged off."
+                        }
+                      },
+                      "additionalProperties": false,
+                      "description": "Percent chance per ailment to ignore it; summed across worn pieces, 90 at most."
+                    },
+                    "stamina": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 120,
+                      "description": "Stamina gauge refilled per second, added to the refill."
+                    },
+                    "lightness": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 50,
+                      "description": "Percent off each swing's stamina cost."
+                    },
+                    "defence": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 99,
+                      "description": "Taken off each hit, with the character's own defence."
+                    },
+                    "run_cost": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 75,
+                      "description": "Percent off what a dodge_run drains."
+                    },
+                    "poise": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 8,
+                      "description": "Points of hits taken without a stagger (light hit 1, heavy 2)."
+                    },
+                    "bag": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 50,
+                      "description": "Item-bag slots added (the largest any party member wears counts; never past 100)."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "description": "Each effect is optional."
+                }
+              },
+              "required": [
+                "slots",
+                "effects"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "page": {
+            "type": "boolean",
+            "description": "Whether the gear page is open (items.gear_page_set)."
+          },
+          "bag_slots": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Item-bag slots the engine has added for worn pouches."
+          }
+        },
+        "required": [
+          "pieces",
+          "bag",
+          "bag_max",
+          "worn",
+          "page",
+          "bag_slots"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "kind or character is not valid."
+        },
+        {
+          "code": "failed",
+          "when": "Nothing is worn there, or the gear bag is full."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "game.items.gear_unequip({ kind = \"boots\" })",
+      "moonmod_notes": "UnequipGear(chara, kind) then GearSyncBag.",
+      "source": "MoonMod docs/api/items-weapons.md#gear-chronicle; chronicle_adapter.cpp UnequipGearPiece",
+      "confidence": "from_code"
+    },
+    {
+      "name": "items.gear_remove",
+      "summary": "Take a gear piece away, optionally selling it for its value.",
+      "description": "Takes {uid, sell?}. Removes the piece whether worn or in the bag. With sell = true its value is added to the wallet, stopping at the wallet's 65535, and the result says how much was added.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The piece.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "uid": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 4294967295
+              },
+              "sell": {
+                "type": "boolean",
+                "default": false
+              }
+            },
+            "required": [
+              "uid"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "uid": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "money": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Gilda added (0 unless sold)."
+          }
+        },
+        "required": [
+          "uid",
+          "money"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "uid names no piece, sell is not a boolean, or another field is passed."
+        },
+        {
+          "code": "failed",
+          "when": "sell = true with no save loaded."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local sold = assert(game.items.gear_remove({ uid = piece.uid, sell = true }))\nprint(\"got\", sold.money)",
+      "moonmod_notes": "RemoveGear(uid); CDngStatusData::money += value, clamped to 65535; GearSyncBag.",
+      "source": "MoonMod docs/api/items-weapons.md#gear-chronicle; chronicle_adapter.cpp RemoveGearPiece",
+      "confidence": "from_code"
+    },
+    {
+      "name": "items.quick_slot_select",
+      "summary": "Select one of the three dungeon quick-item slots, as the player would.",
+      "description": "Takes {slot = 1..3}. Changes which quick slot is selected, only during active dungeon play and only for a slot holding an item. Nothing is used.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "Which quick slot.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "slot": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 3
+              }
+            },
+            "required": [
+              "slot"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "slot": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3
+          },
+          "item_no": {
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "slot",
+          "item_no",
+          "id",
+          "count"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "slot is missing, not an integer, outside 1..3, or another field is passed."
+        },
+        {
+          "code": "failed",
+          "when": "Not in active dungeon play (no dungeon inventory, a menu or cutscene is up), or the slot is empty."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "assert(game.items.quick_slot_select({ slot = 2 }))",
+      "moonmod_notes": "Writes itemNowSel and activeItem.now after checking BtGameModeFlag == BT_GAME_MODE_PLAY and gameTask == GAME_TASK_PLAY.",
+      "source": "MoonMod docs/api/items-weapons.md#built-in-items-quick-slots-and-charm-slots-chronicle; chronicle_adapter.cpp SelectQuickItemSlot",
+      "confidence": "from_code"
+    },
+    {
+      "name": "items.quick_slot_use",
+      "summary": "Select a dungeon quick-item slot and press the item button for it.",
+      "description": "Same as items.quick_slot_select, then queues the game's ordinary action-button item use for a moment, so the animation, consumption and effect are the game's own (and the game may still decline it).",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "Which quick slot.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "slot": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 3
+              }
+            },
+            "required": [
+              "slot"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "slot": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3
+          },
+          "item_no": {
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "use_requested": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "slot",
+          "item_no",
+          "id",
+          "count",
+          "use_requested"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "slot is missing, not an integer, outside 1..3, or another field is passed."
+        },
+        {
+          "code": "failed",
+          "when": "Not in active dungeon play (no dungeon inventory, a menu or cutscene is up), or the slot is empty."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "assert(game.items.quick_slot_use({ slot = 2 }))",
+      "moonmod_notes": "SelectQuickItemSlot then MoonModRequestQuickItemUse, which the dungeon input loop turns into an item-button press.",
+      "source": "MoonMod docs/api/items-weapons.md#built-in-items-quick-slots-and-charm-slots-chronicle; chronicle_adapter.cpp UseQuickItemSlot",
+      "confidence": "from_code"
+    }
+  ],
+  "events": [
+    {
+      "name": "game.item_used",
+      "summary": "A mod's items.use call completed.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "source_mod": {
+            "type": "string",
+            "description": "The mod that called items.use."
+          },
+          "frame": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "item_no": {
+            "type": "integer"
+          },
+          "target": {
+            "type": "string"
+          },
+          "character": {
+            "type": "string"
+          },
+          "effect": {
+            "type": "string"
+          },
+          "cured_status": {
+            "type": "string"
+          },
+          "consumed": {
+            "type": "integer"
+          },
+          "remaining": {
+            "type": "integer"
+          },
+          "healed": {
+            "type": "number"
+          },
+          "healing": {
+            "type": "integer"
+          },
+          "water_restored": {
+            "type": "number"
+          },
+          "effects_applied": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "source_mod",
+          "frame"
+        ],
+        "additionalProperties": false
+      },
+      "when": "After a successful items.use, queued and delivered to every mod at the next runtime pump; carries the call's scalar result fields that are present."
+    },
+    {
+      "name": "game.item_given",
+      "summary": "An item or weapon was added through items.give or weapons.give.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "item",
+              "weapon"
+            ]
+          },
+          "source_mod": {
+            "type": "string"
+          },
+          "frame": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "native_item_no": {
+            "type": "integer"
+          },
+          "requested": {
+            "type": "integer"
+          },
+          "added": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "boolean",
+                "const": true
+              }
+            ]
+          },
+          "slot": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10,
+            "description": "weapons.give: the weapon slot it went into."
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "source_mod",
+          "frame",
+          "added"
+        ],
+        "additionalProperties": false
+      },
+      "when": "After a successful items.give or weapons.give that added at least one, queued for every mod at the next runtime pump. Not sent when nothing fit."
+    },
+    {
+      "name": "game.item_picked_up",
+      "summary": "A native dungeon pickup (or a found weapon) went into the inventory.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "item",
+              "weapon"
+            ]
+          },
+          "native_item_no": {
+            "type": "integer"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "source": {
+            "const": "native"
+          },
+          "frame": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "character": {
+            "type": "integer",
+            "description": "Dark Cloud weapons: the character index whose row it went to."
+          },
+          "slot": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10,
+            "description": "Dark Cloud weapons: the slot."
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "native_item_no",
+          "count",
+          "source",
+          "frame"
+        ],
+        "additionalProperties": false
+      },
+      "when": "When the game itself adds a picked-up item or weapon (floor pickups, chests, keys, town finds), queued for every mod at the next runtime pump."
+    },
+    {
+      "name": "game.item_removed",
+      "summary": "An item was removed through items.remove.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "source_mod": {
+            "type": "string"
+          },
+          "frame": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "requested": {
+            "type": "integer"
+          },
+          "removed": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "remaining": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "id",
+          "source_mod",
+          "frame",
+          "removed"
+        ],
+        "additionalProperties": false
+      },
+      "when": "After a successful items.remove that removed at least one, queued for every mod at the next runtime pump."
+    }
+  ]
+}

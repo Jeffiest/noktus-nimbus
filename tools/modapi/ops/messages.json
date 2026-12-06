@@ -1,0 +1,358 @@
+{
+  "schema_version": 1,
+  "kind": "api_domain",
+  "domain": "messages",
+  "summary": "Short messages players leave for each other at places a mod names, carried by a folder the player shares (no server), with good/poor ratings.",
+  "operations": [
+    {
+      "name": "messages.post",
+      "summary": "Leave a short message at a place this mod names, for the players who share the messages folder.",
+      "description": "Leaves a message at a place. There is no server: each message is a small file in the messages folder the player chose (the DC_MESSAGES_DIR environment variable, else the path on the first line of <save>/moonmod/messages-folder.txt, else <save>/moonmod/messages, which is the player's own only); a folder a sync service shares carries everyone's. No call takes a path. The player is a random 12-hex id kept in <save>/moonmod/messages-author.txt. The message is written whole as <player>-<8 hex>.json with the calling mod's id, the place, the text and the time (Unix seconds). A player keeps at most 300 messages. Messages stay in the folder after the mod unloads.",
+      "phase": "any",
+      "permission": "storage.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "Place and text.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "place": {
+                "type": "string",
+                "pattern": "^[a-z0-9:_.-]{1,64}$",
+                "description": "A spot every player's game has, named by the mod."
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120,
+                "description": "Printable ASCII (0x20-0x7E), not only spaces."
+              }
+            },
+            "additionalProperties": true,
+            "required": [
+              "place",
+              "text"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{12}-[0-9a-f]{8}$",
+            "description": "'<player 12 hex>-<8 hex>'."
+          },
+          "shared": {
+            "type": "boolean",
+            "description": "The folder is one the player chose (not the private default)."
+          }
+        },
+        "required": [
+          "id",
+          "shared"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not one table, place not 1-64 of a-z 0-9 : _ . -, or text not 1-120 printable ASCII."
+        },
+        {
+          "code": "failed",
+          "when": "The player already keeps 300 messages."
+        },
+        {
+          "code": "failed",
+          "when": "The folder can't be made or written, or a link stands in it."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local r = assert(game.messages.post({place = \"vigil:shrine:3\", text = \"Be wary of the left path\"}))",
+      "moonmod_notes": "moonmod::messages::Post (messages_moonmod.cpp): WriteWhole writes beside the file and renames over it so a sync service never carries half a file.",
+      "source": "MoonMod docs/api/online.md#messages-players-leave-for-each-other-messages-chronicle; messages_moonmod.cpp Post",
+      "confidence": "from_code"
+    },
+    {
+      "name": "messages.list",
+      "summary": "The messages this mod's players left at some places, best rated first.",
+      "description": "Lists the calling mod's messages (only messages the same mod left) at one place or up to 32 places, best rated first (good minus poor), then newest, at most 50. Other players' files are untrusted: at most 4000 files are read per list, a message file over 2 KB, a link, or anything malformed is left out, and nobody's rating of their own message counts. Show text as text.",
+      "phase": "any",
+      "permission": "storage.read",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "One place or several.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "place": {
+                "type": "string",
+                "pattern": "^[a-z0-9:_.-]{1,64}$",
+                "description": "A spot every player's game has, named by the mod."
+              },
+              "places": {
+                "type": "array",
+                "maxItems": 32,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9:_.-]{1,64}$",
+                  "description": "A spot every player's game has, named by the mod."
+                }
+              }
+            },
+            "additionalProperties": true
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "messages": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{12}-[0-9a-f]{8}$",
+                  "description": "'<player 12 hex>-<8 hex>'."
+                },
+                "place": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "at": {
+                  "type": "integer",
+                  "description": "Unix seconds."
+                },
+                "good": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "poor": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "mine": {
+                  "type": "boolean"
+                },
+                "rated": {
+                  "type": "integer",
+                  "enum": [
+                    -1,
+                    0,
+                    1
+                  ],
+                  "description": "This player's rating of it."
+                }
+              },
+              "required": [
+                "id",
+                "place",
+                "text",
+                "at",
+                "good",
+                "poor",
+                "mine",
+                "rated"
+              ]
+            }
+          },
+          "shared": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "messages",
+          "shared"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Neither place nor places, places not a list of at most 32 strings, or a place not 1-64 of a-z 0-9 : _ . -."
+        },
+        {
+          "code": "invalid_argument",
+          "when": "The player's id file can't be written."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "for _, m in ipairs(assert(game.messages.list({place = \"vigil:shrine:3\"})).messages) do\n  print(m.text, m.good, m.poor)\nend",
+      "moonmod_notes": "moonmod::messages::List scans <id>.json and <player>.ratings.json files; sorts by score then at.",
+      "source": "MoonMod docs/api/online.md#messages-players-leave-for-each-other-messages-chronicle; messages_moonmod.cpp List",
+      "confidence": "from_code"
+    },
+    {
+      "name": "messages.rate",
+      "summary": "Rate another player's message good or poor, or take the rating back.",
+      "description": "Rates another player's message: 1 good, -1 poor, 0 takes this player's rating back. Not one's own. Ratings are kept in this player's own <player>.ratings.json, at most 4000. Works for any message id, listed or not.",
+      "phase": "any",
+      "permission": "storage.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "Message and rating.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{12}-[0-9a-f]{8}$",
+                "description": "'<player 12 hex>-<8 hex>'."
+              },
+              "rating": {
+                "type": "integer",
+                "enum": [
+                  -1,
+                  0,
+                  1
+                ]
+              }
+            },
+            "additionalProperties": true,
+            "required": [
+              "id",
+              "rating"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{12}-[0-9a-f]{8}$",
+            "description": "'<player 12 hex>-<8 hex>'."
+          },
+          "rating": {
+            "type": "integer",
+            "enum": [
+              -1,
+              0,
+              1
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "rating"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "rating missing or not an integer."
+        },
+        {
+          "code": "failed",
+          "when": "id is not a message id, or rating not 1, -1 or 0."
+        },
+        {
+          "code": "failed",
+          "when": "The message is this player's own."
+        },
+        {
+          "code": "failed",
+          "when": "This player already rated 4000 messages (a new one only), or the folder can't be written."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "game.messages.rate({id = m.id, rating = 1})",
+      "moonmod_notes": "moonmod::messages::Rate rewrites the ratings file whole.",
+      "source": "MoonMod docs/api/online.md#messages-players-leave-for-each-other-messages-chronicle; messages_moonmod.cpp Rate",
+      "confidence": "from_code"
+    },
+    {
+      "name": "messages.remove",
+      "summary": "Take back one of this player's own messages.",
+      "description": "Takes back (deletes the file of) one of this player's own messages, whichever mod left it.",
+      "phase": "any",
+      "permission": "storage.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "Which.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{12}-[0-9a-f]{8}$",
+                "description": "'<player 12 hex>-<8 hex>'."
+              }
+            },
+            "additionalProperties": true,
+            "required": [
+              "id"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "removed": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{12}-[0-9a-f]{8}$",
+            "description": "'<player 12 hex>-<8 hex>'."
+          }
+        },
+        "required": [
+          "removed"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not one table."
+        },
+        {
+          "code": "failed",
+          "when": "id is not a message id, the message is another player's, or no such message of this player's exists."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "game.messages.remove({id = my_id})",
+      "moonmod_notes": "moonmod::messages::Remove: std::filesystem::remove after checking the id's player prefix and that no link stands in the path.",
+      "source": "MoonMod docs/api/online.md#messages-players-leave-for-each-other-messages-chronicle; messages_moonmod.cpp Remove",
+      "confidence": "from_code"
+    }
+  ],
+  "events": []
+}

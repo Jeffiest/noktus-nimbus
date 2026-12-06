@@ -1,0 +1,224 @@
+{
+  "schema_version": 1,
+  "kind": "api_domain",
+  "domain": "text",
+  "summary": "The game's own messages, by their language-file key: reading them and replacing them while a mod is loaded.",
+  "operations": [
+    {
+      "name": "text.get",
+      "summary": "Read a game message by its language-file key, and whether a mod, the language file or the disc gives it.",
+      "description": "Reads a game message by its language-file key and says where its text comes from: a mod that set it ('mod:<id>'), the language file, or the disc (then text is null, as the disc's own encoding is not given back).",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "description": "The message's language-file key: the message file key, a dot and the message id, e.g. dun.message.old_data.dungeon.0.",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "key"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The text in the language files' notation, or null when only the disc has it."
+          },
+          "source": {
+            "type": "string",
+            "description": "'mod:<mod id>', 'language file' or 'disc'."
+          }
+        },
+        "required": [
+          "key",
+          "text",
+          "source"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "key is missing or not a string, or any other field is given."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local msg = assert(game.text.get({key = \"dun.message.old_data.dungeon.0\"}))\nprint(msg.source, msg.text)",
+      "moonmod_notes": "Reads the port's localization table (LocalizeGetText), which mod text overlays.",
+      "source": "MoonMod docs/api/assets.md#game-text-text-chronicle; chronicle_adapter.cpp GetText",
+      "confidence": "from_code"
+    },
+    {
+      "name": "text.set",
+      "summary": "Set a game message by its language-file key; applies when its file next loads.",
+      "description": "Replaces a game message, over the language file's text, for as long as the mod is loaded. text is up to 4096 bytes in the language files' notation ({insert1}, {cyan}, {page} ...). It applies when the message's file next loads, which for most messages is the next scene. Two mods cannot set the same message; the same mod may set it again. Unloading the mod takes all its messages back.",
+      "phase": "content",
+      "permission": "content.register",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "description": "The message's language-file key: the message file key, a dot and the message id, e.g. dun.message.old_data.dungeon.0.",
+                "minLength": 1
+              },
+              "text": {
+                "type": "string",
+                "maxLength": 4096
+              }
+            },
+            "required": [
+              "key",
+              "text"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "applies": {
+            "const": "when the message file next loads"
+          }
+        },
+        "required": [
+          "key",
+          "applies"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Unknown fields, text missing or over 4096 bytes, or key is not a message file key, a dot and a message id."
+        },
+        {
+          "code": "failed",
+          "when": "Another mod already sets this message."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": {
+        "kind": "text_override",
+        "note": "MoonMod takes one string; a datapack can carry one per language as Noktus's lang files do.",
+        "example": {
+          "schema_version": 1,
+          "kind": "text_override",
+          "id": "my_mod:found_jar",
+          "key": "dun.message.old_data.dungeon.0",
+          "text": {
+            "en_gb": "{icon-jar}\"{insert1}\" found!",
+            "de_de": "{icon-jar}\"{insert1}\" gefunden!"
+          }
+        }
+      },
+      "example": "game.text.set({key = \"dun.message.old_data.dungeon.0\", text = \"{icon-jar}\\\"{insert1}\\\" found!\"})",
+      "moonmod_notes": "Stored through LocalizeSetModText, which the message loader consults when it builds a .mes file's strings.",
+      "source": "MoonMod docs/api/assets.md#game-text-text-chronicle; chronicle_adapter.cpp SetText",
+      "confidence": "from_code"
+    },
+    {
+      "name": "text.clear",
+      "summary": "Take back a game message this mod set.",
+      "description": "Takes back a message this mod set; the language file's (or disc's) text returns when the message file next loads.",
+      "phase": "content",
+      "permission": "content.register",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "description": "The message's language-file key: the message file key, a dot and the message id, e.g. dun.message.old_data.dungeon.0.",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "key"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "applies": {
+            "const": "when the message file next loads"
+          }
+        },
+        "required": [
+          "key",
+          "applies"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Unknown fields, or this mod does not set that message."
+        },
+        {
+          "code": "failed",
+          "when": "Another mod sets this message."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "game.text.clear({key = \"dun.message.old_data.dungeon.0\"})",
+      "moonmod_notes": "LocalizeSetModText(key, nothing).",
+      "source": "MoonMod docs/api/assets.md#game-text-text-chronicle; chronicle_adapter.cpp SetText",
+      "confidence": "from_code"
+    }
+  ],
+  "events": []
+}

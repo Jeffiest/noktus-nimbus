@@ -1,0 +1,1044 @@
+{
+  "schema_version": 1,
+  "kind": "api_domain",
+  "domain": "render",
+  "summary": "What a mod puts on the HUD (text lines, bars, icons, the floor plate's label, the target bar and meter) and the dungeon and town cameras.",
+  "operations": [
+    {
+      "name": "render.layer_register",
+      "summary": "Register a bounded owner-scoped HUD text layer.",
+      "description": "Registers or updates one owner-scoped line of HUD text. text is 1-48 characters of ASCII letters, digits, space and . , : ; / ( ) + - _ % ' [ ] ? ~. In a Dark Cloud dungeon the lines are drawn in the game's own lettering in the top-left HUD, under the life, weapon and water block and any HUD bars; elsewhere (and in Dark Chronicle) as overlay lines starting 16% down the screen. HUD text layers, HUD bars and diagnostic overlays (debug.overlay_register) share one table of entries: MoonMod's code allows 12 entries (its messages and docs still say four) and ids cannot be reused across the three kinds. Text only, screen space; no shapes, textures or draw callbacks. Removed when the mod unloads.",
+      "phase": "render",
+      "permission": "content.register",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Local id (or qualified with this mod's own namespace).",
+                "minLength": 1
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 48
+              }
+            },
+            "required": [
+              "id",
+              "text"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Qualified id."
+          },
+          "text": {
+            "type": "string"
+          },
+          "status": {
+            "const": "registered"
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "status"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {id, text}, an id outside this mod's namespace, text empty, over 48 characters or using unsupported characters, or the id is used by a diagnostic overlay."
+        },
+        {
+          "code": "failed",
+          "when": "The shared overlay/layer/bar table is full."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "assert(game.render.layer_register({id = \"status\", text = \"HP 24/30\"}))",
+      "moonmod_notes": "Entry in the adapter's overlay table, drawn by the dungeon HUD pass or the host overlay presenter. MoonMod drew this with the game's own HUD routines on the Kazarov gfx PS2-style renderer, which Noktus replaced; only the behaviour carries over.",
+      "source": "MoonMod docs/api/ui.md#hud-text-layers-icons-and-the-floor-label-renderlayer_; chronicle_adapter.cpp RegisterRenderLayer",
+      "confidence": "from_code"
+    },
+    {
+      "name": "render.layer_remove",
+      "summary": "Remove a HUD text layer owned by this mod.",
+      "description": "Removes one of this mod's HUD text layers.",
+      "phase": "render",
+      "permission": "content.register",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Local id (or qualified with this mod's own namespace).",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "removed": {
+            "const": true
+          }
+        },
+        "required": [
+          "id",
+          "removed"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {id}, an id outside this mod's namespace, or no such layer of this mod."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "assert(game.render.layer_remove({id = \"status\"}))",
+      "moonmod_notes": "Erases the overlay-table entry.",
+      "source": "MoonMod docs/api/ui.md#hud-text-layers-icons-and-the-floor-label-renderlayer_; chronicle_adapter.cpp RemoveRenderLayer",
+      "confidence": "from_code"
+    },
+    {
+      "name": "render.target_bar_set",
+      "summary": "Draw the locked target's wider HP bar, with a trail of what a blow took, in place of the game's gauge.",
+      "description": "Turns the wider target bar on or off for everyone. On: the locked target's HP is drawn as a framed bar half again as wide as the game's thin gauge under its name, with a pale trail behind the red that holds what the last blows took for half a second and then drains. Off gives the game's gauge back. The game's own setting that hides the target gauge hides this bar too. One global switch, not owned by a mod.",
+      "phase": "render",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "on": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "on"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "on": {
+            "type": "boolean",
+            "description": "The switch's state now."
+          }
+        },
+        "required": [
+          "on"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {on = boolean}."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "game.render.target_bar_set({on = true})",
+      "moonmod_notes": "MoonModTargetBarSet; drawn in target_hud.cpp in place of the dungeon's target gauge. MoonMod drew this with the game's own HUD routines on the Kazarov gfx PS2-style renderer, which Noktus replaced; only the behaviour carries over.",
+      "source": "MoonMod docs/api/ui.md#hud-bars-and-target-bars-renderbar_; chronicle_adapter.cpp SetTargetBar",
+      "confidence": "from_code"
+    },
+    {
+      "name": "render.target_meter_set",
+      "summary": "Fill a meter under a monster's target bar (a poise or stagger meter).",
+      "description": "Fills a thin meter under a monster's target bar (a poise or stagger meter), shown while that monster is the locked target and the wider target bar is on. fill 0-1; color {r, g, b} 0-255 (default gold, F0C040); a full meter flashes white. seconds 0-600: it goes after that long without another set (0, the default, keeps it). {entity} alone takes it away. The meter goes with the monster when another takes its slot. Not owner-scoped: any mod's set replaces the meter for that monster.",
+      "phase": "render",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "entity": {
+                "type": "string",
+                "description": "A monster handle, chronicle:monster:<slot>:<generation>."
+              },
+              "fill": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "color": {
+                "type": "object",
+                "properties": {
+                  "r": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 255
+                  },
+                  "g": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 255
+                  },
+                  "b": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 255
+                  }
+                },
+                "required": [
+                  "r",
+                  "g",
+                  "b"
+                ]
+              },
+              "seconds": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 600,
+                "default": 0
+              }
+            },
+            "required": [
+              "entity"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "entity": {
+            "type": "string"
+          },
+          "meter": {
+            "type": "boolean",
+            "description": "Whether a meter is now set."
+          }
+        },
+        "required": [
+          "entity",
+          "meter"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Unknown fields, entity not a monster handle, fill outside 0-1, a bad color, or seconds outside 0-600."
+        },
+        {
+          "code": "failed",
+          "when": "That monster is gone (its handle's generation no longer matches)."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "game.render.target_meter_set({entity = handle, fill = 0.6, color = {r = 240, g = 192, b = 64}, seconds = 3})",
+      "moonmod_notes": "MoonModTargetMeterSet / MoonModTargetMeterClear by monster slot, drawn in target_hud.cpp. MoonMod drew this with the game's own HUD routines on the Kazarov gfx PS2-style renderer, which Noktus replaced; only the behaviour carries over.",
+      "source": "MoonMod docs/api/ui.md#hud-bars-and-target-bars-renderbar_; chronicle_adapter.cpp SetTargetMeter",
+      "confidence": "from_code"
+    },
+    {
+      "name": "render.bar_register",
+      "summary": "Register or update a bounded owner-scoped HUD progress bar.",
+      "description": "Registers or updates one owner-scoped HUD progress bar. label is 1-24 characters of ASCII letters, digits, space and . , : ; / ( ) + - _ % ' [ ] ? ~; max is a finite positive number and current in [0, max]. The bar's text is the label and the rounded percentage ('Boss [75%]'). boss = true draws it wide along the bottom of the screen in dark red with its label over it, instead of in the top-left HUD. HUD text layers, HUD bars and diagnostic overlays (debug.overlay_register) share one table of entries: MoonMod's code allows 12 entries (its messages and docs still say four) and ids cannot be reused across the three kinds. Removed when the mod unloads.",
+      "phase": "render",
+      "permission": "content.register",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Local id (or qualified with this mod's own namespace).",
+                "minLength": 1
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 24
+              },
+              "current": {
+                "type": "number",
+                "minimum": 0
+              },
+              "max": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "boss": {
+                "type": "boolean",
+                "default": false
+              }
+            },
+            "required": [
+              "id",
+              "label",
+              "current",
+              "max"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "current": {
+            "type": "number"
+          },
+          "max": {
+            "type": "number"
+          },
+          "percent": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "text": {
+            "type": "string"
+          },
+          "status": {
+            "const": "registered"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "current",
+          "max",
+          "percent",
+          "text",
+          "status"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Unknown fields, missing id/label/current/max, a bad label, current outside [0, max], max not positive, boss not boolean, or the id is used by a diagnostic overlay or text layer."
+        },
+        {
+          "code": "failed",
+          "when": "The shared overlay/layer/bar table is full."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "game.render.bar_register({id = \"boss_hp\", label = \"Boss\", current = 150, max = 200, boss = true})",
+      "moonmod_notes": "Overlay-table entry flagged as a bar, drawn by the dungeon HUD pass (or the host overlay elsewhere). MoonMod drew this with the game's own HUD routines on the Kazarov gfx PS2-style renderer, which Noktus replaced; only the behaviour carries over.",
+      "source": "MoonMod docs/api/ui.md#hud-bars-and-target-bars-renderbar_; chronicle_adapter.cpp RegisterRenderBar",
+      "confidence": "from_code"
+    },
+    {
+      "name": "render.bar_remove",
+      "summary": "Remove a HUD progress bar owned by this mod.",
+      "description": "Removes one of this mod's HUD bars.",
+      "phase": "render",
+      "permission": "content.register",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Local id (or qualified with this mod's own namespace).",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "removed": {
+            "const": true
+          }
+        },
+        "required": [
+          "id",
+          "removed"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {id}, an id outside this mod's namespace, or no such bar of this mod."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "game.render.bar_remove({id = \"boss_hp\"})",
+      "moonmod_notes": "Erases the overlay-table entry.",
+      "source": "MoonMod docs/api/ui.md#hud-bars-and-target-bars-renderbar_; chronicle_adapter.cpp RemoveRenderBar",
+      "confidence": "from_code"
+    },
+    {
+      "name": "render.hud_icon_set",
+      "summary": "Show or update a HUD icon beside the floor plate: a native status badge or a png.",
+      "description": "Shows or updates an icon in the row left of the dungeon HUD's key and floor plate: exactly one of icon (one of the game's status badges, freeze, stamina, poison, curse or goo, drawn at half size) or image (a 32x32 .png game path this mod registered with resources.override, drawn 22x22). blink = true pulses it. At most six mod icons in all. Removed when the mod unloads.",
+      "phase": "render",
+      "permission": "content.register",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Local id (or qualified with this mod's own namespace).",
+                "minLength": 1
+              },
+              "icon": {
+                "type": "string",
+                "enum": [
+                  "freeze",
+                  "stamina",
+                  "poison",
+                  "curse",
+                  "goo"
+                ]
+              },
+              "image": {
+                "type": "string",
+                "description": "A .png game path this mod overrides.",
+                "minLength": 5,
+                "maxLength": 240,
+                "pattern": "\\.png$"
+              },
+              "blink": {
+                "type": "boolean",
+                "default": false
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "additionalProperties": false,
+            "oneOf": [
+              {
+                "required": [
+                  "icon"
+                ]
+              },
+              {
+                "required": [
+                  "image"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "const": "set"
+          }
+        },
+        "required": [
+          "id",
+          "status"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Unknown fields, a bad id, both or neither of icon and image, an unknown icon, image not a .png path, blink not boolean, or the id belongs to another mod."
+        },
+        {
+          "code": "failed",
+          "when": "image is not a path this mod registered with resources.override, or six icons are already shown."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "game.render.hud_icon_set({id = \"exhausted\", icon = \"stamina\", blink = true})",
+      "moonmod_notes": "Drawn by the dungeon HUD's topStatusInfo pass in the game's own status art. MoonMod drew this with the game's own HUD routines on the Kazarov gfx PS2-style renderer, which Noktus replaced; only the behaviour carries over.",
+      "source": "MoonMod docs/api/ui.md#hud-text-layers-icons-and-the-floor-label-renderlayer_; chronicle_adapter.cpp SetHudIcon",
+      "confidence": "from_code"
+    },
+    {
+      "name": "render.hud_icon_remove",
+      "summary": "Remove a HUD icon owned by this mod.",
+      "description": "Removes one of this mod's HUD icons. Succeeds with removed = false when there was none.",
+      "phase": "render",
+      "permission": "content.register",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Local id (or qualified with this mod's own namespace).",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "removed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "removed"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {id}, or an id outside this mod's namespace."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "game.render.hud_icon_remove({id = \"exhausted\"})",
+      "moonmod_notes": "Erases the icon record.",
+      "source": "MoonMod docs/api/ui.md#hud-text-layers-icons-and-the-floor-label-renderlayer_; chronicle_adapter.cpp RemoveHudIcon",
+      "confidence": "from_code"
+    },
+    {
+      "name": "render.floor_label_set",
+      "summary": "Show up to six characters on the floor plate in place of its number.",
+      "description": "Puts 1-6 characters (ASCII letters, digits, space and . , : ; / ( ) + - _ % ' [ ] ? ~) on the dungeon floor plate in place of its number, lettered like it; number (1-99) replaces the floor number on the card shown on arriving, in the card's own digits (left out, the card keeps the real number). One mod at a time; the same mod may set it again. Removed when the mod unloads.",
+      "phase": "render",
+      "permission": "content.register",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 6
+              },
+              "number": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 99
+              }
+            },
+            "required": [
+              "text"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer",
+            "description": "0 when the card keeps the floor's own number."
+          }
+        },
+        "required": [
+          "text",
+          "number"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Unknown fields, text empty, over six characters or unsupported, or number outside 1-99."
+        },
+        {
+          "code": "failed",
+          "when": "Another mod labels the floor plate."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "game.render.floor_label_set({text = \"B12\", number = 12})",
+      "moonmod_notes": "Read by the dungeon HUD's floor plate (topStatusInfo) and the floor-arrival card. MoonMod drew this with the game's own HUD routines on the Kazarov gfx PS2-style renderer, which Noktus replaced; only the behaviour carries over.",
+      "source": "MoonMod docs/api/ui.md#hud-text-layers-icons-and-the-floor-label-renderlayer_; chronicle_adapter.cpp SetFloorLabel",
+      "confidence": "from_code"
+    },
+    {
+      "name": "render.floor_label_clear",
+      "summary": "Give the floor plate its number back.",
+      "description": "Gives the floor plate and the arrival card their numbers back, if this mod set the label. Takes no arguments.",
+      "phase": "render",
+      "permission": "content.register",
+      "games": [
+        "dc1"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "cleared": {
+            "type": "boolean",
+            "description": "False when this mod did not hold the label."
+          }
+        },
+        "required": [
+          "cleared"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "game.render.floor_label_clear()",
+      "moonmod_notes": "Clears the label record.",
+      "source": "MoonMod docs/api/ui.md#hud-text-layers-icons-and-the-floor-label-renderlayer_; chronicle_adapter.cpp ClearFloorLabel",
+      "confidence": "from_code"
+    },
+    {
+      "name": "render.camera_get",
+      "summary": "Read the active dungeon camera pose.",
+      "description": "Reads the active dungeon camera: eye and target positions, and heading, pitch and roll in the game's own angle units (radians). Fails outside an active dungeon or when the pose has non-finite values.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "scene": {
+            "const": "dungeon"
+          },
+          "eye": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "z": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "z"
+            ]
+          },
+          "target": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "z": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "z"
+            ]
+          },
+          "heading": {
+            "type": "number"
+          },
+          "pitch": {
+            "type": "number"
+          },
+          "roll": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "scene",
+          "eye",
+          "target",
+          "heading",
+          "pitch",
+          "roll"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        },
+        {
+          "code": "failed",
+          "when": "There is no active dungeon camera, or its pose is not finite."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local cam = assert(game.render.camera_get())\nprint(cam.eye.x, cam.target.x, cam.heading)",
+      "moonmod_notes": "Dark Cloud: NowCamera__3 (CCameraFollow) GetPos / GetRef / GetAngleH / angle_v / GetRoll.",
+      "source": "MoonMod docs/api/ui.md#dungeon-and-town-camera-rendercamera_; chronicle_adapter.cpp ReadDungeonCamera",
+      "confidence": "from_code"
+    },
+    {
+      "name": "render.camera_set",
+      "summary": "Set bounded distance, height, or angle on the active dungeon follow camera.",
+      "description": "Sets any non-empty subset of the dungeon follow camera's distance (8-300 native units), height (-80 to 150) and orbit angle (-1000 to 1000 radians, wrapped to one turn) and returns the new values with the old ones under previous, so the caller can put the camera back. The game eases toward the asked angle. Dark Cloud's follow camera keeps its own reach: it eases a distance past 80 back to 80 and a height down toward 5, and the call needs follow mode. Dark Chronicle also accepts its player-controlled camera, where distance and height must also fit that camera's own limits and its collision correction stays in control. Scene or camera changes may later replace the values. Not owned: nothing is restored on unload.",
+      "phase": "render",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "description": "At least one field.",
+            "properties": {
+              "distance": {
+                "type": "number",
+                "minimum": 8,
+                "maximum": 300
+              },
+              "height": {
+                "type": "number",
+                "minimum": -80,
+                "maximum": 150
+              },
+              "angle": {
+                "type": "number",
+                "minimum": -1000,
+                "maximum": 1000
+              }
+            },
+            "additionalProperties": false,
+            "minProperties": 1
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "scene": {
+            "const": "dungeon"
+          },
+          "distance": {
+            "type": "number"
+          },
+          "height": {
+            "type": "number"
+          },
+          "angle": {
+            "type": "number"
+          },
+          "previous": {
+            "type": "object",
+            "properties": {
+              "distance": {
+                "type": "number"
+              },
+              "height": {
+                "type": "number"
+              },
+              "angle": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "distance",
+              "height",
+              "angle"
+            ]
+          }
+        },
+        "required": [
+          "scene",
+          "distance",
+          "height",
+          "angle",
+          "previous"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Empty, unknown fields, non-numbers, or a value outside its range."
+        },
+        {
+          "code": "failed",
+          "when": "No active dungeon camera, the camera is not in a supported (follow) mode, or its current orbit is not finite."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local orbit = assert(game.render.camera_set({distance = 120, height = 15, angle = 2.25}))",
+      "moonmod_notes": "Dark Cloud: CCameraFollow SetDistance / SetHeight / SetAngle on NowCamera__3 when follow_on is set.",
+      "source": "MoonMod docs/api/ui.md#dungeon-and-town-camera-rendercamera_; chronicle_adapter.cpp SetDungeonCamera",
+      "confidence": "from_code"
+    },
+    {
+      "name": "render.town_camera_set",
+      "summary": "Enable or disable an owner-scoped overhead camera during safe town walking.",
+      "description": "Turns an overhead town camera on or off for this mod. height 40-500 (default 90) and back, the forward/back offset, -200 to 200 (default 22), in native units. The pose is applied only while the party walks freely in a town with the standard main camera; menus, events, dungeons and camera transitions stay under the game's control. enabled = false withdraws this mod's request. At most 64 mods hold requests; removed when the mod unloads.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "height": {
+                "type": "number",
+                "minimum": 40,
+                "maximum": 500,
+                "default": 90
+              },
+              "back": {
+                "type": "number",
+                "minimum": -200,
+                "maximum": 200,
+                "default": 22
+              }
+            },
+            "required": [
+              "enabled"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "height": {
+            "type": "number"
+          },
+          "back": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "enabled"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "enabled missing or not boolean, unknown fields, or height/back not finite or out of range."
+        },
+        {
+          "code": "failed",
+          "when": "64 mods already hold town camera requests."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "game.render.town_camera_set({enabled = true, height = 90, back = 22})",
+      "moonmod_notes": "Owner list read by the town walking loop (editloop), which sets the main camera's pose over the player each frame.",
+      "source": "MoonMod docs/api/ui.md#dungeon-and-town-camera-rendercamera_; chronicle_adapter.cpp SetTownCamera",
+      "confidence": "from_code"
+    },
+    {
+      "name": "render.first_person_toggle",
+      "summary": "Request the native dungeon first-person view transition.",
+      "description": "Asks for the game's own switch between the dungeon follow view and first-person view, as its button does. Accepted only during active dungeon play or while the first-person view is up; the game loop performs the switch through its own setup and cleanup. Takes no arguments.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "requested": {
+            "const": true
+          }
+        },
+        "required": [
+          "requested"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        },
+        {
+          "code": "failed",
+          "when": "Not in active dungeon play or first-person view (a menu, an event, another task)."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "game.render.first_person_toggle()",
+      "moonmod_notes": "Checks BtGameModeFlag == BT_GAME_MODE_PLAY and gameTask PLAY or EYE_CAMERA, then MoonModRequestFirstPersonToggle for the dungeon game loop.",
+      "source": "MoonMod docs/api/ui.md#dungeon-and-town-camera-rendercamera_; chronicle_adapter.cpp RequestFirstPersonToggle",
+      "confidence": "from_code"
+    }
+  ],
+  "events": []
+}

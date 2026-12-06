@@ -1,0 +1,1204 @@
+{
+  "schema_version": 1,
+  "kind": "api_domain",
+  "domain": "characters",
+  "summary": "Character records and definitions: the playable roster, mod-registered enemies and villagers, extra playable characters, and spawning a mod's enemies.",
+  "operations": [
+    {
+      "name": "characters.list",
+      "summary": "List the playable characters, and the enemies and villagers mods registered.",
+      "description": "Takes no arguments. Dark Cloud: the six (and registered playable characters) with native index, kind 'playable', in_party, active, hp and max_hp, registered ones also name and fights_as; then every registered enemy definition. Dark Chronicle: Max, Monica, the ridepod (kind vehicle) and the monster form (kind transformation; hp only while transformed), registered playable characters, registered enemy definitions, registered villagers and every live spawned instance a mod still tracks. Fails without a save.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [],
+      "returns": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Stable id: a playable id, a mod's 'mod:local' id, or an entity handle for a spawned instance (Dark Chronicle)."
+            },
+            "kind": {
+              "enum": [
+                "playable",
+                "vehicle",
+                "transformation",
+                "enemy",
+                "npc"
+              ],
+              "description": "vehicle = the ridepod, transformation = Monica's monster form (Dark Chronicle)."
+            },
+            "character_id": {
+              "type": "integer",
+              "description": "The game's character index (playable records)."
+            },
+            "in_party": {
+              "type": "boolean"
+            },
+            "active": {
+              "type": "boolean"
+            },
+            "hp": {
+              "type": "number"
+            },
+            "max_hp": {
+              "type": "number"
+            },
+            "name": {
+              "type": "string",
+              "description": "Registered playable characters, enemies and villagers."
+            },
+            "fights_as": {
+              "type": "string",
+              "description": "Registered playable characters: whose kit they use."
+            },
+            "template_monster_id": {
+              "type": "integer"
+            },
+            "native_monster_id": {
+              "type": "integer"
+            },
+            "status": {
+              "type": "string",
+              "description": "'registered' for a definition; 'alive', 'dead' or 'expired' for a spawned instance."
+            },
+            "mod_owned": {
+              "type": "boolean"
+            },
+            "model": {
+              "type": "string"
+            },
+            "model_id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "script": {
+              "type": "string"
+            },
+            "stats": {
+              "type": "object",
+              "properties": {
+                "hp": {
+                  "type": "integer"
+                },
+                "attack": {
+                  "type": "integer",
+                  "description": "Dark Chronicle only."
+                },
+                "defense": {
+                  "type": "integer"
+                },
+                "reward_exp": {
+                  "type": "integer"
+                },
+                "reward_money": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "hp",
+                "defense",
+                "reward_exp",
+                "reward_money"
+              ],
+              "additionalProperties": false
+            },
+            "assets": {
+              "type": "object"
+            }
+          },
+          "required": [
+            "id",
+            "kind"
+          ],
+          "additionalProperties": true
+        }
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded (the title screen)."
+        },
+        {
+          "code": "failed",
+          "when": "Dark Cloud: the saved party size is out of range."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "for _, c in ipairs(assert(game.characters.list())) do\n  print(c.id, c.kind, c.in_party, c.hp, c.max_hp)\nend",
+      "moonmod_notes": "Playable records from CDngStatusData hp/max_hp and party size (Dark Cloud) or CUserDataManager GetCharaHpGage and the party mask (Dark Chronicle); definitions from MoonMod's own registries.",
+      "source": "MoonMod docs/api/player.md#playable-character-records-characters; chronicle_adapter.cpp ListCharacters; ports/chronicle-two/moonfactory-chronicle-two.patch ListCharacters",
+      "confidence": "from_code"
+    },
+    {
+      "name": "characters.get",
+      "summary": "Read one character record by stable id.",
+      "description": "Takes one id, as a string or {id}. Resolves a registered enemy definition's qualified id first, then a playable id. Dark Chronicle also resolves a spawned instance's entity handle (status alive with position, hp, max_hp, attack, defense; dead; or expired once its slot is reused), a registered playable or villager id.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "selector",
+          "required": true,
+          "description": "The id, or a table with id.",
+          "schema": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "additionalProperties": true
+              }
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable id: a playable id, a mod's 'mod:local' id, or an entity handle for a spawned instance (Dark Chronicle)."
+          },
+          "kind": {
+            "enum": [
+              "playable",
+              "vehicle",
+              "transformation",
+              "enemy",
+              "npc"
+            ],
+            "description": "vehicle = the ridepod, transformation = Monica's monster form (Dark Chronicle)."
+          },
+          "character_id": {
+            "type": "integer",
+            "description": "The game's character index (playable records)."
+          },
+          "in_party": {
+            "type": "boolean"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "hp": {
+            "type": "number"
+          },
+          "max_hp": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string",
+            "description": "Registered playable characters, enemies and villagers."
+          },
+          "fights_as": {
+            "type": "string",
+            "description": "Registered playable characters: whose kit they use."
+          },
+          "template_monster_id": {
+            "type": "integer"
+          },
+          "native_monster_id": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "description": "'registered' for a definition; 'alive', 'dead' or 'expired' for a spawned instance."
+          },
+          "mod_owned": {
+            "type": "boolean"
+          },
+          "model": {
+            "type": "string"
+          },
+          "model_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "script": {
+            "type": "string"
+          },
+          "stats": {
+            "type": "object",
+            "properties": {
+              "hp": {
+                "type": "integer"
+              },
+              "attack": {
+                "type": "integer",
+                "description": "Dark Chronicle only."
+              },
+              "defense": {
+                "type": "integer"
+              },
+              "reward_exp": {
+                "type": "integer"
+              },
+              "reward_money": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "hp",
+              "defense",
+              "reward_exp",
+              "reward_money"
+            ],
+            "additionalProperties": false
+          },
+          "assets": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "kind"
+        ],
+        "additionalProperties": true
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly one argument, or the id names no known character."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded (the title screen)."
+        },
+        {
+          "code": "failed",
+          "when": "Dark Cloud: the saved party size is out of range."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local xiao = assert(game.characters.get({id = \"xiao\"}))\nprint(xiao.hp, \"/\", xiao.max_hp)",
+      "moonmod_notes": "Same record builders as characters.list (CharacterDefinitionJson, ModCharacterJson); Dark Chronicle checks a spawn's slot generation (GetMoonModMonsterSlotGeneration).",
+      "source": "MoonMod docs/api/player.md#playable-character-records-characters; chronicle_adapter.cpp GetCharacter; ports/chronicle-two/moonfactory-chronicle-two.patch GetCharacter",
+      "confidence": "from_code"
+    },
+    {
+      "name": "characters.register",
+      "summary": "Register a data-defined enemy (a native monster's variant) or a town villager (kind = 'npc').",
+      "description": "Enemy (kind omitted or 'enemy'): a new monster variant cloned from template_monster_id (or the template of a model the mod registered), with its own name and optional hp, defense, rewards (and attack in Dark Chronicle); left-out stats take the template's. The id is qualified into the mod's namespace and must be new. It gets a native monster number (native_monster_id) that characters.spawn and floor population can use. Limits: 128 per session (Dark Cloud), 32 (Dark Chronicle). Definitions live for the session; content.unregister removes one when no live actor uses it. Villager (kind 'npc'): stands in a town with a model, position and facing; talking to it runs talk_event, or sends game.npc.talk when there is none. Dark Cloud: town_id 0-4, up to 16 mod villagers across the towns; native = true hooks the town's own resident of that model instead (talk reaches the mod; characters.villager_chat runs their own chat), and a position then places a stand-in. Dark Chronicle: map_no, up to 32. Villagers are released when the mod unloads.",
+      "phase": "content",
+      "permission": "content.register",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "definition",
+          "required": true,
+          "description": "An enemy or a villager definition.",
+          "schema": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "Local id (letters, digits, '.', '_', '-') or 'this-mod:local'."
+                  },
+                  "kind": {
+                    "enum": [
+                      "enemy",
+                      "npc"
+                    ],
+                    "default": "enemy"
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "1-63 bytes in Dark Cloud, 1-31 in Dark Chronicle (the native table's field)."
+                  },
+                  "template_monster_id": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 32767,
+                    "description": "Native (or earlier registered) monster whose model, AI script and defaults it takes. Required without model."
+                  },
+                  "model": {
+                    "type": "string",
+                    "description": "A model this mod registered (models.register); its template must match template_monster_id when both are given."
+                  },
+                  "stats": {
+                    "type": "object",
+                    "properties": {
+                      "hp": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1000000
+                      },
+                      "attack": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 65535,
+                        "description": "Dark Chronicle only."
+                      },
+                      "defense": {
+                        "type": "integer",
+                        "description": "0-32767 Dark Cloud, 0-255 Dark Chronicle."
+                      },
+                      "reward_exp": {
+                        "type": "integer",
+                        "description": "0-32767 Dark Cloud, 0-65535 Dark Chronicle."
+                      },
+                      "reward_money": {
+                        "type": "integer",
+                        "description": "0 and up Dark Cloud, 0-65535 Dark Chronicle."
+                      }
+                    },
+                    "additionalProperties": false,
+                    "description": "Overrides; each defaults to the template's."
+                  },
+                  "assets": {
+                    "type": [
+                      "object",
+                      "array"
+                    ],
+                    "maxProperties": 0,
+                    "maxItems": 0,
+                    "description": "Must be empty: asset overrides go through model."
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "const": "npc"
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "1-63 bytes."
+                  },
+                  "town_id": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 4,
+                    "description": "Dark Cloud: the Georama town (0 Norune .. 4 Muska Lacka)."
+                  },
+                  "map_no": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 255,
+                    "description": "Dark Chronicle: the town map it stands in."
+                  },
+                  "model": {
+                    "type": "string",
+                    "description": "Model stem: Dark Cloud gedit/e0<town+1>/chara/<model>.chr (a native villager or this mod's override); Dark Chronicle chara/<model>.gltf. 1-31 of a-z, 0-9, _."
+                  },
+                  "position": {
+                    "type": "object",
+                    "properties": {
+                      "x": {
+                        "type": "number"
+                      },
+                      "y": {
+                        "type": "number"
+                      },
+                      "z": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "y",
+                      "z"
+                    ],
+                    "additionalProperties": false,
+                    "description": "Where it stands, within 100000 units. Optional for a native resident (Dark Cloud): given, a stand-in stands there."
+                  },
+                  "facing": {
+                    "type": "number",
+                    "description": "Degrees (Dark Chronicle -360..360)."
+                  },
+                  "talk_event": {
+                    "type": "integer",
+                    "description": "A native event number 1-65535 run on talk; 0 or none sends game.npc.talk instead. Not with native."
+                  },
+                  "native": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Dark Cloud: hook the town's own resident of that model instead of placing a new villager; talking to them sends game.npc.talk."
+                  }
+                },
+                "required": [
+                  "id",
+                  "kind",
+                  "name",
+                  "model"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable id: a playable id, a mod's 'mod:local' id, or an entity handle for a spawned instance (Dark Chronicle)."
+          },
+          "kind": {
+            "enum": [
+              "playable",
+              "vehicle",
+              "transformation",
+              "enemy",
+              "npc"
+            ],
+            "description": "vehicle = the ridepod, transformation = Monica's monster form (Dark Chronicle)."
+          },
+          "character_id": {
+            "type": "integer",
+            "description": "The game's character index (playable records)."
+          },
+          "in_party": {
+            "type": "boolean"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "hp": {
+            "type": "number"
+          },
+          "max_hp": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string",
+            "description": "Registered playable characters, enemies and villagers."
+          },
+          "fights_as": {
+            "type": "string",
+            "description": "Registered playable characters: whose kit they use."
+          },
+          "template_monster_id": {
+            "type": "integer"
+          },
+          "native_monster_id": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "description": "'registered' for a definition; 'alive', 'dead' or 'expired' for a spawned instance."
+          },
+          "mod_owned": {
+            "type": "boolean"
+          },
+          "model": {
+            "type": "string"
+          },
+          "model_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "script": {
+            "type": "string"
+          },
+          "stats": {
+            "type": "object",
+            "properties": {
+              "hp": {
+                "type": "integer"
+              },
+              "attack": {
+                "type": "integer",
+                "description": "Dark Chronicle only."
+              },
+              "defense": {
+                "type": "integer"
+              },
+              "reward_exp": {
+                "type": "integer"
+              },
+              "reward_money": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "hp",
+              "defense",
+              "reward_exp",
+              "reward_money"
+            ],
+            "additionalProperties": false
+          },
+          "assets": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "kind"
+        ],
+        "additionalProperties": true
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "An unknown field; missing id or name; id not local or not this mod's namespace; name length; unknown kind; non-empty assets; model not registered; template missing, unknown or not matching the model; a stat out of range; an id already registered; villager town_id/map_no, model stem, position or facing out of range; talk_event with native."
+        },
+        {
+          "code": "failed",
+          "when": "The model is another mod's or its overrides are not active; the villager model file does not exist; the native monster table has no free variant slot; the session limit is reached; the villager table rejected it."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": {
+        "kind": "character",
+        "note": "An enemy variant or a villager; the datapack id is the local id, namespaced by the pack.",
+        "example": {
+          "schema_version": 2,
+          "kind": "character",
+          "id": "gauntlet.warden_dran",
+          "character_kind": "enemy",
+          "template_monster_id": 41,
+          "stats": {
+            "hp": 2400,
+            "defense": 30,
+            "reward_exp": 400,
+            "reward_money": 900
+          },
+          "text": {
+            "en_gb": {
+              "name": "Warden Dran"
+            },
+            "de_de": {
+              "name": "Wächter Dran"
+            }
+          }
+        }
+      },
+      "example": "local dran = assert(game.characters.register({id = \"warden_dran\", name = \"Warden Dran\",\n  template_monster_id = 41, stats = {hp = 2400, defense = 30}}))\nprint(dran.native_monster_id)",
+      "moonmod_notes": "Enemies: RegisterMoonModMonstorVariant / RegisterMoonModMonsterVariant copy the template's MONSTOR_MODEL / BASE_MONSTER_TBL row into a mod slot. Villagers: SetChronicleModVillager and SetChronicleModVillagerNative (Dark Cloud), RegisterChronicleTwoNpc (Dark Chronicle).",
+      "source": "MoonMod docs/api/player.md; chronicle_adapter.cpp RegisterCharacter, RegisterNpc; ports/chronicle-two/moonfactory-chronicle-two.patch RegisterCharacter, RegisterChronicleTwoNpc",
+      "confidence": "from_code"
+    },
+    {
+      "name": "characters.villager_chat",
+      "summary": "Run a hooked town resident's own chat, the next town frame that can.",
+      "description": "Takes {id} naming one of this mod's native villagers (characters.register kind 'npc', native = true). Queues the resident's own conversation to start at the next town frame that can run it (for example after a mod's panel for them closes). Fails when the resident is not in the town now.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "Which resident.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "The villager's local or qualified id."
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Qualified id."
+          },
+          "villager_slot": {
+            "type": "integer",
+            "description": "The resident's slot in the town."
+          }
+        },
+        "required": [
+          "id",
+          "villager_slot"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {id}; id is not one of this mod's villagers; the villager is not native."
+        },
+        {
+          "code": "failed",
+          "when": "The resident is not in the town now."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "moonmod.on(\"game.npc.talk\", function(e)\n  if e.native then game.characters.villager_chat({id = e.id}) end\nend)",
+      "moonmod_notes": "ChronicleModVillagerNativeSlot finds the resident; ChronicleRequestVillagerChat(slot) runs the town's own chat for that slot.",
+      "source": "MoonMod docs/api/player.md; chronicle_adapter.cpp VillagerChat",
+      "confidence": "from_code"
+    },
+    {
+      "name": "characters.register_playable",
+      "summary": "Register a playable character past the game's own (pack, portrait, whom he fights as).",
+      "description": "Dark Cloud: id 1-15 of a-z, 0-9, _ (not one of the six), name 1-10 letters, pack dun/mainchara/<stem>.chr (a file the mod supplies; one pack per character), optional portrait (128x128 PNG), title (up to 40 bytes, shown under his picture), fights_as (default toan: his action, motions, weapons, voice), hp 1-999 and defense 0-999 (default: fights_as's start values, Toan 70/3, Xiao 60/1, Goro 100/12, Ruby 90/23, Ungaga 110/38, Osmond 100/46). Each new id takes the next native index from 6 and keeps it while the game runs (room for ten); registering the same id again updates him in place; another mod's id is refused. Dark Chronicle: the id is qualified into the mod's namespace, name 1-31 bytes, pack mainchr/<stem>.gltf (a native c01_base/c02_base pack or this mod's override), portrait the stem of an icons/<stem>.png the mod owns, fights_as max or monica (start 32/4 or 48/8); up to 12, native index from 4. A new game has nobody joined: party.join (Dark Cloud) or party.recruit {id} (Dark Chronicle) brings him in, and a sandbox session's party size can hold him. The save itself never holds him; his joined state, life, water, defence, ailments, skill, weapons and equipment go in a side file beside the save (characters.json).",
+      "phase": "content",
+      "permission": "content.register",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "definition",
+          "required": true,
+          "description": "The character.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "pack": {
+                "type": "string"
+              },
+              "portrait": {
+                "type": "string",
+                "description": "Dark Cloud: a path to a 128x128 PNG; Dark Chronicle: an icons/<stem>.png stem."
+              },
+              "title": {
+                "type": "string",
+                "description": "Up to 40 bytes; default the name."
+              },
+              "fights_as": {
+                "type": "string",
+                "description": "Dark Cloud: toan (default), xiao, goro, ruby, ungaga, osmond. Dark Chronicle: max (default) or monica."
+              },
+              "hp": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 999
+              },
+              "defense": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 999
+              },
+              "defence": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 999,
+                "description": "Dark Chronicle spelling, same as defense."
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "pack"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "character_id": {
+            "type": "integer",
+            "description": "His native index."
+          },
+          "count": {
+            "type": "integer",
+            "description": "Characters in all, the game's own included."
+          },
+          "fights_as": {
+            "type": "string",
+            "description": "Dark Chronicle only."
+          },
+          "updated": {
+            "type": "boolean",
+            "description": "Dark Chronicle only: an existing registration was updated."
+          }
+        },
+        "required": [
+          "id",
+          "character_id",
+          "count"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "An unknown field; id, name or pack not a string or malformed; id names a built-in character; pack already another character's or not owned; portrait or title malformed; fights_as unknown; hp or defense out of range; Dark Chronicle: the id belongs to another mod."
+        },
+        {
+          "code": "failed",
+          "when": "Dark Cloud: another mod registered that id, or every index is taken. Dark Chronicle: every slot is taken."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": {
+        "kind": "playable_character",
+        "note": "Never written into the save; the pack and portrait are files of the same datapack.",
+        "example": {
+          "schema_version": 2,
+          "kind": "playable_character",
+          "id": "gauntlet.opar",
+          "pack": "dun/mainchara/c07d.chr",
+          "portrait": "dun/mainchara/c07d_face.png",
+          "fights_as": "toan",
+          "hp": 90,
+          "defense": 21,
+          "text": {
+            "en_gb": {
+              "name": "Opar",
+              "title": "Moon Sea Frog Mage"
+            },
+            "fr_fr": {
+              "name": "Opar",
+              "title": "Mage grenouille de la mer de Lune"
+            }
+          }
+        }
+      },
+      "example": "assert(game.characters.register_playable({id = \"opar\", name = \"Opar\",\n  pack = \"dun/mainchara/c07d.chr\", fights_as = \"toan\", hp = 90, defense = 21}))",
+      "moonmod_notes": "Dark Cloud: RegisterPlayableChara (game/playable_chara.cpp) appends to the extra character table read by CharaCount/ExtraChara; owner kept in g_playable_owners. Dark Chronicle: RegisterChronicleTwoPlayable fills g_heroes slots read by the menus and the party mask code.",
+      "source": "MoonMod docs/api/player.md#party-queries-party; chronicle_adapter.cpp RegisterPlayable; game/playable_chara.cpp RegisterPlayableChara; ports/chronicle-two/moonfactory-chronicle-two.patch RegisterChronicleTwoPlayable",
+      "confidence": "from_code"
+    },
+    {
+      "name": "characters.spawn",
+      "summary": "Spawn an enemy this mod registered on the current floor.",
+      "description": "Takes {character, position, rotation?}. The enemy must be this mod's (characters.register). Needs an active dungeon; Dark Cloud also needs the player in control (not loading, a scene or a menu). The template model is loaded into the floor's model table if the floor does not have it. The enemy takes a free monster slot, its definition's hp, defense and rewards, comes on revealed (mimics keep their chest) and is live at once when within view of the player. Dark Cloud extras for boss casts: arena_origin (where the boss's native arena centre lies on this floor), grounded (with arena_origin) and arena_slot 0-15 (the member's slot in its cast; slot 0 opens a fresh shared script bank). Dark Chronicle keeps up to 256 tracked handles. Sends game.enemy_spawned to every mod.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "What and where.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "character": {
+                "type": "string",
+                "description": "The registered enemy's qualified id."
+              },
+              "position": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number"
+                  },
+                  "y": {
+                    "type": "number"
+                  },
+                  "z": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x",
+                  "y",
+                  "z"
+                ],
+                "additionalProperties": false,
+                "description": "Within 100000 units."
+              },
+              "rotation": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number"
+                  },
+                  "y": {
+                    "type": "number"
+                  },
+                  "z": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x",
+                  "y",
+                  "z"
+                ],
+                "additionalProperties": false,
+                "description": "Euler angles in radians, within 10000."
+              },
+              "arena_origin": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number"
+                  },
+                  "y": {
+                    "type": "number"
+                  },
+                  "z": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x",
+                  "y",
+                  "z"
+                ],
+                "additionalProperties": false,
+                "description": "Dark Cloud: where a boss's arena centre lies."
+              },
+              "grounded": {
+                "type": "boolean",
+                "description": "Dark Cloud: with arena_origin."
+              },
+              "arena_slot": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 15,
+                "description": "Dark Cloud: the cast member's slot, with arena_origin."
+              }
+            },
+            "required": [
+              "character",
+              "position"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "entity_handle": {
+            "type": "string",
+            "description": "A generation-checked entity handle naming a monster on the current floor."
+          },
+          "kind": {
+            "const": "enemy"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "const": "alive"
+          },
+          "slot": {
+            "type": "integer"
+          },
+          "generation": {
+            "type": "integer"
+          },
+          "position": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "z": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "z"
+            ],
+            "additionalProperties": false
+          },
+          "rotation": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "z": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "z"
+            ],
+            "additionalProperties": false
+          },
+          "health": {
+            "type": "object",
+            "properties": {
+              "current": {
+                "type": "integer"
+              },
+              "maximum": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "current",
+              "maximum"
+            ],
+            "additionalProperties": false,
+            "description": "Dark Cloud."
+          },
+          "hp": {
+            "type": "number",
+            "description": "Dark Chronicle."
+          },
+          "max_hp": {
+            "type": "number",
+            "description": "Dark Chronicle."
+          },
+          "native_monster_id": {
+            "type": "integer"
+          },
+          "template_monster_id": {
+            "type": "integer"
+          },
+          "stats": {
+            "type": "object",
+            "properties": {
+              "hp": {
+                "type": "integer"
+              },
+              "attack": {
+                "type": "integer",
+                "description": "Dark Chronicle only."
+              },
+              "defense": {
+                "type": "integer"
+              },
+              "reward_exp": {
+                "type": "integer"
+              },
+              "reward_money": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "hp",
+              "defense",
+              "reward_exp",
+              "reward_money"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "entity_handle",
+          "status",
+          "slot",
+          "generation",
+          "position"
+        ],
+        "additionalProperties": true
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "An unknown field; character not a registered enemy; position or rotation not finite or out of range; grounded or arena_slot without arena_origin or out of range."
+        },
+        {
+          "code": "failed",
+          "when": "The enemy is another mod's; no active dungeon; the player is not in control; the model could not be loaded or the model table is full; no free monster slot; the game did not activate the actor; the handle limit is reached."
+        }
+      ],
+      "emits": [
+        "game.enemy_spawned"
+      ],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "local e = assert(game.characters.spawn({character = \"author.my-mod:warden_dran\",\n  position = {x = 0, y = 0, z = 40}}))\nprint(e.entity_handle)",
+      "moonmod_notes": "Dark Cloud: CMonstorUnit::SetupViewMonstor with the loaded model slot (ChronicleLoadMonsterModelForMod when missing), then stats written into MONSTOR. Dark Chronicle: CMonsterMan::SetActiveMonster with a copied refer entry (LoadModEnemyRefer).",
+      "source": "chronicle_adapter.cpp SpawnCharacter; ports/chronicle-two/moonfactory-chronicle-two.patch SpawnCharacter",
+      "confidence": "from_code"
+    }
+  ],
+  "events": [
+    {
+      "name": "game.enemy_spawned",
+      "summary": "A registered mod-owned enemy spawned successfully.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "entity": {
+            "type": "string",
+            "description": "A generation-checked entity handle naming a monster on the current floor."
+          },
+          "character_id": {
+            "type": "string",
+            "description": "The registered enemy's id."
+          },
+          "slot": {
+            "type": "integer"
+          },
+          "generation": {
+            "type": "integer"
+          },
+          "native_model_id": {
+            "type": "integer",
+            "description": "Dark Cloud."
+          },
+          "native_monster_id": {
+            "type": "integer",
+            "description": "Dark Chronicle."
+          },
+          "position": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "z": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "z"
+            ],
+            "additionalProperties": false
+          },
+          "source_mod": {
+            "type": "string"
+          },
+          "frame": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "entity",
+          "character_id",
+          "slot",
+          "generation",
+          "position",
+          "source_mod",
+          "frame"
+        ],
+        "additionalProperties": false
+      },
+      "when": "Queued by a successful characters.spawn, delivered to every mod at the next event pump."
+    },
+    {
+      "name": "game.npc.talk",
+      "summary": "The player pressed talk at a town villager the mod registered (characters.register kind = 'npc') that has no native talk event, or at a town resident it hooked (native = true).",
+      "games": [
+        "dc1"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "town_id": {
+            "type": "integer"
+          },
+          "source_mod": {
+            "type": "string",
+            "description": "The mod that registered the villager."
+          },
+          "native": {
+            "type": "boolean",
+            "description": "The town's own resident was talked to (not a stand-in): characters.villager_chat runs their chat."
+          },
+          "frame": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "town_id",
+          "source_mod",
+          "native",
+          "frame"
+        ],
+        "additionalProperties": false
+      },
+      "when": "When the player presses talk at a mod villager with no talk_event, or at a hooked resident; queued to every mod (filter on source_mod)."
+    }
+  ]
+}

@@ -1,0 +1,443 @@
+{
+  "schema_version": 1,
+  "kind": "api_domain",
+  "domain": "session",
+  "summary": "Sandbox sessions started from a mod's title mode: a fresh game with no save slot on a registered floor, and co-op visits into another game's world.",
+  "operations": [
+    {
+      "name": "session.get",
+      "summary": "Read whether the game is on the title, in a story save, or in a mod's sandbox session or co-op visit.",
+      "description": "Takes no arguments. kind is 'title' on the title screen, 'story' in a normal save, 'sandbox' during a mod's sandbox session, or 'visit' during a co-op visit. During a session owner and mode name the mod and its title mode and ending is the end reason once one has been noted (else null); outside one owner and mode are null and open_mode names the title mode whose screen is open, if any. Mods that must sit out another mod's game mode check this at load.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "title",
+              "story",
+              "sandbox",
+              "visit"
+            ]
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mode": {
+            "oneOf": [
+              {
+                "type": "string",
+                "description": "Qualified title-mode id."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ending": {
+            "oneOf": [
+              {
+                "type": "string",
+                "description": "Reason noted for an ending session."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "open_mode": {
+            "oneOf": [
+              {
+                "type": "string",
+                "description": "Qualified id of the open title-mode screen."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "owner",
+          "mode"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local s = assert(game.session.get())\nif s.kind == \"sandbox\" then print(\"in\", s.mode, \"of\", s.owner) end",
+      "moonmod_notes": "Reads MoonMod's sandbox record (SessionJson in title_modes.cpp) and the game mode (title or not).",
+      "source": "MoonMod docs/api/world.md#title-modes-and-sandbox-sessions-title-session-chronicle; docs/api/online.md (visits); Gauntlet-build Chronicle port/src/moonmod/chronicle_adapter.cpp SessionJson",
+      "confidence": "from_code"
+    },
+    {
+      "name": "session.start",
+      "summary": "From this mod's open title mode screen, start a sandbox session on a registered dungeon floor: a fresh game with no save slot.",
+      "description": "Only while this mod's own title-mode screen is open on the title. The start is queued and happens on the next frame; leaving the screen, unloading the mod, or a start that cannot happen drops it. The screen fades, save data is reset as for a new game (the configuration is kept), and the player starts on the floor. The first party_size characters have joined (past six, the registered playable characters in order), each holding their first weapon; character is the active one and must be within the party. The session belongs to no save slot and never saves: the dungeon exit, Escape Powder and a game over all go back to the title (not a town), and the title then reopens the mode's screen. world.transition to another registered floor keeps the session going. Alternatively {visit = {world, player?, map}} starts a co-op visit into another game's exported world (save.world_export text 'DCW1...', the guest's save.player_export text 'DCP1...' or none for a new account, town map 0-4); a visit goes wherever the world goes and never writes a save slot.",
+      "phase": "any",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "A sandbox start or a co-op visit.",
+          "schema": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "floor": {
+                    "type": "string",
+                    "description": "Stable id of a floor registered with dungeons.register / world.register_dungeon."
+                  },
+                  "party_size": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "How many characters have joined: 1 to 6 plus the registered playable characters.",
+                    "default": 1
+                  },
+                  "character": {
+                    "type": "string",
+                    "description": "A playable character id: toan, xiao, goro, ruby, ungaga, osmond, or a registered playable character's id.",
+                    "default": "toan"
+                  }
+                },
+                "required": [
+                  "floor"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "visit": {
+                    "type": "object",
+                    "properties": {
+                      "world": {
+                        "type": "string",
+                        "description": "The host's save.world_export text (starts 'DCW1')."
+                      },
+                      "player": {
+                        "type": "string",
+                        "description": "This player's save.player_export text (starts 'DCP1'); omit for a new account."
+                      },
+                      "map": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 4,
+                        "description": "Town map to start in."
+                      }
+                    },
+                    "required": [
+                      "world",
+                      "map"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "visit"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "queued": {
+                "type": "boolean",
+                "const": true
+              },
+              "floor": {
+                "type": "string"
+              },
+              "native_dungeon_id": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4
+              },
+              "native_floor_id": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "party_size": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "character": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "queued",
+              "floor",
+              "native_dungeon_id",
+              "native_floor_id",
+              "party_size",
+              "character"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "queued": {
+                "type": "boolean",
+                "const": true
+              },
+              "visit": {
+                "type": "boolean",
+                "const": true
+              },
+              "map": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4
+              },
+              "new_account": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "queued",
+              "visit",
+              "map",
+              "new_account"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not one table; an unknown field; floor missing or not a string; party_size out of range; character not a playable character id or not within party_size; visit fields malformed (world not 'DCW1' text, player not 'DCP1' text, map not 0-4, other keys)."
+        },
+        {
+          "code": "failed",
+          "when": "Not on the title screen; this mod's title-mode screen is not the one open; a session is already starting; no registered floor has that id."
+        }
+      ],
+      "emits": [
+        "game.session.started",
+        "game.session.failed"
+      ],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "moonmod.on(\"game.title.selected\", function(e)\n  if e.entry == \"start\" then\n    assert(game.session.start({floor = \"moonmod.roguelike:gauntlet:f1\", party_size = 2}))\n  end\nend)",
+      "moonmod_notes": "Queues a SandboxRequest (StartSandboxSession); the title loop takes it next frame, resets SaveData as a new game, joins and arms the party, and MapJumps into the floor; BeginSandboxSession publishes game.session.started.",
+      "source": "MoonMod docs/api/world.md#title-modes-and-sandbox-sessions-title-session-chronicle; docs/api/online.md (visits); Gauntlet-build Chronicle port/src/moonmod/chronicle_adapter.cpp StartSandboxSession, StartVisitSession",
+      "confidence": "from_code"
+    },
+    {
+      "name": "session.finish",
+      "summary": "End this mod's sandbox session and return to its title mode screen.",
+      "description": "Only the mod that started the session, and only from its dungeon (a visit: from a town or a dungeon). Queues the jump to the title; the session ends with reason 'ended', save data is reset again on the way, and the title reopens the mode's screen (game.title.opened follows game.session.ended).",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "queued": {
+            "type": "boolean",
+            "const": true
+          },
+          "mode": {
+            "type": "string",
+            "description": "Qualified title-mode id."
+          }
+        },
+        "required": [
+          "queued"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument other than an empty table."
+        },
+        {
+          "code": "failed",
+          "when": "No session is running; another mod started it; not in the session's dungeon (or, for a visit, not in a town or dungeon); a map change is already pending."
+        }
+      ],
+      "emits": [
+        "game.session.ended"
+      ],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "if game.session.get().owner == \"moonmod.roguelike\" then game.session.finish() end",
+      "moonmod_notes": "Notes the reason and MapJumps to the title (map 800) (EndSandboxSessionApi); EndSandboxSession publishes game.session.ended.",
+      "source": "MoonMod docs/api/world.md#title-modes-and-sandbox-sessions-title-session-chronicle; docs/api/online.md (visits); Gauntlet-build Chronicle port/src/moonmod/chronicle_adapter.cpp EndSandboxSessionApi",
+      "confidence": "from_code"
+    }
+  ],
+  "events": [
+    {
+      "name": "game.session.started",
+      "summary": "A mod's sandbox session (or co-op visit) started: a fresh game with no save slot.",
+      "games": [
+        "dc1"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "sandbox",
+              "visit"
+            ]
+          },
+          "owner": {
+            "type": "string",
+            "description": "The mod that started it."
+          },
+          "mode": {
+            "type": "string",
+            "description": "Qualified title-mode id."
+          },
+          "floor": {
+            "oneOf": [
+              {
+                "type": "string",
+                "description": "The registered floor id (sandbox)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "party_size": {
+            "type": "integer"
+          },
+          "map": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "description": "Town map (visit)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "frame": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "kind",
+          "owner",
+          "mode",
+          "frame"
+        ]
+      },
+      "when": "Synchronously as the queued start is taken, before the first floor loads. Sent to every mod."
+    },
+    {
+      "name": "game.session.ended",
+      "summary": "A sandbox session ended: reason 'defeat', 'left_dungeon', 'ended', 'loaded_save' or 'developer_jump'.",
+      "games": [
+        "dc1"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "sandbox",
+              "visit"
+            ]
+          },
+          "owner": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "defeat",
+              "left_dungeon",
+              "ended",
+              "loaded_save",
+              "developer_jump"
+            ]
+          },
+          "frame": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "kind",
+          "owner",
+          "mode",
+          "reason",
+          "frame"
+        ]
+      },
+      "when": "Synchronously as the session ends (on the way to the title, or in place when a real save is loaded or a developer jump is taken), before the title reopens the mode screen. Sent to every mod."
+    },
+    {
+      "name": "game.session.failed",
+      "summary": "A visit could not start; reason says why.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "visit"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why the world or player data did not fit."
+          }
+        },
+        "required": [
+          "kind",
+          "reason"
+        ]
+      },
+      "when": "When a queued co-op visit is taken but the exported world or player data cannot be imported; the title-mode screen closes. Sent only to the mod that asked for the visit."
+    }
+  ]
+}

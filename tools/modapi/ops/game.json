@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "kind": "api_domain",
+  "domain": "game",
+  "summary": "The simulation clock.",
+  "operations": [],
+  "events": [
+    {
+      "name": "game.tick",
+      "summary": "One runtime frame was pumped.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "frame": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The runtime's frame counter."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "frame"
+        ]
+      },
+      "when": "To every running mod once per runtime pump (each game frame), after queued events and settings.changed of that frame have been delivered. A mod's on_tick function is subscribed to it."
+    }
+  ]
+}

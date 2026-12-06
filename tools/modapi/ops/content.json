@@ -1,0 +1,241 @@
+{
+  "schema_version": 1,
+  "kind": "api_domain",
+  "domain": "content",
+  "summary": "One registry over the typed definitions mods add (items, weapons, characters, dungeons, Georama pieces), for listing, registering and safe removal.",
+  "operations": [
+    {
+      "name": "content.list",
+      "summary": "Every typed definition registered by mods this run, each tagged with its content type.",
+      "description": "Takes no arguments. Returns the count and every mod-registered definition: items, weapons, characters, dungeons, Georama pieces and (Dark Cloud) town villagers, each the record its typed get/list operation gives plus content_type (item, weapon, character, dungeon, georama_piece or npc).",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "content_type",
+                "id"
+              ],
+              "properties": {
+                "content_type": {
+                  "enum": [
+                    "item",
+                    "weapon",
+                    "character",
+                    "dungeon",
+                    "georama_piece",
+                    "npc"
+                  ]
+                },
+                "id": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": true
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "count",
+          "entries"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "for _, e in ipairs(assert(game.content.list()).entries) do print(e.content_type, e.id) end",
+      "moonmod_notes": "Walks the adapter's registries g_mod_items, g_mod_weapons, g_mod_characters, g_mod_dungeons, g_mod_georama_pieces and g_mod_npcs.",
+      "source": "MoonMod docs/api/runtime.md#typed-content-registry-content; chronicle_adapter.cpp ListContent",
+      "confidence": "from_code"
+    },
+    {
+      "name": "content.register",
+      "summary": "Register an item, weapon, character, dungeon or Georama piece through one entry point.",
+      "description": "Takes exactly {type, definition}. Dispatches to that type's own registration (items.register, weapons.register, characters.register, dungeons.register, georama.register) with the definition as its argument, and returns its result. It adds nothing beyond those: the definition follows that type's schema and gets an id in the mod's namespace. Definitions that inherit the game's assets are data-only variants. Registered content stays in the game's tables for the rest of the run, so a mod that calls this turns off only with a restart.",
+      "phase": "content",
+      "permission": "content.register",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The type and its definition.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "enum": [
+                  "item",
+                  "weapon",
+                  "character",
+                  "dungeon",
+                  "georama_piece"
+                ]
+              },
+              "definition": {
+                "type": "object",
+                "description": "As the type's own register operation takes it."
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "definition"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "description": "The typed registrar's result (it includes the qualified id).",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": true
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {type, definition}, an unknown type, or the definition fails the type's own checks."
+        },
+        {
+          "code": "failed",
+          "when": "The type's registrar refused (a native table is full, a template is missing, etc.)."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": {
+        "kind": "character",
+        "note": "kind is the content type (item, weapon, character, dungeon or georama_piece); the other fields are that type's definition.",
+        "example": {
+          "schema_version": 1,
+          "kind": "character",
+          "id": "bright-sentinel",
+          "character_kind": "enemy",
+          "template_monster_id": 0,
+          "stats": {
+            "hp": 240
+          },
+          "text": {
+            "en_gb": {
+              "name": "Bright Sentinel"
+            }
+          }
+        }
+      },
+      "example": "local enemy = assert(game.content.register({type = \"character\", definition = {\n  id = \"bright-sentinel\", kind = \"enemy\", name = \"Bright Sentinel\",\n  template_monster_id = 0, stats = {hp = 240},\n}}))",
+      "moonmod_notes": "RegisterContent forwards to RegisterItem, RegisterWeapon, RegisterCharacter, RegisterDungeon or RegisterGeoramaPiece; the runtime marks the caller sticky (StickyOperation).",
+      "source": "MoonMod docs/api/runtime.md#typed-content-registry-content; chronicle_adapter.cpp RegisterContent",
+      "confidence": "from_code"
+    },
+    {
+      "name": "content.unregister",
+      "summary": "Remove a definition of this mod, where the game can do so safely.",
+      "description": "Takes exactly {type, id} with a local id owned by the mod. What can be removed depends on the game. Dark Cloud: a character variant nothing else uses (no character inherits it, no model binding or dungeon floor names it, it is not loaded on the current floor), and a Georama piece variant no saved town and no open editor contains (needs a loaded save to check); items, weapons and dungeons use persistent slots and cannot be removed. Dark Chronicle: items, weapons, dungeon additions and Georama pieces that have not yet entered the game's tables; materialized definitions and characters cannot be removed. A refused removal leaves the definition registered.",
+      "phase": "content",
+      "permission": "content.register",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The type and id.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "enum": [
+                  "item",
+                  "weapon",
+                  "character",
+                  "dungeon",
+                  "georama_piece"
+                ]
+              },
+              "id": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "id"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "removed": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "type",
+          "removed"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {type, id}; the type has no safe removal in this game; the id is not this mod's registration."
+        },
+        {
+          "code": "failed",
+          "when": "The definition is still in use (a saved town, the editor, an inheriting character, a floor, a live actor), no save is loaded to check, or the native table refused."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "assert(game.content.unregister({type = \"character\", id = \"bright-sentinel\"}))",
+      "moonmod_notes": "UnregisterContent: checks SaveData->GetParts per town and pEditGround for pieces, g_mod_characters/g_mod_models/g_mod_dungeons and live monster records for characters, then frees the native variant slot.",
+      "source": "MoonMod docs/api/runtime.md#typed-content-registry-content; chronicle_adapter.cpp UnregisterContent",
+      "confidence": "from_code"
+    }
+  ],
+  "events": []
+}

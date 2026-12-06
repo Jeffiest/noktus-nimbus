@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "kind": "api_domain",
+  "domain": "info",
+  "summary": "Identity of the running game, framework and calling mod.",
+  "operations": [
+    {
+      "name": "info.get",
+      "summary": "Who is running: the game's id and name, the API major, the calling mod's id and today's date.",
+      "description": "Takes no arguments (extra arguments are ignored). Returns the running game's id (\"chronicle\" for Dark Cloud, \"chronicle-two\" for Dark Chronicle) and display name, the framework API major (1), the calling mod's own id (for a part of a merged pack, the part's id), and today's calendar date in UTC, so that a daily seed is the same for every player on the same day. Needs no permission and works in any phase, including on the title screen.",
+      "phase": "any",
+      "permission": null,
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "chronicle",
+              "chronicle-two"
+            ],
+            "description": "The game's id."
+          },
+          "name": {
+            "type": "string",
+            "description": "The game's display name."
+          },
+          "api_major": {
+            "type": "integer",
+            "const": 1,
+            "description": "Framework API major."
+          },
+          "mod_id": {
+            "type": "string",
+            "description": "The calling mod's id."
+          },
+          "date": {
+            "type": "object",
+            "properties": {
+              "year": {
+                "type": "integer"
+              },
+              "month": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 12
+              },
+              "day": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 31
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "year",
+              "month",
+              "day"
+            ],
+            "description": "Today in UTC."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "api_major",
+          "mod_id",
+          "date"
+        ]
+      },
+      "errors": [],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local info = game.info.get()\nmoonmod.log(\"info\", info.mod_id .. \" on \" .. info.name .. \" \" .. info.date.year)",
+      "moonmod_notes": "Built into the runtime (InvokeApi): RuntimeConfig game_id/game_name/framework_api plus the system clock floored to days.",
+      "source": "MoonMod docs/API.md#a-mods-script; lua_runtime.cpp InvokeApi (info.get)",
+      "confidence": "from_code"
+    }
+  ],
+  "events": []
+}

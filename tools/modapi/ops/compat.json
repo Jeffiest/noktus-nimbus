@@ -1,0 +1,156 @@
+{
+  "schema_version": 1,
+  "kind": "api_domain",
+  "domain": "compat",
+  "summary": "The same capability queries as api.list and api.supports, under the compatibility domain.",
+  "operations": [
+    {
+      "name": "compat.list",
+      "summary": "Every catalogued operation with its phase, permission, and whether this game supports it.",
+      "description": "Takes no arguments (any given are ignored). Returns one record per catalogued operation, in catalog order, for both games' catalog: path, domain, operation, the framework and domain API majors, phase, permission (empty when none), summary, and support in the running game with the reason when unsupported. The runtime's own operations are always supported. The answer may be larger than the ordinary 64 KiB result limit (up to 384 KiB). Same as api.list.",
+      "phase": "any",
+      "permission": null,
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [],
+      "returns": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            },
+            "domain": {
+              "type": "string"
+            },
+            "operation": {
+              "type": "string"
+            },
+            "framework_api_major": {
+              "type": "integer"
+            },
+            "domain_api_major": {
+              "type": "integer"
+            },
+            "phase": {
+              "type": "string"
+            },
+            "permission": {
+              "type": "string",
+              "description": "Empty when none is needed."
+            },
+            "summary": {
+              "type": "string"
+            },
+            "supported": {
+              "type": "boolean"
+            },
+            "status": {
+              "enum": [
+                "supported",
+                "unsupported"
+              ]
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "path",
+            "domain",
+            "operation",
+            "framework_api_major",
+            "domain_api_major",
+            "phase",
+            "permission",
+            "summary",
+            "supported",
+            "status",
+            "reason"
+          ]
+        }
+      },
+      "errors": [],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "for _, cap in ipairs(game.compat.list()) do\n  if not cap.supported then print(cap.path, cap.reason) end\nend",
+      "moonmod_notes": "Runtime-side CapabilityList(): ApiCatalog() joined with the adapter's api_capabilities (IsCoreApiOperation always supported). moonmod.api.list() returns the same table directly.",
+      "source": "MoonMod docs/API.md#checking-what-a-game-supports; lua_runtime.cpp CapabilityList",
+      "confidence": "from_code"
+    },
+    {
+      "name": "compat.supports",
+      "summary": "Whether one operation is supported in the running game, and why not.",
+      "description": "Takes an operation path string such as \"georama.river_set\". Fails with unsupported when the path is not in the catalog at all. Otherwise returns the path, supported, status and reason (the adapter's reason for an unsupported operation). moonmod.api.supports(path) gives the same answer as two values (supported, reason). Same as api.supports.",
+      "phase": "any",
+      "permission": null,
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "path",
+          "required": true,
+          "description": "An operation path, domain.operation.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "supported": {
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "supported",
+              "unsupported"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why not, when unsupported; may be empty."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "supported",
+          "status",
+          "reason"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "The first argument is missing or not a string."
+        },
+        {
+          "code": "unsupported",
+          "when": "The path is not a catalogued operation."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local cap = assert(game.compat.supports(\"georama.river_set\"))\nif not cap.supported then print(cap.reason) end",
+      "moonmod_notes": "Runtime-side: FindApiOperation, then Capability(path): built-in operations are supported, others are looked up in RuntimeConfig.api_capabilities.",
+      "source": "MoonMod docs/API.md#checking-what-a-game-supports; lua_runtime.cpp InvokeApi (api.supports)",
+      "confidence": "from_code"
+    }
+  ],
+  "events": []
+}

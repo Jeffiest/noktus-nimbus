@@ -1,0 +1,785 @@
+{
+  "schema_version": 1,
+  "kind": "api_domain",
+  "domain": "animations",
+  "summary": "Motions: naming clips embedded in a mod's own models and playing them on its enemies, and adding new authored motions to playable characters and native monsters.",
+  "operations": [
+    {
+      "name": "animations.register",
+      "summary": "Bind a model-embedded motion index to a stable mod animation id.",
+      "description": "Gives a stable mod id to a motion clip already embedded in one of the mod's registered models (models.register), by its motion index 0-255. It does not add motion data. The model's .chr override must still be active. Whether the index exists is only checked when the model is loaded and the animation played. At most 256 such ids in all. Released when the mod unloads.",
+      "phase": "content",
+      "permission": "content.register",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Local animation id.",
+                "minLength": 1
+              },
+              "model": {
+                "type": "string",
+                "description": "A models.register id owned by this mod."
+              },
+              "motion_index": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              }
+            },
+            "required": [
+              "id",
+              "model",
+              "motion_index"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "motion_index": {
+            "type": "integer"
+          },
+          "status": {
+            "const": "registered"
+          },
+          "motion_validation": {
+            "const": "deferred_until_model_is_loaded"
+          }
+        },
+        "required": [
+          "id",
+          "model",
+          "motion_index",
+          "status",
+          "motion_validation"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {id, model, motion_index}, ids outside this mod's namespace, motion_index outside 0-255, the model is not registered, or the id is taken."
+        },
+        {
+          "code": "permission_denied",
+          "when": "The model belongs to another mod."
+        },
+        {
+          "code": "failed",
+          "when": "The model's .chr override is not active, or 256 animations are registered."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": {
+        "kind": "animation_binding",
+        "example": {
+          "schema_version": 1,
+          "kind": "animation_binding",
+          "id": "my_mod:sentinel_idle",
+          "model": "my_mod:moon_sentinel_model",
+          "motion_index": 0
+        }
+      },
+      "example": "local anim = assert(game.animations.register({id = \"sentinel-idle\", model = model.id, motion_index = 0}))",
+      "moonmod_notes": "Records a ModAnimation keyed by qualified id; no game table is touched until play.",
+      "source": "MoonMod docs/api/assets.md#animations-animationsregister-animationsplay; chronicle_adapter.cpp RegisterAnimation",
+      "confidence": "from_code"
+    },
+    {
+      "name": "animations.play",
+      "summary": "Play a registered animation on a compatible entity.",
+      "description": "Plays a registered animation on a living enemy this mod spawned (characters.spawn) whose character uses the animation's model, in an active dungeon. Every loaded part of the monster must have that motion index. The motion each part was playing is remembered (kept from an earlier play if this one replaces it) so animations.stop can put it back. The game's AI may switch the motion again on its own.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "animation": {
+                "type": "string",
+                "description": "An animations.register id of this mod."
+              },
+              "entity": {
+                "type": "string",
+                "description": "A generation-checked monster handle, e.g. chronicle:monster:<slot>:<generation>."
+              }
+            },
+            "required": [
+              "animation",
+              "entity"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "animation": {
+            "type": "string"
+          },
+          "entity": {
+            "type": "string"
+          },
+          "motion_index": {
+            "type": "integer"
+          },
+          "status": {
+            "const": "playing"
+          }
+        },
+        "required": [
+          "animation",
+          "entity",
+          "motion_index",
+          "status"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {animation, entity}, the animation is not registered by this mod, or entity is not a monster handle."
+        },
+        {
+          "code": "permission_denied",
+          "when": "The animation or the entity belongs to another mod."
+        },
+        {
+          "code": "failed",
+          "when": "No active dungeon; the entity was not spawned by characters.spawn, is stale or dead; its character uses another model; the model is not loaded; or a part lacks the motion index."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "assert(game.animations.play({animation = anim.id, entity = spawned.entity_handle}))",
+      "moonmod_notes": "Dark Cloud: CCharacter::GetMotionParam check then SetMotion(index, 4) on each of the monster's up to 3 parts (unit->chara[slot][part]). Dark Chronicle calls its native motion setter on the root and linked parts.",
+      "source": "MoonMod docs/api/assets.md#animations-animationsregister-animationsplay; chronicle_adapter.cpp PlayAnimation",
+      "confidence": "from_code"
+    },
+    {
+      "name": "animations.stop",
+      "summary": "Stop an animation started by this mod.",
+      "description": "Stops an animation this mod started on an entity and puts back the motion (with its flags and speed) each part played before, unless the game has already switched that part to another motion. If the dungeon is gone or the monster has died or its slot was reused, the playback is dropped and reported as expired. Despawning the monster or unloading the mod also releases it.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "entity": {
+                "type": "string",
+                "description": "The monster handle given to animations.play."
+              }
+            },
+            "required": [
+              "entity"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "entity": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "stopped",
+              "expired"
+            ]
+          },
+          "changed": {
+            "type": "boolean"
+          },
+          "restored_previous_motion": {
+            "type": "boolean",
+            "description": "Only with status stopped."
+          }
+        },
+        "required": [
+          "entity",
+          "status",
+          "changed"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {entity}, or not a monster handle."
+        },
+        {
+          "code": "failed",
+          "when": "The entity has no animation started through this API."
+        },
+        {
+          "code": "permission_denied",
+          "when": "Another mod started it."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "assert(game.animations.stop({entity = spawned.entity_handle}))",
+      "moonmod_notes": "CCharacter::SetMotion(previous, flags, speed) on parts still playing the mod's index.",
+      "source": "MoonMod docs/api/assets.md#animations-animationsregister-animationsplay; chronicle_adapter.cpp StopAnimation",
+      "confidence": "from_code"
+    },
+    {
+      "name": "animations.player_register",
+      "summary": "Add a mod's own motion (a moonmod-motion JSON file in its resources/) to a Chronicle playable character; it is appended to the character's motions whenever its model loads.",
+      "description": "Adds a mod's own motion to a playable character. file is a moonmod-motion v1 file whose character names the character (toan, xiao, goro, ruby, ungaga, osmond, or a registered extra character, by id or 'chronicle:character:<id>'). moonmod-motion v1: {format = 'moonmod-motion', version = 1, character, length (1-600 frames), speed (above 0, up to 4)?, tracks = 1-128 of {bone (1-31 bytes; a '__attr' suffix is dropped), type = 'rotation'|'translation'|'scale', keys = 1-601 of [frame, w, x, y, z] for rotation (as the game stores them) or [frame, x, y, z] otherwise, frames rising from 0 to length}}. Bones a file leaves out hold their idle pose. Whenever that character's model loads in a dungeon, each registered motion is appended after the model's last native frame, on the model and its shadow, and the character's first motion set grows by one motion number per motion, in registration order. Registering while the character is the active one in a dungeon (and no action is running) applies at once. Registering the same id again replaces it. Up to 64 per mod. Moves play them by name (player.moves_set's animation). Unloading the mod takes them all back.",
+      "phase": "simulation",
+      "permission": "content.register",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Local motion id: 1-48 bytes, no ':'.",
+                "minLength": 1,
+                "maxLength": 48,
+                "pattern": "^[^:]+$"
+              },
+              "file": {
+                "type": "string",
+                "description": "A .json file under the package's resources/ (at most 4 MiB) in the moonmod-motion v1 format.",
+                "pattern": "^resources/.*\\.json$"
+              }
+            },
+            "required": [
+              "id",
+              "file"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "length": {
+            "type": "integer"
+          },
+          "tracks": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "length",
+          "tracks"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Unknown fields, a bad id, file not a .json under resources/, the file is not valid JSON or not moonmod-motion v1, character names no playable character, or length/speed/tracks/keys break the format's rules."
+        },
+        {
+          "code": "failed",
+          "when": "The package or file is missing, the file is a symbolic link or over 4 MiB, or the mod already has 64 motions."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": {
+        "kind": "player_motion",
+        "note": "The motion may be given inline or as a file; either way it is the moonmod-motion v1 document.",
+        "example": {
+          "schema_version": 1,
+          "kind": "player_motion",
+          "id": "my_mod:spin_slash",
+          "file": "resources/anim/toan_spin.json",
+          "motion": {
+            "format": "moonmod-motion",
+            "version": 1,
+            "character": "toan",
+            "length": 30,
+            "speed": 1.0,
+            "tracks": [
+              {
+                "bone": "spine",
+                "type": "rotation",
+                "keys": [
+                  [
+                    0,
+                    1,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    30,
+                    0.98,
+                    0,
+                    0.17,
+                    0
+                  ]
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "example": "assert(game.animations.player_register({id = \"spin_slash\", file = \"resources/anim/toan_spin.json\"}))",
+      "moonmod_notes": "ApplyPlayerMotions appends keys to each bone's Mot_List of CharaMain (and its shadow) and extends motion_info / motion_end[0] of the first motion set.",
+      "source": "MoonMod docs/api/assets.md#playable-character-motions-animationsplayer_register-chronicle; chronicle_adapter.cpp RegisterPlayerMotion; docs/ANIMATION_GUIDE.md",
+      "confidence": "from_code"
+    },
+    {
+      "name": "animations.player_unregister",
+      "summary": "Take back one of this mod's playable-character motions.",
+      "description": "Takes back one of this mod's playable-character motions; if a dungeon is running and no action is, the active character's motions are rebuilt at once. Succeeds with removed = false when there was none.",
+      "phase": "simulation",
+      "permission": "content.register",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Local motion id: 1-48 bytes, no ':'.",
+                "minLength": 1,
+                "maxLength": 48,
+                "pattern": "^[^:]+$"
+              }
+            },
+            "required": [
+              "id"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "removed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "removed"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "id missing or not a string."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "game.animations.player_unregister({id = \"spin_slash\"})",
+      "moonmod_notes": "Erases from g_player_motions and calls ApplyPlayerMotions for the current character.",
+      "source": "MoonMod docs/api/assets.md#playable-character-motions-animationsplayer_register-chronicle; chronicle_adapter.cpp UnregisterPlayerMotion",
+      "confidence": "from_code"
+    },
+    {
+      "name": "animations.player_list",
+      "summary": "This mod's playable-character motions, with the motion number each has on the loaded character.",
+      "description": "Lists this mod's playable-character motions, with the motion number each has on the loaded character (null when that character's model does not carry it now).",
+      "phase": "simulation",
+      "permission": "game.read",
+      "games": [
+        "dc1"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "motions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "character": {
+                  "type": "string"
+                },
+                "length": {
+                  "type": "integer"
+                },
+                "tracks": {
+                  "type": "integer"
+                },
+                "motion": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "character",
+                "length",
+                "tracks",
+                "motion"
+              ]
+            }
+          }
+        },
+        "required": [
+          "motions"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "More than one argument is passed."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "for _, m in ipairs(assert(game.animations.player_list()).motions) do print(m.id, m.motion) end",
+      "moonmod_notes": "Reads the applied-motion numbering (PlayerMotionNumber) kept while the model is live.",
+      "source": "MoonMod docs/api/assets.md#playable-character-motions-animationsplayer_register-chronicle; chronicle_adapter.cpp ListPlayerMotions",
+      "confidence": "from_code"
+    },
+    {
+      "name": "animations.monster_register",
+      "summary": "Add a mod's own motion (a moonmod-motion JSON file in its resources/) to a native monster model, with optional hit spheres; it is appended to the model whenever a floor loads it.",
+      "description": "Adds a mod's own motion to a native monster model. model is the native model id (as entities.query's native_model_id: 1 the Skeleton Soldier, 3 the Dasher; 0-4095 and must exist). The file is moonmod-motion v1 with character set to the model's file name (e.g. e03a); bone names may keep a frame's attribute (knife__m). moonmod-motion v1: {format = 'moonmod-motion', version = 1, character, length (1-600 frames), speed (above 0, up to 4)?, tracks = 1-128 of {bone (1-31 bytes; a '__attr' suffix is dropped), type = 'rotation'|'translation'|'scale', keys = 1-601 of [frame, w, x, y, z] for rotation (as the game stores them) or [frame, x, y, z] otherwise, frames rising from 0 to length}}. Bones a file leaves out hold their idle pose. Whenever a floor loads the model, its motions are appended after its last native frame (each starting 10 frames past the previous end) on the model, its shadow and each part it carries, in registration order, and its first motion set grows by one motion number each. A registration counts from the next load of the model (the next floor). hits (up to 4) become damage spheres on the named bone of every monster of that model as it spawns, live while the motion's frame lies between from and to; each deals the kind of hit of the monster's first native blow, at that blow's damage times damage (rounded, at least 1). Registering the same id again replaces it. Up to 64 per mod; unloading takes them all back from the next load.",
+      "phase": "simulation",
+      "permission": "content.register",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Local motion id: 1-48 bytes, no ':'.",
+                "minLength": 1,
+                "maxLength": 48,
+                "pattern": "^[^:]+$"
+              },
+              "file": {
+                "type": "string",
+                "description": "A .json file under the package's resources/ (at most 4 MiB) in the moonmod-motion v1 format.",
+                "pattern": "^resources/.*\\.json$"
+              },
+              "model": {
+                "type": "integer",
+                "description": "Native monster model id.",
+                "minimum": 0,
+                "maximum": 4095
+              },
+              "hits": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "bone": {
+                      "type": "string",
+                      "description": "The model frame (bone) the sphere rides on.",
+                      "minLength": 1,
+                      "maxLength": 31
+                    },
+                    "radius": {
+                      "type": "number",
+                      "exclusiveMinimum": 0,
+                      "maximum": 40,
+                      "default": 2
+                    },
+                    "from": {
+                      "type": "integer",
+                      "description": "First live frame of the motion.",
+                      "minimum": 0
+                    },
+                    "to": {
+                      "type": "integer",
+                      "description": "Last live frame, after from, at most the motion's length."
+                    },
+                    "damage": {
+                      "type": "number",
+                      "description": "Multiplier on the monster's first native blow's damage.",
+                      "exclusiveMinimum": 0,
+                      "maximum": 10,
+                      "default": 1
+                    }
+                  },
+                  "required": [
+                    "bone",
+                    "from",
+                    "to"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 4
+              }
+            },
+            "required": [
+              "id",
+              "file",
+              "model"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "length": {
+            "type": "integer"
+          },
+          "tracks": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "length",
+          "tracks"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Unknown fields, model is not a native model id, a bad id or file path, the file is not moonmod-motion v1, character is not the model's file name, the body breaks the format, or a hit has unknown fields or out-of-range bone/from/to/radius/damage."
+        },
+        {
+          "code": "failed",
+          "when": "The package or file is missing, a symbolic link or over 4 MiB, or the mod already has 64 monster motions."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": {
+        "kind": "monster_motion",
+        "example": {
+          "schema_version": 1,
+          "kind": "monster_motion",
+          "id": "my_mod:roll",
+          "model": 1,
+          "file": "resources/anim/e03a_roll.json",
+          "hits": [
+            {
+              "bone": "knife__m",
+              "radius": 4,
+              "from": 6,
+              "to": 12,
+              "damage": 1.5
+            }
+          ]
+        }
+      },
+      "example": "assert(game.animations.monster_register({id = \"roll\", file = \"resources/anim/e03a_roll.json\", model = 1,\n  hits = {{bone = \"knife__m\", radius = 4, from = 6, to = 12, damage = 1.5}}}))",
+      "moonmod_notes": "ApplyMonsterMotions runs as a floor loads a model slot: appends keys to the base_chara parts' Mot_Lists, builds a longer MOTION_INFO table per part; SetMonsterMotionHits fills free MONSTOR_EFFECT_STATE2 sphere slots (16 per monster) on spawn.",
+      "source": "MoonMod docs/api/assets.md#monster-motions-animationsmonster_register-chronicle; chronicle_adapter.cpp RegisterMonsterMotion",
+      "confidence": "from_code"
+    },
+    {
+      "name": "animations.monster_unregister",
+      "summary": "Take back one of this mod's monster motions (from the next load of its model).",
+      "description": "Takes back one of this mod's monster motions from the next load of its model. Succeeds with removed = false when there was none.",
+      "phase": "simulation",
+      "permission": "content.register",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Local motion id: 1-48 bytes, no ':'.",
+                "minLength": 1,
+                "maxLength": 48,
+                "pattern": "^[^:]+$"
+              }
+            },
+            "required": [
+              "id"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "removed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "removed"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "id missing or not a string."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "game.animations.monster_unregister({id = \"roll\"})",
+      "moonmod_notes": "Erases from g_monster_motions; models already loaded keep the motion until they load again.",
+      "source": "MoonMod docs/api/assets.md#monster-motions-animationsmonster_register-chronicle; chronicle_adapter.cpp UnregisterMonsterMotion",
+      "confidence": "from_code"
+    },
+    {
+      "name": "animations.monster_list",
+      "summary": "This mod's monster motions, with the motion number and first frame each has on a loaded floor model.",
+      "description": "Lists this mod's monster motions. motion (the number to give the monster script's SET_MOTION) and start (its first frame, what CHK_MOTION_FRM reads while it plays) are given once a model loaded on the floor carries it, null before.",
+      "phase": "simulation",
+      "permission": "game.read",
+      "games": [
+        "dc1"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "motions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "model": {
+                  "type": "integer"
+                },
+                "length": {
+                  "type": "integer"
+                },
+                "tracks": {
+                  "type": "integer"
+                },
+                "hits": {
+                  "type": "integer"
+                },
+                "motion": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "start": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "model",
+                "length",
+                "tracks",
+                "hits",
+                "motion",
+                "start"
+              ]
+            }
+          }
+        },
+        "required": [
+          "motions"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "More than one argument is passed."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "for _, m in ipairs(assert(game.animations.monster_list()).motions) do print(m.id, m.motion, m.start) end",
+      "moonmod_notes": "Reads the per-model-slot applied tables (g_applied_monster_motions).",
+      "source": "MoonMod docs/api/assets.md#monster-motions-animationsmonster_register-chronicle; chronicle_adapter.cpp ListMonsterMotions",
+      "confidence": "from_code"
+    }
+  ],
+  "events": []
+}

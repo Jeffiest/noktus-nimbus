@@ -1,0 +1,602 @@
+{
+  "schema_version": 1,
+  "kind": "api_domain",
+  "domain": "audio",
+  "summary": "Sound: a mod's own recordings mixed over the game, the game's own sound effects and music sets, and package recordings in place of the game's music.",
+  "operations": [
+    {
+      "name": "audio.register",
+      "summary": "Register a supported audio resource.",
+      "description": "Decodes a WAV, FLAC or Ogg Vorbis file from the package's resources/audio/ folder and keeps it as one of the mod's sounds under a local id. The source file may be 16 MiB; the decoded sound must be 8-192 kHz and no more than 32 MiB. A mod may register 32 sounds holding 64 MiB of decoded audio; all mods together 512 sounds and 256 MiB. An id can be registered once per mod. Sounds (and any voices playing them) are released when the mod unloads.",
+      "phase": "content",
+      "permission": "content.register",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Local sound id: 1-64 letters, digits, '.', '_' or '-'.",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9._-]+$"
+              },
+              "path": {
+                "type": "string",
+                "description": "Package-relative forward-slash path under resources/audio/ ending in .wav, .flac or .ogg; source file at most 16 MiB.",
+                "pattern": "^resources/audio/"
+              }
+            },
+            "required": [
+              "id",
+              "path"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "qualified_id": {
+            "type": "string",
+            "description": "'<mod id>:<id>'."
+          },
+          "path": {
+            "type": "string"
+          },
+          "rate": {
+            "type": "integer",
+            "description": "Sample rate in Hz."
+          },
+          "frames": {
+            "type": "integer",
+            "description": "Length in sample frames."
+          }
+        },
+        "required": [
+          "id",
+          "qualified_id",
+          "path",
+          "rate",
+          "frames"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Fields other than id and path, a bad id, a path not under resources/audio/ or not .wav/.flac/.ogg, a traversal segment, or a file over 16 MiB."
+        },
+        {
+          "code": "invalid_argument",
+          "when": "The file does not decode, is outside 8-192 kHz, is empty, or decodes past 32 MiB."
+        },
+        {
+          "code": "invalid_argument",
+          "when": "The id is already registered by this mod, or the sound-count or decoded-memory limit is reached."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": {
+        "kind": "sound",
+        "example": {
+          "schema_version": 1,
+          "kind": "sound",
+          "id": "my_mod:arrival",
+          "path": "resources/audio/arrival.ogg"
+        }
+      },
+      "example": "local sound = assert(game.audio.register({id = \"arrival\", path = \"resources/audio/arrival.ogg\"}))",
+      "moonmod_notes": "Decoded once into 16-bit PCM (audio::LoadPcmTrack) and held by the mod's AudioApi state; nothing is written into the game's sound banks.",
+      "source": "MoonMod docs/api/assets.md#package-audio-audioregister-audioplay; audio_api.cpp AudioApi::Call",
+      "confidence": "from_code"
+    },
+    {
+      "name": "audio.play",
+      "summary": "Play a registered sound or music cue.",
+      "description": "Plays one of the mod's registered sounds through the game's mixer, on top of the game's own audio. volume is 0-1 (default 1), pan -1 (left) to 1 (right) with constant-power panning (default centre), loop repeats the sound until stopped (default false). A mod may have 8 voices playing at once, all mods 128; voices that have finished are freed before the count is checked. The returned handle stops it; only this mod can.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Local sound id: 1-64 letters, digits, '.', '_' or '-'.",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9._-]+$"
+              },
+              "loop": {
+                "type": "boolean",
+                "default": false
+              },
+              "volume": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "default": 1
+              },
+              "pan": {
+                "type": "number",
+                "minimum": -1,
+                "maximum": 1,
+                "default": 0
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "handle": {
+            "type": "string",
+            "description": "'moonmod-audio-<n>'."
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "handle",
+          "id"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Unknown fields, a bad id, loop not boolean, volume outside 0-1 or pan outside -1..1, or non-finite numbers."
+        },
+        {
+          "code": "invalid_argument",
+          "when": "The id is not registered by this mod, or the voice limit (8 per mod, 128 total) is reached."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "local voice = assert(game.audio.play({id = \"arrival\", volume = 0.8, pan = -0.2}))",
+      "moonmod_notes": "Adds a stream channel to the host mixer (audio::DefaultMixer AddStreamChannel); not routed through the game's SndSePlay.",
+      "source": "MoonMod docs/api/assets.md#package-audio-audioregister-audioplay; audio_api.cpp AudioApi::Call",
+      "confidence": "from_code"
+    },
+    {
+      "name": "audio.stop",
+      "summary": "Stop playback owned by this mod.",
+      "description": "Stops one voice this mod started with audio.play.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "handle": {
+                "type": "string",
+                "description": "A handle from audio.play.",
+                "minLength": 1,
+                "maxLength": 64
+              }
+            },
+            "required": [
+              "handle"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "stopped": {
+            "const": true
+          },
+          "handle": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "stopped",
+          "handle"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "handle missing, empty, over 64 bytes, unknown fields, or the voice has already ended."
+        },
+        {
+          "code": "permission_denied",
+          "when": "The voice was started by another mod."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "assert(game.audio.stop({handle = voice.handle}).stopped)",
+      "moonmod_notes": "Removes the stream channel from the host mixer.",
+      "source": "MoonMod docs/api/assets.md#package-audio-audioregister-audioplay; audio_api.cpp AudioApi::Call",
+      "confidence": "from_code"
+    },
+    {
+      "name": "audio.se_play",
+      "summary": "Play one of the game's own sound effects by its table number.",
+      "description": "Plays one of the game's own sound effects by its sound-table number (0-4095). volume is the game's 0-127 scale; left out, the table's own volume is used. Fire and forget: there is no handle.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "se": {
+                "type": "integer",
+                "description": "Sound-table number.",
+                "minimum": 0,
+                "maximum": 4095
+              },
+              "volume": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 127
+              }
+            },
+            "required": [
+              "se"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "se": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "se"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Unknown fields, se missing or outside 0-4095, or volume outside 0-127."
+        },
+        {
+          "code": "unsupported",
+          "when": "The game binds no retail sound effects."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "game.audio.se_play({se = 20})",
+      "moonmod_notes": "Calls the game's SndSePlay(se, volume, 0) (volume -1 for the table's own).",
+      "source": "MoonMod docs/api/assets.md#retail-sound-and-music-audiose_play-audiobgm_play-audiomusic_set-chronicle; audio_api.cpp AudioApi::Call, chronicle_adapter.cpp SetRetailAudio",
+      "confidence": "from_code"
+    },
+    {
+      "name": "audio.bgm_play",
+      "summary": "Load one of the game's music sets and play a track of it.",
+      "description": "Stops the music, loads one of the game's music sets (0-255) and plays a track of it (0-63, default 0). It plays as the game's own music, so a scene change can replace it.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "set": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              },
+              "track": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 63,
+                "default": 0
+              }
+            },
+            "required": [
+              "set"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "set": {
+            "type": "integer"
+          },
+          "track": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "set",
+          "track"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Unknown fields, set outside 0-255 or track outside 0-63."
+        },
+        {
+          "code": "unsupported",
+          "when": "The game binds no retail music."
+        },
+        {
+          "code": "failed",
+          "when": "The music set did not load."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "game.audio.bgm_play({set = 12, track = 0})",
+      "moonmod_notes": "SndBgmStop, then SndBgmLoad(set), then SndBgmPlay(track).",
+      "source": "MoonMod docs/api/assets.md#retail-sound-and-music-audiose_play-audiobgm_play-audiomusic_set-chronicle; audio_api.cpp AudioApi::Call, chronicle_adapter.cpp SetRetailAudio",
+      "confidence": "from_code"
+    },
+    {
+      "name": "audio.bgm_stop",
+      "summary": "Stop the game's music.",
+      "description": "Stops the game's music. Takes no arguments.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "stopped": {
+            "const": true
+          }
+        },
+        "required": [
+          "stopped"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        },
+        {
+          "code": "unsupported",
+          "when": "The game binds no retail music."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "game.audio.bgm_stop()",
+      "moonmod_notes": "Calls SndBgmStop.",
+      "source": "MoonMod docs/api/assets.md#retail-sound-and-music-audiose_play-audiobgm_play-audiomusic_set-chronicle; audio_api.cpp AudioApi::Call",
+      "confidence": "from_code"
+    },
+    {
+      "name": "audio.music_set",
+      "summary": "Play a package recording in place of a game music sequence.",
+      "description": "Plays a package recording in place of one of the game's music sequences, whichever soundtrack option the player chose. sequence is the sequence's name (1-32 bytes, e.g. e01a_a; a name without '.sq' also matches the '.sq' form). The file is WAV, FLAC or OGG under resources/audio/ (decoded at most 128 MiB). gain 0-4 (default 1); loop (default true) repeats from loop_start to loop_end, in seconds 0-3600 (0 for loop_end means the end of the file). Takes effect the next time that sequence starts. One mod per sequence; the same mod may set it again. Unloading the mod takes back all its music.",
+      "phase": "content",
+      "permission": "content.register",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "sequence": {
+                "type": "string",
+                "description": "Game music sequence name.",
+                "minLength": 1,
+                "maxLength": 32
+              },
+              "path": {
+                "type": "string",
+                "description": "Package-relative forward-slash path under resources/audio/ ending in .wav, .flac or .ogg; source file at most 16 MiB.",
+                "pattern": "^resources/audio/"
+              },
+              "gain": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 4,
+                "default": 1
+              },
+              "loop": {
+                "type": "boolean",
+                "default": true
+              },
+              "loop_start": {
+                "type": "number",
+                "description": "Seconds.",
+                "minimum": 0,
+                "maximum": 3600,
+                "default": 0
+              },
+              "loop_end": {
+                "type": "number",
+                "description": "Seconds; 0 means the end.",
+                "minimum": 0,
+                "maximum": 3600,
+                "default": 0
+              }
+            },
+            "required": [
+              "sequence",
+              "path"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "sequence": {
+            "type": "string"
+          },
+          "applies": {
+            "const": "the next time the sequence starts"
+          }
+        },
+        "required": [
+          "sequence",
+          "applies"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Unknown fields, sequence empty or over 32 bytes, a bad path, gain outside 0-4, loop not boolean, loop_start/loop_end outside 0-3600, or the file does not decode or decodes past 128 MiB."
+        },
+        {
+          "code": "failed",
+          "when": "Another mod already replaces this sequence."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": {
+        "kind": "music_replacement",
+        "example": {
+          "schema_version": 1,
+          "kind": "music_replacement",
+          "id": "my_mod:norune_theme",
+          "sequence": "e01a_a",
+          "path": "resources/audio/norune.ogg",
+          "gain": 1.0,
+          "loop": true,
+          "loop_start": 4.0
+        }
+      },
+      "example": "game.audio.music_set({sequence = \"e01a_a\", path = \"resources/audio/norune.ogg\", loop_start = 4.0})",
+      "moonmod_notes": "Held in a sequence-name table the port's music player (ModMusicFor) checks when a sequence starts, so it works for both the original and the remastered soundtrack.",
+      "source": "MoonMod docs/api/assets.md#retail-sound-and-music-audiose_play-audiobgm_play-audiomusic_set-chronicle; audio_api.cpp AudioApi::Call",
+      "confidence": "from_code"
+    },
+    {
+      "name": "audio.music_clear",
+      "summary": "Stop replacing a game music sequence.",
+      "description": "Stops replacing a music sequence this mod replaced; the game's own music plays the next time it starts.",
+      "phase": "content",
+      "permission": "content.register",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "sequence": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32
+              }
+            },
+            "required": [
+              "sequence"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "cleared": {
+            "const": true
+          }
+        },
+        "required": [
+          "cleared"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Unknown fields, sequence missing, or this mod does not replace that sequence."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "game.audio.music_clear({sequence = \"e01a_a\"})",
+      "moonmod_notes": "Erases the entry from the sequence table.",
+      "source": "MoonMod docs/api/assets.md#retail-sound-and-music-audiose_play-audiobgm_play-audiomusic_set-chronicle; audio_api.cpp AudioApi::Call",
+      "confidence": "from_code"
+    }
+  ],
+  "events": []
+}

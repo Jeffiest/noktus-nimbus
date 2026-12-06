@@ -1,0 +1,780 @@
+{
+  "schema_version": 1,
+  "kind": "api_domain",
+  "domain": "shops",
+  "summary": "The games' shops: what each sells and at what price, with mod additions, removals and replacements that are undone when the mod unloads.",
+  "operations": [
+    {
+      "name": "shops.list",
+      "summary": "List the shops and what each sells.",
+      "description": "Takes no arguments. Returns every shop: Dark Cloud's 18 native shop lists (0-17) with each good's slot, id and its global buy and sell price; Dark Chronicle's 34 shops (0-33) with their currency (gilda; robo_abs for 23 and 28; medal for 32; dony for 33). Works without a save.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "shops": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "shop_no": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 33
+                },
+                "currency": {
+                  "type": "string",
+                  "enum": [
+                    "gilda",
+                    "robo_abs",
+                    "medal",
+                    "dony"
+                  ],
+                  "description": "Dark Cloud is always gilda."
+                },
+                "item_count": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "slot": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "item_no": {
+                        "type": "integer"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "buy_price": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "sell_price": {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "slot",
+                      "item_no",
+                      "id",
+                      "buy_price",
+                      "sell_price"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "shop_no",
+                "currency",
+                "item_count",
+                "items"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "shops"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "for _, shop in ipairs(game.shops.list().shops) do print(shop.id, shop.item_count) end",
+      "moonmod_notes": "Dark Cloud: GetItemShopList(shop_no) (20 s16 entries ended by -1) and PriceList[item_no - 81]; Dark Chronicle: a catalog the adapter holds (g_shops / g_shop_prices).",
+      "source": "MoonMod docs/api/items-weapons.md#shops-shops; chronicle_adapter.cpp ListShops; ports/chronicle-two/moonfactory-chronicle-two.patch ListShops",
+      "confidence": "from_code"
+    },
+    {
+      "name": "shops.get",
+      "summary": "Read one shop's goods, currency and buy/sell prices.",
+      "description": "Takes a shop number, a shop id string, or {shop_no} / {id}. Returns the shop as shops.list does.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "shop",
+          "required": true,
+          "description": "Which shop.",
+          "schema": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 33
+              },
+              {
+                "type": "string",
+                "description": "chronicle:shop:<n> / chronicle-two:shop:<n>"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "shop_no": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 33,
+                    "description": "Dark Cloud 0-17, Dark Chronicle 0-33."
+                  },
+                  "id": {
+                    "type": "string",
+                    "description": "chronicle:shop:<n> or chronicle-two:shop:<n>, instead of shop_no."
+                  }
+                },
+                "additionalProperties": false
+              }
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "shop_no": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 33
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "gilda",
+              "robo_abs",
+              "medal",
+              "dony"
+            ],
+            "description": "Dark Cloud is always gilda."
+          },
+          "item_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "slot": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "item_no": {
+                  "type": "integer"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "buy_price": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "sell_price": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "slot",
+                "item_no",
+                "id",
+                "buy_price",
+                "sell_price"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "id",
+          "shop_no",
+          "currency",
+          "item_count",
+          "items"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly one shop selector, or it is out of range."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local shop = assert(game.shops.get({ shop_no = 0 }))\nfor _, g in ipairs(shop.items) do print(g.id, g.buy_price) end",
+      "moonmod_notes": "Same as shops.list for one shop (ChronicleShopJson).",
+      "source": "MoonMod docs/api/items-weapons.md#shops-shops; chronicle_adapter.cpp GetShop; ports/chronicle-two/moonfactory-chronicle-two.patch GetShop",
+      "confidence": "from_code"
+    },
+    {
+      "name": "shops.register_item",
+      "summary": "Add a built-in or registered item or weapon to a shop's goods.",
+      "description": "Takes {shop_no or id, item_id}. Adds the good at the end of the shop's list (Dark Cloud: at most 20 goods; Dark Chronicle: 32). Its price is the item's own global price (a registered weapon starts at its template's); change it with shops.set_price. Already listed: succeeds with added = false. Dark Cloud claims no shop: the addition is kept apart and put back at the end of the list after any mod's shops.set_items (while there is room), so a mod rotating a shop and a mod adding to it both work. The addition is taken back when the mod unloads (Dark Chronicle keeps it).",
+      "phase": "content",
+      "permission": "content.register",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The shop and the good.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "shop_no": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 33,
+                "description": "Dark Cloud 0-17, Dark Chronicle 0-33."
+              },
+              "id": {
+                "type": "string",
+                "description": "chronicle:shop:<n> or chronicle-two:shop:<n>, instead of shop_no."
+              },
+              "item_id": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "description": "A stable item or weapon id."
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "An item or weapon number."
+                  }
+                ]
+              }
+            },
+            "required": [
+              "item_id"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "shop_no": {
+            "type": "integer"
+          },
+          "item_no": {
+            "type": "integer"
+          },
+          "slot": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "added": {
+            "type": "boolean"
+          },
+          "changed": {
+            "type": "boolean"
+          },
+          "idempotent": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "id",
+          "shop_no",
+          "item_no",
+          "slot",
+          "added"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "The shop is not shop_no 0-17 / 0-33 or a shop id; item_id is not an item, attachment or weapon."
+        },
+        {
+          "code": "failed",
+          "when": "The shop's goods list is unavailable."
+        },
+        {
+          "code": "failed",
+          "when": "The shop already holds the most goods it can."
+        }
+      ],
+      "emits": [
+        "game.shop.purchased"
+      ],
+      "callback": false,
+      "owned": true,
+      "declarative": {
+        "kind": "shop_patch",
+        "note": "New kind: Noktus's datapacks have no shop data. add appends goods without claiming the shop; remove takes goods out (claiming the shop list).",
+        "example": {
+          "schema_version": 1,
+          "kind": "shop_patch",
+          "shop_no": 0,
+          "add": [
+            "my_mod:starlight_tonic",
+            "my_mod:moonblade"
+          ],
+          "remove": []
+        }
+      },
+      "example": "assert(game.shops.register_item({ shop_no = 0, item_id = \"my-mod:starlight-tonic\" }))",
+      "moonmod_notes": "Dark Cloud: g_shop_additions per shop, AppendShopAdditions writes into GetItemShopList after the -1 terminator; RestoreShopOverridesByOwner on unload.",
+      "source": "MoonMod docs/api/items-weapons.md#shops-shops; chronicle_adapter.cpp RegisterShopItem; ports/chronicle-two/moonfactory-chronicle-two.patch RegisterShopItem",
+      "confidence": "from_code"
+    },
+    {
+      "name": "shops.remove_item",
+      "summary": "Remove an item or weapon from a shop's goods.",
+      "description": "Takes {shop_no or id, item_id}. Removes the first listing of that good and closes the gap. Removing the caller's own register_item addition just takes it back. Otherwise, in Dark Cloud, it claims the shop's list for the caller (one mod per shop list, shared with shops.set_items); another mod's claim is refused, and the original list is restored when the claiming mod unloads. Dark Chronicle removes it from the adapter's list with no claim or restore.",
+      "phase": "content",
+      "permission": "content.register",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The shop and the good.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "shop_no": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 33,
+                "description": "Dark Cloud 0-17, Dark Chronicle 0-33."
+              },
+              "id": {
+                "type": "string",
+                "description": "chronicle:shop:<n> or chronicle-two:shop:<n>, instead of shop_no."
+              },
+              "item_id": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "description": "A stable item or weapon id."
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "An item or weapon number."
+                  }
+                ]
+              }
+            },
+            "required": [
+              "item_id"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "shop_no": {
+            "type": "integer"
+          },
+          "item_no": {
+            "type": "integer"
+          },
+          "removed": {
+            "type": "boolean",
+            "const": true
+          },
+          "changed": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "id",
+          "shop_no",
+          "item_no",
+          "removed",
+          "changed"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "The shop is not shop_no 0-17 / 0-33 or a shop id; item_id is not an item, attachment or weapon."
+        },
+        {
+          "code": "failed",
+          "when": "The shop's goods list is unavailable."
+        },
+        {
+          "code": "failed",
+          "when": "The good is not listed in that shop, or another mod owns the shop's list."
+        }
+      ],
+      "emits": [
+        "game.shop.purchased"
+      ],
+      "callback": false,
+      "owned": true,
+      "declarative": {
+        "kind": "shop_patch",
+        "note": "Same new kind as shops.register_item.",
+        "example": {
+          "schema_version": 1,
+          "kind": "shop_patch",
+          "shop_no": 0,
+          "add": [],
+          "remove": [
+            "vanilla:bread"
+          ]
+        }
+      },
+      "example": "assert(game.shops.remove_item({ shop_no = 0, item_id = \"chronicle:item:148\" }))",
+      "moonmod_notes": "Dark Cloud: shifts GetItemShopList entries down after ClaimChronicleShopList saved the retail list.",
+      "source": "MoonMod docs/api/items-weapons.md#shops-shops; chronicle_adapter.cpp RemoveShopItem; ports/chronicle-two/moonfactory-chronicle-two.patch RemoveShopItem",
+      "confidence": "from_code"
+    },
+    {
+      "name": "shops.set_items",
+      "summary": "Replace a shop's goods with a list of up to 20, restored when the mod unloads.",
+      "description": "Takes {shop_no or id, items = {...}} with at most 20 items or weapons. Repeats are kept, because the game's shops repeat goods to weight their stock. A shorter list keeps its end marker; a full list uses every slot. Claims the shop's list for the caller (one mod per shop, shared with shops.remove_item): another mod's claim is refused. Other mods' register_item additions are put back after the list while there is room. The original list is restored when the mod unloads. Dark Chronicle does not bind this (unsupported).",
+      "phase": "content",
+      "permission": "content.register",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The shop and its new goods.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "shop_no": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 33,
+                "description": "Dark Cloud 0-17, Dark Chronicle 0-33."
+              },
+              "id": {
+                "type": "string",
+                "description": "chronicle:shop:<n> or chronicle-two:shop:<n>, instead of shop_no."
+              },
+              "items": {
+                "type": "array",
+                "maxItems": 20,
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "description": "A stable item or weapon id."
+                    },
+                    {
+                      "type": "integer",
+                      "minimum": 1,
+                      "description": "An item or weapon number."
+                    }
+                  ]
+                }
+              }
+            },
+            "required": [
+              "items"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "shop_no": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 17
+          },
+          "item_count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 20
+          },
+          "changed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "shop_no",
+          "item_count",
+          "changed"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "The shop is not shop_no 0-17 / 0-33 or a shop id; item_id is not an item, attachment or weapon."
+        },
+        {
+          "code": "failed",
+          "when": "The shop's goods list is unavailable."
+        },
+        {
+          "code": "invalid_argument",
+          "when": "items is missing, not a list, or longer than 20."
+        },
+        {
+          "code": "failed",
+          "when": "Another mod owns this shop's list."
+        },
+        {
+          "code": "unsupported",
+          "when": "Dark Chronicle."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": {
+        "kind": "shop_patch",
+        "note": "Same new kind; items replaces the whole list (then add/remove apply).",
+        "example": {
+          "schema_version": 1,
+          "kind": "shop_patch",
+          "shop_no": 2,
+          "items": [
+            "vanilla:bread",
+            "vanilla:bread",
+            "vanilla:mighty_healing",
+            "vanilla:weapon_dagger"
+          ]
+        }
+      },
+      "example": "assert(game.shops.set_items({ shop_no = 2, items = { 148, 148, 154, \"chronicle:weapon:258\" } }))",
+      "moonmod_notes": "Copies 20 s16 entries (padding with -1) into GetItemShopList(shop_no) after ClaimChronicleShopList backs up the retail list, then AppendShopAdditions.",
+      "source": "MoonMod docs/api/items-weapons.md#shops-shops; chronicle_adapter.cpp SetShopItems",
+      "confidence": "from_code"
+    },
+    {
+      "name": "shops.set_price",
+      "summary": "Set the buy and sell prices of an item or weapon in every shop.",
+      "description": "Takes {item_id, buy_price?, sell_price?} with at least one price. The price is global (every shop selling it, and what the player gets selling it). Dark Cloud: 0-32767 each, one mod per item price (another mod's is refused), the original price restored when the mod unloads; it reaches registered weapons too. Dark Chronicle: 0-999999, kept by the adapter with no restore.",
+      "phase": "content",
+      "permission": "content.register",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The good and its prices.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "item_id": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "description": "A stable item or weapon id."
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "An item or weapon number."
+                  }
+                ]
+              },
+              "buy_price": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 999999,
+                "description": "Dark Cloud at most 32767."
+              },
+              "sell_price": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 999999,
+                "description": "Dark Cloud at most 32767."
+              }
+            },
+            "required": [
+              "item_id"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "item_no": {
+            "type": "integer"
+          },
+          "buy_price": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sell_price": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "changed": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "item_no",
+          "buy_price",
+          "sell_price",
+          "changed"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "item_id missing or not an item/weapon; neither price given; a price out of range; outside the game's price list."
+        },
+        {
+          "code": "failed",
+          "when": "Another mod owns this item's price."
+        }
+      ],
+      "emits": [
+        "game.shop.purchased"
+      ],
+      "callback": false,
+      "owned": true,
+      "declarative": {
+        "kind": "prices_patch",
+        "note": "Noktus's prices_patch (gameplay/items/prices.patch.json): price rows by item_no. A pack's own bag items state their prices in their own documents; a custom weapon or attachment takes its base's.",
+        "example": {
+          "schema_version": 2,
+          "kind": "prices_patch",
+          "prices": [
+            {
+              "item_no": 148,
+              "buy_price": 30,
+              "sell_price": 10
+            }
+          ]
+        }
+      },
+      "example": "assert(game.shops.set_price({ item_id = \"chronicle:item:148\", buy_price = 30, sell_price = 10 }))",
+      "moonmod_notes": "Dark Cloud: PriceList[item_no - 81].buy_price / sell_price, originals in g_original_shop_prices; Dark Chronicle: g_shop_prices.",
+      "source": "MoonMod docs/api/items-weapons.md#shops-shops; chronicle_adapter.cpp SetShopPrice; ports/chronicle-two/moonfactory-chronicle-two.patch SetShopPrice",
+      "confidence": "from_code"
+    }
+  ],
+  "events": [
+    {
+      "name": "game.shop.purchased",
+      "summary": "A mod changed a shop's goods or a price.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "payload": {
+        "type": "object",
+        "required": [
+          "changed",
+          "source_mod",
+          "frame"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The shop's id (goods changes)."
+          },
+          "shop_no": {
+            "type": "integer"
+          },
+          "item_no": {
+            "type": "integer"
+          },
+          "slot": {
+            "type": "integer"
+          },
+          "added": {
+            "type": "boolean"
+          },
+          "removed": {
+            "type": "boolean"
+          },
+          "buy_price": {
+            "type": "integer"
+          },
+          "sell_price": {
+            "type": "integer"
+          },
+          "changed": {
+            "type": "boolean",
+            "const": true
+          },
+          "source_mod": {
+            "type": "string"
+          },
+          "frame": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "when": "After a shops.register_item that added the good, any shops.remove_item, or any shops.set_price, carrying that call's result; queued for every mod at the next runtime pump. Despite the name, a player buying something in a shop does not send it, nor does shops.set_items."
+    }
+  ]
+}

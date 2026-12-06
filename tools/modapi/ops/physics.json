@@ -1,0 +1,489 @@
+{
+  "schema_version": 1,
+  "kind": "api_domain",
+  "domain": "physics",
+  "summary": "Read-only sphere queries over monster origins, and reading or setting a monster's movement velocity.",
+  "operations": [
+    {
+      "name": "physics.query",
+      "summary": "Find live monster actor origins inside a sphere; this does not test collision geometry.",
+      "description": "Finds live, awake monsters whose origin lies inside or on a sphere, in slot order, with handles, positions and distances in game units. Only the sphere shape exists. center within +/-1000000, radius 0..10000. It tests actor origins only: not collider size, walls, floors or line of sight.",
+      "phase": "simulation",
+      "permission": "game.read",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The sphere.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "shape": {
+                "const": "sphere"
+              },
+              "center": {
+                "type": "object",
+                "required": [
+                  "x",
+                  "y",
+                  "z"
+                ],
+                "properties": {
+                  "x": {
+                    "type": "number",
+                    "minimum": -1000000,
+                    "maximum": 1000000
+                  },
+                  "y": {
+                    "type": "number",
+                    "minimum": -1000000,
+                    "maximum": 1000000
+                  },
+                  "z": {
+                    "type": "number",
+                    "minimum": -1000000,
+                    "maximum": 1000000
+                  }
+                }
+              },
+              "radius": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 10000
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "shape",
+              "center",
+              "radius"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "shape": {
+            "const": "sphere"
+          },
+          "semantics": {
+            "type": "string"
+          },
+          "units": {
+            "const": "game_units"
+          },
+          "center": {
+            "type": "object",
+            "required": [
+              "x",
+              "y",
+              "z"
+            ],
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "z": {
+                "type": "number"
+              }
+            }
+          },
+          "radius": {
+            "type": "number"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "matches": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "entity": {
+                  "type": "string",
+                  "description": "The generation-checked monster handle."
+                },
+                "type": {
+                  "const": "monster"
+                },
+                "slot": {
+                  "type": "integer"
+                },
+                "position": {
+                  "type": "object",
+                  "required": [
+                    "x",
+                    "y",
+                    "z"
+                  ],
+                  "properties": {
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    },
+                    "z": {
+                      "type": "number"
+                    }
+                  }
+                },
+                "distance": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "entity",
+                "type",
+                "slot",
+                "position",
+                "distance"
+              ]
+            }
+          }
+        },
+        "required": [
+          "shape",
+          "semantics",
+          "units",
+          "center",
+          "radius",
+          "count",
+          "matches"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "An unknown field, shape not 'sphere', center not finite within +/-1000000, or radius outside 0..10000."
+        },
+        {
+          "code": "failed",
+          "when": "No dungeon floor is active (a town, the title screen, or the floor is closing)."
+        },
+        {
+          "code": "failed",
+          "when": "A live monster has a non-finite position."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local p = assert(game.player.get()).position\nlocal near = assert(game.physics.query({shape = \"sphere\", center = p, radius = 250}))\nfor _, m in ipairs(near.matches) do print(m.entity, m.distance) end",
+      "moonmod_notes": "Loops the monster slots (state 2, hp > 0) comparing CCharacter::GetPosition with the centre; no collision routine is called.",
+      "source": "MoonMod docs/api/combat.md#spatial-query-physicsquery; chronicle_adapter.cpp QueryPhysics",
+      "confidence": "from_code"
+    },
+    {
+      "name": "physics.velocity_get",
+      "summary": "Read velocity from a stable entity handle.",
+      "description": "Reads an awake, live enemy's movement intent before collision, in game units per frame. Dark Cloud derives it from the native direction and speed, or the knockback when one is in progress, and includes the falling term (-0.2 on y) while the enemy is in the air; under the stop status it is zero with source 'stopped'. Dark Chronicle returns the actor's native velocity vector (no source field).",
+      "phase": "simulation",
+      "permission": "game.read",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "Exactly {entity}.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "entity": {
+                "description": "A generation-checked monster handle: 'chronicle:monster:<slot>:<generation>' in Dark Cloud, 'chronicle-two:monster:<slot>:<generation>' in Dark Chronicle (entity_id from combat.get or entities.query). A table {id = handle} is accepted too.",
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^chronicle(-two)?:monster:[0-9]+:[0-9]+$"
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "id"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "entity"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "entity": {
+            "type": "string",
+            "description": "The generation-checked monster handle."
+          },
+          "units": {
+            "const": "game_units_per_frame"
+          },
+          "source": {
+            "enum": [
+              "native_movement",
+              "knockback",
+              "stopped"
+            ],
+            "description": "Dark Cloud."
+          },
+          "semantics": {
+            "type": "string",
+            "description": "Dark Cloud: 'native movement intent before collision resolution'."
+          },
+          "velocity": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "z": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "z"
+            ],
+            "description": "Game units per frame, world axes."
+          }
+        },
+        "required": [
+          "entity",
+          "units",
+          "velocity"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "entity is missing or is not a monster handle of the running game."
+        },
+        {
+          "code": "invalid_argument",
+          "when": "A field other than entity."
+        },
+        {
+          "code": "failed",
+          "when": "No dungeon floor is active (a town, the title screen, or the floor is closing)."
+        },
+        {
+          "code": "failed",
+          "when": "The handle is stale: its monster slot was reused since the handle was issued."
+        },
+        {
+          "code": "failed",
+          "when": "The enemy is dormant (not awake), dead, or its movement state is not finite."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local v = assert(game.physics.velocity_get({entity = m.entity_id})).velocity\nprint(v.x, v.y, v.z)",
+      "moonmod_notes": "Dark Cloud: MONSTOR.movement * movement_speed, or knockback_direction * knockback[0]; falls/ground_distance for gravity. Dark Chronicle: CCharacter2 velocity.",
+      "source": "MoonMod docs/api/combat.md#entity-velocity-physicsvelocity_get-physicsvelocity_set; chronicle_adapter.cpp GetEntityVelocity",
+      "confidence": "from_code"
+    },
+    {
+      "name": "physics.velocity_set",
+      "summary": "Set velocity through the simulation adapter.",
+      "description": "Sets an awake, live enemy's movement intent to a finite vector (each component within +/-100000 game units per frame) and returns the previous and resulting values. Dark Cloud converts it into the native direction and speed, compensates for the falling term so an immediate read returns the request, and cancels a knockback in progress; it refuses an enemy under the stop status. Dark Chronicle writes the actor's native velocity. The game's next AI or movement update may replace it, and collision still applies (to keep a monster moving, set it every frame).",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "Exactly {entity, velocity}.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "entity": {
+                "description": "A generation-checked monster handle: 'chronicle:monster:<slot>:<generation>' in Dark Cloud, 'chronicle-two:monster:<slot>:<generation>' in Dark Chronicle (entity_id from combat.get or entities.query). A table {id = handle} is accepted too.",
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^chronicle(-two)?:monster:[0-9]+:[0-9]+$"
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "id"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                ]
+              },
+              "velocity": {
+                "type": "object",
+                "required": [
+                  "x",
+                  "y",
+                  "z"
+                ],
+                "properties": {
+                  "x": {
+                    "type": "number",
+                    "minimum": -100000,
+                    "maximum": 100000
+                  },
+                  "y": {
+                    "type": "number",
+                    "minimum": -100000,
+                    "maximum": 100000
+                  },
+                  "z": {
+                    "type": "number",
+                    "minimum": -100000,
+                    "maximum": 100000
+                  }
+                },
+                "description": "Game units per frame."
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "entity",
+              "velocity"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "entity": {
+            "type": "string",
+            "description": "The generation-checked monster handle."
+          },
+          "units": {
+            "const": "game_units_per_frame"
+          },
+          "source": {
+            "type": "string",
+            "description": "Dark Cloud."
+          },
+          "semantics": {
+            "type": "string",
+            "description": "Dark Cloud."
+          },
+          "changed": {
+            "type": "boolean"
+          },
+          "previous_velocity": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "z": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "z"
+            ],
+            "description": "Game units per frame, world axes."
+          },
+          "velocity": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "z": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "z"
+            ],
+            "description": "Game units per frame, world axes."
+          }
+        },
+        "required": [
+          "entity",
+          "units",
+          "changed",
+          "previous_velocity",
+          "velocity"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "entity is missing or is not a monster handle of the running game."
+        },
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly entity and velocity, or velocity not finite within 100000."
+        },
+        {
+          "code": "failed",
+          "when": "No dungeon floor is active (a town, the title screen, or the floor is closing)."
+        },
+        {
+          "code": "failed",
+          "when": "The handle is stale: its monster slot was reused since the handle was issued."
+        },
+        {
+          "code": "failed",
+          "when": "The enemy is dormant, dead, or under the stop status."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "game.physics.velocity_set({entity = m.entity_id, velocity = {x = 0, y = 4, z = 0}})",
+      "moonmod_notes": "Dark Cloud writes MONSTOR.movement (unit vector) and movement_speed, zeroes knockback[0]. Note: the stb native SET_GRAVITY has no effect; per-frame velocity writes make monsters fall.",
+      "source": "MoonMod docs/api/combat.md#entity-velocity-physicsvelocity_get-physicsvelocity_set; chronicle_adapter.cpp SetEntityVelocity",
+      "confidence": "from_code"
+    }
+  ],
+  "events": []
+}

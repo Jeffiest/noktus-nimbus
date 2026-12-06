@@ -1,0 +1,5209 @@
+{
+  "schema_version": 1,
+  "kind": "api_catalog_base",
+  "source": "MoonMod port patches (ports/*/moonfactory-*.patch, port/src/moonmod/api.cpp)",
+  "operations": [
+    {
+      "name": "info.get",
+      "domain": "info",
+      "phase": "any",
+      "permission": null,
+      "summary": "Read game, build, platform, and MoonFactory API identity.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "events.list",
+      "domain": "events",
+      "phase": "any",
+      "permission": null,
+      "summary": "List stable runtime and game events available to this port.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "events.subscribe",
+      "domain": "events",
+      "phase": "any",
+      "permission": null,
+      "summary": "Subscribe to a documented lifecycle or simulation event.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "events.unsubscribe",
+      "domain": "events",
+      "phase": "any",
+      "permission": null,
+      "summary": "Remove an event subscription owned by this mod.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "player.get",
+      "domain": "player",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Read the active player and controlled character state.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "player.set",
+      "domain": "player",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Set current HP or Chronicle maximum HP, or Chronicle water, within the selected character's native bounds.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "player.heal",
+      "domain": "player",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Apply bounded healing to the active player character through native game state.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "player.damage",
+      "domain": "player",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Apply bounded health damage to the active player character through native game state.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "player.status_add",
+      "domain": "player",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Apply a registered status effect to a player.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "player.status_remove",
+      "domain": "player",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Remove a mod-owned or supported status effect.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "player.thirst_get",
+      "domain": "player",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Read the active character's water gauge, capacity, and native thirst drain rate in Chronicle.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "player.thirst_set",
+      "domain": "player",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Set or restore the active or named character's water gauge with native cap clamping in Chronicle.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "player.tuning_set",
+      "domain": "player",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Set this mod's Chronicle player tuning: run speed, swing recovery speed, hit invincibility and recoil, gauge refill, thirst drain, weapon wear, map and monster reveal; restored when the mod unloads.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "player.tuning_clear",
+      "domain": "player",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Take back this mod's Chronicle player tuning.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "animations.player_register",
+      "domain": "animations",
+      "phase": "simulation",
+      "permission": "content.register",
+      "summary": "Add a mod's own motion (a moonmod-motion JSON file in its resources/) to a Chronicle playable character; it is appended to the character's motions whenever its model loads.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "assets.md"
+    },
+    {
+      "name": "animations.player_unregister",
+      "domain": "animations",
+      "phase": "simulation",
+      "permission": "content.register",
+      "summary": "Take back one of this mod's playable-character motions.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "assets.md"
+    },
+    {
+      "name": "animations.player_list",
+      "domain": "animations",
+      "phase": "simulation",
+      "permission": "game.read",
+      "summary": "This mod's playable-character motions, with the motion number each has on the loaded character.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "assets.md"
+    },
+    {
+      "name": "animations.monster_register",
+      "domain": "animations",
+      "phase": "simulation",
+      "permission": "content.register",
+      "summary": "Add a mod's own motion (a moonmod-motion JSON file in its resources/) to a native monster model, with optional hit spheres; it is appended to the model whenever a floor loads it.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "assets.md"
+    },
+    {
+      "name": "animations.monster_unregister",
+      "domain": "animations",
+      "phase": "simulation",
+      "permission": "content.register",
+      "summary": "Take back one of this mod's monster motions (from the next load of its model).",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "assets.md"
+    },
+    {
+      "name": "animations.monster_list",
+      "domain": "animations",
+      "phase": "simulation",
+      "permission": "game.read",
+      "summary": "This mod's monster motions, with the motion number and first frame each has on a loaded floor model.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "assets.md"
+    },
+    {
+      "name": "player.moves_set",
+      "domain": "player",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Give Chronicle characters this mod's own attacks: a trigger, a stretch of a native motion at its own speed, a lunge, a spin, timed hits, bursts, sounds and trails.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "player.moves_clear",
+      "domain": "player",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Take back this mod's Chronicle moves.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "player.form_set",
+      "domain": "player",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Turn the active Chronicle character into another model (a mod's pack) for a while, with stand-in frames and the weapon hidden.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "player.move_play",
+      "domain": "player",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Start one of this mod's own Chronicle moves now, whatever its trigger (a chained move).",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "player.critical_set",
+      "domain": "player",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Open one Chronicle enemy to this mod's riposte (a critical move) for a while, as after a parry or a stagger.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "player.critical_clear",
+      "domain": "player",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Close this mod's armed Chronicle riposte target.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "player.form_clear",
+      "domain": "player",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Give the active Chronicle character his own model back.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "player.invincible",
+      "domain": "player",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Give the active Chronicle player one-shot invincibility frames in a dungeon.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "player.fatal_guard",
+      "domain": "player",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Set Chronicle charges that turn a fatal hit on a character into 1 HP.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "player.guard_rules_set",
+      "domain": "player",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Set the Chronicle guard's rules: the arc it covers, the gauge a blocked hit costs, chip damage, guard break, a parry window and guarding without a lock-on; one owner, the game's guard again on clear or unload.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "player.guard_rules_clear",
+      "domain": "player",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Clear this mod's Chronicle guard rules.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "player.gauge_rules_set",
+      "domain": "player",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Set the Chronicle action gauge's rules: what a hit does to it, what the first swing needs and costs, the later swings' cost and a refill delay; one owner, the game's rules again on clear or unload.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "player.gauge_rules_clear",
+      "domain": "player",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Clear this mod's Chronicle gauge rules.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "player.gauge_get",
+      "domain": "player",
+      "phase": "simulation",
+      "permission": "game.read",
+      "summary": "Read the active Chronicle player's action gauge and the guard and gauge rules in force.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "player.gauge_set",
+      "domain": "player",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Set the active Chronicle player's action gauge, or add to it, in a dungeon.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "player.down_rule_set",
+      "domain": "player",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Chronicle: a party knocked out in a dungeon lies down instead of the game over, until player.revive or player.give_up (co-op).",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "player.revive",
+      "domain": "player",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Chronicle: get a player who is down (player.down_rule_set) up again with some HP, optionally at a place on the floor.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "player.give_up",
+      "domain": "player",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Chronicle: a player who is down is knocked out after all; the game's own knockout follows.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "player.state",
+      "domain": "player",
+      "phase": "simulation",
+      "permission": "game.read",
+      "summary": "What the active Chronicle player is doing this frame: action, guard, lock-on target, recoil, invincibility, run, gauge, HP.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "party.companion_set",
+      "domain": "party",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Bring a party member out beside the player as an engine-driven Chronicle companion, or send it back.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "party.companion_get",
+      "domain": "party",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Read which Chronicle companion is out.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "player.ridepod_get",
+      "domain": "player",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Read the ridepod's energy, core capacity, defence, voice state, and fitted parts in Chronicle Two.",
+      "games": [
+        "dc2"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "player.ridepod_set",
+      "domain": "player",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Adjust the ridepod's energy, capacity, shield kits, voice state, or fitted parts in Chronicle Two.",
+      "games": [
+        "dc2"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "player.transform_get",
+      "domain": "player",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Read Monica's monster badge levels, experience, unlock state, and active form in Chronicle Two.",
+      "games": [
+        "dc2"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "player.transform_set",
+      "domain": "player",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Adjust a monster badge's level, experience, or unlock state in Chronicle Two.",
+      "games": [
+        "dc2"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "party.list",
+      "domain": "party",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Read party members and their stable handles.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "party.active",
+      "domain": "party",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Read the active party member.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "party.set_active",
+      "domain": "party",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Change the active party member when the game allows it.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "party.join",
+      "domain": "party",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Have a registered playable character join a Chronicle story party.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "party.leave",
+      "domain": "party",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Have a registered playable character who joined leave the Chronicle story party.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "party.town_active",
+      "domain": "party",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Read the visible town character in Chronicle.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "party.town_set_active",
+      "domain": "party",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Change the visible town character in Chronicle without changing the dungeon party.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "party.recruit",
+      "domain": "party",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Recruit a supported character through the game rules.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "economy.get",
+      "domain": "economy",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Read the current wallet balance and native currency limit.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "economy.add",
+      "domain": "economy",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Add currency through the game's wallet rules.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "economy.spend",
+      "domain": "economy",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Spend currency when the wallet has sufficient funds.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "world.get",
+      "domain": "world",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Read world, map, region, current dungeon-floor identity, and native adventure day where exposed.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "world.md"
+    },
+    {
+      "name": "world.transition",
+      "domain": "world",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Request a validated map, region, or floor transition.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "world.md"
+    },
+    {
+      "name": "world.register_dungeon",
+      "domain": "world",
+      "phase": "content",
+      "permission": "content.register",
+      "summary": "Register additional floors on a supported native dungeon map.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "world.md"
+    },
+    {
+      "name": "world.set_time",
+      "domain": "world",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Set time as a normalized fraction of the native world cycle.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "world.md"
+    },
+    {
+      "name": "world.story_flag_get",
+      "domain": "world",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Read a native story flag by its game-specific numeric id.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "world.md"
+    },
+    {
+      "name": "world.story_flag_set",
+      "domain": "world",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Set or clear a native story flag by its game-specific numeric id.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "world.md"
+    },
+    {
+      "name": "world.story_value_get",
+      "domain": "world",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Read a native integer story counter.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "world.md"
+    },
+    {
+      "name": "world.story_value_set",
+      "domain": "world",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Set a native integer story counter within the game's storage range.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "world.md"
+    },
+    {
+      "name": "world.map_flag_get",
+      "domain": "world",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Read a native per-map flag such as treasure-box state.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "world.md"
+    },
+    {
+      "name": "world.map_flag_set",
+      "domain": "world",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Set or clear a native per-map flag.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "world.md"
+    },
+    {
+      "name": "entities.query",
+      "domain": "entities",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Query native entities using filters supported by the active game adapter.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "combat.md"
+    },
+    {
+      "name": "entities.get",
+      "domain": "entities",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Resolve a generation-checked entity handle.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "combat.md"
+    },
+    {
+      "name": "entities.set_stats",
+      "domain": "entities",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Set bounded health, defense, EXP, or Gilda fields on a live Chronicle enemy.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "combat.md"
+    },
+    {
+      "name": "entities.scale_set",
+      "domain": "entities",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Apply an owner-scoped, generation-checked visual size multiplier to a live Chronicle enemy and restore its native scale when removed.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "combat.md"
+    },
+    {
+      "name": "entities.script_int_set",
+      "domain": "entities",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Set one of the integers a boss cast's scripts share (SET_GLOBAL_INT), through a live member of a cast the mod spawned.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "combat.md"
+    },
+    {
+      "name": "entities.spawn",
+      "domain": "entities",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Spawn a registered entity definition.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "combat.md"
+    },
+    {
+      "name": "entities.despawn",
+      "domain": "entities",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Despawn an entity spawned by this mod.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "combat.md"
+    },
+    {
+      "name": "entities.set_active_limit",
+      "domain": "entities",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Set how many monsters stay awake at once and report the floor's monster slot count.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "combat.md"
+    },
+    {
+      "name": "combat.get",
+      "domain": "combat",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Read the supported native enemy health and status snapshot.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "combat.md"
+    },
+    {
+      "name": "combat.damage",
+      "domain": "combat",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Apply bounded scripted damage through a generation-checked enemy handle.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "combat.md"
+    },
+    {
+      "name": "combat.status_add",
+      "domain": "combat",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Apply a bounded slow or stop timer to a live Chronicle enemy using its generation-checked handle.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "combat.md"
+    },
+    {
+      "name": "combat.feel_set",
+      "domain": "combat",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Hit-stop, camera shake and rumble when blows land.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "combat.md"
+    },
+    {
+      "name": "combat.feel_clear",
+      "domain": "combat",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Take this mod's hit feel off.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "combat.md"
+    },
+    {
+      "name": "combat.strike_player",
+      "domain": "combat",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Lay a native hit on the player at a point (a mod's own attack): guard, dodge and poise take it.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "combat.md"
+    },
+    {
+      "name": "combat.heal",
+      "domain": "combat",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Restore bounded health to a live native enemy.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "combat.md"
+    },
+    {
+      "name": "combat.register_player_formula",
+      "domain": "combat",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Register an owned modifier for native incoming player damage, optionally filtered by weapon or character.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "combat.md"
+    },
+    {
+      "name": "combat.register_formula",
+      "domain": "combat",
+      "phase": "content",
+      "permission": "content.register",
+      "summary": "Register an owned damage modifier, optionally filtered by weapon, enemy model, or target HP, with chance and uniform random multipliers.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "combat.md"
+    },
+    {
+      "name": "locations.list",
+      "domain": "locations",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "List built-in and registered mod locations supported by the active game.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "world.md"
+    },
+    {
+      "name": "locations.get",
+      "domain": "locations",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Read a built-in or registered location and native availability status.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "world.md"
+    },
+    {
+      "name": "locations.register",
+      "domain": "locations",
+      "phase": "content",
+      "permission": "content.register",
+      "summary": "Register a namespaced map or location definition with transitions and resources.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "world.md"
+    },
+    {
+      "name": "dungeons.list",
+      "domain": "dungeons",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "List native dungeons and mod-registered additions supported by this game.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.get",
+      "domain": "dungeons",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Read a native dungeon or registered extension and its floors.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.register",
+      "domain": "dungeons",
+      "phase": "content",
+      "permission": "content.register",
+      "summary": "Register additional floors on a supported native dungeon map.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.selection",
+      "domain": "dungeons",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Read the active Chronicle entrance floor selection, or nil.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.set_badges",
+      "domain": "dungeons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Publish owned native floor-list tier badges 0..5.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "ui.open_skills",
+      "domain": "ui",
+      "phase": "simulation",
+      "permission": "content.register",
+      "summary": "Open the owning package skill tree in the manager.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "ui.md"
+    },
+    {
+      "name": "dungeons.set_modifiers",
+      "domain": "dungeons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Set owned additive generation bonuses in percent (0..300): rooms, monsters, chests, chest_value; {} clears this owner.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.set_population",
+      "domain": "dungeons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Scale generated monster and chest targets by realized room count using inclusive per-room min/max ratios; native minimums and engine slot limits still apply; {} clears this owner.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.set_enemy_survival",
+      "domain": "dungeons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Set this mod's chance for eligible ordinary Chronicle enemies to survive one lethal hit; {} clears this owner.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.set_layout",
+      "domain": "dungeons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Set room count, room area and room sizes for floors built after the call; an empty table restores the native layout.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.set_seed",
+      "domain": "dungeons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Build the next new floor from this seed, once (world.get().floor_seed reports a floor's seed); {} lets it pick its own.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.chests_get",
+      "domain": "dungeons",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "List the chests on the player's floor: chest number, large, opened, item_id, x, z (mimics left out).",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.set_opened_chests",
+      "domain": "dungeons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Open these chests (numbers from game.chest.opened) as the next front floor and back floor are built, once; with set_seed a kept floor keeps its opened chests.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.set_exit_room",
+      "domain": "dungeons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Turn the walk-through exit room on or off for floors built after the call.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.floor_rules_get",
+      "domain": "dungeons",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Read active and per-floor dungeon restriction rules such as Limited Zones or White/Red Seals.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.floor_rules_set",
+      "domain": "dungeons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Override active or per-floor dungeon restriction rules such as Limited Zones or White/Red Seals.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "items.icon_set",
+      "domain": "items",
+      "phase": "simulation",
+      "permission": "content.register",
+      "summary": "Give a built-in Chronicle item a mod's own menu icon (icons/<stem>.png), or put the native one back.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "world.dungeon_npc_set",
+      "domain": "world",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Stand a town villager's model on the Chronicle dungeon floor, inside the exit gate or beside the player, until the floor changes.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "world.md"
+    },
+    {
+      "name": "world.ghost_get",
+      "domain": "world",
+      "phase": "simulation",
+      "permission": "game.read",
+      "summary": "The player's last five seconds on this dungeon floor, to keep for a ghost.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "world.md"
+    },
+    {
+      "name": "world.ghost_play",
+      "domain": "world",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Play kept frames back on a pale, see-through hero.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "world.md"
+    },
+    {
+      "name": "world.avatar_set",
+      "domain": "world",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Co-op: show another player (slot 1-3) on the dungeon floor as their hero and weapon, easing to where they are.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "world.md"
+    },
+    {
+      "name": "world.enter_map",
+      "domain": "world",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Co-op: walk into a town or one of its houses by map number (world.get().map_no), from a town or a dungeon floor.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "world.md"
+    },
+    {
+      "name": "georama.town_export",
+      "domain": "georama",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Co-op: one town's Georama (its record and chips) as text.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "georama.md"
+    },
+    {
+      "name": "georama.town_import",
+      "domain": "georama",
+      "phase": "any",
+      "permission": "game.write",
+      "summary": "Co-op: take a town's Georama from georama.town_export; a player walking in it is walked into it again.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "georama.md"
+    },
+    {
+      "name": "world.avatar_clear",
+      "domain": "world",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Co-op: take another player's hero away (one slot, or every one).",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "world.md"
+    },
+    {
+      "name": "monsters.mirror_get",
+      "domain": "monsters",
+      "phase": "simulation",
+      "permission": "game.read",
+      "summary": "Co-op host: the floor's monsters (slot, kind, state, life, place, motion) and the blows that landed on other players since the last call.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "combat.md"
+    },
+    {
+      "name": "monsters.puppet_set",
+      "domain": "monsters",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Co-op guest: make this floor's monsters copies of the host's, by slot; a slot left out is gone on the host.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "combat.md"
+    },
+    {
+      "name": "monsters.puppet_clear",
+      "domain": "monsters",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Co-op guest: give the floor's monsters their own thoughts back.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "combat.md"
+    },
+    {
+      "name": "dungeons.shared_events_get",
+      "domain": "dungeons",
+      "phase": "simulation",
+      "permission": "game.read",
+      "summary": "Co-op: the scripts this player ran since the last call that changed the floor without leaving it (a door, a gate, a switch), to run for the other players.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.shared_event_run",
+      "domain": "dungeons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Co-op: run another player's floor-changing script here, at its place, once the player is free; the key it asks for is taken as given.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "monsters.mirror_hit",
+      "domain": "monsters",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Co-op host: another player's blow on a monster, by slot; a kill dies here.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "combat.md"
+    },
+    {
+      "name": "messages.post",
+      "domain": "messages",
+      "phase": "any",
+      "permission": "storage.write",
+      "summary": "Leave a short message at a place this mod names, for the players who share the messages folder.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "online.md"
+    },
+    {
+      "name": "messages.list",
+      "domain": "messages",
+      "phase": "any",
+      "permission": "storage.read",
+      "summary": "The messages this mod's players left at some places, best rated first.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "online.md"
+    },
+    {
+      "name": "messages.rate",
+      "domain": "messages",
+      "phase": "any",
+      "permission": "storage.write",
+      "summary": "Rate another player's message good or poor, or take the rating back.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "online.md"
+    },
+    {
+      "name": "messages.remove",
+      "domain": "messages",
+      "phase": "any",
+      "permission": "storage.write",
+      "summary": "Take back one of this player's own messages.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "online.md"
+    },
+    {
+      "name": "net.host",
+      "domain": "net",
+      "phase": "any",
+      "permission": "net.session",
+      "summary": "Open an online room through the co-op relay; net.receive's connected event names its code.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "online.md"
+    },
+    {
+      "name": "net.join",
+      "domain": "net",
+      "phase": "any",
+      "permission": "net.session",
+      "summary": "Join another player's online room by its five-letter code.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "online.md"
+    },
+    {
+      "name": "net.leave",
+      "domain": "net",
+      "phase": "any",
+      "permission": "net.session",
+      "summary": "Leave the online room (a host leaving ends it for everyone).",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "online.md"
+    },
+    {
+      "name": "net.status",
+      "domain": "net",
+      "phase": "any",
+      "permission": "net.session",
+      "summary": "The online session: state, this player's id, the room code and the other players.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "online.md"
+    },
+    {
+      "name": "net.send",
+      "domain": "net",
+      "phase": "any",
+      "permission": "net.session",
+      "summary": "Send text (at most 16 KiB) to one player, by id, or to all the others.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "online.md"
+    },
+    {
+      "name": "net.receive",
+      "domain": "net",
+      "phase": "any",
+      "permission": "net.session",
+      "summary": "Take what came: connected, joined, left, message and closed events, oldest first.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "online.md"
+    },
+    {
+      "name": "mods.list",
+      "domain": "mods",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "The mods loaded this session, in load order: id, name, version, author and co-op role (required, host_only or local).",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "mods.settings_get",
+      "domain": "mods",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "A loaded mod's effective setting values; another mod's need mods.settings.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "mods.settings_overlay",
+      "domain": "mods",
+      "phase": "any",
+      "permission": "mods.settings",
+      "summary": "Give a loaded mod setting values for this session only (co-op: the host's): never saved, gone when the session ends.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "mods.settings_overlay_clear",
+      "domain": "mods",
+      "phase": "any",
+      "permission": "mods.settings",
+      "summary": "Drop session-only setting values: one mod's, or every mod's.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "world.dungeon_npc_clear",
+      "domain": "world",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Take this mod's figure off the dungeon floor.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "world.md"
+    },
+    {
+      "name": "ui.run_menu_set",
+      "domain": "ui",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Set this mod's Chronicle run menu: tabs of rows, opened from Start in a dungeon in place of the pause.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "ui.md"
+    },
+    {
+      "name": "ui.run_menu_clear",
+      "domain": "ui",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Take back this mod's run menu; Start pauses as retail does again.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "ui.md"
+    },
+    {
+      "name": "ui.run_menu_open",
+      "domain": "ui",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Open this mod's run menu (on a tab) when dungeon play next allows.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "ui.md"
+    },
+    {
+      "name": "ui.run_menu_close",
+      "domain": "ui",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Close this mod's run menu if it is open.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "ui.md"
+    },
+    {
+      "name": "ui.boss_card",
+      "domain": "ui",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "A boss's entrance card in a Chronicle dungeon: letterbox bars and its name across the screen, play held still for a moment.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "ui.md"
+    },
+    {
+      "name": "ui.choice_open",
+      "domain": "ui",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Pause the Chronicle dungeon on a panel of 1-4 option cards until the player picks one (ui.choice_made).",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "ui.md"
+    },
+    {
+      "name": "ui.choice_close",
+      "domain": "ui",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Take back this mod's open choice panel, resuming play.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "ui.md"
+    },
+    {
+      "name": "ui.map_open",
+      "domain": "ui",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Open the map screen over a dungeon (pausing it) or a town: the floor the player is on, or a map dungeons.map_snapshot gave (cells), with marks, a cursor, Triangle for a waypoint when waypoints = true and L2/R2 for other maps when pages = true (ui.map_choice, ui.map_waypoint, ui.map_page, ui.map_closed); opening again while this mod's map is up replaces it.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "ui.md"
+    },
+    {
+      "name": "ui.map_close",
+      "domain": "ui",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Take back this mod's open map screen.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "ui.md"
+    },
+    {
+      "name": "ui.sky_open",
+      "domain": "ui",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Open a node sky (as title.mode_set's sky) over a Chronicle dungeon, pausing it, for an upgrade sky a save keeps: Cross, Square, L1 and R1 go to the mod (ui.sky_selected), Circle closes it (ui.sky_closed); opening it again while it is up keeps the cursor.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "ui.md"
+    },
+    {
+      "name": "ui.sky_close",
+      "domain": "ui",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Take back this mod's open sky page.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "ui.md"
+    },
+    {
+      "name": "dungeons.map_snapshot",
+      "domain": "dungeons",
+      "phase": "simulation",
+      "permission": "game.read",
+      "summary": "The floor the player is on as far as they have seen it: {seed, width, cells, seen}, for ui.map_open and dungeons.set_seen later.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.set_seen",
+      "domain": "dungeons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Count the cells of a kept map (dungeons.map_snapshot) as seen again on the floor the player is on, when it was built from the same seed.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.set_waypoint",
+      "domain": "dungeons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Put the red waypoint flag on the mini map at cell x, y of the floor the player is on; {} takes it away.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "weapons.style_set",
+      "domain": "weapons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Give one owned Chronicle weapon a name and colour in the weapon menu, and a glow for its swing trail.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "weapons.style_clear",
+      "domain": "weapons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Take back this mod's name, colour and glow from one weapon, or from all of them.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "effects.burst",
+      "domain": "effects",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Play one of Chronicle's own effects at a point: explosion, heal, sparks, guard or impact.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "combat.md"
+    },
+    {
+      "name": "entities.tint",
+      "domain": "entities",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Draw a live Chronicle enemy in a colour for a number of frames.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "combat.md"
+    },
+    {
+      "name": "entities.knockback",
+      "domain": "entities",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Shove a live Chronicle enemy along a direction at a speed that slows to a stop.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "combat.md"
+    },
+    {
+      "name": "dungeons.set_character_blocks",
+      "domain": "dungeons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Put only the named characters' own doors and parts (Xiao's jumps, Goro's and Ruby's doors, Ungaga's and Osmond's parts) on new Chronicle floors.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.set_zones",
+      "domain": "dungeons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Lay Chronicle floors built from now on out as 2-24 zones joined by locked gates; a monster in each zone carries the next gate's key; open lists gates built open; shrines = true puts a spring in each zone's shrine room; a zone's source_floor gives it that floor's monsters, atla and chest items; a zone's source_dungeon builds it from that dungeon's rooms, corridors and pillars and gives it that dungeon's monsters (its main floor pack loads beside the floor's own); exit_floor is where the floor's exit gate leads; smoke lists gates no key opens (game.dungeon.smoke_touched); shrine_heal = false keeps the springs from healing HP; sanctuary = true keeps monsters out of a shrine's circle; yield = true makes the request one that gives way: refused while another mod's stands, replaced by any mod's request made without it ({yield = true} alone lets it go); {} turns zones off.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.set_exits",
+      "domain": "dungeons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Keep the party from leaving a Chronicle dungeon for town by the Escape menu or the exit gate (town = \"shrines\"; the gate leads on), or give the exits back (town = \"any\").",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.warp",
+      "domain": "dungeons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Move the player at once to a cell (x, y) of the dungeon floor they are on.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.drop_token",
+      "domain": "dungeons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Put a bag on the dungeon floor the player is on, at a world position (x, y, z), drawn as the game's own dropped item; walking onto it sends game.dungeon.token_taken {tag} to this mod instead of filling the bag.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.drop_gilda",
+      "domain": "dungeons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Put a pile of gold (amount) on the dungeon floor the player is on, at a world position (x, y, z); the player takes it by walking onto it.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.enter_floor",
+      "domain": "dungeons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Build floor floor_id of the current dungeon (or, from a town, of dungeon_id) again from the start (its monsters come back) and enter it, the player arriving at cell x, y when given.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.set_arrival",
+      "domain": "dungeons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Start the player on the next floor built at cell x, y, or in front of a zone's shrine (zone).",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.zones_get",
+      "domain": "dungeons",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Read the zones asked for, the player's floor's zones, gates (zone, x, y, key, locked, carrier) and shrines (zone, x, y), and the zone the player stands in.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.set_warden_room",
+      "domain": "dungeons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Seal the room behind each new Chronicle floor's exit gate until every monster outside it is dead, optionally closing it behind the player.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.warden_room_get",
+      "domain": "dungeons",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Read the current floor's Warden room: state, centre, size.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.room_seal",
+      "domain": "dungeons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Shut the doorways of the room the player stands in (an ambush).",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.room_release",
+      "domain": "dungeons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Open a room this mod shut.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.zone_gate_open",
+      "domain": "dungeons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Open the gate into a zone of the floor this mod lays out in zones (a keyed or smoke gate), such as a Warden's way on once it falls.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.warden_room_release",
+      "domain": "dungeons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Open the Warden room's doors that closed behind the player.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.set_rest_room",
+      "domain": "dungeons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Build new Chronicle floors as rest floors: a hall with a healing spring and an antechamber with the back floor's stairs, joined by the corridor that holds the way in and the exit.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.rest_room_get",
+      "domain": "dungeons",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Read the current rest floor: its spring, back floor stairs and hall.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.set_npc_marks",
+      "domain": "dungeons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Chronicle: {marks = {{npc, x, y, facing}}} stands the floor's own NPCs (loaded with its parts, such as the Fairy King, NPC 0) at cells of the floor the player is on; {} takes them away.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.set_npc_models",
+      "domain": "dungeons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Chronicle: {models = {{dungeon_id, npc = 1-3, pack = \"dun/.../<stem>.chr\" or \"gedit/...\", cfg (default <stem>.cfg; base.cfg for dun/mainchara), motion}}} loads characters into a dungeon's free NPC slots when its map loads, for set_npc_marks to stand; {} stops.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.play_event",
+      "domain": "dungeons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Chronicle: {program = n} plays program n of the dungeon's event script (a scene) on the floor the player is on, as a monster's script asks for one; game.dungeon.event_ended follows when it is over.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "world.set_roads",
+      "domain": "world",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Chronicle: {enabled = true} makes walking into a town's gate game.town.road, the mod's to take (world.transition), not the world map.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "world.md"
+    },
+    {
+      "name": "dungeons.set_quick_passage",
+      "domain": "dungeons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Chronicle: {enabled = true} goes from one place to another (town, field, dungeon, floor) with no loading card: the last picture stays up while the next place loads; with walks = false a floor's exit gate also asks next floor or leave over the floor and cuts to the next floor, with no walk out and no walk in; {enabled = false} gives the card back.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.set_floor_select",
+      "domain": "dungeons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Chronicle: {enabled = false} turns the dungeon entrance's floor menu off, so it takes the player straight to the first floor; {enabled = true} gives it back.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.set_story_exits",
+      "domain": "dungeons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Chronicle floors of the game's own design: the gate that asks for the floor's key asks the mod's question (leave this floor?) instead; the gate stays shut and the mod takes the player on (game.dungeon.story_exit).",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.set_backrooms",
+      "domain": "dungeons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Free Chronicle back floors: the stairs ask whether to go down (enter at your own risk) instead of asking for the gate key.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.set_weapon_drops",
+      "domain": "dungeons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Set the rules for weapons in Chronicle chests: none the party holds, a chance of a stronger one, the share of large chests.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.chest_weapons_add",
+      "domain": "dungeons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Let Chronicle dungeon chests hold a registered weapon from a dungeon floor on, a percent of the time a chest holds a weapon.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.chest_weapons_clear",
+      "domain": "dungeons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Take back the chest weapons this mod added.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.set_shortcuts",
+      "domain": "dungeons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Ask for shortcut doors on each new Chronicle floor: dead ends loop back, locked, with their keys in the dead end.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.shortcuts_get",
+      "domain": "dungeons",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "List the current floor's shortcut doors, their keys and whether each is still locked.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.floor_redirect",
+      "domain": "dungeons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Send a registered floor's exit gate to another registered floor of the same dungeon (Chronicle).",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.loot_get",
+      "domain": "dungeons",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Read active floor treasure chest contents and monster drop tables.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.loot_override",
+      "domain": "dungeons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Override floor treasure chest contents or monster drop tables.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.back_floor_get",
+      "domain": "dungeons",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Read Chronicle back-floor state, the active floor gate key, and whether the key is held.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.back_floor_enter",
+      "domain": "dungeons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Queue Chronicle's native back-floor transition without consuming the gate key.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.spheda_get",
+      "domain": "dungeons",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Read the active Chronicle Two Spheda challenge, pin, ball, par, and gauge state.",
+      "games": [
+        "dc2"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.spheda_spawn",
+      "domain": "dungeons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Reset and activate the active Chronicle Two Spheda course's pin and ball placement.",
+      "games": [
+        "dc2"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "georama.get",
+      "domain": "georama",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Read settlement reconstruction state and placed pieces.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "georama.md"
+    },
+    {
+      "name": "georama.element_set",
+      "domain": "georama",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Toggle a defined optional visual element on a native Georama plot.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "georama.md"
+    },
+    {
+      "name": "georama.request_set",
+      "domain": "georama",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Set a saved native Georama request's completion state.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "georama.md"
+    },
+    {
+      "name": "georama.request_known_set",
+      "domain": "georama",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Set whether a saved native Georama request is known to the player.",
+      "games": [
+        "dc2"
+      ],
+      "chapter": "georama.md"
+    },
+    {
+      "name": "georama.condition_set",
+      "domain": "georama",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Set whether a saved native Georama analysis condition is met.",
+      "games": [
+        "dc2"
+      ],
+      "chapter": "georama.md"
+    },
+    {
+      "name": "georama.register",
+      "domain": "georama",
+      "phase": "content",
+      "permission": "content.register",
+      "summary": "Register a Georama piece variant from a native template, optionally with its own model and footprint cells.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "georama.md"
+    },
+    {
+      "name": "georama.place",
+      "domain": "georama",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Place a registered georama piece through native placement rules.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "georama.md"
+    },
+    {
+      "name": "georama.remove",
+      "domain": "georama",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Remove a placed georama piece through native rules.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "georama.md"
+    },
+    {
+      "name": "georama.river_set",
+      "domain": "georama",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Set or clear one cell in a saved town's native river grid.",
+      "games": [
+        "dc2"
+      ],
+      "chapter": "georama.md"
+    },
+    {
+      "name": "georama.atla_list",
+      "domain": "georama",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Inspect Atla spheres on the active Chronicle dungeon floor.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "georama.md"
+    },
+    {
+      "name": "georama.atla_spawn",
+      "domain": "georama",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Put a mod's own Atla sphere on the active Chronicle dungeon floor.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "georama.md"
+    },
+    {
+      "name": "georama.atla_collect",
+      "domain": "georama",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Collect an Atla sphere and release its Georama part or chip through Chronicle's native save path.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "georama.md"
+    },
+    {
+      "name": "georama.satisfaction_get",
+      "domain": "georama",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Read saved Georama request completion and per-plot reconstruction state for Chronicle towns.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "georama.md"
+    },
+    {
+      "name": "skills.list",
+      "domain": "skills",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "List mod-owned skill trees and progression nodes.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "skills.get",
+      "domain": "skills",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Read mod-owned skill ranks, prerequisites, and unlock state.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "skills.register",
+      "domain": "skills",
+      "phase": "content",
+      "permission": "content.register",
+      "summary": "Register a namespaced mod-owned skill tree and progression nodes.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "skills.unlock",
+      "domain": "skills",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Advance a skill rank after mod-defined prerequisites pass.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "skills.set_rank",
+      "domain": "skills",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Set a skill rank within its registered progression limits.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "models.register",
+      "domain": "models",
+      "phase": "content",
+      "permission": "content.register",
+      "summary": "Register a package-owned model and its logical resource ids.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "assets.md"
+    },
+    {
+      "name": "models.unregister",
+      "domain": "models",
+      "phase": "content",
+      "permission": "content.register",
+      "summary": "Remove an unused model binding owned by this mod.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "assets.md"
+    },
+    {
+      "name": "models.replace",
+      "domain": "models",
+      "phase": "content",
+      "permission": "content.register",
+      "summary": "Replace a model through conflict-checked native asset bindings.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "assets.md"
+    },
+    {
+      "name": "models.resolve",
+      "domain": "models",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Resolve a native monster model table entry and report its asset paths and override state.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "assets.md"
+    },
+    {
+      "name": "models.remove",
+      "domain": "models",
+      "phase": "content",
+      "permission": "content.register",
+      "summary": "Restore a native model row previously replaced by this mod.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "assets.md"
+    },
+    {
+      "name": "animations.register",
+      "domain": "animations",
+      "phase": "content",
+      "permission": "content.register",
+      "summary": "Bind a model-embedded motion index to a stable mod animation id.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "assets.md"
+    },
+    {
+      "name": "animations.play",
+      "domain": "animations",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Play a registered animation on a compatible entity.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "assets.md"
+    },
+    {
+      "name": "animations.stop",
+      "domain": "animations",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Stop an animation started by this mod.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "assets.md"
+    },
+    {
+      "name": "combat.styles_list",
+      "domain": "combat",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "List fighting-style definitions supported by the active game.",
+      "games": [],
+      "chapter": "combat.md"
+    },
+    {
+      "name": "combat.styles_get",
+      "domain": "combat",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Read a fighting-style move set, rules, and compatibility.",
+      "games": [],
+      "chapter": "combat.md"
+    },
+    {
+      "name": "combat.styles_register",
+      "domain": "combat",
+      "phase": "content",
+      "permission": "content.register",
+      "summary": "Register a fighting style and its move/animation bindings.",
+      "games": [],
+      "chapter": "combat.md"
+    },
+    {
+      "name": "combat.styles_set_active",
+      "domain": "combat",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Switch to a compatible fighting style through native combat rules.",
+      "games": [],
+      "chapter": "combat.md"
+    },
+    {
+      "name": "scripts.register_function",
+      "domain": "scripts",
+      "phase": "content",
+      "permission": "content.register",
+      "summary": "Register a namespaced callable function exposed by this mod.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "scripts.list_functions",
+      "domain": "scripts",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "List this mod's exported functions and exports from its loaded declared dependencies.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "scripts.call_function",
+      "domain": "scripts",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Call an explicitly exposed mod function with validated JSON arguments.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "scripts.unregister_function",
+      "domain": "scripts",
+      "phase": "content",
+      "permission": "content.register",
+      "summary": "Remove a callable function owned by this mod.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "items.list",
+      "domain": "items",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "List built-in and registered mod item definitions.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "items.get",
+      "domain": "items",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Read one item definition by stable id.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "items.register",
+      "domain": "items",
+      "phase": "content",
+      "permission": "content.register",
+      "summary": "Register a data-defined item, optionally with its own menu icon.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "items.give",
+      "domain": "items",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Give a built-in or registered item to an inventory.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "items.remove",
+      "domain": "items",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Remove a quantity of an item from an inventory.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "items.use",
+      "domain": "items",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Use an owned item through validated native item rules.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "items.owned",
+      "domain": "items",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "The items the player carries (the bag and the quick slots), each with its id, name and count.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "items.quick_slots",
+      "domain": "items",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Read the three native quick-item slots and their counts.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "items.charm_slots",
+      "domain": "items",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Read the item page's charm slots: how many are open and the amulet in each.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "items.charm_slots_set",
+      "domain": "items",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Open 0-4 charm slots on the item page, where an amulet guards without taking a quick slot.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "items.gear",
+      "domain": "items",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Read the gear pieces, the bag of those not worn, and what each character wears and its effects.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "items.gear_give",
+      "domain": "items",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Make a gear piece (hat, tunic, gloves or boots) with a name, rarity, value and effects, into the gear bag.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "items.gear_page_set",
+      "domain": "items",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Open the item board's Equipment tab and the gear slots on the character page, with each kind's icon.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "items.gear_stock_set",
+      "domain": "items",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Stock a shop with gear pieces to buy, beside its own goods.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "items.gear_equip",
+      "domain": "items",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Put a gear piece on a character; what they wore in that slot goes to the bag.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "items.gear_unequip",
+      "domain": "items",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Take a character's gear piece in one slot off into the bag.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "items.gear_remove",
+      "domain": "items",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Take a gear piece away, optionally selling it for its value.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "items.quick_slot_select",
+      "domain": "items",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Select one of the three native dungeon quick-item slots for normal in-game use.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "items.quick_slot_use",
+      "domain": "items",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Select a native dungeon quick-item slot and request its normal action-button use.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "shops.list",
+      "domain": "shops",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "List native town and dungeon shops and their item lineups.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "shops.get",
+      "domain": "shops",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Read one native shop's goods, currency mode, and item buy/sell prices.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "shops.register_item",
+      "domain": "shops",
+      "phase": "content",
+      "permission": "content.register",
+      "summary": "Add a native or mod-registered item or weapon to a shop's goods list.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "shops.remove_item",
+      "domain": "shops",
+      "phase": "content",
+      "permission": "content.register",
+      "summary": "Remove an item or weapon from a shop's goods list.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "shops.set_items",
+      "domain": "shops",
+      "phase": "content",
+      "permission": "content.register",
+      "summary": "Replace a native Chronicle shop's item list with an owner-restored list of up to 20 goods.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "shops.set_price",
+      "domain": "shops",
+      "phase": "content",
+      "permission": "content.register",
+      "summary": "Set the buy and sell prices for an item or weapon in native shops.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "weapons.list",
+      "domain": "weapons",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "List built-in and registered weapon definitions.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "weapons.get",
+      "domain": "weapons",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Read a weapon definition and current state.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "weapons.menu_note_set",
+      "domain": "weapons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Show a mod's one line of text (up to 24 bytes) under the weapon menu's action list; empty takes it away.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "weapons.menu_actions_set",
+      "domain": "weapons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Put up to 3 of a mod's own buttons on the weapon menu's action list, under Build-up; pressing one sends game.weapon.menu_action.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "weapons.stat_label_set",
+      "domain": "weapons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Show a mod's own image as a weapon stat's label on the weapon cards (Lightness for Speed, say).",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "weapons.definition_set",
+      "domain": "weapons",
+      "phase": "content",
+      "permission": "content.register",
+      "summary": "Apply an owner-scoped override to a built-in Chronicle weapon definition; Chronicle restores the original data when that owner unloads.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "weapons.register",
+      "domain": "weapons",
+      "phase": "content",
+      "permission": "content.register",
+      "summary": "Register a data-defined weapon, optionally with its own model and menu icon.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "weapons.give",
+      "domain": "weapons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Give a native or registered weapon to a compatible character.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "weapons.equip",
+      "domain": "weapons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Equip a weapon through the game's equipment rules.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "weapons.remove",
+      "domain": "weapons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Remove one owned, unequipped Chronicle weapon instance.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "weapons.upgrade",
+      "domain": "weapons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Upgrade a weapon through supported progression rules.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "weapons.stats_set",
+      "domain": "weapons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Set bounded stats and properties on one owned Chronicle weapon instance.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "weapons.durability_set",
+      "domain": "weapons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Set current durability on one owned Chronicle weapon instance.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "weapons.abs_get",
+      "domain": "weapons",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Read accumulated ABS experience, next-level ABS threshold, and synthesis points on an owned weapon.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "weapons.abs_add",
+      "domain": "weapons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Grant ABS experience or synthesis points to an owned weapon; a negative amount takes unspent ABS away.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "weapons.attachments_get",
+      "domain": "weapons",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Read fitted attachments or synthesis capacity on an owned weapon.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "weapons.attachment_insert",
+      "domain": "weapons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Insert an attachment into an owned weapon slot or synthesize an attachment into a weapon.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "weapons.attachment_remove",
+      "domain": "weapons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Remove a fitted attachment from an owned weapon slot back to the attachment bag.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "weapons.build_up_list",
+      "domain": "weapons",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "List native and mod-registered build-up evolution targets for a weapon.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "weapons.build_up_register",
+      "domain": "weapons",
+      "phase": "content",
+      "permission": "content.register",
+      "summary": "Register a custom build-up evolution path from a source weapon to a target weapon.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "weapons.synthesize",
+      "domain": "weapons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Status-break a qualifying owned weapon into a SynthSphere attachment in Chronicle.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "weapons.spectrumize",
+      "domain": "weapons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Spectrumize an owned weapon or item into a synthesized attachment in Chronicle Two.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "photos.ideas_list",
+      "domain": "photos",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "List learnt photo ideas, carried photos, and photographed subject ids in Chronicle Two.",
+      "games": [
+        "dc2"
+      ],
+      "chapter": "world.md"
+    },
+    {
+      "name": "photos.idea_unlock",
+      "domain": "photos",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Learn a Chronicle Two photo idea through the native invention save data.",
+      "games": [
+        "dc2"
+      ],
+      "chapter": "world.md"
+    },
+    {
+      "name": "photos.scoops_list",
+      "domain": "photos",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "List Chronicle Two scoops with known, obtained, photographed, and learnt state.",
+      "games": [
+        "dc2"
+      ],
+      "chapter": "world.md"
+    },
+    {
+      "name": "inventions.list",
+      "domain": "inventions",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "List native and mod-registered Chronicle Two invention recipes.",
+      "games": [
+        "dc2"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "inventions.register",
+      "domain": "inventions",
+      "phase": "content",
+      "permission": "content.register",
+      "summary": "Register a namespaced three-idea Chronicle Two invention recipe and its materials.",
+      "games": [
+        "dc2"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "inventions.craft",
+      "domain": "inventions",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Craft an unlocked native or mod-registered invention through native inventory and material rules.",
+      "games": [
+        "dc2"
+      ],
+      "chapter": "items-weapons.md"
+    },
+    {
+      "name": "characters.list",
+      "domain": "characters",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "List character definitions and visible instances.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "characters.get",
+      "domain": "characters",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Read character stats, state, and stable handle.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "characters.register",
+      "domain": "characters",
+      "phase": "content",
+      "permission": "content.register",
+      "summary": "Register a data-defined enemy or town villager (kind = 'npc'; native = true hooks the town's own resident).",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "characters.villager_chat",
+      "domain": "characters",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Run a hooked town resident's own chat (a native npc of this mod), the next town frame that can.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "characters.register_playable",
+      "domain": "characters",
+      "phase": "content",
+      "permission": "content.register",
+      "summary": "Register a playable character past the game's six (pack, portrait, the character he fights as); never in a save.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "characters.spawn",
+      "domain": "characters",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Spawn a registered character or enemy.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "player.md"
+    },
+    {
+      "name": "quests.get",
+      "domain": "quests",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Read this mod's quest definitions and objective progress.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "quests.register",
+      "domain": "quests",
+      "phase": "content",
+      "permission": "content.register",
+      "summary": "Register namespaced quest objectives and optional currency, item, or weapon rewards.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "quests.start",
+      "domain": "quests",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Start a registered quest.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "quests.advance",
+      "domain": "quests",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Advance an objective through validated quest state.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "scripts.list_hooks",
+      "domain": "scripts",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "List supported native script and simulation hooks.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "scripts.call",
+      "domain": "scripts",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Call the active native hook implementation once from its owned override callback.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "scripts.override",
+      "domain": "scripts",
+      "phase": "content",
+      "permission": "scripts.override",
+      "summary": "Install or replace an owned callback for a supported native script or simulation hook.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "content.list",
+      "domain": "content",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "List registered typed data definitions owned by enabled mods.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "content.register",
+      "domain": "content",
+      "phase": "content",
+      "permission": "content.register",
+      "summary": "Register a typed item, weapon, character, dungeon, or Georama piece definition supported by this game.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "content.unregister",
+      "domain": "content",
+      "phase": "content",
+      "permission": "content.register",
+      "summary": "Remove a mod-owned pending definition before it is materialized in native game tables.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "save.get",
+      "domain": "save",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Read namespaced save data and migration version.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "save.slot_id",
+      "domain": "save",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Read the active numbered save slot and its persistent generation in Chronicle.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "save.set",
+      "domain": "save",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Write bounded namespaced save data.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "save.world_export",
+      "domain": "save",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Co-op: the save's world (Georama, story and map flags, dungeon progress, the party) as text.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "save.world_import",
+      "domain": "save",
+      "phase": "any",
+      "permission": "game.write",
+      "summary": "Co-op: during this mod's visit, take a world from save.world_export.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "save.player_export",
+      "domain": "save",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Co-op: the player's own things (life, weapons, items, Gilda, the stock) as text.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "save.player_import",
+      "domain": "save",
+      "phase": "any",
+      "permission": "game.write",
+      "summary": "Co-op: during this mod's visit, take a player's things from save.player_export.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "save.player_extra_get",
+      "domain": "save",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "This mod's own things that came with the player's (a co-op guest's levels, say), or nothing.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "save.player_extra_set",
+      "domain": "save",
+      "phase": "any",
+      "permission": "game.write",
+      "summary": "Keep a value of this mod's with the player's things, so it travels with them (a co-op visit sends it to the host's save).",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "save.account_get",
+      "domain": "save",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Co-op host: a guest's things this save keeps, by the guest's id, or {}.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "save.account_set",
+      "domain": "save",
+      "phase": "any",
+      "permission": "game.write",
+      "summary": "Co-op host: keep a guest's things (save.player_export text) in this save; written with its next save.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "save.account_list",
+      "domain": "save",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Co-op host: the guests this save keeps, as {id, name}.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "save.account_remove",
+      "domain": "save",
+      "phase": "any",
+      "permission": "game.write",
+      "summary": "Co-op host: forget a guest's things in this save.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "save.migrate",
+      "domain": "save",
+      "phase": "load",
+      "permission": "game.write",
+      "summary": "Run an owned save migration at the save-load boundary.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "save.autosave_set",
+      "domain": "save",
+      "phase": "any",
+      "permission": "game.write",
+      "summary": "Enable or disable Chronicle's guarded native autosave writer.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "input.bind",
+      "domain": "input",
+      "phase": "any",
+      "permission": "game.write",
+      "summary": "Bind a namespaced action to a keyboard or controller input.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "ui.md"
+    },
+    {
+      "name": "input.unbind",
+      "domain": "input",
+      "phase": "any",
+      "permission": "game.write",
+      "summary": "Remove an input binding owned by this mod.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "ui.md"
+    },
+    {
+      "name": "input.state",
+      "domain": "input",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Read a named action state without exposing raw device memory.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "ui.md"
+    },
+    {
+      "name": "input.consume",
+      "domain": "input",
+      "phase": "input",
+      "permission": "game.write",
+      "summary": "Consume a named action in the active input context.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "ui.md"
+    },
+    {
+      "name": "input.axis",
+      "domain": "input",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Read a processed gamepad stick or trigger axis as a normalized value.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "ui.md"
+    },
+    {
+      "name": "input.wheel_mode_set",
+      "domain": "input",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Set this mod's Chronicle mouse-wheel routing mode.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "ui.md"
+    },
+    {
+      "name": "input.block_native",
+      "domain": "input",
+      "phase": "any",
+      "permission": "game.write",
+      "summary": "Hide named pad buttons from the game itself for a few frames (mods still read them).",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "ui.md"
+    },
+    {
+      "name": "input.context_push",
+      "domain": "input",
+      "phase": "any",
+      "permission": "game.write",
+      "summary": "Push an owner-scoped modal input context onto the priority stack.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "ui.md"
+    },
+    {
+      "name": "input.context_pop",
+      "domain": "input",
+      "phase": "any",
+      "permission": "game.write",
+      "summary": "Remove an input context owned by this mod using its token.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "ui.md"
+    },
+    {
+      "name": "input.context_get",
+      "domain": "input",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Read the active input context and priority stack.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "ui.md"
+    },
+    {
+      "name": "audio.play",
+      "domain": "audio",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Play a registered sound or music cue.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "assets.md"
+    },
+    {
+      "name": "audio.stop",
+      "domain": "audio",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Stop playback owned by this mod.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "assets.md"
+    },
+    {
+      "name": "audio.register",
+      "domain": "audio",
+      "phase": "content",
+      "permission": "content.register",
+      "summary": "Register a supported audio resource.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "assets.md"
+    },
+    {
+      "name": "audio.se_play",
+      "domain": "audio",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Play one of the game's own sound effects by its table number.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "assets.md"
+    },
+    {
+      "name": "audio.bgm_play",
+      "domain": "audio",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Load one of the game's music sets and play a track of it.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "assets.md"
+    },
+    {
+      "name": "audio.bgm_stop",
+      "domain": "audio",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Stop the game's music.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "assets.md"
+    },
+    {
+      "name": "audio.music_set",
+      "domain": "audio",
+      "phase": "content",
+      "permission": "content.register",
+      "summary": "Play a package recording in place of a game music sequence.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "assets.md"
+    },
+    {
+      "name": "audio.music_clear",
+      "domain": "audio",
+      "phase": "content",
+      "permission": "content.register",
+      "summary": "Stop replacing a game music sequence.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "assets.md"
+    },
+    {
+      "name": "render.layer_register",
+      "domain": "render",
+      "phase": "render",
+      "permission": "content.register",
+      "summary": "Register a bounded owner-scoped HUD text layer.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "ui.md"
+    },
+    {
+      "name": "render.layer_remove",
+      "domain": "render",
+      "phase": "render",
+      "permission": "content.register",
+      "summary": "Remove a HUD text layer owned by this mod.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "ui.md"
+    },
+    {
+      "name": "render.target_bar_set",
+      "domain": "render",
+      "phase": "render",
+      "permission": "game.write",
+      "summary": "Draw the locked target's wider HP bar, with a trail of what a blow took, in place of the game's gauge.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "ui.md"
+    },
+    {
+      "name": "render.target_meter_set",
+      "domain": "render",
+      "phase": "render",
+      "permission": "game.write",
+      "summary": "Fill a meter under a monster's target bar (a poise or stagger meter).",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "ui.md"
+    },
+    {
+      "name": "render.bar_register",
+      "domain": "render",
+      "phase": "render",
+      "permission": "content.register",
+      "summary": "Register or update a bounded owner-scoped HUD progress bar.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "ui.md"
+    },
+    {
+      "name": "render.bar_remove",
+      "domain": "render",
+      "phase": "render",
+      "permission": "content.register",
+      "summary": "Remove a HUD progress bar owned by this mod.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "ui.md"
+    },
+    {
+      "name": "render.hud_icon_set",
+      "domain": "render",
+      "phase": "render",
+      "permission": "content.register",
+      "summary": "Show or update a HUD icon beside the floor plate: a native status badge or a png.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "ui.md"
+    },
+    {
+      "name": "render.hud_icon_remove",
+      "domain": "render",
+      "phase": "render",
+      "permission": "content.register",
+      "summary": "Remove a HUD icon owned by this mod.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "ui.md"
+    },
+    {
+      "name": "render.floor_label_set",
+      "domain": "render",
+      "phase": "render",
+      "permission": "content.register",
+      "summary": "Show up to six characters on the floor plate in place of its number.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "ui.md"
+    },
+    {
+      "name": "render.floor_label_clear",
+      "domain": "render",
+      "phase": "render",
+      "permission": "content.register",
+      "summary": "Give the floor plate its number back.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "ui.md"
+    },
+    {
+      "name": "render.camera_get",
+      "domain": "render",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Read the active dungeon camera pose.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "ui.md"
+    },
+    {
+      "name": "render.camera_set",
+      "domain": "render",
+      "phase": "render",
+      "permission": "game.write",
+      "summary": "Set bounded distance, height, or angle on the active dungeon follow camera.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "ui.md"
+    },
+    {
+      "name": "text.get",
+      "domain": "text",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Read a game message by its language-file key, and whether a mod, the language file or the disc gives it.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "assets.md"
+    },
+    {
+      "name": "text.set",
+      "domain": "text",
+      "phase": "content",
+      "permission": "content.register",
+      "summary": "Set a game message by its language-file key; applies when its file next loads.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "assets.md"
+    },
+    {
+      "name": "text.clear",
+      "domain": "text",
+      "phase": "content",
+      "permission": "content.register",
+      "summary": "Take back a game message this mod set.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "assets.md"
+    },
+    {
+      "name": "events.natives",
+      "domain": "events",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "List the retail event-script natives events.call can run in town or dungeon.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "events.call",
+      "domain": "events",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Run one retail event-script getter, check or flag native outside a running event.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "monsters.natives",
+      "domain": "monsters",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "List the retail monster AI natives monsters.call can run.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "combat.md"
+    },
+    {
+      "name": "monsters.call",
+      "domain": "monsters",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Run one retail monster AI native on a live monster, as its own script would.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "combat.md"
+    },
+    {
+      "name": "dungeons.lighting_get",
+      "domain": "dungeons",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Read the active floor's fog, background and ambient light, front and back side.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "dungeons.lighting_set",
+      "domain": "dungeons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Set the active floor's fog, background or ambient light until the next floor loads.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "render.town_camera_set",
+      "domain": "render",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Enable or disable an owner-scoped overhead camera during safe town walking.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "ui.md"
+    },
+    {
+      "name": "render.first_person_toggle",
+      "domain": "render",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Request the native dungeon first-person view transition.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "ui.md"
+    },
+    {
+      "name": "ui.register",
+      "domain": "ui",
+      "phase": "content",
+      "permission": "content.register",
+      "summary": "Register an owned button in the in-game MoonFactory manager.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "ui.md"
+    },
+    {
+      "name": "ui.remove",
+      "domain": "ui",
+      "phase": "content",
+      "permission": "content.register",
+      "summary": "Remove an owned MoonFactory manager button.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "ui.md"
+    },
+    {
+      "name": "ui.navigate",
+      "domain": "ui",
+      "phase": "content",
+      "permission": "content.register",
+      "summary": "Open a loaded package and one of its tabs in the MoonFactory manager.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "ui.md"
+    },
+    {
+      "name": "ui.notify",
+      "domain": "ui",
+      "phase": "any",
+      "permission": "game.write",
+      "summary": "Show a bounded notice in the mod manager.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "ui.md"
+    },
+    {
+      "name": "ui.sheet_set",
+      "domain": "ui",
+      "phase": "any",
+      "permission": "game.write",
+      "summary": "Set this mod's character sheet: the header of the Journal's Character page beside its skill tree.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "ui.md"
+    },
+    {
+      "name": "ui.sheet_clear",
+      "domain": "ui",
+      "phase": "any",
+      "permission": "game.write",
+      "summary": "Take back this mod's character sheet.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "ui.md"
+    },
+    {
+      "name": "ui.sheet_open",
+      "domain": "ui",
+      "phase": "any",
+      "permission": "game.write",
+      "summary": "Open the Journal's Character page during play.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "ui.md"
+    },
+    {
+      "name": "physics.query",
+      "domain": "physics",
+      "phase": "simulation",
+      "permission": "game.read",
+      "summary": "Find live monster actor origins inside a sphere; this does not test collision geometry.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "combat.md"
+    },
+    {
+      "name": "physics.velocity_get",
+      "domain": "physics",
+      "phase": "simulation",
+      "permission": "game.read",
+      "summary": "Read velocity from a stable entity handle.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "combat.md"
+    },
+    {
+      "name": "physics.velocity_set",
+      "domain": "physics",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Set velocity through the simulation adapter.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "combat.md"
+    },
+    {
+      "name": "resources.load",
+      "domain": "resources",
+      "phase": "any",
+      "permission": "content.register",
+      "summary": "Load a package-owned resource using adapter rules.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "assets.md"
+    },
+    {
+      "name": "resources.release",
+      "domain": "resources",
+      "phase": "any",
+      "permission": "content.register",
+      "summary": "Release a resource handle owned by this mod.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "assets.md"
+    },
+    {
+      "name": "resources.resolve",
+      "domain": "resources",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Resolve a logical resource id and report its source.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "assets.md"
+    },
+    {
+      "name": "resources.override",
+      "domain": "resources",
+      "phase": "content",
+      "permission": "content.register",
+      "summary": "Override a native asset path with a package resource.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "assets.md"
+    },
+    {
+      "name": "resources.unoverride",
+      "domain": "resources",
+      "phase": "content",
+      "permission": "content.register",
+      "summary": "Remove a native asset override owned by this mod.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "assets.md"
+    },
+    {
+      "name": "localization.register",
+      "domain": "localization",
+      "phase": "content",
+      "permission": "content.register",
+      "summary": "Register mod-owned localized strings.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "localization.get",
+      "domain": "localization",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Resolve a localized string with fallback rules.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "commands.register",
+      "domain": "commands",
+      "phase": "content",
+      "permission": "content.register",
+      "summary": "Register a namespaced developer or player command.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "commands.execute",
+      "domain": "commands",
+      "phase": "ui",
+      "permission": "game.write",
+      "summary": "Execute an enabled command through its owning callback.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "commands.unregister",
+      "domain": "commands",
+      "phase": "content",
+      "permission": "content.register",
+      "summary": "Remove a command owned by this mod.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "compat.list",
+      "domain": "compat",
+      "phase": "any",
+      "permission": null,
+      "summary": "List API operation support for this game and build.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "compat.supports",
+      "domain": "compat",
+      "phase": "any",
+      "permission": null,
+      "summary": "Query support for a versioned API operation.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "debug.inspect",
+      "domain": "debug",
+      "phase": "any",
+      "permission": "debug.inspect",
+      "summary": "Read a bounded snapshot of the current native scene context.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "debug.profile",
+      "domain": "debug",
+      "phase": "any",
+      "permission": "debug.inspect",
+      "summary": "Read bounded per-mod resource and registration counters.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "debug.overlay_register",
+      "domain": "debug",
+      "phase": "render",
+      "permission": "debug.inspect",
+      "summary": "Register or update an owner-scoped one-line diagnostic overlay.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "title.mode_register",
+      "domain": "title",
+      "phase": "content",
+      "permission": "content.register",
+      "summary": "Add or update this mod's title mode: a title-menu row that opens a screen the mod drives.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "world.md"
+    },
+    {
+      "name": "title.mode_set",
+      "domain": "title",
+      "phase": "any",
+      "permission": "game.write",
+      "summary": "Change this mod's title mode screen: heading, info lines, menu entries and cursor.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "world.md"
+    },
+    {
+      "name": "title.mode_remove",
+      "domain": "title",
+      "phase": "content",
+      "permission": "content.register",
+      "summary": "Remove this mod's title mode.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "world.md"
+    },
+    {
+      "name": "session.get",
+      "domain": "session",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Read whether the game is in the title, a story save or a mod's sandbox session.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "world.md"
+    },
+    {
+      "name": "session.start",
+      "domain": "session",
+      "phase": "any",
+      "permission": "game.write",
+      "summary": "From this mod's open title mode screen, start a sandbox session on a registered dungeon floor: a fresh game with no save slot.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "world.md"
+    },
+    {
+      "name": "session.finish",
+      "domain": "session",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "End this mod's sandbox session and return to its title mode screen.",
+      "games": [
+        "dc1"
+      ],
+      "chapter": "world.md"
+    },
+    {
+      "name": "api.list",
+      "domain": "api",
+      "phase": "any",
+      "permission": null,
+      "summary": "List all catalogued operations and capability status.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "api.supports",
+      "domain": "api",
+      "phase": "any",
+      "permission": null,
+      "summary": "Query one operation capability by canonical path.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "api.call",
+      "domain": "api",
+      "phase": "any",
+      "permission": null,
+      "summary": "Invoke an operation by canonical path.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "player.effects_take",
+      "domain": "player",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Co-op: the shots, spells, sword trails, thrown items and sounds this game's hero made on the floor since the last call ({effects = {kind, x, y, z, dx, dy, dz, value, amount, target, frame0, frame1}...}), for world.avatar_effect on the other games.",
+      "games": [],
+      "chapter": "player.md"
+    },
+    {
+      "name": "party.room_hero_set",
+      "domain": "party",
+      "phase": "any",
+      "permission": "game.write",
+      "summary": "Co-op: this game plays one hero, {hero = 'max' or 'monica'}, whatever the story's party says, until room_hero_clear; the other hero cannot be changed to, and nothing is written into the save.",
+      "games": [],
+      "chapter": "player.md"
+    },
+    {
+      "name": "party.room_hero_clear",
+      "domain": "party",
+      "phase": "any",
+      "permission": "game.write",
+      "summary": "Co-op: the party is the story's again.",
+      "games": [],
+      "chapter": "player.md"
+    },
+    {
+      "name": "dungeons.set_enemy_scale",
+      "domain": "dungeons",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Make monsters tougher or gentler for this mod: percent of their native life and blows, bosses apart ({life, blows, boss_life, boss_blows}, 10-1000, 100 as the game has them); mods' scales multiply; monsters already out keep their share of life; {} clears this owner.",
+      "games": [],
+      "chapter": "dungeons.md"
+    },
+    {
+      "name": "world.avatar_effect",
+      "domain": "world",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Co-op: draw another player's shot or spell, or play their hero's sound (an entry of their player.effects_take, with slot 1-3), as it was in their game, striking nothing here; a monster their hero lifted, threw or put down is held, thrown or put down by their hero here when it is this game's; with an age, in step with their hero.",
+      "games": [],
+      "chapter": "world.md"
+    },
+    {
+      "name": "world.watch_set",
+      "domain": "world",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Co-op: {enabled}: tell this mod (game.world.changed) of each change this game makes to the save's shared world: story flags and counters, the story's progress, the story's party, joinable townsfolk, dungeon floor records, Georama parts in stock, items the story's scripts give (gift), and that a town's Georama changed (as it is built, part by part).",
+      "games": [],
+      "chapter": "world.md"
+    },
+    {
+      "name": "world.change_apply",
+      "domain": "world",
+      "phase": "any",
+      "permission": "game.write",
+      "summary": "Co-op: write another game's change {kind, id, value} (as game.world.changed gives it) into this game's save without telling it back; a floor's record is merged.",
+      "games": [],
+      "chapter": "world.md"
+    },
+    {
+      "name": "monsters.hold",
+      "domain": "monsters",
+      "phase": "simulation",
+      "permission": "game.write",
+      "summary": "Co-op: the fight waits for another player: for up to {frames} of play on this floor its monsters do not think and this game's hero does not act; {frames = 0} lets them go, as does leaving the floor.",
+      "games": [],
+      "chapter": "combat.md"
+    },
+    {
+      "name": "save.slots_list",
+      "domain": "save",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Co-op: this game's own saves and how far each one's story is, for the page a player picks one on: {slots = {{slot, ready, progress, chapter, play_time}}}.",
+      "games": [],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "save.slot_player_export",
+      "domain": "save",
+      "phase": "any",
+      "permission": "game.read",
+      "summary": "Co-op: a player's things (save.player_export text) out of one of this game's own saves, without loading it.",
+      "games": [],
+      "chapter": "runtime.md"
+    },
+    {
+      "name": "save.slot_player_import",
+      "domain": "save",
+      "phase": "any",
+      "permission": "game.write",
+      "summary": "Co-op: during this mod's visit, write the player's things back into one of this game's own saves; its story and world stay as they are, and the file is copied aside before the first write.",
+      "games": [],
+      "chapter": "runtime.md"
+    }
+  ],
+  "events": [
+    {
+      "name": "runtime.started",
+      "domain": "runtime",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "summary": "The MoonFactory runtime has started."
+    },
+    {
+      "name": "runtime.stopping",
+      "domain": "runtime",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "summary": "The MoonFactory runtime is stopping."
+    },
+    {
+      "name": "runtime.loaded",
+      "domain": "runtime",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "summary": "A mod package has loaded."
+    },
+    {
+      "name": "runtime.unloaded",
+      "domain": "runtime",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "summary": "A mod package has unloaded."
+    },
+    {
+      "name": "settings.changed",
+      "domain": "settings",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "summary": "A setting owned by this mod changed in the manager."
+    },
+    {
+      "name": "game.player.move",
+      "domain": "player",
+      "games": [
+        "dc1"
+      ],
+      "summary": "A mod move (player.moves_set) started: its id, the mod that set it and the character."
+    },
+    {
+      "name": "game.dungeon.warden_room",
+      "domain": "dungeons",
+      "games": [
+        "dc1"
+      ],
+      "summary": "The Warden room opened (state open, center) or the player walked in (state entered, center, size, shut)."
+    },
+    {
+      "name": "game.dungeon.backroom",
+      "domain": "dungeons",
+      "games": [
+        "dc1"
+      ],
+      "summary": "The player answered the free back floor's prompt: entered."
+    },
+    {
+      "name": "game.dungeon.event_ended",
+      "domain": "dungeons",
+      "games": [
+        "dc1"
+      ],
+      "summary": "A scene started with dungeons.play_event is over (to that mod only): program, dungeon_id, floor_id. The floor's monsters are gone after it."
+    },
+    {
+      "name": "game.dungeon.story_exit",
+      "domain": "dungeons",
+      "games": [
+        "dc1"
+      ],
+      "summary": "The player answered a fixed floor's gate (dungeons.set_story_exits): left, dungeon_id, floor_id."
+    },
+    {
+      "name": "game.dungeon_npc.near",
+      "domain": "world",
+      "games": [
+        "dc1"
+      ],
+      "summary": "The player walked up to this mod's figure on the dungeon floor: id."
+    },
+    {
+      "name": "ui.run_menu_action",
+      "domain": "ui",
+      "games": [
+        "dc1"
+      ],
+      "summary": "The player used a row of this mod's run menu: tab and row ids."
+    },
+    {
+      "name": "ui.run_menu_shown",
+      "domain": "ui",
+      "games": [
+        "dc1"
+      ],
+      "summary": "This mod's run menu opened or closed: open, tab."
+    },
+    {
+      "name": "ui.choice_made",
+      "domain": "ui",
+      "games": [
+        "dc1"
+      ],
+      "summary": "The player picked an option on this mod's choice panel (index from 1), or backed out (cancelled)."
+    },
+    {
+      "name": "ui.map_choice",
+      "domain": "ui",
+      "games": [
+        "dc1"
+      ],
+      "summary": "The player pressed Cross on a mark of this mod's map screen (mark from 1, x, y); the map has closed."
+    },
+    {
+      "name": "ui.map_waypoint",
+      "domain": "ui",
+      "games": [
+        "dc1"
+      ],
+      "summary": "The player put (set = true) or took away the waypoint at x, y on this mod's map screen."
+    },
+    {
+      "name": "ui.map_page",
+      "domain": "ui",
+      "games": [
+        "dc1"
+      ],
+      "summary": "The player pressed L2 (way -1) or R2 (way 1) on this mod's map screen opened with pages = true; open another map to turn the page."
+    },
+    {
+      "name": "ui.map_closed",
+      "domain": "ui",
+      "games": [
+        "dc1"
+      ],
+      "summary": "This mod's map screen closed."
+    },
+    {
+      "name": "ui.sky_selected",
+      "domain": "ui",
+      "games": [
+        "dc1"
+      ],
+      "summary": "The player pressed a button on a node of this mod's sky page: id, entry (the node), action (buy, toggle, rank_down, rank_up)."
+    },
+    {
+      "name": "ui.sky_closed",
+      "domain": "ui",
+      "games": [
+        "dc1"
+      ],
+      "summary": "This mod's sky page closed: id."
+    },
+    {
+      "name": "ui.action",
+      "domain": "ui",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "summary": "A manager action owned by this mod was activated."
+    },
+    {
+      "name": "game.tick",
+      "domain": "game",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "summary": "A simulation frame was pumped."
+    },
+    {
+      "name": "game.scene.will_enter",
+      "domain": "scene",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "summary": "A scene is about to initialize."
+    },
+    {
+      "name": "game.scene.entered",
+      "domain": "scene",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "summary": "A scene finished initialization."
+    },
+    {
+      "name": "game.dungeon.generating",
+      "domain": "dungeons",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "summary": "Before a Chronicle procedural floor is generated; dungeon_id, floor_id, back_floor."
+    },
+    {
+      "name": "game.dungeon.generated",
+      "domain": "dungeons",
+      "games": [
+        "dc1"
+      ],
+      "summary": "A Chronicle procedural floor was built; dungeon_id, floor_id, back_floor, floor_seed (dungeons.set_seed builds it again), room_count."
+    },
+    {
+      "name": "game.world.location_changed",
+      "domain": "world",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "summary": "A world location changed; published at scene initialization when detectable and polled within scenes."
+    },
+    {
+      "name": "game.item_used",
+      "domain": "items",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "summary": "A mod API item-use call completed."
+    },
+    {
+      "name": "game.player.thirst_changed",
+      "domain": "player",
+      "games": [
+        "dc1"
+      ],
+      "summary": "The active character's Chronicle water gauge changed, drained empty, or was restored."
+    },
+    {
+      "name": "game.photo.taken",
+      "domain": "photos",
+      "games": [
+        "dc2"
+      ],
+      "summary": "Max took a photo; reports its subject, map, and scoop or idea recognition state."
+    },
+    {
+      "name": "game.invention.created",
+      "domain": "inventions",
+      "games": [
+        "dc2"
+      ],
+      "summary": "A Chronicle Two invention was discovered in the menu or crafted through the API."
+    },
+    {
+      "name": "game.spheda.completed",
+      "domain": "dungeons",
+      "games": [
+        "dc2"
+      ],
+      "summary": "A Chronicle Two Spheda challenge was recorded as cleared."
+    },
+    {
+      "name": "game.item_given",
+      "domain": "items",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "summary": "An item or weapon was added through a MoonFactory grant API."
+    },
+    {
+      "name": "game.item_picked_up",
+      "domain": "items",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "summary": "A native dungeon pickup was added to the player's inventory."
+    },
+    {
+      "name": "game.item_removed",
+      "domain": "items",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "summary": "An item was removed through the MoonFactory inventory API."
+    },
+    {
+      "name": "game.shop.purchased",
+      "domain": "shops",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "summary": "A shop purchase or shop inventory change completed."
+    },
+    {
+      "name": "game.enemy_spawned",
+      "domain": "characters",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "summary": "A registered mod-owned enemy spawned successfully."
+    },
+    {
+      "name": "game.enemy_defeated",
+      "domain": "combat",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "summary": "The game accepted an enemy death."
+    },
+    {
+      "name": "game.dungeon.zone_entered",
+      "domain": "dungeons",
+      "games": [
+        "dc1"
+      ],
+      "summary": "The player walked into another zone of a zoned floor (or arrived on one): zone, previous (-1 on arrival), zones."
+    },
+    {
+      "name": "game.dungeon.zone_gate_opened",
+      "domain": "dungeons",
+      "games": [
+        "dc1"
+      ],
+      "summary": "The player opened a zone gate with its key: zone (the zone behind it), key, x, y."
+    },
+    {
+      "name": "game.dungeon.shrine_reached",
+      "domain": "dungeons",
+      "games": [
+        "dc1"
+      ],
+      "summary": "The player stands in front of a zone's shrine spring (dungeons.set_zones shrines): zone, x, y; once until they walk away."
+    },
+    {
+      "name": "game.dungeon.defeated",
+      "domain": "dungeons",
+      "games": [
+        "dc1"
+      ],
+      "summary": "The party was knocked out in a dungeon and is about to be sent to town, which halves its Gilda: dungeon_id, floor_id, gilda (before)."
+    },
+    {
+      "name": "game.dungeon.town_refused",
+      "domain": "dungeons",
+      "games": [
+        "dc1"
+      ],
+      "summary": "dungeons.set_exits kept the party from leaving for town: via (\"menu\" or \"gate\")."
+    },
+    {
+      "name": "game.dungeon.zone_gate_locked",
+      "domain": "dungeons",
+      "games": [
+        "dc1"
+      ],
+      "summary": "The player reached a locked zone gate without its key: zone, key, x, y."
+    },
+    {
+      "name": "game.dungeon.smoke_touched",
+      "domain": "dungeons",
+      "games": [
+        "dc1"
+      ],
+      "summary": "The player walked up to a smoke gate (dungeons.set_zones smoke): zone, x, y; once until they walk away."
+    },
+    {
+      "name": "game.dungeon.door_opened",
+      "domain": "dungeons",
+      "games": [
+        "dc1"
+      ],
+      "summary": "The player opened a shortcut door with its key: key, x, y."
+    },
+    {
+      "name": "game.dungeon.token_taken",
+      "domain": "dungeons",
+      "games": [
+        "dc1"
+      ],
+      "summary": "The party walked onto a bag this mod dropped (dungeons.drop_token): tag, x, y, z."
+    },
+    {
+      "name": "game.dungeon.wall_opened",
+      "domain": "dungeons",
+      "games": [
+        "dc1"
+      ],
+      "summary": "A blow opened an illusory wall: wall (its number on the floor), x, y."
+    },
+    {
+      "name": "game.dungeon.door_locked",
+      "domain": "dungeons",
+      "games": [
+        "dc1"
+      ],
+      "summary": "The player reached a locked shortcut door without its key: key, x, y."
+    },
+    {
+      "name": "game.companion.hit",
+      "domain": "party",
+      "games": [
+        "dc1"
+      ],
+      "summary": "The companion's blow landed on an enemy: entity, damage, killed, reward_exp."
+    },
+    {
+      "name": "game.player.guarded",
+      "domain": "player",
+      "games": [
+        "dc1"
+      ],
+      "summary": "A fatal hit left a character on 1 HP and spent one of its player.fatal_guard charges."
+    },
+    {
+      "name": "game.player.critical",
+      "domain": "player",
+      "games": [
+        "dc1"
+      ],
+      "summary": "A Chronicle critical move began on an enemy: {id, owner, kind (backstab or riposte), entity, native_model_id, hold}."
+    },
+    {
+      "name": "game.companion.struck",
+      "domain": "party",
+      "games": [
+        "dc1"
+      ],
+      "summary": "The player's weapon hurt a hostile companion (an invader): {character, damage, hp, max_hp, killed}."
+    },
+    {
+      "name": "game.player.hit",
+      "domain": "player",
+      "games": [
+        "dc1"
+      ],
+      "summary": "A hit reached the active Chronicle player: {character, entity, kind, damage, incoming, blocked, parried, broke, poised, angle, gauge}."
+    },
+    {
+      "name": "game.enemy_hit",
+      "domain": "combat",
+      "games": [
+        "dc1"
+      ],
+      "summary": "A native weapon hit damaged an enemy; includes attacker, weapon, target, model, element, and final damage."
+    },
+    {
+      "name": "game.weapon.upgraded",
+      "domain": "weapons",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "summary": "A native weapon upgrade changed the weapon."
+    },
+    {
+      "name": "game.weapon.equipped",
+      "domain": "weapons",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "summary": "The active weapon changed through a supported API."
+    },
+    {
+      "name": "game.weapon.menu_action",
+      "domain": "weapons",
+      "games": [
+        "dc1"
+      ],
+      "summary": "The player pressed a mod's button on the weapon menu (weapons.menu_actions_set): {action, id, item_no, character, slot, level, abs, source_mod}."
+    },
+    {
+      "name": "game.weapon.abs_gained",
+      "domain": "weapons",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "summary": "An owned weapon gained ABS experience or synthesis points."
+    },
+    {
+      "name": "game.weapon.built_up",
+      "domain": "weapons",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "summary": "A weapon evolved into a build-up target or synthesized into a sphere/spectol."
+    },
+    {
+      "name": "game.weapon.broken",
+      "domain": "weapons",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "summary": "A weapon broke or was status-broken / spectrumized."
+    },
+    {
+      "name": "game.chest.opened",
+      "domain": "dungeons",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "summary": "The player opened a dungeon chest (dungeon_id, floor_id, back_floor, chest, item_id, large), or a mod updated a loot table."
+    },
+    {
+      "name": "game.floor.cleared",
+      "domain": "dungeons",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "summary": "A dungeon floor was cleared or its restriction rules changed."
+    },
+    {
+      "name": "game.party.active_changed",
+      "domain": "party",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "summary": "The active party member changed through a supported API."
+    },
+    {
+      "name": "game.party.recruited",
+      "domain": "party",
+      "games": [
+        "dc2"
+      ],
+      "summary": "A townsperson joined or replaced the current companion."
+    },
+    {
+      "name": "game.story_flag_changed",
+      "domain": "world",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "summary": "A native story flag changed through a supported API."
+    },
+    {
+      "name": "game.story_value_changed",
+      "domain": "world",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "summary": "A native story counter changed through a supported API."
+    },
+    {
+      "name": "game.map_flag_changed",
+      "domain": "world",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "summary": "A native map flag changed through a supported API."
+    },
+    {
+      "name": "game.georama.request_changed",
+      "domain": "georama",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "summary": "A native Georama request changed through a supported API."
+    },
+    {
+      "name": "game.georama.element_changed",
+      "domain": "georama",
+      "games": [
+        "dc1"
+      ],
+      "summary": "A native Chronicle plot element changed."
+    },
+    {
+      "name": "game.georama.atla_collected",
+      "domain": "georama",
+      "games": [
+        "dc1"
+      ],
+      "summary": "Toan picked up a mod's own Atla sphere (georama.atla_spawn)."
+    },
+    {
+      "name": "game.georama.condition_changed",
+      "domain": "georama",
+      "games": [
+        "dc2"
+      ],
+      "summary": "A Chronicle Two analysis condition changed."
+    },
+    {
+      "name": "game.georama.request_known_changed",
+      "domain": "georama",
+      "games": [
+        "dc2"
+      ],
+      "summary": "A Chronicle Two Georama request became known or unknown."
+    },
+    {
+      "name": "game.georama.river_changed",
+      "domain": "georama",
+      "games": [
+        "dc2"
+      ],
+      "summary": "A Chronicle Two river cell changed."
+    },
+    {
+      "name": "game.georama.piece_placed",
+      "domain": "georama",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "summary": "A Georama piece was placed."
+    },
+    {
+      "name": "game.georama.piece_removed",
+      "domain": "georama",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "summary": "A Georama piece was removed."
+    },
+    {
+      "name": "game.npc.talk",
+      "domain": "characters",
+      "games": [
+        "dc1"
+      ],
+      "summary": "The player pressed talk at a town villager the mod registered (characters.register kind = 'npc') that has no native talk event, or at a town resident it hooked (native = true)."
+    },
+    {
+      "name": "game.title.opened",
+      "domain": "title",
+      "games": [
+        "dc1"
+      ],
+      "summary": "The player opened this mod's title mode screen from the title menu."
+    },
+    {
+      "name": "game.title.selected",
+      "domain": "title",
+      "games": [
+        "dc1"
+      ],
+      "summary": "The player confirmed an entry on this mod's title mode screen, or pressed Circle (entry 'back')."
+    },
+    {
+      "name": "game.session.started",
+      "domain": "session",
+      "games": [
+        "dc1"
+      ],
+      "summary": "A mod's sandbox session started: a fresh game with no save slot."
+    },
+    {
+      "name": "game.session.ended",
+      "domain": "session",
+      "games": [
+        "dc1"
+      ],
+      "summary": "A sandbox session ended: reason 'defeat', 'left_dungeon', 'ended' or 'loaded_save'."
+    },
+    {
+      "name": "quests.started",
+      "domain": "quests",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "summary": "A registered quest became active."
+    },
+    {
+      "name": "quests.objective_advanced",
+      "domain": "quests",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "summary": "A quest objective advanced."
+    },
+    {
+      "name": "quests.completed",
+      "domain": "quests",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "summary": "All objectives in a quest are complete."
+    },
+    {
+      "name": "skills.train_requested",
+      "domain": "skills",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "summary": "The player requested training a skill in the owning package tree."
+    },
+    {
+      "name": "skills.rank_changed",
+      "domain": "skills",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "summary": "A skill rank changed."
+    },
+    {
+      "name": "skills.unlocked",
+      "domain": "skills",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "summary": "A skill's rank first became positive."
+    },
+    {
+      "name": "game.world.changed",
+      "domain": "world",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "summary": "With world.watch_set: this game changed a part of the save two games share; kind (flag, counter, progress, party, recruit, floor, stock, gift, town), id, value."
+    },
+    {
+      "name": "game.session.failed",
+      "domain": "session",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "summary": "A visit could not start; reason says why."
+    }
+  ]
+}

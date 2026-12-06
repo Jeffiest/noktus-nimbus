@@ -1,0 +1,2246 @@
+{
+  "schema_version": 1,
+  "kind": "api_domain",
+  "domain": "world",
+  "summary": "Where the party is and how it travels: world location and time, story and map flags, added floors, and the small things a mod stands on a floor (figures, ghosts, co-op avatars and the shared-world watch).",
+  "operations": [
+    {
+      "name": "world.get",
+      "summary": "Read world, map, region, current dungeon-floor identity, and native adventure day where exposed.",
+      "description": "Takes no arguments. Reports the active context, native area/map ids, the dungeon and floor when in a dungeon (null otherwise), and the world clock as a normalized fraction plus the game's own units (Dark Cloud: 12-unit cycle; Dark Chronicle: 24 hours). Dark Cloud also gives the saved adventure day, and on a dungeon floor the room count, floor seed, back-floor flag, the active room/monster/chest bonus percents and whether the player is walking (false while the floor loads, when floor and seed are not settled). In a town Dark Cloud adds map_no, town_map, editing and walking. Ids are native numbers: keep them as data. Fails without a save or when the saved area or time is out of range.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "context": {
+            "enum": [
+              "dungeon",
+              "georama",
+              "location",
+              "map",
+              "title",
+              "menu"
+            ],
+            "description": "Dark Cloud: dungeon, georama (a town/house/field) or location (a registered mod location). Dark Chronicle: dungeon, georama (town edit loop), title, menu or map."
+          },
+          "day": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Dark Cloud: the save's adventure-day counter."
+          },
+          "area_id": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The save's Georama area (Dark Cloud 0-6; null on a mod location with none)."
+          },
+          "map_id": {
+            "type": "integer",
+            "description": "Dungeon: the dungeon id; mod location: its map; else the area (Dark Chronicle: the save's map number)."
+          },
+          "sub_map_id": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Dark Chronicle only; null in Dark Cloud."
+          },
+          "location_id": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Dark Cloud: stable id of the registered mod location the player is in."
+          },
+          "dungeon_id": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Native dungeon id; null outside a dungeon."
+          },
+          "floor_id": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Native floor number; null outside a dungeon."
+          },
+          "time": {
+            "type": "object",
+            "properties": {
+              "fraction": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Portion of the day/night cycle, [0, 1).",
+                "exclusiveMaximum": 1
+              },
+              "native_time": {
+                "type": "number",
+                "minimum": 0,
+                "description": "The game's stored time: 0-12 in Dark Cloud, 0-24 in Dark Chronicle."
+              },
+              "native_cycle_hours": {
+                "enum": [
+                  12,
+                  24
+                ]
+              }
+            },
+            "required": [
+              "fraction",
+              "native_time",
+              "native_cycle_hours"
+            ],
+            "additionalProperties": false
+          },
+          "room_count": {
+            "type": "integer",
+            "description": "Dungeon: rooms on the floor."
+          },
+          "floor_seed": {
+            "type": "integer",
+            "description": "Dungeon: the floor's map seed."
+          },
+          "back_floor": {
+            "type": "boolean",
+            "description": "Dungeon: this is the back floor."
+          },
+          "room_bonus_percent": {
+            "type": "integer"
+          },
+          "monster_bonus_percent": {
+            "type": "integer"
+          },
+          "chest_bonus_percent": {
+            "type": "integer"
+          },
+          "walking": {
+            "type": "boolean",
+            "description": "Dungeon: playing on the floor (not loading it, in a menu or a scene). Town: walking free (not editing, not in a menu)."
+          },
+          "map_no": {
+            "type": "integer",
+            "description": "Dark Cloud, in a town, house or field: its map number (for world.enter_map)."
+          },
+          "town_map": {
+            "type": "integer",
+            "description": "Dark Cloud, in one of the Georama towns: its town number."
+          },
+          "editing": {
+            "type": "boolean",
+            "description": "Dark Cloud, in a town: Georama's edit mode or its menu is open."
+          }
+        },
+        "required": [
+          "context",
+          "area_id",
+          "map_id",
+          "sub_map_id",
+          "dungeon_id",
+          "floor_id",
+          "time"
+        ],
+        "description": "Where the party is."
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded (on the title screen)."
+        },
+        {
+          "code": "failed",
+          "when": "The saved area id or world time is out of range; Dark Chronicle: the active dungeon id is out of range."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local w = assert(game.world.get())\nprint(w.context, w.map_id, w.dungeon_id, w.floor_id, w.time.fraction)",
+      "moonmod_notes": "Dark Cloud: CDngStatusData cur_georama/cur_floor, selectMapNo, MapNo, CSaveData GetNowTime/GetDay, NowDngMap room_num/map_seed. Dark Chronicle: CSaveData area_no/map_no/sub_map_no/now_time, GetNowLoopNo, DngStatus.dungeon_no.",
+      "source": "MoonMod docs/api/world.md#world-location-worldget; Gauntlet-build Chronicle port/src/moonmod/chronicle_adapter.cpp GetWorld; ports/chronicle-two/moonfactory-chronicle-two.patch GetWorld",
+      "confidence": "from_code"
+    },
+    {
+      "name": "world.transition",
+      "summary": "Request a validated map, region, or floor transition.",
+      "description": "Queues a jump to {id}. Dark Cloud accepts a built-in settlement (stable id or local suffix such as 'norune-village'), the stable id of a floor added with dungeons.register, or a registered mod location; from an active town (a settlement or mod location) or dungeon. Fields, dungeons and Demon Shaft are refused as destinations. Dark Chronicle accepts a Georama town or a registered mod interior (stable id or map stem) from an active town or dungeon, or a registered floor once materialized, only while playing in that same dungeon. Asking for where the player already is returns queued = false, changed = false. The jump happens after the current scene loop returns; during a sandbox session a floor transition keeps the session going.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "target",
+          "required": true,
+          "description": "Where to go.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Stable location or registered floor id, or a local suffix.",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "context": {
+            "enum": [
+              "settlement",
+              "georama",
+              "mod_location",
+              "dungeon_floor"
+            ]
+          },
+          "native_map_id": {
+            "type": "integer"
+          },
+          "source_map_id": {
+            "type": "integer"
+          },
+          "dungeon_id": {
+            "type": "string",
+            "description": "Registered dungeon id (floor transitions)."
+          },
+          "native_dungeon_id": {
+            "type": "integer"
+          },
+          "native_floor_id": {
+            "type": "integer"
+          },
+          "queued": {
+            "type": "boolean"
+          },
+          "changed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "queued",
+          "changed"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {id}, or id not a string."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded (on the title screen)."
+        },
+        {
+          "code": "failed",
+          "when": "No location or registered floor has this id; the destination is not a settlement/town, mod location or registered floor; not in an active town or dungeon scene; a map transition is already pending; Dark Chronicle: the floor is not materialized, or not in that floor's dungeon, or the id is ambiguous."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local t = assert(game.world.transition({id = \"chronicle:location:norune-village\"}))\nif t.queued then print(\"going to\", t.id) end",
+      "moonmod_notes": "Dark Cloud: MapJump(map, -1), with a pending floor entry for registered floors (dungeon map = native id + 200). Dark Chronicle: NextLoop(LOOP_EDIT or LOOP_DUNGEON, INIT_LOOP_ARG) and CScene::exit_flag.",
+      "source": "MoonMod docs/api/world.md#native-locations-chronicle; Gauntlet-build Chronicle port/src/moonmod/chronicle_adapter.cpp TransitionWorld; ports/chronicle-two/moonfactory-chronicle-two.patch TransitionWorld",
+      "confidence": "from_code"
+    },
+    {
+      "name": "world.register_dungeon",
+      "summary": "Register additional floors on a supported native dungeon map.",
+      "description": "Compatibility alias of dungeons.register, with the same arguments and result. Appends 1-8 floors to a native dungeon. Dark Cloud: dungeons 0-4, each up to 25 floors total; every floor copies the normal and back-side enemy layouts of its source_floor (a native floor, or an earlier floor of this registration) and may replace the roster with up to nine of the mod's own registered characters (an empty list: no monsters); the game's procedural builder supplies theme, rooms and items, or the floor's own pack with map. Dark Chronicle: dungeons 0-6; registration is pending until that dungeon's scripts load, then each floor gets a native number and status 'registered'; flags and seal map to the native exit/boss/side-room behaviour and character seal; at most 8 additions per session, and progress is kept in a sidecar keyed to the save. Floor names are metadata (the HUD keeps native numbers). Registered floors stay for the whole game session.",
+      "phase": "content",
+      "permission": "content.register",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "definition",
+          "required": true,
+          "description": "The dungeon extension.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Local dungeon id (namespaced to the mod)."
+              },
+              "name": {
+                "type": "string",
+                "description": "1-95 UTF-8 bytes.",
+                "minLength": 1,
+                "maxLength": 95
+              },
+              "dungeon": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 6,
+                "description": "Native dungeon to extend: Dark Cloud 0-4 (Divine Beast Cave .. Moon Sea), Dark Chronicle 0-6."
+              },
+              "floors": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "Local floor id: letters, digits, . _ -; unique in the registration."
+                    },
+                    "name": {
+                      "type": "string",
+                      "description": "1-95 bytes; default '<dungeon name> / <floor id>'.",
+                      "minLength": 1,
+                      "maxLength": 95
+                    },
+                    "source_floor": {
+                      "oneOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0,
+                          "description": "An existing native floor (or an earlier added one, by number)."
+                        },
+                        {
+                          "type": "string",
+                          "description": "The local id of an earlier floor in this registration."
+                        }
+                      ]
+                    },
+                    "enemies": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "A character id registered by this mod."
+                      },
+                      "description": "Dark Cloud: replaces the roster; an empty list makes a floor with no monsters.",
+                      "maxItems": 9
+                    },
+                    "map": {
+                      "type": "string",
+                      "description": "Dark Cloud: own floor pack name, 1-15 of a-z 0-9 _; the mod must own dun/<map>.cfg and dun/mpd_pack/<map>.mpd.",
+                      "pattern": "^[a-z0-9_]{1,15}$"
+                    },
+                    "flags": {
+                      "type": "array",
+                      "items": {
+                        "enum": [
+                          "exit",
+                          "boss",
+                          "sub"
+                        ]
+                      },
+                      "description": "Dark Chronicle: native room flags, unique.",
+                      "uniqueItems": true
+                    },
+                    "seal": {
+                      "enum": [
+                        "none",
+                        "monica",
+                        "max"
+                      ],
+                      "description": "Dark Chronicle: character seal."
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "source_floor"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Floors to append, 1-8.",
+                "minItems": 1,
+                "maxItems": 8
+              },
+              "assets": {
+                "description": "Only an empty table is accepted.",
+                "maxProperties": 0,
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "dungeon",
+              "floors"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Qualified dungeon id."
+          },
+          "name": {
+            "type": "string"
+          },
+          "native_id": {
+            "type": "integer"
+          },
+          "base_dungeon_id": {
+            "type": "string"
+          },
+          "native_floor_count": {
+            "type": "integer"
+          },
+          "floor_count": {
+            "type": "integer"
+          },
+          "mod_floor_count": {
+            "type": "integer"
+          },
+          "mod_owned": {
+            "type": "boolean",
+            "const": true
+          },
+          "status": {
+            "type": "string"
+          },
+          "floors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "Qualified floor id <dungeon id>:<floor>."
+                },
+                "name": {
+                  "type": "string"
+                },
+                "source_floor": {
+                  "type": "integer"
+                },
+                "native_floor_id": {
+                  "oneOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "status": {
+                  "enum": [
+                    "registered",
+                    "pending"
+                  ]
+                },
+                "enemies": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "map": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "status"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "floors"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Unknown fields; id/name/floors missing or malformed; name over 95 bytes; non-empty assets; dungeon out of range; a dungeon with this id already registered; a floor without id or source_floor, a repeated floor id, a source_floor that is not an existing or earlier floor; enemies not this mod's registered characters or over 9; map malformed; bad flags or seal."
+        },
+        {
+          "code": "failed",
+          "when": "More than 8 floors; Dark Cloud: the dungeon would pass 25 floors, a floor map's overrides are not this mod's, a custom enemy model is unavailable, or the native enemy-layout tables are inconsistent."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": {
+        "kind": "dungeon_floors",
+        "example": {
+          "schema_version": 2,
+          "kind": "dungeon_floors",
+          "id": "moon-vault",
+          "name": "Moon Vault",
+          "dungeon": 0,
+          "floors": [
+            {
+              "id": "annex",
+              "name": "Moon Vault Annex",
+              "source_floor": 2,
+              "enemies": [
+                "moon-sentinel"
+              ]
+            },
+            {
+              "id": "mirror",
+              "source_floor": "annex"
+            }
+          ]
+        }
+      },
+      "example": "local d = assert(game.world.register_dungeon({id = \"moon-vault\", name = \"Moon Vault\", dungeon = 0,\n  floors = {{id = \"annex\", source_floor = 2}, {id = \"mirror\", source_floor = \"annex\"}}}))\nprint(d.floors[1].id)",
+      "moonmod_notes": "Dark Cloud: extends BtEnemyLayoutList/BtUraEnemyLayoutList copies and maxFloorTbl__3 for the dungeon. Dark Chronicle: queued until the dungeon map graph loads, then appended beside the source floor's route.",
+      "source": "MoonMod docs/api/dungeons.md#dungeon-floors-dungeonsregister-chronicle, #added-dungeon-floors-chronicle-two; Gauntlet-build Chronicle port/src/moonmod/chronicle_adapter.cpp RegisterDungeon; ports/chronicle-two/moonfactory-chronicle-two.patch RegisterDungeon",
+      "confidence": "from_code"
+    },
+    {
+      "name": "world.set_time",
+      "summary": "Set time as a normalized fraction of the native world cycle.",
+      "description": "Sets the world clock to fraction (finite, 0 <= fraction < 1) of the day/night cycle, the same portion in either game (Dark Cloud stores fraction*12, Dark Chronicle fraction*24). Written into the save. Dark Cloud also updates the live town clock when in a town; elsewhere the saved value is used at the next world entry. Dark Chronicle applies it to the live town or dungeon scene, or stores it for the next scene. The day counter is not changed.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The time.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "fraction": {
+                "type": "number",
+                "minimum": 0,
+                "exclusiveMaximum": 1
+              }
+            },
+            "required": [
+              "fraction"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "time": {
+            "type": "object",
+            "properties": {
+              "fraction": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Portion of the day/night cycle, [0, 1).",
+                "exclusiveMaximum": 1
+              },
+              "native_time": {
+                "type": "number",
+                "minimum": 0,
+                "description": "The game's stored time: 0-12 in Dark Cloud, 0-24 in Dark Chronicle."
+              },
+              "native_cycle_hours": {
+                "enum": [
+                  12,
+                  24
+                ]
+              }
+            },
+            "required": [
+              "fraction",
+              "native_time",
+              "native_cycle_hours"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "time"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {fraction}; not finite or outside [0, 1)."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded (on the title screen)."
+        },
+        {
+          "code": "failed",
+          "when": "Dark Chronicle: the active dungeon scene is unavailable."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "game.world.set_time({fraction = 0.75})",
+      "moonmod_notes": "Dark Cloud: CSaveData::SetNowTime and NowTime. Dark Chronicle: CScene::SetTime on the live scene, else CSaveData::now_time.",
+      "source": "MoonMod docs/api/world.md#world-location-worldget; Gauntlet-build Chronicle port/src/moonmod/chronicle_adapter.cpp SetWorldTime; ports/chronicle-two/moonfactory-chronicle-two.patch SetWorldTime",
+      "confidence": "from_code"
+    },
+    {
+      "name": "world.story_flag_get",
+      "summary": "Read a native story flag by its game-specific numeric id.",
+      "description": "Reads one bit of the save's story flags. Ids are 0-8191 in Dark Cloud and 0-2047 in Dark Chronicle; they are game data indices, not portable names.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "query",
+          "required": true,
+          "description": "Which flag.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 8191,
+                "description": "Dark Cloud 0-8191; Dark Chronicle 0-2047."
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "value": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "value"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {id}; id outside the game's range."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded (on the title screen)."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local f = assert(game.world.story_flag_get({id = 37}))\nprint(f.value)",
+      "moonmod_notes": "CSaveData::GetGameFlag (Dark Cloud); the save's bit_flag words (Dark Chronicle).",
+      "source": "MoonMod docs/api/world.md#world-location-worldget (story flags); Gauntlet-build Chronicle port/src/moonmod/chronicle_adapter.cpp GetStoryFlag",
+      "confidence": "from_code"
+    },
+    {
+      "name": "world.story_flag_set",
+      "summary": "Set or clear a native story flag by its game-specific numeric id.",
+      "description": "Writes one story flag in the save and returns the previous and resulting value and whether it changed. A change queues game.story_flag_changed; an unchanged write does not. Only change flags whose meaning is known for that game.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "Which flag and its value.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 8191,
+                "description": "Dark Cloud 0-8191; Dark Chronicle 0-2047."
+              },
+              "value": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "value"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "previous": {
+            "type": "boolean"
+          },
+          "value": {
+            "type": "boolean"
+          },
+          "changed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "previous",
+          "value",
+          "changed"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {id, value}; value not a boolean; id out of range."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded (on the title screen)."
+        }
+      ],
+      "emits": [
+        "game.story_flag_changed"
+      ],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "assert(game.world.story_flag_set({id = 37, value = true}))",
+      "moonmod_notes": "CSaveData::SetGameFlag; the runtime queues the changed event.",
+      "source": "MoonMod docs/api/world.md#world-location-worldget (story flags); Gauntlet-build Chronicle port/src/moonmod/chronicle_adapter.cpp SetStoryFlag",
+      "confidence": "from_code"
+    },
+    {
+      "name": "world.story_value_get",
+      "summary": "Read a native integer story counter.",
+      "description": "Reads one of the save's integer story counters: ids 0-31 (signed 32-bit) in Dark Cloud, 0-127 (signed 16-bit) in Dark Chronicle.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "query",
+          "required": true,
+          "description": "Which counter.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 127,
+                "description": "Dark Cloud 0-31; Dark Chronicle 0-127."
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "value": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "value"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {id}; id out of range."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded (on the title screen)."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local c = assert(game.world.story_value_get({id = 3}))",
+      "moonmod_notes": "CSaveData::GetGameIntFlag.",
+      "source": "MoonMod docs/api/world.md#world-location-worldget (story flags); Gauntlet-build Chronicle port/src/moonmod/chronicle_adapter.cpp GetStoryValue",
+      "confidence": "from_code"
+    },
+    {
+      "name": "world.story_value_set",
+      "summary": "Set a native integer story counter within the game's storage range.",
+      "description": "Writes one story counter; the value must fit the game's storage (signed 32-bit in Dark Cloud, signed 16-bit in Dark Chronicle) and is never clamped. Returns previous, value and changed; a change queues game.story_value_changed.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "Which counter and its value.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 127,
+                "description": "Dark Cloud 0-31; Dark Chronicle 0-127."
+              },
+              "value": {
+                "type": "integer",
+                "minimum": -2147483648,
+                "maximum": 2147483647
+              }
+            },
+            "required": [
+              "id",
+              "value"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "previous": {
+            "type": "integer"
+          },
+          "value": {
+            "type": "integer"
+          },
+          "changed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "previous",
+          "value",
+          "changed"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {id, value}; id out of range; value outside the game's integer range."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded (on the title screen)."
+        }
+      ],
+      "emits": [
+        "game.story_value_changed"
+      ],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local c = assert(game.world.story_value_get({id = 3}))\nassert(game.world.story_value_set({id = 3, value = c.value + 1}))",
+      "moonmod_notes": "CSaveData::SetGameIntFlag.",
+      "source": "MoonMod docs/api/world.md#world-location-worldget (story flags); Gauntlet-build Chronicle port/src/moonmod/chronicle_adapter.cpp SetStoryValue",
+      "confidence": "from_code"
+    },
+    {
+      "name": "world.map_flag_get",
+      "summary": "Read a native per-map flag such as treasure-box state.",
+      "description": "Reads one per-map flag bit: Dark Cloud maps 0-79 with flags 0-511; Dark Chronicle maps 0-255 with flags 0-127.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "query",
+          "required": true,
+          "description": "Which map and flag.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "map_id": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              },
+              "flag_id": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 511
+              }
+            },
+            "required": [
+              "map_id",
+              "flag_id"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "map_id": {
+            "type": "integer"
+          },
+          "flag_id": {
+            "type": "integer"
+          },
+          "value": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "map_id",
+          "flag_id",
+          "value"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {map_id, flag_id}; either out of the game's range."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded (on the title screen)."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local chest = assert(game.world.map_flag_get({map_id = 18, flag_id = 4}))",
+      "moonmod_notes": "CSaveData::GetMapFlag.",
+      "source": "MoonMod docs/api/world.md#world-location-worldget (story flags); Gauntlet-build Chronicle port/src/moonmod/chronicle_adapter.cpp GetMapFlag",
+      "confidence": "from_code"
+    },
+    {
+      "name": "world.map_flag_set",
+      "summary": "Set or clear a native per-map flag.",
+      "description": "Writes one per-map flag in the save (ranges as world.map_flag_get) and returns previous, value and changed; a change queues game.map_flag_changed.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "Which flag and its value.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "map_id": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              },
+              "flag_id": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 511
+              },
+              "value": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "map_id",
+              "flag_id",
+              "value"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "map_id": {
+            "type": "integer"
+          },
+          "flag_id": {
+            "type": "integer"
+          },
+          "previous": {
+            "type": "boolean"
+          },
+          "value": {
+            "type": "boolean"
+          },
+          "changed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "map_id",
+          "flag_id",
+          "previous",
+          "value",
+          "changed"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {map_id, flag_id, value}; value not a boolean; ids out of range."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded (on the title screen)."
+        }
+      ],
+      "emits": [
+        "game.map_flag_changed"
+      ],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "game.world.map_flag_set({map_id = 18, flag_id = 4, value = true})",
+      "moonmod_notes": "CSaveData::SetMapFlag.",
+      "source": "MoonMod docs/api/world.md#world-location-worldget (story flags); Gauntlet-build Chronicle port/src/moonmod/chronicle_adapter.cpp SetMapFlag",
+      "confidence": "from_code"
+    },
+    {
+      "name": "world.dungeon_npc_set",
+      "summary": "Stand a town villager's model on the Chronicle dungeon floor, inside the exit gate or beside the player, until the floor changes.",
+      "description": "Stands a figure using a villager's .chr model on the current floor: just inside the floor's exit gate, a little to one side (place 'exit', default; on a corridor exit, in front of the gate's stair), or beside the player ('player'). It turns to face the player as they come near; walking up to it sends game.dungeon_npc.near {id} to this mod, and again only after walking away. One figure stands on a floor at a time; a mod may replace its own. A new floor sends it away (ask again on the next floor). It has its own model and texture memory. Removed when the mod unloads.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "figure",
+          "required": true,
+          "description": "The figure.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "1-32 bytes, the mod's name for it.",
+                "minLength": 1,
+                "maxLength": 32
+              },
+              "model": {
+                "type": "string",
+                "description": "Game path to a .chr, 5-96 bytes, no '..' or backslashes, e.g. gedit/e01/chara/p02a.chr.",
+                "minLength": 5,
+                "maxLength": 96,
+                "pattern": "\\.chr$"
+              },
+              "place": {
+                "enum": [
+                  "exit",
+                  "player"
+                ],
+                "default": "exit"
+              }
+            },
+            "required": [
+              "id",
+              "model"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Unknown field; id empty or over 32 bytes; model not a .chr game path; place not exit or player."
+        },
+        {
+          "code": "failed",
+          "when": "Not on a dungeon floor; another mod has a figure on this floor."
+        }
+      ],
+      "emits": [
+        "game.dungeon_npc.near"
+      ],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "game.world.dungeon_npc_set({id = \"gaffer\", model = \"gedit/e01/chara/p02a.chr\", place = \"exit\"})",
+      "moonmod_notes": "MoonModNpcSet (dungeon_npc_moonmod.cpp) loads the .chr into its own arenas and places it from the floor's exit-gate position; checked each dungeon frame against the floor seed.",
+      "source": "MoonMod docs/api/dungeons.md#other-floor-operations-chronicle; Gauntlet-build Chronicle port/src/moonmod/chronicle_adapter.cpp world.dungeon_npc_set (dispatcher); dungeon_npc_moonmod.cpp",
+      "confidence": "from_code"
+    },
+    {
+      "name": "world.ghost_get",
+      "summary": "The player's last five seconds on this dungeon floor, to keep for a ghost.",
+      "description": "Takes no arguments. Returns the active hero and their last five seconds on this floor, oldest first, every other frame, each frame as a 5-number list {x, y, z, heading, motion} (positions rounded to whole units, heading to 0.001). A new floor or a different hero starts the recording again; off a floor it is empty and character is null.",
+      "phase": "simulation",
+      "permission": "game.read",
+      "games": [
+        "dc1"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "character": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "frames": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "description": "{x, y, z, heading, motion}",
+              "minItems": 5,
+              "maxItems": 5
+            }
+          }
+        },
+        "required": [
+          "character",
+          "frames"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local g = assert(game.world.ghost_get())\nmoonmod.storage.set(\"ghost\", g)",
+      "moonmod_notes": "Reads the engine's ring buffer MoonModGhostRecorded, filled each dungeon frame from the hero's position, rotation and motion.",
+      "source": "MoonMod docs/api/dungeons.md (world.ghost_get); Gauntlet-build Chronicle port/src/moonmod/chronicle_adapter.cpp world.ghost_get (dispatcher)",
+      "confidence": "from_code"
+    },
+    {
+      "name": "world.ghost_play",
+      "summary": "Play kept frames back on a pale, see-through hero.",
+      "description": "Plays 1-600 frames (as world.ghost_get gives them) on that hero's model, pale and see-through, at the speed they were lived, fading over a second at the end. Motions a mod appended to the hero play as standing. One ghost at a time; dungeon only. {} stops it. Each number must be finite and within +/-100000.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "ghost",
+          "required": true,
+          "description": "Frames to play, or {} to stop.",
+          "schema": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "character": {
+                    "type": "string",
+                    "description": "A playable character id."
+                  },
+                  "frames": {
+                    "type": "array",
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "number",
+                        "minimum": -100000,
+                        "maximum": 100000
+                      },
+                      "minItems": 5,
+                      "maxItems": 5
+                    },
+                    "minItems": 1,
+                    "maxItems": 600
+                  }
+                },
+                "required": [
+                  "character",
+                  "frames"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false,
+                "description": "Empty: stop the ghost."
+              }
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "playing": {
+                "type": "boolean",
+                "const": true
+              },
+              "frames": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 600
+              }
+            },
+            "required": [
+              "playing",
+              "frames"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "playing": {
+                "const": false
+              }
+            },
+            "required": [
+              "playing"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not a table; character not a playable id; frames missing, empty, over 600, or a frame not 5 finite numbers within +/-100000."
+        },
+        {
+          "code": "failed",
+          "when": "Not in a dungeon; the ghost could not be played."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local g = moonmod.storage.get(\"ghost\")\nif g then game.world.ghost_play(g) end",
+      "moonmod_notes": "MoonModGhostPlay draws the hero's model with a translucent pass from the kept frames.",
+      "source": "MoonMod docs/api/dungeons.md (world.ghost_play); Gauntlet-build Chronicle port/src/moonmod/chronicle_adapter.cpp world.ghost_play (dispatcher)",
+      "confidence": "from_code"
+    },
+    {
+      "name": "world.avatar_set",
+      "summary": "Co-op: show another player (slot 1-3) on the dungeon floor as their hero and weapon, easing to where they are.",
+      "description": "Shows another player in slot 1-3 as their hero (and weapon) on the dungeon floor, or walking in the town this player walks in (no weapon there, town motions). Set it as reports come (several a second): between reports the hero eases there and turns the shortest way; it jumps when far away. tint {r, g, b} (each 0-128) is the ambient it is drawn in; name (24 bytes) is drawn over its head, fading with distance; down = true lays it down holding its motion's last frame (monsters pass it by, nothing strikes it). Each slot has its own model and texture memory, loaded on the next dungeon frame; the slot is kept across floors. Coordinates must be finite and within +/-1e6. Not owned by the mod: world.avatar_clear takes it away.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "avatar",
+          "required": true,
+          "description": "The avatar's state.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "slot": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 3
+              },
+              "character": {
+                "type": "string",
+                "description": "A playable character id: toan, xiao, goro, ruby, ungaga, osmond, or a registered playable character's id."
+              },
+              "weapon": {
+                "oneOf": [
+                  {
+                    "type": "integer",
+                    "description": "A weapon's item_no (player.get().weapon.item_no)."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Omit or null for none."
+              },
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "z": {
+                "type": "number"
+              },
+              "heading": {
+                "type": "number"
+              },
+              "motion": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              },
+              "tint": {
+                "oneOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 128
+                    },
+                    "minItems": 3,
+                    "maxItems": 3
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "name": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 24
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "down": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "slot",
+              "character"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "slot": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3
+          },
+          "shown": {
+            "type": "boolean",
+            "description": "Whether it is drawn now."
+          }
+        },
+        "required": [
+          "slot",
+          "shown"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Unknown field; slot not 1-3; character not a playable id; weapon not a weapon item_no; a coordinate not finite; motion not 0-255; tint not 3 numbers 0-128; name over 24 bytes; down not a boolean."
+        },
+        {
+          "code": "failed",
+          "when": "That character can't be shown."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "game.world.avatar_set({slot = 1, character = \"xiao\", x = 120, y = 0, z = -340, heading = 1.57, motion = 0, name = \"Guest\"})",
+      "moonmod_notes": "MoonModAvatarSet (coop_avatars) keeps a CCharacter per slot with its own arenas, eased each frame.",
+      "source": "MoonMod docs/api/online.md (co-op); Gauntlet-build Chronicle port/src/moonmod/chronicle_adapter.cpp world.avatar_set (dispatcher)",
+      "confidence": "from_code"
+    },
+    {
+      "name": "world.enter_map",
+      "summary": "Co-op: walk into a town or one of its houses by map number (world.get().map_no), from a town or a dungeon floor.",
+      "description": "Queues a jump into the town, house or field with that map number (world.get().map_no), as a door would, from walking free in a town or playing on a dungeon floor. Already there: queued = false. Co-op uses it to join another player.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "target",
+          "required": true,
+          "description": "Where.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "map_no": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Dark Cloud: 0-199 (maps below the dungeon base); Dark Chronicle: a map catalog row."
+              }
+            },
+            "required": [
+              "map_no"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "map_no": {
+            "type": "integer"
+          },
+          "queued": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "map_no",
+          "queued"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "No map_no, or out of range."
+        },
+        {
+          "code": "failed",
+          "when": "Busy: the player is not walking in a town or playing on a floor (a menu, scene or panel is open); a map change is already on its way; Dark Chronicle: no map has that number or the catalog is not loaded."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local r = assert(game.world.enter_map({map_no = 0}))\nprint(r.queued)",
+      "moonmod_notes": "Dark Cloud: MapJump(map_no, -1). Dark Chronicle: NextLoop(LOOP_EDIT, {map_no, event_no = 100}).",
+      "source": "MoonMod docs/api/online.md (co-op); Gauntlet-build Chronicle port/src/moonmod/chronicle_adapter.cpp world.enter_map (dispatcher); ports/chronicle-two/moonfactory-chronicle-two.patch EnterMap",
+      "confidence": "from_code"
+    },
+    {
+      "name": "world.avatar_clear",
+      "summary": "Co-op: take another player's hero away (one slot, or every one).",
+      "description": "{slot = 1-3} takes that avatar away; no argument (or a table without slot) takes every one away.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "which",
+          "required": false,
+          "description": "Optional; omit for every slot.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "slot": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 3
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "cleared": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "cleared"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "More than one argument, not a table, or slot not 1-3."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "game.world.avatar_clear({slot = 1})",
+      "moonmod_notes": "MoonModAvatarClear(slot - 1), -1 for all.",
+      "source": "MoonMod docs/api/online.md (co-op); Gauntlet-build Chronicle port/src/moonmod/chronicle_adapter.cpp world.avatar_clear (dispatcher)",
+      "confidence": "from_code"
+    },
+    {
+      "name": "world.dungeon_npc_clear",
+      "summary": "Take this mod's figure off the dungeon floor.",
+      "description": "Removes the figure this mod stood with world.dungeon_npc_set, if any. Always succeeds.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "cleared": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "cleared"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "game.world.dungeon_npc_clear()",
+      "moonmod_notes": "MoonModNpcClear(owner).",
+      "source": "MoonMod docs/api/dungeons.md#other-floor-operations-chronicle; Gauntlet-build Chronicle port/src/moonmod/chronicle_adapter.cpp world.dungeon_npc_clear (dispatcher)",
+      "confidence": "from_code"
+    },
+    {
+      "name": "world.set_roads",
+      "summary": "Chronicle: {enabled = true} makes walking into a town's gate game.town.road, the mod's to take (world.transition), not the world map.",
+      "description": "With roads on, walking out of a town's gate (the ground that opens the world map) no longer opens the world map: the game sends game.town.road {town_id, location_id} once each time the party walks onto it (where the gate is not beside the world map's set-down spot, or the town has none, standing on that spot facing out sends it). The mod takes the road itself, with world.transition or dungeons.enter_floor. One mod at a time; unloading it gives the world map back. {enabled = false} turns it off (only for the mod that holds it).",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "On or off.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "enabled"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether any mod holds the roads now."
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {enabled = boolean}."
+        },
+        {
+          "code": "failed",
+          "when": "Another mod already has the roads."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "game.world.set_roads({enabled = true})",
+      "moonmod_notes": "A single owner slot checked by the town's gate trigger (ChronicleTownRoads) in place of the world-map open.",
+      "source": "MoonMod docs/api/dungeons.md#other-floor-operations-chronicle; Gauntlet-build Chronicle port/src/moonmod/chronicle_adapter.cpp SetRoads",
+      "confidence": "from_code"
+    },
+    {
+      "name": "world.avatar_effect",
+      "summary": "Co-op: draw another player's shot or spell, or play their hero's sound (an entry of their player.effects_take, with slot 1-3), as it was in their game, striking nothing here; a monster their hero lifted, threw or put down is held, thrown or put down by their hero here when it is this game's; with an age, in step with their hero.",
+      "description": "Draws one entry of another game's player.effects_take from avatar slot 1-3: the same shot, spell, trail or thrown item flying the same way, striking nothing here (it makes no attack); a sound is heard from where the avatar stands, quieter and to one side with distance (each avatar loads the bank it names into its own sound port the first time); a looped sound goes on until amount frames (plus 8) pass with no word for it, at most four per avatar; a lift (kind 11) is held, thrown or put down by the avatar's hands when the monster is this game's own. With age the effect is drawn when the avatar reaches that moment. shown = false when the avatar is not on this floor or the effect can't be made; an effect not loaded is loaded on first use.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [],
+      "args": [
+        {
+          "name": "effect",
+          "required": true,
+          "description": "The effect, as player.effects_take gives it, plus the avatar slot.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "slot": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 3
+              },
+              "kind": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 11,
+                "description": "Effect kind from player.effects_take: 1 pistol, 2 machine-gun bullet, 3 grenade, 4 laser, 5 Monica's magic, 6 blade trail, 7 rocket/missile, 8 thrown item, 9 sound, 10 looped sound, 11 lifted/thrown monster."
+              },
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "z": {
+                "type": "number"
+              },
+              "dx": {
+                "type": "number"
+              },
+              "dy": {
+                "type": "number"
+              },
+              "dz": {
+                "type": "number"
+              },
+              "value": {
+                "oneOf": [
+                  {
+                    "type": "integer",
+                    "minimum": -1,
+                    "maximum": 65535
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "amount": {
+                "oneOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "target": {
+                "oneOf": [
+                  {
+                    "type": "integer",
+                    "minimum": -1,
+                    "maximum": 255,
+                    "description": "A scene slot."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "frame0": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 31
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "frame1": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 31
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "age": {
+                "oneOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 3600,
+                    "description": "Frames since it was fired, to keep it in step with the avatar."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "slot",
+              "kind"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "shown": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "shown"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Unknown field; slot not 1-3; kind not 1-11; a coordinate or amount not a finite number; value, target or age out of range; frame0/frame1 over 31 bytes."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "game.world.avatar_effect({slot = 1, kind = 1, x = 10, y = 5, z = 20, dx = 0, dy = 0, dz = 1, age = 4})",
+      "moonmod_notes": "Dark Chronicle co-op: AvatarEffect(slot, HeroEffect, age) replays the effect through the game's own effect and sound calls on the avatar's model.",
+      "source": "MoonMod docs/api/online.md (co-op); ports/chronicle-two/moonfactory-chronicle-two.patch AvatarEffectCall",
+      "confidence": "from_code"
+    },
+    {
+      "name": "world.watch_set",
+      "summary": "Co-op: {enabled}: tell this mod (game.world.changed) of each change this game makes to the save's shared world: story flags and counters, the story's progress, the story's party, joinable townsfolk, dungeon floor records, Georama parts in stock, items the story's scripts give (gift), and that a town's Georama changed (as it is built, part by part).",
+      "description": "With enabled = true this mod becomes the one watcher (a later mod enabling it takes over) and the world as it stands now is the baseline. Each frame afterwards a bounded number of differences from the baseline are sent to it as game.world.changed {kind, id, value}: flag (a story flag), counter (a story counter), progress (id 0), party (id 0 members, 1 who can be changed to, 2 the mask), recruit (a townsperson who can join), floor (a floor record, nine numbers), stock (built Georama parts waiting, id the part), gift (an item the story's scripts gave; not chests or floor prizes) and town (id 0-4; the town's Georama changed, its content via georama.town_export). The start of a town or floor rebases and tells nothing. enabled = false (from the watcher) stops it; unloading the watcher stops it.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "On or off.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "enabled"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {enabled = boolean}."
+        }
+      ],
+      "emits": [
+        "game.world.changed"
+      ],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "game.world.watch_set({enabled = true})\nmoonmod.on(\"game.world.changed\", function(c) send(c.kind, c.id, c.value) end)",
+      "moonmod_notes": "Dark Chronicle co-op register (RegisterWatch/RegisterStep): compares the save's bit_flag words, counters, party, floors and town fingerprints against a kept copy each frame.",
+      "source": "MoonMod docs/api/online.md (co-op); ports/chronicle-two/moonfactory-chronicle-two.patch world.watch_set, RegisterWatch",
+      "confidence": "from_code"
+    },
+    {
+      "name": "world.change_apply",
+      "summary": "Co-op: write another game's change {kind, id, value} (as game.world.changed gives it) into this game's save without telling it back; a floor's record is merged.",
+      "description": "Writes another game's change into this save and into the watch baseline, so it is not reported back. Every kind but town (that goes through georama.town_import). A floor's record is merged (flags together, higher counts, the better time); a gift adds the item to this player's own bag. Map flags are not shared. Before play starts the save simply takes the value.",
+      "phase": "any",
+      "permission": "game.write",
+      "games": [],
+      "args": [
+        {
+          "name": "change",
+          "required": true,
+          "description": "The change.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "flag",
+                  "counter",
+                  "progress",
+                  "party",
+                  "recruit",
+                  "floor",
+                  "stock",
+                  "gift"
+                ]
+              },
+              "id": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "value": {
+                "description": "As game.world.changed gave it: boolean, number, list or table by kind."
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "value"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "applied": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "applied"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {kind, id, value}; id not 0-100000; an unknown kind or a value of the wrong shape; no save data yet."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "assert(game.world.change_apply({kind = \"flag\", id = 1911, value = true}))",
+      "moonmod_notes": "Dark Chronicle co-op register (RegisterApply) writes the save field and updates the shared copy.",
+      "source": "MoonMod docs/api/online.md (co-op); ports/chronicle-two/moonfactory-chronicle-two.patch world.change_apply, RegisterApply",
+      "confidence": "from_code"
+    }
+  ],
+  "events": [
+    {
+      "name": "game.dungeon_npc.near",
+      "summary": "The player walked up to this mod's figure on the dungeon floor: id.",
+      "games": [
+        "dc1"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The figure's id."
+          },
+          "frame": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "id",
+          "frame"
+        ]
+      },
+      "when": "The dungeon frame the player comes within reach of the figure; again only after walking away and back. Sent only to the mod that owns the figure."
+    },
+    {
+      "name": "game.world.location_changed",
+      "summary": "A world location changed; published at scene initialization when detectable and polled within scenes.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "context": {
+            "type": "string"
+          },
+          "area_id": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "map_id": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sub_map_id": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dungeon_id": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "floor_id": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "previous": {
+            "type": "object",
+            "properties": {},
+            "description": "The same fields as they were."
+          },
+          "frame": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "context",
+          "previous",
+          "frame"
+        ]
+      },
+      "when": "When the observed {context, area_id, map_id, sub_map_id, dungeon_id, floor_id} differs from the last one: immediately at scene initialization where detectable, else queued from the per-frame poll. Not sent for the first reading. Sent to every mod."
+    },
+    {
+      "name": "game.story_flag_changed",
+      "summary": "A native story flag changed through a supported API.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "previous": {
+            "type": "boolean"
+          },
+          "value": {
+            "type": "boolean"
+          },
+          "changed": {
+            "type": "boolean",
+            "const": true
+          },
+          "source_mod": {
+            "type": "string"
+          },
+          "frame": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "id",
+          "previous",
+          "value",
+          "changed",
+          "source_mod",
+          "frame"
+        ]
+      },
+      "when": "Queued after a world.story_flag_set that changed the flag, delivered on the next event pump. Sent to every mod."
+    },
+    {
+      "name": "game.story_value_changed",
+      "summary": "A native story counter changed through a supported API.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "previous": {
+            "type": "integer"
+          },
+          "value": {
+            "type": "integer"
+          },
+          "changed": {
+            "type": "boolean",
+            "const": true
+          },
+          "source_mod": {
+            "type": "string"
+          },
+          "frame": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "id",
+          "previous",
+          "value",
+          "changed",
+          "source_mod",
+          "frame"
+        ]
+      },
+      "when": "Queued after a world.story_value_set that changed the counter; delivered on the next event pump. Sent to every mod."
+    },
+    {
+      "name": "game.map_flag_changed",
+      "summary": "A native map flag changed through a supported API.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "map_id": {
+            "type": "integer"
+          },
+          "flag_id": {
+            "type": "integer"
+          },
+          "previous": {
+            "type": "boolean"
+          },
+          "value": {
+            "type": "boolean"
+          },
+          "changed": {
+            "type": "boolean",
+            "const": true
+          },
+          "source_mod": {
+            "type": "string"
+          },
+          "frame": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "map_id",
+          "flag_id",
+          "previous",
+          "value",
+          "changed",
+          "source_mod",
+          "frame"
+        ]
+      },
+      "when": "Queued after a world.map_flag_set that changed the flag; delivered on the next event pump. Sent to every mod."
+    },
+    {
+      "name": "game.world.changed",
+      "summary": "With world.watch_set: this game changed a part of the save two games share; kind (flag, counter, progress, party, recruit, floor, stock, gift, town), id, value.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "flag",
+              "counter",
+              "progress",
+              "party",
+              "recruit",
+              "floor",
+              "stock",
+              "gift",
+              "town"
+            ]
+          },
+          "id": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "value": {
+            "description": "By kind: boolean (flag), number (counter, progress, stock, town fingerprint), list (party, floor), {chara_no, status} (recruit), count (gift)."
+          },
+          "frame": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "value",
+          "frame"
+        ]
+      },
+      "when": "During play, from the per-frame watch step, a bounded number of changes a frame (the rest the next frame). Sent only to the mod that enabled world.watch_set."
+    }
+  ]
+}

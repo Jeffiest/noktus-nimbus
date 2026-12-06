@@ -1,0 +1,536 @@
+{
+  "schema_version": 1,
+  "kind": "api_domain",
+  "domain": "scripts",
+  "summary": "Functions mods expose to each other, and overrides of the game's own script programs.",
+  "operations": [
+    {
+      "name": "scripts.register_function",
+      "summary": "Expose a function of this mod that it and mods depending on it can call by id.",
+      "description": "Takes a definition {id, description?} and a function. id is 1-60 of ASCII letters, digits, '.', '_' and '-' (local, or with this mod's prefix); description at most 1024 bytes. The function receives one JSON-shaped argument and returns one JSON-shaped value (64 KiB each). A mod may expose 256 functions; an id already registered by the mod fails. Functions belong to the mod and are removed when it unloads. Must be called as game.scripts.register_function(definition, fn), never through api.call.",
+      "phase": "content",
+      "permission": "content.register",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "definition",
+          "required": true,
+          "description": "The function's id and description.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "pattern": "^[A-Za-z0-9._-]+$"
+              },
+              "description": {
+                "type": "string",
+                "maxLength": 1024
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id"
+            ]
+          }
+        },
+        {
+          "name": "callback",
+          "required": true,
+          "description": "The function to expose.",
+          "schema": {
+            "description": "function(arguments) -> value"
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "mod:id."
+          },
+          "exposed": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "exposed"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly a definition and a function; an unknown field; a bad id or description; the id is already registered; 256 functions already; called through api.call."
+        }
+      ],
+      "emits": [],
+      "callback": true,
+      "owned": true,
+      "declarative": null,
+      "example": "assert(game.scripts.register_function({id = \"double\", description = \"Double a number\"}, function(args)\n  return {value = args.value * 2}\nend))",
+      "moonmod_notes": "Runtime-side RegisterScriptFunction: the function is a registry reference in the mod's Lua state.",
+      "source": "MoonMod docs/api/runtime.md#callable-functions-scriptsregister_function; lua_runtime.cpp RegisterScriptFunction",
+      "confidence": "from_code"
+    },
+    {
+      "name": "scripts.list_functions",
+      "summary": "This mod's exposed functions and those of its loaded declared dependencies.",
+      "description": "Takes no arguments. Lists, sorted by id, the calling mod's own functions and those of its required and optional dependencies that are loaded, each with its qualified id, owner and description.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "functions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "owner_mod_id": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "owner_mod_id",
+                "description"
+              ]
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "functions"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        },
+        {
+          "code": "failed",
+          "when": "A dependency's listing could not be read."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "for _, f in ipairs(assert(game.scripts.list_functions()).functions) do print(f.id, f.owner_mod_id) end",
+      "moonmod_notes": "Runtime::ListScriptFunctions over manifest.dependencies and optional_dependencies, plus the mod's own.",
+      "source": "MoonMod docs/api/runtime.md#callable-functions-scriptsregister_function; lua_runtime.cpp ListScriptFunctions; runtime.cpp ListScriptFunctions",
+      "confidence": "from_code"
+    },
+    {
+      "name": "scripts.call_function",
+      "summary": "Call an exposed function: one of this mod's, or one of a declared dependency's.",
+      "description": "Takes {id, arguments?}. A local id calls the mod's own function; mod.id:function_id calls another mod's, which must be a required or optional dependency (or another part of the same merged pack) and running. arguments (default {}) is passed as is, at most 64 KiB; the function's return value is returned, at most 64 KiB. Nested calls stop at depth 16. An error in the function is returned to the caller as failed without stopping either mod.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The function and its argument.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "function_id, or mod.id:function_id."
+              },
+              "arguments": {
+                "description": "Any JSON value.",
+                "default": {}
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "description": "The function's return value."
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Fields other than id and arguments; a malformed id; arguments over 64 KiB."
+        },
+        {
+          "code": "permission_denied",
+          "when": "The owner is another mod that is not a declared dependency."
+        },
+        {
+          "code": "failed",
+          "when": "No such function; the owner is not loaded; the depth limit is reached; the function errored or returned a value that is not JSON-shaped or exceeds 64 KiB."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local r = assert(game.scripts.call_function({id = \"author.lib:double\", arguments = {value = 21}}))\nprint(r.value)",
+      "moonmod_notes": "Runtime-side CallScriptFunction / Runtime::CallScriptFunction -> LuaMod::InvokeFunction in the owner's state.",
+      "source": "MoonMod docs/api/runtime.md#callable-functions-scriptsregister_function; lua_runtime.cpp CallScriptFunction; runtime.cpp CallScriptFunction",
+      "confidence": "from_code"
+    },
+    {
+      "name": "scripts.unregister_function",
+      "summary": "Remove one of this mod's exposed functions.",
+      "description": "Takes {id}, a local or own-prefixed function id. Removes the function so no further calls reach it.",
+      "phase": "content",
+      "permission": "content.register",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The function.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "pattern": "^[A-Za-z0-9._-]+$"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "removed": {
+            "type": "boolean",
+            "const": true
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "removed",
+          "id"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {id = string}, or a malformed or foreign id."
+        },
+        {
+          "code": "failed",
+          "when": "This mod has no function with that id."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "assert(game.scripts.unregister_function({id = \"double\"}))",
+      "moonmod_notes": "Runtime-side UnregisterScriptFunction.",
+      "source": "MoonMod docs/api/runtime.md#callable-functions-scriptsregister_function; lua_runtime.cpp UnregisterScriptFunction",
+      "confidence": "from_code"
+    },
+    {
+      "name": "scripts.list_hooks",
+      "summary": "The native script hooks a mod can override, with the context each callback receives.",
+      "description": "Takes no arguments. Returns six hook ids with kind, summary and context field names. Two run today: native.event.run (before a scene event program starts, both games) and native.monster.run (before a monster's AI program: 1 spawn, 50 revealed, 100 idle, 110 hit, 120 killed; Dark Cloud). native.dialogue.show, native.combat.before_hit, native.loot.roll and native.transition.before_enter are reserved: an override is accepted but never called.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "game": {
+            "type": "string"
+          },
+          "hooks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "enum": [
+                    "native.event.run",
+                    "native.dialogue.show",
+                    "native.combat.before_hit",
+                    "native.loot.roll",
+                    "native.transition.before_enter",
+                    "native.monster.run"
+                  ]
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "summary": {
+                  "type": "string"
+                },
+                "context": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "original_call": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "kind",
+                "summary",
+                "context",
+                "original_call"
+              ]
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "game",
+          "hooks"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "for _, hook in ipairs(assert(game.scripts.list_hooks()).hooks) do print(hook.id, hook.kind) end",
+      "moonmod_notes": "A fixed list in the runtime; the ports call DispatchNativeScriptHook from runscript.cpp (event programs) and the monster unit (monster programs).",
+      "source": "MoonMod docs/api/world.md#scene-event-program-hook-scriptsoverride; lua_runtime.cpp InvokeApi (scripts.list_hooks)",
+      "confidence": "from_code"
+    },
+    {
+      "name": "scripts.call",
+      "summary": "From inside an override, run the game's own program for the hook once and get its result.",
+      "description": "Takes {id} naming the hook whose override is running now. Runs the native implementation once and returns its result (for native.event.run, {run_status}); the runtime then uses that result and tries no later overrides. Fails outside an override callback, for a hook other than the one being handled, for another mod's hook, or when called a second time in the same callback.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The active hook.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "enum": [
+                  "native.event.run",
+                  "native.dialogue.show",
+                  "native.combat.before_hit",
+                  "native.loot.roll",
+                  "native.transition.before_enter",
+                  "native.monster.run"
+                ]
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "run_status": {
+            "type": "integer"
+          }
+        },
+        "additionalProperties": true,
+        "description": "The native program's result."
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {id = string}, or an unknown hook id."
+        },
+        {
+          "code": "phase_violation",
+          "when": "No override callback is running, or the native program was already called once."
+        },
+        {
+          "code": "permission_denied",
+          "when": "The id is not the active hook owned by this mod."
+        },
+        {
+          "code": "failed",
+          "when": "The native implementation failed."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "game.scripts.override({id = \"native.event.run\"}, function(ctx)\n  local r = game.scripts.call({id = ctx.hook_id})\n  return {handled = true}\nend)",
+      "moonmod_notes": "Runtime::CallNativeScriptOriginal: the top NativeScriptHookFrame's original() (e.g. the event program runner in runscript.cpp).",
+      "source": "MoonMod docs/api/world.md#scene-event-program-hook-scriptsoverride; lua_runtime.cpp InvokeApi (scripts.call); runtime.cpp CallNativeScriptOriginal",
+      "confidence": "from_code"
+    },
+    {
+      "name": "scripts.override",
+      "summary": "Install, replace or remove this mod's callback for a native script hook.",
+      "description": "Takes {id, enabled?} and, when enabling, a function. The function receives {hook_id, game, frame, ...context} (for native.event.run: program_no) and returns nil or {handled = false} to let the next mod's override and then the game run, or {handled = true} to skip the native program (an event completes with run status 0). Mods are tried in mod-id order; an error is logged and falls through. A mod may hold 16 overrides; a second call for the same hook replaces its callback. {id, enabled = false} without a function removes it. Overrides belong to the mod and are removed when it unloads. Must be called as game.scripts.override, never through api.call.",
+      "phase": "content",
+      "permission": "scripts.override",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "definition",
+          "required": true,
+          "description": "The hook, and whether to enable.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "enum": [
+                  "native.event.run",
+                  "native.dialogue.show",
+                  "native.combat.before_hit",
+                  "native.loot.roll",
+                  "native.transition.before_enter",
+                  "native.monster.run"
+                ]
+              },
+              "enabled": {
+                "type": "boolean",
+                "default": true
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id"
+            ]
+          }
+        },
+        {
+          "name": "callback",
+          "required": false,
+          "description": "Required when enabling; omitted when removing.",
+          "schema": {
+            "description": "function(context) -> nil | {handled = boolean}"
+          }
+        }
+      ],
+      "returns": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "enabled": {
+                "const": true
+              },
+              "replaced": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "enabled",
+              "replaced"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "enabled": {
+                "const": false
+              },
+              "removed": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "enabled",
+              "removed"
+            ]
+          }
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "An unknown field or hook id; enabling without a function or removing with one; 16 overrides already; called through api.call."
+        }
+      ],
+      "emits": [],
+      "callback": true,
+      "owned": true,
+      "declarative": null,
+      "example": "assert(game.scripts.override({id = \"native.event.run\"}, function(ctx)\n  if ctx.program_no == 120 then return {handled = true} end\n  return {handled = false}\nend))",
+      "moonmod_notes": "Runtime-side RegisterScriptOverride; Runtime::DispatchNativeScriptHook calls InvokeScriptOverride per mod from the event program dispatcher (runscript.cpp) and monster program runner.",
+      "source": "MoonMod docs/api/world.md#scene-event-program-hook-scriptsoverride; lua_runtime.cpp RegisterScriptOverride",
+      "confidence": "from_code"
+    }
+  ],
+  "events": []
+}

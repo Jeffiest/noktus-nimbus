@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "tools/modapi/schema/api_domain.schema.json",
+  "title": "One API domain: its operations and the events it sends",
+  "type": "object",
+  "required": ["schema_version", "kind", "domain", "summary", "operations", "events"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "const": 1 },
+    "kind": { "const": "api_domain" },
+    "domain": { "type": "string", "pattern": "^[a-z_0-9]+$" },
+    "summary": { "type": "string", "description": "What this domain covers, one or two sentences." },
+    "operations": { "type": "array", "items": { "$ref": "#/$defs/operation" } },
+    "events": { "type": "array", "items": { "$ref": "#/$defs/event" } }
+  },
+  "$defs": {
+    "operation": {
+      "type": "object",
+      "required": ["name", "summary", "description", "phase", "permission", "games", "args", "returns", "errors",
+                   "emits", "callback", "owned", "declarative", "example", "moonmod_notes", "source", "confidence"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "pattern": "^[a-z_0-9]+\\.[a-z_0-9]+$", "description": "domain.operation, exactly as in the catalog." },
+        "summary": { "type": "string", "description": "One line: what it does, in game terms." },
+        "description": { "type": "string", "description": "Plain behaviour a re-implementation must match: bounds, clamping, what persists, what is restored on unload. Engine-neutral: no MoonMod internals here." },
+        "phase": { "enum": ["any", "simulation", "content", "ui", "render", "load", "input"] },
+        "permission": { "type": ["string", "null"] },
+        "games": { "type": "array", "items": { "enum": ["dc1", "dc2"] }, "description": "Which games MoonMod binds it in (copied from the catalog)." },
+        "args": {
+          "type": "array",
+          "description": "Positional arguments in order. Most operations take one table; describe its fields in that argument's schema.",
+          "items": {
+            "type": "object",
+            "required": ["name", "required", "description", "schema"],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "type": "string" },
+              "required": { "type": "boolean" },
+              "description": { "type": "string" },
+              "schema": { "$ref": "#/$defs/json_schema" }
+            }
+          }
+        },
+        "returns": { "$ref": "#/$defs/json_schema", "description": "The value on success (the first return). Failure is always nil, {code, message}." },
+        "errors": {
+          "type": "array",
+          "description": "When it fails, beyond the generic permission_denied / phase_violation / unsupported.",
+          "items": {
+            "type": "object",
+            "required": ["code", "when"],
+            "additionalProperties": false,
+            "properties": {
+              "code": { "enum": ["unsupported", "invalid_argument", "permission_denied", "phase_violation", "failed"] },
+              "when": { "type": "string" }
+            }
+          }
+        },
+        "emits": { "type": "array", "items": { "type": "string" }, "description": "Event names this operation causes, if any." },
+        "callback": { "type": "boolean", "description": "Takes a script function (cannot be called by path)." },
+        "owned": { "type": "boolean", "description": "What it registers or changes belongs to the calling mod and is released when the mod unloads." },
+        "declarative": {
+          "description": "null, or how the same thing would be written as a datapack JSON file in Noktus's style (schema_version / kind / id). Only for operations that register or patch static content.",
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "required": ["kind", "example"],
+              "additionalProperties": false,
+              "properties": {
+                "kind": { "type": "string" },
+                "note": { "type": "string" },
+                "example": { "type": "object" }
+              }
+            }
+          ]
+        },
+        "example": { "type": "string", "description": "A short, runnable call in Luau-compatible syntax." },
+        "moonmod_notes": { "type": "string", "description": "How MoonMod binds it: the game's own routines and tables it goes through. A hint for whoever implements it." },
+        "source": { "type": "string", "description": "Where this was read: a MoonMod doc anchor and/or source file." },
+        "confidence": { "enum": ["documented", "from_code", "inferred"], "description": "documented: the docs say so; from_code: read from the implementation; inferred: best reading, needs checking." }
+      }
+    },
+    "event": {
+      "type": "object",
+      "required": ["name", "summary", "games", "payload", "when"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "summary": { "type": "string" },
+        "games": { "type": "array", "items": { "enum": ["dc1", "dc2"] } },
+        "payload": { "$ref": "#/$defs/json_schema" },
+        "when": { "type": "string", "description": "Exactly when it fires, and to whom (every mod, or only the mod that asked)." }
+      }
+    },
+    "json_schema": {
+      "type": "object",
+      "description": "A JSON Schema (draft 2020-12 subset): type, properties, required, items, enum, minimum, maximum, default, description, oneOf, additionalProperties. Use {} for any value; {\"type\": \"null\"} for nothing."
+    }
+  }
+}

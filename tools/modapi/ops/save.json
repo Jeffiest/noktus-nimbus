@@ -1,0 +1,1096 @@
+{
+  "schema_version": 1,
+  "kind": "api_domain",
+  "domain": "save",
+  "summary": "A mod's own JSON save data and its migrations, the save slot's identity, the native autosave switch, and co-op's split of a save into the world and a player's things.",
+  "operations": [
+    {
+      "name": "save.get",
+      "summary": "Read one value from this mod's own save data.",
+      "description": "Takes a key string. Each mod has one JSON store of its own (saved as a file in the mod's data folder, not in the game's save slots, and not split by slot: key slot-specific records by save.slot_id yourself). Returns the stored value, or nil when the key is absent. The reserved key __moonmod_schema_version reads the store's migration version (0 until a migration has run). The quest and skill keys the runtime keeps in the same store are refused.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "key",
+          "required": true,
+          "description": "The key to read.",
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "A save key, 1-128 bytes. __moonmod_quests_v1 and __moonmod_skills_v1 are reserved."
+          }
+        }
+      ],
+      "returns": {
+        "description": "The stored JSON value, or null when absent; an integer for __moonmod_schema_version."
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "The key is missing, not a string, empty or over 128 bytes, or a reserved quest/skill key."
+        },
+        {
+          "code": "failed",
+          "when": "The stored migration version is not a valid non-negative 32-bit integer."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local progress = game.save.get(\"progress\") or {chapter = 1}",
+      "moonmod_notes": "Runtime-side: the mod's storage Json, loaded from <save root>/moonmod/data/<mod id>/storage.json.",
+      "source": "MoonMod docs/api/runtime.md#save-data-and-migrations-save; lua_runtime.cpp InvokeApi (save.get)",
+      "confidence": "from_code"
+    },
+    {
+      "name": "save.set",
+      "summary": "Write one value into this mod's own save data, at once.",
+      "description": "Takes a key and any JSON-shaped value (a table, string, number or boolean). The whole store is written to disk immediately; if the write fails nothing changes. The mod's whole store, quests and skills included, is limited to 128 KiB as JSON. The migration version and the quest and skill keys cannot be written this way. The data stays when the mod unloads and is there again the next time it loads.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "key",
+          "required": true,
+          "description": "The key to write.",
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "A save key, 1-128 bytes. __moonmod_quests_v1 and __moonmod_skills_v1 are reserved."
+          }
+        },
+        {
+          "name": "value",
+          "required": true,
+          "description": "Any JSON-shaped value.",
+          "schema": {}
+        }
+      ],
+      "returns": {
+        "type": "boolean",
+        "const": true
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "The key is missing or invalid, the key is reserved (migration version, quests, skills), the value is not JSON-shaped, or the store would exceed 128 KiB."
+        },
+        {
+          "code": "failed",
+          "when": "The store could not be written to disk; the previous contents are kept."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "assert(game.save.set(\"progress\", {chapter = 2, seen_intro = true}))",
+      "moonmod_notes": "Runtime-side: replaces the key in the mod's storage Json and FlushStorage() writes storage.json through a temp file.",
+      "source": "MoonMod docs/api/runtime.md#save-data-and-migrations-save; lua_runtime.cpp InvokeApi (save.set)",
+      "confidence": "from_code"
+    },
+    {
+      "name": "save.slot_id",
+      "summary": "Which numbered save slot is in play, with a generation that changes when the slot is reused.",
+      "description": "Takes no arguments. Returns the active save's 1-based slot number and its generation, or both null when no numbered slot is active (a new unsaved game, or a sandbox session or co-op visit, which belong to no slot). The generation is stored beside the save slots, kept when the dedicated autosave is loaded, and replaced when a slot is deleted and reused, so key per-slot records by both. MoonMod binds a verified slot identity only in Dark Cloud.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "slot_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "slot_generation": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "slot_id",
+          "slot_generation"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        },
+        {
+          "code": "failed",
+          "when": "The slot's generation could not be stored."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local s = game.save.slot_id()\nlocal key = tostring(s.slot_id) .. \":\" .. tostring(s.slot_generation)",
+      "moonmod_notes": "SaveSlotCurrentNativeFileNo() (-1 in a sandbox) and SaveSlotGeneration(file_no), persisted by the port's save_slots code.",
+      "source": "MoonMod docs/api/runtime.md#save-data-and-migrations-save; chronicle_adapter.cpp Call (save.slot_id)",
+      "confidence": "from_code"
+    },
+    {
+      "name": "save.world_export",
+      "summary": "Co-op: the save's world as text (Georama, story and map flags, day and time, dungeon progress, the party).",
+      "description": "Takes no arguments. Returns the loaded save's world, the host's half of a save: Georama in every town, the story and map flags, the day and time, dungeon progress and the party the story has brought. In Dark Cloud the text starts \"DCW1\" (about 64 KB); Dark Chronicle's is \"DCW2\", packed, and adds quests, the monster book and the fishing tournament. Save text may be up to 2 MiB.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "string",
+            "pattern": "^DCW"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "data"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        },
+        {
+          "code": "failed",
+          "when": "The game has no save data yet."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local world = assert(game.save.world_export()).data",
+      "moonmod_notes": "moonmod::coop::ExportWorld(*SaveData) in coop_save_moonmod.cpp.",
+      "source": "MoonMod docs/api/online.md#co-op-the-hosts-world-a-guests-things-visits-save-session-start-visit-chronicle; chronicle_adapter.cpp Call (save.world_export)",
+      "confidence": "from_code"
+    },
+    {
+      "name": "save.world_import",
+      "summary": "Co-op: during this mod's own visit, take a world from save.world_export.",
+      "description": "Takes {data}, exactly that field. Works only while this mod's own co-op visit is running, so no mod can write another game's world into a player's own save. The whole world is replaced from the text; text from another build (a field sized differently) is refused whole, and a refused import changes nothing.",
+      "phase": "any",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The world text.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "data": {
+                "type": "string",
+                "description": "Save text as an export gives it (up to 2 MiB)."
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "data"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "imported": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "imported"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {data = string}, or the text is not a world this build can read."
+        },
+        {
+          "code": "failed",
+          "when": "This mod has no co-op visit running (session.start {visit}), or no save is loaded."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "assert(game.save.world_import({data = host_world}))",
+      "moonmod_notes": "moonmod::coop::ImportWorld(data, *SaveData); allowed only when ActiveSandbox() is a visit owned by the caller.",
+      "source": "MoonMod docs/api/online.md#co-op-the-hosts-world-a-guests-things-visits-save-session-start-visit-chronicle; chronicle_adapter.cpp Call (save.world_import)",
+      "confidence": "from_code"
+    },
+    {
+      "name": "save.player_export",
+      "summary": "Co-op: the player's own things as text (life, weapons, items, Gilda, the stock, gear and charms).",
+      "description": "Takes no arguments. Returns the player's half of a save: each character's life, defense, water, weapons and equipped weapon; the item pack, quick slots, stored items and stock; Gilda; fishing points. Dark Cloud's text starts \"DCP1\" (about 37 KB) and carries MoonMod's own gear and charm slots after it (\"|DCX1\" and a JSON object). Dark Chronicle's \"DCP2\" holds Max, Monica and the ridepod, the bag, aquarium, badges, inventions, photos, medals and so on.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "string",
+            "pattern": "^DCP"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "data"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        },
+        {
+          "code": "failed",
+          "when": "The game has no save data yet."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local mine = assert(game.save.player_export()).data",
+      "moonmod_notes": "ExportChroniclePlayer(): coop_save's player record plus the gear.json/charms.json state as the DCX1 tail.",
+      "source": "MoonMod docs/api/online.md#co-op-the-hosts-world-a-guests-things-visits-save-session-start-visit-chronicle; chronicle_adapter.cpp Call (save.player_export)",
+      "confidence": "from_code"
+    },
+    {
+      "name": "save.player_import",
+      "summary": "Co-op: during this mod's own visit, take a player's things from save.player_export.",
+      "description": "Takes {data}. Works only during this mod's own visit. Replaces the player's things from the text; text without the gear/charm tail leaves no gear or charms. Text from another build is refused whole and changes nothing.",
+      "phase": "any",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The player text.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "data": {
+                "type": "string",
+                "description": "Save text as an export gives it (up to 2 MiB)."
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "data"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "imported": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "imported"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {data = string}, or the text is not a player record this build can read."
+        },
+        {
+          "code": "failed",
+          "when": "This mod has no co-op visit running (session.start {visit}), or no save is loaded."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "assert(game.save.player_import({data = guest_things}))",
+      "moonmod_notes": "ImportChroniclePlayer(data, error) in the adapter, gated on the caller's visit.",
+      "source": "MoonMod docs/api/online.md#co-op-the-hosts-world-a-guests-things-visits-save-session-start-visit-chronicle; chronicle_adapter.cpp Call (save.player_import)",
+      "confidence": "from_code"
+    },
+    {
+      "name": "save.player_extra_get",
+      "summary": "This mod's own value that travels with the player's things, or nothing.",
+      "description": "Takes no arguments. Returns {data} with the value this mod kept with save.player_extra_set (or that arrived with a visiting player's things), or an empty table when there is none. A visit for a new account starts with none.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "description": "The kept value."
+          }
+        },
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local extra = game.save.player_extra_get()\nlocal levels = extra.data and extra.data.levels or 1",
+      "moonmod_notes": "A per-mod map (g_player_extras) written into and read from the player's export text.",
+      "source": "MoonMod docs/api/online.md#co-op-the-hosts-world-a-guests-things-visits-save-session-start-visit-chronicle; chronicle_adapter.cpp Call (save.player_extra_get)",
+      "confidence": "from_code"
+    },
+    {
+      "name": "save.player_extra_set",
+      "summary": "Keep a value of this mod's with the player's things, so it travels with them in co-op.",
+      "description": "Takes {data} with any value up to 32 KB as JSON, or {} (or data = nil) to drop it. The value goes with the player's things: a co-op guest's value reaches the host's save with the rest and comes back on the next visit. Returns kept = true when stored, false when dropped.",
+      "phase": "any",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The value, or nothing to drop it.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "data": {
+                "description": "Any JSON value, at most 32 KB as JSON."
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "kept": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "kept"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not one table, a field other than data, or data over 32 KB as JSON."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "assert(game.save.player_extra_set({data = {levels = 12}}))",
+      "moonmod_notes": "Stores the value in g_player_extras[mod_id] (kPlayerExtraMax = 32 KiB), exported with the player's things.",
+      "source": "MoonMod docs/api/online.md#co-op-the-hosts-world-a-guests-things-visits-save-session-start-visit-chronicle; chronicle_adapter.cpp Call (save.player_extra_set)",
+      "confidence": "from_code"
+    },
+    {
+      "name": "save.account_get",
+      "summary": "Co-op host: a guest's things this save keeps, by the guest's id, or {}.",
+      "description": "Takes {id}. Returns the guest's id, name and things (save.player_export text) kept in the loaded save, or an empty table when this save keeps no guest of that id. Not available during a visit.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The guest.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9-]{8,64}$",
+                "description": "The id the guest's game made."
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "data": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "id is not 8-64 of a-z, 0-9 and -, or the argument is not one table."
+        },
+        {
+          "code": "failed",
+          "when": "A co-op visit is running: a visiting game keeps no guests."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local guest = game.save.account_get({id = peer_id})\nif guest.data then print(guest.name) end",
+      "moonmod_notes": "moonmod::coop::AccountGet(id) over the slot's coop_accounts.json table.",
+      "source": "MoonMod docs/api/online.md#co-op-the-hosts-world-a-guests-things-visits-save-session-start-visit-chronicle; chronicle_adapter.cpp Call (save.account_*)",
+      "confidence": "from_code"
+    },
+    {
+      "name": "save.account_set",
+      "summary": "Co-op host: keep a guest's things in this save; written with its next save.",
+      "description": "Takes {id, name?, data}. data must be save.player_export text (starting \"DCP1\" in Dark Cloud, at most 256 KiB, plain text). name is cut to 24 bytes on a character boundary. A save keeps at most 64 guests; setting an existing id replaces it. The accounts are written as coop_accounts.json in the slot's folder with every save of the slot, read with its load, and deleted with the slot; a new game has none. Not available during a visit.",
+      "phase": "any",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The guest and their things.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9-]{8,64}$",
+                "description": "The id the guest's game made."
+              },
+              "name": {
+                "type": "string",
+                "description": "Display name, cut to 24 bytes."
+              },
+              "data": {
+                "type": "string",
+                "description": "Save text as an export gives it (up to 2 MiB)."
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "data"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "kept": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "kept"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "id is invalid, data is missing or is not player text, or the save already keeps 64 guests."
+        },
+        {
+          "code": "failed",
+          "when": "A co-op visit is running: a visiting game keeps no guests."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "assert(game.save.account_set({id = peer_id, name = peer_name, data = their_things}))",
+      "moonmod_notes": "moonmod::coop::AccountSet (kAccountsMax 64, kAccountMax 256 KiB); stored with the slot by the save writer.",
+      "source": "MoonMod docs/api/online.md#co-op-the-hosts-world-a-guests-things-visits-save-session-start-visit-chronicle; chronicle_adapter.cpp Call (save.account_*); coop_save_moonmod.cpp AccountSet",
+      "confidence": "from_code"
+    },
+    {
+      "name": "save.account_list",
+      "summary": "Co-op host: the guests this save keeps, as {id, name}.",
+      "description": "Takes nothing or one table. Lists every guest the loaded save keeps, by id and name. Not available during a visit.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": false,
+          "description": "Nothing, or a table.",
+          "schema": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": true
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "accounts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "name"
+              ]
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "accounts"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "More than one argument, or one that is not a table."
+        },
+        {
+          "code": "failed",
+          "when": "A co-op visit is running: a visiting game keeps no guests."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "for _, a in ipairs(game.save.account_list().accounts) do print(a.id, a.name) end",
+      "moonmod_notes": "moonmod::coop::Accounts().",
+      "source": "MoonMod docs/api/online.md#co-op-the-hosts-world-a-guests-things-visits-save-session-start-visit-chronicle; chronicle_adapter.cpp Call (save.account_list)",
+      "confidence": "from_code"
+    },
+    {
+      "name": "save.account_remove",
+      "summary": "Co-op host: forget a guest's things in this save.",
+      "description": "Takes {id}. Removes that guest from the loaded save's accounts (gone from disk with the slot's next save). Returns removed = false when there was no such guest. Not available during a visit.",
+      "phase": "any",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The guest.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9-]{8,64}$",
+                "description": "The id the guest's game made."
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "removed": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "removed"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "id is not 8-64 of a-z, 0-9 and -."
+        },
+        {
+          "code": "failed",
+          "when": "A co-op visit is running: a visiting game keeps no guests."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "game.save.account_remove({id = peer_id})",
+      "moonmod_notes": "moonmod::coop::AccountRemove(id).",
+      "source": "MoonMod docs/api/online.md#co-op-the-hosts-world-a-guests-things-visits-save-session-start-visit-chronicle; chronicle_adapter.cpp Call (save.account_remove)",
+      "confidence": "from_code"
+    },
+    {
+      "name": "save.migrate",
+      "summary": "Advance this mod's save data one version, setting and deleting keys in one step.",
+      "description": "Only while the mod's runtime.loaded callbacks run (its on_load). Takes {from_version, to_version, set?, delete?}: to_version must be from_version + 1, both non-negative 32-bit integers. set is an object of key = value, delete a list of keys; a key may not be in both, and the reserved keys (version, quests, skills) may not be named. If the stored version (0 at first) is already at or past to_version the call succeeds and changes nothing (migrated = false). If it differs from from_version it fails and changes nothing. Otherwise deletes, sets and the new version are written together and flushed to disk; keys not named are kept. The 128 KiB store limit applies.",
+      "phase": "load",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The migration step.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "from_version": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483646
+              },
+              "to_version": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647,
+                "description": "from_version + 1."
+              },
+              "set": {
+                "type": "object",
+                "additionalProperties": {},
+                "description": "Keys to write."
+              },
+              "delete": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "description": "A save key, 1-128 bytes. __moonmod_quests_v1 and __moonmod_skills_v1 are reserved."
+                },
+                "description": "Keys to remove."
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "from_version",
+              "to_version"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "migrated": {
+                "const": true
+              },
+              "from_version": {
+                "type": "integer"
+              },
+              "to_version": {
+                "type": "integer"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "migrated",
+              "from_version",
+              "to_version"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "migrated": {
+                "const": false
+              },
+              "version": {
+                "type": "integer",
+                "description": "The version already stored."
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "migrated",
+              "version"
+            ]
+          }
+        ]
+      },
+      "errors": [
+        {
+          "code": "phase_violation",
+          "when": "Called outside the mod's runtime.loaded callbacks."
+        },
+        {
+          "code": "invalid_argument",
+          "when": "Versions missing, not integers, negative, or not one apart; set not an object; delete not a list of valid keys; a reserved key, or a key both set and deleted; the result over 128 KiB."
+        },
+        {
+          "code": "failed",
+          "when": "The stored version differs from from_version, the stored version is invalid, or the store could not be written."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "if game.save.get(\"__moonmod_schema_version\") == 0 then\n  assert(game.save.migrate({from_version = 0, to_version = 1,\n    set = {progress = {chapter = 1}}, delete = {\"old_progress\"}}))\nend",
+      "moonmod_notes": "Runtime-side: save_migration_window is true only while Emit delivers runtime.loaded; the version is the __moonmod_schema_version key of storage.json.",
+      "source": "MoonMod docs/api/runtime.md#save-data-and-migrations-save; lua_runtime.cpp InvokeApi (save.migrate)",
+      "confidence": "from_code"
+    },
+    {
+      "name": "save.autosave_set",
+      "summary": "Turn the game's separate autosave slot writer on or off (Dark Cloud).",
+      "description": "Takes {enabled}. Enabling resets the timer: the first write comes after six seconds in an eligible place, later ones every four minutes. Writes happen only while walking a town's exterior or editing Georama, never in menus, event scripts or pending transitions, and go to the dedicated autosave slot, never a numbered manual slot. Disabling stops further writes. The switch is global, not undone when the mod unloads.",
+      "phase": "any",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "On or off.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "enabled"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "enabled"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {enabled = boolean}."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "game.save.autosave_set({enabled = true})",
+      "moonmod_notes": "GameSetAutosave(enabled) in the port's game loop autosave writer.",
+      "source": "MoonMod docs/api/runtime.md#save-data-and-migrations-save; chronicle_adapter.cpp SetNativeAutosave",
+      "confidence": "from_code"
+    },
+    {
+      "name": "save.slots_list",
+      "summary": "Co-op: this game's own numbered saves and how far each one's story is.",
+      "description": "Takes no arguments. Lists the numbered saves (not the autosave) from their headers without loading any: each save's file number, whether it is readable, complete and of this version (ready), its story progress number, the chapter that progress stands for, and frames played. For the page where a joining player picks a save. Built in MoonMod's Dark Chronicle engine; the catalog lists no game binding it.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "slots": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "slot": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "ready": {
+                  "type": "boolean"
+                },
+                "progress": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "chapter": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "play_time": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Frames played."
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "slot",
+                "ready",
+                "progress",
+                "chapter",
+                "play_time"
+              ]
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "slots"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "for _, s in ipairs(assert(game.save.slots_list()).slots) do\n  if s.ready then print(s.slot, s.chapter) end\nend",
+      "moonmod_notes": "Dark Chronicle patch: SlotsList() over SaveSlotScan headers; chapter from ChapterOfProgress (as GetNowChapter).",
+      "source": "MoonMod docs/api/online.md#chronicle-twos-co-op-what-differs-from-chronicle; moonfactory-chronicle-two.patch (save.slots_list)",
+      "confidence": "from_code"
+    },
+    {
+      "name": "save.slot_player_export",
+      "summary": "Co-op: a player's things out of one of this game's saves, without loading it.",
+      "description": "Takes {slot}, a file number from save.slots_list. Reads that save and returns its player's things as save.player_export text, with its story progress and chapter.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "Which save.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "slot": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9999
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "slot"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "slot": {
+            "type": "integer"
+          },
+          "data": {
+            "type": "string"
+          },
+          "progress": {
+            "type": "integer"
+          },
+          "chapter": {
+            "type": "integer"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "slot",
+          "data",
+          "progress",
+          "chapter"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {slot = 0..9999}."
+        },
+        {
+          "code": "failed",
+          "when": "The save cannot be read."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local mine = assert(game.save.slot_player_export({slot = 2}))",
+      "moonmod_notes": "Dark Chronicle patch: SlotPlayerExport -> SaveSlotRead then ExportPlayer.",
+      "source": "MoonMod docs/api/online.md#chronicle-twos-co-op-what-differs-from-chronicle; moonfactory-chronicle-two.patch (save.slot_player_export)",
+      "confidence": "from_code"
+    },
+    {
+      "name": "save.slot_player_import",
+      "summary": "Co-op: during this mod's visit, write the player's things back into one of this game's saves.",
+      "description": "Takes {slot, data}. Only during this mod's own visit. Reads the save, replaces only the player's things from the text (the save's story, towns, dungeon records, hero and townsfolk stay), and writes it. Only a current-format save is written. Before the first write to a save in a run, the file is copied to <save root>/moonmod/coop-own-saves/ with a timestamped name; the newest five copies of each save are kept.",
+      "phase": "any",
+      "permission": "game.write",
+      "games": [],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "Which save and the things.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "slot": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9999
+              },
+              "data": {
+                "type": "string",
+                "description": "Save text as an export gives it (up to 2 MiB)."
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "slot",
+              "data"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "slot": {
+            "type": "integer"
+          },
+          "written": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "slot",
+          "written"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {slot, data}."
+        },
+        {
+          "code": "failed",
+          "when": "No co-op visit of this mod is running, or the save cannot be read, converted or written."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "assert(game.save.slot_player_import({slot = 2, data = my_things}))",
+      "moonmod_notes": "Dark Chronicle patch: SlotPlayerImport -> SaveSlotWriteOwnThings (SaveSlotWrite without the visit rule), gated on VisitOwner().",
+      "source": "MoonMod docs/api/online.md#chronicle-twos-co-op-what-differs-from-chronicle; moonfactory-chronicle-two.patch (save.slot_player_import)",
+      "confidence": "from_code"
+    }
+  ],
+  "events": []
+}

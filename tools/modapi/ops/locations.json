@@ -1,0 +1,649 @@
+{
+  "schema_version": 1,
+  "kind": "api_domain",
+  "domain": "locations",
+  "summary": "Places in the world: the games' native destinations and map catalog, and mod-registered locations built on copied native maps.",
+  "operations": [
+    {
+      "name": "locations.list",
+      "summary": "List built-in and registered mod locations supported by the active game.",
+      "description": "Takes no arguments. Chronicle: its 16 native world-map destinations (Norune Village, Divine Beast Cave, Matataki Village, Wise Owl Forest, the four fields, Queens, Shipwreck, Muska Lacka, Sun and Moon Temple, Yellow Drops, Moon Sea, Gallery of Time, Demon Shaft) with visit progress read from the save, then registered mod locations. Chronicle needs a loaded save. Chronicle Two: every row of the loaded native map catalog (map/map*.cfg), registered mod interiors included; fails before the catalog loads. Pending Chronicle Two registrations are applied first if the catalog has loaded.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [],
+      "returns": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Stable id: chronicle:location:<name>, chronicle:location:<mod>:<local> (Chronicle), chronicle-two:location:<map_name> or chronicle-two:location:<mod>:<local> (Chronicle Two)."
+            },
+            "name": {
+              "type": "string",
+              "description": "Display name (Chronicle Two: the localized title, else the map stem)."
+            },
+            "kind": {
+              "enum": [
+                "settlement",
+                "dungeon",
+                "field",
+                "challenge",
+                "georama",
+                "georama_interior",
+                "interior",
+                "future",
+                "future_interior",
+                "other"
+              ],
+              "description": "Chronicle: settlement, dungeon, field or challenge (Demon Shaft). Chronicle Two: the native map type."
+            },
+            "native_map_id": {
+              "oneOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Native map number (null while a Chronicle Two registration is pending)."
+            },
+            "source": {
+              "enum": [
+                "chronicle",
+                "native_map_table",
+                "mod_package"
+              ]
+            },
+            "frame": {
+              "oneOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Chronicle: world-map frame (null for mod locations)."
+            },
+            "visited": {
+              "type": "boolean",
+              "description": "Chronicle: the save's visit/clear progress is above zero."
+            },
+            "native_progress": {
+              "type": "integer",
+              "description": "Chronicle: the save's raw visit (map) or quest (dungeon) progress value."
+            },
+            "owner": {
+              "type": "string",
+              "description": "Mod locations: the registering mod."
+            },
+            "source_map_id": {
+              "type": "integer",
+              "description": "Chronicle mod locations: the field map whose assets it reuses."
+            },
+            "status": {
+              "enum": [
+                "registered",
+                "pending",
+                "failed"
+              ]
+            },
+            "map_name": {
+              "type": "string",
+              "description": "Chronicle Two: native map stem."
+            },
+            "title": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Chronicle Two: localized title."
+            },
+            "native_type": {
+              "type": "integer",
+              "description": "Chronicle Two: native map type number."
+            },
+            "selection_category": {
+              "type": "integer",
+              "description": "Chronicle Two: map selection category."
+            },
+            "area_id": {
+              "type": "integer",
+              "description": "Chronicle Two: area number."
+            },
+            "sound_data_id": {
+              "type": "integer",
+              "description": "Chronicle Two: sound bank id."
+            },
+            "additional_path": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "resources": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Chronicle Two mod locations: the owned game paths it uses."
+            },
+            "texture_source_map": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Chronicle Two mod locations: donor map for missing .mpk/.ipk packs."
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "kind",
+            "native_map_id",
+            "source"
+          ],
+          "description": "A location record."
+        }
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        },
+        {
+          "code": "failed",
+          "when": "Chronicle: no save is loaded. Chronicle Two: the native map catalog is not loaded."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "for _, l in ipairs(assert(game.locations.list())) do print(l.id, l.name, l.kind) end",
+      "moonmod_notes": "Chronicle: kNativeLocations with MenuGrobalMapNoTbl/TownOrDngPos and CSaveData VisitMap/QuestDungeon. Chronicle Two: GetMapNameCount/GetMapName/GetMapType/GetMapSelType/GetMapAreaNo.",
+      "source": "MoonMod docs/api/world.md#native-locations-chronicle, #native-locations-chronicle-two, #authored-locations-chronicle-two; Gauntlet-build Chronicle port/src/moonmod/chronicle_adapter.cpp; ports/chronicle-two/moonfactory-chronicle-two.patch ListLocations",
+      "confidence": "from_code"
+    },
+    {
+      "name": "locations.get",
+      "summary": "Read a built-in or registered location and native availability status.",
+      "description": "Looks up one location by its stable id or its local suffix (Chronicle: 'norune-village'; Chronicle Two: the map stem 'd01f01'). A mod location also resolves by its qualified <mod>:<local> id, and in Chronicle by the calling mod's own local id. Returns the same record locations.list gives.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "query",
+          "required": true,
+          "description": "Which location.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Stable id or local suffix.",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable id: chronicle:location:<name>, chronicle:location:<mod>:<local> (Chronicle), chronicle-two:location:<map_name> or chronicle-two:location:<mod>:<local> (Chronicle Two)."
+          },
+          "name": {
+            "type": "string",
+            "description": "Display name (Chronicle Two: the localized title, else the map stem)."
+          },
+          "kind": {
+            "enum": [
+              "settlement",
+              "dungeon",
+              "field",
+              "challenge",
+              "georama",
+              "georama_interior",
+              "interior",
+              "future",
+              "future_interior",
+              "other"
+            ],
+            "description": "Chronicle: settlement, dungeon, field or challenge (Demon Shaft). Chronicle Two: the native map type."
+          },
+          "native_map_id": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Native map number (null while a Chronicle Two registration is pending)."
+          },
+          "source": {
+            "enum": [
+              "chronicle",
+              "native_map_table",
+              "mod_package"
+            ]
+          },
+          "frame": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Chronicle: world-map frame (null for mod locations)."
+          },
+          "visited": {
+            "type": "boolean",
+            "description": "Chronicle: the save's visit/clear progress is above zero."
+          },
+          "native_progress": {
+            "type": "integer",
+            "description": "Chronicle: the save's raw visit (map) or quest (dungeon) progress value."
+          },
+          "owner": {
+            "type": "string",
+            "description": "Mod locations: the registering mod."
+          },
+          "source_map_id": {
+            "type": "integer",
+            "description": "Chronicle mod locations: the field map whose assets it reuses."
+          },
+          "status": {
+            "enum": [
+              "registered",
+              "pending",
+              "failed"
+            ]
+          },
+          "map_name": {
+            "type": "string",
+            "description": "Chronicle Two: native map stem."
+          },
+          "title": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Chronicle Two: localized title."
+          },
+          "native_type": {
+            "type": "integer",
+            "description": "Chronicle Two: native map type number."
+          },
+          "selection_category": {
+            "type": "integer",
+            "description": "Chronicle Two: map selection category."
+          },
+          "area_id": {
+            "type": "integer",
+            "description": "Chronicle Two: area number."
+          },
+          "sound_data_id": {
+            "type": "integer",
+            "description": "Chronicle Two: sound bank id."
+          },
+          "additional_path": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "resources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Chronicle Two mod locations: the owned game paths it uses."
+          },
+          "texture_source_map": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Chronicle Two mod locations: donor map for missing .mpk/.ipk packs."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "native_map_id",
+          "source"
+        ],
+        "description": "A location record."
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {id} or id not a string."
+        },
+        {
+          "code": "failed",
+          "when": "No location has this id; Chronicle: no save is loaded; Chronicle Two: the map catalog is not loaded."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local cave = assert(game.locations.get({id = \"chronicle:location:divine-beast-cave\"}))\nprint(cave.native_map_id, cave.visited)",
+      "moonmod_notes": "As locations.list, filtered by id.",
+      "source": "MoonMod docs/api/world.md#native-locations-chronicle, #native-locations-chronicle-two, #authored-locations-chronicle-two; Gauntlet-build Chronicle port/src/moonmod/chronicle_adapter.cpp; ports/chronicle-two/moonfactory-chronicle-two.patch GetLocation",
+      "confidence": "from_code"
+    },
+    {
+      "name": "locations.register",
+      "summary": "Register a namespaced map or location definition with transitions and resources.",
+      "description": "Chronicle: {id, name, source_map_id} (exactly these) makes a new field location that reuses a built-in field map's assets. It needs a loaded save; the source must be a built-in field whose data directory the game's reader has indexed. It takes the first free map id of the reserved range 70-79 and aliases its data directory (gedit/s60-s69) to the source field's, so a mod can replace single files there with resources.override (each up to 8 MiB). At most 10 locations per session. Chronicle Two: {id, map_name, name, texture_source_map?} registers a new interior map: the mod must already own resources.override files for <map dir>/<map_name>.map and .cfg, and for .mpk and .ipk unless texture_source_map names a native map to borrow those packs from; optional owned .efp, .sky and .stb are used too; each file 1 byte to 3 MiB. A registration made before the native map catalog loads is 'pending' and appended (as an interior row after the native rows) once it loads; at most 32 per session, 64 reserved rows. In both games re-registering the same id with the same definition returns the existing record; the location and its pinned files stay for the whole game session (they cannot be unregistered safely), so unloading the mod does not remove them. Travel there with world.transition.",
+      "phase": "content",
+      "permission": "content.register",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "definition",
+          "required": true,
+          "description": "The location.",
+          "schema": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "Local id (namespaced to the mod), or <this mod>:<local>.",
+                    "minLength": 1
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "1-127 printable UTF-8 bytes.",
+                    "minLength": 1,
+                    "maxLength": 127
+                  },
+                  "source_map_id": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 79,
+                    "description": "Chronicle: a built-in field map id whose assets are reused (e.g. 23)."
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "source_map_id"
+                ],
+                "additionalProperties": false,
+                "description": "Chronicle."
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "map_name": {
+                    "type": "string",
+                    "description": "Native map stem: 3-15 of a-z 0-9 _ -.",
+                    "pattern": "^[a-z0-9_-]{3,15}$"
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "1-127 printable UTF-8 bytes.",
+                    "minLength": 1,
+                    "maxLength": 127
+                  },
+                  "texture_source_map": {
+                    "type": "string",
+                    "description": "A different native map stem to read missing .mpk/.ipk packs from.",
+                    "pattern": "^[a-z0-9_-]{3,15}$"
+                  }
+                },
+                "required": [
+                  "id",
+                  "map_name",
+                  "name"
+                ],
+                "additionalProperties": false,
+                "description": "Chronicle Two."
+              }
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable id: chronicle:location:<name>, chronicle:location:<mod>:<local> (Chronicle), chronicle-two:location:<map_name> or chronicle-two:location:<mod>:<local> (Chronicle Two)."
+          },
+          "name": {
+            "type": "string",
+            "description": "Display name (Chronicle Two: the localized title, else the map stem)."
+          },
+          "kind": {
+            "enum": [
+              "settlement",
+              "dungeon",
+              "field",
+              "challenge",
+              "georama",
+              "georama_interior",
+              "interior",
+              "future",
+              "future_interior",
+              "other"
+            ],
+            "description": "Chronicle: settlement, dungeon, field or challenge (Demon Shaft). Chronicle Two: the native map type."
+          },
+          "native_map_id": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Native map number (null while a Chronicle Two registration is pending)."
+          },
+          "source": {
+            "enum": [
+              "chronicle",
+              "native_map_table",
+              "mod_package"
+            ]
+          },
+          "frame": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Chronicle: world-map frame (null for mod locations)."
+          },
+          "visited": {
+            "type": "boolean",
+            "description": "Chronicle: the save's visit/clear progress is above zero."
+          },
+          "native_progress": {
+            "type": "integer",
+            "description": "Chronicle: the save's raw visit (map) or quest (dungeon) progress value."
+          },
+          "owner": {
+            "type": "string",
+            "description": "Mod locations: the registering mod."
+          },
+          "source_map_id": {
+            "type": "integer",
+            "description": "Chronicle mod locations: the field map whose assets it reuses."
+          },
+          "status": {
+            "enum": [
+              "registered",
+              "pending",
+              "failed"
+            ]
+          },
+          "map_name": {
+            "type": "string",
+            "description": "Chronicle Two: native map stem."
+          },
+          "title": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Chronicle Two: localized title."
+          },
+          "native_type": {
+            "type": "integer",
+            "description": "Chronicle Two: native map type number."
+          },
+          "selection_category": {
+            "type": "integer",
+            "description": "Chronicle Two: map selection category."
+          },
+          "area_id": {
+            "type": "integer",
+            "description": "Chronicle Two: area number."
+          },
+          "sound_data_id": {
+            "type": "integer",
+            "description": "Chronicle Two: sound bank id."
+          },
+          "additional_path": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "resources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Chronicle Two mod locations: the owned game paths it uses."
+          },
+          "texture_source_map": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Chronicle Two mod locations: donor map for missing .mpk/.ipk packs."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "native_map_id",
+          "source"
+        ],
+        "description": "A location record."
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Wrong or extra fields; id not this mod's; name empty, over 127 bytes or with control characters; source_map_id not 0-79 (Chronicle); map_name or texture_source_map malformed, or the same map (Chronicle Two)."
+        },
+        {
+          "code": "failed",
+          "when": "Chronicle: no save; source is not a built-in field or its assets are not loaded; the reserved range 70-79 is full; the directory alias fails. Both: another mod owns the id; the id is registered with a different definition. Chronicle Two: limit of 32 reached; map_name already used or clashes with a native map; a required file is not owned by this mod (or an optional one is another mod's); a file is unreadable or over 3 MiB; texture_source_map is not a native map; the catalog rejected the row."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": {
+        "kind": "location",
+        "example": {
+          "schema_version": 2,
+          "kind": "location",
+          "id": "moon-cave",
+          "name": "Moon Cave",
+          "map_name": "moon_cave",
+          "texture_source_map": "i01h01",
+          "resources": {
+            "map": "resources/cave.map",
+            "cfg": "resources/cave.cfg"
+          }
+        },
+        "note": "Chronicle Two shape; a Chronicle file would give source_map_id (a built-in field map) instead of map_name and resources."
+      },
+      "example": "local field = assert(game.locations.register({id = \"moon-grove\", name = \"Moon Grove\", source_map_id = 23}))\nprint(field.id, field.native_map_id)",
+      "moonmod_notes": "Chronicle: picks a free map id 70-79 and RegisterNativeResourcePathAlias(gedit/sNN -> source dir). Chronicle Two: RegisterMoonModMapName appends a MAP_TYPE_INTERIOR row; TextureSourceAliasRegister for the donor packs; SetNativeResourceOverridePersistent pins the files.",
+      "source": "MoonMod docs/api/world.md#native-locations-chronicle, #native-locations-chronicle-two, #authored-locations-chronicle-two; Gauntlet-build Chronicle port/src/moonmod/chronicle_adapter.cpp; ports/chronicle-two/moonfactory-chronicle-two.patch RegisterLocation, ApplyChronicleTwoLocations",
+      "confidence": "from_code"
+    }
+  ],
+  "events": []
+}

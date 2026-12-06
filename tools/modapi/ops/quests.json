@@ -1,0 +1,905 @@
+{
+  "schema_version": 1,
+  "kind": "api_domain",
+  "domain": "quests",
+  "summary": "Mod-owned quests with counted objectives, optional advancement from game events, and one-time rewards; kept in the mod's save data and shown in the Mod Manager's Quests and Journal tabs.",
+  "operations": [
+    {
+      "name": "quests.get",
+      "summary": "This mod's quests, or one of them, with status and objective progress.",
+      "description": "Takes nothing, or {id}. Without an argument returns all of the calling mod's quests; with {id} returns that one quest. Status goes registered -> active -> completed. Only the calling mod's quests are visible.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": false,
+          "description": "One quest, or omit for all.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "1-64 of ASCII letters, digits, '.', '_' and '-'; local or with this mod's prefix."
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "quests": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "mod:quest."
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "enum": [
+                        "registered",
+                        "active",
+                        "completed"
+                      ]
+                    },
+                    "objectives": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "progress": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "target": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "complete": {
+                            "type": "boolean"
+                          },
+                          "event": {
+                            "type": "string"
+                          },
+                          "match": {
+                            "type": "object"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "title",
+                          "progress",
+                          "target",
+                          "complete"
+                        ]
+                      }
+                    },
+                    "rewards": {
+                      "type": "array",
+                      "items": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "const": "currency"
+                              },
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 32767
+                              }
+                            },
+                            "additionalProperties": false,
+                            "required": [
+                              "kind",
+                              "amount"
+                            ],
+                            "description": "Gilda, through economy.add."
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "const": "item"
+                              },
+                              "id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 128
+                              },
+                              "count": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 999,
+                                "default": 1
+                              }
+                            },
+                            "additionalProperties": false,
+                            "required": [
+                              "kind",
+                              "id"
+                            ],
+                            "description": "An item, through items.give."
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "const": "weapon"
+                              },
+                              "id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 128
+                              }
+                            },
+                            "additionalProperties": false,
+                            "required": [
+                              "kind",
+                              "id"
+                            ],
+                            "description": "A weapon, through weapons.give."
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "title",
+                    "description",
+                    "status",
+                    "objectives"
+                  ]
+                }
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "quests"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "mod:quest."
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  "registered",
+                  "active",
+                  "completed"
+                ]
+              },
+              "objectives": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "progress": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "target": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "complete": {
+                      "type": "boolean"
+                    },
+                    "event": {
+                      "type": "string"
+                    },
+                    "match": {
+                      "type": "object"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "title",
+                    "progress",
+                    "target",
+                    "complete"
+                  ]
+                }
+              },
+              "rewards": {
+                "type": "array",
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "currency"
+                        },
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 32767
+                        }
+                      },
+                      "additionalProperties": false,
+                      "required": [
+                        "kind",
+                        "amount"
+                      ],
+                      "description": "Gilda, through economy.add."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "item"
+                        },
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        },
+                        "count": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 999,
+                          "default": 1
+                        }
+                      },
+                      "additionalProperties": false,
+                      "required": [
+                        "kind",
+                        "id"
+                      ],
+                      "description": "An item, through items.give."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "weapon"
+                        },
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        }
+                      },
+                      "additionalProperties": false,
+                      "required": [
+                        "kind",
+                        "id"
+                      ],
+                      "description": "A weapon, through weapons.give."
+                    }
+                  ]
+                }
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "title",
+              "description",
+              "status",
+              "objectives"
+            ]
+          }
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "An argument other than {id = string}, or a malformed or foreign id."
+        },
+        {
+          "code": "failed",
+          "when": "The quest is not registered, or the stored quest data is invalid."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local q = assert(game.quests.get({id = \"lost-relic\"}))\nprint(q.status, q.objectives[1].progress, q.objectives[1].target)",
+      "moonmod_notes": "Runtime-side GetQuests over storage key __moonmod_quests_v1 ({quest: {definition, status, progress}}).",
+      "source": "MoonMod docs/api/runtime.md#quests-quests; lua_runtime.cpp GetQuests",
+      "confidence": "from_code"
+    },
+    {
+      "name": "quests.register",
+      "summary": "Register a quest of this mod: objectives with targets, optionally advanced by game events, and rewards.",
+      "description": "Takes {id, title, description?, objectives, rewards?}. id 1-64 characters; title 1-128 bytes; description at most 2048. objectives holds 1-64 entries {id (1-64 bytes, unique), title (1-128), target (1 to 1,000,000,000), event?, match?}. An objective with event (a game.* event name) advances by one each time that event reaches the mod with a payload whose fields equal every field of match (at most 16 scalar fields; strings at most 256 bytes); match needs event. rewards holds at most 8 entries, granted once when the quest completes: currency (1-32767 Gilda), item (a stable item id and a count of 1-999) or weapon; any reward needs the game.write permission. A mod may hold 128 quests. The quest is stored in the mod's own save data with status registered (it persists across sessions and is not removed when the mod unloads). Registering an identical definition again is a no-op (idempotent = true); a different definition under the same id fails.",
+      "phase": "content",
+      "permission": "content.register",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The quest.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "1-64 of ASCII letters, digits, '.', '_' and '-'; local or with this mod's prefix."
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "description": {
+                "type": "string",
+                "maxLength": 2048
+              },
+              "objectives": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 64,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "title": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "target": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 1000000000
+                    },
+                    "event": {
+                      "type": "string",
+                      "pattern": "^game\\.[a-z0-9_.-]+$",
+                      "maxLength": 96
+                    },
+                    "match": {
+                      "type": "object",
+                      "maxProperties": 16,
+                      "additionalProperties": {
+                        "oneOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 256
+                          },
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "type": "integer"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "title",
+                    "target"
+                  ]
+                }
+              },
+              "rewards": {
+                "type": "array",
+                "maxItems": 8,
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "currency"
+                        },
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 32767
+                        }
+                      },
+                      "additionalProperties": false,
+                      "required": [
+                        "kind",
+                        "amount"
+                      ],
+                      "description": "Gilda, through economy.add."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "item"
+                        },
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        },
+                        "count": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 999,
+                          "default": 1
+                        }
+                      },
+                      "additionalProperties": false,
+                      "required": [
+                        "kind",
+                        "id"
+                      ],
+                      "description": "An item, through items.give."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "weapon"
+                        },
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        }
+                      },
+                      "additionalProperties": false,
+                      "required": [
+                        "kind",
+                        "id"
+                      ],
+                      "description": "A weapon, through weapons.give."
+                    }
+                  ]
+                }
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "title",
+              "objectives"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "const": "registered"
+          },
+          "idempotent": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "status",
+          "idempotent"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "A field is missing, unknown or out of bounds; objective ids repeat; an event outside game.*; match without event; a malformed reward; 128 quests already; save data over 128 KiB."
+        },
+        {
+          "code": "permission_denied",
+          "when": "rewards is not empty and the mod lacks game.write."
+        },
+        {
+          "code": "failed",
+          "when": "The id is registered with a different definition, the stored data is invalid, or it could not be written."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": {
+        "kind": "objective_quest",
+        "note": "MoonMod's counter-objective quest; not the same shape as Noktus's stage-based quest kind.",
+        "example": {
+          "schema_version": 1,
+          "kind": "objective_quest",
+          "id": "lost-relic",
+          "text": {
+            "en_gb": {
+              "title": "The Lost Relic",
+              "description": "Find the relic and bring it home.",
+              "objectives": {
+                "find": "Find the relic",
+                "return": "Return to town"
+              }
+            }
+          },
+          "objectives": [
+            {
+              "id": "find",
+              "target": 1
+            },
+            {
+              "id": "return",
+              "target": 1,
+              "event": "game.scene.entered",
+              "match": {
+                "scene_id": "town"
+              }
+            }
+          ],
+          "rewards": [
+            {
+              "kind": "currency",
+              "amount": 500
+            },
+            {
+              "kind": "item",
+              "id": "vanilla:bread",
+              "count": 2
+            }
+          ]
+        }
+      },
+      "example": "assert(game.quests.register({id = \"lost-relic\", title = \"The Lost Relic\", objectives = {\n  {id = \"find\", title = \"Find the relic\", target = 1},\n  {id = \"return\", title = \"Return to town\", target = 1, event = \"game.scene.entered\", match = {scene_id = \"town\"}},\n}, rewards = {{kind = \"currency\", amount = 500}}}))",
+      "moonmod_notes": "Runtime-side RegisterQuest into __moonmod_quests_v1; Emit() runs AdvanceQuestsFromEvent for game.* events before subscribers.",
+      "source": "MoonMod docs/api/runtime.md#quests-quests; lua_runtime.cpp RegisterQuest",
+      "confidence": "from_code"
+    },
+    {
+      "name": "quests.start",
+      "summary": "Make a registered quest active.",
+      "description": "Takes {id}. A registered quest becomes active (saved at once) and quests.started is sent. Starting an active quest again succeeds without change (idempotent = true). A completed quest cannot be started again.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The quest.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "1-64 of ASCII letters, digits, '.', '_' and '-'; local or with this mod's prefix."
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "const": "active"
+          },
+          "idempotent": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "status",
+          "idempotent"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {id = string}, or a malformed or foreign id."
+        },
+        {
+          "code": "failed",
+          "when": "The quest is not registered, is completed, or could not be saved."
+        }
+      ],
+      "emits": [
+        "quests.started"
+      ],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "assert(game.quests.start({id = \"lost-relic\"}))",
+      "moonmod_notes": "Runtime-side StartQuest.",
+      "source": "MoonMod docs/api/runtime.md#quests-quests; lua_runtime.cpp StartQuest",
+      "confidence": "from_code"
+    },
+    {
+      "name": "quests.advance",
+      "summary": "Add progress to an active quest's objective; completes the quest when every objective is done.",
+      "description": "Takes {id, objective, amount?}; amount 1 to 1,000,000,000, default 1. Progress is clamped at the objective's target; an objective already at its target reports advanced = 0 and sends nothing. Otherwise the new progress is saved and quests.objective_advanced is sent; when every objective has reached its target the quest becomes completed, its rewards are granted once (each through the game's money, item or weapon giving, a failure logged and reported in the completion event, never retried) and quests.completed is sent. The quest must be active.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The quest, objective and amount.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "1-64 of ASCII letters, digits, '.', '_' and '-'; local or with this mod's prefix."
+              },
+              "objective": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "amount": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000000000,
+                "default": 1
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "objective"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "objective": {
+            "type": "string"
+          },
+          "progress": {
+            "type": "integer"
+          },
+          "target": {
+            "type": "integer"
+          },
+          "advanced": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Progress actually added."
+          },
+          "status": {
+            "enum": [
+              "active",
+              "completed"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "objective",
+          "progress",
+          "target",
+          "advanced",
+          "status"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "A field is missing, unknown or of the wrong type; amount outside 1..1,000,000,000; a malformed id or objective id."
+        },
+        {
+          "code": "failed",
+          "when": "The quest or objective is not registered, the quest is not active, or it could not be saved."
+        }
+      ],
+      "emits": [
+        "quests.objective_advanced",
+        "quests.completed"
+      ],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local r = assert(game.quests.advance({id = \"lost-relic\", objective = \"find\"}))\nprint(r.progress, r.status)",
+      "moonmod_notes": "Runtime-side AdvanceQuestProgress; rewards call economy.add, items.give and weapons.give through InvokeApi.",
+      "source": "MoonMod docs/api/runtime.md#quests-quests; lua_runtime.cpp AdvanceQuest, AdvanceQuestProgress",
+      "confidence": "from_code"
+    }
+  ],
+  "events": [
+    {
+      "name": "quests.started",
+      "summary": "One of this mod's quests became active.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "const": "active"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "status"
+        ]
+      },
+      "when": "Only to the owning mod, synchronously inside the quests.start call that activated it."
+    },
+    {
+      "name": "quests.objective_advanced",
+      "summary": "An objective of one of this mod's quests gained progress.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "objective": {
+            "type": "string"
+          },
+          "progress": {
+            "type": "integer"
+          },
+          "target": {
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "completed"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "objective",
+          "progress",
+          "target",
+          "status"
+        ]
+      },
+      "when": "Only to the owning mod, synchronously, when quests.advance or a matching game.* event raised the progress (not when it was already at its target)."
+    },
+    {
+      "name": "quests.completed",
+      "summary": "Every objective of one of this mod's quests reached its target.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "rewards": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "currency",
+                    "item",
+                    "weapon"
+                  ]
+                },
+                "status": {
+                  "enum": [
+                    "granted",
+                    "partial",
+                    "failed"
+                  ]
+                },
+                "requested": {
+                  "type": "integer"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "result": {
+                  "description": "The giving operation's result."
+                },
+                "message": {
+                  "type": "string",
+                  "description": "Why it failed."
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "status",
+                "requested"
+              ]
+            },
+            "description": "Present when the quest has rewards."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ]
+      },
+      "when": "Only to the owning mod, right after the objective_advanced that completed the quest, once its rewards have been granted."
+    }
+  ]
+}

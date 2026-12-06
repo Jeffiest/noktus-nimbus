@@ -1,0 +1,4467 @@
+{
+  "schema_version": 1,
+  "kind": "api_domain",
+  "domain": "weapons",
+  "summary": "Weapon definitions and registration, the party's owned weapons (give, equip, stats, durability, ABS, attachments, build-ups, synthesis) and Dark Cloud's weapon-menu additions (styles, labels, notes, buttons).",
+  "operations": [
+    {
+      "name": "weapons.style_set",
+      "summary": "Give one owned weapon a name and colour in the weapon menu, a glow for its swing trail, and a card.",
+      "description": "Takes {character, slot, name?, color?, glow?, badge?, details?}. character is a character id (or index); slot 0-10 must hold a weapon. name (up to 40 bytes) is shown in the weapon menu drawn in color; glow replaces the swing trail's element colour; badge (up to 3 lines) and details (up to 5) make a card that, while the menu cursor is on the weapon, replaces the powder box and description: badge on the left, name over details on the right. Each line is a string or {text, color?, scale = 0.5..1.6}, 64 bytes. The style belongs to that slot while the same weapon is in it: another weapon put there does not inherit it. One mod per weapon slot. Not saved; released when the mod unloads.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The weapon and its style.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "character": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "description": "Dark Cloud: a Dark Cloud playable character id: toan, xiao, goro, ruby, ungaga, osmond, or a registered playable character's id."
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 5
+                  }
+                ]
+              },
+              "slot": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10
+              },
+              "name": {
+                "type": "string",
+                "maxLength": 40
+              },
+              "color": {
+                "type": "object",
+                "properties": {
+                  "r": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 255
+                  },
+                  "g": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 255
+                  },
+                  "b": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 255
+                  }
+                },
+                "required": [
+                  "r",
+                  "g",
+                  "b"
+                ],
+                "additionalProperties": false,
+                "description": "A colour, each channel 0 to 255."
+              },
+              "glow": {
+                "type": "object",
+                "properties": {
+                  "r": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 255
+                  },
+                  "g": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 255
+                  },
+                  "b": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 255
+                  }
+                },
+                "required": [
+                  "r",
+                  "g",
+                  "b"
+                ],
+                "additionalProperties": false,
+                "description": "A colour, each channel 0 to 255."
+              },
+              "badge": {
+                "type": "array",
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "text": {
+                          "type": "string",
+                          "maxLength": 64
+                        },
+                        "color": {
+                          "type": "object",
+                          "properties": {
+                            "r": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 255
+                            },
+                            "g": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 255
+                            },
+                            "b": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 255
+                            }
+                          },
+                          "required": [
+                            "r",
+                            "g",
+                            "b"
+                          ],
+                          "additionalProperties": false,
+                          "description": "A colour, each channel 0 to 255."
+                        },
+                        "scale": {
+                          "type": "number",
+                          "minimum": 0.5,
+                          "maximum": 1.6,
+                          "default": 1
+                        }
+                      },
+                      "required": [
+                        "text"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "maxItems": 3
+              },
+              "details": {
+                "type": "array",
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "text": {
+                          "type": "string",
+                          "maxLength": 64
+                        },
+                        "color": {
+                          "type": "object",
+                          "properties": {
+                            "r": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 255
+                            },
+                            "g": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 255
+                            },
+                            "b": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 255
+                            }
+                          },
+                          "required": [
+                            "r",
+                            "g",
+                            "b"
+                          ],
+                          "additionalProperties": false,
+                          "description": "A colour, each channel 0 to 255."
+                        },
+                        "scale": {
+                          "type": "number",
+                          "minimum": 0.5,
+                          "maximum": 1.6,
+                          "default": 1
+                        }
+                      },
+                      "required": [
+                        "text"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "maxItems": 5
+              }
+            },
+            "required": [
+              "character",
+              "slot"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "character": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The character's index."
+          },
+          "slot": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10
+          },
+          "item_no": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "character",
+          "slot",
+          "item_no"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "character or slot is not valid; name is over 40 bytes; a colour or card line is malformed; an unknown field is passed."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded; the slot holds no weapon; another mod styles this weapon."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "game.weapons.style_set({ character = \"toan\", slot = 0, name = \"Moonfang\", color = { r = 255, g = 220, b = 120 },\n  glow = { r = 120, g = 180, b = 255 }, badge = { \"Rare\" }, details = { \"+5 vs undead\" } })",
+      "moonmod_notes": "Kept in g_weapon_styles keyed by chara*16+slot with the item number; the weapon menu (battlemenu) and SetWeaponColor read it; RefreshWeaponGlow re-applies the trail.",
+      "source": "MoonMod docs/api/items-weapons.md#weapon-styles-weaponsstyle_set-chronicle; chronicle_adapter.cpp SetWeaponStyle",
+      "confidence": "from_code"
+    },
+    {
+      "name": "weapons.style_clear",
+      "summary": "Take back this mod's name, colour and glow from one weapon, or from all of them.",
+      "description": "Takes {character, slot} to clear one weapon slot's style, or {} (or nothing) to clear every style this mod set. Only the caller's own styles are touched. Always succeeds when the arguments are well formed.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": false,
+          "description": "Which weapon; {} for all.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "character": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "description": "Dark Cloud: a Dark Cloud playable character id: toan, xiao, goro, ruby, ungaga, osmond, or a registered playable character's id."
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 5
+                  }
+                ]
+              },
+              "slot": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "cleared": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "cleared"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "More than one argument, a non-table argument, or character without a valid slot."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "game.weapons.style_clear({ character = \"toan\", slot = 0 })\ngame.weapons.style_clear({})",
+      "moonmod_notes": "Erases the caller's entries from g_weapon_styles and calls RefreshWeaponGlow.",
+      "source": "MoonMod docs/api/items-weapons.md#weapon-styles-weaponsstyle_set-chronicle; chronicle_adapter.cpp ClearWeaponStyle",
+      "confidence": "from_code"
+    },
+    {
+      "name": "weapons.list",
+      "summary": "List built-in and registered weapon definitions.",
+      "description": "Takes no arguments. Returns every retail weapon definition (Dark Cloud's 120) and then every registered weapon, without per-save ownership. A registered weapon's row is listed once, as the mod weapon. Works without a save.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [],
+      "returns": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "A stable weapon id: chronicle:weapon:<n> (Dark Cloud, 257-408), chronicle-two:weapon:<n> (Dark Chronicle), or a registered weapon's <mod>:<local> id."
+            },
+            "item_no": {
+              "type": "integer"
+            },
+            "native_item_no": {
+              "type": "integer"
+            },
+            "kind": {
+              "const": "weapon"
+            },
+            "name": {
+              "type": "string",
+              "description": "The weapon's name in the game's language (retail) or the registered name."
+            },
+            "message_id": {
+              "type": "integer"
+            },
+            "icon_index": {
+              "type": "integer"
+            },
+            "owner": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The character id whose weapon it is."
+            },
+            "holder": {
+              "type": "string",
+              "description": "Registered weapons for a registered character: that character (owner is whom he fights as)."
+            },
+            "stats": {
+              "type": "object",
+              "properties": {
+                "attack": {
+                  "type": "integer"
+                },
+                "endurance": {
+                  "type": "integer"
+                },
+                "speed": {
+                  "type": "integer"
+                },
+                "magic": {
+                  "type": "integer"
+                },
+                "durability": {
+                  "type": "integer"
+                }
+              }
+            },
+            "stat_caps": {
+              "type": "object",
+              "properties": {
+                "attack": {
+                  "type": "integer"
+                },
+                "magic": {
+                  "type": "integer"
+                },
+                "durability": {
+                  "type": "integer"
+                }
+              }
+            },
+            "elements": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            },
+            "monster_effectiveness": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            },
+            "socket_count": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 6
+            },
+            "experience": {
+              "type": "object",
+              "properties": {
+                "base": {
+                  "type": "integer"
+                },
+                "per_level": {
+                  "type": "integer"
+                }
+              },
+              "additionalProperties": false
+            },
+            "chain_position": {
+              "type": "integer"
+            },
+            "build_up_masks": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "flags": {
+              "type": "integer"
+            },
+            "mod_owned": {
+              "type": "boolean"
+            },
+            "owner_mod": {
+              "type": "string"
+            },
+            "template_weapon": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "menu_scale": {
+              "type": "number"
+            },
+            "assets": {
+              "type": "object",
+              "properties": {
+                "source": {
+                  "type": "string",
+                  "enum": [
+                    "native_template",
+                    "package_override"
+                  ]
+                },
+                "overridden": {
+                  "type": "boolean"
+                },
+                "model": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "icon": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "registered",
+                "pending"
+              ]
+            },
+            "owned_count": {
+              "oneOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "owned_by": {
+              "oneOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "equipped_by": {
+              "oneOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "instances": {
+              "oneOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "character": {
+                        "type": "string"
+                      },
+                      "slot": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10
+                      },
+                      "equipped": {
+                        "type": "boolean"
+                      },
+                      "level": {
+                        "type": "integer"
+                      },
+                      "stats": {
+                        "type": "object",
+                        "properties": {
+                          "attack": {
+                            "type": "integer"
+                          },
+                          "endurance": {
+                            "type": "integer"
+                          },
+                          "speed": {
+                            "type": "integer"
+                          },
+                          "magic": {
+                            "type": "integer"
+                          },
+                          "durability": {
+                            "type": "integer",
+                            "description": "Maximum."
+                          },
+                          "durability_current": {
+                            "type": "number"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "elements": {
+                        "type": "array",
+                        "items": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 255
+                        },
+                        "minItems": 5,
+                        "maxItems": 5
+                      },
+                      "vs_monster": {
+                        "type": "array",
+                        "items": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 255
+                        },
+                        "minItems": 10,
+                        "maxItems": 10
+                      },
+                      "flags": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 65535
+                      },
+                      "experience": {
+                        "type": "integer"
+                      },
+                      "synthesis_count": {
+                        "type": "integer"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "weapons.get only; null without a save."
+            },
+            "state": {
+              "type": "object",
+              "description": "Dark Chronicle weapons.get: the first owned copy's level, durability {current, maximum}, absorption, stats and custom name."
+            }
+          },
+          "required": [
+            "id",
+            "kind",
+            "stats"
+          ]
+        }
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        },
+        {
+          "code": "failed",
+          "when": "A native weapon definition is unavailable (game tables not loaded)."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "for _, weapon in ipairs(game.weapons.list()) do\n  print(weapon.id, weapon.owner, weapon.stats.attack, weapon.socket_count)\nend",
+      "moonmod_notes": "Dark Cloud: GetCommonItemInfo/GetWeaponData for 257..408 (kind ITEMKIND_WEAPON); Dark Chronicle: its loaded weapon tables plus g_weapons.",
+      "source": "MoonMod docs/api/items-weapons.md#weapon-definitions-chronicle; chronicle_adapter.cpp ListWeapons; ports/chronicle-two/moonfactory-chronicle-two.patch ListWeapons",
+      "confidence": "from_code"
+    },
+    {
+      "name": "weapons.get",
+      "summary": "Read a weapon definition and the save's owned copies of it.",
+      "description": "Takes a stable id, an item number, or a selector {id?, item_no?} (both must agree). Returns the definition as weapons.list does, plus ownership: in Dark Cloud owned_count, owned_by, equipped_by and every owned instance with its level, stats (maximum and live fractional durability), elements, vs-monster values, flags, ABS experience and synthesis count (null without a save); in Dark Chronicle the number owned and the first owned copy's live state. Dark Chronicle answers phase_violation for a registered weapon before the game's weapon tables load.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "weapon",
+          "required": true,
+          "description": "Which weapon.",
+          "schema": {
+            "oneOf": [
+              {
+                "type": "string",
+                "description": "A stable weapon id: chronicle:weapon:<n> (Dark Cloud, 257-408), chronicle-two:weapon:<n> (Dark Chronicle), or a registered weapon's <mod>:<local> id."
+              },
+              {
+                "type": "integer",
+                "minimum": 257,
+                "maximum": 408,
+                "description": "Dark Cloud weapon item number."
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "A stable weapon id: chronicle:weapon:<n> (Dark Cloud, 257-408), chronicle-two:weapon:<n> (Dark Chronicle), or a registered weapon's <mod>:<local> id."
+                  },
+                  "item_no": {
+                    "type": "integer",
+                    "minimum": 257,
+                    "maximum": 408,
+                    "description": "Dark Cloud: the weapon item number, instead of id."
+                  },
+                  "native_item_no": {
+                    "type": "integer",
+                    "minimum": 257,
+                    "maximum": 408,
+                    "description": "Same as item_no."
+                  },
+                  "character": {
+                    "type": "string",
+                    "description": "Dark Cloud: a Dark Cloud playable character id: toan, xiao, goro, ruby, ungaga, osmond, or a registered playable character's id."
+                  },
+                  "slot": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10,
+                    "description": "Dark Cloud: the weapon slot (0-10) in that character's row; needs character."
+                  }
+                },
+                "additionalProperties": false,
+                "description": "Which owned weapon. With several copies owned, Dark Cloud needs both character and slot."
+              }
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "A stable weapon id: chronicle:weapon:<n> (Dark Cloud, 257-408), chronicle-two:weapon:<n> (Dark Chronicle), or a registered weapon's <mod>:<local> id."
+          },
+          "item_no": {
+            "type": "integer"
+          },
+          "native_item_no": {
+            "type": "integer"
+          },
+          "kind": {
+            "const": "weapon"
+          },
+          "name": {
+            "type": "string",
+            "description": "The weapon's name in the game's language (retail) or the registered name."
+          },
+          "message_id": {
+            "type": "integer"
+          },
+          "icon_index": {
+            "type": "integer"
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The character id whose weapon it is."
+          },
+          "holder": {
+            "type": "string",
+            "description": "Registered weapons for a registered character: that character (owner is whom he fights as)."
+          },
+          "stats": {
+            "type": "object",
+            "properties": {
+              "attack": {
+                "type": "integer"
+              },
+              "endurance": {
+                "type": "integer"
+              },
+              "speed": {
+                "type": "integer"
+              },
+              "magic": {
+                "type": "integer"
+              },
+              "durability": {
+                "type": "integer"
+              }
+            }
+          },
+          "stat_caps": {
+            "type": "object",
+            "properties": {
+              "attack": {
+                "type": "integer"
+              },
+              "magic": {
+                "type": "integer"
+              },
+              "durability": {
+                "type": "integer"
+              }
+            }
+          },
+          "elements": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "monster_effectiveness": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "socket_count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 6
+          },
+          "experience": {
+            "type": "object",
+            "properties": {
+              "base": {
+                "type": "integer"
+              },
+              "per_level": {
+                "type": "integer"
+              }
+            },
+            "additionalProperties": false
+          },
+          "chain_position": {
+            "type": "integer"
+          },
+          "build_up_masks": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "flags": {
+            "type": "integer"
+          },
+          "mod_owned": {
+            "type": "boolean"
+          },
+          "owner_mod": {
+            "type": "string"
+          },
+          "template_weapon": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "menu_scale": {
+            "type": "number"
+          },
+          "assets": {
+            "type": "object",
+            "properties": {
+              "source": {
+                "type": "string",
+                "enum": [
+                  "native_template",
+                  "package_override"
+                ]
+              },
+              "overridden": {
+                "type": "boolean"
+              },
+              "model": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "icon": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "registered",
+              "pending"
+            ]
+          },
+          "owned_count": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "owned_by": {
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "equipped_by": {
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "instances": {
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "character": {
+                      "type": "string"
+                    },
+                    "slot": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 10
+                    },
+                    "equipped": {
+                      "type": "boolean"
+                    },
+                    "level": {
+                      "type": "integer"
+                    },
+                    "stats": {
+                      "type": "object",
+                      "properties": {
+                        "attack": {
+                          "type": "integer"
+                        },
+                        "endurance": {
+                          "type": "integer"
+                        },
+                        "speed": {
+                          "type": "integer"
+                        },
+                        "magic": {
+                          "type": "integer"
+                        },
+                        "durability": {
+                          "type": "integer",
+                          "description": "Maximum."
+                        },
+                        "durability_current": {
+                          "type": "number"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "elements": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 255
+                      },
+                      "minItems": 5,
+                      "maxItems": 5
+                    },
+                    "vs_monster": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 255
+                      },
+                      "minItems": 10,
+                      "maxItems": 10
+                    },
+                    "flags": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 65535
+                    },
+                    "experience": {
+                      "type": "integer"
+                    },
+                    "synthesis_count": {
+                      "type": "integer"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "weapons.get only; null without a save."
+          },
+          "state": {
+            "type": "object",
+            "description": "Dark Chronicle weapons.get: the first owned copy's level, durability {current, maximum}, absorption, stats and custom name."
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "stats"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "The selector is not a weapon id/number, or id and item_no disagree."
+        },
+        {
+          "code": "failed",
+          "when": "No built-in or registered weapon has that id."
+        },
+        {
+          "code": "phase_violation",
+          "when": "Dark Chronicle: a registered weapon before the native weapon tables have loaded."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local dagger = assert(game.weapons.get(\"chronicle:weapon:258\"))\nfor _, i in ipairs(dagger.instances or {}) do print(i.character, i.level, i.equipped) end",
+      "moonmod_notes": "Dark Cloud: WeaponDefinitionJson over WEAPON_DATA plus a scan of chara_weapons[6][11] and equipped_weapon_slot.",
+      "source": "MoonMod docs/api/items-weapons.md#weapon-definitions-chronicle; MoonMod docs/api/items-weapons.md#weapon-definitions-equip-and-upgrade-chronicle-two; chronicle_adapter.cpp GetWeapon",
+      "confidence": "from_code"
+    },
+    {
+      "name": "weapons.menu_note_set",
+      "summary": "Show this mod's one line of text (up to 24 bytes) under the weapon menu's action list; empty takes it away.",
+      "description": "Takes {text?, color?}. text is one line of at most 24 bytes; color is gold (default), green, blue or red. Empty text, or {}, takes the line away. The menu has room for two mods' lines; a third mod is refused. Released when the mod unloads.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The line.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string",
+                "default": "",
+                "maxLength": 24
+              },
+              "color": {
+                "type": "string",
+                "enum": [
+                  "gold",
+                  "green",
+                  "blue",
+                  "red"
+                ],
+                "default": "gold"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "text is not a string, is longer than 24 bytes or holds a newline; color is not one of the four; another field is passed."
+        },
+        {
+          "code": "failed",
+          "when": "Two other mods already have lines."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "game.weapons.menu_note_set({ text = \"Ready to reforge\", color = \"green\" })",
+      "moonmod_notes": "SetWeaponMenuNote(owner, text, color) (moonmod/weapon_actions.hpp); ClearWeaponMenuNote on unload.",
+      "source": "chronicle_adapter.cpp SetWeaponMenuNoteOp",
+      "confidence": "from_code"
+    },
+    {
+      "name": "weapons.menu_actions_set",
+      "summary": "Put up to 3 of this mod's own buttons on the weapon menu's action list, under Build-up.",
+      "description": "Takes {actions = {{id, label, when?, color?}, ...}}; {} or an empty list takes this mod's rows away. id is 1-32 bytes, unique within the call; label 1-14 bytes (the button's width); when is \"always\" (default) or \"abs_full\" (offered only when the weapon's ABS is full); color gold (default), green, blue or red. The menu holds 3 mod rows in all, across mods. Pressing one sends game.weapon.menu_action naming the button and the weapon under the cursor. Released when the mod unloads.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The rows.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "actions": {
+                "type": "array",
+                "maxItems": 3,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 32
+                    },
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 14
+                    },
+                    "when": {
+                      "type": "string",
+                      "enum": [
+                        "always",
+                        "abs_full"
+                      ],
+                      "default": "always"
+                    },
+                    "color": {
+                      "type": "string",
+                      "enum": [
+                        "gold",
+                        "green",
+                        "blue",
+                        "red"
+                      ],
+                      "default": "gold"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "label"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "actions": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3,
+            "description": "Rows this mod now has."
+          }
+        },
+        "required": [
+          "actions"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "A field other than actions; more than 3 rows; an id or label is empty or too long; two rows share an id; when or color is unknown."
+        },
+        {
+          "code": "failed",
+          "when": "Other mods already hold the rest of the 3 rows."
+        }
+      ],
+      "emits": [
+        "game.weapon.menu_action"
+      ],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "game.weapons.menu_actions_set({ actions = { { id = \"reforge\", label = \"Reforge\", when = \"abs_full\", color = \"gold\" } } })\nmoonmod.on(\"game.weapon.menu_action\", function(e) print(e.action, e.id, e.slot) end)",
+      "moonmod_notes": "SetWeaponModActions(owner, rows) (moonmod/weapon_actions.hpp); battlemenu calls ChronicleWeaponModActionPressed when one is pressed.",
+      "source": "chronicle_adapter.cpp SetWeaponMenuActions",
+      "confidence": "inferred"
+    },
+    {
+      "name": "weapons.stat_label_set",
+      "summary": "Show a mod's own image as a weapon stat's label on the weapon cards (Lightness for Speed, say).",
+      "description": "Takes {attack?, endurance?, speed?, magic?}, each the stem of an icons/<stem>.png. The card under each weapon draws it in the label's 16x12 cell in place of the game's two letters (At, Ed, Sp, Mp). On the Status tab, any label set wipes the column and lays all four again one size, each in a 26x15 box centred on its bar: the image, or the game's own label for a stat left out (so set all four for one look). Draw labels at 52x30 for a crisp result. A stat left out of the call goes back to the game's letters; {} gives them all back. Only the label changes, not the stat. Global, not released when the mod unloads.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The labels.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "attack": {
+                "type": "string",
+                "description": "The stem of icons/<stem>.png that the mod provides with resources.override: 1-48 bytes, no path separators or dot.",
+                "minLength": 1,
+                "maxLength": 48
+              },
+              "endurance": {
+                "type": "string",
+                "description": "The stem of icons/<stem>.png that the mod provides with resources.override: 1-48 bytes, no path separators or dot.",
+                "minLength": 1,
+                "maxLength": 48
+              },
+              "speed": {
+                "type": "string",
+                "description": "The stem of icons/<stem>.png that the mod provides with resources.override: 1-48 bytes, no path separators or dot.",
+                "minLength": 1,
+                "maxLength": 48
+              },
+              "magic": {
+                "type": "string",
+                "description": "The stem of icons/<stem>.png that the mod provides with resources.override: 1-48 bytes, no path separators or dot.",
+                "minLength": 1,
+                "maxLength": 48
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "labels": {
+            "type": "object",
+            "properties": {
+              "attack": {
+                "type": "string"
+              },
+              "endurance": {
+                "type": "string"
+              },
+              "speed": {
+                "type": "string"
+              },
+              "magic": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false,
+            "description": "icons/<stem>.png for each stat set."
+          }
+        },
+        "required": [
+          "labels"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "An unknown stat is named, or a stem is malformed."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "game.weapons.stat_label_set({ attack = \"lbl_at\", endurance = \"lbl_ed\", speed = \"lbl_lt\", magic = \"lbl_mp\" })",
+      "moonmod_notes": "SetWeaponStatLabel(stat, path) for each of the four; the weapon menu's card and Status tab draw them.",
+      "source": "MoonMod docs/api/items-weapons.md#weapon-definitions-chronicle; chronicle_adapter.cpp SetWeaponStatLabels",
+      "confidence": "from_code"
+    },
+    {
+      "name": "weapons.definition_set",
+      "summary": "Change a built-in weapon's base definition for this mod; the original comes back when the mod unloads.",
+      "description": "Takes {id, ...fields} with at least one field. id is one of Dark Cloud's 120 retail weapons. Fields: attack, endurance, speed, magic, durability, exp_base, exp_per_level, flags, attack_max, magic_max, chain_pos (0-32767 each); owner (character index 0-5); hole (six socket values 0-127; sets hole_num from the non-zero ones unless given), hole_num (0-6); elem (five values 0-32767); vs_monster (ten values 0-32767); buildup_mask0 / buildup_mask1 (unsigned 32-bit). Future drops and purchases inherit the edited values; weapons already owned keep their saved stats. Names, models, shop lists and rotations are untouched. One mod per weapon: another mod's override on it is refused. The complete original definition is restored when the owner unloads. Dark Chronicle does not bind this (unsupported).",
+      "phase": "content",
+      "permission": "content.register",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The weapon and the fields to change.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "description": "A stable weapon id: chronicle:weapon:<n> (Dark Cloud, 257-408), chronicle-two:weapon:<n> (Dark Chronicle), or a registered weapon's <mod>:<local> id."
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 257,
+                    "maximum": 376
+                  }
+                ]
+              },
+              "attack": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 32767
+              },
+              "endurance": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 32767
+              },
+              "speed": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 32767
+              },
+              "magic": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 32767
+              },
+              "durability": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 32767
+              },
+              "exp_base": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 32767
+              },
+              "exp_per_level": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 32767
+              },
+              "flags": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 32767
+              },
+              "attack_max": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 32767
+              },
+              "magic_max": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 32767
+              },
+              "chain_pos": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 32767
+              },
+              "owner": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 5,
+                "description": "Character index: 0 toan, 1 xiao, 2 goro, 3 ruby, 4 ungaga, 5 osmond."
+              },
+              "hole": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 127
+                },
+                "minItems": 6,
+                "maxItems": 6
+              },
+              "hole_num": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 6
+              },
+              "elem": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 32767
+                },
+                "minItems": 5,
+                "maxItems": 5
+              },
+              "vs_monster": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 32767
+                },
+                "minItems": 10,
+                "maxItems": 10
+              },
+              "buildup_mask0": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4294967295
+              },
+              "buildup_mask1": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4294967295
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "item_no": {
+            "type": "integer",
+            "minimum": 257,
+            "maximum": 376
+          },
+          "changed": {
+            "type": "boolean",
+            "const": true
+          },
+          "owner": {
+            "type": "string",
+            "description": "The mod that owns the override."
+          }
+        },
+        "required": [
+          "item_no",
+          "changed",
+          "owner"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "id is not a retail weapon; no field given; an unknown field; a value or array is out of range or the wrong length."
+        },
+        {
+          "code": "failed",
+          "when": "The definition is unavailable, or another mod already overrides this weapon."
+        },
+        {
+          "code": "unsupported",
+          "when": "Dark Chronicle."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": {
+        "kind": "weapons_patch",
+        "note": "Noktus's weapons_patch (gameplay/items/weapons.patch.json): partial weapon rows by item_no, the fields a pack states over the game's, packs applied lowest priority first. owner and hole_num are fixed by the save's shape, so a row changing them is refused; a hole may change its kind but not move, or item::CheckWeapons sets it back.",
+        "example": {
+          "schema_version": 2,
+          "kind": "weapons_patch",
+          "weapons": [
+            {
+              "item_no": 258,
+              "attack": 18,
+              "durability": 40,
+              "attack_max": 60
+            }
+          ]
+        }
+      },
+      "example": "assert(game.weapons.definition_set({ id = \"chronicle:weapon:258\", attack = 18, hole_num = 3 }))",
+      "moonmod_notes": "Writes the WEAPON_DATA row from GetWeaponData, keeping the original in g_weapon_definition_overrides; RestoreWeaponDefinitionsByOwner on unload.",
+      "source": "MoonMod docs/api/items-weapons.md#weapon-definitions-chronicle; chronicle_adapter.cpp SetWeaponDefinition",
+      "confidence": "from_code"
+    },
+    {
+      "name": "weapons.register",
+      "summary": "Register a data-defined weapon copied from a template, optionally with its own model and menu icon.",
+      "description": "Takes one definition. id is a local id (namespaced to <mod>:<id>), name 1-95 bytes, template_weapon a built-in weapon (required); kind, if given, is \"weapon\"; assets, if given, must be empty. Dark Cloud: the weapon takes one of 32 appended native slots (377-408), and the id-to-slot assignment is kept in the save folder (moonmod/game-content/chronicle-weapon-slots.json) so it keeps its number across launches; it inherits its template's owner, icon, name message, elements, sockets, experience and build-up data, and may set owner (a character id; a registered playable character's weapon belongs to the one he fights as and sits in his row), stats.attack and stats.durability (0-32767; endurance/speed/magic cannot be overridden), stat_caps.attack / stat_caps.magic, model (stem of commenu/weapon/<stem>.chr the mod owns, holding a .cfg named as the template's; native cNNwNN names refused), icon (stem of an owned icons/<stem>.png), description (a string or up to 4 lines of 1-64 bytes, shown on the menu card) and menu_scale (0.1-4, how big the menu draws the model). An unstyled registered weapon goes by its own name and description in the menus. Registering the same id again with the same fields returns it; with different fields is refused until the mod unloads. Dark Chronicle: template_weapon is a weapon item number; takes max_count (1-999, default 1), stack_size, durability_capacity, level_up_exp, stats/stat_caps attack and durability and eight attributes (both or neither), 32 weapons per session, queued until the weapon tables load. A mod that registers weapons cannot be turned off until restart.",
+      "phase": "content",
+      "permission": "content.register",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "definition",
+          "required": true,
+          "description": "The weapon definition.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 95
+              },
+              "kind": {
+                "const": "weapon"
+              },
+              "template_weapon": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "description": "A stable weapon id: chronicle:weapon:<n> (Dark Cloud, 257-408), chronicle-two:weapon:<n> (Dark Chronicle), or a registered weapon's <mod>:<local> id."
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                ],
+                "description": "A built-in weapon to copy."
+              },
+              "owner": {
+                "type": "string",
+                "description": "Dark Cloud: a Dark Cloud playable character id: toan, xiao, goro, ruby, ungaga, osmond, or a registered playable character's id."
+              },
+              "stats": {
+                "type": "object",
+                "properties": {
+                  "attack": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 32767
+                  },
+                  "durability": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 32767
+                  },
+                  "attributes": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 32767
+                    },
+                    "minItems": 8,
+                    "maxItems": 8,
+                    "description": "Dark Chronicle only."
+                  }
+                },
+                "additionalProperties": false
+              },
+              "stat_caps": {
+                "type": "object",
+                "properties": {
+                  "attack": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 32767
+                  },
+                  "magic": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 32767,
+                    "description": "Dark Cloud."
+                  },
+                  "durability": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 32767,
+                    "description": "Dark Chronicle."
+                  },
+                  "attributes": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 32767
+                    },
+                    "minItems": 8,
+                    "maxItems": 8,
+                    "description": "Dark Chronicle only."
+                  }
+                },
+                "additionalProperties": false
+              },
+              "model": {
+                "type": "string",
+                "description": "Dark Cloud: stem of commenu/weapon/<stem>.chr (1-15 lowercase).",
+                "maxLength": 15
+              },
+              "icon": {
+                "type": "string",
+                "description": "Dark Cloud: stem of icons/<stem>.png (1-15 lowercase).",
+                "maxLength": 15
+              },
+              "description": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "minItems": 1,
+                    "maxItems": 4
+                  }
+                ]
+              },
+              "menu_scale": {
+                "type": "number",
+                "minimum": 0.1,
+                "maximum": 4,
+                "default": 1
+              },
+              "max_count": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 999,
+                "description": "Dark Chronicle.",
+                "default": 1
+              },
+              "stack_size": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 999,
+                "description": "Dark Chronicle."
+              },
+              "durability_capacity": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 32767,
+                "description": "Dark Chronicle."
+              },
+              "level_up_exp": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 32767,
+                "description": "Dark Chronicle."
+              },
+              "assets": {
+                "description": "Must be empty if given."
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "template_weapon"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "A stable weapon id: chronicle:weapon:<n> (Dark Cloud, 257-408), chronicle-two:weapon:<n> (Dark Chronicle), or a registered weapon's <mod>:<local> id."
+          },
+          "item_no": {
+            "type": "integer"
+          },
+          "native_item_no": {
+            "type": "integer"
+          },
+          "kind": {
+            "const": "weapon"
+          },
+          "name": {
+            "type": "string",
+            "description": "The weapon's name in the game's language (retail) or the registered name."
+          },
+          "message_id": {
+            "type": "integer"
+          },
+          "icon_index": {
+            "type": "integer"
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The character id whose weapon it is."
+          },
+          "holder": {
+            "type": "string",
+            "description": "Registered weapons for a registered character: that character (owner is whom he fights as)."
+          },
+          "stats": {
+            "type": "object",
+            "properties": {
+              "attack": {
+                "type": "integer"
+              },
+              "endurance": {
+                "type": "integer"
+              },
+              "speed": {
+                "type": "integer"
+              },
+              "magic": {
+                "type": "integer"
+              },
+              "durability": {
+                "type": "integer"
+              }
+            }
+          },
+          "stat_caps": {
+            "type": "object",
+            "properties": {
+              "attack": {
+                "type": "integer"
+              },
+              "magic": {
+                "type": "integer"
+              },
+              "durability": {
+                "type": "integer"
+              }
+            }
+          },
+          "elements": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "monster_effectiveness": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "socket_count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 6
+          },
+          "experience": {
+            "type": "object",
+            "properties": {
+              "base": {
+                "type": "integer"
+              },
+              "per_level": {
+                "type": "integer"
+              }
+            },
+            "additionalProperties": false
+          },
+          "chain_position": {
+            "type": "integer"
+          },
+          "build_up_masks": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "flags": {
+            "type": "integer"
+          },
+          "mod_owned": {
+            "type": "boolean"
+          },
+          "owner_mod": {
+            "type": "string"
+          },
+          "template_weapon": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "menu_scale": {
+            "type": "number"
+          },
+          "assets": {
+            "type": "object",
+            "properties": {
+              "source": {
+                "type": "string",
+                "enum": [
+                  "native_template",
+                  "package_override"
+                ]
+              },
+              "overridden": {
+                "type": "boolean"
+              },
+              "model": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "icon": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "registered",
+              "pending"
+            ]
+          },
+          "owned_count": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "owned_by": {
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "equipped_by": {
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "instances": {
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "character": {
+                      "type": "string"
+                    },
+                    "slot": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 10
+                    },
+                    "equipped": {
+                      "type": "boolean"
+                    },
+                    "level": {
+                      "type": "integer"
+                    },
+                    "stats": {
+                      "type": "object",
+                      "properties": {
+                        "attack": {
+                          "type": "integer"
+                        },
+                        "endurance": {
+                          "type": "integer"
+                        },
+                        "speed": {
+                          "type": "integer"
+                        },
+                        "magic": {
+                          "type": "integer"
+                        },
+                        "durability": {
+                          "type": "integer",
+                          "description": "Maximum."
+                        },
+                        "durability_current": {
+                          "type": "number"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "elements": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 255
+                      },
+                      "minItems": 5,
+                      "maxItems": 5
+                    },
+                    "vs_monster": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 255
+                      },
+                      "minItems": 10,
+                      "maxItems": 10
+                    },
+                    "flags": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 65535
+                    },
+                    "experience": {
+                      "type": "integer"
+                    },
+                    "synthesis_count": {
+                      "type": "integer"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "weapons.get only; null without a save."
+          },
+          "state": {
+            "type": "object",
+            "description": "Dark Chronicle weapons.get: the first owned copy's level, durability {current, maximum}, absorption, stats and custom name."
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "stats"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "id/name/template_weapon missing or malformed; an unknown field; a qualified id in another namespace; kind not weapon; assets not empty; owner not a character; a stat override not allowed or out of range; model/icon not an owned resource or a native model name; description or menu_scale out of range; the id is another mod's, or re-registered with different fields."
+        },
+        {
+          "code": "failed",
+          "when": "No weapon slot is free (32 used); the persisted slot cannot be reused; the game refused the registration."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": {
+        "kind": "weapon",
+        "note": "Noktus's weapon document (gameplay/items/weapons/<namespace>.<name>.json, docs/ITEM_FRAMEWORK.md): a new weapon on a base weapon, whose owner, motions, price and every value left out it keeps. MoonMod's template_weapon is base, stat_caps is max, its icon stem becomes a picture path in icon, and model may be the pack's own glTF. menu_scale and Dark Chronicle's attributes, durability_capacity and level_up_exp have no field in Noktus.",
+        "example": {
+          "schema_version": 2,
+          "kind": "weapon",
+          "id": "my_mod:moonblade",
+          "base": "vanilla:weapon_dagger",
+          "stats": {
+            "attack": 37,
+            "durability": 81
+          },
+          "max": {
+            "attack": 99,
+            "magic": 40
+          },
+          "icon": "icons/moonblade.png",
+          "text": {
+            "en_gb": {
+              "name": "Moonblade",
+              "description": "A blade that drinks\nthe moonlight."
+            }
+          }
+        }
+      },
+      "example": "local blade = assert(game.weapons.register({\n  id = \"moonblade\", name = \"Moonblade\", template_weapon = \"chronicle:weapon:258\",\n  owner = \"toan\", stats = { attack = 37, durability = 81 }, stat_caps = { attack = 99, magic = 40 }\n}))",
+      "moonmod_notes": "Dark Cloud: AllocateModWeaponSlot then RegisterMoonModWeapon(native, template, attack, durability, caps, owner) copies the template's COM_ITEM_INFO/WEAPON_DATA; SetMoonModWeaponModel/Text/MenuScale/Holder and SetItemIconOverride.",
+      "source": "MoonMod docs/api/items-weapons.md#weapon-definitions-chronicle; MoonMod docs/api/items-weapons.md#data-only-weapons-chronicle-two; MoonMod docs/api/items-weapons.md#weapons-and-items-with-their-own-model-and-icon-chronicle; chronicle_adapter.cpp RegisterWeapon; ports/chronicle-two/moonfactory-chronicle-two.patch RegisterWeapon",
+      "confidence": "from_code"
+    },
+    {
+      "name": "weapons.give",
+      "summary": "Give a built-in or registered weapon to a character who can use it.",
+      "description": "Dark Cloud takes {id, character?}: one copy goes into the first free of the character's 11 weapon slots; without character it goes to the weapon's owner. The character must have joined, and the weapon must fit them (its owner, or the character a registered hero fights as). A character holding nothing equips it at once. Dark Chronicle takes {id} only and adds one copy to the inventory, reporting how many went in. Needs a loaded save.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The weapon and, in Dark Cloud, who gets it.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "A stable weapon id: chronicle:weapon:<n> (Dark Cloud, 257-408), chronicle-two:weapon:<n> (Dark Chronicle), or a registered weapon's <mod>:<local> id."
+              },
+              "character": {
+                "type": "string",
+                "description": "Dark Cloud: a Dark Cloud playable character id: toan, xiao, goro, ruby, ungaga, osmond, or a registered playable character's id."
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "native_item_no": {
+            "type": "integer"
+          },
+          "slot": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10,
+            "description": "Dark Cloud."
+          },
+          "added": {
+            "oneOf": [
+              {
+                "type": "boolean",
+                "const": true
+              },
+              {
+                "type": "integer",
+                "minimum": 0
+              }
+            ],
+            "description": "true (Dark Cloud) or the count added (Dark Chronicle)."
+          },
+          "equipped": {
+            "type": "boolean",
+            "description": "Dark Cloud: equipped because the character held nothing."
+          },
+          "requested": {
+            "const": 1
+          }
+        },
+        "required": [
+          "id",
+          "native_item_no",
+          "added"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "id is missing or not a weapon id; an extra field; character is not a character id."
+        },
+        {
+          "code": "failed",
+          "when": "No save; the character has not joined or cannot use it; no free weapon slot; the id names no weapon."
+        }
+      ],
+      "emits": [
+        "game.item_given"
+      ],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local grant = assert(game.weapons.give({ id = blade.id }))\nprint(grant.slot, grant.equipped)",
+      "moonmod_notes": "Dark Cloud: WepDataListToHaveCopy into chara_weapons[c][slot] after CheckWeaponUser; Dark Chronicle: CUserDataManager::GetItem(item_no, 1).",
+      "source": "MoonMod docs/api/items-weapons.md#weapon-definitions-chronicle; chronicle_adapter.cpp GiveWeapon; ports/chronicle-two/moonfactory-chronicle-two.patch weapons.give",
+      "confidence": "from_code"
+    },
+    {
+      "name": "weapons.equip",
+      "summary": "Equip an owned weapon through the game's equipment rules.",
+      "description": "Dark Cloud takes {id, character?, slot?}: equips that character's copy (active character by default; slot 0-10 picks one of several copies). Only in a Georama town or a dungeon. In a dungeon, changing the active character's weapon reloads the character and weapon models as a character switch does, and is refused during an attack or other locked action. Equipping what is already equipped succeeds with changed = false. Dark Chronicle takes {id, character = \"max\" | \"monica\"} (active character by default, which must be one of them); the weapon must be in the inventory, compatible and not already equipped.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "Which weapon on whom.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "A stable weapon id: chronicle:weapon:<n> (Dark Cloud, 257-408), chronicle-two:weapon:<n> (Dark Chronicle), or a registered weapon's <mod>:<local> id."
+              },
+              "item_no": {
+                "type": "integer",
+                "minimum": 257,
+                "maximum": 408
+              },
+              "character": {
+                "type": "string",
+                "description": "Dark Cloud: a character id; Dark Chronicle: max or monica."
+              },
+              "slot": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10,
+                "description": "Dark Cloud."
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "item_no": {
+            "type": "integer"
+          },
+          "native_item_no": {
+            "type": "integer"
+          },
+          "character": {
+            "type": "string"
+          },
+          "previous_slot": {
+            "type": "integer",
+            "minimum": -1,
+            "maximum": 10
+          },
+          "slot": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10
+          },
+          "previous_item_no": {
+            "type": "integer"
+          },
+          "equipped": {
+            "type": "boolean",
+            "const": true
+          },
+          "changed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "native_item_no",
+          "character",
+          "equipped",
+          "changed"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not a weapon id; character not valid; slot out of range; several copies and no slot."
+        },
+        {
+          "code": "failed",
+          "when": "No save; not in a town or dungeon; the character has not joined, cannot use it or does not own it; locked in an action; Dark Chronicle: not in inventory, already equipped or incompatible."
+        }
+      ],
+      "emits": [
+        "game.weapon.equipped"
+      ],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local equip = assert(game.weapons.equip({ id = \"chronicle:weapon:258\", character = \"toan\" }))\nprint(equip.changed)",
+      "moonmod_notes": "Dark Cloud: writes equipped_weapon_slot then calls the native character-switch routine to reload models; Dark Chronicle: CUserDataManager::SetChrEquip.",
+      "source": "MoonMod docs/api/items-weapons.md#weapon-definitions-chronicle; MoonMod docs/api/items-weapons.md#weapon-definitions-equip-and-upgrade-chronicle-two; chronicle_adapter.cpp EquipWeapon; ports/chronicle-two/moonfactory-chronicle-two.patch EquipWeapon",
+      "confidence": "from_code"
+    },
+    {
+      "name": "weapons.remove",
+      "summary": "Remove one owned, unequipped weapon.",
+      "description": "Takes {id, character?, slot?}. Deletes that copy from its slot; the equipped weapon is refused (equip another first). With several copies, character and slot must single one out.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "Which owned weapon.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "A stable weapon id: chronicle:weapon:<n> (Dark Cloud, 257-408), chronicle-two:weapon:<n> (Dark Chronicle), or a registered weapon's <mod>:<local> id."
+              },
+              "item_no": {
+                "type": "integer",
+                "minimum": 257,
+                "maximum": 408,
+                "description": "Dark Cloud: the weapon item number, instead of id."
+              },
+              "native_item_no": {
+                "type": "integer",
+                "minimum": 257,
+                "maximum": 408,
+                "description": "Same as item_no."
+              },
+              "character": {
+                "type": "string",
+                "description": "Dark Cloud: a Dark Cloud playable character id: toan, xiao, goro, ruby, ungaga, osmond, or a registered playable character's id."
+              },
+              "slot": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10,
+                "description": "Dark Cloud: the weapon slot (0-10) in that character's row; needs character."
+              }
+            },
+            "additionalProperties": false,
+            "description": "Which owned weapon. With several copies owned, Dark Cloud needs both character and slot."
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "native_item_no": {
+            "type": "integer"
+          },
+          "character": {
+            "type": "string"
+          },
+          "slot": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10
+          },
+          "removed": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "id",
+          "native_item_no",
+          "character",
+          "slot",
+          "removed"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "The id is not a weapon; character is not a character id; slot is outside 0..10 or given without character; several copies are owned and character + slot do not single one out."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded, or the weapon is not owned."
+        },
+        {
+          "code": "failed",
+          "when": "The weapon is the one equipped."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "assert(game.weapons.remove({ id = \"chronicle:weapon:258\", character = \"toan\", slot = 3 }))",
+      "moonmod_notes": "Clears chara_weapons[c][slot] to an empty WEAPON_HAVE after FindOwnedChronicleWeapon.",
+      "source": "MoonMod docs/api/items-weapons.md#weapon-definitions-chronicle; chronicle_adapter.cpp RemoveWeapon",
+      "confidence": "from_code"
+    },
+    {
+      "name": "weapons.upgrade",
+      "summary": "Level up an owned weapon whose ABS has reached its threshold.",
+      "description": "Takes {id, character?, slot?} (Dark Chronicle: {id}). If the weapon's experience has reached its level-up threshold and it is below level 99, it levels up through the game's own calculation (stat gains, durability roll; Dark Cloud turns fitted attachments into the new stats and keeps cumulative experience; Dark Chronicle adds fusion points and its character-favoured element bonus and resets absorption) and returns upgraded = true. A weapon not ready succeeds with upgraded = false and changed = false.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "Which owned weapon.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "A stable weapon id: chronicle:weapon:<n> (Dark Cloud, 257-408), chronicle-two:weapon:<n> (Dark Chronicle), or a registered weapon's <mod>:<local> id."
+              },
+              "item_no": {
+                "type": "integer",
+                "minimum": 257,
+                "maximum": 408,
+                "description": "Dark Cloud: the weapon item number, instead of id."
+              },
+              "native_item_no": {
+                "type": "integer",
+                "minimum": 257,
+                "maximum": 408,
+                "description": "Same as item_no."
+              },
+              "character": {
+                "type": "string",
+                "description": "Dark Cloud: a Dark Cloud playable character id: toan, xiao, goro, ruby, ungaga, osmond, or a registered playable character's id."
+              },
+              "slot": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10,
+                "description": "Dark Cloud: the weapon slot (0-10) in that character's row; needs character."
+              }
+            },
+            "additionalProperties": false,
+            "description": "Which owned weapon. With several copies owned, Dark Cloud needs both character and slot."
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "item_no": {
+            "type": "integer"
+          },
+          "native_item_no": {
+            "type": "integer"
+          },
+          "character": {
+            "type": "string"
+          },
+          "slot": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10
+          },
+          "previous_level": {
+            "type": "integer"
+          },
+          "level": {
+            "type": "integer"
+          },
+          "experience": {
+            "type": "integer"
+          },
+          "experience_to_level": {
+            "type": "integer"
+          },
+          "stats": {
+            "type": "object",
+            "properties": {
+              "attack": {
+                "type": "integer"
+              },
+              "endurance": {
+                "type": "integer"
+              },
+              "speed": {
+                "type": "integer"
+              },
+              "magic": {
+                "type": "integer"
+              },
+              "durability": {
+                "type": "integer"
+              }
+            }
+          },
+          "synthesis_count": {
+            "type": "integer"
+          },
+          "upgraded": {
+            "type": "boolean"
+          },
+          "changed": {
+            "type": "boolean"
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "absorption": {
+            "type": "number"
+          },
+          "durability": {
+            "type": "object",
+            "properties": {
+              "current": {
+                "type": "number"
+              },
+              "maximum": {
+                "type": "number"
+              }
+            },
+            "additionalProperties": false
+          },
+          "fusion_points": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "native_item_no",
+          "level",
+          "upgraded",
+          "changed",
+          "ready"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "The id is not a weapon; character is not a character id; slot is outside 0..10 or given without character; several copies are owned and character + slot do not single one out."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded, or the weapon is not owned."
+        },
+        {
+          "code": "failed",
+          "when": "The game's calculation did not produce a valid level-up."
+        }
+      ],
+      "emits": [
+        "game.weapon.upgraded"
+      ],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local r = assert(game.weapons.upgrade({ id = \"chronicle:weapon:258\" }))\nif r.upgraded then print(r.previous_level, \"->\", r.level) end",
+      "moonmod_notes": "Dark Cloud: GetWeaponMaxExp, then WeaponLevelUpValueCalc(target, &out, 1, 0) and level + 1 with attachments cleared; Dark Chronicle: CGameDataUsed::IsLevelUp / LevelUp.",
+      "source": "MoonMod docs/api/items-weapons.md#weapon-definitions-equip-and-upgrade-chronicle-two; chronicle_adapter.cpp UpgradeWeapon; ports/chronicle-two/moonfactory-chronicle-two.patch UpgradeWeapon",
+      "confidence": "from_code"
+    },
+    {
+      "name": "weapons.stats_set",
+      "summary": "Set bounded stats and properties on one owned weapon.",
+      "description": "Takes {id, character?, slot?} plus at least one of attack, endurance, speed, magic, durability (maximum; 0-32767 each), elem (five values 0-127), vs_monster (ten values 0-127), flags (0-65535). Changes exactly that copy, written into the save's weapon data. A new durability maximum keeps the current durability's fraction of the maximum. The strongest element is recomputed. Returns before and after.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The weapon and the new values.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "A stable weapon id: chronicle:weapon:<n> (Dark Cloud, 257-408), chronicle-two:weapon:<n> (Dark Chronicle), or a registered weapon's <mod>:<local> id."
+              },
+              "item_no": {
+                "type": "integer",
+                "minimum": 257,
+                "maximum": 408,
+                "description": "Dark Cloud: the weapon item number, instead of id."
+              },
+              "native_item_no": {
+                "type": "integer",
+                "minimum": 257,
+                "maximum": 408,
+                "description": "Same as item_no."
+              },
+              "character": {
+                "type": "string",
+                "description": "Dark Cloud: a Dark Cloud playable character id: toan, xiao, goro, ruby, ungaga, osmond, or a registered playable character's id."
+              },
+              "slot": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10,
+                "description": "Dark Cloud: the weapon slot (0-10) in that character's row; needs character."
+              },
+              "attack": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 32767
+              },
+              "endurance": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 32767
+              },
+              "speed": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 32767
+              },
+              "magic": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 32767
+              },
+              "durability": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 32767
+              },
+              "elem": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 127
+                },
+                "minItems": 5,
+                "maxItems": 5
+              },
+              "vs_monster": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 127
+                },
+                "minItems": 10,
+                "maxItems": 10
+              },
+              "flags": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 65535
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "native_item_no": {
+            "type": "integer"
+          },
+          "character": {
+            "type": "string"
+          },
+          "slot": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10
+          },
+          "previous": {
+            "type": "object"
+          },
+          "stats": {
+            "type": "object",
+            "properties": {
+              "attack": {
+                "type": "integer"
+              },
+              "endurance": {
+                "type": "integer"
+              },
+              "speed": {
+                "type": "integer"
+              },
+              "magic": {
+                "type": "integer"
+              },
+              "durability": {
+                "type": "integer"
+              },
+              "durability_current": {
+                "type": "number"
+              },
+              "flags": {
+                "type": "integer"
+              },
+              "best_elem": {
+                "type": "integer",
+                "minimum": -1,
+                "maximum": 4
+              },
+              "elem": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                }
+              },
+              "vs_monster": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                }
+              }
+            },
+            "additionalProperties": false
+          },
+          "changed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "native_item_no",
+          "character",
+          "slot",
+          "previous",
+          "stats",
+          "changed"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "The id is not a weapon; character is not a character id; slot is outside 0..10 or given without character; several copies are owned and character + slot do not single one out."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded, or the weapon is not owned."
+        },
+        {
+          "code": "invalid_argument",
+          "when": "No stat is given, an unknown field, or a value/array out of range."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "assert(game.weapons.stats_set({ id = \"chronicle:weapon:258\", character = \"toan\", slot = 0, attack = 30, elem = { 0, 20, 0, 0, 0 } }))",
+      "moonmod_notes": "Writes WEAPON_HAVE attack/endurance/speed/magic/durability/durability_f/elem/vs_monster/flags/best_elem in chara_weapons.",
+      "source": "MoonMod docs/api/items-weapons.md#weapon-definitions-chronicle; chronicle_adapter.cpp SetWeaponStats",
+      "confidence": "from_code"
+    },
+    {
+      "name": "weapons.durability_set",
+      "summary": "Set current durability on one owned weapon.",
+      "description": "Takes {id, durability, character?, slot?}. durability is a number from 0 to that copy's maximum (fractions allowed); the maximum is unchanged. Returns the previous and new values.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The weapon and its new durability.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "A stable weapon id: chronicle:weapon:<n> (Dark Cloud, 257-408), chronicle-two:weapon:<n> (Dark Chronicle), or a registered weapon's <mod>:<local> id."
+              },
+              "item_no": {
+                "type": "integer",
+                "minimum": 257,
+                "maximum": 408,
+                "description": "Dark Cloud: the weapon item number, instead of id."
+              },
+              "native_item_no": {
+                "type": "integer",
+                "minimum": 257,
+                "maximum": 408,
+                "description": "Same as item_no."
+              },
+              "character": {
+                "type": "string",
+                "description": "Dark Cloud: a Dark Cloud playable character id: toan, xiao, goro, ruby, ungaga, osmond, or a registered playable character's id."
+              },
+              "slot": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10,
+                "description": "Dark Cloud: the weapon slot (0-10) in that character's row; needs character."
+              },
+              "durability": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 32767
+              }
+            },
+            "required": [
+              "durability"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "native_item_no": {
+            "type": "integer"
+          },
+          "character": {
+            "type": "string"
+          },
+          "slot": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10
+          },
+          "previous": {
+            "type": "number"
+          },
+          "durability": {
+            "type": "number"
+          },
+          "maximum": {
+            "type": "number"
+          },
+          "changed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "native_item_no",
+          "character",
+          "slot",
+          "previous",
+          "durability",
+          "maximum",
+          "changed"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "The id is not a weapon; character is not a character id; slot is outside 0..10 or given without character; several copies are owned and character + slot do not single one out."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded, or the weapon is not owned."
+        },
+        {
+          "code": "invalid_argument",
+          "when": "durability is missing, not finite, negative, or above the copy's maximum."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "game.weapons.durability_set({ id = \"chronicle:weapon:258\", durability = 20 })",
+      "moonmod_notes": "Writes WEAPON_HAVE::durability_f, bounded by WEAPON_HAVE::durability.",
+      "source": "MoonMod docs/api/items-weapons.md#weapon-definitions-chronicle; chronicle_adapter.cpp SetWeaponDurability",
+      "confidence": "from_code"
+    },
+    {
+      "name": "weapons.abs_get",
+      "summary": "Read an owned weapon's ABS, its next-level threshold, and its synthesis points.",
+      "description": "Takes {id, character?, slot?} (Dark Chronicle: {id}). Returns the copy's level, ABS (experience) and the ABS needed for the next level, whether it is ready to upgrade (below 99 with ABS at the threshold), and Dark Cloud's synthesis count or Dark Chronicle's fusion points.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "Which owned weapon.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "A stable weapon id: chronicle:weapon:<n> (Dark Cloud, 257-408), chronicle-two:weapon:<n> (Dark Chronicle), or a registered weapon's <mod>:<local> id."
+              },
+              "item_no": {
+                "type": "integer",
+                "minimum": 257,
+                "maximum": 408,
+                "description": "Dark Cloud: the weapon item number, instead of id."
+              },
+              "native_item_no": {
+                "type": "integer",
+                "minimum": 257,
+                "maximum": 408,
+                "description": "Same as item_no."
+              },
+              "character": {
+                "type": "string",
+                "description": "Dark Cloud: a Dark Cloud playable character id: toan, xiao, goro, ruby, ungaga, osmond, or a registered playable character's id."
+              },
+              "slot": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10,
+                "description": "Dark Cloud: the weapon slot (0-10) in that character's row; needs character."
+              }
+            },
+            "additionalProperties": false,
+            "description": "Which owned weapon. With several copies owned, Dark Cloud needs both character and slot."
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "native_item_no": {
+            "type": "integer"
+          },
+          "character": {
+            "type": "string"
+          },
+          "slot": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10
+          },
+          "level": {
+            "type": "integer"
+          },
+          "abs": {
+            "type": "number"
+          },
+          "abs_max": {
+            "type": "number"
+          },
+          "ready_to_upgrade": {
+            "type": "boolean"
+          },
+          "synthesis_count": {
+            "type": "integer",
+            "description": "Dark Cloud."
+          },
+          "fusion_points": {
+            "type": "integer",
+            "description": "Dark Chronicle."
+          }
+        },
+        "required": [
+          "id",
+          "native_item_no",
+          "level",
+          "abs",
+          "abs_max",
+          "ready_to_upgrade"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "The id is not a weapon; character is not a character id; slot is outside 0..10 or given without character; several copies are owned and character + slot do not single one out."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded, or the weapon is not owned."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local abs = assert(game.weapons.abs_get({ id = \"chronicle:weapon:258\" }))\nprint(abs.abs, \"/\", abs.abs_max)",
+      "moonmod_notes": "Dark Cloud: WEAPON_HAVE::experience and GetWeaponMaxExp; Dark Chronicle: WEAPON_USED::abs.now/max and IsLevelUp.",
+      "source": "MoonMod docs/api/items-weapons.md#weapon-abs-attachments-and-build-up; chronicle_adapter.cpp GetWeaponAbs; ports/chronicle-two/moonfactory-chronicle-two.patch GetWeaponAbs",
+      "confidence": "from_code"
+    },
+    {
+      "name": "weapons.abs_add",
+      "summary": "Grant ABS to an owned weapon; in Dark Cloud a negative amount takes unspent ABS away.",
+      "description": "Takes {id, amount, character?, slot?}. Dark Cloud: amount is -32767..32767, not 0; the result is clamped to 0..max(threshold, 32767), so ABS never goes below 0 and a level is never taken; the weapon does not level up by itself (use weapons.upgrade). Dark Chronicle: amount 1..32767, added through the game's own absorption routine. The result's added is the change actually made (negative when taken away).",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The weapon and the ABS.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "A stable weapon id: chronicle:weapon:<n> (Dark Cloud, 257-408), chronicle-two:weapon:<n> (Dark Chronicle), or a registered weapon's <mod>:<local> id."
+              },
+              "item_no": {
+                "type": "integer",
+                "minimum": 257,
+                "maximum": 408,
+                "description": "Dark Cloud: the weapon item number, instead of id."
+              },
+              "native_item_no": {
+                "type": "integer",
+                "minimum": 257,
+                "maximum": 408,
+                "description": "Same as item_no."
+              },
+              "character": {
+                "type": "string",
+                "description": "Dark Cloud: a Dark Cloud playable character id: toan, xiao, goro, ruby, ungaga, osmond, or a registered playable character's id."
+              },
+              "slot": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10,
+                "description": "Dark Cloud: the weapon slot (0-10) in that character's row; needs character."
+              },
+              "amount": {
+                "type": "integer",
+                "minimum": -32767,
+                "maximum": 32767,
+                "description": "Not 0; negative only in Dark Cloud."
+              }
+            },
+            "required": [
+              "amount"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "native_item_no": {
+            "type": "integer"
+          },
+          "character": {
+            "type": "string"
+          },
+          "slot": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10
+          },
+          "level": {
+            "type": "integer"
+          },
+          "previous_abs": {
+            "type": "number"
+          },
+          "abs": {
+            "type": "number"
+          },
+          "abs_max": {
+            "type": "number"
+          },
+          "added": {
+            "type": "number"
+          },
+          "changed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "native_item_no",
+          "level",
+          "previous_abs",
+          "abs",
+          "abs_max",
+          "added",
+          "changed"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "The id is not a weapon; character is not a character id; slot is outside 0..10 or given without character; several copies are owned and character + slot do not single one out."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded, or the weapon is not owned."
+        },
+        {
+          "code": "invalid_argument",
+          "when": "amount is missing, 0, not an integer or out of range."
+        }
+      ],
+      "emits": [
+        "game.weapon.abs_gained"
+      ],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local r = assert(game.weapons.abs_add({ id = \"chronicle:weapon:258\", amount = 50 }))\nprint(r.abs, r.abs_max)",
+      "moonmod_notes": "Dark Cloud: writes WEAPON_HAVE::experience directly; Dark Chronicle: WEAPON_USED::abs.AddPoint.",
+      "source": "MoonMod docs/api/items-weapons.md#weapon-abs-attachments-and-build-up; chronicle_adapter.cpp AddWeaponAbs; ports/chronicle-two/moonfactory-chronicle-two.patch AddWeaponAbs",
+      "confidence": "from_code"
+    },
+    {
+      "name": "weapons.attachments_get",
+      "summary": "Read the attachments fitted to an owned weapon, or its synthesis capacity.",
+      "description": "Takes {id, character?, slot?} (Dark Chronicle: {id}). Dark Cloud: one record per socket the weapon's definition has (0-6), with the attachment's id and the attack/endurance/speed/magic it adds (and a SynthSphere's source weapon and level). Dark Chronicle: the fusion points left, the stats and eight attributes, and the attachments this API has synthesized into it this session.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "Which owned weapon.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "A stable weapon id: chronicle:weapon:<n> (Dark Cloud, 257-408), chronicle-two:weapon:<n> (Dark Chronicle), or a registered weapon's <mod>:<local> id."
+              },
+              "item_no": {
+                "type": "integer",
+                "minimum": 257,
+                "maximum": 408,
+                "description": "Dark Cloud: the weapon item number, instead of id."
+              },
+              "native_item_no": {
+                "type": "integer",
+                "minimum": 257,
+                "maximum": 408,
+                "description": "Same as item_no."
+              },
+              "character": {
+                "type": "string",
+                "description": "Dark Cloud: a Dark Cloud playable character id: toan, xiao, goro, ruby, ungaga, osmond, or a registered playable character's id."
+              },
+              "slot": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10,
+                "description": "Dark Cloud: the weapon slot (0-10) in that character's row; needs character."
+              }
+            },
+            "additionalProperties": false,
+            "description": "Which owned weapon. With several copies owned, Dark Cloud needs both character and slot."
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "native_item_no": {
+            "type": "integer"
+          },
+          "character": {
+            "type": "string"
+          },
+          "slot": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10
+          },
+          "socket_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "occupied_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "slot": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 5
+                },
+                "occupied": {
+                  "type": "boolean"
+                },
+                "item_no": {
+                  "oneOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "id": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "attack": {
+                  "type": "integer"
+                },
+                "endurance": {
+                  "type": "integer"
+                },
+                "speed": {
+                  "type": "integer"
+                },
+                "magic": {
+                  "type": "integer"
+                },
+                "sphere_weapon_no": {
+                  "type": "integer"
+                },
+                "sphere_level": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "slot",
+                "occupied",
+                "item_no",
+                "id"
+              ]
+            }
+          },
+          "level": {
+            "type": "integer"
+          },
+          "fusion_points": {
+            "type": "integer"
+          },
+          "stats": {
+            "type": "object"
+          },
+          "attributes": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "native_item_no",
+          "socket_count",
+          "occupied_count",
+          "attachments"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "The id is not a weapon; character is not a character id; slot is outside 0..10 or given without character; several copies are owned and character + slot do not single one out."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded, or the weapon is not owned."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local a = assert(game.weapons.attachments_get({ id = \"chronicle:weapon:258\" }))\nprint(a.occupied_count, \"/\", a.socket_count)",
+      "moonmod_notes": "Dark Cloud: WEAPON_HAVE::attach[0..hole_num); Dark Chronicle: WEAPON_USED plus g_synthesized_weapon_attachments.",
+      "source": "MoonMod docs/api/items-weapons.md#weapon-abs-attachments-and-build-up; chronicle_adapter.cpp GetWeaponAttachments; ports/chronicle-two/moonfactory-chronicle-two.patch GetWeaponAttachments",
+      "confidence": "from_code"
+    },
+    {
+      "name": "weapons.attachment_insert",
+      "summary": "Fit an attachment into an owned weapon's socket, or synthesize one into it.",
+      "description": "Dark Cloud takes {id, attachment_id, attachment_slot?, character?, slot?}: attachment_id is an attachment item (81-131); the attachment is made from its definition's stats, elements and vs-monster values and put in attachment_slot (overwriting what is there) or the first empty socket. It is not taken from the attachment bag. Dark Chronicle takes {id, attachment_id, cost?}: spends cost fusion points (default 1, 0 when none are left; 0-99) and adds the attachment's (or the item's spectrumized) stats and attributes into the weapon permanently, within the game's limits.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The weapon and the attachment.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "A stable weapon id: chronicle:weapon:<n> (Dark Cloud, 257-408), chronicle-two:weapon:<n> (Dark Chronicle), or a registered weapon's <mod>:<local> id."
+              },
+              "item_no": {
+                "type": "integer",
+                "minimum": 257,
+                "maximum": 408,
+                "description": "Dark Cloud: the weapon item number, instead of id."
+              },
+              "native_item_no": {
+                "type": "integer",
+                "minimum": 257,
+                "maximum": 408,
+                "description": "Same as item_no."
+              },
+              "character": {
+                "type": "string",
+                "description": "Dark Cloud: a Dark Cloud playable character id: toan, xiao, goro, ruby, ungaga, osmond, or a registered playable character's id."
+              },
+              "slot": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10,
+                "description": "Dark Cloud: the weapon slot (0-10) in that character's row; needs character."
+              },
+              "attachment_id": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                ]
+              },
+              "attachment_slot": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 5,
+                "description": "Dark Cloud."
+              },
+              "cost": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 99,
+                "description": "Dark Chronicle."
+              }
+            },
+            "required": [
+              "attachment_id"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "native_item_no": {
+            "type": "integer"
+          },
+          "character": {
+            "type": "string"
+          },
+          "slot": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10
+          },
+          "attachment_slot": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "attachment_item_no": {
+            "type": "integer"
+          },
+          "inserted": {
+            "type": "boolean",
+            "const": true
+          },
+          "fusion_points": {
+            "type": "integer"
+          },
+          "changed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "native_item_no",
+          "attachment_slot",
+          "attachment_item_no",
+          "inserted"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "The id is not a weapon; character is not a character id; slot is outside 0..10 or given without character; several copies are owned and character + slot do not single one out."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded, or the weapon is not owned."
+        },
+        {
+          "code": "invalid_argument",
+          "when": "attachment_id is not an attachment (Dark Cloud) or item; attachment_slot outside the weapon's sockets; cost out of range."
+        },
+        {
+          "code": "failed",
+          "when": "The weapon has no sockets or all are full; Dark Chronicle: not enough fusion points."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "assert(game.weapons.attachment_insert({ id = \"chronicle:weapon:258\", attachment_id = \"chronicle:item:90\" }))",
+      "moonmod_notes": "Dark Cloud: fills WEAPON_HAVE::attach[hole] from GetAttachData and sets attach_kind; Dark Chronicle: adds CDataAttach status/attribute or etcitem_spectol_table, CheckParamLimmit, fusion_point -= cost.",
+      "source": "MoonMod docs/api/items-weapons.md#weapon-abs-attachments-and-build-up; chronicle_adapter.cpp InsertWeaponAttachment; ports/chronicle-two/moonfactory-chronicle-two.patch InsertWeaponAttachment",
+      "confidence": "from_code"
+    },
+    {
+      "name": "weapons.attachment_remove",
+      "summary": "Take a fitted attachment off an owned weapon back to the attachment bag.",
+      "description": "Takes {id, attachment_slot, character?, slot?}. Moves the attachment in that socket, with its stats, into the first free cell of the 40-cell attachment bag. Dark Chronicle has no removable attachments (unsupported).",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The weapon and socket.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "A stable weapon id: chronicle:weapon:<n> (Dark Cloud, 257-408), chronicle-two:weapon:<n> (Dark Chronicle), or a registered weapon's <mod>:<local> id."
+              },
+              "item_no": {
+                "type": "integer",
+                "minimum": 257,
+                "maximum": 408,
+                "description": "Dark Cloud: the weapon item number, instead of id."
+              },
+              "native_item_no": {
+                "type": "integer",
+                "minimum": 257,
+                "maximum": 408,
+                "description": "Same as item_no."
+              },
+              "character": {
+                "type": "string",
+                "description": "Dark Cloud: a Dark Cloud playable character id: toan, xiao, goro, ruby, ungaga, osmond, or a registered playable character's id."
+              },
+              "slot": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10,
+                "description": "Dark Cloud: the weapon slot (0-10) in that character's row; needs character."
+              },
+              "attachment_slot": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 5
+              }
+            },
+            "required": [
+              "attachment_slot"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "native_item_no": {
+            "type": "integer"
+          },
+          "character": {
+            "type": "string"
+          },
+          "slot": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10
+          },
+          "attachment_slot": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 5
+          },
+          "attachment_item_no": {
+            "type": "integer"
+          },
+          "bag_slot": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 39
+          },
+          "removed": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "id",
+          "native_item_no",
+          "character",
+          "slot",
+          "attachment_slot",
+          "attachment_item_no",
+          "bag_slot",
+          "removed"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "The id is not a weapon; character is not a character id; slot is outside 0..10 or given without character; several copies are owned and character + slot do not single one out."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded, or the weapon is not owned."
+        },
+        {
+          "code": "invalid_argument",
+          "when": "attachment_slot is missing or outside the weapon's sockets."
+        },
+        {
+          "code": "failed",
+          "when": "The socket is empty, or the attachment bag is full."
+        },
+        {
+          "code": "unsupported",
+          "when": "Dark Chronicle."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "assert(game.weapons.attachment_remove({ id = \"chronicle:weapon:258\", attachment_slot = 0 }))",
+      "moonmod_notes": "Copies WEAPON_HAVE::attach[hole] into the ATTACH_LIST bag in consumable_items and clears it.",
+      "source": "MoonMod docs/api/items-weapons.md#weapon-abs-attachments-and-build-up; chronicle_adapter.cpp RemoveWeaponAttachment",
+      "confidence": "from_code"
+    },
+    {
+      "name": "weapons.build_up_list",
+      "summary": "List a weapon's build-up targets, native and mod-registered.",
+      "description": "Takes a weapon id, number or selector. Dark Cloud: every weapon of the same owner whose chain position is set in this weapon's build-up masks, then targets mods registered. Dark Chronicle: the definition's three build-up targets (with the monster each requires) and mods' additions. Works without a save.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "weapon",
+          "required": true,
+          "description": "Which weapon.",
+          "schema": {
+            "oneOf": [
+              {
+                "type": "string",
+                "description": "A stable weapon id: chronicle:weapon:<n> (Dark Cloud, 257-408), chronicle-two:weapon:<n> (Dark Chronicle), or a registered weapon's <mod>:<local> id."
+              },
+              {
+                "type": "integer",
+                "minimum": 257,
+                "maximum": 408,
+                "description": "Dark Cloud weapon item number."
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "A stable weapon id: chronicle:weapon:<n> (Dark Cloud, 257-408), chronicle-two:weapon:<n> (Dark Chronicle), or a registered weapon's <mod>:<local> id."
+                  },
+                  "item_no": {
+                    "type": "integer",
+                    "minimum": 257,
+                    "maximum": 408,
+                    "description": "Dark Cloud: the weapon item number, instead of id."
+                  },
+                  "native_item_no": {
+                    "type": "integer",
+                    "minimum": 257,
+                    "maximum": 408,
+                    "description": "Same as item_no."
+                  },
+                  "character": {
+                    "type": "string",
+                    "description": "Dark Cloud: a Dark Cloud playable character id: toan, xiao, goro, ruby, ungaga, osmond, or a registered playable character's id."
+                  },
+                  "slot": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10,
+                    "description": "Dark Cloud: the weapon slot (0-10) in that character's row; needs character."
+                  }
+                },
+                "additionalProperties": false,
+                "description": "Which owned weapon. With several copies owned, Dark Cloud needs both character and slot."
+              }
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "native_item_no": {
+            "type": "integer"
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "native_item_no": {
+                  "type": "integer"
+                },
+                "chain_position": {
+                  "type": "integer"
+                },
+                "slot": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 2
+                },
+                "required_monster": {
+                  "type": "integer"
+                },
+                "source": {
+                  "type": "string",
+                  "enum": [
+                    "native",
+                    "mod"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "native_item_no",
+                "source"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "id",
+          "native_item_no",
+          "targets"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not one weapon id/number/selector."
+        },
+        {
+          "code": "failed",
+          "when": "The definition is unavailable."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "for _, t in ipairs(assert(game.weapons.build_up_list(\"chronicle:weapon:258\")).targets) do print(t.id, t.source) end",
+      "moonmod_notes": "Dark Cloud: WEAPON_DATA buildup_mask0/1 against each weapon's chain_pos, plus g_mod_weapon_buildups; Dark Chronicle: CDataWeapon::buildup_weapon[3].",
+      "source": "MoonMod docs/api/items-weapons.md#weapon-abs-attachments-and-build-up; chronicle_adapter.cpp ListWeaponBuildUps; ports/chronicle-two/moonfactory-chronicle-two.patch ListWeaponBuildUps",
+      "confidence": "from_code"
+    },
+    {
+      "name": "weapons.build_up_register",
+      "summary": "Register a build-up path from a source weapon to a target weapon.",
+      "description": "Takes {from, to}: two different weapons (built-in or registered). Dark Cloud: both must belong to the same character; the target's chain position is set in the source's build-up mask, and a registered target (which the native chains cannot reach) is added to the engine's own build-up list. Dark Chronicle: the target fills the source's first free build-up slot of three (the third is overwritten when all are full). Registering the same pair twice is harmless. The path lasts for the session; a mod that registers build-ups cannot be turned off until restart.",
+      "phase": "content",
+      "permission": "content.register",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The source and target.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "description": "A stable weapon id: chronicle:weapon:<n> (Dark Cloud, 257-408), chronicle-two:weapon:<n> (Dark Chronicle), or a registered weapon's <mod>:<local> id."
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 257,
+                    "maximum": 408,
+                    "description": "Dark Cloud weapon item number."
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "description": "A stable weapon id: chronicle:weapon:<n> (Dark Cloud, 257-408), chronicle-two:weapon:<n> (Dark Chronicle), or a registered weapon's <mod>:<local> id."
+                      },
+                      "item_no": {
+                        "type": "integer",
+                        "minimum": 257,
+                        "maximum": 408,
+                        "description": "Dark Cloud: the weapon item number, instead of id."
+                      },
+                      "native_item_no": {
+                        "type": "integer",
+                        "minimum": 257,
+                        "maximum": 408,
+                        "description": "Same as item_no."
+                      },
+                      "character": {
+                        "type": "string",
+                        "description": "Dark Cloud: a Dark Cloud playable character id: toan, xiao, goro, ruby, ungaga, osmond, or a registered playable character's id."
+                      },
+                      "slot": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10,
+                        "description": "Dark Cloud: the weapon slot (0-10) in that character's row; needs character."
+                      }
+                    },
+                    "additionalProperties": false,
+                    "description": "Which owned weapon. With several copies owned, Dark Cloud needs both character and slot."
+                  }
+                ]
+              },
+              "to": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "description": "A stable weapon id: chronicle:weapon:<n> (Dark Cloud, 257-408), chronicle-two:weapon:<n> (Dark Chronicle), or a registered weapon's <mod>:<local> id."
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 257,
+                    "maximum": 408,
+                    "description": "Dark Cloud weapon item number."
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "description": "A stable weapon id: chronicle:weapon:<n> (Dark Cloud, 257-408), chronicle-two:weapon:<n> (Dark Chronicle), or a registered weapon's <mod>:<local> id."
+                      },
+                      "item_no": {
+                        "type": "integer",
+                        "minimum": 257,
+                        "maximum": 408,
+                        "description": "Dark Cloud: the weapon item number, instead of id."
+                      },
+                      "native_item_no": {
+                        "type": "integer",
+                        "minimum": 257,
+                        "maximum": 408,
+                        "description": "Same as item_no."
+                      },
+                      "character": {
+                        "type": "string",
+                        "description": "Dark Cloud: a Dark Cloud playable character id: toan, xiao, goro, ruby, ungaga, osmond, or a registered playable character's id."
+                      },
+                      "slot": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10,
+                        "description": "Dark Cloud: the weapon slot (0-10) in that character's row; needs character."
+                      }
+                    },
+                    "additionalProperties": false,
+                    "description": "Which owned weapon. With several copies owned, Dark Cloud needs both character and slot."
+                  }
+                ]
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "from_item_no": {
+            "type": "integer"
+          },
+          "to_item_no": {
+            "type": "integer"
+          },
+          "registered": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "from_item_no",
+          "to_item_no",
+          "registered"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "from/to missing, not weapons, or the same weapon; Dark Cloud: different owners."
+        },
+        {
+          "code": "failed",
+          "when": "A definition is unavailable."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": {
+        "kind": "weapon_buildup_patch",
+        "note": "Noktus's weapon_buildup_patch (gameplay/items/buildup.patch.json): links from one weapon into another of the same character, each with what it needs; remove: true takes a link out. A new weapon can also list builds_from and builds_into in its own document.",
+        "example": {
+          "schema_version": 2,
+          "kind": "weapon_buildup_patch",
+          "links": [
+            {
+              "from": "vanilla:weapon_dagger",
+              "into": "my_mod:moonblade",
+              "needs": {
+                "attack": 30,
+                "magic": 20
+              }
+            }
+          ]
+        }
+      },
+      "example": "assert(game.weapons.build_up_register({ from = \"chronicle:weapon:258\", to = blade.id }))",
+      "moonmod_notes": "Dark Cloud: ORs 1 << (chain_pos - 2) into buildup_mask0 (or chain_pos - 21 into mask1), AddMoonModBuildUp for registered targets; Dark Chronicle: CDataWeapon::buildup_weapon[].",
+      "source": "MoonMod docs/api/items-weapons.md#weapon-abs-attachments-and-build-up; chronicle_adapter.cpp RegisterWeaponBuildUp; ports/chronicle-two/moonfactory-chronicle-two.patch RegisterWeaponBuildUp",
+      "confidence": "from_code"
+    },
+    {
+      "name": "weapons.synthesize",
+      "summary": "Break a level 5+ owned weapon into a SynthSphere attachment.",
+      "description": "Takes {id, character?, slot?}. The weapon must not be the one equipped and must be at least level 5; the attachment bag needs a free cell. A SynthSphere carrying 60% of the weapon's attack, endurance, speed, magic, elements and vs-monster values (and its item number, flags and level) goes into the bag, and the weapon slot is emptied. Dark Chronicle uses weapons.spectrumize instead (unsupported).",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "Which owned weapon.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "A stable weapon id: chronicle:weapon:<n> (Dark Cloud, 257-408), chronicle-two:weapon:<n> (Dark Chronicle), or a registered weapon's <mod>:<local> id."
+              },
+              "item_no": {
+                "type": "integer",
+                "minimum": 257,
+                "maximum": 408,
+                "description": "Dark Cloud: the weapon item number, instead of id."
+              },
+              "native_item_no": {
+                "type": "integer",
+                "minimum": 257,
+                "maximum": 408,
+                "description": "Same as item_no."
+              },
+              "character": {
+                "type": "string",
+                "description": "Dark Cloud: a Dark Cloud playable character id: toan, xiao, goro, ruby, ungaga, osmond, or a registered playable character's id."
+              },
+              "slot": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10,
+                "description": "Dark Cloud: the weapon slot (0-10) in that character's row; needs character."
+              }
+            },
+            "additionalProperties": false,
+            "description": "Which owned weapon. With several copies owned, Dark Cloud needs both character and slot."
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "native_item_no": {
+            "type": "integer"
+          },
+          "character": {
+            "type": "string"
+          },
+          "slot": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10
+          },
+          "sphere_item_no": {
+            "type": "integer"
+          },
+          "bag_slot": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 39
+          },
+          "synthesized": {
+            "type": "boolean",
+            "const": true
+          },
+          "changed": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "id",
+          "native_item_no",
+          "character",
+          "slot",
+          "sphere_item_no",
+          "bag_slot",
+          "synthesized",
+          "changed"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "The id is not a weapon; character is not a character id; slot is outside 0..10 or given without character; several copies are owned and character + slot do not single one out."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded, or the weapon is not owned."
+        },
+        {
+          "code": "failed",
+          "when": "The weapon is equipped, below level 5, or the attachment bag is full."
+        },
+        {
+          "code": "unsupported",
+          "when": "Dark Chronicle."
+        }
+      ],
+      "emits": [
+        "game.weapon.built_up",
+        "game.weapon.broken"
+      ],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local r = assert(game.weapons.synthesize({ id = \"chronicle:weapon:258\", character = \"toan\", slot = 2 }))\nprint(\"sphere in bag cell\", r.bag_slot)",
+      "moonmod_notes": "WeaponStatusBreakEnable(target), then an ATTACH_LIST with ITEM_ATTACH_SYNTHESIS_SPHERE into the consumable_items board and the WEAPON_HAVE cleared.",
+      "source": "MoonMod docs/api/items-weapons.md#weapon-abs-attachments-and-build-up; chronicle_adapter.cpp SynthesizeWeapon",
+      "confidence": "from_code"
+    },
+    {
+      "name": "weapons.spectrumize",
+      "summary": "Spectrumize an owned, unequipped weapon into a synthesizable item (Dark Chronicle).",
+      "description": "Takes {id}. The weapon must be in the inventory bag and not equipped by Max or Monica. It becomes the game's spectrumized item (SynthDrop) in the same place, carrying its stats as the game computes. Dark Cloud uses weapons.synthesize instead (unsupported).",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "Which weapon.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "A stable weapon id: chronicle:weapon:<n> (Dark Cloud, 257-408), chronicle-two:weapon:<n> (Dark Chronicle), or a registered weapon's <mod>:<local> id."
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "native_item_no": {
+            "type": "integer"
+          },
+          "spectrumized_item_no": {
+            "type": "integer"
+          },
+          "spectrumized": {
+            "type": "boolean",
+            "const": true
+          },
+          "changed": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "id",
+          "native_item_no",
+          "spectrumized_item_no",
+          "spectrumized",
+          "changed"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not a weapon id."
+        },
+        {
+          "code": "failed",
+          "when": "No save; the weapon is equipped or not in the bag."
+        },
+        {
+          "code": "unsupported",
+          "when": "Dark Cloud."
+        }
+      ],
+      "emits": [
+        "game.weapon.built_up",
+        "game.weapon.broken"
+      ],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local r = assert(game.weapons.spectrumize({ id = \"chronicle-two:weapon:80\" }))\nprint(r.spectrumized_item_no)",
+      "moonmod_notes": "CGameDataUsed::ToSpectolTrans(&spectol, 1) on the owned weapon, replacing it in place.",
+      "source": "MoonMod docs/api/items-weapons.md#weapon-abs-attachments-and-build-up; ports/chronicle-two/moonfactory-chronicle-two.patch SpectrumizeWeapon",
+      "confidence": "from_code"
+    }
+  ],
+  "events": [
+    {
+      "name": "game.weapon.upgraded",
+      "summary": "A weapons.upgrade call levelled a weapon up.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "payload": {
+        "type": "object",
+        "description": "The weapons.upgrade result (id, native_item_no, character, slot, previous_level, level, stats, ...). Plus source_mod (the calling mod) and frame.",
+        "required": [
+          "id",
+          "native_item_no",
+          "previous_level",
+          "level",
+          "source_mod",
+          "frame"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "native_item_no": {
+            "type": "integer"
+          },
+          "character": {
+            "type": "string"
+          },
+          "slot": {
+            "type": "integer"
+          },
+          "previous_level": {
+            "type": "integer"
+          },
+          "level": {
+            "type": "integer"
+          },
+          "changed": {
+            "type": "boolean",
+            "const": true
+          },
+          "source_mod": {
+            "type": "string"
+          },
+          "frame": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "when": "After a weapons.upgrade that changed the weapon, queued for every mod at the next runtime pump. A level-up done in the game's own menus does not send it."
+    },
+    {
+      "name": "game.weapon.equipped",
+      "summary": "A weapons.equip call changed a character's weapon.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "payload": {
+        "type": "object",
+        "required": [
+          "id",
+          "native_item_no",
+          "character",
+          "changed",
+          "source_mod",
+          "frame"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "item_no": {
+            "type": "integer"
+          },
+          "native_item_no": {
+            "type": "integer"
+          },
+          "character": {
+            "type": "string"
+          },
+          "previous_slot": {
+            "type": "integer"
+          },
+          "slot": {
+            "type": "integer"
+          },
+          "previous_item_no": {
+            "type": "integer"
+          },
+          "equipped": {
+            "type": "boolean",
+            "const": true
+          },
+          "changed": {
+            "type": "boolean",
+            "const": true
+          },
+          "source_mod": {
+            "type": "string"
+          },
+          "frame": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "when": "After a weapons.equip with changed = true, queued for every mod at the next runtime pump. Equipping in the game's menus does not send it."
+    },
+    {
+      "name": "game.weapon.menu_action",
+      "summary": "The player pressed a mod's button on the weapon menu.",
+      "games": [
+        "dc1"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "The button's id."
+          },
+          "id": {
+            "type": "string",
+            "description": "The weapon under the cursor."
+          },
+          "item_no": {
+            "type": "integer"
+          },
+          "character": {
+            "type": "string"
+          },
+          "slot": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10
+          },
+          "level": {
+            "type": "integer"
+          },
+          "abs": {
+            "type": "integer"
+          },
+          "source_mod": {
+            "type": "string",
+            "description": "The mod whose button it is."
+          },
+          "frame": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "action",
+          "id",
+          "item_no",
+          "character",
+          "slot",
+          "level",
+          "abs",
+          "source_mod",
+          "frame"
+        ],
+        "additionalProperties": false
+      },
+      "when": "When the player presses a row added by weapons.menu_actions_set, queued and delivered to every mod at the next runtime pump; a mod should check source_mod is itself."
+    },
+    {
+      "name": "game.weapon.abs_gained",
+      "summary": "A weapons.abs_add call gave a weapon ABS.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "payload": {
+        "type": "object",
+        "required": [
+          "id",
+          "native_item_no",
+          "added",
+          "abs",
+          "source_mod",
+          "frame"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "native_item_no": {
+            "type": "integer"
+          },
+          "character": {
+            "type": "string"
+          },
+          "slot": {
+            "type": "integer"
+          },
+          "level": {
+            "type": "integer"
+          },
+          "previous_abs": {
+            "type": "number"
+          },
+          "abs": {
+            "type": "number"
+          },
+          "abs_max": {
+            "type": "number"
+          },
+          "added": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "changed": {
+            "type": "boolean",
+            "const": true
+          },
+          "source_mod": {
+            "type": "string"
+          },
+          "frame": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "when": "After a weapons.abs_add that added more than 0, queued for every mod at the next runtime pump. Not sent for a negative amount, nor for ABS earned by fighting."
+    },
+    {
+      "name": "game.weapon.built_up",
+      "summary": "A weapon was synthesized into a SynthSphere or spectrumized.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "payload": {
+        "type": "object",
+        "required": [
+          "id",
+          "native_item_no",
+          "changed",
+          "source_mod",
+          "frame"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "native_item_no": {
+            "type": "integer"
+          },
+          "character": {
+            "type": "string"
+          },
+          "slot": {
+            "type": "integer"
+          },
+          "sphere_item_no": {
+            "type": "integer"
+          },
+          "bag_slot": {
+            "type": "integer"
+          },
+          "synthesized": {
+            "type": "boolean",
+            "const": true
+          },
+          "spectrumized_item_no": {
+            "type": "integer"
+          },
+          "spectrumized": {
+            "type": "boolean",
+            "const": true
+          },
+          "changed": {
+            "type": "boolean",
+            "const": true
+          },
+          "source_mod": {
+            "type": "string"
+          },
+          "frame": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "when": "After a successful weapons.synthesize or weapons.spectrumize (same payload as game.weapon.broken, sent just before it), queued for every mod at the next runtime pump. A native build-up in the game's menus does not send it."
+    },
+    {
+      "name": "game.weapon.broken",
+      "summary": "A weapon was status-broken (synthesized) or spectrumized.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "payload": {
+        "type": "object",
+        "required": [
+          "id",
+          "native_item_no",
+          "changed",
+          "source_mod",
+          "frame"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "native_item_no": {
+            "type": "integer"
+          },
+          "character": {
+            "type": "string"
+          },
+          "slot": {
+            "type": "integer"
+          },
+          "sphere_item_no": {
+            "type": "integer"
+          },
+          "bag_slot": {
+            "type": "integer"
+          },
+          "synthesized": {
+            "type": "boolean",
+            "const": true
+          },
+          "spectrumized_item_no": {
+            "type": "integer"
+          },
+          "spectrumized": {
+            "type": "boolean",
+            "const": true
+          },
+          "changed": {
+            "type": "boolean",
+            "const": true
+          },
+          "source_mod": {
+            "type": "string"
+          },
+          "frame": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "when": "After a successful weapons.synthesize or weapons.spectrumize, right after game.weapon.built_up, queued for every mod at the next runtime pump. A weapon breaking from wear in combat does not send it."
+    }
+  ]
+}

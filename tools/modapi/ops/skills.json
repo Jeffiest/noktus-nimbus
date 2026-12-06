@@ -1,0 +1,762 @@
+{
+  "schema_version": 1,
+  "kind": "api_domain",
+  "domain": "skills",
+  "summary": "Mod-owned skill trees: nodes with ranks and prerequisites, kept in the mod's save data, with an optional bonus to damage dealt to enemies.",
+  "operations": [
+    {
+      "name": "skills.list",
+      "summary": "Every skill node of this mod's trees, with rank, prerequisites and availability.",
+      "description": "Takes no arguments (or {id}, which then behaves as skills.get). Returns every node of every tree this mod has registered, tree by tree in id order, nodes in registration order, each with its current rank, whether it is unlocked (rank > 0), whether its prerequisites are met and whether it can be trained further. Only the calling mod's trees are visible.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "skills": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "Qualified node id, mod:tree.node."
+                },
+                "tree_id": {
+                  "type": "string",
+                  "description": "mod:tree."
+                },
+                "tree_title": {
+                  "type": "string"
+                },
+                "id_local": {
+                  "type": "string",
+                  "description": "The node's id within its tree."
+                },
+                "title": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "rank": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 99
+                },
+                "max_rank": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 99
+                },
+                "effects": {
+                  "type": "object",
+                  "properties": {
+                    "enemy_damage_per_rank": {
+                      "type": "number"
+                    }
+                  }
+                },
+                "unlocked": {
+                  "type": "boolean",
+                  "description": "rank > 0."
+                },
+                "prerequisites_met": {
+                  "type": "boolean"
+                },
+                "available": {
+                  "type": "boolean",
+                  "description": "Below max rank and every prerequisite met."
+                },
+                "prerequisites": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "required_rank": {
+                        "type": "integer"
+                      },
+                      "rank": {
+                        "type": "integer"
+                      },
+                      "met": {
+                        "type": "boolean"
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "id",
+                      "required_rank",
+                      "rank",
+                      "met"
+                    ]
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "tree_id",
+                "tree_title",
+                "id_local",
+                "title",
+                "description",
+                "rank",
+                "max_rank",
+                "effects",
+                "unlocked",
+                "prerequisites_met",
+                "available",
+                "prerequisites"
+              ]
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "skills"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "An argument other than {id = string}."
+        },
+        {
+          "code": "failed",
+          "when": "The stored skill data is invalid."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "for _, node in ipairs(assert(game.skills.list()).skills) do\n  print(node.id, node.rank .. \"/\" .. node.max_rank)\nend",
+      "moonmod_notes": "Runtime-side GetSkills over the mod's storage key __moonmod_skills_v1 ({tree: {definition, ranks}}).",
+      "source": "MoonMod docs/api/runtime.md#skill-trees-skills; lua_runtime.cpp GetSkills",
+      "confidence": "from_code"
+    },
+    {
+      "name": "skills.get",
+      "summary": "One skill node of this mod, by tree_id.node_id.",
+      "description": "Takes {id} with the node's id as tree_id.node_id (or prefixed with this mod's id). Returns that node's view, the same record skills.list gives. Without an argument it returns the whole list, as skills.list does.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The node.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "maxLength": 64,
+                "description": "tree_id.node_id, local or prefixed with this mod's id and ':'."
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Qualified node id, mod:tree.node."
+          },
+          "tree_id": {
+            "type": "string",
+            "description": "mod:tree."
+          },
+          "tree_title": {
+            "type": "string"
+          },
+          "id_local": {
+            "type": "string",
+            "description": "The node's id within its tree."
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "rank": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 99
+          },
+          "max_rank": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 99
+          },
+          "effects": {
+            "type": "object",
+            "properties": {
+              "enemy_damage_per_rank": {
+                "type": "number"
+              }
+            }
+          },
+          "unlocked": {
+            "type": "boolean",
+            "description": "rank > 0."
+          },
+          "prerequisites_met": {
+            "type": "boolean"
+          },
+          "available": {
+            "type": "boolean",
+            "description": "Below max rank and every prerequisite met."
+          },
+          "prerequisites": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "required_rank": {
+                  "type": "integer"
+                },
+                "rank": {
+                  "type": "integer"
+                },
+                "met": {
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "required_rank",
+                "rank",
+                "met"
+              ]
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "tree_id",
+          "tree_title",
+          "id_local",
+          "title",
+          "description",
+          "rank",
+          "max_rank",
+          "effects",
+          "unlocked",
+          "prerequisites_met",
+          "available",
+          "prerequisites"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not {id = string}, the id names another mod, or is not tree.node within 64 bytes."
+        },
+        {
+          "code": "failed",
+          "when": "No registered node has that id, or the stored data is invalid."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local node = assert(game.skills.get({id = \"combat.focus\"}))\nprint(node.rank, node.available)",
+      "moonmod_notes": "Runtime-side GetSkills: finds the tree whose id prefixes the node id.",
+      "source": "MoonMod docs/api/runtime.md#skill-trees-skills; lua_runtime.cpp GetSkills",
+      "confidence": "from_code"
+    },
+    {
+      "name": "skills.register",
+      "summary": "Register a skill tree of this mod: nodes with max ranks, prerequisites and an optional damage effect.",
+      "description": "Takes {id, title, description?, skills}. The tree id is 1-32 of ASCII letters, digits, '.', '_' and '-' (local, or with this mod's prefix); title 1-128 bytes, description at most 2048. skills holds 1-128 nodes: id 1-24 bytes, title 1-128, description at most 1024, max_rank 1-99, up to 32 prerequisites {id, rank} naming other nodes of the same tree at a rank from 1 to that node's max_rank, with no cycles, and effects.enemy_damage_per_rank, a finite number 0-1 that adds that fraction per rank to the hero's positive outgoing damage to enemies (stacking multiplicatively in mod/skill id order after registered damage formulas; zero damage stays zero). A mod may have 32 trees. Trees and ranks are kept in the mod's own save data (they persist across sessions and are not removed when the mod unloads; the Mod Manager still shows them). Registering the same definition again is a no-op; a definition that only appends nodes (existing nodes keep their order, id, max rank and prerequisites) updates the tree and gives new nodes rank 0; any other change fails. New nodes start at rank 0.",
+      "phase": "content",
+      "permission": "content.register",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The tree.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32,
+                "pattern": "^[A-Za-z0-9._-]+$"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "description": {
+                "type": "string",
+                "maxLength": 2048
+              },
+              "skills": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 128,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 24,
+                      "pattern": "^[A-Za-z0-9._-]+$"
+                    },
+                    "title": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "description": {
+                      "type": "string",
+                      "maxLength": 1024
+                    },
+                    "max_rank": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 99
+                    },
+                    "prerequisites": {
+                      "type": "array",
+                      "maxItems": 32,
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "description": "Another node of this tree."
+                          },
+                          "rank": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 99
+                          }
+                        },
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "rank"
+                        ]
+                      }
+                    },
+                    "effects": {
+                      "type": "object",
+                      "properties": {
+                        "enemy_damage_per_rank": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "title",
+                    "max_rank"
+                  ]
+                }
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "title",
+              "skills"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "skills": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "status": {
+                "const": "registered"
+              },
+              "idempotent": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "skills",
+              "status",
+              "idempotent"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "status": {
+                "const": "updated"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "status"
+            ]
+          }
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "A field is missing, unknown, of the wrong type or out of its bounds; duplicate node ids; a prerequisite names itself, another tree's node, a rank above that node's max, or forms a cycle; the mod already has 32 trees; the save data would exceed 128 KiB."
+        },
+        {
+          "code": "failed",
+          "when": "The tree is registered with an incompatible structure, the stored data is invalid, or it could not be written."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": {
+        "kind": "skill_tree",
+        "note": "A tree's nodes, ranks and prerequisites are static; ranks live in the mod's save.",
+        "example": {
+          "schema_version": 1,
+          "kind": "skill_tree",
+          "id": "combat",
+          "text": {
+            "en_gb": {
+              "title": "Combat",
+              "description": "Train your sword arm."
+            }
+          },
+          "skills": [
+            {
+              "id": "focus",
+              "max_rank": 2,
+              "effects": {
+                "enemy_damage_per_rank": 0.1
+              },
+              "text": {
+                "en_gb": {
+                  "title": "Focus",
+                  "description": "+10% damage per rank."
+                }
+              }
+            },
+            {
+              "id": "power",
+              "max_rank": 3,
+              "prerequisites": [
+                {
+                  "id": "focus",
+                  "rank": 2
+                }
+              ],
+              "text": {
+                "en_gb": {
+                  "title": "Power"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "example": "assert(game.skills.register({id = \"combat\", title = \"Combat\", skills = {\n  {id = \"focus\", title = \"Focus\", max_rank = 2, effects = {enemy_damage_per_rank = 0.1}},\n  {id = \"power\", title = \"Power\", max_rank = 3, prerequisites = {{id = \"focus\", rank = 2}}},\n}}))",
+      "moonmod_notes": "Runtime-side RegisterSkillTree into storage key __moonmod_skills_v1; the damage effect is applied by the adapter's enemy-hit path and combat.damage.",
+      "source": "MoonMod docs/api/runtime.md#skill-trees-skills; lua_runtime.cpp RegisterSkillTree",
+      "confidence": "from_code"
+    },
+    {
+      "name": "skills.unlock",
+      "summary": "Raise a skill node one rank, if its prerequisites are met.",
+      "description": "Takes {id}. Raises the node's rank by one. Fails at max rank, or when a prerequisite node is below its required rank. The rank is written to the mod's save data at once. Sends skills.rank_changed, and skills.unlocked when the rank goes from 0 to 1.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The node.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "maxLength": 64,
+                "description": "tree_id.node_id, local or prefixed with this mod's id and ':'."
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "rank": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 99
+          },
+          "changed": {
+            "type": "boolean"
+          },
+          "idempotent": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "rank",
+          "changed",
+          "idempotent"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {id = string}, or the id is malformed or another mod's."
+        },
+        {
+          "code": "failed",
+          "when": "No such node; it is at max rank; a prerequisite is not met; the data could not be written."
+        }
+      ],
+      "emits": [
+        "skills.rank_changed",
+        "skills.unlocked"
+      ],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local r = assert(game.skills.unlock({id = \"combat.focus\"}))\nprint(r.rank)",
+      "moonmod_notes": "Runtime-side SetSkillRank(increment = true).",
+      "source": "MoonMod docs/api/runtime.md#skill-trees-skills; lua_runtime.cpp SetSkillRank",
+      "confidence": "from_code"
+    },
+    {
+      "name": "skills.set_rank",
+      "summary": "Set a skill node's rank from 0 to its max rank.",
+      "description": "Takes {id, rank}. rank must be from 0 to the node's max rank. Setting a positive rank checks the node's prerequisites; 0 resets it without checks (nodes that depend on it keep their ranks). Setting the current rank changes nothing (changed = false, no events). Written to the mod's save data at once. Sends skills.rank_changed, and skills.unlocked when the rank goes from 0 to positive.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The node and rank.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "maxLength": 64,
+                "description": "tree_id.node_id, local or prefixed with this mod's id and ':'."
+              },
+              "rank": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 99
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "rank"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "rank": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 99
+          },
+          "changed": {
+            "type": "boolean"
+          },
+          "idempotent": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "rank",
+          "changed",
+          "idempotent"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {id, rank}; the id is malformed; rank is outside 0..max_rank."
+        },
+        {
+          "code": "failed",
+          "when": "No such node, a prerequisite is not met, or the data could not be written."
+        }
+      ],
+      "emits": [
+        "skills.rank_changed",
+        "skills.unlocked"
+      ],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "assert(game.skills.set_rank({id = \"combat.power\", rank = 0}))",
+      "moonmod_notes": "Runtime-side SetSkillRank(increment = false).",
+      "source": "MoonMod docs/api/runtime.md#skill-trees-skills; lua_runtime.cpp SetSkillRank",
+      "confidence": "from_code"
+    }
+  ],
+  "events": [
+    {
+      "name": "skills.train_requested",
+      "summary": "The player asked to train one of this mod's skill nodes.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The node's qualified id, mod:tree.node."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ]
+      },
+      "when": "Only to the mod that owns the node, when the player presses train on a node in the Mod Manager's Skills tab or presses Cross on it on the Journal > Character page. The runtime changes no rank itself: the mod decides (for example by calling skills.unlock)."
+    },
+    {
+      "name": "skills.rank_changed",
+      "summary": "A skill node's rank changed.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "previous_rank": {
+            "type": "integer"
+          },
+          "rank": {
+            "type": "integer"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "previous_rank",
+          "rank"
+        ]
+      },
+      "when": "Only to the owning mod, synchronously inside a skills.unlock or skills.set_rank call that changed the rank, after the new rank is saved."
+    },
+    {
+      "name": "skills.unlocked",
+      "summary": "A skill node's rank became positive for the first time.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "rank": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "rank"
+        ]
+      },
+      "when": "Only to the owning mod, right after its skills.rank_changed, when the old rank was 0 and the new one is above 0."
+    }
+  ]
+}

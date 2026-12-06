@@ -1,0 +1,1117 @@
+{
+  "schema_version": 1,
+  "kind": "api_domain",
+  "domain": "party",
+  "summary": "Who is in the party and who is played: listing, switching, story joins of registered heroes, the town avatar, Dark Chronicle townsperson recruits, the engine-driven companion and co-op's one-hero rule.",
+  "operations": [
+    {
+      "name": "party.list",
+      "summary": "List who is in the party now, with stable ids and who is active.",
+      "description": "Takes no arguments. Dark Cloud: every character in the party, in the game's fixed order (Toan, Xiao, Goro, Ruby, Ungaga, Osmond, then registered characters); a character is in the party when his index is below the save's party size or a registered character has joined (party.join). Dark Chronicle: the members of the save's party mask (Max, Monica, the ridepod, the monster form), registered playable characters who joined, then every townsperson 1-32 who has joined, is in the party, lives in a house or is about to join, with a status. Fails without a save or when the saved party size is out of range.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [],
+      "returns": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "The member's stable id: a playable id (toan..osmond, max, monica, ridepod, monster, a registered id) or a townsperson's 'chronicle-two:npc:<n>'."
+            },
+            "character_id": {
+              "type": "integer",
+              "description": "The game's own character index (Dark Cloud: 0-5 the six, 6 and up registered; Dark Chronicle: 0 Max, 1 Monica, 2 ridepod, 3 monster, 4 and up registered)."
+            },
+            "active": {
+              "type": "boolean",
+              "description": "This member is the one being played."
+            },
+            "npc_id": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 32,
+              "description": "Dark Chronicle townsperson number (townsperson entries only)."
+            },
+            "kind": {
+              "type": "string",
+              "description": "'townsperson' for a Dark Chronicle townsperson; 'playable' for a registered hero."
+            },
+            "status": {
+              "enum": [
+                "in_party",
+                "joined",
+                "in_house",
+                "pending"
+              ],
+              "description": "A townsperson's standing (townsperson entries only)."
+            }
+          },
+          "required": [
+            "id",
+            "active"
+          ],
+          "additionalProperties": true
+        }
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded (the title screen)."
+        },
+        {
+          "code": "failed",
+          "when": "The saved party size is outside 0..the number of characters (Dark Cloud)."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "for _, member in ipairs(assert(game.party.list())) do\n  print(member.id, member.active)\nend",
+      "moonmod_notes": "Dark Cloud: CDngStatusData::GetPartySize and the registered-character join flags (CharaJoined). Dark Chronicle: CUserDataManager::GetNowPartyMember mask and GetPartyCharaStatus(1..32).",
+      "source": "MoonMod docs/api/player.md#party-queries-party; chronicle_adapter.cpp ListParty; ports/chronicle-two/moonfactory-chronicle-two.patch ListParty",
+      "confidence": "from_code"
+    },
+    {
+      "name": "party.active",
+      "summary": "Read the party member being played.",
+      "description": "Takes no arguments. Returns the active member's id, native index and active = true. In Dark Chronicle this may be ridepod or monster (Monica's form).",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "character_id": {
+            "type": "integer"
+          },
+          "active": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "id",
+          "character_id",
+          "active"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded (the title screen)."
+        },
+        {
+          "code": "failed",
+          "when": "The active character index is not a known character."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local active = assert(game.party.active())\nprint(active.id)",
+      "moonmod_notes": "Reads CDngStatusData::cur_chara (Dark Cloud) or CUserDataManager::GetActiveChrNo (Dark Chronicle).",
+      "source": "MoonMod docs/api/player.md#party-queries-party; chronicle_adapter.cpp GetActivePartyMember; ports/chronicle-two/moonfactory-chronicle-two.patch GetActivePartyMember",
+      "confidence": "from_code"
+    },
+    {
+      "name": "party.set_active",
+      "summary": "Switch the played party member, when the game itself would allow the switch.",
+      "description": "Takes {id}. Switching to the member already active succeeds with changed = false and does nothing else. Dark Cloud: the target must be in the party (one of the six by party size, or a registered character who joined); the switch needs an active dungeon, no action or movement lock on the player, no scene playing (a floor's entry scene, a gate), no restricted zone, Osmond not on the ground kind the game bars him from switching on, and a target with HP above 0 and not knocked out. It runs the game's own switch (model and weapon reload), which saves as the active character. Dark Chronicle: id is max, monica or ridepod; the game's quick-change check must say the target is in the party and enabled (it refuses at 0 HP, under some statuses or on floors that bar it); registered playable characters cannot be switched to. A changed switch sends game.party.active_changed to every mod.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "Who to play.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Dark Cloud: toan, xiao, goro, ruby, ungaga, osmond or a registered id. Dark Chronicle: max, monica or ridepod."
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "previous": {
+            "type": "string",
+            "description": "Who was active."
+          },
+          "active": {
+            "type": "string",
+            "description": "Who is active now."
+          },
+          "changed": {
+            "type": "boolean",
+            "description": "False when the named member was already active."
+          }
+        },
+        "required": [
+          "previous",
+          "active",
+          "changed"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "The table is missing id, has other fields, or id names no such character."
+        },
+        {
+          "code": "unsupported",
+          "when": "Dark Chronicle: id names a registered playable character (the battle code keys on the native ids 0-3)."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded (the title screen)."
+        },
+        {
+          "code": "failed",
+          "when": "Dark Cloud: the target is not in the party; not in an active dungeon; the player is in an action or movement lock; a scene plays; a restricted zone; Osmond on barred ground; the target is knocked out or has no HP; the game's switch routine did not complete."
+        },
+        {
+          "code": "failed",
+          "when": "Dark Chronicle: the target is not in the party, or the quick-change rules refuse it now."
+        }
+      ],
+      "emits": [
+        "game.party.active_changed"
+      ],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local ok, err = game.party.set_active({id = \"xiao\"})\nif not ok then print(err.message) end",
+      "moonmod_notes": "Dark Cloud calls the game's character switch routine (the battle menu's change, model + weapon load) after checking BtActStatus.action_on, movement_locked, gameTask, res_limit_zone_current and ground_kind. Dark Chronicle uses CUserDataManager::CheckQuickChange then SetActiveChrNo.",
+      "source": "MoonMod docs/api/player.md#party-queries-party; chronicle_adapter.cpp SetActivePartyMember; ports/chronicle-two/moonfactory-chronicle-two.patch SetActivePartyMember; runtime.cpp QueueChangedState",
+      "confidence": "from_code"
+    },
+    {
+      "name": "party.join",
+      "summary": "Have a registered playable character join the story party, whatever its size.",
+      "description": "Takes {character}. Only registered characters (characters.register_playable) join this way; the six join through the story's own events. Joining marks him joined; he then shows in party.list, can be switched to and is written to the save's side file (characters.json), not the save itself. Joining one already joined succeeds with changed = false. A weapon given to a character with nothing in hand goes in his hand.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "Who joins.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "character": {
+                "type": "string",
+                "description": "A registered playable character's id."
+              }
+            },
+            "required": [
+              "character"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "character": {
+            "type": "string"
+          },
+          "joined": {
+            "type": "boolean",
+            "const": true
+          },
+          "changed": {
+            "type": "boolean",
+            "description": "False when he was already joined."
+          },
+          "party_count": {
+            "type": "integer",
+            "description": "How many are in the party now."
+          }
+        },
+        "required": [
+          "character",
+          "joined",
+          "changed",
+          "party_count"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "The table is not exactly {character}, character names no playable character, or names one of the game's six."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded (the title screen)."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "assert(game.party.join({character = \"opar\"}))",
+      "moonmod_notes": "Sets the registered character's joined flag (playable_chara SetCharaJoined); PartyCount counts the party-size members plus joined extras.",
+      "source": "MoonMod docs/api/player.md#party-queries-party; chronicle_adapter.cpp SetPartyJoined",
+      "confidence": "from_code"
+    },
+    {
+      "name": "party.leave",
+      "summary": "Let a registered playable character who joined leave the story party.",
+      "description": "Takes {character}. Clears his joined flag. Refused while he leads the party (switch first) and for a character who is in the party by its size (a sandbox party of 7 or more holds the first registered characters by size). Leaving when not joined succeeds with changed = false.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "Who leaves.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "character": {
+                "type": "string",
+                "description": "A registered playable character's id."
+              }
+            },
+            "required": [
+              "character"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "character": {
+            "type": "string"
+          },
+          "joined": {
+            "type": "boolean",
+            "const": false
+          },
+          "changed": {
+            "type": "boolean"
+          },
+          "party_count": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "character",
+          "joined",
+          "changed",
+          "party_count"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "The table is not exactly {character}, or character is not a registered character."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded (the title screen)."
+        },
+        {
+          "code": "failed",
+          "when": "He is in the party by its size, or he is the active character."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local ok, err = game.party.leave({character = \"opar\"})",
+      "moonmod_notes": "Clears the registered character's joined flag (SetCharaJoined false) after checking CDngStatusData::party_size and cur_chara.",
+      "source": "MoonMod docs/api/player.md#party-queries-party; chronicle_adapter.cpp SetPartyJoined",
+      "confidence": "from_code"
+    },
+    {
+      "name": "party.town_active",
+      "summary": "Read which character walks the town.",
+      "description": "Takes no arguments. Needs a town scene. Returns the town character's id (also as active); a character no longer available falls back to Toan.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "active": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "active"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        },
+        {
+          "code": "failed",
+          "when": "Not in a town scene."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "print(assert(game.party.town_active()).id)",
+      "moonmod_notes": "MoonMod's own town-avatar choice (g_town_character), checked against CDngStatusData::max_hp > 0 for availability.",
+      "source": "MoonMod docs/api/player.md#party-queries-party; chronicle_adapter.cpp GetTownActivePartyMember",
+      "confidence": "from_code"
+    },
+    {
+      "name": "party.town_set_active",
+      "summary": "Change which character walks the town, leaving the dungeon party alone.",
+      "description": "Takes {id}. Needs a town scene with the player walking. Toan is always available; another of the six needs a maximum HP above 0 (he has joined). A registered id is accepted by the argument check but is never available, so it fails. The model swap is queued until the town is safe to reload, keeps position and facing, and maps town motions onto the new character's. The dungeon's active character in the save is not changed.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "Who walks the town.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "A Dark Cloud playable character id: toan, xiao, goro, ruby, ungaga, osmond, or one registered with characters.register_playable."
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "previous": {
+            "type": "string",
+            "description": "Who was active."
+          },
+          "active": {
+            "type": "string",
+            "description": "Who is active now."
+          },
+          "changed": {
+            "type": "boolean",
+            "description": "False when the named member was already active."
+          }
+        },
+        "required": [
+          "previous",
+          "active",
+          "changed"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "The table is not exactly {id}, or id names no playable character."
+        },
+        {
+          "code": "failed",
+          "when": "Not in a town walking scene, or the character has not joined."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "assert(game.party.town_set_active({id = \"goro\"}))",
+      "moonmod_notes": "Sets g_town_character and flags a town model reload (g_town_character_reload) done when the edit-mode walk is safe.",
+      "source": "MoonMod docs/api/player.md#party-queries-party; chronicle_adapter.cpp SetTownActivePartyMember",
+      "confidence": "from_code"
+    },
+    {
+      "name": "party.recruit",
+      "summary": "Recruit a Dark Chronicle townsperson as the companion, or have a registered hero join.",
+      "description": "Takes {npc_id = 1..32}: runs the game's townsperson join and in-party routines. Only one townsperson is the companion at a time; recruiting another moves the previous one back to joined and reports it as replaced. Recruiting the current companion is a no-op (recruited = false, changed = false, already_in_party = true). Alternatively {id = registered playable id, joined = optional boolean, default true} sets a registered playable character's joined state. A recruit that changes anything sends game.party.recruited. Dark Cloud has no townsperson companions and does not bind this.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "Which townsperson, or which registered hero.",
+          "schema": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "npc_id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 32,
+                    "description": "The townsperson's number."
+                  }
+                },
+                "required": [
+                  "npc_id"
+                ],
+                "additionalProperties": true
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "A registered playable character's qualified id."
+                  },
+                  "joined": {
+                    "type": "boolean",
+                    "default": true
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "npc_id": {
+            "type": "integer"
+          },
+          "character_id": {
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "in_party",
+              "left"
+            ]
+          },
+          "recruited": {
+            "type": "boolean"
+          },
+          "changed": {
+            "type": "boolean"
+          },
+          "already_in_party": {
+            "type": "boolean"
+          },
+          "replaced": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The townsperson moved out by this recruit."
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "recruited",
+          "changed"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "npc_id is missing or outside 1..32; or id names no registered playable character, or other fields are given with id."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded (the title screen)."
+        },
+        {
+          "code": "failed",
+          "when": "The game's party routine did not put the townsperson in the party."
+        }
+      ],
+      "emits": [
+        "game.party.recruited"
+      ],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local result = assert(game.party.recruit({npc_id = 7}))\nprint(result.replaced)",
+      "moonmod_notes": "CUserDataManager::JoinPartyChara(npc, PARTY_CHARA_STATUS_JOIN, 1) then SetPartyCharaStatus(IN_PARTY); NowPartyCharaID gives the replaced companion.",
+      "source": "MoonMod docs/api/player.md#party-queries-party; ports/chronicle-two/moonfactory-chronicle-two.patch RecruitPartyNpc, RecruitChronicleTwoPlayable",
+      "confidence": "from_code"
+    },
+    {
+      "name": "party.companion_set",
+      "summary": "Bring a party member out beside the player as an engine-driven companion (or an invader), or send it back.",
+      "description": "Takes one table; {} or character = nil sends the companion back. In a dungeon the companion's model and equipped weapon load into their own memory and the engine drives it: it follows the player, catches up at once when far behind, and fights with stance 'target' (the player's lock-on target, default), 'aggressive' (any monster within 150 units of the player) or 'passive' (never). It cannot be hurt and monsters never target it. Each blow deals its equipped weapon's base attack times damage_scale (0-10, default 1) with no damage formulas, and sends game.companion.hit; Xiao, Ruby and Osmond fire a visible shot that lands on arrival, and shot = {cell, size} makes any companion fight from range with that basefx01 cell. Switching the active character to the companion sends it back. With hostile = {hp, damage, defense?, tint?} it is an invader: it hunts the player (stance ignored), may be the active character, lays native hits on the player (light, every third heavy at 1.5x), takes player weapon hits for damage - defense (at least 1) and sends game.companion.struck, circles, guards or dashes from swings, drinks one of two flasks (heals two fifths) below a third of its life, and at 0 plays its down motion and goes 1.5 s later. Only one mod's companion is out at a time; unloading the owner sends it back. Not saved.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "Who comes out, and how it fights.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "character": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "A playable character id (registered ones too), or null to send the companion back."
+              },
+              "stance": {
+                "enum": [
+                  "passive",
+                  "target",
+                  "aggressive"
+                ],
+                "default": "target"
+              },
+              "damage_scale": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 10,
+                "default": 1,
+                "description": "Times the weapon's base attack per blow."
+              },
+              "shot": {
+                "type": "object",
+                "properties": {
+                  "cell": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 15,
+                    "description": "basefx01 picture cell."
+                  },
+                  "size": {
+                    "type": "number",
+                    "minimum": 0.3,
+                    "maximum": 4,
+                    "default": 1
+                  }
+                },
+                "required": [
+                  "cell"
+                ],
+                "additionalProperties": false,
+                "description": "Fight from range with this projectile."
+              },
+              "hostile": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "hp": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9999
+                      },
+                      "damage": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 999
+                      },
+                      "defense": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 999,
+                        "default": 0
+                      },
+                      "tint": {
+                        "type": "object",
+                        "properties": {
+                          "r": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 255
+                          },
+                          "g": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 255
+                          },
+                          "b": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 255
+                          }
+                        },
+                        "required": [
+                          "r",
+                          "g",
+                          "b"
+                        ],
+                        "additionalProperties": false,
+                        "description": "Colour it is drawn in."
+                      }
+                    },
+                    "required": [
+                      "hp",
+                      "damage"
+                    ],
+                    "additionalProperties": false
+                  }
+                ],
+                "description": "Make it an invader."
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "character": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "stance": {
+            "enum": [
+              "passive",
+              "target",
+              "aggressive"
+            ]
+          },
+          "damage_scale": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "character",
+          "stance",
+          "damage_scale"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "An unknown field; character names no playable character; bad stance; damage_scale outside 0..10; shot not {cell 0..15, size 0.3..4}; hostile malformed or out of range; hostile without a character."
+        },
+        {
+          "code": "failed",
+          "when": "Another mod's companion is out."
+        }
+      ],
+      "emits": [
+        "game.companion.hit",
+        "game.companion.struck"
+      ],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "assert(game.party.companion_set({character = \"ruby\", stance = \"target\", damage_scale = 1.0}))\nassert(game.party.companion_set({})) -- send it back",
+      "moonmod_notes": "dc::game::MoonModCompanionHostile and MoonModCompanionRequest (companion_moonmod.cpp) with the character's equipped weapon item_no from UserStatus->chara_weapons; the companion runs in arenas of its own.",
+      "source": "MoonMod docs/api/player.md#companion-chronicle; chronicle_adapter.cpp SetCompanion",
+      "confidence": "from_code"
+    },
+    {
+      "name": "party.companion_get",
+      "summary": "Read which companion is out, and an invader's life.",
+      "description": "Takes no arguments (ignored). Returns the character out (null when none), out, hostile and, for an invader, hp and max_hp.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "character": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who is out, or null."
+          },
+          "out": {
+            "type": "boolean",
+            "description": "A companion is out now."
+          },
+          "hostile": {
+            "type": "boolean",
+            "description": "It is an invader that hunts the player."
+          },
+          "hp": {
+            "type": "integer",
+            "description": "An invader's life (only when hostile)."
+          },
+          "max_hp": {
+            "type": "integer",
+            "description": "An invader's full life (only when hostile)."
+          }
+        },
+        "required": [
+          "character",
+          "out",
+          "hostile"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local c = assert(game.party.companion_get())\nif c.out then print(c.character) end",
+      "moonmod_notes": "dc::game::MoonModCompanionLoaded and MoonModCompanionLifeGet.",
+      "source": "MoonMod docs/api/player.md#companion-chronicle; chronicle_adapter.cpp dispatcher party.companion_get",
+      "confidence": "from_code"
+    },
+    {
+      "name": "party.room_hero_set",
+      "summary": "Co-op: this game plays one hero, Max or Monica, whatever the story's party says.",
+      "description": "Takes {hero = 'max' or 'monica'}. Until party.room_hero_clear (or the owning mod unloads) this game plays only that hero: the other hero cannot be changed to. Nothing is written into the save; world.get reports room_hero. A later call by any mod replaces the hero and takes ownership.",
+      "phase": "any",
+      "permission": "game.write",
+      "games": [],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The hero this game plays.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "hero": {
+                "enum": [
+                  "max",
+                  "monica"
+                ]
+              }
+            },
+            "required": [
+              "hero"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "hero": {
+            "enum": [
+              "max",
+              "monica"
+            ]
+          }
+        },
+        "required": [
+          "hero"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "The table is not exactly {hero}, or hero is neither max nor monica."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "assert(game.party.room_hero_set({hero = \"monica\"}))",
+      "moonmod_notes": "SetRoomHero(USER_CHARA_MAX or USER_CHARA_MONICA) in coop_party_moonmod.cpp; the owner is remembered (g_room_hero_owner) and cleared on unload.",
+      "source": "MoonMod docs/api/player.md; ports/chronicle-two/moonfactory-chronicle-two.patch co-op dispatcher party.room_hero_set",
+      "confidence": "from_code"
+    },
+    {
+      "name": "party.room_hero_clear",
+      "summary": "Co-op: the party is the story's again.",
+      "description": "Takes no arguments (or an empty table). Ends the room's one-hero rule, whoever set it; cleared is whether a rule was in force.",
+      "phase": "any",
+      "permission": "game.write",
+      "games": [],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "cleared": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "cleared"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "An argument other than an empty table is passed."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "game.party.room_hero_clear()",
+      "moonmod_notes": "SetRoomHero(std::nullopt).",
+      "source": "ports/chronicle-two/moonfactory-chronicle-two.patch co-op dispatcher party.room_hero_clear",
+      "confidence": "from_code"
+    }
+  ],
+  "events": [
+    {
+      "name": "game.party.active_changed",
+      "summary": "The active party member changed through a supported API.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "previous": {
+            "type": "string"
+          },
+          "active": {
+            "type": "string"
+          },
+          "changed": {
+            "type": "boolean",
+            "const": true
+          },
+          "source_mod": {
+            "type": "string",
+            "description": "The mod whose call switched."
+          },
+          "frame": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "previous",
+          "active",
+          "changed",
+          "source_mod",
+          "frame"
+        ],
+        "additionalProperties": false
+      },
+      "when": "Queued after a party.set_active call that really switched (changed = true) and delivered at the next event pump to every mod subscribed. Switches the player makes through the game's own menus do not send it."
+    },
+    {
+      "name": "game.party.recruited",
+      "summary": "A townsperson joined or replaced the current companion.",
+      "games": [
+        "dc2"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "npc_id": {
+            "type": "integer"
+          },
+          "character_id": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string"
+          },
+          "recruited": {
+            "type": "boolean"
+          },
+          "changed": {
+            "type": "boolean",
+            "const": true
+          },
+          "already_in_party": {
+            "type": "boolean"
+          },
+          "replaced": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_mod": {
+            "type": "string"
+          },
+          "frame": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "recruited",
+          "changed"
+        ],
+        "additionalProperties": false
+      },
+      "when": "Queued after a party.recruit call that recruited someone (recruited and changed true), delivered to every mod at the next pump. For a registered hero's {id} recruit MoonMod currently queues it twice (once without source_mod)."
+    },
+    {
+      "name": "game.companion.hit",
+      "summary": "The companion's blow landed on an enemy: entity, damage, killed, reward_exp.",
+      "games": [
+        "dc1"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "entity": {
+            "type": "string",
+            "description": "A generation-checked entity handle naming a monster on the current floor."
+          },
+          "character": {
+            "type": "string"
+          },
+          "damage": {
+            "type": "integer"
+          },
+          "killed": {
+            "type": "boolean"
+          },
+          "reward_exp": {
+            "type": "integer",
+            "description": "The monster's experience reward."
+          },
+          "frame": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "entity",
+          "character",
+          "damage",
+          "killed",
+          "reward_exp",
+          "frame"
+        ],
+        "additionalProperties": false
+      },
+      "when": "Each time a blow (or shot) of the companion from party.companion_set lands on a monster, after its damage is applied; sent to every mod."
+    },
+    {
+      "name": "game.companion.struck",
+      "summary": "The player's weapon hurt a hostile companion (an invader): {character, damage, hp, max_hp, killed}.",
+      "games": [
+        "dc1"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "character": {
+            "type": "string"
+          },
+          "damage": {
+            "type": "integer",
+            "description": "Damage taken; negative is a flask's heal."
+          },
+          "hp": {
+            "type": "integer"
+          },
+          "max_hp": {
+            "type": "integer"
+          },
+          "killed": {
+            "type": "boolean"
+          },
+          "frame": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "character",
+          "damage",
+          "hp",
+          "max_hp",
+          "killed",
+          "frame"
+        ],
+        "additionalProperties": false
+      },
+      "when": "When the player's weapon hurts a hostile companion (an invader), and when it drinks a flask (negative damage); sent to every mod."
+    }
+  ]
+}

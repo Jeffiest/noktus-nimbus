@@ -1,0 +1,124 @@
+{
+  "schema_version": 1,
+  "kind": "api_domain",
+  "domain": "runtime",
+  "summary": "Lifecycle events of the mod runtime itself: start, stop, and each mod's load and unload.",
+  "operations": [],
+  "events": [
+    {
+      "name": "runtime.started",
+      "summary": "The runtime has started and every enabled mod has loaded.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "game": {
+            "type": "string",
+            "enum": [
+              "chronicle",
+              "chronicle-two"
+            ]
+          },
+          "api_major": {
+            "type": "integer",
+            "const": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "game",
+          "api_major"
+        ]
+      },
+      "when": "Once per run, to every running mod, right after start-up has loaded the enabled mods and sent each its runtime.loaded. A mod switched on live later does not get it."
+    },
+    {
+      "name": "runtime.stopping",
+      "summary": "The runtime is about to stop its mods.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "game": {
+            "type": "string",
+            "enum": [
+              "chronicle",
+              "chronicle-two"
+            ]
+          },
+          "frame": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "game",
+          "frame"
+        ]
+      },
+      "when": "Once, to every running mod, when the game shuts the runtime down, before any mod is unloaded."
+    },
+    {
+      "name": "runtime.loaded",
+      "summary": "A mod has loaded; the mod's on_load runs on it.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "game": {
+            "type": "string",
+            "enum": [
+              "chronicle",
+              "chronicle-two"
+            ]
+          },
+          "mod": {
+            "type": "string",
+            "description": "The receiving mod's own id."
+          },
+          "frame": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "live": {
+            "type": "boolean",
+            "const": true,
+            "description": "Present when the mod was switched on mid-run in the Mod Manager."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "game",
+          "mod",
+          "frame"
+        ]
+      },
+      "when": "To each mod about itself only: at start-up after all enabled mods have loaded, in load order; and when a mod is switched on live (with live = true), to that mod alone. The mod's on_load function is subscribed to it. save.migrate may be called only while this event's callbacks run."
+    },
+    {
+      "name": "runtime.unloaded",
+      "summary": "This mod is being unloaded; its on_unload runs on it.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false,
+        "description": "Empty."
+      },
+      "when": "To the unloading mod only (or the unloading part of a merged pack), just before its owned state is released: when it is switched off live, reloaded after its files change, or the runtime stops."
+    }
+  ]
+}

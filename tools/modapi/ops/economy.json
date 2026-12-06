@@ -1,0 +1,125 @@
+{
+  "schema_version": 1,
+  "kind": "api_domain",
+  "domain": "economy",
+  "summary": "The party's wallet: reading the balance and adding or spending money through the game's own wallet cap.",
+  "operations": [
+    {
+      "name": "economy.get",
+      "summary": "Read the wallet: how much money the party has and the most it can hold.",
+      "description": "Takes no arguments. Returns the current amount and the wallet's cap (65535 Gilda in Dark Cloud, 999999 in Dark Chronicle). Fails when no save is loaded (on the title screen).",
+      "phase": "any",
+      "permission": "game.read",
+      "games": ["dc1", "dc2"],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "required": ["currency", "amount", "max_amount"],
+        "properties": {
+          "currency": { "const": "gilda", "description": "The currency's id." },
+          "amount": { "type": "integer", "minimum": 0, "description": "Money held now." },
+          "max_amount": { "type": "integer", "description": "The wallet's cap." }
+        }
+      },
+      "errors": [
+        { "code": "invalid_argument", "when": "Any argument is passed." },
+        { "code": "failed", "when": "No save is loaded." }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local wallet = assert(game.economy.get())\nprint(wallet.amount, \"/\", wallet.max_amount)",
+      "moonmod_notes": "Reads CDngStatusData::money (u16) from the current status; the cap is a constant.",
+      "source": "MoonMod docs/api/player.md#wallet-and-currency-economy; chronicle_adapter.cpp GetEconomy",
+      "confidence": "from_code"
+    },
+    {
+      "name": "economy.add",
+      "summary": "Give the party money, stopping at the wallet's cap.",
+      "description": "Adds 1 to 32767 Gilda. The result is clamped at the wallet's cap, so less than asked may be added; the result says how much was. Fails without a loaded save.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": ["dc1", "dc2"],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "How much to add.",
+          "schema": {
+            "type": "object",
+            "required": ["amount"],
+            "properties": { "amount": { "type": "integer", "minimum": 1, "maximum": 32767 } },
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "required": ["currency", "previous", "amount", "added"],
+        "properties": {
+          "currency": { "const": "gilda" },
+          "previous": { "type": "integer", "description": "Money before." },
+          "amount": { "type": "integer", "description": "Money after." },
+          "added": { "type": "integer", "description": "What was actually added after the cap." }
+        }
+      },
+      "errors": [
+        { "code": "invalid_argument", "when": "amount is missing, not an integer, or outside 1..32767." },
+        { "code": "failed", "when": "No save is loaded." }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local result = assert(game.economy.add({ amount = 50 }))\nprint(\"got\", result.added)",
+      "moonmod_notes": "Writes CDngStatusData::money directly, min(65535, before + amount).",
+      "source": "MoonMod docs/api/player.md#wallet-and-currency-economy; chronicle_adapter.cpp AddEconomy",
+      "confidence": "from_code"
+    },
+    {
+      "name": "economy.spend",
+      "summary": "Take money from the party, only if they have enough.",
+      "description": "Spends 1 to 32767 Gilda. If the wallet holds less than asked, nothing changes and the call fails. Fails without a loaded save.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": ["dc1", "dc2"],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "How much to spend.",
+          "schema": {
+            "type": "object",
+            "required": ["amount"],
+            "properties": { "amount": { "type": "integer", "minimum": 1, "maximum": 32767 } },
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "required": ["currency", "previous", "amount", "spent"],
+        "properties": {
+          "currency": { "const": "gilda" },
+          "previous": { "type": "integer" },
+          "amount": { "type": "integer" },
+          "spent": { "type": "integer" }
+        }
+      },
+      "errors": [
+        { "code": "invalid_argument", "when": "amount is missing, not an integer, or outside 1..32767." },
+        { "code": "failed", "when": "The wallet holds less than amount, or no save is loaded." }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local ok, err = game.economy.spend({ amount = 200 })\nif not ok then print(err.message) end",
+      "moonmod_notes": "Writes CDngStatusData::money directly after checking the balance.",
+      "source": "MoonMod docs/api/player.md#wallet-and-currency-economy; chronicle_adapter.cpp SpendEconomy",
+      "confidence": "from_code"
+    }
+  ],
+  "events": []
+}

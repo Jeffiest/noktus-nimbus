@@ -1,0 +1,748 @@
+{
+  "schema_version": 1,
+  "kind": "api_domain",
+  "domain": "input",
+  "summary": "Input: a mod's own named actions on keys, mouse buttons and pad buttons, modal input contexts, gamepad axes, the mouse wheel's routing, and hiding buttons from the game.",
+  "operations": [
+    {
+      "name": "input.bind",
+      "summary": "Bind a namespaced action to a keyboard or controller input.",
+      "description": "Binds a named action of the mod to 1-8 physical inputs. The action id is qualified with the mod's id, so mods cannot read or remove each other's actions. Binding the same id again replaces its inputs. context (a local id, default 'default') puts the action in a context: only actions in the active context (the top of the context stack, or 'default' when the stack is empty) report down or a press. Binding does not stop the game from seeing the same inputs. Unloading the mod removes its actions.",
+      "phase": "any",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Local id: 1-64 letters, digits, '_', '-' or '.'.",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9_.-]+$"
+              },
+              "keys": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "description": "A physical input: an SDL keyboard key name (Escape is reserved), Mouse1-Mouse5, or Gamepad:<SDL gamepad button name> (a, b, x, y, back, start, leftshoulder, dpup ...) or Gamepad:lefttrigger / Gamepad:righttrigger. Case-insensitive.",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "minItems": 1,
+                "maxItems": 8
+              },
+              "context": {
+                "type": "string",
+                "description": "Local id: 1-64 letters, digits, '_', '-' or '.'.",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9_.-]+$"
+              }
+            },
+            "required": [
+              "id",
+              "keys"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Qualified action id."
+          },
+          "keys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "context": {
+            "type": "string",
+            "description": "'default' or '<mod id>:<context>'."
+          }
+        },
+        "required": [
+          "id",
+          "keys",
+          "context"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Unknown fields, a bad id or context, keys empty or more than 8, a key name empty or over 64 bytes, or a name that is not a supported keyboard, mouse-button or gamepad input (or is Escape)."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": {
+        "kind": "key_binding",
+        "note": "A default binding; a player's own rebinding would override it.",
+        "example": {
+          "schema_version": 1,
+          "kind": "key_binding",
+          "id": "my_mod:open_map",
+          "keys": [
+            "M",
+            "Gamepad:back"
+          ],
+          "context": "default"
+        }
+      },
+      "example": "local action = assert(game.input.bind({id = \"open_map\", keys = {\"M\", \"Gamepad:back\"}}))",
+      "moonmod_notes": "Host input layer (InputBindModAction in the platform input module) keeps per-action sources and a press counter; the adapter's context stack (BindAction) records the context.",
+      "source": "MoonMod docs/api/ui.md#input-actions-input; chronicle_adapter.cpp BindInputAction",
+      "confidence": "from_code"
+    },
+    {
+      "name": "input.unbind",
+      "summary": "Remove an input binding owned by this mod.",
+      "description": "Removes one of this mod's input actions.",
+      "phase": "any",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Local id: 1-64 letters, digits, '_', '-' or '.'.",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9_.-]+$"
+              }
+            },
+            "required": [
+              "id"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "removed": {
+            "const": true
+          }
+        },
+        "required": [
+          "id",
+          "removed"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "id missing or not a local id, or the action is not registered by this mod."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "assert(game.input.unbind({id = \"open_map\"}).removed)",
+      "moonmod_notes": "InputUnbindModAction plus the context table's UnbindAction.",
+      "source": "MoonMod docs/api/ui.md#input-actions-input; chronicle_adapter.cpp UnbindInputAction",
+      "confidence": "from_code"
+    },
+    {
+      "name": "input.state",
+      "summary": "Read a named action state without exposing raw device memory.",
+      "description": "Reads whether one of the mod's actions is held. down is true only while the action's context is active and one of its inputs is held. Does not use up presses.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Local id: 1-64 letters, digits, '_', '-' or '.'.",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9_.-]+$"
+              }
+            },
+            "required": [
+              "id"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "context": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean",
+            "description": "Whether the action's context is the active one."
+          },
+          "down": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "context",
+          "active",
+          "down"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "id missing or not a local id, or the action is not registered by this mod."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "if assert(game.input.state({id = \"open_map\"})).down then end",
+      "moonmod_notes": "InputModActionHeld after the context check.",
+      "source": "MoonMod docs/api/ui.md#input-actions-input; chronicle_adapter.cpp ReadInputAction",
+      "confidence": "from_code"
+    },
+    {
+      "name": "input.consume",
+      "summary": "Consume a named action in the active input context.",
+      "description": "Takes one press of one of the mod's actions: pressed is true once per press (presses are counted between calls), then false until the next press. While the action's context is not active, pressed is false and any queued presses are thrown away, so they cannot fire after a later context switch.",
+      "phase": "input",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Local id: 1-64 letters, digits, '_', '-' or '.'.",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9_.-]+$"
+              }
+            },
+            "required": [
+              "id"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "context": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "pressed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "context",
+          "active",
+          "pressed"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "id missing or not a local id, or the action is not registered by this mod."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "if assert(game.input.consume({id = \"open_map\"})).pressed then game.ui.notify({message = \"Map!\"}) end",
+      "moonmod_notes": "InputModActionConsumePress decrements the host layer's press counter.",
+      "source": "MoonMod docs/api/ui.md#input-actions-input; chronicle_adapter.cpp ReadInputAction",
+      "confidence": "from_code"
+    },
+    {
+      "name": "input.axis",
+      "summary": "Read a processed gamepad stick or trigger axis as a normalized value.",
+      "description": "Reads a gamepad axis as the game sees it after the host's mapping and processing (not raw device samples). Sticks give -1 to 1 (x negative left; y negative up), triggers 0 to 1. pad 0 or 1 (default 0). connected says whether a physical gamepad is attached; pad 0 can still report keyboard-mapped stick input when it is not.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "axis": {
+                "type": "string",
+                "enum": [
+                  "left_x",
+                  "left_y",
+                  "right_x",
+                  "right_y",
+                  "left_trigger",
+                  "right_trigger"
+                ]
+              },
+              "pad": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1,
+                "default": 0
+              }
+            },
+            "required": [
+              "axis"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "axis": {
+            "type": "string"
+          },
+          "pad": {
+            "type": "integer"
+          },
+          "connected": {
+            "type": "boolean"
+          },
+          "value": {
+            "type": "number",
+            "minimum": -1,
+            "maximum": 1
+          }
+        },
+        "required": [
+          "axis",
+          "pad",
+          "connected",
+          "value"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Unknown fields, axis missing or not one of the six names, or pad not 0 or 1."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local x = assert(game.input.axis({axis = \"left_x\"})).value",
+      "moonmod_notes": "Reads InputGetPad(pad): byte axes centred on kInputAxisCentre are scaled to -1..1, triggers divided by 255.",
+      "source": "MoonMod docs/api/ui.md#input-actions-input; chronicle_adapter.cpp ReadInputAxis",
+      "confidence": "from_code"
+    },
+    {
+      "name": "input.wheel_mode_set",
+      "summary": "Set this mod's Chronicle mouse-wheel routing mode.",
+      "description": "Sets how the mouse wheel drives the game for this mod: mode 0 turns each whole notch into a Left/Right press (for live dungeon play), mode 1 into Up/Down (menus, towns). Fractional high-resolution scrolling is added up until a whole notch. A menu that uses the mouse pointer keeps its own wheel. Mode 0 takes effect only during live dungeon play and acts as mode 1 elsewhere (menus, towns, events). Of several mods' requests, the one of the mod that first asked latest wins (a mod updating its request keeps its place); with no request the wheel zooms the camera as the game normally does. {} withdraws this mod's request. Removed when the mod unloads.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "description": "{mode = 0|1}, or {} to withdraw.",
+            "properties": {
+              "mode": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "integer",
+            "description": "The effective routing now: 0 Left/Right, 1 Up/Down, 2 the game's camera zoom."
+          },
+          "requested_mode": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "mode"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Anything but {} or exactly {mode} with mode 0 or 1."
+        },
+        {
+          "code": "failed",
+          "when": "64 mods already hold wheel requests."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "game.input.wheel_mode_set({mode = 0})",
+      "moonmod_notes": "InputSetWheelMode on the host input layer, recomputed from the owner list (RefreshChronicleWheelMode).",
+      "source": "MoonMod docs/api/ui.md#input-actions-input; chronicle_adapter.cpp SetWheelMode",
+      "confidence": "from_code"
+    },
+    {
+      "name": "input.block_native",
+      "summary": "Hide named pad buttons from the game itself for a few frames (mods still read them).",
+      "description": "Hides some pad buttons from the game itself for a number of frames (1-120, default 2); mods still read them through input.state/consume. Buttons: l1, l2, r1, r2, l3, r3, triangle, circle, cross, square, select, start. A mod renews it each frame it still wants them hidden (e.g. while a modifier is held). There is one block for all mods: the latest call sets which buttons and until when.",
+      "phase": "any",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "buttons": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "l2",
+                    "r2",
+                    "l1",
+                    "r1",
+                    "triangle",
+                    "circle",
+                    "cross",
+                    "square",
+                    "select",
+                    "l3",
+                    "r3",
+                    "start"
+                  ]
+                }
+              },
+              "frames": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 120,
+                "default": 2
+              }
+            },
+            "required": [
+              "buttons"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "mask": {
+            "type": "integer",
+            "description": "The game's pad bit mask of the hidden buttons."
+          },
+          "frames": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "mask",
+          "frames"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "buttons missing or not a list, a name not a string or not a known button, or frames outside 1-120."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "game.input.block_native({buttons = {\"square\", \"triangle\", \"circle\"}, frames = 2})",
+      "moonmod_notes": "Sets a global native block mask and an end frame that the game's pad read (GamePad) masks out.",
+      "source": "MoonMod catalog; chronicle_adapter.cpp dispatcher input.block_native",
+      "confidence": "from_code"
+    },
+    {
+      "name": "input.context_push",
+      "summary": "Push an owner-scoped modal input context onto the priority stack.",
+      "description": "Pushes a mod-owned input context onto the shared stack and makes it the active one; returns a token to pop it with. 'default' cannot be pushed. The stack holds 64 frames in all and 16 per mod. Priority is global: while it is on top, actions of every mod bound to other contexts are inactive. It does not suppress the game's own controls. Removed when the mod unloads.",
+      "phase": "any",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Local id: 1-64 letters, digits, '_', '-' or '.'.",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9_.-]+$"
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Qualified context id."
+          },
+          "token": {
+            "type": "string"
+          },
+          "active": {
+            "type": "string",
+            "description": "The active context id."
+          },
+          "depth": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "token",
+          "active",
+          "depth"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {id}, a bad id, or id is 'default'."
+        },
+        {
+          "code": "failed",
+          "when": "The stack is full (64 frames, or 16 for this mod)."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "local ctx = assert(game.input.context_push({id = \"map_screen\"}))",
+      "moonmod_notes": "Adapter-side context stack (g_input_contexts).",
+      "source": "MoonMod docs/api/ui.md#input-actions-input; chronicle_adapter.cpp PushInputContext",
+      "confidence": "from_code"
+    },
+    {
+      "name": "input.context_pop",
+      "summary": "Remove an input context owned by this mod using its token.",
+      "description": "Removes one of this mod's context frames by its token. A frame covered by newer ones may be removed without disturbing them.",
+      "phase": "any",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "token": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
+            },
+            "required": [
+              "token"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "active": {
+            "type": "string"
+          },
+          "depth": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "active",
+          "depth"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {token}, an empty or over-long token, or the token is missing or owned by another mod."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "assert(game.input.context_pop({token = ctx.token}))",
+      "moonmod_notes": "Adapter-side context stack.",
+      "source": "MoonMod docs/api/ui.md#input-actions-input; chronicle_adapter.cpp PopInputContext",
+      "confidence": "from_code"
+    },
+    {
+      "name": "input.context_get",
+      "summary": "Read the active input context and priority stack.",
+      "description": "Reads the active input context and the whole stack, oldest first. Takes no arguments.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "active": {
+            "type": "string"
+          },
+          "depth": {
+            "type": "integer"
+          },
+          "stack": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "token": {
+                  "type": "string"
+                },
+                "owner": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "token",
+                "owner"
+              ]
+            }
+          }
+        },
+        "required": [
+          "active",
+          "depth",
+          "stack"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "print(assert(game.input.context_get()).active)",
+      "moonmod_notes": "Adapter-side context stack.",
+      "source": "MoonMod docs/api/ui.md#input-actions-input; chronicle_adapter.cpp GetInputContext",
+      "confidence": "from_code"
+    }
+  ],
+  "events": []
+}

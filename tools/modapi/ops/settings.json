@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "kind": "api_domain",
+  "domain": "settings",
+  "summary": "Notice that one of a mod's declared settings changed value.",
+  "operations": [],
+  "events": [
+    {
+      "name": "settings.changed",
+      "summary": "One of this mod's settings has a new effective value.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The setting's id from mod.json."
+          },
+          "value": {
+            "description": "Its new effective value (boolean, number, string or choice)."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "value"
+        ]
+      },
+      "when": "Only to the mod that owns the setting. Immediately when the player changes it in the Mod Manager; at the next runtime tick when a session overlay (mods.settings_overlay / _clear, or a session ending) changes its effective value."
+    }
+  ]
+}

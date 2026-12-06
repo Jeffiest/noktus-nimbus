@@ -1,0 +1,562 @@
+{
+  "schema_version": 1,
+  "kind": "api_domain",
+  "domain": "net",
+  "summary": "One online session through the co-op relay: host or join a room of up to four, send text, and take the room's events.",
+  "operations": [
+    {
+      "name": "net.host",
+      "summary": "Open an online room through the co-op relay; net.receive's connected event names its code.",
+      "description": "Opens a room through the co-op relay and returns the status at once (state 'connecting'); the relay's answer arrives as net.receive's connected event, naming this player's id (0, the host) and the room code. A room holds up to four players. One session exists for the whole game at a time, owned by the mod that opened it; other mods' calls fail while it is open, and it closes when its mod unloads. The relay keeps no game state.",
+      "phase": "any",
+      "permission": "net.session",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "Room settings.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "version": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9999,
+                "description": "The mod's message protocol: only players on the same number share a room."
+              },
+              "name": {
+                "type": "string",
+                "maxLength": 24,
+                "description": "This player's name, at most 24 bytes of UTF-8."
+              },
+              "relay": {
+                "type": "string",
+                "pattern": "^wss?://",
+                "description": "Relay address; default the DC_COOP_RELAY environment variable, else the build's default."
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "version"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "enum": [
+              "idle",
+              "connecting",
+              "hosting",
+              "joined"
+            ]
+          },
+          "available": {
+            "type": "boolean",
+            "description": "This build can open a session at all."
+          },
+          "id": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "This player's id (the host is 0), once connected."
+          },
+          "code": {
+            "type": "string",
+            "description": "The room's five letters and digits, once known."
+          },
+          "peers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ]
+            },
+            "description": "The other players."
+          },
+          "owner": {
+            "type": "string",
+            "description": "The mod that owns the session."
+          }
+        },
+        "required": [
+          "state",
+          "available",
+          "peers"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "A code is given (the relay names the room)."
+        },
+        {
+          "code": "invalid_argument",
+          "when": "An unknown field, version missing or outside 1..9999, or name over 24 bytes / not UTF-8."
+        },
+        {
+          "code": "failed",
+          "when": "Another mod's online session is open, or this mod's is already open (leave first)."
+        },
+        {
+          "code": "failed",
+          "when": "No relay address (the build names none), an address that is not ws:// or wss://, or the relay can't be reached."
+        },
+        {
+          "code": "unsupported",
+          "when": "This build has no online transport (no socket library)."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "assert(game.net.host({version = 1, name = \"Toan\"}))",
+      "moonmod_notes": "moonmod::net::Session::Start (net_session.cpp) over a WebSocket transport: WinHTTP, libcurl, or the browser's WebSocket; relay is DC_Web's coop/relay.",
+      "source": "MoonMod docs/api/online.md#online-play-net-chronicle; chronicle_adapter.cpp NetCall net.host",
+      "confidence": "from_code"
+    },
+    {
+      "name": "net.join",
+      "summary": "Join another player's online room by its five-letter code.",
+      "description": "Joins a room by its five letters and digits (any case) and returns the status at once; connected (or closed, if the relay refuses: wrong code, full, other version) arrives through net.receive. Same session rules as net.host.",
+      "phase": "any",
+      "permission": "net.session",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "Room and settings.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "version": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9999,
+                "description": "The mod's message protocol: only players on the same number share a room."
+              },
+              "name": {
+                "type": "string",
+                "maxLength": 24,
+                "description": "This player's name, at most 24 bytes of UTF-8."
+              },
+              "relay": {
+                "type": "string",
+                "pattern": "^wss?://",
+                "description": "Relay address; default the DC_COOP_RELAY environment variable, else the build's default."
+              },
+              "code": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9]{5}$"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "code",
+              "version"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "enum": [
+              "idle",
+              "connecting",
+              "hosting",
+              "joined"
+            ]
+          },
+          "available": {
+            "type": "boolean",
+            "description": "This build can open a session at all."
+          },
+          "id": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "This player's id (the host is 0), once connected."
+          },
+          "code": {
+            "type": "string",
+            "description": "The room's five letters and digits, once known."
+          },
+          "peers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ]
+            },
+            "description": "The other players."
+          },
+          "owner": {
+            "type": "string",
+            "description": "The mod that owns the session."
+          }
+        },
+        "required": [
+          "state",
+          "available",
+          "peers"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "code is not five letters and digits."
+        },
+        {
+          "code": "invalid_argument",
+          "when": "An unknown field, version missing or outside 1..9999, or name over 24 bytes / not UTF-8."
+        },
+        {
+          "code": "failed",
+          "when": "Another mod's online session is open, or this mod's is already open (leave first)."
+        },
+        {
+          "code": "failed",
+          "when": "No relay address (the build names none), an address that is not ws:// or wss://, or the relay can't be reached."
+        },
+        {
+          "code": "unsupported",
+          "when": "This build has no online transport (no socket library)."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "assert(game.net.join({code = \"AB3CD\", version = 1, name = \"Xiao\"}))",
+      "moonmod_notes": "Session::Start with the upper-cased code.",
+      "source": "MoonMod docs/api/online.md#online-play-net-chronicle; chronicle_adapter.cpp NetCall net.join",
+      "confidence": "from_code"
+    },
+    {
+      "name": "net.leave",
+      "summary": "Leave the online room (a host leaving ends it for everyone).",
+      "description": "Takes no arguments. Leaves this mod's session (a host leaving ends the room for everyone); unread events are dropped and the session is free for any mod. left is false when nothing of this mod's was open.",
+      "phase": "any",
+      "permission": "net.session",
+      "games": [
+        "dc1"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "left": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "left"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument other than an empty table."
+        },
+        {
+          "code": "failed",
+          "when": "Another mod's session is open."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "game.net.leave()",
+      "moonmod_notes": "Session::Leave closes the transport and clears events, owner and code.",
+      "source": "MoonMod docs/api/online.md#online-play-net-chronicle; chronicle_adapter.cpp NetCall net.leave",
+      "confidence": "from_code"
+    },
+    {
+      "name": "net.status",
+      "summary": "The online session: state, this player's id, the room code and the other players.",
+      "description": "Takes no arguments. The online session as it stands (any mod with the permission may read it, whoever owns the session). Pumps the connection first.",
+      "phase": "any",
+      "permission": "net.session",
+      "games": [
+        "dc1"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "enum": [
+              "idle",
+              "connecting",
+              "hosting",
+              "joined"
+            ]
+          },
+          "available": {
+            "type": "boolean",
+            "description": "This build can open a session at all."
+          },
+          "id": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "This player's id (the host is 0), once connected."
+          },
+          "code": {
+            "type": "string",
+            "description": "The room's five letters and digits, once known."
+          },
+          "peers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ]
+            },
+            "description": "The other players."
+          },
+          "owner": {
+            "type": "string",
+            "description": "The mod that owns the session."
+          }
+        },
+        "required": [
+          "state",
+          "available",
+          "peers"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument other than an empty table."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local s = assert(game.net.status())\nif s.state == \"hosting\" then print(\"room\", s.code, #s.peers) end",
+      "moonmod_notes": "NetStatusJson over Session state(), id(), code(), peers(), owner().",
+      "source": "MoonMod docs/api/online.md#online-play-net-chronicle; chronicle_adapter.cpp NetStatusJson",
+      "confidence": "from_code"
+    },
+    {
+      "name": "net.send",
+      "summary": "Send text (at most 16 KiB) to one player, by id, or to all the others.",
+      "description": "Sends text (UTF-8, at most 16 KiB) to one player by id or to all the others ('all'). A guest can send to another guest. Only while hosting or joined. The relay drops a player's frames past 240 a second.",
+      "phase": "any",
+      "permission": "net.session",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "Recipient and text.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "to": {
+                "oneOf": [
+                  {
+                    "const": "all"
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 3
+                  }
+                ],
+                "description": "Another player's id, or 'all'."
+              },
+              "data": {
+                "type": "string",
+                "maxLength": 16384
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "to",
+              "data"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "sent": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "sent"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "An unknown field, data not text, or to not an id or 'all'."
+        },
+        {
+          "code": "failed",
+          "when": "Another mod's session is open, or this mod has none."
+        },
+        {
+          "code": "failed",
+          "when": "Still connecting, or not in a session."
+        },
+        {
+          "code": "failed",
+          "when": "data is not UTF-8 or is over 16 KiB, or to is this player's own id or not a player's."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "game.net.send({to = \"all\", data = \"P 120 0 340\"})",
+      "moonmod_notes": "Session::Send prefixes the recipient byte (255 broadcast) to a binary WebSocket frame.",
+      "source": "MoonMod docs/api/online.md#online-play-net-chronicle; chronicle_adapter.cpp NetCall net.send; net_session.cpp Session::Send",
+      "confidence": "from_code"
+    },
+    {
+      "name": "net.receive",
+      "summary": "Take what came: connected, joined, left, message and closed events, oldest first.",
+      "description": "Takes waiting events, oldest first: max of them (default 256, 1..1024), and no more than about 48 KiB of answer (the rest wait for the next call). connected {peer, code}, joined {peer, name}, left {peer}, message {peer, data}, closed {reason}; closed ends the session. At most 4096 wait; past that the oldest messages are dropped first. A closed session read to its end is free for any mod. With no session open the list is empty.",
+      "phase": "any",
+      "permission": "net.session",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "options",
+          "required": false,
+          "description": "Optional.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "max": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1024,
+                "default": 256
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "connected",
+                    "joined",
+                    "left",
+                    "message",
+                    "closed"
+                  ]
+                },
+                "peer": {
+                  "type": "integer",
+                  "description": "connected: this player's id; joined/left: that player; message: the sender."
+                },
+                "code": {
+                  "type": "string",
+                  "description": "connected: the room code."
+                },
+                "name": {
+                  "type": "string",
+                  "description": "joined: the player's name."
+                },
+                "data": {
+                  "type": "string",
+                  "description": "message: the text sent."
+                },
+                "reason": {
+                  "type": "string",
+                  "description": "closed: why (the relay refused, the host left, the connection dropped); at most 200 bytes."
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            }
+          }
+        },
+        "required": [
+          "events"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "A field other than max, or max outside 1..1024."
+        },
+        {
+          "code": "failed",
+          "when": "Another mod's session is open."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "for _, e in ipairs(assert(game.net.receive()).events) do\n  if e.kind == \"message\" then handle(e.peer, e.data) end\nend",
+      "moonmod_notes": "Session::Receive pumps the transport, decodes relay control frames (welcome/join/leave/error/closed) and binary messages.",
+      "source": "MoonMod docs/api/online.md#online-play-net-chronicle; chronicle_adapter.cpp NetCall net.receive; net_session.cpp Session::Receive",
+      "confidence": "from_code"
+    }
+  ],
+  "events": []
+}

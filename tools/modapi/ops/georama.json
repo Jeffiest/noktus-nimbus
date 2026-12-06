@@ -1,0 +1,3038 @@
+{
+  "schema_version": 1,
+  "kind": "api_domain",
+  "domain": "georama",
+  "summary": "Town rebuilding: reading a town's Georama, completing and revealing requests, piece variants and their placement, river cells, co-op town transfer, and Dark Cloud's Atla spheres and satisfaction view.",
+  "operations": [
+    {
+      "name": "georama.town_export",
+      "summary": "Co-op: one town's Georama (its record and chips) as text.",
+      "description": "Returns town 0-4's whole Georama record (placements, plot records and chips) as an opaque text block that georama.town_import takes. Read only; works whenever save data exists (a town on screen is taken as it stands).",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "Which town.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "town_id": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4,
+                "description": "Town number 0-4."
+              }
+            },
+            "required": [
+              "town_id"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "town_id": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4
+          },
+          "data": {
+            "type": "string",
+            "description": "Opaque export text."
+          }
+        },
+        "required": [
+          "town_id",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not one table, or town_id not 0-4."
+        },
+        {
+          "code": "failed",
+          "when": "The game has no save data yet."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local t = assert(game.georama.town_export({town_id = 2}))\nprint(#t.data)",
+      "moonmod_notes": "moonmod::coop::ExportTown(SaveData, town) serializes SV_GEORAMA_DATA and the town's SV_GRD_PART list.",
+      "source": "MoonMod docs/api/online.md (co-op towns); Gauntlet-build Chronicle port/src/moonmod/chronicle_adapter.cpp georama.town_export (dispatcher)",
+      "confidence": "from_code"
+    },
+    {
+      "name": "georama.town_import",
+      "summary": "Co-op: take a town's Georama from georama.town_export; a player walking in it is walked into it again.",
+      "description": "Writes a town's Georama from georama.town_export text into this save. With base (the town as the other game had it when its player opened the editor) only what they changed is merged into this save's town; without, the town is taken whole. If the player is walking in that town, the game walks them into it again so it shows what came (reloaded = true); the old town on screen is not written back over it. Refused while the player is editing or in a menu in that town.",
+      "phase": "any",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The town and its data.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "town_id": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4,
+                "description": "Town number 0-4."
+              },
+              "data": {
+                "type": "string",
+                "description": "georama.town_export text."
+              },
+              "base": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "description": "georama.town_export text of the base to merge against."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "town_id",
+              "data"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "town_id": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4
+          },
+          "imported": {
+            "type": "boolean",
+            "const": true
+          },
+          "merged": {
+            "type": "boolean"
+          },
+          "reloaded": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "town_id",
+          "imported",
+          "merged",
+          "reloaded"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "town_id not 0-4; data or base not export text, or does not fit the town."
+        },
+        {
+          "code": "failed",
+          "when": "No save data yet; busy: the player is editing or in a menu in that town."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local t = assert(game.georama.town_export({town_id = 2}))\nassert(game.georama.town_import({town_id = 2, data = t.data}))",
+      "moonmod_notes": "moonmod::coop::ImportTown / MergeTown into SaveData, then MapJump(town) to rebuild the town on screen.",
+      "source": "MoonMod docs/api/online.md (co-op towns); Gauntlet-build Chronicle port/src/moonmod/chronicle_adapter.cpp georama.town_import (dispatcher)",
+      "confidence": "from_code"
+    },
+    {
+      "name": "georama.get",
+      "summary": "Read settlement reconstruction state and placed pieces.",
+      "description": "Reads one town's saved Georama. Omit town_id for the active town (Dark Cloud: the save's current area; Dark Chronicle: only in the town-edit loop), or pass Dark Cloud 0-5 / Dark Chronicle 0-4 to read any saved town. Dark Cloud returns request count and completions, the 24 plot records (completion flags, obtained, placed count, stock, six element states) and every placement with its part id or mod piece id, quarter-turn rotation, position and a placement_id for georama.remove; with that town's editor open it also gives placement areas, the loaded native pieces with built stock, and the town's registered mod pieces. Reading the open editor's town first saves the editor's live state into the record. Dark Chronicle returns save and culture counters, placements (24-step rotation, paint colours, house links), occupied houses, river grids (cells[x][z]), native piece templates, mod pieces, known requests and met/known conditions, and in the edit scene up to 512 placement anchors.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "query",
+          "required": false,
+          "description": "Optional town.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "town_id": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 5,
+                "description": "Dark Cloud 0-5, Dark Chronicle 0-4."
+              }
+            },
+            "required": [
+              "town_id"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "town_id": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string",
+            "description": "chronicle:town:<n> or chronicle-two:town:<n>."
+          },
+          "request_count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 24,
+            "description": "Dark Cloud: requests defined for the town (0-24)."
+          },
+          "completed_requests": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Dark Cloud."
+          },
+          "plots": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "plot_id": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 23
+                },
+                "completion_flags": {
+                  "type": "integer"
+                },
+                "obtained": {
+                  "type": "boolean"
+                },
+                "placed_count": {
+                  "type": "integer"
+                },
+                "stock": {
+                  "type": "integer"
+                },
+                "elements": {
+                  "type": "array",
+                  "items": {
+                    "type": "boolean"
+                  },
+                  "description": "Six optional-element states.",
+                  "minItems": 6,
+                  "maxItems": 6
+                }
+              },
+              "required": [
+                "plot_id",
+                "obtained",
+                "placed_count",
+                "stock",
+                "elements"
+              ]
+            },
+            "description": "Dark Cloud: the 24 plot records."
+          },
+          "placed_parts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "index": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "part_id": {
+                  "type": "integer",
+                  "description": "Native part (definition) number."
+                },
+                "id": {
+                  "type": "string",
+                  "description": "Dark Cloud: chronicle:georama-part:<n> or the mod piece id. Dark Chronicle: the placement id."
+                },
+                "placement_id": {
+                  "type": "string",
+                  "description": "Dark Cloud: id for georama.remove (changes when the placement list changes)."
+                },
+                "rotation_quarter_turns": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 3,
+                  "description": "Dark Cloud: 0-3."
+                },
+                "rotation_steps": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 23,
+                  "description": "Dark Chronicle: 0-23."
+                },
+                "position": {
+                  "type": "object",
+                  "properties": {
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    },
+                    "z": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "y",
+                    "z"
+                  ],
+                  "additionalProperties": false
+                },
+                "state": {
+                  "type": "integer",
+                  "description": "Dark Chronicle placement state."
+                },
+                "colors": {
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    },
+                    "minItems": 3,
+                    "maxItems": 3
+                  },
+                  "description": "Dark Chronicle paint colours."
+                },
+                "house_id": {
+                  "oneOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Dark Chronicle: the house it belongs to."
+                }
+              },
+              "required": [
+                "index",
+                "part_id",
+                "id",
+                "position"
+              ]
+            }
+          },
+          "placement_areas": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "area_index": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 3
+                },
+                "width_cells": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 16
+                },
+                "height_cells": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 16
+                },
+                "origin": {
+                  "type": "object",
+                  "properties": {
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    },
+                    "z": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "y",
+                    "z"
+                  ],
+                  "additionalProperties": false
+                },
+                "cell_size": {
+                  "type": "number"
+                },
+                "height_step": {
+                  "type": "number"
+                }
+              }
+            },
+            "description": "Dark Cloud, that town's editor open only."
+          },
+          "native_pieces": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "part_id": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 23
+                },
+                "loaded": {
+                  "type": "boolean"
+                },
+                "subtype": {
+                  "type": "integer"
+                },
+                "width_cells": {
+                  "type": "integer"
+                },
+                "height_cells": {
+                  "type": "integer"
+                },
+                "built_stock": {
+                  "type": "integer"
+                },
+                "placed_count": {
+                  "type": "integer"
+                },
+                "available_built": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "description": "Dark Cloud, editor open only."
+          },
+          "mod_pieces": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "template_part_id": {
+                  "type": "integer"
+                },
+                "part_id": {
+                  "type": "integer"
+                },
+                "native_part_id": {
+                  "oneOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "stock": {
+                  "type": "integer"
+                },
+                "loaded": {
+                  "type": "boolean"
+                },
+                "available_built": {
+                  "type": "integer"
+                },
+                "width_cells": {
+                  "oneOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "height_cells": {
+                  "oneOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "status": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "extras": {}
+              }
+            },
+            "description": "Registered piece variants (Dark Cloud: active town's editor only)."
+          },
+          "save_count": {
+            "type": "integer",
+            "description": "Dark Chronicle."
+          },
+          "culture_points": {
+            "type": "integer",
+            "description": "Dark Chronicle."
+          },
+          "river_grids": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "index": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "size": {
+                  "type": "object",
+                  "properties": {
+                    "x": {
+                      "type": "integer"
+                    },
+                    "z": {
+                      "type": "integer"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "position": {
+                  "type": "object",
+                  "properties": {
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    },
+                    "z": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "y",
+                    "z"
+                  ],
+                  "additionalProperties": false
+                },
+                "cells": {
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "boolean"
+                    }
+                  },
+                  "description": "cells[x][z]: has river."
+                }
+              }
+            },
+            "description": "Dark Chronicle."
+          },
+          "houses": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "house_id": {
+                  "type": "integer"
+                },
+                "npc_id": {
+                  "type": "integer"
+                }
+              },
+              "additionalProperties": false
+            },
+            "description": "Dark Chronicle: occupied houses."
+          },
+          "native_piece_templates": {
+            "type": "array",
+            "items": {},
+            "description": "Dark Chronicle: loaded native part definitions usable as templates (template_part_id, name...)."
+          },
+          "placement_anchors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "part_id": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "position": {
+                  "type": "object",
+                  "properties": {
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    },
+                    "z": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "y",
+                    "z"
+                  ],
+                  "additionalProperties": false
+                },
+                "surface_y": {
+                  "type": "number"
+                },
+                "floor_area": {
+                  "type": "number"
+                },
+                "footprint": {
+                  "type": "object",
+                  "properties": {
+                    "min_x": {
+                      "type": "number"
+                    },
+                    "max_x": {
+                      "type": "number"
+                    },
+                    "min_z": {
+                      "type": "number"
+                    },
+                    "max_z": {
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            },
+            "description": "Dark Chronicle, edit scene only: placed parts with a walkable top, up to 512."
+          },
+          "known_requests": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Dark Chronicle: request ids shown to the player."
+          },
+          "met_conditions": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Dark Chronicle."
+          },
+          "known_conditions": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Dark Chronicle."
+          }
+        },
+        "required": [
+          "town_id",
+          "id",
+          "placed_parts"
+        ],
+        "description": "One town's Georama."
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "More than one argument, extra fields, or town_id out of range."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded (on the title screen)."
+        },
+        {
+          "code": "failed",
+          "when": "No town_id and no active Georama town; the saved town or its placement list is out of range or holds an invalid record; the open editor has an invalid placement area."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local town = assert(game.georama.get({town_id = 2}))\nfor _, p in ipairs(town.placed_parts) do print(p.id, p.position.x, p.position.z) end",
+      "moonmod_notes": "Dark Cloud: CSaveData GetGrdData/GetParts (SV_GEORAMA_DATA, SV_GRD_PART), EditSave first; pEditGround areas/plot_parts and EditPartsInfo when the editor is open. Dark Chronicle: CSaveData::GetEditData, the town layout sidecar, CEditMap parts.",
+      "source": "MoonMod docs/api/georama.md#georama-state-requests-and-placement-georama; Gauntlet-build Chronicle port/src/moonmod/chronicle_adapter.cpp GetGeorama; ports/chronicle-two/moonfactory-chronicle-two.patch GetGeorama",
+      "confidence": "from_code"
+    },
+    {
+      "name": "georama.element_set",
+      "summary": "Toggle a defined optional visual element on a native Georama plot.",
+      "description": "Turns one of a plot's six optional elements (e.g. a house's extra parts) on or off in town 0-5. Only in that town's open editor; the element must be defined for the plot. Enabling needs the element it depends on to be enabled; disabling is refused while an enabled element depends on it. Writes both the live editor and the save; a change queues game.georama.element_changed.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The element and its state.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "town_id": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 5
+              },
+              "plot_id": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 23
+              },
+              "element_id": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 5
+              },
+              "enabled": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "town_id",
+              "plot_id",
+              "element_id",
+              "enabled"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "town_id": {
+            "type": "integer"
+          },
+          "plot_id": {
+            "type": "integer"
+          },
+          "element_id": {
+            "type": "integer"
+          },
+          "previous": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "changed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "town_id",
+          "plot_id",
+          "element_id",
+          "previous",
+          "enabled",
+          "changed"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly the four fields; ids out of range; the element is not defined on this plot."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded (on the title screen)."
+        },
+        {
+          "code": "failed",
+          "when": "Not that town's active editor; the plot definition is unavailable; a required element is off; another enabled element depends on this one."
+        }
+      ],
+      "emits": [
+        "game.georama.element_changed"
+      ],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "game.georama.element_set({town_id = 2, plot_id = 4, element_id = 1, enabled = true})",
+      "moonmod_notes": "SV_EDIT_PARTS_INFO::element_enabled in the save and EDITPARTS_INFO elements[].enabled (with required_element) in EditPartsInfo.",
+      "source": "MoonMod docs/api/georama.md#georama-state-requests-and-placement-georama; Gauntlet-build Chronicle port/src/moonmod/chronicle_adapter.cpp SetGeoramaElement",
+      "confidence": "from_code"
+    },
+    {
+      "name": "georama.request_set",
+      "summary": "Set a saved native Georama request's completion state.",
+      "description": "Marks an already defined request of a town complete or not. Dark Cloud: town 0-5, request 0-23 below the town's request count; writes the completion bit. Dark Chronicle: town 0-4, request 0-15 with a loaded definition; changes its prerequisite condition bytes through the game's request setter (conditions may be shared with other requests) and reports the town's progress percent. Neither runs request reward scripts. A change queues game.georama.request_changed.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request and its state.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "town_id": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 5
+              },
+              "request_id": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 23
+              },
+              "completed": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "town_id",
+              "request_id",
+              "completed"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "town_id": {
+            "type": "integer"
+          },
+          "request_id": {
+            "type": "integer"
+          },
+          "previous": {
+            "type": "boolean"
+          },
+          "completed": {
+            "type": "boolean"
+          },
+          "changed": {
+            "type": "boolean"
+          },
+          "progress_percent": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Dark Chronicle."
+          }
+        },
+        "required": [
+          "town_id",
+          "request_id",
+          "previous",
+          "completed",
+          "changed"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly the three fields; ids out of range; Dark Cloud: request_id not defined for the town."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded (on the title screen)."
+        },
+        {
+          "code": "failed",
+          "when": "The saved town data is out of range or unavailable; Dark Chronicle: the request is not defined in the loaded analysis data."
+        }
+      ],
+      "emits": [
+        "game.georama.request_changed"
+      ],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local r = assert(game.georama.request_set({town_id = 2, request_id = 1, completed = true}))\nprint(r.previous, r.completed)",
+      "moonmod_notes": "Dark Cloud: SV_GEORAMA_DATA::request_complete. Dark Chronicle: CEditData GetAnalyzeData/dbgSetAnalyzeFlag/GetAnalyzePercent.",
+      "source": "MoonMod docs/api/georama.md#georama-state-requests-and-placement-georama; Gauntlet-build Chronicle port/src/moonmod/chronicle_adapter.cpp SetGeoramaRequest; ports/chronicle-two/moonfactory-chronicle-two.patch SetGeoramaRequest",
+      "confidence": "from_code"
+    },
+    {
+      "name": "georama.request_known_set",
+      "summary": "Set whether a saved native Georama request is known to the player.",
+      "description": "Sets one of a town's 16 request-knowledge bytes (whether the request has been shown to the player). It does not complete the request. Persists in the save; a change queues game.georama.request_known_changed.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "town_id": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4,
+                "description": "Town number 0-4."
+              },
+              "request_id": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 15
+              },
+              "known": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "town_id",
+              "request_id",
+              "known"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "town_id": {
+            "type": "integer"
+          },
+          "request_id": {
+            "type": "integer"
+          },
+          "previous": {
+            "type": "boolean"
+          },
+          "known": {
+            "type": "boolean"
+          },
+          "changed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "town_id",
+          "request_id",
+          "previous",
+          "known",
+          "changed"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly the three fields; ids out of range."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded (on the title screen)."
+        },
+        {
+          "code": "failed",
+          "when": "The saved town data is unavailable."
+        }
+      ],
+      "emits": [
+        "game.georama.request_known_changed"
+      ],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "game.georama.request_known_set({town_id = 2, request_id = 1, known = true})",
+      "moonmod_notes": "CEditData::analyze.data_open[request].",
+      "source": "MoonMod docs/api/georama.md#georama-state-requests-and-placement-georama; ports/chronicle-two/moonfactory-chronicle-two.patch SetGeoramaRequestKnown",
+      "confidence": "from_code"
+    },
+    {
+      "name": "georama.condition_set",
+      "summary": "Set whether a saved native Georama analysis condition is met.",
+      "description": "Sets one of a town's 64 analysis-condition bytes through the game's bounded setter. A condition may be shared by several requests, so this can affect each of them; it does not by itself mean a request was completed. Persists in the save; a change queues game.georama.condition_changed.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The condition.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "town_id": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4,
+                "description": "Town number 0-4."
+              },
+              "condition_id": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 63
+              },
+              "met": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "town_id",
+              "condition_id",
+              "met"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "town_id": {
+            "type": "integer"
+          },
+          "condition_id": {
+            "type": "integer"
+          },
+          "previous": {
+            "type": "boolean"
+          },
+          "met": {
+            "type": "boolean"
+          },
+          "changed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "town_id",
+          "condition_id",
+          "previous",
+          "met",
+          "changed"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly the three fields; ids out of range."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded (on the title screen)."
+        },
+        {
+          "code": "failed",
+          "when": "The saved town data is unavailable."
+        }
+      ],
+      "emits": [
+        "game.georama.condition_changed"
+      ],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "game.georama.condition_set({town_id = 2, condition_id = 5, met = true})",
+      "moonmod_notes": "CEditData::dbgSetContintionFlag (sic) on analyze.condition.",
+      "source": "MoonMod docs/api/georama.md#georama-state-requests-and-placement-georama; ports/chronicle-two/moonfactory-chronicle-two.patch SetGeoramaCondition",
+      "confidence": "from_code"
+    },
+    {
+      "name": "georama.register",
+      "summary": "Register a Georama piece variant from a native template, optionally with its own model and footprint cells.",
+      "description": "Adds a data-only piece variant that inherits a loaded native template's model, collision, footprint, placement rules and material cost, under the mod's namespaced id; up to 32 variants. Dark Cloud: template_part_id 0-23; each variant takes a persistent definition slot 24-55 (kept for that stable id across launches, so saves stay valid without changing the save layout); town_id limits it to one town (else all); stock 1-999 sets its built stock; the native menu lists it with the template's text and icon. model {scene, part} takes its models (LOD, shadow, collision...) from a part archive in a retail gedit/<town>/scene.scn or the mod's own gedit/mod/<name>.scn override (falls back to the template's on load failure; up to 8 scene files per session); footprint {width, height, cells?} (1-32 each; cells row by row, 0 empty) gives it its own grid footprint. Re-registering the same definition returns it; a different one is refused until the mod unloads. Dark Chronicle: template_part_id 1-255 from georama.get().native_piece_templates; copied into each loaded town's build table (pending until a town loads); town_id, stock (given once to the save), model {part} (a part of the town's own scene) and territory {radius, height} are optional; the game's own build menu can then build it. In both, the variant stays registered for the session; it is removed only through content.unregister, which is refused while any saved layout or the open editor holds it.",
+      "phase": "content",
+      "permission": "content.register",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "definition",
+          "required": true,
+          "description": "The variant.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Local id (letters, digits, . _ -) or <this mod>:<local>.",
+                "minLength": 1
+              },
+              "name": {
+                "type": "string",
+                "description": "1-47 bytes.",
+                "minLength": 1,
+                "maxLength": 47
+              },
+              "template_part_id": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255,
+                "description": "Dark Cloud 0-23; Dark Chronicle 1-255."
+              },
+              "town_id": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4,
+                "description": "Town number 0-4."
+              },
+              "stock": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 999,
+                "default": 1
+              },
+              "model": {
+                "type": "object",
+                "properties": {
+                  "scene": {
+                    "type": "string",
+                    "description": "Dark Cloud: gedit/.../*.scn, at most 63 bytes; a gedit/mod/ scene must be this mod's override."
+                  },
+                  "part": {
+                    "type": "string",
+                    "description": "Part archive / scene part name, 1-31 characters.",
+                    "minLength": 1,
+                    "maxLength": 31
+                  }
+                },
+                "required": [
+                  "part"
+                ],
+                "additionalProperties": false
+              },
+              "footprint": {
+                "type": "object",
+                "properties": {
+                  "width": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 32
+                  },
+                  "height": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 32
+                  },
+                  "cells": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 255
+                    },
+                    "description": "width*height values, row by row; at least one non-zero."
+                  }
+                },
+                "required": [
+                  "width",
+                  "height"
+                ],
+                "additionalProperties": false,
+                "description": "Dark Cloud."
+              },
+              "territory": {
+                "type": "object",
+                "properties": {
+                  "radius": {
+                    "type": "number",
+                    "minimum": 1,
+                    "maximum": 10000
+                  },
+                  "height": {
+                    "type": "number",
+                    "minimum": 1,
+                    "maximum": 10000
+                  }
+                },
+                "additionalProperties": false,
+                "description": "Dark Chronicle, world units."
+              },
+              "assets": {
+                "description": "Only an empty table.",
+                "maxProperties": 0,
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "template_part_id"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Qualified piece id."
+          },
+          "name": {
+            "type": "string"
+          },
+          "template_part_id": {
+            "type": "integer"
+          },
+          "native_part_id": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "town_id": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stock": {
+            "type": "integer"
+          },
+          "mod_owned": {
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "registered",
+              "unavailable",
+              "pending",
+              "failed"
+            ]
+          },
+          "materialized": {
+            "type": "boolean",
+            "description": "Dark Cloud: built into the open editor's tables."
+          },
+          "assets": {
+            "type": "array",
+            "items": {},
+            "maxItems": 0
+          },
+          "footprint": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "width": {
+                    "type": "integer"
+                  },
+                  "height": {
+                    "type": "integer"
+                  },
+                  "cells": {
+                    "oneOf": [
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "integer"
+                        }
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "description": "Dark Chronicle: why it failed in this town."
+          },
+          "extras": {
+            "description": "Dark Chronicle: {town_id, stock, model, territory, definition_id} where set."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "template_part_id",
+          "status"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Unknown field; id/name/template_part_id missing or out of range; name over 47 bytes; model malformed (Dark Cloud needs both scene and part; Dark Chronicle only part); footprint out of range or cells the wrong length, out of 0-255 or all empty; territory out of range; non-empty assets; an id outside this mod's namespace or too long; a registered id redefined (Dark Chronicle: any re-register)."
+        },
+        {
+          "code": "failed",
+          "when": "32 variants already; a gedit/mod/ scene not owned by this mod; the persistent slot belongs to another id; the native extension table refused it."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": {
+        "kind": "georama_piece",
+        "example": {
+          "schema_version": 2,
+          "kind": "georama_piece",
+          "id": "moon-house",
+          "name": "Moon House",
+          "template_part_id": 0,
+          "town_id": 0,
+          "stock": 3,
+          "model": {
+            "scene": "gedit/mod/moonhouse.scn",
+            "part": "e01h05"
+          },
+          "footprint": {
+            "width": 2,
+            "height": 3,
+            "cells": [
+              5,
+              0,
+              5,
+              0,
+              5,
+              5
+            ]
+          }
+        }
+      },
+      "example": "local v = assert(game.georama.register({id = \"garden-post\", name = \"Garden Post\", template_part_id = 4, town_id = 2, stock = 1}))\nprint(v.id, v.native_part_id)",
+      "moonmod_notes": "Dark Cloud: AllocateModGeoramaPieceSlot (persisted under the save root), RegisterChronicleModGeoramaPiece / SetChronicleModGeoramaPieceModel / SetChronicleModGeoramaPieceFootprint, MaterializeChronicleModGeoramaPieces into the open editor's plot_parts. Dark Chronicle: copies a CEditPartsInfo definition into each loaded town at ids 0x40-0x7F.",
+      "source": "MoonMod docs/api/georama.md#georama-state-requests-and-placement-georama; MoonMod docs/api/georama.md#variants-with-their-own-model-chronicle, #variants-with-their-own-footprint-chronicle; Gauntlet-build Chronicle port/src/moonmod/chronicle_adapter.cpp RegisterGeoramaPiece; ports/chronicle-two/moonfactory-chronicle-two.patch RegisterGeoramaPiece, ChronicleTwoGeoramaParseExtras",
+      "confidence": "from_code"
+    },
+    {
+      "name": "georama.place",
+      "summary": "Place a registered georama piece through native placement rules.",
+      "description": "Places a piece in the open town editor through the game's own fit, collision, stock and count checks; it needs available built stock (stock above placed). Dark Cloud: {town_id, part_id, position, rotation_quarter_turns}: part_id is a native part number 0-55 or a registered variant's stable id; position finite within +/-100000; rotation 0-3 quarter turns; the town's editor must be open and its build effect finished, and the placement table must have room. Dark Chronicle: {id, position, rotation_steps}: a registered solid (not river) variant materialized in the active town, x/z within +/-32768, y within +/-4096, rotation 0-23 steps, under the piece's most-in-town count. On success the editor state is saved and game.georama.piece_placed is queued.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "What and where.",
+          "schema": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "town_id": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 4,
+                    "description": "Town number 0-4."
+                  },
+                  "part_id": {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 55,
+                        "description": "Native part 0-55."
+                      },
+                      {
+                        "type": "string",
+                        "description": "Registered variant id."
+                      }
+                    ]
+                  },
+                  "position": {
+                    "type": "object",
+                    "properties": {
+                      "x": {
+                        "type": "number",
+                        "minimum": -100000,
+                        "maximum": 100000
+                      },
+                      "y": {
+                        "type": "number",
+                        "minimum": -100000,
+                        "maximum": 100000
+                      },
+                      "z": {
+                        "type": "number",
+                        "minimum": -100000,
+                        "maximum": 100000
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "y",
+                      "z"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "rotation_quarter_turns": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 3
+                  }
+                },
+                "required": [
+                  "town_id",
+                  "part_id",
+                  "position",
+                  "rotation_quarter_turns"
+                ],
+                "additionalProperties": false,
+                "description": "Dark Cloud."
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "Registered variant id."
+                  },
+                  "position": {
+                    "type": "object",
+                    "properties": {
+                      "x": {
+                        "type": "number",
+                        "minimum": -32768,
+                        "maximum": 32767
+                      },
+                      "y": {
+                        "type": "number",
+                        "minimum": -4096,
+                        "maximum": 4096
+                      },
+                      "z": {
+                        "type": "number",
+                        "minimum": -32768,
+                        "maximum": 32767
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "y",
+                      "z"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "rotation_steps": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 23
+                  }
+                },
+                "required": [
+                  "id",
+                  "position",
+                  "rotation_steps"
+                ],
+                "additionalProperties": false,
+                "description": "Dark Chronicle."
+              }
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "town_id": {
+            "type": "integer"
+          },
+          "part_id": {
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "placement_id": {
+            "type": "string",
+            "description": "For georama.remove."
+          },
+          "placement_index": {
+            "type": "integer",
+            "description": "Dark Chronicle."
+          },
+          "rotation_quarter_turns": {
+            "type": "integer"
+          },
+          "rotation_steps": {
+            "type": "integer"
+          },
+          "position": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "z": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "z"
+            ],
+            "additionalProperties": false
+          },
+          "remaining_built": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "changed": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "town_id",
+          "part_id",
+          "placement_id",
+          "position",
+          "remaining_built",
+          "changed"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Wrong fields; ids or rotation out of range; part_id not a native number or registered id; position not finite or out of bounds."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded (on the title screen)."
+        },
+        {
+          "code": "failed",
+          "when": "Not that town's active editor/edit scene; the build effect is still playing; the piece is not loaded or materialized in this town; no built stock; the placement table is full; the piece's count limit is reached; a river piece (Dark Chronicle); the game's placement, fit or collision rules reject it; the saved placement could not be read back."
+        }
+      ],
+      "emits": [
+        "game.georama.piece_placed"
+      ],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local placed = assert(game.georama.place({town_id = 2, part_id = 4, position = {x = 12, y = 0, z = 8}, rotation_quarter_turns = 0}))\nprint(placed.placement_id, placed.remaining_built)",
+      "moonmod_notes": "Dark Cloud: the editor's native place routine (g_georama_place_routine on pEditGround) then EditSave. Dark Chronicle: CEditMap's placement checks and part build, then the town save and culture/analysis recompute.",
+      "source": "MoonMod docs/api/georama.md#georama-state-requests-and-placement-georama; Gauntlet-build Chronicle port/src/moonmod/chronicle_adapter.cpp PlaceGeorama; ports/chronicle-two/moonfactory-chronicle-two.patch PlaceGeoramaPiece",
+      "confidence": "from_code"
+    },
+    {
+      "name": "georama.remove",
+      "summary": "Remove a placed georama piece through native rules.",
+      "description": "Removes the placement named by a current georama.get() placement_id from the open town editor, subject to the game's fixed-piece and dependency rules. Stale ids (the list has changed), another town's ids, fixed pieces and (Dark Chronicle) river-grid pieces fail without change. The game cascades dependent removals, returns build stock where the definition allows, and (Dark Chronicle) releases housed villagers. The town is saved and game.georama.piece_removed is queued.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "Which placement.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "placement_id": {
+                "type": "string",
+                "description": "From georama.get().placed_parts (Dark Cloud placement_id; Dark Chronicle id).",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "placement_id"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "town_id": {
+            "type": "integer"
+          },
+          "placement_id": {
+            "type": "string"
+          },
+          "part_id": {
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "removed": {
+            "type": "boolean",
+            "const": true
+          },
+          "changed": {
+            "type": "boolean",
+            "const": true
+          },
+          "rotation_quarter_turns": {
+            "type": "integer"
+          },
+          "position": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "z": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "z"
+            ],
+            "additionalProperties": false
+          },
+          "remaining_built": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "removed_parts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "part_id": {
+                  "type": "integer"
+                },
+                "count": {
+                  "type": "integer"
+                }
+              },
+              "additionalProperties": false
+            },
+            "description": "Dark Chronicle: cascade."
+          },
+          "returned_stock": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "part_id": {
+                  "type": "integer"
+                },
+                "count": {
+                  "type": "integer"
+                }
+              },
+              "additionalProperties": false
+            },
+            "description": "Dark Chronicle."
+          },
+          "released_villagers": {
+            "type": "array",
+            "items": {},
+            "description": "Dark Chronicle."
+          }
+        },
+        "required": [
+          "town_id",
+          "placement_id",
+          "part_id",
+          "removed",
+          "changed"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {placement_id} with a non-empty string; Dark Chronicle: not a placement id of this game's form."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded (on the title screen)."
+        },
+        {
+          "code": "failed",
+          "when": "No active town editor; the build effect is still playing; the id is stale or belongs to another town; the placement is not in the live editor; a fixed or river piece; the game's removal or dependency checks refuse it."
+        }
+      ],
+      "emits": [
+        "game.georama.piece_removed"
+      ],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local town = assert(game.georama.get())\nlocal last = town.placed_parts[#town.placed_parts]\nif last then assert(game.georama.remove({placement_id = last.placement_id})) end",
+      "moonmod_notes": "Dark Cloud: matches the saved SV_GRD_PART to the live CMapParts by part, rotation and position, then the editor's native remove routine and EditSave. Dark Chronicle: the CEditMap removal routine with its cascade, then the save.",
+      "source": "MoonMod docs/api/georama.md#georama-state-requests-and-placement-georama; Gauntlet-build Chronicle port/src/moonmod/chronicle_adapter.cpp RemoveGeorama; ports/chronicle-two/moonfactory-chronicle-two.patch RemoveGeoramaPiece",
+      "confidence": "from_code"
+    },
+    {
+      "name": "georama.river_set",
+      "summary": "Set or clear one cell in a saved town's native river grid.",
+      "description": "Sets or clears river on an existing cell (zero-based x, z) of an existing river grid 0-3 of the town in the open edit scene. Uses the game's neighbour-shaping routines, saves the town and recomputes its Georama analysis. New grids cannot be made. Setting a cell to what it already is returns changed = false; a change queues game.georama.river_changed.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The cell.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "grid_index": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 3
+              },
+              "x": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "z": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "has_river": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "grid_index",
+              "x",
+              "z",
+              "has_river"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "town_id": {
+            "type": "integer"
+          },
+          "grid_index": {
+            "type": "integer"
+          },
+          "x": {
+            "type": "integer"
+          },
+          "z": {
+            "type": "integer"
+          },
+          "previous": {
+            "type": "boolean"
+          },
+          "has_river": {
+            "type": "boolean"
+          },
+          "changed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "town_id",
+          "grid_index",
+          "x",
+          "z",
+          "previous",
+          "has_river",
+          "changed"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Wrong fields; grid_index not 0-3 or a negative cell index."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded (on the title screen)."
+        },
+        {
+          "code": "failed",
+          "when": "No active town edit scene; the map has no grid at that index; the cell is outside the loaded grid; the native grid rejected the update."
+        }
+      ],
+      "emits": [
+        "game.georama.river_changed"
+      ],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "game.georama.river_set({grid_index = 0, x = 0, z = 1, has_river = true})",
+      "moonmod_notes": "CEditMap river grid cell update with its neighbour shaping, then the town save and analysis.",
+      "source": "MoonMod docs/api/georama.md#georama-state-requests-and-placement-georama; ports/chronicle-two/moonfactory-chronicle-two.patch SetGeoramaRiverCell",
+      "confidence": "from_code"
+    },
+    {
+      "name": "georama.atla_list",
+      "summary": "Inspect Atla spheres on the active Chronicle dungeon floor.",
+      "description": "Takes no arguments; needs an active dungeon floor. Returns the open (not yet picked up) Atla spheres: live slot, position and contents. A native sphere also gives its registry index and atla id, registry floor and refcount, the floor it belongs to (a zone's floor on a joined map), and whether it holds a Georama part (with its saved obtained/placed/stock) or a chip (and whether it is obtained). A mod's sphere (georama.atla_spawn) gives contents {kind = 'mod', id, owner, name}.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "dungeon_id": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "dungeon": {
+            "type": "string",
+            "description": "Stable dungeon id."
+          },
+          "floor_id": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "back_floor": {
+            "type": "boolean"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "spheres": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "slot": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 79
+                },
+                "open": {
+                  "type": "boolean",
+                  "const": true
+                },
+                "position": {
+                  "type": "object",
+                  "properties": {
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    },
+                    "z": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "y",
+                    "z"
+                  ],
+                  "additionalProperties": false
+                },
+                "native_atra_no": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 99
+                },
+                "atra_id": {
+                  "type": "integer"
+                },
+                "registry_floor": {
+                  "type": "integer"
+                },
+                "floor_id": {
+                  "type": "integer"
+                },
+                "registry_refcount": {
+                  "type": "integer"
+                },
+                "contents": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "part"
+                        },
+                        "part_id": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 39
+                        },
+                        "obtained": {
+                          "type": "boolean"
+                        },
+                        "placed_count": {
+                          "type": "integer"
+                        },
+                        "stock": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "part_id",
+                        "obtained"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "chip"
+                        },
+                        "chip_id": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "obtained": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "chip_id",
+                        "obtained"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "mod"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "owner": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "id",
+                        "owner",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "slot",
+                "open",
+                "position",
+                "contents"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "dungeon_id",
+          "dungeon",
+          "floor_id",
+          "back_floor",
+          "count",
+          "spheres"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        },
+        {
+          "code": "failed",
+          "when": "Not on an active dungeon floor; no active dungeon save data; the dungeon id or the floor's Atla table is out of range."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "for _, s in ipairs(assert(game.georama.atla_list()).spheres) do print(s.slot, s.contents and s.contents.kind) end",
+      "moonmod_notes": "CDungeonMap::atra[] (ATRA_BOLL, up to 80) of NowDngMap with CDngStatusData::atra_registry[dungeon][atra_no]. MoonMod reports this unsupported in Dark Chronicle (no Atla) although the catalog lists dc2.",
+      "source": "MoonMod docs/api/georama.md#atla-and-town-satisfaction-chronicle; Gauntlet-build Chronicle port/src/moonmod/chronicle_adapter.cpp ListAtla",
+      "confidence": "from_code"
+    },
+    {
+      "name": "georama.atla_spawn",
+      "summary": "Put a mod's own Atla sphere on the active Chronicle dungeon floor.",
+      "description": "Puts a sphere of the mod's own on the current floor, at position {x, y?, z} (y default 0) or, without it, a free spot as the floor's own spheres are put. Toan opens it like theirs and the pickup reads '\"<name>\" acquired'. It holds nothing of the game's (no Georama part or chip, no save record): on pickup every mod gets game.georama.atla_collected {id, owner, name} and the mod keeps what it means (a story flag, say). It lasts for that floor only; put it again on a later visit. A floor holds 80 spheres (one picked up frees its place); up to 16 distinct mod spheres can be registered per session (re-spawning the same id reuses its entry).",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "sphere",
+          "required": true,
+          "description": "The sphere.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "1-48 bytes.",
+                "minLength": 1,
+                "maxLength": 48
+              },
+              "name": {
+                "type": "string",
+                "description": "1-40 bytes, shown on pickup.",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "position": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number"
+                  },
+                  "y": {
+                    "type": "number",
+                    "default": 0
+                  },
+                  "z": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x",
+                  "z"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "slot": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 79
+          },
+          "position": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "z": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "z"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "id",
+          "slot",
+          "position"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "id or name missing or out of length; position not {x, y?, z} numbers."
+        },
+        {
+          "code": "failed",
+          "when": "Not on an active dungeon floor; that sphere of this mod is already on the floor; 16 mod spheres already registered; the floor has no room or free spot."
+        }
+      ],
+      "emits": [
+        "game.georama.atla_collected"
+      ],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local s = assert(game.georama.atla_spawn({id = \"moon-key\", name = \"Moon Key\"}))\nprint(\"sphere in slot\", s.slot)",
+      "moonmod_notes": "RegisterModAtla then CDungeonMap::PutAtraBoll / PutAtraBollAnywhere with atra_no = 1000 + index; the pickup path calls the mod-Atla handler instead of getAtraToSaveData.",
+      "source": "MoonMod docs/api/georama.md#atla-and-town-satisfaction-chronicle; Gauntlet-build Chronicle port/src/moonmod/chronicle_adapter.cpp SpawnModAtla",
+      "confidence": "from_code"
+    },
+    {
+      "name": "georama.atla_collect",
+      "summary": "Collect an Atla sphere and release its Georama part or chip through Chronicle's native save path.",
+      "description": "Collects a native sphere in slot 0-79 on the active floor as if Toan picked it up: the game's own Atla save routine releases the part or chip into the save exactly as a native pickup (for a sphere in another floor's zone, to that floor's record), the floor's matching Atla event is closed and the sphere is gone. Toan must be the active character. A mod's own sphere cannot be collected this way (Toan picks it up).",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "Which sphere (from georama.atla_list).",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "slot": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 79
+              }
+            },
+            "required": [
+              "slot"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "slot": {
+            "type": "integer"
+          },
+          "native_atra_no": {
+            "type": "integer"
+          },
+          "atra_id": {
+            "type": "integer"
+          },
+          "dungeon_id": {
+            "type": "integer"
+          },
+          "dungeon": {
+            "type": "string"
+          },
+          "floor_id": {
+            "type": "integer"
+          },
+          "contents_before": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "part"
+                  },
+                  "part_id": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 39
+                  },
+                  "obtained": {
+                    "type": "boolean"
+                  },
+                  "placed_count": {
+                    "type": "integer"
+                  },
+                  "stock": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "part_id",
+                  "obtained"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "chip"
+                  },
+                  "chip_id": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "obtained": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "chip_id",
+                  "obtained"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "mod"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "owner": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "id",
+                  "owner",
+                  "name"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "contents_after": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "part"
+                  },
+                  "part_id": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 39
+                  },
+                  "obtained": {
+                    "type": "boolean"
+                  },
+                  "placed_count": {
+                    "type": "integer"
+                  },
+                  "stock": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "part_id",
+                  "obtained"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "chip"
+                  },
+                  "chip_id": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "obtained": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "chip_id",
+                  "obtained"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "mod"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "owner": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "id",
+                  "owner",
+                  "name"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "collected": {
+            "type": "boolean",
+            "const": true
+          },
+          "changed": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "slot",
+          "atra_id",
+          "dungeon_id",
+          "floor_id",
+          "contents_before",
+          "contents_after",
+          "collected",
+          "changed"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {slot}, or slot out of range."
+        },
+        {
+          "code": "failed",
+          "when": "Not on an active dungeon floor; no dungeon save data; Toan is not the active character; the slot holds no open sphere; it is a mod's sphere or outside the native registry; it has no valid part or chip identity."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local list = assert(game.georama.atla_list())\nif list.spheres[1] then game.georama.atla_collect({slot = list.spheres[1].slot}) end",
+      "moonmod_notes": "getAtraToSaveData(atra_id, atra_no, SaveData, dungeon, floor), then clears DNG_EVENT_ATRA for the slot and ATRA_BOLL::used. MoonMod reports it unsupported in Dark Chronicle.",
+      "source": "MoonMod docs/api/georama.md#atla-and-town-satisfaction-chronicle; Gauntlet-build Chronicle port/src/moonmod/chronicle_adapter.cpp CollectAtla",
+      "confidence": "from_code"
+    },
+    {
+      "name": "georama.satisfaction_get",
+      "summary": "Read saved Georama request completion and per-plot reconstruction state for Chronicle towns.",
+      "description": "Without arguments returns all five towns (Norune Village, Matataki Village, Queens, Muska Lacka, Yellow Drops); {town_id} returns one. For each: its requests and which are complete, a satisfaction_percent (completed requests / defined requests, rounded, 0 when none; a view over native state, the game keeps no such number), the total placed parts, and per-plot obtained, placed count, stock and element flags.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "query",
+          "required": false,
+          "description": "Optional town.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "town_id": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4,
+                "description": "Town number 0-4."
+              }
+            },
+            "required": [
+              "town_id"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "derivation": {
+            "type": "string",
+            "description": "How satisfaction_percent is computed."
+          },
+          "towns": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "town_id": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4
+                },
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "request_count": {
+                  "type": "integer"
+                },
+                "completed_requests": {
+                  "type": "integer"
+                },
+                "satisfaction_percent": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100
+                },
+                "placed_part_count": {
+                  "type": "integer"
+                },
+                "requests": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "request_id": {
+                        "type": "integer"
+                      },
+                      "completed": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "request_id",
+                      "completed"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "plots": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "plot_id": {
+                        "type": "integer"
+                      },
+                      "obtained": {
+                        "type": "boolean"
+                      },
+                      "placed_count": {
+                        "type": "integer"
+                      },
+                      "stock": {
+                        "type": "integer"
+                      },
+                      "elements": {
+                        "type": "array",
+                        "items": {
+                          "type": "boolean"
+                        }
+                      }
+                    },
+                    "required": [
+                      "plot_id",
+                      "obtained",
+                      "placed_count",
+                      "stock",
+                      "elements"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "town_id",
+                "id",
+                "name",
+                "request_count",
+                "completed_requests",
+                "satisfaction_percent",
+                "placed_part_count",
+                "requests",
+                "plots"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "derivation",
+          "towns"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "More than one argument; not exactly {town_id}; town_id not 0-4."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded (on the title screen)."
+        },
+        {
+          "code": "failed",
+          "when": "A saved town's data is out of range."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "for _, t in ipairs(assert(game.georama.satisfaction_get()).towns) do print(t.name, t.satisfaction_percent) end",
+      "moonmod_notes": "SV_GEORAMA_DATA request_complete and parts_info[24] per town via CSaveData::GetGrdData. Unsupported in Dark Chronicle per MoonMod's reason table.",
+      "source": "MoonMod docs/api/georama.md#atla-and-town-satisfaction-chronicle; Gauntlet-build Chronicle port/src/moonmod/chronicle_adapter.cpp GetGeoramaSatisfaction",
+      "confidence": "from_code"
+    }
+  ],
+  "events": [
+    {
+      "name": "game.georama.request_changed",
+      "summary": "A native Georama request changed through a supported API.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "town_id": {
+            "type": "integer"
+          },
+          "request_id": {
+            "type": "integer"
+          },
+          "previous": {
+            "type": "boolean"
+          },
+          "completed": {
+            "type": "boolean"
+          },
+          "progress_percent": {
+            "type": "integer"
+          },
+          "changed": {
+            "type": "boolean",
+            "const": true
+          },
+          "source_mod": {
+            "type": "string",
+            "description": "The mod whose call made the change."
+          },
+          "frame": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "town_id",
+          "request_id",
+          "previous",
+          "completed",
+          "changed",
+          "source_mod",
+          "frame"
+        ]
+      },
+      "when": "Queued after a successful georama.request_set that changed something, delivered on the next event pump. Sent to every mod; quest objectives may match on its fields."
+    },
+    {
+      "name": "game.georama.element_changed",
+      "summary": "A native Chronicle plot element changed.",
+      "games": [
+        "dc1"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "town_id": {
+            "type": "integer"
+          },
+          "plot_id": {
+            "type": "integer"
+          },
+          "element_id": {
+            "type": "integer"
+          },
+          "previous": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "changed": {
+            "type": "boolean",
+            "const": true
+          },
+          "source_mod": {
+            "type": "string",
+            "description": "The mod whose call made the change."
+          },
+          "frame": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "town_id",
+          "plot_id",
+          "element_id",
+          "previous",
+          "enabled",
+          "changed",
+          "source_mod",
+          "frame"
+        ]
+      },
+      "when": "Queued after a successful georama.element_set that changed something, delivered on the next event pump. Sent to every mod; quest objectives may match on its fields."
+    },
+    {
+      "name": "game.georama.atla_collected",
+      "summary": "Toan picked up a mod's own Atla sphere (georama.atla_spawn).",
+      "games": [
+        "dc1"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The sphere's id."
+          },
+          "owner": {
+            "type": "string",
+            "description": "The mod that spawned it."
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "owner",
+          "name"
+        ]
+      },
+      "when": "Queued when Toan opens a mod's sphere on the floor, delivered on the next event pump. Sent to every mod (check owner)."
+    },
+    {
+      "name": "game.georama.condition_changed",
+      "summary": "A Chronicle Two analysis condition changed.",
+      "games": [
+        "dc2"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "town_id": {
+            "type": "integer"
+          },
+          "condition_id": {
+            "type": "integer"
+          },
+          "previous": {
+            "type": "boolean"
+          },
+          "met": {
+            "type": "boolean"
+          },
+          "changed": {
+            "type": "boolean",
+            "const": true
+          },
+          "source_mod": {
+            "type": "string",
+            "description": "The mod whose call made the change."
+          },
+          "frame": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "town_id",
+          "condition_id",
+          "previous",
+          "met",
+          "changed",
+          "source_mod",
+          "frame"
+        ]
+      },
+      "when": "Queued after a successful georama.condition_set that changed something, delivered on the next event pump. Sent to every mod; quest objectives may match on its fields."
+    },
+    {
+      "name": "game.georama.request_known_changed",
+      "summary": "A Chronicle Two Georama request became known or unknown.",
+      "games": [
+        "dc2"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "town_id": {
+            "type": "integer"
+          },
+          "request_id": {
+            "type": "integer"
+          },
+          "previous": {
+            "type": "boolean"
+          },
+          "known": {
+            "type": "boolean"
+          },
+          "changed": {
+            "type": "boolean",
+            "const": true
+          },
+          "source_mod": {
+            "type": "string",
+            "description": "The mod whose call made the change."
+          },
+          "frame": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "town_id",
+          "request_id",
+          "previous",
+          "known",
+          "changed",
+          "source_mod",
+          "frame"
+        ]
+      },
+      "when": "Queued after a successful georama.request_known_set that changed something, delivered on the next event pump. Sent to every mod; quest objectives may match on its fields."
+    },
+    {
+      "name": "game.georama.river_changed",
+      "summary": "A Chronicle Two river cell changed.",
+      "games": [
+        "dc2"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "town_id": {
+            "type": "integer"
+          },
+          "grid_index": {
+            "type": "integer"
+          },
+          "x": {
+            "type": "integer"
+          },
+          "z": {
+            "type": "integer"
+          },
+          "previous": {
+            "type": "boolean"
+          },
+          "has_river": {
+            "type": "boolean"
+          },
+          "changed": {
+            "type": "boolean",
+            "const": true
+          },
+          "source_mod": {
+            "type": "string",
+            "description": "The mod whose call made the change."
+          },
+          "frame": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "town_id",
+          "grid_index",
+          "x",
+          "z",
+          "previous",
+          "has_river",
+          "changed",
+          "source_mod",
+          "frame"
+        ]
+      },
+      "when": "Queued after a successful georama.river_set that changed something, delivered on the next event pump. Sent to every mod; quest objectives may match on its fields."
+    },
+    {
+      "name": "game.georama.piece_placed",
+      "summary": "A Georama piece was placed.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "town_id": {
+            "type": "integer"
+          },
+          "part_id": {
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "placement_id": {
+            "type": "string"
+          },
+          "position": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "z": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "z"
+            ],
+            "additionalProperties": false
+          },
+          "rotation_quarter_turns": {
+            "type": "integer"
+          },
+          "rotation_steps": {
+            "type": "integer"
+          },
+          "remaining_built": {
+            "type": "integer"
+          },
+          "changed": {
+            "type": "boolean",
+            "const": true
+          },
+          "source_mod": {
+            "type": "string",
+            "description": "The mod whose call made the change."
+          },
+          "frame": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "town_id",
+          "part_id",
+          "placement_id",
+          "position",
+          "changed",
+          "source_mod",
+          "frame"
+        ]
+      },
+      "when": "Queued after a successful georama.place that changed something, delivered on the next event pump. Sent to every mod; quest objectives may match on its fields. The payload is georama.place's result."
+    },
+    {
+      "name": "game.georama.piece_removed",
+      "summary": "A Georama piece was removed.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "town_id": {
+            "type": "integer"
+          },
+          "placement_id": {
+            "type": "string"
+          },
+          "part_id": {
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "position": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "z": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "z"
+            ],
+            "additionalProperties": false
+          },
+          "remaining_built": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "removed_parts": {
+            "type": "array",
+            "items": {}
+          },
+          "returned_stock": {
+            "type": "array",
+            "items": {}
+          },
+          "released_villagers": {
+            "type": "array",
+            "items": {}
+          },
+          "changed": {
+            "type": "boolean",
+            "const": true
+          },
+          "source_mod": {
+            "type": "string",
+            "description": "The mod whose call made the change."
+          },
+          "frame": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "town_id",
+          "placement_id",
+          "part_id",
+          "changed",
+          "source_mod",
+          "frame"
+        ]
+      },
+      "when": "Queued after a successful georama.remove that changed something, delivered on the next event pump. Sent to every mod; quest objectives may match on its fields. The payload is georama.remove's result, with cascade, returned stock and released villagers in Dark Chronicle."
+    }
+  ]
+}

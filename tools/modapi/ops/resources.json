@@ -1,0 +1,412 @@
+{
+  "schema_version": 1,
+  "kind": "api_domain",
+  "domain": "resources",
+  "summary": "A mod's own package files: reading small files into memory, and replacing the game's own data files with package files.",
+  "operations": [
+    {
+      "name": "resources.load",
+      "summary": "Load a package-owned resource using adapter rules.",
+      "description": "Reads one file from the mod's own package (below its resources/ folder) into memory and returns a handle to it. The path must be relative, start with resources/, and resolve to a regular file inside the package: absolute paths, traversal segments and symbolic links anywhere on the way are refused. Each file may be at most 256 KiB; a mod may hold at most 64 loaded resources and 1 MiB in total. The media type is guessed from the extension (.json application/json; .txt/.lua/.md text/plain; .png image/png; .jpg/.jpeg image/jpeg; .dds image/vnd-ms.dds; .wav audio/wav; .ogg audio/ogg; anything else application/octet-stream). Loading does not register the file with any game loader. Handles are discarded when the mod unloads.",
+      "phase": "any",
+      "permission": "content.register",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "Package-relative path starting with resources/, forward slashes, 11-240 bytes; no root, no '.' or '..' segments, no control characters or \\ : * ? \" < > |.",
+                "minLength": 11,
+                "maxLength": 240,
+                "pattern": "^resources/"
+              }
+            },
+            "required": [
+              "path"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "handle": {
+            "type": "string",
+            "description": "Opaque handle, '<mod id>:resource:<n>'."
+          },
+          "path": {
+            "type": "string",
+            "description": "The normalized package-relative path."
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "media_type": {
+            "type": "string"
+          },
+          "status": {
+            "const": "loaded"
+          }
+        },
+        "required": [
+          "handle",
+          "path",
+          "size",
+          "media_type",
+          "status"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "path is missing, not a string, not below resources/, longer than 240 bytes, contains forbidden characters or root/traversal segments."
+        },
+        {
+          "code": "invalid_argument",
+          "when": "The mod already holds 64 resources, or the file is over 256 KiB or would take the mod past 1 MiB in total."
+        },
+        {
+          "code": "failed",
+          "when": "The package or the path contains a symbolic link, the file does not exist, resolves outside the package, is not a regular file, or could not be read completely."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "local res = assert(game.resources.load({path = \"resources/data/table.json\"}))\nprint(res.handle, res.size, res.media_type)",
+      "moonmod_notes": "Pure runtime service: reads the file with the host filesystem after canonicalising it against the package root; no game routine is involved.",
+      "source": "MoonMod docs/api/assets.md#package-resources-resourcesload; lua_runtime.cpp LoadResource",
+      "confidence": "from_code"
+    },
+    {
+      "name": "resources.release",
+      "summary": "Release a resource handle owned by this mod.",
+      "description": "Frees a resource this mod loaded. The handle becomes stale; later resolve or release calls with it fail. Its bytes stop counting against the mod's 1 MiB budget.",
+      "phase": "any",
+      "permission": "content.register",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "handle": {
+                "type": "string",
+                "description": "A resource handle returned by resources.load, private to the mod that loaded it.",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "handle"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "handle": {
+            "type": "string"
+          },
+          "removed": {
+            "const": true
+          }
+        },
+        "required": [
+          "handle",
+          "removed"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "handle is missing, not a string or empty."
+        },
+        {
+          "code": "failed",
+          "when": "The handle is stale (already released) or belongs to another mod."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "assert(game.resources.release({handle = res.handle}).removed)",
+      "moonmod_notes": "Pure runtime service: erases the handle from the calling Lua state's resource table.",
+      "source": "MoonMod docs/api/assets.md#package-resources-resourcesload; lua_runtime.cpp ReleaseResource",
+      "confidence": "from_code"
+    },
+    {
+      "name": "resources.resolve",
+      "summary": "Return a loaded resource's bytes (Base64) and media type.",
+      "description": "Returns the bytes of a resource this mod loaded, Base64-encoded, with its path, size and media type. Only the loading mod can resolve its handles.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "handle": {
+                "type": "string",
+                "description": "A resource handle returned by resources.load, private to the mod that loaded it.",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "handle"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "handle": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "media_type": {
+            "type": "string"
+          },
+          "encoding": {
+            "const": "base64"
+          },
+          "data": {
+            "type": "string",
+            "description": "The file's bytes in standard Base64 with '=' padding."
+          }
+        },
+        "required": [
+          "handle",
+          "path",
+          "size",
+          "media_type",
+          "encoding",
+          "data"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "handle is missing, not a string or empty."
+        },
+        {
+          "code": "failed",
+          "when": "The handle is stale or belongs to another mod."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local payload = assert(game.resources.resolve({handle = res.handle}))\nassert(payload.encoding == \"base64\")",
+      "moonmod_notes": "Pure runtime service; the result is allowed a larger response size than other calls so a 256 KiB file fits.",
+      "source": "MoonMod docs/api/assets.md#package-resources-resourcesload; lua_runtime.cpp ResolveResource",
+      "confidence": "from_code"
+    },
+    {
+      "name": "resources.override",
+      "summary": "Override a native asset path with a package resource.",
+      "description": "Makes the game read a file from the mod's package whenever it opens a given file of its own data tree. game_path is relative, case-insensitive, accepts / or \\, and is stored lower-case with / separators; it may not contain spaces, control characters or : * ? \" < > |. The source must be a regular file below the package's resources/, 1 byte to 128 MiB, with the same symbolic-link and traversal checks as resources.load. Registering the same game_path again from the same mod replaces the source. One mod owns a path at a time; a mod may hold 64 overrides and all mods together 512. When the game reads the file, the replacement is used only if it fits: for indexed files normally no larger than the retail file, except the kinds that may grow (Dark Cloud: .mpd floor pack up to 6,399,999 bytes, .cfg 1 MiB, .chr 16 MiB, .stb 4 MiB, .mes 1 MiB (opdat/*.mes 68,992), .snd 16 MiB, .scn 8 MiB, .edt 64 KiB; new monster files dun/monstor/<name>.chr/.stb up to 2 MiB; Dark Chronicle: dungeon/monster/<name>.chr up to 3 MiB and new map/ files up to 3 MiB), and only if it fits the buffer the game reads it into; a refused replacement is logged and shown once as 'Mod file not used: <path>', and the retail file is read. Files under a map directory another mod registered are refused; inside one this mod registered, files are limited to 8 MiB. About once a second the engine checks the override files and, when one changes on disk, uses the new bytes the next time the game loads that path (showing 'Mod file reloaded'). Takes effect from the next time the game opens the path. All the mod's overrides are removed when it unloads.",
+      "phase": "content",
+      "permission": "content.register",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "Package-relative path starting with resources/, forward slashes, 11-240 bytes; no root, no '.' or '..' segments, no control characters or \\ : * ? \" < > |.",
+                "minLength": 11,
+                "maxLength": 240,
+                "pattern": "^resources/"
+              },
+              "game_path": {
+                "type": "string",
+                "description": "The game's own data path to replace, e.g. dun/pack/maindat.pac.",
+                "minLength": 1,
+                "maxLength": 240
+              }
+            },
+            "required": [
+              "path",
+              "game_path"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "game_path": {
+            "type": "string",
+            "description": "Normalized game path."
+          },
+          "path": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "status": {
+            "const": "registered"
+          }
+        },
+        "required": [
+          "game_path",
+          "path",
+          "size",
+          "status"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Fields other than path and game_path, either is not a string, path is not a safe resources/ path, or game_path is not a normalized relative path."
+        },
+        {
+          "code": "invalid_argument",
+          "when": "The file is empty or over 128 MiB, a map-directory file is over 8 MiB, or the 64-per-mod / 512-total limit is reached."
+        },
+        {
+          "code": "permission_denied",
+          "when": "Another mod already owns an override for this game_path, or the path lies in a map directory another mod registered."
+        },
+        {
+          "code": "failed",
+          "when": "The package or file contains a symbolic link, the file is missing, outside the package or not a regular file."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": {
+        "kind": "file_override",
+        "note": "Proposed new kind. Noktus reads converted data rather than the disc's packed files, and packs already replace by path: a texture level as PNG or KTX2 (docs/PC.md), a model as glTF at its export path, sounds in their own documents. A raw replacement for a .pac has no counterpart.",
+        "example": {
+          "schema_version": 1,
+          "kind": "file_override",
+          "id": "my_mod:maindat",
+          "game_path": "dun/pack/maindat.pac",
+          "path": "resources/dungeon/room.pac"
+        }
+      },
+      "example": "assert(game.resources.override({path = \"resources/dungeon/room.pac\", game_path = \"dun/pack/maindat.pac\"}))",
+      "moonmod_notes": "Recorded in a global override table consulted by the port's native data reader (the disc/ISO file layer) when the game opens a file; the grow limits are checked where each kind is read into its buffer. Changed source files are re-checked once a second.",
+      "source": "MoonMod docs/api/assets.md#native-file-overrides-resourcesoverride; native_resource_overrides.cpp RegisterNativeResourceOverride",
+      "confidence": "from_code"
+    },
+    {
+      "name": "resources.unoverride",
+      "summary": "Remove a native asset override owned by this mod.",
+      "description": "Removes one of this mod's file overrides; the game reads its own file from the next time it opens that path. Refused while something registered still needs the file: a .chr used by an active models.replace (call models.remove first), a .chr or custom .stb of a models.register binding (those stay until the game exits), or a file pinned by a registered map.",
+      "phase": "content",
+      "permission": "content.register",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "game_path": {
+                "type": "string",
+                "description": "The game path given to resources.override.",
+                "minLength": 1,
+                "maxLength": 240
+              }
+            },
+            "required": [
+              "game_path"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "game_path": {
+            "type": "string"
+          },
+          "removed": {
+            "const": true
+          }
+        },
+        "required": [
+          "game_path",
+          "removed"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {game_path}, or game_path is not a valid relative path."
+        },
+        {
+          "code": "failed",
+          "when": "No override exists for this path, it is pinned by a registered map, or a registered model or active model replacement of this mod uses it."
+        },
+        {
+          "code": "permission_denied",
+          "when": "The override belongs to another mod, or a registered native content definition requires it."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "assert(game.resources.unoverride({game_path = \"dun/pack/maindat.pac\"}).removed)",
+      "moonmod_notes": "Erases the entry from the override table after the adapter's removal guard (ChronicleModelOverrideRemovalGuard) checks model bindings.",
+      "source": "MoonMod docs/api/assets.md#native-file-overrides-resourcesoverride; native_resource_overrides.cpp RemoveNativeResourceOverride",
+      "confidence": "from_code"
+    }
+  ],
+  "events": []
+}

@@ -1,0 +1,638 @@
+{
+  "schema_version": 1,
+  "kind": "api_domain",
+  "domain": "monsters",
+  "summary": "Co-op's mirrored monsters (the host's report, a guest's copies, blows across games, holding a fight) and driving a monster's own script natives from Lua.",
+  "operations": [
+    {
+      "name": "monsters.mirror_get",
+      "summary": "Co-op host: the floor's monsters (slot, kind, state, life, place, motion) and the blows that landed on other players since the last call.",
+      "description": "For the co-op host. Takes no arguments. Lists every revealed monster in a used slot on the current floor (slot, kind, state, life, position, heading, motion), and takes what struck other players' heroes since the last call (anything that would strike the player: a monster's blow or shot, a trap), measured on each avatar as the game measures the player: avatar 1..3 as world.avatar_set numbers it, slot the monster or -1, kind 2 a small hit, 3 a blow, 4 a heavy blow. Hits are forgotten once taken. Off a floor both lists are empty. While avatars are on the floor the host's monsters treat them as players (wake for and chase the nearest).",
+      "phase": "simulation",
+      "permission": "game.read",
+      "games": [
+        "dc1"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "monsters": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "slot": {
+                  "type": "integer"
+                },
+                "kind": {
+                  "type": "integer"
+                },
+                "state": {
+                  "type": "integer",
+                  "description": "-1 empty, 1 dormant, 2 awake."
+                },
+                "hp": {
+                  "type": "integer"
+                },
+                "max_hp": {
+                  "type": "integer"
+                },
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                },
+                "z": {
+                  "type": "number"
+                },
+                "heading": {
+                  "type": "number",
+                  "description": "Radians, rounded to 0.001."
+                },
+                "motion": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "slot",
+                "kind",
+                "state",
+                "hp",
+                "max_hp",
+                "x",
+                "y",
+                "z",
+                "heading",
+                "motion"
+              ],
+              "description": "Positions rounded to 0.1."
+            }
+          },
+          "hits": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "avatar": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 3
+                },
+                "slot": {
+                  "type": "integer"
+                },
+                "damage": {
+                  "type": "integer"
+                },
+                "kind": {
+                  "type": "integer"
+                },
+                "flags": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "avatar",
+                "slot",
+                "damage",
+                "kind",
+                "flags"
+              ]
+            }
+          }
+        },
+        "required": [
+          "monsters",
+          "hits"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local m = assert(game.monsters.mirror_get())\ngame.net.send({to = \"all\", data = encode(m.monsters)})",
+      "moonmod_notes": "Reads NowMonstorUnit->monster / chara[slot][0] position, rotation and motion_no; MoonModCoopTakeAvatarHits drains the avatar hit queue (coop_avatars_moonmod.cpp).",
+      "source": "MoonMod docs/api/online.md#co-op-the-hosts-world-a-guests-things-visits-save-sessionstart-visit-chronicle; chronicle_adapter.cpp monsters.mirror_get",
+      "confidence": "from_code"
+    },
+    {
+      "name": "monsters.puppet_set",
+      "summary": "Co-op guest: make this floor's monsters copies of the host's, by slot; a slot left out is gone on the host.",
+      "description": "For a co-op guest. Makes this floor's monsters copies of the host's, by slot: a copy has no thoughts or blows of its own and stands, turns and moves as the given report says. A slot left out, or given hp 0, is gone on the host: a copy still standing dies here, its own death and drops playing out. A slot holding another kind here is refused. Returns the blows this player landed on copies since the last call (any blow: weapon, bomb, thrown item), to send to the host; a copy keeps a sliver of life until the host's dies. Ends with puppet_clear or leaving the floor.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The host's report.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "monsters": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "slot",
+                    "kind",
+                    "state",
+                    "hp"
+                  ],
+                  "properties": {
+                    "slot": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 255
+                    },
+                    "kind": {
+                      "type": "integer",
+                      "minimum": -1,
+                      "maximum": 32767
+                    },
+                    "state": {
+                      "type": "integer",
+                      "minimum": -1,
+                      "maximum": 2
+                    },
+                    "hp": {
+                      "type": "integer",
+                      "minimum": -1000000,
+                      "maximum": 1000000
+                    },
+                    "max_hp": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 1000000
+                    },
+                    "motion": {
+                      "type": "integer",
+                      "minimum": -1,
+                      "maximum": 1023
+                    },
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    },
+                    "z": {
+                      "type": "number"
+                    },
+                    "heading": {
+                      "type": "number",
+                      "description": "Radians; x, y, z, heading each finite and under 1000000 in size."
+                    }
+                  }
+                }
+              }
+            },
+            "additionalProperties": true,
+            "required": [
+              "monsters"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "followed": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "refused": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "hits": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "slot": {
+                  "type": "integer"
+                },
+                "damage": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "slot",
+                "damage"
+              ]
+            }
+          }
+        },
+        "required": [
+          "followed",
+          "refused",
+          "hits"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "monsters missing or not a list, or an entry with a field missing, out of range or not finite."
+        },
+        {
+          "code": "failed",
+          "when": "Not on a dungeon floor."
+        }
+      ],
+      "emits": [
+        "game.enemy_defeated"
+      ],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local r = assert(game.monsters.puppet_set({monsters = host_monsters}))\nfor _, h in ipairs(r.hits) do game.net.send({to = 0, data = \"H \" .. h.slot .. \" \" .. h.damage}) end",
+      "moonmod_notes": "MoonModCoopPuppetSet(slot, MoonModPuppet) per entry and an empty puppet for unnamed slots; MoonModCoopTakePuppetHits drains the guest's hit queue (coop_monsters_moonmod.cpp).",
+      "source": "MoonMod docs/api/online.md#co-op-the-hosts-world-a-guests-things-visits-save-sessionstart-visit-chronicle; chronicle_adapter.cpp monsters.puppet_set",
+      "confidence": "from_code"
+    },
+    {
+      "name": "monsters.puppet_clear",
+      "summary": "Co-op guest: give the floor's monsters their own thoughts back.",
+      "description": "Takes no arguments. Gives every copied monster on the floor its own thoughts back. Leaving the floor does the same.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "cleared": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "cleared"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "game.monsters.puppet_clear()",
+      "moonmod_notes": "MoonModCoopPuppetsClear.",
+      "source": "MoonMod docs/api/online.md#co-op-the-hosts-world-a-guests-things-visits-save-sessionstart-visit-chronicle; chronicle_adapter.cpp monsters.puppet_clear",
+      "confidence": "from_code"
+    },
+    {
+      "name": "monsters.mirror_hit",
+      "summary": "Co-op host: another player's blow on a monster, by slot; a kill dies here.",
+      "description": "For the co-op host. Lands another player's blow (as their game measured it, 1..1000000) on the monster in a slot: the life goes (at most what it has), the monster wakes, and a kill dies here as the host's own kill would (death script, drops, floor count). A slot that is empty, dead or unrevealed succeeds with damage 0. No attacker is credited.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "Slot and damage.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "slot": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              },
+              "damage": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000000
+              }
+            },
+            "additionalProperties": true,
+            "required": [
+              "slot",
+              "damage"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "slot": {
+            "type": "integer"
+          },
+          "damage": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "killed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "slot",
+          "damage",
+          "killed"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "slot outside 0..255 or damage outside 1..1000000."
+        },
+        {
+          "code": "failed",
+          "when": "Not on a dungeon floor."
+        }
+      ],
+      "emits": [
+        "game.enemy_defeated"
+      ],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "game.monsters.mirror_hit({slot = 3, damage = 42})",
+      "moonmod_notes": "MONSTOR.hp -= dealt, state = 2, last_attacker = -1, then QueueChronicleMonsterDamageResult(Hit|Killed).",
+      "source": "MoonMod docs/api/online.md#co-op-the-hosts-world-a-guests-things-visits-save-sessionstart-visit-chronicle; chronicle_adapter.cpp monsters.mirror_hit",
+      "confidence": "from_code"
+    },
+    {
+      "name": "monsters.natives",
+      "summary": "List the retail monster AI natives monsters.call can run.",
+      "description": "Takes no arguments. Lists the 86 retail monster-script natives monsters.call can run, each with its name (dc1tk's decompiler name without the leading _) and op number.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "natives": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "op": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "name",
+                "op"
+              ]
+            }
+          }
+        },
+        "required": [
+          "natives"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "for _, n in ipairs(assert(game.monsters.natives()).natives) do print(n.op, n.name) end",
+      "moonmod_notes": "The static kMonsterNatives table (name, op) in chronicle_adapter.cpp.",
+      "source": "MoonMod docs/api/combat.md#monster-ai-from-lua-monstersnatives-monsterscall-chronicle; chronicle_adapter.cpp ListMonsterNatives",
+      "confidence": "from_code"
+    },
+    {
+      "name": "monsters.call",
+      "summary": "Run one retail monster AI native on a live monster, as its own script would.",
+      "description": "Runs one retail monster-script native (by name or op) on a living (dormant or awake) monster, as that monster's own script would. args is a list of at most 16: a number (whole numbers go in as integers, others as floats), a boolean (1/0), a model frame name (1-31 of letters, digits, _; e.g. SET_SHOT's 'dcol0'), or {out = 'int'|'float'} for a value the native writes back; written values come back in order in out. RUN_SCRIPT, PUSH/POP_IGLOBAL and SET/DEL_REFERENCE need a running script and are not offered. Used with the native.monster.run script hook to drive a monster from Lua each frame.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "Monster, native and arguments.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "entity": {
+                "description": "A generation-checked monster handle: 'chronicle:monster:<slot>:<generation>' in Dark Cloud, 'chronicle-two:monster:<slot>:<generation>' in Dark Chronicle (entity_id from combat.get or entities.query). A table {id = handle} is accepted too.",
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^chronicle(-two)?:monster:[0-9]+:[0-9]+$"
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "id"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                ]
+              },
+              "native": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "integer"
+                  }
+                ],
+                "description": "A name from monsters.natives, or its op."
+              },
+              "args": {
+                "type": "array",
+                "maxItems": 16,
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_]{1,31}$"
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "out"
+                      ],
+                      "properties": {
+                        "out": {
+                          "enum": [
+                            "int",
+                            "float"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "entity",
+              "native"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "native": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean",
+            "description": "The native's own return was non-zero."
+          },
+          "out": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "Values written to the {out} slots, in order."
+          }
+        },
+        "required": [
+          "native",
+          "ok",
+          "out"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "A field other than entity, native, args; an unknown native; a bad handle; args not a list of at most 16 valid values."
+        },
+        {
+          "code": "failed",
+          "when": "No dungeon floor is active (a town, the title screen, or the floor is closing)."
+        },
+        {
+          "code": "failed",
+          "when": "The handle is stale: its monster slot was reused since the handle was issued."
+        },
+        {
+          "code": "failed",
+          "when": "The monster is not living, or the natives are not set up yet."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local pos = game.monsters.call({entity = m.entity_id, native = \"GET_POSITION\",\n  args = {-1, {out = \"float\"}, {out = \"float\"}, {out = \"float\"}}})\nprint(pos.out[1], pos.out[2], pos.out[3])",
+      "moonmod_notes": "Sets CMonstorUnit::current_monster to the slot and calls MonsterScriptExtension(op)(stack, count) with RS_STACKDATA built by NativeArgs, then restores it.",
+      "source": "MoonMod docs/api/combat.md#monster-ai-from-lua-monstersnatives-monsterscall-chronicle; chronicle_adapter.cpp CallMonsterNative",
+      "confidence": "from_code"
+    },
+    {
+      "name": "monsters.hold",
+      "summary": "Co-op: the fight waits for another player: for up to {frames} of play on this floor its monsters do not think and this game's hero does not act; {frames = 0} lets them go, as does leaving the floor.",
+      "description": "Co-op: the fight waits for another player. For up to frames (0..36000) of play on this floor its monsters and effects stand still and this game's hero does not act; the frames count only while the floor is played (not in a menu or a scene). It ends when they run out, the player leaves the floor or a scene starts; frames = 0 lets them go at once. world.get().fight_held is true meanwhile. The catalog lists no game for it; the Dark Chronicle (ChronicleTwo) patch binds it.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "Exactly one field.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "frames": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 36000
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "frames"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "held": {
+            "type": "boolean"
+          },
+          "frames": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "held",
+          "frames"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {frames}, or frames outside 0..36000."
+        },
+        {
+          "code": "failed",
+          "when": "frames > 0 while the player is not on a dungeon floor."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "game.monsters.hold({frames = 3600})  -- a minute of play at most\n-- later: game.monsters.hold({frames = 0})",
+      "moonmod_notes": "ChronicleTwo patch: FightHold(frames) / FightHeld(); dng_main.cpp skips monster and player updates while held.",
+      "source": "MoonMod docs/api/online.md#chronicle-twos-co-op-what-differs-from-chronicle; moonfactory-chronicle-two.patch monsters.hold",
+      "confidence": "from_code"
+    }
+  ],
+  "events": []
+}

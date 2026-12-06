@@ -1,0 +1,345 @@
+{
+  "schema_version": 1,
+  "kind": "api_domain",
+  "domain": "events",
+  "summary": "Subscribing to events, listing the events a game sends, and running the game's own event-script natives.",
+  "operations": [
+    {
+      "name": "events.list",
+      "summary": "List the events the running game can send, with each one's domain and summary.",
+      "description": "Takes no arguments. Returns the running game's id and every catalogued event that this game sends (events for both games plus this game's own), each as {name, domain, summary}. An event not listed here is never sent by this game, though a mod may still subscribe to any well-formed name.",
+      "phase": "any",
+      "permission": null,
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "game": {
+            "type": "string",
+            "enum": [
+              "chronicle",
+              "chronicle-two"
+            ]
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "domain": {
+                  "type": "string"
+                },
+                "summary": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "domain",
+                "summary"
+              ]
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "game",
+          "events"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "for _, e in ipairs(game.events.list().events) do\n  print(e.name, e.domain)\nend",
+      "moonmod_notes": "Built into the runtime: walks the compiled EventCatalog() and keeps entries whose games are \"both\" or this game's id.",
+      "source": "MoonMod docs/API.md#checking-what-a-game-supports; lua_runtime.cpp InvokeApi (events.list)",
+      "confidence": "from_code"
+    },
+    {
+      "name": "events.subscribe",
+      "summary": "Call a function each time an event is sent; returns a token for unsubscribing.",
+      "description": "Takes an event name and a function. The name is 2-96 characters of a-z, 0-9, '_', '.' and '-'; it need not be catalogued (a name nobody sends simply never fires). The function receives one table, the event's payload. A mod may hold at most 128 subscriptions per event name (more for a merged pack, which grows the limit with its parts). Returns a positive integer token, unique within the mod. Subscriptions belong to the mod and are dropped when it unloads. A callback that errors is logged against the mod and the other subscribers still run. moonmod.on(name, fn) is the same subscription without the token. Must be called as game.events.subscribe: a function cannot pass through api.call.",
+      "phase": "any",
+      "permission": null,
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "event",
+          "required": true,
+          "description": "The event's name.",
+          "schema": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 96,
+            "pattern": "^[a-z0-9_.-]+$"
+          }
+        },
+        {
+          "name": "callback",
+          "required": true,
+          "description": "Called with the payload each time the event is sent.",
+          "schema": {
+            "description": "function(payload)"
+          }
+        }
+      ],
+      "returns": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "The subscription's token."
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "The name or the function is missing, the name is malformed, or the mod already holds the most subscriptions allowed for that event."
+        }
+      ],
+      "emits": [],
+      "callback": true,
+      "owned": true,
+      "declarative": null,
+      "example": "local token = assert(game.events.subscribe(\"game.scene.entered\", function(e)\n  print(\"entered\", e.scene_id)\nend))",
+      "moonmod_notes": "Runtime-side: the function is kept in the mod's Lua registry under the event name (RegisterCallback/AddCallback); LuaMod::Emit runs the callbacks in subscription order inside protected calls.",
+      "source": "MoonMod docs/API.md#the-moonmod-table; lua_runtime.cpp SubscribeEvent, RegisterCallback",
+      "confidence": "from_code"
+    },
+    {
+      "name": "events.unsubscribe",
+      "summary": "Stop a subscription made with events.subscribe.",
+      "description": "Takes the integer token events.subscribe returned. Removes that subscription from the mod; a token the mod does not hold (already removed, another mod's, zero or negative) fails. Returns true. Must be called as game.events.unsubscribe.",
+      "phase": "any",
+      "permission": null,
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "token",
+          "required": true,
+          "description": "The token from events.subscribe.",
+          "schema": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      ],
+      "returns": {
+        "type": "boolean",
+        "const": true
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "The token is not an integer, or is not an active subscription of this mod."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local token = game.events.subscribe(\"game.tick\", function(e) end)\nassert(game.events.unsubscribe(token))",
+      "moonmod_notes": "Runtime-side: RemoveCallback finds the token across the mod's event lists and releases the registry reference.",
+      "source": "MoonMod docs/api/runtime.md#events-and-update-phases; lua_runtime.cpp UnsubscribeEvent, RemoveCallback",
+      "confidence": "from_code"
+    },
+    {
+      "name": "events.natives",
+      "summary": "List the game's own event-script commands that a mod may run outside a cutscene (Dark Cloud).",
+      "description": "Takes no arguments. Returns the event-script natives that are safe outside a running event: the getters and checks, and the game, map, work and event flag setters (78 in all). Each has its name as the scripts call it, its opcode number and the mode it belongs to: town natives (the town event interpreter) or dungeon natives (the dungeon system-script interpreter). Examples: GET_FLOOR_LEVEL, CHECK_EVENT_FLG, SSET_GAME_FLAG, GET_CHARA_POS, GET_BGM_NO.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "natives": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "The native's script name, e.g. GET_FLOOR_LEVEL."
+                },
+                "op": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Its opcode."
+                },
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "town",
+                    "dungeon"
+                  ]
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "op",
+                "mode"
+              ]
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "natives"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "for _, n in ipairs(assert(game.events.natives()).natives) do\n  print(n.mode, n.name, n.op)\nend",
+      "moonmod_notes": "A fixed table (kEventNatives) of opcodes into ext_func__2: town ones from editloop3.cpp, dungeon ones from btsysscript.cpp.",
+      "source": "MoonMod docs/api/world.md#event-natives-eventsnatives-eventscall-chronicle; chronicle_adapter.cpp ListEventNatives",
+      "confidence": "from_code"
+    },
+    {
+      "name": "events.call",
+      "summary": "Run one of the listed event-script natives once, in town or in a dungeon (Dark Cloud).",
+      "description": "Takes {native, args?}. native is a name or opcode from events.natives that belongs to the current mode: in a dungeon only dungeon natives are found, elsewhere only town natives. args is a list of at most 16 values passed as the script would: an integer, a finite number (passed as a float), a boolean (passed as 1 or 0), a model frame's name (1-31 letters, digits or '_'), or {out = \"int\"|\"float\"} for a value the native writes back. Fails outside a town or a dungeon, or when the current scene has not set the native up. Returns the native's name, whether it returned non-zero, and the out values in argument order. Flag setters change the save's flags as the game's own scripts would; nothing is undone when the mod unloads.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The native and its arguments.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "native": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "integer"
+                  }
+                ],
+                "description": "A name or opcode from events.natives of the current mode."
+              },
+              "args": {
+                "type": "array",
+                "maxItems": 16,
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_]{1,31}$",
+                      "description": "A model frame's name."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "out": {
+                          "enum": [
+                            "int",
+                            "float"
+                          ]
+                        }
+                      },
+                      "additionalProperties": false,
+                      "required": [
+                        "out"
+                      ],
+                      "description": "A slot the native writes."
+                    }
+                  ]
+                }
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "native"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "native": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean",
+            "description": "The native returned non-zero."
+          },
+          "out": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "One value per {out} argument, in order."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "native",
+          "ok",
+          "out"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "native is missing or is not an event native of the current mode; a field other than native and args; args is not a list of at most 16 accepted values."
+        },
+        {
+          "code": "failed",
+          "when": "The game is not in a town or a dungeon, or the native is not set up in the current scene."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local floor = game.events.call({native = \"GET_FLOOR_LEVEL\", args = {{out = \"int\"}}}).out[1]",
+      "moonmod_notes": "Calls ext_func__2[op](stack, count) with RS_STACKDATA arguments built by NativeArgs (RS_INT/RS_FLOAT/RS_STR/RS_PTR).",
+      "source": "MoonMod docs/api/world.md#event-natives-eventsnatives-eventscall-chronicle; chronicle_adapter.cpp CallEventNative",
+      "confidence": "from_code"
+    }
+  ],
+  "events": []
+}

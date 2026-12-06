@@ -1,0 +1,85 @@
+{
+  "schema_version": 1,
+  "kind": "api_domain",
+  "domain": "scene",
+  "summary": "Scene boundaries: the moment before a scene initializes and the moment it is ready.",
+  "operations": [],
+  "events": [
+    {
+      "name": "game.scene.will_enter",
+      "summary": "A scene is about to initialize.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "scene_id": {
+            "type": "string",
+            "enum": [
+              "title",
+              "town",
+              "dungeon",
+              "menu",
+              "other"
+            ]
+          },
+          "native_mode": {
+            "type": "integer",
+            "description": "The game's own mode number."
+          },
+          "frame": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "scene_id",
+          "native_mode",
+          "frame"
+        ]
+      },
+      "when": "To every running mod, from the game loop immediately before the scene's initializer runs (before the loading card is decided)."
+    },
+    {
+      "name": "game.scene.entered",
+      "summary": "A scene finished initializing and the player has arrived.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "scene_id": {
+            "type": "string",
+            "enum": [
+              "title",
+              "town",
+              "dungeon",
+              "menu",
+              "other"
+            ]
+          },
+          "native_mode": {
+            "type": "integer",
+            "description": "The game's own mode number."
+          },
+          "frame": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "scene_id",
+          "native_mode",
+          "frame"
+        ]
+      },
+      "when": "To every running mod, after the scene's initializer and the loading screen have finished, just before the first frame of the new scene. Any scene but title counts as a game in play."
+    }
+  ]
+}

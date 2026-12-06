@@ -1,0 +1,1860 @@
+{
+  "schema_version": 1,
+  "kind": "api_domain",
+  "domain": "ui",
+  "summary": "Screens and the mod manager: notices, manager actions and navigation, the Journal's Character page, and Dark Cloud's in-run screens (run menu, choice panel, boss card, map screen, node sky).",
+  "operations": [
+    {
+      "name": "ui.register",
+      "summary": "Register an owned button in the in-game MoonFactory manager.",
+      "description": "Adds a button to this mod's Actions tab in the MoonFactory mod manager. Choosing it sends ui.action to this mod only and shows its label as a notice. id: 1-64 ASCII letters, digits, '.', '_' or '-'; label 1-48 bytes; description up to 120 bytes; no control characters. A mod may register 12 actions, the manager 256. An id can be registered once (remove it first to change it). Removed when the mod unloads.",
+      "phase": "content",
+      "permission": "content.register",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "1-64 ASCII letters, digits, '.', '_' or '-' (or qualified with this mod's id).",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 48
+              },
+              "description": {
+                "type": "string",
+                "maxLength": 120
+              }
+            },
+            "required": [
+              "id",
+              "label"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Qualified id."
+          },
+          "status": {
+            "const": "registered"
+          }
+        },
+        "required": [
+          "id",
+          "status"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "id or label missing, unknown fields, a bad id (or one qualified with another mod's id), label/description too long or with control characters, the id already registered, or the 12-per-mod / 256-total limit reached."
+        }
+      ],
+      "emits": [
+        "ui.action"
+      ],
+      "callback": false,
+      "owned": true,
+      "declarative": {
+        "kind": "manager_action",
+        "example": {
+          "schema_version": 1,
+          "kind": "manager_action",
+          "id": "my_mod:rescan",
+          "text": {
+            "en_gb": {
+              "label": "Rescan area",
+              "description": "Refresh this mod's nearby markers"
+            }
+          }
+        }
+      },
+      "example": "assert(game.ui.register({id = \"rescan\", label = \"Rescan area\", description = \"Refresh this mod's nearby markers\"}))",
+      "moonmod_notes": "Entry in the manager's action table (RegisterManagerAction). The MoonFactory manager is drawn by the port's UI framework on the Kazarov gfx renderer, which Noktus replaced.",
+      "source": "MoonMod docs/api/ui.md#mod-manager-actions-uiregister; lua_runtime.cpp RegisterUiAction, manager_ui.cpp RegisterManagerAction",
+      "confidence": "from_code"
+    },
+    {
+      "name": "ui.remove",
+      "summary": "Remove an owned MoonFactory manager button.",
+      "description": "Removes one of this mod's manager actions.",
+      "phase": "content",
+      "permission": "content.register",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "1-64 ASCII letters, digits, '.', '_' or '-' (or qualified with this mod's id).",
+                "minLength": 1,
+                "maxLength": 64
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "removed": {
+            "const": true
+          }
+        },
+        "required": [
+          "id",
+          "removed"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {id}, or a bad id."
+        },
+        {
+          "code": "failed",
+          "when": "The action is not registered by this mod."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "assert(game.ui.remove({id = \"rescan\"}))",
+      "moonmod_notes": "RemoveManagerAction.",
+      "source": "MoonMod docs/api/ui.md#mod-manager-actions-uiregister; lua_runtime.cpp RemoveUiAction",
+      "confidence": "from_code"
+    },
+    {
+      "name": "ui.navigate",
+      "summary": "Open a loaded package and one of its tabs in the MoonFactory manager.",
+      "description": "Opens the mod manager (if closed) on a loaded, enabled package and one of its tabs, with focus in that view. tab is settings, actions, quests, skills or journal, and the package must have something on it (settings declared, actions registered, quests, skill nodes; journal needs any mod's quest). It cannot add screens or open a disabled package.",
+      "phase": "content",
+      "permission": "content.register",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "mod_id": {
+                "type": "string",
+                "description": "A loaded package's id."
+              },
+              "tab": {
+                "type": "string",
+                "enum": [
+                  "settings",
+                  "actions",
+                  "quests",
+                  "skills",
+                  "journal"
+                ]
+              }
+            },
+            "required": [
+              "mod_id",
+              "tab"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "opened": {
+            "const": true
+          },
+          "mod_id": {
+            "type": "string"
+          },
+          "tab": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "opened",
+          "mod_id",
+          "tab"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {mod_id, tab} strings."
+        },
+        {
+          "code": "failed",
+          "when": "The package is not loaded and enabled, the tab name is unknown, or the package has nothing on that tab."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local opened, err = game.ui.navigate({mod_id = \"moonmod.adventurer\", tab = \"skills\"})",
+      "moonmod_notes": "NavigateManager selects the package and detail tab in the manager state. The MoonFactory manager is drawn by the port's UI framework on the Kazarov gfx renderer, which Noktus replaced.",
+      "source": "MoonMod docs/api/ui.md#mod-manager-navigation-uinavigate; lua_runtime.cpp NavigateUi, manager_ui.cpp NavigateManager",
+      "confidence": "from_code"
+    },
+    {
+      "name": "ui.open_skills",
+      "summary": "Open the owning package skill tree in the manager.",
+      "description": "Opens the mod manager on the calling mod's own Skills tab, focused. Takes no arguments.",
+      "phase": "simulation",
+      "permission": "content.register",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "opened": {
+            "const": true
+          }
+        },
+        "required": [
+          "opened"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "game.ui.open_skills()",
+      "moonmod_notes": "OpenManager, then selects the caller's row and detail tab 3 (Skills). The MoonFactory manager is drawn by the port's UI framework on the Kazarov gfx renderer, which Noktus replaced.",
+      "source": "MoonMod catalog (ui.md has no section); lua_runtime.cpp dispatcher ui.open_skills",
+      "confidence": "from_code"
+    },
+    {
+      "name": "ui.notify",
+      "summary": "Show a bounded notice in the mod manager.",
+      "description": "Queues a notice of 1-200 bytes (no control characters) for duration_frames game frames (1-3600, default 240). During play notices pop up one at a time, each for its duration but at least 180 frames, counting down only while shown; the same text queued again replaces the earlier one; at most four wait. In a Dark Cloud dungeon each shows in the game's own message window at the bottom right, wrapped to three lines (longer ends in '...'), waiting while the game's own message has the window; elsewhere as an overlay line. The manager's status line shows it too while the manager is open. icon (Dark Cloud) draws beside the text: freeze, stamina, poison, curse or goo (the game's status badges) or a .png game path the mod registered with resources.override. On the Journal's Character page the mod's next notice is shown on the page.",
+      "phase": "any",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "message": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "duration_frames": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 3600,
+                "default": 240
+              },
+              "icon": {
+                "type": "string",
+                "description": "freeze, stamina, poison, curse, goo, or a .png game path this mod overrides."
+              }
+            },
+            "required": [
+              "message"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "queued": {
+            "const": true
+          },
+          "manager_open": {
+            "type": "boolean"
+          },
+          "duration_frames": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "queued",
+          "manager_open",
+          "duration_frames"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "message missing, empty, over 200 bytes or with control characters; duration_frames not an integer in 1-3600; icon not a badge name or a .png this mod overrides."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "game.ui.notify({message = \"New content is ready\", duration_frames = 240, icon = \"stamina\"})",
+      "moonmod_notes": "ShowManagerNotice queues a toast; the dungeon draws it in the game's help/message window. MoonMod drew it with the game's own menu plates and lettering (menu_draw / mglib sprite calls) on the Kazarov gfx PS2-style renderer, which Noktus replaced; only the behaviour carries over.",
+      "source": "MoonMod docs/api/ui.md#notices-uinotify; lua_runtime.cpp NotifyUi, manager_ui.cpp ShowManagerNotice",
+      "confidence": "from_code"
+    },
+    {
+      "name": "ui.sheet_set",
+      "summary": "Set this mod's character sheet: the header of the Journal's Character page beside its skill tree.",
+      "description": "Sets this mod's character sheet: the Journal's Character page, beside the mod's skill tree. title 1-32 bytes (the banner reads 'JOURNAL: <title>'); lines up to six of 48 bytes; hint up to 80 bytes (gold); progress 0-1 draws a bar labelled progress_label (32 bytes); trees names up to 32 of the mod's tree ids (local) in the order the page shows them (unnamed trees follow). No control characters. The right pane lists the mod's skill nodes one tree at a time (Left/Right or L1/R1 change tree, Up/Down select, Circle back, rank/max counter, nodes with unmet prerequisites dimmed and the first missing one named); Cross on a node sends skills.train_requested to the owner as the manager's Skills tab does. Setting again replaces the mod's sheet. The page is listed while a loaded mod has a sheet; the last set wins. Unloading the mod takes it back.",
+      "phase": "any",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32
+              },
+              "lines": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 48
+                },
+                "maxItems": 6
+              },
+              "progress": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "progress_label": {
+                "type": "string",
+                "maxLength": 32
+              },
+              "hint": {
+                "type": "string",
+                "maxLength": 80
+              },
+              "trees": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "description": "A local skill tree id."
+                },
+                "maxItems": 32
+              }
+            },
+            "required": [
+              "title"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "owner": {
+            "type": "string"
+          },
+          "status": {
+            "const": "set"
+          }
+        },
+        "required": [
+          "owner",
+          "status"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Unknown fields, wrong types, a field over its length or count limit, progress outside 0-1, or control characters."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "game.ui.sheet_set({title = \"TOAN\", lines = {\"Level 12   XP 340 / 812\"}, progress = 340 / 812, progress_label = \"XP 340 / 812\", trees = {\"swordsman\"}})",
+      "moonmod_notes": "Sheet record read by the Character page (SetCharacterSheet / ActiveCharacterSheet), drawn by the port's UI framework like the Chest Tracker on the Kazarov gfx renderer, which Noktus replaced.",
+      "source": "MoonMod docs/api/ui.md#character-sheet-the-journals-character-page-chronicle; lua_runtime.cpp SetCharacterSheetUi, manager_ui.cpp SetCharacterSheet",
+      "confidence": "from_code"
+    },
+    {
+      "name": "ui.sheet_clear",
+      "summary": "Take back this mod's character sheet.",
+      "description": "Takes back this mod's character sheet. Takes no arguments.",
+      "phase": "any",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "cleared": {
+            "type": "boolean",
+            "description": "False when the mod had none."
+          }
+        },
+        "required": [
+          "cleared"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "game.ui.sheet_clear()",
+      "moonmod_notes": "ClearCharacterSheet.",
+      "source": "MoonMod docs/api/ui.md#character-sheet-the-journals-character-page-chronicle; lua_runtime.cpp dispatcher ui.sheet_clear",
+      "confidence": "from_code"
+    },
+    {
+      "name": "ui.sheet_open",
+      "summary": "Open the Journal's Character page during play.",
+      "description": "Asks for the Journal's Character page during play (any mod may ask; it shows whichever loaded mod set the last sheet). In a dungeon the menu opens on the page as soon as no action is running (where Triangle would open it). In a town the request is not acted on yet. Takes no arguments.",
+      "phase": "any",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "opened": {
+            "const": true
+          }
+        },
+        "required": [
+          "opened"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        },
+        {
+          "code": "failed",
+          "when": "No loaded mod has set a character sheet."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "game.ui.sheet_open()",
+      "moonmod_notes": "RequestCharacterPageOpen sets a request flag the dungeon's battle-menu hook takes, opening the manager in play if needed.",
+      "source": "MoonMod docs/api/ui.md#character-sheet-the-journals-character-page-chronicle; lua_runtime.cpp dispatcher ui.sheet_open",
+      "confidence": "from_code"
+    },
+    {
+      "name": "ui.run_menu_set",
+      "summary": "Set this mod's Chronicle run menu: tabs of rows, opened from Start in a dungeon in place of the pause.",
+      "description": "Gives this mod a run menu: while it has one, Start in a dungeon opens it in place of the bare pause. title 1-48 bytes; 1-6 tabs (L1/R1) of {id 1-32, title 1-24, lines (up to 8 of 96 bytes, shown in a side pane), rows (up to 64)}; a row is {id 1-32, label 1-48, value up to 24, detail up to 240 (shown in the side pane for the chosen row), tone good/bad/dim/gold, enabled (default true)}. Cross on an enabled row sends ui.run_menu_action. Setting again refreshes it in place and keeps the cursor on the same tab and row ids. Leave out an empty rows or lines rather than sending an empty table (an empty table is read as none). One mod's menu at a time. Driven by pad or mouse.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 48
+              },
+              "tabs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 32
+                    },
+                    "title": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 24
+                    },
+                    "lines": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 96
+                      },
+                      "maxItems": 8
+                    },
+                    "rows": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 32
+                          },
+                          "label": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 48
+                          },
+                          "value": {
+                            "type": "string",
+                            "maxLength": 24
+                          },
+                          "detail": {
+                            "type": "string",
+                            "maxLength": 240
+                          },
+                          "tone": {
+                            "type": "string",
+                            "enum": [
+                              "good",
+                              "bad",
+                              "dim",
+                              "gold"
+                            ]
+                          },
+                          "enabled": {
+                            "type": "boolean",
+                            "default": true
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "label"
+                        ]
+                      },
+                      "maxItems": 64
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title"
+                  ]
+                },
+                "minItems": 1,
+                "maxItems": 6
+              }
+            },
+            "required": [
+              "title",
+              "tabs"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "set": {
+            "const": true
+          }
+        },
+        "required": [
+          "set"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Unknown top-level fields, a missing or over-long title, 0 or more than 6 tabs, or a tab/row/line breaking its limits or with a bad tone."
+        },
+        {
+          "code": "failed",
+          "when": "Another mod has the run menu."
+        }
+      ],
+      "emits": [
+        "ui.run_menu_action",
+        "ui.run_menu_shown"
+      ],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "game.ui.run_menu_set({title = \"RUN\", tabs = {{id = \"gaffer\", title = \"Gaffer\", rows = {{id = \"potion\", label = \"Potion\", value = \"50 G\"}}}}})",
+      "moonmod_notes": "MoonModMenuSet; the dungeon pause hook opens it (run_menu_moonmod.cpp). MoonMod drew it with the game's own menu plates and lettering (menu_draw / mglib sprite calls) on the Kazarov gfx PS2-style renderer, which Noktus replaced; only the behaviour carries over.",
+      "source": "MoonMod docs/api/ui.md#run-screens-choice-panel-run-menu-boss-card-chronicle; chronicle_adapter.cpp SetRunMenu",
+      "confidence": "from_code"
+    },
+    {
+      "name": "ui.run_menu_clear",
+      "summary": "Take back this mod's run menu; Start pauses as retail does again.",
+      "description": "Takes back this mod's run menu (closing it if open, which sends ui.run_menu_shown with open = false); Start pauses as the game normally does again. Does nothing if the mod has none.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "cleared": {
+            "const": true
+          }
+        },
+        "required": [
+          "cleared"
+        ]
+      },
+      "errors": [],
+      "emits": [
+        "ui.run_menu_shown"
+      ],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "game.ui.run_menu_clear()",
+      "moonmod_notes": "MoonModMenuClear.",
+      "source": "MoonMod docs/api/ui.md#run-screens-choice-panel-run-menu-boss-card-chronicle; chronicle_adapter.cpp dispatcher ui.run_menu_clear",
+      "confidence": "from_code"
+    },
+    {
+      "name": "ui.run_menu_open",
+      "summary": "Open this mod's run menu (on a tab) when dungeon play next allows.",
+      "description": "Opens this mod's run menu, on the tab with id tab if given, as soon as dungeon play is next free.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": false,
+          "description": "Optional {tab}.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "tab": {
+                "type": "string",
+                "description": "A tab id."
+              }
+            }
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "opening": {
+            "const": true
+          }
+        },
+        "required": [
+          "opening"
+        ]
+      },
+      "errors": [
+        {
+          "code": "failed",
+          "when": "Not in a dungeon, or this mod has no run menu set."
+        }
+      ],
+      "emits": [
+        "ui.run_menu_shown"
+      ],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "game.ui.run_menu_open({tab = \"gaffer\"})",
+      "moonmod_notes": "MoonModMenuRequestOpen sets a request the dungeon loop honours.",
+      "source": "MoonMod docs/api/ui.md#run-screens-choice-panel-run-menu-boss-card-chronicle; chronicle_adapter.cpp dispatcher ui.run_menu_open",
+      "confidence": "from_code"
+    },
+    {
+      "name": "ui.run_menu_close",
+      "summary": "Close this mod's run menu if it is open.",
+      "description": "Closes this mod's run menu if it is open (and drops a pending open request).",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "closing": {
+            "const": true
+          }
+        },
+        "required": [
+          "closing"
+        ]
+      },
+      "errors": [],
+      "emits": [
+        "ui.run_menu_shown"
+      ],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "game.ui.run_menu_close()",
+      "moonmod_notes": "MoonModMenuRequestClose.",
+      "source": "MoonMod docs/api/ui.md#run-screens-choice-panel-run-menu-boss-card-chronicle; chronicle_adapter.cpp dispatcher ui.run_menu_close",
+      "confidence": "from_code"
+    },
+    {
+      "name": "ui.boss_card",
+      "summary": "A boss's entrance card in a dungeon: letterbox bars and its name across the screen, play held still for a moment.",
+      "description": "Shows a boss's entrance card in a dungeon: letterbox bars, the kicker in red, the name large in gold and the epithet under it, with play held still while it shows. name 1-40 bytes, kicker up to 48, epithet up to 64, frames 30-600 (default 180).",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "kicker": {
+                "type": "string",
+                "maxLength": 48
+              },
+              "epithet": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "frames": {
+                "type": "integer",
+                "minimum": 30,
+                "maximum": 600,
+                "default": 180
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "frames": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "frames"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Unknown fields, name empty or too long, kicker/epithet too long, or frames outside 30-600."
+        },
+        {
+          "code": "failed",
+          "when": "Not in a dungeon."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "game.ui.boss_card({kicker = \"WARDEN\", name = \"Dran\", epithet = \"The Fire Dragon\", frames = 180})",
+      "moonmod_notes": "MoonModBossCard. MoonMod drew it with the game's own menu plates and lettering (menu_draw / mglib sprite calls) on the Kazarov gfx PS2-style renderer, which Noktus replaced; only the behaviour carries over.",
+      "source": "MoonMod docs/api/ui.md#run-screens-choice-panel-run-menu-boss-card-chronicle; chronicle_adapter.cpp dispatcher ui.boss_card",
+      "confidence": "from_code"
+    },
+    {
+      "name": "ui.choice_open",
+      "summary": "Pause the Chronicle dungeon (or a town walk) on a panel of 1-6 option cards until the player picks one (ui.choice_made).",
+      "description": "Pauses dungeon play (as the game's pause does) on a panel of 1-6 option cards side by side. id 1-48 bytes, title 1-64, subtitle up to 96; each option {title 1-48, subtitle up to 64, lines up to 10 of 96 bytes, each a string or {text, tone}}. cursor is the starting option (from 1). Left/Right (or L1/R1) move, Cross takes, Circle backs out when cancel is true; the mouse picks the card under it. The owner gets ui.choice_made. One panel at a time; it waits for play to be free (not mid-chest) before showing, and notices hold back while it is up. With town = true it also opens while the party walks freely in a town, where the town goes on and only the party's controls wait; without it, only in dungeon play.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 48
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "subtitle": {
+                "type": "string",
+                "maxLength": 96
+              },
+              "cancel": {
+                "type": "boolean",
+                "default": false
+              },
+              "cursor": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "town": {
+                "type": "boolean",
+                "default": false
+              },
+              "options": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 48
+                    },
+                    "subtitle": {
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    "lines": {
+                      "type": "array",
+                      "items": {
+                        "oneOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 96
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "text": {
+                                "type": "string",
+                                "maxLength": 96
+                              },
+                              "tone": {
+                                "type": "string",
+                                "enum": [
+                                  "good",
+                                  "bad",
+                                  "dim",
+                                  "gold"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "text"
+                            ]
+                          }
+                        ],
+                        "description": "A string, or {text, tone?}."
+                      },
+                      "maxItems": 10
+                    }
+                  },
+                  "required": [
+                    "title"
+                  ]
+                },
+                "minItems": 1,
+                "maxItems": 6
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "options"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Unknown fields, a text over its limit, cancel/town not boolean, 0 or more than 6 options, a bad line or tone, or cursor not an option's number."
+        },
+        {
+          "code": "failed",
+          "when": "Not in dungeon play (or a town walk with town = true), or a choice panel is already open."
+        }
+      ],
+      "emits": [
+        "ui.choice_made"
+      ],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "game.ui.choice_open({id = \"boon\", title = \"Choose a boon\", cancel = true,\n  options = {{title = \"Vigour\", lines = {{text = \"+20 HP\", tone = \"good\"}}}, {title = \"Haste\"}}})",
+      "moonmod_notes": "MoonModChoiceOpen; the dungeon/town loop pauses its task while the panel is up (choice_panel_moonmod.cpp). MoonMod drew it with the game's own menu plates and lettering (menu_draw / mglib sprite calls) on the Kazarov gfx PS2-style renderer, which Noktus replaced; only the behaviour carries over.",
+      "source": "MoonMod docs/api/ui.md#run-screens-choice-panel-run-menu-boss-card-chronicle; chronicle_adapter.cpp OpenChoicePanel",
+      "confidence": "from_code"
+    },
+    {
+      "name": "ui.choice_close",
+      "summary": "Take back this mod's open choice panel, resuming play.",
+      "description": "Takes back this mod's open choice panel without sending ui.choice_made; the paused play resumes on its next step.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "closed": {
+            "const": true
+          }
+        },
+        "required": [
+          "closed"
+        ]
+      },
+      "errors": [],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "game.ui.choice_close()",
+      "moonmod_notes": "MoonModChoiceCloseOwner.",
+      "source": "MoonMod docs/api/ui.md#run-screens-choice-panel-run-menu-boss-card-chronicle; chronicle_adapter.cpp dispatcher ui.choice_close",
+      "confidence": "from_code"
+    },
+    {
+      "name": "ui.map_open",
+      "summary": "Open the map screen over a dungeon (pausing it) or a town: the floor the player is on, or a map dungeons.map_snapshot gave (cells), with marks, a cursor, Triangle for a waypoint when waypoints = true and L2/R2 for other maps when pages = true (ui.map_choice, ui.map_waypoint, ui.map_page, ui.map_closed); opening again while this mod's map is up replaces it.",
+      "description": "Opens the map screen. In a dungeon it pauses play as the choice panel does; in a town (while walking) it holds the town's controls. Without cells it is the floor the player is on (dungeon only): the cells they have seen (all with the floor's map item), the player and the marks. With cells (from dungeons.map_snapshot) it is that kept map, all cells shown, anywhere. id 1-48 bytes, title 1-64, subtitle up to 96, hint up to 24. Up to 64 marks {x, y, kind (shrine, shrine_lit, waypoint, gate, stair or mark, default mark), label up to 48, pick}; a shrine or gate mark stays hidden until its cell has been seen. The cursor starts at cursor, else on the player, else the map's middle; pad or left stick move it, L1/R1 step between pick marks, Cross on a mark sends ui.map_choice and closes (also sending ui.map_closed), Triangle (with waypoints = true) puts or takes away the one waypoint under the cursor (ui.map_waypoint; on the live map the mini map's flag moves at once), L2/R2 (with pages = true) send ui.map_page, and Circle, Select or Start close it (ui.map_closed). Opening again while this mod's map is up replaces it in place (how a page turns). One mod's map at a time; refused while a choice panel or run menu is up.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 48
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "subtitle": {
+                "type": "string",
+                "maxLength": 96
+              },
+              "hint": {
+                "type": "string",
+                "maxLength": 24
+              },
+              "cells": {
+                "type": "string",
+                "description": "A kept map's cells as dungeons.map_snapshot gave them."
+              },
+              "marks": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "x": {
+                      "type": "integer",
+                      "description": "A cell column/row of the 96x96 floor grid.",
+                      "minimum": 0,
+                      "maximum": 95
+                    },
+                    "y": {
+                      "type": "integer",
+                      "description": "A cell column/row of the 96x96 floor grid.",
+                      "minimum": 0,
+                      "maximum": 95
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "shrine",
+                        "shrine_lit",
+                        "waypoint",
+                        "gate",
+                        "stair",
+                        "mark"
+                      ],
+                      "default": "mark"
+                    },
+                    "label": {
+                      "type": "string",
+                      "maxLength": 48
+                    },
+                    "pick": {
+                      "type": "boolean",
+                      "default": false
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "y"
+                  ]
+                },
+                "maxItems": 64
+              },
+              "cursor": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "integer",
+                    "description": "A cell column/row of the 96x96 floor grid.",
+                    "minimum": 0,
+                    "maximum": 95
+                  },
+                  "y": {
+                    "type": "integer",
+                    "description": "A cell column/row of the 96x96 floor grid.",
+                    "minimum": 0,
+                    "maximum": 95
+                  }
+                },
+                "required": [
+                  "x",
+                  "y"
+                ]
+              },
+              "waypoints": {
+                "type": "boolean",
+                "default": false
+              },
+              "pages": {
+                "type": "boolean",
+                "default": false
+              }
+            },
+            "required": [
+              "id",
+              "title"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Unknown fields, a text over its limit, cells not a snapshot's encoding, more than 64 marks, a mark or cursor outside the grid, an unknown kind, or a non-boolean flag."
+        },
+        {
+          "code": "failed",
+          "when": "The live floor's map was asked for outside dungeon play, not in a dungeon or town, a panel is already open, or another mod's map is open."
+        }
+      ],
+      "emits": [
+        "ui.map_choice",
+        "ui.map_waypoint",
+        "ui.map_page",
+        "ui.map_closed"
+      ],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "game.ui.map_open({id = \"map\", title = \"Divine Beast Cave\", marks = {{x = 30, y = 20, kind = \"shrine_lit\", label = \"Floor 3\", pick = true}}, waypoints = true})",
+      "moonmod_notes": "MoonModMapOpen; drawn from the floor's DngMapCellShapes and mask (map_screen_moonmod.cpp). MoonMod drew it with the game's own menu plates and lettering (menu_draw / mglib sprite calls) on the Kazarov gfx PS2-style renderer, which Noktus replaced; only the behaviour carries over.",
+      "source": "MoonMod docs/api/ui.md#map-screen-kept-maps-and-waypoints-uimap_open-chronicle; chronicle_adapter.cpp OpenMapScreen",
+      "confidence": "from_code"
+    },
+    {
+      "name": "ui.map_close",
+      "summary": "Take back this mod's open map screen.",
+      "description": "Takes back this mod's open map screen, without sending ui.map_closed.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "closed": {
+            "const": true
+          }
+        },
+        "required": [
+          "closed"
+        ]
+      },
+      "errors": [],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "game.ui.map_close()",
+      "moonmod_notes": "MoonModMapCloseOwner.",
+      "source": "MoonMod docs/api/ui.md#map-screen-kept-maps-and-waypoints-uimap_open-chronicle; chronicle_adapter.cpp dispatcher ui.map_close",
+      "confidence": "from_code"
+    },
+    {
+      "name": "ui.sky_open",
+      "summary": "Open a node sky (as title.mode_set's sky) over a Chronicle dungeon, pausing it, for an upgrade sky a save keeps: Cross, Square, L1 and R1 go to the mod (ui.sky_selected), Circle closes it (ui.sky_closed); opening it again while it is up keeps the cursor.",
+      "description": "Opens a node sky over the dungeon and pauses it, as the map screen does, for an upgrade sky a mod keeps. id 1-64 bytes, title 1-32, hint up to 160 (the hint may use button glyphs such as {dpad}, {cross}). sky is read exactly as title.mode_set's sky (constellation groups, nodes with states and links, captions, up to three top lines). Pad or left stick move between nodes, L2/R2 jump between constellations, Triangle shows the whole sky. Cross sends ui.sky_selected with action buy, Square toggle, L1 rank_down, R1 rank_up; Circle, Select or Start close it (ui.sky_closed). The engine changes nothing itself: the mod answers by opening the page again with the new states, which keeps the cursor on the node it was on (unless sky.cursor names another). Dungeon play only; one mod's page at a time.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32
+              },
+              "hint": {
+                "type": "string",
+                "maxLength": 160
+              },
+              "sky": {
+                "type": "object",
+                "description": "A node sky, the same shape title.mode_set's sky takes.",
+                "properties": {
+                  "groups": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "description": "Local id."
+                        },
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 32
+                        },
+                        "x": {
+                          "type": "number",
+                          "minimum": -8000,
+                          "maximum": 8000
+                        },
+                        "y": {
+                          "type": "number",
+                          "minimum": -8000,
+                          "maximum": 8000
+                        },
+                        "colour": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 255
+                          },
+                          "minItems": 3,
+                          "maxItems": 3,
+                          "description": "[r, g, b]."
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "x",
+                        "y"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "minItems": 1,
+                    "maxItems": 16,
+                    "description": "Constellations."
+                  },
+                  "nodes": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "group": {
+                          "type": "string",
+                          "description": "A group id."
+                        },
+                        "x": {
+                          "type": "number",
+                          "minimum": -8000,
+                          "maximum": 8000
+                        },
+                        "y": {
+                          "type": "number",
+                          "minimum": -8000,
+                          "maximum": 8000
+                        },
+                        "label": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 32
+                        },
+                        "rank": {
+                          "type": "string",
+                          "maxLength": 12
+                        },
+                        "icon": {
+                          "type": "string",
+                          "maxLength": 240
+                        },
+                        "title": {
+                          "type": "string",
+                          "maxLength": 64
+                        },
+                        "tag": {
+                          "type": "string",
+                          "maxLength": 32
+                        },
+                        "text": {
+                          "type": "string",
+                          "maxLength": 160
+                        },
+                        "needs": {
+                          "type": "string",
+                          "maxLength": 96
+                        },
+                        "cost": {
+                          "type": "string",
+                          "maxLength": 48
+                        },
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "locked",
+                            "open",
+                            "owned"
+                          ]
+                        },
+                        "on": {
+                          "type": "boolean"
+                        },
+                        "keystone": {
+                          "type": "boolean"
+                        },
+                        "links": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "description": "A node id."
+                          },
+                          "maxItems": 4
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "group",
+                        "x",
+                        "y",
+                        "label"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "minItems": 1,
+                    "maxItems": 200
+                  },
+                  "texts": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "text": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 32
+                        },
+                        "x": {
+                          "type": "number",
+                          "minimum": -8000,
+                          "maximum": 8000
+                        },
+                        "y": {
+                          "type": "number",
+                          "minimum": -8000,
+                          "maximum": 8000
+                        },
+                        "colour": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 255
+                          },
+                          "minItems": 3,
+                          "maxItems": 3,
+                          "description": "[r, g, b]."
+                        }
+                      },
+                      "required": [
+                        "text",
+                        "x",
+                        "y"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "maxItems": 24
+                  },
+                  "top": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    "maxItems": 3,
+                    "description": "Up to three header lines."
+                  },
+                  "cursor": {
+                    "type": "string",
+                    "description": "Node id to put the cursor on."
+                  }
+                },
+                "required": [
+                  "groups",
+                  "nodes"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "sky"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "nodes": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "nodes"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Unknown fields, id/title/hint out of limits, no sky, or the sky breaks its rules (counts, lengths, unknown group or link, duplicate ids, bad state)."
+        },
+        {
+          "code": "failed",
+          "when": "Not in a dungeon, or another mod's sky page is open."
+        }
+      ],
+      "emits": [
+        "ui.sky_selected",
+        "ui.sky_closed"
+      ],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "game.ui.sky_open({id = \"sky\", title = \"VIGIL SKY\", hint = \"{dpad} Move  {cross} Level up  {circle} Back\",\n  sky = {groups = {{id = \"body\", name = \"Body\", x = 0, y = 0}}, nodes = {{id = \"hp1\", group = \"body\", x = 0, y = 0, label = \"Vigour\", state = \"open\"}}}})",
+      "moonmod_notes": "ReadTitleSky then MoonModSkyOpen (sky_screen_moonmod.cpp). MoonMod drew it with the game's own menu plates and lettering (menu_draw / mglib sprite calls) on the Kazarov gfx PS2-style renderer, which Noktus replaced; only the behaviour carries over.",
+      "source": "MoonMod docs/api/ui.md#node-sky-in-play-uisky_open-chronicle; chronicle_adapter.cpp OpenSkyScreen, title_modes.cpp ReadSky",
+      "confidence": "from_code"
+    },
+    {
+      "name": "ui.sky_close",
+      "summary": "Take back this mod's open sky page.",
+      "description": "Takes back this mod's open sky page.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "closed": {
+            "const": true
+          }
+        },
+        "required": [
+          "closed"
+        ]
+      },
+      "errors": [],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "game.ui.sky_close()",
+      "moonmod_notes": "MoonModSkyCloseOwner.",
+      "source": "MoonMod docs/api/ui.md#node-sky-in-play-uisky_open-chronicle; chronicle_adapter.cpp dispatcher ui.sky_close",
+      "confidence": "from_code"
+    }
+  ],
+  "events": [
+    {
+      "name": "ui.run_menu_action",
+      "summary": "The player used a row of this mod's run menu: tab and row ids.",
+      "games": [
+        "dc1"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "tab": {
+            "type": "string",
+            "description": "The tab's id."
+          },
+          "row": {
+            "type": "string",
+            "description": "The row's id."
+          },
+          "frame": {
+            "type": "integer",
+            "description": "The runtime frame counter when it was sent."
+          }
+        },
+        "required": [
+          "tab",
+          "row",
+          "frame"
+        ]
+      },
+      "when": "When the player presses Cross (or clicks) on an enabled row of the mod's open run menu. Only the mod that owns the menu gets it."
+    },
+    {
+      "name": "ui.run_menu_shown",
+      "summary": "This mod's run menu opened or closed: open, tab.",
+      "games": [
+        "dc1"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "open": {
+            "type": "boolean"
+          },
+          "tab": {
+            "type": "string",
+            "description": "The tab shown (empty when none)."
+          },
+          "frame": {
+            "type": "integer",
+            "description": "The runtime frame counter when it was sent."
+          }
+        },
+        "required": [
+          "open",
+          "tab",
+          "frame"
+        ]
+      },
+      "when": "When the mod's run menu comes up (open = true) and when it closes for any reason (player, ui.run_menu_close, ui.run_menu_clear). Only the owning mod."
+    },
+    {
+      "name": "ui.choice_made",
+      "summary": "The player picked an option on this mod's choice panel (index from 1), or backed out (cancelled).",
+      "games": [
+        "dc1"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "index": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "The chosen option, from 1; null when cancelled."
+          },
+          "cancelled": {
+            "type": "boolean"
+          },
+          "frame": {
+            "type": "integer",
+            "description": "The runtime frame counter when it was sent."
+          }
+        },
+        "required": [
+          "id",
+          "index",
+          "cancelled",
+          "frame"
+        ]
+      },
+      "when": "When the player takes an option or backs out with Circle (cancel = true panels), as the panel closes. Not sent for ui.choice_close. Only the mod that opened the panel."
+    },
+    {
+      "name": "ui.map_choice",
+      "summary": "The player pressed Cross on a mark of this mod's map screen (mark from 1, x, y); the map has closed.",
+      "games": [
+        "dc1"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "x": {
+            "type": "integer",
+            "description": "A cell column/row of the 96x96 floor grid.",
+            "minimum": 0,
+            "maximum": 95
+          },
+          "y": {
+            "type": "integer",
+            "description": "A cell column/row of the 96x96 floor grid.",
+            "minimum": 0,
+            "maximum": 95
+          },
+          "mark": {
+            "type": "integer",
+            "description": "The mark's number, from 1, as listed.",
+            "minimum": 1
+          },
+          "frame": {
+            "type": "integer",
+            "description": "The runtime frame counter when it was sent."
+          }
+        },
+        "required": [
+          "id",
+          "x",
+          "y",
+          "mark",
+          "frame"
+        ]
+      },
+      "when": "When the player presses Cross on a mark; the map closes and ui.map_closed follows. Only the mod that opened the map."
+    },
+    {
+      "name": "ui.map_waypoint",
+      "summary": "The player put (set = true) or took away the waypoint at x, y on this mod's map screen.",
+      "games": [
+        "dc1"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "x": {
+            "type": "integer",
+            "description": "A cell column/row of the 96x96 floor grid.",
+            "minimum": 0,
+            "maximum": 95
+          },
+          "y": {
+            "type": "integer",
+            "description": "A cell column/row of the 96x96 floor grid.",
+            "minimum": 0,
+            "maximum": 95
+          },
+          "set": {
+            "type": "boolean",
+            "description": "True when a waypoint was put, false when taken away."
+          },
+          "frame": {
+            "type": "integer",
+            "description": "The runtime frame counter when it was sent."
+          }
+        },
+        "required": [
+          "id",
+          "x",
+          "y",
+          "set",
+          "frame"
+        ]
+      },
+      "when": "When the player presses Triangle on a map opened with waypoints = true. Only the mod that opened the map."
+    },
+    {
+      "name": "ui.map_page",
+      "summary": "The player pressed L2 (way -1) or R2 (way 1) on this mod's map screen opened with pages = true; open another map to turn the page.",
+      "games": [
+        "dc1"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "way": {
+            "type": "integer",
+            "enum": [
+              -1,
+              1
+            ]
+          },
+          "frame": {
+            "type": "integer",
+            "description": "The runtime frame counter when it was sent."
+          }
+        },
+        "required": [
+          "id",
+          "way",
+          "frame"
+        ]
+      },
+      "when": "When the player presses L2 (-1) or R2 (1) on a map opened with pages = true; the map stays open until the mod opens another. Only the owning mod."
+    },
+    {
+      "name": "ui.map_closed",
+      "summary": "This mod's map screen closed.",
+      "games": [
+        "dc1"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "frame": {
+            "type": "integer",
+            "description": "The runtime frame counter when it was sent."
+          }
+        },
+        "required": [
+          "id",
+          "frame"
+        ]
+      },
+      "when": "When the map screen closes by the player (Circle, Select, Start) or after a ui.map_choice. Not sent for ui.map_close. Only the mod that opened it."
+    },
+    {
+      "name": "ui.sky_selected",
+      "summary": "The player pressed a button on a node of this mod's sky page: id, entry (the node), action (buy, toggle, rank_down, rank_up).",
+      "games": [
+        "dc1"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The page's local id."
+          },
+          "entry": {
+            "type": "string",
+            "description": "The node under the cursor."
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "buy",
+              "toggle",
+              "rank_down",
+              "rank_up"
+            ]
+          },
+          "frame": {
+            "type": "integer",
+            "description": "The runtime frame counter when it was sent."
+          }
+        },
+        "required": [
+          "id",
+          "entry",
+          "action",
+          "frame"
+        ]
+      },
+      "when": "When the player presses Cross (buy), Square (toggle), L1 (rank_down) or R1 (rank_up) on the mod's open sky page. Only the owning mod."
+    },
+    {
+      "name": "ui.sky_closed",
+      "summary": "This mod's sky page closed: id.",
+      "games": [
+        "dc1"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "frame": {
+            "type": "integer",
+            "description": "The runtime frame counter when it was sent."
+          }
+        },
+        "required": [
+          "id",
+          "frame"
+        ]
+      },
+      "when": "When the player closes the sky page (Circle, Select, Start). Only the owning mod."
+    },
+    {
+      "name": "ui.action",
+      "summary": "A manager action owned by this mod was activated.",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The action's local id."
+          },
+          "qualified_id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "qualified_id",
+          "label",
+          "description"
+        ]
+      },
+      "when": "When the player confirms or clicks one of the mod's actions in the manager's Actions tab (or a skill node is trained through an action named train_<node>). Only the owning mod; the label is also shown as a notice."
+    }
+  ]
+}

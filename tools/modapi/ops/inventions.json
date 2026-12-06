@@ -1,0 +1,494 @@
+{
+  "schema_version": 1,
+  "kind": "api_domain",
+  "domain": "inventions",
+  "summary": "Dark Chronicle's invention recipes: the game's own and mod-registered three-idea recipes, and crafting them.",
+  "operations": [
+    {
+      "name": "inventions.list",
+      "summary": "List the invention recipes, native and mod-registered.",
+      "description": "Takes no arguments. Returns the game's native recipes (the result item, its three ideas and up to four materials, from the invention table, when it is loaded) followed by every mod recipe.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc2"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "recipes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "chronicle-two:invention:<item_no> (native) or <mod>:<local>."
+                },
+                "target": {
+                  "type": "string",
+                  "description": "The result's stable id."
+                },
+                "item_no": {
+                  "type": "integer"
+                },
+                "ideas": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 999
+                  },
+                  "minItems": 3,
+                  "maxItems": 3
+                },
+                "materials": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "item_no": {
+                        "type": "integer"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "count": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 99
+                      }
+                    },
+                    "required": [
+                      "item_no",
+                      "id",
+                      "count"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "maxItems": 4
+                },
+                "source": {
+                  "type": "string",
+                  "enum": [
+                    "native",
+                    "mod"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "target",
+                "item_no",
+                "ideas",
+                "materials",
+                "source"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "count",
+          "recipes"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "for _, r in ipairs(game.inventions.list().recipes) do print(r.id, r.target, r.ideas[1], r.ideas[2], r.ideas[3]) end",
+      "moonmod_notes": "MoonModGetNativeInventDataManage()->table (inv6.lst, up to 4096 rows), then g_mod_inventions.",
+      "source": "MoonMod docs/api/items-weapons.md#inventions-chronicle-two; ports/chronicle-two/moonfactory-chronicle-two.patch ListInventions",
+      "confidence": "from_code"
+    },
+    {
+      "name": "inventions.register",
+      "summary": "Register a three-idea invention recipe and its materials.",
+      "description": "Takes {id, item, ideas = {a, b, c}, materials?}. id is a local id namespaced to the mod; item resolves through the normal item/weapon resolver (a mod item, weapon or ridepod part can be the result) and must be a loaded item or weapon; ideas are three different idea ids (1-999); materials are up to four {id, count = 1..99} of loaded items. Up to 32 mod recipes per session; an id already registered is refused. Mod recipes are visible to inventions.list and craftable with inventions.craft, but are not added to the game's own invention menu (its table's size is fixed). The recipe lasts for the session; a mod that registers inventions cannot be turned off until restart.",
+      "phase": "content",
+      "permission": "content.register",
+      "games": [
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "recipe",
+          "required": true,
+          "description": "The recipe.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "item": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                ],
+                "description": "The result."
+              },
+              "ideas": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 999
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "materials": {
+                "type": "array",
+                "maxItems": 4,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "integer",
+                          "minimum": 1
+                        }
+                      ]
+                    },
+                    "count": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 99
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "count"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "id",
+              "item",
+              "ideas"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "chronicle-two:invention:<item_no> (native) or <mod>:<local>."
+          },
+          "target": {
+            "type": "string",
+            "description": "The result's stable id."
+          },
+          "item_no": {
+            "type": "integer"
+          },
+          "ideas": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 999
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "materials": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "item_no": {
+                  "type": "integer"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 99
+                }
+              },
+              "required": [
+                "item_no",
+                "id",
+                "count"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 4
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "native",
+              "mod"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "target",
+          "item_no",
+          "ideas",
+          "materials",
+          "source"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "A field is missing or unknown; the id is not a local id or is already registered; item does not resolve to a loaded item or weapon; ideas are not three distinct 1-999 ids; a material is malformed, unknown or its count out of 1-99."
+        },
+        {
+          "code": "failed",
+          "when": "32 mod recipes are already registered."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": {
+        "kind": "invention",
+        "note": "New kind; Noktus's datapacks have no invention data.",
+        "example": {
+          "schema_version": 1,
+          "kind": "invention",
+          "id": "my_mod:moon_lamp",
+          "item": "my_mod:moon_lamp_item",
+          "ideas": [
+            12,
+            47,
+            103
+          ],
+          "materials": [
+            {
+              "id": "chronicle-two:item:221",
+              "count": 2
+            },
+            {
+              "id": "chronicle-two:item:240",
+              "count": 1
+            }
+          ]
+        }
+      },
+      "example": "assert(game.inventions.register({ id = \"moon-lamp\", item = \"my-mod:moon-lamp-item\", ideas = { 12, 47, 103 },\n  materials = { { id = \"chronicle-two:item:221\", count = 2 } } }))",
+      "moonmod_notes": "Stored in g_mod_inventions; item and materials resolved with SignatureResolveItemSelector against GetCommonItemData / FindWeaponCommon.",
+      "source": "MoonMod docs/api/items-weapons.md#inventions-chronicle-two; ports/chronicle-two/moonfactory-chronicle-two.patch RegisterInvention",
+      "confidence": "from_code"
+    },
+    {
+      "name": "inventions.craft",
+      "summary": "Craft an unlocked invention, consuming its materials, into the inventory.",
+      "description": "Takes {id, count = 1..99}. id is a mod recipe's id (or its local part), chronicle-two:invention:<item_no> for a native recipe, or an item selector for the result. A native recipe must already have been discovered in the invention menu; a mod recipe needs its three ideas learnt in the binder. The inventory needs a free place and enough of every material: native recipes take count times each material through the game's own check; mod recipes take each material's count once whatever count is. Then count results are added through the inventory.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The recipe and how many.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                ]
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 99,
+                "default": 1
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "item_id": {
+            "type": "string"
+          },
+          "native_item_no": {
+            "type": "integer"
+          },
+          "ideas": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 999
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "requested": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 99
+          },
+          "added": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "craft",
+              "native"
+            ]
+          },
+          "native_recipe": {
+            "type": "boolean"
+          },
+          "frame": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "item_id",
+          "native_item_no",
+          "ideas",
+          "source",
+          "native_recipe",
+          "frame"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "id is missing or names no recipe or item; count outside 1..99."
+        },
+        {
+          "code": "failed",
+          "when": "No save; the native recipe table is unavailable or has no recipe for that item; the card is not discovered / an idea is not learnt; no inventory space; not enough materials; the game's material check failed; the inventory refused the result after the materials were taken."
+        }
+      ],
+      "emits": [
+        "game.invention.created"
+      ],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local made, err = game.inventions.craft({ id = \"moon-lamp\", count = 1 })\nif not made then print(err.message) end",
+      "moonmod_notes": "Native: CInventDataManage::GetInventDataInfoByItemID, CInventUserData::IsAlreadyCreatedItem, CheckMakeItem, DeleteUserUsedItem; mod: CheckNetaFlag per idea and CUserDataManager::DeleteItem; then CUserDataManager::GetItem(item_no, count).",
+      "source": "MoonMod docs/api/items-weapons.md#inventions-chronicle-two; ports/chronicle-two/moonfactory-chronicle-two.patch CraftInvention",
+      "confidence": "from_code"
+    }
+  ],
+  "events": [
+    {
+      "name": "game.invention.created",
+      "summary": "An invention was discovered in the menu or crafted through inventions.craft.",
+      "games": [
+        "dc2"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "description": "The result's stable id."
+          },
+          "native_item_no": {
+            "type": "integer"
+          },
+          "ideas": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 999
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "native",
+              "craft"
+            ]
+          },
+          "native_recipe": {
+            "type": "boolean"
+          },
+          "requested": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 99,
+            "description": "craft only."
+          },
+          "added": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "craft only."
+          },
+          "frame": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "item_id",
+          "native_item_no",
+          "ideas",
+          "source",
+          "native_recipe",
+          "frame"
+        ],
+        "additionalProperties": false
+      },
+      "when": "source = native when the player invents something in the game's invention menu; source = craft from inventions.craft once its materials are taken (sent even if the inventory then refuses the result). Queued for every mod at the next runtime pump."
+    }
+  ]
+}

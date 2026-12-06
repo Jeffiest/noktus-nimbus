@@ -1,0 +1,302 @@
+{
+  "schema_version": 1,
+  "kind": "api_domain",
+  "domain": "mods",
+  "summary": "The mods running this session and their settings, including session-only setting overlays used by co-op.",
+  "operations": [
+    {
+      "name": "mods.list",
+      "summary": "The mods running this session, in load order, with id, name, version, author and co-op role.",
+      "description": "Takes nothing or an empty table. Lists the Lua mods running now, in load order; a merged pack's running parts follow the pack, each with its own version and role. A mod switched on or off live is listed, or not, at once; one whose change waits for a restart keeps its current state. coop is the manifest's co-op role: \"required\" (the default) every player in a room must run it at the host's version with the host's settings; \"host_only\" only the host needs it; \"local\" each player's own, never asked for and never sent.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": false,
+          "description": "Nothing, or an empty table.",
+          "schema": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": true
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "mods": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "string"
+                },
+                "author": {
+                  "type": "string"
+                },
+                "coop": {
+                  "enum": [
+                    "required",
+                    "host_only",
+                    "local"
+                  ]
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "name",
+                "version",
+                "author",
+                "coop"
+              ]
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "mods"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "More than one argument, or an argument that is not a table."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "for _, m in ipairs(game.mods.list().mods) do print(m.id, m.version, m.coop) end",
+      "moonmod_notes": "Runtime-side (Runtime::ModList): LoadedModOrder() mapped to each record's manifest name, version, author and coop.",
+      "source": "MoonMod docs/api/online.md#mods-in-a-session-and-their-co-op-roles-mods; runtime.cpp Runtime::ModList",
+      "confidence": "documented"
+    },
+    {
+      "name": "mods.settings_get",
+      "summary": "A loaded mod's effective setting values (its own by default); another mod's need mods.settings.",
+      "description": "Takes {id?}. Without id it reads the calling mod's own settings; reading another mod's needs the mods.settings permission as well as game.read. Each setting the mod declares in its manifest is returned at its effective value: a session overlay's value first, then the player's saved profile value (if still valid for the setting), then the declared default. overlaid says whether that mod has a session overlay.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": false,
+          "description": "Which mod; omit for the caller.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "A mod id (author.name style, as in mod.json)."
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "values": {
+            "type": "object",
+            "additionalProperties": {},
+            "description": "setting id = effective value."
+          },
+          "overlaid": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "values",
+          "overlaid"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "The argument is not a table, or id is not a valid mod id."
+        },
+        {
+          "code": "permission_denied",
+          "when": "id names another mod and the caller lacks mods.settings."
+        },
+        {
+          "code": "failed",
+          "when": "No such mod is known, or its manifest is invalid."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local s = assert(game.mods.settings_get({id = \"moonmod.roguelike\"}))\nprint(s.values.companion, s.overlaid)",
+      "moonmod_notes": "Runtime::ModSettings: for each SettingDefinition, SettingValue() = setting_overlay, else profile[\"settings\"], else default.",
+      "source": "MoonMod docs/api/online.md#mods-in-a-session-and-their-co-op-roles-mods; lua_runtime.cpp ModsApi; runtime.cpp Runtime::ModSettings",
+      "confidence": "from_code"
+    },
+    {
+      "name": "mods.settings_overlay",
+      "summary": "Give a mod setting values for this session only (co-op: the host's); never saved.",
+      "description": "Takes {id, values}. Each value is checked against the target mod's declared setting (type, range, choices; a string at most 256 bytes); unknown settings and invalid values are refused by name and the rest are applied. The values are never written to the player's profile, and Mod Manager changes stay underneath them. moonmod.settings.get returns an overlaid value at once; the target mod is sent settings.changed {id, value} at the next tick for each setting whose effective value changed. Every overlay ends by itself when a session ends or fails (game.session.ended / game.session.failed), and when the runtime stops or reloads its mods.",
+      "phase": "any",
+      "permission": "mods.settings",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The target mod and the values.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "A mod id (author.name style, as in mod.json)."
+              },
+              "values": {
+                "type": "object",
+                "additionalProperties": {},
+                "description": "setting id = value."
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "values"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "applied": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many values were taken."
+          },
+          "refused": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Setting ids refused."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "applied",
+          "refused"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "id is missing or not a mod id, values is missing or not a table."
+        },
+        {
+          "code": "failed",
+          "when": "No such mod is known."
+        }
+      ],
+      "emits": [
+        "settings.changed"
+      ],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local r = assert(game.mods.settings_overlay({id = \"moonmod.roguelike\", values = {companion = true}}))\nprint(r.applied, #r.refused)",
+      "moonmod_notes": "Runtime::OverlayModSettings: ValidSettingValue per setting, held in setting_overlay[id]; pending_setting_events drained by DrainSettingEvents in the next Pump.",
+      "source": "MoonMod docs/api/online.md#mods-in-a-session-and-their-co-op-roles-mods; runtime.cpp Runtime::OverlayModSettings",
+      "confidence": "from_code"
+    },
+    {
+      "name": "mods.settings_overlay_clear",
+      "summary": "Drop session-only setting values: one mod's, or every mod's.",
+      "description": "Takes {id?}. With id it drops that mod's overlay; without, every mod's. Each affected mod is sent settings.changed at the next tick for each setting whose effective value goes back to something different. Clearing a mod that has no overlay is not an error. Returns {cleared = true}.",
+      "phase": "any",
+      "permission": "mods.settings",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": false,
+          "description": "Which mod; omit for every mod.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "A mod id (author.name style, as in mod.json)."
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "cleared": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "cleared"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "The argument is not a table, or id is not a valid mod id."
+        }
+      ],
+      "emits": [
+        "settings.changed"
+      ],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "assert(game.mods.settings_overlay_clear({}))",
+      "moonmod_notes": "Runtime::ClearModSettingsOverlay -> Impl::ClearSettingOverlay, which queues settings.changed for values that differ.",
+      "source": "MoonMod docs/api/online.md#mods-in-a-session-and-their-co-op-roles-mods; runtime.cpp ClearSettingOverlay",
+      "confidence": "from_code"
+    }
+  ],
+  "events": []
+}

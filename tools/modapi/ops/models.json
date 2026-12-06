@@ -1,0 +1,652 @@
+{
+  "schema_version": 1,
+  "kind": "api_domain",
+  "domain": "models",
+  "summary": "Monster models: binding a mod's own model files, swapping the model a native monster row loads, and reading what a row or binding uses.",
+  "operations": [
+    {
+      "name": "models.register",
+      "summary": "Register a package-owned model and its logical resource ids.",
+      "description": "Binds a new monster model the mod ships to a stable mod id, so characters.register can make an enemy that uses it. The mod must already own a resources.override for the model's file (dun/monstor/<model>.chr in Dark Cloud, dungeon/monster/<model>.chr in Dark Chronicle; 1 byte to 2 MiB in Dark Cloud, 3 MiB in Dark Chronicle; the pack must carry info.cfg in Dark Cloud, <model>.cfg in Dark Chronicle). The stem must be new: not used by any native or registered model. template_monster_id names an existing table row whose behaviour script is inherited unless script names a custom one, which then needs its own owned .stb override (Dark Chronicle cannot load custom monster scripts: inherit there). At most 32 model bindings in all. A binding stays registered until the game process exits (the game keeps the native definition), but unloading the mod releases its id.",
+      "phase": "content",
+      "permission": "content.register",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Local id, or one qualified with this mod's own namespace.",
+                "minLength": 1
+              },
+              "template_monster_id": {
+                "type": "integer",
+                "description": "An existing native or registered monster table row.",
+                "minimum": 0,
+                "maximum": 32767
+              },
+              "model": {
+                "type": "string",
+                "description": "A native monster asset stem: lowercase, 1-15 safe characters (letters, digits, '_', '-', '.').",
+                "minLength": 1,
+                "maxLength": 15
+              },
+              "script": {
+                "type": "string",
+                "description": "A native monster asset stem: lowercase, 1-15 safe characters (letters, digits, '_', '-', '.').",
+                "minLength": 1,
+                "maxLength": 15
+              }
+            },
+            "required": [
+              "id",
+              "template_monster_id",
+              "model"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "description": "A package model binding.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Qualified model id."
+          },
+          "owner": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "script": {
+            "type": "string"
+          },
+          "template_monster_id": {
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "registered",
+              "unavailable"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "native_monster_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The table row a registered enemy using it was given, if any."
+          },
+          "loaded_on_current_floor": {
+            "type": "boolean"
+          },
+          "source": {
+            "enum": [
+              "package_override",
+              "missing"
+            ]
+          },
+          "assets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "slot": {
+                  "description": "'model' / 'script' for a binding; 0-3 for a native row's model slots."
+                },
+                "model": {
+                  "type": "string"
+                },
+                "game_path": {
+                  "type": "string"
+                },
+                "overridden": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "slot",
+                "game_path",
+                "overridden"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "owner",
+          "model",
+          "script",
+          "template_monster_id",
+          "status",
+          "native_monster_id",
+          "loaded_on_current_floor",
+          "source",
+          "assets"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Fields other than id, template_monster_id, model and script; an id outside this mod's namespace; a bad stem; a template row that does not exist; the id already registered; the stem already used."
+        },
+        {
+          "code": "failed",
+          "when": "The template row's script name is corrupt, 32 bindings already exist, or this mod does not own an active override of the .chr (or of the custom .stb) within the size limit."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": {
+        "kind": "monster_model",
+        "note": "Proposed new kind. Noktus has no new monsters or their models yet; a new weapon's or attachment's model is a glTF file its document names (docs/ITEM_FRAMEWORK.md, \"Custom models\"). MoonMod needs the .chr registered with resources.override first.",
+        "example": {
+          "schema_version": 1,
+          "kind": "monster_model",
+          "id": "my_mod:moon_sentinel_model",
+          "template_monster_id": 0,
+          "model": "moon_sentinel",
+          "files": {
+            "model": "resources/moon-sentinel.chr"
+          }
+        }
+      },
+      "example": "local model = assert(game.models.register({id = \"moon-sentinel-model\", template_monster_id = 0, model = \"moon_sentinel\"}))",
+      "moonmod_notes": "Records a ModModel; the native MONSTOR_MODEL row is made when characters.register uses it (GetMonstorTable for the template). In Dark Cloud a custom model loads after floor entry when a slot of the 24-model floor table is free.",
+      "source": "MoonMod docs/api/assets.md#monster-model-resolution-models; chronicle_adapter.cpp RegisterModel",
+      "confidence": "from_code"
+    },
+    {
+      "name": "models.unregister",
+      "summary": "Remove an unused model binding owned by this mod.",
+      "description": "Removes a model binding this mod registered, when no registered character and no animations.register entry still uses it. The file overrides are left in place.",
+      "phase": "content",
+      "permission": "content.register",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Local id, or one qualified with this mod's own namespace.",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "const": "model"
+          },
+          "removed": {
+            "const": true
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "removed"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {id}, an id outside this mod's namespace, or the binding is missing or owned by another mod."
+        },
+        {
+          "code": "failed",
+          "when": "A registered character or embedded-motion animation still uses the binding."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "assert(game.models.unregister({id = \"moon-sentinel-model\"}))",
+      "moonmod_notes": "Erases the ModModel record.",
+      "source": "MoonMod docs/api/assets.md#monster-model-resolution-models; chronicle_adapter.cpp UnregisterModel",
+      "confidence": "from_code"
+    },
+    {
+      "name": "models.replace",
+      "summary": "Replace a model through conflict-checked native asset bindings.",
+      "description": "Makes a native monster table row load a different .chr model: its first model name is changed to the given stem. The mod must own the matching resources.override (dun/monstor/<model>.chr or dungeon/monster/<model>.chr, within 2 MiB / 3 MiB). The stem must differ from the row's current one. One mod per row; the first replacement remembers the original name, so the same mod may replace again. Refused while that model is loaded on the current dungeon floor. Unloading the mod restores the row.",
+      "phase": "content",
+      "permission": "content.register",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "monster_id": {
+                "type": "integer",
+                "description": "Row of the game's monster model table: 0-166 in Dark Cloud, 0-343 in Dark Chronicle.",
+                "minimum": 0,
+                "maximum": 343
+              },
+              "model": {
+                "type": "string",
+                "description": "A native monster asset stem: lowercase, 1-15 safe characters (letters, digits, '_', '-', '.').",
+                "minLength": 1,
+                "maxLength": 15
+              }
+            },
+            "required": [
+              "monster_id",
+              "model"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "monster_id": {
+            "type": "integer"
+          },
+          "previous_model": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "game_path": {
+            "type": "string"
+          },
+          "changed": {
+            "const": true
+          }
+        },
+        "required": [
+          "monster_id",
+          "previous_model",
+          "model",
+          "game_path",
+          "changed"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {monster_id, model}, monster_id out of range or not a row, a bad stem, or the stem equals the current one."
+        },
+        {
+          "code": "failed",
+          "when": "This mod does not own an active override of the .chr, the model is loaded on the current floor, or the row's name is corrupt."
+        },
+        {
+          "code": "permission_denied",
+          "when": "Another mod already replaces this row."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": {
+        "kind": "model_replacement",
+        "example": {
+          "schema_version": 1,
+          "kind": "model_replacement",
+          "id": "my_mod:skeleton_look",
+          "monster_id": 1,
+          "model": "skel2",
+          "files": {
+            "model": "resources/skeleton2.chr"
+          }
+        },
+        "note": "Noktus already replaces a model with no document: a pack's .glb or .gltf at the path export-model wrote the model to (chara/c01d/c01d.glb for Toan) is drawn on the game's frames and motions (docs/MODEL_FRAMEWORK.md, \"Datapacks\"). A document like this one is only needed to point a monster at a different one of the game's models; that is a proposed new kind."
+      },
+      "example": "assert(game.resources.override({path = \"resources/skeleton2.chr\", game_path = \"dun/monstor/skel2.chr\"}))\nassert(game.models.replace({monster_id = 1, model = \"skel2\"}))",
+      "moonmod_notes": "Writes MONSTOR_MODEL::model_name[0] of GetMonstorTable(monster_id); RestoreChronicleModelReplacements puts the captured name back on unload.",
+      "source": "MoonMod docs/api/assets.md#monster-model-resolution-models; chronicle_adapter.cpp ReplaceNativeModel",
+      "confidence": "from_code"
+    },
+    {
+      "name": "models.resolve",
+      "summary": "Resolve a native monster model table entry and report its asset paths and override state.",
+      "description": "Reads a monster model: either a native table row (monster_id, including rows made by registered enemies) or a package binding (id). For a row: its model and script names, each model slot's game path and whether a mod overrides it, whether the model is loaded on the current floor, and, for a row a mod's enemy uses, which character and mod. For a binding: the same shape as models.register returns.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "description": "Exactly one of monster_id or id.",
+            "properties": {
+              "monster_id": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 32767
+              },
+              "id": {
+                "type": "string",
+                "description": "A registered model's qualified id."
+              }
+            },
+            "additionalProperties": false,
+            "oneOf": [
+              {
+                "required": [
+                  "monster_id"
+                ]
+              },
+              {
+                "required": [
+                  "id"
+                ]
+              }
+            ],
+            "minProperties": 1,
+            "maxProperties": 1
+          }
+        }
+      ],
+      "returns": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "A native table row.",
+            "properties": {
+              "monster_id": {
+                "type": "integer"
+              },
+              "model": {
+                "type": "string"
+              },
+              "script": {
+                "type": "string"
+              },
+              "source": {
+                "enum": [
+                  "package_override",
+                  "native_table"
+                ]
+              },
+              "assets": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "slot": {
+                      "description": "'model' / 'script' for a binding; 0-3 for a native row's model slots."
+                    },
+                    "model": {
+                      "type": "string"
+                    },
+                    "game_path": {
+                      "type": "string"
+                    },
+                    "overridden": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "slot",
+                    "game_path",
+                    "overridden"
+                  ]
+                }
+              },
+              "loaded_on_current_floor": {
+                "type": "boolean"
+              },
+              "character_id": {
+                "type": "string"
+              },
+              "owner": {
+                "type": "string"
+              },
+              "template_monster_id": {
+                "type": "integer"
+              },
+              "model_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "monster_id",
+              "model",
+              "script",
+              "source",
+              "assets",
+              "loaded_on_current_floor"
+            ]
+          },
+          {
+            "type": "object",
+            "description": "A package model binding.",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Qualified model id."
+              },
+              "owner": {
+                "type": "string"
+              },
+              "model": {
+                "type": "string"
+              },
+              "script": {
+                "type": "string"
+              },
+              "template_monster_id": {
+                "type": "integer"
+              },
+              "status": {
+                "enum": [
+                  "registered",
+                  "unavailable"
+                ]
+              },
+              "reason": {
+                "type": "string"
+              },
+              "native_monster_id": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "The table row a registered enemy using it was given, if any."
+              },
+              "loaded_on_current_floor": {
+                "type": "boolean"
+              },
+              "source": {
+                "enum": [
+                  "package_override",
+                  "missing"
+                ]
+              },
+              "assets": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "slot": {
+                      "description": "'model' / 'script' for a binding; 0-3 for a native row's model slots."
+                    },
+                    "model": {
+                      "type": "string"
+                    },
+                    "game_path": {
+                      "type": "string"
+                    },
+                    "overridden": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "slot",
+                    "game_path",
+                    "overridden"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "id",
+              "owner",
+              "model",
+              "script",
+              "template_monster_id",
+              "status",
+              "native_monster_id",
+              "loaded_on_current_floor",
+              "source",
+              "assets"
+            ]
+          }
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly one field, id not a registered binding, or monster_id not a row of the table."
+        },
+        {
+          "code": "failed",
+          "when": "The row's names are corrupt or unsafe, or it has no model."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local model = assert(game.models.resolve({monster_id = 0}))\nfor _, asset in ipairs(model.assets) do print(asset.slot, asset.game_path, asset.overridden) end",
+      "moonmod_notes": "Reads GetMonstorTable(monster_id) model_name[0..3] and script_name, and the floor's loaded model list (NowMonstorUnit model_count).",
+      "source": "MoonMod docs/api/assets.md#monster-model-resolution-models; chronicle_adapter.cpp ResolveModel",
+      "confidence": "from_code"
+    },
+    {
+      "name": "models.remove",
+      "summary": "Restore a native model row previously replaced by this mod.",
+      "description": "Restores a native monster row this mod replaced with models.replace to the model it had before the mod's first replacement. Refused while that model is loaded on the current floor.",
+      "phase": "content",
+      "permission": "content.register",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The request table.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "monster_id": {
+                "type": "integer",
+                "description": "Row of the game's monster model table: 0-166 in Dark Cloud, 0-343 in Dark Chronicle.",
+                "minimum": 0,
+                "maximum": 343
+              }
+            },
+            "required": [
+              "monster_id"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "monster_id": {
+            "type": "integer"
+          },
+          "previous_model": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "removed": {
+            "const": true
+          },
+          "changed": {
+            "const": true
+          }
+        },
+        "required": [
+          "monster_id",
+          "previous_model",
+          "model",
+          "removed",
+          "changed"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {monster_id}, or out of range."
+        },
+        {
+          "code": "failed",
+          "when": "The row has no active replacement, the model is loaded on the current floor, or the row is gone."
+        },
+        {
+          "code": "permission_denied",
+          "when": "Another mod owns the replacement."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "assert(game.models.remove({monster_id = 1}))",
+      "moonmod_notes": "Copies the captured original back into MONSTOR_MODEL::model_name[0].",
+      "source": "MoonMod docs/api/assets.md#monster-model-resolution-models; chronicle_adapter.cpp RemoveNativeModelReplacement",
+      "confidence": "from_code"
+    }
+  ],
+  "events": []
+}

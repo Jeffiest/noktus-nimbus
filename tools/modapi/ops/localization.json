@@ -1,0 +1,156 @@
+{
+  "schema_version": 1,
+  "kind": "api_domain",
+  "domain": "localization",
+  "summary": "A mod's own strings in several languages, resolved with tag fallback to the game's language.",
+  "operations": [
+    {
+      "name": "localization.register",
+      "summary": "Register a string of this mod in several languages.",
+      "description": "Takes {id, translations, fallback_language?}. id 1-128 of ASCII letters, digits, '.', '_' and '-'. translations maps 1-32 language tags (case-insensitive, stored lowercase; tags that are equal ignoring case are refused) to strings of at most 4096 bytes. fallback_language must have a translation; by default it is \"en\" when present, else the first tag in sorted order. A mod may hold 512 entries and 64 KiB of localization in all. Re-registering an id fails. Entries live as long as the mod is loaded and are cleared when it unloads.",
+      "phase": "content",
+      "permission": "content.register",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The string.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9._-]+$",
+                "description": "Local, or with this mod's prefix."
+              },
+              "translations": {
+                "type": "object",
+                "minProperties": 1,
+                "maxProperties": 32,
+                "additionalProperties": {
+                  "type": "string",
+                  "maxLength": 4096
+                },
+                "description": "language tag = text"
+              },
+              "fallback_language": {
+                "type": "string",
+                "pattern": "^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$",
+                "description": "A language tag, any case."
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "translations"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "mod:id."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "id or translations missing or malformed; more than 32 or no translations; a bad tag or non-string text; text over 4096 bytes; duplicate tags; fallback without a translation; the id is already registered; 512 entries or 64 KiB reached."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": {
+        "kind": "localization",
+        "note": "Tags may also be written in Noktus's lang file style (en_gb); MoonMod normalizes to lowercase BCP-47.",
+        "example": {
+          "schema_version": 1,
+          "kind": "localization",
+          "id": "greeting",
+          "fallback_language": "en",
+          "text": {
+            "en": "Hello",
+            "fr": "Bonjour",
+            "fr-ca": "Salut"
+          }
+        }
+      },
+      "example": "local g = assert(game.localization.register({id = \"greeting\",\n  translations = {en = \"Hello\", fr = \"Bonjour\", [\"fr-CA\"] = \"Salut\"}}))",
+      "moonmod_notes": "Runtime-side RegisterLocalization: per-mod map of normalized tags (NormalizeLanguageTag); no game tables touched.",
+      "source": "MoonMod docs/api/runtime.md#localization-localization; lua_runtime.cpp RegisterLocalization",
+      "confidence": "from_code"
+    },
+    {
+      "name": "localization.get",
+      "summary": "Look up one of this mod's strings in a language, with fallback.",
+      "description": "Takes {id, language?}. Without language the game's current language is used (Dark Cloud: ja, en-US, en-GB, fr, de, it or es; Dark Chronicle: ja, en, fr, de, it, es, zh or ko; en if none is available). Lookup tries the exact tag, then each shorter prefix (fr-BE -> fr), then the entry's fallback language. Only the mod's own ids can be read. Returns the string itself.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The id and language.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9._-]+$",
+                "description": "Local, or with this mod's prefix."
+              },
+              "language": {
+                "type": "string",
+                "pattern": "^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$",
+                "description": "A language tag, any case."
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "string"
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "id missing or malformed, a bad language tag, or the id is not registered by this mod."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local text = assert(game.localization.get({id = \"greeting\", language = \"fr-BE\"})) -- \"Bonjour\"",
+      "moonmod_notes": "Runtime-side GetLocalization; RuntimeConfig.current_language maps the game's language setting to a tag.",
+      "source": "MoonMod docs/api/runtime.md#localization-localization; lua_runtime.cpp GetLocalization",
+      "confidence": "from_code"
+    }
+  ],
+  "events": []
+}

@@ -1,0 +1,221 @@
+{
+  "schema_version": 1,
+  "kind": "api_domain",
+  "domain": "commands",
+  "summary": "Mod commands: named callbacks that also appear as buttons in the mod's Mod Manager Actions tab.",
+  "operations": [
+    {
+      "name": "commands.register",
+      "summary": "Register a command of this mod; it also shows as a button in the mod's Actions tab.",
+      "description": "Takes a definition {id, label, description?} and a function. id 1-60 of ASCII letters, digits, '.', '_' and '-'; label 1-48 bytes and description at most 120, without control characters. The command appears as a button in the mod's Actions tab in the Mod Manager; pressing it calls the function with an empty table. A mod may hold 12 manager buttons in all (commands and other actions together), and the manager 256. The function receives the arguments value and returns a JSON-shaped result (64 KiB). Commands belong to the mod and are removed when it unloads. Must be called as game.commands.register(definition, fn).",
+      "phase": "content",
+      "permission": "content.register",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "definition",
+          "required": true,
+          "description": "The command.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "pattern": "^[A-Za-z0-9._-]+$",
+                "description": "Local, or with this mod's prefix."
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 48
+              },
+              "description": {
+                "type": "string",
+                "maxLength": 120
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "label"
+            ]
+          }
+        },
+        {
+          "name": "callback",
+          "required": true,
+          "description": "Runs the command.",
+          "schema": {
+            "description": "function(arguments) -> value"
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "mod:id."
+          },
+          "action_id": {
+            "type": "string",
+            "description": "The Mod Manager action, mod:cmd.id."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "action_id"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly a definition and a function; an unknown field; bad id, label or description; the id already registered; the mod's 12 buttons or the manager's 256 are taken; called through api.call."
+        }
+      ],
+      "emits": [],
+      "callback": true,
+      "owned": true,
+      "declarative": null,
+      "example": "local cmd = assert(game.commands.register({id = \"heal_party\", label = \"Heal party\"}, function(args)\n  return game.player.heal({amount = args.amount or 25})\nend))",
+      "moonmod_notes": "Runtime-side RegisterCommand + manager_ui RegisterManagerAction(\"cmd.\" .. id); a ui.action for cmd.* invokes it.",
+      "source": "MoonMod docs/api/runtime.md#commands-commands; lua_runtime.cpp RegisterCommand; manager_ui.cpp RegisterManagerAction",
+      "confidence": "from_code"
+    },
+    {
+      "name": "commands.execute",
+      "summary": "Run one of this mod's commands with arguments and get its result.",
+      "description": "Takes {id, arguments?}; arguments is any JSON value (default {}). Calls the command's function and returns its result. Pressing the command's Mod Manager button is the same call with an empty table. An error, a non-JSON result or an instruction-budget overrun is reported as failed to the caller and logged against the mod.",
+      "phase": "ui",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The command and its arguments.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "pattern": "^[A-Za-z0-9._-]+$",
+                "description": "Local, or with this mod's prefix."
+              },
+              "arguments": {
+                "description": "Any JSON value.",
+                "default": {}
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "description": "The command function's result."
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not one object, a field other than id and arguments, or a malformed or foreign id."
+        },
+        {
+          "code": "failed",
+          "when": "The command is not registered, or its function errored or returned an invalid or oversized value."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local r = assert(game.commands.execute({id = \"heal_party\", arguments = {amount = 40}}))",
+      "moonmod_notes": "Runtime-side ExecuteCommand -> InvokeCommand (protected call into the command's registry reference).",
+      "source": "MoonMod docs/api/runtime.md#commands-commands; lua_runtime.cpp ExecuteCommand",
+      "confidence": "from_code"
+    },
+    {
+      "name": "commands.unregister",
+      "summary": "Remove one of this mod's commands and its Mod Manager button.",
+      "description": "Takes {id}. Removes the command and its Actions button.",
+      "phase": "content",
+      "permission": "content.register",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The command.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "pattern": "^[A-Za-z0-9._-]+$",
+                "description": "Local, or with this mod's prefix."
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "removed": {
+            "type": "boolean",
+            "const": true
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "removed",
+          "id"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {id = string}, or a malformed or foreign id."
+        },
+        {
+          "code": "failed",
+          "when": "The command is not registered."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "assert(game.commands.unregister({id = \"heal_party\"}).removed)",
+      "moonmod_notes": "Runtime-side UnregisterCommand + RemoveManagerAction.",
+      "source": "MoonMod docs/api/runtime.md#commands-commands; lua_runtime.cpp UnregisterCommand",
+      "confidence": "from_code"
+    }
+  ],
+  "events": []
+}

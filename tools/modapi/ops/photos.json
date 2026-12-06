@@ -1,0 +1,410 @@
+{
+  "schema_version": 1,
+  "kind": "api_domain",
+  "domain": "photos",
+  "summary": "Chronicle Two's camera: photo ideas in Max's binder, carried photos, scoops, and the event for a photo taken.",
+  "operations": [
+    {
+      "name": "photos.ideas_list",
+      "summary": "List learnt photo ideas, carried photos, and photographed subject ids in Chronicle Two.",
+      "description": "Takes no arguments. Returns every filled slot of Max's idea binder (512 slots; idea_id > 0) with whether the idea is a scoop, and every carried photo (the album's fixed number of slots) with its subject (neta) id, the map it was taken on, the townsperson and monster numbers in it, and its 'new' mark. Read only. Fails without a loaded save.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc2"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "idea_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "photo_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "photo_slots": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Album size."
+          },
+          "ideas": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "slot": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 511
+                },
+                "idea_id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "scoop": {
+                  "type": "boolean",
+                  "description": "The id lies in the scoop range."
+                }
+              },
+              "required": [
+                "slot",
+                "idea_id",
+                "scoop"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "photos": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "slot": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "neta_id": {
+                  "type": "integer",
+                  "description": "Subject id."
+                },
+                "map_no": {
+                  "type": "integer"
+                },
+                "npc_no": {
+                  "type": "integer"
+                },
+                "monster_no": {
+                  "type": "integer"
+                },
+                "new": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "slot",
+                "neta_id",
+                "map_no",
+                "npc_no",
+                "monster_no",
+                "new"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "idea_count",
+          "photo_count",
+          "photo_slots",
+          "ideas",
+          "photos"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        },
+        {
+          "code": "failed",
+          "when": "No save inventory is loaded."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local book = assert(game.photos.ideas_list())\nprint(book.idea_count, \"ideas,\", book.photo_count, \"photos\")",
+      "moonmod_notes": "Reads CInventUserData::neta_id[0x200] and photo[INVENT_PHOTO_NUM] (USER_PICTURE_INFO) from the save's invention data.",
+      "source": "MoonMod docs/api/world.md#photography-chronicle-two; ports/chronicle-two/moonfactory-chronicle-two.patch ListPhotoIdeas",
+      "confidence": "from_code"
+    },
+    {
+      "name": "photos.idea_unlock",
+      "summary": "Learn a Chronicle Two photo idea through the native invention save data.",
+      "description": "Inserts idea 1-999 into the first free binder slot, as taking its photo would. Learning an idea already in the binder is a success that changes nothing (changed = false, the slot it already has). The idea persists in the save. idea_id may also be given as id.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The idea to learn.",
+          "schema": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "idea_id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 999
+                  }
+                },
+                "required": [
+                  "idea_id"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 999
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "idea_id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999
+          },
+          "previous_slot": {
+            "type": "integer",
+            "minimum": -1,
+            "description": "-1 when it was not learnt."
+          },
+          "slot": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "learned": {
+            "type": "boolean",
+            "const": true
+          },
+          "changed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "idea_id",
+          "previous_slot",
+          "slot",
+          "learned",
+          "changed"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly one field idea_id (or id); not an integer 1-999."
+        },
+        {
+          "code": "failed",
+          "when": "No save inventory is loaded; the binder has no free slot."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local r = assert(game.photos.idea_unlock({idea_id = 42}))\nif r.changed then print(\"learnt in slot\", r.slot) end",
+      "moonmod_notes": "CInventUserData::CheckNetaFlag then SetNetaFlag, the game's own binder insert.",
+      "source": "MoonMod docs/api/world.md#photography-chronicle-two; ports/chronicle-two/moonfactory-chronicle-two.patch UnlockPhotoIdea",
+      "confidence": "from_code"
+    },
+    {
+      "name": "photos.scoops_list",
+      "summary": "List Chronicle Two scoops with known, obtained, photographed, and learnt state.",
+      "description": "Takes no arguments. Walks the game's scoop table and returns each row's scoop id and info index, the save's known/obtained flags for it, whether a carried photo shows it, and whether the idea binder has it. Read only.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc2"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "known_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "obtained_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "scoops": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "index": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "scoop_id": {
+                  "type": "integer"
+                },
+                "info_index": {
+                  "type": "integer"
+                },
+                "known": {
+                  "type": "boolean"
+                },
+                "obtained": {
+                  "type": "boolean"
+                },
+                "has_photo": {
+                  "type": "boolean"
+                },
+                "learned": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "index",
+                "scoop_id",
+                "info_index",
+                "known",
+                "obtained",
+                "has_photo",
+                "learned"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "count",
+          "known_count",
+          "obtained_count",
+          "scoops"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        },
+        {
+          "code": "failed",
+          "when": "No save inventory is loaded."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "for _, s in ipairs(assert(game.photos.scoops_list()).scoops) do\n  if s.known and not s.obtained then print(\"scoop\", s.scoop_id) end\nend",
+      "moonmod_notes": "GetScoopDataTableIndex over INVENT_SCOOP_TABLE_NUM rows; CScoop::GetScoopInfo for the flags, CheckInventPhoto and CheckNetaFlag.",
+      "source": "MoonMod docs/api/world.md#photography-chronicle-two; ports/chronicle-two/moonfactory-chronicle-two.patch ListScoops",
+      "confidence": "from_code"
+    }
+  ],
+  "events": [
+    {
+      "name": "game.photo.taken",
+      "summary": "Max took a photo; reports its subject, map, and scoop or idea recognition state.",
+      "games": [
+        "dc2"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "subject_id": {
+            "type": "integer",
+            "description": "The photo's subject (neta) id; 0 or less for none."
+          },
+          "neta_id": {
+            "type": "integer"
+          },
+          "map_no": {
+            "type": "integer"
+          },
+          "npc_no": {
+            "type": "integer"
+          },
+          "monster_no": {
+            "type": "integer"
+          },
+          "used": {
+            "type": "boolean",
+            "description": "Whether the game kept the photo."
+          },
+          "kind": {
+            "enum": [
+              "idea",
+              "scoop",
+              "none"
+            ]
+          },
+          "ideas": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "The idea the photo shows (one id, or empty for a scoop or nothing)."
+          },
+          "photo_count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Carried photos after this one."
+          },
+          "scoop": {
+            "type": "object",
+            "properties": {
+              "scoop_id": {
+                "type": "integer"
+              },
+              "known": {
+                "type": "boolean"
+              },
+              "obtained": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "scoop_id",
+              "known",
+              "obtained"
+            ],
+            "additionalProperties": false,
+            "description": "Only when kind is scoop."
+          },
+          "frame": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "subject_id",
+          "neta_id",
+          "map_no",
+          "npc_no",
+          "monster_no",
+          "kind",
+          "ideas",
+          "frame"
+        ]
+      },
+      "when": "Queued from the game's own photo callback as the shot is recognised, and delivered on the next event pump. Sent to every mod."
+    }
+  ]
+}

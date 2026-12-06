@@ -1,0 +1,2488 @@
+{
+ "schema_version": 1,
+ "kind": "api_usage",
+ "scanned": {
+  "files": 24,
+  "mods": [
+   "first-steps",
+   "hello-world",
+   "horde-250",
+   "maze-50",
+   "moonmod.adventurer",
+   "moonmod.autosave",
+   "moonmod.challenges",
+   "moonmod.controls",
+   "moonmod.coop",
+   "moonmod.dungeon-plus",
+   "moonmod.expanded-town",
+   "moonmod.georama_free",
+   "moonmod.hub",
+   "moonmod.living-towns",
+   "moonmod.modern-cloud",
+   "moonmod.opar",
+   "moonmod.openworld",
+   "moonmod.randomizer",
+   "moonmod.roguelike",
+   "moonmod.rpg",
+   "moonmod.sirfancybacon",
+   "moonmod.vigil",
+   "new-move",
+   "weapon-quest-reward"
+  ]
+ },
+ "operations": {
+  "animations.monster_list": {
+   "calls": 2,
+   "mods": [
+    "moonmod.vigil"
+   ]
+  },
+  "animations.monster_register": {
+   "calls": 3,
+   "mods": [
+    "moonmod.vigil"
+   ]
+  },
+  "animations.monster_unregister": {
+   "calls": 0,
+   "mods": []
+  },
+  "animations.play": {
+   "calls": 0,
+   "mods": []
+  },
+  "animations.player_list": {
+   "calls": 0,
+   "mods": []
+  },
+  "animations.player_register": {
+   "calls": 5,
+   "mods": [
+    "moonmod.opar",
+    "moonmod.roguelike",
+    "moonmod.vigil",
+    "new-move"
+   ]
+  },
+  "animations.player_unregister": {
+   "calls": 0,
+   "mods": []
+  },
+  "animations.register": {
+   "calls": 0,
+   "mods": []
+  },
+  "animations.stop": {
+   "calls": 0,
+   "mods": []
+  },
+  "api.call": {
+   "calls": 0,
+   "mods": []
+  },
+  "api.list": {
+   "calls": 0,
+   "mods": []
+  },
+  "api.supports": {
+   "calls": 0,
+   "mods": []
+  },
+  "audio.bgm_play": {
+   "calls": 0,
+   "mods": []
+  },
+  "audio.bgm_stop": {
+   "calls": 0,
+   "mods": []
+  },
+  "audio.music_clear": {
+   "calls": 0,
+   "mods": []
+  },
+  "audio.music_set": {
+   "calls": 0,
+   "mods": []
+  },
+  "audio.play": {
+   "calls": 0,
+   "mods": []
+  },
+  "audio.register": {
+   "calls": 0,
+   "mods": []
+  },
+  "audio.se_play": {
+   "calls": 5,
+   "mods": [
+    "moonmod.roguelike",
+    "moonmod.sirfancybacon",
+    "moonmod.vigil"
+   ]
+  },
+  "audio.stop": {
+   "calls": 0,
+   "mods": []
+  },
+  "characters.get": {
+   "calls": 5,
+   "mods": [
+    "moonmod.adventurer",
+    "moonmod.challenges",
+    "moonmod.opar",
+    "moonmod.rpg",
+    "moonmod.vigil"
+   ]
+  },
+  "characters.list": {
+   "calls": 0,
+   "mods": []
+  },
+  "characters.register": {
+   "calls": 5,
+   "mods": [
+    "horde-250",
+    "moonmod.challenges",
+    "moonmod.roguelike",
+    "moonmod.vigil"
+   ]
+  },
+  "characters.register_playable": {
+   "calls": 3,
+   "mods": [
+    "moonmod.opar",
+    "moonmod.roguelike"
+   ]
+  },
+  "characters.spawn": {
+   "calls": 12,
+   "mods": [
+    "horde-250",
+    "moonmod.challenges",
+    "moonmod.roguelike",
+    "moonmod.vigil"
+   ]
+  },
+  "characters.villager_chat": {
+   "calls": 0,
+   "mods": []
+  },
+  "combat.damage": {
+   "calls": 21,
+   "mods": [
+    "moonmod.adventurer",
+    "moonmod.roguelike",
+    "moonmod.rpg",
+    "moonmod.vigil"
+   ]
+  },
+  "combat.feel_clear": {
+   "calls": 2,
+   "mods": [
+    "moonmod.vigil"
+   ]
+  },
+  "combat.feel_set": {
+   "calls": 1,
+   "mods": [
+    "moonmod.vigil"
+   ]
+  },
+  "combat.get": {
+   "calls": 2,
+   "mods": [
+    "moonmod.dungeon-plus",
+    "moonmod.roguelike"
+   ]
+  },
+  "combat.heal": {
+   "calls": 0,
+   "mods": []
+  },
+  "combat.register_formula": {
+   "calls": 39,
+   "mods": [
+    "moonmod.adventurer",
+    "moonmod.challenges",
+    "moonmod.dungeon-plus",
+    "moonmod.roguelike",
+    "moonmod.rpg",
+    "moonmod.vigil"
+   ]
+  },
+  "combat.register_player_formula": {
+   "calls": 13,
+   "mods": [
+    "moonmod.adventurer",
+    "moonmod.dungeon-plus",
+    "moonmod.roguelike",
+    "moonmod.rpg",
+    "moonmod.vigil"
+   ]
+  },
+  "combat.status_add": {
+   "calls": 21,
+   "mods": [
+    "moonmod.adventurer",
+    "moonmod.opar",
+    "moonmod.roguelike",
+    "moonmod.rpg",
+    "moonmod.vigil"
+   ]
+  },
+  "combat.strike_player": {
+   "calls": 2,
+   "mods": [
+    "moonmod.coop",
+    "moonmod.vigil"
+   ]
+  },
+  "combat.styles_get": {
+   "calls": 0,
+   "mods": []
+  },
+  "combat.styles_list": {
+   "calls": 0,
+   "mods": []
+  },
+  "combat.styles_register": {
+   "calls": 0,
+   "mods": []
+  },
+  "combat.styles_set_active": {
+   "calls": 0,
+   "mods": []
+  },
+  "commands.execute": {
+   "calls": 0,
+   "mods": []
+  },
+  "commands.register": {
+   "calls": 0,
+   "mods": []
+  },
+  "commands.unregister": {
+   "calls": 0,
+   "mods": []
+  },
+  "compat.list": {
+   "calls": 0,
+   "mods": []
+  },
+  "compat.supports": {
+   "calls": 0,
+   "mods": []
+  },
+  "content.list": {
+   "calls": 0,
+   "mods": []
+  },
+  "content.register": {
+   "calls": 0,
+   "mods": []
+  },
+  "content.unregister": {
+   "calls": 0,
+   "mods": []
+  },
+  "debug.inspect": {
+   "calls": 0,
+   "mods": []
+  },
+  "debug.overlay_register": {
+   "calls": 0,
+   "mods": []
+  },
+  "debug.profile": {
+   "calls": 0,
+   "mods": []
+  },
+  "dungeons.back_floor_enter": {
+   "calls": 0,
+   "mods": []
+  },
+  "dungeons.back_floor_get": {
+   "calls": 2,
+   "mods": [
+    "moonmod.roguelike",
+    "moonmod.vigil"
+   ]
+  },
+  "dungeons.chest_weapons_add": {
+   "calls": 1,
+   "mods": [
+    "moonmod.opar"
+   ]
+  },
+  "dungeons.chest_weapons_clear": {
+   "calls": 1,
+   "mods": [
+    "moonmod.opar"
+   ]
+  },
+  "dungeons.chests_get": {
+   "calls": 0,
+   "mods": []
+  },
+  "dungeons.drop_gilda": {
+   "calls": 1,
+   "mods": [
+    "moonmod.vigil"
+   ]
+  },
+  "dungeons.drop_token": {
+   "calls": 0,
+   "mods": []
+  },
+  "dungeons.enter_floor": {
+   "calls": 10,
+   "mods": [
+    "moonmod.coop",
+    "moonmod.vigil"
+   ]
+  },
+  "dungeons.floor_redirect": {
+   "calls": 2,
+   "mods": [
+    "moonmod.challenges",
+    "moonmod.roguelike"
+   ]
+  },
+  "dungeons.floor_rules_get": {
+   "calls": 2,
+   "mods": [
+    "moonmod.roguelike",
+    "moonmod.sirfancybacon"
+   ]
+  },
+  "dungeons.floor_rules_set": {
+   "calls": 1,
+   "mods": [
+    "moonmod.roguelike"
+   ]
+  },
+  "dungeons.get": {
+   "calls": 4,
+   "mods": [
+    "moonmod.challenges",
+    "moonmod.roguelike",
+    "moonmod.vigil"
+   ]
+  },
+  "dungeons.lighting_get": {
+   "calls": 1,
+   "mods": [
+    "moonmod.vigil"
+   ]
+  },
+  "dungeons.lighting_set": {
+   "calls": 4,
+   "mods": [
+    "moonmod.roguelike",
+    "moonmod.vigil"
+   ]
+  },
+  "dungeons.list": {
+   "calls": 2,
+   "mods": [
+    "moonmod.living-towns",
+    "moonmod.vigil"
+   ]
+  },
+  "dungeons.loot_get": {
+   "calls": 1,
+   "mods": [
+    "moonmod.randomizer"
+   ]
+  },
+  "dungeons.loot_override": {
+   "calls": 1,
+   "mods": [
+    "moonmod.randomizer"
+   ]
+  },
+  "dungeons.map_snapshot": {
+   "calls": 1,
+   "mods": [
+    "moonmod.vigil"
+   ]
+  },
+  "dungeons.play_event": {
+   "calls": 1,
+   "mods": [
+    "moonmod.vigil"
+   ]
+  },
+  "dungeons.register": {
+   "calls": 4,
+   "mods": [
+    "moonmod.challenges",
+    "moonmod.roguelike",
+    "moonmod.vigil"
+   ]
+  },
+  "dungeons.rest_room_get": {
+   "calls": 1,
+   "mods": [
+    "moonmod.roguelike"
+   ]
+  },
+  "dungeons.room_release": {
+   "calls": 2,
+   "mods": [
+    "moonmod.roguelike",
+    "moonmod.vigil"
+   ]
+  },
+  "dungeons.room_seal": {
+   "calls": 2,
+   "mods": [
+    "moonmod.roguelike",
+    "moonmod.vigil"
+   ]
+  },
+  "dungeons.selection": {
+   "calls": 2,
+   "mods": [
+    "moonmod.dungeon-plus",
+    "moonmod.sirfancybacon"
+   ]
+  },
+  "dungeons.set_arrival": {
+   "calls": 1,
+   "mods": [
+    "moonmod.vigil"
+   ]
+  },
+  "dungeons.set_backrooms": {
+   "calls": 3,
+   "mods": [
+    "moonmod.roguelike"
+   ]
+  },
+  "dungeons.set_badges": {
+   "calls": 1,
+   "mods": [
+    "moonmod.dungeon-plus"
+   ]
+  },
+  "dungeons.set_character_blocks": {
+   "calls": 2,
+   "mods": [
+    "moonmod.roguelike"
+   ]
+  },
+  "dungeons.set_enemy_scale": {
+   "calls": 1,
+   "mods": [
+    "moonmod.coop"
+   ]
+  },
+  "dungeons.set_enemy_survival": {
+   "calls": 2,
+   "mods": [
+    "moonmod.dungeon-plus"
+   ]
+  },
+  "dungeons.set_exit_room": {
+   "calls": 0,
+   "mods": []
+  },
+  "dungeons.set_exits": {
+   "calls": 7,
+   "mods": [
+    "moonmod.challenges",
+    "moonmod.vigil"
+   ]
+  },
+  "dungeons.set_floor_select": {
+   "calls": 1,
+   "mods": [
+    "moonmod.vigil"
+   ]
+  },
+  "dungeons.set_layout": {
+   "calls": 5,
+   "mods": [
+    "maze-50",
+    "moonmod.challenges",
+    "moonmod.dungeon-plus"
+   ]
+  },
+  "dungeons.set_modifiers": {
+   "calls": 9,
+   "mods": [
+    "moonmod.challenges",
+    "moonmod.coop",
+    "moonmod.roguelike"
+   ]
+  },
+  "dungeons.set_npc_marks": {
+   "calls": 3,
+   "mods": [
+    "moonmod.vigil"
+   ]
+  },
+  "dungeons.set_npc_models": {
+   "calls": 1,
+   "mods": [
+    "moonmod.vigil"
+   ]
+  },
+  "dungeons.set_opened_chests": {
+   "calls": 1,
+   "mods": [
+    "moonmod.vigil"
+   ]
+  },
+  "dungeons.set_population": {
+   "calls": 2,
+   "mods": [
+    "moonmod.dungeon-plus"
+   ]
+  },
+  "dungeons.set_quick_passage": {
+   "calls": 1,
+   "mods": [
+    "moonmod.vigil"
+   ]
+  },
+  "dungeons.set_rest_room": {
+   "calls": 2,
+   "mods": [
+    "moonmod.roguelike"
+   ]
+  },
+  "dungeons.set_seed": {
+   "calls": 3,
+   "mods": [
+    "moonmod.coop",
+    "moonmod.randomizer",
+    "moonmod.vigil"
+   ]
+  },
+  "dungeons.set_seen": {
+   "calls": 1,
+   "mods": [
+    "moonmod.vigil"
+   ]
+  },
+  "dungeons.set_shortcuts": {
+   "calls": 5,
+   "mods": [
+    "moonmod.roguelike",
+    "moonmod.vigil"
+   ]
+  },
+  "dungeons.set_story_exits": {
+   "calls": 3,
+   "mods": [
+    "moonmod.vigil"
+   ]
+  },
+  "dungeons.set_warden_room": {
+   "calls": 8,
+   "mods": [
+    "moonmod.challenges",
+    "moonmod.roguelike"
+   ]
+  },
+  "dungeons.set_waypoint": {
+   "calls": 5,
+   "mods": [
+    "moonmod.roguelike",
+    "moonmod.vigil"
+   ]
+  },
+  "dungeons.set_weapon_drops": {
+   "calls": 2,
+   "mods": [
+    "moonmod.roguelike"
+   ]
+  },
+  "dungeons.set_zones": {
+   "calls": 6,
+   "mods": [
+    "moonmod.roguelike",
+    "moonmod.vigil"
+   ]
+  },
+  "dungeons.shared_event_run": {
+   "calls": 1,
+   "mods": [
+    "moonmod.coop"
+   ]
+  },
+  "dungeons.shared_events_get": {
+   "calls": 2,
+   "mods": [
+    "moonmod.coop"
+   ]
+  },
+  "dungeons.shortcuts_get": {
+   "calls": 1,
+   "mods": [
+    "moonmod.roguelike"
+   ]
+  },
+  "dungeons.spheda_get": {
+   "calls": 0,
+   "mods": []
+  },
+  "dungeons.spheda_spawn": {
+   "calls": 0,
+   "mods": []
+  },
+  "dungeons.warden_room_get": {
+   "calls": 1,
+   "mods": [
+    "moonmod.roguelike"
+   ]
+  },
+  "dungeons.warden_room_release": {
+   "calls": 1,
+   "mods": [
+    "moonmod.roguelike"
+   ]
+  },
+  "dungeons.warp": {
+   "calls": 3,
+   "mods": [
+    "moonmod.challenges",
+    "moonmod.vigil"
+   ]
+  },
+  "dungeons.zone_gate_open": {
+   "calls": 1,
+   "mods": [
+    "moonmod.roguelike"
+   ]
+  },
+  "dungeons.zones_get": {
+   "calls": 12,
+   "mods": [
+    "moonmod.dungeon-plus",
+    "moonmod.roguelike",
+    "moonmod.vigil"
+   ]
+  },
+  "economy.add": {
+   "calls": 15,
+   "mods": [
+    "moonmod.adventurer",
+    "moonmod.coop",
+    "moonmod.dungeon-plus",
+    "moonmod.living-towns",
+    "moonmod.roguelike",
+    "moonmod.rpg",
+    "moonmod.vigil"
+   ]
+  },
+  "economy.get": {
+   "calls": 3,
+   "mods": [
+    "moonmod.coop",
+    "moonmod.vigil"
+   ]
+  },
+  "economy.spend": {
+   "calls": 10,
+   "mods": [
+    "moonmod.adventurer",
+    "moonmod.coop",
+    "moonmod.roguelike",
+    "moonmod.rpg",
+    "moonmod.vigil"
+   ]
+  },
+  "effects.burst": {
+   "calls": 20,
+   "mods": [
+    "moonmod.challenges",
+    "moonmod.opar",
+    "moonmod.roguelike",
+    "moonmod.rpg",
+    "moonmod.vigil"
+   ]
+  },
+  "entities.despawn": {
+   "calls": 0,
+   "mods": []
+  },
+  "entities.get": {
+   "calls": 14,
+   "mods": [
+    "horde-250",
+    "moonmod.challenges",
+    "moonmod.opar",
+    "moonmod.roguelike",
+    "moonmod.vigil"
+   ]
+  },
+  "entities.knockback": {
+   "calls": 7,
+   "mods": [
+    "moonmod.opar",
+    "moonmod.roguelike",
+    "moonmod.vigil"
+   ]
+  },
+  "entities.query": {
+   "calls": 13,
+   "mods": [
+    "horde-250",
+    "moonmod.challenges",
+    "moonmod.dungeon-plus",
+    "moonmod.roguelike",
+    "moonmod.vigil"
+   ]
+  },
+  "entities.scale_set": {
+   "calls": 11,
+   "mods": [
+    "moonmod.challenges",
+    "moonmod.dungeon-plus",
+    "moonmod.roguelike",
+    "moonmod.vigil"
+   ]
+  },
+  "entities.script_int_set": {
+   "calls": 1,
+   "mods": [
+    "moonmod.roguelike"
+   ]
+  },
+  "entities.set_active_limit": {
+   "calls": 3,
+   "mods": [
+    "horde-250",
+    "moonmod.roguelike"
+   ]
+  },
+  "entities.set_stats": {
+   "calls": 26,
+   "mods": [
+    "moonmod.challenges",
+    "moonmod.dungeon-plus",
+    "moonmod.roguelike",
+    "moonmod.vigil"
+   ]
+  },
+  "entities.spawn": {
+   "calls": 0,
+   "mods": []
+  },
+  "entities.tint": {
+   "calls": 13,
+   "mods": [
+    "moonmod.challenges",
+    "moonmod.opar",
+    "moonmod.roguelike",
+    "moonmod.vigil"
+   ]
+  },
+  "events.call": {
+   "calls": 0,
+   "mods": []
+  },
+  "events.list": {
+   "calls": 0,
+   "mods": []
+  },
+  "events.natives": {
+   "calls": 0,
+   "mods": []
+  },
+  "events.subscribe": {
+   "calls": 1,
+   "mods": [
+    "moonmod.dungeon-plus"
+   ]
+  },
+  "events.unsubscribe": {
+   "calls": 0,
+   "mods": []
+  },
+  "georama.atla_collect": {
+   "calls": 0,
+   "mods": []
+  },
+  "georama.atla_list": {
+   "calls": 2,
+   "mods": [
+    "moonmod.roguelike",
+    "moonmod.rpg"
+   ]
+  },
+  "georama.atla_spawn": {
+   "calls": 1,
+   "mods": [
+    "moonmod.opar"
+   ]
+  },
+  "georama.condition_set": {
+   "calls": 0,
+   "mods": []
+  },
+  "georama.element_set": {
+   "calls": 0,
+   "mods": []
+  },
+  "georama.get": {
+   "calls": 0,
+   "mods": []
+  },
+  "georama.place": {
+   "calls": 0,
+   "mods": []
+  },
+  "georama.register": {
+   "calls": 0,
+   "mods": []
+  },
+  "georama.remove": {
+   "calls": 0,
+   "mods": []
+  },
+  "georama.request_known_set": {
+   "calls": 0,
+   "mods": []
+  },
+  "georama.request_set": {
+   "calls": 0,
+   "mods": []
+  },
+  "georama.river_set": {
+   "calls": 0,
+   "mods": []
+  },
+  "georama.satisfaction_get": {
+   "calls": 0,
+   "mods": []
+  },
+  "georama.town_export": {
+   "calls": 5,
+   "mods": [
+    "moonmod.coop"
+   ]
+  },
+  "georama.town_import": {
+   "calls": 1,
+   "mods": [
+    "moonmod.coop"
+   ]
+  },
+  "info.get": {
+   "calls": 2,
+   "mods": [
+    "moonmod.coop",
+    "moonmod.randomizer"
+   ]
+  },
+  "input.axis": {
+   "calls": 0,
+   "mods": []
+  },
+  "input.bind": {
+   "calls": 40,
+   "mods": [
+    "moonmod.adventurer",
+    "moonmod.controls",
+    "moonmod.coop",
+    "moonmod.dungeon-plus",
+    "moonmod.expanded-town",
+    "moonmod.hub",
+    "moonmod.modern-cloud",
+    "moonmod.roguelike",
+    "moonmod.rpg",
+    "moonmod.sirfancybacon",
+    "moonmod.vigil"
+   ]
+  },
+  "input.block_native": {
+   "calls": 2,
+   "mods": [
+    "moonmod.adventurer",
+    "moonmod.rpg"
+   ]
+  },
+  "input.consume": {
+   "calls": 29,
+   "mods": [
+    "moonmod.adventurer",
+    "moonmod.controls",
+    "moonmod.coop",
+    "moonmod.dungeon-plus",
+    "moonmod.expanded-town",
+    "moonmod.hub",
+    "moonmod.modern-cloud",
+    "moonmod.roguelike",
+    "moonmod.rpg",
+    "moonmod.sirfancybacon",
+    "moonmod.vigil"
+   ]
+  },
+  "input.context_get": {
+   "calls": 0,
+   "mods": []
+  },
+  "input.context_pop": {
+   "calls": 0,
+   "mods": []
+  },
+  "input.context_push": {
+   "calls": 0,
+   "mods": []
+  },
+  "input.state": {
+   "calls": 12,
+   "mods": [
+    "moonmod.adventurer",
+    "moonmod.coop",
+    "moonmod.expanded-town",
+    "moonmod.hub",
+    "moonmod.roguelike",
+    "moonmod.rpg",
+    "moonmod.vigil"
+   ]
+  },
+  "input.unbind": {
+   "calls": 3,
+   "mods": [
+    "moonmod.modern-cloud",
+    "moonmod.vigil"
+   ]
+  },
+  "input.wheel_mode_set": {
+   "calls": 1,
+   "mods": [
+    "moonmod.controls"
+   ]
+  },
+  "inventions.craft": {
+   "calls": 0,
+   "mods": []
+  },
+  "inventions.list": {
+   "calls": 0,
+   "mods": []
+  },
+  "inventions.register": {
+   "calls": 0,
+   "mods": []
+  },
+  "items.charm_slots": {
+   "calls": 0,
+   "mods": []
+  },
+  "items.charm_slots_set": {
+   "calls": 2,
+   "mods": [
+    "moonmod.vigil"
+   ]
+  },
+  "items.gear": {
+   "calls": 2,
+   "mods": [
+    "moonmod.vigil"
+   ]
+  },
+  "items.gear_equip": {
+   "calls": 1,
+   "mods": [
+    "moonmod.vigil"
+   ]
+  },
+  "items.gear_give": {
+   "calls": 4,
+   "mods": [
+    "moonmod.vigil"
+   ]
+  },
+  "items.gear_page_set": {
+   "calls": 2,
+   "mods": [
+    "moonmod.vigil"
+   ]
+  },
+  "items.gear_remove": {
+   "calls": 0,
+   "mods": []
+  },
+  "items.gear_stock_set": {
+   "calls": 1,
+   "mods": [
+    "moonmod.vigil"
+   ]
+  },
+  "items.gear_unequip": {
+   "calls": 0,
+   "mods": []
+  },
+  "items.get": {
+   "calls": 0,
+   "mods": []
+  },
+  "items.give": {
+   "calls": 38,
+   "mods": [
+    "moonmod.challenges",
+    "moonmod.coop",
+    "moonmod.dungeon-plus",
+    "moonmod.living-towns",
+    "moonmod.randomizer",
+    "moonmod.roguelike",
+    "moonmod.rpg",
+    "moonmod.vigil"
+   ]
+  },
+  "items.icon_set": {
+   "calls": 2,
+   "mods": [
+    "moonmod.roguelike"
+   ]
+  },
+  "items.list": {
+   "calls": 0,
+   "mods": []
+  },
+  "items.owned": {
+   "calls": 2,
+   "mods": [
+    "moonmod.coop"
+   ]
+  },
+  "items.quick_slot_select": {
+   "calls": 0,
+   "mods": []
+  },
+  "items.quick_slot_use": {
+   "calls": 2,
+   "mods": [
+    "moonmod.controls",
+    "moonmod.modern-cloud"
+   ]
+  },
+  "items.quick_slots": {
+   "calls": 2,
+   "mods": [
+    "moonmod.modern-cloud",
+    "moonmod.sirfancybacon"
+   ]
+  },
+  "items.register": {
+   "calls": 1,
+   "mods": [
+    "first-steps"
+   ]
+  },
+  "items.remove": {
+   "calls": 10,
+   "mods": [
+    "moonmod.coop",
+    "moonmod.living-towns",
+    "moonmod.modern-cloud",
+    "moonmod.randomizer",
+    "moonmod.roguelike",
+    "moonmod.sirfancybacon",
+    "moonmod.vigil"
+   ]
+  },
+  "items.use": {
+   "calls": 0,
+   "mods": []
+  },
+  "localization.get": {
+   "calls": 0,
+   "mods": []
+  },
+  "localization.register": {
+   "calls": 0,
+   "mods": []
+  },
+  "locations.get": {
+   "calls": 0,
+   "mods": []
+  },
+  "locations.list": {
+   "calls": 0,
+   "mods": []
+  },
+  "locations.register": {
+   "calls": 0,
+   "mods": []
+  },
+  "messages.list": {
+   "calls": 0,
+   "mods": []
+  },
+  "messages.post": {
+   "calls": 0,
+   "mods": []
+  },
+  "messages.rate": {
+   "calls": 0,
+   "mods": []
+  },
+  "messages.remove": {
+   "calls": 0,
+   "mods": []
+  },
+  "models.register": {
+   "calls": 0,
+   "mods": []
+  },
+  "models.remove": {
+   "calls": 0,
+   "mods": []
+  },
+  "models.replace": {
+   "calls": 0,
+   "mods": []
+  },
+  "models.resolve": {
+   "calls": 1,
+   "mods": [
+    "horde-250"
+   ]
+  },
+  "models.unregister": {
+   "calls": 0,
+   "mods": []
+  },
+  "mods.list": {
+   "calls": 2,
+   "mods": [
+    "moonmod.coop"
+   ]
+  },
+  "mods.settings_get": {
+   "calls": 1,
+   "mods": [
+    "moonmod.coop"
+   ]
+  },
+  "mods.settings_overlay": {
+   "calls": 2,
+   "mods": [
+    "moonmod.coop"
+   ]
+  },
+  "mods.settings_overlay_clear": {
+   "calls": 1,
+   "mods": [
+    "moonmod.coop"
+   ]
+  },
+  "monsters.call": {
+   "calls": 1,
+   "mods": [
+    "moonmod.vigil"
+   ]
+  },
+  "monsters.hold": {
+   "calls": 2,
+   "mods": [
+    "moonmod.coop"
+   ]
+  },
+  "monsters.mirror_get": {
+   "calls": 1,
+   "mods": [
+    "moonmod.coop"
+   ]
+  },
+  "monsters.mirror_hit": {
+   "calls": 1,
+   "mods": [
+    "moonmod.coop"
+   ]
+  },
+  "monsters.natives": {
+   "calls": 0,
+   "mods": []
+  },
+  "monsters.puppet_clear": {
+   "calls": 1,
+   "mods": [
+    "moonmod.coop"
+   ]
+  },
+  "monsters.puppet_set": {
+   "calls": 1,
+   "mods": [
+    "moonmod.coop"
+   ]
+  },
+  "net.host": {
+   "calls": 1,
+   "mods": [
+    "moonmod.coop"
+   ]
+  },
+  "net.join": {
+   "calls": 1,
+   "mods": [
+    "moonmod.coop"
+   ]
+  },
+  "net.leave": {
+   "calls": 4,
+   "mods": [
+    "moonmod.coop"
+   ]
+  },
+  "net.receive": {
+   "calls": 1,
+   "mods": [
+    "moonmod.coop"
+   ]
+  },
+  "net.send": {
+   "calls": 2,
+   "mods": [
+    "moonmod.coop"
+   ]
+  },
+  "net.status": {
+   "calls": 0,
+   "mods": []
+  },
+  "party.active": {
+   "calls": 0,
+   "mods": []
+  },
+  "party.companion_get": {
+   "calls": 0,
+   "mods": []
+  },
+  "party.companion_set": {
+   "calls": 4,
+   "mods": [
+    "moonmod.roguelike",
+    "moonmod.vigil"
+   ]
+  },
+  "party.join": {
+   "calls": 2,
+   "mods": [
+    "moonmod.challenges",
+    "moonmod.opar"
+   ]
+  },
+  "party.leave": {
+   "calls": 0,
+   "mods": []
+  },
+  "party.list": {
+   "calls": 10,
+   "mods": [
+    "moonmod.adventurer",
+    "moonmod.challenges",
+    "moonmod.controls",
+    "moonmod.roguelike",
+    "moonmod.rpg",
+    "moonmod.vigil"
+   ]
+  },
+  "party.recruit": {
+   "calls": 0,
+   "mods": []
+  },
+  "party.room_hero_clear": {
+   "calls": 1,
+   "mods": [
+    "moonmod.coop"
+   ]
+  },
+  "party.room_hero_set": {
+   "calls": 1,
+   "mods": [
+    "moonmod.coop"
+   ]
+  },
+  "party.set_active": {
+   "calls": 5,
+   "mods": [
+    "moonmod.challenges",
+    "moonmod.controls",
+    "moonmod.roguelike"
+   ]
+  },
+  "party.town_active": {
+   "calls": 1,
+   "mods": [
+    "moonmod.controls"
+   ]
+  },
+  "party.town_set_active": {
+   "calls": 2,
+   "mods": [
+    "moonmod.controls"
+   ]
+  },
+  "photos.idea_unlock": {
+   "calls": 0,
+   "mods": []
+  },
+  "photos.ideas_list": {
+   "calls": 0,
+   "mods": []
+  },
+  "photos.scoops_list": {
+   "calls": 0,
+   "mods": []
+  },
+  "physics.query": {
+   "calls": 7,
+   "mods": [
+    "moonmod.adventurer",
+    "moonmod.roguelike",
+    "moonmod.rpg",
+    "moonmod.vigil"
+   ]
+  },
+  "physics.velocity_get": {
+   "calls": 1,
+   "mods": [
+    "moonmod.dungeon-plus"
+   ]
+  },
+  "physics.velocity_set": {
+   "calls": 4,
+   "mods": [
+    "moonmod.dungeon-plus",
+    "moonmod.vigil"
+   ]
+  },
+  "player.critical_clear": {
+   "calls": 1,
+   "mods": [
+    "moonmod.vigil"
+   ]
+  },
+  "player.critical_set": {
+   "calls": 2,
+   "mods": [
+    "moonmod.vigil"
+   ]
+  },
+  "player.damage": {
+   "calls": 2,
+   "mods": [
+    "moonmod.coop",
+    "moonmod.vigil"
+   ]
+  },
+  "player.down_rule_set": {
+   "calls": 2,
+   "mods": [
+    "moonmod.coop"
+   ]
+  },
+  "player.effects_take": {
+   "calls": 2,
+   "mods": [
+    "moonmod.coop"
+   ]
+  },
+  "player.fatal_guard": {
+   "calls": 2,
+   "mods": [
+    "moonmod.roguelike"
+   ]
+  },
+  "player.form_clear": {
+   "calls": 2,
+   "mods": [
+    "moonmod.opar",
+    "moonmod.roguelike"
+   ]
+  },
+  "player.form_set": {
+   "calls": 2,
+   "mods": [
+    "moonmod.opar",
+    "moonmod.roguelike"
+   ]
+  },
+  "player.gauge_get": {
+   "calls": 1,
+   "mods": [
+    "moonmod.vigil"
+   ]
+  },
+  "player.gauge_rules_clear": {
+   "calls": 2,
+   "mods": [
+    "moonmod.vigil"
+   ]
+  },
+  "player.gauge_rules_set": {
+   "calls": 1,
+   "mods": [
+    "moonmod.vigil"
+   ]
+  },
+  "player.gauge_set": {
+   "calls": 0,
+   "mods": []
+  },
+  "player.get": {
+   "calls": 72,
+   "mods": [
+    "horde-250",
+    "moonmod.adventurer",
+    "moonmod.challenges",
+    "moonmod.coop",
+    "moonmod.dungeon-plus",
+    "moonmod.living-towns",
+    "moonmod.modern-cloud",
+    "moonmod.opar",
+    "moonmod.randomizer",
+    "moonmod.roguelike",
+    "moonmod.rpg",
+    "moonmod.sirfancybacon",
+    "moonmod.vigil"
+   ]
+  },
+  "player.give_up": {
+   "calls": 1,
+   "mods": [
+    "moonmod.coop"
+   ]
+  },
+  "player.guard_rules_clear": {
+   "calls": 2,
+   "mods": [
+    "moonmod.vigil"
+   ]
+  },
+  "player.guard_rules_set": {
+   "calls": 1,
+   "mods": [
+    "moonmod.vigil"
+   ]
+  },
+  "player.heal": {
+   "calls": 29,
+   "mods": [
+    "moonmod.adventurer",
+    "moonmod.challenges",
+    "moonmod.roguelike",
+    "moonmod.rpg",
+    "moonmod.vigil"
+   ]
+  },
+  "player.invincible": {
+   "calls": 3,
+   "mods": [
+    "moonmod.roguelike",
+    "moonmod.rpg"
+   ]
+  },
+  "player.move_play": {
+   "calls": 3,
+   "mods": [
+    "moonmod.opar",
+    "moonmod.roguelike",
+    "moonmod.vigil"
+   ]
+  },
+  "player.moves_clear": {
+   "calls": 6,
+   "mods": [
+    "moonmod.opar",
+    "moonmod.roguelike",
+    "moonmod.vigil"
+   ]
+  },
+  "player.moves_set": {
+   "calls": 4,
+   "mods": [
+    "moonmod.opar",
+    "moonmod.roguelike",
+    "moonmod.vigil",
+    "new-move"
+   ]
+  },
+  "player.revive": {
+   "calls": 2,
+   "mods": [
+    "moonmod.coop"
+   ]
+  },
+  "player.ridepod_get": {
+   "calls": 0,
+   "mods": []
+  },
+  "player.ridepod_set": {
+   "calls": 0,
+   "mods": []
+  },
+  "player.set": {
+   "calls": 15,
+   "mods": [
+    "moonmod.adventurer",
+    "moonmod.challenges",
+    "moonmod.modern-cloud",
+    "moonmod.roguelike",
+    "moonmod.rpg",
+    "moonmod.vigil"
+   ]
+  },
+  "player.state": {
+   "calls": 0,
+   "mods": []
+  },
+  "player.status_add": {
+   "calls": 1,
+   "mods": [
+    "moonmod.vigil"
+   ]
+  },
+  "player.status_remove": {
+   "calls": 5,
+   "mods": [
+    "moonmod.adventurer",
+    "moonmod.roguelike",
+    "moonmod.rpg",
+    "moonmod.vigil"
+   ]
+  },
+  "player.thirst_get": {
+   "calls": 0,
+   "mods": []
+  },
+  "player.thirst_set": {
+   "calls": 6,
+   "mods": [
+    "moonmod.adventurer",
+    "moonmod.dungeon-plus",
+    "moonmod.rpg"
+   ]
+  },
+  "player.transform_get": {
+   "calls": 0,
+   "mods": []
+  },
+  "player.transform_set": {
+   "calls": 0,
+   "mods": []
+  },
+  "player.tuning_clear": {
+   "calls": 5,
+   "mods": [
+    "moonmod.challenges",
+    "moonmod.modern-cloud",
+    "moonmod.roguelike",
+    "moonmod.rpg",
+    "moonmod.vigil"
+   ]
+  },
+  "player.tuning_set": {
+   "calls": 7,
+   "mods": [
+    "moonmod.challenges",
+    "moonmod.modern-cloud",
+    "moonmod.roguelike",
+    "moonmod.rpg",
+    "moonmod.vigil"
+   ]
+  },
+  "quests.advance": {
+   "calls": 3,
+   "mods": [
+    "first-steps",
+    "moonmod.dungeon-plus",
+    "weapon-quest-reward"
+   ]
+  },
+  "quests.get": {
+   "calls": 5,
+   "mods": [
+    "first-steps",
+    "moonmod.dungeon-plus",
+    "weapon-quest-reward"
+   ]
+  },
+  "quests.register": {
+   "calls": 3,
+   "mods": [
+    "first-steps",
+    "moonmod.dungeon-plus",
+    "weapon-quest-reward"
+   ]
+  },
+  "quests.start": {
+   "calls": 3,
+   "mods": [
+    "first-steps",
+    "moonmod.dungeon-plus",
+    "weapon-quest-reward"
+   ]
+  },
+  "render.bar_register": {
+   "calls": 11,
+   "mods": [
+    "moonmod.adventurer",
+    "moonmod.challenges",
+    "moonmod.roguelike",
+    "moonmod.rpg",
+    "moonmod.vigil"
+   ]
+  },
+  "render.bar_remove": {
+   "calls": 19,
+   "mods": [
+    "moonmod.adventurer",
+    "moonmod.challenges",
+    "moonmod.roguelike",
+    "moonmod.rpg",
+    "moonmod.vigil"
+   ]
+  },
+  "render.camera_get": {
+   "calls": 1,
+   "mods": [
+    "moonmod.rpg"
+   ]
+  },
+  "render.camera_set": {
+   "calls": 0,
+   "mods": []
+  },
+  "render.first_person_toggle": {
+   "calls": 1,
+   "mods": [
+    "moonmod.controls"
+   ]
+  },
+  "render.floor_label_clear": {
+   "calls": 2,
+   "mods": [
+    "moonmod.challenges",
+    "moonmod.roguelike"
+   ]
+  },
+  "render.floor_label_set": {
+   "calls": 3,
+   "mods": [
+    "moonmod.challenges",
+    "moonmod.roguelike"
+   ]
+  },
+  "render.hud_icon_remove": {
+   "calls": 2,
+   "mods": [
+    "moonmod.roguelike",
+    "moonmod.vigil"
+   ]
+  },
+  "render.hud_icon_set": {
+   "calls": 3,
+   "mods": [
+    "moonmod.roguelike",
+    "moonmod.vigil"
+   ]
+  },
+  "render.layer_register": {
+   "calls": 6,
+   "mods": [
+    "moonmod.coop",
+    "moonmod.roguelike",
+    "moonmod.sirfancybacon",
+    "moonmod.vigil"
+   ]
+  },
+  "render.layer_remove": {
+   "calls": 8,
+   "mods": [
+    "moonmod.coop",
+    "moonmod.roguelike",
+    "moonmod.sirfancybacon",
+    "moonmod.vigil"
+   ]
+  },
+  "render.target_bar_set": {
+   "calls": 1,
+   "mods": [
+    "moonmod.vigil"
+   ]
+  },
+  "render.target_meter_set": {
+   "calls": 1,
+   "mods": [
+    "moonmod.vigil"
+   ]
+  },
+  "render.town_camera_set": {
+   "calls": 1,
+   "mods": [
+    "moonmod.expanded-town"
+   ]
+  },
+  "resources.load": {
+   "calls": 0,
+   "mods": []
+  },
+  "resources.override": {
+   "calls": 17,
+   "mods": [
+    "moonmod.dungeon-plus",
+    "moonmod.opar",
+    "moonmod.roguelike",
+    "moonmod.vigil"
+   ]
+  },
+  "resources.release": {
+   "calls": 0,
+   "mods": []
+  },
+  "resources.resolve": {
+   "calls": 0,
+   "mods": []
+  },
+  "resources.unoverride": {
+   "calls": 1,
+   "mods": [
+    "moonmod.dungeon-plus"
+   ]
+  },
+  "save.account_get": {
+   "calls": 1,
+   "mods": [
+    "moonmod.coop"
+   ]
+  },
+  "save.account_list": {
+   "calls": 2,
+   "mods": [
+    "moonmod.coop"
+   ]
+  },
+  "save.account_remove": {
+   "calls": 1,
+   "mods": [
+    "moonmod.coop"
+   ]
+  },
+  "save.account_set": {
+   "calls": 1,
+   "mods": [
+    "moonmod.coop"
+   ]
+  },
+  "save.autosave_set": {
+   "calls": 1,
+   "mods": [
+    "moonmod.autosave"
+   ]
+  },
+  "save.get": {
+   "calls": 4,
+   "mods": [
+    "moonmod.vigil"
+   ]
+  },
+  "save.migrate": {
+   "calls": 0,
+   "mods": []
+  },
+  "save.player_export": {
+   "calls": 2,
+   "mods": [
+    "moonmod.coop"
+   ]
+  },
+  "save.player_extra_get": {
+   "calls": 2,
+   "mods": [
+    "moonmod.adventurer",
+    "moonmod.rpg"
+   ]
+  },
+  "save.player_extra_set": {
+   "calls": 2,
+   "mods": [
+    "moonmod.adventurer",
+    "moonmod.rpg"
+   ]
+  },
+  "save.player_import": {
+   "calls": 0,
+   "mods": []
+  },
+  "save.set": {
+   "calls": 36,
+   "mods": [
+    "moonmod.vigil"
+   ]
+  },
+  "save.slot_id": {
+   "calls": 9,
+   "mods": [
+    "moonmod.adventurer",
+    "moonmod.living-towns",
+    "moonmod.randomizer",
+    "moonmod.rpg",
+    "moonmod.vigil"
+   ]
+  },
+  "save.slot_player_export": {
+   "calls": 1,
+   "mods": [
+    "moonmod.coop"
+   ]
+  },
+  "save.slot_player_import": {
+   "calls": 1,
+   "mods": [
+    "moonmod.coop"
+   ]
+  },
+  "save.slots_list": {
+   "calls": 2,
+   "mods": [
+    "moonmod.coop"
+   ]
+  },
+  "save.world_export": {
+   "calls": 1,
+   "mods": [
+    "moonmod.coop"
+   ]
+  },
+  "save.world_import": {
+   "calls": 0,
+   "mods": []
+  },
+  "scripts.call": {
+   "calls": 1,
+   "mods": [
+    "moonmod.vigil"
+   ]
+  },
+  "scripts.call_function": {
+   "calls": 2,
+   "mods": [
+    "moonmod.adventurer",
+    "moonmod.rpg"
+   ]
+  },
+  "scripts.list_functions": {
+   "calls": 0,
+   "mods": []
+  },
+  "scripts.list_hooks": {
+   "calls": 0,
+   "mods": []
+  },
+  "scripts.override": {
+   "calls": 0,
+   "mods": []
+  },
+  "scripts.register_function": {
+   "calls": 3,
+   "mods": [
+    "moonmod.dungeon-plus",
+    "moonmod.roguelike"
+   ]
+  },
+  "scripts.unregister_function": {
+   "calls": 0,
+   "mods": []
+  },
+  "session.finish": {
+   "calls": 9,
+   "mods": [
+    "moonmod.challenges",
+    "moonmod.coop",
+    "moonmod.roguelike",
+    "moonmod.vigil"
+   ]
+  },
+  "session.get": {
+   "calls": 14,
+   "mods": [
+    "moonmod.adventurer",
+    "moonmod.challenges",
+    "moonmod.coop",
+    "moonmod.dungeon-plus",
+    "moonmod.living-towns",
+    "moonmod.modern-cloud",
+    "moonmod.opar",
+    "moonmod.randomizer",
+    "moonmod.roguelike",
+    "moonmod.rpg",
+    "moonmod.vigil"
+   ]
+  },
+  "session.start": {
+   "calls": 7,
+   "mods": [
+    "moonmod.challenges",
+    "moonmod.coop",
+    "moonmod.roguelike",
+    "moonmod.vigil"
+   ]
+  },
+  "shops.get": {
+   "calls": 4,
+   "mods": [
+    "moonmod.dungeon-plus",
+    "moonmod.living-towns",
+    "moonmod.randomizer"
+   ]
+  },
+  "shops.list": {
+   "calls": 0,
+   "mods": []
+  },
+  "shops.register_item": {
+   "calls": 2,
+   "mods": [
+    "moonmod.living-towns",
+    "moonmod.opar"
+   ]
+  },
+  "shops.remove_item": {
+   "calls": 0,
+   "mods": []
+  },
+  "shops.set_items": {
+   "calls": 2,
+   "mods": [
+    "moonmod.dungeon-plus",
+    "moonmod.randomizer"
+   ]
+  },
+  "shops.set_price": {
+   "calls": 2,
+   "mods": [
+    "moonmod.dungeon-plus",
+    "moonmod.opar"
+   ]
+  },
+  "skills.get": {
+   "calls": 1,
+   "mods": [
+    "first-steps"
+   ]
+  },
+  "skills.list": {
+   "calls": 0,
+   "mods": []
+  },
+  "skills.register": {
+   "calls": 5,
+   "mods": [
+    "first-steps",
+    "moonmod.adventurer",
+    "moonmod.roguelike",
+    "moonmod.rpg",
+    "moonmod.vigil"
+   ]
+  },
+  "skills.set_rank": {
+   "calls": 8,
+   "mods": [
+    "moonmod.adventurer",
+    "moonmod.roguelike",
+    "moonmod.rpg",
+    "moonmod.vigil"
+   ]
+  },
+  "skills.unlock": {
+   "calls": 1,
+   "mods": [
+    "first-steps"
+   ]
+  },
+  "text.clear": {
+   "calls": 1,
+   "mods": [
+    "moonmod.opar"
+   ]
+  },
+  "text.get": {
+   "calls": 0,
+   "mods": []
+  },
+  "text.set": {
+   "calls": 1,
+   "mods": [
+    "moonmod.opar"
+   ]
+  },
+  "title.mode_register": {
+   "calls": 6,
+   "mods": [
+    "moonmod.challenges",
+    "moonmod.coop",
+    "moonmod.roguelike",
+    "moonmod.vigil"
+   ]
+  },
+  "title.mode_remove": {
+   "calls": 0,
+   "mods": []
+  },
+  "title.mode_set": {
+   "calls": 8,
+   "mods": [
+    "moonmod.challenges",
+    "moonmod.coop",
+    "moonmod.roguelike",
+    "moonmod.vigil"
+   ]
+  },
+  "ui.boss_card": {
+   "calls": 14,
+   "mods": [
+    "moonmod.challenges",
+    "moonmod.roguelike",
+    "moonmod.vigil"
+   ]
+  },
+  "ui.choice_close": {
+   "calls": 3,
+   "mods": [
+    "moonmod.coop"
+   ]
+  },
+  "ui.choice_open": {
+   "calls": 17,
+   "mods": [
+    "moonmod.challenges",
+    "moonmod.coop",
+    "moonmod.roguelike",
+    "moonmod.vigil"
+   ]
+  },
+  "ui.map_close": {
+   "calls": 1,
+   "mods": [
+    "moonmod.vigil"
+   ]
+  },
+  "ui.map_open": {
+   "calls": 3,
+   "mods": [
+    "moonmod.roguelike",
+    "moonmod.vigil"
+   ]
+  },
+  "ui.navigate": {
+   "calls": 6,
+   "mods": [
+    "moonmod.hub",
+    "moonmod.roguelike"
+   ]
+  },
+  "ui.notify": {
+   "calls": 22,
+   "mods": [
+    "horde-250",
+    "maze-50",
+    "moonmod.adventurer",
+    "moonmod.challenges",
+    "moonmod.controls",
+    "moonmod.coop",
+    "moonmod.dungeon-plus",
+    "moonmod.expanded-town",
+    "moonmod.hub",
+    "moonmod.living-towns",
+    "moonmod.modern-cloud",
+    "moonmod.opar",
+    "moonmod.randomizer",
+    "moonmod.roguelike",
+    "moonmod.rpg",
+    "moonmod.sirfancybacon",
+    "moonmod.vigil"
+   ]
+  },
+  "ui.open_skills": {
+   "calls": 0,
+   "mods": []
+  },
+  "ui.register": {
+   "calls": 18,
+   "mods": [
+    "first-steps",
+    "moonmod.adventurer",
+    "moonmod.challenges",
+    "moonmod.coop",
+    "moonmod.dungeon-plus",
+    "moonmod.expanded-town",
+    "moonmod.hub",
+    "moonmod.living-towns",
+    "moonmod.modern-cloud",
+    "moonmod.randomizer",
+    "moonmod.roguelike",
+    "moonmod.rpg",
+    "moonmod.vigil",
+    "weapon-quest-reward"
+   ]
+  },
+  "ui.remove": {
+   "calls": 0,
+   "mods": []
+  },
+  "ui.run_menu_clear": {
+   "calls": 3,
+   "mods": [
+    "moonmod.challenges",
+    "moonmod.roguelike"
+   ]
+  },
+  "ui.run_menu_close": {
+   "calls": 4,
+   "mods": [
+    "moonmod.challenges",
+    "moonmod.roguelike"
+   ]
+  },
+  "ui.run_menu_open": {
+   "calls": 1,
+   "mods": [
+    "moonmod.roguelike"
+   ]
+  },
+  "ui.run_menu_set": {
+   "calls": 3,
+   "mods": [
+    "moonmod.challenges",
+    "moonmod.roguelike"
+   ]
+  },
+  "ui.sheet_clear": {
+   "calls": 4,
+   "mods": [
+    "moonmod.roguelike",
+    "moonmod.rpg"
+   ]
+  },
+  "ui.sheet_open": {
+   "calls": 5,
+   "mods": [
+    "moonmod.hub",
+    "moonmod.roguelike",
+    "moonmod.rpg",
+    "moonmod.vigil"
+   ]
+  },
+  "ui.sheet_set": {
+   "calls": 3,
+   "mods": [
+    "moonmod.roguelike",
+    "moonmod.rpg",
+    "moonmod.vigil"
+   ]
+  },
+  "ui.sky_close": {
+   "calls": 0,
+   "mods": []
+  },
+  "ui.sky_open": {
+   "calls": 2,
+   "mods": [
+    "moonmod.vigil"
+   ]
+  },
+  "weapons.abs_add": {
+   "calls": 6,
+   "mods": [
+    "moonmod.roguelike",
+    "moonmod.rpg",
+    "moonmod.vigil"
+   ]
+  },
+  "weapons.abs_get": {
+   "calls": 2,
+   "mods": [
+    "moonmod.roguelike",
+    "moonmod.vigil"
+   ]
+  },
+  "weapons.attachment_insert": {
+   "calls": 1,
+   "mods": [
+    "moonmod.roguelike"
+   ]
+  },
+  "weapons.attachment_remove": {
+   "calls": 0,
+   "mods": []
+  },
+  "weapons.attachments_get": {
+   "calls": 0,
+   "mods": []
+  },
+  "weapons.build_up_list": {
+   "calls": 0,
+   "mods": []
+  },
+  "weapons.build_up_register": {
+   "calls": 1,
+   "mods": [
+    "moonmod.opar"
+   ]
+  },
+  "weapons.definition_set": {
+   "calls": 4,
+   "mods": [
+    "moonmod.dungeon-plus",
+    "moonmod.randomizer",
+    "moonmod.roguelike"
+   ]
+  },
+  "weapons.durability_set": {
+   "calls": 8,
+   "mods": [
+    "moonmod.adventurer",
+    "moonmod.challenges",
+    "moonmod.modern-cloud",
+    "moonmod.roguelike",
+    "moonmod.rpg",
+    "moonmod.sirfancybacon",
+    "moonmod.vigil"
+   ]
+  },
+  "weapons.equip": {
+   "calls": 5,
+   "mods": [
+    "moonmod.roguelike",
+    "moonmod.vigil"
+   ]
+  },
+  "weapons.get": {
+   "calls": 11,
+   "mods": [
+    "moonmod.adventurer",
+    "moonmod.randomizer",
+    "moonmod.roguelike",
+    "moonmod.rpg",
+    "moonmod.vigil"
+   ]
+  },
+  "weapons.give": {
+   "calls": 13,
+   "mods": [
+    "moonmod.challenges",
+    "moonmod.dungeon-plus",
+    "moonmod.opar",
+    "moonmod.roguelike",
+    "moonmod.vigil"
+   ]
+  },
+  "weapons.list": {
+   "calls": 4,
+   "mods": [
+    "moonmod.roguelike",
+    "moonmod.vigil"
+   ]
+  },
+  "weapons.menu_actions_set": {
+   "calls": 0,
+   "mods": []
+  },
+  "weapons.menu_note_set": {
+   "calls": 0,
+   "mods": []
+  },
+  "weapons.register": {
+   "calls": 2,
+   "mods": [
+    "moonmod.opar",
+    "moonmod.roguelike"
+   ]
+  },
+  "weapons.remove": {
+   "calls": 7,
+   "mods": [
+    "moonmod.roguelike",
+    "moonmod.vigil"
+   ]
+  },
+  "weapons.spectrumize": {
+   "calls": 0,
+   "mods": []
+  },
+  "weapons.stat_label_set": {
+   "calls": 1,
+   "mods": [
+    "moonmod.vigil"
+   ]
+  },
+  "weapons.stats_set": {
+   "calls": 8,
+   "mods": [
+    "moonmod.adventurer",
+    "moonmod.roguelike",
+    "moonmod.rpg",
+    "moonmod.vigil"
+   ]
+  },
+  "weapons.style_clear": {
+   "calls": 3,
+   "mods": [
+    "moonmod.roguelike",
+    "moonmod.vigil"
+   ]
+  },
+  "weapons.style_set": {
+   "calls": 2,
+   "mods": [
+    "moonmod.roguelike",
+    "moonmod.vigil"
+   ]
+  },
+  "weapons.synthesize": {
+   "calls": 0,
+   "mods": []
+  },
+  "weapons.upgrade": {
+   "calls": 2,
+   "mods": [
+    "moonmod.roguelike"
+   ]
+  },
+  "world.avatar_clear": {
+   "calls": 3,
+   "mods": [
+    "moonmod.coop"
+   ]
+  },
+  "world.avatar_effect": {
+   "calls": 1,
+   "mods": [
+    "moonmod.coop"
+   ]
+  },
+  "world.avatar_set": {
+   "calls": 1,
+   "mods": [
+    "moonmod.coop"
+   ]
+  },
+  "world.change_apply": {
+   "calls": 1,
+   "mods": [
+    "moonmod.coop"
+   ]
+  },
+  "world.dungeon_npc_clear": {
+   "calls": 2,
+   "mods": [
+    "moonmod.challenges",
+    "moonmod.vigil"
+   ]
+  },
+  "world.dungeon_npc_set": {
+   "calls": 5,
+   "mods": [
+    "moonmod.challenges",
+    "moonmod.living-towns",
+    "moonmod.roguelike",
+    "moonmod.vigil"
+   ]
+  },
+  "world.enter_map": {
+   "calls": 2,
+   "mods": [
+    "moonmod.coop"
+   ]
+  },
+  "world.get": {
+   "calls": 34,
+   "mods": [
+    "horde-250",
+    "maze-50",
+    "moonmod.challenges",
+    "moonmod.controls",
+    "moonmod.coop",
+    "moonmod.dungeon-plus",
+    "moonmod.expanded-town",
+    "moonmod.living-towns",
+    "moonmod.modern-cloud",
+    "moonmod.opar",
+    "moonmod.roguelike",
+    "moonmod.vigil"
+   ]
+  },
+  "world.ghost_get": {
+   "calls": 1,
+   "mods": [
+    "moonmod.vigil"
+   ]
+  },
+  "world.ghost_play": {
+   "calls": 1,
+   "mods": [
+    "moonmod.vigil"
+   ]
+  },
+  "world.map_flag_get": {
+   "calls": 0,
+   "mods": []
+  },
+  "world.map_flag_set": {
+   "calls": 0,
+   "mods": []
+  },
+  "world.register_dungeon": {
+   "calls": 0,
+   "mods": []
+  },
+  "world.set_roads": {
+   "calls": 2,
+   "mods": [
+    "moonmod.vigil"
+   ]
+  },
+  "world.set_time": {
+   "calls": 1,
+   "mods": [
+    "moonmod.coop"
+   ]
+  },
+  "world.story_flag_get": {
+   "calls": 2,
+   "mods": [
+    "moonmod.opar",
+    "moonmod.vigil"
+   ]
+  },
+  "world.story_flag_set": {
+   "calls": 2,
+   "mods": [
+    "moonmod.opar",
+    "moonmod.vigil"
+   ]
+  },
+  "world.story_value_get": {
+   "calls": 0,
+   "mods": []
+  },
+  "world.story_value_set": {
+   "calls": 0,
+   "mods": []
+  },
+  "world.transition": {
+   "calls": 7,
+   "mods": [
+    "moonmod.challenges",
+    "moonmod.coop",
+    "moonmod.roguelike",
+    "moonmod.vigil"
+   ]
+  },
+  "world.watch_set": {
+   "calls": 2,
+   "mods": [
+    "moonmod.coop"
+   ]
+  }
+ }
+}

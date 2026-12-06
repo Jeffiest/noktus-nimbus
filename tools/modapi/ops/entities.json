@@ -1,0 +1,1390 @@
+{
+  "schema_version": 1,
+  "kind": "api_domain",
+  "domain": "entities",
+  "summary": "The monsters on a dungeon floor as generation-checked handles: query and resolve them, change their stats, size, colour and shared script integers, shove them, spawn and despawn a mod's own, and the awake limit.",
+  "operations": [
+    {
+      "name": "entities.query",
+      "summary": "Query native entities using filters supported by the active game adapter.",
+      "description": "Lists the living, awake monsters on the current dungeon floor in slot order. The only filter is type, and the only type is 'monster' (the default). Dark Cloud keeps id as a slot label and gives a separate entity_id handle; Dark Chronicle's id is already the handle. Use the handle with entities.get to detect slot reuse. Fails outside a dungeon rather than returning an empty list.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "filter",
+          "required": false,
+          "description": "Optional filter.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "monster",
+                "default": "monster"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "const": "monster"
+          },
+          "supported_types": {
+            "type": "array",
+            "items": {
+              "const": "monster"
+            }
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "entities": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "Dark Cloud: slot label 'chronicle:monster-slot:<n>'. Dark Chronicle: the generation-checked handle."
+                },
+                "entity_id": {
+                  "type": "string",
+                  "description": "Dark Cloud: the generation-checked handle."
+                },
+                "generation": {
+                  "type": "integer",
+                  "description": "Dark Chronicle."
+                },
+                "type": {
+                  "const": "monster"
+                },
+                "slot": {
+                  "type": "integer"
+                },
+                "revealed": {
+                  "type": "boolean",
+                  "description": "Dark Cloud."
+                },
+                "definition": {
+                  "type": "object",
+                  "description": "Dark Cloud: kind, family, name_id, drop_item. Dark Chronicle: monster_id."
+                },
+                "health": {
+                  "type": "object",
+                  "properties": {
+                    "current": {
+                      "type": "integer"
+                    },
+                    "maximum": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "current",
+                    "maximum"
+                  ]
+                },
+                "combat": {
+                  "type": "object",
+                  "description": "Dark Cloud: defense, reward_exp, reward_money."
+                },
+                "status": {
+                  "type": "object",
+                  "description": "Dark Cloud: poison_frames, slow_frames, stun_frames. Dark Chronicle: flags, target_slot."
+                },
+                "position": {
+                  "type": "object",
+                  "required": [
+                    "x",
+                    "y",
+                    "z"
+                  ],
+                  "properties": {
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    },
+                    "z": {
+                      "type": "number"
+                    }
+                  }
+                },
+                "native_model_id": {
+                  "type": "integer",
+                  "description": "Dark Cloud, when the floor's model mapping is known."
+                },
+                "mod_owned": {
+                  "type": "boolean"
+                },
+                "character": {
+                  "type": "string",
+                  "description": "Dark Cloud: registered enemy definition of a mod spawn."
+                },
+                "character_id": {
+                  "type": "string",
+                  "description": "Dark Chronicle: registered enemy definition of a mod spawn."
+                },
+                "owner": {
+                  "type": "string",
+                  "description": "Dark Chronicle: the mod that spawned it."
+                }
+              },
+              "required": [
+                "id",
+                "type",
+                "slot",
+                "health",
+                "position"
+              ]
+            }
+          }
+        },
+        "required": [
+          "type",
+          "supported_types",
+          "count",
+          "entities"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "More than one argument, a filter field other than type, or a type other than 'monster'."
+        },
+        {
+          "code": "failed",
+          "when": "No dungeon floor is active."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local result = assert(game.entities.query({type = \"monster\"}))\nfor _, e in ipairs(result.entities) do print(e.entity_id or e.id, e.health.current) end",
+      "moonmod_notes": "Dark Cloud: NowMonstorUnit->monster[slot] with state 2 and hp > 0; native_model_id from g_loaded_monster_model_ids[monster.base_model]. Dark Chronicle: ActiveMonster->GetActiveMonster with EnsureMoonModMonsterSlotGeneration.",
+      "source": "MoonMod docs/api/combat.md#dungeon-entities-query-stats-spawn-and-despawn-entities; chronicle_adapter.cpp QueryEntities; chronicle-two patch QueryEntities",
+      "confidence": "from_code"
+    },
+    {
+      "name": "entities.get",
+      "summary": "Resolve a generation-checked entity handle.",
+      "description": "Resolves one handle. status is 'alive' (with position, health, combat stats and definition), 'dead' (its HP is gone but the slot is not yet reused), or 'expired' (the slot was reused, the floor closed, or no dungeon is active); a stale handle is a successful 'expired', not a failure. mod_owned says whether a mod spawned it (with its character id and owner).",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "entity",
+          "required": true,
+          "description": "The handle, or {id = handle}.",
+          "schema": {
+            "description": "A generation-checked monster handle: 'chronicle:monster:<slot>:<generation>' in Dark Cloud, 'chronicle-two:monster:<slot>:<generation>' in Dark Chronicle (entity_id from combat.get or entities.query). A table {id = handle} is accepted too.",
+            "oneOf": [
+              {
+                "type": "string",
+                "pattern": "^chronicle(-two)?:monster:[0-9]+:[0-9]+$"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "id"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The generation-checked monster handle."
+          },
+          "type": {
+            "const": "monster"
+          },
+          "slot": {
+            "type": "integer"
+          },
+          "generation": {
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "alive",
+              "dead",
+              "expired"
+            ]
+          },
+          "position": {
+            "type": "object",
+            "required": [
+              "x",
+              "y",
+              "z"
+            ],
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "z": {
+                "type": "number"
+              }
+            }
+          },
+          "health": {
+            "type": "object",
+            "properties": {
+              "current": {
+                "type": "integer"
+              },
+              "maximum": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "current",
+              "maximum"
+            ]
+          },
+          "combat": {
+            "type": "object",
+            "description": "Dark Cloud: defense, reward_exp, reward_money, drop_item. Dark Chronicle: attack, defense."
+          },
+          "definition": {
+            "type": "object",
+            "description": "Dark Cloud: kind, family, name_id, native_model_id. Dark Chronicle: monster_id."
+          },
+          "status_flags": {
+            "type": "integer",
+            "description": "Dark Chronicle."
+          },
+          "mod_owned": {
+            "type": "boolean"
+          },
+          "character": {
+            "type": "string"
+          },
+          "character_id": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "slot",
+          "status"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly one argument, or not a monster handle of the running game."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local e = assert(game.entities.get(handle))\nif e.status ~= \"alive\" then handle = nil end",
+      "moonmod_notes": "Compares the handle's generation with EnsureMonsterHandleGeneration(slot); g_monster_handle_records holds the owner/character of mod spawns.",
+      "source": "MoonMod docs/api/combat.md#dungeon-entities-query-stats-spawn-and-despawn-entities; chronicle_adapter.cpp GetEntity; chronicle-two patch GetEntity",
+      "confidence": "from_code"
+    },
+    {
+      "name": "entities.set_stats",
+      "summary": "Set bounded health, defense, EXP, or Gilda fields on a live Chronicle enemy.",
+      "description": "Changes one or more stats of a live, revealed enemy (at least one besides entity). hp and max_hp 1..1000000 (hp may not exceed the resulting max_hp; if only max_hp changes, current HP keeps the same fraction, rounded, at least 1); defense 0..32767; reward_exp 0..32767; reward_money 0..2147483647; drop_item -1 (none) or a built-in attachment, key, consumable or weapon item number. damage_scale 0..100 multiplies what this enemy's attacks and shots take off the player (before defence and player formulas); hit_reach 0..200 game units is added to each body hit-sphere when the player's blows are tested; hit_share true makes each body sphere take from every hero the share it takes from the hero it suits best (bosses that shut heroes out); vulnerable true lets blows and combat.damage land through the enemy's script invincibility. damage_scale, hit_reach, hit_share and vulnerable reset when the slot gets a new actor or the floor changes. Nothing is saved, and nothing is undone on unload.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "Target and the stats to change.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "entity": {
+                "description": "A generation-checked monster handle: 'chronicle:monster:<slot>:<generation>' in Dark Cloud, 'chronicle-two:monster:<slot>:<generation>' in Dark Chronicle (entity_id from combat.get or entities.query). A table {id = handle} is accepted too.",
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^chronicle(-two)?:monster:[0-9]+:[0-9]+$"
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "id"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                ]
+              },
+              "hp": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000000
+              },
+              "max_hp": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000000
+              },
+              "defense": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 32767
+              },
+              "reward_exp": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 32767
+              },
+              "reward_money": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "drop_item": {
+                "type": "integer",
+                "minimum": -1
+              },
+              "damage_scale": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100,
+                "default": 1
+              },
+              "hit_reach": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 200,
+                "default": 0
+              },
+              "hit_share": {
+                "type": "boolean",
+                "default": false
+              },
+              "vulnerable": {
+                "type": "boolean",
+                "default": false
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "entity"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "entity": {
+            "type": "string",
+            "description": "The generation-checked monster handle."
+          },
+          "changed": {
+            "type": "boolean"
+          },
+          "previous": {
+            "type": "object",
+            "properties": {
+              "hp": {
+                "type": "integer"
+              },
+              "max_hp": {
+                "type": "integer"
+              },
+              "defense": {
+                "type": "integer"
+              },
+              "reward_exp": {
+                "type": "integer"
+              },
+              "reward_money": {
+                "type": "integer"
+              },
+              "drop_item": {
+                "type": "integer"
+              },
+              "damage_scale": {
+                "type": "number"
+              },
+              "hit_reach": {
+                "type": "number"
+              },
+              "hit_share": {
+                "type": "boolean"
+              },
+              "vulnerable": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "hp",
+              "max_hp",
+              "defense",
+              "reward_exp",
+              "reward_money",
+              "drop_item",
+              "damage_scale",
+              "hit_reach",
+              "hit_share",
+              "vulnerable"
+            ]
+          },
+          "current": {
+            "type": "object",
+            "properties": {
+              "hp": {
+                "type": "integer"
+              },
+              "max_hp": {
+                "type": "integer"
+              },
+              "defense": {
+                "type": "integer"
+              },
+              "reward_exp": {
+                "type": "integer"
+              },
+              "reward_money": {
+                "type": "integer"
+              },
+              "drop_item": {
+                "type": "integer"
+              },
+              "damage_scale": {
+                "type": "number"
+              },
+              "hit_reach": {
+                "type": "number"
+              },
+              "hit_share": {
+                "type": "boolean"
+              },
+              "vulnerable": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "hp",
+              "max_hp",
+              "defense",
+              "reward_exp",
+              "reward_money",
+              "drop_item",
+              "damage_scale",
+              "hit_reach",
+              "hit_share",
+              "vulnerable"
+            ]
+          }
+        },
+        "required": [
+          "entity",
+          "changed",
+          "previous",
+          "current"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "An unknown field, no stat given, a bad handle, a value out of range, hp above the resulting max_hp, or drop_item not a valid built-in item."
+        },
+        {
+          "code": "failed",
+          "when": "No dungeon floor is active (a town, the title screen, or the floor is closing)."
+        },
+        {
+          "code": "failed",
+          "when": "The handle is stale: its monster slot was reused since the handle was issued."
+        },
+        {
+          "code": "failed",
+          "when": "The enemy is not live and revealed."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local m = assert(game.entities.query()).entities[1]\nassert(game.entities.set_stats({entity = m.entity_id, max_hp = 900, vulnerable = true}))",
+      "moonmod_notes": "Writes MONSTOR hp/max_hp/defense/exp/money/drop_item and the per-slot tables g_monster_damage_scales, g_monster_hit_reach, g_monster_hit_share, g_monster_vulnerable that the hit paths read.",
+      "source": "MoonMod docs/api/combat.md#dungeon-entities-query-stats-spawn-and-despawn-entities; chronicle_adapter.cpp SetEntityStats",
+      "confidence": "from_code"
+    },
+    {
+      "name": "entities.scale_set",
+      "summary": "Apply an owner-scoped, generation-checked visual size multiplier to a live Chronicle enemy and restore its native scale when removed.",
+      "description": "Draws a live, revealed enemy at 0.5..3.0 times its native size (model and shadow only: not its hit spheres or AI). The first call captures the native scale; later calls multiply that, not the current one. The scale belongs to the calling mod: another mod cannot change it, and the native scale comes back when the slot gets a new actor or the mod unloads.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "Target and multiplier. Exactly these fields.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "entity": {
+                "description": "A generation-checked monster handle: 'chronicle:monster:<slot>:<generation>' in Dark Cloud, 'chronicle-two:monster:<slot>:<generation>' in Dark Chronicle (entity_id from combat.get or entities.query). A table {id = handle} is accepted too.",
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^chronicle(-two)?:monster:[0-9]+:[0-9]+$"
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "id"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                ]
+              },
+              "scale": {
+                "type": "number",
+                "minimum": 0.5,
+                "maximum": 3.0
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "entity",
+              "scale"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "entity": {
+            "type": "string",
+            "description": "The generation-checked monster handle."
+          },
+          "changed": {
+            "type": "boolean"
+          },
+          "previous_factor": {
+            "type": "number"
+          },
+          "scale": {
+            "type": "number"
+          },
+          "owner": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "entity",
+          "changed",
+          "previous_factor",
+          "scale",
+          "owner"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "A field other than entity and scale, a bad handle, or scale not finite within 0.5..3.0."
+        },
+        {
+          "code": "failed",
+          "when": "No dungeon floor is active (a town, the title screen, or the floor is closing)."
+        },
+        {
+          "code": "failed",
+          "when": "The handle is stale: its monster slot was reused since the handle was issued."
+        },
+        {
+          "code": "failed",
+          "when": "The enemy is not live and revealed, or its native scale is invalid."
+        },
+        {
+          "code": "failed",
+          "when": "Another mod already owns this enemy's scale."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "assert(game.entities.scale_set({entity = boss.entity_id, scale = 1.6}))",
+      "moonmod_notes": "g_monster_scale_records keeps the original CCharacter::scale; CCharacter::SetScale(original * factor); RestoreMonsterScalesByOwner on unload.",
+      "source": "MoonMod docs/api/combat.md#dungeon-entities-query-stats-spawn-and-despawn-entities; chronicle_adapter.cpp SetEntityScale",
+      "confidence": "from_code"
+    },
+    {
+      "name": "entities.script_int_set",
+      "summary": "Set one of the integers a boss cast's scripts share (SET_GLOBAL_INT), through a live member of a cast the mod spawned.",
+      "description": "Writes integer index (0..255) of the shared integer bank (the scripts' SET_GLOBAL_INT values) of a boss cast, through any live member the mod spawned with characters.spawn arena_slot. A cast's scripts signal each other through it (the pink Genie reads each hand's integer to learn it is broken). value is a 32-bit integer. Floor-lifetime only.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "Member, index and value. Exactly these fields.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "entity": {
+                "description": "A generation-checked monster handle: 'chronicle:monster:<slot>:<generation>' in Dark Cloud, 'chronicle-two:monster:<slot>:<generation>' in Dark Chronicle (entity_id from combat.get or entities.query). A table {id = handle} is accepted too.",
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^chronicle(-two)?:monster:[0-9]+:[0-9]+$"
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "id"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                ]
+              },
+              "index": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              },
+              "value": {
+                "type": "integer",
+                "minimum": -2147483648,
+                "maximum": 2147483647
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "entity",
+              "index",
+              "value"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "entity": {
+            "type": "string",
+            "description": "The generation-checked monster handle."
+          },
+          "index": {
+            "type": "integer"
+          },
+          "previous": {
+            "type": "integer"
+          },
+          "value": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "entity",
+          "index",
+          "previous",
+          "value"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "A missing or extra field, a bad handle, index outside 0..255, or value not a 32-bit integer."
+        },
+        {
+          "code": "failed",
+          "when": "No dungeon floor is active (a town, the title screen, or the floor is closing)."
+        },
+        {
+          "code": "failed",
+          "when": "The handle is stale: its monster slot was reused since the handle was issued."
+        },
+        {
+          "code": "failed",
+          "when": "The entity is not a live member of a boss cast (spawned with arena_slot), or the cast has no such integer."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "game.entities.script_int_set({entity = hand.entity_id, index = 3, value = 1})",
+      "moonmod_notes": "g_arena_slots[slot].bank selects the cast's bank; dc::game::MonsterScriptGlobal(bank, index) returns the integer the stb natives SET_GLOBAL_INT/GET_GLOBAL_INT use.",
+      "source": "MoonMod docs/api/combat.md#dungeon-entities-query-stats-spawn-and-despawn-entities; chronicle_adapter.cpp SetEntityScriptInt",
+      "confidence": "from_code"
+    },
+    {
+      "name": "entities.spawn",
+      "summary": "Spawn a registered entity definition.",
+      "description": "Spawns an enemy from a definition this mod registered (characters.register kind 'enemy'); same request and result as characters.spawn. position within +/-100000; rotation in radians. Only while the player has control of a dungeon floor (not during loading, scenes or menus). Dark Cloud uses a free one of the floor's 256 monster slots; a data-only variant whose template the floor did not load has the template loaded into a free model slot (48 per floor). A spawn near the player starts awake, and mod spawns are first in the awake budget. arena_origin moves a retail boss's arena-centred script onto this floor; grounded keeps its heights at the floor; arena_slot 0..15 makes it a member of a boss cast (slot 0 opens a new cast; helpers at the same origin join it). Dark Chronicle reuses a compatible template already loaded for the floor and has 32 slots. The handle is owned: only this mod may despawn it, and live spawns are despawned when it unloads where that is safe.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "What and where.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "character": {
+                "type": "string",
+                "description": "A registered enemy id owned by this mod."
+              },
+              "position": {
+                "type": "object",
+                "required": [
+                  "x",
+                  "y",
+                  "z"
+                ],
+                "properties": {
+                  "x": {
+                    "type": "number",
+                    "minimum": -100000,
+                    "maximum": 100000
+                  },
+                  "y": {
+                    "type": "number",
+                    "minimum": -100000,
+                    "maximum": 100000
+                  },
+                  "z": {
+                    "type": "number",
+                    "minimum": -100000,
+                    "maximum": 100000
+                  }
+                }
+              },
+              "rotation": {
+                "type": "object",
+                "required": [
+                  "x",
+                  "y",
+                  "z"
+                ],
+                "properties": {
+                  "x": {
+                    "type": "number",
+                    "minimum": -10000,
+                    "maximum": 10000
+                  },
+                  "y": {
+                    "type": "number",
+                    "minimum": -10000,
+                    "maximum": 10000
+                  },
+                  "z": {
+                    "type": "number",
+                    "minimum": -10000,
+                    "maximum": 10000
+                  }
+                },
+                "description": "Radians."
+              },
+              "arena_origin": {
+                "type": "object",
+                "required": [
+                  "x",
+                  "y",
+                  "z"
+                ],
+                "properties": {
+                  "x": {
+                    "type": "number",
+                    "minimum": -100000,
+                    "maximum": 100000
+                  },
+                  "y": {
+                    "type": "number",
+                    "minimum": -100000,
+                    "maximum": 100000
+                  },
+                  "z": {
+                    "type": "number",
+                    "minimum": -100000,
+                    "maximum": 100000
+                  }
+                },
+                "description": "Dark Cloud: where the boss arena's centre lies on this floor."
+              },
+              "grounded": {
+                "type": "boolean",
+                "default": false,
+                "description": "Dark Cloud, with arena_origin."
+              },
+              "arena_slot": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 15,
+                "description": "Dark Cloud, with arena_origin: the member's slot in its native arena."
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "character",
+              "position"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The generation-checked monster handle."
+          },
+          "entity_handle": {
+            "type": "string",
+            "description": "The generation-checked monster handle."
+          },
+          "status": {
+            "const": "alive"
+          },
+          "slot": {
+            "type": "integer"
+          },
+          "generation": {
+            "type": "integer"
+          },
+          "kind": {
+            "const": "enemy"
+          },
+          "name": {
+            "type": "string"
+          },
+          "template_monster_id": {
+            "type": "integer"
+          },
+          "native_monster_id": {
+            "type": "integer"
+          },
+          "position": {
+            "type": "object",
+            "required": [
+              "x",
+              "y",
+              "z"
+            ],
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "z": {
+                "type": "number"
+              }
+            }
+          },
+          "rotation": {
+            "type": "object",
+            "required": [
+              "x",
+              "y",
+              "z"
+            ],
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "z": {
+                "type": "number"
+              }
+            }
+          },
+          "health": {
+            "type": "object",
+            "properties": {
+              "current": {
+                "type": "integer"
+              },
+              "maximum": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "current",
+              "maximum"
+            ]
+          },
+          "stats": {
+            "type": "object",
+            "description": "hp, defense, reward_exp, reward_money (Dark Chronicle also attack)."
+          }
+        },
+        "required": [
+          "id",
+          "slot",
+          "generation",
+          "status"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "An unknown field, character not a registered enemy, a bad position/rotation/arena_origin, or grounded/arena_slot without arena_origin."
+        },
+        {
+          "code": "failed",
+          "when": "The definition belongs to another mod."
+        },
+        {
+          "code": "failed",
+          "when": "No dungeon floor is active (a town, the title screen, or the floor is closing)."
+        },
+        {
+          "code": "failed",
+          "when": "The player does not have control (a floor loading, a scene, a menu): try a later tick."
+        },
+        {
+          "code": "failed",
+          "when": "The template or custom model cannot be loaded on this floor (model table full or not ready), or no monster slot is free."
+        },
+        {
+          "code": "failed",
+          "when": "The game could not activate the actor."
+        }
+      ],
+      "emits": [
+        "game.enemy_spawned"
+      ],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "local p = assert(game.player.get())\nlocal e = assert(game.entities.spawn({character = \"moon-jacket\",\n  position = {x = p.position.x + 40, y = p.position.y, z = p.position.z}}))\nprint(e.entity_handle)",
+      "moonmod_notes": "SpawnCharacter: finds or loads the template via ChronicleLoadMonsterModelForMod, takes the first MONSTOR with state -1, runs the native actor initializer, records g_monster_handle_records[slot] (owner, character), sets state 2 when inside clip_distance, and queues game.enemy_spawned.",
+      "source": "MoonMod docs/api/combat.md#data-defined-enemy-variants-chronicle; chronicle_adapter.cpp SpawnCharacter",
+      "confidence": "from_code"
+    },
+    {
+      "name": "entities.despawn",
+      "summary": "Despawn an entity spawned by this mod.",
+      "description": "Removes a live enemy this mod spawned, with no kill credit, drops or death event: its attack hits and projectiles are cleared, the floor's alive count drops, and the handle's generation advances (it then reads 'expired'). An already-gone actor returns status 'expired'. Dark Cloud refuses mimics (the map keeps their chest trigger); Dark Chronicle refuses an actor held by a native interaction.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "entity",
+          "required": true,
+          "description": "The handle, or {id = handle}.",
+          "schema": {
+            "description": "A generation-checked monster handle: 'chronicle:monster:<slot>:<generation>' in Dark Cloud, 'chronicle-two:monster:<slot>:<generation>' in Dark Chronicle (entity_id from combat.get or entities.query). A table {id = handle} is accepted too.",
+            "oneOf": [
+              {
+                "type": "string",
+                "pattern": "^chronicle(-two)?:monster:[0-9]+:[0-9]+$"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "id"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The generation-checked monster handle."
+          },
+          "status": {
+            "enum": [
+              "despawned",
+              "expired"
+            ]
+          },
+          "changed": {
+            "type": "boolean"
+          },
+          "animation_released": {
+            "type": "boolean",
+            "description": "A mod animation playing on it was released."
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "changed"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "entity is missing or is not a monster handle of the running game."
+        },
+        {
+          "code": "failed",
+          "when": "No dungeon floor is active (a town, the title screen, or the floor is closing)."
+        },
+        {
+          "code": "failed",
+          "when": "The handle is stale: its monster slot was reused since the handle was issued."
+        },
+        {
+          "code": "failed",
+          "when": "The actor was not spawned by characters.spawn/entities.spawn, or another mod spawned it."
+        },
+        {
+          "code": "failed",
+          "when": "It is already dying or in a transition state, or it is a mimic (Dark Cloud) / held (Dark Chronicle)."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "game.entities.despawn(e.entity_handle)",
+      "moonmod_notes": "Clears NowColData hit entries and NowShotEffect projectiles naming the slot, resets MONSTOR state/timers/effects/sounds, decrements alive_count, AdvanceMonsterHandleGeneration.",
+      "source": "MoonMod docs/api/combat.md#dungeon-entities-query-stats-spawn-and-despawn-entities; chronicle_adapter.cpp DespawnEntity",
+      "confidence": "from_code"
+    },
+    {
+      "name": "entities.set_active_limit",
+      "summary": "Set how many monsters stay awake at once and report the floor's monster slot count.",
+      "description": "Sets how many monsters stay awake at once (the rest wait dormant until nearer), 1..slots, and reports the slot count: 256 in Dark Cloud (retail 16, retail awake 4), 32 in Dark Chronicle (default awake 5). Global for every mod; takes effect on the next simulation step (Dark Chronicle also updates a live monster manager at once) and stays until a mod changes it again: unloading does not reset it. High counts cost CPU and draw time.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "Exactly one field.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "active": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "1..256 (Dark Cloud) or 1..32 (Dark Chronicle)."
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "active"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "active": {
+            "type": "integer"
+          },
+          "previous": {
+            "type": "integer"
+          },
+          "slots": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "active",
+          "previous",
+          "slots"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {active}, or active outside 1..slots."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local limits = assert(game.entities.set_active_limit({active = 16}))\nprint(limits.previous, limits.slots)",
+      "moonmod_notes": "Dark Cloud: the global MonstorActiveLimit read by CheckViewLevel. Dark Chronicle: MonsterActiveLimit and CMonsterMan::priority_limit.",
+      "source": "MoonMod docs/api/combat.md#monster-slots-and-the-awake-limit; chronicle_adapter.cpp SetActiveMonsterLimit",
+      "confidence": "from_code"
+    },
+    {
+      "name": "entities.tint",
+      "summary": "Draw a live Chronicle enemy in a colour for a number of frames.",
+      "description": "Draws a live enemy in a colour (each channel 0..255) for 0..3600 frames; 0 ends a tint. A new call replaces the slot's tint. It ends with the actor (the tint is tied to the handle's generation) and is not undone on unload.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "Target, colour, length.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "entity": {
+                "description": "A generation-checked monster handle: 'chronicle:monster:<slot>:<generation>' in Dark Cloud, 'chronicle-two:monster:<slot>:<generation>' in Dark Chronicle (entity_id from combat.get or entities.query). A table {id = handle} is accepted too.",
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^chronicle(-two)?:monster:[0-9]+:[0-9]+$"
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "id"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                ]
+              },
+              "color": {
+                "type": "object",
+                "properties": {
+                  "r": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 255
+                  },
+                  "g": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 255
+                  },
+                  "b": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 255
+                  }
+                },
+                "required": [
+                  "r",
+                  "g",
+                  "b"
+                ]
+              },
+              "frames": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 3600
+              }
+            },
+            "additionalProperties": true,
+            "required": [
+              "entity",
+              "color",
+              "frames"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "frames": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "frames"
+        ]
+      },
+      "errors": [
+        {
+          "code": "failed",
+          "when": "entity missing, not a handle, stale, not live, or no dungeon is active."
+        },
+        {
+          "code": "invalid_argument",
+          "when": "color not {r, g, b} of 0..255, or frames outside 0..3600."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "game.entities.tint({entity = m.entity_id, color = {r = 60, g = 220, b = 60}, frames = 120})",
+      "moonmod_notes": "g_monster_tints[slot] (with the handle generation) is read by the monster draw path to set the model's colour each frame.",
+      "source": "MoonMod docs/api/combat.md#effect-bursts-tints-and-shoves-chronicle; chronicle_adapter.cpp TintMonster",
+      "confidence": "from_code"
+    },
+    {
+      "name": "entities.knockback",
+      "summary": "Shove a live Chronicle enemy along a direction at a speed that slows to a stop.",
+      "description": "Shoves a live enemy along a horizontal direction {x, z} (normalised; must not be zero) at a speed clamped to 0.5..40 game units per frame, slowing to a stop (the native knockback decay, set to a tenth of the start speed). Pointing it at another enemy pulls it in. Collision still applies.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "Target, direction, speed.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "entity": {
+                "description": "A generation-checked monster handle: 'chronicle:monster:<slot>:<generation>' in Dark Cloud, 'chronicle-two:monster:<slot>:<generation>' in Dark Chronicle (entity_id from combat.get or entities.query). A table {id = handle} is accepted too.",
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^chronicle(-two)?:monster:[0-9]+:[0-9]+$"
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "id"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                ]
+              },
+              "direction": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number"
+                  },
+                  "z": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x",
+                  "z"
+                ]
+              },
+              "speed": {
+                "type": "number",
+                "description": "Clamped to 0.5..40, not refused."
+              }
+            },
+            "additionalProperties": true,
+            "required": [
+              "entity",
+              "direction",
+              "speed"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "speed": {
+            "type": "number",
+            "description": "The speed after clamping."
+          }
+        },
+        "required": [
+          "speed"
+        ]
+      },
+      "errors": [
+        {
+          "code": "failed",
+          "when": "entity missing, not a handle, stale, not live, or no dungeon is active."
+        },
+        {
+          "code": "invalid_argument",
+          "when": "direction not {x, z} numbers or of zero length, or speed not a number."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "game.entities.knockback({entity = m.entity_id, direction = {x = 1, z = 0}, speed = 12})",
+      "moonmod_notes": "Writes MONSTOR.knockback_direction and knockback = {speed, speed / 10}: the native knockback the movement loop decays.",
+      "source": "MoonMod docs/api/combat.md#effect-bursts-tints-and-shoves-chronicle; chronicle_adapter.cpp KnockbackMonster",
+      "confidence": "from_code"
+    }
+  ],
+  "events": []
+}

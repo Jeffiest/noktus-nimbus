@@ -1,0 +1,4809 @@
+{
+  "schema_version": 1,
+  "kind": "api_domain",
+  "domain": "player",
+  "summary": "The controlled character: health, ailments, water, the ridepod and monster badges, and the dungeon player's tuning, guard and gauge rules, mod moves, criticals, forms and co-op's lie-down rule.",
+  "operations": [
+    {
+      "name": "player.get",
+      "summary": "Read the active character: who, health, water, weapon, and where he stands.",
+      "description": "Takes no arguments. Always: character (id), character_id (native index), hp, max_hp. Dark Cloud adds water and max_water and, when a weapon is equipped, weapon {id, item_no, slot, attack, endurance, speed, durability, durability_max} (a hit wears (1.5 - endurance/100) times the swing's weight, up to 3 for a charged attack). In a dungeon: position {x, y, z}, heading (radians; 0 looks along +z, facing is (sin, cos) on x and z), motion (the motion playing) and down (lying down under player.down_rule_set). Walking a town (Dark Cloud) it gives the town hero's position, heading, motion and town_character. Dark Chronicle: the active character may be max, monica, ridepod or monster (the form's own gauge); it also gives motion_flags, motion_step, ridepod parts {leg, arm, body, pack} when riding, form (the monster id) when transformed, town_character in a town and weapon {id, item_no, slot}.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "character": {
+            "type": "string"
+          },
+          "character_id": {
+            "type": "integer"
+          },
+          "hp": {
+            "type": "number"
+          },
+          "max_hp": {
+            "type": "number"
+          },
+          "water": {
+            "type": "number",
+            "description": "Dark Cloud."
+          },
+          "max_water": {
+            "type": "number",
+            "description": "Dark Cloud."
+          },
+          "weapon": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "item_no": {
+                "type": "integer"
+              },
+              "slot": {
+                "type": "integer"
+              },
+              "attack": {
+                "type": "integer",
+                "description": "Dark Cloud."
+              },
+              "endurance": {
+                "type": "integer",
+                "description": "Dark Cloud."
+              },
+              "speed": {
+                "type": "integer",
+                "description": "Dark Cloud."
+              },
+              "durability": {
+                "type": "number",
+                "description": "Dark Cloud: current."
+              },
+              "durability_max": {
+                "type": "integer",
+                "description": "Dark Cloud."
+              }
+            },
+            "required": [
+              "id",
+              "item_no",
+              "slot"
+            ],
+            "additionalProperties": false
+          },
+          "position": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "z": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "z"
+            ],
+            "additionalProperties": false
+          },
+          "heading": {
+            "type": "number"
+          },
+          "motion": {
+            "type": "integer"
+          },
+          "down": {
+            "type": "boolean"
+          },
+          "town_character": {
+            "type": "string"
+          },
+          "motion_flags": {
+            "type": "integer",
+            "description": "Dark Chronicle: 0 loops, 2 stops on the last frame."
+          },
+          "motion_step": {
+            "type": "number",
+            "description": "Dark Chronicle: frames a step."
+          },
+          "ridepod": {
+            "type": "object",
+            "properties": {
+              "leg": {
+                "type": "integer"
+              },
+              "arm": {
+                "type": "integer"
+              },
+              "body": {
+                "type": "integer"
+              },
+              "pack": {
+                "type": "integer"
+              }
+            },
+            "additionalProperties": false,
+            "description": "Dark Chronicle, riding."
+          },
+          "form": {
+            "type": "integer",
+            "description": "Dark Chronicle: monster id, transformed."
+          }
+        },
+        "required": [
+          "character",
+          "character_id",
+          "hp",
+          "max_hp"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded (the title screen)."
+        },
+        {
+          "code": "failed",
+          "when": "The active character index is not recognised, or its health gauge is unavailable."
+        },
+        {
+          "code": "failed",
+          "when": "The player's position has a non-finite coordinate."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local p = assert(game.player.get())\nprint(p.character, p.hp, \"/\", p.max_hp)\nif p.position then print(p.position.x, p.position.z) end",
+      "moonmod_notes": "Dark Cloud: CDngStatusData hp/max_hp/water_now/water_max/chara_weapons[cur_chara]; CharaMain.GetPosition/GetRotation in a dungeon. Dark Chronicle: ActivePlayerGauge (GetCharaHpGage or the monster badge's hp) and coop::ExtendPlayer.",
+      "source": "MoonMod docs/api/player.md#active-player-health-playerget-playerset; chronicle_adapter.cpp GetPlayer; ports/chronicle-two/moonfactory-chronicle-two.patch GetPlayer, ExtendPlayer",
+      "confidence": "from_code"
+    },
+    {
+      "name": "player.set",
+      "summary": "Set exactly one of a character's current HP, maximum HP or water.",
+      "description": "Takes one table with exactly one of hp, max_hp or water, plus an optional character (default the active one; a benched character can be set without switching). hp: 0 through the character's maximum HP, applied through the game's own health update (pending drain cleared). max_hp (Dark Cloud): 1-999; current and pending HP are lowered to it if above. water (Dark Cloud): 0 through the character's max_water (whole number); pending gauge interpolation is cleared and a changed write sends game.player.thirst_changed. max_water, several fields or other fields are rejected. Dark Chronicle supports only hp (targets max, monica, ridepod, registered heroes, or active including the monster form). Changes are to the save's live state and persist when saved.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "One field to set, and whose.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "hp": {
+                "type": "integer",
+                "description": "0..max_hp."
+              },
+              "max_hp": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 999,
+                "description": "Dark Cloud only."
+              },
+              "water": {
+                "type": "integer",
+                "description": "Dark Cloud only: 0..max_water."
+              },
+              "character": {
+                "type": "string",
+                "description": "Whose gauge: 'active' (the default) or a character id. Dark Cloud: toan, xiao, goro, ruby, ungaga, osmond or a registered playable id. Dark Chronicle: max, monica, ridepod or a registered playable id (qualified, 'mod:id')."
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "character": {
+            "type": "string"
+          },
+          "character_id": {
+            "type": "integer"
+          },
+          "previous_hp": {
+            "type": "number"
+          },
+          "hp": {
+            "type": "number"
+          },
+          "max_hp": {
+            "type": "number"
+          },
+          "previous_max_hp": {
+            "type": "integer"
+          },
+          "previous_water": {
+            "type": "number"
+          },
+          "water": {
+            "type": "number"
+          },
+          "max_water": {
+            "type": "number"
+          },
+          "changed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "character"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly one of hp/max_hp/water; an unknown field; a value not an integer or outside its range; character unknown; Dark Chronicle: max_hp or water."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded (the title screen)."
+        },
+        {
+          "code": "failed",
+          "when": "The target is not recognised, or its native gauge is outside the range the setter supports."
+        }
+      ],
+      "emits": [
+        "game.player.thirst_changed"
+      ],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "assert(game.player.set({hp = 50}))\nassert(game.player.set({max_hp = 120, character = \"goro\"}))",
+      "moonmod_notes": "Dark Cloud: CDngStatusData::AddNowLife(delta) for hp; max_hp/hp/next_hp arrays directly; water_now, drink_next and drink_step for water. Dark Chronicle: COMMON_GAGE::AddPoint on the character's HP gauge.",
+      "source": "MoonMod docs/api/player.md#active-player-health-playerget-playerset; chronicle_adapter.cpp SetPlayer; ports/chronicle-two/moonfactory-chronicle-two.patch SetPlayer",
+      "confidence": "from_code"
+    },
+    {
+      "name": "player.heal",
+      "summary": "Heal a character by an amount, stopping at full health.",
+      "description": "Takes {amount = 1..32767, character?}. Adds HP through the game's health state, which clamps at maximum; healed is what was really added. character defaults to the active one (in Dark Chronicle including the monster form) and may name a benched one; Dark Chronicle accepts max, monica, ridepod (its gauge) and registered heroes.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "How much, and whom.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "amount": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 32767
+              },
+              "character": {
+                "type": "string",
+                "description": "Whose gauge: 'active' (the default) or a character id. Dark Cloud: toan, xiao, goro, ruby, ungaga, osmond or a registered playable id. Dark Chronicle: max, monica, ridepod or a registered playable id (qualified, 'mod:id')."
+              }
+            },
+            "required": [
+              "amount"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "character": {
+            "type": "string"
+          },
+          "character_id": {
+            "type": "integer"
+          },
+          "hp": {
+            "type": "number"
+          },
+          "max_hp": {
+            "type": "number"
+          },
+          "healed": {
+            "type": "number",
+            "description": "HP really added."
+          }
+        },
+        "required": [
+          "character",
+          "character_id",
+          "hp",
+          "max_hp",
+          "healed"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "amount missing, not an integer or out of range; character unknown."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded (the title screen)."
+        },
+        {
+          "code": "failed",
+          "when": "The target's health gauge is unavailable."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local r = assert(game.player.heal({amount = 15}))\nprint(\"healed\", r.healed)",
+      "moonmod_notes": "Dark Cloud CDngStatusData::AddNowLife(character, amount); Dark Chronicle COMMON_GAGE::AddPoint.",
+      "source": "MoonMod docs/api/player.md#active-player-health-playerget-playerset; chronicle_adapter.cpp HealPlayer; ports/chronicle-two/moonfactory-chronicle-two.patch HealPlayer",
+      "confidence": "from_code"
+    },
+    {
+      "name": "player.damage",
+      "summary": "Take HP from a character, stopping at zero; no damage formula or knockback.",
+      "description": "Takes {amount = 1..32767, character?}. Lowers HP through the game's health state, clamped at 0; damaged is what was really taken. Only HP changes: no defence, formulas, recoil or knockback. Targets as player.heal.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "How much, and whom.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "amount": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 32767
+              },
+              "character": {
+                "type": "string",
+                "description": "Whose gauge: 'active' (the default) or a character id. Dark Cloud: toan, xiao, goro, ruby, ungaga, osmond or a registered playable id. Dark Chronicle: max, monica, ridepod or a registered playable id (qualified, 'mod:id')."
+              }
+            },
+            "required": [
+              "amount"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "character": {
+            "type": "string"
+          },
+          "character_id": {
+            "type": "integer"
+          },
+          "hp": {
+            "type": "number"
+          },
+          "max_hp": {
+            "type": "number"
+          },
+          "damaged": {
+            "type": "number",
+            "description": "HP really taken."
+          }
+        },
+        "required": [
+          "character",
+          "character_id",
+          "hp",
+          "max_hp",
+          "damaged"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "amount missing, not an integer or out of range; character unknown."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded (the title screen)."
+        },
+        {
+          "code": "failed",
+          "when": "The target's health gauge is unavailable."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "assert(game.player.damage({amount = 5}))",
+      "moonmod_notes": "AddNowLife(character, -amount) / COMMON_GAGE::AddPoint(-amount).",
+      "source": "MoonMod docs/api/player.md#active-player-health-playerget-playerset; chronicle_adapter.cpp DamagePlayer; ports/chronicle-two/moonfactory-chronicle-two.patch DamagePlayer",
+      "confidence": "from_code"
+    },
+    {
+      "name": "player.status_add",
+      "summary": "Give a character an ailment or status through the game's own rules.",
+      "description": "Takes {status, character?, duration_frames?}. Dark Cloud: freeze, stamina, poison, curse or goo, on the active character only (character may be 'active' or left out); the game's own ailment routine decides the length and may refuse. Dark Chronicle: poison, slow, curse, stop, power, stone or dry on max or monica (or active when one of them is active); the timed ones (slow, stop, power, stone) require duration_frames 1-32767 and the others reject it; native interactions can refuse (power wards off poison and slow), and a refused timed status keeps its previous timer.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "What, and whom.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "enum": [
+                  "freeze",
+                  "stamina",
+                  "poison",
+                  "curse",
+                  "goo",
+                  "slow",
+                  "stop",
+                  "power",
+                  "stone",
+                  "dry"
+                ]
+              },
+              "character": {
+                "type": "string",
+                "description": "Dark Cloud: 'active' only. Dark Chronicle: 'active', 'max' or 'monica'."
+              },
+              "duration_frames": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 32767,
+                "description": "Dark Chronicle timed statuses only."
+              }
+            },
+            "required": [
+              "status"
+            ],
+            "additionalProperties": true
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "character": {
+            "type": "string"
+          },
+          "applied": {
+            "type": "boolean"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "duration_frames": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "status",
+          "character",
+          "applied",
+          "active",
+          "duration_frames"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Unknown status or character for this game; duration_frames missing for a timed status or given for an untimed one (Dark Chronicle)."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded (the title screen)."
+        },
+        {
+          "code": "failed",
+          "when": "The active-character status target is unavailable, or the game's rules refused the status."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local ok, err = game.player.status_add({status = \"poison\"})",
+      "moonmod_notes": "Dark Cloud BtSetStatusErr(ailment bit) then checks CUserStatus::ailments. Dark Chronicle CUserDataManager::SetCharaStatusAttirbute / SetCharaStatusAttirbuteVol.",
+      "source": "MoonMod docs/api/player.md#active-player-health-playerget-playerset; chronicle_adapter.cpp AddPlayerStatus; ports/chronicle-two/moonfactory-chronicle-two.patch AddPlayerStatus",
+      "confidence": "from_code"
+    },
+    {
+      "name": "player.status_remove",
+      "summary": "Take an ailment or status off a character.",
+      "description": "Takes {status, character?}, the same names and targets as player.status_add (no duration). Clears the status; when no timed ailment is left the timer is reset (Dark Cloud), or the status's own timer is zeroed (Dark Chronicle). Removing one not present succeeds with removed = false.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1",
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "What, and whom.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "enum": [
+                  "freeze",
+                  "stamina",
+                  "poison",
+                  "curse",
+                  "goo",
+                  "slow",
+                  "stop",
+                  "power",
+                  "stone",
+                  "dry"
+                ]
+              },
+              "character": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "status"
+            ],
+            "additionalProperties": true
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "character": {
+            "type": "string"
+          },
+          "removed": {
+            "type": "boolean"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "duration_frames": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "status",
+          "character",
+          "removed",
+          "active",
+          "duration_frames"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Unknown status or character; duration_frames given (Dark Chronicle)."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded (the title screen)."
+        },
+        {
+          "code": "failed",
+          "when": "The status target is unavailable."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "game.player.status_remove({status = \"curse\"})",
+      "moonmod_notes": "Clears the CUserStatus::ailments bit (Dark Cloud) or SetCharaStatusAttirbute(..., CLEAR) (Dark Chronicle).",
+      "source": "MoonMod docs/api/player.md#active-player-health-playerget-playerset; chronicle_adapter.cpp RemovePlayerStatus; ports/chronicle-two/moonfactory-chronicle-two.patch RemovePlayerStatus",
+      "confidence": "from_code"
+    },
+    {
+      "name": "player.thirst_get",
+      "summary": "Read the active character's water gauge and how fast it drains.",
+      "description": "Takes no arguments. Returns water and max_water, the drain this frame and the flags that stop it. Drain is 0.003 x (1 + 0.2 x the dungeon's number) a frame, five times in a thirst zone, x0.8 or x2 by the weapon's flags, times the tuning's thirst_drain; it is 0 when the gauge is empty, the character is not the active one, or the game disables drain or steps.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc1"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "character": {
+            "type": "string"
+          },
+          "character_id": {
+            "type": "integer"
+          },
+          "water": {
+            "type": "number"
+          },
+          "max_water": {
+            "type": "number"
+          },
+          "drain_per_frame": {
+            "type": "number"
+          },
+          "drain_enabled": {
+            "type": "boolean"
+          },
+          "water_drain_disable": {
+            "type": "boolean"
+          },
+          "step_disable": {
+            "type": "boolean"
+          },
+          "empty": {
+            "type": "boolean"
+          },
+          "frame": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "character",
+          "character_id",
+          "water",
+          "max_water",
+          "drain_per_frame",
+          "drain_enabled",
+          "water_drain_disable",
+          "step_disable",
+          "empty",
+          "frame"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded (the title screen)."
+        },
+        {
+          "code": "failed",
+          "when": "The active character is not recognised, or the gauge holds a non-finite value."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local t = assert(game.player.thirst_get())\nprint(t.water, \"/\", t.max_water)",
+      "moonmod_notes": "CDngStatusData water_now/water_max, step_disable, water_drain_disable, res_limit_zone_current and the held weapon's flags (ChronicleThirstDrainPerFrame).",
+      "source": "MoonMod docs/api/player.md#thirst-playerthirst_-chronicle; chronicle_adapter.cpp GetThirst",
+      "confidence": "from_code"
+    },
+    {
+      "name": "player.thirst_set",
+      "summary": "Set or top up a character's water gauge, within its capacity.",
+      "description": "Takes exactly one of water (the new level) or restore (added; negative drains), numbers within +-32767, and an optional character. The result is clamped to 0..max_water and pending gauge interpolation is cleared. A change sends game.player.thirst_changed (source 'api', reason 'set' or 'restore'). Persists in the save.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "Exactly one of water or restore.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "water": {
+                "type": "number",
+                "description": "New level."
+              },
+              "restore": {
+                "type": "number",
+                "description": "Amount to add."
+              },
+              "character": {
+                "type": "string",
+                "description": "Whose gauge: 'active' (the default) or a character id. Dark Cloud: toan, xiao, goro, ruby, ungaga, osmond or a registered playable id. Dark Chronicle: max, monica, ridepod or a registered playable id (qualified, 'mod:id')."
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "character": {
+            "type": "string"
+          },
+          "character_id": {
+            "type": "integer"
+          },
+          "previous_water": {
+            "type": "number"
+          },
+          "water": {
+            "type": "number"
+          },
+          "max_water": {
+            "type": "number"
+          },
+          "drain_per_frame": {
+            "type": "number",
+            "description": "Water lost each frame now (0 when not draining)."
+          },
+          "drained_out": {
+            "type": "boolean",
+            "description": "The gauge is empty."
+          },
+          "dried_out": {
+            "type": "boolean",
+            "description": "This change emptied it."
+          },
+          "source": {
+            "enum": [
+              "api",
+              "native"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "description": "'set' or 'restore' for api; the game's cause for native."
+          },
+          "frame": {
+            "type": "integer"
+          },
+          "changed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "character",
+          "character_id",
+          "previous_water",
+          "water",
+          "max_water",
+          "changed"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Neither or both of water and restore; an unknown field; not a finite number within 32767; character unknown."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded (the title screen)."
+        },
+        {
+          "code": "failed",
+          "when": "The target is not recognised, or its gauge is outside the supported range."
+        }
+      ],
+      "emits": [
+        "game.player.thirst_changed"
+      ],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "assert(game.player.thirst_set({restore = 25}))",
+      "moonmod_notes": "Writes water_now, drink_next and drink_step and rebases MoonMod's thirst poll baseline.",
+      "source": "MoonMod docs/api/player.md#thirst-playerthirst_-chronicle; chronicle_adapter.cpp SetThirst",
+      "confidence": "from_code"
+    },
+    {
+      "name": "player.tuning_set",
+      "summary": "Set this mod's dungeon-player tuning: speeds, recoil, gauge, thirst, wear, map, dodges, lock-on and more.",
+      "description": "Takes one table; every field is optional and a field left out means the retail value for this mod. Each call replaces this mod's whole set; an empty table is valid (no change). Any bad field rejects the whole call and changes nothing. Several mods can hold tuning at once and are combined: multipliers multiply (the product kept in 0.25-4; swap_delay in 0-4), invincible_bonus_frames and extra_shots add (capped at 120 and 2), booleans OR (first_person false wins), status_immune lists combine, dodge_power, dodge_invincible_frames, dodge_gauge, dodge_run, stamina per character, item_heal_lock, soft_lock and input_buffer take the largest, and chain_cancel the earliest non-zero. The result carries this mod's set and the combined one in force. Not saved; tuning_clear or unloading the mod takes it back. Applies in dungeons.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "tuning",
+          "required": true,
+          "description": "The fields to change.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "run_speed": {
+                "type": "number",
+                "minimum": 0.25,
+                "maximum": 4,
+                "description": "Multiplies the dungeon walk (1.45 a frame) and dash (3.0) speeds."
+              },
+              "attack_anim_speed": {
+                "type": "number",
+                "minimum": 0.25,
+                "maximum": 4,
+                "description": "Plays the recovery of Toan's combo swings (after each swing's last hit) this much faster; hit frames keep their timing. Others unchanged."
+              },
+              "invincible_bonus_frames": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 120,
+                "description": "Invincible frames past the recoil after a hit lands."
+              },
+              "recoil_scale": {
+                "type": "number",
+                "minimum": 0.25,
+                "maximum": 4,
+                "description": "Scales the recoil (stun) frames a hit sets (160 heavy, 80 light, 8 traps), never below 1."
+              },
+              "gauge_refill": {
+                "type": "number",
+                "minimum": 0.25,
+                "maximum": 4,
+                "description": "Scales the action gauge's refill per frame."
+              },
+              "thirst_drain": {
+                "type": "number",
+                "minimum": 0.25,
+                "maximum": 4,
+                "description": "Scales the water gauge's drain per frame."
+              },
+              "durability_wear": {
+                "type": "number",
+                "minimum": 0.25,
+                "maximum": 4,
+                "description": "Scales weapon wear per hit, after the weapon's own flags."
+              },
+              "map_reveal": {
+                "type": "boolean",
+                "description": "The floor map draws every cell as if the Map item were held."
+              },
+              "monster_reveal": {
+                "type": "boolean",
+                "description": "Monsters show on the map as if the Magical Crystal were held."
+              },
+              "map_hidden": {
+                "type": "boolean",
+                "description": "No floor map or minimap at all (beats map_reveal)."
+              },
+              "map_window": {
+                "type": "boolean",
+                "description": "The minimap is always the scrolling framed square."
+              },
+              "status_duration": {
+                "type": "number",
+                "minimum": 0.25,
+                "maximum": 4,
+                "description": "Scales how long Freeze (300 frames) and Stamina (1800) last."
+              },
+              "status_immune": {
+                "type": "array",
+                "maxItems": 5,
+                "items": {
+                  "enum": [
+                    "freeze",
+                    "stamina",
+                    "poison",
+                    "curse",
+                    "goo"
+                  ]
+                },
+                "description": "Ailments the active player never takes."
+              },
+              "swap_delay": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 4,
+                "description": "Scales the two 20-frame waits of a battle-menu character switch; 0 switches once the model loads."
+              },
+              "dodge_power": {
+                "oneOf": [
+                  {
+                    "const": 0
+                  },
+                  {
+                    "type": "number",
+                    "minimum": 0.25,
+                    "maximum": 4
+                  }
+                ],
+                "description": "With a value, L2 shoves the player forward (an attack lunge's push; walls stop it), 45-frame cooldown."
+              },
+              "dodge_invincible_frames": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 60,
+                "description": "Invincibility a dodge gives."
+              },
+              "dodge_gauge": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100,
+                "description": "Action gauge the dodge_power shove costs (refused with less); only for a character with no mod dodge move."
+              },
+              "dodge_hop": {
+                "type": "boolean",
+                "description": "The dodge leaves the ground."
+              },
+              "dodge_run": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 200,
+                "description": "With a value, L2 held past 12 ticks with the stick pushed runs at dash speed, draining this much gauge a second (no refill while running); a tap dodges on release. L2 no longer swings the camera; Dran's Feather becomes a charm that halves the drain."
+              },
+              "lightness": {
+                "type": "boolean",
+                "description": "Weapon Speed no longer sets the refill (all refill as Speed 60); instead a swing costs 60/Speed of the game's cost, held between half and double, mod attack moves included."
+              },
+              "stamina": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 600
+                },
+                "description": "Per character id: that character's own refill in gauge a second, replacing Speed/30 and the character factor; 0 leaves the game's."
+              },
+              "extra_shots": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2,
+                "description": "Xiao's slingshot and Ruby's orbs fire this many more, fanned 8 degrees either side."
+              },
+              "shots_pierce": {
+                "type": "boolean",
+                "description": "Ruby's orbs fly on through monsters."
+              },
+              "first_person": {
+                "type": "boolean",
+                "default": true,
+                "description": "false turns off R2's first-person view in dungeons."
+              },
+              "reach_scale": {
+                "type": "number",
+                "minimum": 0.25,
+                "maximum": 4,
+                "description": "Ungaga's spear hit points sit this much further out."
+              },
+              "item_heal_lock": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 400,
+                "description": "An HP-healing item from the menu or a quick slot is refused while a live, revealed enemy is within this distance (a floor cell is 160); items.use is not."
+              },
+              "lock_flick": {
+                "type": "boolean",
+                "description": "Locked on, a right-stick flick moves the lock to the nearest enemy on that side."
+              },
+              "lock_sight": {
+                "type": "boolean",
+                "description": "The lock drops after half a second with a wall between player and target."
+              },
+              "lock_camera": {
+                "type": "boolean",
+                "description": "Locked on, the camera keeps the target straight beyond the player (8 degrees slack far, 30 near) and may pull back up to 60 units for a large monster."
+              },
+              "soft_lock": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 90,
+                "description": "Not locked on, a swing turns to the nearest live, revealed enemy within 64 units and this many degrees of facing or the stick."
+              },
+              "input_buffer": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 20,
+                "description": "Steps a refused roll or R2 move is kept and started at the first step it can; 0 is the game's own."
+              },
+              "chain_cancel": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 30,
+                "description": "R2 in an attack's recovery, this many steps past its last blow, cuts into the heavy; attack in a mod attack move's recovery hands over to the native combo. 0 off."
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "owner": {
+            "type": "string"
+          },
+          "status": {
+            "const": "set"
+          },
+          "tuning": {
+            "type": "object",
+            "properties": {
+              "run_speed": {},
+              "attack_anim_speed": {},
+              "invincible_bonus_frames": {},
+              "recoil_scale": {},
+              "gauge_refill": {},
+              "thirst_drain": {},
+              "durability_wear": {},
+              "map_reveal": {},
+              "monster_reveal": {},
+              "map_hidden": {},
+              "map_window": {},
+              "status_duration": {},
+              "status_immune": {},
+              "swap_delay": {},
+              "dodge_power": {},
+              "dodge_invincible_frames": {},
+              "dodge_gauge": {},
+              "dodge_hop": {},
+              "dodge_run": {},
+              "lightness": {},
+              "stamina": {},
+              "extra_shots": {},
+              "shots_pierce": {},
+              "first_person": {},
+              "reach_scale": {},
+              "item_heal_lock": {},
+              "lock_flick": {},
+              "lock_sight": {},
+              "lock_camera": {},
+              "soft_lock": {},
+              "input_buffer": {},
+              "chain_cancel": {}
+            },
+            "additionalProperties": true,
+            "description": "This mod's full set."
+          },
+          "effective": {
+            "type": "object",
+            "properties": {
+              "run_speed": {},
+              "attack_anim_speed": {},
+              "invincible_bonus_frames": {},
+              "recoil_scale": {},
+              "gauge_refill": {},
+              "thirst_drain": {},
+              "durability_wear": {},
+              "map_reveal": {},
+              "monster_reveal": {},
+              "map_hidden": {},
+              "map_window": {},
+              "status_duration": {},
+              "status_immune": {},
+              "swap_delay": {},
+              "dodge_power": {},
+              "dodge_invincible_frames": {},
+              "dodge_gauge": {},
+              "dodge_hop": {},
+              "dodge_run": {},
+              "lightness": {},
+              "stamina": {},
+              "extra_shots": {},
+              "shots_pierce": {},
+              "first_person": {},
+              "reach_scale": {},
+              "item_heal_lock": {},
+              "lock_flick": {},
+              "lock_sight": {},
+              "lock_camera": {},
+              "soft_lock": {},
+              "input_buffer": {},
+              "chain_cancel": {}
+            },
+            "additionalProperties": true,
+            "description": "The combined set in force."
+          }
+        },
+        "required": [
+          "owner",
+          "status",
+          "tuning",
+          "effective"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "An unknown field, a wrong type, a value outside its range, an unknown character in stamina or an unknown ailment in status_immune."
+        },
+        {
+          "code": "failed",
+          "when": "64 mods already hold tuning."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": {
+        "kind": "player_tuning",
+        "note": "One owner-scoped set; combined with other packs' as the operation combines mods.",
+        "example": {
+          "schema_version": 2,
+          "kind": "player_tuning",
+          "id": "vigil.tuning",
+          "run_speed": 1.24,
+          "attack_anim_speed": 1.18,
+          "invincible_bonus_frames": 24,
+          "recoil_scale": 0.5,
+          "thirst_drain": 0.64,
+          "durability_wear": 0.64,
+          "map_reveal": true,
+          "status_immune": [
+            "goo"
+          ],
+          "dodge_run": 30,
+          "lightness": true,
+          "stamina": {
+            "toan": 40
+          },
+          "soft_lock": 30,
+          "input_buffer": 8
+        }
+      },
+      "example": "assert(game.player.tuning_set({run_speed = 1.24, recoil_scale = 0.5, map_reveal = true}))",
+      "moonmod_notes": "Owner requests in g_player_tuning_requests combined by RefreshPlayerTuning into g_player_tuning, which MoonMod's hooks in the walk, recoil, gauge, thirst, wear, map and lock-on code read each frame.",
+      "source": "MoonMod docs/api/player.md#player-tuning-chronicle; MoonMod docs/api/player.md#more-tuning-input-buffer-dodge-cost-lock-camera-chain-cancel-chronicle; chronicle_adapter.cpp SetPlayerTuning, RefreshPlayerTuning",
+      "confidence": "from_code"
+    },
+    {
+      "name": "player.tuning_clear",
+      "summary": "Take back this mod's player tuning.",
+      "description": "Takes no arguments. Removes this mod's tuning set; other mods' sets stay and are recombined. Returns whether this mod had one, and the tuning now in force.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "cleared": {
+            "type": "boolean"
+          },
+          "effective": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "cleared",
+          "effective"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "game.player.tuning_clear()",
+      "moonmod_notes": "Erases the owner's entry from g_player_tuning_requests and calls RefreshPlayerTuning.",
+      "source": "MoonMod docs/api/player.md#player-tuning-chronicle; chronicle_adapter.cpp ClearPlayerTuning",
+      "confidence": "from_code"
+    },
+    {
+      "name": "player.moves_set",
+      "summary": "Give characters this mod's own attacks and evades: a trigger, a stretch of a motion, lunge, spin, hits, shots, sounds, trails.",
+      "description": "Takes {moves = list of up to 160}. Replaces this mod's whole set (moves_clear or unloading takes them back). Each move belongs to one character and a trigger: run_attack (attack after running run_frames, unlocked), guard_attack (attack while guarding), dodge (L2 with the stick; direction any/toward/away/left/right while locked on) and dodge_back (L2 at rest), heavy (R2 at rest; a character with an R2 move loses first-person view), combo_finisher (R2 after `chain` combo blows in a row), lock_attack (attack locked on with the stick toward or away), evade_attack (attack late in or just after an evade), charge_release (Toan, a charge let go at min_charge or more, ahead of the jump slash), art (R2 while guarding, for the listed weapons at min_level), played (only player.move_play starts it) and critical (backstab: attack behind an enemy within reach and arc; riposte: on the enemy player.critical_set armed; the enemy is drawn to gap, turned, plays its pair's motion and is held hold steps). A move replays from..to of native motion `motion` (or a registered mod animation, with up to 4 variants picked by the native motion he is in) at `speed`, with lunge, spin, invincibility, gauge cost, wear and cooldown; evades can cut an attack short cancel_after steps past its last blow; hits strike every enemy in reach once at `at` (or fire shots), cues play sounds and trails. Moves face the lock target, except run_attack and evades. Another mod's move on the same character and trigger (and chain, direction, critical kind) is refused; art and played moves can sit side by side. Starting a move sends game.player.move.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The mod's whole move set.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "moves": {
+                "type": "array",
+                "maxItems": 160,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 40,
+                      "description": "The move's id within the mod."
+                    },
+                    "character": {
+                      "type": "string",
+                      "description": "A Dark Cloud playable character id: toan, xiao, goro, ruby, ungaga, osmond, or one registered with characters.register_playable."
+                    },
+                    "trigger": {
+                      "enum": [
+                        "run_attack",
+                        "guard_attack",
+                        "dodge",
+                        "dodge_back",
+                        "heavy",
+                        "combo_finisher",
+                        "lock_attack",
+                        "evade_attack",
+                        "charge_release",
+                        "art",
+                        "played",
+                        "critical"
+                      ]
+                    },
+                    "run_frames": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 300,
+                      "default": 24,
+                      "description": "run_attack: steps of running first."
+                    },
+                    "min_charge": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 10,
+                      "default": 0,
+                      "description": "charge_release (Toan only): the charge count needed."
+                    },
+                    "max_charge": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 99,
+                      "default": 99,
+                      "description": "charge_release: at or past this the wave is left alone (with its skill)."
+                    },
+                    "chain": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 6,
+                      "description": "combo_finisher: combo blows before it (required there)."
+                    },
+                    "direction": {
+                      "enum": [
+                        "any",
+                        "toward",
+                        "away",
+                        "left",
+                        "right"
+                      ],
+                      "description": "lock_attack: toward or away (required). dodge: any (default), toward, away, left, right."
+                    },
+                    "critical": {
+                      "enum": [
+                        "backstab",
+                        "riposte"
+                      ],
+                      "description": "critical: which (required)."
+                    },
+                    "reach": {
+                      "type": "number",
+                      "minimum": 4,
+                      "maximum": 60,
+                      "default": 24,
+                      "description": "critical: range."
+                    },
+                    "gap": {
+                      "type": "number",
+                      "minimum": 2,
+                      "maximum": 40,
+                      "default": 12,
+                      "description": "critical: drawn in to this."
+                    },
+                    "arc": {
+                      "type": "number",
+                      "minimum": 20,
+                      "maximum": 180,
+                      "default": 90,
+                      "description": "backstab: degrees of straight behind."
+                    },
+                    "hold": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 600,
+                      "default": 0,
+                      "description": "critical: steps the enemy is held; 0 its pair's length."
+                    },
+                    "pairs": {
+                      "type": "array",
+                      "maxItems": 32,
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "model": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 255,
+                            "description": "A native monster model id."
+                          },
+                          "animation": {
+                            "type": "string",
+                            "description": "A monster motion registered with animations.monster_register ('id' or 'mod:id')."
+                          },
+                          "speed": {
+                            "type": "number",
+                            "minimum": 0.05,
+                            "maximum": 4,
+                            "default": 0.5
+                          }
+                        },
+                        "required": [
+                          "model",
+                          "animation"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "critical: the enemy's half, by model."
+                    },
+                    "weapons": {
+                      "type": "array",
+                      "maxItems": 64,
+                      "items": {
+                        "type": "integer",
+                        "minimum": 256,
+                        "maximum": 511
+                      },
+                      "description": "art: weapon item numbers it is for (none = any)."
+                    },
+                    "min_level": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 99,
+                      "default": 1,
+                      "description": "art: weapon level needed."
+                    },
+                    "motion": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 63,
+                      "description": "A native motion number (required unless animation)."
+                    },
+                    "animation": {
+                      "type": "string",
+                      "description": "A motion registered with animations.player_register ('id' or 'mod:id')."
+                    },
+                    "from": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1,
+                      "default": 0,
+                      "description": "Start of the stretch played."
+                    },
+                    "to": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1,
+                      "default": 1,
+                      "description": "End of the stretch, above from."
+                    },
+                    "speed": {
+                      "type": "number",
+                      "minimum": 0.2,
+                      "maximum": 4,
+                      "default": 1,
+                      "description": "Motion units a step."
+                    },
+                    "variants": {
+                      "type": "array",
+                      "maxItems": 4,
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "animation": {
+                            "type": "string"
+                          },
+                          "motion": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 63
+                          },
+                          "from": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1,
+                            "default": 0
+                          },
+                          "to": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1,
+                            "default": 1
+                          }
+                        },
+                        "required": [
+                          "animation",
+                          "motion"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "With animation: another motion played when started during native motion `motion` between from and to."
+                    },
+                    "lunge": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 6,
+                      "default": 0
+                    },
+                    "lunge_decay": {
+                      "type": "number",
+                      "minimum": 0.01,
+                      "maximum": 2,
+                      "default": 0.1
+                    },
+                    "lunge_angle": {
+                      "type": "number",
+                      "minimum": -180,
+                      "maximum": 180,
+                      "default": 0
+                    },
+                    "blend_in": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 30,
+                      "description": "Frames to fade in; unset keeps the game's 10."
+                    },
+                    "camera": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 14,
+                      "description": "Steps the follow camera takes to close; unset keeps 8 (14 locked on)."
+                    },
+                    "spin": {
+                      "type": "number",
+                      "minimum": -4,
+                      "maximum": 4,
+                      "default": 0,
+                      "description": "Whole turns."
+                    },
+                    "spin_from": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1,
+                      "default": 0
+                    },
+                    "spin_to": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1,
+                      "default": 1
+                    },
+                    "invincible": {
+                      "type": "boolean",
+                      "default": false
+                    },
+                    "gauge": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100,
+                      "default": 0,
+                      "description": "Gauge spent and needed."
+                    },
+                    "wear": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 5,
+                      "default": 1,
+                      "description": "Weapon wear, as a swing's."
+                    },
+                    "cooldown": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 600,
+                      "default": 0,
+                      "description": "Steps."
+                    },
+                    "cancel": {
+                      "type": "boolean",
+                      "default": true,
+                      "description": "Evades: may cut an attack short."
+                    },
+                    "cancel_after": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 60,
+                      "default": 2,
+                      "description": "Evades: steps past an attack's last blow it may cut in."
+                    },
+                    "hits": {
+                      "type": "array",
+                      "maxItems": 12,
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "at": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1,
+                            "default": 0.5,
+                            "description": "When in the move."
+                          },
+                          "radius": {
+                            "type": "number",
+                            "minimum": 1,
+                            "maximum": 40,
+                            "default": 8
+                          },
+                          "reach": {
+                            "type": "number",
+                            "minimum": -20,
+                            "maximum": 40,
+                            "default": 6,
+                            "description": "Ahead of the character."
+                          },
+                          "height": {
+                            "type": "number",
+                            "minimum": -10,
+                            "maximum": 30,
+                            "default": 6
+                          },
+                          "damage": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 10,
+                            "default": 1,
+                            "description": "Times the weapon's attack."
+                          },
+                          "knockback": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 10,
+                            "default": 2
+                          },
+                          "heavy": {
+                            "type": "boolean"
+                          },
+                          "charged": {
+                            "type": "boolean",
+                            "description": "The enemy hit is reported as charged."
+                          },
+                          "burst": {
+                            "enum": [
+                              "explosion",
+                              "heal",
+                              "sparks",
+                              "guard",
+                              "impact",
+                              "smoke"
+                            ]
+                          },
+                          "burst_scale": {
+                            "type": "number",
+                            "minimum": 0.1,
+                            "maximum": 4,
+                            "default": 1
+                          },
+                          "shot": {
+                            "type": "boolean",
+                            "description": "Fire projectiles instead of striking."
+                          },
+                          "count": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 5,
+                            "default": 1,
+                            "description": "Shots fanned."
+                          },
+                          "spread": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 45,
+                            "default": 10,
+                            "description": "Degrees between shots."
+                          },
+                          "speed": {
+                            "type": "number",
+                            "minimum": 1,
+                            "maximum": 10,
+                            "default": 5
+                          },
+                          "from": {
+                            "type": "string",
+                            "description": "A frame of the character's model the shot starts at (default the weapon tip), up to 15 letters."
+                          },
+                          "from_ahead": {
+                            "type": "number",
+                            "minimum": -10,
+                            "maximum": 10
+                          },
+                          "from_rise": {
+                            "type": "number",
+                            "minimum": -10,
+                            "maximum": 10
+                          },
+                          "cell": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 15,
+                            "description": "basefx01 picture cell the shot is drawn with."
+                          },
+                          "size": {
+                            "type": "number",
+                            "minimum": 0.3,
+                            "maximum": 4,
+                            "default": 1
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "cues": {
+                      "type": "array",
+                      "maxItems": 12,
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "at": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "sound": {
+                            "enum": [
+                              "swing",
+                              "swing_heavy",
+                              "voice",
+                              "voice_2",
+                              "voice_3",
+                              "shout",
+                              "shout_2",
+                              "action"
+                            ]
+                          },
+                          "trail": {
+                            "enum": [
+                              "light",
+                              "wide",
+                              "heavy",
+                              "wave",
+                              "slam"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "at"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "character",
+                    "trigger"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "moves"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "moves": {
+            "type": "integer",
+            "description": "How many were set."
+          }
+        },
+        "required": [
+          "moves"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not {moves = list}; more than 160; any move with an unknown field, a bad id, character or trigger, a field for another trigger, or a value out of range (the message names the move)."
+        },
+        {
+          "code": "failed",
+          "when": "Another mod already gives that character a move on that trigger."
+        }
+      ],
+      "emits": [
+        "game.player.move"
+      ],
+      "callback": false,
+      "owned": true,
+      "declarative": {
+        "kind": "player_moves",
+        "note": "The pack's whole move set; `animation` names a motion of the same pack.",
+        "example": {
+          "schema_version": 2,
+          "kind": "player_moves",
+          "id": "vigil.moves",
+          "moves": [
+            {
+              "id": "roll",
+              "character": "toan",
+              "trigger": "dodge",
+              "animation": "toan_dive_roll",
+              "speed": 1.2,
+              "lunge": 3.5,
+              "lunge_decay": 0.12,
+              "invincible": true,
+              "gauge": 15,
+              "blend_in": 3,
+              "camera": 3,
+              "variants": [
+                {
+                  "animation": "toan_dive_roll_right",
+                  "motion": 1,
+                  "from": 0,
+                  "to": 0.3
+                }
+              ]
+            },
+            {
+              "id": "heavy",
+              "character": "toan",
+              "trigger": "heavy",
+              "motion": 12,
+              "from": 0.1,
+              "to": 0.9,
+              "speed": 0.8,
+              "gauge": 30,
+              "hits": [
+                {
+                  "at": 0.45,
+                  "radius": 14,
+                  "reach": 10,
+                  "damage": 2.2,
+                  "knockback": 4,
+                  "heavy": true,
+                  "burst": "impact"
+                }
+              ],
+              "cues": [
+                {
+                  "at": 0.3,
+                  "sound": "swing_heavy",
+                  "trail": "heavy"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "example": "assert(game.player.moves_set({moves = {\n  {id = \"lunge\", character = \"toan\", trigger = \"run_attack\", motion = 10, from = 0.2, to = 0.8,\n   speed = 1.2, lunge = 4, hits = {{at = 0.5, radius = 10, reach = 8, damage = 1.5}}},\n}}))",
+      "moonmod_notes": "Moves are kept in g_player_moves and started by MoonMod's input hooks in the battle action code (StartPlayerMove), played by ChroniclePlayerMovePlay under a reserved action number (kModMoveAction) driving CharaMain's motion time; hits go through the weapon collision fx table, shots through MoonModSpawnPlayerShots.",
+      "source": "MoonMod docs/api/player.md#mod-moves-playermoves_set-chronicle; chronicle_adapter.cpp SetPlayerMoves, ReadMove",
+      "confidence": "from_code"
+    },
+    {
+      "name": "player.moves_clear",
+      "summary": "Take back this mod's moves.",
+      "description": "Takes no arguments. Removes every move this mod set; other mods' moves stay.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "maxProperties": 0
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "game.player.moves_clear()",
+      "moonmod_notes": "Erases the owner's entries from g_player_moves.",
+      "source": "MoonMod docs/api/player.md#mod-moves-playermoves_set-chronicle; chronicle_adapter.cpp ClearPlayerMoves",
+      "confidence": "from_code"
+    },
+    {
+      "name": "player.form_set",
+      "summary": "Turn the active character into another model for a while, keeping his action, stats and moves.",
+      "description": "Takes {pack, frames?, hide_weapon?, scale?}. In a dungeon, with the player free (no action, movement lock or scene), his model reloads where he stands from pack (dun/mainchara/<stem>.chr, a mod's override laid out like a player's pack). His action, weapon stats, moves and health stay his. frames maps up to 16 frame names the player code looks up (weapon, item, tukene1, jnt2_1, a shot's from) to stand-ins in the new model. hide_weapon (default true) leaves the weapon undrawn (its hits still swing from the grip); scale (0.1-4, default 1) draws it larger or smaller. Mod animations are not added to a form's model. A new floor, switching the character out and in, form_clear or unloading the mod ends it. Fails (try again) while the game holds the model.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "The form.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "pack": {
+                "type": "string",
+                "description": "dun/mainchara/<stem>.chr, stem letters, digits, _, up to 40 bytes in all."
+              },
+              "frames": {
+                "type": "object",
+                "maxProperties": 16,
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "description": "Frame name -> stand-in frame name (letters, digits, _; up to 15)."
+              },
+              "hide_weapon": {
+                "type": "boolean",
+                "default": true
+              },
+              "scale": {
+                "type": "number",
+                "minimum": 0.1,
+                "maximum": 4,
+                "default": 1
+              }
+            },
+            "required": [
+              "pack"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "character": {
+            "type": "string"
+          },
+          "pack": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "character",
+          "pack"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "An unknown field; pack not dun/mainchara/<stem>.chr; frames malformed or more than 16; hide_weapon not boolean; scale out of range."
+        },
+        {
+          "code": "failed",
+          "when": "No save; not in an active dungeon; the player is in an action or a scene plays; another mod's form holds this character."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "local ok, err = game.player.form_set({pack = \"dun/mainchara/opar_m.chr\", frames = {weapon = \"r_hand\"}, scale = 0.5})",
+      "moonmod_notes": "dc::game::SetCharaForm then the game's character switch routine with reload (g_character_switch_routine(chara, 1)); the frame lookups go through the form's stand-in table.",
+      "source": "MoonMod docs/api/player.md#player-forms-playerform_set-chronicle; chronicle_adapter.cpp SetPlayerForm",
+      "confidence": "from_code"
+    },
+    {
+      "name": "player.move_play",
+      "summary": "Start one of this mod's moves now, whatever its trigger (a chained move).",
+      "description": "Takes {id}. The move must be this mod's and the active character's; like a trigger it needs an active dungeon, no scene, the player free to act (no action, movement lock or recoil) and the move's gauge, but it ignores the moves' cooldown. Sends game.player.move when it starts.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "Which move.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {id}, or id names none of this mod's moves."
+        },
+        {
+          "code": "failed",
+          "when": "Not in an active dungeon or a scene plays; the move is another character's; the player is in an action; the move could not start (its gauge or motion)."
+        }
+      ],
+      "emits": [
+        "game.player.move"
+      ],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local ok = game.player.move_play({id = \"slam\"})\nif not ok then -- in an action: try next tick\nend",
+      "moonmod_notes": "StartPlayerMove on the found PlayerMove after checking BtActStatus.action_on, can_act, movement_locked and recoil_frames.",
+      "source": "MoonMod docs/api/player.md#criticals-and-played-moves-playercritical_set-playermove_play-chronicle; chronicle_adapter.cpp PlayPlayerMove",
+      "confidence": "from_code"
+    },
+    {
+      "name": "player.critical_set",
+      "summary": "Open one enemy to this mod's riposte for a while, as after a parry or a stagger.",
+      "description": "Takes {entity, frames = 1..600 (default 120)}. The entity must be a live, revealed monster on the current floor. One enemy at a time: a new call replaces the armed one. A riposte critical (player.moves_set trigger critical, critical = riposte) on it spends it; it lapses after frames steps. Unloading the mod disarms it.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "Which enemy and for how long.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "entity": {
+                "type": "string",
+                "description": "A generation-checked entity handle naming a monster on the current floor."
+              },
+              "frames": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 600,
+                "default": 120
+              }
+            },
+            "required": [
+              "entity"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "entity": {
+            "type": "string",
+            "description": "A generation-checked entity handle naming a monster on the current floor."
+          },
+          "frames": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "entity",
+          "frames"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "entity missing or not a monster handle; frames out of range; an unknown field."
+        },
+        {
+          "code": "failed",
+          "when": "Not in an active dungeon."
+        },
+        {
+          "code": "failed",
+          "when": "The handle is stale, or the monster is not live and revealed."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "moonmod.on(\"game.player.hit\", function(e)\n  if e.parried and e.entity then game.player.critical_set({entity = e.entity, frames = 90}) end\nend)",
+      "moonmod_notes": "Stores g_critical_arm {owner, slot, generation, expiry on MoonMod's move clock}; BeginCritical reads it.",
+      "source": "MoonMod docs/api/player.md#criticals-and-played-moves-playercritical_set-playermove_play-chronicle; chronicle_adapter.cpp SetCriticalTarget",
+      "confidence": "from_code"
+    },
+    {
+      "name": "player.critical_clear",
+      "summary": "Close this mod's armed riposte target.",
+      "description": "Takes no arguments. Disarms the enemy this mod armed, if any; cleared says whether one was.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "cleared": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "cleared"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "game.player.critical_clear()",
+      "moonmod_notes": "Resets g_critical_arm when its owner is the caller.",
+      "source": "chronicle_adapter.cpp ClearCriticalTarget",
+      "confidence": "from_code"
+    },
+    {
+      "name": "player.form_clear",
+      "summary": "Give the active character his own model back.",
+      "description": "Takes no arguments. Ends this mod's form on the active character and reloads his own model (fails while the game holds the model: try again). Out of a dungeon, or when the form is on a benched character or not this mod's, it ends this mod's forms quietly with changed telling whether any did.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "changed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "changed"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded (the title screen)."
+        },
+        {
+          "code": "failed",
+          "when": "The player is in an action or a scene plays."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "game.player.form_clear()",
+      "moonmod_notes": "dc::game::ClearCharaForm(-1, owner) then g_character_switch_routine(chara, 1).",
+      "source": "MoonMod docs/api/player.md#player-forms-playerform_set-chronicle; chronicle_adapter.cpp ClearPlayerForm",
+      "confidence": "from_code"
+    },
+    {
+      "name": "player.invincible",
+      "summary": "Make the active player invincible for some frames, in a dungeon.",
+      "description": "Takes {frames = 1..600} (a whole number). Raises the game's invincibility counter to at least frames; it never shortens a longer run and counts down with the game. Returns the counter and its previous value.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "How long.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "frames": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 600
+              }
+            },
+            "required": [
+              "frames"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "frames": {
+            "type": "integer"
+          },
+          "previous": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "frames",
+          "previous"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "frames missing, not a whole number or out of range; an unknown field."
+        },
+        {
+          "code": "failed",
+          "when": "Not in an active dungeon."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "assert(game.player.invincible({frames = 90}))",
+      "moonmod_notes": "Writes BtActStatus.invincible_frames = max(current, frames).",
+      "source": "MoonMod docs/api/player.md#player-tuning-chronicle; chronicle_adapter.cpp SetPlayerInvincible",
+      "confidence": "from_code"
+    },
+    {
+      "name": "player.fatal_guard",
+      "summary": "Set charges that turn a fatal hit on a character into 1 HP.",
+      "description": "Takes {charges = 0..99, character?}. While a character has charges, an animated hit that would take his HP to 0 leaves 1 HP instead, spends a charge, gives 90 invincible frames and sends game.player.guarded. Without character it sets every character's charges. Charges are not saved and are not released on unload. Returns every character's charges.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "How many, and for whom.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "charges": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 99
+              },
+              "character": {
+                "type": "string",
+                "description": "A Dark Cloud playable character id: toan, xiao, goro, ruby, ungaga, osmond, or one registered with characters.register_playable."
+              }
+            },
+            "required": [
+              "charges"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "charges": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "Charges left, by character id."
+          }
+        },
+        "required": [
+          "charges"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "charges missing or out of range; character unknown; an unknown field."
+        }
+      ],
+      "emits": [
+        "game.player.guarded"
+      ],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "assert(game.player.fatal_guard({charges = 1, character = \"toan\"}))",
+      "moonmod_notes": "g_fatal_guard[character]; MoonMod's hook in the player damage path spends it.",
+      "source": "MoonMod docs/api/player.md#player-tuning-chronicle; chronicle_adapter.cpp SetPlayerFatalGuard",
+      "confidence": "from_code"
+    },
+    {
+      "name": "player.guard_rules_set",
+      "summary": "Set the guard's rules: arc, gauge cost, chip, guard break, parry window, guarding without lock-on.",
+      "description": "The game's guard (lock on, hold R1) blocks every hit from every side for free. With rules: only hits within `arc` of facing are blocked; a blocked hit costs cost_base + cost_per_damage x damage of the action gauge and lets chip x damage through; a block that would cost more than the gauge holds breaks the guard (the hit lands in full, the gauge empties, the player is knocked down for break_recoil frames, light hits included); a hit within parry_frames of R1 is parried (no damage, no cost, heavies too, even while the guard rises); outside a parry a heavy is blocked only once the guard is fully up; ailment rolls happen before the guard. without_lock lets R1 guard with no lock-on target. One owner at a time: another mod's set fails until the owner clears or unloads. Each call replaces the owner's whole set; fields left out take their defaults. Not saved.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "rules",
+          "required": true,
+          "description": "The guard's rules.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "arc": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 360,
+                "default": 360,
+                "description": "Degrees, centred on facing, from which a hit is blocked."
+              },
+              "cost_base": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100,
+                "default": 0,
+                "description": "Gauge a blocked hit costs."
+              },
+              "cost_per_damage": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 10,
+                "default": 0,
+                "description": "Gauge per point of a blocked hit's damage (after defence)."
+              },
+              "chip": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "default": 0,
+                "description": "Share of a blocked hit's damage that still gets through."
+              },
+              "break_recoil": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 600,
+                "default": 0,
+                "description": "Recoil frames a guard break leaves; 0 keeps the hit's own."
+              },
+              "parry_frames": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 60,
+                "default": 0,
+                "description": "A hit within this many frames of R1 is parried (no damage, no cost, heavies too). 0 no parry."
+              },
+              "without_lock": {
+                "type": "boolean",
+                "default": false,
+                "description": "R1 guards with no lock-on target, and no longer turns the camera unlocked."
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "on": {
+            "type": "boolean"
+          },
+          "owner": {
+            "type": "string",
+            "description": "The mod whose rules are in force."
+          },
+          "arc": {
+            "type": "number"
+          },
+          "cost_base": {
+            "type": "number"
+          },
+          "cost_per_damage": {
+            "type": "number"
+          },
+          "chip": {
+            "type": "number"
+          },
+          "break_recoil": {
+            "type": "integer"
+          },
+          "parry_frames": {
+            "type": "integer"
+          },
+          "without_lock": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "on"
+        ],
+        "additionalProperties": false,
+        "description": "{on = false}, or the fields in force and their owner."
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "An unknown field, a wrong type or a value out of range."
+        },
+        {
+          "code": "failed",
+          "when": "Another mod already sets the guard's rules."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": {
+        "kind": "guard_rules",
+        "note": "One owner at a time.",
+        "example": {
+          "schema_version": 2,
+          "kind": "guard_rules",
+          "id": "vigil.guard",
+          "arc": 120,
+          "cost_base": 10,
+          "cost_per_damage": 1.5,
+          "chip": 0.15,
+          "break_recoil": 120,
+          "parry_frames": 6,
+          "without_lock": true
+        }
+      },
+      "example": "assert(game.player.guard_rules_set({arc = 120, cost_base = 10, chip = 0.15, parry_frames = 6}))",
+      "moonmod_notes": "g_guard_rules read by ChroniclePlayerHitResolve (ResolveGuard) on every hit reaching the player.",
+      "source": "MoonMod docs/api/player.md#guard-action-gauge-and-player-state-chronicle; chronicle_adapter.cpp SetGuardRules",
+      "confidence": "from_code"
+    },
+    {
+      "name": "player.guard_rules_clear",
+      "summary": "Clear this mod's guard rules.",
+      "description": "Takes no arguments. Turns this mod's guard rules off (the game's guard again); another mod's are left alone. Returns whether they were cleared and the rules in force.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "cleared": {
+            "type": "boolean"
+          },
+          "rules": {
+            "type": "object",
+            "properties": {
+              "on": {
+                "type": "boolean"
+              },
+              "owner": {
+                "type": "string",
+                "description": "The mod whose rules are in force."
+              },
+              "arc": {
+                "type": "number"
+              },
+              "cost_base": {
+                "type": "number"
+              },
+              "cost_per_damage": {
+                "type": "number"
+              },
+              "chip": {
+                "type": "number"
+              },
+              "break_recoil": {
+                "type": "integer"
+              },
+              "parry_frames": {
+                "type": "integer"
+              },
+              "without_lock": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "on"
+            ],
+            "additionalProperties": false,
+            "description": "{on = false}, or the fields in force and their owner."
+          }
+        },
+        "required": [
+          "cleared",
+          "rules"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "game.player.guard_rules_clear()",
+      "moonmod_notes": "Resets g_guard_rules when the caller owns it.",
+      "source": "MoonMod docs/api/player.md#guard-action-gauge-and-player-state-chronicle; chronicle_adapter.cpp ClearPlayerRules",
+      "confidence": "from_code"
+    },
+    {
+      "name": "player.gauge_rules_set",
+      "summary": "Set the action gauge's rules: what a hit does to it, the first swing's need and cost, later swings' cost, a refill delay.",
+      "description": "The game fills the action gauge to 100 on any hit. With rules: a landed hit adds hit_refill (negative drains; a block under the game's own guard leaves it alone); the first swing of a native combo needs min_to_swing and costs first_swing_cost; swing_cost_scale scales later combo swings and mod attack moves (on top of lightness and gear); refill waits refill_delay frames after any spend (swing, evade, block, run, hit). One owner at a time; each call replaces the owner's set; fields left out take their defaults. Not saved.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "rules",
+          "required": true,
+          "description": "The gauge's rules.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "hit_refill": {
+                "type": "number",
+                "minimum": -100,
+                "maximum": 100,
+                "default": 0,
+                "description": "A landed hit adds this to the gauge (negative drains) instead of filling it."
+              },
+              "first_swing_cost": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100,
+                "default": 0,
+                "description": "Gauge the first swing of a native combo costs."
+              },
+              "min_to_swing": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100,
+                "default": 0,
+                "description": "Gauge the first swing needs; below it attack does nothing."
+              },
+              "swing_cost_scale": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 4,
+                "default": 1,
+                "description": "Scales later combo swings' and mod attack moves' cost."
+              },
+              "refill_delay": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 600,
+                "default": 0,
+                "description": "Frames the refill waits after the gauge last went down, from any spend."
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "on": {
+            "type": "boolean"
+          },
+          "owner": {
+            "type": "string",
+            "description": "The mod whose rules are in force."
+          },
+          "hit_refill": {
+            "type": "number"
+          },
+          "first_swing_cost": {
+            "type": "number"
+          },
+          "min_to_swing": {
+            "type": "number"
+          },
+          "swing_cost_scale": {
+            "type": "number"
+          },
+          "refill_delay": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "on"
+        ],
+        "additionalProperties": false,
+        "description": "{on = false}, or the fields in force and their owner."
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "An unknown field, a wrong type or a value out of range."
+        },
+        {
+          "code": "failed",
+          "when": "Another mod already sets the gauge's rules."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": {
+        "kind": "gauge_rules",
+        "note": "One owner at a time.",
+        "example": {
+          "schema_version": 2,
+          "kind": "gauge_rules",
+          "id": "vigil.gauge",
+          "hit_refill": -15,
+          "first_swing_cost": 25,
+          "min_to_swing": 10,
+          "swing_cost_scale": 1,
+          "refill_delay": 36
+        }
+      },
+      "example": "assert(game.player.gauge_rules_set({hit_refill = -15, first_swing_cost = 25, min_to_swing = 10, refill_delay = 36}))",
+      "moonmod_notes": "g_gauge_rules read by GaugeAfterHit and MoonMod's swing-cost and refill hooks (g_gauge_delay).",
+      "source": "MoonMod docs/api/player.md#guard-action-gauge-and-player-state-chronicle; chronicle_adapter.cpp SetGaugeRules",
+      "confidence": "from_code"
+    },
+    {
+      "name": "player.gauge_rules_clear",
+      "summary": "Clear this mod's gauge rules.",
+      "description": "Takes no arguments. Turns this mod's gauge rules off; another mod's are left alone.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "cleared": {
+            "type": "boolean"
+          },
+          "rules": {
+            "type": "object",
+            "properties": {
+              "on": {
+                "type": "boolean"
+              },
+              "owner": {
+                "type": "string",
+                "description": "The mod whose rules are in force."
+              },
+              "hit_refill": {
+                "type": "number"
+              },
+              "first_swing_cost": {
+                "type": "number"
+              },
+              "min_to_swing": {
+                "type": "number"
+              },
+              "swing_cost_scale": {
+                "type": "number"
+              },
+              "refill_delay": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "on"
+            ],
+            "additionalProperties": false,
+            "description": "{on = false}, or the fields in force and their owner."
+          }
+        },
+        "required": [
+          "cleared",
+          "rules"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "game.player.gauge_rules_clear()",
+      "moonmod_notes": "Resets g_gauge_rules when the caller owns it.",
+      "source": "MoonMod docs/api/player.md#guard-action-gauge-and-player-state-chronicle; chronicle_adapter.cpp ClearPlayerRules",
+      "confidence": "from_code"
+    },
+    {
+      "name": "player.gauge_get",
+      "summary": "Read the active player's action gauge and the guard and gauge rules in force.",
+      "description": "Takes no arguments; dungeon only. gauge is 0-100; exhausted is Osmond's emptied gun (cleared once the gauge is full again).",
+      "phase": "simulation",
+      "permission": "game.read",
+      "games": [
+        "dc1"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "gauge": {
+            "type": "number"
+          },
+          "max": {
+            "const": 100
+          },
+          "exhausted": {
+            "type": "boolean"
+          },
+          "guard_rules": {
+            "type": "object",
+            "properties": {
+              "on": {
+                "type": "boolean"
+              },
+              "owner": {
+                "type": "string",
+                "description": "The mod whose rules are in force."
+              },
+              "arc": {
+                "type": "number"
+              },
+              "cost_base": {
+                "type": "number"
+              },
+              "cost_per_damage": {
+                "type": "number"
+              },
+              "chip": {
+                "type": "number"
+              },
+              "break_recoil": {
+                "type": "integer"
+              },
+              "parry_frames": {
+                "type": "integer"
+              },
+              "without_lock": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "on"
+            ],
+            "additionalProperties": false,
+            "description": "{on = false}, or the fields in force and their owner."
+          },
+          "gauge_rules": {
+            "type": "object",
+            "properties": {
+              "on": {
+                "type": "boolean"
+              },
+              "owner": {
+                "type": "string",
+                "description": "The mod whose rules are in force."
+              },
+              "hit_refill": {
+                "type": "number"
+              },
+              "first_swing_cost": {
+                "type": "number"
+              },
+              "min_to_swing": {
+                "type": "number"
+              },
+              "swing_cost_scale": {
+                "type": "number"
+              },
+              "refill_delay": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "on"
+            ],
+            "additionalProperties": false,
+            "description": "{on = false}, or the fields in force and their owner."
+          }
+        },
+        "required": [
+          "gauge",
+          "max",
+          "exhausted",
+          "guard_rules",
+          "gauge_rules"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        },
+        {
+          "code": "failed",
+          "when": "Not in an active dungeon."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local g = assert(game.player.gauge_get())\nprint(g.gauge)",
+      "moonmod_notes": "BtActStatus.action_gauge and gauge_exhausted.",
+      "source": "MoonMod docs/api/player.md#guard-action-gauge-and-player-state-chronicle; chronicle_adapter.cpp GetPlayerGauge",
+      "confidence": "from_code"
+    },
+    {
+      "name": "player.gauge_set",
+      "summary": "Set the active player's action gauge, or add to it, in a dungeon.",
+      "description": "Takes exactly one of gauge (0-100) or add (-100..100). The result is clamped to 0-100; reaching 100 clears Osmond's exhausted state. For refunds, or charging for something the game doesn't.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "Exactly one of gauge or add.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "gauge": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "add": {
+                "type": "number",
+                "minimum": -100,
+                "maximum": 100
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "gauge": {
+            "type": "number"
+          },
+          "previous": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "gauge",
+          "previous"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Neither or both fields; an unknown field; a value out of range."
+        },
+        {
+          "code": "failed",
+          "when": "Not in an active dungeon."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "game.player.gauge_set({add = 20})",
+      "moonmod_notes": "Writes BtActStatus.action_gauge (and gauge_exhausted = 0 at 100).",
+      "source": "MoonMod docs/api/player.md#guard-action-gauge-and-player-state-chronicle; chronicle_adapter.cpp SetPlayerGauge",
+      "confidence": "from_code"
+    },
+    {
+      "name": "player.down_rule_set",
+      "summary": "Co-op: a party knocked out in a dungeon lies down instead of the game over, until revived or given up.",
+      "description": "Takes {enabled}. While on, when the party is knocked out on a floor the player lies down (player.get's down) instead of the game's knockout, until player.revive or player.give_up. Leaving the dungeon ends a lie-down. The mod that turned it on owns it; when that mod unloads the rule goes off and a player lying down gives up (the game's own end follows).",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "On or off.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "enabled"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Not exactly {enabled = boolean}."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "assert(game.player.down_rule_set({enabled = true}))",
+      "moonmod_notes": "MoonModCoopSetDownRule (coop_monsters_moonmod.cpp); the knockout path checks MoonModCoopDownRule and sets the player down.",
+      "source": "MoonMod docs/api/player.md; chronicle_adapter.cpp dispatcher player.down_rule_set; coop_monsters_moonmod.cpp",
+      "confidence": "from_code"
+    },
+    {
+      "name": "player.revive",
+      "summary": "Co-op: get a player who is down up again with some HP, optionally at a place.",
+      "description": "Takes {hp = 1..999, x?, y?, z?} (all three coordinates or none, finite, within 1e6). Queued: the player stands up on the next frame with hp HP, where given. Fails when the player is not down.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "HP, and where to stand up.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "hp": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 999
+              },
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "z": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "hp"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "queued": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "queued"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "An unknown field; hp missing or out of range; only some of x, y, z, or one not finite."
+        },
+        {
+          "code": "failed",
+          "when": "The player isn't down."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "if assert(game.player.get()).down then game.player.revive({hp = 30}) end",
+      "moonmod_notes": "MoonModCoopRequestRevive, taken by the dungeon loop (MoonModCoopTakeRevive).",
+      "source": "chronicle_adapter.cpp dispatcher player.revive; coop_monsters_moonmod.cpp",
+      "confidence": "from_code"
+    },
+    {
+      "name": "player.give_up",
+      "summary": "Co-op: a player who is down is knocked out after all; the game's own knockout follows.",
+      "description": "Takes no arguments (or an empty table). Queues the game's own knockout for a player lying down. Fails when the player is not down.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "queued": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "queued"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "An argument other than an empty table."
+        },
+        {
+          "code": "failed",
+          "when": "The player isn't down."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "game.player.give_up()",
+      "moonmod_notes": "MoonModCoopRequestGiveUp.",
+      "source": "chronicle_adapter.cpp dispatcher player.give_up; coop_monsters_moonmod.cpp",
+      "confidence": "from_code"
+    },
+    {
+      "name": "player.state",
+      "summary": "What the active player is doing this frame: action, guard, lock-on, recoil, invincibility, run, gauge, HP.",
+      "description": "Takes no arguments. Away from a dungeon returns {active = false} only. In one: the character, hp, max_hp, the game's action_on, action_no and motion numbers, attacking (action_on 1), guarding (action_on 6), guard_held, guard_frames since R1, locked_on and target (the lock-on enemy's handle), recoil_frames, invincible_frames, running (a dodge_run run), in_water, gauge and exhausted.",
+      "phase": "simulation",
+      "permission": "game.read",
+      "games": [
+        "dc1"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "active": {
+            "type": "boolean",
+            "description": "In a dungeon; false alone otherwise."
+          },
+          "character": {
+            "type": "string"
+          },
+          "hp": {
+            "type": "integer"
+          },
+          "max_hp": {
+            "type": "integer"
+          },
+          "action_on": {
+            "type": "integer",
+            "description": "The game's action kind (1 a swing, 6 the guard)."
+          },
+          "action_no": {
+            "type": "integer"
+          },
+          "motion": {
+            "type": "integer"
+          },
+          "attacking": {
+            "type": "boolean"
+          },
+          "guarding": {
+            "type": "boolean"
+          },
+          "guard_held": {
+            "type": "boolean"
+          },
+          "guard_frames": {
+            "type": "integer",
+            "description": "Frames since R1."
+          },
+          "locked_on": {
+            "type": "boolean"
+          },
+          "target": {
+            "type": "string",
+            "description": "A generation-checked entity handle naming a monster on the current floor."
+          },
+          "recoil_frames": {
+            "type": "integer"
+          },
+          "invincible_frames": {
+            "type": "integer"
+          },
+          "running": {
+            "type": "boolean",
+            "description": "A dodge_run run."
+          },
+          "in_water": {
+            "type": "boolean"
+          },
+          "gauge": {
+            "type": "number"
+          },
+          "exhausted": {
+            "type": "boolean",
+            "description": "Osmond's emptied gun."
+          }
+        },
+        "required": [
+          "active"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local s = assert(game.player.state())\nif s.active and s.guarding then print(\"guard up for\", s.guard_frames) end",
+      "moonmod_notes": "Reads BtActStatus (action_on, action_no, motion_no, recoil_frames, invincible_frames, in_water, action_gauge), lockOnTargetFlag/lockOnTargetNo and PlayerDodgeRun.",
+      "source": "MoonMod docs/api/player.md#guard-action-gauge-and-player-state-chronicle; chronicle_adapter.cpp GetPlayerState",
+      "confidence": "from_code"
+    },
+    {
+      "name": "player.ridepod_get",
+      "summary": "Read the ridepod's energy, core capacity, defence, shield kits, voice and fitted parts.",
+      "description": "Takes no arguments. Returns fuel (energy) and max_fuel, core and used capacity, defense (derived from the body and shield kits), shield_kits, the ridepod's name, voice_unit and voice_enabled, and the arm, body, leg and battery parts with item numbers and ids, defence, energy, durability and capacity use.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc2"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "fuel": {
+            "type": "number"
+          },
+          "max_fuel": {
+            "type": "number"
+          },
+          "core_capacity": {
+            "type": "integer"
+          },
+          "used_capacity": {
+            "type": "integer"
+          },
+          "defense": {
+            "type": "integer"
+          },
+          "shield_kits": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "voice_unit": {
+            "type": "boolean"
+          },
+          "voice_enabled": {
+            "type": "boolean"
+          },
+          "parts": {
+            "type": "object",
+            "properties": {
+              "arm": {
+                "type": "object",
+                "properties": {
+                  "slot": {
+                    "type": "string"
+                  },
+                  "item_no": {
+                    "type": "integer"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "used_type": {
+                    "type": "integer"
+                  },
+                  "item_type": {
+                    "type": "integer"
+                  },
+                  "defence": {
+                    "type": "integer"
+                  },
+                  "energy": {
+                    "type": "object",
+                    "properties": {
+                      "now": {
+                        "type": "number"
+                      },
+                      "max": {
+                        "type": "number"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "durability": {
+                    "type": "object",
+                    "properties": {
+                      "now": {
+                        "type": "number"
+                      },
+                      "max": {
+                        "type": "number"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "use_capacity": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "slot",
+                  "item_no"
+                ],
+                "additionalProperties": false
+              },
+              "body": {
+                "type": "object",
+                "properties": {
+                  "slot": {
+                    "type": "string"
+                  },
+                  "item_no": {
+                    "type": "integer"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "used_type": {
+                    "type": "integer"
+                  },
+                  "item_type": {
+                    "type": "integer"
+                  },
+                  "defence": {
+                    "type": "integer"
+                  },
+                  "energy": {
+                    "type": "object",
+                    "properties": {
+                      "now": {
+                        "type": "number"
+                      },
+                      "max": {
+                        "type": "number"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "durability": {
+                    "type": "object",
+                    "properties": {
+                      "now": {
+                        "type": "number"
+                      },
+                      "max": {
+                        "type": "number"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "use_capacity": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "slot",
+                  "item_no"
+                ],
+                "additionalProperties": false
+              },
+              "leg": {
+                "type": "object",
+                "properties": {
+                  "slot": {
+                    "type": "string"
+                  },
+                  "item_no": {
+                    "type": "integer"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "used_type": {
+                    "type": "integer"
+                  },
+                  "item_type": {
+                    "type": "integer"
+                  },
+                  "defence": {
+                    "type": "integer"
+                  },
+                  "energy": {
+                    "type": "object",
+                    "properties": {
+                      "now": {
+                        "type": "number"
+                      },
+                      "max": {
+                        "type": "number"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "durability": {
+                    "type": "object",
+                    "properties": {
+                      "now": {
+                        "type": "number"
+                      },
+                      "max": {
+                        "type": "number"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "use_capacity": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "slot",
+                  "item_no"
+                ],
+                "additionalProperties": false
+              },
+              "battery": {
+                "type": "object",
+                "properties": {
+                  "slot": {
+                    "type": "string"
+                  },
+                  "item_no": {
+                    "type": "integer"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "used_type": {
+                    "type": "integer"
+                  },
+                  "item_type": {
+                    "type": "integer"
+                  },
+                  "defence": {
+                    "type": "integer"
+                  },
+                  "energy": {
+                    "type": "object",
+                    "properties": {
+                      "now": {
+                        "type": "number"
+                      },
+                      "max": {
+                        "type": "number"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "durability": {
+                    "type": "object",
+                    "properties": {
+                      "now": {
+                        "type": "number"
+                      },
+                      "max": {
+                        "type": "number"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "use_capacity": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "slot",
+                  "item_no"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "arm",
+              "body",
+              "leg",
+              "battery"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "fuel",
+          "max_fuel",
+          "core_capacity",
+          "used_capacity",
+          "defense",
+          "shield_kits",
+          "name",
+          "voice_unit",
+          "voice_enabled",
+          "parts"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded (the title screen)."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local pod = assert(game.player.ridepod_get())\nprint(pod.fuel, \"/\", pod.max_fuel)",
+      "moonmod_notes": "CUserDataManager::robo_data (ROBO_DATA hp, parts, shield_kit_num, voice flags), CheckNowRoboUseCapacity, ROBO_DATA::GetDefenceVol.",
+      "source": "MoonMod docs/api/player.md#ridepod-and-monster-badges-chronicle-two; ports/chronicle-two/moonfactory-chronicle-two.patch GetRidepod",
+      "confidence": "from_code"
+    },
+    {
+      "name": "player.ridepod_set",
+      "summary": "Adjust the ridepod's energy, capacity, shield kits, voice, or swap its fitted parts.",
+      "description": "Takes a non-empty table of any of: max_fuel (above 0, at most 99999; current is clamped to it), fuel (0 and up, clamped to max), restore (added, clamped), shield_kits (0-999; defence follows), voice_enabled / voice_unit (booleans; given together, both take voice_enabled's value), parts {arm, body, leg, battery (or pack)} each a stable item id or item number. A part must be owned in the inventory with the matching part type; the game's equipment swap fits it and puts the old part in the inventory. Fields apply in that order; a failing part leaves the earlier changes made. Persists in the save.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "What to change.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "fuel": {
+                "type": "number"
+              },
+              "restore": {
+                "type": "number"
+              },
+              "max_fuel": {
+                "type": "number"
+              },
+              "shield_kits": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 999
+              },
+              "voice_enabled": {
+                "type": "boolean"
+              },
+              "voice_unit": {
+                "type": "boolean"
+              },
+              "parts": {
+                "type": "object",
+                "minProperties": 1,
+                "properties": {
+                  "arm": {
+                    "type": [
+                      "string",
+                      "integer"
+                    ]
+                  },
+                  "body": {
+                    "type": [
+                      "string",
+                      "integer"
+                    ]
+                  },
+                  "leg": {
+                    "type": [
+                      "string",
+                      "integer"
+                    ]
+                  },
+                  "battery": {
+                    "type": [
+                      "string",
+                      "integer"
+                    ]
+                  },
+                  "pack": {
+                    "type": [
+                      "string",
+                      "integer"
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "previous": {
+            "type": "object",
+            "properties": {
+              "fuel": {
+                "type": "number"
+              },
+              "max_fuel": {
+                "type": "number"
+              },
+              "core_capacity": {
+                "type": "integer"
+              },
+              "used_capacity": {
+                "type": "integer"
+              },
+              "defense": {
+                "type": "integer"
+              },
+              "shield_kits": {
+                "type": "integer"
+              },
+              "name": {
+                "type": "string"
+              },
+              "voice_unit": {
+                "type": "boolean"
+              },
+              "voice_enabled": {
+                "type": "boolean"
+              },
+              "parts": {
+                "type": "object",
+                "properties": {
+                  "arm": {
+                    "type": "object",
+                    "properties": {
+                      "slot": {
+                        "type": "string"
+                      },
+                      "item_no": {
+                        "type": "integer"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "used_type": {
+                        "type": "integer"
+                      },
+                      "item_type": {
+                        "type": "integer"
+                      },
+                      "defence": {
+                        "type": "integer"
+                      },
+                      "energy": {
+                        "type": "object",
+                        "properties": {
+                          "now": {
+                            "type": "number"
+                          },
+                          "max": {
+                            "type": "number"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "durability": {
+                        "type": "object",
+                        "properties": {
+                          "now": {
+                            "type": "number"
+                          },
+                          "max": {
+                            "type": "number"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "use_capacity": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "slot",
+                      "item_no"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "body": {
+                    "type": "object",
+                    "properties": {
+                      "slot": {
+                        "type": "string"
+                      },
+                      "item_no": {
+                        "type": "integer"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "used_type": {
+                        "type": "integer"
+                      },
+                      "item_type": {
+                        "type": "integer"
+                      },
+                      "defence": {
+                        "type": "integer"
+                      },
+                      "energy": {
+                        "type": "object",
+                        "properties": {
+                          "now": {
+                            "type": "number"
+                          },
+                          "max": {
+                            "type": "number"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "durability": {
+                        "type": "object",
+                        "properties": {
+                          "now": {
+                            "type": "number"
+                          },
+                          "max": {
+                            "type": "number"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "use_capacity": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "slot",
+                      "item_no"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "leg": {
+                    "type": "object",
+                    "properties": {
+                      "slot": {
+                        "type": "string"
+                      },
+                      "item_no": {
+                        "type": "integer"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "used_type": {
+                        "type": "integer"
+                      },
+                      "item_type": {
+                        "type": "integer"
+                      },
+                      "defence": {
+                        "type": "integer"
+                      },
+                      "energy": {
+                        "type": "object",
+                        "properties": {
+                          "now": {
+                            "type": "number"
+                          },
+                          "max": {
+                            "type": "number"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "durability": {
+                        "type": "object",
+                        "properties": {
+                          "now": {
+                            "type": "number"
+                          },
+                          "max": {
+                            "type": "number"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "use_capacity": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "slot",
+                      "item_no"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "battery": {
+                    "type": "object",
+                    "properties": {
+                      "slot": {
+                        "type": "string"
+                      },
+                      "item_no": {
+                        "type": "integer"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "used_type": {
+                        "type": "integer"
+                      },
+                      "item_type": {
+                        "type": "integer"
+                      },
+                      "defence": {
+                        "type": "integer"
+                      },
+                      "energy": {
+                        "type": "object",
+                        "properties": {
+                          "now": {
+                            "type": "number"
+                          },
+                          "max": {
+                            "type": "number"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "durability": {
+                        "type": "object",
+                        "properties": {
+                          "now": {
+                            "type": "number"
+                          },
+                          "max": {
+                            "type": "number"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "use_capacity": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "slot",
+                      "item_no"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "arm",
+                  "body",
+                  "leg",
+                  "battery"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "fuel",
+              "max_fuel",
+              "core_capacity",
+              "used_capacity",
+              "defense",
+              "shield_kits",
+              "name",
+              "voice_unit",
+              "voice_enabled",
+              "parts"
+            ],
+            "additionalProperties": false
+          },
+          "ridepod": {
+            "type": "object",
+            "properties": {
+              "fuel": {
+                "type": "number"
+              },
+              "max_fuel": {
+                "type": "number"
+              },
+              "core_capacity": {
+                "type": "integer"
+              },
+              "used_capacity": {
+                "type": "integer"
+              },
+              "defense": {
+                "type": "integer"
+              },
+              "shield_kits": {
+                "type": "integer"
+              },
+              "name": {
+                "type": "string"
+              },
+              "voice_unit": {
+                "type": "boolean"
+              },
+              "voice_enabled": {
+                "type": "boolean"
+              },
+              "parts": {
+                "type": "object",
+                "properties": {
+                  "arm": {
+                    "type": "object",
+                    "properties": {
+                      "slot": {
+                        "type": "string"
+                      },
+                      "item_no": {
+                        "type": "integer"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "used_type": {
+                        "type": "integer"
+                      },
+                      "item_type": {
+                        "type": "integer"
+                      },
+                      "defence": {
+                        "type": "integer"
+                      },
+                      "energy": {
+                        "type": "object",
+                        "properties": {
+                          "now": {
+                            "type": "number"
+                          },
+                          "max": {
+                            "type": "number"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "durability": {
+                        "type": "object",
+                        "properties": {
+                          "now": {
+                            "type": "number"
+                          },
+                          "max": {
+                            "type": "number"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "use_capacity": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "slot",
+                      "item_no"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "body": {
+                    "type": "object",
+                    "properties": {
+                      "slot": {
+                        "type": "string"
+                      },
+                      "item_no": {
+                        "type": "integer"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "used_type": {
+                        "type": "integer"
+                      },
+                      "item_type": {
+                        "type": "integer"
+                      },
+                      "defence": {
+                        "type": "integer"
+                      },
+                      "energy": {
+                        "type": "object",
+                        "properties": {
+                          "now": {
+                            "type": "number"
+                          },
+                          "max": {
+                            "type": "number"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "durability": {
+                        "type": "object",
+                        "properties": {
+                          "now": {
+                            "type": "number"
+                          },
+                          "max": {
+                            "type": "number"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "use_capacity": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "slot",
+                      "item_no"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "leg": {
+                    "type": "object",
+                    "properties": {
+                      "slot": {
+                        "type": "string"
+                      },
+                      "item_no": {
+                        "type": "integer"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "used_type": {
+                        "type": "integer"
+                      },
+                      "item_type": {
+                        "type": "integer"
+                      },
+                      "defence": {
+                        "type": "integer"
+                      },
+                      "energy": {
+                        "type": "object",
+                        "properties": {
+                          "now": {
+                            "type": "number"
+                          },
+                          "max": {
+                            "type": "number"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "durability": {
+                        "type": "object",
+                        "properties": {
+                          "now": {
+                            "type": "number"
+                          },
+                          "max": {
+                            "type": "number"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "use_capacity": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "slot",
+                      "item_no"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "battery": {
+                    "type": "object",
+                    "properties": {
+                      "slot": {
+                        "type": "string"
+                      },
+                      "item_no": {
+                        "type": "integer"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "used_type": {
+                        "type": "integer"
+                      },
+                      "item_type": {
+                        "type": "integer"
+                      },
+                      "defence": {
+                        "type": "integer"
+                      },
+                      "energy": {
+                        "type": "object",
+                        "properties": {
+                          "now": {
+                            "type": "number"
+                          },
+                          "max": {
+                            "type": "number"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "durability": {
+                        "type": "object",
+                        "properties": {
+                          "now": {
+                            "type": "number"
+                          },
+                          "max": {
+                            "type": "number"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "use_capacity": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "slot",
+                      "item_no"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "arm",
+                  "body",
+                  "leg",
+                  "battery"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "fuel",
+              "max_fuel",
+              "core_capacity",
+              "used_capacity",
+              "defense",
+              "shield_kits",
+              "name",
+              "voice_unit",
+              "voice_enabled",
+              "parts"
+            ],
+            "additionalProperties": false
+          },
+          "changed": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "previous",
+          "ridepod",
+          "changed"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "An empty table or an unknown field; a value of the wrong type or out of range; an unknown part slot or item."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded (the title screen)."
+        },
+        {
+          "code": "failed",
+          "when": "The part is not owned in the inventory, or the swap did not fit it."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "assert(game.player.ridepod_set({restore = 200, shield_kits = 3}))",
+      "moonmod_notes": "Writes ROBO_DATA fields; parts through GameDataSwap between CUserDataManager::used_data and robo_data.parts.",
+      "source": "MoonMod docs/api/player.md#ridepod-and-monster-badges-chronicle-two; ports/chronicle-two/moonfactory-chronicle-two.patch SetRidepod",
+      "confidence": "from_code"
+    },
+    {
+      "name": "player.transform_get",
+      "summary": "Read Monica's monster badges: levels, experience, unlocks and the active form.",
+      "description": "Takes no arguments. Returns the active monster id, how many badges are unlocked, and all 64 badges with monster id, enabled, active_form, level, class level, progress, degree, experience and its threshold, hp, attack, defense and class-change eligibility.",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [
+        "dc2"
+      ],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "active_monster_id": {
+            "type": "integer"
+          },
+          "unlocked_count": {
+            "type": "integer"
+          },
+          "badges": {
+            "type": "array",
+            "minItems": 64,
+            "maxItems": 64,
+            "items": {
+              "type": "object",
+              "properties": {
+                "badge": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 64
+                },
+                "monster_id": {
+                  "type": "integer"
+                },
+                "enabled": {
+                  "type": "boolean"
+                },
+                "active_form": {
+                  "type": "boolean"
+                },
+                "level": {
+                  "type": "integer"
+                },
+                "class_level": {
+                  "type": "integer"
+                },
+                "progress": {
+                  "type": "number"
+                },
+                "degree": {
+                  "type": "integer"
+                },
+                "experience": {
+                  "type": "number"
+                },
+                "experience_max": {
+                  "type": "number"
+                },
+                "hp": {
+                  "type": "number"
+                },
+                "max_hp": {
+                  "type": "number"
+                },
+                "attack": {
+                  "type": "integer"
+                },
+                "defense": {
+                  "type": "integer"
+                },
+                "can_class_change": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "badge",
+                "monster_id",
+                "enabled",
+                "level",
+                "experience",
+                "experience_max"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "active_monster_id",
+          "unlocked_count",
+          "badges"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded (the title screen)."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "for _, b in ipairs(assert(game.player.transform_get()).badges) do\n  if b.enabled then print(b.badge, b.monster_id, b.level) end\nend",
+      "moonmod_notes": "CUserDataManager::monster_box.monster[0..63] (MOS_CHANGE_PARAM) and monster_id.",
+      "source": "MoonMod docs/api/player.md#ridepod-and-monster-badges-chronicle-two; ports/chronicle-two/moonfactory-chronicle-two.patch GetTransform",
+      "confidence": "from_code"
+    },
+    {
+      "name": "player.transform_set",
+      "summary": "Adjust one monster badge's unlock, level or experience.",
+      "description": "Takes exactly one of badge (1-64) or monster_id, and at least one of enabled, level (0-98) or experience (0-999999). level recomputes the experience threshold (level x 100 + 100, plus 25 per level past 49) and clamps experience to it; experience is clamped to the threshold. This changes saved badge state, not a live transformation.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc2"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "Which badge, and what to change.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "badge": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 64
+              },
+              "monster_id": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 32767
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "level": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 98
+              },
+              "experience": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 999999
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "previous": {
+            "type": "object",
+            "properties": {
+              "badge": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 64
+              },
+              "monster_id": {
+                "type": "integer"
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "active_form": {
+                "type": "boolean"
+              },
+              "level": {
+                "type": "integer"
+              },
+              "class_level": {
+                "type": "integer"
+              },
+              "progress": {
+                "type": "number"
+              },
+              "degree": {
+                "type": "integer"
+              },
+              "experience": {
+                "type": "number"
+              },
+              "experience_max": {
+                "type": "number"
+              },
+              "hp": {
+                "type": "number"
+              },
+              "max_hp": {
+                "type": "number"
+              },
+              "attack": {
+                "type": "integer"
+              },
+              "defense": {
+                "type": "integer"
+              },
+              "can_class_change": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "badge",
+              "monster_id",
+              "enabled",
+              "level",
+              "experience",
+              "experience_max"
+            ],
+            "additionalProperties": false
+          },
+          "badge": {
+            "type": "object",
+            "properties": {
+              "badge": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 64
+              },
+              "monster_id": {
+                "type": "integer"
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "active_form": {
+                "type": "boolean"
+              },
+              "level": {
+                "type": "integer"
+              },
+              "class_level": {
+                "type": "integer"
+              },
+              "progress": {
+                "type": "number"
+              },
+              "degree": {
+                "type": "integer"
+              },
+              "experience": {
+                "type": "number"
+              },
+              "experience_max": {
+                "type": "number"
+              },
+              "hp": {
+                "type": "number"
+              },
+              "max_hp": {
+                "type": "number"
+              },
+              "attack": {
+                "type": "integer"
+              },
+              "defense": {
+                "type": "integer"
+              },
+              "can_class_change": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "badge",
+              "monster_id",
+              "enabled",
+              "level",
+              "experience",
+              "experience_max"
+            ],
+            "additionalProperties": false
+          },
+          "changed": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "previous",
+          "badge",
+          "changed"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Neither or both of badge and monster_id; none of enabled, level, experience; an unknown field; a value out of range."
+        },
+        {
+          "code": "failed",
+          "when": "No save is loaded (the title screen)."
+        },
+        {
+          "code": "failed",
+          "when": "No badge has that monster id."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "assert(game.player.transform_set({badge = 3, enabled = true, level = 10}))",
+      "moonmod_notes": "Writes MOS_CHANGE_PARAM enable, level and abs (experience gauge) directly.",
+      "source": "MoonMod docs/api/player.md#ridepod-and-monster-badges-chronicle-two; ports/chronicle-two/moonfactory-chronicle-two.patch SetTransform",
+      "confidence": "from_code"
+    },
+    {
+      "name": "player.effects_take",
+      "summary": "Co-op: the shots, spells, blade trails, thrown items, sounds and lifts this game's hero made since the last call.",
+      "description": "Takes no arguments. Returns, oldest first, every effect the hero made since the previous call and forgets them: for each its kind, position, direction and kind-specific value, amount, target and frames. Meant to be sent to the other games and drawn there with world.avatar_effect (which strikes nothing).",
+      "phase": "any",
+      "permission": "game.read",
+      "games": [],
+      "args": [],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "effects": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 11,
+                  "description": "1 gun, 2 machine gun, 3 grenade, 4 laser, 5 magic, 6 blade trail, 7 rocket, 8 thrown item, 9 sound, 10 looped sound, 11 monster lift/throw/put down."
+                },
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                },
+                "z": {
+                  "type": "number"
+                },
+                "dx": {
+                  "type": "number"
+                },
+                "dy": {
+                  "type": "number"
+                },
+                "dz": {
+                  "type": "number"
+                },
+                "value": {
+                  "type": "integer",
+                  "description": "Kind-specific: laser look, magic effect base, trail length, item_no, sound number, monster_id."
+                },
+                "amount": {
+                  "type": "number",
+                  "description": "Kind-specific: tint, fade steps, throw phase (0 held, 1 thrown, 2 put away), loop frames."
+                },
+                "target": {
+                  "type": "integer",
+                  "description": "The monster's scene slot aimed at or lifted, -1 for none."
+                },
+                "frame0": {
+                  "type": "string",
+                  "description": "A trail's first frame, a sound bank, or the lifting frame."
+                },
+                "frame1": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "x",
+                "y",
+                "z",
+                "dx",
+                "dy",
+                "dz",
+                "value",
+                "amount",
+                "target"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "effects"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "Any argument is passed."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "local taken = assert(game.player.effects_take())\nfor _, e in ipairs(taken.effects) do print(e.kind, e.x, e.z) end",
+      "moonmod_notes": "TakeHeroEffects drains the HeroFired / HeroLifted / HeroReleased queue fed by actscript.cpp and actionchara.cpp (coop_world_moonmod.cpp).",
+      "source": "ports/chronicle-two/moonfactory-chronicle-two.patch EffectsTakeCall, HeroShot",
+      "confidence": "from_code"
+    }
+  ],
+  "events": [
+    {
+      "name": "game.player.move",
+      "summary": "A mod move (player.moves_set) started: its id, the mod that set it and the character.",
+      "games": [
+        "dc1"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string",
+            "description": "The mod whose move it is."
+          },
+          "character": {
+            "type": "string"
+          },
+          "cancel": {
+            "type": "boolean",
+            "description": "An evade that cut an attack short."
+          },
+          "variant": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "1-based variant that played, or null."
+          },
+          "frames": {
+            "type": "integer",
+            "description": "Steps the move runs."
+          }
+        },
+        "required": [
+          "id",
+          "owner",
+          "character",
+          "cancel",
+          "variant",
+          "frames"
+        ],
+        "additionalProperties": false
+      },
+      "when": "As a mod move starts (by its trigger or player.move_play), queued to every mod; filter on owner."
+    },
+    {
+      "name": "game.player.thirst_changed",
+      "summary": "The active character's Chronicle water gauge changed, drained empty, or was restored.",
+      "games": [
+        "dc1"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "character": {
+            "type": "string"
+          },
+          "character_id": {
+            "type": "integer"
+          },
+          "previous_water": {
+            "type": "number"
+          },
+          "water": {
+            "type": "number"
+          },
+          "max_water": {
+            "type": "number"
+          },
+          "drain_per_frame": {
+            "type": "number",
+            "description": "Water lost each frame now (0 when not draining)."
+          },
+          "drained_out": {
+            "type": "boolean",
+            "description": "The gauge is empty."
+          },
+          "dried_out": {
+            "type": "boolean",
+            "description": "This change emptied it."
+          },
+          "source": {
+            "enum": [
+              "api",
+              "native"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "description": "'set' or 'restore' for api; the game's cause for native."
+          },
+          "frame": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "character",
+          "character_id",
+          "previous_water",
+          "water",
+          "max_water",
+          "drain_per_frame",
+          "drained_out",
+          "dried_out",
+          "source",
+          "reason",
+          "frame"
+        ],
+        "additionalProperties": false
+      },
+      "when": "After a player.set water or player.thirst_set call that changed the gauge (source 'api'), and when MoonMod's once-per-pump poll sees the native gauge cross a whole unit or dry out (source 'native'; a change that starts and ends between two pumps is not seen). Every mod."
+    },
+    {
+      "name": "game.player.guarded",
+      "summary": "A fatal hit left a character on 1 HP and spent one of its player.fatal_guard charges.",
+      "games": [
+        "dc1"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "character": {
+            "type": "string"
+          },
+          "charges": {
+            "type": "integer",
+            "description": "Charges left."
+          }
+        },
+        "required": [
+          "character",
+          "charges"
+        ],
+        "additionalProperties": false
+      },
+      "when": "When a player.fatal_guard charge turns a fatal hit into 1 HP, after the charge is spent; every mod."
+    },
+    {
+      "name": "game.player.critical",
+      "summary": "A Chronicle critical move began on an enemy: {id, owner, kind (backstab or riposte), entity, native_model_id, hold}.",
+      "games": [
+        "dc1"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "backstab",
+              "riposte"
+            ]
+          },
+          "entity": {
+            "type": "string",
+            "description": "A generation-checked entity handle naming a monster on the current floor."
+          },
+          "native_model_id": {
+            "type": "integer"
+          },
+          "hold": {
+            "type": "integer",
+            "description": "Steps the enemy is held."
+          }
+        },
+        "required": [
+          "id",
+          "owner",
+          "kind",
+          "entity",
+          "hold"
+        ],
+        "additionalProperties": false
+      },
+      "when": "As a critical move begins on an enemy (after it is turned and its pair motion set), queued to every mod; filter on owner."
+    },
+    {
+      "name": "game.player.hit",
+      "summary": "A hit reached the active Chronicle player: {character, entity, kind, damage, incoming, blocked, parried, broke, poised, angle, gauge}.",
+      "games": [
+        "dc1"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "character": {
+            "type": "string"
+          },
+          "entity": {
+            "type": "string",
+            "description": "The attacker, when a monster landed it."
+          },
+          "kind": {
+            "enum": [
+              "light",
+              "heavy",
+              "trap",
+              "other"
+            ]
+          },
+          "damage": {
+            "type": "integer",
+            "description": "What got through, before player damage formulas and fatal_guard."
+          },
+          "incoming": {
+            "type": "integer",
+            "description": "The hit's damage after defence."
+          },
+          "blocked": {
+            "type": "boolean"
+          },
+          "parried": {
+            "type": "boolean"
+          },
+          "broke": {
+            "type": "boolean",
+            "description": "The guard broke."
+          },
+          "poised": {
+            "type": "boolean",
+            "description": "It landed but the worn gear's poise took the stagger."
+          },
+          "angle": {
+            "type": "integer",
+            "description": "Degrees from facing to the attacker (0 ahead, 180 behind)."
+          },
+          "gauge": {
+            "type": "number",
+            "description": "The action gauge after the hit."
+          }
+        },
+        "required": [
+          "kind",
+          "damage",
+          "incoming",
+          "blocked",
+          "parried",
+          "broke",
+          "poised",
+          "angle",
+          "gauge"
+        ],
+        "additionalProperties": false
+      },
+      "when": "Every hit that reaches the active player in a dungeon, with or without guard rules, as it is resolved (before damage is applied); every mod."
+    }
+  ]
+}

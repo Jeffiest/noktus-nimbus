@@ -1,0 +1,1129 @@
+{
+  "schema_version": 1,
+  "kind": "api_domain",
+  "domain": "title",
+  "summary": "Title-menu game modes: a mod's own row on the title menu that opens a screen of text and entries (or a node sky) the mod drives.",
+  "operations": [
+    {
+      "name": "title.mode_register",
+      "summary": "Add or update this mod's title mode: a row on the title menu that opens a screen the mod drives.",
+      "description": "Adds a row under NEW GAME, LOAD and OPTION on the title menu; at most 2 mod modes exist in total. Choosing the row replaces the logo and menu with the mode's screen: a heading (title), a subtitle, up to 6 info lines, a hint and up to 7 entries (or a sky page). id, label and title are required; every other field is optional and keeps its value when re-registering. Registering an id this mod already has updates that mode in place (it does not count against the limit). Up and Down move the cursor without an event (wrapping); Confirm on an enabled entry sends game.title.selected. Text is printable bytes only; the screen is driven by keyboard and controller, and on a sky page also the mouse. The mode and its screen belong to the mod: unloading the mod removes the mode, closes its screen if open, and drops any session start it had queued. Nothing is saved.",
+      "phase": "content",
+      "permission": "content.register",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "mode",
+          "required": true,
+          "description": "The mode and its first page.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "1-64 of a-z A-Z 0-9 . _ -.",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9._-]+$"
+              },
+              "label": {
+                "type": "string",
+                "description": "The title-menu row, 1-32 bytes.",
+                "minLength": 1,
+                "maxLength": 32
+              },
+              "title": {
+                "type": "string",
+                "description": "The screen's heading, 1-40 bytes.",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "subtitle": {
+                "type": "string",
+                "description": "0-64 bytes of printable text (no control characters). Glyph tokens such as {cross} draw the game font's button icons.",
+                "maxLength": 64
+              },
+              "hint": {
+                "type": "string",
+                "description": "0-64 bytes; empty shows the default Cross/Circle hint.",
+                "maxLength": 64
+              },
+              "lines": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "description": "0-64 bytes of printable text (no control characters). Glyph tokens such as {cross} draw the game font's button icons.",
+                  "maxLength": 64
+                },
+                "description": "Info lines.",
+                "maxItems": 6
+              },
+              "entries": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "Entry id: 1-64 of a-z A-Z 0-9 . _ -; not 'back' (reserved for Circle). Unique on the page.",
+                      "minLength": 1,
+                      "maxLength": 64,
+                      "pattern": "^[A-Za-z0-9._-]+$"
+                    },
+                    "label": {
+                      "type": "string",
+                      "description": "1-64 bytes of text.",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "enabled": {
+                      "type": "boolean",
+                      "description": "A disabled entry is drawn dimmed and confirming it sends nothing.",
+                      "default": true
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "label"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Menu entries; a new list resets the cursor to 0 unless cursor is given, and replaces a sky page.",
+                "maxItems": 7
+              },
+              "cursor": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "0-based entry index; clamped to the last entry."
+              },
+              "root": {
+                "type": "boolean",
+                "description": "On a root page Circle closes the screen and goes back to the title menu; on a sub-page the mod answers Circle."
+              },
+              "sky": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "groups": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "description": "1-64 of a-z A-Z 0-9 . _ -.",
+                              "minLength": 1,
+                              "maxLength": 64,
+                              "pattern": "^[A-Za-z0-9._-]+$"
+                            },
+                            "name": {
+                              "type": "string",
+                              "description": "1-32 bytes.",
+                              "minLength": 1,
+                              "maxLength": 32
+                            },
+                            "x": {
+                              "type": "number",
+                              "minimum": -8000,
+                              "maximum": 8000,
+                              "description": "Sky units, -8000..8000; 640 units span the screen."
+                            },
+                            "y": {
+                              "type": "number",
+                              "minimum": -8000,
+                              "maximum": 8000,
+                              "description": "Sky units, -8000..8000; 640 units span the screen."
+                            },
+                            "colour": {
+                              "type": "array",
+                              "items": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 255
+                              },
+                              "description": "{r, g, b}, each 0-255.",
+                              "minItems": 3,
+                              "maxItems": 3
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name",
+                            "x",
+                            "y"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "description": "Constellations, ids unique.",
+                        "minItems": 1,
+                        "maxItems": 16
+                      },
+                      "nodes": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "description": "1-64 of a-z A-Z 0-9 . _ -.",
+                              "minLength": 1,
+                              "maxLength": 64,
+                              "pattern": "^[A-Za-z0-9._-]+$"
+                            },
+                            "group": {
+                              "type": "string",
+                              "description": "A group id of this sky."
+                            },
+                            "x": {
+                              "type": "number",
+                              "minimum": -8000,
+                              "maximum": 8000,
+                              "description": "Sky units, -8000..8000; 640 units span the screen."
+                            },
+                            "y": {
+                              "type": "number",
+                              "minimum": -8000,
+                              "maximum": 8000,
+                              "description": "Sky units, -8000..8000; 640 units span the screen."
+                            },
+                            "label": {
+                              "type": "string",
+                              "description": "1-32 bytes.",
+                              "minLength": 1,
+                              "maxLength": 32
+                            },
+                            "rank": {
+                              "type": "string",
+                              "maxLength": 12
+                            },
+                            "icon": {
+                              "type": "string",
+                              "description": "A HUD icon name (heart, sword, flask, drop, crystal, map, shield, freeze, stamina, poison, curse, goo) or a registered png path.",
+                              "maxLength": 240
+                            },
+                            "title": {
+                              "type": "string",
+                              "maxLength": 64
+                            },
+                            "tag": {
+                              "type": "string",
+                              "maxLength": 32
+                            },
+                            "text": {
+                              "type": "string",
+                              "maxLength": 160
+                            },
+                            "needs": {
+                              "type": "string",
+                              "maxLength": 96
+                            },
+                            "cost": {
+                              "type": "string",
+                              "maxLength": 48
+                            },
+                            "state": {
+                              "enum": [
+                                "locked",
+                                "open",
+                                "owned"
+                              ]
+                            },
+                            "on": {
+                              "type": "boolean",
+                              "description": "false dims an owned node."
+                            },
+                            "keystone": {
+                              "type": "boolean",
+                              "description": "Drawn as a larger, crowned ring."
+                            },
+                            "links": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "description": "A node id of this sky."
+                              },
+                              "description": "Dotted lines to other nodes.",
+                              "maxItems": 4
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "group",
+                            "x",
+                            "y",
+                            "label"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "description": "Nodes, ids unique.",
+                        "minItems": 1,
+                        "maxItems": 200
+                      },
+                      "texts": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "text": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 32
+                            },
+                            "x": {
+                              "type": "number",
+                              "minimum": -8000,
+                              "maximum": 8000,
+                              "description": "Sky units, -8000..8000; 640 units span the screen."
+                            },
+                            "y": {
+                              "type": "number",
+                              "minimum": -8000,
+                              "maximum": 8000,
+                              "description": "Sky units, -8000..8000; 640 units span the screen."
+                            },
+                            "colour": {
+                              "type": "array",
+                              "items": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 255
+                              },
+                              "description": "{r, g, b}, each 0-255.",
+                              "minItems": 3,
+                              "maxItems": 3
+                            }
+                          },
+                          "required": [
+                            "text",
+                            "x",
+                            "y"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "maxItems": 24
+                      },
+                      "top": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 64
+                        },
+                        "description": "Lines at the top right.",
+                        "maxItems": 3
+                      },
+                      "cursor": {
+                        "type": "string",
+                        "description": "Node id to put the cursor on; default: the node it was on, else the first."
+                      }
+                    },
+                    "required": [
+                      "groups",
+                      "nodes"
+                    ],
+                    "additionalProperties": false,
+                    "description": "A panning node-sky page in place of the entry list. Checked whole."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "A sky page, or null to go back to a list."
+              }
+            },
+            "required": [
+              "id",
+              "label",
+              "title"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Qualified id <mod-id>:<local id>."
+          },
+          "local_id": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string",
+            "description": "The owning mod."
+          },
+          "label": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "subtitle": {
+            "type": "string"
+          },
+          "hint": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "enabled": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "label",
+                "enabled"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "cursor": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "root": {
+            "type": "boolean"
+          },
+          "open": {
+            "type": "boolean",
+            "description": "Whether the mode's screen is open now."
+          },
+          "sky": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "nodes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Node count."
+                  },
+                  "cursor": {
+                    "oneOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Cursor node id."
+                  }
+                },
+                "required": [
+                  "nodes",
+                  "cursor"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "local_id",
+          "owner",
+          "label",
+          "title",
+          "subtitle",
+          "hint",
+          "lines",
+          "entries",
+          "cursor",
+          "root",
+          "open",
+          "sky"
+        ],
+        "description": "The mode as it now stands."
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "id missing or not 1-64 of [A-Za-z0-9._-]; label or title missing; an unknown field; any text over its limit or with control characters; more than 6 lines or 7 entries; an entry id that is 'back', repeated or malformed; cursor negative; root not a boolean; a malformed sky (see the sky schema)."
+        },
+        {
+          "code": "failed",
+          "when": "A new mode would make more than 2 mod title modes."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": {
+        "kind": "title_mode",
+        "example": {
+          "schema_version": 2,
+          "kind": "title_mode",
+          "id": "gauntlet",
+          "label": "Dark Genie's Gauntlet",
+          "title": "DARK GENIE'S GAUNTLET",
+          "subtitle": "Five biomes. No saves.",
+          "hint": "",
+          "lines": [
+            "Moon Shards 12"
+          ],
+          "entries": [
+            {
+              "id": "start",
+              "label": "Start Run"
+            },
+            {
+              "id": "records",
+              "label": "Records",
+              "enabled": false
+            }
+          ],
+          "root": true
+        },
+        "note": "Only the static first page fits a file; later pages are set by script with title.mode_set."
+      },
+      "example": "assert(game.title.mode_register({\n  id = \"gauntlet\", label = \"Dark Genie's Gauntlet\", title = \"DARK GENIE'S GAUNTLET\",\n  subtitle = \"Five biomes. No saves.\", lines = {\"Moon Shards 12\"},\n  entries = {{id = \"start\", label = \"Start Run\"}, {id = \"records\", label = \"Records\", enabled = false}},\n  root = true,\n}))",
+      "moonmod_notes": "Kept in MoonMod's own title-mode list (RegisterTitleMode/ReadPage); the title loop draws the extra rows and hands input to HandleTitleModeInput while a mode's screen is open.",
+      "source": "MoonMod docs/api/world.md#title-modes-and-sandbox-sessions-title-session-chronicle; Gauntlet-build Chronicle port/src/moonmod/title_modes.cpp RegisterTitleMode",
+      "confidence": "from_code"
+    },
+    {
+      "name": "title.mode_set",
+      "summary": "Change this mod's title mode screen: heading, info lines, entries, cursor, root flag or sky page.",
+      "description": "Changes any page field of a mode this mod owns; fields left out keep their value. A new entries list resets the cursor to 0 unless cursor is also given, and turns a sky page back into a list; a sky replaces the list with a panning node sky (the D-pad moves to the nearest node, L2/R2 jump between constellations, Triangle toggles the whole-sky map, all without events). A new sky keeps the cursor on the same node id and keeps the map view. The cursor is clamped to the last entry. Calling it also resets the count of unanswered Circle presses on a sub-page (after three unanswered, Circle leaves the screen anyway). The change is checked whole: on any error nothing changes.",
+      "phase": "any",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "page",
+          "required": true,
+          "description": "The mode and the fields to change.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "The mode's local id (or its qualified id).",
+                "minLength": 1
+              },
+              "label": {
+                "type": "string",
+                "description": "The title-menu row, 1-32 bytes.",
+                "minLength": 1,
+                "maxLength": 32
+              },
+              "title": {
+                "type": "string",
+                "description": "The screen's heading, 1-40 bytes.",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "subtitle": {
+                "type": "string",
+                "description": "0-64 bytes of printable text (no control characters). Glyph tokens such as {cross} draw the game font's button icons.",
+                "maxLength": 64
+              },
+              "hint": {
+                "type": "string",
+                "description": "0-64 bytes; empty shows the default Cross/Circle hint.",
+                "maxLength": 64
+              },
+              "lines": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "description": "0-64 bytes of printable text (no control characters). Glyph tokens such as {cross} draw the game font's button icons.",
+                  "maxLength": 64
+                },
+                "description": "Info lines.",
+                "maxItems": 6
+              },
+              "entries": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "Entry id: 1-64 of a-z A-Z 0-9 . _ -; not 'back' (reserved for Circle). Unique on the page.",
+                      "minLength": 1,
+                      "maxLength": 64,
+                      "pattern": "^[A-Za-z0-9._-]+$"
+                    },
+                    "label": {
+                      "type": "string",
+                      "description": "1-64 bytes of text.",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "enabled": {
+                      "type": "boolean",
+                      "description": "A disabled entry is drawn dimmed and confirming it sends nothing.",
+                      "default": true
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "label"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Menu entries; a new list resets the cursor to 0 unless cursor is given, and replaces a sky page.",
+                "maxItems": 7
+              },
+              "cursor": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "0-based entry index; clamped to the last entry."
+              },
+              "root": {
+                "type": "boolean",
+                "description": "On a root page Circle closes the screen and goes back to the title menu; on a sub-page the mod answers Circle."
+              },
+              "sky": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "groups": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "description": "1-64 of a-z A-Z 0-9 . _ -.",
+                              "minLength": 1,
+                              "maxLength": 64,
+                              "pattern": "^[A-Za-z0-9._-]+$"
+                            },
+                            "name": {
+                              "type": "string",
+                              "description": "1-32 bytes.",
+                              "minLength": 1,
+                              "maxLength": 32
+                            },
+                            "x": {
+                              "type": "number",
+                              "minimum": -8000,
+                              "maximum": 8000,
+                              "description": "Sky units, -8000..8000; 640 units span the screen."
+                            },
+                            "y": {
+                              "type": "number",
+                              "minimum": -8000,
+                              "maximum": 8000,
+                              "description": "Sky units, -8000..8000; 640 units span the screen."
+                            },
+                            "colour": {
+                              "type": "array",
+                              "items": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 255
+                              },
+                              "description": "{r, g, b}, each 0-255.",
+                              "minItems": 3,
+                              "maxItems": 3
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name",
+                            "x",
+                            "y"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "description": "Constellations, ids unique.",
+                        "minItems": 1,
+                        "maxItems": 16
+                      },
+                      "nodes": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "description": "1-64 of a-z A-Z 0-9 . _ -.",
+                              "minLength": 1,
+                              "maxLength": 64,
+                              "pattern": "^[A-Za-z0-9._-]+$"
+                            },
+                            "group": {
+                              "type": "string",
+                              "description": "A group id of this sky."
+                            },
+                            "x": {
+                              "type": "number",
+                              "minimum": -8000,
+                              "maximum": 8000,
+                              "description": "Sky units, -8000..8000; 640 units span the screen."
+                            },
+                            "y": {
+                              "type": "number",
+                              "minimum": -8000,
+                              "maximum": 8000,
+                              "description": "Sky units, -8000..8000; 640 units span the screen."
+                            },
+                            "label": {
+                              "type": "string",
+                              "description": "1-32 bytes.",
+                              "minLength": 1,
+                              "maxLength": 32
+                            },
+                            "rank": {
+                              "type": "string",
+                              "maxLength": 12
+                            },
+                            "icon": {
+                              "type": "string",
+                              "description": "A HUD icon name (heart, sword, flask, drop, crystal, map, shield, freeze, stamina, poison, curse, goo) or a registered png path.",
+                              "maxLength": 240
+                            },
+                            "title": {
+                              "type": "string",
+                              "maxLength": 64
+                            },
+                            "tag": {
+                              "type": "string",
+                              "maxLength": 32
+                            },
+                            "text": {
+                              "type": "string",
+                              "maxLength": 160
+                            },
+                            "needs": {
+                              "type": "string",
+                              "maxLength": 96
+                            },
+                            "cost": {
+                              "type": "string",
+                              "maxLength": 48
+                            },
+                            "state": {
+                              "enum": [
+                                "locked",
+                                "open",
+                                "owned"
+                              ]
+                            },
+                            "on": {
+                              "type": "boolean",
+                              "description": "false dims an owned node."
+                            },
+                            "keystone": {
+                              "type": "boolean",
+                              "description": "Drawn as a larger, crowned ring."
+                            },
+                            "links": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "description": "A node id of this sky."
+                              },
+                              "description": "Dotted lines to other nodes.",
+                              "maxItems": 4
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "group",
+                            "x",
+                            "y",
+                            "label"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "description": "Nodes, ids unique.",
+                        "minItems": 1,
+                        "maxItems": 200
+                      },
+                      "texts": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "text": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 32
+                            },
+                            "x": {
+                              "type": "number",
+                              "minimum": -8000,
+                              "maximum": 8000,
+                              "description": "Sky units, -8000..8000; 640 units span the screen."
+                            },
+                            "y": {
+                              "type": "number",
+                              "minimum": -8000,
+                              "maximum": 8000,
+                              "description": "Sky units, -8000..8000; 640 units span the screen."
+                            },
+                            "colour": {
+                              "type": "array",
+                              "items": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 255
+                              },
+                              "description": "{r, g, b}, each 0-255.",
+                              "minItems": 3,
+                              "maxItems": 3
+                            }
+                          },
+                          "required": [
+                            "text",
+                            "x",
+                            "y"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "maxItems": 24
+                      },
+                      "top": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 64
+                        },
+                        "description": "Lines at the top right.",
+                        "maxItems": 3
+                      },
+                      "cursor": {
+                        "type": "string",
+                        "description": "Node id to put the cursor on; default: the node it was on, else the first."
+                      }
+                    },
+                    "required": [
+                      "groups",
+                      "nodes"
+                    ],
+                    "additionalProperties": false,
+                    "description": "A panning node-sky page in place of the entry list. Checked whole."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "A sky page, or null to go back to a list."
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Qualified id <mod-id>:<local id>."
+          },
+          "local_id": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string",
+            "description": "The owning mod."
+          },
+          "label": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "subtitle": {
+            "type": "string"
+          },
+          "hint": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "enabled": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "label",
+                "enabled"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "cursor": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "root": {
+            "type": "boolean"
+          },
+          "open": {
+            "type": "boolean",
+            "description": "Whether the mode's screen is open now."
+          },
+          "sky": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "nodes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Node count."
+                  },
+                  "cursor": {
+                    "oneOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Cursor node id."
+                  }
+                },
+                "required": [
+                  "nodes",
+                  "cursor"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "local_id",
+          "owner",
+          "label",
+          "title",
+          "subtitle",
+          "hint",
+          "lines",
+          "entries",
+          "cursor",
+          "root",
+          "open",
+          "sky"
+        ],
+        "description": "The mode as it now stands."
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "id missing; an unknown field; any field out of its limits (as title.mode_register); a sky with a missing or repeated id, a node naming no group or linking to an unknown node, more than 16 groups, 200 nodes, 24 texts, 3 top lines or 4 links."
+        },
+        {
+          "code": "failed",
+          "when": "No title mode with that id belongs to this mod."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "game.title.mode_set({id = \"gauntlet\", lines = {\"Best run: floor 9\"},\n  entries = {{id = \"back_to_menu\", label = \"Back\"}}, root = false})",
+      "moonmod_notes": "Edits the mode record in place (SetTitleMode -> ReadPage/ReadSky); the title loop redraws it next frame.",
+      "source": "MoonMod docs/api/world.md#title-modes-and-sandbox-sessions-title-session-chronicle; Gauntlet-build Chronicle port/src/moonmod/title_modes.cpp SetTitleMode",
+      "confidence": "from_code"
+    },
+    {
+      "name": "title.mode_remove",
+      "summary": "Remove this mod's title mode.",
+      "description": "Removes a mode this mod owns. If its screen is open, the screen closes (the title menu returns). Unloading the mod does the same for all of its modes.",
+      "phase": "content",
+      "permission": "content.register",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "mode",
+          "required": true,
+          "description": "Which mode.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "The mode's local id (or its qualified id).",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Qualified id."
+          },
+          "removed": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "id",
+          "removed"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "No id string."
+        },
+        {
+          "code": "failed",
+          "when": "No title mode with that id belongs to this mod."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": true,
+      "declarative": null,
+      "example": "game.title.mode_remove({id = \"gauntlet\"})",
+      "moonmod_notes": "Erases the entry from MoonMod's title-mode list (RemoveTitleMode).",
+      "source": "MoonMod docs/api/world.md#title-modes-and-sandbox-sessions-title-session-chronicle; Gauntlet-build Chronicle port/src/moonmod/title_modes.cpp RemoveTitleMode",
+      "confidence": "from_code"
+    }
+  ],
+  "events": [
+    {
+      "name": "game.title.opened",
+      "summary": "The player opened this mod's title mode screen from the title menu.",
+      "games": [
+        "dc1"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "description": "The mode's local id."
+          },
+          "qualified_id": {
+            "type": "string"
+          },
+          "frame": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "mode",
+          "qualified_id",
+          "frame"
+        ]
+      },
+      "when": "Synchronously when the player chooses the mode's row on the title menu, and when the title reopens the mode's screen after a sandbox session ends. Sent only to the mod that owns the mode."
+    },
+    {
+      "name": "game.title.selected",
+      "summary": "The player confirmed an entry on this mod's title mode screen, or pressed Circle (entry 'back').",
+      "games": [
+        "dc1"
+      ],
+      "payload": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "description": "Local id."
+          },
+          "qualified_id": {
+            "type": "string"
+          },
+          "entry": {
+            "type": "string",
+            "description": "The entry id, a sky node id, or 'back' for Circle."
+          },
+          "index": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "0-based entry index (list pages, Confirm only)."
+          },
+          "closed": {
+            "type": "boolean",
+            "description": "With entry 'back': true on a root page (the screen has closed), false on a sub-page."
+          },
+          "action": {
+            "enum": [
+              "buy",
+              "toggle",
+              "rank_down",
+              "rank_up"
+            ],
+            "description": "Sky pages: Cross, Square, L1 or R1 on the cursor node."
+          },
+          "frame": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "mode",
+          "qualified_id",
+          "entry",
+          "frame"
+        ]
+      },
+      "when": "Synchronously during title input: Confirm on an enabled entry, Circle on any page, or Cross/Square/L1/R1 on a sky node (also a left click). Up/Down and sky navigation send nothing. Sent only to the owning mod."
+    }
+  ]
+}

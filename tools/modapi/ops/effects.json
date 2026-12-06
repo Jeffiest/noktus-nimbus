@@ -1,0 +1,106 @@
+{
+  "schema_version": 1,
+  "kind": "api_domain",
+  "domain": "effects",
+  "summary": "One-shot native visual effects at a point (explosions, sparkles, hit marks, smoke).",
+  "operations": [
+    {
+      "name": "effects.burst",
+      "summary": "Play one of Chronicle's own effects at a point: explosion, heal, sparks, guard or impact.",
+      "description": "Plays one of the game's own effects once at a point on the current dungeon floor: explosion (the bomb's blast), heal (the healing sparkles), sparks or guard (hit marks), impact (Osmond's bullet hit), smoke (a dust cloud: the bomb's smoke without the fire). scale 0.1..4 (default 1) sizes explosion, smoke and the hit marks. It is drawn only: it strikes nothing. Up to three bombs and sixteen hit marks play at once; a new one may cut the oldest short.",
+      "phase": "simulation",
+      "permission": "game.write",
+      "games": [
+        "dc1"
+      ],
+      "args": [
+        {
+          "name": "request",
+          "required": true,
+          "description": "What and where.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "explosion",
+                  "heal",
+                  "sparks",
+                  "guard",
+                  "impact",
+                  "smoke"
+                ]
+              },
+              "position": {
+                "type": "object",
+                "required": [
+                  "x",
+                  "y",
+                  "z"
+                ],
+                "properties": {
+                  "x": {
+                    "type": "number",
+                    "minimum": -100000,
+                    "maximum": 100000
+                  },
+                  "y": {
+                    "type": "number",
+                    "minimum": -100000,
+                    "maximum": 100000
+                  },
+                  "z": {
+                    "type": "number",
+                    "minimum": -100000,
+                    "maximum": 100000
+                  }
+                }
+              },
+              "scale": {
+                "type": "number",
+                "minimum": 0.1,
+                "maximum": 4,
+                "default": 1
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "position"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "errors": [
+        {
+          "code": "invalid_argument",
+          "when": "An unknown field, position not {x, y, z}, scale outside 0.1..4, or an unknown kind."
+        },
+        {
+          "code": "failed",
+          "when": "No dungeon is active, or (explosion, smoke) the floor has no bomb effect loaded."
+        }
+      ],
+      "emits": [],
+      "callback": false,
+      "owned": false,
+      "declarative": null,
+      "example": "game.effects.burst({kind = \"sparks\", position = {x = at.x, y = at.y + 10, z = at.z}, scale = 1.5})",
+      "moonmod_notes": "explosion: NowBombEffect->SetBomb; smoke: a free CItemBombEffect::SetSmoke; heal: HealEffect.Set; sparks/guard: HitMark[n].Set(HIT_MARK_HIT|GUARD); impact: OzumondShotEffect.Set.",
+      "source": "MoonMod docs/api/combat.md#effect-bursts-tints-and-shoves-chronicle; chronicle_adapter.cpp BurstEffect",
+      "confidence": "from_code"
+    }
+  ],
+  "events": []
+}
