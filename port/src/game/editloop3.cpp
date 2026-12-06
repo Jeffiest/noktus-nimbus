@@ -50,17 +50,18 @@
 #include "gamemode.hpp"
 #include "gamepad.hpp"
 #include "gameutil.hpp"
+#include "item/host.hpp"
 #include "journal/heard.hpp"
 #include "main.hpp"
 #include "mainselect.hpp"
 #include "mapparts.hpp"
 #include "mathutil.hpp"
 #include "mdt.hpp"
-#include "model_data.hpp"
 #include "menu_draw.hpp"
 #include "menu_misc.hpp"
 #include "menu_save.hpp"
 #include "mglib.hpp"
+#include "model_data.hpp"
 #include "nowload.hpp"
 #include "npcharacter.hpp"
 #include "objanime.hpp"
@@ -7672,8 +7673,9 @@ int _SGET_EQUIP_WEAPON(RS_STACKDATA *stack, int argument_count) {
         return 0;
     }
 
-    // With none equipped (a character not yet joined), the starting weapon, as they'd hold on joining.
-    SetStack(stack, TransWepNoNewToOld(HeldWeaponNo(*status, character)));
+    // With none equipped (a character not yet joined), the starting weapon, as they'd hold on joining; a custom weapon is its
+    // base for the scripts (owner, 2026-12-05).
+    SetStack(stack, TransWepNoNewToOld(item::WeaponBase(HeldWeaponNo(*status, character))));
     return 1;
 }
 

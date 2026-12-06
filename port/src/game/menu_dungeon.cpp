@@ -1646,13 +1646,9 @@ void MakeNoneIcon(u8 *bank) {
     }
 }
 
-// The weapon menu's rule: Ruby's weapons and four of Osmond's guns cannot go without an element.
+// The weapon menu's rule: a weapon that needs an element (Ruby's, four of Osmond's guns) cannot go without one.
 bool MayGoWithoutElement(int weapon_no) {
-    if (WhoIsWeaponEquip(weapon_no) == CHARA_RUBY) {
-        return false;
-    }
-
-    return weapon_no != ITEM_WEAPON_BLESSING_GUN && weapon_no != ITEM_WEAPON_SKUNK && weapon_no != ITEM_WEAPON_HEXA_BLASTER && weapon_no != ITEM_WEAPON_SUPERNOVA;
+    return !item::TraitsOf(weapon_no).needs_element;
 }
 
 WEAPON_HAVE *EquippedWeapon() {

@@ -32,6 +32,7 @@
 #include "journal/bestiary.hpp"
 #include "mathutil.hpp"
 #include "menu_inventory.hpp"
+#include "menu_misc.hpp"
 #include "mglib.hpp"
 #include "nowload.hpp"
 #include "platform/config.hpp"
@@ -1337,7 +1338,7 @@ MonsterDamageResult CMonstorUnit::CheckDmg() {
 
                     monster[current_monster].hit_element = element;
 
-                    if (monster[current_monster].steal_item != -1 && (effect[current_monster].hit_attributes & 0x80) && static_cast<int>(100.0f * static_cast<float>(rand()) / 2147483648.0f) < 10 && static_cast<CDngStatusData *>(UserStatus)->CheckItemGet(monster[current_monster].steal_item) == 0) {
+                    if (monster[current_monster].steal_item != -1 && (effect[current_monster].hit_attributes & WEAPONFLAG_STEAL) && static_cast<int>(100.0f * static_cast<float>(rand()) / 2147483648.0f) < 10 && static_cast<CDngStatusData *>(UserStatus)->CheckItemGet(monster[current_monster].steal_item) == 0) {
                         chara[current_monster][0].GetPosition(steal_position);
                         steal_position[1] += 12.0f;
                         StealItem.Set(steal_position, monster[current_monster].steal_item);
@@ -1415,7 +1416,7 @@ MonsterDamageResult CMonstorUnit::CheckDmg() {
 
                     float chance = 100.0f * static_cast<float>(rand()) / 2147483648.0f;
 
-                    if (effect[current_monster].hit_attributes & 0x20) {
+                    if (effect[current_monster].hit_attributes & WEAPONFLAG_POISON) {
                         if (100.0f * static_cast<float>(rand()) / 2147483648.0f <= 10.0f && chance < static_cast<float>(monster[current_monster].status_chance)) {
                             monster[current_monster].poison_timer = 180;
                             monster[current_monster].slow_timer = 0;
@@ -1424,7 +1425,7 @@ MonsterDamageResult CMonstorUnit::CheckDmg() {
                         }
                     }
 
-                    if (effect[current_monster].hit_attributes & 0x40) {
+                    if (effect[current_monster].hit_attributes & WEAPONFLAG_STOP) {
                         if (100.0f * static_cast<float>(rand()) / 2147483648.0f <= 4.0f && chance < static_cast<float>(monster[current_monster].status_chance)) {
                             if (monster[current_monster].stop_timer <= 0) {
                                 monster[current_monster].stop_timer = 300;
@@ -1579,7 +1580,7 @@ MonsterDamageResult CMonstorUnit::CheckDmg() {
                         amount++;
                     }
 
-                    if ((effect[index].hit_attributes & 0x400) && !(damage < 100.0f)) {
+                    if ((effect[index].hit_attributes & WEAPONFLAG_DRAIN) && !(damage < 100.0f)) {
                         CUserStatus *status = UserStatus;
 
                         if (status->hp[owner] > 0) {
@@ -1588,7 +1589,7 @@ MonsterDamageResult CMonstorUnit::CheckDmg() {
                         }
                     }
 
-                    if ((effect[current_monster].hit_attributes & 0x1000) && monster[current_monster].kind != MONSTER_KIND_NO_LOCK_ON && 100.0f * static_cast<float>(rand()) / 2147483648.0f < 1.0f) {
+                    if ((effect[current_monster].hit_attributes & WEAPONFLAG_CRITICAL) && monster[current_monster].kind != MONSTER_KIND_NO_LOCK_ON && 100.0f * static_cast<float>(rand()) / 2147483648.0f < 1.0f) {
                         amount = monster[current_monster].hp;
                     }
 
@@ -2201,7 +2202,7 @@ void CMonstorUnit::Step(int pause) {
                             no_exp = 1;
                         }
 
-                        if (weapon != nullptr && weapon->item_no == ITEM_WEAPON_SERPENT_SWORD && SaveData->GetGameFlag(0x30) == 0) {
+                        if (weapon != nullptr && WeaponSealed(weapon->item_no)) {
                             no_exp = 1;
                         }
 
@@ -2213,7 +2214,7 @@ void CMonstorUnit::Step(int pause) {
                                 exp *= 2;
                             }
 
-                            if (effect[current_monster].hit_attributes & 0x2000) {
+                            if (effect[current_monster].hit_attributes & WEAPONFLAG_ABS_UP) {
                                 exp *= 1.2f;
                             }
 
@@ -2240,7 +2241,8 @@ void CMonstorUnit::Step(int pause) {
                             }
                         }
 
-                        if (effect[current_monster].hit_attributes & 0x10) {
+                        // Retail's: Thirst, whose drain doubles, gives water on a kill too (kept, owner 2026-12-05).
+                        if (effect[current_monster].hit_attributes & WEAPONFLAG_THIRST) {
                             UserStatus->AddDrink(current_chara, 10, 255.0f);
                         }
 
@@ -2285,11 +2287,11 @@ void CMonstorUnit::Step(int pause) {
                                 int money = base + static_cast<int>((static_cast<float>(base) * static_cast<float>(rand()) / 2.0f) / 2147483648.0f);
                                 int attributes = effect[index].hit_attributes;
 
-                                if (attributes & 2) {
+                                if (attributes & WEAPONFLAG_MONEY_UP) {
                                     money *= 2;
                                 }
 
-                                if ((attributes & 4) && money >= 2) {
+                                if ((attributes & WEAPONFLAG_MONEY_DOWN) && money >= 2) {
                                     money *= 0.5;
                                 }
 

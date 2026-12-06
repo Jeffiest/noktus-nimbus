@@ -1518,11 +1518,7 @@ int PersonalBoardWeaponPush(IHAVEITEM *item, int board_pos) {
             const int item_no = weapon->item_no;
 
             if (item_no != GetDefaultWeaponNo(chara)) {
-                if (item_no == ITEM_WEAPON_SERPENT_SWORD) {
-                    if (GetMenuHebikiriFlag() != 0) {
-                        result = 2;
-                    }
-                } else {
+                if (!WeaponSealed(item_no)) {
                     result = 2;
                 }
             }
@@ -2241,7 +2237,7 @@ int IsEnableTrushThrow(int item_no) {
             enable = true;
         }
 
-        if (item_no == ITEM_WEAPON_SERPENT_SWORD && GetMenuHebikiriFlag() == 0) {
+        if (WeaponSealed(item_no)) {
             enable = false;
         }
 

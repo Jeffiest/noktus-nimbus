@@ -132,6 +132,11 @@ int GetMenuHebikiriFlag() {
     return SaveData->GetGameFlag(0x30);
 }
 
+bool WeaponSealed(int item_no) {
+    const int flag = item::TraitsOf(item_no).sealed_until_flag;
+    return flag >= 0 && SaveData != nullptr && SaveData->GetGameFlag(flag) == 0;
+}
+
 void EquipDefaultWeapon(int chara_no) {
     CDngStatusData *status = SaveData->GetDngStatus();
     WEAPON_HAVE    *weapons = status->chara_weapons[chara_no];
@@ -387,7 +392,7 @@ int ItemUseFunc(CUserStatus *status, int item_no, int chara, int target, WEAPON_
             }
 
             if (item_no == ITEM_POWERUP_POWDER) {
-                if (weapon->item_no == ITEM_WEAPON_SERPENT_SWORD && GetMenuHebikiriFlag() == 0) {
+                if (WeaponSealed(weapon->item_no)) {
                     return 0;
                 }
 
@@ -460,7 +465,7 @@ int ItemUseFunc(CUserStatus *status, int item_no, int chara, int target, WEAPON_
 float GetNowWeaponRate(WEAPON_HAVE *weapon) {
     float rate = 1.0f;
 
-    if (weapon != nullptr && weapon->item_no == ITEM_WEAPON_LAMB_S_SWORD && weapon->durability_f <= 0.2f * weapon->durability) {
+    if (weapon != nullptr && item::TraitsOf(weapon->item_no).last_stand && weapon->durability_f <= 0.2f * weapon->durability) {
         rate = 1.5f;
     }
 
@@ -492,14 +497,12 @@ int WeaponStatusBuildUp(WEAPON_HAVE *weapon, int &enabled_count) {
 }
 
 void MenuWeaponSpSet(CCharacter *chara, WEAPON_HAVE *weapon) {
-    if (chara == nullptr || weapon == nullptr) {
+    if (chara == nullptr || chara->frame == nullptr || weapon == nullptr) {
         return;
     }
 
-    if (weapon->item_no != ITEM_WEAPON_LAMB_S_SWORD) {
-        return;
-    }
-
+    // A model with both forms (the Lamb's Sword's w15a and w15b) shows its worn one only for a last-stand weapon at a fifth
+    // of its durability or less, else its whole one.
     CFrame *whole = chara->frame->SearchFrame("w15a");
     CFrame *broken = chara->frame->SearchFrame("w15b");
 
@@ -510,7 +513,7 @@ void MenuWeaponSpSet(CCharacter *chara, WEAPON_HAVE *weapon) {
     int show_broken = 2;
     int show_whole = 1;
 
-    if (weapon->durability_f <= 0.2 * weapon->durability) {
+    if (item::TraitsOf(weapon->item_no).last_stand && weapon->durability_f <= 0.2 * weapon->durability) {
         show_broken = 1;
         show_whole = 2;
     }
@@ -1508,20 +1511,11 @@ void SetWeaponElementStatus(WEAPON_HAVE *weapon) {
 
 int CheckWeaponOptionStatus(int options) {
     // Each pair of opposed options cancels out when both are set.
-    if ((options & 2) && (options & 4)) {
-        options &= ~6;
-    }
-
-    if ((options & 8) && (options & 0x10)) {
-        options &= ~0x18;
-    }
-
-    if ((options & 0x100) && (options & 0x200)) {
-        options &= ~0x300;
-    }
-
-    if ((options & 0x400) && (options & 0x800)) {
-        options &= ~0xC00;
+    for (const int pair : {WEAPONFLAG_MONEY_UP | WEAPONFLAG_MONEY_DOWN, WEAPONFLAG_QUENCH | WEAPONFLAG_THIRST,
+                           WEAPONFLAG_FRAGILE | WEAPONFLAG_DURABLE, WEAPONFLAG_DRAIN | WEAPONFLAG_HEAL}) {
+        if ((options & pair) == pair) {
+            options &= ~pair;
+        }
     }
 
     return options;

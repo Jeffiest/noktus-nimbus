@@ -8,6 +8,7 @@
 
 #include "battlemenu.hpp"
 #include "item/buildup.hpp"
+#include "item/host.hpp"
 #include "itemdata.hpp"
 #include "menu_draw.hpp"
 #include "menu_dungeon.hpp"
@@ -38,23 +39,6 @@ int BuildMenuCompVolume(short requirement, short value) {
     return requirement < value ? 0 : 1;
 }
 
-constexpr std::array<s16, 15> kLastWeapons = {
-    ITEM_WEAPON_ARISE_MARDAN,
-    ITEM_WEAPON_7THHEAVEN,
-    ITEM_WEAPON_SWORD_OF_ZEUS,
-    ITEM_WEAPON_CHRONICLE_SWORD,
-    ITEM_WEAPON_SUPER_STEVE,
-    ITEM_WEAPON_ANGE_GEAR,
-    ITEM_WEAPON_TALL_HAMMER,
-    ITEM_WEAPON_INFERNO,
-    ITEM_WEAPON_MOBIUS_RING,
-    ITEM_WEAPON_SECRET_ARMLET,
-    ITEM_WEAPON_HERCULES_WRATH,
-    ITEM_WEAPON_BABEL_S_SPEAR,
-    ITEM_WEAPON_STAR_BREAKER,
-    ITEM_WEAPON_SUPERNOVA,
-    -1,
-};
 
 // Whether a held weapon meets a link's needs: each stated one, and each unstated one as the target's own value where the
 // link takes them from it, compared as retail's CompareBuildUpModelData2 compares them (attack and magic 16-bit,
@@ -105,19 +89,7 @@ bool MeetsNeeds(const item::BuildUpLink &link, WEAPON_HAVE *weapon) {
 } // namespace
 
 int IsLastWeapon(int weapon_no) {
-    for (const s16 last_weapon : kLastWeapons) {
-        const int translated_no = TransWepNo(last_weapon);
-
-        if (weapon_no == translated_no) {
-            return 1;
-        }
-
-        if (translated_no <= 0) {
-            break;
-        }
-    }
-
-    return 0;
+    return item::TraitsOf(weapon_no).last_form ? 1 : 0;
 }
 
 int IsNotBuildUpWeapon(int weapon_no) {

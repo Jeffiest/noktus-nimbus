@@ -12,6 +12,7 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -29,6 +30,7 @@
 #include "itemdata.hpp"
 #include "menu_inventory.hpp"
 #include "mainselect.hpp"
+#include "menu_misc.hpp"
 #include "platform/datapacks.hpp"
 #include "platform/paths.hpp"
 #include "save/extension.hpp"
@@ -700,6 +702,105 @@ TEST_F(ItemDocuments, ASaveHoldsACustomWeaponAsItsBaseAndGetsItBack) {
 
     SaveData = saved;
     PathsSetSaveRoot(previous_root);
+}
+
+TEST_F(ItemDocuments, EveryVanillaWeaponHasRetailsTraits) {
+    Order("");
+    const std::set<int> guns_needing_element = {ITEM_WEAPON_BLESSING_GUN, ITEM_WEAPON_SKUNK, ITEM_WEAPON_HEXA_BLASTER, ITEM_WEAPON_SUPERNOVA};
+    const std::set<int> last_forms = {ITEM_WEAPON_ARISE_MARDAN,    ITEM_WEAPON_7THHEAVEN,      ITEM_WEAPON_SWORD_OF_ZEUS,
+                                      ITEM_WEAPON_CHRONICLE_SWORD, ITEM_WEAPON_SUPER_STEVE,    ITEM_WEAPON_ANGE_GEAR,
+                                      ITEM_WEAPON_TALL_HAMMER,     ITEM_WEAPON_INFERNO,        ITEM_WEAPON_MOBIUS_RING,
+                                      ITEM_WEAPON_SECRET_ARMLET,   ITEM_WEAPON_HERCULES_WRATH, ITEM_WEAPON_BABEL_S_SPEAR,
+                                      ITEM_WEAPON_STAR_BREAKER,    ITEM_WEAPON_SUPERNOVA};
+    for (int number = ITEM_WEAPON_START; number < ITEM_WEAPON_END; number++) {
+        const item::WeaponTraits &traits = item::TraitsOf(number);
+        const bool needs_element = WhoIsWeaponEquip(number) == CHARA_RUBY || guns_needing_element.contains(number);
+        EXPECT_EQ(traits.needs_element, needs_element) << number;
+        EXPECT_EQ(traits.talks, number == ITEM_WEAPON_STEVE || number == ITEM_WEAPON_SUPER_STEVE) << number;
+        EXPECT_EQ(traits.unique_instead, number == ITEM_WEAPON_STEVE ? ITEM_WEAPON_BONE_SLINGSHOT : -1) << number;
+        EXPECT_EQ(traits.last_stand, number == ITEM_WEAPON_LAMB_S_SWORD) << number;
+        EXPECT_EQ(traits.sealed_until_flag, number == ITEM_WEAPON_SERPENT_SWORD ? 0x30 : -1) << number;
+        EXPECT_EQ(traits.clears_mardan_count, number == ITEM_WEAPON_MARDAN_EINS || number == ITEM_WEAPON_MARDAN_TWEI) << number;
+        EXPECT_EQ(traits.last_form, last_forms.contains(number)) << number;
+        EXPECT_EQ(IsLastWeapon(number) != 0, last_forms.contains(number)) << number;
+    }
+    // Get_Main_EffectPtr's guns: firing and effect.
+    for (const auto &[gun, fire, effect] : std::initializer_list<std::tuple<int, int, int>>{
+             {ITEM_WEAPON_JACKAL, 0, 3},   {ITEM_WEAPON_BLESSING_GUN, 2, 0}, {ITEM_WEAPON_SKUNK, 2, 0},     {ITEM_WEAPON_G_CRUSHER, 0, 4},
+             {ITEM_WEAPON_HEXA_BLASTER, 1, 1}, {ITEM_WEAPON_STAR_BREAKER, 0, 5}, {ITEM_WEAPON_SUPERNOVA, 1, 2}, {ITEM_WEAPON_SNAIL, 1, 2},
+             {ITEM_WEAPON_MACHINE_GUN, 0, 0}}) {
+        EXPECT_EQ(item::TraitsOf(gun).gun_fire, fire) << gun;
+        EXPECT_EQ(item::TraitsOf(gun).gun_effect, effect) << gun;
+    }
+    EXPECT_EQ(item::TraitsOf(ITEM_BREAD), item::WeaponTraits{});
+}
+
+TEST_F(ItemDocuments, ACustomWeaponHasItsBasesTraitsAndAbilitiesUnlessItStatesItsOwn) {
+    nlohmann::json own = FrostDagger("blades:own");
+    own["base"] = "vanilla:weapon_steve";
+    own["abilities"] = {"drain", "critical"};
+    own["traits"] = {{"talks", false}, {"last_stand", true}, {"sealed_until_flag", 100}, {"gun", {{"fire", "charged"}, {"effect", 4}}}};
+    nlohmann::json inherits = FrostDagger("blades:inherits");
+    inherits["base"] = "vanilla:weapon_steve";
+    Pack("blades", "weapons/blades.own.json", own);
+    Pack("blades", "weapons/blades.inherits.json", inherits);
+    Order(R"("blades")");
+    const int inheriting = item::Find("blades:inherits")->number;
+    EXPECT_EQ(item::TraitsOf(inheriting), item::TraitsOf(ITEM_WEAPON_STEVE));
+    EXPECT_EQ(GetWeaponData(inheriting)->flags, GetWeaponData(ITEM_WEAPON_STEVE)->flags);
+    const int owning = item::Find("blades:own")->number;
+    const item::WeaponTraits &traits = item::TraitsOf(owning);
+    EXPECT_FALSE(traits.talks);
+    EXPECT_EQ(traits.unique_instead, ITEM_WEAPON_BONE_SLINGSHOT) << "what it doesn't state stays the base's";
+    EXPECT_TRUE(traits.last_stand);
+    EXPECT_EQ(traits.sealed_until_flag, 100);
+    EXPECT_EQ(traits.gun_fire, 1);
+    EXPECT_EQ(traits.gun_effect, 4);
+    EXPECT_EQ(GetWeaponData(owning)->flags, WEAPONFLAG_DRAIN | WEAPONFLAG_CRITICAL);
+}
+
+TEST_F(ItemDocuments, AWeaponDocumentsAbilitiesAndTraitsAreChecked) {
+    nlohmann::json pair = FrostDagger("blades:pair");
+    pair["abilities"] = {"drain", "heal"};
+    nlohmann::json unknown = FrostDagger("blades:unknown");
+    unknown["abilities"] = {"flight"};
+    nlohmann::json fire = FrostDagger("blades:fire");
+    fire["traits"] = {{"gun", {{"fire", "burst"}}}};
+    nlohmann::json odd = FrostDagger("blades:odd");
+    odd["traits"] = {{"glows", true}};
+    Pack("blades", "weapons/blades.pair.json", pair);
+    Pack("blades", "weapons/blades.unknown.json", unknown);
+    Pack("blades", "weapons/blades.fire.json", fire);
+    Pack("blades", "weapons/blades.odd.json", odd);
+    nlohmann::json elsewhere = FrostDagger("blades:elsewhere");
+    elsewhere["traits"] = {{"unique", {{"instead", "vanilla:weapon_wooden_slingshot"}}}};
+    Pack("blades", "weapons/blades.elsewhere.json", elsewhere);
+    testing::internal::CaptureStderr();
+    Order(R"("blades")");
+    const std::string said = testing::internal::GetCapturedStderr();
+    EXPECT_EQ(item::Find("blades:pair"), nullptr);
+    EXPECT_EQ(item::Find("blades:unknown"), nullptr);
+    EXPECT_EQ(item::Find("blades:fire"), nullptr);
+    EXPECT_NE(item::Find("blades:odd"), nullptr);
+    EXPECT_EQ(item::Find("blades:elsewhere"), nullptr);
+    EXPECT_TRUE(said.contains("must be a vanilla weapon of the same character's")) << said;
+    EXPECT_TRUE(said.contains("an opposed pair")) << said;
+    EXPECT_TRUE(said.contains(R"("flight" is not an ability)")) << said;
+    EXPECT_TRUE(said.contains("traits.gun.fire")) << said;
+    EXPECT_TRUE(said.contains("fields this version does not read: traits.glows")) << said;
+}
+
+TEST_F(ItemDocuments, ASealedWeaponIsSealedUntilItsFlagIsSet) {
+    alignas(64) static CSaveData save;
+    CSaveData *const             saved = SaveData;
+    save.Initialize();
+    SaveData = &save;
+    Order("");
+    EXPECT_TRUE(WeaponSealed(ITEM_WEAPON_SERPENT_SWORD));
+    EXPECT_FALSE(WeaponSealed(ITEM_WEAPON_DAGGER));
+    save.SetGameFlag(0x30, 1);
+    EXPECT_FALSE(WeaponSealed(ITEM_WEAPON_SERPENT_SWORD));
+    SaveData = saved;
 }
 
 TEST_F(ItemDocuments, APatchRetailCannotReadIsRefusedWhole) {

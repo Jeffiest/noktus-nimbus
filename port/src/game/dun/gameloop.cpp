@@ -3144,7 +3144,7 @@ void motionDrive() {
     heal_counter++;
 
     if (!(heal_counter < 240)) {
-        if ((NowWeaponHave->flags & 0x800) && status->hp[status->cur_chara] > 0) {
+        if ((NowWeaponHave->flags & WEAPONFLAG_HEAL) && status->hp[status->cur_chara] > 0) {
             status->AddNowLife(status->cur_chara, 1, 255.0f);
         }
 
@@ -3454,8 +3454,8 @@ void SwordDmgCheck1(float amount, int kind) {
 
     int broke = BattleSubWeaponDmg(amount, kind);
 
-    // The Chronicle sword says so once, as its durability crosses a fifth.
-    if (weapon->item_no == ITEM_WEAPON_LAMB_S_SWORD && weapon->durability_f <= warn && was >= warn) {
+    // A last-stand weapon (the Lamb's Sword) says so once, as its durability crosses a fifth.
+    if (item::TraitsOf(weapon->item_no).last_stand && weapon->durability_f <= warn && was >= warn) {
         SetWeaponAttachStatus(NowWeaponHave);
         DngMessMan.message = 0xB8;
         DngMessMan.timer = 0xF0;
@@ -3544,51 +3544,10 @@ BT_SHOT_EFFECT *Get_Main_EffectPtr(int chara, int form) {
             return MyEffectEntry_Tbl[8];
         case CHARA_OSMOND: {
             // Osmond draws from the weapon he has equipped rather than a form.
-            // A custom gun fires as its base does.
-            s32 weapon = item::WeaponBase(HeldWeaponNo(chara));
-            int entry = 0;
-
-            BtActStatus.gun_type = 0;
-
-            if (weapon == ITEM_WEAPON_JACKAL) {
-                entry = 3;
-                BtActStatus.gun_type = 0;
-            }
-
-            if (weapon == ITEM_WEAPON_BLESSING_GUN) {
-                entry = 0;
-                BtActStatus.gun_type = 2;
-            }
-
-            if (weapon == ITEM_WEAPON_SKUNK) {
-                entry = 0;
-                BtActStatus.gun_type = 2;
-            }
-
-            if (weapon == ITEM_WEAPON_G_CRUSHER) {
-                entry = 4;
-                BtActStatus.gun_type = 0;
-            }
-
-            if (weapon == ITEM_WEAPON_HEXA_BLASTER) {
-                entry = 1;
-                BtActStatus.gun_type = 1;
-            }
-
-            if (weapon == ITEM_WEAPON_STAR_BREAKER) {
-                entry = 5;
-                BtActStatus.gun_type = 0;
-            }
-
-            if (weapon == ITEM_WEAPON_SUPERNOVA) {
-                entry = 2;
-                BtActStatus.gun_type = 1;
-            }
-
-            if (weapon == ITEM_WEAPON_SNAIL) {
-                entry = 2;
-                BtActStatus.gun_type = 1;
-            }
+            // Its gun trait: how it fires and its shot effect (a custom gun's base's unless it states its own).
+            const item::WeaponTraits &traits = item::TraitsOf(HeldWeaponNo(chara));
+            BtActStatus.gun_type = traits.gun_fire;
+            const int entry = traits.gun_effect;
 
             return MyEffectEntry_Tbl[9 + entry];
         }
@@ -5829,7 +5788,7 @@ void setTargetCursor(int on) {
         // player holds a weapon that talks to him.
         s16 weapon = NowWeaponHave->item_no;
 
-        if ((weapon == ITEM_WEAPON_STEVE || weapon == ITEM_WEAPON_SUPER_STEVE) && lockOnTargetFlag != 0 && NowMonstorUnit->monster[lockOnTargetNo].name_no > 0 && static_cast<int>(100.0f * static_cast<float>(rand()) / 2147483648.0f) < 3) {
+        if (item::TraitsOf(weapon).talks && lockOnTargetFlag != 0 && NowMonstorUnit->monster[lockOnTargetNo].name_no > 0 && static_cast<int>(100.0f * static_cast<float>(rand()) / 2147483648.0f) < 3) {
             DngMessMan.SetSteevMes(NowMonstorUnit->monster[lockOnTargetNo].name_no * 10 + 4000);
         }
 

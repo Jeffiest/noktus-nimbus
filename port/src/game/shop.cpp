@@ -3884,7 +3884,7 @@ void ItemShopSelectKey2() {
                 }
             }
 
-            if (ShopHaveItemPt->item_no == ITEM_WEAPON_SERPENT_SWORD && GetMenuHebikiriFlag() == 0) {
+            if (WeaponSealed(ShopHaveItemPt->item_no)) {
                 enable = false;
             }
         }
@@ -4586,7 +4586,7 @@ int ItemShopKey2() {
                                             enable = false;
                                         }
 
-                                        if (target == 0x10C && GetMenuHebikiriFlag() == 0) {
+                                        if (WeaponSealed(target)) {
                                             SetItemShopTalkMode(SHOP_TALK_CANNOT_SELL, SHOP_MSG_TALKING);
                                             enable = false;
                                         }

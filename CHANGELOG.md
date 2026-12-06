@@ -26,7 +26,9 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
   its textures inside, with a small file beside it of its actions' frames and what the game does with each frame. Converted models' materials say how the game draws
   them (cut-out, one-sided, self-lit and glowing parts), and their shape keys are one a pose rather than one a vertex.
 - Mods can add weapons: each from a document naming a vanilla weapon of the same character as its base (its model, motions and
-  icon for now), with its own name and description, stats, holes, elements and what it builds up from and into. A save keeps a
+  icon for now), with its own name and description, stats, holes, elements, abilities (by name: drain, steal, critical...) and
+  what it builds up from and into. It has its base's special behaviours (Steve's talk, the Lamb's Sword's last stand, a gun's
+  firing...) unless it gives its own; these stay with the weapon, while abilities move to others through synthesis spheres. A save keeps a
   mod's weapon as its base for the game itself, and it comes back as itself when the mod is on; without the mod it plays as its base.
 - Mods can add to the weapons' build-up chart without undoing each other: each mod adds, changes or removes single links (this weapon
   builds up into that one, needing these stats), so mods whose weapons build from or into the same weapon all keep theirs. A weapon may

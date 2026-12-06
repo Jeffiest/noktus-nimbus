@@ -2457,15 +2457,8 @@ int NowWeaponStatusValue(WEAPON_HAVE *weapon) {
  * Returns the restriction on selecting no element for a weapon.
  */
 int EnableWeaponElemNone(int weapon_no) {
-    if (WhoIsWeaponEquip(weapon_no) == CHARA_RUBY) {
-        return 1;
-    }
-
-    if (static_cast<unsigned int>(weapon_no - ITEM_WEAPON_BLESSING_GUN) <= 1U || weapon_no == ITEM_WEAPON_HEXA_BLASTER || weapon_no == ITEM_WEAPON_SUPERNOVA) {
-        return 2;
-    }
-
-    return 0;
+    // Retail answered 1 for Ruby's weapons and 2 for the guns; every caller asks only for not 0.
+    return item::TraitsOf(weapon_no).needs_element ? 1 : 0;
 }
 
 /**
@@ -2813,7 +2806,7 @@ void WeaponMenuSelect() {
                 if (0 <= IsDefaultWeapon(weapon->item_no)) {
                     ComMenuSePlay(MENU_SOUND_REFUSE);
                     WepMenu.state = WEP_STATE_SCRAP_REFUSED;
-                } else if (weapon->item_no == ITEM_WEAPON_SERPENT_SWORD && GetMenuHebikiriFlag() == 0) {
+                } else if (WeaponSealed(weapon->item_no)) {
                     WepMenu.state = WEP_STATE_SCRAP_REFUSED;
                     ComMenuSePlay(MENU_SOUND_REFUSE);
                 } else {
@@ -3104,7 +3097,7 @@ void WeaponMenuSelect() {
     if (WepMenu.state == WEP_STATE_SCRAP_REFUSED) {
         help_no = 0xA6;
 
-        if (weapon->item_no == ITEM_WEAPON_SERPENT_SWORD && GetMenuHebikiriFlag() == 0) {
+        if (WeaponSealed(weapon->item_no)) {
             help_no = 0xA7;
         }
     }
@@ -3576,7 +3569,7 @@ int WeaponSelectKey() {
                             WepMenu.state = WEP_STATE_WARNING;
                             WepMenu.warning_no = 7;
                             ComMenuSePlay(MENU_SOUND_REFUSE);
-                        } else if (item_no == ITEM_WEAPON_SERPENT_SWORD && GetMenuHebikiriFlag() == 0) {
+                        } else if (WeaponSealed(item_no)) {
                             WepMenu.state = WEP_STATE_WARNING;
                             WepMenu.warning_no = 5;
                             ComMenuSePlay(MENU_SOUND_REFUSE);
@@ -5544,7 +5537,7 @@ int ItemMenuMainKey() {
                                     ComMenuSePlay(MENU_SOUND_REFUSE);
                                 } else if (target->level >= 99) {
                                     ComMenuSePlay(MENU_SOUND_REFUSE);
-                                } else if (target->item_no == ITEM_WEAPON_SERPENT_SWORD && GetMenuHebikiriFlag() == 0) {
+                                } else if (WeaponSealed(target->item_no)) {
                                     ComMenuSePlay(MENU_SOUND_REFUSE);
                                 } else {
                                     ItemMenuMode.state = ITEM_MENU_STATE_POWERUP_CONFIRM;

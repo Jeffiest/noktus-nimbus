@@ -268,8 +268,9 @@ void BtGetTreasureboxBig_Init() {
         return;
     }
 
-    if (item_no == ITEM_WEAPON_STEVE && PlayerAllItemCheck(ITEM_WEAPON_STEVE) != 0) {
-        item_no = ITEM_WEAPON_BONE_SLINGSHOT;
+    // A unique weapon already owned (Steve) is another in its place (a Bone Slingshot).
+    if (const int instead = item::TraitsOf(item_no).unique_instead; instead >= 0 && PlayerAllItemCheck(item_no) != 0) {
+        item_no = instead;
     }
 
     TreasureboxBig_itemType = TREASUREBOX_POSE_DEFAULT;

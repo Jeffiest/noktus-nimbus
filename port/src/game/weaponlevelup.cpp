@@ -13,6 +13,7 @@
 #include "dataalloc.hpp"
 #include "dataread.hpp"
 #include "dngstatusdata.hpp"
+#include "item/host.hpp"
 #include "itemdata.hpp"
 #include "mainselect.hpp"
 #include "menu_draw.hpp"
@@ -518,7 +519,7 @@ void CWeaponLevelUp::SetBuildUp(WEAPON_HAVE *have, CCharacter *character, CWeapo
     memcpy(&preview, weapon, sizeof(preview));
     SetWeaponBuildValue(&preview, buildup_weapon_no);
 
-    if (have->item_no == ITEM_WEAPON_MARDAN_EINS || have->item_no == ITEM_WEAPON_MARDAN_TWEI) {
+    if (item::TraitsOf(have->item_no).clears_mardan_count) {
         ClearFishMardanGarayanNum();
         std::println("mardan num clear!!");
     }

@@ -261,10 +261,42 @@ A pack adds a weapon with a document of its own, `gameplay/items/weapons/<namesp
 - `--give` takes a custom weapon's ID (`--give blades:frost_dagger`).
 - A save's custom weapon comes back only into a slot of its character's: one whose pack has since given it another
   character's base stays its old base, reported, and is saved as that base from then on.
-- Not yet: its own abilities and the base's special rules by name (weapon framework step 4: a weapon retail asks for by
-  number, such as four of Osmond's guns keeping an element, the trap rule of the first two weapons, or a town script asking
-  which weapon is equipped, doesn't take a custom one for its base yet), its own icon and model (step 6), and custom
-  attachments (step 5).
+- **Abilities:** `abilities` lists its own by name, in place of its base's (`[]` for none): `money_up`, `money_down`,
+  `quench`, `thirst`, `poison`, `stop`, `steal`, `fragile`, `durable`, `drain`, `heal`, `critical`, `abs_up`
+  (`item::kWeaponAbilities`, `WeaponFlag`). An opposed pair (money up and down, quench and thirst, fragile and durable,
+  drain and heal) is refused, as the game would cancel it. Abilities are what move between weapons: a synthesis sphere
+  carries them, and a weapon levelled with spheres keeps theirs, as in retail.
+- **Traits** (below): its base's, with what its `traits` object states over them.
+- Town scripts asking which weapon a character holds see a custom weapon's base.
+- Not yet: its own icon and model (weapon framework step 6) and custom attachments (step 5). A character's broken and
+  starting weapons keep their rules by their place in the character's weapons (no wear when broken, repairs, the stamina
+  trap, what can't be sold or scrapped); a custom weapon is never either.
+
+## Weapon traits
+
+A weapon's special behaviours are traits of its kind (`item::WeaponTraits`, `item::TraitsOf`), never carried to another
+weapon by a sphere or anything else (abilities are what transfer). Vanilla weapons have retail's, which the game used to
+ask for by number; a custom weapon has its base's, and its document's `traits` may change any of them:
+
+```json
+"traits": { "gun": { "fire": "charged", "effect": 1 }, "needs_element": true, "talks": false,
+            "unique": { "instead": "vanilla:weapon_bone_slingshot" }, "last_stand": true,
+            "sealed_until_flag": null, "clears_mardan_count": false, "last_form": true }
+```
+
+| Trait | Retail's | What it does |
+|---|---|---|
+| `gun` | Osmond's guns (Jackal, Blessing Gun, Skunk, G Crusher, Hexa Blaster, Star Breaker, Supernova, Snail; others held, effect 0) | `fire`: `held` (auto-fire), `charged` (a full gauge, emptied) or `alternate` (the other action); `effect`: which of six shot effects, 0 to 5 |
+| `needs_element` | every Ruby weapon; Blessing Gun, Skunk, Hexa Blaster, Supernova | always has an element: the menus refuse none |
+| `talks` | Steve, Super Steve | now and then says something while locked on to a named monster |
+| `unique` | Steve (instead: Bone Slingshot) | a chest gives `instead` (a vanilla weapon of the same character's, not a broken one) in its place when one is already owned; `null` for none |
+| `last_stand` | Lamb's Sword | attack, magic and their ceilings 1.5 times at a fifth of its durability or less, said once as it crosses; a model with a worn form (the Lamb's Sword's) shows it then, and its whole one otherwise |
+| `sealed_until_flag` | Serpent Sword (game flag 0x30) | until the flag is set: no wear, no kill experience, and it can't be levelled with powder, scrapped, thrown away, charged or sold; `null` for none |
+| `clears_mardan_count` | Mardan Eins and Twei | building up from it resets the Mardan Garayan caught |
+| `last_form` | the 14 last weapons | building up into it plays the final fanfare |
+
+A trait the document leaves out is the base's; one it doesn't know is reported. Retail's quirk stays: Thirst both doubles
+water drain and gives 10 water on a kill.
 
 ## Copies
 

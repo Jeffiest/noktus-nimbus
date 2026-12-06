@@ -1692,7 +1692,8 @@ constexpr int kRarerWeapons = 0x7B;
 int TurnDownChance(int dungeon, int item_no) {
     int rate = dungeon::TurnedDown(dungeon, item_no);
 
-    if (item_no >= ITEM_WEAPON_START && item_no < ITEM_WEAPON_START + kRarerWeapons) {
+    // A custom weapon too.
+    if ((item_no >= ITEM_WEAPON_START && item_no < ITEM_WEAPON_START + kRarerWeapons) || item::KindOf(item_no) == item::Kind::Weapon) {
         const int held = GetNumHowManyItemsHave(item_no);
 
         if (held == 1) {

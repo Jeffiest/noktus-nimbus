@@ -63,6 +63,12 @@ int NowGetGameFlagForBtlMenu(int game_flag);
 int GetMenuHebikiriFlag();
 
 /**
+ * Whether a weapon is sealed (its sealed_until_flag trait's game flag not yet set; the Serpent Sword's 0x30): no wear or kill
+ * experience, and it can't be levelled with powder, scrapped, thrown away, charged or sold.
+ */
+bool WeaponSealed(int item_no);
+
+/**
  * Equips a character's default weapon from among the weapons in its dungeon status slots.
  */
 void EquipDefaultWeapon(int chara_no);

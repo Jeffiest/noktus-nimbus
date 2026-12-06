@@ -151,6 +151,58 @@ inline constexpr std::array<std::string_view, 10> kMonsterFamilies = {"dragon", 
                                                                       "beast",  "sky",    "metal",  "mimic", "mage"};
 
 /**
+ * A weapon's special behaviours (docs/ITEM_FRAMEWORK.md, "Weapon traits"): its kind's, never carried to another weapon by a
+ * sphere or anything else (abilities are what transfer). Vanilla weapons have retail's; a custom weapon its base's, with
+ * what its document states over them.
+ */
+struct WeaponTraits {
+    int  gun_fire = 0;           /**< An Osmond gun's firing: 0 held, 1 charged (a full gauge), 2 the alternate action. */
+    int  gun_effect = 0;         /**< An Osmond gun's shot effect, 0 to 5. */
+    bool needs_element = false;  /**< Always has an element: the menus refuse none. */
+    bool talks = false;          /**< Speaks now and then while locked on to a named monster (Steve). */
+    int  unique_instead = -1;    /**< A chest gives this weapon in its place when one is already owned; -1 for none. */
+    bool last_stand = false;     /**< Attack, magic and their ceilings 1.5 times at 20% durability or less (the Lamb's Sword). */
+    int  sealed_until_flag = -1; /**< Sealed until this game flag is set (no wear or kill experience, can't be levelled with
+                                      powder, scrapped, thrown away, charged or sold); -1 for none. */
+    bool clears_mardan_count = false; /**< Building up from it resets the Mardan Garayan caught (Mardan Eins and Twei). */
+    bool last_form = false;           /**< Building up into it plays the final fanfare. */
+
+    bool operator==(const WeaponTraits &) const = default;
+};
+
+/**
+ * A weapon's traits; none for a number that is not a weapon.
+ */
+const WeaponTraits &TraitsOf(int number);
+
+/**
+ * An ability's name in a document and its bit.
+ */
+struct WeaponAbility {
+    std::string_view name;
+    int              flag;
+};
+
+/**
+ * The weapons' 13 abilities by name, in their bits' order (game::WeaponFlag).
+ */
+inline constexpr std::array<WeaponAbility, 13> kWeaponAbilities = {{
+    {"money_up", game::WEAPONFLAG_MONEY_UP},
+    {"money_down", game::WEAPONFLAG_MONEY_DOWN},
+    {"quench", game::WEAPONFLAG_QUENCH},
+    {"thirst", game::WEAPONFLAG_THIRST},
+    {"poison", game::WEAPONFLAG_POISON},
+    {"stop", game::WEAPONFLAG_STOP},
+    {"steal", game::WEAPONFLAG_STEAL},
+    {"fragile", game::WEAPONFLAG_FRAGILE},
+    {"durable", game::WEAPONFLAG_DURABLE},
+    {"drain", game::WEAPONFLAG_DRAIN},
+    {"heal", game::WEAPONFLAG_HEAL},
+    {"critical", game::WEAPONFLAG_CRITICAL},
+    {"abs_up", game::WEAPONFLAG_ABS_UP},
+}};
+
+/**
  * A custom weapon's build-up links as its document writes them.
  */
 struct CustomWeaponLinks {

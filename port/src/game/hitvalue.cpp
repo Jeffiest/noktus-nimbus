@@ -12,6 +12,7 @@
 #include "itemdata.hpp"
 #include "menu_dungeon.hpp"
 #include "menu_inventory.hpp"
+#include "menu_misc.hpp"
 #include "mglib.hpp"
 #include "qol/features.hpp"
 #include "rect.hpp"
@@ -39,15 +40,15 @@ int BattleSubWeaponDmg(float amount, int kind) {
         return 0;
     }
 
-    if (weapon->item_no == ITEM_WEAPON_SERPENT_SWORD && SaveData->GetGameFlag(0x30) == 0) {
+    if (WeaponSealed(weapon->item_no)) {
         return 0;
     }
 
-    if (weapon->flags & 0x200) {
+    if (weapon->flags & WEAPONFLAG_DURABLE) {
         amount *= 0.5f;
     }
 
-    if (weapon->flags & 0x100) {
+    if (weapon->flags & WEAPONFLAG_FRAGILE) {
         amount *= 2.0f;
     }
 

@@ -36,6 +36,7 @@
 #include "battlemenu.hpp"
 #include "itemdata.hpp"
 #include "localize/localize.hpp"
+#include "menu_misc.hpp"
 #include "platform/datapacks.hpp"
 #include "platform/native_config.hpp"
 #include "platform/paths.hpp"
@@ -636,6 +637,7 @@ struct Custom {
     std::optional<WEAPON_DATA>      weapon;         /**< A custom weapon's row (gameplay/items/weapons/); none for a bag item. */
     int                             base = -1;      /**< A custom weapon's vanilla base: its owner, model, motions and rules. */
     Json                            builds;         /**< A custom weapon's build-up links: builds_from and builds_into as written. */
+    WeaponTraits                    traits;         /**< A custom weapon's: its base's with its document's over them. */
     std::string                     file;           /**< Where it was read, for what the build-up chart reports. */
 };
 
@@ -868,6 +870,112 @@ void ParseNamed(const Json &document, const char *key, const std::array<std::str
     }
 }
 
+// Retail's special weapons, by number: what each vanilla weapon's traits are.
+WeaponTraits VanillaTraits(int number) {
+    WeaponTraits traits;
+    // Osmond's guns: their firing and shot effect (Get_Main_EffectPtr); every other weapon fires held, effect 0.
+    struct Gun {
+        int number, fire, effect;
+    };
+    static constexpr std::array<Gun, 8> kGuns = {{
+        {ITEM_WEAPON_JACKAL, 0, 3},
+        {ITEM_WEAPON_BLESSING_GUN, 2, 0},
+        {ITEM_WEAPON_SKUNK, 2, 0},
+        {ITEM_WEAPON_G_CRUSHER, 0, 4},
+        {ITEM_WEAPON_HEXA_BLASTER, 1, 1},
+        {ITEM_WEAPON_STAR_BREAKER, 0, 5},
+        {ITEM_WEAPON_SUPERNOVA, 1, 2},
+        {ITEM_WEAPON_SNAIL, 1, 2},
+    }};
+    if (const auto gun = std::ranges::find(kGuns, number, &Gun::number); gun != kGuns.end()) {
+        traits.gun_fire = gun->fire;
+        traits.gun_effect = gun->effect;
+    }
+    // Every Ruby weapon and four of Osmond's guns (EnableWeaponElemNone, MayGoWithoutElement).
+    traits.needs_element = WeaponOwner(number) == CHARA_RUBY || number == ITEM_WEAPON_BLESSING_GUN || number == ITEM_WEAPON_SKUNK ||
+                           number == ITEM_WEAPON_HEXA_BLASTER || number == ITEM_WEAPON_SUPERNOVA;
+    traits.talks = number == ITEM_WEAPON_STEVE || number == ITEM_WEAPON_SUPER_STEVE;
+    if (number == ITEM_WEAPON_STEVE) {
+        traits.unique_instead = ITEM_WEAPON_BONE_SLINGSHOT;
+    }
+    traits.last_stand = number == ITEM_WEAPON_LAMB_S_SWORD;
+    if (number == ITEM_WEAPON_SERPENT_SWORD) {
+        traits.sealed_until_flag = 0x30;
+    }
+    traits.clears_mardan_count = number == ITEM_WEAPON_MARDAN_EINS || number == ITEM_WEAPON_MARDAN_TWEI;
+    static constexpr std::array kLastForms = {ITEM_WEAPON_ARISE_MARDAN,    ITEM_WEAPON_7THHEAVEN,      ITEM_WEAPON_SWORD_OF_ZEUS,
+                                              ITEM_WEAPON_CHRONICLE_SWORD, ITEM_WEAPON_SUPER_STEVE,    ITEM_WEAPON_ANGE_GEAR,
+                                              ITEM_WEAPON_TALL_HAMMER,     ITEM_WEAPON_INFERNO,        ITEM_WEAPON_MOBIUS_RING,
+                                              ITEM_WEAPON_SECRET_ARMLET,   ITEM_WEAPON_HERCULES_WRATH, ITEM_WEAPON_BABEL_S_SPEAR,
+                                              ITEM_WEAPON_STAR_BREAKER,    ITEM_WEAPON_SUPERNOVA};
+    traits.last_form = std::ranges::contains(kLastForms, number);
+    return traits;
+}
+
+// A custom weapon document's traits over its base's.
+void ParseTraits(const Json &document, int owner, WeaponTraits &traits, std::set<std::string> &unknown) {
+    const auto found = document.find("traits");
+    if (found == document.end()) {
+        return;
+    }
+    if (!found->is_object()) {
+        throw std::runtime_error("traits is not an object");
+    }
+    const auto flag = [](const Json &value, const std::string &name) {
+        if (!value.is_boolean()) {
+            throw std::runtime_error(std::format("traits.{} is not true or false", name));
+        }
+        return value.get<bool>();
+    };
+    for (const auto &[key, value] : found->items()) {
+        if (key == "gun") {
+            if (!value.is_object()) {
+                throw std::runtime_error("traits.gun is not an object");
+            }
+            for (const auto &[part, setting] : value.items()) {
+                if (part == "fire") {
+                    static constexpr std::array<std::string_view, 3> kFire = {"held", "charged", "alternate"};
+                    const auto fire = setting.is_string() ? std::ranges::find(kFire, setting.get_ref<const std::string &>()) : kFire.end();
+                    if (fire == kFire.end()) {
+                        throw std::runtime_error(R"(traits.gun.fire is not "held", "charged" or "alternate")");
+                    }
+                    traits.gun_fire = static_cast<int>(fire - kFire.begin());
+                } else if (part == "effect") {
+                    traits.gun_effect = Ranged(value, "effect", 0, 5, "traits.gun");
+                } else {
+                    unknown.insert("traits.gun." + part);
+                }
+            }
+        } else if (key == "unique") {
+            if (value.is_null()) {
+                traits.unique_instead = -1;
+                continue;
+            }
+            const Json &instead = native_config::At(value, "instead");
+            traits.unique_instead = instead.is_string() ? VanillaWeaponNumber(instead.get_ref<const std::string &>()) : -1;
+            if (traits.unique_instead < 0 || WeaponOwner(traits.unique_instead) != owner || WeaponModelIndex(traits.unique_instead) < 1) {
+                throw std::runtime_error("traits.unique.instead must be a vanilla weapon of the same character's, not a broken one");
+            }
+            for (const auto &[part, setting] : value.items()) {
+                if (part != "instead") {
+                    unknown.insert("traits.unique." + part);
+                }
+            }
+        } else if (key == "sealed_until_flag") {
+            traits.sealed_until_flag = value.is_null() ? -1 : Ranged(*found, "sealed_until_flag", 0, 8191, "traits");
+        } else if (key == "needs_element" || key == "talks" || key == "last_stand" || key == "clears_mardan_count" || key == "last_form") {
+            bool &setting = key == "needs_element" ? traits.needs_element
+                          : key == "talks"         ? traits.talks
+                          : key == "last_stand"    ? traits.last_stand
+                          : key == "last_form"     ? traits.last_form
+                                                   : traits.clears_mardan_count;
+            setting = flag(value, key);
+        } else {
+            unknown.insert("traits." + key);
+        }
+    }
+}
+
 /**
  * A custom weapon, from its own document, gameplay/items/weapons/<namespace>.<name>.json: its base's row with what the
  * document states over it (docs/ITEM_FRAMEWORK.md, "Custom weapons").
@@ -894,7 +1002,8 @@ Custom ParseCustomWeapon(std::string_view file, const Json &document) {
     std::set<std::string> unknown;
     for (const auto &[key, value] : document.items()) {
         static constexpr std::array kKnown = {"schema_version", "kind", "id", "base", "stats", "max", "holes", "elements",
-                                              "families", "exp", "text", "builds_from", "builds_into"};
+                                              "families", "exp", "text", "builds_from", "builds_into",
+                                              "abilities", "traits"};
         if (std::ranges::find(kKnown, key) == kKnown.end()) {
             unknown.insert(key);
         }
@@ -960,6 +1069,25 @@ Custom ParseCustomWeapon(std::string_view file, const Json &document) {
             }
         }
     }
+    if (const auto abilities = document.find("abilities"); abilities != document.end()) {
+        // Its own abilities in place of its base's; an empty list for none.
+        if (!abilities->is_array()) {
+            throw std::runtime_error("abilities must list abilities by name");
+        }
+        int flags = 0;
+        for (const Json &name : *abilities) {
+            const auto ability = name.is_string() ? std::ranges::find(kWeaponAbilities, name.get_ref<const std::string &>(), &WeaponAbility::name)
+                                                  : kWeaponAbilities.end();
+            if (ability == kWeaponAbilities.end()) {
+                throw std::runtime_error(std::format("{} is not an ability", name.dump()));
+            }
+            flags |= ability->flag;
+        }
+        if (CheckWeaponOptionStatus(flags) != flags) {
+            throw std::runtime_error("abilities names an opposed pair, which cancel each other");
+        }
+        row.flags = static_cast<s16>(flags);
+    }
     for (const char *key : {"builds_from", "builds_into"}) {
         if (const auto links = document.find(key); links != document.end()) {
             if (!links->is_array()) {
@@ -968,6 +1096,8 @@ Custom ParseCustomWeapon(std::string_view file, const Json &document) {
             custom.builds[key] = *links;
         }
     }
+    custom.traits = VanillaTraits(custom.base);
+    ParseTraits(document, WeaponOwner(custom.base), custom.traits, unknown);
     custom.text = ParseText(document);
     custom.weapon = row;
     custom.common.kind = ITEMKIND_WEAPON;
@@ -1166,6 +1296,7 @@ int OrphanWeaponNumber(std::string_view id, int base) {
     orphan.weapon->buildup_mask0 = 0;
     orphan.weapon->buildup_mask1 = 0;
     orphan.base = base;
+    orphan.traits = VanillaTraits(base);
     orphan.common = ComItemInfo[CommonIndex(base)];
     orphan.common.index = -1;
     orphan.price = PriceList[CommonIndex(base)];
@@ -1229,6 +1360,22 @@ ITEM_DATA *CustomItemData(int number) {
 WEAPON_DATA *CustomWeaponData(int number) {
     const Custom *custom = CustomAt(number);
     return custom != nullptr && custom->weapon ? const_cast<WEAPON_DATA *>(&*custom->weapon) : nullptr;
+}
+
+const WeaponTraits &TraitsOf(int number) {
+    static const WeaponTraits kNone;
+    static const std::vector<WeaponTraits> kVanilla = [] {
+        std::vector<WeaponTraits> traits;
+        for (int weapon = ITEM_WEAPON_START; weapon < ITEM_WEAPON_END; weapon++) {
+            traits.push_back(VanillaTraits(weapon));
+        }
+        return traits;
+    }();
+    if (number >= ITEM_WEAPON_START && number < ITEM_WEAPON_END) {
+        return kVanilla[static_cast<std::size_t>(number - ITEM_WEAPON_START)];
+    }
+    const Custom *custom = number >= kCustomFirst ? CustomAt(number) : nullptr;
+    return custom != nullptr && custom->weapon ? custom->traits : kNone;
 }
 
 int WeaponBase(int number) {

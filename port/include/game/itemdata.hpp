@@ -375,14 +375,26 @@ enum Item {
 // clang-format on
 
 /**
- * Per-weapon behaviour flags.
+ * A weapon's abilities: WEAPON_DATA::flags for a kind, WEAPON_HAVE::flags for a copy, ATTACH_LIST::sphere_flags for a
+ * synthesis sphere, and a hit's attributes. Opposed pairs cancel (CheckWeaponOptionStatus). Documents name them
+ * (item::kWeaponAbilities).
  */
 // clang-format off
 enum WeaponFlag {
-    WEAPONFLAG_QUENCH  = 0x0008, /**< Reduced thirst drain. */
-    WEAPONFLAG_THIRST  = 0x0010, /**< Increases thirst drain. */
-    WEAPONFLAG_FRAGILE = 0x0100, /**< Double durability loss. */
-    WEAPONFLAG_DURABLE = 0x0200, /**< Halved durability loss. */
+    WEAPONFLAG_PLAIN      = 0x0001, /**< Not an ability: marks a value with none (a sphere of 0 or 1 adds nothing). */
+    WEAPONFLAG_MONEY_UP   = 0x0002, /**< A kill's money doubled. */
+    WEAPONFLAG_MONEY_DOWN = 0x0004, /**< A kill's money halved. */
+    WEAPONFLAG_QUENCH     = 0x0008, /**< Water drains at 0.8 times. */
+    WEAPONFLAG_THIRST     = 0x0010, /**< Water drains twice as fast; retail also gives 10 water on a kill. */
+    WEAPONFLAG_POISON     = 0x0020, /**< A hit may poison (10%). */
+    WEAPONFLAG_STOP       = 0x0040, /**< A hit may stop the monster (4%). */
+    WEAPONFLAG_STEAL      = 0x0080, /**< A hit may steal the monster's item (10%). */
+    WEAPONFLAG_FRAGILE    = 0x0100, /**< Double durability loss. */
+    WEAPONFLAG_DURABLE    = 0x0200, /**< Halved durability loss. */
+    WEAPONFLAG_DRAIN      = 0x0400, /**< A hit of 100 or more heals 1% of it. */
+    WEAPONFLAG_HEAL       = 0x0800, /**< One HP back every 240 frames. */
+    WEAPONFLAG_CRITICAL   = 0x1000, /**< A hit may kill outright (1%). */
+    WEAPONFLAG_ABS_UP     = 0x2000, /**< A kill's experience 1.2 times. */
 };
 
 // clang-format on
