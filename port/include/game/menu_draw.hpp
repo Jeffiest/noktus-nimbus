@@ -360,7 +360,23 @@ void DrawAttachNumberOrWeapon(int x, int y, int top, int bottom, int item_no, in
 void FadeTexX(int left_x, int left_width, int right_x, int right_width, char *name, int dim);
 
 /**
- * Looks up the icon sheet for an item and the icon's offset within it.
+ * A custom item's icon picture from its pack as a 32 by 32 texture (item::CustomIconPicture), or null for none (or not made yet).
+ */
+CTexture *CustomIconTexture(int item_no);
+
+/**
+ * Whether a custom item's icon picture can't be read, or isn't one the game takes (said once).
+ */
+bool CustomIconFailed(int item_no);
+
+/**
+ * Copies a custom item's icon picture, at the cell's size, into a named texture at (x, y), as the dungeon's HUD copies a sheet's
+ * cell; false where it has none or the copy can't be made (the caller copies the cell).
+ */
+bool CopyCustomIcon(int item_no, char *destination, int x, int y);
+
+/**
+ * Looks up the icon sheet for an item and the icon's offset within it: a custom item's own picture where it has one.
  */
 CTexture *RetCTex(short item_no, int &u, int &v);
 

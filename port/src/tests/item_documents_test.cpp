@@ -995,6 +995,42 @@ TEST_F(ItemDocuments, ASaveHoldsACustomAttachmentAsItsBaseAndGetsItBack) {
     PathsSetSaveRoot(previous_root);
 }
 
+TEST_F(ItemDocuments, AnIconPictureIsAPathThePacksHold) {
+    nlohmann::json shard = IceShard();
+    shard["icon"] = "icons/ice_shard.png";
+    nlohmann::json dagger = FrostDagger();
+    dagger["icon"] = "icons/frost_dagger.ktx2";
+    nlohmann::json missing = IceShard("gems:missing");
+    missing["icon"] = "icons/nowhere.png";
+    nlohmann::json jpeg = IceShard("gems:jpeg");
+    jpeg["icon"] = "icons/ice_shard.jpg";
+    Pack("gems", "attachments/gems.ice_shard.json", shard);
+    Pack("gems", "weapons/blades.frost_dagger.json", dagger);
+    Pack("gems", "attachments/gems.missing.json", missing);
+    Pack("gems", "attachments/gems.jpeg.json", jpeg);
+    for (const char *picture : {"icons/ice_shard.png", "icons/frost_dagger.ktx2", "icons/ice_shard.jpg"}) {
+        const fs::path file = directory / "datapacks/gems" / picture;
+        fs::create_directories(file.parent_path());
+        std::ofstream(file) << "picture";
+    }
+    testing::internal::CaptureStderr();
+    Order(R"("gems")");
+    const std::string said = testing::internal::GetCapturedStderr();
+    EXPECT_EQ(item::CustomIconPicture(item::Find("gems:ice_shard")->number), "icons/ice_shard.png");
+    EXPECT_EQ(item::CustomIconPicture(item::Find("blades:frost_dagger")->number), "icons/frost_dagger.ktx2");
+    EXPECT_EQ(item::CustomIconPicture(ITEM_ATTACH_ICE), "");
+    EXPECT_EQ(item::Find("gems:missing"), nullptr);
+    EXPECT_EQ(item::Find("gems:jpeg"), nullptr);
+    EXPECT_TRUE(said.contains("icon icons/nowhere.png is in no pack")) << said;
+    EXPECT_TRUE(said.contains("is not a .png or .ktx2 picture")) << said;
+    // A bag item's picture draws where its cell would: a cell number of 0 or more.
+    nlohmann::json bread = {{"schema_version", 2}, {"kind", "item"}, {"id", "gems:bread"}, {"icon", "icons/ice_shard.png"},
+                            {"text", {{"en_gb", {{"name", "Bread"}, {"description", "Bread."}}}}}};
+    Pack("gems", "custom/gems.bread.json", bread);
+    Order(R"("gems")");
+    EXPECT_GE(GetCommonItemInfo(item::Find("gems:bread")->number)->icon_index, 0);
+}
+
 TEST_F(ItemDocuments, APatchRetailCannotReadIsRefusedWhole) {
     Pack("fixed", "item_common.patch.json", {
                                                 {"schema_version", 2                                                                                                 },

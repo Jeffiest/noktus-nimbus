@@ -140,6 +140,12 @@ game::ITEM_DATA *CustomItemData(int number);
 game::WEAPON_DATA *CustomWeaponData(int number);
 
 /**
+ * A custom item's, weapon's or attachment's icon picture (a path in the packs, PNG or KTX2), drawn in place of its cell; empty for
+ * none (a cell of the game's sheets, an orphan's base's).
+ */
+const std::string &CustomIconPicture(int number);
+
+/**
  * A custom attachment's row of AttachList's kind (its base's, with what its document states), or null.
  */
 game::ATTACH_DATA *CustomAttachData(int number);

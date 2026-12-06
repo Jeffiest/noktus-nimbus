@@ -196,7 +196,8 @@ A pack adds a bag item with a document of its own, `gameplay/items/custom/<names
 ```
 
 The file's name must be the ID with `.` for `:`, and `vanilla:` is retail's. The fields are
-`ITEM_LIST`'s and `PriceList`'s under retail's names, 0 where left out; `icon`, a retail icon number;
+`ITEM_LIST`'s and `PriceList`'s under retail's names, 0 where left out; `icon`, a retail icon number or a picture
+(below);
 `model`, a model in `dun/item/main_data`; `text`, the name and description by language file, falling
 back to English and then to the first given; and an optional `bait` with its `radius`, `lure` (true for
 one that comes back to the bag after a catch rather than being eaten, and is never lost; false if left
@@ -268,9 +269,9 @@ A pack adds a weapon with a document of its own, `gameplay/items/weapons/<namesp
   carries them, and a weapon levelled with spheres keeps theirs, as in retail.
 - **Traits** (below): its base's, with what its `traits` object states over them.
 - Town scripts asking which weapon a character holds see a custom weapon's base.
-- Not yet: its own icon and model (weapon framework step 6) and custom attachments (step 5). A character's broken and
-  starting weapons keep their rules by their place in the character's weapons (no wear when broken, repairs, the stamina
-  trap, what can't be sold or scrapped); a custom weapon is never either.
+- `icon`: a picture of its own (below), in place of its base's. Not yet: its own model (weapon framework step 6b).
+- A character's broken and starting weapons keep their rules by their place in the character's weapons (no wear when
+  broken, repairs, the stamina trap, what can't be sold or scrapped); a custom weapon is never either.
 
 ## Weapon traits
 
@@ -340,7 +341,18 @@ A pack adds an attachment with a document of its own, `gameplay/items/attachment
   that weapon's base, and the chunk gives it back too. Without its pack an attachment plays as its base under the base's
   name (wherever the game names it, by its row or its number: `item::OrphanBaseMessage`), with its own values, and is saved
   under its own ID until the pack returns. Orphan weapons are named the same way.
-- Not yet: its own icon (weapon framework step 6).
+- `icon`: a picture of its own (below), in place of its base's.
+
+## Icon pictures
+
+A custom item's, weapon's or attachment's `icon` may be a picture in its pack, `"icon": "icons/frost_dagger.png"`: a path the
+packs hold (the highest-priority pack's file, as for every pack file; a document in the data folder can't name one), PNG or
+KTX2, square, 32 pixels (the game's cell) or 64, 128 or 256 (two to eight times the detail; Options, Display, Pack Textures
+at Game Size brings it down). It is drawn wherever the game draws an icon (`RetCTex`: the bag, boards, storage, shops, the
+weapon menus, the save screen) and copied into the dungeon's HUD as a cell is (`CopyCustomIcon`), where data set up without
+baked textures gets the base's cell instead. A picture that can't be read is said once; a weapon or attachment then shows its
+base's cell, a bag item none. Pack Textures at Game Size applies to a picture from the next start. An orphan shows its
+base's.
 
 ## Copies
 

@@ -7030,7 +7030,9 @@ void ItemMenuCharaStatusDraw(int x, int y, int chara, int alpha) {
         draw_x = x + 0x16;
         draw_y = y + 0x10;
         RetCTex(item_no, tex_x, tex_y);
-        CTexture *icon = TexManager.GetTexture("wepicon", -1);
+        // A custom weapon's own picture (at 0, 0 as RetCTex answered), else the sheet by its name, as retail looks it up.
+        CTexture *custom = CustomIconTexture(item_no);
+        CTexture *icon = custom != nullptr ? custom : TexManager.GetTexture("wepicon", -1);
 
         if (icon != nullptr && item_no >= ITEM_WEAPON_START) {
             MenuTextureReload(ItemMenuWeaponIconReadBlock);

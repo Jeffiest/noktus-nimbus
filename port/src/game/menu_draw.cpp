@@ -8,6 +8,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <map>
+#include <memory>
+#include <print>
 #include <span>
 #include <string>
 #include <string_view>
@@ -26,6 +29,7 @@
 #include "gameutil.hpp"
 #include "item/host.hpp"
 #include "itemdata.hpp"
+#include "ktx2.hpp"
 #include "localize/localize.hpp"
 #include "mainitemmodel.hpp"
 #include "mainselect.hpp"
@@ -37,8 +41,12 @@
 #include "menuetc.hpp"
 #include "menuitemstep.hpp"
 #include "mglib.hpp"
+#include "platform/config.hpp"
+#include "platform/datapacks.hpp"
+#include "platform/png_image.hpp"
 #include "rect.hpp"
 #include "render/passes.hpp"
+#include "render/texture_registry.hpp"
 #include "render/types.hpp"
 #include "savedata.hpp"
 #include "shop.hpp"
@@ -933,8 +941,132 @@ void FadeTexX(int left_x, int left_width, int right_x, int right_width, char *na
     MGSetGsTEXA(nullptr);
 }
 
+namespace {
+
+/**
+ * A pack's icon picture made a texture the game addresses as one 32 by 32 cell, at up to eight times the detail, and a copy at the
+ * cell's size for the HUD (whose copies take one texel a pixel).
+ */
+struct CustomIcon {
+    render::PortDecodedTexture picture;  /**< Kept until both textures are made (none can be before the renderer is up). */
+    render::PortDecodedTexture cell;     /**< The picture at the cell's size, averaged, for the HUD's copies. */
+    unsigned                   key = 0;
+    unsigned                   cell_key = 0;
+    CTexture                   texture;
+    bool                       failed = false; /**< It can't be read or isn't a picture the game takes: said once. */
+};
+
+// Each picture once for the run (packs change only at a start). Pack Textures at Game Size is applied as each is first made.
+CustomIcon &LoadCustomIcon(const std::string &path) {
+    static std::map<std::string, CustomIcon> icons;
+    auto [entry, made] = icons.try_emplace(path);
+    CustomIcon &icon = entry->second;
+    if (made) {
+        const std::vector<vfs::Ref> files = platform::datapacks::Find(path);
+        std::vector<std::uint8_t>   bytes;
+        int                         width = 0;
+        int                         height = 0;
+        std::vector<std::uint8_t>   rgba;
+        bool                        decoded = false;
+        if (!files.empty() && vfs::Read(files.front(), bytes)) {
+            if (dcdata::ktx2::IsKtx2(bytes)) {
+                std::uint32_t ktx2_width = 0;
+                std::uint32_t ktx2_height = 0;
+                decoded = dcdata::ktx2::Decode(bytes, ktx2_width, ktx2_height, rgba, nullptr);
+                width = static_cast<int>(ktx2_width);
+                height = static_cast<int>(ktx2_height);
+            } else {
+                decoded = platform::PngDecodeRgba(bytes, width, height, rgba);
+            }
+        }
+        // A cell's size, or two, four or eight times its detail.
+        if (!decoded || width != height || (width != 32 && width != 64 && width != 128 && width != 256)) {
+            std::println(stderr, "items: icon {} isn't a square PNG or KTX2 of 32, 64, 128 or 256 pixels the game can read", path);
+            icon.failed = true;
+            return icon;
+        }
+        icon.picture.width = 32;
+        icon.picture.height = 32;
+        icon.picture.scale = static_cast<unsigned>(width / 32);
+        icon.picture.format = gfx::TextureFormat::Rgba8;
+        icon.picture.has_alpha = true;
+        icon.picture.levels.push_back(std::move(rgba));
+        if (icon.picture.scale > 1 && platform::ConfigGet().pack_textures_game_size) {
+            render::PortFitToGameSize(icon.picture);
+        }
+        icon.cell = icon.picture;
+        render::PortFitToGameSize(icon.cell);
+    }
+    if (icon.failed || (icon.key != 0 && icon.cell_key != 0)) {
+        return icon;
+    }
+    // Made once the renderer is up (until then PortCreateTexture makes none, and this asks again next time).
+    if (icon.key == 0) {
+        icon.key = render::PortCreateTexture(icon.picture, render::PortTextureOwner::Other, nullptr);
+    }
+    if (icon.cell_key == 0) {
+        icon.cell_key = render::PortCreateTexture(icon.cell, render::PortTextureOwner::Other, nullptr);
+    }
+    if (icon.key != 0) {
+        icon.texture.Initialize();
+        icon.texture.width = 32;
+        icon.texture.height = 32;
+        icon.texture.bpp = 4;
+        icon.texture.block = -1;
+        icon.texture.tex0 = static_cast<u_long>(icon.key) | (1ull << 34);
+        icon.texture.tex1 = 0;
+    }
+    if (icon.key != 0 && icon.cell_key != 0) {
+        icon.picture = {};
+        icon.cell = {};
+    }
+    return icon;
+}
+
+} // namespace
+
+CTexture *CustomIconTexture(int item_no) {
+    const std::string &path = item::CustomIconPicture(item_no);
+    if (path.empty()) {
+        return nullptr;
+    }
+    CustomIcon &icon = LoadCustomIcon(path);
+    return icon.key != 0 ? &icon.texture : nullptr;
+}
+
+bool CustomIconFailed(int item_no) {
+    const std::string &path = item::CustomIconPicture(item_no);
+    return !path.empty() && LoadCustomIcon(path).failed;
+}
+
+bool CopyCustomIcon(int item_no, char *destination, int x, int y) {
+    const std::string &path = item::CustomIconPicture(item_no);
+    if (path.empty()) {
+        return false;
+    }
+    const CustomIcon &icon = LoadCustomIcon(path);
+    CTexture         *target = TexManager.GetTexture(destination, -1);
+    if (icon.cell_key == 0 || target == nullptr) {
+        return false;
+    }
+    // Refused where the destination isn't an RGBA image (data not baked): the caller copies the base's cell instead.
+    return render::PortMoveImage(icon.cell_key, 0, 0, 0, 32, 32, static_cast<unsigned>(target->tex0 & 0x3FFF), 0x13, x, y);
+}
+
 CTexture *RetCTex(short item_no, int &u, int &v) {
+    // A pack's picture for a custom item's icon, in place of a sheet's cell.
+    if (CTexture *custom = CustomIconTexture(item_no)) {
+        u = 0;
+        v = 0;
+        return custom;
+    }
+
     const COM_ITEM_INFO *info = GetCommonItemInfo(item_no);
+
+    // A picture that can't be read: a weapon or attachment shows its base's cell, a bag item (whose cell number only stands in) none.
+    if (info != nullptr && info->kind == ITEMKIND_ITEM && CustomIconFailed(item_no)) {
+        return nullptr;
+    }
 
     if (info == nullptr) {
         return nullptr;

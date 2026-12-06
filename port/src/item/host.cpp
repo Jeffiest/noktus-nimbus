@@ -641,6 +641,7 @@ struct Custom {
     std::optional<ATTACH_DATA>      attachment;     /**< A custom attachment's row (gameplay/items/attachments/); none otherwise. */
     int                             roll = -1;      /**< The stat (0 attack to 3 magic) a custom attachment rolls 1 to 3 into; -1 for none. */
     std::string                     file;           /**< Where it was read, for what the build-up chart reports. */
+    std::string                     icon;           /**< A pack's picture for its icon (a path the packs hold); empty for a cell of the game's. */
 };
 
 /**
@@ -710,6 +711,19 @@ void ReportUnknown(std::string_view file, const Json &document) {
     }
 }
 
+// A document's icon picture: a path in the packs, PNG or KTX2 (the highest-priority pack's file, as every pack file is).
+std::string ParseIconPicture(const Json &icon) {
+    const std::string &path = icon.get_ref<const std::string &>();
+    const std::string  folded = vfs::FoldKey(path);
+    if (!folded.ends_with(".png") && !folded.ends_with(".ktx2")) {
+        throw std::runtime_error(std::format("icon {} is not a .png or .ktx2 picture", path));
+    }
+    if (datapacks::Find(path).empty()) {
+        throw std::runtime_error(std::format("icon {} is in no pack", path));
+    }
+    return path;
+}
+
 // A custom item's or weapon's id, checked against the file it is in: namespace.name.json.
 std::string ParseId(std::string_view file, const Json &document) {
     const Json &id = native_config::At(document, "id");
@@ -758,7 +772,11 @@ Custom ParseCustom(std::string_view file, const Json &document) {
     custom.common.kind = ITEMKIND_ITEM;
     custom.common.index = -1;
     custom.common.icon_index = -1;
-    if (const auto icon = document.find("icon"); icon != document.end()) {
+    if (const auto icon = document.find("icon"); icon != document.end() && icon->is_string()) {
+        custom.icon = ParseIconPicture(*icon);
+        // Drawn where the game draws an icon at all (a cell number of 0 or more), the picture in place of the cell.
+        custom.common.icon_index = 0;
+    } else if (icon != document.end()) {
         const int value = native_config::Int(document, "icon");
         if (value < -1 || value > std::numeric_limits<s16>::max()) {
             throw std::runtime_error("icon must be a retail icon number, or -1 for none");
@@ -1025,7 +1043,7 @@ Custom ParseCustomWeapon(std::string_view file, const Json &document) {
     for (const auto &[key, value] : document.items()) {
         static constexpr std::array kKnown = {"schema_version", "kind", "id", "base", "stats", "max", "holes", "elements",
                                               "families", "exp", "text", "builds_from", "builds_into",
-                                              "abilities", "traits"};
+                                              "abilities", "traits", "icon"};
         if (std::ranges::find(kKnown, key) == kKnown.end()) {
             unknown.insert(key);
         }
@@ -1105,6 +1123,12 @@ Custom ParseCustomWeapon(std::string_view file, const Json &document) {
     }
     custom.traits = VanillaTraits(custom.base);
     ParseTraits(document, WeaponOwner(custom.base), custom.traits, unknown);
+    if (const auto icon = document.find("icon"); icon != document.end()) {
+        if (!icon->is_string()) {
+            throw std::runtime_error("icon must be a picture's path in the pack");
+        }
+        custom.icon = ParseIconPicture(*icon);
+    }
     custom.text = ParseText(document);
     custom.weapon = row;
     custom.common.kind = ITEMKIND_WEAPON;
@@ -1149,7 +1173,7 @@ Custom ParseCustomAttachment(std::string_view file, const Json &document) {
     ATTACH_DATA row = AttachList[custom.base - ITEM_ATTACH_START];
     std::set<std::string> unknown;
     for (const auto &[key, value] : document.items()) {
-        static constexpr std::array kKnown = {"schema_version", "kind", "id", "base", "stats", "elements", "families", "roll", "abilities", "text"};
+        static constexpr std::array kKnown = {"schema_version", "kind", "id", "base", "stats", "elements", "families", "roll", "abilities", "text", "icon"};
         if (std::ranges::find(kKnown, key) == kKnown.end()) {
             unknown.insert(key);
         }
@@ -1220,6 +1244,12 @@ Custom ParseCustomAttachment(std::string_view file, const Json &document) {
     row.sphere_flags = 0;
     if (const auto abilities = document.find("abilities"); abilities != document.end()) {
         row.sphere_flags = static_cast<s16>(ParseAbilities(*abilities));
+    }
+    if (const auto icon = document.find("icon"); icon != document.end()) {
+        if (!icon->is_string()) {
+            throw std::runtime_error("icon must be a picture's path in the pack");
+        }
+        custom.icon = ParseIconPicture(*icon);
     }
     custom.text = ParseText(document);
     custom.attachment = row;
@@ -1526,6 +1556,12 @@ const WeaponTraits &TraitsOf(int number) {
     }
     const Custom *custom = number >= kCustomFirst ? CustomAt(number) : nullptr;
     return custom != nullptr && custom->weapon ? custom->traits : kNone;
+}
+
+const std::string &CustomIconPicture(int number) {
+    static const std::string kNone;
+    const Custom            *custom = number >= kCustomFirst ? CustomAt(number) : nullptr;
+    return custom != nullptr && !custom->orphan ? custom->icon : kNone;
 }
 
 ATTACH_DATA *CustomAttachData(int number) {

@@ -846,8 +846,9 @@ int DngWeaponEquipModelBuild(int chara, int texture_block, [[maybe_unused]] u_lo
         if (slot < 0 || slot >= 10) {
             return 0;
         }
-        kind = UserStatus->chara_weapons[chara][slot].item_no;
-        kind -= GetDefaultWeaponNo(chara);
+        const int item_no = UserStatus->chara_weapons[chara][slot].item_no;
+        // Its model's place in the character's run (a custom weapon's base's).
+        kind = item::WeaponOwner(item_no) == chara ? item::WeaponModelIndex(item_no) : -1;
         if (kind < 0 || std::cmp_greater_equal(kind, weapon_model_files.size())) {
             return 0;
         }

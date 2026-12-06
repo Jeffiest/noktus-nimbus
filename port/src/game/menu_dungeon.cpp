@@ -2440,13 +2440,17 @@ int DngActiveItemTextureCopy() {
         if (item_no >= ITEM_DUNGEON_START) {
             COM_ITEM_INFO *info = GetCommonItemInfo(item_no);
 
-            if (info != nullptr) {
+            char destination[] = "itempack";
+
+            // A bag item with a picture never copies its cell (its number only stands in for the picture): none where the picture can't
+            // be copied.
+            if (info != nullptr && !CopyCustomIcon(item_no, destination, i * 32 + 32, 0) && item::CustomIconPicture(item_no).empty()) {
                 int icon = info->icon_index;
 
                 if (icon >= 0 && icon <= 256) {
                     int u = (icon % 8) * 32;
                     int v = (icon >> 3) * 32;
-                    setItemToReserved(source, u, v, "itempack", i * 32 + 32, 0);
+                    setItemToReserved(source, u, v, destination, i * 32 + 32, 0);
                 }
             }
         }
@@ -2484,11 +2488,13 @@ int DngActiveWeaponTextureCopy() {
     for (int i = 0; i < 3; i++) {
         COM_ITEM_INFO *info = GetCommonItemInfo(weapons[i]);
 
-        if (info != nullptr) {
+        char destination[] = "itempack";
+
+        if (info != nullptr && !CopyCustomIcon(weapons[i], destination, pos[i][0], pos[i][1])) {
             int icon = info->icon_index;
             int u = (icon % 8) * 32;
             int v = (icon >> 3) * 32;
-            setItemToReserved(source, u, v, "itempack", pos[i][0], pos[i][1]);
+            setItemToReserved(source, u, v, destination, pos[i][0], pos[i][1]);
         }
     }
 
