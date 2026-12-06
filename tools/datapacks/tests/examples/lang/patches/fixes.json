@@ -1,0 +1,5 @@
+{"patches": [
+  {"file": "dun/script/d01/d01_3.mes", "id": 12, "replace": [["teh", "the"], ["recieve", "receive"]]},
+  {"file": "commenu.emenu.pak.allmenu", "id": 11, "original": "0a1b2c3d4e5f6a7b",
+   "text": "\"Item\"\nChoose something from the bag."}
+]}

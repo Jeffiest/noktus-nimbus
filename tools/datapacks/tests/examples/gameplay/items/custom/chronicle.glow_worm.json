@@ -1,0 +1,19 @@
+{
+  "schema_version": 2,
+  "kind": "item",
+  "id": "chronicle:glow_worm",
+  "sort_key": 6,
+  "kind_flags": 4,
+  "stack_kind": 0,
+  "buy_price": 40,
+  "sell_price": 10,
+  "icon": 120,
+  "model": null,
+  "bait": { "radius": 30.0, "lure": false, "default_affinity": 0.5 },
+  "state": { "glow": 3 },
+  "state_version": 1,
+  "text": {
+    "en_gb": { "name": "Glow Worm", "description": "A bait that shines\nin dark water." },
+    "de_de": { "name": "Glühwurm", "description": "Ein Köder, der im\ndunklen Wasser leuchtet." }
+  }
+}

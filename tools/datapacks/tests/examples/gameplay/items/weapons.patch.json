@@ -1,0 +1,1 @@
+{ "schema_version": 2, "kind": "weapons_patch", "weapons": [ { "item_no": 257, "attack_max": 99, "vs_monster": [0, 0, 0, 0, 0, 0, 0, 0, 0, 5] } ] }

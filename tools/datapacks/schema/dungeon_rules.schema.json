@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/dungeon_rules.schema.json",
+  "title": "Noktus dungeon rules",
+  "description": "gameplay/dungeon/rules.json: switches for the dungeon's own changes (dungeon::LoadRules). The highest-priority usable document wins whole; a switch left out is off.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "$ref": "#/$defs/schema_version_2"
+    },
+    "kind": {
+      "description": "Must be dungeon_rules (native_config::CheckKind).",
+      "const": "dungeon_rules"
+    },
+    "key_item_filter": {
+      "description": "A dungeon event's item window lists only the items it takes. Off if left out.",
+      "type": "boolean",
+      "default": false
+    },
+    "auto_open_locked_doors": {
+      "description": "Cross at a locked room door opens it when the bag holds its key. Off if left out.",
+      "type": "boolean",
+      "default": false
+    }
+  },
+  "required": [
+    "schema_version",
+    "kind"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "schema_version_2": {
+      "description": "Every gameplay document's version. native_config::CheckKind (port/src/platform/native_config.cpp) refuses any other, and the next document is tried.",
+      "const": 2
+    }
+  }
+}

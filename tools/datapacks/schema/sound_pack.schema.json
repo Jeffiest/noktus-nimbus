@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/sound_pack.schema.json",
+  "title": "Noktus published sound pack",
+  "description": "<pack path>.sound.json (sound/set/snd0.sound.json...): a sound pack's load lists (sound::FindList). Looked for in the active packs first, then the data.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "description": "The converter writes 1; the reader does not look at it.",
+      "const": 1
+    },
+    "kind": {
+      "const": "sound_pack",
+      "description": "Must be sound_pack; a file of another kind is reported and the next candidate, or the disc's own, plays."
+    },
+    "lists": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The load list's member name, such as snd0.txt (matched case-insensitively)."
+          },
+          "config": {
+            "description": "The list's .cfg settings, or null for none; a command the .cfg lacks reads 0.",
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "reverb_mode": {
+                    "type": "integer",
+                    "default": 0
+                  },
+                  "reverb_depth": {
+                    "type": "integer",
+                    "default": 0
+                  },
+                  "se_table": {
+                    "type": "integer",
+                    "default": 0
+                  },
+                  "se_table_type": {
+                    "type": "integer",
+                    "default": 0
+                  }
+                },
+                "additionalProperties": false
+              }
+            ]
+          },
+          "load": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "member": {
+                  "type": "string",
+                  "description": "The bank (.hd) or sequence (.sq) member, case-insensitive."
+                },
+                "slot": {
+                  "description": "Written by the converter; the reader does not read it."
+                },
+                "bank": {
+                  "type": "string",
+                  "description": "Path in the data of the bank's bank.json."
+                },
+                "sequence": {
+                  "type": "string",
+                  "description": "Path in the data of the sequence's document."
+                }
+              },
+              "required": [
+                "member"
+              ],
+              "oneOf": [
+                {
+                  "required": [
+                    "bank"
+                  ]
+                },
+                {
+                  "required": [
+                    "sequence"
+                  ]
+                }
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "kind",
+    "lists"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,166 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/attachments_patch.schema.json",
+  "title": "Noktus attachments_patch",
+  "description": "gameplay/items/attachments.patch.json: changes some rows of attachments.json (AttachList: attachments' stats.) Each active pack's patch applies over the table as the full documents left it, the lowest priority's first, so a higher pack's field wins (item::ApplyPatches). A row names its item_no and only the fields it changes. A field retail cannot hold, a fixed field, an item the table lacks or one listed twice refuses that pack's whole patch.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "$ref": "#/$defs/schema_version_2"
+    },
+    "kind": {
+      "description": "Must be attachments_patch (native_config::CheckKind).",
+      "const": "attachments_patch"
+    },
+    "attachments": {
+      "description": "The rows changed.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "item_no": {
+            "description": "The item, one this table holds (50 rows; item::RowsByItem refuses others and one listed twice).",
+            "enum": [
+              81,
+              82,
+              83,
+              84,
+              85,
+              86,
+              87,
+              88,
+              89,
+              90,
+              91,
+              92,
+              93,
+              94,
+              95,
+              96,
+              97,
+              98,
+              99,
+              100,
+              101,
+              102,
+              103,
+              104,
+              105,
+              106,
+              107,
+              108,
+              109,
+              110,
+              111,
+              112,
+              113,
+              114,
+              115,
+              116,
+              117,
+              118,
+              119,
+              120,
+              121,
+              122,
+              123,
+              124,
+              125,
+              126,
+              127,
+              128,
+              129,
+              130
+            ]
+          },
+          "sphere_weapon_no": {
+            "type": "integer",
+            "minimum": -32768,
+            "maximum": 32767,
+            "description": "Weapon a synthesis sphere was made from (ATTACH_DATA, s16)."
+          },
+          "sphere_flags": {
+            "type": "integer",
+            "minimum": -32768,
+            "maximum": 32767,
+            "description": "That weapon's special flags (s16)."
+          },
+          "sphere_level": {
+            "type": "integer",
+            "minimum": -32768,
+            "maximum": 32767,
+            "description": "That weapon's level (s16)."
+          },
+          "attack": {
+            "type": "integer",
+            "minimum": -32768,
+            "maximum": 32767,
+            "description": "Attack added (s16)."
+          },
+          "endurance": {
+            "type": "integer",
+            "minimum": -32768,
+            "maximum": 32767,
+            "description": "Endurance added (s16)."
+          },
+          "speed": {
+            "type": "integer",
+            "minimum": -32768,
+            "maximum": 32767,
+            "description": "Speed added (s16)."
+          },
+          "magic": {
+            "type": "integer",
+            "minimum": -32768,
+            "maximum": 32767,
+            "description": "Magic added (s16)."
+          },
+          "elem": {
+            "description": "Fire, ice, thunder, wind, holy (ATTACH_DATA::elem, 5 x u8). item::PutFields needs exactly 5.",
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255
+            },
+            "minItems": 5,
+            "maxItems": 5
+          },
+          "vs_monster": {
+            "description": "Monster effectiveness (ATTACH_DATA::vs_monster, 10 x u8). Exactly 10.",
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255
+            },
+            "minItems": 10,
+            "maxItems": 10
+          },
+          "unk_1F": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255,
+            "description": "Unknown (u8)."
+          }
+        },
+        "required": [
+          "item_no"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "kind",
+    "attachments"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "schema_version_2": {
+      "description": "Every gameplay document's version. native_config::CheckKind (port/src/platform/native_config.cpp) refuses any other, and the next document is tried.",
+      "const": 2
+    }
+  }
+}

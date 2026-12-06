@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/lang_patches.schema.json",
+  "title": "Noktus language patches",
+  "description": "lang/patches/*.json beside the game or in the save folder (not in packs): changes to the disc's messages (LocalizeParsePatches).",
+  "type": "object",
+  "properties": {
+    "patches": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "description": "The path the game loads (dun/script/d01/d01_3.mes) or the message file's key.",
+            "type": "string"
+          },
+          "id": {
+            "description": "The message id, an s16.",
+            "type": "integer",
+            "minimum": -32768,
+            "maximum": 32767
+          },
+          "original": {
+            "description": "FNV-1a 64 hash of the disc's message as 16 hex digits; the patch applies only when it matches.",
+            "type": "string",
+            "pattern": "^[0-9a-f]{16}$",
+            "patternErrorMessage": "Should be fNV-1a 64 hash of the disc's message as 16 hex digits; the patch applies only when it matches."
+          },
+          "text": {
+            "description": "Replaces the message whole.",
+            "type": "string"
+          },
+          "replace": {
+            "description": "[find, with] pairs, find not empty.",
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "minItems": 2,
+              "maxItems": 2
+            }
+          }
+        },
+        "required": [
+          "file",
+          "id"
+        ],
+        "oneOf": [
+          {
+            "required": [
+              "text"
+            ]
+          },
+          {
+            "required": [
+              "replace"
+            ]
+          }
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "patches"
+  ],
+  "additionalProperties": false
+}

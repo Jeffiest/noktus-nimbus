@@ -1,0 +1,218 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/items_patch.schema.json",
+  "title": "Noktus items_patch",
+  "description": "gameplay/items/items.patch.json: changes some rows of items.json (ITEM_LIST: bag items' properties.) Each active pack's patch applies over the table as the full documents left it, the lowest priority's first, so a higher pack's field wins (item::ApplyPatches). A row names its item_no and only the fields it changes. A field retail cannot hold, a fixed field, an item the table lacks or one listed twice refuses that pack's whole patch.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "$ref": "#/$defs/schema_version_2"
+    },
+    "kind": {
+      "description": "Must be items_patch (native_config::CheckKind).",
+      "const": "items_patch"
+    },
+    "items": {
+      "description": "The rows changed.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "item_no": {
+            "description": "The item, one this table holds (124 rows; item::RowsByItem refuses others and one listed twice).",
+            "enum": [
+              132,
+              133,
+              134,
+              135,
+              136,
+              137,
+              138,
+              139,
+              140,
+              141,
+              142,
+              143,
+              144,
+              145,
+              146,
+              147,
+              148,
+              149,
+              150,
+              151,
+              152,
+              153,
+              154,
+              155,
+              156,
+              157,
+              158,
+              159,
+              160,
+              161,
+              162,
+              163,
+              164,
+              165,
+              166,
+              167,
+              168,
+              169,
+              170,
+              171,
+              172,
+              173,
+              174,
+              175,
+              176,
+              177,
+              178,
+              179,
+              180,
+              181,
+              182,
+              183,
+              184,
+              185,
+              186,
+              187,
+              188,
+              189,
+              190,
+              191,
+              192,
+              193,
+              194,
+              195,
+              196,
+              197,
+              198,
+              199,
+              200,
+              201,
+              202,
+              203,
+              204,
+              205,
+              206,
+              207,
+              208,
+              209,
+              210,
+              211,
+              212,
+              213,
+              214,
+              215,
+              216,
+              217,
+              218,
+              219,
+              220,
+              221,
+              222,
+              223,
+              224,
+              225,
+              226,
+              227,
+              228,
+              229,
+              230,
+              231,
+              232,
+              233,
+              234,
+              235,
+              236,
+              237,
+              238,
+              239,
+              240,
+              241,
+              242,
+              243,
+              244,
+              245,
+              246,
+              247,
+              248,
+              249,
+              250,
+              251,
+              252,
+              253,
+              254,
+              255
+            ]
+          },
+          "sort_key": {
+            "type": "integer",
+            "minimum": -32768,
+            "maximum": 32767,
+            "description": "Menu sort group (ITEM_DATA::sort_key, s16): 0 none, 1 food, 2 throwing, 3 powder, 4 dungeon quest item (QuestItem trait), 5 story item (KeyItem), 6 goods, 7 fish (Fish), 8 rotten fish."
+          },
+          "unk_02": {
+            "type": "integer",
+            "minimum": -32768,
+            "maximum": 32767,
+            "description": "Unknown (ITEM_DATA::unk_02, s16)."
+          },
+          "use_flags": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295,
+            "description": "What using it does (ITEM_DATA::use_flags, u32): 0x20 grants a status, 0x40 heals HP, 0x80 restores water."
+          },
+          "kind_flags": {
+            "type": "integer",
+            "minimum": -32768,
+            "maximum": 32767,
+            "description": "Kind bits (ITEM_DATA::kind_flags, s16): 0x4 consumed on use (Consumable trait), 0x10 throwable (Throwable), 0x20 random properties."
+          },
+          "vol": {
+            "type": "integer",
+            "minimum": -32768,
+            "maximum": 32767,
+            "description": "Volume a fresh copy starts with (ITEM_DATA::vol, s16)."
+          },
+          "vol_range": {
+            "type": "integer",
+            "minimum": -32768,
+            "maximum": 32767,
+            "description": "Random range of the volume (ITEM_DATA::vol_range, s16)."
+          },
+          "unk_0E": {
+            "type": "integer",
+            "minimum": -32768,
+            "maximum": 32767,
+            "description": "Unknown (ITEM_DATA::unk_0E, s16)."
+          },
+          "stack_kind": {
+            "type": "integer",
+            "minimum": -2147483648,
+            "maximum": 2147483647,
+            "description": "Quick slots (ITEM_DATA::stack_kind, s32): 0 stacks, 1 sits alone, 2 never goes in one. 0 and 1 give the QuickSlot trait."
+          }
+        },
+        "required": [
+          "item_no"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "kind",
+    "items"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "schema_version_2": {
+      "description": "Every gameplay document's version. native_config::CheckKind (port/src/platform/native_config.cpp) refuses any other, and the next document is tried.",
+      "const": 2
+    }
+  }
+}

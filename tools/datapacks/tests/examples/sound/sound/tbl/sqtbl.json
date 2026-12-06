@@ -1,0 +1,1 @@
+{ "schema_version": 1, "kind": "sequence_volumes", "rows": [ { "name": "example.sq", "volume": 96 }, { "name": "other.sq", "volume": 127 } ] }

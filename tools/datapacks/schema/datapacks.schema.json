@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/datapacks.schema.json",
+  "title": "Noktus datapack load order",
+  "description": "datapacks/datapacks.json beside the data folder: the active packs, later ones winning (datapacks::ReadConfig, port/src/platform/datapacks.cpp). A bad file disables every pack; a listed pack that is missing is skipped. Without one the game's own list, assets/datapacks/datapacks.json, is used.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "description": "Must be 1.",
+      "const": 1
+    },
+    "load_order": {
+      "description": "Pack folder names, lowest priority first.",
+      "type": "array",
+      "items": {
+        "description": "One folder name: no /, \\ or :, not . or .. (vfs::SafeRelative).",
+        "type": "string",
+        "pattern": "^(?!\\.\\.?$)[^/\\\\:]+$",
+        "patternErrorMessage": "Should be one folder name: no /, \\ or :, not . or .. (vfs::SafeRelative)."
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "load_order"
+  ],
+  "additionalProperties": false
+}

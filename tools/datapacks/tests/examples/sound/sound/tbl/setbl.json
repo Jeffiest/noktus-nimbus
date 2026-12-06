@@ -1,0 +1,1 @@
+{ "schema_version": 1, "kind": "effect_volumes", "rows": [ { "bank": 0, "program": 3, "volume": 100 }, { "bank": 1, "program": 0, "volume": 80 } ] }

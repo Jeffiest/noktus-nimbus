@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/soundtrack.schema.json",
+  "title": "Noktus custom soundtrack",
+  "description": "soundtrack/soundtrack.json beside the game: recordings that play in place of sequences by name (ReadMapping, port/src/sound/soundtrack.cpp). Comments are allowed; an entry that cannot be read is reported and left out.",
+  "type": "object",
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "overrides": {
+      "description": "Sequence name to recording.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "description": "The recording, relative to the soundtrack folder.",
+            "type": "string"
+          },
+          "gain": {
+            "type": "number",
+            "default": 1
+          },
+          "loop": {
+            "type": "boolean",
+            "default": true
+          },
+          "loop_start": {
+            "type": "number",
+            "default": 0,
+            "description": "Seconds."
+          },
+          "loop_end": {
+            "type": "number",
+            "default": 0,
+            "description": "Seconds."
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "version",
+    "overrides"
+  ],
+  "additionalProperties": false
+}

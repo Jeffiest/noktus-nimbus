@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "kind": "sequence",
+  "songs": [
+    {
+      "division": 480,
+      "events": [
+        { "delta": 0, "kind": "meta", "meta": 81, "payload": [7, 161, 32] },
+        { "delta": 0, "kind": "channel", "status": 144, "data": [60, 100] },
+        { "delta": 480, "kind": "channel", "status": 128, "data": [60, 0] },
+        { "delta": 0, "kind": "end" }
+      ]
+    }
+  ]
+}

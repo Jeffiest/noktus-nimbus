@@ -1,0 +1,337 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/weapons.schema.json",
+  "title": "Noktus weapons",
+  "description": "gameplay/items/weapons.json: WeaponList: weapons' base stats. Read from the highest-priority pack down, then the data's own, then the compiled table (item::Load). It must hold every one of the table's 120 rows, each with every field (item::Parse); validate.py checks the rows are all there once each.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "$ref": "#/$defs/schema_version_2"
+    },
+    "kind": {
+      "description": "Must be weapons (native_config::CheckKind).",
+      "const": "weapons"
+    },
+    "weapons": {
+      "description": "Every row, once each (120).",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "item_no": {
+            "description": "The item, one this table holds (120 rows; item::RowsByItem refuses others and one listed twice).",
+            "enum": [
+              257,
+              258,
+              259,
+              260,
+              261,
+              262,
+              263,
+              264,
+              265,
+              266,
+              267,
+              268,
+              269,
+              270,
+              271,
+              272,
+              273,
+              274,
+              275,
+              276,
+              277,
+              278,
+              279,
+              280,
+              281,
+              282,
+              283,
+              284,
+              285,
+              286,
+              287,
+              288,
+              289,
+              290,
+              291,
+              292,
+              293,
+              294,
+              295,
+              296,
+              297,
+              298,
+              299,
+              300,
+              301,
+              302,
+              303,
+              304,
+              305,
+              306,
+              307,
+              308,
+              309,
+              310,
+              311,
+              312,
+              313,
+              314,
+              315,
+              316,
+              317,
+              318,
+              319,
+              320,
+              321,
+              322,
+              323,
+              324,
+              325,
+              326,
+              327,
+              328,
+              329,
+              330,
+              331,
+              332,
+              333,
+              334,
+              335,
+              336,
+              337,
+              338,
+              339,
+              340,
+              341,
+              342,
+              343,
+              344,
+              345,
+              346,
+              347,
+              348,
+              349,
+              350,
+              351,
+              352,
+              353,
+              354,
+              355,
+              356,
+              357,
+              358,
+              359,
+              360,
+              361,
+              362,
+              363,
+              364,
+              365,
+              366,
+              367,
+              368,
+              369,
+              370,
+              371,
+              372,
+              373,
+              374,
+              375,
+              376
+            ]
+          },
+          "durability": {
+            "type": "integer",
+            "minimum": -32768,
+            "maximum": 32767,
+            "description": "Durability it starts with (WEAPON_DATA, s16)."
+          },
+          "attack": {
+            "type": "integer",
+            "minimum": -32768,
+            "maximum": 32767,
+            "description": "Attack it starts with (s16)."
+          },
+          "endurance": {
+            "type": "integer",
+            "minimum": -32768,
+            "maximum": 32767,
+            "description": "Endurance (s16)."
+          },
+          "speed": {
+            "type": "integer",
+            "minimum": -32768,
+            "maximum": 32767,
+            "description": "Speed (s16)."
+          },
+          "magic": {
+            "type": "integer",
+            "minimum": -32768,
+            "maximum": 32767,
+            "description": "Magic (s16)."
+          },
+          "owner": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255,
+            "description": "Character who owns it (u8). Fixed: a value other than the compiled one is refused (item::PutFields)."
+          },
+          "hole": {
+            "description": "Attachment sockets (6 x s8). Exactly 6.",
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": -128,
+              "maximum": 127
+            },
+            "minItems": 6,
+            "maxItems": 6
+          },
+          "hole_num": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255,
+            "description": "Number of sockets (u8). Fixed: a value other than the compiled one is refused."
+          },
+          "elem": {
+            "description": "Fire, ice, thunder, wind, holy (5 x s16). Exactly 5.",
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": -32768,
+              "maximum": 32767
+            },
+            "minItems": 5,
+            "maxItems": 5
+          },
+          "vs_monster": {
+            "description": "Monster effectiveness (10 x s16). Exactly 10.",
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": -32768,
+              "maximum": 32767
+            },
+            "minItems": 10,
+            "maxItems": 10
+          },
+          "exp_base": {
+            "type": "integer",
+            "minimum": -32768,
+            "maximum": 32767,
+            "description": "Base exp (s16)."
+          },
+          "exp_per_level": {
+            "type": "integer",
+            "minimum": -32768,
+            "maximum": 32767,
+            "description": "Exp per level-up (s16)."
+          },
+          "unk_34": {
+            "type": "integer",
+            "minimum": -32768,
+            "maximum": 32767,
+            "description": "Unknown (s16)."
+          },
+          "unk_36": {
+            "type": "integer",
+            "minimum": -32768,
+            "maximum": 32767,
+            "description": "Unknown (s16)."
+          },
+          "flags": {
+            "type": "integer",
+            "minimum": -32768,
+            "maximum": 32767,
+            "description": "Abilities, one WeaponFlag bit each (s16; item::kWeaponAbilities names them). Special behaviours are traits of the weapon's kind, not flags (item::TraitsOf)."
+          },
+          "unk_3A": {
+            "type": "integer",
+            "minimum": -32768,
+            "maximum": 32767,
+            "description": "Unknown (s16)."
+          },
+          "buildup_mask0": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295,
+            "description": "Places 2 to 20 in its owner's run it builds up into, one bit each (u32): vanilla's build-up links, in retail's order (item::BuildUpLinks). gameplay/items/buildup.patch.json changes single links over them."
+          },
+          "buildup_mask1": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295,
+            "description": "Places above 20, one bit each counted from 20 (u32)."
+          },
+          "attack_max": {
+            "type": "integer",
+            "minimum": -32768,
+            "maximum": 32767,
+            "description": "Max attack (s16)."
+          },
+          "magic_max": {
+            "type": "integer",
+            "minimum": -32768,
+            "maximum": 32767,
+            "description": "Max magic (s16)."
+          },
+          "chain_pos": {
+            "type": "integer",
+            "minimum": -32768,
+            "maximum": 32767,
+            "description": "Position in its owner's chain (s16)."
+          },
+          "unk_4A": {
+            "type": "integer",
+            "minimum": -32768,
+            "maximum": 32767,
+            "description": "Unknown (s16)."
+          }
+        },
+        "required": [
+          "item_no",
+          "durability",
+          "attack",
+          "endurance",
+          "speed",
+          "magic",
+          "owner",
+          "hole",
+          "hole_num",
+          "elem",
+          "vs_monster",
+          "exp_base",
+          "exp_per_level",
+          "unk_34",
+          "unk_36",
+          "flags",
+          "unk_3A",
+          "buildup_mask0",
+          "buildup_mask1",
+          "attack_max",
+          "magic_max",
+          "chain_pos",
+          "unk_4A"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 120,
+      "maxItems": 120
+    }
+  },
+  "required": [
+    "schema_version",
+    "kind",
+    "weapons"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "schema_version_2": {
+      "description": "Every gameplay document's version. native_config::CheckKind (port/src/platform/native_config.cpp) refuses any other, and the next document is tried.",
+      "const": 2
+    }
+  }
+}

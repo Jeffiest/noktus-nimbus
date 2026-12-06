@@ -1,0 +1,9 @@
+{
+  "schema_version": 2,
+  "kind": "weapon_buildup_patch",
+  "links": [
+    { "from": "vanilla:weapon_dagger", "into": "vanilla:weapon_crysknife", "needs": { "attack": 30, "ice": 15, "unstated": "none" } },
+    { "from": "vanilla:weapon_baselard", "into": "vanilla:weapon_shamshir", "remove": true },
+    { "from": "blades:frost_dagger", "into": "vanilla:weapon_crysknife", "needs": { "magic": -40 } }
+  ]
+}

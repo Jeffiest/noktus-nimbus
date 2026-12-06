@@ -1,0 +1,724 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/fishing_places.schema.json",
+  "title": "Noktus fishing places",
+  "description": "gameplay/fishing/places.json: the five spots the town scripts open, each with its stages (fishing::ParsePlaces). Every spot once.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "$ref": "#/$defs/schema_version_2"
+    },
+    "kind": {
+      "description": "Must be fishing_places (native_config::CheckKind).",
+      "const": "fishing_places"
+    },
+    "places": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "spot": {
+            "description": "0 Norune, 1 and 2 Matataki, 3 Queens, 4 Muska Lacka; each once.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4
+          },
+          "id": {
+            "description": "Must be the spot's: 0 vanilla:norune, 1 vanilla:matataki_1, 2 vanilla:matataki_2, 3 vanilla:queens, 4 vanilla:muska_lacka (fishing::ParsePlaces).",
+            "enum": [
+              "vanilla:norune",
+              "vanilla:matataki_1",
+              "vanilla:matataki_2",
+              "vanilla:queens",
+              "vanilla:muska_lacka"
+            ]
+          },
+          "fish_count": {
+            "description": "Fish in the water, 1 to 6.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 6
+          },
+          "draw_under_water": {
+            "description": "False only at the sea, whose fish aren't drawn.",
+            "type": "boolean"
+          },
+          "spawn": {
+            "$ref": "#/$defs/spawn"
+          },
+          "bite": {
+            "$ref": "#/$defs/bite"
+          },
+          "fight": {
+            "$ref": "#/$defs/fight"
+          },
+          "outcome": {
+            "$ref": "#/$defs/outcome"
+          }
+        },
+        "required": [
+          "spot",
+          "id",
+          "fish_count",
+          "draw_under_water",
+          "spawn",
+          "bite",
+          "fight",
+          "outcome"
+        ],
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "spot": {
+                  "const": 0
+                }
+              },
+              "required": [
+                "spot"
+              ]
+            },
+            "then": {
+              "properties": {
+                "id": {
+                  "const": "vanilla:norune"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "spot": {
+                  "const": 1
+                }
+              },
+              "required": [
+                "spot"
+              ]
+            },
+            "then": {
+              "properties": {
+                "id": {
+                  "const": "vanilla:matataki_1"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "spot": {
+                  "const": 2
+                }
+              },
+              "required": [
+                "spot"
+              ]
+            },
+            "then": {
+              "properties": {
+                "id": {
+                  "const": "vanilla:matataki_2"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "spot": {
+                  "const": 3
+                }
+              },
+              "required": [
+                "spot"
+              ]
+            },
+            "then": {
+              "properties": {
+                "id": {
+                  "const": "vanilla:queens"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "spot": {
+                  "const": 4
+                }
+              },
+              "required": [
+                "spot"
+              ]
+            },
+            "then": {
+              "properties": {
+                "id": {
+                  "const": "vanilla:muska_lacka"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "minItems": 5,
+      "maxItems": 5
+    }
+  },
+  "required": [
+    "schema_version",
+    "kind",
+    "places"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "bite": {
+      "description": "The stage that decides when a fish bites.",
+      "type": "object",
+      "required": [
+        "stage"
+      ],
+      "properties": {
+        "stage": {
+          "description": "The stage's name.",
+          "enum": [
+            "retail",
+            "brisk"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "stage": {
+                "const": "retail"
+              }
+            },
+            "required": [
+              "stage"
+            ]
+          },
+          "then": {
+            "description": "Retail's bite (RetailBite).",
+            "type": "object",
+            "properties": {
+              "stage": {
+                "type": "string"
+              },
+              "hook_ticks": {
+                "$ref": "#/$defs/span",
+                "description": "How long a fish holds the hook: the fewest and the most ticks."
+              },
+              "lose_bait_early": {
+                "$ref": "#/$defs/chance",
+                "description": "Chance Cross on a nibble loses the bait."
+              },
+              "lose_bait_escaped": {
+                "$ref": "#/$defs/chance",
+                "description": "Chance a fish that lets go takes the bait."
+              }
+            },
+            "required": [
+              "stage",
+              "hook_ticks",
+              "lose_bait_early",
+              "lose_bait_escaped"
+            ],
+            "additionalProperties": false
+          },
+          "else": {
+            "if": {
+              "properties": {
+                "stage": {
+                  "const": "brisk"
+                }
+              },
+              "required": [
+                "stage"
+              ]
+            },
+            "then": {
+              "description": "Dark Cloud 2's bite (BriskBite).",
+              "type": "object",
+              "properties": {
+                "stage": {
+                  "type": "string"
+                },
+                "wait": {
+                  "$ref": "#/$defs/span",
+                  "description": "Ticks the chosen fish takes to come."
+                },
+                "retry": {
+                  "$ref": "#/$defs/ticks",
+                  "description": "Ticks before another roll when nothing came."
+                },
+                "nothing": {
+                  "description": "Weight of nothing coming, 0 or more.",
+                  "type": "number",
+                  "minimum": 0
+                },
+                "nibble": {
+                  "type": "object",
+                  "properties": {
+                    "low": {
+                      "$ref": "#/$defs/span"
+                    },
+                    "normal": {
+                      "$ref": "#/$defs/span"
+                    },
+                    "high": {
+                      "$ref": "#/$defs/span"
+                    }
+                  },
+                  "required": [
+                    "low",
+                    "normal",
+                    "high"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Nibble ticks by the fish's liking."
+                },
+                "window": {
+                  "$ref": "#/$defs/span",
+                  "description": "Ticks the fish holds the hook."
+                },
+                "lose_bait_early": {
+                  "$ref": "#/$defs/chance"
+                },
+                "lose_bait_escaped": {
+                  "$ref": "#/$defs/chance",
+                  "description": "0 if left out.",
+                  "default": 0
+                }
+              },
+              "required": [
+                "stage",
+                "wait",
+                "retry",
+                "nothing",
+                "nibble",
+                "window",
+                "lose_bait_early"
+              ],
+              "additionalProperties": false
+            },
+            "else": {
+              "errorMessage": "No bite stage is called that (stages: retail, brisk).",
+              "properties": {
+                "stage": {
+                  "enum": [
+                    "retail",
+                    "brisk"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "chance": {
+      "description": "A chance from 0 to 1 (fishing/stages.cpp Chance).",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "fight": {
+      "description": "The stage that fights the hooked fish.",
+      "type": "object",
+      "required": [
+        "stage"
+      ],
+      "properties": {
+        "stage": {
+          "description": "The stage's name.",
+          "enum": [
+            "retail",
+            "tension"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "stage": {
+                "const": "retail"
+              }
+            },
+            "required": [
+              "stage"
+            ]
+          },
+          "then": {
+            "description": "Retail's fight (RetailFight).",
+            "type": "object",
+            "properties": {
+              "stage": {
+                "type": "string"
+              },
+              "ticks": {
+                "$ref": "#/$defs/ticks",
+                "description": "Ticks of rumble before the fish is landed."
+              }
+            },
+            "required": [
+              "stage",
+              "ticks"
+            ],
+            "additionalProperties": false
+          },
+          "else": {
+            "if": {
+              "properties": {
+                "stage": {
+                  "const": "tension"
+                }
+              },
+              "required": [
+                "stage"
+              ]
+            },
+            "then": {
+              "description": "Dark Cloud 2's tension fight (TensionFight).",
+              "type": "object",
+              "properties": {
+                "stage": {
+                  "type": "string"
+                },
+                "land_distance": {
+                  "description": "0.5 to 1000.",
+                  "type": "number",
+                  "minimum": 0.5,
+                  "maximum": 1000
+                },
+                "min_ticks": {
+                  "$ref": "#/$defs/ticks"
+                },
+                "reel_speed": {
+                  "description": "0.001 to 100.",
+                  "type": "number",
+                  "minimum": 0.001,
+                  "maximum": 100
+                },
+                "lose_bait_snapped": {
+                  "$ref": "#/$defs/chance"
+                },
+                "veer_ticks": {
+                  "$ref": "#/$defs/ticks",
+                  "description": "60 if left out.",
+                  "default": 60
+                },
+                "ease": {
+                  "description": "How much tension falls a tick, 0 to 1; 0.005 if left out.",
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1,
+                  "default": 0.005
+                }
+              },
+              "required": [
+                "stage",
+                "land_distance",
+                "min_ticks",
+                "reel_speed",
+                "lose_bait_snapped"
+              ],
+              "additionalProperties": false
+            },
+            "else": {
+              "errorMessage": "No fight stage is called that (stages: retail, tension).",
+              "properties": {
+                "stage": {
+                  "enum": [
+                    "retail",
+                    "tension"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "namespaced_id": {
+      "description": "namespace:name, each part lower-case letters, digits and underscores (item::ValidId, port/src/item/framework.cpp).",
+      "type": "string",
+      "pattern": "^[a-z0-9_]+:[a-z0-9_]+$",
+      "patternErrorMessage": "Should be namespace:name, each part lower-case letters, digits and underscores (item::ValidId, port/src/item/framework.cpp)."
+    },
+    "outcome": {
+      "description": "The stage that settles the catch.",
+      "type": "object",
+      "required": [
+        "stage"
+      ],
+      "properties": {
+        "stage": {
+          "description": "The stage's name.",
+          "enum": [
+            "retail",
+            "keep"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "stage": {
+                "const": "retail"
+              }
+            },
+            "required": [
+              "stage"
+            ]
+          },
+          "then": {
+            "description": "Retail's evaluation: Mardan Garayan count, points, records, message.",
+            "type": "object",
+            "properties": {
+              "stage": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "stage"
+            ],
+            "additionalProperties": false
+          },
+          "else": {
+            "if": {
+              "properties": {
+                "stage": {
+                  "const": "keep"
+                }
+              },
+              "required": [
+                "stage"
+              ]
+            },
+            "then": {
+              "description": "The fish into the bag as its species' item (KeepOutcome).",
+              "type": "object",
+              "properties": {
+                "stage": {
+                  "type": "string"
+                },
+                "points": {
+                  "description": "Give the catch's points. False if left out.",
+                  "type": "boolean",
+                  "default": false
+                },
+                "records": {
+                  "description": "Keep records and the Mardan Garayan count. False if left out.",
+                  "type": "boolean",
+                  "default": false
+                }
+              },
+              "required": [
+                "stage"
+              ],
+              "additionalProperties": false
+            },
+            "else": {
+              "errorMessage": "No outcome stage is called that (stages: retail, keep).",
+              "properties": {
+                "stage": {
+                  "enum": [
+                    "retail",
+                    "keep"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "schema_version_2": {
+      "description": "Every gameplay document's version. native_config::CheckKind (port/src/platform/native_config.cpp) refuses any other, and the next document is tried.",
+      "const": 2
+    },
+    "span": {
+      "description": "The fewest and the most ticks, each 1 to 100000, the second not below the first (fishing/stages.cpp ParseSpan).",
+      "type": "array",
+      "prefixItems": [
+        {
+          "$ref": "#/$defs/ticks"
+        },
+        {
+          "$ref": "#/$defs/ticks"
+        }
+      ],
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "spawn": {
+      "description": "The stage that chooses the place's fish.",
+      "type": "object",
+      "required": [
+        "stage"
+      ],
+      "properties": {
+        "stage": {
+          "description": "The stage's name.",
+          "enum": [
+            "retail"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "stage": {
+                "const": "retail"
+              }
+            },
+            "required": [
+              "stage"
+            ]
+          },
+          "then": {
+            "description": "Retail's spawn: each fish by weight from fish, or from rare one time in the interval (RetailSpawn).",
+            "type": "object",
+            "properties": {
+              "stage": {
+                "type": "string"
+              },
+              "fish": {
+                "$ref": "#/$defs/weights"
+              },
+              "rare": {
+                "description": "The rare table, drawn from one time in the time of day's interval (RetailSpawn).",
+                "type": "object",
+                "properties": {
+                  "interval": {
+                    "type": "object",
+                    "properties": {
+                      "day": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1000000
+                      },
+                      "evening": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1000000
+                      },
+                      "night": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1000000
+                      },
+                      "morning": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1000000
+                      }
+                    },
+                    "required": [
+                      "day",
+                      "evening",
+                      "night",
+                      "morning"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "fish": {
+                    "$ref": "#/$defs/weights"
+                  }
+                },
+                "required": [
+                  "interval",
+                  "fish"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "stage",
+              "fish"
+            ],
+            "additionalProperties": false
+          },
+          "else": {
+            "errorMessage": "No spawn stage is called that (stages: retail).",
+            "properties": {
+              "stage": {
+                "enum": [
+                  "retail"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "species_id": {
+      "description": "A fish species: vanilla:fish_0 to vanilla:fish_17, or a custom species' ID (fishing::FindSpecies).",
+      "anyOf": [
+        {
+          "enum": [
+            "vanilla:fish_0",
+            "vanilla:fish_1",
+            "vanilla:fish_2",
+            "vanilla:fish_3",
+            "vanilla:fish_4",
+            "vanilla:fish_5",
+            "vanilla:fish_6",
+            "vanilla:fish_7",
+            "vanilla:fish_8",
+            "vanilla:fish_9",
+            "vanilla:fish_10",
+            "vanilla:fish_11",
+            "vanilla:fish_12",
+            "vanilla:fish_13",
+            "vanilla:fish_14",
+            "vanilla:fish_15",
+            "vanilla:fish_16",
+            "vanilla:fish_17"
+          ]
+        },
+        {
+          "$ref": "#/$defs/namespaced_id"
+        }
+      ]
+    },
+    "ticks": {
+      "description": "A whole number of 60ths of a second, 1 to 100000 (fishing/stages.cpp Ticks).",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100000
+    },
+    "weights": {
+      "description": "Fish drawn by weight, at least one (fishing/stages.cpp ParseWeights).",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "fish": {
+            "$ref": "#/$defs/species_id"
+          },
+          "weight": {
+            "description": "Above 0.",
+            "type": "number",
+            "exclusiveMinimum": 0
+          }
+        },
+        "required": [
+          "fish",
+          "weight"
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
+}

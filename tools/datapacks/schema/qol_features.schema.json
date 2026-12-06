@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/qol_features.schema.json",
+  "title": "Noktus quality-of-life switches",
+  "description": "gameplay/qol/features.json: the Quality of Life pack's switches (qol::Load). The highest-priority usable document wins whole; a switch left out is off.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "$ref": "#/$defs/schema_version_2"
+    },
+    "kind": {
+      "description": "Must be qol_features (native_config::CheckKind).",
+      "const": "qol_features"
+    },
+    "party_pool_restoration": {
+      "description": "Healing water and heal zones refill every party member's HP and water. Off if left out.",
+      "type": "boolean",
+      "default": false
+    },
+    "inventory_auto_repair": {
+      "description": "An Auto Repair Powder in the bag saves a breaking weapon. Off if left out.",
+      "type": "boolean",
+      "default": false
+    },
+    "steady_favourite_food": {
+      "description": "A favourite food's defense is its least for a ranged fighter, its most for melee. Off if left out.",
+      "type": "boolean",
+      "default": false
+    }
+  },
+  "required": [
+    "schema_version",
+    "kind"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "schema_version_2": {
+      "description": "Every gameplay document's version. native_config::CheckKind (port/src/platform/native_config.cpp) refuses any other, and the next document is tried.",
+      "const": 2
+    }
+  }
+}

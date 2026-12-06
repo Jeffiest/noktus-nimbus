@@ -1,0 +1,12 @@
+{
+  "schema_version": 2,
+  "kind": "fish_species",
+  "id": "chronicle:moon_trout",
+  "model": "chara/f06a.chr",
+  "model_size": 21.0, "min_size": 12.0, "max_size": 24.0,
+  "min_fp": 50, "max_fp": 90,
+  "food_affinity": [ { "bait": "vanilla:carrot", "affinity": 1.0 }, { "bait": "chronicle:glow_worm", "affinity": 2 } ],
+  "item": "vanilla:fish_candy",
+  "fight": { "pull": 1.5 },
+  "text": { "en_gb": { "name": "Moon Trout" }, "fr_fr": { "name": "Truite de lune" } }
+}

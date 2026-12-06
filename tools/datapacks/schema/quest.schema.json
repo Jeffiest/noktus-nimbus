@@ -1,0 +1,1792 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/quest.schema.json",
+  "title": "Noktus quest",
+  "description": "gameplay/quests/<id>.json: one quest (quest::LoadDocuments, Parser). The file is named for the ID, ':' as '.'. Unknown top-level fields are reported and ignored; inside rules, choices and steps an unknown name refuses the document.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "$ref": "#/$defs/schema_version_2"
+    },
+    "kind": {
+      "description": "Must be quest (native_config::CheckKind).",
+      "const": "quest"
+    },
+    "id": {
+      "description": "Lower-case letters, digits, _ and : (Parser). A namespace (chronicle:...) keeps a pack's quest apart from others'; the shipped ones have none. The file is the ID with ':' as '.'.",
+      "type": "string",
+      "pattern": "^[a-z0-9_:]+$",
+      "patternErrorMessage": "Should be lower-case letters, digits, _ and : (Parser). A namespace (chronicle:...) keeps a pack's quest apart from others'; the shipped ones have none. The file is the ID with ':' as '.'."
+    },
+    "stages": {
+      "description": "The stages, at least one, each once; the first is where the quest starts.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "$ref": "#/$defs/stage_name"
+          },
+          "when": {
+            "$ref": "#/$defs/condition"
+          },
+          "to": {
+            "$ref": "#/$defs/stage_name"
+          }
+        },
+        "required": [
+          "from",
+          "when",
+          "to"
+        ],
+        "additionalProperties": false,
+        "description": "Moves the quest from one stage to another when the condition holds."
+      }
+    },
+    "options": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "npc": {
+            "$ref": "#/$defs/npc"
+          },
+          "when": {
+            "$ref": "#/$defs/condition",
+            "description": "Left out: always."
+          },
+          "label": {
+            "$ref": "#/$defs/text_key"
+          },
+          "color": {
+            "$ref": "#/$defs/color"
+          },
+          "steps": {
+            "$ref": "#/$defs/steps"
+          }
+        },
+        "required": [
+          "npc",
+          "label",
+          "steps"
+        ],
+        "additionalProperties": false,
+        "description": "A choice in an NPC's menu."
+      }
+    },
+    "counters": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/counter"
+      }
+    },
+    "text": {
+      "description": "Each text's name and its English. Its lang key is quest.<id>.<name>.",
+      "type": "object",
+      "propertyNames": {
+        "minLength": 1
+      },
+      "additionalProperties": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "kind",
+    "id",
+    "stages"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "arg": {
+      "description": "One argument: var, var_left, system_text, item_name or item_count, checked in that order (Parser::ParseArgs).",
+      "type": "object",
+      "minProperties": 1,
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "var"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "var": {
+                "type": "string",
+                "description": "A quest number."
+              }
+            },
+            "required": [
+              "var"
+            ],
+            "additionalProperties": false
+          },
+          "else": {
+            "if": {
+              "required": [
+                "var_left"
+              ]
+            },
+            "then": {
+              "type": "object",
+              "properties": {
+                "var_left": {
+                  "type": "string"
+                },
+                "of": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                }
+              },
+              "required": [
+                "var_left",
+                "of"
+              ],
+              "additionalProperties": false,
+              "description": "of less the number."
+            },
+            "else": {
+              "if": {
+                "required": [
+                  "system_text"
+                ]
+              },
+              "then": {
+                "type": "object",
+                "properties": {
+                  "system_text": {
+                    "type": "integer",
+                    "minimum": -2147483648,
+                    "maximum": 2147483647
+                  },
+                  "or": {
+                    "type": "string",
+                    "description": "Said where the data has no such message."
+                  }
+                },
+                "required": [
+                  "system_text"
+                ],
+                "additionalProperties": false,
+                "description": "A system message, such as a town's name."
+              },
+              "else": {
+                "if": {
+                  "required": [
+                    "item_name"
+                  ]
+                },
+                "then": {
+                  "type": "object",
+                  "properties": {
+                    "item_name": {
+                      "$ref": "#/$defs/item_id"
+                    }
+                  },
+                  "required": [
+                    "item_name"
+                  ],
+                  "additionalProperties": false
+                },
+                "else": {
+                  "if": {
+                    "required": [
+                      "item_count"
+                    ]
+                  },
+                  "then": {
+                    "type": "object",
+                    "properties": {
+                      "item_count": {
+                        "$ref": "#/$defs/item_id"
+                      }
+                    },
+                    "required": [
+                      "item_count"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "else": {
+                    "not": {},
+                    "errorMessage": "No such argument: var, var_left, system_text, item_name or item_count."
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "properties": {
+        "var": {},
+        "var_left": {},
+        "of": {},
+        "system_text": {},
+        "or": {},
+        "item_name": {},
+        "item_count": {}
+      }
+    },
+    "choice": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "$ref": "#/$defs/text_key"
+        },
+        "color": {
+          "$ref": "#/$defs/color"
+        },
+        "steps": {
+          "$ref": "#/$defs/steps"
+        }
+      },
+      "required": [
+        "label",
+        "steps"
+      ],
+      "additionalProperties": false,
+      "description": "One of a question's choices."
+    },
+    "color": {
+      "description": "The choice's colour; white if left out (Parser::Color).",
+      "enum": [
+        "white",
+        "yellow",
+        "cyan",
+        "green",
+        "gold",
+        "grey",
+        "highlight"
+      ],
+      "default": "white"
+    },
+    "condition": {
+      "description": "A condition: an object with one member, the condition's name (Parser::ParseCondition).",
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "properties": {
+        "at_stage": {
+          "$ref": "#/$defs/stage_name",
+          "description": "The quest is at this stage."
+        },
+        "at_stages": {
+          "description": "The quest is at one of these stages.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/stage_name"
+          }
+        },
+        "has_item": {
+          "description": "The player carries the item (count, 1 if left out).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/item_id"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "item": {
+                  "$ref": "#/$defs/item_id"
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                }
+              },
+              "required": [
+                "item"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "has_item_with": {
+          "description": "Items with the trait between them (count, 1 if left out).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/trait"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "trait": {
+                  "$ref": "#/$defs/trait"
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                }
+              },
+              "required": [
+                "trait"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "has_money": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647,
+          "description": "The player has this much money."
+        },
+        "floor_reached": {
+          "type": "object",
+          "properties": {
+            "dungeon": {
+              "type": "integer",
+              "minimum": -2147483648,
+              "maximum": 2147483647
+            },
+            "floor": {
+              "type": "integer",
+              "minimum": -2147483648,
+              "maximum": 2147483647,
+              "description": "0 if left out."
+            }
+          },
+          "required": [
+            "dungeon"
+          ],
+          "additionalProperties": false,
+          "description": "The floor has been reached."
+        },
+        "dungeon_started": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647,
+          "description": "The dungeon has been entered."
+        },
+        "game_flag": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647,
+          "description": "The game flag is set."
+        },
+        "game_number_at_least": {
+          "type": "object",
+          "properties": {
+            "slot": {
+              "type": "integer",
+              "minimum": -2147483648,
+              "maximum": 2147483647
+            },
+            "value": {
+              "type": "integer",
+              "minimum": -2147483648,
+              "maximum": 2147483647
+            }
+          },
+          "required": [
+            "slot",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        "map_flag": {
+          "type": "object",
+          "properties": {
+            "map": {
+              "type": "integer",
+              "minimum": -2147483648,
+              "maximum": 2147483647
+            },
+            "flag": {
+              "type": "integer",
+              "minimum": -2147483648,
+              "maximum": 2147483647
+            }
+          },
+          "required": [
+            "map",
+            "flag"
+          ],
+          "additionalProperties": false
+        },
+        "part_placed": {
+          "type": "object",
+          "properties": {
+            "town": {
+              "$ref": "#/$defs/town"
+            },
+            "part": {
+              "type": "integer",
+              "minimum": -2147483648,
+              "maximum": 2147483647
+            }
+          },
+          "required": [
+            "town",
+            "part"
+          ],
+          "additionalProperties": false
+        },
+        "part_complete": {
+          "type": "object",
+          "properties": {
+            "town": {
+              "$ref": "#/$defs/town"
+            },
+            "part": {
+              "type": "integer",
+              "minimum": -2147483648,
+              "maximum": 2147483647
+            }
+          },
+          "required": [
+            "town",
+            "part"
+          ],
+          "additionalProperties": false
+        },
+        "event_done": {
+          "type": "object",
+          "properties": {
+            "town": {
+              "$ref": "#/$defs/town"
+            },
+            "part": {
+              "type": "integer",
+              "minimum": -2147483648,
+              "maximum": 2147483647
+            }
+          },
+          "required": [
+            "town",
+            "part"
+          ],
+          "additionalProperties": false
+        },
+        "request_met": {
+          "type": "object",
+          "properties": {
+            "town": {
+              "$ref": "#/$defs/town"
+            },
+            "request": {
+              "type": "integer",
+              "minimum": -2147483648,
+              "maximum": 2147483647
+            }
+          },
+          "required": [
+            "town",
+            "request"
+          ],
+          "additionalProperties": false
+        },
+        "villager_home": {
+          "type": "object",
+          "properties": {
+            "town": {
+              "$ref": "#/$defs/town"
+            },
+            "villager": {
+              "type": "integer",
+              "minimum": -2147483648,
+              "maximum": 2147483647
+            }
+          },
+          "required": [
+            "town",
+            "villager"
+          ],
+          "additionalProperties": false
+        },
+        "party_member": {
+          "description": "The character is in the party: a name or 0 to 5.",
+          "anyOf": [
+            {
+              "enum": [
+                "toan",
+                "xiao",
+                "goro",
+                "ruby",
+                "ungaga",
+                "osmond"
+              ]
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 5
+            }
+          ]
+        },
+        "var_at_least": {
+          "type": "object",
+          "properties": {
+            "var": {
+              "type": "string"
+            },
+            "value": {
+              "type": "integer",
+              "minimum": -2147483648,
+              "maximum": 2147483647
+            }
+          },
+          "required": [
+            "var",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        "caught_a_fish": {
+          "description": "The player has caught a fish in this save. Must be true.",
+          "const": true
+        },
+        "all": {
+          "description": "Every condition holds.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/condition"
+          }
+        },
+        "any": {
+          "description": "One condition holds.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/condition"
+          }
+        },
+        "not": {
+          "$ref": "#/$defs/condition",
+          "description": "The condition does not hold."
+        }
+      },
+      "additionalProperties": false
+    },
+    "counter": {
+      "description": "What the quest counts from fishing's catches (Parser::ParseCounter).",
+      "type": "object",
+      "properties": {
+        "count": {
+          "enum": [
+            "fish_caught",
+            "fish_species",
+            "largest_fish",
+            "fish_points"
+          ]
+        },
+        "var": {
+          "type": "string",
+          "description": "The quest number it counts into."
+        },
+        "species": {
+          "description": "A species' ID (fish_caught, largest_fish), or a list of them (fish_species)."
+        },
+        "place": {
+          "type": "string",
+          "description": "A place's ID, such as vanilla:queens."
+        },
+        "bait": {
+          "type": "string",
+          "description": "A bait's item ID."
+        },
+        "min_size": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647,
+          "description": "The smallest size that counts; 0 if left out."
+        },
+        "while_at": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/stage_name"
+          },
+          "description": "Counts only at these stages."
+        }
+      },
+      "required": [
+        "count",
+        "var"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "count": {
+                "const": "fish_species"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "species"
+            ],
+            "properties": {
+              "species": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/species_id"
+                }
+              },
+              "place": {
+                "not": {},
+                "errorMessage": "fish_species counts by species alone (Parser::ParseCounter)"
+              },
+              "bait": {
+                "not": {},
+                "errorMessage": "fish_species counts by species alone (Parser::ParseCounter)"
+              },
+              "min_size": {
+                "not": {},
+                "errorMessage": "fish_species counts by species alone (Parser::ParseCounter)"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "count": {
+                "enum": [
+                  "fish_caught",
+                  "largest_fish"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "species": {
+                "$ref": "#/$defs/species_id"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "count": {
+                "const": "largest_fish"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "while_at": {
+                "maxItems": 0,
+                "errorMessage": "cannot count largest_fish so: it keeps the largest of the whole game, not only while_at (Parser::ParseCounter)"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "count": {
+                "const": "fish_points"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "while_at": {
+                "maxItems": 0
+              },
+              "species": {
+                "not": {},
+                "errorMessage": "cannot count fish_points so: it counts every catch's points (Parser::ParseCounter)"
+              },
+              "place": {
+                "not": {},
+                "errorMessage": "cannot count fish_points so: it counts every catch's points (Parser::ParseCounter)"
+              },
+              "bait": {
+                "not": {},
+                "errorMessage": "cannot count fish_points so: it counts every catch's points (Parser::ParseCounter)"
+              },
+              "min_size": {
+                "const": 0
+              }
+            }
+          }
+        }
+      ]
+    },
+    "game_number": {
+      "type": "object",
+      "properties": {
+        "slot": {
+          "description": "0 to 31.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 31
+        },
+        "value": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        }
+      },
+      "required": [
+        "slot",
+        "value"
+      ],
+      "additionalProperties": false,
+      "description": "One of the game's numbers (quest/documents.cpp, checked as the document is read)."
+    },
+    "item_id": {
+      "description": "An item's ID: a vanilla one (listed) or a custom item's, namespace:name (item::ValidId). Whether an item has it is checked by validate.py --check-ids.",
+      "anyOf": [
+        {
+          "enum": [
+            "vanilla:attach_fire",
+            "vanilla:attach_ice",
+            "vanilla:attach_thunder",
+            "vanilla:attach_wind",
+            "vanilla:attach_holy",
+            "vanilla:item_86",
+            "vanilla:item_87",
+            "vanilla:item_88",
+            "vanilla:item_89",
+            "vanilla:attach_synthesis_sphere",
+            "vanilla:attach_attack",
+            "vanilla:attach_endurance",
+            "vanilla:attach_speed",
+            "vanilla:attach_magical_power",
+            "vanilla:attach_garnet",
+            "vanilla:attach_amethyst",
+            "vanilla:attach_aquamarine",
+            "vanilla:attach_diamond",
+            "vanilla:attach_emerald",
+            "vanilla:attach_pearl",
+            "vanilla:attach_ruby",
+            "vanilla:attach_peridot",
+            "vanilla:attach_sapphire",
+            "vanilla:attach_opal",
+            "vanilla:attach_topaz",
+            "vanilla:attach_turquoise",
+            "vanilla:attach_sun",
+            "vanilla:item_108",
+            "vanilla:item_109",
+            "vanilla:item_110",
+            "vanilla:attach_dinoslayer",
+            "vanilla:attach_undead_buster",
+            "vanilla:attach_sea_killer",
+            "vanilla:attach_stone_breaker",
+            "vanilla:attach_plant_buster",
+            "vanilla:attach_beast_buster",
+            "vanilla:attach_sky_hunter",
+            "vanilla:attach_metalbreaker",
+            "vanilla:attach_mimic_breaker",
+            "vanilla:attach_mage_slayer",
+            "vanilla:item_121",
+            "vanilla:item_122",
+            "vanilla:item_123",
+            "vanilla:item_124",
+            "vanilla:item_125",
+            "vanilla:item_126",
+            "vanilla:item_127",
+            "vanilla:item_128",
+            "vanilla:item_129",
+            "vanilla:item_130",
+            "vanilla:item_131",
+            "vanilla:anti_freeze_amulet",
+            "vanilla:anticurseamulet",
+            "vanilla:antigoo_amulet",
+            "vanilla:antidote_amulet",
+            "vanilla:fluffy_doughnut",
+            "vanilla:fish_candy",
+            "vanilla:grass_cake",
+            "vanilla:witch_parfait",
+            "vanilla:scorpion_jerky",
+            "vanilla:carrot_cookie",
+            "vanilla:dummy",
+            "vanilla:item_143",
+            "vanilla:item_144",
+            "vanilla:regular_water",
+            "vanilla:tasty_water",
+            "vanilla:premium_water",
+            "vanilla:bread",
+            "vanilla:premium_chicken",
+            "vanilla:stamina_drink",
+            "vanilla:antidote_drink",
+            "vanilla:holy_water",
+            "vanilla:soap",
+            "vanilla:mighty_healing",
+            "vanilla:cheese",
+            "vanilla:unused_156",
+            "vanilla:item_157",
+            "vanilla:item_158",
+            "vanilla:bomb",
+            "vanilla:stone",
+            "vanilla:fire_gem",
+            "vanilla:ice_gem",
+            "vanilla:thunder_gem",
+            "vanilla:wind_gem",
+            "vanilla:holy_gem",
+            "vanilla:throbbing_cherry",
+            "vanilla:gooey_peach",
+            "vanilla:bomb_nuts",
+            "vanilla:poisonous_apple",
+            "vanilla:mellow_banana",
+            "vanilla:medusa_powder",
+            "vanilla:hardening_powder",
+            "vanilla:warp_powder",
+            "vanilla:stand_in_powder",
+            "vanilla:escape_powder",
+            "vanilla:revival_powder",
+            "vanilla:repair_powder",
+            "vanilla:powerup_powder",
+            "vanilla:pocket",
+            "vanilla:fruit_of_eden",
+            "vanilla:treasure_key",
+            "vanilla:gourd",
+            "vanilla:auto_repair_powder",
+            "vanilla:item_184",
+            "vanilla:fishing_rod",
+            "vanilla:carrot",
+            "vanilla:potato_cake",
+            "vanilla:minon",
+            "vanilla:battan",
+            "vanilla:petite_fish",
+            "vanilla:saving_book",
+            "vanilla:gold_bullion",
+            "vanilla:evy",
+            "vanilla:item_194",
+            "vanilla:dran_s_crest",
+            "vanilla:shiny_stone",
+            "vanilla:mimi",
+            "vanilla:red_berry",
+            "vanilla:prickly",
+            "vanilla:candy",
+            "vanilla:hook",
+            "vanilla:king_s_slate",
+            "vanilla:gun_powder",
+            "vanilla:clock_hands",
+            "vanilla:pointy_chestnut",
+            "vanilla:black_knight_crest",
+            "vanilla:horned_key",
+            "vanilla:moon_grass_seed",
+            "vanilla:music_box_key",
+            "vanilla:sun_signet",
+            "vanilla:moon_signet",
+            "vanilla:admission_ticket",
+            "vanilla:sun_sword",
+            "vanilla:item_214",
+            "vanilla:item_215",
+            "vanilla:bone_key",
+            "vanilla:moustache_key",
+            "vanilla:shipcabin_key",
+            "vanilla:stone_key",
+            "vanilla:handle",
+            "vanilla:pitchdark_key",
+            "vanilla:silver_key",
+            "vanilla:item_223",
+            "vanilla:tram_oil",
+            "vanilla:sun_dew",
+            "vanilla:flapping_fish",
+            "vanilla:rotten_fish",
+            "vanilla:secret_path_key",
+            "vanilla:bravery_launch",
+            "vanilla:flapping_duster",
+            "vanilla:crystal_eyeball",
+            "vanilla:item_232",
+            "vanilla:map",
+            "vanilla:magical_crystal",
+            "vanilla:dran_s_feather",
+            "vanilla:cave_key",
+            "vanilla:changing_potion",
+            "vanilla:worldmap",
+            "vanilla:bone_pendant",
+            "vanilla:odd_tone_flute",
+            "vanilla:magical_lamp",
+            "vanilla:moon_orb",
+            "vanilla:shell_ring",
+            "vanilla:search_warrant",
+            "vanilla:ice_block",
+            "vanilla:small_ice",
+            "vanilla:tiny_ice",
+            "vanilla:flame_key",
+            "vanilla:hunter_s_earring",
+            "vanilla:ointment_leaf",
+            "vanilla:foundation",
+            "vanilla:clay_doll",
+            "vanilla:manual",
+            "vanilla:sun_sphere",
+            "vanilla:almighty_pass",
+            "vanilla:item_256",
+            "vanilla:weapon_dagger_broken",
+            "vanilla:weapon_dagger",
+            "vanilla:weapon_baselard",
+            "vanilla:weapon_gladius",
+            "vanilla:weapon_wise_owl_sword",
+            "vanilla:weapon_crysknife",
+            "vanilla:weapon_antique_sword",
+            "vanilla:weapon_buster_sword",
+            "vanilla:weapon_kitchen_knife",
+            "vanilla:weapon_tsukikage",
+            "vanilla:weapon_sun_sword",
+            "vanilla:weapon_serpent_sword",
+            "vanilla:weapon_macho_sword",
+            "vanilla:weapon_shamshir",
+            "vanilla:weapon_heaven_s_cloud",
+            "vanilla:weapon_lamb_s_sword",
+            "vanilla:weapon_dark_cloud",
+            "vanilla:weapon_brave_ark",
+            "vanilla:weapon_big_bang",
+            "vanilla:weapon_atlamillia_sword",
+            "vanilla:weapon_weapon_no_277",
+            "vanilla:weapon_mardan_eins",
+            "vanilla:weapon_mardan_twei",
+            "vanilla:weapon_arise_mardan",
+            "vanilla:weapon_aga_s_sword",
+            "vanilla:weapon_evilcise",
+            "vanilla:weapon_small_sword",
+            "vanilla:weapon_sand_breaker",
+            "vanilla:weapon_drain_seeker",
+            "vanilla:weapon_chopper",
+            "vanilla:weapon_choora",
+            "vanilla:weapon_claymore",
+            "vanilla:weapon_maneater",
+            "vanilla:weapon_bone_rapier",
+            "vanilla:weapon_sax",
+            "vanilla:weapon_7branch_sword",
+            "vanilla:weapon_dusack",
+            "vanilla:weapon_cross_hinder",
+            "vanilla:weapon_7thheaven",
+            "vanilla:weapon_sword_of_zeus",
+            "vanilla:weapon_chronicle_sword",
+            "vanilla:weapon_chronicle2",
+            "vanilla:weapon_woodenslingshot_broken",
+            "vanilla:weapon_wooden_slingshot",
+            "vanilla:weapon_steel_slingshot",
+            "vanilla:weapon_bandit_slingshot",
+            "vanilla:weapon_steve",
+            "vanilla:weapon_bone_slingshot",
+            "vanilla:weapon_hardshooter",
+            "vanilla:weapon_double_impact",
+            "vanilla:weapon_dragon_s_y",
+            "vanilla:weapon_divinebeasttitle",
+            "vanilla:weapon_angel_shooter",
+            "vanilla:weapon_flamingo",
+            "vanilla:weapon_matador",
+            "vanilla:weapon_super_steve",
+            "vanilla:weapon_ange_gear",
+            "vanilla:weapon_mallet_broken",
+            "vanilla:weapon_mallet",
+            "vanilla:weapon_steel_hammer",
+            "vanilla:weapon_magical_hammer",
+            "vanilla:weapon_battle_ax",
+            "vanilla:weapon_turtle_shell",
+            "vanilla:weapon_big_bucks_hammer",
+            "vanilla:weapon_frozen_tuna",
+            "vanilla:weapon_gaia_hammer",
+            "vanilla:weapon_last_judgement",
+            "vanilla:weapon_tall_hammer",
+            "vanilla:weapon_satan_s_ax",
+            "vanilla:weapon_unused_326",
+            "vanilla:weapon_plate_hammer",
+            "vanilla:weapon_trial_hammer",
+            "vanilla:weapon_inferno",
+            "vanilla:item_330",
+            "vanilla:weapon_gold_ring_broken",
+            "vanilla:weapon_gold_ring",
+            "vanilla:weapon_bandit_s_ring",
+            "vanilla:weapon_crystal_ring",
+            "vanilla:weapon_platinum_ring",
+            "vanilla:weapon_goddess_ring",
+            "vanilla:weapon_fairy_s_ring",
+            "vanilla:weapon_destruction_ring",
+            "vanilla:weapon_satan_s_ring",
+            "vanilla:weapon_athena_s_armlet",
+            "vanilla:weapon_mobius_ring",
+            "vanilla:weapon_unused_342",
+            "vanilla:weapon_pocklekul",
+            "vanilla:weapon_thorn_armlet",
+            "vanilla:weapon_secret_armlet",
+            "vanilla:item_346",
+            "vanilla:weapon_fighting_stick_broken",
+            "vanilla:weapon_fighting_stick",
+            "vanilla:weapon_javelin",
+            "vanilla:weapon_halbert",
+            "vanilla:weapon_de_sanga",
+            "vanilla:weapon_scorpion",
+            "vanilla:weapon_partisan",
+            "vanilla:weapon_mirage",
+            "vanilla:weapon_terra_sword",
+            "vanilla:weapon_hercules_wrath",
+            "vanilla:weapon_babel_s_spear",
+            "vanilla:weapon_unused_358",
+            "vanilla:weapon_5_foot_nail",
+            "vanilla:weapon_cactus",
+            "vanilla:item_361",
+            "vanilla:item_362",
+            "vanilla:weapon_machine_gun_broken",
+            "vanilla:weapon_machine_gun",
+            "vanilla:weapon_jackal",
+            "vanilla:weapon_launcher",
+            "vanilla:weapon_launcherv2",
+            "vanilla:weapon_blessing_gun",
+            "vanilla:weapon_skunk",
+            "vanilla:weapon_g_crusher",
+            "vanilla:weapon_hexa_blaster",
+            "vanilla:weapon_star_breaker",
+            "vanilla:weapon_supernova",
+            "vanilla:weapon_snail",
+            "vanilla:weapon_swallow",
+            "vanilla:item_376"
+          ]
+        },
+        {
+          "$ref": "#/$defs/namespaced_id"
+        }
+      ]
+    },
+    "map_flag": {
+      "type": "object",
+      "properties": {
+        "map": {
+          "description": "0 to 79.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 79
+        },
+        "flag": {
+          "description": "1 to 511.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 511
+        }
+      },
+      "required": [
+        "map",
+        "flag"
+      ],
+      "additionalProperties": false,
+      "description": "A map's flag; the map in play's is live."
+    },
+    "namespaced_id": {
+      "description": "namespace:name, each part lower-case letters, digits and underscores (item::ValidId, port/src/item/framework.cpp).",
+      "type": "string",
+      "pattern": "^[a-z0-9_]+:[a-z0-9_]+$",
+      "patternErrorMessage": "Should be namespace:name, each part lower-case letters, digits and underscores (item::ValidId, port/src/item/framework.cpp)."
+    },
+    "npc": {
+      "type": "object",
+      "properties": {
+        "town": {
+          "$ref": "#/$defs/town"
+        },
+        "villager": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647,
+          "description": "The villager, as the dialog framework numbers them."
+        },
+        "message_file": {
+          "type": "string",
+          "description": "The message file the villager talks from."
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "description": "Who the choice is with; each field left out matches any (Parser::ParseNpc)."
+    },
+    "schema_version_2": {
+      "description": "Every gameplay document's version. native_config::CheckKind (port/src/platform/native_config.cpp) refuses any other, and the next document is tried.",
+      "const": 2
+    },
+    "shop": {
+      "type": "object",
+      "properties": {
+        "look_of_shop": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647,
+          "description": "The retail item shop the screen is laid out as."
+        },
+        "keeper": {
+          "description": "speaker (the default) puts the villager spoken to behind the counter; retail keeps look_of_shop's.",
+          "enum": [
+            "speaker",
+            "retail"
+          ],
+          "default": "speaker"
+        },
+        "goods": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "item": {
+                "$ref": "#/$defs/item_id"
+              },
+              "price": {
+                "type": "integer",
+                "minimum": -2147483648,
+                "maximum": 2147483647,
+                "description": "Buying price; the shop clamps it to 0 to 32767 (custom_shop.cpp)."
+              }
+            },
+            "required": [
+              "item",
+              "price"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "lines": {
+          "description": "The shopkeeper's lines, by moment, each a text (Parser::ParseShop).",
+          "type": "object",
+          "propertyNames": {
+            "enum": [
+              "greeting",
+              "browsing",
+              "selling",
+              "not_enough_money",
+              "no_room",
+              "confirm",
+              "thanks",
+              "goodbye"
+            ]
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/text_key"
+          }
+        }
+      },
+      "required": [
+        "look_of_shop",
+        "goods"
+      ],
+      "additionalProperties": false,
+      "description": "A custom shop (docs/QUEST_FRAMEWORK.md, \"Shops\")."
+    },
+    "species_id": {
+      "description": "A fish species: vanilla:fish_0 to vanilla:fish_17, or a custom species' ID (fishing::FindSpecies).",
+      "anyOf": [
+        {
+          "enum": [
+            "vanilla:fish_0",
+            "vanilla:fish_1",
+            "vanilla:fish_2",
+            "vanilla:fish_3",
+            "vanilla:fish_4",
+            "vanilla:fish_5",
+            "vanilla:fish_6",
+            "vanilla:fish_7",
+            "vanilla:fish_8",
+            "vanilla:fish_9",
+            "vanilla:fish_10",
+            "vanilla:fish_11",
+            "vanilla:fish_12",
+            "vanilla:fish_13",
+            "vanilla:fish_14",
+            "vanilla:fish_15",
+            "vanilla:fish_16",
+            "vanilla:fish_17"
+          ]
+        },
+        {
+          "$ref": "#/$defs/namespaced_id"
+        }
+      ]
+    },
+    "stage_name": {
+      "description": "One of the quest's stages (Parser::Stage).",
+      "type": "string"
+    },
+    "step": {
+      "description": "A step (Parser::ParseStep): \"back\", \"close\", or an object.",
+      "anyOf": [
+        {
+          "enum": [
+            "back",
+            "close"
+          ]
+        },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "properties": {
+            "say": {},
+            "say_then_close": {},
+            "ask": {},
+            "stage": {},
+            "set_var": {},
+            "add_var": {},
+            "give_item": {},
+            "take_item": {},
+            "show_item_received": {},
+            "give_money": {},
+            "take_money": {},
+            "if": {},
+            "open_shop": {},
+            "say_talk_line": {},
+            "set_game_flag": {},
+            "clear_game_flag": {},
+            "set_game_number": {},
+            "add_game_number": {},
+            "set_map_flag": {},
+            "clear_map_flag": {},
+            "args": {},
+            "choices": {},
+            "value": {},
+            "then": {},
+            "else": {}
+          },
+          "allOf": [
+            {
+              "if": {
+                "required": [
+                  "say_then_close"
+                ]
+              },
+              "then": {
+                "type": "object",
+                "properties": {
+                  "say_then_close": {
+                    "$ref": "#/$defs/text_key"
+                  },
+                  "args": {
+                    "description": "What fills the text's %1, %2... (Parser::ParseArgs).",
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/arg"
+                    }
+                  }
+                },
+                "required": [
+                  "say_then_close"
+                ],
+                "additionalProperties": false,
+                "description": "A page that ends the conversation once read."
+              },
+              "else": {
+                "if": {
+                  "required": [
+                    "say"
+                  ]
+                },
+                "then": {
+                  "type": "object",
+                  "properties": {
+                    "say": {
+                      "$ref": "#/$defs/text_key"
+                    },
+                    "args": {
+                      "description": "What fills the text's %1, %2... (Parser::ParseArgs).",
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/arg"
+                      }
+                    }
+                  },
+                  "required": [
+                    "say"
+                  ],
+                  "additionalProperties": false,
+                  "description": "A page of text."
+                },
+                "else": {
+                  "if": {
+                    "required": [
+                      "ask"
+                    ]
+                  },
+                  "then": {
+                    "type": "object",
+                    "properties": {
+                      "ask": {
+                        "$ref": "#/$defs/text_key"
+                      },
+                      "args": {
+                        "description": "What fills the text's %1, %2... (Parser::ParseArgs).",
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/$defs/arg"
+                        }
+                      },
+                      "choices": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/$defs/choice"
+                        }
+                      }
+                    },
+                    "required": [
+                      "ask",
+                      "choices"
+                    ],
+                    "additionalProperties": false,
+                    "description": "A question."
+                  },
+                  "else": {
+                    "if": {
+                      "required": [
+                        "stage"
+                      ]
+                    },
+                    "then": {
+                      "type": "object",
+                      "properties": {
+                        "stage": {
+                          "$ref": "#/$defs/stage_name"
+                        }
+                      },
+                      "required": [
+                        "stage"
+                      ],
+                      "additionalProperties": false,
+                      "description": "Moves the quest on."
+                    },
+                    "else": {
+                      "if": {
+                        "required": [
+                          "add_var"
+                        ]
+                      },
+                      "then": {
+                        "type": "object",
+                        "properties": {
+                          "add_var": {
+                            "type": "string"
+                          },
+                          "value": {
+                            "type": "integer",
+                            "minimum": -2147483648,
+                            "maximum": 2147483647
+                          }
+                        },
+                        "required": [
+                          "add_var",
+                          "value"
+                        ],
+                        "additionalProperties": false,
+                        "description": "Adds to a quest number."
+                      },
+                      "else": {
+                        "if": {
+                          "required": [
+                            "set_var"
+                          ]
+                        },
+                        "then": {
+                          "type": "object",
+                          "properties": {
+                            "set_var": {
+                              "type": "string"
+                            },
+                            "value": {
+                              "type": "integer",
+                              "minimum": -2147483648,
+                              "maximum": 2147483647
+                            }
+                          },
+                          "required": [
+                            "set_var",
+                            "value"
+                          ],
+                          "additionalProperties": false,
+                          "description": "Sets a quest number."
+                        },
+                        "else": {
+                          "if": {
+                            "required": [
+                              "give_item"
+                            ]
+                          },
+                          "then": {
+                            "type": "object",
+                            "properties": {
+                              "give_item": {
+                                "$ref": "#/$defs/item_id"
+                              },
+                              "then": {
+                                "$ref": "#/$defs/steps",
+                                "description": "Run when it does what it says."
+                              },
+                              "else": {
+                                "$ref": "#/$defs/steps",
+                                "description": "Run when it does not."
+                              }
+                            },
+                            "required": [
+                              "give_item"
+                            ],
+                            "additionalProperties": false,
+                            "description": "Gives the item; else where there is no room."
+                          },
+                          "else": {
+                            "if": {
+                              "required": [
+                                "take_item"
+                              ]
+                            },
+                            "then": {
+                              "type": "object",
+                              "properties": {
+                                "take_item": {
+                                  "$ref": "#/$defs/item_id"
+                                },
+                                "then": {
+                                  "$ref": "#/$defs/steps",
+                                  "description": "Run when it does what it says."
+                                },
+                                "else": {
+                                  "$ref": "#/$defs/steps",
+                                  "description": "Run when it does not."
+                                }
+                              },
+                              "required": [
+                                "take_item"
+                              ],
+                              "additionalProperties": false,
+                              "description": "Takes the item; else where the player has none."
+                            },
+                            "else": {
+                              "if": {
+                                "required": [
+                                  "show_item_received"
+                                ]
+                              },
+                              "then": {
+                                "type": "object",
+                                "properties": {
+                                  "show_item_received": {
+                                    "$ref": "#/$defs/item_id"
+                                  },
+                                  "then": {
+                                    "$ref": "#/$defs/steps",
+                                    "description": "Run when it does what it says."
+                                  },
+                                  "else": {
+                                    "$ref": "#/$defs/steps",
+                                    "description": "Run when it does not."
+                                  }
+                                },
+                                "required": [
+                                  "show_item_received"
+                                ],
+                                "additionalProperties": false,
+                                "description": "Shows the item received; else where the town cannot."
+                              },
+                              "else": {
+                                "if": {
+                                  "required": [
+                                    "give_money"
+                                  ]
+                                },
+                                "then": {
+                                  "type": "object",
+                                  "properties": {
+                                    "give_money": {
+                                      "type": "integer",
+                                      "minimum": -2147483648,
+                                      "maximum": 2147483647
+                                    }
+                                  },
+                                  "required": [
+                                    "give_money"
+                                  ],
+                                  "additionalProperties": false,
+                                  "description": "Gives money."
+                                },
+                                "else": {
+                                  "if": {
+                                    "required": [
+                                      "take_money"
+                                    ]
+                                  },
+                                  "then": {
+                                    "type": "object",
+                                    "properties": {
+                                      "take_money": {
+                                        "type": "integer",
+                                        "minimum": -2147483648,
+                                        "maximum": 2147483647
+                                      },
+                                      "then": {
+                                        "$ref": "#/$defs/steps",
+                                        "description": "Run when it does what it says."
+                                      },
+                                      "else": {
+                                        "$ref": "#/$defs/steps",
+                                        "description": "Run when it does not."
+                                      }
+                                    },
+                                    "required": [
+                                      "take_money"
+                                    ],
+                                    "additionalProperties": false,
+                                    "description": "Takes money; else where the player has too little."
+                                  },
+                                  "else": {
+                                    "if": {
+                                      "required": [
+                                        "if"
+                                      ]
+                                    },
+                                    "then": {
+                                      "type": "object",
+                                      "properties": {
+                                        "if": {
+                                          "$ref": "#/$defs/condition"
+                                        },
+                                        "then": {
+                                          "$ref": "#/$defs/steps",
+                                          "description": "Run when it does what it says."
+                                        },
+                                        "else": {
+                                          "$ref": "#/$defs/steps",
+                                          "description": "Run when it does not."
+                                        }
+                                      },
+                                      "required": [
+                                        "if"
+                                      ],
+                                      "additionalProperties": false,
+                                      "description": "Runs then or else by a condition."
+                                    },
+                                    "else": {
+                                      "if": {
+                                        "required": [
+                                          "open_shop"
+                                        ]
+                                      },
+                                      "then": {
+                                        "type": "object",
+                                        "properties": {
+                                          "open_shop": {
+                                            "$ref": "#/$defs/shop"
+                                          }
+                                        },
+                                        "required": [
+                                          "open_shop"
+                                        ],
+                                        "additionalProperties": false,
+                                        "description": "Ends the conversation and opens a shop."
+                                      },
+                                      "else": {
+                                        "if": {
+                                          "required": [
+                                            "say_talk_line"
+                                          ]
+                                        },
+                                        "then": {
+                                          "type": "object",
+                                          "properties": {
+                                            "say_talk_line": {
+                                              "description": "Message number in the conversation's message file, 0 to 32767; villager k's lines start at 20 + 20k (Scene::SayTalkLine).",
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 32767
+                                            },
+                                            "or": {
+                                              "$ref": "#/$defs/text_key",
+                                              "description": "The text for a town whose file has no such line; left out, no page."
+                                            }
+                                          },
+                                          "required": [
+                                            "say_talk_line"
+                                          ],
+                                          "additionalProperties": false,
+                                          "description": "A page of the NPC's own talk line, as the game shows it."
+                                        },
+                                        "else": {
+                                          "if": {
+                                            "required": [
+                                              "set_game_flag"
+                                            ]
+                                          },
+                                          "then": {
+                                            "type": "object",
+                                            "properties": {
+                                              "set_game_flag": {
+                                                "description": "A game flag, 0 to 8191. The story reads them: keep a quest's own state in set_var.",
+                                                "type": "integer",
+                                                "minimum": 0,
+                                                "maximum": 8191
+                                              }
+                                            },
+                                            "required": [
+                                              "set_game_flag"
+                                            ],
+                                            "additionalProperties": false,
+                                            "description": "Sets a game flag, as the town scripts do."
+                                          },
+                                          "else": {
+                                            "if": {
+                                              "required": [
+                                                "clear_game_flag"
+                                              ]
+                                            },
+                                            "then": {
+                                              "type": "object",
+                                              "properties": {
+                                                "clear_game_flag": {
+                                                  "description": "A game flag, 0 to 8191.",
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 8191
+                                                }
+                                              },
+                                              "required": [
+                                                "clear_game_flag"
+                                              ],
+                                              "additionalProperties": false,
+                                              "description": "Clears a game flag."
+                                            },
+                                            "else": {
+                                              "if": {
+                                                "required": [
+                                                  "set_game_number"
+                                                ]
+                                              },
+                                              "then": {
+                                                "type": "object",
+                                                "properties": {
+                                                  "set_game_number": {
+                                                    "$ref": "#/$defs/game_number"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "set_game_number"
+                                                ],
+                                                "additionalProperties": false,
+                                                "description": "Sets one of the game's 32 numbers."
+                                              },
+                                              "else": {
+                                                "if": {
+                                                  "required": [
+                                                    "add_game_number"
+                                                  ]
+                                                },
+                                                "then": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "add_game_number": {
+                                                      "$ref": "#/$defs/game_number"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "add_game_number"
+                                                  ],
+                                                  "additionalProperties": false,
+                                                  "description": "Adds to one of the game's 32 numbers; it stops at the number's limits."
+                                                },
+                                                "else": {
+                                                  "if": {
+                                                    "required": [
+                                                      "set_map_flag"
+                                                    ]
+                                                  },
+                                                  "then": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                      "set_map_flag": {
+                                                        "$ref": "#/$defs/map_flag"
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "set_map_flag"
+                                                    ],
+                                                    "additionalProperties": false,
+                                                    "description": "Sets a map's flag."
+                                                  },
+                                                  "else": {
+                                                    "if": {
+                                                      "required": [
+                                                        "clear_map_flag"
+                                                      ]
+                                                    },
+                                                    "then": {
+                                                      "type": "object",
+                                                      "properties": {
+                                                        "clear_map_flag": {
+                                                          "$ref": "#/$defs/map_flag"
+                                                        }
+                                                      },
+                                                      "required": [
+                                                        "clear_map_flag"
+                                                      ],
+                                                      "additionalProperties": false,
+                                                      "description": "Clears a map's flag."
+                                                    },
+                                                    "else": {
+                                                      "not": {},
+                                                      "errorMessage": "No such step: a step is \"back\", \"close\" or an object whose first known key is say, say_then_close, ask, stage, set_var, add_var, give_item, take_item, show_item_received, give_money, take_money, if, open_shop, say_talk_line, set_game_flag, clear_game_flag, set_game_number, add_game_number, set_map_flag or clear_map_flag."
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/step"
+      }
+    },
+    "text_key": {
+      "description": "The name of one of the quest's texts (Parser::TextAt).",
+      "type": "string"
+    },
+    "town": {
+      "description": "A town by name or number, 0 to 4 (quest/documents.cpp Named, kTowns).",
+      "anyOf": [
+        {
+          "enum": [
+            "norune",
+            "matataki",
+            "queens",
+            "muska_lacka",
+            "yellow_drops"
+          ]
+        },
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        }
+      ]
+    },
+    "trait": {
+      "description": "An item trait (Parser::ParseCondition).",
+      "enum": [
+        "fish",
+        "bait",
+        "rod",
+        "key_item",
+        "quest_item",
+        "dungeon_key"
+      ]
+    }
+  }
+}

@@ -1,0 +1,184 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/georama_parts.schema.json",
+  "title": "Noktus Georama parts",
+  "description": "gameplay/georama/parts.json: each town's parts and element records (georama ParseParts). A town left out keeps its compiled tables; a part or element left out of a given town is empty.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "$ref": "#/$defs/schema_version_2"
+    },
+    "kind": {
+      "description": "Must be georama_parts (native_config::CheckKind).",
+      "const": "georama_parts"
+    },
+    "towns": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "town": {
+            "description": "Each once.",
+            "enum": [
+              "norune",
+              "matataki",
+              "queens",
+              "muska_lacka",
+              "yellow_drops",
+              "dark_heaven_castle"
+            ]
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "part": {
+                  "description": "0 to 23; each once.",
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 23
+                },
+                "max": {
+                  "description": "Most copies the player can hold, 0 to 32767.",
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 32767
+                },
+                "stackable": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647,
+                  "description": "Above 0: each Atla gives five copies, up to max."
+                },
+                "picture": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647,
+                  "description": "Cell of the part-picture sheet."
+                },
+                "name_message": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647,
+                  "description": "Its name, counted from the georama's first part message."
+                },
+                "kind": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647,
+                  "description": "Retail's classification."
+                },
+                "elements": {
+                  "description": "The pieces added to it, at most 6.",
+                  "type": "array",
+                  "maxItems": 6,
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "integer",
+                        "minimum": -2147483648,
+                        "maximum": 2147483647
+                      },
+                      "requires": {
+                        "description": "Element slot that must be in place first, -1 to 5; -1 (none) if left out.",
+                        "type": "integer",
+                        "minimum": -1,
+                        "maximum": 5,
+                        "default": -1
+                      },
+                      "models": {
+                        "description": "Model names it shows, at most 4.",
+                        "type": "array",
+                        "maxItems": 4,
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "villager": {
+                        "type": "integer",
+                        "minimum": -2147483648,
+                        "maximum": 2147483647,
+                        "description": "Villager it belongs to; -1 (none) if left out.",
+                        "default": -1
+                      }
+                    },
+                    "required": [
+                      "id"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "part",
+                "max",
+                "stackable",
+                "picture",
+                "name_message",
+                "kind"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "elements": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "element": {
+                  "description": "0 to 99.",
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 99
+                },
+                "picture": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "name_message": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "unk_08": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647,
+                  "description": "Retail's, use unknown; 0 if left out.",
+                  "default": 0
+                }
+              },
+              "required": [
+                "element",
+                "picture",
+                "name_message"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "town",
+          "parts",
+          "elements"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "kind",
+    "towns"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "schema_version_2": {
+      "description": "Every gameplay document's version. native_config::CheckKind (port/src/platform/native_config.cpp) refuses any other, and the next document is tried.",
+      "const": 2
+    }
+  }
+}

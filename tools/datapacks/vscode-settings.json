@@ -1,0 +1,250 @@
+{
+  "json.schemas": [
+    {
+      "fileMatch": [
+        "**/gameplay/items/item_common.json"
+      ],
+      "url": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/item_common.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/gameplay/items/items.json"
+      ],
+      "url": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/items.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/gameplay/items/attachments.json"
+      ],
+      "url": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/attachments.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/gameplay/items/weapons.json"
+      ],
+      "url": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/weapons.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/gameplay/items/bait.json"
+      ],
+      "url": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/bait.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/gameplay/items/prices.json"
+      ],
+      "url": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/prices.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/gameplay/items/item_common.patch.json"
+      ],
+      "url": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/item_common_patch.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/gameplay/items/items.patch.json"
+      ],
+      "url": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/items_patch.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/gameplay/items/attachments.patch.json"
+      ],
+      "url": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/attachments_patch.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/gameplay/items/weapons.patch.json"
+      ],
+      "url": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/weapons_patch.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/gameplay/items/bait.patch.json"
+      ],
+      "url": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/bait_patch.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/gameplay/items/prices.patch.json"
+      ],
+      "url": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/prices_patch.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/gameplay/items/custom/*.json"
+      ],
+      "url": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/item.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/gameplay/items/weapons/*.json"
+      ],
+      "url": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/weapon.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/gameplay/items/attachments/*.json"
+      ],
+      "url": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/attachment.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/gameplay/items/buildup.patch.json"
+      ],
+      "url": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/weapon_buildup_patch.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/gameplay/items/dungeon_keys.json"
+      ],
+      "url": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/dungeon_keys.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/gameplay/dungeon/rules.json"
+      ],
+      "url": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/dungeon_rules.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/gameplay/dungeon/loot.json"
+      ],
+      "url": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/dungeon_loot.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/gameplay/dungeon/loot.patch.json"
+      ],
+      "url": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/dungeon_loot_patch.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/gameplay/enemies/floors.json"
+      ],
+      "url": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/enemy_floors.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/gameplay/enemies/floors.patch.json"
+      ],
+      "url": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/enemy_floors_patch.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/gameplay/qol/features.json"
+      ],
+      "url": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/qol_features.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/gameplay/fishing/fish.json"
+      ],
+      "url": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/fish.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/gameplay/fishing/species/*.json"
+      ],
+      "url": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/fish_species.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/gameplay/fishing/places.json"
+      ],
+      "url": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/fishing_places.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/gameplay/fishing/prizes.json"
+      ],
+      "url": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/fish_prizes.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/gameplay/quests/*.json"
+      ],
+      "url": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/quest.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/gameplay/georama/parts.json"
+      ],
+      "url": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/georama_parts.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/gameplay/georama/atla.json"
+      ],
+      "url": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/georama_atla.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/datapacks/datapacks.json"
+      ],
+      "url": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/datapacks.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/modpack.json"
+      ],
+      "url": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/modpack.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/lang/*.json"
+      ],
+      "url": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/lang.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/lang/patches/*.json"
+      ],
+      "url": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/lang_patches.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/save/config.json"
+      ],
+      "url": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/config.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/soundtrack/soundtrack.json"
+      ],
+      "url": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/soundtrack.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/*.sound.json"
+      ],
+      "url": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/sound_pack.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/*.sound/bank.json"
+      ],
+      "url": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/bank.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/*.sound/sequences/*.json"
+      ],
+      "url": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/sequence.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/sound/tbl/sqtbl.json"
+      ],
+      "url": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/sequence_volumes.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/sound/tbl/setbl.json"
+      ],
+      "url": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/effect_volumes.schema.json"
+    }
+  ]
+}

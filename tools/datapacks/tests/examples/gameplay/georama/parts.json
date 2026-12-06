@@ -1,0 +1,15 @@
+{
+  "schema_version": 2,
+  "kind": "georama_parts",
+  "towns": [
+    {
+      "town": "norune",
+      "parts": [
+        { "part": 0, "max": 1, "stackable": 0, "picture": 3, "name_message": 0, "kind": 1,
+          "elements": [ { "id": 0, "models": ["example_house"] }, { "id": 1, "requires": 0, "models": ["example_roof"], "villager": 2 } ] },
+        { "part": 1, "max": 20, "stackable": 1, "picture": 4, "name_message": 1, "kind": 2 }
+      ],
+      "elements": [ { "element": 0, "picture": 10, "name_message": 5 }, { "element": 1, "picture": 11, "name_message": 6, "unk_08": 0 } ]
+    }
+  ]
+}

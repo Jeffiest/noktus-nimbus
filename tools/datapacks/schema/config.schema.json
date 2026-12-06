@@ -1,0 +1,755 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/config.schema.json",
+  "title": "Noktus config.json",
+  "description": "config.json in the save folder: the game's settings, section.key (ConfigParse and Apply, port/src/platform/config.cpp). Comments are allowed. A value the game cannot read is reported (\"config.json: ignoring ...\") and the default kept.",
+  "type": "object",
+  "properties": {
+    "game": {
+      "type": "object",
+      "properties": {
+        "tick_rate": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Ticks a second, above 0."
+        },
+        "debug_mode": {
+          "type": "boolean",
+          "default": false
+        },
+        "qte_always_win": {
+          "type": "boolean",
+          "default": false
+        },
+        "element_quick_select": {
+          "type": "boolean",
+          "default": false
+        },
+        "swap_keeps_lock_on": {
+          "type": "boolean",
+          "default": false
+        },
+        "autosave": {
+          "type": "boolean",
+          "default": true
+        },
+        "text_wipe": {
+          "type": "boolean",
+          "description": "The developer text comparison tool.",
+          "default": false
+        },
+        "language": {
+          "description": "ask, or a language's name. Read in any case.",
+          "anyOf": [
+            {
+              "enum": [
+                "ask",
+                "english",
+                "francais",
+                "deutsch",
+                "italiano",
+                "espanol"
+              ]
+            },
+            {
+              "type": "string",
+              "pattern": "^(?:[aA][sS][kK]|[eE][nN][gG][lL][iI][sS][hH]|[fF][rR][aA][nN][cC][aA][iI][sS]|[dD][eE][uU][tT][sS][cC][hH]|[iI][tT][aA][lL][iI][aA][nN][oO]|[eE][sS][pP][aA][nN][oO][lL])$"
+            }
+          ],
+          "default": "ask"
+        },
+        "save_cursor_position": {
+          "type": "boolean",
+          "default": true
+        },
+        "message_speed": {
+          "description": "Read in any case.",
+          "anyOf": [
+            {
+              "enum": [
+                "normal",
+                "fast"
+              ]
+            },
+            {
+              "type": "string",
+              "pattern": "^(?:[nN][oO][rR][mM][aA][lL]|[fF][aA][sS][tT])$"
+            }
+          ],
+          "default": "normal"
+        },
+        "clock": {
+          "type": "boolean",
+          "default": true
+        },
+        "time_speed": {
+          "description": "Read in any case.",
+          "anyOf": [
+            {
+              "enum": [
+                "normal",
+                "fast"
+              ]
+            },
+            {
+              "type": "string",
+              "pattern": "^(?:[nN][oO][rR][mM][aA][lL]|[fF][aA][sS][tT])$"
+            }
+          ],
+          "default": "normal"
+        },
+        "map": {
+          "description": "The dungeon map's density, 1 to 3; 0 hides it.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3,
+          "default": 2
+        },
+        "enemy_damage": {
+          "type": "boolean",
+          "default": true
+        },
+        "player_damage": {
+          "type": "boolean",
+          "default": true
+        },
+        "enemy_hp": {
+          "type": "boolean",
+          "default": true
+        },
+        "names": {
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "video": {
+      "type": "object",
+      "properties": {
+        "text_shadow": {
+          "description": "Percent, rounded to a step of 5 and clamped to 0 to 100; older files' \"soft\" (50) and \"deep\" (100) are read too.",
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            {
+              "enum": [
+                "soft",
+                "deep"
+              ]
+            }
+          ],
+          "default": 50
+        },
+        "glyph_shadow": {
+          "description": "Percent, rounded to a step of 5 and clamped to 0 to 100; older files' \"soft\" (50) and \"deep\" (100) are read too.",
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            {
+              "enum": [
+                "soft",
+                "deep"
+              ]
+            }
+          ],
+          "default": 25
+        },
+        "name_shadow": {
+          "description": "Percent, rounded to a step of 5 and clamped to 0 to 100; older files' \"soft\" (50) and \"deep\" (100) are read too.",
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            {
+              "enum": [
+                "soft",
+                "deep"
+              ]
+            }
+          ],
+          "default": 50
+        },
+        "floor_shadow": {
+          "description": "Percent, rounded to a step of 5 and clamped to 0 to 100; older files' \"soft\" (50) and \"deep\" (100) are read too.",
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            {
+              "enum": [
+                "soft",
+                "deep"
+              ]
+            }
+          ],
+          "default": 50
+        },
+        "boss_shadow": {
+          "description": "Percent, rounded to a step of 5 and clamped to 0 to 100; older files' \"soft\" (50) and \"deep\" (100) are read too.",
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            {
+              "enum": [
+                "soft",
+                "deep"
+              ]
+            }
+          ],
+          "default": 50
+        },
+        "present_mode": {
+          "description": "Read in any case.",
+          "anyOf": [
+            {
+              "enum": [
+                "fifo",
+                "mailbox",
+                "immediate"
+              ]
+            },
+            {
+              "type": "string",
+              "pattern": "^(?:[fF][iI][fF][oO]|[mM][aA][iI][lL][bB][oO][xX]|[iI][mM][mM][eE][dD][iI][aA][tT][eE])$"
+            }
+          ]
+        },
+        "interpolation": {
+          "type": "boolean",
+          "default": true
+        },
+        "max_fps": {
+          "type": "number",
+          "minimum": 0,
+          "description": "0 or more."
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "fullscreen": {
+          "type": "boolean"
+        },
+        "render_height": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000,
+          "default": 0
+        },
+        "aspect": {
+          "description": "Read in any case.",
+          "anyOf": [
+            {
+              "enum": [
+                "auto",
+                "4:3"
+              ]
+            },
+            {
+              "type": "string",
+              "pattern": "^(?:[aA][uU][tT][oO]|4:3)$"
+            }
+          ],
+          "default": "auto"
+        },
+        "ui_scale": {
+          "type": "number",
+          "minimum": 0.25,
+          "maximum": 4,
+          "default": 1
+        },
+        "render_scale": {
+          "type": "number",
+          "minimum": 0.25,
+          "maximum": 1,
+          "default": 1,
+          "description": "Of the window's size."
+        },
+        "show_fps": {
+          "type": "boolean"
+        },
+        "fps_detail": {
+          "description": "Read in any case.",
+          "anyOf": [
+            {
+              "enum": [
+                "fps",
+                "ticks",
+                "all"
+              ]
+            },
+            {
+              "type": "string",
+              "pattern": "^(?:[fF][pP][sS]|[tT][iI][cC][kK][sS]|[aA][lL][lL])$"
+            }
+          ]
+        },
+        "detail_distance": {
+          "type": "number",
+          "minimum": 0,
+          "default": 0,
+          "description": "0 for no limit."
+        },
+        "shadow_distance": {
+          "type": "number",
+          "minimum": 0,
+          "default": 0,
+          "description": "0 for no limit."
+        },
+        "anisotropy": {
+          "enum": [
+            0,
+            2,
+            4,
+            8,
+            16
+          ],
+          "default": 16
+        },
+        "anti_aliasing": {
+          "description": "smaa_t2x, dropped, reads as smaa. Read in any case.",
+          "anyOf": [
+            {
+              "enum": [
+                "off",
+                "smaa",
+                "taa",
+                "smaa_t2x"
+              ]
+            },
+            {
+              "type": "string",
+              "pattern": "^(?:[oO][fF][fF]|[sS][mM][aA][aA]|[tT][aA][aA]|[sS][mM][aA][aA]_[tT]2[xX])$"
+            }
+          ],
+          "default": "smaa"
+        },
+        "supersampling": {
+          "enum": [
+            1,
+            2,
+            4
+          ],
+          "default": 1
+        },
+        "hdr": {
+          "description": "Read in any case.",
+          "anyOf": [
+            {
+              "enum": [
+                "off",
+                "hdr10",
+                "scrgb"
+              ]
+            },
+            {
+              "type": "string",
+              "pattern": "^(?:[oO][fF][fF]|[hH][dD][rR]10|[sS][cC][rR][gG][bB])$"
+            }
+          ],
+          "default": "off"
+        },
+        "hdr_paper_white": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000,
+          "default": 0,
+          "description": "Nits; 0 asks the system."
+        },
+        "hdr_peak": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000,
+          "default": 0,
+          "description": "Nits; 0 asks the system."
+        },
+        "soft_focus": {
+          "type": "boolean",
+          "default": true
+        },
+        "cloth": {
+          "description": "Read in any case.",
+          "anyOf": [
+            {
+              "enum": [
+                "original",
+                "enhanced"
+              ]
+            },
+            {
+              "type": "string",
+              "pattern": "^(?:[oO][rR][iI][gG][iI][nN][aA][lL]|[eE][nN][hH][aA][nN][cC][eE][dD])$"
+            }
+          ],
+          "default": "enhanced"
+        },
+        "cloth_enhanced_once": {
+          "type": "boolean",
+          "description": "Written by the game: a file without it was saved before Enhanced cloth became the default, and has cloth turned to enhanced once (ConfigParse)."
+        },
+        "pack_textures": {
+          "description": "Packs' textures at the detail they give (full) or at the game's own size (game). Read in any case.",
+          "anyOf": [
+            {
+              "enum": [
+                "full",
+                "game"
+              ]
+            },
+            {
+              "type": "string",
+              "pattern": "^(?:[fF][uU][lL][lL]|[gG][aA][mM][eE])$"
+            }
+          ],
+          "default": "full"
+        },
+        "reflections": {
+          "description": "Read in any case.",
+          "anyOf": [
+            {
+              "enum": [
+                "screen",
+                "planar"
+              ]
+            },
+            {
+              "type": "string",
+              "pattern": "^(?:[sS][cC][rR][eE][eE][nN]|[pP][lL][aA][nN][aA][rR])$"
+            }
+          ],
+          "default": "planar"
+        },
+        "shadow_quality": {
+          "description": "Read in any case.",
+          "anyOf": [
+            {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "ultra"
+              ]
+            },
+            {
+              "type": "string",
+              "pattern": "^(?:[lL][oO][wW]|[mM][eE][dD][iI][uU][mM]|[hH][iI][gG][hH]|[uU][lL][tT][rR][aA])$"
+            }
+          ],
+          "default": "high"
+        },
+        "surface_detail": {
+          "type": "boolean",
+          "description": "The world's surfaces drawn with their normal and occlusion maps.",
+          "default": true
+        },
+        "ambient_occlusion": {
+          "type": "boolean",
+          "default": true
+        },
+        "lights": {
+          "enum": [
+            32,
+            64,
+            128,
+            256
+          ],
+          "default": 256
+        },
+        "water": {
+          "description": "Read in any case.",
+          "anyOf": [
+            {
+              "enum": [
+                "original",
+                "real"
+              ]
+            },
+            {
+              "type": "string",
+              "pattern": "^(?:[oO][rR][iI][gG][iI][nN][aA][lL]|[rR][eE][aA][lL])$"
+            }
+          ],
+          "default": "real"
+        },
+        "glow": {
+          "type": "boolean",
+          "default": true
+        },
+        "quality_settled": {
+          "type": "boolean",
+          "default": true
+        },
+        "text_font": {
+          "deprecated": true,
+          "description": "Obsolete; read and ignored."
+        },
+        "render_thread": {
+          "deprecated": true,
+          "description": "Of a renderer that has gone; read and ignored."
+        },
+        "renderer": {
+          "deprecated": true,
+          "description": "Of a renderer that has gone; read and ignored."
+        },
+        "vsync": {
+          "deprecated": true,
+          "type": "boolean",
+          "description": "Older files: true is present_mode fifo, false immediate."
+        }
+      },
+      "additionalProperties": false
+    },
+    "audio": {
+      "type": "object",
+      "properties": {
+        "master_volume": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Clamped to 0 to 1."
+        },
+        "sound": {
+          "description": "stereo, mono (in any case), 5.1, 7.1, or older files' surround (5.1).",
+          "anyOf": [
+            {
+              "enum": [
+                "stereo",
+                "mono",
+                "5.1",
+                "7.1",
+                "surround"
+              ]
+            },
+            {
+              "type": "string",
+              "pattern": "^(?:[sS][tT][eE][rR][eE][oO]|[mM][oO][nN][oO])$"
+            }
+          ]
+        },
+        "soundtrack": {
+          "description": "Read in any case.",
+          "anyOf": [
+            {
+              "enum": [
+                "ps2",
+                "custom"
+              ]
+            },
+            {
+              "type": "string",
+              "pattern": "^(?:[pP][sS]2|[cC][uU][sS][tT][oO][mM])$"
+            }
+          ]
+        },
+        "interpolation": {
+          "description": "Read in any case.",
+          "anyOf": [
+            {
+              "enum": [
+                "ps2",
+                "cubic"
+              ]
+            },
+            {
+              "type": "string",
+              "pattern": "^(?:[pP][sS]2|[cC][uU][bB][iI][cC])$"
+            }
+          ],
+          "default": "cubic"
+        },
+        "surround": {
+          "deprecated": true,
+          "type": "boolean",
+          "description": "Older files; sound now takes 5.1."
+        }
+      },
+      "additionalProperties": false
+    },
+    "input": {
+      "type": "object",
+      "properties": {
+        "mouse_sensitivity": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Above 0."
+        },
+        "stick_sensitivity": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Above 0."
+        },
+        "stick_invert_x": {
+          "type": "boolean"
+        },
+        "stick_invert_y": {
+          "type": "boolean"
+        },
+        "dead_zone": {
+          "description": "Read in any case.",
+          "anyOf": [
+            {
+              "enum": [
+                "axial",
+                "radial"
+              ]
+            },
+            {
+              "type": "string",
+              "pattern": "^(?:[aA][xX][iI][aA][lL]|[rR][aA][dD][iI][aA][lL])$"
+            }
+          ],
+          "default": "radial"
+        },
+        "gyro": {
+          "description": "Read in any case.",
+          "anyOf": [
+            {
+              "enum": [
+                "off",
+                "always",
+                "first_person",
+                "held"
+              ]
+            },
+            {
+              "type": "string",
+              "pattern": "^(?:[oO][fF][fF]|[aA][lL][wW][aA][yY][sS]|[fF][iI][rR][sS][tT]_[pP][eE][rR][sS][oO][nN]|[hH][eE][lL][dD])$"
+            }
+          ]
+        },
+        "gyro_sensitivity": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Above 0."
+        },
+        "gyro_invert_x": {
+          "type": "boolean"
+        },
+        "gyro_invert_y": {
+          "type": "boolean"
+        },
+        "mouse_invert_y": {
+          "type": "boolean"
+        },
+        "mouse_capture": {
+          "type": "boolean"
+        },
+        "mouse_zoom": {
+          "type": "boolean"
+        },
+        "touchpad": {
+          "type": "boolean"
+        },
+        "touchpad_sensitivity": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Above 0."
+        },
+        "lightbar": {
+          "type": "boolean"
+        },
+        "rumble_strength": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "glyphs": {
+          "enum": [
+            "new",
+            "original"
+          ],
+          "description": "Case-sensitive."
+        },
+        "glyph_device": {
+          "enum": [
+            "auto",
+            "ps3",
+            "ps4",
+            "ps5",
+            "ps5color",
+            "xbox",
+            "switch",
+            "steamdeck",
+            "steamcontroller",
+            "keyboard"
+          ],
+          "description": "Case-sensitive."
+        },
+        "mouse_camera_return": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0.2,
+          "description": "0 holds height, 1 is retail's rate."
+        },
+        "mouse_release": {
+          "description": "A key or a list of keys.",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
+        "vibration": {
+          "type": "boolean",
+          "default": true
+        },
+        "bindings": {
+          "description": "Action (lower-cased) to a key or a list of keys; one that is neither is ignored.",
+          "type": "object",
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "discord": {
+      "type": "object",
+      "properties": {
+        "rich_presence": {
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "kind": "bank",
+  "programs": [
+    { "present": true, "volume": 100, "splits": [ { "key_low": 0, "key_high": 127, "sample_set": 0 } ] },
+    { "present": false }
+  ],
+  "sample_sets": [ { "vel_low": 0, "vel_high": 127, "samples": [0] } ],
+  "samples": [ { "vag": 0, "base_note": 60, "adsr1": 255, "adsr2": 0 } ],
+  "vags": [ { "wav": "sound/banks/example-0000000000000000.sound/0.wav", "loop_start": 0, "loop_end": 22050, "loops": true } ]
+}

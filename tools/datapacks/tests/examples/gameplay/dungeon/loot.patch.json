@@ -1,0 +1,8 @@
+{
+  "schema_version": 2,
+  "kind": "dungeon_loot_patch",
+  "dungeons": [
+    { "dungeon": 0, "turned_down": { "vanilla:carrot": 50 }, "chests": [ { "floor": "lower", "items": ["vanilla:carrot", "chronicle:glow_worm"] }, { "floor": 3, "items": ["vanilla:potato_cake"] } ] },
+    { "dungeon": 2, "clown": { "lower": [["vanilla:carrot"], ["vanilla:minon"]], "upper": [["vanilla:battan"], ["vanilla:mimi", "vanilla:evy"]] } }
+  ]
+}

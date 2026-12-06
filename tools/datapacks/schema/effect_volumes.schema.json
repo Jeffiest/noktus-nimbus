@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/effect_volumes.schema.json",
+  "title": "Noktus sound effect volumes",
+  "description": "sound/tbl/setbl.json: each sound effect's bank, program and volume (sound::EffectVolumes). docs/AUDIO_FRAMEWORK.md gives the table 3000 rows at most.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "description": "The converter writes 1; the reader does not look at it.",
+      "const": 1
+    },
+    "kind": {
+      "const": "effect_volumes",
+      "description": "Must be effect_volumes; a file of another kind is reported and the next candidate, or the disc's own, plays."
+    },
+    "rows": {
+      "type": "array",
+      "maxItems": 3000,
+      "items": {
+        "type": "object",
+        "properties": {
+          "bank": {
+            "type": "integer",
+            "default": 0
+          },
+          "program": {
+            "type": "integer",
+            "default": 0
+          },
+          "volume": {
+            "type": "integer",
+            "default": 0
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "kind",
+    "rows"
+  ],
+  "additionalProperties": false
+}

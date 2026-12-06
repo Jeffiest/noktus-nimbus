@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "kind": "sound_pack",
+  "lists": [
+    {
+      "name": "example.txt",
+      "config": { "reverb_mode": 2, "reverb_depth": 40 },
+      "load": [
+        { "member": "example.hd", "slot": 0, "bank": "sound/banks/example-0000000000000000.sound/bank.json" },
+        { "member": "example.sq", "sequence": "opdat/example.sound/sequences/example.json" }
+      ]
+    }
+  ]
+}

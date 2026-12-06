@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/bait_patch.schema.json",
+  "title": "Noktus bait_patch",
+  "description": "gameplay/items/bait.patch.json: changes some rows of bait.json (esa_info: each bait's radius.) Each active pack's patch applies over the table as the full documents left it, the lowest priority's first, so a higher pack's field wins (item::ApplyPatches). A row names its item_no and only the fields it changes. A field retail cannot hold, a fixed field, an item the table lacks or one listed twice refuses that pack's whole patch.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "$ref": "#/$defs/schema_version_2"
+    },
+    "kind": {
+      "description": "Must be bait_patch (native_config::CheckKind).",
+      "const": "bait_patch"
+    },
+    "bait": {
+      "description": "The rows changed.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "item_no": {
+            "description": "The item, one this table holds (13 rows; item::RowsByItem refuses others and one listed twice).",
+            "enum": [
+              193,
+              197,
+              199,
+              166,
+              167,
+              168,
+              169,
+              170,
+              186,
+              187,
+              188,
+              189,
+              190
+            ]
+          },
+          "radius": {
+            "type": "number",
+            "description": "Distance from which fish notice it (EsaInfo::radius, a float; item::Put needs a finite number)."
+          }
+        },
+        "required": [
+          "item_no"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "kind",
+    "bait"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "schema_version_2": {
+      "description": "Every gameplay document's version. native_config::CheckKind (port/src/platform/native_config.cpp) refuses any other, and the next document is tried.",
+      "const": 2
+    }
+  }
+}

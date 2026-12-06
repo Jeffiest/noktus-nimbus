@@ -1,0 +1,1 @@
+{ "schema_version": 2, "kind": "prices_patch", "prices": [ { "item_no": 177, "buy_price": 120 }, { "item_no": 178, "sell_price": 5 } ] }

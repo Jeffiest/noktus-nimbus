@@ -1,0 +1,8 @@
+// An older config.json: comments, and keys the game still reads for them.
+{
+    "game": { "language": "Francais", "map": 0 },
+    /* "soft" and "deep" were the shadows' names before percentages */
+    "video": { "text_shadow": "deep", "glyph_shadow": 37.5, "vsync": true, "renderer": "vulkan", "anti_aliasing": "SMAA_T2X", "supersampling": 4, "lights": 64 },
+    "audio": { "surround": true, "sound": "5.1", "master_volume": 0.75 },
+    "input": { "mouse_release": "Escape", "bindings": { "confirm": ["Return", "Space"], "menu": "Tab" }, "gyro": "first_person" }
+}

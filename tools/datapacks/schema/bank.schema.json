@@ -1,0 +1,212 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/bank.schema.json",
+  "title": "Noktus published sound bank",
+  "description": "sound/banks/<member>-<hash>.sound/bank.json: one HD/BD bank (NoktusBankFromJson). A value of the wrong type makes the bank unusable and the pack's own plays; an integer field that is not an integer takes its default.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "description": "The converter writes 1; the reader does not look at it.",
+      "const": 1
+    },
+    "kind": {
+      "const": "bank",
+      "description": "Must be bank; a file of another kind is reported and the next candidate, or the disc's own, plays."
+    },
+    "programs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "present": {
+            "type": "boolean",
+            "default": false,
+            "description": "An absent program's other fields are not read."
+          },
+          "transpose": {
+            "type": "integer",
+            "default": 0
+          },
+          "detune": {
+            "type": "integer",
+            "default": 0
+          },
+          "volume": {
+            "type": "integer",
+            "default": 128
+          },
+          "pan": {
+            "type": "integer",
+            "default": 64
+          },
+          "splits": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key_low": {
+                  "type": "integer",
+                  "default": 0
+                },
+                "key_high": {
+                  "type": "integer",
+                  "default": 127
+                },
+                "sample_set": {
+                  "type": "integer",
+                  "default": -1
+                },
+                "transpose": {
+                  "type": "integer",
+                  "default": 0
+                },
+                "detune": {
+                  "type": "integer",
+                  "default": 0
+                },
+                "volume": {
+                  "type": "integer",
+                  "default": 128
+                },
+                "pan": {
+                  "type": "integer",
+                  "default": 64
+                },
+                "bend_low": {
+                  "type": "integer",
+                  "default": 0
+                },
+                "bend_high": {
+                  "type": "integer",
+                  "default": 0
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "sample_sets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "vel_low": {
+            "type": "integer",
+            "default": 0
+          },
+          "vel_high": {
+            "type": "integer",
+            "default": 127
+          },
+          "vel_curve": {
+            "type": "integer",
+            "default": 0
+          },
+          "samples": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sample indices; a non-integer reads -1."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "samples": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "vag": {
+            "type": "integer",
+            "default": -1,
+            "description": "Index in vags."
+          },
+          "base_note": {
+            "type": "integer",
+            "default": 60
+          },
+          "detune": {
+            "type": "integer",
+            "default": 0
+          },
+          "volume": {
+            "type": "integer",
+            "default": 128
+          },
+          "pan": {
+            "type": "integer",
+            "default": 64
+          },
+          "adsr1": {
+            "type": "integer",
+            "default": 255
+          },
+          "adsr2": {
+            "type": "integer",
+            "default": 0
+          },
+          "spu_attr": {
+            "type": "integer",
+            "default": 15,
+            "description": "Without one, heard dry and in the reverb."
+          },
+          "vel_low": {
+            "type": "integer",
+            "default": 0
+          },
+          "vel_high": {
+            "type": "integer",
+            "default": 127
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "vags": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "wav": {
+            "description": "A 16-bit mono WAV, a path in the data: not absolute, no .. (a bad one makes the bank unusable).",
+            "type": "string",
+            "pattern": "^(?![/\\\\])(?![A-Za-z]:)(?!(.*[/\\\\])?\\.\\.([/\\\\]|$)).+$",
+            "patternErrorMessage": "Should be a 16-bit mono WAV, a path in the data: not absolute, no .. (a bad one makes the bank unusable)."
+          },
+          "attr": {
+            "description": "Written by the converter; the reader does not read it."
+          },
+          "loop_start": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 0,
+            "description": "Sample where the loop starts, below loop_end."
+          },
+          "loop_end": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Sample where the waveform ends, above 0 and within the WAV."
+          },
+          "loops": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "wav",
+          "loop_end"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "kind"
+  ],
+  "additionalProperties": false
+}

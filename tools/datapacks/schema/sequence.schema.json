@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/sequence.schema.json",
+  "title": "Noktus published sequence",
+  "description": "<pack>.sound/sequences/<member>.json: an SQ sequence's songs (NoktusSequenceFromJson). A malformed event makes the sequence unusable and the pack's own plays.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "description": "The converter writes 1; the reader does not look at it.",
+      "const": 1
+    },
+    "kind": {
+      "const": "sequence",
+      "description": "Must be sequence; a file of another kind is reported and the next candidate, or the disc's own, plays."
+    },
+    "songs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "division": {
+            "description": "Ticks a quarter note, above 0; 480 if left out.",
+            "type": "integer",
+            "minimum": 1,
+            "default": 480
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "delta": {
+                  "description": "Ticks since the last event, a whole number 0 or more.",
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "kind": {
+                  "description": "channel, meta (only tempo, meta 81, is played) or end. Other kinds are skipped, their time carried over.",
+                  "enum": [
+                    "channel",
+                    "meta",
+                    "end"
+                  ]
+                },
+                "status": {
+                  "type": "integer",
+                  "description": "A channel message's status byte."
+                },
+                "data": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "integer"
+                  },
+                  "description": "One data byte or two (masked to 7 bits)."
+                },
+                "meta": {
+                  "type": "integer",
+                  "description": "The meta event's type; 81 (0x51) is tempo."
+                },
+                "payload": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  },
+                  "description": "A tempo's three bytes."
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "kind",
+    "songs"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,318 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/attachment.schema.json",
+  "title": "Noktus custom attachment",
+  "description": "gameplay/items/attachments/<namespace>.<name>.json: an attachment of a pack's own (item::ParseCustomAttachment, docs/ITEM_FRAMEWORK.md \"Custom attachments\"). It is its base in all it doesn't state: sort kind, icon, price, pickup model, and every value left out. A document that cannot be read is left out; a field this version doesn't read is reported.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "$ref": "#/$defs/schema_version_2"
+    },
+    "kind": {
+      "description": "Must be attachment (native_config::CheckKind).",
+      "const": "attachment"
+    },
+    "id": {
+      "$ref": "#/$defs/custom_id",
+      "description": "Its ID. The file must be named for it, ':' as '.', case aside; an ID a custom item (or, for an attachment, a custom weapon) already has is left out (item::LoadCustom)."
+    },
+    "base": {
+      "description": "A vanilla attachment, not the synthesis sphere (item::VanillaAttachmentNumber).",
+      "enum": [
+        "vanilla:attach_fire",
+        "vanilla:attach_ice",
+        "vanilla:attach_thunder",
+        "vanilla:attach_wind",
+        "vanilla:attach_holy",
+        "vanilla:attach_attack",
+        "vanilla:attach_endurance",
+        "vanilla:attach_speed",
+        "vanilla:attach_magical_power",
+        "vanilla:attach_garnet",
+        "vanilla:attach_amethyst",
+        "vanilla:attach_aquamarine",
+        "vanilla:attach_diamond",
+        "vanilla:attach_emerald",
+        "vanilla:attach_pearl",
+        "vanilla:attach_ruby",
+        "vanilla:attach_peridot",
+        "vanilla:attach_sapphire",
+        "vanilla:attach_opal",
+        "vanilla:attach_topaz",
+        "vanilla:attach_turquoise",
+        "vanilla:attach_sun",
+        "vanilla:attach_dinoslayer",
+        "vanilla:attach_undead_buster",
+        "vanilla:attach_sea_killer",
+        "vanilla:attach_stone_breaker",
+        "vanilla:attach_plant_buster",
+        "vanilla:attach_beast_buster",
+        "vanilla:attach_sky_hunter",
+        "vanilla:attach_metalbreaker",
+        "vanilla:attach_mimic_breaker",
+        "vanilla:attach_mage_slayer"
+      ]
+    },
+    "stats": {
+      "description": "Stats it adds, 0 to 999. The stat it rolls into can't have a value here but 0; validate.py checks it.",
+      "type": "object",
+      "properties": {
+        "attack": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 999
+        },
+        "endurance": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 999
+        },
+        "speed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 999
+        },
+        "magic": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 999
+        }
+      },
+      "additionalProperties": false
+    },
+    "elements": {
+      "description": "Element values by name, 0 to 99.",
+      "type": "object",
+      "properties": {
+        "fire": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 99
+        },
+        "ice": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 99
+        },
+        "thunder": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 99
+        },
+        "wind": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 99
+        },
+        "holy": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 99
+        }
+      },
+      "additionalProperties": false
+    },
+    "families": {
+      "description": "Monster family values by name, 0 to 99.",
+      "type": "object",
+      "properties": {
+        "dragon": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 99
+        },
+        "undead": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 99
+        },
+        "marine": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 99
+        },
+        "rock": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 99
+        },
+        "plant": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 99
+        },
+        "beast": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 99
+        },
+        "sky": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 99
+        },
+        "metal": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 99
+        },
+        "mimic": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 99
+        },
+        "mage": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 99
+        }
+      },
+      "additionalProperties": false
+    },
+    "roll": {
+      "description": "The stat a value of 1 to 3 is rolled into when it is obtained, or null for none. Left out, a stat attachment's base rolls into its own stat and others roll none.",
+      "anyOf": [
+        {
+          "enum": [
+            "attack",
+            "endurance",
+            "speed",
+            "magic"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "abilities": {
+      "description": "Abilities by name: they count while it is attached and stay with the weapon at its level-up. An opposed pair refuses the document; validate.py checks it.",
+      "type": "array",
+      "items": {
+        "enum": [
+          "money_up",
+          "money_down",
+          "quench",
+          "thirst",
+          "poison",
+          "stop",
+          "steal",
+          "fragile",
+          "durable",
+          "drain",
+          "heal",
+          "critical",
+          "abs_up"
+        ]
+      }
+    },
+    "icon": {
+      "$ref": "#/$defs/icon_picture",
+      "description": "A picture of its own in place of its base's icon (a number is not taken here)."
+    },
+    "model": {
+      "description": "A model of its own in a chest (an attachment is seen only there): a glTF, or {\"pickup\": ...}.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/model_file"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "pickup": {
+              "$ref": "#/$defs/model_file"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "text": {
+      "description": "The item's name and description by language file, at least one. Shown where the disc's messages have none; falls back to en_gb, en_us, then the first given (item::CustomText).",
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/language"
+      },
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "description": "\\n breaks a line, as in the disc's text."
+          }
+        },
+        "required": [
+          "name",
+          "description"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "kind",
+    "id",
+    "base",
+    "text"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "custom_id": {
+      "description": "namespace:name in lower-case letters, digits and underscores, not in vanilla:, which is retail's (item::ParseCustom, fishing::ParseCustomSpecies).",
+      "type": "string",
+      "pattern": "^(?!vanilla:)[a-z0-9_]+:[a-z0-9_]+$",
+      "patternErrorMessage": "Should be namespace:name in lower-case letters, digits and underscores, not in vanilla:, which is retail's (item::ParseCustom, fishing::ParseCustomSpecies)."
+    },
+    "icon_picture": {
+      "description": "A PNG or KTX2 picture in the packs: square, 32 pixels or 64, 128 or 256 (item::ParseIconPicture). The highest-priority pack holding the path gives it; a path no pack holds refuses the document, and a document in the data folder can't name one.",
+      "allOf": [
+        {
+          "$ref": "#/$defs/pack_path"
+        },
+        {
+          "pattern": "\\.([pP][nN][gG]|[kK][tT][xX]2)$",
+          "patternErrorMessage": "Should end in .png or .ktx2"
+        }
+      ]
+    },
+    "language": {
+      "description": "A language file's name (localize.cpp kLanguageFiles). The reader takes any key and looks the current language up, then en_gb, then en_us, then the first given; the schema keeps to the seven the game has.",
+      "enum": [
+        "ja_jp",
+        "en_us",
+        "en_gb",
+        "fr_fr",
+        "de_de",
+        "it_it",
+        "es_es"
+      ]
+    },
+    "model_file": {
+      "description": "A glTF in the packs, .glb or .gltf, drawn on its base's model's frames (item::ParsePackModel, docs/ITEM_FRAMEWORK.md \"Custom models\"). A path no pack holds refuses the document.",
+      "allOf": [
+        {
+          "$ref": "#/$defs/pack_path"
+        },
+        {
+          "pattern": "\\.([gG][lL][bB]|[gG][lL][tT][fF])$",
+          "patternErrorMessage": "Should end in .glb or .gltf"
+        }
+      ]
+    },
+    "pack_path": {
+      "description": "A file's path in the packs, from a pack's root, with / between folders: not absolute, no .. (datapacks::Find; the game compares it ignoring case).",
+      "type": "string",
+      "pattern": "^(?![/\\\\])(?![A-Za-z]:)(?!(.*/)?\\.\\.(/|$))[^\\\\]+$",
+      "patternErrorMessage": "Should be a file's path in the packs, from a pack's root, with / between folders: not absolute, no .. (datapacks::Find; the game compares it ignoring case)."
+    },
+    "schema_version_2": {
+      "description": "Every gameplay document's version. native_config::CheckKind (port/src/platform/native_config.cpp) refuses any other, and the next document is tried.",
+      "const": 2
+    }
+  }
+}

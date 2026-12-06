@@ -1,0 +1,17 @@
+{
+  "schema_version": 2,
+  "kind": "weapon",
+  "id": "blades:frost_dagger",
+  "base": "vanilla:weapon_dagger",
+  "stats": { "attack": 40, "speed": 60 },
+  "max": { "attack": 90, "magic": 60 },
+  "holes": [1, 1, 1, 1, 2],
+  "elements": { "ice": 25 },
+  "families": { "marine": 12 },
+  "exp": { "base": 30, "per_level": 2 },
+  "abilities": ["durable"],
+  "builds_from": [ { "weapon": "vanilla:weapon_shamshir", "needs": { "attack": 30 } } ],
+  "builds_into": [ { "weapon": "vanilla:weapon_dusack" } ],
+  "traits": { "needs_element": true, "last_stand": false },
+  "text": { "en_gb": { "name": "Frost Dagger", "description": "Cold to the touch." } }
+}

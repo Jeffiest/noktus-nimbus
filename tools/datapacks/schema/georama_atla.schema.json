@@ -1,0 +1,331 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/georama_atla.schema.json",
+  "title": "Noktus Georama Atla",
+  "description": "gameplay/georama/atla.json: which Atla each dungeon hands out (georama ParseAtla). A dungeon left out keeps its compiled list.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "$ref": "#/$defs/schema_version_2"
+    },
+    "kind": {
+      "description": "Must be georama_atla (native_config::CheckKind).",
+      "const": "georama_atla"
+    },
+    "dungeons": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "dungeon": {
+            "description": "Each once.",
+            "enum": [
+              "divine_beast_cave",
+              "wise_owl_forest",
+              "shipwreck",
+              "sun_and_moon_temple",
+              "moon_sea",
+              "gallery_of_time"
+            ]
+          },
+          "atla": {
+            "description": "At most 100, as the save holds.",
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "properties": {
+                "part": {
+                  "description": "A part of the dungeon's town, 0 to 39.",
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 39
+                },
+                "element": {
+                  "description": "An element, 0 to 59.",
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 59
+                },
+                "floor": {
+                  "description": "A floor counted from one (up to the dungeon's floors), or first_half or second_half.",
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "first_half",
+                        "second_half"
+                      ]
+                    },
+                    {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 25
+                    }
+                  ]
+                },
+                "count": {
+                  "description": "How many floors a half's Atla lies on, 1 to 100; 1 if left out.",
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100,
+                  "default": 1
+                }
+              },
+              "required": [
+                "floor"
+              ],
+              "oneOf": [
+                {
+                  "required": [
+                    "part"
+                  ]
+                },
+                {
+                  "required": [
+                    "element"
+                  ]
+                }
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "dungeon",
+          "atla"
+        ],
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "dungeon": {
+                  "const": "divine_beast_cave"
+                }
+              },
+              "required": [
+                "dungeon"
+              ]
+            },
+            "then": {
+              "properties": {
+                "atla": {
+                  "items": {
+                    "properties": {
+                      "floor": {
+                        "anyOf": [
+                          {
+                            "enum": [
+                              "first_half",
+                              "second_half"
+                            ]
+                          },
+                          {
+                            "type": "integer",
+                            "maximum": 15
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "dungeon": {
+                  "const": "wise_owl_forest"
+                }
+              },
+              "required": [
+                "dungeon"
+              ]
+            },
+            "then": {
+              "properties": {
+                "atla": {
+                  "items": {
+                    "properties": {
+                      "floor": {
+                        "anyOf": [
+                          {
+                            "enum": [
+                              "first_half",
+                              "second_half"
+                            ]
+                          },
+                          {
+                            "type": "integer",
+                            "maximum": 17
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "dungeon": {
+                  "const": "shipwreck"
+                }
+              },
+              "required": [
+                "dungeon"
+              ]
+            },
+            "then": {
+              "properties": {
+                "atla": {
+                  "items": {
+                    "properties": {
+                      "floor": {
+                        "anyOf": [
+                          {
+                            "enum": [
+                              "first_half",
+                              "second_half"
+                            ]
+                          },
+                          {
+                            "type": "integer",
+                            "maximum": 18
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "dungeon": {
+                  "const": "sun_and_moon_temple"
+                }
+              },
+              "required": [
+                "dungeon"
+              ]
+            },
+            "then": {
+              "properties": {
+                "atla": {
+                  "items": {
+                    "properties": {
+                      "floor": {
+                        "anyOf": [
+                          {
+                            "enum": [
+                              "first_half",
+                              "second_half"
+                            ]
+                          },
+                          {
+                            "type": "integer",
+                            "maximum": 18
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "dungeon": {
+                  "const": "moon_sea"
+                }
+              },
+              "required": [
+                "dungeon"
+              ]
+            },
+            "then": {
+              "properties": {
+                "atla": {
+                  "items": {
+                    "properties": {
+                      "floor": {
+                        "anyOf": [
+                          {
+                            "enum": [
+                              "first_half",
+                              "second_half"
+                            ]
+                          },
+                          {
+                            "type": "integer",
+                            "maximum": 15
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "dungeon": {
+                  "const": "gallery_of_time"
+                }
+              },
+              "required": [
+                "dungeon"
+              ]
+            },
+            "then": {
+              "properties": {
+                "atla": {
+                  "items": {
+                    "properties": {
+                      "floor": {
+                        "anyOf": [
+                          {
+                            "enum": [
+                              "first_half",
+                              "second_half"
+                            ]
+                          },
+                          {
+                            "type": "integer",
+                            "maximum": 25
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "kind",
+    "dungeons"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "schema_version_2": {
+      "description": "Every gameplay document's version. native_config::CheckKind (port/src/platform/native_config.cpp) refuses any other, and the next document is tried.",
+      "const": 2
+    }
+  }
+}

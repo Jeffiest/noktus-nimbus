@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/sequence_volumes.schema.json",
+  "title": "Noktus sequence volumes",
+  "description": "sound/tbl/sqtbl.json: each sequence's default volume (sound::SequenceVolumes). Rows without a string name are skipped. docs/AUDIO_FRAMEWORK.md gives the table 400 rows at most.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "description": "The converter writes 1; the reader does not look at it.",
+      "const": 1
+    },
+    "kind": {
+      "const": "sequence_volumes",
+      "description": "Must be sequence_volumes; a file of another kind is reported and the next candidate, or the disc's own, plays."
+    },
+    "rows": {
+      "type": "array",
+      "maxItems": 400,
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The sequence's member name, such as b01a_a.sq."
+          },
+          "volume": {
+            "type": "integer",
+            "default": 0
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "kind",
+    "rows"
+  ],
+  "additionalProperties": false
+}

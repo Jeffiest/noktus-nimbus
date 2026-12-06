@@ -1,0 +1,17 @@
+{
+  "game": { "tick_rate": 60, "autosave": true, "language": "english", "map": 2 },
+  "video": {
+    "width": 1920,
+    "height": 1080,
+    "fullscreen": false,
+    "anti_aliasing": "smaa",
+    "cloth": "enhanced",
+    "cloth_enhanced_once": true,
+    "pack_textures": "full",
+    "surface_detail": true,
+    "shadow_quality": "high"
+  },
+  "audio": { "master_volume": 0.8, "sound": "stereo" },
+  "input": { "glyphs": "new", "bindings": { "menu": ["Escape", "Tab"] } },
+  "discord": { "rich_presence": false }
+}

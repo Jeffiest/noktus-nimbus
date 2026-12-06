@@ -1,0 +1,267 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/item.schema.json",
+  "title": "Noktus custom item",
+  "description": "gameplay/items/custom/<namespace>.<name>.json: a bag item of a pack's own (item::ParseCustom, port/src/item/host.cpp). Fields the reader does not know are reported and ignored.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "$ref": "#/$defs/schema_version_2"
+    },
+    "kind": {
+      "description": "Must be item (native_config::CheckKind).",
+      "const": "item"
+    },
+    "id": {
+      "$ref": "#/$defs/custom_id",
+      "description": "The item's ID. The file must be named for it, ':' as '.', case aside: chronicle:sea_rod is chronicle.sea_rod.json (item::ParseCustom)."
+    },
+    "sort_key": {
+      "type": "integer",
+      "minimum": -32768,
+      "maximum": 32767,
+      "description": "Menu sort group (ITEM_DATA::sort_key, s16): 0 none, 1 food, 2 throwing, 3 powder, 4 dungeon quest item (QuestItem trait), 5 story item (KeyItem), 6 goods, 7 fish (Fish), 8 rotten fish. 0 if left out (item::PutOptional).",
+      "default": 0
+    },
+    "unk_02": {
+      "type": "integer",
+      "minimum": -32768,
+      "maximum": 32767,
+      "description": "Unknown (ITEM_DATA::unk_02, s16). 0 if left out (item::PutOptional).",
+      "default": 0
+    },
+    "use_flags": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295,
+      "description": "What using it does (ITEM_DATA::use_flags, u32): 0x20 grants a status, 0x40 heals HP, 0x80 restores water. 0 if left out (item::PutOptional).",
+      "default": 0
+    },
+    "kind_flags": {
+      "type": "integer",
+      "minimum": -32768,
+      "maximum": 32767,
+      "description": "Kind bits (ITEM_DATA::kind_flags, s16): 0x4 consumed on use (Consumable trait), 0x10 throwable (Throwable), 0x20 random properties. 0 if left out (item::PutOptional).",
+      "default": 0
+    },
+    "vol": {
+      "type": "integer",
+      "minimum": -32768,
+      "maximum": 32767,
+      "description": "Volume a fresh copy starts with (ITEM_DATA::vol, s16). 0 if left out (item::PutOptional).",
+      "default": 0
+    },
+    "vol_range": {
+      "type": "integer",
+      "minimum": -32768,
+      "maximum": 32767,
+      "description": "Random range of the volume (ITEM_DATA::vol_range, s16). 0 if left out (item::PutOptional).",
+      "default": 0
+    },
+    "unk_0E": {
+      "type": "integer",
+      "minimum": -32768,
+      "maximum": 32767,
+      "description": "Unknown (ITEM_DATA::unk_0E, s16). 0 if left out (item::PutOptional).",
+      "default": 0
+    },
+    "stack_kind": {
+      "type": "integer",
+      "minimum": -2147483648,
+      "maximum": 2147483647,
+      "description": "Quick slots (ITEM_DATA::stack_kind, s32): 0 stacks, 1 sits alone, 2 never goes in one. 0 and 1 give the QuickSlot trait. 0 if left out (item::PutOptional).",
+      "default": 0
+    },
+    "buy_price": {
+      "type": "integer",
+      "minimum": -32768,
+      "maximum": 32767,
+      "description": "What a shop charges (ITEM_MONEY_ENTRY::buy_price, s16). 0 if left out (item::PutOptional).",
+      "default": 0
+    },
+    "sell_price": {
+      "type": "integer",
+      "minimum": -32768,
+      "maximum": 32767,
+      "description": "What a shop pays (s16). 0 if left out (item::PutOptional).",
+      "default": 0
+    },
+    "icon": {
+      "description": "A retail icon number, -1 for none (the default), or a picture in the packs (item::ParseCustom, docs/ITEM_FRAMEWORK.md \"Icon pictures\").",
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": -1,
+          "maximum": 32767
+        },
+        {
+          "$ref": "#/$defs/icon_picture"
+        }
+      ],
+      "default": -1
+    },
+    "model": {
+      "description": "A model in dun/item/main_data, lower-case letters, digits and underscores, not empty; null or left out for none.",
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[a-z0-9_]+$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "text": {
+      "description": "The item's name and description by language file, at least one. Shown where the disc's messages have none; falls back to en_gb, en_us, then the first given (item::CustomText).",
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/language"
+      },
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "description": "\\n breaks a line, as in the disc's text."
+          }
+        },
+        "required": [
+          "name",
+          "description"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "bait": {
+      "description": "Makes the item a bait (the Bait trait; docs/FISHING_FRAMEWORK.md, \"Baits\").",
+      "type": "object",
+      "properties": {
+        "radius": {
+          "description": "Distance from which fish notice it, above 0.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "lure": {
+          "description": "True for a lure: back to the bag after a catch, never lost. False if left out.",
+          "type": "boolean",
+          "default": false
+        },
+        "default_affinity": {
+          "description": "How much a species that doesn't name it likes it, 0 to 2; 0 if left out.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2,
+          "default": 0
+        }
+      },
+      "required": [
+        "radius"
+      ],
+      "additionalProperties": false
+    },
+    "rod": {
+      "description": "Makes the item a fishing rod (the Rod trait), read by Enhanced fishing's stages. Each stat is 0 to 100; one left out is retail's rod's (item::ParseCustom).",
+      "type": "object",
+      "properties": {
+        "heft": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "control": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "spring": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "balance": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "lure": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        }
+      },
+      "additionalProperties": false
+    },
+    "state": {
+      "description": "Names to the numbers a new copy starts with: each copy keeps state of its own (docs/ITEM_FRAMEWORK.md, \"Copies\"). Needs state_version.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "number"
+      }
+    },
+    "state_version": {
+      "description": "The version of state's keys, 0 or more. Required with state.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647
+    }
+  },
+  "required": [
+    "schema_version",
+    "kind",
+    "id",
+    "text"
+  ],
+  "additionalProperties": false,
+  "dependentRequired": {
+    "state": [
+      "state_version"
+    ]
+  },
+  "$defs": {
+    "custom_id": {
+      "description": "namespace:name in lower-case letters, digits and underscores, not in vanilla:, which is retail's (item::ParseCustom, fishing::ParseCustomSpecies).",
+      "type": "string",
+      "pattern": "^(?!vanilla:)[a-z0-9_]+:[a-z0-9_]+$",
+      "patternErrorMessage": "Should be namespace:name in lower-case letters, digits and underscores, not in vanilla:, which is retail's (item::ParseCustom, fishing::ParseCustomSpecies)."
+    },
+    "icon_picture": {
+      "description": "A PNG or KTX2 picture in the packs: square, 32 pixels or 64, 128 or 256 (item::ParseIconPicture). The highest-priority pack holding the path gives it; a path no pack holds refuses the document, and a document in the data folder can't name one.",
+      "allOf": [
+        {
+          "$ref": "#/$defs/pack_path"
+        },
+        {
+          "pattern": "\\.([pP][nN][gG]|[kK][tT][xX]2)$",
+          "patternErrorMessage": "Should end in .png or .ktx2"
+        }
+      ]
+    },
+    "language": {
+      "description": "A language file's name (localize.cpp kLanguageFiles). The reader takes any key and looks the current language up, then en_gb, then en_us, then the first given; the schema keeps to the seven the game has.",
+      "enum": [
+        "ja_jp",
+        "en_us",
+        "en_gb",
+        "fr_fr",
+        "de_de",
+        "it_it",
+        "es_es"
+      ]
+    },
+    "pack_path": {
+      "description": "A file's path in the packs, from a pack's root, with / between folders: not absolute, no .. (datapacks::Find; the game compares it ignoring case).",
+      "type": "string",
+      "pattern": "^(?![/\\\\])(?![A-Za-z]:)(?!(.*/)?\\.\\.(/|$))[^\\\\]+$",
+      "patternErrorMessage": "Should be a file's path in the packs, from a pack's root, with / between folders: not absolute, no .. (datapacks::Find; the game compares it ignoring case)."
+    },
+    "schema_version_2": {
+      "description": "Every gameplay document's version. native_config::CheckKind (port/src/platform/native_config.cpp) refuses any other, and the next document is tried.",
+      "const": 2
+    }
+  }
+}

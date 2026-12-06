@@ -1,0 +1,50 @@
+{
+  "schema_version": 2,
+  "kind": "quest",
+  "id": "chronicle:bait_shop",
+  "stages": ["closed", "open", "big_catch"],
+  "rules": [
+    { "from": "closed", "when": { "any": [ { "has_item_with": { "trait": "rod", "count": 1 } }, { "floor_reached": { "dungeon": 0, "floor": 3 } } ] }, "to": "open" },
+    { "from": "open", "when": { "not": { "var_at_least": { "var": "largest", "value": 40 } } }, "to": "open" },
+    { "from": "open", "when": { "all": [ { "var_at_least": { "var": "largest", "value": 40 } }, { "party_member": "goro" }, { "part_placed": { "town": "matataki", "part": 2 } } ] }, "to": "big_catch" }
+  ],
+  "counters": [
+    { "count": "largest_fish", "var": "largest", "place": "vanilla:matataki_1", "bait": "chronicle:glow_worm", "min_size": 20 },
+    { "count": "fish_points", "var": "points" },
+    { "count": "fish_caught", "var": "worm_catches", "bait": "chronicle:glow_worm", "while_at": ["open"] }
+  ],
+  "options": [
+    {
+      "npc": { "town": 1, "villager": 4 },
+      "when": { "at_stages": ["open", "big_catch"] },
+      "label": "ask",
+      "color": "cyan",
+      "steps": [
+        { "say": "hello", "args": [ { "item_name": "chronicle:glow_worm" }, { "var": "worm_catches" }, { "var_left": "largest", "of": 40 }, { "system_text": 12, "or": "Matataki Village" } ] },
+        { "ask": "what", "choices": [
+          { "label": "buy", "steps": [ { "open_shop": {
+            "look_of_shop": 2,
+            "keeper": "speaker",
+            "goods": [ { "item": "chronicle:glow_worm", "price": 40 }, { "item": "vanilla:carrot", "price": 15 } ],
+            "lines": { "greeting": "shop.greeting", "thanks": "shop.thanks", "not_enough_money": "shop.poor" }
+          } } ] },
+          { "label": "trade", "color": "gold", "steps": [
+            { "take_money": 100, "then": [ { "give_item": "vanilla:fishing_rod", "else": [ { "give_money": 100 }, { "say_then_close": "no_room" } ] } ], "else": [ { "say": "poor" }, "back" ] }
+          ] },
+          { "label": "bye", "steps": ["close"] }
+        ] },
+        { "add_var": "visits", "value": 1 },
+        { "say_talk_line": 100, "or": "poor" },
+        { "set_game_flag": 300 }, { "clear_game_flag": 300 },
+        { "add_game_number": { "slot": 3, "value": 1 } }, { "set_game_number": { "slot": 4, "value": 0 } },
+        { "set_map_flag": { "map": 1, "flag": 12 } }, { "clear_map_flag": { "map": 1, "flag": 12 } },
+        { "if": { "has_item": "vanilla:carrot" }, "then": [ { "take_item": "vanilla:carrot" }, { "set_var": "carrots", "value": 1 } ] }
+      ]
+    }
+  ],
+  "text": {
+    "ask": "About bait", "hello": "Glow worms, %1! Caught %2. %3 to go. Welcome to %4.", "what": "What'll it be?",
+    "buy": "Buy bait", "trade": "Trade 100 Gilda for a rod", "bye": "Goodbye", "no_room": "No room? Here's your money.",
+    "poor": "Not enough Gilda.", "shop.greeting": "Bait here!", "shop.thanks": "Thanks!", "shop.poor": "Come back richer."
+  }
+}

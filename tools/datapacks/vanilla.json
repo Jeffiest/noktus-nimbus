@@ -1,0 +1,4747 @@
+{
+ "source": "written by build_schemas.py from port/gameplay and port/src/item/item_ids.inc",
+ "items": {
+  "81": "vanilla:attach_fire",
+  "82": "vanilla:attach_ice",
+  "83": "vanilla:attach_thunder",
+  "84": "vanilla:attach_wind",
+  "85": "vanilla:attach_holy",
+  "86": "vanilla:item_86",
+  "87": "vanilla:item_87",
+  "88": "vanilla:item_88",
+  "89": "vanilla:item_89",
+  "90": "vanilla:attach_synthesis_sphere",
+  "91": "vanilla:attach_attack",
+  "92": "vanilla:attach_endurance",
+  "93": "vanilla:attach_speed",
+  "94": "vanilla:attach_magical_power",
+  "95": "vanilla:attach_garnet",
+  "96": "vanilla:attach_amethyst",
+  "97": "vanilla:attach_aquamarine",
+  "98": "vanilla:attach_diamond",
+  "99": "vanilla:attach_emerald",
+  "100": "vanilla:attach_pearl",
+  "101": "vanilla:attach_ruby",
+  "102": "vanilla:attach_peridot",
+  "103": "vanilla:attach_sapphire",
+  "104": "vanilla:attach_opal",
+  "105": "vanilla:attach_topaz",
+  "106": "vanilla:attach_turquoise",
+  "107": "vanilla:attach_sun",
+  "108": "vanilla:item_108",
+  "109": "vanilla:item_109",
+  "110": "vanilla:item_110",
+  "111": "vanilla:attach_dinoslayer",
+  "112": "vanilla:attach_undead_buster",
+  "113": "vanilla:attach_sea_killer",
+  "114": "vanilla:attach_stone_breaker",
+  "115": "vanilla:attach_plant_buster",
+  "116": "vanilla:attach_beast_buster",
+  "117": "vanilla:attach_sky_hunter",
+  "118": "vanilla:attach_metalbreaker",
+  "119": "vanilla:attach_mimic_breaker",
+  "120": "vanilla:attach_mage_slayer",
+  "121": "vanilla:item_121",
+  "122": "vanilla:item_122",
+  "123": "vanilla:item_123",
+  "124": "vanilla:item_124",
+  "125": "vanilla:item_125",
+  "126": "vanilla:item_126",
+  "127": "vanilla:item_127",
+  "128": "vanilla:item_128",
+  "129": "vanilla:item_129",
+  "130": "vanilla:item_130",
+  "131": "vanilla:item_131",
+  "132": "vanilla:anti_freeze_amulet",
+  "133": "vanilla:anticurseamulet",
+  "134": "vanilla:antigoo_amulet",
+  "135": "vanilla:antidote_amulet",
+  "136": "vanilla:fluffy_doughnut",
+  "137": "vanilla:fish_candy",
+  "138": "vanilla:grass_cake",
+  "139": "vanilla:witch_parfait",
+  "140": "vanilla:scorpion_jerky",
+  "141": "vanilla:carrot_cookie",
+  "142": "vanilla:dummy",
+  "143": "vanilla:item_143",
+  "144": "vanilla:item_144",
+  "145": "vanilla:regular_water",
+  "146": "vanilla:tasty_water",
+  "147": "vanilla:premium_water",
+  "148": "vanilla:bread",
+  "149": "vanilla:premium_chicken",
+  "150": "vanilla:stamina_drink",
+  "151": "vanilla:antidote_drink",
+  "152": "vanilla:holy_water",
+  "153": "vanilla:soap",
+  "154": "vanilla:mighty_healing",
+  "155": "vanilla:cheese",
+  "156": "vanilla:unused_156",
+  "157": "vanilla:item_157",
+  "158": "vanilla:item_158",
+  "159": "vanilla:bomb",
+  "160": "vanilla:stone",
+  "161": "vanilla:fire_gem",
+  "162": "vanilla:ice_gem",
+  "163": "vanilla:thunder_gem",
+  "164": "vanilla:wind_gem",
+  "165": "vanilla:holy_gem",
+  "166": "vanilla:throbbing_cherry",
+  "167": "vanilla:gooey_peach",
+  "168": "vanilla:bomb_nuts",
+  "169": "vanilla:poisonous_apple",
+  "170": "vanilla:mellow_banana",
+  "171": "vanilla:medusa_powder",
+  "172": "vanilla:hardening_powder",
+  "173": "vanilla:warp_powder",
+  "174": "vanilla:stand_in_powder",
+  "175": "vanilla:escape_powder",
+  "176": "vanilla:revival_powder",
+  "177": "vanilla:repair_powder",
+  "178": "vanilla:powerup_powder",
+  "179": "vanilla:pocket",
+  "180": "vanilla:fruit_of_eden",
+  "181": "vanilla:treasure_key",
+  "182": "vanilla:gourd",
+  "183": "vanilla:auto_repair_powder",
+  "184": "vanilla:item_184",
+  "185": "vanilla:fishing_rod",
+  "186": "vanilla:carrot",
+  "187": "vanilla:potato_cake",
+  "188": "vanilla:minon",
+  "189": "vanilla:battan",
+  "190": "vanilla:petite_fish",
+  "191": "vanilla:saving_book",
+  "192": "vanilla:gold_bullion",
+  "193": "vanilla:evy",
+  "194": "vanilla:item_194",
+  "195": "vanilla:dran_s_crest",
+  "196": "vanilla:shiny_stone",
+  "197": "vanilla:mimi",
+  "198": "vanilla:red_berry",
+  "199": "vanilla:prickly",
+  "200": "vanilla:candy",
+  "201": "vanilla:hook",
+  "202": "vanilla:king_s_slate",
+  "203": "vanilla:gun_powder",
+  "204": "vanilla:clock_hands",
+  "205": "vanilla:pointy_chestnut",
+  "206": "vanilla:black_knight_crest",
+  "207": "vanilla:horned_key",
+  "208": "vanilla:moon_grass_seed",
+  "209": "vanilla:music_box_key",
+  "210": "vanilla:sun_signet",
+  "211": "vanilla:moon_signet",
+  "212": "vanilla:admission_ticket",
+  "213": "vanilla:sun_sword",
+  "214": "vanilla:item_214",
+  "215": "vanilla:item_215",
+  "216": "vanilla:bone_key",
+  "217": "vanilla:moustache_key",
+  "218": "vanilla:shipcabin_key",
+  "219": "vanilla:stone_key",
+  "220": "vanilla:handle",
+  "221": "vanilla:pitchdark_key",
+  "222": "vanilla:silver_key",
+  "223": "vanilla:item_223",
+  "224": "vanilla:tram_oil",
+  "225": "vanilla:sun_dew",
+  "226": "vanilla:flapping_fish",
+  "227": "vanilla:rotten_fish",
+  "228": "vanilla:secret_path_key",
+  "229": "vanilla:bravery_launch",
+  "230": "vanilla:flapping_duster",
+  "231": "vanilla:crystal_eyeball",
+  "232": "vanilla:item_232",
+  "233": "vanilla:map",
+  "234": "vanilla:magical_crystal",
+  "235": "vanilla:dran_s_feather",
+  "236": "vanilla:cave_key",
+  "237": "vanilla:changing_potion",
+  "238": "vanilla:worldmap",
+  "239": "vanilla:bone_pendant",
+  "240": "vanilla:odd_tone_flute",
+  "241": "vanilla:magical_lamp",
+  "242": "vanilla:moon_orb",
+  "243": "vanilla:shell_ring",
+  "244": "vanilla:search_warrant",
+  "245": "vanilla:ice_block",
+  "246": "vanilla:small_ice",
+  "247": "vanilla:tiny_ice",
+  "248": "vanilla:flame_key",
+  "249": "vanilla:hunter_s_earring",
+  "250": "vanilla:ointment_leaf",
+  "251": "vanilla:foundation",
+  "252": "vanilla:clay_doll",
+  "253": "vanilla:manual",
+  "254": "vanilla:sun_sphere",
+  "255": "vanilla:almighty_pass",
+  "256": "vanilla:item_256",
+  "257": "vanilla:weapon_dagger_broken",
+  "258": "vanilla:weapon_dagger",
+  "259": "vanilla:weapon_baselard",
+  "260": "vanilla:weapon_gladius",
+  "261": "vanilla:weapon_wise_owl_sword",
+  "262": "vanilla:weapon_crysknife",
+  "263": "vanilla:weapon_antique_sword",
+  "264": "vanilla:weapon_buster_sword",
+  "265": "vanilla:weapon_kitchen_knife",
+  "266": "vanilla:weapon_tsukikage",
+  "267": "vanilla:weapon_sun_sword",
+  "268": "vanilla:weapon_serpent_sword",
+  "269": "vanilla:weapon_macho_sword",
+  "270": "vanilla:weapon_shamshir",
+  "271": "vanilla:weapon_heaven_s_cloud",
+  "272": "vanilla:weapon_lamb_s_sword",
+  "273": "vanilla:weapon_dark_cloud",
+  "274": "vanilla:weapon_brave_ark",
+  "275": "vanilla:weapon_big_bang",
+  "276": "vanilla:weapon_atlamillia_sword",
+  "277": "vanilla:weapon_weapon_no_277",
+  "278": "vanilla:weapon_mardan_eins",
+  "279": "vanilla:weapon_mardan_twei",
+  "280": "vanilla:weapon_arise_mardan",
+  "281": "vanilla:weapon_aga_s_sword",
+  "282": "vanilla:weapon_evilcise",
+  "283": "vanilla:weapon_small_sword",
+  "284": "vanilla:weapon_sand_breaker",
+  "285": "vanilla:weapon_drain_seeker",
+  "286": "vanilla:weapon_chopper",
+  "287": "vanilla:weapon_choora",
+  "288": "vanilla:weapon_claymore",
+  "289": "vanilla:weapon_maneater",
+  "290": "vanilla:weapon_bone_rapier",
+  "291": "vanilla:weapon_sax",
+  "292": "vanilla:weapon_7branch_sword",
+  "293": "vanilla:weapon_dusack",
+  "294": "vanilla:weapon_cross_hinder",
+  "295": "vanilla:weapon_7thheaven",
+  "296": "vanilla:weapon_sword_of_zeus",
+  "297": "vanilla:weapon_chronicle_sword",
+  "298": "vanilla:weapon_chronicle2",
+  "299": "vanilla:weapon_woodenslingshot_broken",
+  "300": "vanilla:weapon_wooden_slingshot",
+  "301": "vanilla:weapon_steel_slingshot",
+  "302": "vanilla:weapon_bandit_slingshot",
+  "303": "vanilla:weapon_steve",
+  "304": "vanilla:weapon_bone_slingshot",
+  "305": "vanilla:weapon_hardshooter",
+  "306": "vanilla:weapon_double_impact",
+  "307": "vanilla:weapon_dragon_s_y",
+  "308": "vanilla:weapon_divinebeasttitle",
+  "309": "vanilla:weapon_angel_shooter",
+  "310": "vanilla:weapon_flamingo",
+  "311": "vanilla:weapon_matador",
+  "312": "vanilla:weapon_super_steve",
+  "313": "vanilla:weapon_ange_gear",
+  "314": "vanilla:weapon_mallet_broken",
+  "315": "vanilla:weapon_mallet",
+  "316": "vanilla:weapon_steel_hammer",
+  "317": "vanilla:weapon_magical_hammer",
+  "318": "vanilla:weapon_battle_ax",
+  "319": "vanilla:weapon_turtle_shell",
+  "320": "vanilla:weapon_big_bucks_hammer",
+  "321": "vanilla:weapon_frozen_tuna",
+  "322": "vanilla:weapon_gaia_hammer",
+  "323": "vanilla:weapon_last_judgement",
+  "324": "vanilla:weapon_tall_hammer",
+  "325": "vanilla:weapon_satan_s_ax",
+  "326": "vanilla:weapon_unused_326",
+  "327": "vanilla:weapon_plate_hammer",
+  "328": "vanilla:weapon_trial_hammer",
+  "329": "vanilla:weapon_inferno",
+  "330": "vanilla:item_330",
+  "331": "vanilla:weapon_gold_ring_broken",
+  "332": "vanilla:weapon_gold_ring",
+  "333": "vanilla:weapon_bandit_s_ring",
+  "334": "vanilla:weapon_crystal_ring",
+  "335": "vanilla:weapon_platinum_ring",
+  "336": "vanilla:weapon_goddess_ring",
+  "337": "vanilla:weapon_fairy_s_ring",
+  "338": "vanilla:weapon_destruction_ring",
+  "339": "vanilla:weapon_satan_s_ring",
+  "340": "vanilla:weapon_athena_s_armlet",
+  "341": "vanilla:weapon_mobius_ring",
+  "342": "vanilla:weapon_unused_342",
+  "343": "vanilla:weapon_pocklekul",
+  "344": "vanilla:weapon_thorn_armlet",
+  "345": "vanilla:weapon_secret_armlet",
+  "346": "vanilla:item_346",
+  "347": "vanilla:weapon_fighting_stick_broken",
+  "348": "vanilla:weapon_fighting_stick",
+  "349": "vanilla:weapon_javelin",
+  "350": "vanilla:weapon_halbert",
+  "351": "vanilla:weapon_de_sanga",
+  "352": "vanilla:weapon_scorpion",
+  "353": "vanilla:weapon_partisan",
+  "354": "vanilla:weapon_mirage",
+  "355": "vanilla:weapon_terra_sword",
+  "356": "vanilla:weapon_hercules_wrath",
+  "357": "vanilla:weapon_babel_s_spear",
+  "358": "vanilla:weapon_unused_358",
+  "359": "vanilla:weapon_5_foot_nail",
+  "360": "vanilla:weapon_cactus",
+  "361": "vanilla:item_361",
+  "362": "vanilla:item_362",
+  "363": "vanilla:weapon_machine_gun_broken",
+  "364": "vanilla:weapon_machine_gun",
+  "365": "vanilla:weapon_jackal",
+  "366": "vanilla:weapon_launcher",
+  "367": "vanilla:weapon_launcherv2",
+  "368": "vanilla:weapon_blessing_gun",
+  "369": "vanilla:weapon_skunk",
+  "370": "vanilla:weapon_g_crusher",
+  "371": "vanilla:weapon_hexa_blaster",
+  "372": "vanilla:weapon_star_breaker",
+  "373": "vanilla:weapon_supernova",
+  "374": "vanilla:weapon_snail",
+  "375": "vanilla:weapon_swallow",
+  "376": "vanilla:item_376"
+ },
+ "tables": {
+  "item_common": [
+   81,
+   82,
+   83,
+   84,
+   85,
+   86,
+   87,
+   88,
+   89,
+   90,
+   91,
+   92,
+   93,
+   94,
+   95,
+   96,
+   97,
+   98,
+   99,
+   100,
+   101,
+   102,
+   103,
+   104,
+   105,
+   106,
+   107,
+   108,
+   109,
+   110,
+   111,
+   112,
+   113,
+   114,
+   115,
+   116,
+   117,
+   118,
+   119,
+   120,
+   121,
+   122,
+   123,
+   124,
+   125,
+   126,
+   127,
+   128,
+   129,
+   130,
+   131,
+   132,
+   133,
+   134,
+   135,
+   136,
+   137,
+   138,
+   139,
+   140,
+   141,
+   142,
+   143,
+   144,
+   145,
+   146,
+   147,
+   148,
+   149,
+   150,
+   151,
+   152,
+   153,
+   154,
+   155,
+   156,
+   157,
+   158,
+   159,
+   160,
+   161,
+   162,
+   163,
+   164,
+   165,
+   166,
+   167,
+   168,
+   169,
+   170,
+   171,
+   172,
+   173,
+   174,
+   175,
+   176,
+   177,
+   178,
+   179,
+   180,
+   181,
+   182,
+   183,
+   184,
+   185,
+   186,
+   187,
+   188,
+   189,
+   190,
+   191,
+   192,
+   193,
+   194,
+   195,
+   196,
+   197,
+   198,
+   199,
+   200,
+   201,
+   202,
+   203,
+   204,
+   205,
+   206,
+   207,
+   208,
+   209,
+   210,
+   211,
+   212,
+   213,
+   214,
+   215,
+   216,
+   217,
+   218,
+   219,
+   220,
+   221,
+   222,
+   223,
+   224,
+   225,
+   226,
+   227,
+   228,
+   229,
+   230,
+   231,
+   232,
+   233,
+   234,
+   235,
+   236,
+   237,
+   238,
+   239,
+   240,
+   241,
+   242,
+   243,
+   244,
+   245,
+   246,
+   247,
+   248,
+   249,
+   250,
+   251,
+   252,
+   253,
+   254,
+   255,
+   256,
+   257,
+   258,
+   259,
+   260,
+   261,
+   262,
+   263,
+   264,
+   265,
+   266,
+   267,
+   268,
+   269,
+   270,
+   271,
+   272,
+   273,
+   274,
+   275,
+   276,
+   277,
+   278,
+   279,
+   280,
+   281,
+   282,
+   283,
+   284,
+   285,
+   286,
+   287,
+   288,
+   289,
+   290,
+   291,
+   292,
+   293,
+   294,
+   295,
+   296,
+   297,
+   298,
+   299,
+   300,
+   301,
+   302,
+   303,
+   304,
+   305,
+   306,
+   307,
+   308,
+   309,
+   310,
+   311,
+   312,
+   313,
+   314,
+   315,
+   316,
+   317,
+   318,
+   319,
+   320,
+   321,
+   322,
+   323,
+   324,
+   325,
+   326,
+   327,
+   328,
+   329,
+   330,
+   331,
+   332,
+   333,
+   334,
+   335,
+   336,
+   337,
+   338,
+   339,
+   340,
+   341,
+   342,
+   343,
+   344,
+   345,
+   346,
+   347,
+   348,
+   349,
+   350,
+   351,
+   352,
+   353,
+   354,
+   355,
+   356,
+   357,
+   358,
+   359,
+   360,
+   361,
+   362,
+   363,
+   364,
+   365,
+   366,
+   367,
+   368,
+   369,
+   370,
+   371,
+   372,
+   373,
+   374,
+   375,
+   376
+  ],
+  "items": [
+   132,
+   133,
+   134,
+   135,
+   136,
+   137,
+   138,
+   139,
+   140,
+   141,
+   142,
+   143,
+   144,
+   145,
+   146,
+   147,
+   148,
+   149,
+   150,
+   151,
+   152,
+   153,
+   154,
+   155,
+   156,
+   157,
+   158,
+   159,
+   160,
+   161,
+   162,
+   163,
+   164,
+   165,
+   166,
+   167,
+   168,
+   169,
+   170,
+   171,
+   172,
+   173,
+   174,
+   175,
+   176,
+   177,
+   178,
+   179,
+   180,
+   181,
+   182,
+   183,
+   184,
+   185,
+   186,
+   187,
+   188,
+   189,
+   190,
+   191,
+   192,
+   193,
+   194,
+   195,
+   196,
+   197,
+   198,
+   199,
+   200,
+   201,
+   202,
+   203,
+   204,
+   205,
+   206,
+   207,
+   208,
+   209,
+   210,
+   211,
+   212,
+   213,
+   214,
+   215,
+   216,
+   217,
+   218,
+   219,
+   220,
+   221,
+   222,
+   223,
+   224,
+   225,
+   226,
+   227,
+   228,
+   229,
+   230,
+   231,
+   232,
+   233,
+   234,
+   235,
+   236,
+   237,
+   238,
+   239,
+   240,
+   241,
+   242,
+   243,
+   244,
+   245,
+   246,
+   247,
+   248,
+   249,
+   250,
+   251,
+   252,
+   253,
+   254,
+   255
+  ],
+  "attachments": [
+   81,
+   82,
+   83,
+   84,
+   85,
+   86,
+   87,
+   88,
+   89,
+   90,
+   91,
+   92,
+   93,
+   94,
+   95,
+   96,
+   97,
+   98,
+   99,
+   100,
+   101,
+   102,
+   103,
+   104,
+   105,
+   106,
+   107,
+   108,
+   109,
+   110,
+   111,
+   112,
+   113,
+   114,
+   115,
+   116,
+   117,
+   118,
+   119,
+   120,
+   121,
+   122,
+   123,
+   124,
+   125,
+   126,
+   127,
+   128,
+   129,
+   130
+  ],
+  "weapons": [
+   257,
+   258,
+   259,
+   260,
+   261,
+   262,
+   263,
+   264,
+   265,
+   266,
+   267,
+   268,
+   269,
+   270,
+   271,
+   272,
+   273,
+   274,
+   275,
+   276,
+   277,
+   278,
+   279,
+   280,
+   281,
+   282,
+   283,
+   284,
+   285,
+   286,
+   287,
+   288,
+   289,
+   290,
+   291,
+   292,
+   293,
+   294,
+   295,
+   296,
+   297,
+   298,
+   299,
+   300,
+   301,
+   302,
+   303,
+   304,
+   305,
+   306,
+   307,
+   308,
+   309,
+   310,
+   311,
+   312,
+   313,
+   314,
+   315,
+   316,
+   317,
+   318,
+   319,
+   320,
+   321,
+   322,
+   323,
+   324,
+   325,
+   326,
+   327,
+   328,
+   329,
+   330,
+   331,
+   332,
+   333,
+   334,
+   335,
+   336,
+   337,
+   338,
+   339,
+   340,
+   341,
+   342,
+   343,
+   344,
+   345,
+   346,
+   347,
+   348,
+   349,
+   350,
+   351,
+   352,
+   353,
+   354,
+   355,
+   356,
+   357,
+   358,
+   359,
+   360,
+   361,
+   362,
+   363,
+   364,
+   365,
+   366,
+   367,
+   368,
+   369,
+   370,
+   371,
+   372,
+   373,
+   374,
+   375,
+   376
+  ],
+  "bait": [
+   193,
+   197,
+   199,
+   166,
+   167,
+   168,
+   169,
+   170,
+   186,
+   187,
+   188,
+   189,
+   190
+  ],
+  "prices": [
+   81,
+   82,
+   83,
+   84,
+   85,
+   86,
+   87,
+   88,
+   89,
+   90,
+   91,
+   92,
+   93,
+   94,
+   95,
+   96,
+   97,
+   98,
+   99,
+   100,
+   101,
+   102,
+   103,
+   104,
+   105,
+   106,
+   107,
+   108,
+   109,
+   110,
+   111,
+   112,
+   113,
+   114,
+   115,
+   116,
+   117,
+   118,
+   119,
+   120,
+   121,
+   122,
+   123,
+   124,
+   125,
+   126,
+   127,
+   128,
+   129,
+   130,
+   131,
+   132,
+   133,
+   134,
+   135,
+   136,
+   137,
+   138,
+   139,
+   140,
+   141,
+   142,
+   143,
+   144,
+   145,
+   146,
+   147,
+   148,
+   149,
+   150,
+   151,
+   152,
+   153,
+   154,
+   155,
+   156,
+   157,
+   158,
+   159,
+   160,
+   161,
+   162,
+   163,
+   164,
+   165,
+   166,
+   167,
+   168,
+   169,
+   170,
+   171,
+   172,
+   173,
+   174,
+   175,
+   176,
+   177,
+   178,
+   179,
+   180,
+   181,
+   182,
+   183,
+   184,
+   185,
+   186,
+   187,
+   188,
+   189,
+   190,
+   191,
+   192,
+   193,
+   194,
+   195,
+   196,
+   197,
+   198,
+   199,
+   200,
+   201,
+   202,
+   203,
+   204,
+   205,
+   206,
+   207,
+   208,
+   209,
+   210,
+   211,
+   212,
+   213,
+   214,
+   215,
+   216,
+   217,
+   218,
+   219,
+   220,
+   221,
+   222,
+   223,
+   224,
+   225,
+   226,
+   227,
+   228,
+   229,
+   230,
+   231,
+   232,
+   233,
+   234,
+   235,
+   236,
+   237,
+   238,
+   239,
+   240,
+   241,
+   242,
+   243,
+   244,
+   245,
+   246,
+   247,
+   248,
+   249,
+   250,
+   251,
+   252,
+   253,
+   254,
+   255,
+   256,
+   257,
+   258,
+   259,
+   260,
+   261,
+   262,
+   263,
+   264,
+   265,
+   266,
+   267,
+   268,
+   269,
+   270,
+   271,
+   272,
+   273,
+   274,
+   275,
+   276,
+   277,
+   278,
+   279,
+   280,
+   281,
+   282,
+   283,
+   284,
+   285,
+   286,
+   287,
+   288,
+   289,
+   290,
+   291,
+   292,
+   293,
+   294,
+   295,
+   296,
+   297,
+   298,
+   299,
+   300,
+   301,
+   302,
+   303,
+   304,
+   305,
+   306,
+   307,
+   308,
+   309,
+   310,
+   311,
+   312,
+   313,
+   314,
+   315,
+   316,
+   317,
+   318,
+   319,
+   320,
+   321,
+   322,
+   323,
+   324,
+   325,
+   326,
+   327,
+   328,
+   329,
+   330,
+   331,
+   332,
+   333,
+   334,
+   335,
+   336,
+   337,
+   338,
+   339,
+   340,
+   341,
+   342,
+   343,
+   344,
+   345,
+   346,
+   347,
+   348,
+   349,
+   350,
+   351,
+   352,
+   353,
+   354,
+   355,
+   356,
+   357,
+   358,
+   359,
+   360,
+   361,
+   362,
+   363,
+   364,
+   365,
+   366,
+   367,
+   368,
+   369,
+   370,
+   371,
+   372,
+   373,
+   374,
+   375,
+   376
+  ]
+ },
+ "models": [
+  81,
+  82,
+  83,
+  84,
+  85,
+  86,
+  87,
+  88,
+  89,
+  90,
+  91,
+  92,
+  93,
+  94,
+  95,
+  96,
+  97,
+  98,
+  99,
+  100,
+  101,
+  102,
+  103,
+  104,
+  105,
+  106,
+  107,
+  108,
+  109,
+  110,
+  111,
+  112,
+  113,
+  114,
+  115,
+  116,
+  117,
+  118,
+  119,
+  120,
+  121,
+  122,
+  123,
+  124,
+  125,
+  126,
+  127,
+  128,
+  129,
+  130,
+  131,
+  132,
+  133,
+  134,
+  135,
+  136,
+  137,
+  138,
+  139,
+  140,
+  141,
+  142,
+  143,
+  144,
+  145,
+  146,
+  147,
+  148,
+  149,
+  150,
+  151,
+  152,
+  153,
+  154,
+  155,
+  156,
+  157,
+  158,
+  159,
+  160,
+  161,
+  162,
+  163,
+  164,
+  165,
+  166,
+  167,
+  168,
+  169,
+  170,
+  171,
+  172,
+  173,
+  174,
+  175,
+  176,
+  177,
+  178,
+  179,
+  180,
+  181,
+  182,
+  183,
+  184,
+  185,
+  186,
+  187,
+  188,
+  189,
+  190,
+  191,
+  192,
+  193,
+  194,
+  195,
+  196,
+  197,
+  198,
+  199,
+  200,
+  201,
+  202,
+  203,
+  204,
+  205,
+  206,
+  207,
+  208,
+  209,
+  210,
+  211,
+  212,
+  213,
+  214,
+  215,
+  216,
+  217,
+  218,
+  219,
+  220,
+  221,
+  222,
+  223,
+  224,
+  225,
+  226,
+  227,
+  228,
+  229,
+  230,
+  231,
+  232,
+  233,
+  234,
+  235,
+  236,
+  237,
+  238,
+  239,
+  240,
+  241,
+  242,
+  243,
+  244,
+  245,
+  246,
+  247,
+  248,
+  249,
+  250,
+  251,
+  252,
+  253,
+  254,
+  255
+ ],
+ "fixed": {
+  "item_common": {
+   "81": {
+    "kind": 0,
+    "index": 0
+   },
+   "82": {
+    "kind": 0,
+    "index": 1
+   },
+   "83": {
+    "kind": 0,
+    "index": 2
+   },
+   "84": {
+    "kind": 0,
+    "index": 3
+   },
+   "85": {
+    "kind": 0,
+    "index": 4
+   },
+   "86": {
+    "kind": 0,
+    "index": 5
+   },
+   "87": {
+    "kind": 0,
+    "index": 6
+   },
+   "88": {
+    "kind": 0,
+    "index": 7
+   },
+   "89": {
+    "kind": 0,
+    "index": 8
+   },
+   "90": {
+    "kind": 0,
+    "index": 9
+   },
+   "91": {
+    "kind": 0,
+    "index": 10
+   },
+   "92": {
+    "kind": 0,
+    "index": 11
+   },
+   "93": {
+    "kind": 0,
+    "index": 12
+   },
+   "94": {
+    "kind": 0,
+    "index": 13
+   },
+   "95": {
+    "kind": 0,
+    "index": 14
+   },
+   "96": {
+    "kind": 0,
+    "index": 15
+   },
+   "97": {
+    "kind": 0,
+    "index": 16
+   },
+   "98": {
+    "kind": 0,
+    "index": 17
+   },
+   "99": {
+    "kind": 0,
+    "index": 18
+   },
+   "100": {
+    "kind": 0,
+    "index": 19
+   },
+   "101": {
+    "kind": 0,
+    "index": 20
+   },
+   "102": {
+    "kind": 0,
+    "index": 21
+   },
+   "103": {
+    "kind": 0,
+    "index": 22
+   },
+   "104": {
+    "kind": 0,
+    "index": 23
+   },
+   "105": {
+    "kind": 0,
+    "index": 24
+   },
+   "106": {
+    "kind": 0,
+    "index": 25
+   },
+   "107": {
+    "kind": 0,
+    "index": 26
+   },
+   "108": {
+    "kind": 0,
+    "index": 27
+   },
+   "109": {
+    "kind": 0,
+    "index": 28
+   },
+   "110": {
+    "kind": 0,
+    "index": 29
+   },
+   "111": {
+    "kind": 0,
+    "index": 30
+   },
+   "112": {
+    "kind": 0,
+    "index": 31
+   },
+   "113": {
+    "kind": 0,
+    "index": 32
+   },
+   "114": {
+    "kind": 0,
+    "index": 33
+   },
+   "115": {
+    "kind": 0,
+    "index": 34
+   },
+   "116": {
+    "kind": 0,
+    "index": 35
+   },
+   "117": {
+    "kind": 0,
+    "index": 36
+   },
+   "118": {
+    "kind": 0,
+    "index": 37
+   },
+   "119": {
+    "kind": 0,
+    "index": 38
+   },
+   "120": {
+    "kind": 0,
+    "index": 39
+   },
+   "121": {
+    "kind": 0,
+    "index": 40
+   },
+   "122": {
+    "kind": 0,
+    "index": 41
+   },
+   "123": {
+    "kind": 0,
+    "index": 42
+   },
+   "124": {
+    "kind": 0,
+    "index": 43
+   },
+   "125": {
+    "kind": 0,
+    "index": 44
+   },
+   "126": {
+    "kind": 0,
+    "index": 45
+   },
+   "127": {
+    "kind": 0,
+    "index": 46
+   },
+   "128": {
+    "kind": 0,
+    "index": 47
+   },
+   "129": {
+    "kind": 0,
+    "index": 48
+   },
+   "130": {
+    "kind": 0,
+    "index": 49
+   },
+   "131": {
+    "kind": 0,
+    "index": 50
+   },
+   "132": {
+    "kind": 1,
+    "index": 51
+   },
+   "133": {
+    "kind": 1,
+    "index": 52
+   },
+   "134": {
+    "kind": 1,
+    "index": 53
+   },
+   "135": {
+    "kind": 1,
+    "index": 54
+   },
+   "136": {
+    "kind": 1,
+    "index": 55
+   },
+   "137": {
+    "kind": 1,
+    "index": 56
+   },
+   "138": {
+    "kind": 1,
+    "index": 57
+   },
+   "139": {
+    "kind": 1,
+    "index": 58
+   },
+   "140": {
+    "kind": 1,
+    "index": 59
+   },
+   "141": {
+    "kind": 1,
+    "index": 60
+   },
+   "142": {
+    "kind": 1,
+    "index": 61
+   },
+   "143": {
+    "kind": 1,
+    "index": 62
+   },
+   "144": {
+    "kind": 1,
+    "index": 63
+   },
+   "145": {
+    "kind": 1,
+    "index": 64
+   },
+   "146": {
+    "kind": 1,
+    "index": 65
+   },
+   "147": {
+    "kind": 1,
+    "index": 66
+   },
+   "148": {
+    "kind": 1,
+    "index": 67
+   },
+   "149": {
+    "kind": 1,
+    "index": 68
+   },
+   "150": {
+    "kind": 1,
+    "index": 69
+   },
+   "151": {
+    "kind": 1,
+    "index": 70
+   },
+   "152": {
+    "kind": 1,
+    "index": 71
+   },
+   "153": {
+    "kind": 1,
+    "index": 72
+   },
+   "154": {
+    "kind": 1,
+    "index": 73
+   },
+   "155": {
+    "kind": 1,
+    "index": 74
+   },
+   "156": {
+    "kind": 1,
+    "index": 75
+   },
+   "157": {
+    "kind": 1,
+    "index": 76
+   },
+   "158": {
+    "kind": 1,
+    "index": 77
+   },
+   "159": {
+    "kind": 1,
+    "index": 78
+   },
+   "160": {
+    "kind": 1,
+    "index": 79
+   },
+   "161": {
+    "kind": 1,
+    "index": 80
+   },
+   "162": {
+    "kind": 1,
+    "index": 81
+   },
+   "163": {
+    "kind": 1,
+    "index": 82
+   },
+   "164": {
+    "kind": 1,
+    "index": 83
+   },
+   "165": {
+    "kind": 1,
+    "index": 84
+   },
+   "166": {
+    "kind": 1,
+    "index": 85
+   },
+   "167": {
+    "kind": 1,
+    "index": 86
+   },
+   "168": {
+    "kind": 1,
+    "index": 87
+   },
+   "169": {
+    "kind": 1,
+    "index": 88
+   },
+   "170": {
+    "kind": 1,
+    "index": 89
+   },
+   "171": {
+    "kind": 1,
+    "index": 90
+   },
+   "172": {
+    "kind": 1,
+    "index": 91
+   },
+   "173": {
+    "kind": 1,
+    "index": 92
+   },
+   "174": {
+    "kind": 1,
+    "index": 93
+   },
+   "175": {
+    "kind": 1,
+    "index": 94
+   },
+   "176": {
+    "kind": 1,
+    "index": 95
+   },
+   "177": {
+    "kind": 1,
+    "index": 96
+   },
+   "178": {
+    "kind": 1,
+    "index": 97
+   },
+   "179": {
+    "kind": 1,
+    "index": 98
+   },
+   "180": {
+    "kind": 1,
+    "index": 99
+   },
+   "181": {
+    "kind": 1,
+    "index": 100
+   },
+   "182": {
+    "kind": 1,
+    "index": 101
+   },
+   "183": {
+    "kind": 1,
+    "index": 102
+   },
+   "184": {
+    "kind": 1,
+    "index": 103
+   },
+   "185": {
+    "kind": 1,
+    "index": 104
+   },
+   "186": {
+    "kind": 1,
+    "index": 105
+   },
+   "187": {
+    "kind": 1,
+    "index": 106
+   },
+   "188": {
+    "kind": 1,
+    "index": 107
+   },
+   "189": {
+    "kind": 1,
+    "index": 108
+   },
+   "190": {
+    "kind": 1,
+    "index": 109
+   },
+   "191": {
+    "kind": 1,
+    "index": 110
+   },
+   "192": {
+    "kind": 1,
+    "index": 111
+   },
+   "193": {
+    "kind": 1,
+    "index": 112
+   },
+   "194": {
+    "kind": 1,
+    "index": 113
+   },
+   "195": {
+    "kind": 1,
+    "index": 114
+   },
+   "196": {
+    "kind": 1,
+    "index": 115
+   },
+   "197": {
+    "kind": 1,
+    "index": 116
+   },
+   "198": {
+    "kind": 1,
+    "index": 117
+   },
+   "199": {
+    "kind": 1,
+    "index": 118
+   },
+   "200": {
+    "kind": 1,
+    "index": 119
+   },
+   "201": {
+    "kind": 1,
+    "index": 120
+   },
+   "202": {
+    "kind": 1,
+    "index": 121
+   },
+   "203": {
+    "kind": 1,
+    "index": 122
+   },
+   "204": {
+    "kind": 1,
+    "index": 123
+   },
+   "205": {
+    "kind": 1,
+    "index": 124
+   },
+   "206": {
+    "kind": 1,
+    "index": 125
+   },
+   "207": {
+    "kind": 1,
+    "index": 126
+   },
+   "208": {
+    "kind": 1,
+    "index": 127
+   },
+   "209": {
+    "kind": 1,
+    "index": 128
+   },
+   "210": {
+    "kind": 1,
+    "index": 129
+   },
+   "211": {
+    "kind": 1,
+    "index": 130
+   },
+   "212": {
+    "kind": 1,
+    "index": 131
+   },
+   "213": {
+    "kind": 1,
+    "index": 132
+   },
+   "214": {
+    "kind": 1,
+    "index": 133
+   },
+   "215": {
+    "kind": 1,
+    "index": 134
+   },
+   "216": {
+    "kind": 1,
+    "index": 135
+   },
+   "217": {
+    "kind": 1,
+    "index": 136
+   },
+   "218": {
+    "kind": 1,
+    "index": 137
+   },
+   "219": {
+    "kind": 1,
+    "index": 138
+   },
+   "220": {
+    "kind": 1,
+    "index": 139
+   },
+   "221": {
+    "kind": 1,
+    "index": 140
+   },
+   "222": {
+    "kind": 1,
+    "index": 141
+   },
+   "223": {
+    "kind": 1,
+    "index": 142
+   },
+   "224": {
+    "kind": 1,
+    "index": 143
+   },
+   "225": {
+    "kind": 1,
+    "index": 144
+   },
+   "226": {
+    "kind": 1,
+    "index": 145
+   },
+   "227": {
+    "kind": 1,
+    "index": 146
+   },
+   "228": {
+    "kind": 1,
+    "index": 147
+   },
+   "229": {
+    "kind": 1,
+    "index": 148
+   },
+   "230": {
+    "kind": 1,
+    "index": 149
+   },
+   "231": {
+    "kind": 1,
+    "index": 150
+   },
+   "232": {
+    "kind": 1,
+    "index": 151
+   },
+   "233": {
+    "kind": 1,
+    "index": 152
+   },
+   "234": {
+    "kind": 1,
+    "index": 153
+   },
+   "235": {
+    "kind": 1,
+    "index": 154
+   },
+   "236": {
+    "kind": 1,
+    "index": 155
+   },
+   "237": {
+    "kind": 1,
+    "index": 156
+   },
+   "238": {
+    "kind": 1,
+    "index": 157
+   },
+   "239": {
+    "kind": 1,
+    "index": 158
+   },
+   "240": {
+    "kind": 1,
+    "index": 159
+   },
+   "241": {
+    "kind": 1,
+    "index": 160
+   },
+   "242": {
+    "kind": 1,
+    "index": 161
+   },
+   "243": {
+    "kind": 1,
+    "index": 162
+   },
+   "244": {
+    "kind": 1,
+    "index": 163
+   },
+   "245": {
+    "kind": 1,
+    "index": 164
+   },
+   "246": {
+    "kind": 1,
+    "index": 165
+   },
+   "247": {
+    "kind": 1,
+    "index": 166
+   },
+   "248": {
+    "kind": 1,
+    "index": 167
+   },
+   "249": {
+    "kind": 1,
+    "index": 168
+   },
+   "250": {
+    "kind": 1,
+    "index": 169
+   },
+   "251": {
+    "kind": 1,
+    "index": 170
+   },
+   "252": {
+    "kind": 1,
+    "index": 171
+   },
+   "253": {
+    "kind": 1,
+    "index": 172
+   },
+   "254": {
+    "kind": 1,
+    "index": 173
+   },
+   "255": {
+    "kind": 1,
+    "index": 174
+   },
+   "256": {
+    "kind": 1,
+    "index": 175
+   },
+   "257": {
+    "kind": 2,
+    "index": 0
+   },
+   "258": {
+    "kind": 2,
+    "index": 1
+   },
+   "259": {
+    "kind": 2,
+    "index": 2
+   },
+   "260": {
+    "kind": 2,
+    "index": 3
+   },
+   "261": {
+    "kind": 2,
+    "index": 4
+   },
+   "262": {
+    "kind": 2,
+    "index": 5
+   },
+   "263": {
+    "kind": 2,
+    "index": 6
+   },
+   "264": {
+    "kind": 2,
+    "index": 7
+   },
+   "265": {
+    "kind": 2,
+    "index": 8
+   },
+   "266": {
+    "kind": 2,
+    "index": 9
+   },
+   "267": {
+    "kind": 2,
+    "index": 10
+   },
+   "268": {
+    "kind": 2,
+    "index": 11
+   },
+   "269": {
+    "kind": 2,
+    "index": 12
+   },
+   "270": {
+    "kind": 2,
+    "index": 13
+   },
+   "271": {
+    "kind": 2,
+    "index": 14
+   },
+   "272": {
+    "kind": 2,
+    "index": 15
+   },
+   "273": {
+    "kind": 2,
+    "index": 16
+   },
+   "274": {
+    "kind": 2,
+    "index": 17
+   },
+   "275": {
+    "kind": 2,
+    "index": 18
+   },
+   "276": {
+    "kind": 2,
+    "index": 19
+   },
+   "277": {
+    "kind": 2,
+    "index": 20
+   },
+   "278": {
+    "kind": 2,
+    "index": 21
+   },
+   "279": {
+    "kind": 2,
+    "index": 22
+   },
+   "280": {
+    "kind": 2,
+    "index": 23
+   },
+   "281": {
+    "kind": 2,
+    "index": 24
+   },
+   "282": {
+    "kind": 2,
+    "index": 25
+   },
+   "283": {
+    "kind": 2,
+    "index": 26
+   },
+   "284": {
+    "kind": 2,
+    "index": 27
+   },
+   "285": {
+    "kind": 2,
+    "index": 28
+   },
+   "286": {
+    "kind": 2,
+    "index": 29
+   },
+   "287": {
+    "kind": 2,
+    "index": 30
+   },
+   "288": {
+    "kind": 2,
+    "index": 31
+   },
+   "289": {
+    "kind": 2,
+    "index": 32
+   },
+   "290": {
+    "kind": 2,
+    "index": 33
+   },
+   "291": {
+    "kind": 2,
+    "index": 34
+   },
+   "292": {
+    "kind": 2,
+    "index": 35
+   },
+   "293": {
+    "kind": 2,
+    "index": 36
+   },
+   "294": {
+    "kind": 2,
+    "index": 37
+   },
+   "295": {
+    "kind": 2,
+    "index": 38
+   },
+   "296": {
+    "kind": 2,
+    "index": 39
+   },
+   "297": {
+    "kind": 2,
+    "index": 40
+   },
+   "298": {
+    "kind": 2,
+    "index": 41
+   },
+   "299": {
+    "kind": 2,
+    "index": 42
+   },
+   "300": {
+    "kind": 2,
+    "index": 43
+   },
+   "301": {
+    "kind": 2,
+    "index": 44
+   },
+   "302": {
+    "kind": 2,
+    "index": 45
+   },
+   "303": {
+    "kind": 2,
+    "index": 46
+   },
+   "304": {
+    "kind": 2,
+    "index": 47
+   },
+   "305": {
+    "kind": 2,
+    "index": 48
+   },
+   "306": {
+    "kind": 2,
+    "index": 49
+   },
+   "307": {
+    "kind": 2,
+    "index": 50
+   },
+   "308": {
+    "kind": 2,
+    "index": 51
+   },
+   "309": {
+    "kind": 2,
+    "index": 52
+   },
+   "310": {
+    "kind": 2,
+    "index": 53
+   },
+   "311": {
+    "kind": 2,
+    "index": 54
+   },
+   "312": {
+    "kind": 2,
+    "index": 55
+   },
+   "313": {
+    "kind": 2,
+    "index": 56
+   },
+   "314": {
+    "kind": 2,
+    "index": 57
+   },
+   "315": {
+    "kind": 2,
+    "index": 58
+   },
+   "316": {
+    "kind": 2,
+    "index": 59
+   },
+   "317": {
+    "kind": 2,
+    "index": 60
+   },
+   "318": {
+    "kind": 2,
+    "index": 61
+   },
+   "319": {
+    "kind": 2,
+    "index": 62
+   },
+   "320": {
+    "kind": 2,
+    "index": 63
+   },
+   "321": {
+    "kind": 2,
+    "index": 64
+   },
+   "322": {
+    "kind": 2,
+    "index": 65
+   },
+   "323": {
+    "kind": 2,
+    "index": 66
+   },
+   "324": {
+    "kind": 2,
+    "index": 67
+   },
+   "325": {
+    "kind": 2,
+    "index": 68
+   },
+   "326": {
+    "kind": 2,
+    "index": 69
+   },
+   "327": {
+    "kind": 2,
+    "index": 70
+   },
+   "328": {
+    "kind": 2,
+    "index": 71
+   },
+   "329": {
+    "kind": 2,
+    "index": 72
+   },
+   "330": {
+    "kind": 2,
+    "index": 73
+   },
+   "331": {
+    "kind": 2,
+    "index": 74
+   },
+   "332": {
+    "kind": 2,
+    "index": 75
+   },
+   "333": {
+    "kind": 2,
+    "index": 76
+   },
+   "334": {
+    "kind": 2,
+    "index": 77
+   },
+   "335": {
+    "kind": 2,
+    "index": 78
+   },
+   "336": {
+    "kind": 2,
+    "index": 79
+   },
+   "337": {
+    "kind": 2,
+    "index": 80
+   },
+   "338": {
+    "kind": 2,
+    "index": 81
+   },
+   "339": {
+    "kind": 2,
+    "index": 82
+   },
+   "340": {
+    "kind": 2,
+    "index": 83
+   },
+   "341": {
+    "kind": 2,
+    "index": 84
+   },
+   "342": {
+    "kind": 2,
+    "index": 85
+   },
+   "343": {
+    "kind": 2,
+    "index": 86
+   },
+   "344": {
+    "kind": 2,
+    "index": 87
+   },
+   "345": {
+    "kind": 2,
+    "index": 88
+   },
+   "346": {
+    "kind": 2,
+    "index": 89
+   },
+   "347": {
+    "kind": 2,
+    "index": 90
+   },
+   "348": {
+    "kind": 2,
+    "index": 91
+   },
+   "349": {
+    "kind": 2,
+    "index": 92
+   },
+   "350": {
+    "kind": 2,
+    "index": 93
+   },
+   "351": {
+    "kind": 2,
+    "index": 94
+   },
+   "352": {
+    "kind": 2,
+    "index": 95
+   },
+   "353": {
+    "kind": 2,
+    "index": 96
+   },
+   "354": {
+    "kind": 2,
+    "index": 97
+   },
+   "355": {
+    "kind": 2,
+    "index": 98
+   },
+   "356": {
+    "kind": 2,
+    "index": 99
+   },
+   "357": {
+    "kind": 2,
+    "index": 100
+   },
+   "358": {
+    "kind": 2,
+    "index": 101
+   },
+   "359": {
+    "kind": 2,
+    "index": 102
+   },
+   "360": {
+    "kind": 2,
+    "index": 103
+   },
+   "361": {
+    "kind": 2,
+    "index": 104
+   },
+   "362": {
+    "kind": 2,
+    "index": 105
+   },
+   "363": {
+    "kind": 2,
+    "index": 106
+   },
+   "364": {
+    "kind": 2,
+    "index": 107
+   },
+   "365": {
+    "kind": 2,
+    "index": 108
+   },
+   "366": {
+    "kind": 2,
+    "index": 109
+   },
+   "367": {
+    "kind": 2,
+    "index": 110
+   },
+   "368": {
+    "kind": 2,
+    "index": 111
+   },
+   "369": {
+    "kind": 2,
+    "index": 112
+   },
+   "370": {
+    "kind": 2,
+    "index": 113
+   },
+   "371": {
+    "kind": 2,
+    "index": 114
+   },
+   "372": {
+    "kind": 2,
+    "index": 115
+   },
+   "373": {
+    "kind": 2,
+    "index": 116
+   },
+   "374": {
+    "kind": 2,
+    "index": 117
+   },
+   "375": {
+    "kind": 2,
+    "index": 118
+   },
+   "376": {
+    "kind": 2,
+    "index": 119
+   }
+  },
+  "weapons": {
+   "257": {
+    "owner": 0,
+    "hole_num": 0
+   },
+   "258": {
+    "owner": 0,
+    "hole_num": 2
+   },
+   "259": {
+    "owner": 0,
+    "hole_num": 2
+   },
+   "260": {
+    "owner": 0,
+    "hole_num": 2
+   },
+   "261": {
+    "owner": 0,
+    "hole_num": 3
+   },
+   "262": {
+    "owner": 0,
+    "hole_num": 3
+   },
+   "263": {
+    "owner": 0,
+    "hole_num": 3
+   },
+   "264": {
+    "owner": 0,
+    "hole_num": 4
+   },
+   "265": {
+    "owner": 0,
+    "hole_num": 2
+   },
+   "266": {
+    "owner": 0,
+    "hole_num": 3
+   },
+   "267": {
+    "owner": 0,
+    "hole_num": 4
+   },
+   "268": {
+    "owner": 0,
+    "hole_num": 3
+   },
+   "269": {
+    "owner": 0,
+    "hole_num": 3
+   },
+   "270": {
+    "owner": 0,
+    "hole_num": 2
+   },
+   "271": {
+    "owner": 0,
+    "hole_num": 2
+   },
+   "272": {
+    "owner": 0,
+    "hole_num": 2
+   },
+   "273": {
+    "owner": 0,
+    "hole_num": 3
+   },
+   "274": {
+    "owner": 0,
+    "hole_num": 2
+   },
+   "275": {
+    "owner": 0,
+    "hole_num": 3
+   },
+   "276": {
+    "owner": 0,
+    "hole_num": 3
+   },
+   "277": {
+    "owner": 0,
+    "hole_num": 3
+   },
+   "278": {
+    "owner": 0,
+    "hole_num": 3
+   },
+   "279": {
+    "owner": 0,
+    "hole_num": 3
+   },
+   "280": {
+    "owner": 0,
+    "hole_num": 3
+   },
+   "281": {
+    "owner": 0,
+    "hole_num": 3
+   },
+   "282": {
+    "owner": 0,
+    "hole_num": 3
+   },
+   "283": {
+    "owner": 0,
+    "hole_num": 3
+   },
+   "284": {
+    "owner": 0,
+    "hole_num": 2
+   },
+   "285": {
+    "owner": 0,
+    "hole_num": 4
+   },
+   "286": {
+    "owner": 0,
+    "hole_num": 2
+   },
+   "287": {
+    "owner": 0,
+    "hole_num": 2
+   },
+   "288": {
+    "owner": 0,
+    "hole_num": 3
+   },
+   "289": {
+    "owner": 0,
+    "hole_num": 3
+   },
+   "290": {
+    "owner": 0,
+    "hole_num": 2
+   },
+   "291": {
+    "owner": 0,
+    "hole_num": 3
+   },
+   "292": {
+    "owner": 0,
+    "hole_num": 3
+   },
+   "293": {
+    "owner": 0,
+    "hole_num": 3
+   },
+   "294": {
+    "owner": 0,
+    "hole_num": 3
+   },
+   "295": {
+    "owner": 0,
+    "hole_num": 3
+   },
+   "296": {
+    "owner": 0,
+    "hole_num": 3
+   },
+   "297": {
+    "owner": 0,
+    "hole_num": 3
+   },
+   "298": {
+    "owner": 0,
+    "hole_num": 5
+   },
+   "299": {
+    "owner": 1,
+    "hole_num": 0
+   },
+   "300": {
+    "owner": 1,
+    "hole_num": 2
+   },
+   "301": {
+    "owner": 1,
+    "hole_num": 2
+   },
+   "302": {
+    "owner": 1,
+    "hole_num": 2
+   },
+   "303": {
+    "owner": 1,
+    "hole_num": 3
+   },
+   "304": {
+    "owner": 1,
+    "hole_num": 3
+   },
+   "305": {
+    "owner": 1,
+    "hole_num": 3
+   },
+   "306": {
+    "owner": 1,
+    "hole_num": 3
+   },
+   "307": {
+    "owner": 1,
+    "hole_num": 3
+   },
+   "308": {
+    "owner": 1,
+    "hole_num": 3
+   },
+   "309": {
+    "owner": 1,
+    "hole_num": 4
+   },
+   "310": {
+    "owner": 1,
+    "hole_num": 3
+   },
+   "311": {
+    "owner": 1,
+    "hole_num": 3
+   },
+   "312": {
+    "owner": 1,
+    "hole_num": 3
+   },
+   "313": {
+    "owner": 1,
+    "hole_num": 3
+   },
+   "314": {
+    "owner": 2,
+    "hole_num": 0
+   },
+   "315": {
+    "owner": 2,
+    "hole_num": 2
+   },
+   "316": {
+    "owner": 2,
+    "hole_num": 2
+   },
+   "317": {
+    "owner": 2,
+    "hole_num": 2
+   },
+   "318": {
+    "owner": 2,
+    "hole_num": 3
+   },
+   "319": {
+    "owner": 2,
+    "hole_num": 2
+   },
+   "320": {
+    "owner": 2,
+    "hole_num": 2
+   },
+   "321": {
+    "owner": 2,
+    "hole_num": 2
+   },
+   "322": {
+    "owner": 2,
+    "hole_num": 3
+   },
+   "323": {
+    "owner": 2,
+    "hole_num": 4
+   },
+   "324": {
+    "owner": 2,
+    "hole_num": 3
+   },
+   "325": {
+    "owner": 2,
+    "hole_num": 3
+   },
+   "326": {
+    "owner": 2,
+    "hole_num": 5
+   },
+   "327": {
+    "owner": 2,
+    "hole_num": 2
+   },
+   "328": {
+    "owner": 2,
+    "hole_num": 3
+   },
+   "329": {
+    "owner": 2,
+    "hole_num": 4
+   },
+   "330": {
+    "owner": 2,
+    "hole_num": 3
+   },
+   "331": {
+    "owner": 3,
+    "hole_num": 0
+   },
+   "332": {
+    "owner": 3,
+    "hole_num": 2
+   },
+   "333": {
+    "owner": 3,
+    "hole_num": 2
+   },
+   "334": {
+    "owner": 3,
+    "hole_num": 2
+   },
+   "335": {
+    "owner": 3,
+    "hole_num": 2
+   },
+   "336": {
+    "owner": 3,
+    "hole_num": 3
+   },
+   "337": {
+    "owner": 3,
+    "hole_num": 3
+   },
+   "338": {
+    "owner": 3,
+    "hole_num": 3
+   },
+   "339": {
+    "owner": 3,
+    "hole_num": 3
+   },
+   "340": {
+    "owner": 3,
+    "hole_num": 3
+   },
+   "341": {
+    "owner": 3,
+    "hole_num": 3
+   },
+   "342": {
+    "owner": 3,
+    "hole_num": 5
+   },
+   "343": {
+    "owner": 3,
+    "hole_num": 3
+   },
+   "344": {
+    "owner": 3,
+    "hole_num": 3
+   },
+   "345": {
+    "owner": 3,
+    "hole_num": 3
+   },
+   "346": {
+    "owner": 3,
+    "hole_num": 3
+   },
+   "347": {
+    "owner": 4,
+    "hole_num": 0
+   },
+   "348": {
+    "owner": 4,
+    "hole_num": 2
+   },
+   "349": {
+    "owner": 4,
+    "hole_num": 2
+   },
+   "350": {
+    "owner": 4,
+    "hole_num": 2
+   },
+   "351": {
+    "owner": 4,
+    "hole_num": 3
+   },
+   "352": {
+    "owner": 4,
+    "hole_num": 3
+   },
+   "353": {
+    "owner": 4,
+    "hole_num": 3
+   },
+   "354": {
+    "owner": 4,
+    "hole_num": 3
+   },
+   "355": {
+    "owner": 4,
+    "hole_num": 4
+   },
+   "356": {
+    "owner": 4,
+    "hole_num": 3
+   },
+   "357": {
+    "owner": 4,
+    "hole_num": 3
+   },
+   "358": {
+    "owner": 4,
+    "hole_num": 5
+   },
+   "359": {
+    "owner": 4,
+    "hole_num": 3
+   },
+   "360": {
+    "owner": 4,
+    "hole_num": 3
+   },
+   "361": {
+    "owner": 4,
+    "hole_num": 3
+   },
+   "362": {
+    "owner": 4,
+    "hole_num": 3
+   },
+   "363": {
+    "owner": 5,
+    "hole_num": 0
+   },
+   "364": {
+    "owner": 5,
+    "hole_num": 3
+   },
+   "365": {
+    "owner": 5,
+    "hole_num": 3
+   },
+   "366": {
+    "owner": 5,
+    "hole_num": 1
+   },
+   "367": {
+    "owner": 5,
+    "hole_num": 1
+   },
+   "368": {
+    "owner": 5,
+    "hole_num": 4
+   },
+   "369": {
+    "owner": 5,
+    "hole_num": 4
+   },
+   "370": {
+    "owner": 5,
+    "hole_num": 3
+   },
+   "371": {
+    "owner": 5,
+    "hole_num": 4
+   },
+   "372": {
+    "owner": 5,
+    "hole_num": 3
+   },
+   "373": {
+    "owner": 5,
+    "hole_num": 3
+   },
+   "374": {
+    "owner": 5,
+    "hole_num": 4
+   },
+   "375": {
+    "owner": 5,
+    "hole_num": 3
+   },
+   "376": {
+    "owner": 5,
+    "hole_num": 4
+   }
+  }
+ },
+ "weapon_holes": {
+  "257": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "258": [
+   1,
+   1,
+   0,
+   0,
+   0,
+   0
+  ],
+  "259": [
+   1,
+   1,
+   0,
+   0,
+   0,
+   0
+  ],
+  "260": [
+   1,
+   1,
+   0,
+   0,
+   0,
+   0
+  ],
+  "261": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "262": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "263": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "264": [
+   1,
+   1,
+   1,
+   1,
+   0,
+   0
+  ],
+  "265": [
+   1,
+   1,
+   0,
+   0,
+   0,
+   0
+  ],
+  "266": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "267": [
+   1,
+   1,
+   1,
+   1,
+   0,
+   0
+  ],
+  "268": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "269": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "270": [
+   1,
+   1,
+   0,
+   0,
+   0,
+   0
+  ],
+  "271": [
+   1,
+   1,
+   0,
+   0,
+   0,
+   0
+  ],
+  "272": [
+   1,
+   1,
+   0,
+   0,
+   0,
+   0
+  ],
+  "273": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "274": [
+   1,
+   1,
+   0,
+   0,
+   0,
+   0
+  ],
+  "275": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "276": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "277": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "278": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "279": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "280": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "281": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "282": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "283": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "284": [
+   1,
+   1,
+   0,
+   0,
+   0,
+   0
+  ],
+  "285": [
+   1,
+   1,
+   1,
+   1,
+   0,
+   0
+  ],
+  "286": [
+   1,
+   1,
+   0,
+   0,
+   0,
+   0
+  ],
+  "287": [
+   1,
+   1,
+   0,
+   0,
+   0,
+   0
+  ],
+  "288": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "289": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "290": [
+   1,
+   1,
+   0,
+   0,
+   0,
+   0
+  ],
+  "291": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "292": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "293": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "294": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "295": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "296": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "297": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "298": [
+   1,
+   1,
+   1,
+   1,
+   1,
+   0
+  ],
+  "299": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "300": [
+   1,
+   1,
+   0,
+   0,
+   0,
+   0
+  ],
+  "301": [
+   1,
+   1,
+   0,
+   0,
+   0,
+   0
+  ],
+  "302": [
+   1,
+   1,
+   0,
+   0,
+   0,
+   0
+  ],
+  "303": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "304": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "305": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "306": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "307": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "308": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "309": [
+   1,
+   1,
+   1,
+   1,
+   0,
+   0
+  ],
+  "310": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "311": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "312": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "313": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "314": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "315": [
+   1,
+   1,
+   0,
+   0,
+   0,
+   0
+  ],
+  "316": [
+   1,
+   1,
+   0,
+   0,
+   0,
+   0
+  ],
+  "317": [
+   1,
+   1,
+   0,
+   0,
+   0,
+   0
+  ],
+  "318": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "319": [
+   1,
+   1,
+   0,
+   0,
+   0,
+   0
+  ],
+  "320": [
+   1,
+   1,
+   0,
+   0,
+   0,
+   0
+  ],
+  "321": [
+   1,
+   1,
+   0,
+   0,
+   0,
+   0
+  ],
+  "322": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "323": [
+   1,
+   1,
+   1,
+   1,
+   0,
+   0
+  ],
+  "324": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "325": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "326": [
+   1,
+   1,
+   1,
+   1,
+   1,
+   0
+  ],
+  "327": [
+   1,
+   1,
+   0,
+   0,
+   0,
+   0
+  ],
+  "328": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "329": [
+   1,
+   1,
+   1,
+   1,
+   0,
+   0
+  ],
+  "330": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "331": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "332": [
+   1,
+   1,
+   0,
+   0,
+   0,
+   0
+  ],
+  "333": [
+   1,
+   1,
+   0,
+   0,
+   0,
+   0
+  ],
+  "334": [
+   1,
+   1,
+   0,
+   0,
+   0,
+   0
+  ],
+  "335": [
+   1,
+   1,
+   0,
+   0,
+   0,
+   0
+  ],
+  "336": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "337": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "338": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "339": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "340": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "341": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "342": [
+   1,
+   1,
+   1,
+   1,
+   1,
+   0
+  ],
+  "343": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "344": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "345": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "346": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "347": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "348": [
+   1,
+   1,
+   0,
+   0,
+   0,
+   0
+  ],
+  "349": [
+   1,
+   1,
+   0,
+   0,
+   0,
+   0
+  ],
+  "350": [
+   1,
+   1,
+   0,
+   0,
+   0,
+   0
+  ],
+  "351": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "352": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "353": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "354": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "355": [
+   1,
+   1,
+   1,
+   1,
+   0,
+   0
+  ],
+  "356": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "357": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "358": [
+   1,
+   1,
+   1,
+   1,
+   1,
+   0
+  ],
+  "359": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "360": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "361": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "362": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "363": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "364": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "365": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "366": [
+   1,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "367": [
+   1,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "368": [
+   1,
+   1,
+   1,
+   1,
+   0,
+   0
+  ],
+  "369": [
+   1,
+   1,
+   1,
+   1,
+   0,
+   0
+  ],
+  "370": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "371": [
+   1,
+   1,
+   1,
+   1,
+   0,
+   0
+  ],
+  "372": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "373": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "374": [
+   1,
+   1,
+   1,
+   1,
+   0,
+   0
+  ],
+  "375": [
+   1,
+   1,
+   1,
+   0,
+   0,
+   0
+  ],
+  "376": [
+   1,
+   1,
+   1,
+   1,
+   0,
+   0
+  ]
+ },
+ "weapons": {
+  "vanilla:weapon_dagger_broken": {
+   "owner": 0,
+   "place": 0
+  },
+  "vanilla:weapon_dagger": {
+   "owner": 0,
+   "place": 1
+  },
+  "vanilla:weapon_baselard": {
+   "owner": 0,
+   "place": 2
+  },
+  "vanilla:weapon_gladius": {
+   "owner": 0,
+   "place": 3
+  },
+  "vanilla:weapon_wise_owl_sword": {
+   "owner": 0,
+   "place": 4
+  },
+  "vanilla:weapon_crysknife": {
+   "owner": 0,
+   "place": 5
+  },
+  "vanilla:weapon_antique_sword": {
+   "owner": 0,
+   "place": 6
+  },
+  "vanilla:weapon_buster_sword": {
+   "owner": 0,
+   "place": 7
+  },
+  "vanilla:weapon_kitchen_knife": {
+   "owner": 0,
+   "place": 8
+  },
+  "vanilla:weapon_tsukikage": {
+   "owner": 0,
+   "place": 9
+  },
+  "vanilla:weapon_sun_sword": {
+   "owner": 0,
+   "place": 10
+  },
+  "vanilla:weapon_serpent_sword": {
+   "owner": 0,
+   "place": 11
+  },
+  "vanilla:weapon_macho_sword": {
+   "owner": 0,
+   "place": 12
+  },
+  "vanilla:weapon_shamshir": {
+   "owner": 0,
+   "place": 13
+  },
+  "vanilla:weapon_heaven_s_cloud": {
+   "owner": 0,
+   "place": 14
+  },
+  "vanilla:weapon_lamb_s_sword": {
+   "owner": 0,
+   "place": 15
+  },
+  "vanilla:weapon_dark_cloud": {
+   "owner": 0,
+   "place": 16
+  },
+  "vanilla:weapon_brave_ark": {
+   "owner": 0,
+   "place": 17
+  },
+  "vanilla:weapon_big_bang": {
+   "owner": 0,
+   "place": 18
+  },
+  "vanilla:weapon_atlamillia_sword": {
+   "owner": 0,
+   "place": 19
+  },
+  "vanilla:weapon_weapon_no_277": {
+   "owner": 0,
+   "place": 20
+  },
+  "vanilla:weapon_mardan_eins": {
+   "owner": 0,
+   "place": 21
+  },
+  "vanilla:weapon_mardan_twei": {
+   "owner": 0,
+   "place": 22
+  },
+  "vanilla:weapon_arise_mardan": {
+   "owner": 0,
+   "place": 23
+  },
+  "vanilla:weapon_aga_s_sword": {
+   "owner": 0,
+   "place": 24
+  },
+  "vanilla:weapon_evilcise": {
+   "owner": 0,
+   "place": 25
+  },
+  "vanilla:weapon_small_sword": {
+   "owner": 0,
+   "place": 26
+  },
+  "vanilla:weapon_sand_breaker": {
+   "owner": 0,
+   "place": 27
+  },
+  "vanilla:weapon_drain_seeker": {
+   "owner": 0,
+   "place": 28
+  },
+  "vanilla:weapon_chopper": {
+   "owner": 0,
+   "place": 29
+  },
+  "vanilla:weapon_choora": {
+   "owner": 0,
+   "place": 30
+  },
+  "vanilla:weapon_claymore": {
+   "owner": 0,
+   "place": 31
+  },
+  "vanilla:weapon_maneater": {
+   "owner": 0,
+   "place": 32
+  },
+  "vanilla:weapon_bone_rapier": {
+   "owner": 0,
+   "place": 33
+  },
+  "vanilla:weapon_sax": {
+   "owner": 0,
+   "place": 34
+  },
+  "vanilla:weapon_7branch_sword": {
+   "owner": 0,
+   "place": 35
+  },
+  "vanilla:weapon_dusack": {
+   "owner": 0,
+   "place": 36
+  },
+  "vanilla:weapon_cross_hinder": {
+   "owner": 0,
+   "place": 37
+  },
+  "vanilla:weapon_7thheaven": {
+   "owner": 0,
+   "place": 38
+  },
+  "vanilla:weapon_sword_of_zeus": {
+   "owner": 0,
+   "place": 39
+  },
+  "vanilla:weapon_chronicle_sword": {
+   "owner": 0,
+   "place": 40
+  },
+  "vanilla:weapon_chronicle2": {
+   "owner": 0,
+   "place": 41
+  },
+  "vanilla:weapon_woodenslingshot_broken": {
+   "owner": 1,
+   "place": 0
+  },
+  "vanilla:weapon_wooden_slingshot": {
+   "owner": 1,
+   "place": 1
+  },
+  "vanilla:weapon_steel_slingshot": {
+   "owner": 1,
+   "place": 2
+  },
+  "vanilla:weapon_bandit_slingshot": {
+   "owner": 1,
+   "place": 3
+  },
+  "vanilla:weapon_steve": {
+   "owner": 1,
+   "place": 4
+  },
+  "vanilla:weapon_bone_slingshot": {
+   "owner": 1,
+   "place": 5
+  },
+  "vanilla:weapon_hardshooter": {
+   "owner": 1,
+   "place": 6
+  },
+  "vanilla:weapon_double_impact": {
+   "owner": 1,
+   "place": 7
+  },
+  "vanilla:weapon_dragon_s_y": {
+   "owner": 1,
+   "place": 8
+  },
+  "vanilla:weapon_divinebeasttitle": {
+   "owner": 1,
+   "place": 9
+  },
+  "vanilla:weapon_angel_shooter": {
+   "owner": 1,
+   "place": 10
+  },
+  "vanilla:weapon_flamingo": {
+   "owner": 1,
+   "place": 11
+  },
+  "vanilla:weapon_matador": {
+   "owner": 1,
+   "place": 12
+  },
+  "vanilla:weapon_super_steve": {
+   "owner": 1,
+   "place": 13
+  },
+  "vanilla:weapon_ange_gear": {
+   "owner": 1,
+   "place": 14
+  },
+  "vanilla:weapon_mallet_broken": {
+   "owner": 2,
+   "place": 0
+  },
+  "vanilla:weapon_mallet": {
+   "owner": 2,
+   "place": 1
+  },
+  "vanilla:weapon_steel_hammer": {
+   "owner": 2,
+   "place": 2
+  },
+  "vanilla:weapon_magical_hammer": {
+   "owner": 2,
+   "place": 3
+  },
+  "vanilla:weapon_battle_ax": {
+   "owner": 2,
+   "place": 4
+  },
+  "vanilla:weapon_turtle_shell": {
+   "owner": 2,
+   "place": 5
+  },
+  "vanilla:weapon_big_bucks_hammer": {
+   "owner": 2,
+   "place": 6
+  },
+  "vanilla:weapon_frozen_tuna": {
+   "owner": 2,
+   "place": 7
+  },
+  "vanilla:weapon_gaia_hammer": {
+   "owner": 2,
+   "place": 8
+  },
+  "vanilla:weapon_last_judgement": {
+   "owner": 2,
+   "place": 9
+  },
+  "vanilla:weapon_tall_hammer": {
+   "owner": 2,
+   "place": 10
+  },
+  "vanilla:weapon_satan_s_ax": {
+   "owner": 2,
+   "place": 11
+  },
+  "vanilla:weapon_unused_326": {
+   "owner": 2,
+   "place": 12
+  },
+  "vanilla:weapon_plate_hammer": {
+   "owner": 2,
+   "place": 13
+  },
+  "vanilla:weapon_trial_hammer": {
+   "owner": 2,
+   "place": 14
+  },
+  "vanilla:weapon_inferno": {
+   "owner": 2,
+   "place": 15
+  },
+  "vanilla:weapon_gold_ring_broken": {
+   "owner": 3,
+   "place": 0
+  },
+  "vanilla:weapon_gold_ring": {
+   "owner": 3,
+   "place": 1
+  },
+  "vanilla:weapon_bandit_s_ring": {
+   "owner": 3,
+   "place": 2
+  },
+  "vanilla:weapon_crystal_ring": {
+   "owner": 3,
+   "place": 3
+  },
+  "vanilla:weapon_platinum_ring": {
+   "owner": 3,
+   "place": 4
+  },
+  "vanilla:weapon_goddess_ring": {
+   "owner": 3,
+   "place": 5
+  },
+  "vanilla:weapon_fairy_s_ring": {
+   "owner": 3,
+   "place": 6
+  },
+  "vanilla:weapon_destruction_ring": {
+   "owner": 3,
+   "place": 7
+  },
+  "vanilla:weapon_satan_s_ring": {
+   "owner": 3,
+   "place": 8
+  },
+  "vanilla:weapon_athena_s_armlet": {
+   "owner": 3,
+   "place": 9
+  },
+  "vanilla:weapon_mobius_ring": {
+   "owner": 3,
+   "place": 10
+  },
+  "vanilla:weapon_unused_342": {
+   "owner": 3,
+   "place": 11
+  },
+  "vanilla:weapon_pocklekul": {
+   "owner": 3,
+   "place": 12
+  },
+  "vanilla:weapon_thorn_armlet": {
+   "owner": 3,
+   "place": 13
+  },
+  "vanilla:weapon_secret_armlet": {
+   "owner": 3,
+   "place": 14
+  },
+  "vanilla:weapon_fighting_stick_broken": {
+   "owner": 4,
+   "place": 0
+  },
+  "vanilla:weapon_fighting_stick": {
+   "owner": 4,
+   "place": 1
+  },
+  "vanilla:weapon_javelin": {
+   "owner": 4,
+   "place": 2
+  },
+  "vanilla:weapon_halbert": {
+   "owner": 4,
+   "place": 3
+  },
+  "vanilla:weapon_de_sanga": {
+   "owner": 4,
+   "place": 4
+  },
+  "vanilla:weapon_scorpion": {
+   "owner": 4,
+   "place": 5
+  },
+  "vanilla:weapon_partisan": {
+   "owner": 4,
+   "place": 6
+  },
+  "vanilla:weapon_mirage": {
+   "owner": 4,
+   "place": 7
+  },
+  "vanilla:weapon_terra_sword": {
+   "owner": 4,
+   "place": 8
+  },
+  "vanilla:weapon_hercules_wrath": {
+   "owner": 4,
+   "place": 9
+  },
+  "vanilla:weapon_babel_s_spear": {
+   "owner": 4,
+   "place": 10
+  },
+  "vanilla:weapon_unused_358": {
+   "owner": 4,
+   "place": 11
+  },
+  "vanilla:weapon_5_foot_nail": {
+   "owner": 4,
+   "place": 12
+  },
+  "vanilla:weapon_cactus": {
+   "owner": 4,
+   "place": 13
+  },
+  "vanilla:weapon_machine_gun_broken": {
+   "owner": 5,
+   "place": 0
+  },
+  "vanilla:weapon_machine_gun": {
+   "owner": 5,
+   "place": 1
+  },
+  "vanilla:weapon_jackal": {
+   "owner": 5,
+   "place": 2
+  },
+  "vanilla:weapon_launcher": {
+   "owner": 5,
+   "place": 3
+  },
+  "vanilla:weapon_launcherv2": {
+   "owner": 5,
+   "place": 4
+  },
+  "vanilla:weapon_blessing_gun": {
+   "owner": 5,
+   "place": 5
+  },
+  "vanilla:weapon_skunk": {
+   "owner": 5,
+   "place": 6
+  },
+  "vanilla:weapon_g_crusher": {
+   "owner": 5,
+   "place": 7
+  },
+  "vanilla:weapon_hexa_blaster": {
+   "owner": 5,
+   "place": 8
+  },
+  "vanilla:weapon_star_breaker": {
+   "owner": 5,
+   "place": 9
+  },
+  "vanilla:weapon_supernova": {
+   "owner": 5,
+   "place": 10
+  },
+  "vanilla:weapon_snail": {
+   "owner": 5,
+   "place": 11
+  },
+  "vanilla:weapon_swallow": {
+   "owner": 5,
+   "place": 12
+  }
+ },
+ "attachments": [
+  "vanilla:attach_fire",
+  "vanilla:attach_ice",
+  "vanilla:attach_thunder",
+  "vanilla:attach_wind",
+  "vanilla:attach_holy",
+  "vanilla:attach_attack",
+  "vanilla:attach_endurance",
+  "vanilla:attach_speed",
+  "vanilla:attach_magical_power",
+  "vanilla:attach_garnet",
+  "vanilla:attach_amethyst",
+  "vanilla:attach_aquamarine",
+  "vanilla:attach_diamond",
+  "vanilla:attach_emerald",
+  "vanilla:attach_pearl",
+  "vanilla:attach_ruby",
+  "vanilla:attach_peridot",
+  "vanilla:attach_sapphire",
+  "vanilla:attach_opal",
+  "vanilla:attach_topaz",
+  "vanilla:attach_turquoise",
+  "vanilla:attach_sun",
+  "vanilla:attach_dinoslayer",
+  "vanilla:attach_undead_buster",
+  "vanilla:attach_sea_killer",
+  "vanilla:attach_stone_breaker",
+  "vanilla:attach_plant_buster",
+  "vanilla:attach_beast_buster",
+  "vanilla:attach_sky_hunter",
+  "vanilla:attach_metalbreaker",
+  "vanilla:attach_mimic_breaker",
+  "vanilla:attach_mage_slayer"
+ ],
+ "stat_attachments": {
+  "vanilla:attach_attack": 0,
+  "vanilla:attach_endurance": 1,
+  "vanilla:attach_speed": 2,
+  "vanilla:attach_magical_power": 3
+ },
+ "baits": [
+  "vanilla:evy",
+  "vanilla:mimi",
+  "vanilla:prickly",
+  "vanilla:throbbing_cherry",
+  "vanilla:gooey_peach",
+  "vanilla:bomb_nuts",
+  "vanilla:poisonous_apple",
+  "vanilla:mellow_banana",
+  "vanilla:carrot",
+  "vanilla:potato_cake",
+  "vanilla:minon",
+  "vanilla:battan",
+  "vanilla:petite_fish"
+ ],
+ "species": [
+  "vanilla:fish_0",
+  "vanilla:fish_1",
+  "vanilla:fish_2",
+  "vanilla:fish_3",
+  "vanilla:fish_4",
+  "vanilla:fish_5",
+  "vanilla:fish_6",
+  "vanilla:fish_7",
+  "vanilla:fish_8",
+  "vanilla:fish_9",
+  "vanilla:fish_10",
+  "vanilla:fish_11",
+  "vanilla:fish_12",
+  "vanilla:fish_13",
+  "vanilla:fish_14",
+  "vanilla:fish_15",
+  "vanilla:fish_16",
+  "vanilla:fish_17"
+ ],
+ "places": [
+  "vanilla:norune",
+  "vanilla:matataki_1",
+  "vanilla:matataki_2",
+  "vanilla:queens",
+  "vanilla:muska_lacka"
+ ],
+ "fish_kinds": 18,
+ "prizes": 35,
+ "monsters": [
+  "vanilla:master_jacket",
+  "vanilla:skeleton_soldier",
+  "vanilla:statue",
+  "vanilla:dasher",
+  "vanilla:werewolf",
+  "vanilla:flifli",
+  "vanilla:hornet",
+  "vanilla:halloween",
+  "vanilla:cannibal_plant",
+  "vanilla:earth_digger",
+  "vanilla:sunday",
+  "vanilla:monday",
+  "vanilla:tuesday",
+  "vanilla:wednesday",
+  "vanilla:thursday",
+  "vanilla:friday",
+  "vanilla:saturday",
+  "vanilla:witch_hellza",
+  "vanilla:witch_illza",
+  "vanilla:gunny",
+  "vanilla:gyon",
+  "vanilla:pirates_chariot",
+  "vanilla:auntie_medu",
+  "vanilla:captain",
+  "vanilla:corcea",
+  "vanilla:golem",
+  "vanilla:mr_blare",
+  "vanilla:dune",
+  "vanilla:titan",
+  "vanilla:king_mimic_divine_beast_cave",
+  "vanilla:mimic_divine_beast_cave",
+  "vanilla:king_mimic_sun_and_moon_temple",
+  "vanilla:mimic_sun_and_moon_temple",
+  "vanilla:king_mimic_moon_sea",
+  "vanilla:mimic_moon_sea",
+  "vanilla:arthur",
+  "vanilla:ghost",
+  "vanilla:alexander",
+  "vanilla:heart",
+  "vanilla:club",
+  "vanilla:diamond",
+  "vanilla:spade",
+  "vanilla:joker",
+  "vanilla:bomber_head",
+  "vanilla:mummy",
+  "vanilla:lich",
+  "vanilla:curse_dancer",
+  "vanilla:living_armor",
+  "vanilla:white_fang",
+  "vanilla:moon_bug",
+  "vanilla:phantom",
+  "vanilla:dragon",
+  "vanilla:cave_bat",
+  "vanilla:evil_bat",
+  "vanilla:hell_pockle",
+  "vanilla:rash_dasher",
+  "vanilla:steel_giant",
+  "vanilla:blizzard",
+  "vanilla:moon_digger",
+  "vanilla:dark_flower",
+  "vanilla:cursed_rose",
+  "vanilla:billy",
+  "vanilla:vulcan",
+  "vanilla:crabby_hermit",
+  "vanilla:space_gyon",
+  "vanilla:blue_dragon",
+  "vanilla:black_dragon",
+  "vanilla:mask_of_prajna",
+  "vanilla:crescent_baron",
+  "vanilla:rockanoff",
+  "vanilla:king_mimic_wise_owl_forest",
+  "vanilla:mimic_wise_owl_forest",
+  "vanilla:king_mimic_shipwreck",
+  "vanilla:mimic_shipwreck",
+  "vanilla:king_mimic_gallery_of_time",
+  "vanilla:mimic_gallery_of_time",
+  "vanilla:ice_arrow",
+  "vanilla:sam",
+  "vanilla:dran",
+  "vanilla:master_utan",
+  "vanilla:ice_queen",
+  "vanilla:kings_curse_coffin",
+  "vanilla:kings_curse",
+  "vanilla:minotaur_joe",
+  "vanilla:dark_genie",
+  "vanilla:dark_genie_right_hand",
+  "vanilla:dark_genie_left_hand",
+  "vanilla:dark_genie_effect_c17_hikari",
+  "vanilla:dark_genie_companion_c17_kaze",
+  "vanilla:dark_genie_companion_c17_beem",
+  "vanilla:dark_genie_companion_c17_beem_s",
+  "vanilla:wine_keg",
+  "vanilla:ice_aura",
+  "vanilla:dark_genie_companion_c17_syougeki",
+  "vanilla:gol",
+  "vanilla:sil",
+  "vanilla:yammich",
+  "vanilla:statue_dog",
+  "vanilla:opar",
+  "vanilla:haley_holey",
+  "vanilla:king_prickly",
+  "vanilla:ice_barrier",
+  "vanilla:ice_prison",
+  "vanilla:ice_meteor",
+  "vanilla:ice_tornado",
+  "vanilla:gacious",
+  "vanilla:dark_genie_final_form",
+  "vanilla:dark_genie_final_summon_last_mc",
+  "vanilla:dark_genie_final_ground_wave_last_gw1",
+  "vanilla:dark_genie_final_beam",
+  "vanilla:dark_genie_final_beam_small",
+  "vanilla:gemron_fire",
+  "vanilla:nikapous",
+  "vanilla:white_fang_enhanced",
+  "vanilla:arthur_enhanced",
+  "vanilla:sil_enhanced",
+  "vanilla:halloween_enhanced",
+  "vanilla:master_jacket_enhanced",
+  "vanilla:vulcan_enhanced",
+  "vanilla:mummy_enhanced",
+  "vanilla:diamond_enhanced",
+  "vanilla:gemron_ice",
+  "vanilla:horn_head",
+  "vanilla:auntie_medu_enhanced",
+  "vanilla:rockanoff_enhanced",
+  "vanilla:yammich_enhanced",
+  "vanilla:witch_hellza_enhanced",
+  "vanilla:steel_giant_enhanced",
+  "vanilla:club_enhanced",
+  "vanilla:corcea_enhanced",
+  "vanilla:mimic_demon_shaft",
+  "vanilla:king_mimic_demon_shaft",
+  "vanilla:gemron_thunder",
+  "vanilla:bishop_q",
+  "vanilla:cave_bat_enhanced",
+  "vanilla:gol_enhanced",
+  "vanilla:mask_of_prajna_enhanced",
+  "vanilla:gyon_enhanced",
+  "vanilla:spade_enhanced",
+  "vanilla:rash_dasher_enhanced",
+  "vanilla:captain_enhanced",
+  "vanilla:mimic_demon_shaft_enhanced",
+  "vanilla:king_mimic_demon_shaft_enhanced",
+  "vanilla:gemron_wind",
+  "vanilla:silver_gear",
+  "vanilla:alexander_enhanced",
+  "vanilla:heart_enhanced",
+  "vanilla:bomber_head_enhanced",
+  "vanilla:crabby_hermit_enhanced",
+  "vanilla:cursed_rose_enhanced",
+  "vanilla:pirates_chariot_enhanced",
+  "vanilla:space_gyon_enhanced",
+  "vanilla:mimic_demon_shaft_enhanced_2",
+  "vanilla:king_mimic_demon_shaft_enhanced_2",
+  "vanilla:gemron_holy",
+  "vanilla:gacious_enhanced",
+  "vanilla:evil_bat_enhanced",
+  "vanilla:crescent_baron_enhanced",
+  "vanilla:statue_dog_enhanced",
+  "vanilla:joker_enhanced",
+  "vanilla:lich_enhanced",
+  "vanilla:titan_enhanced",
+  "vanilla:living_armor_enhanced",
+  "vanilla:mimic_demon_shaft_enhanced_3",
+  "vanilla:king_mimic_demon_shaft_enhanced_3",
+  "vanilla:black_knight",
+  "vanilla:black_knight_mount"
+ ],
+ "enemy_floors": [
+  15,
+  17,
+  18,
+  18,
+  15,
+  26,
+  100
+ ]
+}

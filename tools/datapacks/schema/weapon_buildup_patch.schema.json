@@ -1,0 +1,316 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/weapon_buildup_patch.schema.json",
+  "title": "Noktus build-up patch",
+  "description": "gameplay/items/buildup.patch.json: adds, changes and removes build-up links (item::LoadBuildUp, port/src/item/buildup.cpp; docs/ITEM_FRAMEWORK.md \"Build-up\"). Each active pack's patch applies over vanilla's links and the custom weapons' own, the lowest priority's first. A link is known by its two weapons: a new one is added, one that exists changes only the needs given. A patch that can't be read (a link listed twice, a need out of range, a removed link with needs) is refused whole; a link naming an unknown weapon, another character's weapon, a weapon into itself, a broken weapon building up, a broken or starting target, or one that would close a loop is reported and left out.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "$ref": "#/$defs/schema_version_2"
+    },
+    "kind": {
+      "description": "Must be weapon_buildup_patch (native_config::CheckKind).",
+      "const": "weapon_buildup_patch"
+    },
+    "links": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "$ref": "#/$defs/weapon_id",
+            "description": "The weapon built up from."
+          },
+          "into": {
+            "$ref": "#/$defs/weapon_id",
+            "description": "The weapon it becomes."
+          },
+          "needs": {
+            "$ref": "#/$defs/needs"
+          },
+          "remove": {
+            "description": "Takes the link away; a later pack stating it again brings it back with only what that pack says. A link to remove can't state needs (the patch is refused).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "from",
+          "into"
+        ],
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "remove": {
+                  "const": true
+                }
+              },
+              "required": [
+                "remove"
+              ]
+            },
+            "then": {
+              "not": {
+                "required": [
+                  "needs"
+                ]
+              },
+              "errorMessage": "a link to remove can't state needs (item::ParsePatch refuses the whole patch)"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "kind",
+    "links"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "namespaced_id": {
+      "description": "namespace:name, each part lower-case letters, digits and underscores (item::ValidId, port/src/item/framework.cpp).",
+      "type": "string",
+      "pattern": "^[a-z0-9_]+:[a-z0-9_]+$",
+      "patternErrorMessage": "Should be namespace:name, each part lower-case letters, digits and underscores (item::ValidId, port/src/item/framework.cpp)."
+    },
+    "needs": {
+      "description": "What the held weapon must have to build up (item::ParseNeeds). A value is the least it must have, a negative one the most of its size. A need left out is the target's own value, as retail's build-up asks, unless unstated is \"none\".",
+      "type": "object",
+      "properties": {
+        "attack": {
+          "type": "integer",
+          "minimum": -32767,
+          "maximum": 32767
+        },
+        "magic": {
+          "type": "integer",
+          "minimum": -32767,
+          "maximum": 32767
+        },
+        "fire": {
+          "type": "integer",
+          "minimum": -127,
+          "maximum": 127
+        },
+        "ice": {
+          "type": "integer",
+          "minimum": -127,
+          "maximum": 127
+        },
+        "thunder": {
+          "type": "integer",
+          "minimum": -127,
+          "maximum": 127
+        },
+        "wind": {
+          "type": "integer",
+          "minimum": -127,
+          "maximum": 127
+        },
+        "holy": {
+          "type": "integer",
+          "minimum": -127,
+          "maximum": 127
+        },
+        "dragon": {
+          "type": "integer",
+          "minimum": -127,
+          "maximum": 127
+        },
+        "undead": {
+          "type": "integer",
+          "minimum": -127,
+          "maximum": 127
+        },
+        "marine": {
+          "type": "integer",
+          "minimum": -127,
+          "maximum": 127
+        },
+        "rock": {
+          "type": "integer",
+          "minimum": -127,
+          "maximum": 127
+        },
+        "plant": {
+          "type": "integer",
+          "minimum": -127,
+          "maximum": 127
+        },
+        "beast": {
+          "type": "integer",
+          "minimum": -127,
+          "maximum": 127
+        },
+        "sky": {
+          "type": "integer",
+          "minimum": -127,
+          "maximum": 127
+        },
+        "metal": {
+          "type": "integer",
+          "minimum": -127,
+          "maximum": 127
+        },
+        "mimic": {
+          "type": "integer",
+          "minimum": -127,
+          "maximum": 127
+        },
+        "mage": {
+          "type": "integer",
+          "minimum": -127,
+          "maximum": 127
+        },
+        "mardan_caught": {
+          "description": "The Mardan Garayan caught, 0 to 10000 (retail's count, which building up from a weapon with the clears_mardan_count trait resets).",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "unstated": {
+          "description": "\"target\": a need left out is the target's value (the default for a new link); \"none\": only the needs stated count.",
+          "enum": [
+            "target",
+            "none"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "schema_version_2": {
+      "description": "Every gameplay document's version. native_config::CheckKind (port/src/platform/native_config.cpp) refuses any other, and the next document is tried.",
+      "const": 2
+    },
+    "weapon_id": {
+      "description": "A weapon: a vanilla one (listed) or a custom weapon's ID. A link naming a weapon no loaded pack has is reported and left out; validate.py --check-ids checks it.",
+      "anyOf": [
+        {
+          "enum": [
+            "vanilla:weapon_5_foot_nail",
+            "vanilla:weapon_7branch_sword",
+            "vanilla:weapon_7thheaven",
+            "vanilla:weapon_aga_s_sword",
+            "vanilla:weapon_ange_gear",
+            "vanilla:weapon_angel_shooter",
+            "vanilla:weapon_antique_sword",
+            "vanilla:weapon_arise_mardan",
+            "vanilla:weapon_athena_s_armlet",
+            "vanilla:weapon_atlamillia_sword",
+            "vanilla:weapon_babel_s_spear",
+            "vanilla:weapon_bandit_s_ring",
+            "vanilla:weapon_bandit_slingshot",
+            "vanilla:weapon_baselard",
+            "vanilla:weapon_battle_ax",
+            "vanilla:weapon_big_bang",
+            "vanilla:weapon_big_bucks_hammer",
+            "vanilla:weapon_blessing_gun",
+            "vanilla:weapon_bone_rapier",
+            "vanilla:weapon_bone_slingshot",
+            "vanilla:weapon_brave_ark",
+            "vanilla:weapon_buster_sword",
+            "vanilla:weapon_cactus",
+            "vanilla:weapon_choora",
+            "vanilla:weapon_chopper",
+            "vanilla:weapon_chronicle2",
+            "vanilla:weapon_chronicle_sword",
+            "vanilla:weapon_claymore",
+            "vanilla:weapon_cross_hinder",
+            "vanilla:weapon_crysknife",
+            "vanilla:weapon_crystal_ring",
+            "vanilla:weapon_dagger",
+            "vanilla:weapon_dagger_broken",
+            "vanilla:weapon_dark_cloud",
+            "vanilla:weapon_de_sanga",
+            "vanilla:weapon_destruction_ring",
+            "vanilla:weapon_divinebeasttitle",
+            "vanilla:weapon_double_impact",
+            "vanilla:weapon_dragon_s_y",
+            "vanilla:weapon_drain_seeker",
+            "vanilla:weapon_dusack",
+            "vanilla:weapon_evilcise",
+            "vanilla:weapon_fairy_s_ring",
+            "vanilla:weapon_fighting_stick",
+            "vanilla:weapon_fighting_stick_broken",
+            "vanilla:weapon_flamingo",
+            "vanilla:weapon_frozen_tuna",
+            "vanilla:weapon_g_crusher",
+            "vanilla:weapon_gaia_hammer",
+            "vanilla:weapon_gladius",
+            "vanilla:weapon_goddess_ring",
+            "vanilla:weapon_gold_ring",
+            "vanilla:weapon_gold_ring_broken",
+            "vanilla:weapon_halbert",
+            "vanilla:weapon_hardshooter",
+            "vanilla:weapon_heaven_s_cloud",
+            "vanilla:weapon_hercules_wrath",
+            "vanilla:weapon_hexa_blaster",
+            "vanilla:weapon_inferno",
+            "vanilla:weapon_jackal",
+            "vanilla:weapon_javelin",
+            "vanilla:weapon_kitchen_knife",
+            "vanilla:weapon_lamb_s_sword",
+            "vanilla:weapon_last_judgement",
+            "vanilla:weapon_launcher",
+            "vanilla:weapon_launcherv2",
+            "vanilla:weapon_machine_gun",
+            "vanilla:weapon_machine_gun_broken",
+            "vanilla:weapon_macho_sword",
+            "vanilla:weapon_magical_hammer",
+            "vanilla:weapon_mallet",
+            "vanilla:weapon_mallet_broken",
+            "vanilla:weapon_maneater",
+            "vanilla:weapon_mardan_eins",
+            "vanilla:weapon_mardan_twei",
+            "vanilla:weapon_matador",
+            "vanilla:weapon_mirage",
+            "vanilla:weapon_mobius_ring",
+            "vanilla:weapon_partisan",
+            "vanilla:weapon_plate_hammer",
+            "vanilla:weapon_platinum_ring",
+            "vanilla:weapon_pocklekul",
+            "vanilla:weapon_sand_breaker",
+            "vanilla:weapon_satan_s_ax",
+            "vanilla:weapon_satan_s_ring",
+            "vanilla:weapon_sax",
+            "vanilla:weapon_scorpion",
+            "vanilla:weapon_secret_armlet",
+            "vanilla:weapon_serpent_sword",
+            "vanilla:weapon_shamshir",
+            "vanilla:weapon_skunk",
+            "vanilla:weapon_small_sword",
+            "vanilla:weapon_snail",
+            "vanilla:weapon_star_breaker",
+            "vanilla:weapon_steel_hammer",
+            "vanilla:weapon_steel_slingshot",
+            "vanilla:weapon_steve",
+            "vanilla:weapon_sun_sword",
+            "vanilla:weapon_super_steve",
+            "vanilla:weapon_supernova",
+            "vanilla:weapon_swallow",
+            "vanilla:weapon_sword_of_zeus",
+            "vanilla:weapon_tall_hammer",
+            "vanilla:weapon_terra_sword",
+            "vanilla:weapon_thorn_armlet",
+            "vanilla:weapon_trial_hammer",
+            "vanilla:weapon_tsukikage",
+            "vanilla:weapon_turtle_shell",
+            "vanilla:weapon_unused_326",
+            "vanilla:weapon_unused_342",
+            "vanilla:weapon_unused_358",
+            "vanilla:weapon_weapon_no_277",
+            "vanilla:weapon_wise_owl_sword",
+            "vanilla:weapon_wooden_slingshot",
+            "vanilla:weapon_woodenslingshot_broken"
+          ]
+        },
+        {
+          "$ref": "#/$defs/namespaced_id"
+        }
+      ]
+    }
+  }
+}

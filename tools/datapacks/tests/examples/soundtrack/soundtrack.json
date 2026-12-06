@@ -1,0 +1,8 @@
+{
+  // Recordings in place of sequences.
+  "version": 1,
+  "overrides": {
+    "b01a_a": { "file": "norune.ogg", "gain": 0.8, "loop_start": 12.5, "loop_end": 140.25 },
+    "e01d_e": { "file": "intro.flac", "loop": false }
+  }
+}

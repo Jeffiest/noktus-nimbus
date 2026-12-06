@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/bait.schema.json",
+  "title": "Noktus bait",
+  "description": "gameplay/items/bait.json: esa_info: each bait's radius. Read from the highest-priority pack down, then the data's own, then the compiled table (item::Load). It must hold every one of the table's 13 rows, each with every field (item::Parse); validate.py checks the rows are all there once each.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "$ref": "#/$defs/schema_version_2"
+    },
+    "kind": {
+      "description": "Must be bait (native_config::CheckKind).",
+      "const": "bait"
+    },
+    "bait": {
+      "description": "Every row, once each (13).",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "item_no": {
+            "description": "The item, one this table holds (13 rows; item::RowsByItem refuses others and one listed twice).",
+            "enum": [
+              193,
+              197,
+              199,
+              166,
+              167,
+              168,
+              169,
+              170,
+              186,
+              187,
+              188,
+              189,
+              190
+            ]
+          },
+          "radius": {
+            "type": "number",
+            "description": "Distance from which fish notice it (EsaInfo::radius, a float; item::Put needs a finite number)."
+          }
+        },
+        "required": [
+          "item_no",
+          "radius"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 13,
+      "maxItems": 13
+    }
+  },
+  "required": [
+    "schema_version",
+    "kind",
+    "bait"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "schema_version_2": {
+      "description": "Every gameplay document's version. native_config::CheckKind (port/src/platform/native_config.cpp) refuses any other, and the next document is tried.",
+      "const": 2
+    }
+  }
+}
