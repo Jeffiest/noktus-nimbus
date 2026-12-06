@@ -219,6 +219,11 @@ void ItemGetMes(int item_no, int value, int frames, int input_key) {
         message_no += 10;
     }
 
+    // A custom attachment's number is past the items', but it is picked up as an attachment.
+    if (item::KindOf(item_no) == item::Kind::Attachment) {
+        message_no = 20;
+    }
+
     if (item::KindOf(item_no) == item::Kind::Weapon) {
         message_no = 10;
         const COM_ITEM_INFO *info = GetCommonItemInfo(item_no);

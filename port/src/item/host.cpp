@@ -638,6 +638,8 @@ struct Custom {
     int                             base = -1;      /**< A custom weapon's vanilla base: its owner, model, motions and rules. */
     Json                            builds;         /**< A custom weapon's build-up links: builds_from and builds_into as written. */
     WeaponTraits                    traits;         /**< A custom weapon's: its base's with its document's over them. */
+    std::optional<ATTACH_DATA>      attachment;     /**< A custom attachment's row (gameplay/items/attachments/); none otherwise. */
+    int                             roll = -1;      /**< The stat (0 attack to 3 magic) a custom attachment rolls 1 to 3 into; -1 for none. */
     std::string                     file;           /**< Where it was read, for what the build-up chart reports. */
 };
 
@@ -870,6 +872,26 @@ void ParseNamed(const Json &document, const char *key, const std::array<std::str
     }
 }
 
+// The abilities a document lists by name, refused when it names an opposed pair.
+int ParseAbilities(const Json &abilities) {
+    if (!abilities.is_array()) {
+        throw std::runtime_error("abilities must list abilities by name");
+    }
+    int flags = 0;
+    for (const Json &name : abilities) {
+        const auto ability =
+            name.is_string() ? std::ranges::find(kWeaponAbilities, name.get_ref<const std::string &>(), &WeaponAbility::name) : kWeaponAbilities.end();
+        if (ability == kWeaponAbilities.end()) {
+            throw std::runtime_error(std::format("{} is not an ability", name.dump()));
+        }
+        flags |= ability->flag;
+    }
+    if (CheckWeaponOptionStatus(flags) != flags) {
+        throw std::runtime_error("abilities names an opposed pair, which cancel each other");
+    }
+    return flags;
+}
+
 // Retail's special weapons, by number: what each vanilla weapon's traits are.
 WeaponTraits VanillaTraits(int number) {
     WeaponTraits traits;
@@ -1071,22 +1093,7 @@ Custom ParseCustomWeapon(std::string_view file, const Json &document) {
     }
     if (const auto abilities = document.find("abilities"); abilities != document.end()) {
         // Its own abilities in place of its base's; an empty list for none.
-        if (!abilities->is_array()) {
-            throw std::runtime_error("abilities must list abilities by name");
-        }
-        int flags = 0;
-        for (const Json &name : *abilities) {
-            const auto ability = name.is_string() ? std::ranges::find(kWeaponAbilities, name.get_ref<const std::string &>(), &WeaponAbility::name)
-                                                  : kWeaponAbilities.end();
-            if (ability == kWeaponAbilities.end()) {
-                throw std::runtime_error(std::format("{} is not an ability", name.dump()));
-            }
-            flags |= ability->flag;
-        }
-        if (CheckWeaponOptionStatus(flags) != flags) {
-            throw std::runtime_error("abilities names an opposed pair, which cancel each other");
-        }
-        row.flags = static_cast<s16>(flags);
+        row.flags = static_cast<s16>(ParseAbilities(*abilities));
     }
     for (const char *key : {"builds_from", "builds_into"}) {
         if (const auto links = document.find(key); links != document.end()) {
@@ -1110,6 +1117,125 @@ Custom ParseCustomWeapon(std::string_view file, const Json &document) {
             names += names.empty() ? name : ", " + name;
         }
         native_config::Report(std::format("gameplay/items/weapons/{}", file), "fields this version does not read: " + names);
+    }
+    return custom;
+}
+
+// A vanilla attachment's number by its id, or -1: one retail names, not the synthesis sphere (whose values come from a weapon).
+int VanillaAttachmentNumber(std::string_view id) {
+    for (int number = ITEM_ATTACH_START; number < ITEM_ATTACH_START + static_cast<int>(std::size(AttachList)); number++) {
+        if (VanillaId(number) == id && id != std::format("vanilla:item_{}", number) && number != ITEM_ATTACH_SYNTHESIS_SPHERE) {
+            return number;
+        }
+    }
+    return -1;
+}
+
+/**
+ * A custom attachment, from its own document, gameplay/items/attachments/<namespace>.<name>.json: its base's row with what the
+ * document states over it (docs/ITEM_FRAMEWORK.md, "Custom attachments").
+ */
+Custom ParseCustomAttachment(std::string_view file, const Json &document) {
+    Custom custom;
+    custom.id = ParseId(file, document);
+    const Json &base = native_config::At(document, "base");
+    if (!base.is_string()) {
+        throw std::runtime_error("base must be a vanilla attachment's id");
+    }
+    custom.base = VanillaAttachmentNumber(base.get_ref<const std::string &>());
+    if (custom.base < 0) {
+        throw std::runtime_error(std::format("base {} is not a vanilla attachment (nor the synthesis sphere)", base.get<std::string>()));
+    }
+    ATTACH_DATA row = AttachList[custom.base - ITEM_ATTACH_START];
+    std::set<std::string> unknown;
+    for (const auto &[key, value] : document.items()) {
+        static constexpr std::array kKnown = {"schema_version", "kind", "id", "base", "stats", "elements", "families", "roll", "abilities", "text"};
+        if (std::ranges::find(kKnown, key) == kKnown.end()) {
+            unknown.insert(key);
+        }
+    }
+    if (const auto stats = document.find("stats"); stats != document.end()) {
+        if (!stats->is_object()) {
+            throw std::runtime_error("stats is not an object");
+        }
+        for (const auto &[name, value] : stats->items()) {
+            static constexpr std::array<std::pair<std::string_view, s16 ATTACH_DATA::*>, 4> kStats = {{
+                {"attack", &ATTACH_DATA::attack},
+                {"endurance", &ATTACH_DATA::endurance},
+                {"speed", &ATTACH_DATA::speed},
+                {"magic", &ATTACH_DATA::magic},
+            }};
+            const auto stat = std::ranges::find(kStats, name, &std::pair<std::string_view, s16 ATTACH_DATA::*>::first);
+            if (stat == kStats.end()) {
+                unknown.insert("stats." + name);
+                continue;
+            }
+            row.*(stat->second) = static_cast<s16>(Ranged(*stats, name.c_str(), 0, 999, "stats"));
+        }
+    }
+    const auto named = [&](const char *key, const auto &names, std::span<u8> values) {
+        const auto found = document.find(key);
+        if (found == document.end()) {
+            return;
+        }
+        if (!found->is_object()) {
+            throw std::runtime_error(std::format("{} is not an object", key));
+        }
+        for (const auto &[name, value] : found->items()) {
+            const auto at = std::ranges::find(names, name);
+            if (at == names.end()) {
+                unknown.insert(std::format("{}.{}", key, name));
+                continue;
+            }
+            // A held attachment keeps them in a signed byte (ATTACH_LIST), and sums stop at 99.
+            values[static_cast<std::size_t>(at - names.begin())] = static_cast<u8>(Ranged(*found, name.c_str(), 0, 99, key));
+        }
+    };
+    named("elements", kWeaponElements, std::span<u8>(row.elem));
+    named("families", kMonsterFamilies, std::span<u8>(row.vs_monster));
+    if (const auto roll = document.find("roll"); roll != document.end() && !roll->is_null()) {
+        static constexpr std::array<std::string_view, 4> kRolled = {"attack", "endurance", "speed", "magic"};
+        const auto stat = roll->is_string() ? std::ranges::find(kRolled, roll->get_ref<const std::string &>()) : kRolled.end();
+        if (stat == kRolled.end()) {
+            throw std::runtime_error(R"(roll is not "attack", "endurance", "speed" or "magic")");
+        }
+        custom.roll = static_cast<int>(stat - kRolled.begin());
+    } else if (!document.contains("roll") && custom.base >= ITEM_ATTACH_ATTACK && custom.base <= ITEM_ATTACH_MAGICAL_POWER) {
+        // A stat attachment's base rolls into its own stat unless the document says otherwise.
+        custom.roll = custom.base - ITEM_ATTACH_ATTACK;
+    }
+    if (custom.roll >= 0) {
+        // The rolled 1 to 3 is the stat's whole value, as on retail's stat attachments: what shows over the icon and in help. A
+        // document stating one too is refused; a base's own value in it (a gem's) is left out.
+        static constexpr std::array<std::string_view, 4> kRolledName = {"attack", "endurance", "speed", "magic"};
+        static constexpr std::array<s16 ATTACH_DATA::*, 4> kRolledStat = {&ATTACH_DATA::attack, &ATTACH_DATA::endurance,
+                                                                         &ATTACH_DATA::speed, &ATTACH_DATA::magic};
+        const auto  stats = document.find("stats");
+        const auto &name = kRolledName[static_cast<std::size_t>(custom.roll)];
+        if (stats != document.end() && stats->contains(name) && (*stats)[std::string(name)] != 0) {
+            throw std::runtime_error("a stat it rolls into can't have a stated value too");
+        }
+        row.*kRolledStat[static_cast<std::size_t>(custom.roll)] = 0;
+    }
+    row.sphere_flags = 0;
+    if (const auto abilities = document.find("abilities"); abilities != document.end()) {
+        row.sphere_flags = static_cast<s16>(ParseAbilities(*abilities));
+    }
+    custom.text = ParseText(document);
+    custom.attachment = row;
+    // Its base's pickup model: a chest puts an item without one aside for a Peridot.
+    if (const char *model = ITEM_NAME_TBL_NEW[CommonIndex(custom.base)]; model != nullptr) {
+        custom.model = model;
+    }
+    custom.common = ComItemInfo[CommonIndex(custom.base)];
+    custom.common.index = -1;
+    custom.price = PriceList[CommonIndex(custom.base)];
+    if (!unknown.empty()) {
+        std::string names;
+        for (const std::string &name : unknown) {
+            names += names.empty() ? name : ", " + name;
+        }
+        native_config::Report(std::format("gameplay/items/attachments/{}", file), "fields this version does not read: " + names);
     }
     return custom;
 }
@@ -1162,12 +1288,27 @@ void LoadCustom() {
             by_id.insert_or_assign(custom_id, std::move(custom));
         });
     }
+    for (const std::string &name : DocumentsIn("attachments")) {
+        native_config::Read(std::format("items/attachments/{}", name), "attachment", [&](const Json &document) {
+            Custom custom = ParseCustomAttachment(name, document);
+            custom.file = std::format("gameplay/items/attachments/{}", name);
+            if (by_id.contains(custom.id)) {
+                throw std::runtime_error(std::format("{} is a custom item or weapon too; the attachment is left out", custom.id));
+            }
+            const std::string custom_id = custom.id;
+            by_id.insert_or_assign(custom_id, std::move(custom));
+        });
+    }
     for (auto &[id, custom] : by_id) {
         if (kCustomFirst + static_cast<int>(customs.size()) >= kCustomEnd) {
             native_config::Report("gameplay/items/custom", std::format("more custom items than there are numbers; {} and after left out", id));
             break;
         }
         custom.common.msg = static_cast<s16>(kCustomFirst + static_cast<int>(customs.size()));
+        if (custom.attachment) {
+            // The game copies the row into a held attachment whole, its number with it.
+            custom.attachment->item_no = custom.common.msg;
+        }
         customs.push_back(std::move(custom));
     }
 }
@@ -1175,6 +1316,14 @@ void LoadCustom() {
 Def CustomDef(int number, const Custom &custom) {
     Def def{.id = custom.id, .number = number, .state = custom.state, .state_version = custom.state_version};
     def.With(Sellable{.buy = custom.price.buy_price, .sell = custom.price.sell_price});
+    if (custom.attachment) {
+        const ATTACH_DATA &data = *custom.attachment;
+        Attachment         attachment{.attack = data.attack, .endurance = data.endurance, .speed = data.speed, .magic = data.magic};
+        std::ranges::copy(data.elem, attachment.elements.begin());
+        std::ranges::copy(data.vs_monster, attachment.vs_monster.begin());
+        def.With(attachment);
+        return def;
+    }
     if (custom.weapon) {
         const WEAPON_DATA &data = *custom.weapon;
         def.With(Weapon{.owner = data.owner,
@@ -1257,6 +1406,7 @@ void Load() {
     LoadBuildUp();
     RegisterSaveChunk();
     RegisterWeaponSaveChunk();
+    RegisterAttachmentSaveChunk();
 }
 
 int OrphanNumber(std::string_view id) {
@@ -1354,7 +1504,7 @@ COM_ITEM_INFO *CustomCommonInfo(int number) {
 
 ITEM_DATA *CustomItemData(int number) {
     const Custom *custom = CustomAt(number);
-    return custom != nullptr && !custom->weapon ? const_cast<ITEM_DATA *>(&custom->data) : nullptr;
+    return custom != nullptr && !custom->weapon && !custom->attachment ? const_cast<ITEM_DATA *>(&custom->data) : nullptr;
 }
 
 WEAPON_DATA *CustomWeaponData(int number) {
@@ -1376,6 +1526,55 @@ const WeaponTraits &TraitsOf(int number) {
     }
     const Custom *custom = number >= kCustomFirst ? CustomAt(number) : nullptr;
     return custom != nullptr && custom->weapon ? custom->traits : kNone;
+}
+
+ATTACH_DATA *CustomAttachData(int number) {
+    const Custom *custom = CustomAt(number);
+    return custom != nullptr && custom->attachment ? const_cast<ATTACH_DATA *>(&*custom->attachment) : nullptr;
+}
+
+int AttachmentBase(int number) {
+    if (number < kCustomFirst) {
+        return number;
+    }
+    const Custom *custom = CustomAt(number);
+    return custom != nullptr && custom->attachment ? custom->base : -1;
+}
+
+int AttachmentRoll(int number) {
+    if (number >= ITEM_ATTACH_ATTACK && number <= ITEM_ATTACH_MAGICAL_POWER) {
+        return number - ITEM_ATTACH_ATTACK;
+    }
+    const Custom *custom = number >= kCustomFirst ? CustomAt(number) : nullptr;
+    return custom != nullptr && custom->attachment ? custom->roll : -1;
+}
+
+int OrphanAttachmentNumber(std::string_view id, int base) {
+    for (const Custom &custom : customs) {
+        if (custom.orphan && custom.id == id) {
+            return custom.attachment ? kCustomFirst + static_cast<int>(&custom - customs.data()) : -1;
+        }
+    }
+    const int number = kCustomFirst + static_cast<int>(customs.size());
+    if (number >= kCustomEnd || !ValidId(id) || Find(id) != nullptr || KindOf(base) != Kind::Attachment || base >= kCustomFirst ||
+        base - ITEM_ATTACH_START >= static_cast<int>(std::size(AttachList))) {
+        return -1;
+    }
+    // Its base in all but its id: the base's row, icon and message, so it shows the base's name from the game's own files.
+    Custom orphan{.id = std::string(id), .orphan = true};
+    orphan.attachment = AttachList[base - ITEM_ATTACH_START];
+    orphan.attachment->item_no = static_cast<s16>(number);
+    orphan.base = base;
+    orphan.roll = AttachmentRoll(base);
+    if (const char *model = ITEM_NAME_TBL_NEW[CommonIndex(base)]; model != nullptr) {
+        orphan.model = model;
+    }
+    orphan.common = ComItemInfo[CommonIndex(base)];
+    orphan.common.index = -1;
+    orphan.price = PriceList[CommonIndex(base)];
+    customs.push_back(orphan);
+    Register(CustomDef(number, customs.back()));
+    return number;
 }
 
 int WeaponBase(int number) {
@@ -1411,7 +1610,7 @@ Kind KindOf(int number) {
     number = Definition(number);
     if (number >= kCustomFirst) {
         const Custom *custom = CustomAt(number);
-        return custom == nullptr ? Kind::None : custom->weapon ? Kind::Weapon : Kind::Item;
+        return custom == nullptr ? Kind::None : custom->weapon ? Kind::Weapon : custom->attachment ? Kind::Attachment : Kind::Item;
     }
     if (number >= ITEM_WEAPON_START) {
         return Kind::Weapon;
@@ -1466,6 +1665,15 @@ const ItemText *CustomText(int number, std::string_view language) {
         }
     }
     return &custom->text.begin()->second;
+}
+
+int OrphanBaseMessage(int id, bool system) {
+    const int     offset = system ? 100 : 500;
+    const Custom *custom = CustomAt(Definition(id - offset));
+    if (custom == nullptr || !custom->orphan || custom->base < 0) {
+        return -1;
+    }
+    return ComItemInfo[CommonIndex(custom->base)].msg + offset;
 }
 
 short *CustomMessage(int id, bool system) {

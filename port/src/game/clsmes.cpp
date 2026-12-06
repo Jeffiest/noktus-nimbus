@@ -1075,6 +1075,13 @@ short *ClsMes::GetTextLineDataTop(int line) {
         return text;
     }
 
+    // An orphan weapon or attachment is named as its base.
+    if (const int base = item::OrphanBaseMessage(line, this->buff == SystemMes); base >= 0) {
+        if (short *text = FindMessage(this->buff, base)) {
+            return text;
+        }
+    }
+
     return item::CustomMessage(line, this->buff == SystemMes);
 }
 
@@ -1093,6 +1100,11 @@ short *ClsMes::GetTextLineDataTop_system(int line) {
         if (line == body[i * 2 + 1]) {
             return &body[count + body[i * 2 + 2]];
         }
+    }
+
+    // An orphan weapon or attachment is named as its base (whose id is retail's, so this asks once).
+    if (const int base = item::OrphanBaseMessage(line, true); base >= 0) {
+        return GetTextLineDataTop_system(base);
     }
 
     return item::CustomMessage(line, true);

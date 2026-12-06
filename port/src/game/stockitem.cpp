@@ -22,7 +22,8 @@ int asort_top_type__3 = 1;
 int sort_table__3[9] = {9, 0, 1, 2, 3, 4, 5, 6, 7};
 
 /** Maps each AttachKind to its current stock sort priority. */
-int asort_table__3[5] = {5, 1, 2, 3, 4};
+// A sixth for ATTACHKIND_OTHER, which retail read past the table's end (a number of no kind, like the blank 110).
+int asort_table__3[6] = {5, 1, 2, 3, 4, 5};
 
 /**
  * Contains the slot limits for each stock inventory section.
@@ -46,7 +47,6 @@ constexpr int kUnsortedAttachPriority = 5;
  * Compares two attachments with the current stock sort order.
  */
 int CompChargeAttach(const ATTACH_LIST &first, const ATTACH_LIST &second) {
-    // ATTACHKIND_OTHER (5) indexes one past asort_table__3, into whatever global follows it.
     int first_priority = asort_table__3[GetAttachKind(first.item_no)];
     int second_priority = asort_table__3[GetAttachKind(second.item_no)];
 
@@ -192,7 +192,7 @@ int CStockItem::SearchItem(int item_no) {
 
     if (item::KindOf(item_no) == item::Kind::Weapon) {
         found = std::ranges::contains(this->weapons, item_no, &WEAPON_HAVE::item_no);
-    } else if (item_no >= ITEM_ATTACH_START && item_no < ITEM_DUNGEON_START) {
+    } else if (item::KindOf(item_no) == item::Kind::Attachment) {
         found = std::ranges::contains(this->attachments, item_no, &ATTACH_LIST::item_no);
     } else if (IsStoredItem(item_no)) {
         found = std::ranges::contains(this->dungeon_items, item_no);

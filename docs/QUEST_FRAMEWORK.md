@@ -159,7 +159,7 @@ steps when not, and the steps after it either way.
 | `"back"`, `"close"` | Back a page, or end the conversation; the pages said before it are pushed first, and the steps after it are not run. `say_then_close` ends after a page. |
 | `{"stage": "asked"}` | Moves the quest on. |
 | `{"set_var": "paid", "value": 1}`, `{"add_var": "times", "value": 1}` | |
-| `{"give_item": "id", "then": [...], "else": [...]}` | `else` where there is no room. |
+| `{"give_item": "id", "then": [...], "else": [...]}` | A bag item, a weapon or an attachment (vanilla or a pack's); `else` where there is no room (the bag, the character's ten weapons, forty attachments). |
 | `{"take_item": "id", "then": [...], "else": [...]}`, `{"take_money": 100, ...}` | `else` where the player has none, or too little. |
 | `{"give_money": 100}` | |
 | `{"say_talk_line": 42, "or": "name"}` | A page of the NPC's own talk line, message 42 of the conversation's message file (villager k's lines start at 20 + 20k), with its codes and names as the game shows them; `or`, a text for a town whose file has no such line (left out: no page). |

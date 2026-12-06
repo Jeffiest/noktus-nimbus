@@ -153,6 +153,14 @@ public:
             status->GetItem(item, 0);
             return true;
         }
+        if (item::KindOf(item) == item::Kind::Attachment) {
+            // Among the attachments carried, forty at most; a value-rolling one comes with the least value, as a prize's does.
+            if (status->CheckItemGet(item) == 2) {
+                return false;
+            }
+            status->GetItem(item, 0);
+            return true;
+        }
         return false;
     }
 

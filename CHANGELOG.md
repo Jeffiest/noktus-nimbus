@@ -30,6 +30,10 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
   what it builds up from and into. It has its base's special behaviours (Steve's talk, the Lamb's Sword's last stand, a gun's
   firing...) unless it gives its own; these stay with the weapon, while abilities move to others through synthesis spheres. A save keeps a
   mod's weapon as its base for the game itself, and it comes back as itself when the mod is on; without the mod it plays as its base.
+- Mods can add attachments: each from a document naming a vanilla attachment as its base (its icon and kind for now), with its
+  own name, stats, elements, monster bonuses, abilities, and a stat it rolls a bonus into as the stat attachments do. They come
+  from dungeon chests, fishing prizes and quests, and a save keeps them as their base for the game itself.
+- Quest documents can give attachments.
 - Mods can add to the weapons' build-up chart without undoing each other: each mod adds, changes or removes single links (this weapon
   builds up into that one, needing these stats), so mods whose weapons build from or into the same weapon all keep theirs. A weapon may
   have any number of targets, and the build-up list scrolls past five. A link that would let a weapon build back into itself is left out,

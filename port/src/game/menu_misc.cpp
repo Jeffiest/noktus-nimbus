@@ -1484,8 +1484,8 @@ int CheckItemThrow(int *items, int *values) {
                 items[i + 4] = item_no;
             }
 
-            if (values != nullptr && item_no >= ITEM_ATTACH_STAT_START && item_no < ITEM_ATTACH_GEM_START) {
-                values[i + 4] = (&attachments[i + 40].item_no)[item_no - ITEM_ATTACH_STAT_START + 4];
+            if (values != nullptr && item::AttachmentRoll(item_no) >= 0) {
+                values[i + 4] = (&attachments[i + 40].item_no)[item::AttachmentRoll(item_no) + 4];
             }
 
             if (values != nullptr && item_no == ITEM_ATTACH_SYNTHESIS_SPHERE) {

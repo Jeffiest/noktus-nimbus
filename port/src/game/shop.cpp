@@ -634,8 +634,8 @@ void ShopIconMove::IconAutoMoveDraw() {
                 num = data.param[1];
             }
 
-            if (item >= ITEM_ATTACH_STAT_START && item < ITEM_ATTACH_GEM_START) {
-                num = data.param[item - ITEM_ATTACH_STAT_START + 4];
+            if (item::AttachmentRoll(item) >= 0) {
+                num = data.param[item::AttachmentRoll(item) + 4];
             }
 
             DrawIconParts(item, pos_x, pos_y, 0, 0x280, 0x80, num);
@@ -2482,8 +2482,8 @@ void ChargeShopBoardDraw(int x, int y, int alpha) {
             for (i = 0; i < 30; i++) {
                 items[i] = ShopStockPt->attachments[i].item_no;
 
-                if (items[i] >= ITEM_ATTACH_STAT_START && items[i] < ITEM_ATTACH_GEM_START) {
-                    values[i] = ShopStockPt->attachments[i].status[items[i] - ITEM_ATTACH_STAT_START];
+                if (item::AttachmentRoll(items[i]) >= 0) {
+                    values[i] = ShopStockPt->attachments[i].status[item::AttachmentRoll(items[i])];
                 } else if (items[i] == ITEM_ATTACH_SYNTHESIS_SPHERE) {
                     values[i] = ShopStockPt->attachments[i].sphere_weapon_no;
                 } else {
@@ -2781,7 +2781,8 @@ void ShopSpecialFunc() {
 } // namespace
 
 s32 sort_table[9] = {9, 0, 1, 2, 3, 4, 5, 6, 7};
-s32 asort_table[5] = {5, 1, 2, 3, 4};
+// A sixth for ATTACHKIND_OTHER, which retail read past the table's end (a number of no kind, like the blank 110).
+s32 asort_table[6] = {5, 1, 2, 3, 4, 5};
 s32 sort_top_type = ITEM_SORT_FOOD;
 s32 asort_top_type = 1;
 
@@ -3076,8 +3077,8 @@ void DrawItemShopBoard2(int x, int y, int alpha) {
         int item = ShopListPt[i].item_no;
         int num = 0;
 
-        if (item >= ITEM_ATTACH_STAT_START && item < ITEM_ATTACH_GEM_START) {
-            num = ShopListPt[i].data.param[item - ITEM_ATTACH_STAT_START + 4];
+        if (item::AttachmentRoll(item) >= 0) {
+            num = ShopListPt[i].data.param[item::AttachmentRoll(item) + 4];
         }
 
         if (item == ITEM_ATTACH_SYNTHESIS_SPHERE) {
@@ -3747,8 +3748,8 @@ void ItemShopGoodInitialize(int shop_no) {
                 case BOARD_PAGE_ATTACH:
                     AttachDataListToHaveCopy(item_no, &ShopListPt[i].data.attach);
 
-                    if (item_no >= ITEM_ATTACH_STAT_START && item_no < ITEM_ATTACH_GEM_START) {
-                        ShopListPt[i].data.param[item_no - ITEM_ATTACH_STAT_START + 4] = 1;
+                    if (item::AttachmentRoll(item_no) >= 0) {
+                        ShopListPt[i].data.param[item::AttachmentRoll(item_no) + 4] = 1;
                     }
 
                     break;
@@ -4829,7 +4830,7 @@ int ItemShopKey2() {
                             value = ShopListPt[pos].data.weapon.level;
                         }
 
-                        if (item_no >= ITEM_ATTACH_STAT_START && item_no < ITEM_ATTACH_GEM_START) {
+                        if (item::AttachmentRoll(item_no) >= 0) {
                             list = &ShopListPt[pos].data.attach;
                             value = GetAttachVolumeForMsg(list);
                         }

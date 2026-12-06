@@ -84,7 +84,8 @@ int sort_table[9] = {9, 0, 1, 2, 3, 4, 5, 6, 7};
 int sort_top_type = ITEM_SORT_FOOD;
 
 /** Rank of each attachment kind in the attachment board sort, rebuilt before each sort pass. */
-int asort_table[5] = {5, 1, 2, 3, 4};
+// A sixth for ATTACHKIND_OTHER, which every empty slot is: retail read past the table's end before setting its rank.
+int asort_table[6] = {5, 1, 2, 3, 4, 5};
 
 /** Attachment kind the attachment board sort places first. */
 int asort_top_type = 1;
@@ -849,7 +850,7 @@ void DrawAttachNumberOrWeapon(int x, int y, int top, int bottom, int item_no, in
 
     TexManager.GetTexture("wepicon", -1);
 
-    if (0 < value && item_no >= ITEM_ATTACH_STAT_START && item_no < ITEM_ATTACH_GEM_START) {
+    if (0 < value && item::AttachmentRoll(item_no) >= 0) {
         const int number_x = x + 12;
         int       draw_y = y + 10;
         u = (value - 1) * 0x12 + 0x84;
@@ -1768,8 +1769,8 @@ void CommonIconDraw(int page, int count, int x, int y, int top, int bottom, int 
             for (int i = 0; i < count; i++) {
                 const int id = attach[i].item_no;
 
-                if (id >= ITEM_ATTACH_STAT_START && id < ITEM_ATTACH_GEM_START) {
-                    value = attach[i].status[id - ITEM_ATTACH_STAT_START];
+                if (item::AttachmentRoll(id) >= 0) {
+                    value = attach[i].status[item::AttachmentRoll(id)];
                 }
 
                 if (id == ITEM_ATTACH_SYNTHESIS_SPHERE) {
@@ -2443,6 +2444,9 @@ void SeitonItemBoard(ITEM_PACK *items) {
 }
 
 int GetAttachKind(int item_no) {
+    // A custom attachment sorts as its base.
+    item_no = item::AttachmentBase(item_no);
+
     if (item_no >= ITEM_ATTACH_START && item_no < ITEM_ATTACH_ATTACK) {
         return ATTACHKIND_ELEMENT;
     }

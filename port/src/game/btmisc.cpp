@@ -170,7 +170,8 @@ void getAtraToSaveData(int atra, int atra_no, CSaveData *save, int dungeon, int 
 }
 
 int createAttachVolume(int item_no, [[maybe_unused]] int dungeon) {
-    if (item_no < ITEM_ATTACH_STAT_START || item_no > ITEM_ATTACH_MAGICAL_POWER) {
+    // Only an attachment that rolls a value (retail's stat attachments, a custom one's roll) gets one.
+    if (item::AttachmentRoll(item_no) < 0) {
         return 0;
     }
 

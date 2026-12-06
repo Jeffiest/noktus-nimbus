@@ -10,6 +10,7 @@
 #include "dun/gameloop.hpp"
 #include "gameutil.hpp"
 #include "hitvalue.hpp"
+#include "item/host.hpp"
 #include "mathutil.hpp"
 #include "mglib.hpp"
 #include "rect.hpp"
@@ -60,12 +61,15 @@ void CRandomItem::Draw() {
                     break;
             }
 
-            if (item_no[i] >= ITEM_ATTACH_START && item_no[i] < ITEM_ATTACH_ELEMENT_END) {
+            // A custom attachment lies there as its base.
+            const int sprite_no = item::KindOf(item_no[i]) == item::Kind::Attachment ? item::AttachmentBase(item_no[i]) : item_no[i];
+
+            if (sprite_no >= ITEM_ATTACH_START && sprite_no < ITEM_ATTACH_ELEMENT_END) {
                 texel_x = 0;
                 texel_y = 0x80;
             }
 
-            if (item_no[i] >= ITEM_ATTACH_SLAYER_START && item_no[i] < ITEM_ATTACH_SLAYER_END) {
+            if (sprite_no >= ITEM_ATTACH_SLAYER_START && sprite_no < ITEM_ATTACH_SLAYER_END) {
                 texel_x = 0x40;
                 texel_y = 0x80;
             }

@@ -1892,6 +1892,9 @@ ITEM_DATA *GetItemData(int item_no) {
 }
 
 ATTACH_DATA *GetAttachData(int item_no) {
+    if (item_no >= item::kCustomFirst) {
+        return item::CustomAttachData(item_no);
+    }
     COM_ITEM_INFO *info = GetCommonItemInfo(item_no);
     if (info == nullptr || info->kind != ITEMKIND_ATTACH || info->index < 0 || std::cmp_greater_equal(info->index, std::size(AttachList))) {
         return nullptr;

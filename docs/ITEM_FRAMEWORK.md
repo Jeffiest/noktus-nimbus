@@ -298,6 +298,50 @@ ask for by number; a custom weapon has its base's, and its document's `traits` m
 A trait the document leaves out is the base's; one it doesn't know is reported. Retail's quirk stays: Thirst both doubles
 water drain and gives 10 water on a kill.
 
+## Custom attachments
+
+A pack adds an attachment with a document of its own, `gameplay/items/attachments/<namespace>.<name>.json`:
+
+```json
+{
+  "schema_version": 2,
+  "kind": "attachment",
+  "id": "gems:ice_shard",
+  "base": "vanilla:attach_ice",
+  "stats": { "attack": 2 },
+  "elements": { "ice": 6 },
+  "families": { "marine": 4 },
+  "roll": "speed",
+  "abilities": ["durable"],
+  "text": { "en_gb": { "name": "Ice Shard", "description": "Cold, and it keeps\na blade whole." } }
+}
+```
+
+- **The base**, a vanilla attachment (not the synthesis sphere, whose values come from a weapon), is the custom one in all
+  it doesn't state: its sort kind (element, stat, gem or slayer), icon, price and pickup model, and every value left out.
+  `stats` takes `attack`, `endurance`, `speed`, `magic` (0 to 999), `elements` and `families` by name (0 to 99), `text` as
+  a custom item's (a description breaks its lines with `\n`, as the game's do). The file's name is the ID with `.` for
+  `:`; an ID a custom item or weapon already has is left out.
+- **`roll`:** the stat (`attack`, `endurance`, `speed` or `magic`) a value of 1 to 3 is rolled into when it is obtained, as
+  retail's stat attachments' are (by where it came from: a floor, a chest, a shop, a script); a stat attachment's base
+  rolls into its own stat unless `roll` is `null`. The value shows over its icon and in its help text (`item::AttachmentRoll`);
+  as on retail's, the rolled stat has no other value: `stats` giving it one is refused, and a base's own value in it (a
+  gem's) is left out.
+- **`abilities`** by name, as a weapon's: they count while it is attached and stay with the weapon at its level-up, as a
+  synthesis sphere's do (`AttachmentAbilities`). Opposed pairs are refused.
+- **Numbers** come from the custom range with the items and weapons; `GetCommonItemInfo` (an attachment, the base's icon),
+  `GetAttachData` (its own row, numbered as itself), `item::KindOf` an attachment, its sort kind its base's
+  (`GetAttachKind`), storage finds it, and its pickup message is an attachment's.
+- **Getting them:** dungeon loot and fishing prizes name items by ID, so they take custom attachments as they are;
+  quest documents' `give_item` gives attachments too; shops wait for the shop stock documents.
+- **Saves:** `save.dat` holds a custom attachment as its base, with its own values in its copy, wherever it lies (carried,
+  in storage, in a hole of a character's or a stored weapon); `chronicle.dat`'s `WATT` chunk says which were custom, and
+  loading gives them their numbers back. A synthesis sphere made from a custom weapon is held in `save.dat` as made from
+  that weapon's base, and the chunk gives it back too. Without its pack an attachment plays as its base under the base's
+  name (wherever the game names it, by its row or its number: `item::OrphanBaseMessage`), with its own values, and is saved
+  under its own ID until the pack returns. Orphan weapons are named the same way.
+- Not yet: its own icon (weapon framework step 6).
+
 ## Copies
 
 An item whose document declares `state`, names to the numbers a new copy starts with, keeps state of

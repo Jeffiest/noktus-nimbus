@@ -1100,7 +1100,8 @@ int BtGetGateKey_Loop() {
 void BtGetAttach_Init(int dungeon, int item_no) {
     int volume = 0;
 
-    if (item_no >= ITEM_ATTACH_START && item_no < ITEM_ATTACH_SLAYER_END) {
+    // A custom attachment too (createAttachVolume rolls only for one that rolls).
+    if ((item_no >= ITEM_ATTACH_START && item_no < ITEM_ATTACH_SLAYER_END) || item::KindOf(item_no) == item::Kind::Attachment) {
         volume = createAttachVolume(item_no, dungeon);
     }
 

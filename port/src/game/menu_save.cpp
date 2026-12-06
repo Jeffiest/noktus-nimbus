@@ -16,6 +16,7 @@
 #include "editatra.hpp"
 #include "fishing/host.hpp"
 #include "gamepad.hpp"
+#include "item/host.hpp"
 #include "itemdata.hpp"
 #include "localize/localize.hpp"
 #include "mainitemmodel.hpp"
@@ -1403,7 +1404,7 @@ int PlayerAllItemCheck(int item) {
 }
 
 s32 GetAddAttachItem(s32 item_no) {
-    return ((item_no >= ITEM_ATTACH_STAT_START) && (item_no < ITEM_ATTACH_GEM_START)) ? 1 : 0;
+    return item::AttachmentRoll(item_no) >= 0 ? 1 : 0;
 }
 
 int TransWepNo(int weapon_no) {

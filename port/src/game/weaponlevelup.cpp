@@ -17,6 +17,7 @@
 #include "itemdata.hpp"
 #include "mainselect.hpp"
 #include "menu_draw.hpp"
+#include "menu_dungeon.hpp"
 #include "menu_inventory.hpp"
 #include "menu_misc.hpp"
 #include "menuitemstep.hpp"
@@ -124,11 +125,9 @@ void WeaponLevelUpValueCalc(WEAPON_HAVE *src, WEAPON_HAVE *dst, int levels, int 
 
                     if (attach->item_no == ITEM_ATTACH_SYNTHESIS_SPHERE) {
                         synth_count++;
-
-                        if (attach->sphere_flags != 0 && attach->sphere_flags != 1) {
-                            flags |= attach->sphere_flags;
-                        }
                     }
+
+                    flags |= AttachmentAbilities(*attach);
                 }
             }
         }
@@ -292,11 +291,9 @@ void CWeaponLevelUp::SetLevelUpValue(WEAPON_HAVE *have, CCharacter *character, C
 
                 if (attach->item_no == ITEM_ATTACH_SYNTHESIS_SPHERE) {
                     synthesis_count++;
-
-                    if (attach->sphere_flags != 0 && attach->sphere_flags != 1) {
-                        flags |= attach->sphere_flags;
-                    }
                 }
+
+                flags |= AttachmentAbilities(*attach);
             }
         }
     }
@@ -360,8 +357,8 @@ void CWeaponLevelUp::SetLevelUpValue(WEAPON_HAVE *have, CCharacter *character, C
             attachment_icons[icon_count] = preview.attach[slot].item_no;
             attachment_values[icon_count] = 0;
 
-            if (attachment_icons[icon_count] >= ITEM_ATTACH_STAT_START && attachment_icons[icon_count] < ITEM_ATTACH_GEM_START) {
-                attachment_values[icon_count] = preview.attach[slot].status[preview.attach[slot].item_no - ITEM_ATTACH_STAT_START];
+            if (item::AttachmentRoll(attachment_icons[icon_count]) >= 0) {
+                attachment_values[icon_count] = preview.attach[slot].status[item::AttachmentRoll(preview.attach[slot].item_no)];
             }
 
             if (attachment_icons[icon_count] == ITEM_ATTACH_SYNTHESIS_SPHERE) {
@@ -485,9 +482,7 @@ void CWeaponLevelUp::SetStatusBreak(WEAPON_HAVE *have, CCharacter *character, CW
 
             AttachMentValuePlus(&total, &have->attach[i], scale);
 
-            if (weapon->attach[i].item_no == ITEM_ATTACH_SYNTHESIS_SPHERE && weapon->attach[i].sphere_flags != 0 && weapon->attach[i].sphere_flags != 1) {
-                flags |= weapon->attach[i].sphere_flags;
-            }
+            flags |= AttachmentAbilities(weapon->attach[i]);
         }
     }
 

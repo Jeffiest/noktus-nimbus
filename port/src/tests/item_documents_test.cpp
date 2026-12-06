@@ -30,6 +30,8 @@
 #include "itemdata.hpp"
 #include "menu_inventory.hpp"
 #include "mainselect.hpp"
+#include "menu_draw.hpp"
+#include "menu_dungeon.hpp"
 #include "menu_misc.hpp"
 #include "platform/datapacks.hpp"
 #include "platform/paths.hpp"
@@ -107,6 +109,22 @@ nlohmann::json FrostDagger(const std::string &id = "blades:frost_dagger") {
         {"families", {{"marine", 10}}},
         {"exp", {{"base", 30}, {"per_level", 2}}},
         {"text", {{"en_gb", {{"name", "Frost Dagger"}, {"description", "Cold to the touch."}}}}},
+    };
+}
+
+// A custom attachment's document: an Ice Shard from the Ice attachment.
+nlohmann::json IceShard(const std::string &id = "gems:ice_shard") {
+    return {
+        {"schema_version", 2},
+        {"kind", "attachment"},
+        {"id", id},
+        {"base", "vanilla:attach_ice"},
+        {"stats", {{"attack", 2}}},
+        {"elements", {{"ice", 6}}},
+        {"families", {{"marine", 4}}},
+        {"roll", "speed"},
+        {"abilities", {"durable"}},
+        {"text", {{"en_gb", {{"name", "Ice Shard"}, {"description", "Cold."}}}}},
     };
 }
 
@@ -801,6 +819,180 @@ TEST_F(ItemDocuments, ASealedWeaponIsSealedUntilItsFlagIsSet) {
     save.SetGameFlag(0x30, 1);
     EXPECT_FALSE(WeaponSealed(ITEM_WEAPON_SERPENT_SWORD));
     SaveData = saved;
+}
+
+TEST_F(ItemDocuments, ACustomAttachmentIsItsBasesRowWithWhatItsDocumentStates) {
+    Pack("gems", "attachments/gems.ice_shard.json", IceShard());
+    Order(R"("gems")");
+    const item::Def *def = item::Find("gems:ice_shard");
+    ASSERT_NE(def, nullptr);
+    const int number = def->number;
+    EXPECT_EQ(item::KindOf(number), item::Kind::Attachment);
+    EXPECT_EQ(item::AttachmentBase(number), ITEM_ATTACH_ICE);
+    EXPECT_EQ(item::AttachmentRoll(number), 2) << "speed";
+    EXPECT_EQ(item::AttachmentRoll(ITEM_ATTACH_ENDURANCE), 1) << "retail's stat attachments roll into their own stat";
+    EXPECT_EQ(item::AttachmentRoll(ITEM_ATTACH_FIRE), -1);
+    const ATTACH_DATA *row = GetAttachData(number);
+    ASSERT_NE(row, nullptr);
+    EXPECT_EQ(row->attack, 2);
+    EXPECT_EQ(row->elem[1], 6);
+    EXPECT_EQ(row->vs_monster[2], 4);
+    EXPECT_EQ(row->sphere_flags, WEAPONFLAG_DURABLE);
+    EXPECT_EQ(GetItemData(number), nullptr);
+    EXPECT_EQ(GetWeaponData(number), nullptr);
+    const COM_ITEM_INFO *info = GetCommonItemInfo(number);
+    ASSERT_NE(info, nullptr);
+    EXPECT_EQ(info->kind, ITEMKIND_ATTACH);
+    EXPECT_EQ(info->icon_index, GetCommonItemInfo(ITEM_ATTACH_ICE)->icon_index);
+    EXPECT_EQ(info->msg, number) << "its own name and description";
+    EXPECT_EQ(GetAttachKind(number), GetAttachKind(ITEM_ATTACH_ICE));
+    ASSERT_NE(item::ModelName(number), nullptr) << "a chest would put it aside for a Peridot";
+    EXPECT_STREQ(item::ModelName(number), item::ModelName(ITEM_ATTACH_ICE));
+    ASSERT_NE(def->Get<item::Attachment>(), nullptr);
+    EXPECT_EQ(def->Get<item::Attachment>()->attack, 2);
+
+    // Its abilities count while attached, as a sphere's do; a vanilla attachment carries none.
+    ATTACH_LIST held{};
+    std::memcpy(&held, row, sizeof(held));
+    EXPECT_EQ(AttachmentAbilities(held), WEAPONFLAG_DURABLE);
+    ATTACH_LIST gem{};
+    std::memcpy(&gem, GetAttachData(ITEM_ATTACH_GARNET), sizeof(gem));
+    EXPECT_EQ(AttachmentAbilities(gem), 0);
+    ATTACH_LIST sphere{.item_no = ITEM_ATTACH_SYNTHESIS_SPHERE, .sphere_flags = WEAPONFLAG_STEAL};
+    EXPECT_EQ(AttachmentAbilities(sphere), WEAPONFLAG_STEAL);
+}
+
+TEST_F(ItemDocuments, ACustomAttachmentPickedUpRollsIntoItsStat) {
+    alignas(64) static CSaveData save;
+    CSaveData *const             saved = SaveData;
+    save.Initialize();
+    SaveData = &save;
+    Pack("gems", "attachments/gems.ice_shard.json", IceShard());
+    Order(R"("gems")");
+    const int number = item::Find("gems:ice_shard")->number;
+    save.GetDngStatus()->GetItem(number, 3);
+    const auto *carried = reinterpret_cast<ATTACH_LIST *>(save.GetDngStatus()->consumable_items);
+    const auto  held = std::ranges::find(carried, carried + 43, number, &ATTACH_LIST::item_no);
+    ASSERT_NE(held, carried + 43);
+    EXPECT_EQ(held->status[2], 3) << "its roll's stat, speed";
+    EXPECT_EQ(held->status[0], 2) << "its own attack";
+    EXPECT_EQ(GetAttachVolumeForMsg(const_cast<ATTACH_LIST *>(held)), 3);
+    SaveData = saved;
+}
+
+TEST_F(ItemDocuments, ACustomAttachmentThatCannotBeReadIsLeftOutAndTold) {
+    nlohmann::json sphere = IceShard("gems:sphere");
+    sphere["base"] = "vanilla:attach_synthesis_sphere";
+    nlohmann::json roll = IceShard("gems:roll");
+    roll["roll"] = "luck";
+    nlohmann::json pair = IceShard("gems:pair");
+    pair["abilities"] = {"fragile", "durable"};
+    nlohmann::json glow = IceShard("gems:glow");
+    glow["glow"] = 1;
+    nlohmann::json both = IceShard("gems:both");
+    both["stats"]["speed"] = 5;
+    Pack("gems", "attachments/gems.both.json", both);
+    nlohmann::json garnet_roll = IceShard("gems:garnet_roll");
+    garnet_roll["base"] = "vanilla:attach_garnet";
+    garnet_roll["roll"] = "attack";
+    garnet_roll.erase("stats");
+    Pack("gems", "attachments/gems.garnet_roll.json", garnet_roll);
+    Pack("gems", "attachments/gems.sphere.json", sphere);
+    Pack("gems", "attachments/gems.roll.json", roll);
+    Pack("gems", "attachments/gems.pair.json", pair);
+    Pack("gems", "attachments/gems.glow.json", glow);
+    testing::internal::CaptureStderr();
+    Order(R"("gems")");
+    const std::string said = testing::internal::GetCapturedStderr();
+    EXPECT_EQ(item::Find("gems:sphere"), nullptr);
+    EXPECT_EQ(item::Find("gems:roll"), nullptr);
+    EXPECT_EQ(item::Find("gems:pair"), nullptr);
+    EXPECT_NE(item::Find("gems:glow"), nullptr);
+    EXPECT_TRUE(said.contains("nor the synthesis sphere")) << said;
+    EXPECT_TRUE(said.contains("roll is not")) << said;
+    EXPECT_TRUE(said.contains("an opposed pair")) << said;
+    EXPECT_TRUE(said.contains("fields this version does not read: glow")) << said;
+    EXPECT_EQ(item::Find("gems:both"), nullptr);
+    // A gem's own attack under an attack roll: left out, not refused.
+    const item::Def *garnet = item::Find("gems:garnet_roll");
+    ASSERT_NE(garnet, nullptr);
+    EXPECT_EQ(GetAttachData(garnet->number)->attack, 0);
+    EXPECT_TRUE(said.contains("a stat it rolls into can't have a stated value too")) << said;
+}
+
+TEST_F(ItemDocuments, ASaveHoldsACustomAttachmentAsItsBaseAndGetsItBack) {
+    alignas(64) static CSaveData save;
+    alignas(64) static CSaveData image;
+    CSaveData *const             saved = SaveData;
+    const fs::path               root = directory / "save";
+    fs::create_directories(root);
+    const fs::path previous_root = PathsSaveRoot();
+    PathsSetSaveRoot(root);
+    fs::create_directories(save::SaveSlotDirectory(1));
+    Pack("gems", "attachments/gems.ice_shard.json", IceShard());
+    Pack("gems", "weapons/blades.frost_dagger.json", FrostDagger());
+    Order(R"("gems")");
+    int shard = item::Find("gems:ice_shard")->number;
+    int dagger = item::Find("blades:frost_dagger")->number;
+
+    save.Initialize();
+    SaveData = &save;
+    auto *carried = reinterpret_cast<ATTACH_LIST *>(save.GetDngStatus()->consumable_items);
+    carried[2].item_no = static_cast<s16>(shard);
+    carried[2].status[2] = 3;
+    save.GetStockItem()->attachments[4].item_no = static_cast<s16>(shard);
+    save.GetDngStatus()->chara_weapons[0][1].attach[2].item_no = static_cast<s16>(shard);
+    // A sphere made from the custom weapon.
+    carried[5] = {.item_no = ITEM_ATTACH_SYNTHESIS_SPHERE, .sphere_weapon_no = static_cast<s16>(dagger)};
+    std::memcpy(static_cast<void *>(&image), &save, sizeof(CSaveData));
+    save::ExtensionPrepare(image);
+    const auto *written = reinterpret_cast<ATTACH_LIST *>(image.GetDngStatus()->consumable_items);
+    EXPECT_EQ(written[2].item_no, ITEM_ATTACH_ICE) << "save.dat holds the base";
+    EXPECT_EQ(written[2].status[2], 3) << "with its own values";
+    EXPECT_EQ(image.GetStockItem()->attachments[4].item_no, ITEM_ATTACH_ICE);
+    EXPECT_EQ(image.GetDngStatus()->chara_weapons[0][1].attach[2].item_no, ITEM_ATTACH_ICE);
+    EXPECT_EQ(written[5].sphere_weapon_no, ITEM_WEAPON_DAGGER) << "a sphere of a custom weapon, as of its base";
+    const std::span<const char> bytes(reinterpret_cast<const char *>(&image), sizeof(CSaveData));
+    save::ExtensionSeal(bytes);
+    ASSERT_TRUE(save::ExtensionSave(1, bytes, [] { return true; }));
+    const auto load = [&] {
+        std::memcpy(static_cast<void *>(&save), &image, sizeof(CSaveData));
+        save::ExtensionLoad(1, bytes);
+    };
+    load();
+    EXPECT_EQ(carried[2].item_no, shard);
+    EXPECT_EQ(save.GetStockItem()->attachments[4].item_no, shard);
+    EXPECT_EQ(save.GetDngStatus()->chara_weapons[0][1].attach[2].item_no, shard);
+    EXPECT_EQ(carried[5].sphere_weapon_no, dagger);
+
+    // Without the pack: orphans that play as their bases, saved again under their ids, and themselves when it returns.
+    Order("");
+    EXPECT_TRUE(save::ExtensionMissing(1, bytes));
+    load();
+    const int orphan = carried[2].item_no;
+    EXPECT_TRUE(item::IsOrphan(orphan));
+    EXPECT_EQ(item::KindOf(orphan), item::Kind::Attachment);
+    const int ice_msg = GetCommonItemInfo(ITEM_ATTACH_ICE)->msg;
+    EXPECT_EQ(item::OrphanBaseMessage(orphan + 100, true), ice_msg + 100) << "named as its base by its number too";
+    EXPECT_EQ(item::OrphanBaseMessage(orphan + 500, false), ice_msg + 500);
+    EXPECT_EQ(item::OrphanBaseMessage(ITEM_ATTACH_ICE + 100, true), -1);
+    EXPECT_EQ(save.GetStockItem()->attachments[4].item_no, orphan);
+    EXPECT_EQ(GetCommonItemInfo(orphan)->msg, GetCommonItemInfo(ITEM_ATTACH_ICE)->msg) << "the base's name";
+    EXPECT_TRUE(item::IsOrphan(carried[5].sphere_weapon_no));
+    std::memcpy(static_cast<void *>(&image), &save, sizeof(CSaveData));
+    save::ExtensionPrepare(image);
+    save::ExtensionSeal(bytes);
+    ASSERT_TRUE(save::ExtensionSave(1, bytes, [] { return true; }));
+    Order(R"("gems")");
+    shard = item::Find("gems:ice_shard")->number;
+    dagger = item::Find("blades:frost_dagger")->number;
+    load();
+    EXPECT_EQ(carried[2].item_no, shard);
+    EXPECT_EQ(carried[2].status[2], 3);
+    EXPECT_EQ(carried[5].sphere_weapon_no, dagger);
+
+    SaveData = saved;
+    PathsSetSaveRoot(previous_root);
 }
 
 TEST_F(ItemDocuments, APatchRetailCannotReadIsRefusedWhole) {

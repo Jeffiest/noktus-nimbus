@@ -37,6 +37,12 @@ void RegisterSaveChunk();
 void RegisterWeaponSaveChunk();
 
 /**
+ * Registers the custom attachments' chunk of the save's chronicle.dat (WATT): save.dat holds each custom attachment as its base
+ * and a sphere of a custom weapon as of its base, the chunk which were custom. Load does.
+ */
+void RegisterAttachmentSaveChunk();
+
+/**
  * Writes the tables' documents as compiled under directory/gameplay/, pretty-printed, as a starting
  * point for a datapack. Returns false when one cannot be written.
  */
@@ -132,6 +138,29 @@ game::ITEM_DATA *CustomItemData(int number);
  * A custom weapon's row of WeaponList's kind (its base's, with what its document states), or null.
  */
 game::WEAPON_DATA *CustomWeaponData(int number);
+
+/**
+ * A custom attachment's row of AttachList's kind (its base's, with what its document states), or null.
+ */
+game::ATTACH_DATA *CustomAttachData(int number);
+
+/**
+ * The vanilla attachment an attachment sorts, shows and is saved as: a custom attachment's base, a vanilla one itself; -1 for a
+ * custom number that is not an attachment.
+ */
+int AttachmentBase(int number);
+
+/**
+ * The stat (0 attack, 1 endurance, 2 speed, 3 magic) an attachment's value of 1 to 3 is rolled into when it is obtained: retail's
+ * stat attachments' own, a custom attachment's `roll`; -1 for none.
+ */
+int AttachmentRoll(int number);
+
+/**
+ * OrphanNumber for an attachment a loaded save holds whose definition is missing: its base in all but its id, so it plays as its
+ * base and is itself again once its definition returns. -1 once the numbers are used up.
+ */
+int OrphanAttachmentNumber(std::string_view id, int base);
 
 /**
  * The vanilla weapon a weapon is drawn, moved and ruled as: a custom weapon's base, a vanilla weapon itself; -1 for a custom
@@ -251,5 +280,11 @@ const ItemText *CustomText(int number, std::string_view language);
  * null for any other id.
  */
 short *CustomMessage(int id, bool system);
+
+/**
+ * For a message the game looks up by an orphan weapon's or attachment's number (its name at number + 100, its description at
+ * + 500), the base's message id it plays under; -1 for any other id.
+ */
+int OrphanBaseMessage(int id, bool system);
 
 } // namespace dc::item

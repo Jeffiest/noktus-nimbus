@@ -259,9 +259,7 @@ void WeaponAllValueSet(WEAPON_HAVE *weapon, WEAPON_HAVE *result, int full) {
 
         PlusAttachmentVolume(&total, &attaches[i], scale);
 
-        if (attaches[i].item_no == ITEM_ATTACH_SYNTHESIS_SPHERE && attaches[i].sphere_flags != 0 && attaches[i].sphere_flags != 1) {
-            flags |= attaches[i].sphere_flags;
-        }
+        flags |= AttachmentAbilities(attaches[i]);
     }
 
     result->flags = CheckWeaponOptionStatus(flags);
@@ -360,11 +358,17 @@ int SetAttachMentValue(int item_no, int slot, short level, ATTACH_LIST * /*unuse
         level = 3;
     }
 
-    if (held_no >= ITEM_ATTACH_ATTACK && held_no <= ITEM_ATTACH_MAGICAL_POWER) {
-        attach->status[held_no - ITEM_ATTACH_ATTACK] += level;
+    if (item::AttachmentRoll(held_no) >= 0) {
+        attach->status[item::AttachmentRoll(held_no)] += level;
     }
 
     return 0;
+}
+
+int AttachmentAbilities(const ATTACH_LIST &attach) {
+    // A sphere's carried abilities, and a custom attachment's own; 0 and 1 mean none, as retail's spheres have it.
+    const bool carries = attach.item_no == ITEM_ATTACH_SYNTHESIS_SPHERE || (attach.item_no >= item::kCustomFirst && item::KindOf(attach.item_no) == item::Kind::Attachment);
+    return carries && attach.sphere_flags != 0 && attach.sphere_flags != 1 ? attach.sphere_flags : 0;
 }
 
 int GetAttachVolumeForMsg(ATTACH_LIST *attach) {
@@ -372,8 +376,8 @@ int GetAttachVolumeForMsg(ATTACH_LIST *attach) {
         return 0;
     }
 
-    if (attach->item_no >= ITEM_ATTACH_STAT_START && attach->item_no < ITEM_ATTACH_GEM_START) {
-        return attach->status[attach->item_no - ITEM_ATTACH_STAT_START];
+    if (item::AttachmentRoll(attach->item_no) >= 0) {
+        return attach->status[item::AttachmentRoll(attach->item_no)];
     }
 
     if (attach->item_no == ITEM_ATTACH_SYNTHESIS_SPHERE) {

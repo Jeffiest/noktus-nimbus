@@ -39,6 +39,12 @@ int SetAttachMentValue(int item_no, int slot, short level, ATTACH_LIST *unused);
 int GetAttachVolumeForMsg(ATTACH_LIST *attach);
 
 /**
+ * The abilities an attachment adds to its weapon while attached, and for good at a level-up: a synthesis sphere's, a custom
+ * attachment's own (both in sphere_flags); 0 for any other.
+ */
+int AttachmentAbilities(const ATTACH_LIST &attach);
+
+/**
  * Opens the dungeon entrance menu for a dungeon and floor.
  */
 int InitDunEnterMenu(int texture_block, int dungeon, int requested_floor);
