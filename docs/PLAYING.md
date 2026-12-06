@@ -62,7 +62,8 @@ The launcher's Play page has a button that opens the save folder.
 - In a dungeon, the floor select shows the area's title card behind it for a few seconds.
 - In a window, the system can hold a frame for a moment every few seconds. If you notice it, try full screen.
 - The launcher doesn't update the game in the Flatpak. Flatpak updates it.
-- On a scaled Wayland desktop (SteamOS's Desktop Mode on a TV, say), the launcher's window may be only partly drawn and its
-  buttons may not respond. Starting it from a terminal may help: for the Linux download, `SDL_VIDEO_DRIVER=x11 ./noktus-launcher`;
-  for the Flatpak, `flatpak run --socket=x11 --env=SDL_VIDEO_DRIVER=x11 --command=noktus-launcher io.github.sirfancybacon.noktus-nimbus`.
+- On a scaled Wayland desktop (SteamOS's Desktop Mode on a TV, say), the Flatpak's launcher may be only partly drawn and its
+  buttons may not respond (the Linux download's launcher avoids it by itself from the version after 1.0.0-rc.3; on rc.3, start
+  it with `SDL_VIDEO_DRIVER=x11 ./noktus-launcher`). For the Flatpak, starting it from a terminal may help:
+  `flatpak run --socket=x11 --env=SDL_VIDEO_DRIVER=x11 --command=noktus-launcher io.github.sirfancybacon.noktus-nimbus`.
 - macOS isn't supported.

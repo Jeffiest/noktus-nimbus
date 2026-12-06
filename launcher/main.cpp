@@ -916,10 +916,20 @@ int SetupFromConsole(const char *disc, bool pack) {
 }
 
 int Run() {
+#if defined(__linux__)
+    // On a Wayland desktop the launcher draws through XWayland for now: on SteamOS's scaled Wayland desktop (a Steam Machine) it drew
+    // in a corner and took no clicks, which X11 fixes (docs/KNOWN_BUGS.md). Wayland is the fallback where there's no X server, and
+    // the player's own SDL_VIDEO_DRIVER still wins (a hint at normal priority yields to the environment). The game it starts is
+    // untouched: a hint isn't inherited.
+    if (SDL_getenv("WAYLAND_DISPLAY") != nullptr && SDL_getenv("DISPLAY") != nullptr) {
+        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "x11,wayland");
+    }
+#endif
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         std::fprintf(stderr, "launcher: %s\n", SDL_GetError());
         return 1;
     }
+    std::fprintf(stderr, "launcher: drawn through %s\n", SDL_GetCurrentVideoDriver());
     Launcher launcher;
     launcher.picked_lock = SDL_CreateMutex();
     launcher.places = FindPlaces();

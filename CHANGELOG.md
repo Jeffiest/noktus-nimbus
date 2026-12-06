@@ -61,6 +61,9 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
 
 ### Fixed
 
+- On a Wayland desktop (SteamOS's Desktop Mode, for example), the Linux download's launcher opens through
+  XWayland, where it works; on a scaled Wayland desktop it was drawn in a corner and couldn't be clicked. The Flatpak's still
+  needs starting from a terminal there (docs/PLAYING.md).
 - For modders: converted models open in Blender with their bones in the game's bind pose (they were placed wrongly, issue #6). Data set
   up before this keeps the old skins until the next data update sets it up again.
 - In the Flatpak, the launcher's Play no longer ends the game it has just started as the launcher closes.

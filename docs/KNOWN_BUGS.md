@@ -5,9 +5,12 @@ docs/PLAYING.md, "Known issues". A bug leaves this file when it is fixed (the ch
 
 ## The launcher on a Wayland desktop with display scaling (reported 2026-12-05)
 
-**Report.** A player on a Steam Machine (SteamOS, Desktop Mode), most likely on 1.0.0-rc.3's Linux ZIP: the launcher's
+**Report.** A player on a Steam Machine (SteamOS, Desktop Mode), on the Linux download (the version most likely 1.0.0-rc.3): the launcher's
 window opens, but its contents fill only part of it, and no button can be clicked. Only a photo of the screen so far; not
-reproduced.
+reproduced here. **The player confirmed (2026-12-05) that starting the launcher with `SDL_VIDEO_DRIVER=x11
+./noktus-launcher` fixes it.** So the fault lies in running on Wayland (SDL's Wayland backend, or how the launcher sizes
+and scales its window there), not in the launcher's drawing or input handling as such: X11 changes the window, its surface,
+its scaling and its input path all at once.
 
 **What is known** (from the code and SDL's documentation).
 
@@ -41,7 +44,8 @@ reproduced.
 - The launcher's own scaling by the content scale before the window exists is against SDL's advice for Wayland, but on
   its own it would make the interface too large and cropped, not drawn in a corner: worth correcting, not shown to be
   this bug.
-- A Steam Input pointer problem on Wayland is a less likely second cause for the clicks.
+- Less likely now: a Steam Input pointer problem, which would have to be specific to Wayland's pointer path, since the same
+  pointer clicks through XWayland.
 
 **Not checked.** None of this has run on Wayland: the development machine's desktop is X11 with no Wayland compositor.
 
@@ -56,9 +60,16 @@ reproduced.
    window within the display's usable bounds, and follow `SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED`.
 3. Check on X11 and Windows that nothing changes there.
 
-**Workaround to offer** (unconfirmed): run the launcher through XWayland. The Linux download: `SDL_VIDEO_DRIVER=x11
-./noktus-launcher`. The Flatpak, which on Wayland gets no X11 socket by itself (`--socket=fallback-x11`): `flatpak run
---socket=x11 --env=SDL_VIDEO_DRIVER=x11 --command=noktus-launcher io.github.sirfancybacon.noktus-nimbus`. Where the desktop
-scales X11 apps itself, the launcher then looks soft rather than sharp, but works.
+**Done for now (2026-12-05):** on a Wayland desktop with an X server, the launcher asks SDL for X11 first
+(`SDL_HINT_VIDEO_DRIVER` "x11,wayland" in `Run`, the player's own `SDL_VIDEO_DRIVER` winning), and its log says which it
+was drawn through. Checked on X11 with `WAYLAND_DISPLAY` set, not yet on a Wayland desktop (the player's confirmation is
+of the same SDL setting given by hand). The Flatpak on Wayland gets no X11 access (`--socket=fallback-x11`), so no `DISPLAY`:
+there it still runs on Wayland and needs the command below (the owner keeps fallback-x11, 2026-12-05). The real fix (the
+steps above) would let it run on Wayland again.
+
+**Workaround:** run the launcher through XWayland. The Linux download: `SDL_VIDEO_DRIVER=x11 ./noktus-launcher` (confirmed
+by the player). The Flatpak, which on Wayland gets no X11 socket by itself (`--socket=fallback-x11`): `flatpak run
+--socket=x11 --env=SDL_VIDEO_DRIVER=x11 --command=noktus-launcher io.github.sirfancybacon.noktus-nimbus` (not yet
+confirmed). Where the desktop scales X11 apps itself, the launcher is expected to look soft rather than sharp.
 
 The game's own window is not reported; it opens full screen at the display's size and was not looked at here.
