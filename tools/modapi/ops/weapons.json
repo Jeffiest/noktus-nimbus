@@ -672,7 +672,7 @@
       "callback": false,
       "owned": false,
       "declarative": null,
-      "example": "for _, weapon in ipairs(game.weapons.list()) do\n  print(weapon.id, weapon.owner, weapon.stats.attack, weapon.socket_count)\nend",
+      "example": "for _, weapon in ipairs(assert(game.weapons.list())) do\n  print(weapon.id, weapon.owner, weapon.stats.attack, weapon.socket_count)\nend",
       "moonmod_notes": "Dark Cloud: GetCommonItemInfo/GetWeaponData for 257..408 (kind ITEMKIND_WEAPON); Dark Chronicle: its loaded weapon tables plus g_weapons.",
       "source": "MoonMod docs/api/items-weapons.md#weapon-definitions-chronicle; chronicle_adapter.cpp ListWeapons; ports/chronicle-two/moonfactory-chronicle-two.patch ListWeapons",
       "confidence": "from_code"

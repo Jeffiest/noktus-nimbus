@@ -16,7 +16,7 @@ The overview, one line per operation with the build order, is [docs/MOD_API.md](
   `ops` files have to agree with it.
 - `usage.json`: how often each operation is called by the 24 mods and examples in MoonMod, counted 2026-11-29. The
   tiers in the overview come from it.
-- `check_ops.py` and `build_api.py`.
+- `check_ops.py`, `build_api.py` and `check_luau.py`.
 
 ## Running it
 
@@ -27,7 +27,12 @@ python tools/modapi/check_ops.py --strict           # every file matches the sch
 python tools/modapi/build_api.py                    # rewrites docs/MOD_API.md
 python tools/modapi/build_api.py --check            # exit 1 if docs/MOD_API.md is out of date
 python tools/modapi/build_api.py --out build/modapi # also the full reference: API.md, api.json, noktus-api.d.luau
+python tools/modapi/check_luau.py path/to/luau-analyze
 ```
+
+`check_luau.py` needs `luau-analyze` from a [Luau release](https://github.com/luau-lang/luau/releases). That has no
+switch for a definition file, so the definitions are checked as a module (`declare game` made a local), in strict
+mode, and then every operation's Lua example against them.
 
 The full reference is about 1.3 MB of Markdown, so it isn't committed; `build/` is ignored.
 
@@ -42,8 +47,14 @@ proposed fields on the existing document.
 
 ## To verify
 
-- **To verify:** `noktus-api.d.luau` has not been loaded by luau-analyze or luau-lsp. It's generated from the schemas
-  and only uses plain Luau types, but nothing has checked that it parses.
+- The definitions typecheck in strict mode with luau-analyze 0.749 (2026-12-06), with no errors. **To verify:** loading
+  `noktus-api.d.luau` as a definition file in luau-lsp, which is how a modder's editor would use it.
+- The examples are fragments of mods, so they don't all typecheck. Of the 360 type errors in 392 examples, 247 are
+  one thing: `assert(game.x.y(...))` passes the `{code, message}` error table as `assert`'s message, which Luau types as
+  `string?`. That's the most natural way to write a call, so the error shape is worth a second look before it's fixed
+  in place (for example `nil, message, code`, as Lua's own `io.open` does). The rest are names from the surrounding mod
+  (51), results used without a nil check (48), and 14 in 10 examples where the example and its schemas disagree, which
+  `check_luau.py` lists.
 - **To verify:** the phases, permissions and error codes are MoonMod's. Whether Noktus wants the same phases (it has no
   script host yet) is open.
 - The usage counts are a snapshot of MoonMod's mods and will drift as they change; they only order the work.

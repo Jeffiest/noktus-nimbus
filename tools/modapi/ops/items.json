@@ -256,7 +256,7 @@
       "callback": false,
       "owned": false,
       "declarative": null,
-      "example": "for _, item in ipairs(game.items.list()) do\n  print(item.id, item.item_no, item.kind)\nend",
+      "example": "for _, item in ipairs(assert(game.items.list())) do\n  print(item.id, item.item_no, item.kind)\nend",
       "moonmod_notes": "Dark Cloud walks GetCommonItemInfo/GetItemData for item numbers 81..376; Dark Chronicle walks GameItemDataManage.common_data, skipping weapons.",
       "source": "MoonMod docs/api/items-weapons.md#built-in-items-quick-slots-and-charm-slots-chronicle; chronicle_adapter.cpp ListItems; ports/chronicle-two/moonfactory-chronicle-two.patch items.list",
       "confidence": "from_code"
@@ -1209,7 +1209,7 @@
       "callback": false,
       "owned": false,
       "declarative": null,
-      "example": "for _, slot in ipairs(game.items.quick_slots()) do\n  print(slot.slot, slot.id, slot.count)\nend",
+      "example": "for _, slot in ipairs(assert(game.items.quick_slots())) do\n  print(slot.slot, slot.id, slot.count)\nend",
       "moonmod_notes": "Reads item_pack.quick_item_slot[3] and quick_item_qty[3].",
       "source": "MoonMod docs/api/items-weapons.md#built-in-items-quick-slots-and-charm-slots-chronicle; chronicle_adapter.cpp GetQuickItemSlots",
       "confidence": "from_code"

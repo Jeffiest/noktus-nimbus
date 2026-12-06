@@ -79,7 +79,7 @@
       "callback": false,
       "owned": false,
       "declarative": null,
-      "example": "for _, cap in ipairs(game.compat.list()) do\n  if not cap.supported then print(cap.path, cap.reason) end\nend",
+      "example": "for _, cap in ipairs(assert(game.compat.list())) do\n  if not cap.supported then print(cap.path, cap.reason) end\nend",
       "moonmod_notes": "Runtime-side CapabilityList(): ApiCatalog() joined with the adapter's api_capabilities (IsCoreApiOperation always supported). moonmod.api.list() returns the same table directly.",
       "source": "MoonMod docs/API.md#checking-what-a-game-supports; lua_runtime.cpp CapabilityList",
       "confidence": "from_code"
