@@ -39,6 +39,7 @@ struct Entry {
     std::optional<std::uint64_t> size;
     std::optional<MotionPlace>   records;
     std::string                  name; /**< A profile's name in its character's document (C6). */
+    std::string                  motion; /**< A motion's standard glTF in the data (docs/STANDARD_MOTIONS.md), if the converter wrote one. */
 };
 
 /** The name of the loaded bytes at `bytes`, as the converter names them; none where the data layer can't tell where they came from. */

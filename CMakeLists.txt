@@ -142,7 +142,7 @@ add_library(noktus_convert STATIC convert/disc.cpp convert/disc_search.cpp conve
     convert/sound.cpp convert/sound_formats.cpp convert/sha256.cpp convert/ktx2.cpp convert/pictures.cpp convert/texture_names.cpp
     convert/textures.cpp convert/data_version.cpp convert/model_handles.cpp convert/models.cpp convert/model_records.cpp convert/model_scripts.cpp convert/model_math.cpp convert/model_motion.cpp
     convert/model_clips.cpp convert/gltf_builder.cpp convert/memory_card_icon.cpp convert/archive.cpp convert/png.cpp convert/surface_detail.cpp
-    convert/vertex_occlusion.cpp convert/data_files.cpp convert/export_png.cpp convert/export_model.cpp)
+    convert/vertex_occlusion.cpp convert/standard_motion.cpp convert/data_files.cpp convert/export_png.cpp convert/export_model.cpp)
 target_compile_features(noktus_convert PUBLIC cxx_std_23)
 # The model stage's arithmetic must round as the data's converter always did, which a fused multiply-add wouldn't.
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")

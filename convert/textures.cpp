@@ -548,7 +548,7 @@ std::vector<File> Files(const fs::path &data) {
         const std::string name = Lower(Text(it->path().filename()));
         std::error_code   kind;
         if (it->is_directory(kind)) {
-            if ((it.depth() == 0 && name == "textures") || name.ends_with(".assets")) {
+            if ((it.depth() == 0 && (name == "textures" || name == "motions")) || name.ends_with(".assets")) {
                 it.disable_recursion_pending();
             }
             continue;

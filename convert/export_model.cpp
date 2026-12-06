@@ -429,41 +429,6 @@ private:
     }
 };
 
-Bytes Glb(const Json &doc, const Bytes &bin) {
-    std::string text = doc.dump();
-    while (text.size() % 4 != 0) {
-        text.push_back(' ');
-    }
-    std::size_t padded = bin.size();
-    while (padded % 4 != 0) {
-        padded++;
-    }
-    const std::size_t total = 12 + 8 + text.size() + (bin.empty() ? 0 : 8 + padded);
-    if (total > 0xFFFFFFFFu) {
-        Fail("a model is too large for a .glb");
-    }
-    Bytes out;
-    out.reserve(total);
-    const auto word = [&out](std::uint32_t value) {
-        for (int i = 0; i < 4; i++) {
-            out.push_back(static_cast<unsigned char>(value >> (i * 8)));
-        }
-    };
-    word(0x46546C67); // "glTF"
-    word(2);
-    word(static_cast<std::uint32_t>(total));
-    word(static_cast<std::uint32_t>(text.size()));
-    word(0x4E4F534A); // "JSON"
-    out.insert(out.end(), text.begin(), text.end());
-    if (!bin.empty()) {
-        word(static_cast<std::uint32_t>(padded));
-        word(0x004E4942); // "BIN"
-        out.insert(out.end(), bin.begin(), bin.end());
-        out.resize(total, 0);
-    }
-    return out;
-}
-
 /** What the game knows of a model that glTF can't say: each clip's source frames, and what the game does with each frame. */
 Json Companion(const std::string &bundle, const Json &sidecar, std::size_t scene, const std::vector<std::string> &scene_names, const Json &gltf,
                const Subset &subset) {

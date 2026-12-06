@@ -70,6 +70,9 @@ void Fresh() {
             if (value.contains("index") && value["index"].is_number_unsigned()) {
                 entry.index = value["index"].get<std::size_t>();
             }
+            if (value.contains("motion") && value["motion"].is_string()) {
+                entry.motion = value["motion"].get<std::string>();
+            }
             if (value.contains("crc32") && value["crc32"].is_number_unsigned()) {
                 entry.crc32 = value["crc32"].get<std::uint32_t>();
             }

@@ -47,6 +47,7 @@
 #include "data/model_index.hpp"
 #include "data/model_scenes.hpp"
 #include "data/motion_records.hpp"
+#include "data/standard_motions.hpp"
 
 namespace dc::game {
 
@@ -651,6 +652,15 @@ namespace {
 std::shared_ptr<const data::motion_records::Records> MotionRecordsOf(const MOTION_FILE_INFO &file, bool bind) {
     if (file.name == nullptr || file.data == nullptr) {
         return nullptr;
+    }
+    // A motion from its standard glTF where DC_GLTF_MOTIONS=1 (docs/STANDARD_MOTIONS.md); its records otherwise, and where it has none.
+    if (!bind && data::standard_motions::Checking()) {
+        data::standard_motions::Check(file.data);
+    }
+    if (!bind && data::standard_motions::Playing()) {
+        if (auto standard = data::standard_motions::Find(file.data)) {
+            return standard;
+        }
     }
     auto records = data::motion_records::Find(file.data);
     if (!records || records->bind != bind) {

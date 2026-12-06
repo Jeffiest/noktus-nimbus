@@ -24,6 +24,9 @@ namespace noktus::convert {
 /** What the glTF's "asset" says made it. */
 inline constexpr std::string_view kGenerator = "noktus-convert";
 
+/** `doc` and `bin` as one glTF binary (.glb): the JSON chunk padded with spaces, the binary chunk, if any, with zeros. */
+Bytes Glb(const nlohmann::json &doc, const Bytes &bin);
+
 /** A document and the buffers its "buffers" entries stand for, in order. */
 struct GltfDocument {
     nlohmann::json     doc;

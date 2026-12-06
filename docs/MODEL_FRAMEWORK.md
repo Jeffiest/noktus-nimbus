@@ -710,7 +710,8 @@ Open:
 
 - **Size.** Converted models take 1.9 GB before packing, against 650 MB on the disc, mostly from
   motion packs placed into every model they fit (as for Dark Cloud 2). Each could instead live once,
-  for Dark Cloud's motions apply by frame index.
+  for Dark Cloud's motions apply by frame index. STANDARD_MOTIONS.md proposes it: each motion once, as a standard glTF the game plays word
+  for word (its first slice built behind `DC_GLTF_MOTIONS=1`, 2026-12-05).
 - **Stripping by default.** The setup keeps the disc's files beside the glTF for now; Noktus's
   converter has no stripping step.
 

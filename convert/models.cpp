@@ -26,6 +26,7 @@
 #include "gltf_builder.hpp"
 #include "memory_card_icon.hpp"
 #include "model_clips.hpp"
+#include "standard_motion.hpp"
 #include "model_handles.hpp"
 #include "model_math.hpp"
 #include "model_motion.hpp"
@@ -152,7 +153,7 @@ std::vector<File> ModelFiles(const fs::path &data) {
         const std::string name = LowerAscii(Text(it->path().filename()));
         std::error_code   kind;
         if (it->is_directory(kind)) {
-            if ((it.depth() == 0 && name == "textures") || name.ends_with(".assets")) {
+            if ((it.depth() == 0 && (name == "textures" || name == "motions")) || name.ends_with(".assets")) {
                 it.disable_recursion_pending();
             }
             continue;
@@ -3371,6 +3372,33 @@ void Stage::WriteIndex() {
     PutWord(motion_bytes, 4, 1);
     PutWord(motion_bytes, 8, static_cast<std::uint32_t>((motion_bytes.size() - 16) / 4));
     WriteWhole(data_ / "motion_records.bin", motion_bytes);
+    // Standard motions (docs/STANDARD_MOTIONS.md): each motion also as a .glb of its own, whole timeline, one file however many sources hold
+    // the same motion, its entry naming it (a motion without channels has none: the game plays its records, as it finds none); a file of
+    // the converter's naming an earlier run left that no motion names now is removed, and nothing else in the folder.
+    std::map<std::string, const std::vector<std::uint32_t> *> motion_files;
+    for (const auto &[alias, record] : motion_records_) {
+        const std::size_t channels = record.second.value("channels", std::size_t{0});
+        if (!index.contains(alias) || LowerAscii(AliasExtension(alias)) != "mot" || channels == 0) {
+            continue;
+        }
+        const std::string path = MotionGlbPath(record.first);
+        if (const auto [placed, added] = motion_files.emplace(path, &record.first); added) {
+            WriteWhole(data_ / path, MotionGlb(record.first, channels));
+        } else if (*placed->second != record.first) {
+            Fail("two motions' words share the name {}", path);
+        }
+        index[alias]["motion"] = path;
+    }
+    {
+        std::error_code error;
+        for (fs::directory_iterator it(data_ / "motions", error), end; !error && it != end; it.increment(error)) {
+            const std::string name = "motions/" + Text(it->path().filename());
+            if (IsMotionGlbPath(name) && !motion_files.contains(name)) {
+                std::error_code removed;
+                fs::remove(it->path(), removed);
+            }
+        }
+    }
     // Route C (C6): each configuration and cloth outside a character, a document of its own beside it, indexed as a profile; named with
     // its extension, as a pack may hold a .cfg and a .clo of one stem.
     std::set<std::string> profile_paths;
