@@ -286,7 +286,7 @@ int CDngStatusData::GetItem(int item_id, int qty) {
 
     if (item::KindOf(item_id) == item::Kind::Weapon) {
         printf("get weapon!! %d\n", item_id);
-        const int chara_no = static_cast<s8>(WeaponList[item_id - ITEM_WEAPON_START].owner);
+        const int chara_no = item::WeaponOwner(item_id);
 
         for (int slot = 0; slot < WEAPON_SLOTS; slot++) {
             if (this->chara_weapons[chara_no][slot].item_no >= ITEM_WEAPON_START) {

@@ -3,6 +3,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cstring>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -30,8 +31,11 @@
 #include "mainselect.hpp"
 #include "platform/datapacks.hpp"
 #include "platform/paths.hpp"
+#include "save/extension.hpp"
+#include "save/save_slots.hpp"
 #include "savedata.hpp"
 #include "shop.hpp"
+#include "stockitem.hpp"
 #include "tests/platform_fixture.hpp"
 #include "text/gametext.hpp"
 #include "weapon_buildup.hpp"
@@ -85,6 +89,23 @@ std::vector<int> Targets(int from) {
 // A build-up patch document of these links.
 nlohmann::json Links(const nlohmann::json &links) {
     return {{"schema_version", 2}, {"kind", "weapon_buildup_patch"}, {"links", links}};
+}
+
+// A custom weapon's document: Toan's, from the Dagger.
+nlohmann::json FrostDagger(const std::string &id = "blades:frost_dagger") {
+    return {
+        {"schema_version", 2},
+        {"kind", "weapon"},
+        {"id", id},
+        {"base", "vanilla:weapon_dagger"},
+        {"stats", {{"attack", 14}, {"speed", 50}}},
+        {"max", {{"attack", 70}}},
+        {"holes", {1, 1, 1, 2}},
+        {"elements", {{"ice", 20}}},
+        {"families", {{"marine", 10}}},
+        {"exp", {{"base", 30}, {"per_level", 2}}},
+        {"text", {{"en_gb", {{"name", "Frost Dagger"}, {"description", "Cold to the touch."}}}}},
+    };
 }
 
 // A data folder with a datapacks folder beside it, and the exported documents to start packs from.
@@ -503,6 +524,182 @@ TEST_F(ItemDocuments, AHeldWeaponMeetsALinksNeedsAsRetailComparesThem) {
     SetFishMardanGarayanNum(1);
     EXPECT_EQ(enabled(eins, ITEM_WEAPON_MARDAN_TWEI), 1);
     SaveData = saved;
+}
+
+TEST_F(ItemDocuments, ACustomWeaponIsItsBasesRowWithWhatItsDocumentStates) {
+    Pack("blades", "weapons/blades.frost_dagger.json", FrostDagger());
+    Order(R"("blades")");
+    const item::Def *def = item::Find("blades:frost_dagger");
+    ASSERT_NE(def, nullptr);
+    const int          number = def->number;
+    const WEAPON_DATA &dagger = WeaponList[ITEM_WEAPON_DAGGER - ITEM_WEAPON_START];
+    EXPECT_GE(number, item::kCustomFirst);
+    EXPECT_EQ(item::KindOf(number), item::Kind::Weapon);
+    EXPECT_EQ(item::WeaponBase(number), ITEM_WEAPON_DAGGER);
+    EXPECT_EQ(item::WeaponOwner(number), 0);
+    EXPECT_EQ(item::WeaponModelIndex(number), item::WeaponModelIndex(ITEM_WEAPON_DAGGER)) << "it wears the Dagger's model";
+    EXPECT_EQ(GetItemData(number), nullptr);
+    const WEAPON_DATA *row = GetWeaponData(number);
+    ASSERT_NE(row, nullptr);
+    EXPECT_EQ(row->attack, 14);
+    EXPECT_EQ(row->speed, 50);
+    EXPECT_EQ(row->endurance, dagger.endurance) << "an unstated stat is the base's";
+    EXPECT_EQ(row->attack_max, 70);
+    EXPECT_EQ(row->magic_max, dagger.magic_max);
+    EXPECT_EQ(row->hole_num, 4);
+    EXPECT_EQ(row->hole[3], 2);
+    EXPECT_EQ(row->hole[4], 0);
+    EXPECT_EQ(row->elem[1], 20);
+    EXPECT_EQ(row->vs_monster[2], 10);
+    EXPECT_EQ(row->exp_base, 30);
+    EXPECT_EQ(row->owner, dagger.owner);
+    EXPECT_EQ(row->buildup_mask0, 0U);
+    const COM_ITEM_INFO *info = GetCommonItemInfo(number);
+    ASSERT_NE(info, nullptr);
+    EXPECT_EQ(info->kind, ITEMKIND_WEAPON);
+    EXPECT_EQ(info->icon_index, GetCommonItemInfo(ITEM_WEAPON_DAGGER)->icon_index);
+    ASSERT_NE(def->Get<item::Weapon>(), nullptr);
+    EXPECT_EQ(def->Get<item::Weapon>()->attack, 14);
+    EXPECT_EQ(item::CustomText(number, "en_gb")->name, "Frost Dagger");
+    EXPECT_EQ(WhoIsWeaponEquip(number), 0) << "the storage and shop boards ask whose it is";
+}
+
+TEST_F(ItemDocuments, ACustomWeaponBuildsFromAndIntoWhatItsDocumentNames) {
+    nlohmann::json weapon = FrostDagger();
+    weapon["builds_from"] = {{{"weapon", "vanilla:weapon_dagger"}, {"needs", {{"attack", 20}, {"unstated", "none"}}}}};
+    weapon["builds_into"] = {{{"weapon", "vanilla:weapon_crysknife"}}};
+    Pack("blades", "weapons/blades.frost_dagger.json", weapon);
+    Order(R"("blades")");
+    const int number = item::Find("blades:frost_dagger")->number;
+    EXPECT_EQ(Targets(ITEM_WEAPON_DAGGER).back(), number) << "a custom weapon is a target even when its base starts a run";
+    EXPECT_EQ(item::BuildUpLinks(ITEM_WEAPON_DAGGER).back().needs.attack, 20);
+    EXPECT_EQ(Targets(number), std::vector<int>{ITEM_WEAPON_CRYSKNIFE});
+    // A patch may change a weapon's own links: it comes after them.
+    Pack("blades", "buildup.patch.json",
+         Links({{{"from", "blades:frost_dagger"}, {"into", "vanilla:weapon_crysknife"}, {"remove", true}}}));
+    Order(R"("blades")");
+    EXPECT_TRUE(Targets(item::Find("blades:frost_dagger")->number).empty());
+
+    // A link that can't be read leaves out every link the document gives, as reported.
+    weapon["builds_into"] = {{{"weapon", "vanilla:weapon_crysknife"}}, 7};
+    Pack("blades", "weapons/blades.frost_dagger.json", weapon);
+    std::filesystem::remove(directory / "datapacks/blades/gameplay/items/buildup.patch.json");
+    testing::internal::CaptureStderr();
+    Order(R"("blades")");
+    const std::string said = testing::internal::GetCapturedStderr();
+    EXPECT_TRUE(said.contains("the weapon's links are left out")) << said;
+    EXPECT_FALSE(std::ranges::contains(Targets(ITEM_WEAPON_DAGGER), item::Find("blades:frost_dagger")->number));
+}
+
+TEST_F(ItemDocuments, ACustomWeaponThatCannotBeReadIsLeftOutAndTold) {
+    nlohmann::json no_base = FrostDagger("blades:no_base");
+    no_base["base"] = "vanilla:bread";
+    nlohmann::json broken = FrostDagger("blades:broken");
+    broken["base"] = "vanilla:weapon_dagger_broken";
+    nlohmann::json holes = FrostDagger("blades:holes");
+    holes["holes"] = {1, 3};
+    nlohmann::json glow = FrostDagger("blades:glow");
+    glow["glow"] = true;
+    glow["stats"]["luck"] = 3;
+    Pack("blades", "weapons/blades.no_base.json", no_base);
+    Pack("blades", "weapons/blades.broken.json", broken);
+    Pack("blades", "weapons/blades.holes.json", holes);
+    Pack("blades", "weapons/blades.glow.json", glow);
+    Pack("blades", "custom/blades.both.json",
+         {{"schema_version", 2},
+          {"kind", "item"},
+          {"id", "blades:both"},
+          {"text", {{"en_gb", {{"name", "Both"}, {"description", "An item first."}}}}}});
+    Pack("blades", "weapons/blades.both.json", FrostDagger("blades:both"));
+    testing::internal::CaptureStderr();
+    Order(R"("blades")");
+    const std::string said = testing::internal::GetCapturedStderr();
+    EXPECT_EQ(item::Find("blades:no_base"), nullptr);
+    EXPECT_EQ(item::Find("blades:broken"), nullptr);
+    EXPECT_EQ(item::Find("blades:holes"), nullptr);
+    ASSERT_NE(item::Find("blades:glow"), nullptr);
+    ASSERT_NE(item::Find("blades:both"), nullptr);
+    EXPECT_EQ(item::KindOf(item::Find("blades:both")->number), item::Kind::Item);
+    EXPECT_TRUE(said.contains("is not a vanilla weapon")) << said;
+    EXPECT_TRUE(said.contains("is a broken weapon")) << said;
+    EXPECT_TRUE(said.contains("a hole's kind is 1 or 2")) << said;
+    EXPECT_TRUE(said.contains("fields this version does not read: glow, stats.luck")) << said;
+    EXPECT_TRUE(said.contains("is a custom item too")) << said;
+}
+
+TEST_F(ItemDocuments, ASaveHoldsACustomWeaponAsItsBaseAndGetsItBack) {
+    alignas(64) static CSaveData save;
+    alignas(64) static CSaveData image;
+    CSaveData *const             saved = SaveData;
+    const fs::path               root = directory / "save";
+    fs::create_directories(root);
+    const fs::path previous_root = PathsSaveRoot();
+    PathsSetSaveRoot(root);
+    // The game makes the slot's folder as it publishes a save.
+    fs::create_directories(save::SaveSlotDirectory(1));
+    Pack("blades", "weapons/blades.frost_dagger.json", FrostDagger());
+    Order(R"("blades")");
+    int number = item::Find("blades:frost_dagger")->number;
+
+    save.Initialize();
+    SaveData = &save;
+    save.GetDngStatus()->chara_weapons[0][3].item_no = static_cast<s16>(number);
+    save.GetDngStatus()->chara_weapons[0][3].attack = 33;
+    save.GetStockItem()->weapons[5].item_no = static_cast<s16>(number);
+    std::memcpy(static_cast<void *>(&image), &save, sizeof(CSaveData));
+    save::ExtensionPrepare(image);
+    EXPECT_EQ(image.GetDngStatus()->chara_weapons[0][3].item_no, ITEM_WEAPON_DAGGER) << "save.dat holds the base";
+    EXPECT_EQ(image.GetDngStatus()->chara_weapons[0][3].attack, 33) << "with the weapon's own values";
+    EXPECT_EQ(image.GetStockItem()->weapons[5].item_no, ITEM_WEAPON_DAGGER);
+    const std::span<const char> bytes(reinterpret_cast<const char *>(&image), sizeof(CSaveData));
+    save::ExtensionSeal(bytes);
+    ASSERT_TRUE(save::ExtensionSave(1, bytes, [] { return true; }));
+
+    // Loaded with the pack: the custom weapon again.
+    const auto load = [&] {
+        std::memcpy(static_cast<void *>(&save), &image, sizeof(CSaveData));
+        save::ExtensionLoad(1, bytes);
+    };
+    load();
+    EXPECT_EQ(save.GetDngStatus()->chara_weapons[0][3].item_no, number);
+    EXPECT_EQ(save.GetStockItem()->weapons[5].item_no, number);
+    EXPECT_FALSE(save::ExtensionMissing(1, bytes));
+
+    // Without it: its base under its own id, saved again as itself.
+    Order("");
+    EXPECT_TRUE(save::ExtensionMissing(1, bytes));
+    load();
+    const int orphan = save.GetDngStatus()->chara_weapons[0][3].item_no;
+    EXPECT_GE(orphan, item::kCustomFirst);
+    EXPECT_EQ(save.GetStockItem()->weapons[5].item_no, orphan) << "two copies of one id share its orphan";
+    EXPECT_TRUE(item::IsOrphan(orphan));
+    EXPECT_EQ(item::Find(orphan)->id, "blades:frost_dagger");
+    EXPECT_EQ(GetWeaponData(orphan)->attack, WeaponList[ITEM_WEAPON_DAGGER - ITEM_WEAPON_START].attack);
+    EXPECT_EQ(GetCommonItemInfo(orphan)->msg, GetCommonItemInfo(ITEM_WEAPON_DAGGER)->msg) << "it shows the Dagger's name";
+    std::memcpy(static_cast<void *>(&image), &save, sizeof(CSaveData));
+    save::ExtensionPrepare(image);
+    save::ExtensionSeal(bytes);
+    ASSERT_TRUE(save::ExtensionSave(1, bytes, [] { return true; }));
+
+    // The pack back: the custom weapon again.
+    Order(R"("blades")");
+    number = item::Find("blades:frost_dagger")->number;
+    load();
+    EXPECT_EQ(save.GetDngStatus()->chara_weapons[0][3].item_no, number);
+    EXPECT_EQ(save.GetDngStatus()->chara_weapons[0][3].attack, 33);
+
+    // A pack that gives it another character's base: in Toan's slot it stays the Dagger; in storage it is itself.
+    nlohmann::json moved = FrostDagger();
+    moved["base"] = "vanilla:weapon_wooden_slingshot";
+    Pack("blades", "weapons/blades.frost_dagger.json", moved);
+    Order(R"("blades")");
+    number = item::Find("blades:frost_dagger")->number;
+    load();
+    EXPECT_EQ(save.GetDngStatus()->chara_weapons[0][3].item_no, ITEM_WEAPON_DAGGER);
+    EXPECT_EQ(save.GetStockItem()->weapons[5].item_no, number);
+
+    SaveData = saved;
+    PathsSetSaveRoot(previous_root);
 }
 
 TEST_F(ItemDocuments, APatchRetailCannotReadIsRefusedWhole) {

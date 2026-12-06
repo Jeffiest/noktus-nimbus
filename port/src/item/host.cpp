@@ -633,6 +633,10 @@ struct Custom {
     State                           state; /**< A new copy's state; empty for none. */
     int                             state_version = 0;
     bool                            orphan = false; /**< Stands for a loaded save's item with no definition. */
+    std::optional<WEAPON_DATA>      weapon;         /**< A custom weapon's row (gameplay/items/weapons/); none for a bag item. */
+    int                             base = -1;      /**< A custom weapon's vanilla base: its owner, model, motions and rules. */
+    Json                            builds;         /**< A custom weapon's build-up links: builds_from and builds_into as written. */
+    std::string                     file;           /**< Where it was read, for what the build-up chart reports. */
 };
 
 /**
@@ -702,21 +706,45 @@ void ReportUnknown(std::string_view file, const Json &document) {
     }
 }
 
-Custom ParseCustom(std::string_view file, const Json &document) {
-    Custom      custom;
+// A custom item's or weapon's id, checked against the file it is in: namespace.name.json.
+std::string ParseId(std::string_view file, const Json &document) {
     const Json &id = native_config::At(document, "id");
     if (!id.is_string() || !ValidId(id.get_ref<const std::string &>())) {
         throw std::runtime_error("id must be namespace:name in lower-case letters, digits and underscores");
     }
-    custom.id = id.get<std::string>();
-    if (custom.id.starts_with("vanilla:")) {
+    std::string value = id.get<std::string>();
+    if (value.starts_with("vanilla:")) {
         throw std::runtime_error("the vanilla namespace is retail's items");
     }
-    std::string expected = custom.id;
+    std::string expected = value;
     std::ranges::replace(expected, ':', '.');
     if (vfs::FoldKey(file) != vfs::FoldKey(expected + ".json")) {
-        throw std::runtime_error(std::format("an item with id {} belongs in {}.json", custom.id, expected));
+        throw std::runtime_error(std::format("an item with id {} belongs in {}.json", value, expected));
     }
+    return value;
+}
+
+// A custom item's or weapon's name and description by language.
+std::map<std::string, ItemText> ParseText(const Json &document) {
+    const Json &text = native_config::At(document, "text");
+    if (!text.is_object() || text.empty()) {
+        throw std::runtime_error("text must give the item's name and description in at least one language");
+    }
+    std::map<std::string, ItemText> parsed;
+    for (const auto &[language, entry] : text.items()) {
+        const Json &name = native_config::At(entry, "name");
+        const Json &description = native_config::At(entry, "description");
+        if (!name.is_string() || !description.is_string()) {
+            throw std::runtime_error(std::format("text {}: name and description must be strings", language));
+        }
+        parsed[language] = {.name = name.get<std::string>(), .description = description.get<std::string>()};
+    }
+    return parsed;
+}
+
+Custom ParseCustom(std::string_view file, const Json &document) {
+    Custom custom;
+    custom.id = ParseId(file, document);
     for (const Field &field : kItemFields) {
         PutOptional(reinterpret_cast<unsigned char *>(&custom.data), field, document, custom.id);
     }
@@ -739,18 +767,7 @@ Custom ParseCustom(std::string_view file, const Json &document) {
         }
         custom.model = model->get<std::string>();
     }
-    const Json &text = native_config::At(document, "text");
-    if (!text.is_object() || text.empty()) {
-        throw std::runtime_error("text must give the item's name and description in at least one language");
-    }
-    for (const auto &[language, entry] : text.items()) {
-        const Json &name = native_config::At(entry, "name");
-        const Json &description = native_config::At(entry, "description");
-        if (!name.is_string() || !description.is_string()) {
-            throw std::runtime_error(std::format("text {}: name and description must be strings", language));
-        }
-        custom.text[language] = {.name = name.get<std::string>(), .description = description.get<std::string>()};
-    }
+    custom.text = ParseText(document);
     if (const auto bait = document.find("bait"); bait != document.end()) {
         custom.bait = Bait{.radius = native_config::Float(native_config::At(*bait, "radius"))};
         if (!(custom.bait->radius > 0.0f)) {
@@ -810,29 +827,207 @@ Custom ParseCustom(std::string_view file, const Json &document) {
     return custom;
 }
 
-// Reads the custom items from the packs and the data, each named file once, giving them numbers in ID order.
-void LoadCustom() {
-    customs.clear();
+// A vanilla weapon's number by its id, or -1; a number retail leaves unnamed is a blank row, no weapon.
+int VanillaWeaponNumber(std::string_view id) {
+    for (int number = ITEM_WEAPON_START; number < ITEM_WEAPON_END; number++) {
+        if (VanillaId(number) == id && id != std::format("vanilla:item_{}", number)) {
+            return number;
+        }
+    }
+    return -1;
+}
+
+// A whole number from min to max, the field named for what is reported.
+int Ranged(const Json &object, const char *key, int lowest, int highest, std::string_view where) {
+    const int value = native_config::Int(object, key);
+    if (value < lowest || value > highest) {
+        throw std::runtime_error(std::format("{} {} is {}, outside {} to {}", where, key, value, lowest, highest));
+    }
+    return value;
+}
+
+// An object's members, each one of the names given, into the row's values; names it doesn't hold are reported.
+template <std::size_t N>
+void ParseNamed(const Json &document, const char *key, const std::array<std::string_view, N> &names, std::span<s16> values,
+                std::set<std::string> &unknown) {
+    const auto found = document.find(key);
+    if (found == document.end()) {
+        return;
+    }
+    if (!found->is_object()) {
+        throw std::runtime_error(std::format("{} is not an object", key));
+    }
+    for (const auto &[name, value] : found->items()) {
+        const auto at = std::ranges::find(names, name);
+        if (at == names.end()) {
+            unknown.insert(std::format("{}.{}", key, name));
+            continue;
+        }
+        // A held weapon keeps them in a byte (WEAPON_HAVE).
+        values[static_cast<std::size_t>(at - names.begin())] = static_cast<s16>(Ranged(*found, name.c_str(), 0, 127, key));
+    }
+}
+
+/**
+ * A custom weapon, from its own document, gameplay/items/weapons/<namespace>.<name>.json: its base's row with what the
+ * document states over it (docs/ITEM_FRAMEWORK.md, "Custom weapons").
+ */
+Custom ParseCustomWeapon(std::string_view file, const Json &document) {
+    Custom custom;
+    custom.id = ParseId(file, document);
+    const Json &base = native_config::At(document, "base");
+    if (!base.is_string()) {
+        throw std::runtime_error("base must be a vanilla weapon's id");
+    }
+    custom.base = VanillaWeaponNumber(base.get_ref<const std::string &>());
+    if (custom.base < 0) {
+        throw std::runtime_error(std::format("base {} is not a vanilla weapon", base.get<std::string>()));
+    }
+    if (WeaponModelIndex(custom.base) < 1) {
+        throw std::runtime_error(std::format("base {} is a broken weapon", base.get<std::string>()));
+    }
+    WEAPON_DATA row = WeaponList[custom.base - ITEM_WEAPON_START];
+    // The base's build-up targets are the base's: a custom weapon states its own links.
+    row.buildup_mask0 = 0;
+    row.buildup_mask1 = 0;
+
+    std::set<std::string> unknown;
+    for (const auto &[key, value] : document.items()) {
+        static constexpr std::array kKnown = {"schema_version", "kind", "id", "base", "stats", "max", "holes", "elements",
+                                              "families", "exp", "text", "builds_from", "builds_into"};
+        if (std::ranges::find(kKnown, key) == kKnown.end()) {
+            unknown.insert(key);
+        }
+    }
+    if (const auto stats = document.find("stats"); stats != document.end()) {
+        if (!stats->is_object()) {
+            throw std::runtime_error("stats is not an object");
+        }
+        for (const auto &[name, value] : stats->items()) {
+            static constexpr std::array<std::pair<std::string_view, s16 WEAPON_DATA::*>, 5> kStats = {{
+                {"attack", &WEAPON_DATA::attack},
+                {"endurance", &WEAPON_DATA::endurance},
+                {"speed", &WEAPON_DATA::speed},
+                {"magic", &WEAPON_DATA::magic},
+                {"durability", &WEAPON_DATA::durability},
+            }};
+            const auto stat = std::ranges::find(kStats, name, &std::pair<std::string_view, s16 WEAPON_DATA::*>::first);
+            if (stat == kStats.end()) {
+                unknown.insert("stats." + name);
+                continue;
+            }
+            row.*(stat->second) = static_cast<s16>(Ranged(*stats, name.c_str(), 0, 999, "stats"));
+        }
+    }
+    if (const auto max = document.find("max"); max != document.end()) {
+        if (!max->is_object()) {
+            throw std::runtime_error("max is not an object");
+        }
+        for (const auto &[name, value] : max->items()) {
+            if (name == "attack" || name == "magic") {
+                (name == "attack" ? row.attack_max : row.magic_max) = static_cast<s16>(Ranged(*max, name.c_str(), 0, 999, "max"));
+            } else {
+                unknown.insert("max." + name);
+            }
+        }
+    }
+    if (const auto holes = document.find("holes"); holes != document.end()) {
+        if (!holes->is_array() || holes->size() > std::size(row.hole)) {
+            throw std::runtime_error(std::format("holes must list up to {} holes' kinds", std::size(row.hole)));
+        }
+        std::ranges::fill(row.hole, 0);
+        for (std::size_t hole = 0; hole < holes->size(); hole++) {
+            const Json &kind = (*holes)[hole];
+            // The kinds retail's weapons have.
+            if (!kind.is_number_integer() || (kind != 1 && kind != 2)) {
+                throw std::runtime_error("a hole's kind is 1 or 2");
+            }
+            row.hole[hole] = static_cast<s8>(kind.get<int>());
+        }
+        row.hole_num = static_cast<u8>(holes->size());
+    }
+    ParseNamed(document, "elements", kWeaponElements, std::span<s16>(row.elem), unknown);
+    ParseNamed(document, "families", kMonsterFamilies, std::span<s16>(row.vs_monster), unknown);
+    if (const auto exp = document.find("exp"); exp != document.end()) {
+        if (!exp->is_object()) {
+            throw std::runtime_error("exp is not an object");
+        }
+        for (const auto &[name, value] : exp->items()) {
+            if (name == "base" || name == "per_level") {
+                (name == "base" ? row.exp_base : row.exp_per_level) = static_cast<s16>(Ranged(*exp, name.c_str(), 0, 32767, "exp"));
+            } else {
+                unknown.insert("exp." + name);
+            }
+        }
+    }
+    for (const char *key : {"builds_from", "builds_into"}) {
+        if (const auto links = document.find(key); links != document.end()) {
+            if (!links->is_array()) {
+                throw std::runtime_error(std::format("{} must list links", key));
+            }
+            custom.builds[key] = *links;
+        }
+    }
+    custom.text = ParseText(document);
+    custom.weapon = row;
+    custom.common.kind = ITEMKIND_WEAPON;
+    custom.common.index = -1;
+    custom.common.icon_index = ComItemInfo[CommonIndex(custom.base)].icon_index;
+    custom.price = PriceList[CommonIndex(custom.base)];
+    if (!unknown.empty()) {
+        std::string names;
+        for (const std::string &name : unknown) {
+            names += names.empty() ? name : ", " + name;
+        }
+        native_config::Report(std::format("gameplay/items/weapons/{}", file), "fields this version does not read: " + names);
+    }
+    return custom;
+}
+
+// The documents directly in a folder under gameplay/items/, in the packs and the data, each named file once.
+std::vector<std::string> DocumentsIn(std::string_view folder) {
     std::map<std::string, std::string> files;
-    for (const std::string &name : datapacks::Members("gameplay/items/custom")) {
+    for (const std::string &name : datapacks::Members(std::format("gameplay/items/{}", folder))) {
         files.try_emplace(vfs::FoldKey(name), name);
     }
     if (data::DataReadIndexed()) {
-        constexpr std::string_view kFolder = "gameplay/items/custom/";
+        const std::string prefix = std::format("gameplay/items/{}/", folder);
         for (const std::string &path : data::DataReadListFiles()) {
-            if (path.size() <= kFolder.size() || vfs::FoldKey(path.substr(0, kFolder.size())) != vfs::FoldKey(kFolder)) {
+            if (path.size() <= prefix.size() || vfs::FoldKey(path.substr(0, prefix.size())) != vfs::FoldKey(prefix)) {
                 continue;
             }
-            const std::string name = path.substr(kFolder.size());
+            const std::string name = path.substr(prefix.size());
             if (name.find('/') == std::string::npos) {
                 files.try_emplace(vfs::FoldKey(name), name);
             }
         }
     }
-    std::map<std::string, Custom> by_id;
+    std::vector<std::string> names;
     for (const std::string &name : std::views::values(files)) {
+        names.push_back(name);
+    }
+    return names;
+}
+
+// Reads the custom items from the packs and the data, each named file once, giving them numbers in ID order.
+void LoadCustom() {
+    customs.clear();
+    std::map<std::string, Custom> by_id;
+    for (const std::string &name : DocumentsIn("custom")) {
         native_config::Read(std::format("items/custom/{}", name), "item", [&](const Json &document) {
             Custom            custom = ParseCustom(name, document);
+            const std::string custom_id = custom.id;
+            custom.file = std::format("gameplay/items/custom/{}", name);
+            by_id.insert_or_assign(custom_id, std::move(custom));
+        });
+    }
+    for (const std::string &name : DocumentsIn("weapons")) {
+        native_config::Read(std::format("items/weapons/{}", name), "weapon", [&](const Json &document) {
+            Custom custom = ParseCustomWeapon(name, document);
+            custom.file = std::format("gameplay/items/weapons/{}", name);
+            if (by_id.contains(custom.id)) {
+                throw std::runtime_error(std::format("{} is a custom item too; the weapon is left out", custom.id));
+            }
             const std::string custom_id = custom.id;
             by_id.insert_or_assign(custom_id, std::move(custom));
         });
@@ -850,6 +1045,19 @@ void LoadCustom() {
 Def CustomDef(int number, const Custom &custom) {
     Def def{.id = custom.id, .number = number, .state = custom.state, .state_version = custom.state_version};
     def.With(Sellable{.buy = custom.price.buy_price, .sell = custom.price.sell_price});
+    if (custom.weapon) {
+        const WEAPON_DATA &data = *custom.weapon;
+        def.With(Weapon{.owner = data.owner,
+                        .durability = data.durability,
+                        .attack = data.attack,
+                        .endurance = data.endurance,
+                        .speed = data.speed,
+                        .magic = data.magic,
+                        .attack_max = data.attack_max,
+                        .magic_max = data.magic_max,
+                        .holes = data.hole_num});
+        return def;
+    }
     ItemTraits(def, custom.data);
     if (custom.bait) {
         def.With(*custom.bait);
@@ -918,6 +1126,7 @@ void Load() {
     RebindCopies();
     LoadBuildUp();
     RegisterSaveChunk();
+    RegisterWeaponSaveChunk();
 }
 
 int OrphanNumber(std::string_view id) {
@@ -938,6 +1147,30 @@ int OrphanNumber(std::string_view id) {
     customs.push_back(std::move(orphan));
     // Registered without traits: nothing reads it as bait, sellable or anything else.
     Register(Def{.id = std::string(id), .number = number});
+    return number;
+}
+
+int OrphanWeaponNumber(std::string_view id, int base) {
+    for (const Custom &custom : customs) {
+        if (custom.orphan && custom.id == id) {
+            return custom.weapon ? kCustomFirst + static_cast<int>(&custom - customs.data()) : -1;
+        }
+    }
+    const int number = kCustomFirst + static_cast<int>(customs.size());
+    if (number >= kCustomEnd || !ValidId(id) || Find(id) != nullptr || WeaponOwner(base) < 0 || base >= kCustomFirst) {
+        return -1;
+    }
+    // Its base in all but its id: the base's row, icon and message, so it shows the base's name from the game's own files.
+    Custom orphan{.id = std::string(id), .orphan = true};
+    orphan.weapon = WeaponList[base - ITEM_WEAPON_START];
+    orphan.weapon->buildup_mask0 = 0;
+    orphan.weapon->buildup_mask1 = 0;
+    orphan.base = base;
+    orphan.common = ComItemInfo[CommonIndex(base)];
+    orphan.common.index = -1;
+    orphan.price = PriceList[CommonIndex(base)];
+    customs.push_back(orphan);
+    Register(CustomDef(number, customs.back()));
     return number;
 }
 
@@ -968,6 +1201,7 @@ constexpr std::array<int, 7> kWeaponRuns = {ITEM_WEAPON_DAGGER_BROKEN,     ITEM_
 } // namespace
 
 int WeaponOwner(int number) {
+    number = WeaponBase(number);
     for (std::size_t chara = 0; chara + 1 < kWeaponRuns.size(); chara++) {
         if (number >= kWeaponRuns[chara] && number < kWeaponRuns[chara + 1]) {
             return static_cast<int>(chara);
@@ -977,6 +1211,7 @@ int WeaponOwner(int number) {
 }
 
 int WeaponModelIndex(int number) {
+    number = WeaponBase(number);
     const int owner = WeaponOwner(number);
     return owner >= 0 ? number - kWeaponRuns[static_cast<std::size_t>(owner)] : -1;
 }
@@ -988,7 +1223,31 @@ COM_ITEM_INFO *CustomCommonInfo(int number) {
 
 ITEM_DATA *CustomItemData(int number) {
     const Custom *custom = CustomAt(number);
-    return custom != nullptr ? const_cast<ITEM_DATA *>(&custom->data) : nullptr;
+    return custom != nullptr && !custom->weapon ? const_cast<ITEM_DATA *>(&custom->data) : nullptr;
+}
+
+WEAPON_DATA *CustomWeaponData(int number) {
+    const Custom *custom = CustomAt(number);
+    return custom != nullptr && custom->weapon ? const_cast<WEAPON_DATA *>(&*custom->weapon) : nullptr;
+}
+
+int WeaponBase(int number) {
+    if (number < kCustomFirst) {
+        return number;
+    }
+    const Custom *custom = CustomAt(number);
+    return custom != nullptr && custom->weapon ? custom->base : -1;
+}
+
+std::vector<CustomWeaponLinks> CustomWeaponBuilds() {
+    std::vector<CustomWeaponLinks> links;
+    for (std::size_t index = 0; index < customs.size(); index++) {
+        const Custom &custom = customs[index];
+        if (custom.weapon && !custom.orphan && !custom.builds.is_null()) {
+            links.push_back({.id = custom.id, .file = custom.file, .builds = custom.builds.dump()});
+        }
+    }
+    return links;
 }
 
 const ITEM_MONEY_ENTRY *CustomPrice(int number) {
@@ -1004,7 +1263,8 @@ const char *CustomModel(int number) {
 Kind KindOf(int number) {
     number = Definition(number);
     if (number >= kCustomFirst) {
-        return CustomAt(number) != nullptr ? Kind::Item : Kind::None;
+        const Custom *custom = CustomAt(number);
+        return custom == nullptr ? Kind::None : custom->weapon ? Kind::Weapon : Kind::Item;
     }
     if (number >= ITEM_WEAPON_START) {
         return Kind::Weapon;

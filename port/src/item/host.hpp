@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <filesystem>
 #include <string>
 #include <string_view>
@@ -28,6 +29,12 @@ void Load();
  * quick slots and storage, taken out of save.dat as it is written and put back as it loads. Load does.
  */
 void RegisterSaveChunk();
+
+/**
+ * Registers the custom weapons' chunk of the save's chronicle.dat (WEAP): save.dat holds each custom weapon as its base,
+ * the chunk which ones were custom. Load does.
+ */
+void RegisterWeaponSaveChunk();
 
 /**
  * Writes the tables' documents as compiled under directory/gameplay/, pretty-printed, as a starting
@@ -70,6 +77,12 @@ void ReclaimHeldCopies();
 int OrphanNumber(std::string_view id);
 
 /**
+ * OrphanNumber for a weapon a loaded save holds whose definition is missing: its base in all but its id (row, icon, name,
+ * model), so it plays as its base and is itself again once its definition returns. -1 once the numbers are used up.
+ */
+int OrphanWeaponNumber(std::string_view id, int base);
+
+/**
  * Whether a number, or a handle's item, is an orphan.
  */
 bool IsOrphan(int number);
@@ -94,13 +107,13 @@ struct ItemText {
 
 /**
  * The character (0 to 5) a weapon belongs to by retail's runs of numbers, each character's weapons
- * following their broken one, which is what names its models; -1 for a number no weapon is.
+ * following their broken one, which is what names its models; a custom weapon's base's; -1 for a number no weapon is.
  */
 int WeaponOwner(int number);
 
 /**
  * A weapon's place in its owner's run, the broken weapon 0, which names its models (c01w03 and the
- * menus' and dungeon's files); -1 for a number no weapon is.
+ * menus' and dungeon's files); a custom weapon's base's, as it wears its base's model; -1 for a number no weapon is.
  */
 int WeaponModelIndex(int number);
 
@@ -111,9 +124,45 @@ int WeaponModelIndex(int number);
 game::COM_ITEM_INFO *CustomCommonInfo(int number);
 
 /**
- * A custom item's row of ITEM_LIST, or null.
+ * A custom item's row of ITEM_LIST, or null (a custom weapon has none).
  */
 game::ITEM_DATA *CustomItemData(int number);
+
+/**
+ * A custom weapon's row of WeaponList's kind (its base's, with what its document states), or null.
+ */
+game::WEAPON_DATA *CustomWeaponData(int number);
+
+/**
+ * The vanilla weapon a weapon is drawn, moved and ruled as: a custom weapon's base, a vanilla weapon itself; -1 for a custom
+ * number that is not a weapon.
+ */
+int WeaponBase(int number);
+
+/**
+ * The elements' names in a document, in retail's order (fire, ice, thunder, wind, holy).
+ */
+inline constexpr std::array<std::string_view, 5> kWeaponElements = {"fire", "ice", "thunder", "wind", "holy"};
+
+/**
+ * The monster families' names in a document, in WEAPON_DATA::vs_monster's order.
+ */
+inline constexpr std::array<std::string_view, 10> kMonsterFamilies = {"dragon", "undead", "marine", "rock", "plant",
+                                                                      "beast",  "sky",    "metal",  "mimic", "mage"};
+
+/**
+ * A custom weapon's build-up links as its document writes them.
+ */
+struct CustomWeaponLinks {
+    std::string id;
+    std::string file;   /**< Its document, as reports name it. */
+    std::string builds; /**< A JSON object of builds_from and builds_into, each a list of {"weapon", "needs"}. */
+};
+
+/**
+ * Every loaded custom weapon's links, in ID order; valid until the next Load.
+ */
+std::vector<CustomWeaponLinks> CustomWeaponBuilds();
 
 /**
  * A custom item's prices, or null.

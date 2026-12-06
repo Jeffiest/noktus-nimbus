@@ -19,6 +19,7 @@
 #include "motionmodel.hpp"
 #include "nowload.hpp"
 #include "shot_effect_pack.hpp"
+#include "item/host.hpp"
 #include "shot_utils.hpp"
 #include "snd.hpp"
 #include "texture.hpp"
@@ -28,7 +29,8 @@ namespace dc::game {
 void CSHOT::draw() {
     for (int shot = 0; shot < 12; shot++) {
         if (used[shot] != 0) {
-            int texture_cell = NowWeaponHave->item_no - 299;
+            // A custom weapon shoots as its base does.
+            int texture_cell = item::WeaponBase(NowWeaponHave->item_no) - 299;
             texture_cell--;
 
             texture_cell = std::max(texture_cell, 0);

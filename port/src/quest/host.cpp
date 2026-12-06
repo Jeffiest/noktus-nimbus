@@ -59,7 +59,7 @@ bool InPack(int item) {
 }
 
 bool IsWeapon(int item) {
-    return item >= ITEM_WEAPON_START && item < ITEM_WEAPON_END;
+    return item::KindOf(item) == item::Kind::Weapon;
 }
 
 // Counted as CDngStatusData::GetItem counts: fewer than ten weapons in the owner's first ten slots

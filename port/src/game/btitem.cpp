@@ -202,6 +202,10 @@ void CommitCashBlock(int size) {
 
 std::pair<std::string, std::string> ItemPaths(int item_no) {
     item_no = TransWepNo(item_no);
+    // A custom weapon lies on the floor as its base does.
+    if (item::KindOf(item_no) == item::Kind::Weapon) {
+        item_no = item::WeaponBase(item_no);
+    }
     std::string model_path;
     if (item_no >= ITEM_WEAPON_START && item_no < item::kCustomFirst) {
         constexpr const char *prefixes[] = {"c01w", "c04w", "c06w", "c05w", "c10w", "c18w"};

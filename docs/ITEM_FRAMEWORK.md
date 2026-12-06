@@ -217,6 +217,55 @@ that would take a custom item for one ask `item::KindOf` instead (None, Attachme
 and custom items are bag items wherever they go: the bag, quick slots, storage and shops.
 `--give` takes custom IDs (`--give chronicle:test_rod`).
 
+## Custom weapons
+
+A pack adds a weapon with a document of its own, `gameplay/items/weapons/<namespace>.<name>.json`:
+
+```json
+{
+  "schema_version": 2,
+  "kind": "weapon",
+  "id": "blades:frost_dagger",
+  "base": "vanilla:weapon_dagger",
+  "stats": { "attack": 40, "speed": 60 },
+  "max": { "attack": 90, "magic": 60 },
+  "holes": [1, 1, 1, 1, 2],
+  "elements": { "ice": 25 },
+  "families": { "marine": 12 },
+  "exp": { "base": 30, "per_level": 2 },
+  "builds_from": [ { "weapon": "vanilla:weapon_shamshir", "needs": { "attack": 30 } } ],
+  "builds_into": [ { "weapon": "vanilla:weapon_dusack" } ],
+  "text": { "en_gb": { "name": "Frost Dagger", "description": "Cold to the touch." } }
+}
+```
+
+- **The base**, a vanilla weapon (not a broken one), is the custom weapon in all it doesn't state: its owner, model and
+  motions, its icon and price, its special behaviour flags, and every stat left out. `stats` takes `attack`,
+  `endurance`, `speed`, `magic` and `durability` (0 to 999), `max` its `attack` and `magic` ceilings, `holes` each
+  hole's kind in order (1 or 2, up to six; the base's holes where left out), `elements` and `families` by name as
+  build-up's needs are (0 to 127), `exp` its `base` and `per_level`. `text` is as a custom item's. The file's name is
+  the ID with `.` for `:`; an ID a custom item already has is left out. A document that cannot be read is left out
+  with a `config:` line, a field this version does not read named in another.
+- **Numbers** come from the custom items' range, in ID order with them, and retail's lookups answer them:
+  `GetCommonItemInfo` (a weapon, the base's icon), `GetWeaponData` (its own row), the name and description from the
+  document (`item::CustomMessage`), `item::KindOf` a weapon. `item::WeaponOwner` and `item::WeaponModelIndex` answer the
+  base's, and `item::WeaponBase` gives the base where the game picks something by a weapon's number (a dropped
+  weapon's model, an event's item, Xiao's shots, Osmond's guns).
+- **Build-up:** `builds_from` and `builds_into` are links as build-up's are (`weapon` names the other end), taken after
+  vanilla's and before the packs' patches, which may change or remove them. A custom weapon may be a target whatever
+  its base, which may be a starting weapon.
+- **Saves:** `save.dat` holds a custom weapon as its base, with its own level, stats and attachments, so retail and a
+  save without the pack read a real weapon; `chronicle.dat`'s `WEAP` chunk says which of a character's slots and
+  storage's were custom, and loading gives them their numbers back. A weapon whose pack is gone plays as its base, under
+  the base's name, until the pack returns, and is saved under its own ID meanwhile; the save's board marks such a save.
+- `--give` takes a custom weapon's ID (`--give blades:frost_dagger`).
+- A save's custom weapon comes back only into a slot of its character's: one whose pack has since given it another
+  character's base stays its old base, reported, and is saved as that base from then on.
+- Not yet: its own abilities and the base's special rules by name (weapon framework step 4: a weapon retail asks for by
+  number, such as four of Osmond's guns keeping an element, the trap rule of the first two weapons, or a town script asking
+  which weapon is equipped, doesn't take a custom one for its base yet), its own icon and model (step 6), and custom
+  attachments (step 5).
+
 ## Copies
 
 An item whose document declares `state`, names to the numbers a new copy starts with, keeps state of

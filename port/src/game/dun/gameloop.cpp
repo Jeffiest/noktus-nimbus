@@ -3544,7 +3544,8 @@ BT_SHOT_EFFECT *Get_Main_EffectPtr(int chara, int form) {
             return MyEffectEntry_Tbl[8];
         case CHARA_OSMOND: {
             // Osmond draws from the weapon he has equipped rather than a form.
-            s32 weapon = HeldWeaponNo(chara);
+            // A custom gun fires as its base does.
+            s32 weapon = item::WeaponBase(HeldWeaponNo(chara));
             int entry = 0;
 
             BtActStatus.gun_type = 0;

@@ -2561,7 +2561,8 @@ int WhoIsWeaponEquip(int weapon_no) {
         return -1;
     }
 
-    const WEAPON_DATA *data = GetWeaponDataInfo(info->index);
+    // By the number, not the common row's index: a custom weapon's row is its own (index -1).
+    const WEAPON_DATA *data = GetWeaponData(weapon_no);
 
     if (data != nullptr) {
         return static_cast<s8>(data->owner);

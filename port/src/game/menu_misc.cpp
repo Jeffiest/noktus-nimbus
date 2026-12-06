@@ -780,9 +780,11 @@ void WeaponModelBuildFunc(int chara, int texture_block) {
             continue;
         }
 
-        unsigned int kind = item_no - default_no;
+        // The model's place in the owner's run: a custom weapon's base's.
+        const int    place = item::WeaponModelIndex(item_no);
+        unsigned int kind = static_cast<unsigned int>(place);
 
-        if (item_no < default_no || kind >= std::size(weapon_model_files)) {
+        if (place < 0 || item::WeaponOwner(item_no) != item::WeaponOwner(default_no) || kind >= std::size(weapon_model_files)) {
             SetMenuWeaponModelReference(i, -2, -1);
             continue;
         }

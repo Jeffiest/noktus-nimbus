@@ -1901,6 +1901,9 @@ ATTACH_DATA *GetAttachData(int item_no) {
 }
 
 WEAPON_DATA *GetWeaponData(int item_no) {
+    if (item_no >= item::kCustomFirst) {
+        return item::CustomWeaponData(item_no);
+    }
     COM_ITEM_INFO *info = GetCommonItemInfo(item_no);
     if (info == nullptr || info->kind != ITEMKIND_WEAPON || info->index < 0 || std::cmp_greater_equal(info->index, std::size(WeaponList))) {
         return nullptr;

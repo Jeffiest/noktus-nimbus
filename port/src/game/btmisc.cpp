@@ -107,6 +107,10 @@ void getFramePos(CFrameVu1 *frame, char *name, float *position) {
 
 void BtGetItemNamePath(char *model_path, char *texture_path, int item_no) {
     item_no = TransWepNo(item_no);
+    // A custom weapon is shown as its base.
+    if (item::KindOf(item_no) == item::Kind::Weapon) {
+        item_no = item::WeaponBase(item_no);
+    }
 
     std::string model;
 

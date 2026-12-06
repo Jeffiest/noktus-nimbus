@@ -4,6 +4,7 @@
 #include "item/buildup.hpp"
 
 #include <algorithm>
+#include <exception>
 #include <array>
 #include <cstddef>
 #include <format>
@@ -35,8 +36,8 @@ constexpr std::string_view kPatchPath = "items/buildup.patch.json";
 constexpr std::string_view kPatchKind = "weapon_buildup_patch";
 constexpr std::string_view kWeaponsSource = "gameplay/items/weapons.json";
 
-constexpr std::array<std::string_view, 5>  kElements = {"fire", "ice", "thunder", "wind", "holy"};
-constexpr std::array<std::string_view, 10> kFamilies = {"dragon", "undead", "marine", "rock", "plant", "beast", "sky", "metal", "mimic", "mage"};
+constexpr const auto &kElements = kWeaponElements;
+constexpr const auto &kFamilies = kMonsterFamilies;
 
 // Retail's Mardan Eins and Twei build up by the Mardan Garayan caught alone (EnableBuildUpModelSpecial).
 constexpr int kMardanEinsFish = 5;
@@ -147,7 +148,8 @@ std::optional<std::string> Unfit(int from, int into) {
     if (WeaponModelIndex(from) < 1) {
         return std::format("{} is a broken weapon", Name(from));
     }
-    if (WeaponModelIndex(into) < 2) {
+    // Retail's broken and starting weapons are where a character's weapons begin; a custom weapon is neither, whatever its base.
+    if (into < kCustomFirst && WeaponModelIndex(into) < 2) {
         return std::format("{} is a broken or starting weapon", Name(into));
     }
     return std::nullopt;
@@ -312,6 +314,40 @@ void LoadBuildUp() {
     chart.clear();
     std::vector<Entry> entries;
     AddVanilla(entries);
+    // Custom weapons' own links, in ID order, before the patches, which may change or remove them.
+    for (const CustomWeaponLinks &weapon : CustomWeaponBuilds()) {
+        const Json builds = Json::parse(weapon.builds);
+        Json       links = Json::array();
+        bool       readable = true;
+        for (const auto &[key, from_this] : {std::pair{"builds_into", true}, std::pair{"builds_from", false}}) {
+            if (!readable || !builds.contains(key)) {
+                continue;
+            }
+            for (const Json &link : builds[key]) {
+                if (!link.is_object()) {
+                    native_config::Report(weapon.file, std::format("a link of {} is not an object; the weapon's links are left out", key));
+                    readable = false;
+                    break;
+                }
+                Json stated = link;
+                const Json other = stated.contains("weapon") ? stated["weapon"] : Json();
+                stated.erase("weapon");
+                stated["from"] = from_this ? Json(weapon.id) : other;
+                stated["into"] = from_this ? other : Json(weapon.id);
+                links.push_back(std::move(stated));
+            }
+        }
+        if (!readable) {
+            continue;
+        }
+        try {
+            for (const Stated &stated : ParsePatch(Json{{"links", links}}, weapon.file)) {
+                Apply(entries, stated, weapon.file);
+            }
+        } catch (const std::exception &exception) {
+            native_config::Report(weapon.file, std::format("its build-up links are left out: {}", exception.what()));
+        }
+    }
     native_config::ReadEach(kPatchPath, kPatchKind, [&entries](const Json &document, std::string_view source) {
         for (const Stated &stated : ParsePatch(document, source)) {
             Apply(entries, stated, source);
