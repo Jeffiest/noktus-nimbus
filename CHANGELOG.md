@@ -8,6 +8,8 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
 
 ## Unreleased
 
+## 1.0.0-rc.4 (2026-12-06)
+
 ### Added
 
 - Surface Detail (Options, Quality, on by default): towns, interiors and dungeons catch the light with bumps and creases worked out
