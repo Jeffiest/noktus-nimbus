@@ -51,8 +51,11 @@ The pack's plants today, for reference: a tree crown about 2,900 at `lod0` (leav
 A plant's cost is mostly pixels, not triangles: cut-out leaves stacked deep each run the full foliage lighting, and their shadows pay
 again (Wise Owl Forest's plants: about 3 ms over the game's own cards on an RTX 3070 at 1080p, 0.9 ms of it shadows).
 
-* **Cards hug their leaves:** a leaf card is a convex outline of 6 to 8 vertices cut round its opaque pixels, under 15% of its area clear,
-  not a quad. (The generator's cards are quads today.)
+* **Cards hug their leaves, where it pays:** a leaf card can be a convex outline of up to 8 vertices cut round its opaque texels
+  (`tools/vegetation/vegetation/trim.py`, a kind's `'trim'`) rather than a quad. Measured on 2026-12-12 (RTX 3070, 1080p) it doesn't yet:
+  the pack's cards cut so covered 61% to 73% of their quads and saved about 0.1 ms of Wise Owl Forest's ground pass, but their tripled
+  triangles cost 0.25 ms in the sun's shadows, which draw each plant into several cascades. The generator's cards stay quads until foliage
+  has a depth pre-pass and casts from its far level; then measure again.
 * **Leaves as clusters, not single leaves:** a card of painted leaves, or a strip for a frond or a blade. Solid geometry where it does
   better and stays cheap: grass blades, fronds and broad leaves as strips, stems as tubes.
 * **Cut-outs, never blended:** glTF `alphaMode` `MASK`, `alphaCutoff` 0.5. Noktus keeps a cut-out's coverage in its smaller mip levels;
@@ -130,7 +133,11 @@ Before finalizing any asset, run an automated Blender `bmesh` validation pass an
 * **Normal Consistency:** All face normals recalculated outward (`Recalculate Outside`).
 * **Budget Enforcement:** Verify final triangulated `lod0` and `lod1` counts are **at or below** the role's budget ceiling. Reject and re-optimize automatically if over budget.
 * **Runtime Optimization:** Reorder each mesh with `meshoptimizer` for vertex cache locality and overdraw. Not `gltfpack`'s quantization
-  or compression, which the game can't read (section 4).
+  or compression, which the game can't read (section 4). (Cut-out leaves discard in the shader, which keeps most GPUs from rejecting hidden
+  pixels early, so the overdraw order pays only once foliage has a depth pre-pass.)
+* **The pack's check:** `python3 tools/vegetation/qa.py` reports each model's levels against its role's budget, degenerate triangles,
+  its materials (`metallicFactor` 0, foliage `MASK` at 0.5) and the forest's leaf colours against the game's; it exits 1 on a failure.
+  The generator drops triangles of no area as it writes a mesh.
 
 ---
 

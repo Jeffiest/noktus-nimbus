@@ -10,6 +10,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from .mesh import Mesh
+from .trim import mirrored
 
 
 @dataclass
@@ -69,7 +70,8 @@ def _tube(mesh: Mesh, points: list[np.ndarray], radii: list[float], sides: int, 
             mesh.triangle(b, c, d)
 
 
-def crown(seed: int, kind: Crown, cells: list[tuple[float, float, float, float]], level: int = 0) -> tuple[Mesh, Mesh, dict]:
+def crown(seed: int, kind: Crown, cells: list[tuple[float, float, float, float]], level: int = 0,
+          shapes: list[list[tuple[float, float]]] | None = None) -> tuple[Mesh, Mesh, dict]:
     """A crown at a level of detail (0 nearest): its leaf cards (on the cluster picture's cells, each u0, v0, u1, v1 in uvs, its twig's
     base at the middle of v1's edge) and its limbs. Returns the leaves, the limbs and notes (its bounds, counts)."""
     rng = np.random.default_rng(seed)
@@ -174,7 +176,8 @@ def crown(seed: int, kind: Crown, cells: list[tuple[float, float, float, float]]
         side_axis = across * math.cos(turn) + np.cross(up, across) * math.sin(turn)
         face = np.cross(side_axis, up)
         base = point - up * side_len * 0.45
-        u0, v0, u1, v1 = cells[int(rng.integers(len(cells)))]
+        cell = int(rng.integers(len(cells)))
+        u0, v0, u1, v1 = cells[cell]
         # Each cluster its own shade: brighter and yellower out on top, where it grows in the sun, a little darker and bluer within.
         sunny = np.clip(0.5 + 0.5 * outward[1], 0.0, 1.0) * np.clip((np.linalg.norm(point - np.array([0.0, centre_y, 0.0])) / 1.0), 0.0, 1.0)
         shade = rng.uniform(0.7, 0.95) * (0.85 + 0.25 * sunny) * tones[lobe]
@@ -183,7 +186,9 @@ def crown(seed: int, kind: Crown, cells: list[tuple[float, float, float, float]]
         # Its own facing, so neighbouring clusters catch the light differently rather than the lobe shading as one smooth ball.
         own = face if np.dot(face, direction) >= 0.0 else -face
         flip = rng.random() < 0.5
-        corners = [(-0.5, 0.0), (0.5, 0.0), (0.5, 1.0), (-0.5, 1.0)]
+        # Cut to its leaves (trim.py), mirrored with its picture.
+        corners = shapes[cell] if shapes else [(-0.5, 0.0), (0.5, 0.0), (0.5, 1.0), (-0.5, 1.0)]
+        corners = mirrored(corners) if flip and shapes else corners
         indices = []
         for cx, cy in corners:
             p = base + side_axis * cx * side_len + up * cy * side_len
@@ -203,8 +208,8 @@ def crown(seed: int, kind: Crown, cells: list[tuple[float, float, float, float]]
                 occlusion *= 0.25                       # the crown's dark inside, seen through its gaps
             sway = np.linalg.norm(p) / 1.6
             indices.append(leaves.add(p, normal, (u, v), (sway, cy), occlusion, colour))
-        leaves.triangle(indices[0], indices[1], indices[2])
-        leaves.triangle(indices[0], indices[2], indices[3])
+        for k in range(1, len(indices) - 1):
+            leaves.triangle(indices[0], indices[k], indices[k + 1])
         placed += 1
 
     everything = np.array(leaves.positions + limbs.positions)

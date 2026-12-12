@@ -12,6 +12,7 @@ import numpy as np
 
 from .mesh import Mesh
 from .tree import _frame
+from .trim import mirrored
 
 
 @dataclass
@@ -31,7 +32,8 @@ class CanopyPatch:
     lobe_tone: tuple[float, float] = (0.75, 1.05)    # how dark and light a lobe's leaves are made
 
 
-def canopy_patch(seed: int, kind: CanopyPatch, cells: list[tuple[float, float, float, float]]) -> tuple[Mesh, dict]:
+def canopy_patch(seed: int, kind: CanopyPatch, cells: list[tuple[float, float, float, float]],
+                 shapes: list[list[tuple[float, float]]] | None = None) -> tuple[Mesh, dict]:
     """A canopy mass: its leaf cards (on the cluster picture's cells, each u0, v0, u1, v1, its twig's base at the middle of v1's edge) and
     notes."""
     rng = np.random.default_rng(seed)
@@ -77,12 +79,16 @@ def canopy_patch(seed: int, kind: CanopyPatch, cells: list[tuple[float, float, f
         face = np.cross(side_axis, up)
         own = face if np.dot(face, out) >= 0.0 else -face
         base = point - up * side_len * 0.45
-        u0, v0, u1, v1 = cells[int(rng.integers(len(cells)))]
+        cell = int(rng.integers(len(cells)))
+        u0, v0, u1, v1 = cells[cell]
         shade = float(rng.uniform(0.75, 1.0)) * tones[lobe]
         colour = (shade, shade, shade * 0.96)
         flip = rng.random() < 0.5
+        # Cut to its leaves (trim.py), mirrored with its picture.
+        corners = shapes[cell] if shapes else [(-0.5, 0.0), (0.5, 0.0), (0.5, 1.0), (-0.5, 1.0)]
+        corners = mirrored(corners) if flip and shapes else corners
         indices = []
-        for cx, cy in ((-0.5, 0.0), (0.5, 0.0), (0.5, 1.0), (-0.5, 1.0)):
+        for cx, cy in corners:
             p = base + side_axis * cx * side_len + up * cy * side_len
             rounded = (p - at) / (squash * squash)       # the flattened lobe's normal, as its shape faces
             normal = rounded / max(float(np.linalg.norm(rounded)), 1e-6) * kind.lobe_normal + own * kind.card_normal
@@ -95,8 +101,8 @@ def canopy_patch(seed: int, kind: CanopyPatch, cells: list[tuple[float, float, f
             radial = float(np.linalg.norm((p - middle) / (squash * (kind.reach + kind.lobe_size[1]))))
             occlusion = float(np.clip(0.15 + 0.85 * radial ** 2, 0.15, 1.0)) * (0.3 if inner else 1.0)
             indices.append(leaves.add(p, normal, (u, v), (0.0, cy), occlusion, colour))
-        leaves.triangle(indices[0], indices[1], indices[2])
-        leaves.triangle(indices[0], indices[2], indices[3])
+        for k in range(1, len(indices) - 1):
+            leaves.triangle(indices[0], indices[k], indices[k + 1])
         placed += 1
     # On the card's middle: the rim's lobes, at random, leave the mass off it a little.
     positions = np.array(leaves.positions)

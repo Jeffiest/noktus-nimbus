@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""The High Detail Meshes pack's models checked against docs/HIGH_DETAIL_MESHES.md (stage 5): each level's triangles against its role's
+budget, degenerate triangles, the materials (metallicFactor 0, cut-outs MASK at 0.5, foliage marked), and the leaf pictures' mean colour
+against the game's (GAME_LEAF_MEAN). Prints a report; exits 1 if anything fails.
+  python3 tools/vegetation/qa.py [pack folder]"""
+
+from __future__ import annotations
+
+import json
+import struct
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+PACK = HERE.parents[1] / 'port' / 'datapacks' / 'high_detail_meshes'
+
+# Each model's role (docs/HIGH_DETAIL_MESHES.md, section 2): lod0's ceiling. A strand's (each_card) is per card; lod1 at most half lod0.
+ROLES = {
+    'broadleaf': ('Medium Environment Asset', 3000), 'palm': ('Medium Environment Asset', 3000),
+    'shrub': ('Medium Environment Asset', 3000), 'jungle_shrub': ('Medium Environment Asset', 3000), 'hedge': ('Medium Environment Asset', 3000),
+    'dark_bush': ('Medium Environment Asset', 3000), 'forest_bush': ('Medium Environment Asset', 3000),
+    'agave': ('Small / Background Prop', 1000), 'fern': ('Small / Background Prop', 1000), 'broad_leaf': ('Small / Background Prop', 1000),
+    'grass_tuft': ('Small / Background Prop', 1000),  # a clump of blades, not one cluster
+    'ivy': ('Foliage cluster, a card', 400), 'leafy_vine': ('Foliage cluster, a card', 400), 'moss_strand': ('Foliage cluster, a card', 400),
+    'twisted_vine': ('Foliage cluster, a card', 400), 'canopy': ('Small / Background Prop, a card', 1000),  # each card a rounded mass of 260 cluster cards
+}
+
+COMPONENT = {5120: 'b', 5121: 'B', 5122: 'h', 5123: 'H', 5125: 'I', 5126: 'f'}
+WIDTH = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}
+
+
+def read(gltf: dict, blob: bytes, accessor: int) -> np.ndarray:
+    a = gltf['accessors'][accessor]
+    view = gltf['bufferViews'][a['bufferView']]
+    kind = COMPONENT[a['componentType']]
+    count, width = a['count'], WIDTH[a['type']]
+    start = view.get('byteOffset', 0) + a.get('byteOffset', 0)
+    data = struct.unpack_from(f'<{count * width}{kind}', blob, start)
+    return np.asarray(data).reshape(count, width) if width > 1 else np.asarray(data)
+
+
+def check(folder: Path, game_means: dict) -> list[str]:
+    name = folder.name
+    gltf = json.loads((folder / 'crown.gltf').read_text())
+    blob = (folder / gltf['buffers'][0]['uri']).read_bytes()
+    failures = []
+    counts = {}
+    degenerate = 0
+    for node in gltf['nodes']:
+        if 'mesh' not in node:
+            continue
+        tris = 0
+        for prim in gltf['meshes'][node['mesh']]['primitives']:
+            index = read(gltf, blob, prim['indices']).reshape(-1, 3)
+            pos = read(gltf, blob, prim['attributes']['POSITION'])
+            tris += len(index)
+            a, b, c = pos[index[:, 0]], pos[index[:, 1]], pos[index[:, 2]]
+            area = np.linalg.norm(np.cross(b - a, c - a), axis=1)
+            degenerate += int((area < 1e-10).sum())
+        counts[node['name']] = counts.get(node['name'], 0) + tris
+    role, ceiling = ROLES.get(name, ('(no role)', None))
+    lod0 = counts.get('lod0', 0) + counts.get('lod0_limbs', 0)
+    lod1 = counts.get('lod1', 0) + counts.get('lod1_limbs', 0)
+    line = f'{name}: {role}; lod0 {lod0}' + (f' / {ceiling}' if ceiling else '') + (f', lod1 {lod1}' if lod1 else '')
+    if ceiling and lod0 > ceiling:
+        failures.append(f'{name}: lod0 {lod0} over {ceiling}')
+    if lod1 and lod1 > lod0 * 0.5:
+        failures.append(f'{name}: lod1 {lod1} over half lod0')
+    if degenerate:
+        failures.append(f'{name}: {degenerate} degenerate triangles')
+    for material in gltf['materials']:
+        pbr = material.get('pbrMetallicRoughness', {})
+        if pbr.get('metallicFactor', 1.0) != 0.0:
+            failures.append(f"{name}/{material['name']}: metallicFactor {pbr.get('metallicFactor', 1.0)}")
+        foliage = material.get('extras', {}).get('foliage', False)
+        if foliage and (material.get('alphaMode') != 'MASK' or material.get('alphaCutoff', 0.5) != 0.5):
+            failures.append(f"{name}/{material['name']}: foliage not MASK at 0.5")
+    if name in game_means:
+        file, target = game_means[name]
+        rgba = np.asarray(Image.open(folder / file).convert('RGBA'))
+        solid = rgba[..., 3] > 127
+        mean = rgba[..., :3][solid].mean(0)
+        off = float(np.abs(mean - np.asarray(target)).max())
+        line += f'; colour {tuple(int(round(v)) for v in mean)} against the game\'s {target}'
+        if off > 2.0:
+            failures.append(f'{name}: colour off the game\'s by {off:.0f}')
+    print(line + ('' if degenerate == 0 else f'; {degenerate} degenerate'))
+    return failures
+
+
+def main() -> int:
+    pack = Path(sys.argv[1]) if len(sys.argv) > 1 else PACK
+    import generate
+    failures = []
+    for folder in sorted((pack / 'vegetation').iterdir()):
+        if (folder / 'crown.gltf').exists():
+            failures += check(folder, generate.GAME_LEAF_MEAN)
+    print('\n'.join(['', 'failures:'] + failures) if failures else '\nall pass')
+    return 1 if failures else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

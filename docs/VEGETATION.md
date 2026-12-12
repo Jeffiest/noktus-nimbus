@@ -150,8 +150,8 @@ The shrubs' leaf pictures are 512 a side (the trees' 1,024).
 - **Palm:** a crown of feathered fronds (`paint_frond`: narrow leaflets angled up from a midrib both ways, shorter towards the tip, each one
   smooth shape round its own line, broad, its width reaching twice as far up and down the picture as across it, folded along its midvein) as
   folded strips (a V, the leaflets angled up from the midrib), 20 to 24 of them arching out from the hub all round, the later ones younger
-  and more upright, each drooping to its tip under its own weight (`PalmCrown`), each its own shade. Its `hub` marker at its origin. 880
-  triangles at `lod0`, 280 at `lod1`. Queens' and Muska Lacka's palms.
+  and more upright, each drooping to its tip under its own weight (`PalmCrown`), each its own shade. Its `hub` marker at its origin. 660
+  triangles at `lod0`, 196 at `lod1`. Queens' and Muska Lacka's palms.
 - **Rosette** (the agave): stiff blades (`paint_blade`: pointed, a pale edge and a darker heart) as folded strips from its heart on the
   ground, the outer ones low and long, the inner near upright and shorter (`Rosette`), each its own shade. 740 triangles at `lod0`, 216 at
   `lod1`. Muska Lacka's spiky plants.

@@ -34,15 +34,22 @@ class Mesh:
 
     @property
     def triangles(self) -> int:
-        return len(self.indices) // 3
+        """As written: those of no area left out (arrays)."""
+        return len(self.arrays()['indices']) // 3
 
     def arrays(self) -> dict[str, np.ndarray]:
+        positions = np.array(self.positions, np.float32).reshape(-1, 3)
+        # No triangle of no area (a frond's tip where its edges meet): nothing to draw, but a triangle all the same.
+        triangles = np.array(self.indices, np.uint32).reshape(-1, 3)
+        if len(triangles):
+            a, b, c = positions[triangles[:, 0]], positions[triangles[:, 1]], positions[triangles[:, 2]]
+            triangles = triangles[np.linalg.norm(np.cross(b - a, c - a), axis=1) > 1e-10]
         return {
-            'POSITION': np.array(self.positions, np.float32).reshape(-1, 3),
+            'POSITION': positions,
             'NORMAL': np.array(self.normals, np.float32).reshape(-1, 3),
             'TEXCOORD_0': np.array(self.uvs, np.float32).reshape(-1, 2),
             'TEXCOORD_1': np.array(self.wind, np.float32).reshape(-1, 2),
             '_OCCLUSION': np.array(self.occlusion, np.float32).reshape(-1, 1),
             'COLOR_0': np.array(self.colours, np.float32).reshape(-1, 3),
-            'indices': np.array(self.indices, np.uint32),
+            'indices': triangles.reshape(-1),
         }

@@ -5,6 +5,8 @@ Make the High Detail Meshes pack's plants (docs/VEGETATION.md): every picture an
 ```sh
 python3 tools/vegetation/generate.py                   # into port/datapacks/high_detail_meshes
 python3 tools/vegetation/generate.py --gallery DIR     # and a preview of each plant into DIR
+python3 tools/vegetation/generate.py --match-colours   # only scale the leaf pictures to the game's colours (GAME_LEAF_MEAN)
+python3 tools/vegetation/qa.py                         # check the pack against docs/HIGH_DETAIL_MESHES.md
 ```
 
 Needs Python 3.10+, numpy and Pillow.
@@ -18,6 +20,8 @@ Needs Python 3.10+, numpy and Pillow.
 | `vegetation/canopy.py` | The forest's canopy overhead as a higher-resolution version of the game's round cards: a rounded, lumpy mass of leaf clusters the card's size with depth either side of its plane (`CanopyPatch`). |
 | `vegetation/strand.py` | Strands and ivy as higher-resolution versions of the game's cards: a garland of hanging Spanish moss with moss growing on its stem (`HangingMoss`, its tresses painted by `paint_moss_tress`; its model's `hangs` marker hangs them straight down), a leafy vine (`Spray`), a twisted vine (`TwistedVine`), an ivy patch (`IvyPatch`) and its leaves' picture, four shapes two by two (`paint_ivy_leaves`). |
 | `vegetation/occlusion.py` | Ambient occlusion baked into a plant's vertices: rays up through the sky against its own leaves, a leaf counted where its picture is solid (every generated plant's; a crown's cast about each leaf's normal, its leaves letting some light through, the darker of it and the crown's own estimate of a leaf's depth). Every leafy painter writes the leaf's thickness into its material map's blue (`paint.THIN`, `VEINED`, `WOODY`). |
-| `vegetation/mesh.py` | The meshes' attributes: wind weights in the second uv set, occlusion as `_OCCLUSION`. |
+| `vegetation/mesh.py` | The meshes' attributes: wind weights in the second uv set, occlusion as `_OCCLUSION`; triangles of no area dropped as written. |
+| `vegetation/trim.py` | Leaf cards cut to their leaves: a convex outline of up to 8 vertices round a cell's opaque texels, for a kind with `'trim'` (none yet: docs/HIGH_DETAIL_MESHES.md, "Overdraw before triangles"). |
+| `qa.py` | The pack checked against docs/HIGH_DETAIL_MESHES.md: budgets by role, degenerate triangles, materials, the forest's colours. |
 | `vegetation/gltf.py` | glTF 2.0 out, metallic-roughness materials, each level a node (`lod0`, `lod1`). |
 | `vegetation/preview.py` | A plain CPU drawing of a plant for the gallery; the game draws them with Noktus's own light. |

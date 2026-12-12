@@ -203,7 +203,7 @@
   {
    "bufferView": 6,
    "componentType": 5125,
-   "count": 2640,
+   "count": 1980,
    "type": "SCALAR"
   },
   {
@@ -255,7 +255,7 @@
   {
    "bufferView": 13,
    "componentType": 5125,
-   "count": 840,
+   "count": 588,
    "type": "SCALAR"
   }
  ],
@@ -299,56 +299,56 @@
   {
    "buffer": 0,
    "byteOffset": 40656,
-   "byteLength": 10560,
+   "byteLength": 7920,
    "target": 34963
   },
   {
    "buffer": 0,
-   "byteOffset": 51216,
+   "byteOffset": 48576,
    "byteLength": 3024,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteOffset": 54240,
+   "byteOffset": 51600,
    "byteLength": 3024,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteOffset": 57264,
+   "byteOffset": 54624,
    "byteLength": 2016,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteOffset": 59280,
+   "byteOffset": 56640,
    "byteLength": 2016,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteOffset": 61296,
+   "byteOffset": 58656,
    "byteLength": 1008,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteOffset": 62304,
+   "byteOffset": 59664,
    "byteLength": 3024,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteOffset": 65328,
-   "byteLength": 3360,
+   "byteOffset": 62688,
+   "byteLength": 2352,
    "target": 34963
   }
  ],
  "buffers": [
   {
    "uri": "crown.bin",
-   "byteLength": 68688
+   "byteLength": 65040
   }
  ],
  "extensionsUsed": [

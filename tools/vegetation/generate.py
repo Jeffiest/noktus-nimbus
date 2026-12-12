@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import numpy as np  # noqa: E402
 
 from vegetation import gltf  # noqa: E402
+from vegetation.trim import outlines  # noqa: E402
 from vegetation.occlusion import bake  # noqa: E402
 from vegetation.paint import Bark, Leaves, bark, leaf_clusters  # noqa: E402
 from vegetation.palm import Blade, BroadLeaf, Frond, PalmCrown, Rosette, paint_blade, paint_broad_leaf, paint_frond, palm_crown, rosette  # noqa: E402
@@ -127,11 +128,24 @@ CANOPIES = {
 }
 
 
+def card_shapes(leaves, kind: dict) -> list | None:
+    """Each of a leaf picture's cells' card outline, cut to its leaves (vegetation/trim.py), where the kind asks for it ('trim'): texels from
+    0.3 alpha in, under the game's 0.5 cut-off, so filtering at the edge keeps what it shows. None asks it yet: measured on 2026-12-12
+    (RTX 3070, 1080p), cards cut to 8-vertex outlines saved about 0.1 ms of the forest's ground pass but cost 0.25 ms in the sun's shadows,
+    which draw each plant into several cascades, the cards' triangles tripled. To measure again once foliage has a depth pre-pass and casts
+    from its far level."""
+    if not kind.get('trim'):
+        return None
+    alpha = leaves.color[..., 3].astype(np.float32)
+    alpha = alpha / 255.0 if alpha.max() > 1.0 else alpha
+    return outlines(alpha, leaves.notes['rects'], cut=0.3)
+
+
 def make_canopy(name: str, kind: dict, out: Path) -> dict:
     folder = out / 'vegetation' / name
     folder.mkdir(parents=True, exist_ok=True)
     leaves = leaf_clusters(kind['seeds']['leaves'], kind['leaves'], size=kind['leaf_size'])
-    mesh, note = canopy_patch(kind['seeds']['patch'], kind['patch'], leaves.notes['rects'])
+    mesh, note = canopy_patch(kind['seeds']['patch'], kind['patch'], leaves.notes['rects'], card_shapes(leaves, kind))
     baked_occlusion(mesh, leaves, keep_darker=True)
     materials = [gltf.Material('leaves', leaves, cutout=True, double_sided=True, foliage=True, transmission=0.35)]
     gltf.write(folder / 'crown.gltf', materials, [gltf.Level('lod0', [(mesh.arrays(), 0)])],
@@ -226,7 +240,7 @@ def make(name: str, kind: dict, out: Path) -> dict:
     levels = []
     notes = {}
     for level in (0, 1):
-        leaf_mesh, limb_mesh, note = crown(kind['seeds']['crown'], kind['crown'], leaves.notes['rects'], level)
+        leaf_mesh, limb_mesh, note = crown(kind['seeds']['crown'], kind['crown'], leaves.notes['rects'], level, card_shapes(leaves, kind))
         baked_occlusion(leaf_mesh, leaves, keep_darker=True)
         levels.append(gltf.Level(f'lod{level}', [(leaf_mesh.arrays(), 0)]))
         levels.append(gltf.Level(f'lod{level}_limbs', [(limb_mesh.arrays(), 1)]))
