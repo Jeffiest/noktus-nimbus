@@ -177,6 +177,16 @@ jobs:
           sed -i "s|^\(      \)- -DDC_BUILD_TESTS=OFF\$|\1- -DDC_BUILD_TESTS=OFF\n\1- -DNOKTUS_RELEASE_VERSION=$VERSION|" "$manifest"
           grep -n -- '-DNOKTUS_RELEASE_VERSION' "$manifest"
 
+      # The image's runtimes sit in its read-only layer, where updating one in place renames its folders across the overlay and fails
+      # ("Invalid cross-device link", then flatpak-builder crashes, exit 139) whenever Flathub has a newer build than the image. Copied into
+      # the container's own layer first, flatpak-builder updates them there.
+      - name: Make the image's runtimes updatable
+        run: |
+          cp -a /var/lib/flatpak /var/lib/flatpak.copy
+          rm -rf /var/lib/flatpak
+          mv /var/lib/flatpak.copy /var/lib/flatpak
+          df -h /  # the copy stays on the runner's disk for the rest of the job
+
       # The manifest builds the checked-out tree (its source is the folder), offline but for the files it stages.
       - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
         with:
