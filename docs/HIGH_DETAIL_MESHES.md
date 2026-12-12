@@ -134,10 +134,13 @@ Before finalizing any asset, run an automated Blender `bmesh` validation pass an
   faces. Cards, strips and tubes' open ends are open by design: for them, only the last three.
 * **Normal Consistency:** All face normals recalculated outward (`Recalculate Outside`).
 * **Budget Enforcement:** Verify final triangulated `lod0` and `lod1` counts are **at or below** the role's budget ceiling. Reject and re-optimize automatically if over budget.
-* **Runtime Optimization:** Reorder each mesh with `meshoptimizer` for vertex cache locality and overdraw. Not `gltfpack`'s quantization
+* **Runtime Optimization:** Reorder each mesh for vertex cache locality and overdraw. The generator does it as it writes each mesh
+  (`tools/vegetation/vegetation/optimise.py`: Forsyth's linear-speed vertex cache order, meshoptimizer's method, kept only where it misses
+  the cache less than the generator's own ring-by-ring order, then vertices numbered in the order they're first used); `qa.py` reports each
+  model's cache misses a triangle (a leaf card's 2.0 is its least, its four corners shared with no other). Not `gltfpack`'s quantization
   or compression, which the game can't read (section 4). (Cut-out leaves discard in the shader, which keeps most GPUs from rejecting hidden
   pixels early, so the overdraw order pays only once foliage has a depth pre-pass.)
-* **The pack's check:** `python3 tools/vegetation/qa.py` reports each model's levels against its role's budget, degenerate triangles,
+* **The pack's check:** `python3 tools/vegetation/qa.py` reports each model's levels against its role's budget, its cache misses, degenerate triangles,
   its materials (`metallicFactor` 0, foliage `MASK` at 0.5) and the forest's leaf colours against the game's; it exits 1 on a failure.
   The generator drops triangles of no area as it writes a mesh.
 

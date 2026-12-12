@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+from .optimise import optimise
 from .paint import Picture
 
 
@@ -95,6 +96,8 @@ def write(path: Path, materials: list[Material], levels: list[Level], extras: di
     for level in levels:
         primitives = []
         for arrays, material in level.parts:
+            # In the order the GPU draws it best (stage 5: its vertex cache, then its fetches), the same mesh.
+            arrays = optimise(arrays)
             attributes = {
                 'POSITION': accessor(arrays['POSITION'], 'VEC3', 5126, 34962, bounds=True),
                 'NORMAL': accessor(arrays['NORMAL'], 'VEC3', 5126, 34962),

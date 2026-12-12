@@ -69,10 +69,16 @@ def check(folder: Path, game_means: dict, game_places: dict, file: str = 'crown.
             area = np.linalg.norm(np.cross(b - a, c - a), axis=1)
             degenerate += int((area < 1e-10).sum())
         counts[node['name']] = counts.get(node['name'], 0) + tris
+    # How well its nearest level reuses the GPU's vertex cache (vegetation/optimise.py's measure; cards that share no corners can't do
+    # better than 2): reported, not checked.
+    from vegetation.optimise import miss_ratio
+    near = [read(gltf, blob, prim['indices']) for node in gltf['nodes'] if node.get('name') == 'lod0' and 'mesh' in node
+            for prim in gltf['meshes'][node['mesh']]['primitives']]
+    acmr = max((miss_ratio(i) for i in near), default=0.0)
     role, ceiling = ROLES.get(name, ('(no role)', None))
     lod0 = counts.get('lod0', 0) + counts.get('lod0_limbs', 0)
     lod1 = counts.get('lod1', 0) + counts.get('lod1_limbs', 0)
-    line = f'{name}: {role}; lod0 {lod0}' + (f' / {ceiling}' if ceiling else '') + (f', lod1 {lod1}' if lod1 else '')
+    line = f'{name}: {role}; lod0 {lod0}' + (f' / {ceiling}' if ceiling else '') + (f', lod1 {lod1}' if lod1 else '') + f'; cache misses {acmr:.2f}'
     if ceiling and lod0 > ceiling:
         failures.append(f'{name}: lod0 {lod0} over {ceiling}')
     if lod1 and lod1 > lod0 * 0.5:
