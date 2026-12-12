@@ -31,6 +31,7 @@ ROLES = {
     # 36 cards in all, only in the castle.
     'chain': ('Modular / Repeated Prop, the look first', 1700),
     'fence_log': ('Modular / Repeated Prop, one pole of a fence section', 200),  # a section of two rails and a post under 400
+    'rail_fence': ('Modular / Repeated Prop, one pole of a fence section', 200),  # a card's two rails and two posts, 336 with lashings
 }
 
 COMPONENT = {5120: 'b', 5121: 'B', 5122: 'h', 5123: 'H', 5125: 'I', 5126: 'f'}

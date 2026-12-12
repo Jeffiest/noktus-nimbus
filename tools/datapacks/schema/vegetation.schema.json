@@ -47,7 +47,7 @@
             "default": false
           },
           "each_card": {
-            "description": "Each of its cards a plant of its own: the model (its own unit up y from 0 to 1 from its origin) laid along the card, from its low v's end to its high v's, its x across the card against the way u grows and its z (x cross y) out of the face the card's picture reads from, scaled alike to the card's length (a strand: a vine, a moss garland, an ivy patch; a chain of cards reads as one strand). All of a piece's drawn as one mesh. False if left out.",
+            "description": "Each of its cards a plant of its own: the model (its own unit up y from 0 to 1 from its origin) laid along the card, from its low v's end to its high v's, its x across the card against the way u grows and its z (x cross y) out of the face the card's picture reads from, scaled alike to the card's length (a strand: a vine, a moss garland, an ivy patch; a chain of cards reads as one strand). A model with \"rail\" and \"post\" nodes (a fence the game draws flat) makes each card poles instead, as a poles rule lays its model: each rail along the card at its translation's x of the way across from the card's low u edge, each post across it at its y of the way along, as thick as its scale of the card's width. All of a piece's drawn as one mesh. False if left out.",
             "type": "boolean",
             "default": false
           },

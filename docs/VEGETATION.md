@@ -240,6 +240,13 @@ the generator's `PROPS`, `tools/vegetation/vegetation/props.py`, coloured to the
   84 triangles a log and 32 a lashing: a section of two rails, a post and two lashings about 320, under the owner's 400. Its colour is the
   band's, (94, 72, 51), darkened by the fifth more that round logs read on the screen in the sun than the flat boards, (77, 59, 42).
 
+- **Rail fence** (`props/rail_fence/model.gltf`): Norune's rail fences the game draws flat (the `nuki` cards along the windmill's hill and
+  round the mayor's grounds), each card two rails between two posts in its picture. The `each_card` rule's model has `rail` and `post`
+  markers (`Made::rails`, `Made::posts`): each card is made poles (`crowns::CardPoles`), the rails along it (its v, which runs along
+  Norune's fence cards, their u up them) at 24% and 71% of the way from its low u edge, its foot, and an eighth of its height thick, a
+  post across it at each end (one where two cards meet), and laid with the same rough logs and rope lashings as the house fences, in the
+  picture's darker wood ((35, 29, 12), darkened as the fence logs are).
+
 ## The document
 
 `gameplay/visuals/vegetation.json`, kind `vegetation` (schema `tools/datapacks/schema/vegetation.schema.json`), the pack's naming Norune's

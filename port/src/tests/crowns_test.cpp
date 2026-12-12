@@ -575,6 +575,30 @@ TEST(Crowns, APostIsAsThickTurnedAboutItself) {
     EXPECT_NEAR(turned->radius, 1.0f, 1e-3f) << "turned 45 degrees, no thicker";
 }
 
+// A fence drawn flat on a card: its rails along it at their shares across from the card's low u edge, its posts across it, upright, at
+// their shares along.
+TEST(Crowns, AFlatFencesCardIsMadePoles) {
+    // A card 26 long along z, 10 tall, its u growing down it (as Norune's flat fences' cards are mapped): its low u edge at the top.
+    dc::game::crowns::Card card{.from = {0.0f, 5.0f, 0.0f}, .to = {0.0f, 5.0f, 26.0f}, .across = {0.0f, -1.0f, 0.0f}, .width = 10.0f};
+    const std::array<std::array<float, 2>, 1> rails = {{{0.25f, 0.05f}}};
+    const std::array<std::array<float, 2>, 1> posts = {{{1.0f, 0.07f}}};
+    const auto poles = dc::game::crowns::CardPoles(rails, posts, std::span(&card, 1));
+    ASSERT_EQ(poles.size(), 2u);
+    EXPECT_NEAR(poles[0].from[1], 7.5f, 1e-4f) << "a quarter of the way down from its low u edge, the top";
+    EXPECT_NEAR(poles[0].to[2], 26.0f, 1e-4f) << "along the card";
+    EXPECT_NEAR(poles[0].radius, 0.5f, 1e-4f);
+    EXPECT_NEAR(poles[1].from[1], 0.0f, 1e-4f) << "a post from the card's lower side";
+    EXPECT_NEAR(poles[1].to[1], 10.0f, 1e-4f);
+    EXPECT_NEAR(poles[1].from[2], 26.0f, 1e-4f) << "at its end";
+    EXPECT_NEAR(poles[1].radius, 0.7f, 1e-4f);
+
+    // The next card of the fence, from where this one ends: one post where they meet, not two.
+    dc::game::crowns::Card next{.from = {0.0f, 5.0f, 26.0f}, .to = {0.0f, 5.0f, 52.0f}, .across = {0.0f, -1.0f, 0.0f}, .width = 10.0f};
+    const std::array<std::array<float, 2>, 2> both_ends = {{{0.0f, 0.07f}, {1.0f, 0.07f}}};
+    const std::array<dc::game::crowns::Card, 2> fence = {card, next};
+    EXPECT_EQ(dc::game::crowns::CardPoles({}, both_ends, fence).size(), 3u) << "three posts for two cards end to end";
+}
+
 TEST(Crowns, APoleNeedsALength) {
     const std::array<std::array<float, 3>, 3> point = {{{1.0f, 2.0f, 3.0f}, {1.0f, 2.0f, 3.0f}, {1.0f, 2.0f, 3.0f}}};
     EXPECT_FALSE(dc::game::crowns::PoleOf(point).has_value());

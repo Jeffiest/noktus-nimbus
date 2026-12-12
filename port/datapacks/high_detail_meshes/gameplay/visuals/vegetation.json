@@ -434,6 +434,30 @@
       "region": [0.39, 0.06, 0.89, 0.12],
       "model": "props/fence_log/model.gltf",
       "poles": true
+    },
+    {
+      "picture": "textures/gedit/e01/e01t01_img-441f9a83d7f9042a_14",
+      "region": [0.0, 0.0, 0.5, 1.0],
+      "model": "props/rail_fence/model.gltf",
+      "each_card": true
+    },
+    {
+      "picture": "textures/opdat/norn/e01t01_img-f4716f4a9c245c00_14",
+      "region": [0.0, 0.0, 0.5, 1.0],
+      "model": "props/rail_fence/model.gltf",
+      "each_card": true
+    },
+    {
+      "picture": "textures/opdat/norn2/e01t01_img-d82a73833ec920a6_14",
+      "region": [0.0, 0.0, 0.5, 1.0],
+      "model": "props/rail_fence/model.gltf",
+      "each_card": true
+    },
+    {
+      "picture": "textures/opdat/norn4/t0402_img-0994bef2f6cde9d5_7",
+      "region": [0.0, 0.0, 0.5, 1.0],
+      "model": "props/rail_fence/model.gltf",
+      "each_card": true
     }
   ]
 }

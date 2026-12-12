@@ -97,6 +97,11 @@ struct Pole {
  *  triangle or a part of no length. */
 std::optional<Pole> PoleOf(std::span<const std::array<float, 3>> corners);
 
+/** A fence the game draws flat on cards (an each_card rule whose model has "rail" and "post" markers), made poles: each rail (its share of
+ *  the way across from a card's low u edge to its high, its radius a share of the card's width) along each card; each post (its share of
+ *  the way along) across it, from its lower side to its higher, as thick; one post where two cards' ends meet. */
+std::vector<Pole> CardPoles(std::span<const std::array<float, 2>> rails, std::span<const std::array<float, 2>> posts, std::span<const Card> cards);
+
 /** A tree's crown cards' box, in the piece's space, and the rule they're of; for an each_card rule, all its cards in the piece, each; for a
  *  poles rule, its parts' poles. */
 struct Tree {

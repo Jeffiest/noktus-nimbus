@@ -25,7 +25,7 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
 - High Detail Meshes: the iron chains hanging at the Dark Genie's castle, in the story and in the title screen's demo, are chains of
   real links rather than flat pictures.
 - High Detail Meshes: Norune's fences round its houses are split-rail fences of rough round logs, lashed with rope at their posts,
-  rather than flat boards.
+  rather than flat boards, and so are the fences it drew as flat pictures, along the windmill's hill and round the mayor's grounds.
 
 ### Fixed
 

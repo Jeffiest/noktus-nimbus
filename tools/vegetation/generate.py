@@ -278,6 +278,16 @@ PROPS = {
                                 ('rope', lambda seed: paint_rope(seed, Rope()))],
                   'extra_levels': [('lashing', lambda seed: lashing(seed, Lashing())[0], 2)],
                   'seeds': {'shape': 7, 'paint': 9}},
+    # Norune's rail fences the game draws flat (the "nuki" cards round the mayor's grounds and the like, picture e01t01's fifteenth: two
+    # rails between two posts on each card), each card made poles (its "rail" and "post" markers: the picture's rails at 24% and 71% of the
+    # way up the card, an eighth of its height thick, a post at each end) and laid with the same rough logs and lashings.
+    'rail_fence': {'build': lambda seed: (lambda sides, ends, note: ([sides, ends], note))(*log(seed, Log())),
+                   'materials': [('wood', lambda seed: paint_log_sides(seed, Wood())), ('end', lambda seed: paint_log_end(seed, Wood())),
+                                 ('rope', lambda seed: paint_rope(seed, Rope()))],
+                   'extra_levels': [('lashing', lambda seed: lashing(seed, Lashing())[0], 2)],
+                   'markers': [('rail', [0.24, 0.0, 0.0], 0.065), ('rail', [0.71, 0.0, 0.0], 0.065), ('post', [0.0, 0.0, 0.0], 0.07),
+                               ('post', [0.0, 1.0, 0.0], 0.07)],
+                   'seeds': {'shape': 11, 'paint': 13}},
 }
 
 
@@ -300,6 +310,8 @@ GAME_PROP_MEAN = {
     # Norune's house picture (e01t01's eighth), the beam's band its fences' boards show, (94, 72, 51), darkened by the fifth more that round
     # logs read on the screen in the sun than the game's flat boards (measured side by side, 2026-12-12), so the fence keeps its dark tone.
     'fence_log': ('model_wood_color.png', (77, 59, 42)),
+    # The flat fence's picture (e01t01's fifteenth, its rails' and posts' opaque texels), (35, 29, 12), darkened as fence_log's is.
+    'rail_fence': ('model_wood_color.png', (29, 24, 10)),
 }
 
 

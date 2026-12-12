@@ -77,6 +77,11 @@ struct Made {
     std::optional<std::array<float, 3>>              hub; // its "hub" marker: where it grows from (a palm's fronds), set on its trunk's top
     bool leaves = false; // its "leaves" marker: its leaves are strips radiating from its y axis, each swaying of itself (render::sway::Shape)
     bool hangs = false;  // its "hangs" marker: laid along a card (Strands), its +x is the world's down, so what hangs from it hangs straight
+    // Its "rail" and "post" markers: an each_card rule's card a fence drawn flat, made poles (CardPoles) its lod0 is laid along (Poles). A
+    // rail along the card at its x of the way across from the card's low u edge to its high, a post across it at its y of the way along;
+    // each its size of the card's width thick (radius).
+    std::vector<std::array<float, 2>> rails;
+    std::vector<std::array<float, 2>> posts;
     // Its "strand_sway" marker: its leaves sway, each of itself (render::sway::Shape::strand_cells), by this share of its card's length (the
     // marker's x), its leaves' picture of this many cells each way (the marker's size).
     std::optional<std::pair<float, int>> strand_sway;
@@ -124,6 +129,10 @@ std::shared_ptr<const Made> MadeFor(const std::string &file) {
             }
             if (node.name == "hub") {
                 made->hub = std::array<float, 3>{node.local[12], node.local[13], node.local[14]};
+            }
+            if (node.name == "rail" || node.name == "post") {
+                const float size = std::sqrt(node.local[0] * node.local[0] + node.local[1] * node.local[1] + node.local[2] * node.local[2]);
+                (node.name == "rail" ? made->rails : made->posts).push_back({node.name == "rail" ? node.local[12] : node.local[13], size});
             }
             if (node.name == "lobe") {
                 const float size = std::sqrt(node.local[0] * node.local[0] + node.local[1] * node.local[1] + node.local[2] * node.local[2]);
@@ -1201,6 +1210,36 @@ std::vector<Card> CardFrames(const render::Draw3DVisual &visual, std::span<const
     return out;
 }
 
+std::vector<Pole> CardPoles(std::span<const std::array<float, 2>> rails, std::span<const std::array<float, 2>> posts, std::span<const Card> cards) {
+    std::vector<Pole> out;
+    for (const Card &card : cards) {
+        const std::array<float, 3> half = {card.across[0] * 0.5f * card.width, card.across[1] * 0.5f * card.width, card.across[2] * 0.5f * card.width};
+        for (const auto &[share, size] : rails) {
+            const float off = share - 0.5f;
+            out.push_back({.from = {card.from[0] + 2.0f * off * half[0], card.from[1] + 2.0f * off * half[1], card.from[2] + 2.0f * off * half[2]},
+                           .to = {card.to[0] + 2.0f * off * half[0], card.to[1] + 2.0f * off * half[1], card.to[2] + 2.0f * off * half[2]},
+                           .radius = size * card.width});
+        }
+        for (const auto &[share, size] : posts) {
+            const std::array<float, 3> at = {card.from[0] + share * (card.to[0] - card.from[0]), card.from[1] + share * (card.to[1] - card.from[1]),
+                                             card.from[2] + share * (card.to[2] - card.from[2])};
+            Pole post{.from = {at[0] - half[0], at[1] - half[1], at[2] - half[2]}, .to = {at[0] + half[0], at[1] + half[1], at[2] + half[2]},
+                      .radius = size * card.width};
+            if (post.from[1] > post.to[1]) {
+                std::swap(post.from, post.to);
+            }
+            // One post where two cards of a fence meet end to end, not two in one place.
+            const bool standing = std::ranges::any_of(out, [&](const Pole &other) {
+                return std::hypot(other.from[0] - post.from[0], other.from[1] - post.from[1], other.from[2] - post.from[2]) < post.radius;
+            });
+            if (!standing) {
+                out.push_back(post);
+            }
+        }
+    }
+    return out;
+}
+
 std::optional<Pole> PoleOf(std::span<const std::array<float, 3>> corners) {
     if (corners.size() < 3) {
         return std::nullopt;
@@ -1730,7 +1769,9 @@ void Find(render::Draw3DVisual &visual) {
                                      .low = tree.low,
                                      .high = tree.high,
                                      .part = static_cast<std::int32_t>(t),
-                                     .strands = Strands(*MadeFor(rule.model), tree.cards),
+                                     .strands = MadeFor(rule.model)->rails.empty() && MadeFor(rule.model)->posts.empty()
+                                                    ? Strands(*MadeFor(rule.model), tree.cards)
+                                                    : Poles(*MadeFor(rule.model), CardPoles(MadeFor(rule.model)->rails, MadeFor(rule.model)->posts, tree.cards)),
                                      .strand_flutter = StrandFlutter(*MadeFor(rule.model), tree.cards)});
             crowns->trees.back().strand = true;
             crowns->trees.back().shown = !crowns->trees.back().strands.empty(); // none made: the game's cards stay
