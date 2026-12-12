@@ -77,6 +77,7 @@ struct Made {
     std::optional<std::array<float, 3>>              hub; // its "hub" marker: where it grows from (a palm's fronds), set on its trunk's top
     bool leaves = false; // its "leaves" marker: its leaves are strips radiating from its y axis, each swaying of itself (render::sway::Shape)
     bool hangs = false;  // its "hangs" marker: laid along a card (Strands), its +x is the world's down, so what hangs from it hangs straight
+    bool round = false;  // its "round" marker: on one flat card (a billboard tree), it stands as wide as the card both ways, as a leaves model does
     // Its "rail" and "post" markers: an each_card rule's card a fence drawn flat, made poles (CardPoles) its lod0 is laid along (Poles). A
     // rail along the card at its x of the way across from the card's low u edge to its high, a post across it at its y of the way along;
     // each its size of the card's width thick (radius).
@@ -115,6 +116,9 @@ std::shared_ptr<const Made> MadeFor(const std::string &file) {
             }
             if (node.name == "hangs") {
                 made->hangs = true;
+            }
+            if (node.name == "round") {
+                made->round = true;
             }
             if (node.name == "thin") {
                 made->thin = true;
@@ -1781,9 +1785,10 @@ void Find(render::Draw3DVisual &visual) {
             }
             continue;
         }
-        // A round plant (strips radiating from its heart) on one card stands as wide as the card both ways across, whichever way it faces.
+        // A round plant (strips radiating from its heart, or a whole tree the game draws on a billboard, "round") on one card stands as wide
+        // as the card both ways across, whichever way it faces.
         Box whole{tree.low, tree.high};
-        if (tree.flat_width > 0.0f && MadeFor(rule.model)->leaves) {
+        if (tree.flat_width > 0.0f && (MadeFor(rule.model)->leaves || MadeFor(rule.model)->round)) {
             const float half = 0.5f * tree.flat_width;
             const float mx = 0.5f * (tree.low[0] + tree.high[0]);
             const float mz = 0.5f * (tree.low[2] + tree.high[2]);

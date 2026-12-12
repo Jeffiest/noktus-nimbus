@@ -22,7 +22,7 @@ from vegetation.palm import Blade, BroadLeaf, Frond, PalmCrown, Rosette, paint_b
 from vegetation.strand import (HangingMoss, IvyCards, IvyLeaf, IvyPatch, MossTress, Spray, TwistedVine, hanging_moss, ivy_cards, ivy_clusters, ivy_patch,  # noqa: E402
                                paint_ivy_leaves, paint_moss_tress, spray, twisted_vine)
 from vegetation.canopy import CanopyPatch, canopy_patch, masses  # noqa: E402
-from vegetation.tree import Crown, crown  # noqa: E402
+from vegetation.tree import Crown, _tube, crown  # noqa: E402
 from vegetation.props import Chain, Iron, Lashing, Log, Rope, Wood, chain, lashing, log, paint_iron, paint_log_end, paint_log_sides, paint_rope  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -31,6 +31,12 @@ PACK = ROOT / 'port' / 'datapacks' / 'high_detail_meshes'
 # Each kind: its leaves, bark, crown and seeds. Norune's broad-leaved trees, and its shrubs: a cone of smaller, darker leaves narrowing to a
 # point on thin stems from the ground, as the game's own are, under the smaller plants' 1,000 triangles (trees may take 3,000).
 KINDS = {
+    # Matataki's single trees the game draws on one card each (the "ki5x" billboards seen in Georama, picture e02b02's first, the tree
+    # house's distant trees the same picture): a whole tree, its trunk its own (the card's lower half), its crown broad and low above it,
+    # standing as wide as the card both ways ("round"), in the picture's own greens.
+    'billboard_tree': {'leaves': Leaves(), 'bark': Bark(light=(70, 62, 46), dark=(28, 24, 18), moss=(52, 62, 34)),
+                       'crown': Crown(lobes=(8, 10), height=1.1, cards=600), 'trunk': (1.2, 0.18, 0.45), 'round': True,
+                       'seeds': {'leaves': 41, 'bark': 43, 'crown': 47}},
     'broadleaf': {'leaves': Leaves(), 'bark': Bark(), 'crown': Crown(), 'seeds': {'leaves': 7, 'bark': 3, 'crown': 11}},
     'shrub': {
         'leaves': Leaves(light=(62, 80, 40), dark=(18, 28, 12), vein=(76, 92, 50), length=(0.15, 0.21), width=0.48, per_twig=(13, 17),
@@ -54,9 +60,6 @@ KINDS['jungle_shrub'] = {'leaves': Leaves(light=(122, 122, 52), dark=(38, 36, 12
 KINDS['hedge'] = {'leaves': Leaves(light=(104, 116, 58), dark=(36, 46, 22), vein=(128, 136, 80), **_SMALL_LEAVES),
                   'bark': Bark(light=(84, 72, 54), dark=(40, 33, 26), moss=(64, 76, 40), ridges=6), 'crown': Crown(**_DOME),
                   'seeds': {'leaves': 51, 'bark': 5, 'crown': 53}, 'leaf_size': 512}
-KINDS['dark_bush'] = {'leaves': Leaves(light=(54, 70, 38), dark=(14, 22, 12), vein=(66, 80, 46), **_SMALL_LEAVES),
-                      'bark': Bark(light=(84, 72, 54), dark=(40, 33, 26), moss=(64, 76, 40), ridges=6), 'crown': Crown(**_DOME),
-                      'seeds': {'leaves': 61, 'bark': 5, 'crown': 63}, 'leaf_size': 512}
 # Wise Owl Forest's bushes along its ledges: the same domes, of broader leaves, in the game's own dark blue-green (darker lobes, as the
 # forest's light is bright on them).
 KINDS['forest_bush'] = {'leaves': Leaves(light=(44, 78, 72), dark=(6, 16, 18), vein=(60, 90, 80), length=(0.22, 0.3), width=0.5,
@@ -251,11 +254,27 @@ def make(name: str, kind: dict, out: Path) -> dict:
     notes = {}
     for level in (0, 1):
         leaf_mesh, limb_mesh, note = crown(kind['seeds']['crown'], kind['crown'], leaves.notes['rects'], level, card_shapes(leaves, kind))
+        trunk_mesh = None
+        if 'trunk' in kind:
+            # A whole tree where the game draws one on a card (a billboard): its own trunk from the ground up into the crown, leaning a
+            # little, flaring at its foot, in the limbs' bark; a part of lodN itself, so the tree's box (which the game fits to the card's)
+            # holds it.
+            from vegetation.mesh import Mesh
+            trunk_mesh = Mesh()
+            height, radius, top = kind['trunk']
+            rng = np.random.default_rng(kind['seeds']['crown'] + 77)
+            lean = rng.normal(0.0, 0.03, 2)
+            steps = 6 if level == 0 else 3
+            points = [np.array([lean[0] * i / steps * height, -height + (height + top) * i / steps, lean[1] * i / steps * height]) for i in range(steps + 1)]
+            radii = [radius * (1.35 - 0.35 * min(i / 2.0, 1.0)) * (1.0 - 0.15 * i / steps) for i in range(steps + 1)]
+            _tube(trunk_mesh, points, radii, 8 if level == 0 else 5, [0.0] * (steps + 1), [0.75 + 0.25 * i / steps for i in range(steps + 1)])
         baked_occlusion(leaf_mesh, leaves, keep_darker=True)
-        levels.append(gltf.Level(f'lod{level}', [(leaf_mesh.arrays(), 0)]))
+        levels.append(gltf.Level(f'lod{level}', [(leaf_mesh.arrays(), 0)] + ([(trunk_mesh.arrays(), 1)] if trunk_mesh else [])))
         levels.append(gltf.Level(f'lod{level}_limbs', [(limb_mesh.arrays(), 1)]))
         notes[f'lod{level}'] = note
     markers = [('lobe', at, size) for at, size in notes['lod0']['lobes']]
+    # Standing as wide as its card both ways where the game draws it on one flat card (a billboard), whichever way the card faces.
+    markers += [('round', [0.0, 0.0, 0.0], 1.0)] if kind.get('round') else []
     gltf.write(folder / 'crown.gltf', materials, levels, markers=markers)
     return notes
 
@@ -327,6 +346,7 @@ GAME_LEAF_MEAN = {
     'ivy': ('crown_leaves_color.png', (43, 58, 22)),
     'leafy_vine': ('crown_leaves_color.png', (62, 88, 57)),
     'canopy': ('crown_leaves_color.png', (21, 48, 7)),
+    'billboard_tree': ('crown_leaves_color.png', (73, 101, 59)),  # the billboard's crown, its picture's opaque texels below its trunk
 }
 
 

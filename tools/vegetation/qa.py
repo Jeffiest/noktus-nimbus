@@ -22,7 +22,7 @@ PACK = HERE.parents[1] / 'port' / 'datapacks' / 'high_detail_meshes'
 ROLES = {
     'broadleaf': ('Medium Environment Asset', 3000), 'palm': ('Medium Environment Asset', 3000),
     'shrub': ('Medium Environment Asset', 3000), 'jungle_shrub': ('Medium Environment Asset', 3000), 'hedge': ('Medium Environment Asset', 3000),
-    'dark_bush': ('Medium Environment Asset', 3000), 'forest_bush': ('Medium Environment Asset', 3000),
+    'forest_bush': ('Medium Environment Asset', 3000), 'billboard_tree': ('Medium Environment Asset', 3000),
     'agave': ('Small / Background Prop', 1000), 'fern': ('Small / Background Prop', 1000), 'broad_leaf': ('Small / Background Prop', 1000),
     'grass_tuft': ('Small / Background Prop', 1000),  # a clump of blades, not one cluster
     'ivy': ('Foliage cluster, a card', 400), 'leafy_vine': ('Foliage cluster, a card', 400), 'moss_strand': ('Foliage cluster, a card', 400),

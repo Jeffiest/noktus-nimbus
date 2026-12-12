@@ -56,7 +56,19 @@
     {
       "picture": "textures/gedit/e02/e02b02_img-354e5b909935c92d_3",
       "region": [0.0, 0.5, 0.5, 1.0],
-      "model": "vegetation/dark_bush/crown.gltf"
+      "model": "vegetation/canopy/crown_tree_house.gltf",
+      "each_card": true
+    },
+    {
+      "picture": "textures/gedit/e02/e02b02_img-354e5b909935c92d_3",
+      "region": [0.5, 0.0, 1.0, 0.625],
+      "model": "vegetation/canopy/crown_tree_house.gltf",
+      "each_card": true
+    },
+    {
+      "picture": "textures/gedit/e02/e02b02_img-354e5b909935c92d_3",
+      "region": [0.125, 0.0, 0.25, 0.25],
+      "model": "vegetation/fern/crown_tree_house.gltf"
     },
     {
       "picture": "textures/dun/mpd_pack/d02m01_img-efb6252437819f79_2",
@@ -458,6 +470,26 @@
       "region": [0.0, 0.0, 0.5, 1.0],
       "model": "props/rail_fence/model.gltf",
       "each_card": true
+    },
+    {
+      "picture": "textures/gedit/e02/e02b02_img-354e5b909935c92d_0",
+      "region": [0.0, 0.0, 1.0, 1.0],
+      "model": "vegetation/billboard_tree/crown.gltf"
+    },
+    {
+      "picture": "textures/gedit/s01/s0101_img-125523dd6746b106_10",
+      "region": [0.0, 0.0, 1.0, 1.0],
+      "model": "vegetation/billboard_tree/crown.gltf"
+    },
+    {
+      "picture": "textures/gedit/s47/s4701_img-2fc5b3c2a98f0df6_10",
+      "region": [0.0, 0.0, 1.0, 1.0],
+      "model": "vegetation/billboard_tree/crown.gltf"
+    },
+    {
+      "picture": "textures/rmdat/s4701_img-8788c3a081c09712_10",
+      "region": [0.0, 0.0, 1.0, 1.0],
+      "model": "vegetation/billboard_tree/crown.gltf"
     }
   ]
 }

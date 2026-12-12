@@ -139,8 +139,9 @@ ground, so its crown is a cone (`Crown.cone`: lobes drawn in towards the middle 
 ring of lobes at its foot so its leaves reach the ground), of smaller, darker leaves (`Leaves` with its own colours and sizes), on thin
 stems from the ground (no trunk of the game's: its own limbs). 992 triangles at `lod0` (under the smaller plants' 1,000), 368 at `lod1` (its limbs a side and a ring fewer there).
 
-Matataki's bushes are rounder: the same generator's domes (no cone) in the game's own colours, `jungle_shrub` (its yellow-olive bushes),
-`hedge` (its olive hedge bands, fitted along them, thin as they're low) and `dark_bush` (its few dark ones), each under 1,000 triangles.
+Matataki's bushes are rounder: the same generator's domes (no cone) in the game's own colours, `jungle_shrub` (its yellow-olive bushes)
+and `hedge` (its olive hedge bands, fitted along them, thin as they're low), each under 1,000 triangles (its trees' dark leaves, a
+`dark_bush` once, are the tree house's canopy: "Matataki's trees").
 The shrubs' leaf pictures are 512 a side (the trees' 1,024).
 
 ## Palms and rosettes
@@ -217,6 +218,17 @@ their own (`COLOR_0`, darker than painted, as the forest's cards are):
   small cards it had at first; its ambient occlusion baked as a crown's. In the game's own
   dark green (`GAME_LEAF_MEAN`), so the overhead reads as leaves with body rather than flat sheets. The 260 small cards cost 1.26 ms of
   floor 1 at 1080p on an RTX 3070 (their area stacked deep overhead, and in the sun's shadows); the 18 about 0.55 ms (2026-12-12).
+
+## Matataki's trees
+
+Its trees' leaves (the `ha` frames of its tree pieces) are the tree house's atlas laid out alike (`e02b02`'s fourth): their canopy band
+and their big hanging crown each the tree house's canopy laid along each card (`crown_tree_house.gltf`), their fern fronds its fern, the
+band's colour the tree house's ((36, 47, 26) against its (37, 48, 26)). Its single trees the game draws on one card (the `ki5x`
+billboards, seen from Georama; the tree house's distant trees the same picture) are a whole tree (`vegetation/billboard_tree`): a crown
+broad and low, its own trunk from the ground into it (a part of `lod0`, in its bark, so the tree's box fitted to the card's holds it, the
+trunk the lower 43% as the card's is), standing as wide as the card both ways (its `round` marker: on one flat card a model with it is
+fitted to the card's width across both ways, as a `leaves` model is), in the billboard's own greens, (73, 101, 59). 2,000 triangles near,
+702 far (Georama's view).
 
 ## Props
 
