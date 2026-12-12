@@ -197,6 +197,25 @@ std::vector<StrandDraw> Strands(const Made &made, std::span<const Card> cards) {
         return l > 1e-6f ? std::array<float, 3>{v[0] / l, v[1] / l, v[2] / l} : std::array<float, 3>{};
     };
     const std::vector<CardEnds> ends = ChainTangents(cards);
+    // How far across lod0 reaches either way, in the model's unit, over all its primitives: one cylinder a card for a wrapping model's
+    // leaves and stem alike.
+    float reach = 0.0f;
+    for (const data::pack_models::Mesh &mesh : made.model->meshes) {
+        if (mesh.skin || made.model->nodes[mesh.node].name != "lod0") {
+            continue;
+        }
+        // Where its node stands at rest, as the points are laid out below.
+        Matrix rest{};
+        rest[0] = rest[5] = rest[10] = rest[15] = 1.0f;
+        for (int n = static_cast<int>(mesh.node); n >= 0; n = made.model->nodes[static_cast<std::size_t>(n)].parent) {
+            rest = data::pack_models::Multiply(made.model->nodes[static_cast<std::size_t>(n)].local, rest);
+        }
+        for (const data::pack_models::Primitive &primitive : mesh.primitives) {
+            for (const auto &p : primitive.positions) {
+                reach = std::max(reach, std::abs(rest[0] * p[0] + rest[4] * p[1] + rest[8] * p[2] + rest[12]));
+            }
+        }
+    }
     for (const data::pack_models::Mesh &mesh : made.model->meshes) {
         if (mesh.skin || made.model->nodes[mesh.node].name != "lod0") {
             continue;
@@ -255,8 +274,12 @@ std::vector<StrandDraw> Strands(const Made &made, std::span<const Card> cards) {
                     slices[h] = {.at = curve.at, .axes = axes, .normal_axes = {Cross(axes[1], axes[2]), Cross(axes[2], axes[0]), Cross(axes[0], axes[1])}};
                 }
                 const auto base = static_cast<std::uint32_t>(merged.positions.size());
-                // Wrapping, the trunk's radius behind the card: a cylinder along the card through its middle's depth.
-                const float radius = made.wraps && card.width > 1e-6f ? *made.wraps * card.width * 0.5f : 0.0f;
+                // Wrapping, the trunk's radius behind the card: a cylinder along the card through its middle's depth; never so tight that
+                // the model's own width turns past 80 degrees, where a model wider than its card (ivy's cluster cards) would fold flat.
+                float radius = made.wraps && card.width > 1e-6f ? *made.wraps * card.width * 0.5f : 0.0f;
+                if (radius > 0.0f) {
+                    radius = std::max(radius, reach * scale / 1.4f);
+                }
                 for (std::size_t v = 0; v < count; v++) {
                     const Slice &slice = slices[height_of[v]];
                     const auto &x = slice.axes[0];

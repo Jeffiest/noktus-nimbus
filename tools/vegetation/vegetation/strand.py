@@ -483,3 +483,153 @@ def twisted_vine(seed: int, kind: TwistedVine) -> tuple[Mesh, list[Mesh], dict]:
             w = kind.leaf_width * length
             _strip(leaves, points, [w, 0.9 * w, 0.2 * w], 0.3, out, [0.3, 0.6, 1.0], [0.6, 0.8, 1.0], float(shades.uniform(*kind.shade)))
     return leaves, [woody, mossy], {'triangles': leaves.triangles + woody.triangles + mossy.triangles}
+
+
+def _rotated(array: np.ndarray, degrees: float) -> np.ndarray:
+    """Each of a picture's four channels turned anticlockwise, the box grown to hold it."""
+    from PIL import Image
+    return np.stack([np.asarray(Image.fromarray(np.ascontiguousarray(array[..., c]).astype(np.float32), 'F')
+                                .rotate(degrees, resample=Image.BILINEAR, expand=True)) for c in range(4)], -1)
+
+
+def ivy_clusters(leaves: Picture, seed: int, size: int = 1024, per_cell: tuple[int, int] = (16, 20), length: tuple[float, float] = (0.3, 0.4),
+                 turn: float = 0.9, shade: tuple[float, float] = (0.65, 1.0), behind: float = 0.6) -> Picture:
+    """A picture of 2 by 2 cells, each a group of ivy leaves painted from paint_ivy_leaves' four (each tip up within `turn` of straight up,
+    as the picture's leaves are, the card laying it upside down so they hang with their stalks at its firm edge; its length a share of the
+    cell, tinted its own way as the patch's leaves were, those further back darker),
+    laid over each other in straight alpha: a card of it shows a cluster of leaves for one card's overdraw (the owner's, 2026-12-12)."""
+    from PIL import Image
+    rng = np.random.default_rng(seed)
+    step = size // 2
+    src = leaves.color.shape[0] // 2
+
+    def fit(array: np.ndarray, tall: int) -> np.ndarray:
+        return np.stack([np.asarray(Image.fromarray(np.ascontiguousarray(array[..., c]).astype(np.float32), 'F').resize((tall, tall), Image.BILINEAR))
+                         for c in range(4)], -1)
+
+    color = np.zeros((size, size, 4), np.float32)
+    normal = np.zeros((size, size, 4), np.float32)
+    normal[...] = (0.5, 0.5, 1.0, 1.0)
+    orm = np.zeros((size, size, 4), np.float32)
+    orm[..., 0] = 1.0
+    orm[..., 1] = 0.55
+    orm[..., 3] = 1.0
+    rects = []
+    for row in range(2):
+        for col in range(2):
+            count = int(rng.integers(per_cell[0], per_cell[1] + 1))
+            # A rounded heap over the cell (a jittered grid's spots within a ragged ellipse, taken in a shuffled order): mostly leaves, not
+            # clear, with no straight edge where a card's side would show.
+            spots = []
+            for j in range(5):
+                for i in range(5):
+                    fx, fy = (i + rng.uniform(0.15, 0.85)) / 5.0, (j + rng.uniform(0.15, 0.85)) / 5.0
+                    if ((fx - 0.5) / 0.34) ** 2 + ((fy - 0.5) / 0.34) ** 2 <= rng.uniform(0.55, 1.0):
+                        spots.append((fx, fy))
+            order = rng.permutation(len(spots))
+            for k in range(count):
+                variant = int(rng.integers(4))
+                vr, vc = divmod(variant, 2)
+                box = (slice(vr * src, (vr + 1) * src), slice(vc * src, (vc + 1) * src))
+                angle = math.degrees(rng.uniform(-turn, turn))                # tip up, as painted
+                tall = int(step * rng.uniform(*length))
+                c = _rotated(fit(leaves.color[box], tall), angle)
+                n = _rotated(fit(leaves.normal[box], tall), angle)
+                o = _rotated(fit(leaves.orm[box], tall), angle)
+                # The normal map's x and y turned with the picture (anticlockwise, x right and y up as glTF's are).
+                phi = math.radians(angle)
+                nx, ny = n[..., 0] * 2.0 - 1.0, n[..., 1] * 2.0 - 1.0
+                n[..., 0] = (nx * math.cos(phi) - ny * math.sin(phi)) * 0.5 + 0.5
+                n[..., 1] = (nx * math.sin(phi) + ny * math.cos(phi)) * 0.5 + 0.5
+                h, w = c.shape[:2]
+                fx, fy = spots[int(order[k % len(spots)])]
+                x = int(np.clip(col * step + fx * step - w / 2, col * step, (col + 1) * step - w))
+                y = int(np.clip(row * step + fy * step - h / 2, row * step, (row + 1) * step - h))
+                h, w = min(h, (row + 1) * step - y), min(w, (col + 1) * step - x)
+                c, n, o = c[:h, :w], n[:h, :w], o[:h, :w]
+                s = float(rng.uniform(*shade)) * (behind + (1.0 - behind) * k / max(count - 1, 1))
+                tint = np.array([s * rng.uniform(0.9, 1.1), s, s * rng.uniform(0.86, 1.08)], np.float32)
+                a = np.clip(c[..., 3:4], 0.0, 1.0)
+                area = (slice(y, y + h), slice(x, x + w))
+                under = color[area][..., 3:4]
+                covered = a + under * (1.0 - a)
+                color[area][..., :3] = (c[..., :3] * tint * a + color[area][..., :3] * under * (1.0 - a)) / np.maximum(covered, 1e-6)
+                color[area][..., 3:4] = covered
+                solid = a[..., 0] >= 0.5
+                normal[area][solid] = n[solid]
+                o = o.copy()
+                o[..., 0] *= behind + (1.0 - behind) * k / max(count - 1, 1)
+                orm[area][solid] = o[solid]
+            # The whole cell: a card's base on its bottom edge, where the sway reads it.
+            rects.append((col * step / size + 0.002, row * step / size + 0.002, (col + 1) * step / size - 0.002, (row + 1) * step / size - 0.002))
+    alpha = color[..., 3:4]
+    rgb = color[..., :3] * (alpha >= 0.5)
+    weight = (alpha >= 0.5).astype(np.float32)
+
+    def around(array: np.ndarray) -> np.ndarray:
+        padded = np.pad(array, ((1, 1), (1, 1), (0, 0)), mode='edge')
+        return sum(padded[1 + dy:1 + dy + size, 1 + dx:1 + dx + size] for dy in (-1, 0, 1) for dx in (-1, 0, 1))
+
+    for _ in range(16):
+        grown, count_ = around(rgb), around(weight)
+        fill = (weight == 0.0) & (count_ > 0.0)
+        rgb = np.where(fill, grown / np.maximum(count_, 1e-6), rgb)
+        weight = np.where(fill, 1.0, weight)
+    color[..., :3] = np.where(alpha >= 0.5, color[..., :3], rgb)
+    return Picture(color, normal, orm, {'coverage': float(color[..., 3].mean()), 'cells': 2, 'rects': rects})
+
+
+@dataclass
+class IvyCards:
+    """An ivy patch of a few cards of painted leaf clusters (ivy_clusters) rather than single leaves (the owner's, 2026-12-12: the patch of
+    40 leaves cost 0.94 ms of Wise Owl Forest's floor at 1080p on an RTX 3070): `across` by `down` cards over the unit square, each a
+    `grid` by `grid` of vertices so the "wraps" marker bends it round its trunk, domed a little off the surface; on the stem as before."""
+
+    across: int = 2
+    down: int = 2
+    card_size: tuple[float, float] = (0.55, 0.7)
+    jitter: float = 0.11
+    shade: tuple[float, float] = (0.6, 0.8)  # each card's colour (COLOR_0), as dark as the single leaves were made
+    lift: float = 0.025
+    dome: float = 0.03
+    grid: int = 3
+    stem_radius: float = 0.01
+
+
+def ivy_cards(seed: int, kind: IvyCards, cells: list[tuple[float, float, float, float]]) -> tuple[Mesh, Mesh, dict]:
+    """An ivy patch of cluster cards: its leaves' mesh, its stem's mesh, and notes."""
+    rng = np.random.default_rng(seed)
+    leaves, stems = Mesh(), Mesh()
+    sway = rng.uniform(0.0, 2.0 * math.pi)
+    _tube(stems, lambda t: (0.2 * math.sin(3.0 * t + sway), t, kind.stem_radius), kind.stem_radius, 8, 4)
+    g = kind.grid
+    for r in range(kind.down):
+        for q in range(kind.across):
+            centre = np.array([(q + 0.5) / kind.across - 0.5 + rng.uniform(-kind.jitter, kind.jitter),
+                               (r + 0.5) / kind.down + rng.uniform(-kind.jitter, kind.jitter), 0.0])
+            side = float(rng.uniform(*kind.card_size))
+            u0, v0, u1, v1 = cells[int(rng.integers(len(cells)))]
+            flip = rng.random() < 0.5
+            shade = float(rng.uniform(*kind.shade))
+            index = {}
+            for j in range(g):
+                for i in range(g):
+                    gx, gy = i / (g - 1) - 0.5, j / (g - 1) - 0.5
+                    bulge = (1.0 - 4.0 * gx * gx) * (1.0 - 4.0 * gy * gy)
+                    p = centre + np.array([gx * side, gy * side, kind.lift + kind.dome * bulge])
+                    # The dome's slope in its normal: out of the surface, leaning out at its edges.
+                    normal = np.array([2.0 * gx * kind.dome * 4.0, 2.0 * gy * kind.dome * 4.0, 1.0])
+                    normal /= np.linalg.norm(normal)
+                    u = u0 + (gx + 0.5) * (u1 - u0)
+                    if flip:
+                        u = u0 + u1 - u
+                    # Upside down: the picture's lower edge (its leaves' stalks, where the sway holds firm) at the card's top, their tips
+                    # hanging below.
+                    v = v0 + (gy + 0.5) * (v1 - v0)
+                    index[i, j] = leaves.add(p, normal, (u, v), (0.2, gy + 0.5), 1.0, (shade, shade, shade))
+            for j in range(g - 1):
+                for i in range(g - 1):
+                    a, b, c, d = index[i, j], index[i + 1, j], index[i + 1, j + 1], index[i, j + 1]
+                    leaves.triangle(a, b, c)
+                    leaves.triangle(a, c, d)
+    return leaves, stems, {'triangles': leaves.triangles + stems.triangles}

@@ -19,7 +19,7 @@ from vegetation.trim import outlines  # noqa: E402
 from vegetation.occlusion import bake  # noqa: E402
 from vegetation.paint import Bark, Leaves, bark, leaf_clusters  # noqa: E402
 from vegetation.palm import Blade, BroadLeaf, Frond, PalmCrown, Rosette, paint_blade, paint_broad_leaf, paint_frond, palm_crown, rosette  # noqa: E402
-from vegetation.strand import (HangingMoss, IvyLeaf, IvyPatch, MossTress, Spray, TwistedVine, hanging_moss, ivy_patch,  # noqa: E402
+from vegetation.strand import (HangingMoss, IvyCards, IvyLeaf, IvyPatch, MossTress, Spray, TwistedVine, hanging_moss, ivy_cards, ivy_clusters, ivy_patch,  # noqa: E402
                                paint_ivy_leaves, paint_moss_tress, spray, twisted_vine)
 from vegetation.canopy import CanopyPatch, canopy_patch, masses  # noqa: E402
 from vegetation.tree import Crown, crown  # noqa: E402
@@ -96,7 +96,8 @@ ROSETTES = {
 # straight down from it), its leafy vines (pointed leaves alternating along a zigzag stem) and the twisted vines climbing its trunks (thin stems twisting,
 # rosettes of narrow leaves); and the ivy on its trunks, a patch a card. In the colours of the game's own pictures of them.
 STRANDS = {
-    'moss_strand': {'build': lambda seed: hanging_moss(seed, HangingMoss(shade=(0.6, 0.95))),
+    # Fewer tresses and tufts (the owner's, 2026-12-12: about 1,800 garland cards on floor 1 cost 0.59 ms as 15 tresses and 28 tufts each).
+    'moss_strand': {'build': lambda seed: hanging_moss(seed, HangingMoss(shade=(0.6, 0.95), wisps=10, tufts=12)),
                     'leaf': lambda seed: paint_moss_tress(seed, MossTress(), size=256),
                     'seeds': {'leaf': 81, 'strand': 82}, 'bark': Bark(light=(52, 50, 24), dark=(18, 16, 6), moss=(46, 52, 20), ridges=3),
                     'hangs': True, 'sway': (0.02, 1)},
@@ -111,8 +112,10 @@ STRANDS = {
                      'leaf': lambda seed: paint_blade(seed, Blade(light=(40, 98, 78), dark=(8, 28, 22), edge=(64, 120, 96)), size=128),
                      'seeds': {'leaf': 85, 'strand': 86}, 'bark': Bark(light=(84, 60, 42), dark=(26, 18, 12), moss=(52, 66, 30), ridges=3),
                      'bark2': Bark(light=(62, 92, 40), dark=(16, 30, 12), moss=(74, 104, 44), ridges=4), 'sway': (0.015, 1)},
-    'ivy': {'build': lambda seed: ivy_patch(seed, IvyPatch(leaves=40, leaf_length=(0.15, 0.27), shade=(0.5, 0.9))),
-            'leaf': lambda seed: paint_ivy_leaves(seed, IvyLeaf(light=(92, 118, 46), dark=(20, 34, 10), vein=(128, 146, 76)), size=256),
+    # Cards of painted leaf groups rather than single leaves (the owner's, 2026-12-12: 40 leaves a patch cost 0.94 ms of the forest's floor).
+    'ivy': {'build': lambda seed, leaf: ivy_cards(seed, IvyCards(), leaf.notes['rects']), 'cards': True,
+            'leaf': lambda seed: ivy_clusters(paint_ivy_leaves(seed, IvyLeaf(light=(92, 118, 46), dark=(20, 34, 10), vein=(128, 146, 76)), size=256),
+                                              seed + 1, shade=(0.5, 0.9)),
             'seeds': {'leaf': 87, 'strand': 88}, 'bark': Bark(light=(70, 62, 40), dark=(28, 24, 16), moss=(56, 70, 34), ridges=4),
             'sway': (0.012, 2), 'wraps': 1.4},  # round the trunk behind its card (the owner's option 3, 2026-12-10)
 }
@@ -162,7 +165,8 @@ def make_strand(name: str, kind: dict, out: Path) -> dict:
     folder = out / 'vegetation' / name
     folder.mkdir(parents=True, exist_ok=True)
     leaf = kind['leaf'](kind['seeds']['leaf'])
-    leaves, stems, note = kind['build'](kind['seeds']['strand'])
+    # A kind of cluster cards lays them on its picture's cells.
+    leaves, stems, note = kind['build'](kind['seeds']['strand'], leaf) if kind.get('cards') else kind['build'](kind['seeds']['strand'])
     stems = stems if isinstance(stems, list) else [stems]
     barks = [kind['bark']] + ([kind['bark2']] if 'bark2' in kind else [])
     baked_occlusion(leaves, leaf)

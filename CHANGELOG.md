@@ -13,6 +13,9 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
 - The Generated Vegetation pack is now High Detail Meshes, as it will hold more than plants, and Options, Display, Vegetation is now
   High Detail Meshes, On or Off. Your choices carry over.
 - Mods: a pack list naming `generated_vegetation` reads as naming `high_detail_meshes`, in its place.
+- High Detail Meshes in Wise Owl Forest is lighter on the GPU: the canopy overhead, the ivy on the trunks and the moss garlands are built
+  from fewer, larger painted leaf clusters, for about a quarter less of the frame's GPU time there. The ivy's leaves sit a little flatter
+  on the bark than before.
 
 ### Fixed
 

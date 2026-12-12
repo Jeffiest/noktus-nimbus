@@ -190,19 +190,21 @@ the forest's cards are):
   kept (the owner, 2026-12-08): its garlands strung across its rooms (`vegetation/moss_strand`, `HangingMoss`: a thin stem with tresses of
   Spanish moss hanging from it straight down the world however the strand slopes, gathered in a few clumps, each tress two crossed strips of
   fine kinked branching strands, full at the root and parting into locks that taper to single strands, so it stays open as it shrinks with
-  distance; between them short tufts of greener moss growing all round the stem), the leafy vines along its ledges (`leafy_vine`, `Spray`:
+  distance; between them short tufts of greener moss growing all round the stem; ten tresses and twelve tufts a card, 320 triangles, where
+  15 and 28 cost 0.59 ms of floor 1's 1,800 garland cards, against about 0.3 ms now), the leafy vines along its ledges (`leafy_vine`, `Spray`:
   pointed leaves alternating along a zigzag stem, loosely, angled out and up) and the twisted vines climbing its trunks (`twisted_vine`,
   `TwistedVine`: two thin golden-tan stems twisting loosely round each other, a turn and a half so each ends where the other begins on the
   next card, the twist uneven, their gap opening and closing, the pair wandering a little; two bursts of narrow spiky leaves fanning up and
   down), each card a length of the strand (`tools/vegetation/vegetation/strand.py`) laid along the card from its low v's end to its high
   v's, bent along a curve through the chain's joints (`ChainTangents`, `AlongCurve`: at a joint turning by less than about 70 degrees both
   cards leave it halfway between their ways), so the game's chains of cards are strands curving as vines do rather than bending at each
-  joint; and the ivy on its trunks (`ivy`, `IvyPatch`), many small leaves of ivy's shape (a long pointed middle lobe, shorter ones beside
-  it, a heart's notch at the stalk; four shapes, from deep-lobed to nearly heart-shaped, with pale palmate veins and a net of fine ones
-  between) overlapping on a wandering stem, hanging tip down, each folded a little along its midrib with its edges curving back and tinted a
-  little its own way, lying on each card's face. All a piece's of a kind drawn as one mesh (`Strands`, `pack_model_draw::Extra`): on floor 1
-  about 1,800 garland cards, 500 of twisted vine, 160 of ivy and 36 of leafy vine; with the whole pack, the frame there at 1080p about 0.8
-  ms more of GPU on the RTX 3070.
+  joint; and the ivy on its trunks (`ivy`, `IvyCards`), leaves of ivy's shape (a long pointed middle lobe, shorter ones beside it, a
+  heart's notch at the stalk; four shapes, from deep-lobed to nearly heart-shaped, with pale palmate veins and a net of fine ones between)
+  painted in rounded groups of 16 to 20 (`ivy_clusters`: each turned to hang tip down, tinted its own way, those further back darker) on
+  four cards a patch, each a 3 by 3 grid domed a little off the bark and bent round the trunk (`wraps`), darkened as the single leaves were,
+  on a wandering stem; 96 triangles. It was 40 single folded leaves a patch at first: 0.94 ms of floor 1, against about 0.5 ms as cards
+  (2026-12-12, the owner's: performance first). All a piece's of a kind drawn as one mesh (`Strands`, `pack_model_draw::Extra`): on floor 1
+  about 1,800 garland cards, 500 of twisted vine, 160 of ivy and 36 of leafy vine.
 
 - **The canopy overhead** (`vegetation/canopy`, `CanopyPatch`, each card of the rule its own, as a strand's): the game's round cards
   of small bright leaves about the branch tops and across the ceiling (on floor 1 about 420 of them, 20 and 55 of the game's units
