@@ -867,8 +867,14 @@ void main() {
         // A pattern of its own (a river's flowing texture): what's seen through the water is bent by its brightness's slope across the screen.
         const bool patterned = (object.flags & kObjectWaterPattern) != 0u;
         const vec4 pattern = patterned ? texture(water_pattern, v_uv) : vec4(0.0);
+        // How flat it lies: lying flat, the pattern is only its colour (its smallest level, the picture's mean), bending nothing, so its tiles'
+        // seams don't show on real water (the owner's, 2026-12-12); standing up, as a waterfall does, the falling water's picture as it is.
+        const vec3  upright = cross(dFdx(v_normal), dFdy(v_normal));
+        const float flat_ = patterned ? smoothstep(0.5, 0.9, dot(upright, upright) > 1e-20 ? abs(normalize(upright).y) : 1.0) : 0.0;
+        const vec4  pattern_mean = patterned ? textureLod(water_pattern, v_uv, float(textureQueryLevels(water_pattern) - 1)) : vec4(0.0);
         const float pattern_light = dot(pattern.rgb, vec3(0.2126, 0.7152, 0.0722));
-        const vec2 pattern_bend = patterned ? vec2(dFdx(pattern_light), dFdy(pattern_light)) * kPatternBend / vec2(textureSize(scene_depth, 0)) : vec2(0.0);
+        const vec2 pattern_bend = patterned ? vec2(dFdx(pattern_light), dFdy(pattern_light)) * kPatternBend * (1.0 - flat_) / vec2(textureSize(scene_depth, 0))
+                                            : vec2(0.0);
         if (own_place) {
             uv = gl_FragCoord.xy / vec2(textureSize(scene_depth, 0)) + v_ripple + pattern_bend;
         }
@@ -949,11 +955,9 @@ void main() {
             // The pattern laid over the water at a share, as the game drew it (its colour by the vertices', saturating), by its own alpha; whole where
             // the water stands upright, as a waterfall does, falling white water rather than a surface to see through.
             if (patterned) {
-                const vec3  upright = cross(dFdx(v_normal), dFdy(v_normal));
-                const float lying = dot(upright, upright) > 1e-20 ? abs(normalize(upright).y) : 1.0;
-                const float flat_ = smoothstep(0.5, 0.9, lying);
                 const float share = mix(1.0, kPatternShare, flat_);
-                water = mix(water, Decode(clamp(v_color.rgb * pattern.rgb, 0.0, 1.0)), share * clamp(pattern.a * v_color.a, 0.0, 1.0));
+                const vec4  seen = mix(pattern, pattern_mean, flat_);
+                water = mix(water, Decode(clamp(v_color.rgb * seen.rgb, 0.0, 1.0)), share * clamp(seen.a * v_color.a, 0.0, 1.0));
                 // Lying flat, the water is whole, however the game blended it, as it already holds what's behind; upright, as see-through as the game
                 // drew it.
                 color.a = mix(clamp(v_color.a * pattern.a, 0.0, 1.0), 1.0, flat_);

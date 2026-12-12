@@ -234,7 +234,10 @@ someone to add later, but don't cater to them.
     light still stands on the ground. Narrowed the same day on the owner's look ("there was still a contact shadow in the early morning and at
     night while there was still a regular shadow"): only where the real shadow isn't drawn, past the shadow distance or with no shadow map.
 15. **Rivers and lakes become real water, their scrolling texture kept** as the surface's pattern (the owner, 2026-11-16): seen through by depth,
-    with reflections, as the `CWater` surfaces are.
+    with reflections, as the `CWater` surfaces are. Revised 2026-12-12 (the owner: its tiles' seams showed): lying flat, only the pattern's
+    colour is kept (its smallest mip level, the picture's mean, at the same share), bending nothing; standing up, as a waterfall does, the
+    pattern as it is (draw2d.frag's REFRACT). A pattern with no smaller levels (`DC_NOKTUS_MIPS=0`, under 8 texels, a drawn surface) still
+    shows its tiles.
 16. **Lamp and fire halos become a real light and a small blooming core** (the owner, 2026-11-16), in place of the artists' large flickering halo
     sprites; the drawn halo stays behind a switch to compare.
 
