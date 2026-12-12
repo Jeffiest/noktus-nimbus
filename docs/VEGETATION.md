@@ -207,10 +207,13 @@ the forest's cards are):
 - **The canopy overhead** (`vegetation/canopy`, `CanopyPatch`, each card of the rule its own, as a strand's): the game's round cards
   of small bright leaves about the branch tops and across the ceiling (on floor 1 about 420 of them, 20 and 55 of the game's units
   long, upright and tilted every way), each a higher-resolution version of the card: a rounded mass of leaf clusters the card's size, lumpy at its rim as the
-  card's picture is (a middle lobe and seven to nine round it, flattened through the card's plane to half their size), 260 cards of
-  small rounded leaves over the lobes' surfaces facing out to both sides, 520 triangles; its ambient occlusion baked as a crown's. In the
-  game's own dark green as the forest's light shows it (the mean colour of the canopy on screen as the game's), so the overhead reads as
-  leaves with body rather than flat sheets; measured on floor 1, no more GPU time within the frame's noise.
+  card's picture is (a middle lobe and seven to nine round it, flattened through the card's plane to half their size), 18 large cards
+  over the lobes' surfaces facing out to both sides, 36 triangles, each a heap of ten to thirteen of the painted leaf clusters a
+  third of its height (`canopy.masses`: the clusters as painted, mirrored at random, those further back darker, laid over each other in
+  straight alpha, colour bled under the clear texels and no occlusion there), so a leaf is about as large in the world as on the 260
+  small cards it had at first; its ambient occlusion baked as a crown's. In the game's own
+  dark green (`GAME_LEAF_MEAN`), so the overhead reads as leaves with body rather than flat sheets. The 260 small cards cost 1.26 ms of
+  floor 1 at 1080p on an RTX 3070 (their area stacked deep overhead, and in the sun's shadows); the 18 about 0.55 ms (2026-12-12).
 
 ## The document
 

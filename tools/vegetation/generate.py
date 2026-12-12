@@ -21,7 +21,7 @@ from vegetation.paint import Bark, Leaves, bark, leaf_clusters  # noqa: E402
 from vegetation.palm import Blade, BroadLeaf, Frond, PalmCrown, Rosette, paint_blade, paint_broad_leaf, paint_frond, palm_crown, rosette  # noqa: E402
 from vegetation.strand import (HangingMoss, IvyLeaf, IvyPatch, MossTress, Spray, TwistedVine, hanging_moss, ivy_patch,  # noqa: E402
                                paint_ivy_leaves, paint_moss_tress, spray, twisted_vine)
-from vegetation.canopy import CanopyPatch, canopy_patch  # noqa: E402
+from vegetation.canopy import CanopyPatch, canopy_patch, masses  # noqa: E402
 from vegetation.tree import Crown, crown  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -121,10 +121,13 @@ STRANDS = {
 # Wise Owl Forest's canopy overhead: each of the game's round cards of small bright leaves a rounded mass of them the card's size
 # (vegetation/canopy.py), laid on it as a strand is (each_card), in the colours of the game's picture of it.
 CANOPIES = {
+    # Fewer, larger cards (the owner's, 2026-12-12: the canopy cost 1.26 ms of Wise Owl Forest's floor at 1080p on an RTX 3070 as 260 small
+    # cards a mass, stacked deep overhead; overdraw follows the cards' area, so fewer of it): 18 cards about three times the side, each a
+    # heap of ten to thirteen of the same painted clusters a third of its height (canopy.masses), a leaf about as large in the world as before.
     'canopy': {'leaves': Leaves(light=(56, 100, 34), dark=(8, 22, 8), vein=(70, 110, 46), length=(0.13, 0.17), width=0.62, widest=0.45, tip=1.1,
                                 per_twig=(18, 23), forks=(4, 5), hue_spread=0.07, micro_shadow=0.55),
-               'patch': CanopyPatch(cards=260, card_size=(0.09, 0.13), lobe_tone=(0.65, 1.0)),
-               'seeds': {'leaves': 91, 'patch': 92}, 'leaf_size': 512, 'sway': (0.012, 2)},
+               'patch': CanopyPatch(cards=18, card_size=(0.3, 0.4), lobe_tone=(0.65, 1.0)),
+               'seeds': {'leaves': 91, 'patch': 92, 'masses': 93}, 'leaf_size': 512, 'mass_size': 1024, 'sway': (0.012, 2)},
 }
 
 
@@ -145,6 +148,8 @@ def make_canopy(name: str, kind: dict, out: Path) -> dict:
     folder = out / 'vegetation' / name
     folder.mkdir(parents=True, exist_ok=True)
     leaves = leaf_clusters(kind['seeds']['leaves'], kind['leaves'], size=kind['leaf_size'])
+    if 'masses' in kind['seeds']:
+        leaves = masses(leaves, kind['seeds']['masses'], size=kind['mass_size'])
     mesh, note = canopy_patch(kind['seeds']['patch'], kind['patch'], leaves.notes['rects'], card_shapes(leaves, kind))
     baked_occlusion(mesh, leaves, keep_darker=True)
     materials = [gltf.Material('leaves', leaves, cutout=True, double_sided=True, foliage=True, transmission=0.35)]

@@ -11,6 +11,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from .mesh import Mesh
+from .paint import Picture
 from .tree import _frame
 from .trim import mirrored
 
@@ -110,3 +111,87 @@ def canopy_patch(seed: int, kind: CanopyPatch, cells: list[tuple[float, float, f
     shift[2] = 0.0
     leaves.positions = [p + shift for p in leaves.positions]
     return leaves, {'triangles': leaves.triangles, 'cards': placed}
+
+
+def masses(clusters: Picture, seed: int, size: int = 1024, per_cell: tuple[int, int] = (10, 13), height: tuple[float, float] = (0.3, 0.38),
+           behind: float = 0.78) -> Picture:
+    """A picture of 2 by 2 larger leaf masses, each several of `clusters`' painted twig clusters (as they are, mirrored at random) heaped round
+    the cell's foot, the further back the darker: a large card that shows as many leaves as several small ones, for a fraction of their
+    overdraw. Each cluster's height a share of the cell; colour bled under the clear texels, as the painter does, for the mip levels."""
+    from PIL import Image
+    rng = np.random.default_rng(seed)
+    step = size // 2
+    src_h, src_w = clusters.color.shape[:2]
+    color = np.zeros((size, size, 4), np.float32)
+    normal = np.zeros((size, size, 4), np.float32)
+    normal[...] = (0.5, 0.5, 1.0, 1.0)
+    orm = np.zeros((size, size, 4), np.float32)
+    orm[..., 0] = 1.0  # no occlusion under the clear texels, as the painter leaves them: a smaller mip level doesn't darken a leaf's edge
+    orm[..., 1] = 0.55
+    orm[..., 3] = 1.0
+
+    def scaled(array: np.ndarray, box, shape) -> np.ndarray:
+        x0, y0, x1, y1 = box
+        out = []
+        for c in range(4):
+            channel = Image.fromarray(np.ascontiguousarray(array[y0:y1, x0:x1, c]).astype(np.float32), 'F')
+            out.append(np.asarray(channel.resize(shape, Image.BILINEAR)))
+        return np.stack(out, -1)
+
+    boxes = [(int(u0 * src_w), int(v0 * src_h), int(np.ceil(u1 * src_w)), int(np.ceil(v1 * src_h))) for u0, v0, u1, v1 in clusters.notes['rects']]
+    rects = []
+    for row in range(2):
+        for col in range(2):
+            count = int(rng.integers(per_cell[0], per_cell[1] + 1))
+            # Back to front: the first drawn lie behind, darker.
+            for k in range(count):
+                box = boxes[int(rng.integers(len(boxes)))]
+                w, h = box[2] - box[0], box[3] - box[1]
+                tall = int(step * rng.uniform(*height))
+                wide = max(int(tall * w / h), 1)
+                x = int(col * step + step / 2 - wide / 2 + rng.normal(0.0, step * 0.17))
+                y = int(row * step + step - tall - rng.uniform(0.0, step * 0.4))
+                x = int(np.clip(x, col * step, (col + 1) * step - wide))
+                y = int(np.clip(y, row * step, (row + 1) * step - tall))
+                c = scaled(clusters.color, box, (wide, tall))
+                n = scaled(clusters.normal, box, (wide, tall))
+                o = scaled(clusters.orm, box, (wide, tall))
+                if rng.random() < 0.5:
+                    c, n, o = c[:, ::-1], n[:, ::-1].copy(), o[:, ::-1]
+                    n[..., 0] = 1.0 - n[..., 0]
+                shade = behind + (1.0 - behind) * k / max(count - 1, 1)
+                a = np.clip(c[..., 3:4], 0.0, 1.0)
+                area = (slice(y, y + tall), slice(x, x + wide))
+                # Over, in straight alpha: the colour divided back out of what covers it, so a leaf's soft edge keeps its colour.
+                under = color[area][..., 3:4]
+                covered = a + under * (1.0 - a)
+                color[area][..., :3] = (c[..., :3] * shade * a + color[area][..., :3] * under * (1.0 - a)) / np.maximum(covered, 1e-6)
+                color[area][..., 3:4] = covered
+                solid = a[..., 0] >= 0.5
+                normal[area][solid] = n[solid]
+                o = o.copy()
+                o[..., 0] *= shade
+                orm[area][solid] = o[solid]
+            cell = color[row * step:(row + 1) * step, col * step:(col + 1) * step, 3]
+            ys, xs = np.nonzero(cell > 0.02)
+            reach = max(step / 2 - xs.min(), xs.max() + 1 - step / 2) + 2
+            top = max(ys.min() - 2, 0)
+            rects.append(((col * step + step / 2 - reach) / size, (row * step + top) / size,
+                          (col * step + step / 2 + reach) / size, (row + 1) * step / size))
+    # Colour under the clear texels from the leaves round them, so a smaller mip level keeps the leaves' colour at their edge.
+    alpha = color[..., 3:4]
+    rgb = color[..., :3] * (alpha >= 0.5)
+    weight = (alpha >= 0.5).astype(np.float32)
+    def around(array: np.ndarray) -> np.ndarray:
+        # Each texel's eight neighbours and itself, the picture's edge repeated rather than wrapped to the far side.
+        padded = np.pad(array, ((1, 1), (1, 1), (0, 0)), mode='edge')
+        return sum(padded[1 + dy:1 + dy + size, 1 + dx:1 + dx + size] for dy in (-1, 0, 1) for dx in (-1, 0, 1))
+
+    for _ in range(16):
+        grown = around(rgb)
+        count = around(weight)
+        fill = (weight == 0.0) & (count > 0.0)
+        rgb = np.where(fill, grown / np.maximum(count, 1e-6), rgb)
+        weight = np.where(fill, 1.0, weight)
+    color[..., :3] = np.where(alpha >= 0.5, color[..., :3], rgb)
+    return Picture(color, normal, orm, {'coverage': float(color[..., 3].mean()), 'cells': 2, 'rects': rects})
