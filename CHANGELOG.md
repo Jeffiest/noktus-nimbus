@@ -24,6 +24,8 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
   ferns keep its own colours, greyer overhead and a brighter green below.
 - High Detail Meshes: the iron chains hanging at the Dark Genie's castle, in the story and in the title screen's demo, are chains of
   real links rather than flat pictures.
+- High Detail Meshes: Norune's fences round its houses are split-rail fences of rough round logs, lashed with rope at their posts,
+  rather than flat boards.
 
 ### Fixed
 

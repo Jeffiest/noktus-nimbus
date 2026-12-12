@@ -73,7 +73,17 @@ void Load() {
                     }
                     rule.each_card = each.get<bool>();
                 }
-                native_config::NoteUnknown(row, {"picture", "region", "model", "only_joining", "each_card"}, "crowns.");
+                if (row.contains("poles")) {
+                    const Json &poles = native_config::At(row, "poles");
+                    if (!poles.is_boolean()) {
+                        throw std::runtime_error(std::format("{}: poles must be true or false", rule.picture));
+                    }
+                    rule.poles = poles.get<bool>();
+                    if (rule.poles && rule.each_card) {
+                        throw std::runtime_error(std::format("{}: a rule is each_card or poles, not both", rule.picture));
+                    }
+                }
+                native_config::NoteUnknown(row, {"picture", "region", "model", "only_joining", "each_card", "poles"}, "crowns.");
                 read.push_back(std::move(rule));
             }
         }

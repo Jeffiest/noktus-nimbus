@@ -32,6 +32,9 @@ struct Rule {
     bool                 each_card = false;    /**< Each of its cards a plant of its own, its model (one unit up y from 0 to 1) laid along
                                                     the card (a strand: a vine, a moss garland, an ivy patch; a chain of cards a strand), all
                                                     of a piece's drawn as one mesh. */
+    bool                 poles = false;        /**< Each of its parts (its triangles joined by their corners: a board, a post, a rail) a pole:
+                                                    its model (a log of radius 1 round y, 0 to 1 up it) laid along the part's longest way, as
+                                                    thick as the part is across, all of a piece's drawn as one mesh (a fence's rails and posts). */
 };
 
 /** The rules, from vegetation.json (world::vegetation); none: the game's crowns as it drew them. Pieces built after take them. */
@@ -81,12 +84,27 @@ struct CurvePoint {
 };
 CurvePoint AlongCurve(const Card &card, const CardEnds &ends, float t);
 
-/** A tree's crown cards' box, in the piece's space, and the rule they're of; for an each_card rule, all its cards in the piece, each. */
+/** One part of a poles rule's (Rule::poles), in the piece's space: from one end of its longest way to the other, through its middle, and its
+ *  radius (half its mean thickness across). */
+struct Pole {
+    std::array<float, 3> from{};
+    std::array<float, 3> to{};
+    float                radius = 0.0f;
+};
+
+/** A part's pole, from its triangles' corners (three a triangle): its longest way (its longest edge's, with every edge nearly along it), end
+ *  to end over its corners, through the middle of their box across; half the mean of its two spans across for its radius. None for no
+ *  triangle or a part of no length. */
+std::optional<Pole> PoleOf(std::span<const std::array<float, 3>> corners);
+
+/** A tree's crown cards' box, in the piece's space, and the rule they're of; for an each_card rule, all its cards in the piece, each; for a
+ *  poles rule, its parts' poles. */
 struct Tree {
     std::array<float, 3> low{};
     std::array<float, 3> high{};
     int                  rule = -1;
     std::vector<Card>    cards;
+    std::vector<Pole>    poles;
     float                flat_width = 0.0f; /**< All its cards in one upright plane (a tuft's single card): that plane's width across; else 0. */
 };
 

@@ -23,7 +23,7 @@ from vegetation.strand import (HangingMoss, IvyCards, IvyLeaf, IvyPatch, MossTre
                                paint_ivy_leaves, paint_moss_tress, spray, twisted_vine)
 from vegetation.canopy import CanopyPatch, canopy_patch, masses  # noqa: E402
 from vegetation.tree import Crown, crown  # noqa: E402
-from vegetation.props import Chain, Iron, chain, paint_iron  # noqa: E402
+from vegetation.props import Chain, Iron, Lashing, Log, Rope, Wood, chain, lashing, log, paint_iron, paint_log_end, paint_log_sides, paint_rope  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 PACK = ROOT / 'port' / 'datapacks' / 'high_detail_meshes'
@@ -266,18 +266,30 @@ PROPS = {
     # The iron chains hanging from the Dark Genie's castle (sub-map s14 and the title's demo), each a card of the game's: laid along it
     # (each_card), its 34 links as its picture draws them.
     # Thin as it is ("thin"): kept out of ambient occlusion's depth.
-    'chain': {'build': lambda seed: chain(seed, Chain()), 'paint': lambda seed: paint_iron(seed, Iron()), 'material': 'iron', 'seeds': {'shape': 3, 'paint': 5},
+    'chain': {'build': lambda seed: (lambda mesh, note: ([mesh], note))(*chain(seed, Chain())),
+              'materials': [('iron', lambda seed: paint_iron(seed, Iron()))], 'seeds': {'shape': 3, 'paint': 5},
               'markers': [('thin', [0.0, 0.0, 0.0], 1.0)]},
+    # Norune's fences round its houses (each house's "saku" or "dodai" frame: boards for rails and posts), a pole rule laying a rough round
+    # log along each board and post as thick as it, rope lashed round each post where a rail meets it ("lashing"): a split-rail fence of
+    # weathered poles (the owner's reference, 2026-12-12); a section of two rails, a post and two lashings about 320 triangles, under the
+    # owner's 400.
+    'fence_log': {'build': lambda seed: (lambda sides, ends, note: ([sides, ends], note))(*log(seed, Log())),
+                  'materials': [('wood', lambda seed: paint_log_sides(seed, Wood())), ('end', lambda seed: paint_log_end(seed, Wood())),
+                                ('rope', lambda seed: paint_rope(seed, Rope()))],
+                  'extra_levels': [('lashing', lambda seed: lashing(seed, Lashing())[0], 2)],
+                  'seeds': {'shape': 7, 'paint': 9}},
 }
 
 
 def make_prop(name: str, kind: dict, out: Path) -> dict:
     folder = out / 'props' / name
     folder.mkdir(parents=True, exist_ok=True)
-    mesh, note = kind['build'](kind['seeds']['shape'])
-    picture = kind['paint'](kind['seeds']['paint'])
-    materials = [gltf.Material(kind['material'], picture, cutout=False, double_sided=False)]
-    gltf.write(folder / 'model.gltf', materials, [gltf.Level('lod0', [(mesh.arrays(), 0)])], markers=kind.get('markers'))
+    meshes, note = kind['build'](kind['seeds']['shape'])
+    materials = [gltf.Material(name, paint(kind['seeds']['paint'] + i), cutout=False, double_sided=False) for i, (name, paint) in enumerate(kind['materials'])]
+    levels = [gltf.Level('lod0', [(mesh.arrays(), i) for i, mesh in enumerate(meshes)])]
+    # Other nodes the rule places itself (a pole rule's "lashing"), each its mesh and its material.
+    levels += [gltf.Level(node, [(build(kind['seeds']['shape']).arrays(), material)]) for node, build, material in kind.get('extra_levels', [])]
+    gltf.write(folder / 'model.gltf', materials, levels, markers=kind.get('markers'))
     return {'lod0': {'triangles': note['triangles']}}
 
 
@@ -285,6 +297,9 @@ def make_prop(name: str, kind: dict, out: Path) -> dict:
 # numbers, as GAME_LEAF_MEAN's are.
 GAME_PROP_MEAN = {
     'chain': ('model_iron_color.png', (86, 84, 77)),  # the castle's chain picture (s1401's second, its strip of links)
+    # Norune's house picture (e01t01's eighth), the beam's band its fences' boards show, (94, 72, 51), darkened by the fifth more that round
+    # logs read on the screen in the sun than the game's flat boards (measured side by side, 2026-12-12), so the fence keeps its dark tone.
+    'fence_log': ('model_wood_color.png', (77, 59, 42)),
 }
 
 

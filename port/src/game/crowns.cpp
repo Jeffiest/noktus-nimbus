@@ -323,6 +323,117 @@ std::vector<StrandDraw> Strands(const Made &made, std::span<const Card> cards) {
     return out;
 }
 
+// A poles rule's model laid along each of its poles (Rule::poles): its y (0 to 1) from the pole's one end to its other, its x and z (radius
+// 1) as wide as the pole's radius, all the poles' in one mesh for each of lod0's primitives. lod0's first primitive's v (0 to 1 along it, the
+// picture round it once) runs on along the pole as far as the pole is long for its girth, so a long rail's bark isn't drawn out; its other
+// primitives (a log's cut ends) keep theirs. Its "lashing" node's meshes, where it has one, round each post where a rail meets it.
+std::vector<StrandDraw> Poles(const Made &made, std::span<const Pole> poles) {
+    std::vector<StrandDraw> out;
+    if (!made.model) {
+        return out;
+    }
+    // Where a level pole's end meets an upright one (a rail's end at its post: nearer the post's middle line than the two radii and a half
+    // of the rail's), the model's "lashing" (rope round y, radius 1, 0 to 1 up it) round the post there, as wide as the post and as tall
+    // as the rail is thick, twice.
+    std::vector<Pole> lashings;
+    for (const Pole &rail : poles) {
+        const std::array<float, 3> way = {rail.to[0] - rail.from[0], rail.to[1] - rail.from[1], rail.to[2] - rail.from[2]};
+        const float length = std::sqrt(way[0] * way[0] + way[1] * way[1] + way[2] * way[2]);
+        if (!(length > 1e-4f) || std::abs(way[1]) > 0.8f * length) {
+            continue;
+        }
+        for (const auto &end : {rail.from, rail.to}) {
+            for (const Pole &post : poles) {
+                const std::array<float, 3> up = {post.to[0] - post.from[0], post.to[1] - post.from[1], post.to[2] - post.from[2]};
+                const float tall = std::sqrt(up[0] * up[0] + up[1] * up[1] + up[2] * up[2]);
+                if (!(tall > 1e-4f) || up[1] < 0.8f * tall) {
+                    continue;
+                }
+                const std::array<float, 3> d = {end[0] - post.from[0], end[1] - post.from[1], end[2] - post.from[2]};
+                const float along = (d[0] * up[0] + d[1] * up[1] + d[2] * up[2]) / tall;
+                if (along < 0.0f || along > tall) {
+                    continue;
+                }
+                const std::array<float, 3> at = {post.from[0] + up[0] / tall * along, post.from[1] + up[1] / tall * along, post.from[2] + up[2] / tall * along};
+                const float off = std::hypot(end[0] - at[0], end[1] - at[1], end[2] - at[2]);
+                // Once a place: rails meeting a post from both sides at one height share a lashing.
+                const bool lashed = std::ranges::any_of(lashings, [&](const Pole &other) {
+                    const float mid = 0.5f * (other.from[1] + other.to[1]);
+                    return std::hypot(other.from[0] - at[0], mid - at[1], other.from[2] - at[2]) < rail.radius;
+                });
+                if (off < post.radius + 2.5f * rail.radius && !lashed) {
+                    const float half = rail.radius;
+                    lashings.push_back({.from = {at[0] - up[0] / tall * half, at[1] - up[1] / tall * half, at[2] - up[2] / tall * half},
+                                        .to = {at[0] + up[0] / tall * half, at[1] + up[1] / tall * half, at[2] + up[2] / tall * half},
+                                        .radius = post.radius * 1.05f});
+                    break;
+                }
+            }
+        }
+    }
+    bool first = true;
+    for (const data::pack_models::Mesh &mesh : made.model->meshes) {
+        const std::string &node = made.model->nodes[mesh.node].name;
+        if (mesh.skin || (node != "lod0" && node != "lashing")) {
+            continue;
+        }
+        const bool lashing = node == "lashing";
+        const std::span<const Pole> placed = lashing ? std::span<const Pole>(lashings) : poles;
+        if (placed.empty()) {
+            continue;
+        }
+        for (const data::pack_models::Primitive &primitive : mesh.primitives) {
+            data::pack_models::Primitive merged;
+            merged.material = primitive.material;
+            for (const Pole &pole : placed) {
+                const std::array<float, 3> way = {pole.to[0] - pole.from[0], pole.to[1] - pole.from[1], pole.to[2] - pole.from[2]};
+                const float length = std::sqrt(way[0] * way[0] + way[1] * way[1] + way[2] * way[2]);
+                if (!(length > 1e-4f) || !(pole.radius > 0.0f)) {
+                    continue;
+                }
+                const std::array<float, 3> y = {way[0] / length, way[1] / length, way[2] / length};
+                // Across it: level where it can be (a rail's x along the ground), else along the world's x.
+                const std::array<float, 3> side = std::abs(y[1]) < 0.9f ? Cross({0.0f, 1.0f, 0.0f}, y) : Cross({1.0f, 0.0f, 0.0f}, y);
+                const float side_length = std::sqrt(side[0] * side[0] + side[1] * side[1] + side[2] * side[2]);
+                const std::array<float, 3> x = {side[0] / side_length, side[1] / side_length, side[2] / side_length};
+                const std::array<float, 3> z = Cross(x, y);
+                const auto base = static_cast<std::uint32_t>(merged.positions.size());
+                const float along = length / (6.2831853f * pole.radius);
+                for (std::size_t v = 0; v < primitive.positions.size(); v++) {
+                    const auto &p = primitive.positions[v];
+                    const auto &n = primitive.normals[v];
+                    merged.positions.push_back({pole.from[0] + y[0] * length * p[1] + (x[0] * p[0] + z[0] * p[2]) * pole.radius,
+                                                pole.from[1] + y[1] * length * p[1] + (x[1] * p[0] + z[1] * p[2]) * pole.radius,
+                                                pole.from[2] + y[2] * length * p[1] + (x[2] * p[0] + z[2] * p[2]) * pole.radius});
+                    // Its normal through the stretch's inverse: across by the radius, along by the length.
+                    std::array<float, 3> normal{};
+                    for (std::size_t k = 0; k < 3; k++) {
+                        normal[k] = x[k] * n[0] / pole.radius + y[k] * n[1] / length + z[k] * n[2] / pole.radius;
+                    }
+                    const float normal_length = std::sqrt(normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]);
+                    merged.normals.push_back(normal_length > 1e-9f ? std::array<float, 3>{normal[0] / normal_length, normal[1] / normal_length, normal[2] / normal_length}
+                                                                   : y);
+                    merged.uvs.push_back(first && !lashing ? std::array<float, 2>{primitive.uvs[v][0], primitive.uvs[v][1] * along} : primitive.uvs[v]);
+                    if (!primitive.colours.empty()) {
+                        merged.colours.push_back(primitive.colours[v]);
+                    }
+                    if (!primitive.occlusion.empty()) {
+                        merged.occlusion.push_back(primitive.occlusion[v]);
+                    }
+                }
+                for (const std::uint32_t index : primitive.indices) {
+                    merged.indices.push_back(base + index);
+                }
+            }
+            first = first && lashing;
+            if (auto drawing = game::pack_model_draw::Extra(made.near, std::move(merged))) {
+                out.push_back({.drawing = std::move(drawing), .leaves = false});
+            }
+        }
+    }
+    return out;
+}
+
 // A strand rule's leaves' flutter in a piece: the model's share (its "strand_sway" marker) of its cards' middle length, so a piece of long
 // garland cards flutters as far, for its size, as one of short ivy cards. None without the marker.
 float StrandFlutter(const Made &made, std::span<const Card> cards) {
@@ -1090,6 +1201,177 @@ std::vector<Card> CardFrames(const render::Draw3DVisual &visual, std::span<const
     return out;
 }
 
+std::optional<Pole> PoleOf(std::span<const std::array<float, 3>> corners) {
+    if (corners.size() < 3) {
+        return std::nullopt;
+    }
+    std::array<double, 3> mean{};
+    for (const auto &c : corners) {
+        for (std::size_t k = 0; k < 3; k++) {
+            mean[k] += c[k] / static_cast<double>(corners.size());
+        }
+    }
+    // Its longest way: its longest edge's, each edge nearly along it added in (a board's or a post's long edges lie exactly along it, where
+    // its corners' spread leans with the faces it lacks).
+    std::array<double, 3> axis{};
+    double                longest = 0.0;
+    const auto edge = [&](std::size_t t, int k) {
+        const auto &a = corners[t * 3 + static_cast<std::size_t>(k)];
+        const auto &b = corners[t * 3 + static_cast<std::size_t>((k + 1) % 3)];
+        return std::array<double, 3>{static_cast<double>(b[0]) - a[0], static_cast<double>(b[1]) - a[1], static_cast<double>(b[2]) - a[2]};
+    };
+    // A face's diagonal (the edge two triangles lying in one plane share) isn't one of the part's edges.
+    const std::size_t triangles = corners.size() / 3;
+    const auto key = [&](const std::array<float, 3> &p) { return std::array<long, 3>{std::lround(p[0] * 100.0f), std::lround(p[1] * 100.0f), std::lround(p[2] * 100.0f)}; };
+    const auto facing = [&](std::size_t t) {
+        const auto a = edge(t, 0), b = edge(t, 1);
+        std::array<double, 3> n = {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
+        const double length = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+        return length > 1e-12 ? std::array<double, 3>{n[0] / length, n[1] / length, n[2] / length} : std::array<double, 3>{};
+    };
+    std::map<std::pair<std::array<long, 3>, std::array<long, 3>>, std::vector<std::size_t>> sharing;
+    const auto edge_key = [&](std::size_t t, int k) {
+        auto a = key(corners[t * 3 + static_cast<std::size_t>(k)]);
+        auto b = key(corners[t * 3 + static_cast<std::size_t>((k + 1) % 3)]);
+        return a < b ? std::pair{a, b} : std::pair{b, a};
+    };
+    for (std::size_t t = 0; t < triangles; t++) {
+        for (int k = 0; k < 3; k++) {
+            sharing[edge_key(t, k)].push_back(t);
+        }
+    }
+    const auto diagonal = [&](std::size_t t, int k) {
+        const std::vector<std::size_t> &shared = sharing[edge_key(t, k)];
+        if (shared.size() != 2) {
+            return false;
+        }
+        const auto a = facing(shared[0]), b = facing(shared[1]);
+        return std::abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) > 0.999;
+    };
+    for (std::size_t t = 0; t < triangles; t++) {
+        for (int k = 0; k < 3; k++) {
+            if (diagonal(t, k)) {
+                continue;
+            }
+            const auto e = edge(t, k);
+            const double length = std::sqrt(e[0] * e[0] + e[1] * e[1] + e[2] * e[2]);
+            if (length > longest) {
+                longest = length;
+                axis = {e[0] / length, e[1] / length, e[2] / length};
+            }
+        }
+    }
+    if (!(longest > 1e-6)) {
+        return std::nullopt;
+    }
+    std::array<double, 3> sum{};
+    for (std::size_t t = 0; t < triangles; t++) {
+        for (int k = 0; k < 3; k++) {
+            if (diagonal(t, k)) {
+                continue;
+            }
+            const auto e = edge(t, k);
+            const double along = e[0] * axis[0] + e[1] * axis[1] + e[2] * axis[2];
+            const double length = std::sqrt(e[0] * e[0] + e[1] * e[1] + e[2] * e[2]);
+            if (length > 1e-9 && std::abs(along) > 0.95 * length) {
+                const double sign = along < 0.0 ? -1.0 : 1.0;
+                sum = {sum[0] + sign * e[0], sum[1] + sign * e[1], sum[2] + sign * e[2]};
+            }
+        }
+    }
+    const double sum_length = std::sqrt(sum[0] * sum[0] + sum[1] * sum[1] + sum[2] * sum[2]);
+    axis = {sum[0] / sum_length, sum[1] / sum_length, sum[2] / sum_length};
+    // Upright poles from the ground up, level ones as they come.
+    if (axis[1] < -1e-6) {
+        axis = {-axis[0], -axis[1], -axis[2]};
+    }
+    // Its two other ways, square to it and to each other: the facing of its largest side (a face lying along it), so a post turned about
+    // its own length is as thick whichever way it's turned; else level and the world's up across it.
+    std::array<double, 3> u{};
+    double                largest = 0.0;
+    for (std::size_t t = 0; t < triangles; t++) {
+        const auto a = edge(t, 0), b = edge(t, 1);
+        const std::array<double, 3> n = {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
+        const double area = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+        if (area > largest && std::abs(n[0] * axis[0] + n[1] * axis[1] + n[2] * axis[2]) < 0.2 * area) {
+            largest = area;
+            const double along = (n[0] * axis[0] + n[1] * axis[1] + n[2] * axis[2]) / area;
+            u = {n[0] / area - along * axis[0], n[1] / area - along * axis[1], n[2] / area - along * axis[2]};
+        }
+    }
+    double u_length = std::sqrt(u[0] * u[0] + u[1] * u[1] + u[2] * u[2]);
+    if (!(u_length > 1e-6)) {
+        const std::array<double, 3> helper = std::abs(axis[1]) < 0.9 ? std::array<double, 3>{0.0, 1.0, 0.0} : std::array<double, 3>{1.0, 0.0, 0.0};
+        u = {helper[1] * axis[2] - helper[2] * axis[1], helper[2] * axis[0] - helper[0] * axis[2], helper[0] * axis[1] - helper[1] * axis[0]};
+        u_length = std::sqrt(u[0] * u[0] + u[1] * u[1] + u[2] * u[2]);
+    }
+    u = {u[0] / u_length, u[1] / u_length, u[2] / u_length};
+    const std::array<double, 3> w = {axis[1] * u[2] - axis[2] * u[1], axis[2] * u[0] - axis[0] * u[2], axis[0] * u[1] - axis[1] * u[0]};
+    double low_t = 1e30, high_t = -1e30, low_u = 1e30, high_u = -1e30, low_w = 1e30, high_w = -1e30;
+    for (const auto &c : corners) {
+        const std::array<double, 3> d = {c[0] - mean[0], c[1] - mean[1], c[2] - mean[2]};
+        const double t = d[0] * axis[0] + d[1] * axis[1] + d[2] * axis[2];
+        const double s = d[0] * u[0] + d[1] * u[1] + d[2] * u[2];
+        const double r = d[0] * w[0] + d[1] * w[1] + d[2] * w[2];
+        low_t = std::min(low_t, t), high_t = std::max(high_t, t);
+        low_u = std::min(low_u, s), high_u = std::max(high_u, s);
+        low_w = std::min(low_w, r), high_w = std::max(high_w, r);
+    }
+    if (!(high_t - low_t > 1e-4)) {
+        return std::nullopt;
+    }
+    // Its middle across, where the corners' box across is centred (a board's three faces lean its mean to one side).
+    const double mid_u = 0.5 * (low_u + high_u);
+    const double mid_w = 0.5 * (low_w + high_w);
+    Pole pole;
+    for (std::size_t k = 0; k < 3; k++) {
+        const double centre = mean[k] + mid_u * u[k] + mid_w * w[k];
+        pole.from[k] = static_cast<float>(centre + low_t * axis[k]);
+        pole.to[k] = static_cast<float>(centre + high_t * axis[k]);
+    }
+    pole.radius = static_cast<float>(0.25 * ((high_u - low_u) + (high_w - low_w)));
+    return pole;
+}
+
+// A poles rule's parts (Rule::poles), from their triangles: those sharing a corner's place one part, each its pole (PoleOf).
+std::vector<Pole> PoleParts(const render::Draw3DVisual &visual, std::span<const std::array<std::uint32_t, 3>> corners, std::span<const std::size_t> members) {
+    std::vector<std::size_t> part(members.size());
+    std::iota(part.begin(), part.end(), std::size_t{0});
+    const auto root = [&](std::size_t i) {
+        while (part[i] != i) {
+            i = part[i] = part[part[i]];
+        }
+        return i;
+    };
+    const auto place = [&](std::uint32_t v) {
+        const float *p = visual.vertices[v].position;
+        return std::array<long, 3>{std::lround(p[0] * 100.0f), std::lround(p[1] * 100.0f), std::lround(p[2] * 100.0f)};
+    };
+    std::map<std::array<long, 3>, std::size_t> first_at;
+    for (std::size_t i = 0; i < members.size(); i++) {
+        for (const std::uint32_t v : corners[members[i]]) {
+            const auto [found, made] = first_at.try_emplace(place(v), i);
+            if (!made) {
+                part[root(i)] = root(found->second);
+            }
+        }
+    }
+    std::map<std::size_t, std::vector<std::array<float, 3>>> of_part;
+    for (std::size_t i = 0; i < members.size(); i++) {
+        for (const std::uint32_t v : corners[members[i]]) {
+            const float *p = visual.vertices[v].position;
+            of_part[root(i)].push_back({p[0], p[1], p[2]});
+        }
+    }
+    std::vector<Pole> out;
+    for (const auto &[root_of, points] : of_part) {
+        if (const std::optional<Pole> pole = PoleOf(points)) {
+            out.push_back(*pole);
+        }
+    }
+    return out;
+}
+
 // A plant whose cards all lie in one upright plane (a tuft of one card): its spread along the ground in that plane, so a round plant stands as wide as the card whichever way the card faces (Fit takes only the box,
 // which a card turned 45 degrees shrinks and one along an axis flattens). 0 for crossed or spread cards, or a plane lying down.
 float FlatWidth(const render::Draw3DVisual &visual, std::span<const std::array<std::uint32_t, 3>> corners, std::span<const std::size_t> members,
@@ -1219,7 +1501,10 @@ std::vector<Tree> SplitCards(render::Draw3DVisual &visual, std::span<const Rule>
         return c;
     };
     // An each_card rule's cards are one group, apart from every other rule's: each is laid along by itself, all drawn together.
-    const auto each = [&](std::size_t c) { return rules[static_cast<std::size_t>(card_rule[c])].each_card; };
+    const auto each = [&](std::size_t c) {
+        const Rule &rule = rules[static_cast<std::size_t>(card_rule[c])];
+        return rule.each_card || rule.poles;
+    };
     std::map<int, int> first_of_rule;
     for (std::size_t c = 0; c < cards.size(); c++) {
         if (each(c)) {
@@ -1271,7 +1556,8 @@ std::vector<Tree> SplitCards(render::Draw3DVisual &visual, std::span<const Rule>
     for (const auto &[r, tree] : trees) {
         const float wide = std::max(tree.high[0] - tree.low[0], tree.high[2] - tree.low[2]);
         const bool  joined = std::ranges::any_of(votes[r], [&](const auto &vote) { return !rules[static_cast<std::size_t>(vote.first)].only_joining; });
-        if (!rules[static_cast<std::size_t>(tree.rule)].each_card && (tree.high[1] - tree.low[1] < kFlatShare * wide || !joined)) {
+        const Rule &rule = rules[static_cast<std::size_t>(tree.rule)];
+        if (!rule.each_card && !rule.poles && (tree.high[1] - tree.low[1] < kFlatShare * wide || !joined)) {
             flat.insert(r);
         }
     }
@@ -1342,7 +1628,9 @@ std::vector<Tree> SplitCards(render::Draw3DVisual &visual, std::span<const Rule>
             }
         }
         tree.rule = best;
-        if (best >= 0 && rules[static_cast<std::size_t>(best)].each_card) {
+        if (best >= 0 && rules[static_cast<std::size_t>(best)].poles) {
+            tree.poles = PoleParts(visual, card_corners, members_of[r]);
+        } else if (best >= 0 && rules[static_cast<std::size_t>(best)].each_card) {
             tree.cards = CardFrames(visual, card_corners, members_of[r]);
         } else {
             tree.flat_width = FlatWidth(visual, card_corners, members_of[r], tree);
@@ -1411,6 +1699,26 @@ void Find(render::Draw3DVisual &visual) {
     for (std::size_t t = 0; t < trees.size(); t++) {
         const Tree &tree = trees[t];
         const Rule &rule = usable[static_cast<std::size_t>(tree.rule)];
+        if (!tree.poles.empty()) {
+            Matrix identity{};
+            identity[0] = identity[5] = identity[10] = identity[15] = 1.0f;
+            crowns->trees.push_back({.made = MadeFor(rule.model),
+                                     .fit = identity,
+                                     .far_fit = identity,
+                                     .middle = {0.5f * (tree.low[0] + tree.high[0]), 0.5f * (tree.low[1] + tree.high[1]), 0.5f * (tree.low[2] + tree.high[2])},
+                                     .width = std::max(tree.high[0] - tree.low[0], tree.high[2] - tree.low[2]),
+                                     .low = tree.low,
+                                     .high = tree.high,
+                                     .part = static_cast<std::int32_t>(t),
+                                     .strands = Poles(*MadeFor(rule.model), tree.poles)});
+            crowns->trees.back().strand = true;
+            crowns->trees.back().shown = !crowns->trees.back().strands.empty(); // none made: the game's parts stay
+            if (Tracing()) {
+                std::println(stderr, "crowns: {} poles of {} ({:.2f} {:.2f} {:.2f} {:.2f})", tree.poles.size(), rule.picture, rule.region[0],
+                             rule.region[1], rule.region[2], rule.region[3]);
+            }
+            continue;
+        }
         if (!tree.cards.empty()) {
             Matrix identity{};
             identity[0] = identity[5] = identity[10] = identity[15] = 1.0f;

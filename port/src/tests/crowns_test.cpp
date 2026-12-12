@@ -498,4 +498,88 @@ TEST(Crowns, APieceWithoutCardsIsLeftAsItIs) {
     EXPECT_TRUE(SplitCards(visual, {}, Picture).empty()) << "no rules";
 }
 
+// A box's three faces (a game's fence board: its front, top and back, two triangles each), from (x0, y0, z0) to (x1, y1, z1), on uvs in the
+// atlas's half the rule names.
+void Board(dc::render::Draw3DVisual &visual, std::array<float, 3> low, std::array<float, 3> high) {
+    const std::array<std::array<float, 3>, 4> faces[3] = {
+        {{{low[0], low[1], low[2]}, {high[0], low[1], low[2]}, {high[0], high[1], low[2]}, {low[0], high[1], low[2]}}},
+        {{{low[0], high[1], low[2]}, {high[0], high[1], low[2]}, {high[0], high[1], high[2]}, {low[0], high[1], high[2]}}},
+        {{{low[0], low[1], high[2]}, {high[0], low[1], high[2]}, {high[0], high[1], high[2]}, {low[0], high[1], high[2]}}},
+    };
+    for (const auto &face : faces) {
+        const auto first = static_cast<std::uint32_t>(visual.vertices.size());
+        for (std::size_t k = 0; k < 4; k++) {
+            gfx::Vertex3D vertex{};
+            for (std::size_t a = 0; a < 3; a++) {
+                vertex.position[a] = face[k][a];
+            }
+            vertex.uv[0] = 0.6f + 0.1f * static_cast<float>(k % 2);
+            vertex.uv[1] = 0.1f + 0.1f * static_cast<float>(k / 2);
+            visual.vertices.push_back(vertex);
+        }
+        visual.indices.insert(visual.indices.end(), {first, first + 1, first + 2, first, first + 2, first + 3});
+    }
+}
+
+// A poles rule's parts each a pole along its longest way: a level rail and an upright post, apart, two poles of one plant; each as thick as
+// it is across, its middle across where its faces' box is.
+TEST(Crowns, PolesAreLaidAlongEachPart) {
+    std::vector<Rule> rules = kRules;
+    rules[0].poles = true;
+    dc::render::Draw3DVisual visual;
+    Board(visual, {0.0f, 10.0f, 0.0f}, {30.0f, 12.0f, 4.0f}); // a rail: 30 long, 2 high, 4 deep
+    Board(visual, {40.0f, 0.0f, 0.0f}, {42.0f, 10.0f, 2.0f}); // a post: 10 tall, 2 by 2
+    visual.strips = {Strip(5, 0, static_cast<std::uint32_t>(visual.indices.size()))};
+    const auto trees = SplitCards(visual, rules, Picture);
+    ASSERT_EQ(trees.size(), 1u);
+    ASSERT_EQ(trees[0].poles.size(), 2u);
+    for (const auto &pole : trees[0].poles) {
+        const float length = std::hypot(pole.to[0] - pole.from[0], pole.to[1] - pole.from[1], pole.to[2] - pole.from[2]);
+        if (pole.from[0] < 35.0f) {
+            EXPECT_NEAR(length, 30.0f, 1e-3f) << "the rail end to end";
+            EXPECT_NEAR(pole.from[1], 11.0f, 1e-3f) << "through its middle across";
+            EXPECT_NEAR(pole.from[2], 2.0f, 1e-3f);
+            EXPECT_NEAR(pole.radius, 1.5f, 1e-3f) << "half its mean thickness, (2 + 4) / 4";
+        } else {
+            EXPECT_NEAR(length, 10.0f, 1e-3f) << "the post end to end";
+            EXPECT_NEAR(pole.from[1], 0.0f, 1e-3f) << "an upright pole from the ground up";
+            EXPECT_NEAR(pole.to[1], 10.0f, 1e-3f);
+            EXPECT_NEAR(pole.radius, 1.0f, 1e-3f);
+        }
+    }
+    ASSERT_EQ(visual.strips.size(), 1u);
+    EXPECT_TRUE(visual.strips[0].stood_in) << "its parts stood in";
+}
+
+// A post turned about its own length is as thick whichever way it's turned: its width across taken along its own faces.
+TEST(Crowns, APostIsAsThickTurnedAboutItself) {
+    const auto post = [](float turn) {
+        const float c = std::cos(turn), s = std::sin(turn);
+        const auto at = [&](float x, float y, float z) { return std::array<float, 3>{c * x - s * z, y, s * x + c * z}; };
+        std::vector<std::array<float, 3>> corners;
+        // Its four sides, two triangles each, a box 2 by 10 by 2.
+        const std::array<std::array<float, 2>, 4> square = {{{-1, -1}, {1, -1}, {1, 1}, {-1, 1}}};
+        for (std::size_t k = 0; k < 4; k++) {
+            const auto &a = square[k];
+            const auto &b = square[(k + 1) % 4];
+            corners.insert(corners.end(), {at(a[0], 0, a[1]), at(b[0], 0, b[1]), at(b[0], 10, b[1])});
+            corners.insert(corners.end(), {at(a[0], 0, a[1]), at(b[0], 10, b[1]), at(a[0], 10, a[1])});
+        }
+        return dc::game::crowns::PoleOf(corners);
+    };
+    const auto square = post(0.0f);
+    const auto turned = post(0.785398f);
+    ASSERT_TRUE(square.has_value());
+    ASSERT_TRUE(turned.has_value());
+    EXPECT_NEAR(square->radius, 1.0f, 1e-3f);
+    EXPECT_NEAR(turned->radius, 1.0f, 1e-3f) << "turned 45 degrees, no thicker";
+}
+
+TEST(Crowns, APoleNeedsALength) {
+    const std::array<std::array<float, 3>, 3> point = {{{1.0f, 2.0f, 3.0f}, {1.0f, 2.0f, 3.0f}, {1.0f, 2.0f, 3.0f}}};
+    EXPECT_FALSE(dc::game::crowns::PoleOf(point).has_value());
+    const std::array<std::array<float, 3>, 1> one = {{{0.0f, 0.0f, 0.0f}}};
+    EXPECT_FALSE(dc::game::crowns::PoleOf(one).has_value());
+}
+
 } // namespace

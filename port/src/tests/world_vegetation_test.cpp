@@ -91,6 +91,20 @@ TEST_F(WorldVegetation, ARuleMayLayItsModelAlongEachCard) {
     EXPECT_TRUE(crowns::Rules().empty()) << "not true or false";
 }
 
+// A fence's rule: each of its parts a pole (poles), false where left out; not with each_card.
+TEST_F(WorldVegetation, ARuleMayLayItsModelAlongEachPart) {
+    nlohmann::json fence = Crown("textures/atlas", {0.5, 0.0, 1.0, 0.5});
+    fence["poles"] = true;
+    Use(nlohmann::json::array({fence, Crown("textures/atlas", {0.0, 0.5, 0.5, 1.0})}));
+    auto rules = crowns::Rules();
+    ASSERT_EQ(rules.size(), 2u);
+    EXPECT_TRUE(rules[0].poles);
+    EXPECT_FALSE(rules[1].poles) << "false where left out";
+    fence["each_card"] = true;
+    Use(nlohmann::json::array({fence}));
+    EXPECT_TRUE(crowns::Rules().empty()) << "each_card or poles, not both";
+}
+
 TEST_F(WorldVegetation, ABadRegionOrOverlappingRegionsAreRefusedWhole) {
     Use(nlohmann::json::array({Crown("textures/atlas", {0.5, 0.0, 0.4, 0.5})}));
     EXPECT_TRUE(crowns::Rules().empty()) << "its corners out of order";

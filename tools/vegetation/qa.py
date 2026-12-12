@@ -30,6 +30,7 @@ ROLES = {
     # Over the repeated props' 600: the castle's chains have 34 links down each card, as the game's picture draws them (the look first);
     # 36 cards in all, only in the castle.
     'chain': ('Modular / Repeated Prop, the look first', 1700),
+    'fence_log': ('Modular / Repeated Prop, one pole of a fence section', 200),  # a section of two rails and a post under 400
 }
 
 COMPONENT = {5120: 'b', 5121: 'B', 5122: 'h', 5123: 'H', 5125: 'I', 5126: 'f'}

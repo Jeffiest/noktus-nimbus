@@ -220,8 +220,8 @@ their own (`COLOR_0`, darker than painted, as the forest's cards are):
 
 ## Props
 
-The same rules lay models that aren't plants where the game draws a card of something solid (`props/<name>/model.gltf`, made by the
-generator's `PROPS`, `tools/vegetation/vegetation/props.py`, coloured to the game's picture by `GAME_PROP_MEAN`):
+The same rules lay models that aren't plants where the game draws a card or a board of something solid (`props/<name>/model.gltf`, made by
+the generator's `PROPS`, `tools/vegetation/vegetation/props.py`, coloured to the game's picture by `GAME_PROP_MEAN`):
 
 - **Chain** (`props/chain/model.gltf`): the Dark Genie's castle's iron chains (sub-map `s14` and the title's demo), each a straight card of
   the game's from post to post, laid along it (`each_card`): 34 interlocking links, each a quarter turn from the last as the game's picture
@@ -229,6 +229,16 @@ generator's `PROPS`, `tools/vegetation/vegetation/props.py`, coloured to the gam
   props' 600 so its links are the picture's, the look first; 36 cards in all), dull grey iron, pitted and rusted in patches, darker where
   each link holds the next. The game's chain reads deep blue in the castle's light, the card facing its blue light; the links, round,
   catch it less.
+
+- **Fence logs** (`props/fence_log/model.gltf`): Norune's fences round its houses (each house's `saku` or `dodai` frame), a split-rail
+  fence of rough round poles lashed with rope at its posts (the owner's reference, 2026-12-12). A `poles` rule takes the fence's boards
+  and posts by the band of the house picture they show; each part (its triangles joined by their corners) is a pole along its longest way
+  (its longest edges', face diagonals left out), through the middle of its box across, as thick as it is across (`crowns::PoleOf`); the
+  log, radius 1 round y and 0 to 1 up it, its girth wandering and bowing a little, is laid along each, its bark running on along the pole
+  for its length (its first primitive's v), its cut ends end grain. Where a rail's end meets a post, the model's `lashing` node (a short
+  band of rope round y, its wraps and twist painted and in its normal map) goes round the post there, as tall as the rail is thick, twice.
+  84 triangles a log and 32 a lashing: a section of two rails, a post and two lashings about 320, under the owner's 400. Its colour is the
+  band's, (94, 72, 51), darkened by the fifth more that round logs read on the screen in the sun than the flat boards, (77, 59, 42).
 
 ## The document
 

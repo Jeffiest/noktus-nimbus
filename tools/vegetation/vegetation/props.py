@@ -108,3 +108,180 @@ def paint_iron(seed: int, kind: Iron, size: int = 256) -> Picture:
     normal_out = np.concatenate([normal * 0.5 + 0.5, alpha[..., None]], -1)
     orm = np.stack([occlusion, roughness, np.zeros_like(alpha), alpha], -1)
     return Picture(color_out, normal_out, orm)
+
+
+@dataclass
+class Log:
+    """A rough round log, for a pole rule (Rule::poles): radius about 1 round y, from 0 to 1 up it, laid along each of the game's fence
+    boards and posts and as thick as each. Its girth wanders and it bows a little, as a split-rail fence's poles do; its sides' picture
+    goes round it once (u) and up it (v, which the game runs on along a long pole); its cut ends (a primitive of their own) end grain."""
+    sides: int = 7
+    rings: int = 6
+    wobble: float = 0.09            # its girth's wander, of its radius
+    bow: float = 0.18               # how far it bows sideways at its middle, of its radius
+    end_inset: float = 0.02         # its cut ends a little in from its ends, of its length
+
+
+def log(seed: int, kind: Log) -> tuple[Mesh, Mesh, dict]:
+    """Its sides (smooth, a seam where u comes round) and its two cut ends."""
+    rng = np.random.default_rng(seed)
+    sides, ends = Mesh(), Mesh()
+    bumps = rng.normal(0.0, kind.wobble, (kind.rings, kind.sides))
+    bumps[:, :] = 0.6 * bumps + 0.4 * np.roll(bumps, 1, axis=1)  # neighbours alike: a lump, not a spike
+    bow_way = rng.uniform(0.0, 2.0 * math.pi)
+    rings = []
+    for i in range(kind.rings):
+        y = kind.end_inset + (1.0 - 2.0 * kind.end_inset) * i / (kind.rings - 1)
+        bow = kind.bow * math.sin(math.pi * y)
+        centre = np.array([bow * math.cos(bow_way), y, bow * math.sin(bow_way)])
+        row = []
+        for j in range(kind.sides + 1):
+            a = 2.0 * math.pi * j / kind.sides
+            radius = 1.0 + bumps[i, j % kind.sides]
+            out = np.array([math.cos(a), 0.0, math.sin(a)])
+            # Where it bulges or pinches along, its normal tilts up or down the log (in its own unit, the game stretching it after).
+            slope = 0.0 if i in (0, kind.rings - 1) else (bumps[i + 1, j % kind.sides] - bumps[i - 1, j % kind.sides]) / (2.0 / (kind.rings - 1))
+            normal = _unit(out - np.array([0.0, slope * 0.02, 0.0]))
+            row.append(sides.add(centre + radius * out, normal, (j / kind.sides, y), occlusion=1.0))
+        rings.append((centre, row))
+    for i in range(kind.rings - 1):
+        a, b = rings[i][1], rings[i + 1][1]
+        for j in range(kind.sides):
+            sides.triangle(a[j], b[j], b[j + 1])
+            sides.triangle(a[j], b[j + 1], a[j + 1])
+    # The cut ends: a fan each, end grain round its middle.
+    for i, facing in ((0, -1.0), (kind.rings - 1, 1.0)):
+        centre, row = rings[i]
+        middle = ends.add(centre, (0.0, facing, 0.0), (0.5, 0.5))
+        edge = []
+        for j in range(kind.sides):
+            a = 2.0 * math.pi * j / kind.sides
+            radius = 1.0 + bumps[i, j]
+            edge.append(ends.add(centre + radius * np.array([math.cos(a), 0.0, math.sin(a)]), (0.0, facing, 0.0),
+                                 (0.5 + 0.48 * math.cos(a), 0.5 + 0.48 * math.sin(a))))
+        for j in range(kind.sides):
+            if facing > 0:
+                ends.triangle(middle, edge[(j + 1) % kind.sides], edge[j])
+            else:
+                ends.triangle(middle, edge[j], edge[(j + 1) % kind.sides])
+    return sides, ends, {'triangles': sides.triangles + ends.triangles}
+
+
+@dataclass
+class Wood:
+    """Weathered rails and posts as Norune's are painted: grey-brown wood, its bark mostly worn off, split and checked along its grain."""
+    light: tuple[int, int, int] = (112, 102, 84)
+    dark: tuple[int, int, int] = (50, 44, 36)
+    roughness: float = 0.8
+
+
+def paint_log_sides(seed: int, kind: Wood, size: int = 256) -> Picture:
+    """A log's sides, tiling both ways: its grain and checks along it (v), knots here and there."""
+    rng = np.random.default_rng(seed)
+    ys, xs = np.mgrid[0:size, 0:size].astype(np.float32) / size
+    warp = _value_noise(rng, size, 6) * 2.0 - 1.0
+    fine = _value_noise(rng, size, 48)
+    coarse = _value_noise(rng, size, 4)
+    grain = 0.5 + 0.5 * np.sin(2.0 * math.pi * (xs * 23.0 + 0.6 * warp))
+    checks = np.clip(1.0 - np.abs(((xs * 9.0 + 0.25 * warp) % 1.0) - 0.5) * 30.0, 0.0, 1.0) * (fine > 0.45)
+    knots = np.zeros((size, size), np.float32)
+    for _ in range(3):
+        cx, cy, r = rng.uniform(0, 1), rng.uniform(0, 1), rng.uniform(0.025, 0.05)
+        dx = np.minimum(np.abs(xs - cx), 1.0 - np.abs(xs - cx))
+        dy = np.minimum(np.abs(ys - cy), 1.0 - np.abs(ys - cy)) * 0.6
+        knots = np.maximum(knots, np.clip(1.0 - np.sqrt(dx * dx + dy * dy) / r, 0.0, 1.0))
+    height = 0.5 * grain + 0.3 * fine - 0.7 * checks - 0.4 * knots
+    light = srgb_to_linear(np.array(kind.light) / 255.0)
+    dark = srgb_to_linear(np.array(kind.dark) / 255.0)
+    colour = dark + (light - dark) * np.clip(0.35 + 0.45 * grain + 0.3 * (coarse - 0.5) - 0.6 * checks - 0.5 * knots, 0.0, 1.0)[..., None]
+    colour = painterly(colour, seed, 0.7, tiling=True)
+    alpha = np.ones((size, size), np.float32)
+    normal = normal_from_height(height, alpha, strength=size / 48.0)
+    occlusion = np.clip(1.0 - 0.5 * checks - 0.2 * knots, 0.0, 1.0)
+    roughness = np.full_like(alpha, kind.roughness)
+    color_out = np.concatenate([linear_to_srgb(np.clip(colour, 0.0, 1.0)), alpha[..., None]], -1)
+    normal_out = np.concatenate([normal * 0.5 + 0.5, alpha[..., None]], -1)
+    orm = np.stack([occlusion, roughness, np.zeros_like(alpha), alpha], -1)
+    return Picture(color_out, normal_out, orm)
+
+
+def paint_log_end(seed: int, kind: Wood, size: int = 128) -> Picture:
+    """A log's cut end: its growth rings round its middle, a split or two out from it, darker at its rim."""
+    rng = np.random.default_rng(seed)
+    ys, xs = np.mgrid[0:size, 0:size].astype(np.float32) / size - 0.5
+    r = np.sqrt(xs * xs + ys * ys) / 0.5
+    angle = np.arctan2(ys, xs)
+    wobble = _value_noise(rng, size, 6) * 0.06
+    rings = 0.5 + 0.5 * np.sin(2.0 * math.pi * (r + wobble) * 9.0)
+    splits = np.zeros_like(r)
+    for _ in range(2):
+        a = rng.uniform(-math.pi, math.pi)
+        splits = np.maximum(splits, np.clip(1.0 - np.abs(np.angle(np.exp(1j * (angle - a)))) * 25.0, 0.0, 1.0) * (r > 0.15))
+    light = srgb_to_linear(np.array(kind.light) / 255.0) * 1.1
+    dark = srgb_to_linear(np.array(kind.dark) / 255.0)
+    colour = dark + (light - dark) * np.clip(0.4 + 0.4 * rings - 0.7 * splits - 0.5 * np.clip(r - 0.85, 0, 1) * 6.0, 0.0, 1.0)[..., None]
+    colour = painterly(colour, seed, 0.5)
+    alpha = np.ones((size, size), np.float32)
+    height = 0.3 * rings - 0.8 * splits
+    normal = normal_from_height(height, alpha, strength=size / 64.0)
+    orm = np.stack([np.clip(1.0 - 0.5 * splits, 0, 1), np.full_like(alpha, kind.roughness), np.zeros_like(alpha), alpha], -1)
+    color_out = np.concatenate([linear_to_srgb(np.clip(colour, 0.0, 1.0)), alpha[..., None]], -1)
+    normal_out = np.concatenate([normal * 0.5 + 0.5, alpha[..., None]], -1)
+    return Picture(color_out, normal_out, orm)
+
+
+@dataclass
+class Lashing:
+    """Rope lashed round a post where a rail meets it (a pole rule's "lashing"): a short band round y (radius 1, the post's, 0 to 1 up it,
+    the rail's thickness twice), bulging at its middle; its wraps and their twist painted (paint_rope) and in its normal map."""
+    sides: int = 8
+    clear: float = 0.15             # how far out from the post it stands, of the post's radius (past the log's bumps)
+    bulge: float = 0.05             # how much more at its middle
+
+
+def lashing(seed: int, kind: Lashing) -> tuple[Mesh, dict]:
+    mesh = Mesh()
+    rows = []
+    for i, (y, out) in enumerate(((0.0, 1.0 + kind.clear), (0.5, 1.0 + kind.clear + kind.bulge), (1.0, 1.0 + kind.clear))):
+        row = []
+        for j in range(kind.sides + 1):
+            a = 2.0 * math.pi * j / kind.sides
+            direction = np.array([math.cos(a), 0.0, math.sin(a)])
+            row.append(mesh.add(out * direction + np.array([0.0, y, 0.0]), direction, (j / kind.sides * 2.0, y), occlusion=0.85 if i != 1 else 1.0))
+        rows.append(row)
+    for i in range(2):
+        a, b = rows[i], rows[i + 1]
+        for j in range(kind.sides):
+            mesh.triangle(a[j], b[j], b[j + 1])
+            mesh.triangle(a[j], b[j + 1], a[j + 1])
+    return mesh, {'triangles': mesh.triangles}
+
+
+@dataclass
+class Rope:
+    """Hemp rope, its wraps round and round, each twisted of strands, darkened by weather."""
+    light: tuple[int, int, int] = (132, 112, 80)
+    dark: tuple[int, int, int] = (58, 48, 34)
+    wraps: int = 5                  # wraps up the picture
+    roughness: float = 0.9
+
+
+def paint_rope(seed: int, kind: Rope, size: int = 128) -> Picture:
+    """Rope wrapped round (u round, v up): a band each wrap, its twist's strands slanting across it, dark between the wraps."""
+    rng = np.random.default_rng(seed)
+    ys, xs = np.mgrid[0:size, 0:size].astype(np.float32) / size
+    fine = _value_noise(rng, size, 32)
+    wrap = (ys * kind.wraps + 0.15 * np.sin(2.0 * math.pi * xs)) % 1.0
+    across = np.sin(math.pi * wrap)                                  # round across each wrap
+    strands = 0.5 + 0.5 * np.sin(2.0 * math.pi * (xs * 12.0 + wrap * 1.6))
+    height = 0.7 * across + 0.25 * strands * across + 0.1 * fine
+    light = srgb_to_linear(np.array(kind.light) / 255.0)
+    dark = srgb_to_linear(np.array(kind.dark) / 255.0)
+    colour = dark + (light - dark) * np.clip(0.15 + 0.6 * across + 0.25 * strands * across + 0.2 * (fine - 0.5), 0.0, 1.0)[..., None]
+    colour = painterly(colour, seed, 0.5, tiling=True)
+    alpha = np.ones((size, size), np.float32)
+    normal = normal_from_height(height, alpha, strength=size / 24.0)
+    orm = np.stack([np.clip(0.45 + 0.55 * across, 0.0, 1.0), np.full_like(alpha, kind.roughness), np.zeros_like(alpha), alpha], -1)
+    color_out = np.concatenate([linear_to_srgb(np.clip(colour, 0.0, 1.0)), alpha[..., None]], -1)
+    normal_out = np.concatenate([normal * 0.5 + 0.5, alpha[..., None]], -1)
+    return Picture(color_out, normal_out, orm)
