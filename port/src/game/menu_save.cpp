@@ -620,6 +620,10 @@ void DrawSaveBoard(SAVEDATA_INFO *info, CTexture **name_texture, int x, int y, i
         label.Set(LocalizeText("save.autosave", "Auto"));
         label.Draw(draw_x - label.Width(), draw_y - 2, start_alpha);
     } else {
+        // A single digit centred where two fill the tab (the owner's, 2026-12-12): retail's right edge left a gap after "FILE" for files 1 to
+        // 9. Wider numbers (the port's further files reach three digits) keep retail's right edge, inside the tab.
+        const int step = number_rect.width - 1;
+        draw_x += (std::min(GetNumberKeta(info->file_no), 2) - 2) * step / 2;
         DrawSaveBoardNumber(info->file_no, draw_x, draw_y, top, bottom);
     }
     if (std::ranges::contains(SaveSlots.missing, info->file_no)) {

@@ -10,6 +10,9 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
 
 ### Changed
 
+- Rivers and lakes no longer show the old water texture's tiles and seams on their surface: they keep its colour, with the new water's own
+  waves and reflections. Waterfalls keep it as before.
+- The load and save screens' single-digit file numbers sit centred in their tab, rather than leaving a gap after "FILE".
 - The Generated Vegetation pack is now High Detail Meshes, as it will hold more than plants, and Options, Display, Vegetation is now
   High Detail Meshes, On or Off. Your choices carry over.
 - Mods: a pack list naming `generated_vegetation` reads as naming `high_detail_meshes`, in its place.
