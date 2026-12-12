@@ -163,9 +163,10 @@ darker for it, one standing clear lit. The Wise Owl Forest's ferns and broad-lea
 
 ## Wise Owl Forest's floor
 
-Its plants are one atlas (`d02m01`'s, both its floors' sets, and `d02i01`'s): with the same generators, in the colours of the game's own
-pictures of them and in the shapes of the plants they replace, their leaves each a shade of their own (`COLOR_0`, darker than painted, as
-the forest's cards are):
+Its plants are one atlas (`d02m01`'s, both its floors' sets, `d02i01`'s and the boss floor's `d02b01`, each again as the title's demo
+loads it, from `rmdat`; a copy of a picture under another name takes its own rules, and only where the copy matches): with the same
+generators, in the colours of the game's own pictures of them and in the shapes of the plants they replace, their leaves each a shade of
+their own (`COLOR_0`, darker than painted, as the forest's cards are):
 
 - **Fern** (`vegetation/fern/crown.gltf`): as the game's, a loose bunch of seven to nine broad fronds standing apart, each divided twice as
   a fern's frond is (`Frond.pinnules`, `Frond.triangular`): its segments (pinnae) longest just above its base and shorter to its tip, angled
@@ -261,6 +262,12 @@ them, the same way):
   that of the game's card it stands in for (`generate.py`'s `GAME_LEAF_MEAN`, measured from the disc's pictures and kept as numbers;
   `--match-colours` alone on pictures already written), keeping its painted variation: the fern, broad-leaved plant, grass tufts,
   ledge bushes, ivy, leafy vines and canopy. The vines' and the moss's colours are the owner's own choice and stay.
+- **Places that paint a plant otherwise:** where another map's picture of the same plant is in other colours, the plant has a copy for it,
+  `crown_<place>.gltf`, sharing its mesh and its normal and ORM pictures on disk (in memory each model makes its own), its leaf picture
+  scaled to that place's card instead (`GAME_LEAF_PLACES`; `qa.py` checks each copy is the plant's but for that picture). The tree
+  house's (sub-maps `s01` and `s47`, and the title's demo): its canopy greyer than the forest's, its ferns a brighter, yellower green.
+  Its other pictures are no plants to stand in for: bark, the trees' round shadows on the ground, far trees and the forest's wall drawn
+  as single cards.
 
 Read at start-up from the highest-priority pack holding one; the game ships none, so without the pack its crowns are the game's. A pack may
 make its own crowns, or other trees' rules, as one document replacing the pack's.

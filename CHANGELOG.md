@@ -19,6 +19,9 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
 - High Detail Meshes in Wise Owl Forest is lighter on the GPU: the canopy overhead, the ivy on the trunks and the moss garlands are built
   from fewer, larger painted leaf clusters, and leaves are lit once where they overlap rather than once a leaf, for about half the frame's
   GPU time there (looking the same). The ivy's leaves sit a little flatter on the bark than before.
+- High Detail Meshes reaches the title screen's demo, which showed the game's flat plants: Wise Owl Forest's ferns, canopy and vines,
+  and the tree house's ferns and canopy, are the new ones there too, and so are the forest's last floor's. The tree house's canopy and
+  ferns keep its own colours, greyer overhead and a brighter green below.
 
 ### Fixed
 

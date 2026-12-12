@@ -43,7 +43,7 @@ def read(gltf: dict, blob: bytes, accessor: int) -> np.ndarray:
     return np.asarray(data).reshape(count, width) if width > 1 else np.asarray(data)
 
 
-def check(folder: Path, game_means: dict) -> list[str]:
+def check(folder: Path, game_means: dict, game_places: dict) -> list[str]:
     name = folder.name
     gltf = json.loads((folder / 'crown.gltf').read_text())
     blob = (folder / gltf['buffers'][0]['uri']).read_bytes()
@@ -88,6 +88,23 @@ def check(folder: Path, game_means: dict) -> list[str]:
         line += f'; colour {tuple(int(round(v)) for v in mean)} against the game\'s {target}'
         if off > 2.0:
             failures.append(f'{name}: colour off the game\'s by {off:.0f}')
+    for place, target in game_places.get(name, {}).items():
+        # A place's copy (generate.GAME_LEAF_PLACES): the plant's glTF but for its leaf picture, that picture on the place's colour.
+        file = game_means[name][0]
+        own = file.replace('_color.png', f'_{place}_color.png')
+        copy = folder / f'crown_{place}.gltf'
+        if not copy.exists() or not (folder / own).exists():
+            failures.append(f'{name}: no {place} copy')
+            continue
+        expected = json.loads(json.dumps(gltf).replace(f'"{file}"', f'"{own}"'))
+        if json.loads(copy.read_text()) != expected:
+            failures.append(f'{name}: crown_{place}.gltf not crown.gltf with {own}')
+        rgba = np.asarray(Image.open(folder / own).convert('RGBA'))
+        mean = rgba[..., :3][rgba[..., 3] > 127].mean(0)
+        off = float(np.abs(mean - np.asarray(target)).max())
+        line += f'; {place} {tuple(int(round(v)) for v in mean)} against {target}'
+        if off > 2.0:
+            failures.append(f'{name}: {place} colour off by {off:.0f}')
     print(line + ('' if degenerate == 0 else f'; {degenerate} degenerate'))
     return failures
 
@@ -98,7 +115,7 @@ def main() -> int:
     failures = []
     for folder in sorted((pack / 'vegetation').iterdir()):
         if (folder / 'crown.gltf').exists():
-            failures += check(folder, generate.GAME_LEAF_MEAN)
+            failures += check(folder, generate.GAME_LEAF_MEAN, generate.GAME_LEAF_PLACES)
     print('\n'.join(['', 'failures:'] + failures) if failures else '\nall pass')
     return 1 if failures else 0
 

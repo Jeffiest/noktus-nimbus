@@ -5,7 +5,7 @@ Make the High Detail Meshes pack's plants (docs/VEGETATION.md): every picture an
 ```sh
 python3 tools/vegetation/generate.py                   # into port/datapacks/high_detail_meshes
 python3 tools/vegetation/generate.py --gallery DIR     # and a preview of each plant into DIR
-python3 tools/vegetation/generate.py --match-colours   # only scale the leaf pictures to the game's colours (GAME_LEAF_MEAN)
+python3 tools/vegetation/generate.py --match-colours   # only scale the leaf pictures to the game's colours (GAME_LEAF_MEAN, GAME_LEAF_PLACES)
 python3 tools/vegetation/qa.py                         # check the pack against docs/HIGH_DETAIL_MESHES.md
 ```
 

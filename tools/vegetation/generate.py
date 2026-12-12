@@ -274,26 +274,50 @@ GAME_LEAF_MEAN = {
 }
 
 
-def match_game_colours(out: Path, names) -> None:
-    """Scales each named plant's leaf picture, in linear light, so its opaque texels' mean is its game card's (GAME_LEAF_MEAN). Again on the
-    same picture changes it by no more than a rounding."""
+# Places whose own picture of a plant paints it in other colours, each its card's opaque texels' mean (sRGB), measured as GAME_LEAF_MEAN's
+# were (2026-12-12). Each a copy of the plant's glTF, crown_<place>.gltf, sharing its mesh and its normal and ORM pictures, its leaf picture
+# its own (the plant's, scaled to the place's colour as match_game_colours scales it): the rules name it as they name crown.gltf.
+GAME_LEAF_PLACES = {
+    # The tree house of the title's demo and of sub-maps s01 and s47: the same crowns as Wise Owl Forest's, painted greyer; its ferns a
+    # brighter, yellower green.
+    'canopy': {'tree_house': (37, 48, 26)},
+    'fern': {'tree_house': (58, 84, 8)},
+}
+
+
+def scale_to_mean(path: Path, target, out_path: Path) -> tuple:
+    """Writes path's picture to out_path scaled, in linear light, so its opaque texels' mean is target (sRGB); the mean it reached. Again
+    on the same picture changes it by no more than a rounding."""
     from PIL import Image
     from vegetation.colour import linear_to_srgb, srgb_to_linear
+    rgba = np.asarray(Image.open(path).convert('RGBA'), dtype=np.float32) / 255.0
+    solid = rgba[..., 3] > 0.5
+    lin = srgb_to_linear(rgba[..., :3])
+    want = np.asarray(target, dtype=np.float32) / 255.0
+    for _ in range(4):  # the mean is taken in sRGB, the scale made in linear light: a few rounds bring them together
+        mean = linear_to_srgb(lin)[solid].mean(0)
+        lin = lin * (srgb_to_linear(want) / np.maximum(srgb_to_linear(mean), 1e-6))
+    rgba[..., :3] = linear_to_srgb(lin)
+    Image.fromarray(np.round(np.clip(rgba, 0.0, 1.0) * 255.0).astype(np.uint8), 'RGBA').save(out_path)
+    return tuple(int(round(v)) for v in linear_to_srgb(lin)[solid].mean(0) * 255.0)
+
+
+def match_game_colours(out: Path, names) -> None:
+    """Scales each named plant's leaf picture to its game card's colour (GAME_LEAF_MEAN), then writes its places' copies (GAME_LEAF_PLACES)."""
     for name in names:
         if name not in GAME_LEAF_MEAN:
             continue
         file, target = GAME_LEAF_MEAN[name]
-        path = out / 'vegetation' / name / file
-        rgba = np.asarray(Image.open(path).convert('RGBA'), dtype=np.float32) / 255.0
-        solid = rgba[..., 3] > 0.5
-        lin = srgb_to_linear(rgba[..., :3])
-        want = np.asarray(target, dtype=np.float32) / 255.0
-        for _ in range(4):  # the mean is taken in sRGB, the scale made in linear light: a few rounds bring them together
-            mean = linear_to_srgb(lin)[solid].mean(0)
-            lin = lin * (srgb_to_linear(want) / np.maximum(srgb_to_linear(mean), 1e-6))
-        rgba[..., :3] = linear_to_srgb(lin)
-        Image.fromarray(np.round(np.clip(rgba, 0.0, 1.0) * 255.0).astype(np.uint8), 'RGBA').save(path)
-        print(name, 'leaves', tuple(int(round(v)) for v in linear_to_srgb(lin)[solid].mean(0) * 255.0), 'the game\'s', target)
+        folder = out / 'vegetation' / name
+        print(name, 'leaves', scale_to_mean(folder / file, target, folder / file), 'the game\'s', target)
+        for place, colour in GAME_LEAF_PLACES.get(name, {}).items():
+            own = file.replace('_color.png', f'_{place}_color.png')
+            print(name, place, 'leaves', scale_to_mean(folder / file, colour, folder / own), 'the game\'s', colour)
+            model = json.loads((folder / 'crown.gltf').read_text())
+            images = [image for image in model['images'] if image['uri'] == file]
+            assert len(images) == 1, f'{name}: its glTF shows {file} {len(images)} times'
+            images[0]['uri'] = own
+            (folder / f'crown_{place}.gltf').write_text(json.dumps(model, indent=1))
 
 
 def main() -> int:
