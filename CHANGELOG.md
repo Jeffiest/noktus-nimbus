@@ -22,6 +22,8 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
 - High Detail Meshes reaches the title screen's demo, which showed the game's flat plants: Wise Owl Forest's ferns, canopy and vines,
   and the tree house's ferns and canopy, are the new ones there too, and so are the forest's last floor's. The tree house's canopy and
   ferns keep its own colours, greyer overhead and a brighter green below.
+- High Detail Meshes: the iron chains hanging at the Dark Genie's castle, in the story and in the title screen's demo, are chains of
+  real links rather than flat pictures.
 
 ### Fixed
 

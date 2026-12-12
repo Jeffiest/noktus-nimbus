@@ -23,6 +23,7 @@ from vegetation.strand import (HangingMoss, IvyCards, IvyLeaf, IvyPatch, MossTre
                                paint_ivy_leaves, paint_moss_tress, spray, twisted_vine)
 from vegetation.canopy import CanopyPatch, canopy_patch, masses  # noqa: E402
 from vegetation.tree import Crown, crown  # noqa: E402
+from vegetation.props import Chain, Iron, chain, paint_iron  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 PACK = ROOT / 'port' / 'datapacks' / 'high_detail_meshes'
@@ -259,6 +260,34 @@ def make(name: str, kind: dict, out: Path) -> dict:
     return notes
 
 
+# Props: what the game draws that isn't a plant, each a model of its own in props/<name>/model.gltf, its material painted in the colours
+# of the game's own picture of it (GAME_PROP_MEAN), built at its budget (qa.py's ROLES).
+PROPS = {
+    # The iron chains hanging from the Dark Genie's castle (sub-map s14 and the title's demo), each a card of the game's: laid along it
+    # (each_card), its 34 links as its picture draws them.
+    # Thin as it is ("thin"): kept out of ambient occlusion's depth.
+    'chain': {'build': lambda seed: chain(seed, Chain()), 'paint': lambda seed: paint_iron(seed, Iron()), 'material': 'iron', 'seeds': {'shape': 3, 'paint': 5},
+              'markers': [('thin', [0.0, 0.0, 0.0], 1.0)]},
+}
+
+
+def make_prop(name: str, kind: dict, out: Path) -> dict:
+    folder = out / 'props' / name
+    folder.mkdir(parents=True, exist_ok=True)
+    mesh, note = kind['build'](kind['seeds']['shape'])
+    picture = kind['paint'](kind['seeds']['paint'])
+    materials = [gltf.Material(kind['material'], picture, cutout=False, double_sided=False)]
+    gltf.write(folder / 'model.gltf', materials, [gltf.Level('lod0', [(mesh.arrays(), 0)])], markers=kind.get('markers'))
+    return {'lod0': {'triangles': note['triangles']}}
+
+
+# The mean colour of the game's own picture of each prop (sRGB, its opaque texels'), measured from the disc's pictures and kept here as
+# numbers, as GAME_LEAF_MEAN's are.
+GAME_PROP_MEAN = {
+    'chain': ('model_iron_color.png', (86, 84, 77)),  # the castle's chain picture (s1401's second, its strip of links)
+}
+
+
 # The leaves' colour of the game's own card each Wise Owl Forest plant stands in for: its opaque texels' mean (sRGB), measured from the
 # disc's pictures on 2026-12-10 and kept here as numbers. Each plant's leaf picture is scaled to it (match_game_colours), keeping its painted
 # variation, so a plant is the game's green rather than the generator's brighter, bluer one (the owner's look, 2026-12-10). The vines and the
@@ -318,6 +347,11 @@ def match_game_colours(out: Path, names) -> None:
             assert len(images) == 1, f'{name}: its glTF shows {file} {len(images)} times'
             images[0]['uri'] = own
             (folder / f'crown_{place}.gltf').write_text(json.dumps(model, indent=1))
+    for name in names:
+        if name in GAME_PROP_MEAN:
+            file, target = GAME_PROP_MEAN[name]
+            folder = out / 'props' / name
+            print(name, 'colour', scale_to_mean(folder / file, target, folder / file), 'the game\'s', target)
 
 
 def main() -> int:
@@ -329,7 +363,7 @@ def main() -> int:
     args = parser.parse_args()
     wanted = set(args.only.split(',')) if args.only else None
     if args.match_colours:
-        match_game_colours(args.out, [name for name in GAME_LEAF_MEAN if wanted is None or name in wanted])
+        match_game_colours(args.out, [name for name in [*GAME_LEAF_MEAN, *GAME_PROP_MEAN] if wanted is None or name in wanted])
         return 0
     chosen = lambda name: wanted is None or name in wanted  # noqa: E731
     for name, kind in PALMS.items():
@@ -344,6 +378,9 @@ def main() -> int:
     for name, kind in CANOPIES.items():
         if chosen(name):
             print(name, make_canopy(name, kind, args.out))
+    for name, kind in PROPS.items():
+        if chosen(name):
+            print(name, make_prop(name, kind, args.out))
     for name, kind in KINDS.items():
         if not chosen(name):
             continue
@@ -358,7 +395,7 @@ def main() -> int:
             leaf_mesh, limb_mesh, _ = crown(kind['seeds']['crown'], kind['crown'], leaves.notes['rects'], 0)
             parts = [(leaf_mesh.arrays(), leaves.color, leaves.normal, True), (limb_mesh.arrays(), wood.color, None, False)]
             Image.fromarray(render(parts, [0, 1.2, 4.6], [0, 1.0, 0])).save(args.gallery / f'{name}.png')
-    match_game_colours(args.out, [name for name in GAME_LEAF_MEAN if chosen(name)])
+    match_game_colours(args.out, [name for name in [*GAME_LEAF_MEAN, *GAME_PROP_MEAN] if chosen(name)])
     return 0
 
 

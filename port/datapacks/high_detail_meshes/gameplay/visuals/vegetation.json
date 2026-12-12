@@ -416,6 +416,18 @@
       "region": [0.0, 0.5, 0.5, 1.0],
       "model": "vegetation/canopy/crown_tree_house.gltf",
       "each_card": true
+    },
+    {
+      "picture": "textures/gedit/s14/s1401_img-5dcd9be936ddd216_1",
+      "region": [0.25, 0.0, 0.375, 0.5],
+      "model": "props/chain/model.gltf",
+      "each_card": true
+    },
+    {
+      "picture": "textures/rmdat/s1401_img-bb6b44711d65509c_1",
+      "region": [0.25, 0.0, 0.375, 0.5],
+      "model": "props/chain/model.gltf",
+      "each_card": true
     }
   ]
 }

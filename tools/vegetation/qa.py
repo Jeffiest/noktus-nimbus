@@ -27,6 +27,9 @@ ROLES = {
     'grass_tuft': ('Small / Background Prop', 1000),  # a clump of blades, not one cluster
     'ivy': ('Foliage cluster, a card', 400), 'leafy_vine': ('Foliage cluster, a card', 400), 'moss_strand': ('Foliage cluster, a card', 400),
     'twisted_vine': ('Foliage cluster, a card', 400), 'canopy': ('Small / Background Prop, a card', 1000),  # each card a rounded mass of 260 cluster cards
+    # Over the repeated props' 600: the castle's chains have 34 links down each card, as the game's picture draws them (the look first);
+    # 36 cards in all, only in the castle.
+    'chain': ('Modular / Repeated Prop, the look first', 1700),
 }
 
 COMPONENT = {5120: 'b', 5121: 'B', 5122: 'h', 5123: 'H', 5125: 'I', 5126: 'f'}
@@ -43,9 +46,9 @@ def read(gltf: dict, blob: bytes, accessor: int) -> np.ndarray:
     return np.asarray(data).reshape(count, width) if width > 1 else np.asarray(data)
 
 
-def check(folder: Path, game_means: dict, game_places: dict) -> list[str]:
+def check(folder: Path, game_means: dict, game_places: dict, file: str = 'crown.gltf') -> list[str]:
     name = folder.name
-    gltf = json.loads((folder / 'crown.gltf').read_text())
+    gltf = json.loads((folder / file).read_text())
     blob = (folder / gltf['buffers'][0]['uri']).read_bytes()
     failures = []
     counts = {}
@@ -116,6 +119,9 @@ def main() -> int:
     for folder in sorted((pack / 'vegetation').iterdir()):
         if (folder / 'crown.gltf').exists():
             failures += check(folder, generate.GAME_LEAF_MEAN, generate.GAME_LEAF_PLACES)
+    for folder in sorted((pack / 'props').iterdir()) if (pack / 'props').exists() else []:
+        if (folder / 'model.gltf').exists():
+            failures += check(folder, generate.GAME_PROP_MEAN, {}, 'model.gltf')
     print('\n'.join(['', 'failures:'] + failures) if failures else '\nall pass')
     return 1 if failures else 0
 

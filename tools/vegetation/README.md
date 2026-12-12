@@ -1,6 +1,6 @@
 # Vegetation generators
 
-Make the High Detail Meshes pack's plants (docs/VEGETATION.md): every picture and model from parameters and seeds, the same files each run.
+Make the High Detail Meshes pack's plants and props (docs/VEGETATION.md): every picture and model from parameters and seeds, the same files each run.
 
 ```sh
 python3 tools/vegetation/generate.py                   # into port/datapacks/high_detail_meshes

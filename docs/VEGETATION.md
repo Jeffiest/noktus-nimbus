@@ -218,6 +218,18 @@ their own (`COLOR_0`, darker than painted, as the forest's cards are):
   dark green (`GAME_LEAF_MEAN`), so the overhead reads as leaves with body rather than flat sheets. The 260 small cards cost 1.26 ms of
   floor 1 at 1080p on an RTX 3070 (their area stacked deep overhead, and in the sun's shadows); the 18 about 0.55 ms (2026-12-12).
 
+## Props
+
+The same rules lay models that aren't plants where the game draws a card of something solid (`props/<name>/model.gltf`, made by the
+generator's `PROPS`, `tools/vegetation/vegetation/props.py`, coloured to the game's picture by `GAME_PROP_MEAN`):
+
+- **Chain** (`props/chain/model.gltf`): the Dark Genie's castle's iron chains (sub-map `s14` and the title's demo), each a straight card of
+  the game's from post to post, laid along it (`each_card`): 34 interlocking links, each a quarter turn from the last as the game's picture
+  draws them face on and edge on by turns, with a little play; a tube of three sides round eight points (1,632 triangles, over the repeated
+  props' 600 so its links are the picture's, the look first; 36 cards in all), dull grey iron, pitted and rusted in patches, darker where
+  each link holds the next. The game's chain reads deep blue in the castle's light, the card facing its blue light; the links, round,
+  catch it less.
+
 ## The document
 
 `gameplay/visuals/vegetation.json`, kind `vegetation` (schema `tools/datapacks/schema/vegetation.schema.json`), the pack's naming Norune's
