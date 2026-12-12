@@ -467,7 +467,8 @@ def twisted_vine(seed: int, kind: TwistedVine) -> tuple[Mesh, list[Mesh], dict]:
 
     for s_, (mesh, radius) in enumerate(((woody, kind.stem_radius), (mossy, kind.mossy_radius))):
         phase = 2.0 * math.pi * s_ / kind.stems
-        _tube(mesh, lambda t, phase=phase: stem_at(t, phase), radius, 16, 4)
+        # Twelve rings, 30 degrees of the turn each: as smooth a twist as 16, within the standard's 400 triangles a card (2026-12-12).
+        _tube(mesh, lambda t, phase=phase: stem_at(t, phase), radius, 12, 4)
     # Bursts at uneven heights, one in each half.
     heights = [rng.uniform(0.12 + 0.5 * r, 0.38 + 0.5 * r) for r in range(kind.rosettes)]
     for t in heights:

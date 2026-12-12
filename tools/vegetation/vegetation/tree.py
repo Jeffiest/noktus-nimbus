@@ -117,8 +117,9 @@ def crown(seed: int, kind: Crown, cells: list[tuple[float, float, float, float]]
 
     # Limbs: from a root within the crown's lower middle up to each lobe, curving out, a smaller branch on to its far side. The root is in
     # the leaves, not at the box's foot: the game's trunk, wherever it stands under the crown, reaches up into them and carries it.
-    sides = kind.sides if level == 0 else min(kind.sides, 4)
-    steps = kind.steps if level == 0 else min(kind.steps, 4)
+    # The far level's limbs a side and a ring fewer, four at most, three at least: a bush's limbs of four sides were its far level's too.
+    sides = kind.sides if level == 0 else max(3, min(kind.sides - 1, 4))
+    steps = kind.steps if level == 0 else max(3, min(kind.steps - 1, 4))
     for at, size in lobes[1:]:
         out = at.copy()
         out[1] = 0.0

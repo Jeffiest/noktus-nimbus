@@ -137,7 +137,7 @@ its shape instead ("Swaying", above), so these are for a pack's own use.
 `vegetation/shrub/crown.gltf`, the same generator's shrub kind (`generate.py`): Norune's shrubs are small cones of leaves standing on the
 ground, so its crown is a cone (`Crown.cone`: lobes drawn in towards the middle and smaller the higher they stand, a spire lobe on top, a
 ring of lobes at its foot so its leaves reach the ground), of smaller, darker leaves (`Leaves` with its own colours and sizes), on thin
-stems from the ground (no trunk of the game's: its own limbs). 992 triangles at `lod0` (under the smaller plants' 1,000), 512 at `lod1`.
+stems from the ground (no trunk of the game's: its own limbs). 992 triangles at `lod0` (under the smaller plants' 1,000), 368 at `lod1` (its limbs a side and a ring fewer there).
 
 Matataki's bushes are rounder: the same generator's domes (no cone) in the game's own colours, `jungle_shrub` (its yellow-olive bushes),
 `hedge` (its olive hedge bands, fitted along them, thin as they're low) and `dark_bush` (its few dark ones), each under 1,000 triangles.
