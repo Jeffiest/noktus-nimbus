@@ -599,6 +599,30 @@ TEST(Crowns, AFlatFencesCardIsMadePoles) {
     EXPECT_EQ(dc::game::crowns::CardPoles({}, both_ends, fence).size(), 3u) << "three posts for two cards end to end";
 }
 
+// A rope railing drawn as a card of a hanging rope: a rope from the card's high v end's corners, sagging its share of the way down to its
+// low v end's middle, in eight lengths.
+TEST(Crowns, AHangingRopesCardIsMadeARope) {
+    // A card 8 long along z, 6 tall, its v growing up it: its high v end at the top.
+    dc::game::crowns::Card card{.from = {0.0f, 0.0f, 4.0f}, .to = {0.0f, 6.0f, 4.0f}, .across = {0.0f, 0.0f, 1.0f}, .width = 8.0f};
+    const auto rope = dc::game::crowns::CardPoles({}, {}, std::span(&card, 1), std::array<float, 2>{0.5f, 0.05f});
+    ASSERT_EQ(rope.size(), 8u);
+    // Each length a radius (0.4) past where it meets the next, along itself.
+    const auto back_off = [](const dc::game::crowns::Pole &pole, float t) {
+        const std::array<float, 3> way = {pole.to[0] - pole.from[0], pole.to[1] - pole.from[1], pole.to[2] - pole.from[2]};
+        const float length = std::hypot(way[0], way[1], way[2]);
+        return std::array<float, 3>{pole.from[0] + way[0] * t / length, pole.from[1] + way[1] * t / length, pole.from[2] + way[2] * t / length};
+    };
+    const auto first = back_off(rope.front(), 0.4f);
+    EXPECT_NEAR(first[2], 0.0f, 1e-4f) << "from one top corner";
+    EXPECT_NEAR(first[1], 6.0f, 1e-4f);
+    const auto &fourth = rope[3];
+    const float fourth_length = std::hypot(fourth.to[0] - fourth.from[0], fourth.to[1] - fourth.from[1], fourth.to[2] - fourth.from[2]);
+    const auto middle = back_off(fourth, fourth_length - 0.4f);
+    EXPECT_NEAR(middle[1], 3.0f, 1e-4f) << "half way down at its middle";
+    EXPECT_NEAR(middle[2], 4.0f, 1e-4f);
+    EXPECT_NEAR(rope[0].radius, 0.4f, 1e-4f);
+}
+
 TEST(Crowns, APoleNeedsALength) {
     const std::array<std::array<float, 3>, 3> point = {{{1.0f, 2.0f, 3.0f}, {1.0f, 2.0f, 3.0f}, {1.0f, 2.0f, 3.0f}}};
     EXPECT_FALSE(dc::game::crowns::PoleOf(point).has_value());

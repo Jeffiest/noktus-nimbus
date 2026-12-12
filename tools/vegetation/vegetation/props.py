@@ -285,3 +285,22 @@ def paint_rope(seed: int, kind: Rope, size: int = 128) -> Picture:
     color_out = np.concatenate([linear_to_srgb(np.clip(colour, 0.0, 1.0)), alpha[..., None]], -1)
     normal_out = np.concatenate([normal * 0.5 + 0.5, alpha[..., None]], -1)
     return Picture(color_out, normal_out, orm)
+
+
+def rope_length(sides: int = 6) -> tuple[Mesh, dict]:
+    """One length of rope for a pole rule (radius 1 round y, 0 to 1 up it, open at its ends, which meet the next length's): its picture round
+    it once (u) and along it (v, run on along each length by the game)."""
+    mesh = Mesh()
+    rows = []
+    for y in (0.0, 1.0):
+        row = []
+        for j in range(sides + 1):
+            a = 2.0 * math.pi * j / sides
+            direction = np.array([math.cos(a), 0.0, math.sin(a)])
+            row.append(mesh.add(direction + np.array([0.0, y, 0.0]), direction, (j / sides, y)))
+        rows.append(row)
+    a, b = rows
+    for j in range(sides):
+        mesh.triangle(a[j], b[j], b[j + 1])
+        mesh.triangle(a[j], b[j + 1], a[j + 1])
+    return mesh, {'triangles': mesh.triangles}

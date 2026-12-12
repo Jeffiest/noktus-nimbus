@@ -259,6 +259,16 @@ the generator's `PROPS`, `tools/vegetation/vegetation/props.py`, coloured to the
   post across it at each end (one where two cards meet), and laid with the same rough logs and rope lashings as the house fences, in the
   picture's darker wood ((35, 29, 12), darkened as the fence logs are).
 
+- **Rope railings** (`props/rope_rail`, `props/rope_strand`): Matataki's rope handrails (the owner's reference: rope sagging between
+  rough posts, a clean version of the game's). Its stairs' handrails the game draws as cards of a hanging rope, one a section (picture
+  `e02t01`'s third, its bottom left: Kakao's stairs, the houses' `ka` frames): an `each_card` rule whose model has a `sag` marker makes
+  each card a rope (`crowns::CardPoles`), hung from the card's high v end's corners (Matataki's cards run v up them) down through 83% of
+  the way to its low v end's middle, as the picture's arch hangs, its lengths a radius longer at both ends so the turns show no notch, in eight straight lengths of rope, a thirtieth of the card's width thick. Its strips of rope (the
+  same picture's top left: Baron's terrace, the `kusari` frames, the barrels' and torches' ropes), already hanging in a sag of cards: a
+  length of rope along each (a `rail` marker at its middle), six tenths of the strip's width across. A length of rope is a six-sided tube
+  of 12 triangles, its twist in the rope picture. The vine-wrapped strip on its right is the stairs' posts as well as ropes, and stays the
+  game's.
+
 ## The document
 
 `gameplay/visuals/vegetation.json`, kind `vegetation` (schema `tools/datapacks/schema/vegetation.schema.json`), the pack's naming Norune's

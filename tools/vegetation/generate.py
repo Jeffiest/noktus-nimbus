@@ -23,7 +23,7 @@ from vegetation.strand import (HangingMoss, IvyCards, IvyLeaf, IvyPatch, MossTre
                                paint_ivy_leaves, paint_moss_tress, spray, twisted_vine)
 from vegetation.canopy import CanopyPatch, canopy_patch, masses  # noqa: E402
 from vegetation.tree import Crown, _tube, crown  # noqa: E402
-from vegetation.props import Chain, Iron, Lashing, Log, Rope, Wood, chain, lashing, log, paint_iron, paint_log_end, paint_log_sides, paint_rope  # noqa: E402
+from vegetation.props import Chain, Iron, Lashing, Log, Rope, Wood, chain, lashing, log, paint_iron, paint_log_end, paint_log_sides, paint_rope, rope_length  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 PACK = ROOT / 'port' / 'datapacks' / 'high_detail_meshes'
@@ -307,6 +307,20 @@ PROPS = {
                    'markers': [('rail', [0.24, 0.0, 0.0], 0.065), ('rail', [0.71, 0.0, 0.0], 0.065), ('post', [0.0, 0.0, 0.0], 0.07),
                                ('post', [0.0, 1.0, 0.0], 0.07)],
                    'seeds': {'shape': 11, 'paint': 13}},
+    # Matataki's rope handrails up its stairs (the "ka" frames' cards of a hanging rope, picture e02t01's third): each card a rope hung
+    # from its top corners, sagging 83% of the way down it as the picture's arch does ("sag"), a thirtieth of its width thick, eight lengths
+    # of rope (96 triangles a card), its twist in the picture (more wraps along it than a lashing's).
+    'rope_rail': {'build': lambda seed: (lambda mesh, note: ([mesh], note))(*rope_length()),
+                  'materials': [('rope', lambda seed: paint_rope(seed, Rope(wraps=8)))],
+                  'markers': [('sag', [0.83, 0.0, 0.0], 0.03), ('thin', [0.0, 0.0, 0.0], 1.0)],
+                  'seeds': {'shape': 17, 'paint': 19}},
+    # Matataki's rope handrails the game draws as strips of rope (picture e02t01's third, its top left: Pao's stairs, the "kusari" frames,
+    # the barrels' and torches' ropes): a length of rope along each strip ("rail" at its middle), six tenths of its width across,
+    # the game's strips already hanging in a sag.
+    'rope_strand': {'build': lambda seed: (lambda mesh, note: ([mesh], note))(*rope_length()),
+                    'materials': [('rope', lambda seed: paint_rope(seed, Rope(wraps=8)))],
+                    'markers': [('rail', [0.5, 0.0, 0.0], 0.3), ('thin', [0.0, 0.0, 0.0], 1.0)],
+                    'seeds': {'shape': 23, 'paint': 29}},
 }
 
 
@@ -331,6 +345,8 @@ GAME_PROP_MEAN = {
     'fence_log': ('model_wood_color.png', (77, 59, 42)),
     # The flat fence's picture (e01t01's fifteenth, its rails' and posts' opaque texels), (35, 29, 12), darkened as fence_log's is.
     'rail_fence': ('model_wood_color.png', (29, 24, 10)),
+    'rope_rail': ('model_rope_color.png', (79, 70, 54)),  # the hanging rope's arch (e02t01's third, its bottom left), its opaque texels
+    'rope_strand': ('model_rope_color.png', (96, 93, 77)),  # the rope strips (e02t01's third, its top left), their opaque texels  # the hanging rope's arch (e02t01's third, its bottom left), its opaque texels
 }
 
 
@@ -378,6 +394,22 @@ def scale_to_mean(path: Path, target, out_path: Path) -> tuple:
     return tuple(int(round(v)) for v in linear_to_srgb(lin)[solid].mean(0) * 255.0)
 
 
+def place_model(model: dict, file: str, own: str, drop) -> dict:
+    """A place's copy of a plant's glTF: its leaf picture own in place of file, and the marker nodes named in drop left out (from the scene's
+    list too, the nodes after them renumbered)."""
+    images = [image for image in model['images'] if image['uri'] == file]
+    assert len(images) == 1, f'its glTF shows {file} {len(images)} times'
+    assert not any('children' in node for node in model['nodes']), 'its nodes have children, which leaving a node out would renumber'
+    images[0]['uri'] = own
+    gone = [i for i, node in enumerate(model['nodes']) if node.get('name') in drop and 'mesh' not in node]
+    if gone:
+        renumber = {old: new for new, old in enumerate(i for i in range(len(model['nodes'])) if i not in gone)}
+        model['nodes'] = [node for i, node in enumerate(model['nodes']) if i not in gone]
+        for scene in model['scenes']:
+            scene['nodes'] = [renumber[i] for i in scene['nodes'] if i in renumber]
+    return model
+
+
 def match_game_colours(out: Path, names) -> None:
     """Scales each named plant's leaf picture to its game card's colour (GAME_LEAF_MEAN), then writes its places' copies (GAME_LEAF_PLACES)."""
     for name in names:
@@ -386,13 +418,11 @@ def match_game_colours(out: Path, names) -> None:
         file, target = GAME_LEAF_MEAN[name]
         folder = out / 'vegetation' / name
         print(name, 'leaves', scale_to_mean(folder / file, target, folder / file), 'the game\'s', target)
-        for place, colour in GAME_LEAF_PLACES.get(name, {}).items():
+        for place, value in GAME_LEAF_PLACES.get(name, {}).items():
+            colour, drop = (value, ()) if isinstance(value[0], int) else value
             own = file.replace('_color.png', f'_{place}_color.png')
             print(name, place, 'leaves', scale_to_mean(folder / file, colour, folder / own), 'the game\'s', colour)
-            model = json.loads((folder / 'crown.gltf').read_text())
-            images = [image for image in model['images'] if image['uri'] == file]
-            assert len(images) == 1, f'{name}: its glTF shows {file} {len(images)} times'
-            images[0]['uri'] = own
+            model = place_model(json.loads((folder / 'crown.gltf').read_text()), file, own, drop)
             (folder / f'crown_{place}.gltf').write_text(json.dumps(model, indent=1))
     for name in names:
         if name in GAME_PROP_MEAN:

@@ -83,6 +83,9 @@ struct Made {
     // each its size of the card's width thick (radius).
     std::vector<std::array<float, 2>> rails;
     std::vector<std::array<float, 2>> posts;
+    // Its "sag" marker: each card a rope hung from its high v end's corners, sagging its x of the way to its low v end's middle, its size
+    // of the card's width thick (a rope railing the game draws as a card of a hanging rope).
+    std::optional<std::array<float, 2>> sag;
     // Its "strand_sway" marker: its leaves sway, each of itself (render::sway::Shape::strand_cells), by this share of its card's length (the
     // marker's x), its leaves' picture of this many cells each way (the marker's size).
     std::optional<std::pair<float, int>> strand_sway;
@@ -133,6 +136,9 @@ std::shared_ptr<const Made> MadeFor(const std::string &file) {
             }
             if (node.name == "hub") {
                 made->hub = std::array<float, 3>{node.local[12], node.local[13], node.local[14]};
+            }
+            if (node.name == "sag") {
+                made->sag = std::array<float, 2>{node.local[12], std::sqrt(node.local[0] * node.local[0] + node.local[1] * node.local[1] + node.local[2] * node.local[2])};
             }
             if (node.name == "rail" || node.name == "post") {
                 const float size = std::sqrt(node.local[0] * node.local[0] + node.local[1] * node.local[1] + node.local[2] * node.local[2]);
@@ -1214,10 +1220,40 @@ std::vector<Card> CardFrames(const render::Draw3DVisual &visual, std::span<const
     return out;
 }
 
-std::vector<Pole> CardPoles(std::span<const std::array<float, 2>> rails, std::span<const std::array<float, 2>> posts, std::span<const Card> cards) {
+std::vector<Pole> CardPoles(std::span<const std::array<float, 2>> rails, std::span<const std::array<float, 2>> posts, std::span<const Card> cards,
+                            std::optional<std::array<float, 2>> sag) {
     std::vector<Pole> out;
     for (const Card &card : cards) {
         const std::array<float, 3> half = {card.across[0] * 0.5f * card.width, card.across[1] * 0.5f * card.width, card.across[2] * 0.5f * card.width};
+        if (sag) {
+            // From one of its high v end's corners to the other, down through its share of the way to its low v end's middle: a
+            // parabola, in kSagSegments straight lengths.
+            constexpr int kSagSegments = 8;
+            const auto at = [&](float t) {
+                std::array<float, 3> p{};
+                for (std::size_t k = 0; k < 3; k++) {
+                    const float a = card.to[k] - half[k];
+                    const float b = card.to[k] + half[k];
+                    p[k] = a + t * (b - a) + (*sag)[0] * (card.from[k] - card.to[k]) * 4.0f * t * (1.0f - t);
+                }
+                return p;
+            };
+            // Each length a radius longer at both ends, so where two meet at an angle the outside of the turn shows no notch.
+            const float radius = (*sag)[1] * card.width;
+            for (int i = 0; i < kSagSegments; i++) {
+                std::array<float, 3> from = at(static_cast<float>(i) / kSagSegments);
+                std::array<float, 3> to = at(static_cast<float>(i + 1) / kSagSegments);
+                const float length = std::hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
+                if (length > 1e-6f) {
+                    for (std::size_t k = 0; k < 3; k++) {
+                        const float step = (to[k] - from[k]) / length * radius;
+                        from[k] -= step;
+                        to[k] += step;
+                    }
+                }
+                out.push_back({.from = from, .to = to, .radius = radius});
+            }
+        }
         for (const auto &[share, size] : rails) {
             const float off = share - 0.5f;
             out.push_back({.from = {card.from[0] + 2.0f * off * half[0], card.from[1] + 2.0f * off * half[1], card.from[2] + 2.0f * off * half[2]},
@@ -1773,9 +1809,10 @@ void Find(render::Draw3DVisual &visual) {
                                      .low = tree.low,
                                      .high = tree.high,
                                      .part = static_cast<std::int32_t>(t),
-                                     .strands = MadeFor(rule.model)->rails.empty() && MadeFor(rule.model)->posts.empty()
+                                     .strands = MadeFor(rule.model)->rails.empty() && MadeFor(rule.model)->posts.empty() && !MadeFor(rule.model)->sag
                                                     ? Strands(*MadeFor(rule.model), tree.cards)
-                                                    : Poles(*MadeFor(rule.model), CardPoles(MadeFor(rule.model)->rails, MadeFor(rule.model)->posts, tree.cards)),
+                                                    : Poles(*MadeFor(rule.model), CardPoles(MadeFor(rule.model)->rails, MadeFor(rule.model)->posts, tree.cards,
+                                                                                           MadeFor(rule.model)->sag)),
                                      .strand_flutter = StrandFlutter(*MadeFor(rule.model), tree.cards)});
             crowns->trees.back().strand = true;
             crowns->trees.back().shown = !crowns->trees.back().strands.empty(); // none made: the game's cards stay

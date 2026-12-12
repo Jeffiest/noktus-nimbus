@@ -32,6 +32,8 @@ ROLES = {
     'chain': ('Modular / Repeated Prop, the look first', 1700),
     'fence_log': ('Modular / Repeated Prop, one pole of a fence section', 200),  # a section of two rails and a post under 400
     'rail_fence': ('Modular / Repeated Prop, one pole of a fence section', 200),  # a card's two rails and two posts, 336 with lashings
+    'rope_rail': ('Modular / Repeated Prop, one length of a rope', 50),  # eight lengths a card, 96
+    'rope_strand': ('Modular / Repeated Prop, one length of a rope', 50),  # one length a strip
 }
 
 COMPONENT = {5120: 'b', 5121: 'B', 5122: 'h', 5123: 'H', 5125: 'I', 5126: 'f'}
@@ -93,15 +95,18 @@ def check(folder: Path, game_means: dict, game_places: dict, file: str = 'crown.
         line += f'; colour {tuple(int(round(v)) for v in mean)} against the game\'s {target}'
         if off > 2.0:
             failures.append(f'{name}: colour off the game\'s by {off:.0f}')
-    for place, target in game_places.get(name, {}).items():
-        # A place's copy (generate.GAME_LEAF_PLACES): the plant's glTF but for its leaf picture, that picture on the place's colour.
+    for place, value in game_places.get(name, {}).items():
+        # A place's copy (generate.GAME_LEAF_PLACES): the plant's glTF but for its leaf picture and the markers it leaves out, that picture
+        # on the place's colour.
+        target, drop = (value, ()) if isinstance(value[0], int) else value
         file = game_means[name][0]
         own = file.replace('_color.png', f'_{place}_color.png')
         copy = folder / f'crown_{place}.gltf'
         if not copy.exists() or not (folder / own).exists():
             failures.append(f'{name}: no {place} copy')
             continue
-        expected = json.loads(json.dumps(gltf).replace(f'"{file}"', f'"{own}"'))
+        import generate
+        expected = generate.place_model(json.loads(json.dumps(gltf)), file, own, drop)
         if json.loads(copy.read_text()) != expected:
             failures.append(f'{name}: crown_{place}.gltf not crown.gltf with {own}')
         rgba = np.asarray(Image.open(folder / own).convert('RGBA'))

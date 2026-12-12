@@ -24,6 +24,7 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
   ferns keep its own colours, greyer overhead and a brighter green below.
 - High Detail Meshes: Matataki's trees have crowns of real leaf masses and ferns at their feet, as the tree house's, and the single
   trees it drew as flat pictures (seen from Georama) are whole trees with trunks.
+- High Detail Meshes: Matataki's rope handrails are real ropes, sagging between their posts, rather than flat pictures.
 - High Detail Meshes: the iron chains hanging at the Dark Genie's castle, in the story and in the title screen's demo, are chains of
   real links rather than flat pictures.
 - High Detail Meshes: Norune's fences round its houses are split-rail fences of rough round logs, lashed with rope at their posts,
