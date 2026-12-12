@@ -48,14 +48,16 @@ The pack's plants today, for reference: a tree crown about 2,900 at `lod0` (leav
 
 ### Overdraw before triangles
 
-A plant's cost is mostly pixels, not triangles: cut-out leaves stacked deep each run the full foliage lighting, and their shadows pay
-again (Wise Owl Forest's plants: about 3 ms over the game's own cards on an RTX 3070 at 1080p, 0.9 ms of it shadows).
+A plant's cost is mostly pixels, not triangles: cut-out leaves stacked deep each ran the full foliage lighting, and their shadows pay
+again (Wise Owl Forest's plants: about 3 ms over the game's own cards on an RTX 3070 at 1080p, 0.9 ms of it shadows, on 2026-12-12). Fewer,
+larger cards of painted clusters (the canopy, the ivy) and Noktus's depth pre-pass for foliage (each pixel lit once,
+[MODEL_FRAMEWORK.md](MODEL_FRAMEWORK.md)) brought that to about 0.2 ms; what's left is mostly the cards' area in the sun's shadows.
 
 * **Cards hug their leaves, where it pays:** a leaf card can be a convex outline of up to 8 vertices cut round its opaque texels
   (`tools/vegetation/vegetation/trim.py`, a kind's `'trim'`) rather than a quad. Measured on 2026-12-12 (RTX 3070, 1080p) it doesn't yet:
   the pack's cards cut so covered 61% to 73% of their quads and saved about 0.1 ms of Wise Owl Forest's ground pass, but their tripled
-  triangles cost 0.25 ms in the sun's shadows, which draw each plant into several cascades. The generator's cards stay quads until foliage
-  has a depth pre-pass and casts from its far level; then measure again.
+  triangles cost 0.25 ms in the sun's shadows, which draw each plant into several cascades. Since the depth pre-pass a card's clear part
+  costs only its alpha test on the screen; the generator's cards stay quads until plants cast from their far level; then measure again.
 * **Leaves as clusters, not single leaves:** a card of painted leaves, or a strip for a frond or a blade. Solid geometry where it does
   better and stays cheap: grass blades, fronds and broad leaves as strips, stems as tubes.
 * **Cut-outs, never blended:** glTF `alphaMode` `MASK`, `alphaCutoff` 0.5. Noktus keeps a cut-out's coverage in its smaller mip levels;

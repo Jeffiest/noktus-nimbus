@@ -58,6 +58,16 @@ bool CoverageOn() {
     return on;
 }
 
+// Whether foliage's cut-outs are drawn as depth first and lit after against it (the play loop's pre-pass); DC_NOKTUS_PREPASS=0 draws them as
+// they come, for comparing.
+bool PrepassOn() {
+    static const bool on = [] {
+        const char *value = std::getenv("DC_NOKTUS_PREPASS");
+        return value == nullptr || std::string_view(value) != "0";
+    }();
+    return on;
+}
+
 bool MipsOn() {
     static const bool on = [] {
         const char *value = std::getenv("DC_NOKTUS_MIPS");
@@ -3264,14 +3274,30 @@ private:
                 Stamp(kStarting); // the first pass takes it over
             }
             projecting_ = false;
-            for (const std::uint32_t index : plan) {
-                if (early_[index] != 0) {
-                    continue; // played already, before the sun's shadows
-                }
-                if ((lean_ || screen_only_) && !RunsLean(tick.commands[index], index)) {
-                    continue;
+            prepassed_.assign(tick.meshes.size(), 0);
+            prepass_run_.clear();
+            const auto plays = [&](std::uint32_t index) { return early_[index] == 0 && (!(lean_ || screen_only_) || RunsLean(tick.commands[index], index)); };
+            for (std::size_t at = 0; at < plan.size(); at++) {
+                const std::uint32_t index = plan[at];
+                if (!plays(index)) {
+                    continue; // played already, before the sun's shadows; or not in a lean frame
                 }
                 const auto *mesh = std::get_if<Tick::Mesh>(&tick.commands[index]);
+                // Foliage's cut-outs one after another in a pass: their depth first, all of them (Run), then each lit against it (EQUAL), so a pixel
+                // under many leaves is lit once, not once a leaf.
+                if (mesh != nullptr && prepassed_[mesh->index] == 0 && prepass_run_.empty() && Prepasses(tick, mesh->index)) {
+                    for (std::size_t next = at; next < plan.size(); next++) {
+                        const std::uint32_t later = plan[next];
+                        const auto         *step = std::get_if<Tick::Mesh>(&tick.commands[later]);
+                        if (!plays(later)) {
+                            continue;
+                        }
+                        if (step == nullptr || tick.passes[later] != tick.passes[index] || !Prepasses(tick, step->index)) {
+                            break;
+                        }
+                        prepass_run_.push_back(step->index);
+                    }
+                }
                 if (projecting_ && (mesh == nullptr || !Pathed(tick.meshes[mesh->index].draw))) {
                     EndProjection(); // the paths' ground laid, the depth is the scene's again
                 }
@@ -6104,6 +6130,22 @@ private:
         vkCmdClearAttachments(frames_[frame_index_].commands, 1, &attachment, 1, &rect);
     }
 
+    // Whether a mesh is foliage drawn depth first (the play loop's pre-pass): a lit plant's solid cut-out (not soft-edged, whose edges blend; not
+    // blended; no shadow volume's stencil, which would count twice), on the scene's screen against its depth, testing it nearer or equal (a strict
+    // test would let the later of two cards at one depth win, where the first did) and writing it, of the tick's own vertices.
+    bool Prepasses(const Tick &tick, std::uint32_t index) const {
+        if (!PrepassOn() || index >= tick.meshes.size() || index >= kMostObjects) {
+            return false;
+        }
+        const Tick::MeshRecord &record = tick.meshes[index];
+        const Material         &material = record.draw.material;
+        return record.draw.foliage && !record.immediate && !record.grass && !record.draw.shadow_only && !record.interface_target && !record.interface_depth &&
+               record.classed.draw_class == DrawClass::Cutout && record.classed.rule != ClassRule::SoftEdges && !record.draw.refracts && !Pathed(record.draw) &&
+               material.blend == Blend::Opaque && material.shadow_volume == ShadowVolume::None && material.writes_color && material.depth_write &&
+               material.depth_test == DepthTest::NearerOrEqual &&
+               drawing_to_ == TextureId::None && !split_ && meshes_.contains(record.draw.mesh);
+    }
+
     void Run(const Tick &tick, const Tick::Mesh &step) {
         const Tick::MeshRecord &record = tick.meshes[step.index];
         if (record.draw.shadow_only) {
@@ -6135,7 +6177,21 @@ private:
             const VkBuffer previous = mesh.previous.buffer != VK_NULL_HANDLE ? mesh.previous.buffer : mesh.vertices.buffer;
             // The grass's places the frame before are packed, three floats each (grass.comp).
             const VkDeviceSize stride = record.grass ? 3 * sizeof(float) : sizeof(GpuVertex3D);
+            // The first of a run of foliage drawn here lays the run's depth (the play loop's pre-pass), each as its colour will be drawn.
+            if (const auto first = std::ranges::find(prepass_run_, step.index); first != prepass_run_.end()) {
+                prepass_ = Prepass::Depth;
+                for (auto it = first; it != prepass_run_.end(); ++it) {
+                    const Tick::MeshRecord &member = tick.meshes[*it];
+                    const Mesh             &laid = meshes_.at(member.draw.mesh);
+                    const VkBuffer          before = laid.previous.buffer != VK_NULL_HANDLE ? laid.previous.buffer : laid.vertices.buffer;
+                    RecordMesh(member.draw, member.classed, *it, laid.vertices.buffer, 0, laid.indices.buffer, 0, {before, 0, sizeof(GpuVertex3D)});
+                    prepassed_[*it] = 1;
+                }
+                prepass_run_.clear();
+            }
+            prepass_ = prepassed_[step.index] != 0 ? Prepass::Colour : Prepass::None;
             RecordMesh(record.draw, record.classed, step.index, mesh.vertices.buffer, 0, mesh.indices.buffer, 0, {previous, 0, stride});
+            prepass_ = Prepass::None;
             return;
         }
         Frame                    &frame = frames_[frame_index_];
@@ -9186,6 +9242,14 @@ private:
             refracted.black_is_clear = false;
             refracted.depth_write = refracted.depth_write && !refract;
         }
+        // Foliage's pre-pass (Run): its depth alone, then its colour tested against it, writing none.
+        const Prepass prepass = refract || project ? Prepass::None : prepass_;
+        const Material as_given = refracted;
+        if (prepass == Prepass::Depth) {
+            refracted.writes_color = false;
+        } else if (prepass == Prepass::Colour) {
+            refracted.depth_write = false;
+        }
         const Material &material = refracted;
         water_planar_ = refract && object < reflects_.size() && reflects_[object] != 0;
         // Paths' ground drawn one after another (laid after the ground's own draws, OrderPlan) read the depth in one projection; anything else ends it.
@@ -9216,14 +9280,18 @@ private:
         EnsureRendering();
         scene_depth_touched_ = scene_depth_touched_ || rendering_scene_depth_;
         VkDescriptorBufferInfo binding = {Objects().buffer, object * kObjectStride, sizeof(ObjectConstants)};
-        const MotionUse        motion = refract || project ? MotionUse{} : MotionFor(classed, material, draw.rebuilt);
+        // The pre-pass's depth the same vertex shader, jitter and all, as the colour after it, or EQUAL wouldn't hold.
+        const MotionUse        motion = refract || project ? MotionUse{} : MotionFor(classed, as_given, draw.rebuilt);
 
         // Ground grass's thin blades are built from their records: no streams, the records bound instead (BindSurface).
         const bool pulled = grass_blades_mesh_ != MeshId::None && draw.mesh == grass_blades_mesh_;
         vkCmdBindPipeline(frame.commands, VK_PIPELINE_BIND_POINT_GRAPHICS,
                           pipelines_.For(material, false, true, drawing_interface_ && drawing_to_ == TextureId::None, motion.role, refract,
-                                         pulled, project));
+                                         pulled, project, prepass));
         Pipelines::SetDrawState(frame.commands, material);
+        if (prepass == Prepass::Colour) {
+            vkCmdSetDepthCompareOp(frame.commands, VK_COMPARE_OP_EQUAL);
+        }
         const auto bind_vertices = [&](MotionRole role) {
             if (role != MotionRole::None) {
                 const std::array<VkBuffer, 2>     buffers = {vertices, previous.buffer};
@@ -10169,6 +10237,9 @@ private:
     };
     std::vector<PlacedImmediate>          placed_immediates_;  // meshes made anew each tick, placed for the sun's shadow and drawn from there
     std::vector<std::uint8_t>             early_;              // the commands played before the sun's shadows (PoseCastersEarly)
+    std::vector<std::uint8_t>             prepassed_;          // the meshes whose depth foliage's pre-pass laid this frame (Run)
+    std::vector<std::uint32_t>            prepass_run_;        // a run of foliage whose depth is laid when its first is drawn
+    Prepass                               prepass_ = Prepass::None; // how RecordMesh draws the mesh in hand
     mutable std::vector<Mat4>             object_worlds_;      // each object's own world (FillObject, each worker its own), for the cascades
     ShadowMap                             shadow_map_;         // made when the sun first casts
     ShadowMap                             shelter_map_;        // the wind's shelter (RenderShelter), made when first drawn

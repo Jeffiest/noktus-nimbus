@@ -91,6 +91,9 @@ layout(push_constant) uniform Jitter {
 } jitter_;
 #endif
 
+// The same place from every pipeline drawing it: foliage's colour is tested EQUAL against the depth its pre-pass laid down.
+invariant gl_Position;
+
 layout(location = 0) out vec2 v_uv;
 layout(location = 1) out vec4 v_color;
 layout(location = 2) noperspective out float v_fog;

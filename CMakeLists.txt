@@ -103,10 +103,17 @@ add_custom_command(
     DEPENDS src/vulkan/shaders/shadow.vert src/vulkan/shaders/sway.glsl)
 list(APPEND NOKTUS_SHADERS ${NOKTUS_SHADER_DIR}/shadow_vert_cut.h)
 # Meshes' own fragment shader, with and without motion: draw2d.frag lighting each pixel of a lit mesh.
-foreach(variant mesh_frag mesh_frag_motion mesh_frag_refract mesh_frag_project)
+# And foliage's depth pre-pass: its alpha test alone (DEPTH_ONLY), then its colour tested against that depth before it's lit (EARLY).
+foreach(variant mesh_frag mesh_frag_motion mesh_frag_refract mesh_frag_project mesh_frag_depth mesh_frag_early mesh_frag_early_motion)
     set(defines -DMESH)
     if(variant STREQUAL "mesh_frag_motion")
         list(APPEND defines -DMOTION)
+    elseif(variant STREQUAL "mesh_frag_depth")
+        list(APPEND defines -DDEPTH_ONLY)
+    elseif(variant STREQUAL "mesh_frag_early")
+        list(APPEND defines -DEARLY)
+    elseif(variant STREQUAL "mesh_frag_early_motion")
+        list(APPEND defines -DEARLY -DMOTION)
     elseif(variant STREQUAL "mesh_frag_refract")
         list(APPEND defines -DREFRACT)
     elseif(variant STREQUAL "mesh_frag_project")

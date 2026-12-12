@@ -1,5 +1,9 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
+#ifdef EARLY
+// Foliage's colour after its depth pre-pass: tested against the depth it laid down before any of it is lit, so each pixel is lit once.
+layout(early_fragment_tests) in;
+#endif
 
 #include "colour.glsl"
 #ifdef MESH
@@ -958,6 +962,13 @@ void main() {
         }
 #endif
     }
+#ifdef DEPTH_ONLY
+    // Foliage's depth pre-pass: its alpha test alone, nothing lit, nothing written but depth.
+    if (!Passes(color.a)) {
+        discard;
+    }
+    return;
+#endif
 #ifdef MESH
     // The art's colour (texel and vertex colour) in linear light, lit there, and encoded again, so the fog, light of its own and the screen's kind follow
     // as for everything else.

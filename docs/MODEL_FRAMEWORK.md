@@ -517,7 +517,12 @@ shadow models stay the game's; the pack's model is drawn on them.
   more the straighter), and the screen's ambient occlusion that closes it in counts a third, so solid leaves don't shade a plant black;
   fires' and lamps' light, contact shadows and its texture's own occlusion map fall on it as on any surface (`DC_FOLIAGE=0` lights it as any
   surface). Solid leaves still darken what's around them in that occlusion: measured at a Wise Owl Forest ledge with its plants made leaves,
-  no specks came back. A material whose metallic-roughness picture is its occlusion picture (glTF's usual packing of occlusion, roughness
+  no specks came back. On the screen, foliage's solid cut-outs one after another in a pass are drawn depth first: their depth alone,
+  alpha tested by a fragment shader that lights nothing (draw2d.frag's `DEPTH_ONLY`), then each one's colour tested `EQUAL` against it
+  before it's lit (`EARLY`: early fragment tests) and writing no depth, by the same vertex shader, constants and jitter (`invariant
+  gl_Position`), so a pixel under many leaves is lit once rather than once a leaf; the picture is the same to the pixel. Soft-edged
+  cut-outs, whose edges blend, and the reflection's and the environment's draws are drawn as they come. On Wise Owl Forest's floor 1 at
+  1080p on an RTX 3070 the frame went from 4.08 to 2.82 ms (the ground pass 2.33 to 1.10). `DC_NOKTUS_PREPASS=0` draws them as they come. A material whose metallic-roughness picture is its occlusion picture (glTF's usual packing of occlusion, roughness
   and metal in one) catches the scene's directional lights' highlights (not lamps' and fires') (Noktus's `MeshDraw::specular`: GGX, as
   glTF's model lights a non-metal; its metal isn't drawn), at its roughness factor times the picture's green, where the light reaches it,
   with the Surface Detail option on, as its other maps are; a roughness picture of its own isn't read. In a foliage material that picture's

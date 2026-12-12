@@ -14,8 +14,8 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
   High Detail Meshes, On or Off. Your choices carry over.
 - Mods: a pack list naming `generated_vegetation` reads as naming `high_detail_meshes`, in its place.
 - High Detail Meshes in Wise Owl Forest is lighter on the GPU: the canopy overhead, the ivy on the trunks and the moss garlands are built
-  from fewer, larger painted leaf clusters, for about a quarter less of the frame's GPU time there. The ivy's leaves sit a little flatter
-  on the bark than before.
+  from fewer, larger painted leaf clusters, and leaves are lit once where they overlap rather than once a leaf, for about half the frame's
+  GPU time there (looking the same). The ivy's leaves sit a little flatter on the bark than before.
 
 ### Fixed
 

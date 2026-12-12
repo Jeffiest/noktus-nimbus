@@ -24,6 +24,13 @@ constexpr VkFormat kMotionFormat = VK_FORMAT_R16G16_SFLOAT;
 constexpr VkFormat kReactiveFormat = VK_FORMAT_R8_UNORM;
 
 /** What a draw does to motion and reactive. None draws where there are none: surfaces, the interface's target, or without motion. */
+/** Foliage's depth pre-pass (renderer's Play): its depth alone, alpha tested, then its colour tested against it before it's lit. */
+enum class Prepass : std::uint8_t {
+    None,
+    Depth,  /**< draw2d.frag's DEPTH_ONLY: the alpha test alone. */
+    Colour, /**< draw2d.frag's EARLY: tested against the depth before it's lit. */
+};
+
 enum class MotionRole : std::uint8_t {
     None,
     Writes,   /**< Replaces both: the surface seen there now. */
@@ -415,7 +422,7 @@ public:
      * coverage, so that the target can be laid over the scene; only the blends InterfaceHolds says can go there.
      */
     VkPipeline                    For(const Material &material, bool lines, bool mesh, bool interface = false, MotionRole motion = MotionRole::None, bool refracts = false,
-                                      bool pulled = false, bool projects = false);
+                                      bool pulled = false, bool projects = false, Prepass prepass = Prepass::None);
     /** Whether a blend can be drawn into the interface's target and give, laid over the scene, what drawing onto the scene gives. */
     static bool                   InterfaceHolds(Blend blend);
     /** Lays the interface's target over the scene, leaving the scene's alpha; with motion, raising reactive where it covers. */
@@ -498,8 +505,8 @@ public:
 
 private:
     // blend, writes colour, lines, mesh, the interface's target, motion, refracts, pulled (ground grass's blades built from records: mesh.vert's PULLED),
-    // projects (a path's ground laid onto the ground under it: draw2d.frag's PROJECT, the scene's depth read)
-    using PipelineKey = std::tuple<Blend, bool, bool, bool, bool, MotionRole, bool, bool, bool>;
+    // projects (a path's ground laid onto the ground under it: draw2d.frag's PROJECT, the scene's depth read), foliage's depth pre-pass
+    using PipelineKey = std::tuple<Blend, bool, bool, bool, bool, MotionRole, bool, bool, bool, Prepass>;
     static constexpr unsigned kMostMakers = 8;
     using SamplerKey = std::tuple<Filter, Wrap, Wrap, int, int>; // and the mip bias, in eighths
 
@@ -527,6 +534,9 @@ private:
     VkShaderModule                    mesh_module_ = VK_NULL_HANDLE;
     VkShaderModule                    fragment_module_ = VK_NULL_HANDLE;
     VkShaderModule                    mesh_fragment_module_ = VK_NULL_HANDLE; // draw2d.frag lighting each pixel of a lit mesh
+    VkShaderModule                    mesh_fragment_depth_module_ = VK_NULL_HANDLE; // and foliage's depth pre-pass (DEPTH_ONLY)
+    VkShaderModule                    mesh_fragment_early_module_ = VK_NULL_HANDLE; // and its colour after it (EARLY)
+    VkShaderModule                    mesh_fragment_early_motion_module_ = VK_NULL_HANDLE;
     VkShaderModule                    output_vertex_module_ = VK_NULL_HANDLE;
     VkShaderModule                    output_fragment_module_ = VK_NULL_HANDLE;
     VkShaderModule                    interface_module_ = VK_NULL_HANDLE;
