@@ -514,6 +514,7 @@ void DrawEditEffect(EDIT_EFFECT_INFO *effect, CCamera *camera, CEffectGroup *gro
             const HaloAsGlow glow;
             const HaloSpared spared(candle_glows);
             const FlameKey   flame(reinterpret_cast<std::uintptr_t>(effect)); // its flame its own, if its part moves
+            const FlameInCup cup; // every town fire the game places burns down in a cup: Norune's sconce bowls and its cave's pillar tops
             Fire.DrawFire(1, 1, camera, position, scale, fire_kind, 15.0f);
             break;
         }

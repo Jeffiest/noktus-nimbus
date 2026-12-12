@@ -5948,7 +5948,10 @@ private:
                 constants.light[0] = record.fire.light.r;
                 constants.light[1] = record.fire.light.g;
                 constants.light[2] = record.fire.light.b;
-                constants.light[3] = clip[3] - std::max(record.fire.seen_through, record.fire.width * 0.5f);
+                constants.light[3] = clip[3];
+                constants.body[0] = record.fire.width * 0.5f;
+                constants.body[1] = record.fire.seen_through;
+                constants.body[2] = record.fire.cupped ? kCupFoot : 1.0f;
                 const auto key = static_cast<std::uint64_t>(record.fire.key);
                 constants.more[0] = time;
                 constants.more[1] = static_cast<float>((key * 2654435761ull) % 1000ull) * 0.37f; // its own phase, from who it is

@@ -45,6 +45,7 @@ struct Asked {
     std::uint64_t key = 7;      // who it is: its own phase
     int   ticks = 1;            // given this many ticks running, a sixtieth of a second apart, the last one seen
     noktus::Color hue = {0.0f, 0.0f, 0.0f, 0.0f}; // its hue (Fire::hue)
+    bool  cupped = false;       // it burns down in a cup (Fire::cupped)
     bool  among_effects = false; // given between two of the game's own additive effects, in the top left corner, which hold the screen in its encoding
     bool  copied = false;        // and the screen then copied, the copy laid over the frame 200 pixels to the right (Seen::copied_flame)
     bool  faded = false;         // and the whole frame then covered in black, as a fade to black covers it
@@ -128,7 +129,7 @@ Seen FireSeen(const Asked &asked) {
     const float z = asked.fire_at;
     // Eye x over z is the frame's -1 to 1 across its 640 pixels.
     renderer->AddFire({.key = static_cast<noktus::ObjectKey>(asked.key), .position = {asked.moved / 320.0f * z, 0.1f * z, z}, .height = asked.size,
-                       .width = 0.6f * asked.size, .light = {3.0f, 3.0f, 3.0f, 1.0f}, .fog = asked.fog, .glow = asked.glow, .calm = asked.calm, .hue = asked.hue});
+                       .width = 0.6f * asked.size, .light = {3.0f, 3.0f, 3.0f, 1.0f}, .fog = asked.fog, .glow = asked.glow, .calm = asked.calm, .hue = asked.hue, .cupped = asked.cupped});
     if (asked.among_effects) {
         CornerEffect(*renderer);
     }
@@ -252,6 +253,22 @@ int main() {
     std::printf("a wall nearer: %d (the wall alone %d); a wall beyond: %d (the wall alone %d)\n", hidden.flame, wall_only.flame, behind_wall.flame, far_wall_only.flame);
     Check("what stands nearer the eye hides it", hidden.flame == wall_only.flame);
     Check("what stands beyond it doesn't", behind_wall.flame > far_wall_only.flame + 40);
+
+    // A wall a quarter of its width in front of its foot (half its half width): one burning in a cup is hidden there, as a sconce's bowl hides what
+    // burns inside it, and seen higher up; one not (a torch's, wrapping its head) is seen all the way up, as before.
+    {
+        const float  wall = 3.0f - 0.15f;
+        const Seen   wall_alone = FireSeen({.wall_at = wall, .fog = 0.0f});
+        const Seen   cupped = FireSeen({.wall_at = wall, .cupped = true});
+        const Seen   open = FireSeen({.wall_at = wall});
+        const auto   foot = [](const Seen &seen) { return std::max(seen.grid[3], seen.grid[4]); };          // its lowest row, in its middle
+        const auto   upper = [](const Seen &seen) { return std::max(seen.grid[5 * 8 + 3], seen.grid[5 * 8 + 4]); }; // two thirds up
+        std::printf("a wall just in front of its foot: in a cup, its foot %d and above %d; not, its foot %d (the wall alone %d, %d)\n", foot(cupped),
+                    upper(cupped), foot(open), foot(wall_alone), upper(wall_alone));
+        Check("in a cup, what's just in front of its foot hides it there", foot(cupped) == foot(wall_alone));
+        Check("but not higher up", upper(cupped) > upper(wall_alone) + 20);
+        Check("not in a cup, it stands in front of what's at its foot", foot(open) > foot(wall_alone) + 20);
+    }
 
     Check("all fog leaves nothing of it", FireSeen({.fog = 0.0f}).flame == 0);
     Check("once the frame's light has ended it isn't drawn", FireSeen({.after_finish = true}).flame == 0);

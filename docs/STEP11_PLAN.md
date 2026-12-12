@@ -91,7 +91,9 @@ reviewed before commit.
    was. The dungeons' shimmer copy and the heat bridge's `EndLinearLight` are left out with it, so the dungeons' fires near the camera glow
    as the towns' do; their glows at the dungeons' share of light (0.45, `HaloAsGlow(true)`). `DC_NOKTUS_FIRE_GAME=1` draws the game's flames,
    to compare. `tests/fire.cpp`: light where it stands and none beside, its heart past white, hidden by what's nearer and not by what's beyond,
-   nothing in all fog, after the frame's light, or behind the eye.
+   nothing in all fog, after the frame's light, or behind the eye. **2026-12-12 (owner's playtest):** its body stands half its width in front
+   of its foot, wrapping a torch's head; one burning in a cup (`Fire::cupped`: the towns' fires, `FlameInCup` around their `DrawFire`) a
+   fifth of that at its foot, rising to all of it halfway up, so a sconce's bowl seen from below hides what burns inside it.
    - Measured (`runs/fire-all-new` against `runs/fire-all-game`, the same build): only scenes with fires change. Queens' and Matataki's torches
      at night are small upright flames where the game's were round blobs; the temple's braziers and the cave torch's close-up stand partly out of
      the frame, as the game's did.

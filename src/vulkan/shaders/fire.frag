@@ -4,14 +4,17 @@
 // as it goes, its edge torn by rising, turning noise, white-yellow at its heart through orange to a dark red where it thins. Light, added to the linear
 // scene: its heart past white, for bloom to spread; and, as the fire asks (Fire::glow), drawn again into bloom's first level, so it glows from its own
 // shape. Generated from the fire's place, size and time, with nothing of the game's art. Hidden, a pixel at a
-// time, where the scene stands nearer the eye than the flame's front.
+// time, where the scene stands nearer the eye than the flame's front: its half width in front of its foot, or one burning in a cup
+// (Fire::cupped) less towards its foot, so the cup's near side hides what burns down inside it.
 
 layout(push_constant) uniform Fire {
     vec4 unproject_w; // the scene projection's inverse, its last row: (ndc x, ndc y, depth, 1) to 1 / w
     vec4 place;       // its foot in the screen's 0 to 1, across and down; its half width there; its height there (up the screen)
-    vec4 light;       // its light at its heart, in linear light; the eye distance (clip w) of its front, nearer than which the scene hides it
+    vec4 light;       // its light at its heart, in linear light; the eye distance (clip w) of its foot
     vec4 more;        // time in seconds; its own phase; how much of it the fog leaves, 0 to 1; its light's share here: 1 on the screen, its glow into bloom's
     vec4 shape;       // how calm it burns, 0 (a torch's, torn and swaying) to 1 (a candle's, a steady teardrop); its hue (Fire::hue), all 0 for fire's own
+    vec4 body;        // how far it stands in front of its foot (half its width); how far its own cup doesn't hide it (Fire::seen_through); the share
+                      // of the first at its foot (all of it from halfway up)
 } fire_;
 
 layout(set = 0, binding = 0) uniform sampler2D depth; // the scene's, read nearest
@@ -53,7 +56,8 @@ void main() {
     }
     const float d = textureLod(depth, uv, 0.0).r;
     const float inverse_w = dot(fire_.unproject_w, vec4(uv * 2.0 - 1.0, d, 1.0));
-    if (d > 0.0 && inverse_w > 1e-6 && 1.0 / inverse_w < fire_.light.w) {
+    const float front = max(fire_.body.y, fire_.body.x * mix(fire_.body.z, 1.0, smoothstep(0.0, 0.5, up)));
+    if (d > 0.0 && inverse_w > 1e-6 && 1.0 / inverse_w < fire_.light.w - front) {
         discard;
     }
     // Its noise's inputs kept small, where single precision keeps their detail: the pattern starts afresh every ten minutes, unseen in a flame.

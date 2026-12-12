@@ -170,6 +170,9 @@ struct Fire {
                                           hottest low in its heart, flickering a little. */
     Color     hue = {0.0f, 0.0f, 0.0f, 0.0f}; /**< A fire of another colour than fire's (a magic one): in linear light, its brightest channel 1, the colour
                                           it burns where it thins, white at its hottest. Nothing (all 0), fire's own: dark red through orange to white-yellow. */
+    bool      cupped = false;        /**< It burns down in a cup (a sconce's bowl): what stands in front of its foot hides it from a fifth of its half
+                                          width nearer the eye, as the cup's near side does, rising to its half width from halfway up. Otherwise its body
+                                          stands its half width in front of its foot all the way up, wrapping what's there (a torch's head). */
 };
 
 /** A soft darkening on the ground where something stands, which holds it to the ground whatever the light (a contact shadow, as games keep beside

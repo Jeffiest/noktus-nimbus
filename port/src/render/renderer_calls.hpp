@@ -171,6 +171,7 @@ struct FireGiven {
     float glow = 0.0f;         // how much of its light it gives off round about, from its own shape, for bloom to spread (noktus::Fire::glow)
     float calm = 0.0f;         // how calmly it burns, 0 a torch's to 1 a candle's (noktus::Fire::calm)
     float hue[3] = {};         // a fire of another colour than fire's, its colour, brightest channel 1; all 0 for fire's own (noktus::Fire::hue)
+    bool  cupped = false;      // it burns down in a cup, whose near side hides its foot (noktus::Fire::cupped)
 };
 
 /** Whether fires' flames are the renderer's own (AddFire), in place of the game's sprites (step 11, the owner's decision of 2026-11-18): with modern

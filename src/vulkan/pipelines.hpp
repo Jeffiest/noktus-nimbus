@@ -315,11 +315,17 @@ static_assert(sizeof(GlowConstants) <= kFullFrameConstantBytes);
 struct FireConstants {
     float unproject_w[4]; // the scene projection's inverse, its last row: (ndc x, ndc y, depth, 1) to 1 / w
     float place[4];       // its foot in the screen's 0 to 1, across and down; its half width there; its height there
-    float light[4];       // its light at its heart, in linear light; the eye distance (clip w) of its front
+    float light[4];       // its light at its heart, in linear light; the eye distance (clip w) of its foot
     float more[4];        // time in seconds; its own phase; how much of it the fog leaves; its light's share here (1 on the screen, its glow into bloom's)
     float shape[4];       // how calm it burns (Fire::calm); its hue (Fire::hue), all 0 for fire's own colours
+    float body[4];        // how far its body stands in front of its foot, in the world's units (half its width); Fire::seen_through; the share of
+                          // that at its foot (Fire::cupped), all of it from halfway up; 0
 };
 static_assert(sizeof(FireConstants) <= kFullFrameConstantBytes);
+
+// The share of its half width a flame burning in a cup (Fire::cupped) stands in front of its foot there: the near side of a sconce's bowl, about
+// two fifths of the flame's half width in front of its foot at the rim, hides what burns below it (measured at Norune's gate, 2026-12-12; its cave's pillar tops too).
+constexpr float kCupFoot = 0.2f;
 
 // What the output pass is pushed, laid out as output.frag's block is. Patches are in the output's pixels: left, top, right, bottom.
 struct OutputConstants {

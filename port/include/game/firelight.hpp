@@ -113,6 +113,17 @@ bool GiveLampFlame(const float *middle, float scale, float fog, float seen_throu
  */
 bool GiveCandleFlame(const float *position, float half_width, float half_height);
 
+/** While one stands, CFireOmni::DrawFire's flame burns down in a cup (noktus::Fire::cupped), whose near side hides the flame's foot seen from
+ *  below: a town's fires (the game's are all Norune's, its sconces' bowls and its cave's pillar tops). Without, its body wraps what's at its foot
+ *  (a dungeon's torch heads). */
+class FlameInCup {
+public:
+    FlameInCup();
+    ~FlameInCup();
+    FlameInCup(const FlameInCup &) = delete;
+    FlameInCup &operator=(const FlameInCup &) = delete;
+};
+
 /** While one stands, spared (its flame given, glowing from itself), a fire's halo isn't given as a glow (GiveHaloGlow says it was), nor drawn. */
 class HaloSpared {
 public:

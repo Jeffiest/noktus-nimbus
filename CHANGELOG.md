@@ -25,6 +25,8 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
 
 ### Fixed
 
+- Seen from below, the flames in Norune's sconces and on the pillars at its cave's entrance no longer show through the front of what
+  holds them.
 - The Generated Vegetation pack, now High Detail Meshes, is turned on for players who had saved their packs in the launcher's Mods
   page, once, as it is for everyone else: the setting for it did nothing without it. If you turned it off there in rc.5, it comes
   back on: turn it off again in the Mods page, or set Options, Display, High Detail Meshes to Off. Without the pack, that row now

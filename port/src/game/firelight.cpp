@@ -138,6 +138,7 @@ float TorchYellow() {
 }
 int             g_halo_as_glow = 0;
 int             g_halo_spared = 0;
+int             g_flame_in_cup = 0;
 bool            g_halo_dungeon = false;
 std::uint64_t   g_flame_key = 0;
 // The hue of the fire being drawn (FlameArt), all 0 for fire's own colours.
@@ -248,7 +249,8 @@ namespace {
 
 // A flame given to the renderer, known by the fire it's of (FlameKey) or else by where it burns (a dungeon's fires are one object, moved from fire to
 // fire), so each flickers as its own.
-bool GiveFlameAt(const float *middle, const float *foot, float height, float width, float fog, float glow, float seen_through, float calm = 0.0f) {
+bool GiveFlameAt(const float *middle, const float *foot, float height, float width, float fog, float glow, float seen_through, float calm = 0.0f,
+                 bool cupped = false) {
     const auto place = [](float at) { return static_cast<std::uint64_t>(static_cast<std::int64_t>(std::lround(at * 4.0f)) & 0x1FFFFF); };
     const std::uint64_t key = g_flame_key != 0 ? g_flame_key : (1ull << 63) | place(middle[0]) << 42 | place(middle[1]) << 21 | place(middle[2]);
     const float         light = kFlameLight * FireScale() * FlameScale();
@@ -262,7 +264,8 @@ bool GiveFlameAt(const float *middle, const float *foot, float height, float wid
         .seen_through = seen_through,
         .glow = glow,
         .calm = calm,
-        .hue = {g_flame_hue[0], g_flame_hue[1], g_flame_hue[2]}
+        .hue = {g_flame_hue[0], g_flame_hue[1], g_flame_hue[2]},
+        .cupped = cupped
     });
 }
 
@@ -278,7 +281,7 @@ bool GiveFlame(const float *middle, float scale, float fog, bool glows) {
         return false;
     }
     const float foot[3] = {middle[0], middle[1] - kFlameFoot * scale, middle[2]};
-    return GiveFlameAt(middle, foot, kFlameHeight * scale, kFlameWidth * scale, fog, glows ? FlameGlow() : 0.0f, 0.0f);
+    return GiveFlameAt(middle, foot, kFlameHeight * scale, kFlameWidth * scale, fog, glows ? FlameGlow() : 0.0f, 0.0f, 0.0f, g_flame_in_cup > 0);
 }
 
 bool GiveLampFlame(const float *middle, float scale, float fog, float seen_through) {
@@ -299,6 +302,14 @@ bool GiveCandleFlame(const float *position, float half_width, float half_height)
     }
     return GiveFlameAt(position, position, kCandleHeight * half_height, kCandleWidth * half_width, 1.0f, render::ModernGlow() ? FlameGlow() * kCandleGlow : 0.0f,
                        0.0f, 1.0f);
+}
+
+FlameInCup::FlameInCup() {
+    g_flame_in_cup++;
+}
+
+FlameInCup::~FlameInCup() {
+    g_flame_in_cup--;
 }
 
 HaloSpared::HaloSpared(bool spared) : spared_(spared) {
