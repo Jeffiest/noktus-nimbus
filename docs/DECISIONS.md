@@ -240,6 +240,12 @@ someone to add later, but don't cater to them.
     shows its tiles.
 16. **Lamp and fire halos become a real light and a small blooming core** (the owner, 2026-11-16), in place of the artists' large flickering halo
     sprites; the drawn halo stays behind a switch to compare.
+17. **Towns are drawn whole, always** (the owner, 2026-12-12, after a hill popped in walking Matataki): none of retail's culling of the towns'
+    areas (only those the camera faced; walking, Matataki only the nearer of its west and east areas and its pieces within 1200 of the eye,
+    Queens only its nearest area and any within 600). Every piece is drawn and the GPU clips what's off the screen, a piece off it still
+    casting its shadow onto it. It cost 0.05 ms of GPU time a frame at most, in four towns at 1080p on the RTX 3070, and 0.2 ms of the game's
+    time a tick at most (Queens). An event's own clip point
+    (`_SET_CLIP_POINT`) is kept.
 
 ## Stage 2 direction
 

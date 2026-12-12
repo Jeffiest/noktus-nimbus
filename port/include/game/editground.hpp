@@ -188,7 +188,8 @@ public:
     int SetFocusParts(float x, float y, float z);
 
     /**
-     * Clips the editable areas against the camera.
+     * Retail clipped the editable areas against the camera; the port draws them all (editground.cpp). A range below 0 (the Georama's) clears
+     * the clip point.
      */
     void EditAreaClip(CCamera *camera, float range);
 

@@ -25,6 +25,8 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
 
 ### Fixed
 
+- Towns no longer pop parts of themselves in as you walk and turn: the whole town is always drawn, Matataki's far side and Queens'
+  other districts included.
 - Seen from below, the flames in Norune's sconces and on the pillars at its cave's entrance no longer show through the front of what
   holds them.
 - The Generated Vegetation pack, now High Detail Meshes, is turned on for players who had saved their packs in the launcher's Mods
