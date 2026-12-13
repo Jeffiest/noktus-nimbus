@@ -242,6 +242,11 @@ wide as the card both ways (its `round` marker: on one flat card a model with it
 round trunks' bark (`MATATAKI_BARK`, matched to their colour, `LIMB_BARK_OF`; the billboard's trunk, (27, 21, 9), is darker for the
 crown's shade painted on it). 2,000 triangles near, 702 far (Georama's view).
 
+Its tussock grass (the `kusa`, `kame`, `ho` and `ie` frames' cards of `e02t01`'s third picture, u 0.045 to 0.21 and v 0 to 0.286, on its
+roofs, rocks, ledges and round house posts: tufts rooted at the card's foot, their blades rising and arching, as the picture's top row is
+the card's foot) is the forest's grass tuft, a copy in the picture's yellow-olive (`crown_matataki.gltf`, (119, 117, 25),
+`GAME_LEAF_PLACES`).
+
 ## Matataki's signs
 
 Moss grows over Matataki's signs (the owner's item 10), the game's boards and their lettering kept, a carpet of it as the owner's reference

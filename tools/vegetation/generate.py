@@ -512,6 +512,7 @@ def leaf_target(name: str) -> tuple:
 GAME_LEAF_PLACES = {
     # The tree house of the title's demo and of sub-maps s01 and s47: the same crowns as Wise Owl Forest's, painted greyer; its ferns a
     # brighter, yellower green.
+    # Matataki's grass tufts on its roofs, rocks and ledges (e02t01's third picture, its kusa, kame, ho and ie cards), its yellow tussock grass.
     # The Treant's grove (sub-map s03 alive, s23 withered): the forest's atlas laid out alike (s0302's and s2302's third pictures), its canopy
     # brighter alive, every plant in the withered grove's browns; its grass clumps (s0301's and s2301's fourth pictures) a grass tuft.
     'canopy': {'tree_house': (37, 48, 26), 'treant': (46, 75, 13), 'withered': (57, 47, 35)},
@@ -520,7 +521,7 @@ GAME_LEAF_PLACES = {
     'forest_bush': {'withered': (43, 37, 26)},
     'leafy_vine': {'withered': (72, 63, 42)},
     'ivy': {'withered': (53, 44, 33)},
-    'grass_tuft': {'treant': (46, 52, 24), 'withered': (49, 43, 29)},
+    'grass_tuft': {'treant': (46, 52, 24), 'withered': (49, 43, 29), 'matataki': (119, 117, 25)},
     'moss_strand': {'treant': (56, 63, 17), 'withered': (54, 44, 33)},
     # Its second stem painted green, made dry brown too: a withered vine's stems show more than its leaves.
     'twisted_vine': {'withered': ((67, 55, 41), (), {'crown_stem2_color.png': (62, 52, 38)})},
