@@ -78,6 +78,9 @@ With the pack on, each is drawn with a generated crown instead, at every level o
 
 `DC_CROWNS=0` draws the game's crowns with the pack on, for comparing; `DC_CROWNS_TRACE=1` logs each tree found.
 
+Norune's crowns and shrubs reach the opening's Norune (`opdat/norn`, `norn2`, copies of its atlas) and its crowns the ending's hillside
+road (`s41`, a smaller copy whose shrub differs, so it keeps the game's).
+
 ## Swaying
 
 The crowns sway in the wind (docs/WIND.md), the grass's wind and gusts: each tree as its gust where it stands, now and the frame before,
@@ -153,10 +156,11 @@ The shrubs' leaf pictures are 512 a side (the trees' 1,024).
   smooth shape round its own line, broad, its width reaching twice as far up and down the picture as across it, folded along its midvein) as
   folded strips (a V, the leaflets angled up from the midrib), 20 to 24 of them arching out from the hub all round, the later ones younger
   and more upright, each drooping to its tip under its own weight (`PalmCrown`), each its own shade. Its `hub` marker at its origin. 660
-  triangles at `lod0`, 196 at `lod1`. Queens' and Muska Lacka's palms.
+  triangles at `lod0`, 196 at `lod1`. Queens' and Muska Lacka's palms, and Queens' harbour scenes' (`s33`, `s09`, their copies of its
+  picture). Not yet Muska Lacka's desert scene's (`s17`): its palms' cards overlap so that they're taken as one tree, far too wide.
 - **Rosette** (the agave): stiff blades (`paint_blade`: pointed, a pale edge and a darker heart) as folded strips from its heart on the
   ground, the outer ones low and long, the inner near upright and shorter (`Rosette`), each its own shade. 740 triangles at `lod0`, 216 at
-  `lod1`. Muska Lacka's spiky plants.
+  `lod1`. Muska Lacka's spiky plants, its desert scene's (`s17`) too.
 
 Their vertices' occlusion (`_OCCLUSION`) is baked from their own leaves (`vegetation/occlusion.py`): from each vertex, 64 rays up through the
 sky's hemisphere, more overhead as the sky's light falls, against the plant's other triangles, a leaf counted only where its picture is solid (light
