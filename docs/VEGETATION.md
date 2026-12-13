@@ -233,8 +233,9 @@ fronds are the tree house's fern. Its single trees the game draws on one card (t
 distant trees the same picture) are a whole tree (`vegetation/billboard_tree`): a crown broad and low, its own trunk from the ground into
 it (a part of `lod0`, in its bark, so the tree's box fitted to the card's holds it, the trunk the lower 43% as the card's is), standing as
 wide as the card both ways (its `round` marker: on one flat card a model with it is fitted to the card's width across both ways, as a
-`leaves` model is), in the billboard's own greens, (73, 101, 59) (a twentieth brighter, `OWNER_LEAF_SHADE`). 2,000 triangles near, 702 far
-(Georama's view).
+`leaves` model is), in the billboard's own greens, (73, 101, 59) (a twentieth brighter, `OWNER_LEAF_SHADE`), its trunk in Matataki's
+round trunks' bark (`MATATAKI_BARK`, matched to their colour, `LIMB_BARK_OF`; the billboard's trunk, (27, 21, 9), is darker for the
+crown's shade painted on it). 2,000 triangles near, 702 far (Georama's view).
 
 ## The Treant's grove
 

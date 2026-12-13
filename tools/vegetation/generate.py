@@ -55,10 +55,10 @@ PACK = ROOT / 'port' / 'datapacks' / 'high_detail_meshes'
 KINDS = {
     # Matataki's single trees the game draws on one card each (the "ki5x" billboards seen in Georama, picture e02b02's first, the tree
     # house's distant trees the same picture): a whole tree, its trunk its own (the card's lower half), its crown broad and low above it,
-    # standing as wide as the card both ways ("round"), in the picture's own greens.
-    'billboard_tree': {'leaves': Leaves(), 'bark': Bark(light=(70, 62, 46), dark=(28, 24, 18), moss=(52, 62, 34)),
+    # standing as wide as the card both ways ("round"), in the picture's own greens, its trunk in Matataki's bark (LIMB_BARK_OF).
+    'billboard_tree': {'leaves': Leaves(), 'bark': MATATAKI_BARK,
                        'crown': Crown(lobes=(8, 10), height=1.1, cards=600), 'trunk': (1.2, 0.18, 0.45), 'round': True,
-                       'seeds': {'leaves': 41, 'bark': 43, 'crown': 47}},
+                       'seeds': {'leaves': 41, 'bark': MATATAKI_BARK_SEED, 'crown': 47}},
     # Norune's trees (their crowns' limbs in their round trunks' bark, so they leave the trunk as one).
     'broadleaf': {'leaves': Leaves(), 'bark': NORUNE_BARK, 'crown': Crown(),
                   'seeds': {'leaves': 7, 'bark': NORUNE_BARK_SEED, 'crown': 11}},
@@ -443,8 +443,9 @@ GAME_PROP_MEAN = {
 
 
 # The crowns whose limbs are in a round trunk's bark (NORUNE_BARK, MATATAKI_BARK), their bark picture matched to that trunk's colour
-# (GAME_PROP_MEAN), so a limb leaving its trunk is the trunk's colour.
-LIMB_BARK_OF = {'broadleaf': 'trunk', 'matataki_tree': 'trunk_matataki'}
+# (GAME_PROP_MEAN), so a limb leaving its trunk is the trunk's colour; and Matataki's billboard tree, its own trunk Matataki's bark (the
+# billboard's trunk, (27, 21, 9), is darker for the crown's shade painted on it, which the renderer casts on ours).
+LIMB_BARK_OF = {'broadleaf': 'trunk', 'matataki_tree': 'trunk_matataki', 'billboard_tree': 'trunk_matataki'}
 
 
 # A prop's other pictures' colours (sRGB, their opaque texels' mean), as GAME_PROP_MEAN's first: the trunks' moss, the game's trunks' mossy
