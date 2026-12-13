@@ -1411,7 +1411,8 @@ add(gameplay(
         "only_joining": {"description": "Its cards taken only where they join another rule's cards in one plant (a palm's curling fronds, where the same picture also makes a ground fern); a plant only of such cards is left as the game's. False if left out.", "type": "boolean", "default": False},
         "each_card": {"description": "Each of its cards a plant of its own: the model (its own unit up y from 0 to 1 from its origin) laid along the card, from its low v's end to its high v's, its x across the card against the way u grows and its z (x cross y) out of the face the card's picture reads from, scaled alike to the card's length (a strand: a vine, a moss garland, an ivy patch; a chain of cards reads as one strand). A model with \"rail\" and \"post\" nodes (a fence the game draws flat) makes each card poles instead, as a poles rule lays its model: each rail along the card at its translation's x of the way across from the card's low u edge, each post across it at its y of the way along, as thick as its scale of the card's width; a \"sag\" node (a rope railing drawn as a card of a hanging rope) a rope hung from the card's high v end's corners down through its translation's x of the way to its low v end's middle, as thick. All of a piece's drawn as one mesh. False if left out.", "type": "boolean", "default": False},
         "poles": {"description": "Each of its parts (its triangles joined by their corners: a board, a post, a rail) a pole: the model (a log of radius 1 round its own y, from 0 to 1 up it, its first primitive's picture round it once) laid along the part's longest way, as thick as the part is across, its first primitive's picture running on along it as far as the pole is long for its girth (a fence's rails and posts). All of a piece's drawn as one mesh. Not with each_card. False if left out.", "type": "boolean", "default": False},
-        "trunk": {"description": "Each of its parts (its triangles joined by their corners: a tree's trunk, a branch) a round tube standing in for it, as thick as the part is at each height along it and shaded as the game shaded the part, in its model's first material: its picture round it once and up it from the tube's foot as far as each place's position along the game's band of its picture (this region, the way of the picture its uvs follow up it), so the picture paints the trunk once from foot to crown. The part's triangles still count as its tree's trunk, so a crown rule's limbs grow from it. Not with each_card or poles. False if left out.", "type": "boolean", "default": False},
+        "rock": {"description": "Each of its parts (its triangles joined by their corners: a rock of a pile) a finer rock standing in for it: each triangle cut into sixteen, its facets rounded towards a stone's curve and its surface made rugged by a noise of its place (a fourteenth of its size at most), its own shape, place and pile kept, in the game's own picture and uvs. Its model only lends its material. Not with each_card, poles or trunk. False if left out.", "type": "boolean", "default": False},
+        "trunk": {"description": "Each of its parts (its triangles joined by their corners: a tree's trunk, a branch) a round tube standing in for it (a part that forks, its trunk's and each branch's tubes), as thick as the part is at each height along it and shaded as the game shaded the part, in its model's first material: its picture round it once and up it from the tube's foot as far as each place's position along the game's band of its picture (this region, the way of the picture its uvs follow up it), so the picture paints the trunk once from foot to crown. The part's triangles still count as its tree's trunk, so a crown rule's limbs grow from it. Not with each_card, poles or rock. False if left out.", "type": "boolean", "default": False},
     }, ["picture", "region", "model"])}}, []))
 
 
@@ -1431,6 +1432,20 @@ add(document("datapacks", "Noktus datapack load order",
             "renamed": {"description": "The game's own list only: packs it has renamed, each old folder name to its new one. A player's list naming the old one, in load_order or defaults_seen, reads as naming the new one, in its place (noktus::packs::WithRenames).", "type": "object", "propertyNames": {"pattern": FOLDER_NAME["pattern"]}, "additionalProperties": FOLDER_NAME},
         },
         "required": ["schema_version", "load_order"],
+        "additionalProperties": False,
+    }))
+PACK_PATH = {"description": "A path in the pack, relative to its folder, / between folders (vfs::SafeRelative).", "type": "string", "pattern": "^(?!/)(?!.*(^|/)\\.\\.?(/|$))[^\\\\:]+$", "minLength": 1}
+add(document("copies", "Noktus datapack copies",
+    "<pack>/copies.json: each file of the pack that also stands at other paths, as the same picture's copies in other areas' folders, so the pack holds it once (datapacks::AddCopies, port/src/platform/datapacks.cpp; docs/PC.md, \"Game data\"). A copy is found as the file itself, unless the pack holds a file there of its own; a higher pack's file at that path wins over it, as over a file. What can't be used is said and skipped.",
+    {
+        "type": "object",
+        "properties": {
+            "schema_version": {"description": "Must be 1.", "const": 1},
+            "kind": {"description": "Must be copies.", "const": "copies"},
+            "copies": {"description": "Each file of the pack, by its path, to the other paths it stands at.", "type": "object",
+                       "propertyNames": {"pattern": PACK_PATH["pattern"]}, "additionalProperties": {"type": "array", "items": PACK_PATH, "uniqueItems": True}},
+        },
+        "required": ["schema_version", "kind", "copies"],
         "additionalProperties": False,
     }))
 VERSION = {"description": "A semantic version, as 1.2.0 or 1.2.0-rc.1 (noktus::packs::CompareVersions).", "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)*([-+][0-9A-Za-z.+-]+)?$"}
@@ -1834,6 +1849,7 @@ FILE_MATCH = {
     "grass": [f"{G}visuals/grass.json"],
     "vegetation": [f"{G}visuals/vegetation.json"],
     "datapacks": ["**/datapacks/datapacks.json"],
+    "copies": ["**/copies.json"],
     "modpack": ["**/modpack.json"],
     "mod_report": ["**/mod_report.json"],
     "lang": ["**/lang/*.json"],

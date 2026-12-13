@@ -245,6 +245,38 @@ pictures) are grass tufts and ivy, alive and withered alike. A plant whose own c
 its leaf picture in `GAME_LEAF_FILE` for its places' copies. The Treant's own leaves (its hair, `s2304`'s third picture) and the band of
 leaves under the canopy's edge stay the game's.
 
+## The forest's bark
+
+Wise Owl Forest's great trees are the game's own map geometry, bark pictures wrapped round them; their bark is painted anew rather than
+the trees replaced (`tools/vegetation/vegetation/forest.py`, the generator's `FOREST_PICTURES`), each picture at four times the game's
+detail, its normal map (green down the picture, as the data's) and occlusion map with it, at the paths of the game's picture and maps
+(docs/PC.md, "Game data"). Its layout is the game's, set down as numbers measured from the game's pictures, the painting ours:
+
+- `d02b01` and `d02b02` (d02m01's pictures 5 and 1, the trunks' bark), tiling both ways: plates of bark in long, warped cells up it
+  (`_cells`, five times taller than wide), the near-black fissures between them ragged, each plate its own shade, streaked along the grain
+  and rough with crust, pale lichen flecking the ridges; a band of fine, stippled yellow-olive moss across rows 0.12 to 0.48 (0.04 to
+  0.48), densest at 0.22 (0.25), drips running on down below it (`Moss`). The bark's brightness brought to the game's spread below its
+  moss (`FOREST_BARK_SPREAD`, its percentiles), then its mean colour matched to the picture's, (52, 45, 24) and (51, 46, 23).
+- `d02b09` (picture 8), the atlas beside them (`ForestAtlas`): two weathered planks across its top-left quarter's upper half, a log's cut
+  end and a patch of rough bark below them, bark with a dense strip of moss down columns 0.125 to 0.375 across its lower left, and its
+  right half bark with a thinner strip of moss and two long cracks; each part's mean colour matched to the game's there.
+
+Each picture has copies at other paths, in the forest's other areas, its sub-maps (`s44`, `s46`, `s84`, `s97`) and the title's demo
+(`rmdat`), found by their bytes; the pack holds each file once, the first of its paths, and its `copies.json` names the others
+(`datapacks::AddCopies`). About 12 MB in all.
+
+
+## The forest's rocks
+
+Wise Owl Forest's rock piles (the `st` frames, 10 to 16 rocks a pile, each rock about 42 triangles, the left half of the game's `d02b10`,
+d02m01's picture 9, and its copies) are the game's rocks made finer, each in its place, by a `rock` rule (`props/rock/model.gltf` lends
+its material): each part (a rock) has each triangle cut into sixteen (`crowns::RockMesh`), each point rounded towards its corners'
+tangent planes (Phong tessellation, 0.6 of the way, so the facets curve into a stone's form, the corners staying put) and pushed along
+the rock's smoothed normal by a rugged noise of its place (`Rugged`: broad bulges, sharp ridges, fine grain; a fourteenth of the rock's
+size at most), so neighbouring triangles agree and the rock stays closed; its normals smoothed over the new surface; drawn in the game's
+own picture and uvs and the maps derived from them. About 670 triangles a rock; every pile on a forest floor drawn costs nothing
+measurable (RTX 3070, 1080p). The other half of the picture is plants' cards, so the rocks' picture stays the game's for now.
+
 ## Props
 
 The same rules lay models that aren't plants where the game draws a card or a board of something solid (`props/<name>/model.gltf`, made by
@@ -300,7 +332,12 @@ the generator's `PROPS`, `tools/vegetation/vegetation/props.py`, coloured to the
   crown's painted in the trunk's mean colour, so they leave it as one). A part whose bark follows neither way along its axis closely (a
   stub shorter than it's wide, its axis across it) stays as the game drew it, the plant's other parts tubes. About 220 triangles a trunk;
   Norune facing its trees costs about 0.03 ms more on an RTX 3070 at 1080p (measured with fifteen sides). Matataki's trees (`ki`, `cube3`,
-  `obj3`, the tree house's bark strip) are their trunk and branches in one part, which one tube can't stand in for, and stay the game's.
+  `obj3`, on the tree house's bark strip, e02b02's fourth, u 0 to 0.125, v 0 to 0.5) are their trunk and branches in one part: a part that
+  forks (`crowns::ForkHeight`, the height under the lowest of 32 levels where it crosses in more than one ring) is cut across at sixteen
+  heights instead (`crowns::TrunkBranches`), each ring where a cut crosses it (its middle, its mean distance from it, as far along the
+  bark there), each linked to the nearest ring of the cut below, a run of rings one tube and each branch's starting from the ring it parts
+  from; the trunk and its branches up into the crown, in their own bark (`props/trunk_matataki`, `TrunkBark` darker and greener than
+  Norune's and lower in contrast, green moss at its foot, its mean the strip's but for its crown's shade, (42, 41, 22)).
 
 ## The document
 
@@ -332,10 +369,11 @@ them, the same way):
   plants nor fitted to a box; no level of detail, no limbs; its leaves sway with a `strand_sway` marker ("Swaying").
 - `poles` (false if left out): each of its parts (its triangles joined by their corners) a pole, the model (a log of radius 1 round its y,
   0 to 1 up it) laid along the part's longest way as thick as it is across ("Fence logs"). Not with `each_card`.
-- `trunk` (false if left out): each of its parts a round tube standing in for it, as thick as it is at each height and shaded as the
-  game's, in its model's first material up it from the part's place along the game's band (the region), still its tree's trunk for a
-  crown's limbs ("Round trunks"). Not with
-  `each_card` or `poles`.
+- `trunk` (false if left out): each of its parts a round tube standing in for it (a part that forks, its trunk's and each branch's), as
+  thick as it is at each height and shaded as the game's, in its model's first material up it from the part's place along the game's band
+  (the region), still its tree's trunk for a crown's limbs ("Round trunks"). Not with `each_card`, `poles` or `rock`.
+- `rock` (false if left out): each of its parts a finer rock standing in for it, its shape, place and pile kept, in the game's picture
+  and uvs ("The forest's rocks"). Not with `each_card`, `poles` or `trunk`.
 - `model`: a glTF from the data's root, a pack's own, +y up: the node `lod0` (its leaves) at least; `lod1` if it has one; `lod0_limbs` and
   `lod1_limbs`, the limbs drawn where the tree's trunk isn't found; `lobe` markers for limbs grown from it, and the limbs' material that of
   `lod0_limbs`; a `hub` marker for a crown set on its trunk's top; a `leaves` marker for leaves that are strips radiating from its y axis

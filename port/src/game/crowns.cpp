@@ -1158,6 +1158,191 @@ std::vector<StrandDraw> Trunks(const Made &made, std::span<const TrunkShape> tru
     return out;
 }
 
+namespace {
+
+// A smooth noise of a place, 0 to 1 (values at a lattice's corners, hashed, blended smoothly between): the same place the same everywhere.
+float LatticeNoise(const std::array<float, 3> &p) {
+    const auto hash = [](int x, int y, int z) {
+        std::uint32_t h = static_cast<std::uint32_t>(x) * 73856093u ^ static_cast<std::uint32_t>(y) * 19349663u ^ static_cast<std::uint32_t>(z) * 83492791u;
+        h ^= h >> 13;
+        h *= 0x5bd1e995u;
+        h ^= h >> 15;
+        return static_cast<float>(h & 0xFFFFFFu) / static_cast<float>(0xFFFFFFu);
+    };
+    const std::array<float, 3> f = {std::floor(p[0]), std::floor(p[1]), std::floor(p[2])};
+    const std::array<int, 3>   i = {static_cast<int>(f[0]), static_cast<int>(f[1]), static_cast<int>(f[2])};
+    std::array<float, 3>       t{};
+    for (std::size_t k = 0; k < 3; k++) {
+        const float x = p[k] - f[k];
+        t[k] = x * x * (3.0f - 2.0f * x);
+    }
+    float value = 0.0f;
+    for (int dz = 0; dz < 2; dz++) {
+        for (int dy = 0; dy < 2; dy++) {
+            for (int dx = 0; dx < 2; dx++) {
+                const float w = (dx ? t[0] : 1.0f - t[0]) * (dy ? t[1] : 1.0f - t[1]) * (dz ? t[2] : 1.0f - t[2]);
+                value += w * hash(i[0] + dx, i[1] + dy, i[2] + dz);
+            }
+        }
+    }
+    return value;
+}
+
+// A rock's ruggedness at a place, -1 to 1: broad bulges and hollows, sharp ridges between them, finer grain over all.
+float Rugged(const std::array<float, 3> &p) {
+    const auto at = [&](float scale, float offset) { return LatticeNoise({p[0] * scale + offset, p[1] * scale + offset * 1.7f, p[2] * scale - offset}); };
+    const float broad = at(1.0f, 0.0f) * 2.0f - 1.0f;
+    const float ridges = 1.0f - std::abs(at(2.3f, 11.0f) * 2.0f - 1.0f);
+    const float grain = at(6.1f, 37.0f) * 2.0f - 1.0f;
+    return std::clamp(0.55f * broad + 0.35f * (ridges * 2.0f - 1.0f) + 0.15f * grain, -1.0f, 1.0f);
+}
+
+} // namespace
+
+// How far a rock's facets are rounded towards a stone's curve (Phong tessellation's alpha): most of the way.
+constexpr float kRockRound = 0.6f;
+
+data::pack_models::Primitive RockMesh(std::span<const RockPart> parts, int levels) {
+    data::pack_models::Primitive mesh;
+    const int  n = 1 << std::clamp(levels, 0, 4);
+    const auto key = [](const std::array<float, 3> &p) {
+        return std::array<long, 3>{std::lround(p[0] * 100.0f), std::lround(p[1] * 100.0f), std::lround(p[2] * 100.0f)};
+    };
+    const bool shaded = !parts.empty() && std::ranges::all_of(parts, [](const RockPart &part) { return !part.colours.empty(); });
+    for (const RockPart &part : parts) {
+        if (part.positions.size() < 3) {
+            continue;
+        }
+        // Its size (its box's longest side) sets how rugged and how fine: a fourteenth of it at most, its bulges a third of it across.
+        std::array<float, 3> low = part.positions.front(), high = part.positions.front();
+        for (const auto &p : part.positions) {
+            for (std::size_t k = 0; k < 3; k++) {
+                low[k] = std::min(low[k], p[k]);
+                high[k] = std::max(high[k], p[k]);
+            }
+        }
+        const float size = std::max({high[0] - low[0], high[1] - low[1], high[2] - low[2], 1e-3f});
+        const float depth = size / 14.0f;
+        const float scale = 3.0f / size;
+        // Each corner's normal the mean of the part's normals at its place, so triangles meeting there push it alike.
+        std::map<std::array<long, 3>, std::array<float, 3>> smooth;
+        for (std::size_t v = 0; v < part.positions.size(); v++) {
+            auto &sum = smooth[key(part.positions[v])];
+            for (std::size_t k = 0; k < 3; k++) {
+                sum[k] += v < part.normals.size() ? part.normals[v][k] : 0.0f;
+            }
+        }
+        const auto        first = static_cast<std::uint32_t>(mesh.positions.size());
+        const std::size_t first_index = mesh.indices.size();
+        for (std::size_t t = 0; t + 2 < part.positions.size(); t += 3) {
+            const std::array<std::size_t, 3> c = {t, t + 1, t + 2};
+            std::array<std::array<float, 3>, 3> normal{};
+            for (std::size_t k = 0; k < 3; k++) {
+                normal[k] = Unit(smooth[key(part.positions[c[k]])], {0.0f, 1.0f, 0.0f});
+            }
+            const auto base = static_cast<std::uint32_t>(mesh.positions.size());
+            for (int i = 0; i <= n; i++) {
+                for (int j = 0; j <= n - i; j++) {
+                    const float b1 = static_cast<float>(i) / static_cast<float>(n), b2 = static_cast<float>(j) / static_cast<float>(n);
+                    const float b0 = 1.0f - b1 - b2;
+                    std::array<float, 3> at{}, way{};
+                    std::array<float, 2> uv{};
+                    std::array<float, 4> colour{};
+                    for (std::size_t k = 0; k < 3; k++) {
+                        at[k] = b0 * part.positions[c[0]][k] + b1 * part.positions[c[1]][k] + b2 * part.positions[c[2]][k];
+                        way[k] = b0 * normal[0][k] + b1 * normal[1][k] + b2 * normal[2][k];
+                    }
+                    for (std::size_t k = 0; k < 2; k++) {
+                        uv[k] = b0 * part.uvs[c[0]][k] + b1 * part.uvs[c[1]][k] + b2 * part.uvs[c[2]][k];
+                    }
+                    way = Unit(way, normal[0]);
+                    // Rounded (Phong tessellation): the point drawn towards each corner's tangent plane, by how near that corner it lies,
+                    // so the game's flat facets curve into a stone's form; this leaves the corners where they were (the push below moves
+                    // them too), and an edge's points depend on its own two corners alone, so neighbours agree.
+                    std::array<float, 3> round{};
+                    const std::array<float, 3> weight = {b0, b1, b2};
+                    for (std::size_t k = 0; k < 3; k++) {
+                        const auto &p = part.positions[c[k]];
+                        const float off = (at[0] - p[0]) * normal[k][0] + (at[1] - p[1]) * normal[k][1] + (at[2] - p[2]) * normal[k][2];
+                        for (std::size_t d = 0; d < 3; d++) {
+                            round[d] += weight[k] * (at[d] - off * normal[k][d]);
+                        }
+                    }
+                    for (std::size_t d = 0; d < 3; d++) {
+                        at[d] += kRockRound * (round[d] - at[d]);
+                    }
+                    const float push = depth * Rugged({at[0] * scale, at[1] * scale, at[2] * scale});
+                    mesh.positions.push_back({at[0] + way[0] * push, at[1] + way[1] * push, at[2] + way[2] * push});
+                    mesh.normals.push_back(way);
+                    mesh.uvs.push_back(uv);
+                    if (shaded) {
+                        for (std::size_t k = 0; k < 4; k++) {
+                            colour[k] = b0 * part.colours[c[0]][k] + b1 * part.colours[c[1]][k] + b2 * part.colours[c[2]][k];
+                        }
+                        mesh.colours.push_back(colour);
+                    }
+                }
+            }
+            // The grid's rows: row i has n - i + 1 points, from the triangle's first corner towards its second.
+            const auto at = [&](int i, int j) {
+                std::uint32_t index = base;
+                for (int r = 0; r < i; r++) {
+                    index += static_cast<std::uint32_t>(n - r + 1);
+                }
+                return index + static_cast<std::uint32_t>(j);
+            };
+            for (int i = 0; i < n; i++) {
+                for (int j = 0; j < n - i; j++) {
+                    mesh.indices.insert(mesh.indices.end(), {at(i, j), at(i + 1, j), at(i, j + 1)});
+                    if (j + 1 < n - i) {
+                        mesh.indices.insert(mesh.indices.end(), {at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)});
+                    }
+                }
+            }
+        }
+        // Normals over the new surface: each place's the mean of the faces round it, wherever its copies are.
+        std::map<std::array<long, 3>, std::array<float, 3>> faces;
+        for (std::size_t i = first; i < mesh.positions.size(); i++) {
+            faces.try_emplace(key(mesh.positions[i]));
+        }
+        for (std::size_t i = first_index; i + 2 < mesh.indices.size(); i += 3) {
+            const auto &a = mesh.positions[mesh.indices[i]];
+            const auto &b = mesh.positions[mesh.indices[i + 1]];
+            const auto &cc = mesh.positions[mesh.indices[i + 2]];
+            const std::array<float, 3> face = Cross({b[0] - a[0], b[1] - a[1], b[2] - a[2]}, {cc[0] - a[0], cc[1] - a[1], cc[2] - a[2]});
+            for (const std::uint32_t v : {mesh.indices[i], mesh.indices[i + 1], mesh.indices[i + 2]}) {
+                auto &sum = faces[key(mesh.positions[v])];
+                for (std::size_t k = 0; k < 3; k++) {
+                    sum[k] += face[k];
+                }
+            }
+        }
+        for (std::size_t i = first; i < mesh.positions.size(); i++) {
+            mesh.normals[i] = Unit(faces[key(mesh.positions[i])], mesh.normals[i]);
+        }
+    }
+    return mesh;
+}
+
+// A rock rule's parts made finer (Rule::rock, RockMesh), in its model's first material and the game's own picture (texture) and uvs.
+std::vector<StrandDraw> Rocks(const Made &made, std::span<const RockPart> rocks, const std::string &texture) {
+    std::vector<StrandDraw> out;
+    if (!made.model || rocks.empty()) {
+        return out;
+    }
+    data::pack_models::Primitive mesh = RockMesh(rocks, 2);
+    for (const data::pack_models::Mesh &model_mesh : made.model->meshes) {
+        if (!model_mesh.skin && made.model->nodes[model_mesh.node].name == "lod0" && !model_mesh.primitives.empty()) {
+            mesh.material = model_mesh.primitives.front().material;
+            break;
+        }
+    }
+    if (auto drawing = game::pack_model_draw::Extra(made.near, std::move(mesh), texture.empty() ? std::nullopt : std::optional<std::string>(texture))) {
+        out.push_back({.drawing = std::move(drawing), .leaves = false});
+    }
+    return out;
+}
+
 void SetRules(std::vector<Rule> rules) {
     const std::scoped_lock guard(g_lock);
     g_rules = std::move(rules);
@@ -1664,6 +1849,231 @@ std::optional<TrunkShape> TrunkOf(std::span<const std::array<float, 3>> corners,
     return shape;
 }
 
+float ForkHeight(std::span<const std::array<float, 3>> corners) {
+    if (corners.size() < 3) {
+        return std::numeric_limits<float>::infinity();
+    }
+    float low = std::numeric_limits<float>::max(), high = std::numeric_limits<float>::lowest();
+    for (const auto &p : corners) {
+        low = std::min(low, p[1]);
+        high = std::max(high, p[1]);
+    }
+    const auto place = [](const std::array<float, 3> &p) {
+        return std::array<long, 3>{std::lround(p[0] * 100.0f), std::lround(p[1] * 100.0f), std::lround(p[2] * 100.0f)};
+    };
+    using Edge = std::array<long, 6>;
+    const auto edge = [&](const std::array<float, 3> &a, const std::array<float, 3> &b) {
+        const auto pa = place(a), pb = place(b);
+        return pa < pb ? Edge{pa[0], pa[1], pa[2], pb[0], pb[1], pb[2]} : Edge{pb[0], pb[1], pb[2], pa[0], pa[1], pa[2]};
+    };
+    constexpr int kLevels = 32;
+    for (int level = 2; level < kLevels - 1; level++) {
+        const float y = low + (high - low) * static_cast<float>(level) / static_cast<float>(kLevels);
+        // The edges crossing the level, each triangle across it joining its two: a ring for each loop they make.
+        std::map<Edge, Edge> parent;
+        const std::function<Edge(const Edge &)> root = [&](const Edge &e) {
+            Edge &up = parent[e];
+            if (up == e) {
+                return e;
+            }
+            up = root(up);
+            return up;
+        };
+        for (std::size_t t = 0; t + 2 < corners.size(); t += 3) {
+            std::vector<Edge> crossing;
+            for (std::size_t k = 0; k < 3; k++) {
+                const auto &a = corners[t + k], &b = corners[t + (k + 1) % 3];
+                if ((a[1] < y) != (b[1] < y)) {
+                    crossing.push_back(edge(a, b));
+                }
+            }
+            for (const Edge &e : crossing) {
+                parent.try_emplace(e, e);
+            }
+            if (crossing.size() == 2) {
+                parent[root(crossing[0])] = root(crossing[1]);
+            }
+        }
+        std::set<Edge> rings;
+        for (const auto &[e, up] : parent) {
+            rings.insert(root(e));
+        }
+        if (rings.size() > 1) {
+            return low + (high - low) * static_cast<float>(level - 1) / static_cast<float>(kLevels);
+        }
+    }
+    return std::numeric_limits<float>::infinity();
+}
+
+std::vector<TrunkShape> TrunkBranches(std::span<const std::array<float, 3>> corners, std::span<const std::array<float, 2>> uvs,
+                                      std::span<const std::array<float, 4>> colours) {
+    std::vector<TrunkShape> out;
+    if (corners.size() < 3 || uvs.size() != corners.size() || (!colours.empty() && colours.size() != corners.size())) {
+        return out;
+    }
+    float low = std::numeric_limits<float>::max(), high = std::numeric_limits<float>::lowest();
+    for (const auto &p : corners) {
+        low = std::min(low, p[1]);
+        high = std::max(high, p[1]);
+    }
+    if (!(high > low)) {
+        return out;
+    }
+    // The bark's way along it: the uv that changes with height.
+    double my = 0, mu = 0, mv = 0;
+    for (std::size_t i = 0; i < corners.size(); i++) {
+        my += corners[i][1], mu += uvs[i][0], mv += uvs[i][1];
+    }
+    const auto count = static_cast<double>(corners.size());
+    my /= count, mu /= count, mv /= count;
+    double yu = 0, yv = 0, yy = 0, uu = 0, vv = 0;
+    for (std::size_t i = 0; i < corners.size(); i++) {
+        const double dy = corners[i][1] - my, du = uvs[i][0] - mu, dv = uvs[i][1] - mv;
+        yu += dy * du, yv += dy * dv, yy += dy * dy, uu += du * du, vv += dv * dv;
+    }
+    const bool        along_u = std::abs(yu) / std::sqrt(std::max(yy * uu, 1e-12)) >= std::abs(yv) / std::sqrt(std::max(yy * vv, 1e-12));
+    const std::size_t along_k = along_u ? 0 : 1;
+    const auto        place = [](const std::array<float, 3> &p) {
+        return std::array<long, 3>{std::lround(p[0] * 100.0f), std::lround(p[1] * 100.0f), std::lround(p[2] * 100.0f)};
+    };
+    using Edge = std::array<long, 6>;
+    constexpr int kLevels = 16;
+    // Each cut's rings, from just over its foot to just under its top (a cut exactly through a ring of corners finds each one twice).
+    std::vector<std::vector<TrunkShape::Ring>> levels(kLevels);
+    for (int level = 0; level < kLevels; level++) {
+        const float y = low + (high - low) * (0.02f + 0.96f * static_cast<float>(level) / static_cast<float>(kLevels - 1));
+        struct Crossing {
+            std::array<float, 3> at;
+            float                along;
+            std::array<float, 4> colour;
+        };
+        std::map<Edge, Crossing> crossings;
+        std::map<Edge, int>      crossed_by; // how many triangles across the cut share it: two on a closed ring
+        std::map<Edge, Edge>     parent;
+        const std::function<Edge(const Edge &)> root = [&](const Edge &e) {
+            Edge &up = parent[e];
+            return up == e ? e : (up = root(up));
+        };
+        for (std::size_t t = 0; t + 2 < corners.size(); t += 3) {
+            std::vector<Edge> crossing;
+            for (std::size_t k = 0; k < 3; k++) {
+                const std::size_t a = t + k, b = t + (k + 1) % 3;
+                if ((corners[a][1] < y) == (corners[b][1] < y)) {
+                    continue;
+                }
+                const auto pa = place(corners[a]), pb = place(corners[b]);
+                const Edge e = pa < pb ? Edge{pa[0], pa[1], pa[2], pb[0], pb[1], pb[2]} : Edge{pb[0], pb[1], pb[2], pa[0], pa[1], pa[2]};
+                const float s = (y - corners[a][1]) / (corners[b][1] - corners[a][1]);
+                Crossing found{.at = {corners[a][0] + s * (corners[b][0] - corners[a][0]), y, corners[a][2] + s * (corners[b][2] - corners[a][2])},
+                               .along = uvs[a][along_k] + s * (uvs[b][along_k] - uvs[a][along_k]),
+                               .colour = {1.0f, 1.0f, 1.0f, 1.0f}};
+                for (std::size_t c = 0; c < 4 && !colours.empty(); c++) {
+                    found.colour[c] = colours[a][c] + s * (colours[b][c] - colours[a][c]);
+                }
+                crossings.try_emplace(e, found);
+                crossed_by[e]++;
+                parent.try_emplace(e, e);
+                crossing.push_back(e);
+            }
+            if (crossing.size() == 2) {
+                parent[root(crossing[0])] = root(crossing[1]);
+            }
+        }
+        std::map<Edge, std::vector<const Crossing *>> loops;
+        std::set<Edge>                               open;
+        for (const auto &[e, crossing] : crossings) {
+            loops[root(e)].push_back(&crossing);
+            if (crossed_by[e] != 2) {
+                open.insert(root(e));
+            }
+        }
+        for (const auto &[loop, points] : loops) {
+            // Only a closed ring: a branch lying near level, or an open tip cut aslant, is crossed in long open chains, no girth to read.
+            if (points.size() < 3 || open.contains(loop)) {
+                continue;
+            }
+            TrunkShape::Ring ring;
+            std::array<double, 4> colour{};
+            double along = 0.0;
+            for (const Crossing *p : points) {
+                for (std::size_t k = 0; k < 3; k++) {
+                    ring.at[k] += p->at[k] / static_cast<float>(points.size());
+                }
+                along += p->along;
+                for (std::size_t c = 0; c < 4; c++) {
+                    colour[c] += p->colour[c];
+                }
+            }
+            double distance = 0.0;
+            for (const Crossing *p : points) {
+                distance += std::hypot(p->at[0] - ring.at[0], p->at[2] - ring.at[2]);
+            }
+            ring.radius = static_cast<float>(distance / static_cast<double>(points.size()));
+            ring.along = static_cast<float>(along / static_cast<double>(points.size()));
+            for (std::size_t c = 0; c < 4; c++) {
+                ring.colour[c] = static_cast<float>(colour[c] / static_cast<double>(points.size()));
+            }
+            ring.colour[3] = 1.0f;
+            levels[static_cast<std::size_t>(level)].push_back(ring);
+        }
+    }
+    // Each ring linked to the nearest of the cut below; a ring the only one linked to its parent carries on its tube, else starts a branch
+    // there, from its parent's ring.
+    std::vector<std::vector<int>> tube_of(kLevels);
+    for (int level = 0; level < kLevels; level++) {
+        auto &rings = levels[static_cast<std::size_t>(level)];
+        tube_of[static_cast<std::size_t>(level)].assign(rings.size(), -1);
+        std::vector<int> link(rings.size(), -1);
+        std::map<int, int> children;
+        if (level > 0) {
+            const auto &below = levels[static_cast<std::size_t>(level - 1)];
+            for (std::size_t r = 0; r < rings.size(); r++) {
+                float nearest = std::numeric_limits<float>::max();
+                for (std::size_t b = 0; b < below.size(); b++) {
+                    const float d = std::hypot(rings[r].at[0] - below[b].at[0], rings[r].at[2] - below[b].at[2]);
+                    if (d < nearest) {
+                        nearest = d;
+                        link[r] = static_cast<int>(b);
+                    }
+                }
+                if (link[r] >= 0) {
+                    children[link[r]]++;
+                }
+            }
+        }
+        for (std::size_t r = 0; r < rings.size(); r++) {
+            const int from = link[r];
+            if (from >= 0) {
+                // A cut across a leaning branch is an ellipse, as long the way it leans as its width over the lean's cosine: its girth back
+                // from the mean distance, by the slant up from its parent's ring.
+                const auto &below = levels[static_cast<std::size_t>(level - 1)][static_cast<std::size_t>(from)];
+                const std::array<float, 3> up = {levels[static_cast<std::size_t>(level)][r].at[0] - below.at[0], levels[static_cast<std::size_t>(level)][r].at[1] - below.at[1],
+                                                 levels[static_cast<std::size_t>(level)][r].at[2] - below.at[2]};
+                const float length = std::hypot(up[0], up[1], up[2]);
+                const float cosine = length > 1e-6f ? std::clamp(up[1] / length, 0.2f, 1.0f) : 1.0f;
+                levels[static_cast<std::size_t>(level)][r].radius *= 2.0f * cosine / (1.0f + cosine);
+            }
+            if (from >= 0 && children[from] == 1 && tube_of[static_cast<std::size_t>(level - 1)][static_cast<std::size_t>(from)] >= 0) {
+                const int tube = tube_of[static_cast<std::size_t>(level - 1)][static_cast<std::size_t>(from)];
+                out[static_cast<std::size_t>(tube)].rings.push_back(rings[r]);
+                tube_of[static_cast<std::size_t>(level)][r] = tube;
+                continue;
+            }
+            TrunkShape tube;
+            tube.along_u = along_u;
+            tube.shaded = !colours.empty();
+            if (from >= 0) {
+                tube.rings.push_back(levels[static_cast<std::size_t>(level - 1)][static_cast<std::size_t>(from)]);
+            }
+            tube.rings.push_back(rings[r]);
+            tube_of[static_cast<std::size_t>(level)][r] = static_cast<int>(out.size());
+            out.push_back(std::move(tube));
+        }
+    }
+    std::erase_if(out, [](const TrunkShape &tube) { return tube.rings.size() < 2; });
+    return out;
+}
+
 // A trunk rule's parts (Rule::trunk), from their triangles: those sharing a corner's place one part, each its tube (TrunkOf); the
 // triangles of a part that can't be read put in left, to stay as the game drew them.
 std::vector<TrunkShape> TrunkParts(const render::Draw3DVisual &visual, std::span<const std::array<std::uint32_t, 3>> corners, std::span<const std::size_t> members,
@@ -1711,11 +2121,67 @@ std::vector<TrunkShape> TrunkParts(const render::Draw3DVisual &visual, std::span
     }
     std::vector<TrunkShape> out;
     for (const auto &[root_of, part_of] : of_part) {
+        // A trunk parting into branches (Matataki's) its trunk's and each branch's tubes, from cuts across it (TrunkBranches): its triangles
+        // stay its tree's trunk for the crown's limbs, which grow from their tips.
+        if (std::isfinite(ForkHeight(part_of.points))) {
+            std::vector<TrunkShape> branches = TrunkBranches(part_of.points, part_of.uvs, part_of.colours);
+            if (branches.empty()) {
+                left.insert(part_of.members.begin(), part_of.members.end());
+            }
+            for (TrunkShape &branch : branches) {
+                out.push_back(std::move(branch));
+            }
+            continue;
+        }
         if (std::optional<TrunkShape> shape = TrunkOf(part_of.points, part_of.uvs, part_of.colours)) {
             out.push_back(std::move(*shape));
         } else {
             left.insert(part_of.members.begin(), part_of.members.end());
         }
+    }
+    return out;
+}
+
+// A rock rule's parts (Rule::rock), from their triangles: those sharing a corner's place one part (a rock of a pile).
+std::vector<RockPart> RockParts(const render::Draw3DVisual &visual, std::span<const std::array<std::uint32_t, 3>> corners, std::span<const std::size_t> members) {
+    std::vector<std::size_t> part(members.size());
+    std::iota(part.begin(), part.end(), std::size_t{0});
+    const auto root = [&](std::size_t i) {
+        while (part[i] != i) {
+            i = part[i] = part[part[i]];
+        }
+        return i;
+    };
+    const auto place = [&](std::uint32_t v) {
+        const float *p = visual.vertices[v].position;
+        return std::array<long, 3>{std::lround(p[0] * 100.0f), std::lround(p[1] * 100.0f), std::lround(p[2] * 100.0f)};
+    };
+    std::map<std::array<long, 3>, std::size_t> first_at;
+    for (std::size_t i = 0; i < members.size(); i++) {
+        for (const std::uint32_t v : corners[members[i]]) {
+            const auto [found, made] = first_at.try_emplace(place(v), i);
+            if (!made) {
+                part[root(i)] = root(found->second);
+            }
+        }
+    }
+    std::map<std::size_t, RockPart> of_part;
+    for (std::size_t i = 0; i < members.size(); i++) {
+        RockPart &rock = of_part[root(i)];
+        for (const std::uint32_t v : corners[members[i]]) {
+            const auto &vertex = visual.vertices[v];
+            rock.positions.push_back({vertex.position[0], vertex.position[1], vertex.position[2]});
+            rock.normals.push_back({vertex.normal[0], vertex.normal[1], vertex.normal[2]});
+            rock.uvs.push_back({vertex.uv[0], vertex.uv[1]});
+            if (visual.vertex_colour) {
+                rock.colours.push_back({static_cast<float>(vertex.color[0]) / 128.0f, static_cast<float>(vertex.color[1]) / 128.0f,
+                                        static_cast<float>(vertex.color[2]) / 128.0f, static_cast<float>(vertex.color[3]) / 128.0f});
+            }
+        }
+    }
+    std::vector<RockPart> out;
+    for (auto &[root_of, rock] : of_part) {
+        out.push_back(std::move(rock));
     }
     return out;
 }
@@ -1808,6 +2274,7 @@ std::vector<Tree> SplitCards(render::Draw3DVisual &visual, std::span<const Rule>
     std::vector<Box>              cards;
     std::vector<int>              card_rule;
     std::vector<std::array<std::uint32_t, 3>> card_corners; // its vertices
+    std::vector<std::string>      card_texture; // its strip's texture, by the game's name (the strips are rebuilt before it's wanted)
     for (std::size_t s = 0; s < visual.strips.size(); s++) {
         const render::Draw3DStrip &strip = visual.strips[s];
         for (std::uint32_t i = strip.first_index; i + 2 < strip.first_index + strip.index_count; i += 3) {
@@ -1833,6 +2300,7 @@ std::vector<Tree> SplitCards(render::Draw3DVisual &visual, std::span<const Rule>
             cards.push_back(box);
             card_rule.push_back(rule);
             card_corners.push_back({corner[0], corner[1], corner[2]});
+            card_texture.push_back(strip.texture_name);
         }
     }
     if (cards.empty()) {
@@ -1851,7 +2319,7 @@ std::vector<Tree> SplitCards(render::Draw3DVisual &visual, std::span<const Rule>
     // An each_card rule's cards are one group, apart from every other rule's: each is laid along by itself, all drawn together.
     const auto each = [&](std::size_t c) {
         const Rule &rule = rules[static_cast<std::size_t>(card_rule[c])];
-        return rule.each_card || rule.poles || rule.trunk;
+        return rule.each_card || rule.poles || rule.trunk || rule.rock;
     };
     std::map<int, int> first_of_rule;
     for (std::size_t c = 0; c < cards.size(); c++) {
@@ -1905,7 +2373,7 @@ std::vector<Tree> SplitCards(render::Draw3DVisual &visual, std::span<const Rule>
         const float wide = std::max(tree.high[0] - tree.low[0], tree.high[2] - tree.low[2]);
         const bool  joined = std::ranges::any_of(votes[r], [&](const auto &vote) { return !rules[static_cast<std::size_t>(vote.first)].only_joining; });
         const Rule &rule = rules[static_cast<std::size_t>(tree.rule)];
-        if (!rule.each_card && !rule.poles && !rule.trunk && (tree.high[1] - tree.low[1] < kFlatShare * wide || !joined)) {
+        if (!rule.each_card && !rule.poles && !rule.trunk && !rule.rock && (tree.high[1] - tree.low[1] < kFlatShare * wide || !joined)) {
             flat.insert(r);
         }
     }
@@ -1989,7 +2457,10 @@ std::vector<Tree> SplitCards(render::Draw3DVisual &visual, std::span<const Rule>
         }
         const int best = best_of[r];
         tree.rule = best;
-        if (best >= 0 && rules[static_cast<std::size_t>(best)].trunk) {
+        if (best >= 0 && rules[static_cast<std::size_t>(best)].rock) {
+            tree.rocks = RockParts(visual, card_corners, members_of[r]);
+            tree.texture = card_texture[members_of[r].front()];
+        } else if (best >= 0 && rules[static_cast<std::size_t>(best)].trunk) {
             tree.trunks = std::move(trunks_of[r]);
         } else if (best >= 0 && rules[static_cast<std::size_t>(best)].poles) {
             tree.poles = PoleParts(visual, card_corners, members_of[r]);
@@ -2070,7 +2541,7 @@ void Find(render::Draw3DVisual &visual) {
     for (std::size_t t = 0; t < trees.size(); t++) {
         const Tree &tree = trees[t];
         const Rule &rule = usable[static_cast<std::size_t>(tree.rule)];
-        if (rule.trunk || rule.poles) {
+        if (rule.trunk || rule.poles || rule.rock) {
             Matrix identity{};
             identity[0] = identity[5] = identity[10] = identity[15] = 1.0f;
             crowns->trees.push_back({.made = MadeFor(rule.model),
@@ -2081,13 +2552,15 @@ void Find(render::Draw3DVisual &visual) {
                                      .low = tree.low,
                                      .high = tree.high,
                                      .part = static_cast<std::int32_t>(t),
-                                     .strands = tree.trunks.empty() ? Poles(*MadeFor(rule.model), tree.poles)
-                                                                    : Trunks(*MadeFor(rule.model), tree.trunks, rule.region)});
+                                     .strands = rule.rock    ? Rocks(*MadeFor(rule.model), tree.rocks, tree.texture)
+                                                : rule.trunk ? Trunks(*MadeFor(rule.model), tree.trunks, rule.region)
+                                                             : Poles(*MadeFor(rule.model), tree.poles)});
             crowns->trees.back().strand = true;
             crowns->trees.back().shown = !crowns->trees.back().strands.empty(); // none made: the game's parts stay
             if (Tracing()) {
-                std::println(stderr, "crowns: {} {} of {} ({:.2f} {:.2f} {:.2f} {:.2f})", tree.trunks.empty() ? tree.poles.size() : tree.trunks.size(),
-                             tree.trunks.empty() ? "poles" : "trunks", rule.picture, rule.region[0],
+                std::println(stderr, "crowns: {} {} of {} ({:.2f} {:.2f} {:.2f} {:.2f})",
+                             rule.rock ? tree.rocks.size() : rule.trunk ? tree.trunks.size() : tree.poles.size(),
+                             rule.rock ? "rocks" : rule.trunk ? "trunks" : "poles", rule.picture, rule.region[0],
                              rule.region[1], rule.region[2], rule.region[3]);
                 for (const TrunkShape &shape : tree.trunks) {
                     std::println(stderr, "crowns:   a trunk of {} rings, {} along, {}, its foot's radius {:.2f} colour {:.2f}", shape.rings.size(),

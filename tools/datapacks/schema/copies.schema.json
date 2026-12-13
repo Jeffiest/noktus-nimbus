@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/copies.schema.json",
+  "title": "Noktus datapack copies",
+  "description": "<pack>/copies.json: each file of the pack that also stands at other paths, as the same picture's copies in other areas' folders, so the pack holds it once (datapacks::AddCopies, port/src/platform/datapacks.cpp; docs/PC.md, \"Game data\"). A copy is found as the file itself, unless the pack holds a file there of its own; a higher pack's file at that path wins over it, as over a file. What can't be used is said and skipped.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "description": "Must be 1.",
+      "const": 1
+    },
+    "kind": {
+      "description": "Must be copies.",
+      "const": "copies"
+    },
+    "copies": {
+      "description": "Each file of the pack, by its path, to the other paths it stands at.",
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^(?!/)(?!.*(^|/)\\.\\.?(/|$))[^\\\\:]+$"
+      },
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "description": "A path in the pack, relative to its folder, / between folders (vfs::SafeRelative).",
+          "type": "string",
+          "pattern": "^(?!/)(?!.*(^|/)\\.\\.?(/|$))[^\\\\:]+$",
+          "minLength": 1,
+          "patternErrorMessage": "Should be a path in the pack, relative to its folder, / between folders (vfs::SafeRelative)."
+        },
+        "uniqueItems": true
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "kind",
+    "copies"
+  ],
+  "additionalProperties": false
+}

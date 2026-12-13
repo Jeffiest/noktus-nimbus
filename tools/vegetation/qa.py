@@ -37,6 +37,8 @@ ROLES = {
     'rope_rail': ('Modular / Repeated Prop, one length of a rope', 50),  # eight lengths a card, 96
     'rope_strand': ('Modular / Repeated Prop, one length of a rope', 50),  # one length a strip
     'trunk': ('Material carrier, never drawn', 50),  # a trunk rule's tubes are built at run time, 24 triangles a ring
+    'trunk_matataki': ('Material carrier, never drawn', 50),
+    'rock': ('Material carrier, never drawn', 50),  # a rock rule's rocks are the game's made finer at run time, sixteen triangles a triangle
 }
 
 COMPONENT = {5120: 'b', 5121: 'B', 5122: 'h', 5123: 'H', 5125: 'I', 5126: 'f'}

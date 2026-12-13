@@ -23,7 +23,9 @@ from vegetation.strand import (HangingMoss, IvyCards, IvyLeaf, IvyPatch, MossTre
                                paint_ivy_leaves, paint_moss_tress, spray, twisted_vine)
 from vegetation.canopy import CanopyPatch, canopy_patch, masses  # noqa: E402
 from vegetation.tree import Crown, _tube, crown  # noqa: E402
-from vegetation.props import Chain, Iron, Lashing, Log, Rope, Wood, chain, lashing, log, paint_iron, paint_log_end, paint_log_sides, paint_rope, paint_trunk_bark, rope_length, TrunkBark  # noqa: E402
+from vegetation.props import Chain, Iron, Lashing, Log, Rope, Wood, chain, lashing, log, paint_iron, paint_log_end, paint_log_sides, paint_plain, paint_rope, paint_trunk_bark, rope_length, TrunkBark  # noqa: E402
+from vegetation.forest import ForestAtlas, ForestBark, Moss, paint_forest_atlas, paint_forest_bark  # noqa: E402
+from vegetation.colour import linear_to_srgb, srgb_to_linear  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 PACK = ROOT / 'port' / 'datapacks' / 'high_detail_meshes'
@@ -334,6 +336,18 @@ PROPS = {
     # of twelve sides as thick as it is at each height, in this bark (TrunkBark: the band of the game's tree picture they showed,
     # painted anew, its mossy foot and the crown's shade kept): the picture once up the trunk, round it once. Its mesh, a short length of
     # tube, is never drawn.
+    # Wise Owl Forest's rocks (the "st" frames' piles, the left half of the game's d02b10), a rock rule making each finer in the game's own
+    # picture and uvs: this model only lends it its material, rough as stone. Its mesh, a short length of tube, is never drawn.
+    'rock': {'build': lambda seed: (lambda mesh, note: ([mesh], note))(*rope_length()),
+             'materials': [('stone', lambda seed: paint_plain(seed, 0.85))],
+             'seeds': {'shape': 41, 'paint': 43}},
+    # Matataki's trees' trunks (the "ki", "cube3" and "obj3" frames on the tree house's bark strip, e02b02's fourth, u 0 to 0.125, v 0 to
+    # 0.5), a trunk rule rounding each up to where it parts into the branches inside its crown: its own bark, the strip painted anew,
+    # darker and greener than Norune's and lower in contrast, green moss over its foot.
+    'trunk_matataki': {'build': lambda seed: (lambda mesh, note: ([mesh], note))(*rope_length()),
+                       'materials': [('bark', lambda seed: paint_trunk_bark(seed, TrunkBark(light=(124, 112, 86), dark=(16, 14, 10), moss=(84, 118, 40),
+                                                                                         foot=0.22)))],
+                       'seeds': {'shape': 45, 'paint': 47}},
     'trunk': {'build': lambda seed: (lambda mesh, note: ([mesh], note))(*rope_length()),
               'materials': [('bark', lambda seed: paint_trunk_bark(seed, TrunkBark()))],
               'seeds': {'shape': 31, 'paint': 37}},
@@ -362,10 +376,12 @@ GAME_PROP_MEAN = {
     # Norune's trunks' band of its tree picture (e01t01's seventeenth, u 0 to 0.5 and v 0.355 to 0.485) but for its last eighth, the crown's
     # shade, which the renderer casts.
     'trunk': ('model_bark_color.png', (106, 97, 64)),
+    # Matataki's trunks' bark strip but for its last quarter, the crown's shade.
+    'trunk_matataki': ('model_bark_color.png', (42, 41, 22)),
     # The flat fence's picture (e01t01's fifteenth, its rails' and posts' opaque texels), (35, 29, 12), darkened as fence_log's is.
     'rail_fence': ('model_wood_color.png', (29, 24, 10)),
     'rope_rail': ('model_rope_color.png', (79, 70, 54)),  # the hanging rope's arch (e02t01's third, its bottom left), its opaque texels
-    'rope_strand': ('model_rope_color.png', (96, 93, 77)),  # the rope strips (e02t01's third, its top left), their opaque texels  # the hanging rope's arch (e02t01's third, its bottom left), its opaque texels
+    'rope_strand': ('model_rope_color.png', (96, 93, 77)),  # the rope strips (e02t01's third, its top left), their opaque texels
 }
 
 
@@ -502,6 +518,164 @@ def match_game_colours(out: Path, names) -> None:
             print(name, 'colour', scale_to_mean(folder / file, target, folder / file), 'the game\'s', target)
 
 
+# The percentiles (5, 10, 25, 50, 75, 90, 97) of the forest bark's brightness (sRGB 0 to 255, the mean of its channels) below its moss in
+# the game's pictures, measured as their means are: the bark's spread, deep furrows and pale ridges, which a painting's is brought to.
+FOREST_BARK_SPREAD = (10, 14, 23, 36, 55, 77, 100)
+_SPREAD_AT = (5, 10, 25, 50, 75, 90, 97)
+
+
+# Wise Owl Forest's pictures painted anew (vegetation/forest.py), each replacing the game's picture and its surface maps at four times its
+# detail, at its paths in the data: the first of each list written, the rest (the same picture's copies in the forest's other areas, its
+# sub-maps and the title's demo) given in the pack's copies.json (docs/PC.md, "Game data"). Each region's mean colour matched to the game's
+# there (measured from the disc's pictures and kept as numbers), sRGB.
+FOREST_PICTURES = {
+    # The game's d02b01 (d02m01's picture 5), its copies in the forest's other areas, its sub-maps and the title's demo.
+    'd02b01': {
+        'paint': lambda seed: paint_forest_bark(seed, ForestBark(mosses=(Moss('band', 0.12, 0.48, peak=0.22, density=0.6),))),
+        'seed': 81, 'regions': [((0.0, 0.0, 1.0, 1.0), (52, 45, 24))], 'spread': FOREST_BARK_SPREAD, 'spread_rows': (0.66, 1.0),
+        'colour': [
+            'textures/dun/mpd_pack/d02m01_img-efb6252437819f79_5.png',
+            'textures/dun/mpd_pack/d02i01_img-b6c89b01041a4096_5.png',
+            'textures/dun/mpd_pack/d02m01_img-678d9355db0e736e_5.png',
+            'textures/gedit/s44/d02i01_img-d8d6690a5a2ac2f4_5.png',
+            'textures/gedit/s84/d02m01_img-5095e9717da8dbf4_5.png',
+            'textures/gedit/s97/s9701_img-f4a7a41cbdd1e92a_5.png',
+            'textures/rmdat/d02i01_img-b1925b992de114ac_5.png',
+        ],
+        'normal': [
+            'textures/dun/mpd_pack/d02i01_img-b6c89b01041a4096_5_n.png',
+            'textures/gedit/s44/d02i01_img-d8d6690a5a2ac2f4_5_n.png',
+            'textures/gedit/s84/d02m01_img-5095e9717da8dbf4_5_n.png',
+            'textures/gedit/s97/s9701_img-f4a7a41cbdd1e92a_5_n.png',
+        ],
+        'occlusion': [
+            'textures/dun/mpd_pack/d02i01_img-b6c89b01041a4096_5_o.png',
+            'textures/gedit/s44/d02i01_img-d8d6690a5a2ac2f4_5_o.png',
+            'textures/gedit/s84/d02m01_img-5095e9717da8dbf4_5_o.png',
+            'textures/gedit/s97/s9701_img-f4a7a41cbdd1e92a_5_o.png',
+        ],
+    },
+    # The game's d02b02 (d02m01's picture 1), its copies in the forest's other areas, its sub-maps and the title's demo.
+    'd02b02': {
+        'paint': lambda seed: paint_forest_bark(seed, ForestBark(mosses=(Moss('band', 0.04, 0.48, peak=0.25, density=0.8),))),
+        'seed': 83, 'regions': [((0.0, 0.0, 1.0, 1.0), (51, 46, 23))], 'spread': FOREST_BARK_SPREAD, 'spread_rows': (0.66, 1.0),
+        'colour': [
+            'textures/dun/mpd_pack/d02m01_img-efb6252437819f79_1.png',
+            'textures/dun/mpd_pack/d02b01_img-742cadcf4bb73150_0.png',
+            'textures/dun/mpd_pack/d02i01_img-b6c89b01041a4096_1.png',
+            'textures/dun/mpd_pack/d02m01_img-678d9355db0e736e_1.png',
+            'textures/gedit/s44/d02i01_img-d8d6690a5a2ac2f4_1.png',
+            'textures/gedit/s46/d02b01_img-912e233c1f6d92e7_0.png',
+            'textures/gedit/s84/d02m01_img-5095e9717da8dbf4_1.png',
+            'textures/gedit/s97/s9701_img-f4a7a41cbdd1e92a_1.png',
+            'textures/rmdat/d02b01_img-f106e785a3d30e6f_0.png',
+            'textures/rmdat/d02i01_img-b1925b992de114ac_1.png',
+        ],
+        'normal': [
+            'textures/dun/mpd_pack/d02b01_img-742cadcf4bb73150_0_n.png',
+            'textures/gedit/s44/d02i01_img-d8d6690a5a2ac2f4_1_n.png',
+            'textures/gedit/s46/d02b01_img-912e233c1f6d92e7_0_n.png',
+            'textures/gedit/s84/d02m01_img-5095e9717da8dbf4_1_n.png',
+            'textures/gedit/s97/s9701_img-f4a7a41cbdd1e92a_1_n.png',
+        ],
+        'occlusion': [
+            'textures/dun/mpd_pack/d02b01_img-742cadcf4bb73150_0_o.png',
+            'textures/gedit/s44/d02i01_img-d8d6690a5a2ac2f4_1_o.png',
+            'textures/gedit/s46/d02b01_img-912e233c1f6d92e7_0_o.png',
+            'textures/gedit/s84/d02m01_img-5095e9717da8dbf4_1_o.png',
+            'textures/gedit/s97/s9701_img-f4a7a41cbdd1e92a_1_o.png',
+        ],
+    },
+    # The game's d02b09 (d02m01's picture 8), its copies in the forest's other areas, its sub-maps and the title's demo.
+    'd02b09': {
+        'paint': lambda seed: paint_forest_atlas(seed, ForestAtlas()),
+        'seed': 85,
+        'regions': [((0.0, 0.0, 0.5, 0.25), (35, 31, 21)), ((0.0, 0.25, 0.25, 0.5), (63, 53, 35)), ((0.25, 0.25, 0.5, 0.5), (45, 36, 25)),
+                    ((0.0, 0.5, 0.5, 1.0), (52, 47, 22)), ((0.5, 0.0, 1.0, 1.0), (45, 39, 21))],
+        'colour': [
+            'textures/dun/mpd_pack/d02m01_img-efb6252437819f79_8.png',
+            'textures/dun/mpd_pack/d02i01_img-b6c89b01041a4096_8.png',
+            'textures/dun/mpd_pack/d02m01_img-678d9355db0e736e_8.png',
+            'textures/gedit/s44/d02i01_img-d8d6690a5a2ac2f4_8.png',
+            'textures/gedit/s84/d02m01_img-5095e9717da8dbf4_8.png',
+            'textures/gedit/s97/s9701_img-f4a7a41cbdd1e92a_8.png',
+            'textures/rmdat/d02i01_img-b1925b992de114ac_8.png',
+        ],
+        'normal': [
+            'textures/dun/mpd_pack/d02b01_img-742cadcf4bb73150_13_n.png',
+            'textures/gedit/s44/d02i01_img-d8d6690a5a2ac2f4_8_n.png',
+            'textures/gedit/s84/d02m01_img-5095e9717da8dbf4_8_n.png',
+            'textures/gedit/s97/s9701_img-f4a7a41cbdd1e92a_8_n.png',
+        ],
+        'occlusion': [
+            'textures/dun/mpd_pack/d02b01_img-742cadcf4bb73150_13_o.png',
+            'textures/gedit/s44/d02i01_img-d8d6690a5a2ac2f4_8_o.png',
+            'textures/gedit/s84/d02m01_img-5095e9717da8dbf4_8_o.png',
+            'textures/gedit/s97/s9701_img-f4a7a41cbdd1e92a_8_o.png',
+        ],
+    },
+}
+
+
+def match_spread(region: np.ndarray, spread, rows=(0.0, 1.0)) -> None:
+    """Brings a region's brightness (sRGB, 0 to 1) to the percentiles spread (_SPREAD_AT, of 255), each texel's colour scaled with it,
+    its own percentiles taken from its rows (a share of its height, its bark below its moss, as the game's were)."""
+    light = region.mean(-1)
+    h = light.shape[0]
+    have = np.maximum.accumulate(np.percentile(light[int(rows[0] * h):int(rows[1] * h)], _SPREAD_AT) + np.arange(len(_SPREAD_AT)) * 1e-6)
+    want = np.asarray(spread, np.float32) / 255.0
+    lifted = np.interp(light, have, want, left=None, right=None)
+    # Past its ends, the end's slope carried on.
+    low_slope = (want[1] - want[0]) / max(have[1] - have[0], 1e-6)
+    high_slope = (want[-1] - want[-2]) / max(have[-1] - have[-2], 1e-6)
+    lifted = np.where(light < have[0], want[0] + (light - have[0]) * low_slope, lifted)
+    lifted = np.where(light > have[-1], want[-1] + (light - have[-1]) * high_slope, lifted)
+    region[...] = np.clip(region * (np.clip(lifted, 0, 1) / np.maximum(light, 1e-4))[..., None], 0, 1)
+
+
+def match_regions(picture, regions, spread=None, spread_rows=(0.0, 1.0)) -> list:
+    """Scales each region (u0, v0, u1, v1) of a picture's colour, in linear light, so its mean is its target (sRGB), its brightness first
+    brought to spread where given; the means reached."""
+    colour = picture.color[..., :3]
+    h, w = colour.shape[:2]
+    reached = []
+    for (u0, v0, u1, v1), target in regions:
+        region = colour[int(v0 * h):int(v1 * h), int(u0 * w):int(u1 * w)]
+        if spread is not None:
+            match_spread(region, spread, spread_rows)
+        lin = srgb_to_linear(region)
+        want = np.asarray(target, np.float32) / 255.0
+        for _ in range(4):
+            mean = linear_to_srgb(np.clip(lin, 0, 1)).reshape(-1, 3).mean(0)
+            lin = lin * (srgb_to_linear(want) / np.maximum(srgb_to_linear(mean), 1e-6))
+        region[...] = linear_to_srgb(np.clip(lin, 0, 1))
+        reached.append(tuple(int(round(v)) for v in region.reshape(-1, 3).mean(0) * 255))
+    return reached
+
+
+def make_forest_picture(name: str, kind: dict, out: Path) -> list:
+    """A forest picture (FOREST_PICTURES): its colour, normal map (green down the picture, as the data's maps) and occlusion (in red) at
+    the first of its paths; the means its regions reached."""
+    from PIL import Image
+    picture = kind['paint'](kind['seed'])
+    reached = match_regions(picture, kind['regions'], kind.get('spread'), kind.get('spread_rows', (0.0, 1.0)))
+    normal = picture.normal.copy()
+    normal[..., 1] = 1.0 - normal[..., 1]
+    occlusion = np.repeat(picture.orm[..., :1], 3, -1)
+    for array, key in ((picture.color[..., :3], 'colour'), (normal[..., :3], 'normal'), (occlusion, 'occlusion')):
+        path = out / kind[key][0]
+        path.parent.mkdir(parents=True, exist_ok=True)
+        rgba = np.concatenate([array, np.ones(array.shape[:2] + (1,), np.float32)], -1)
+        Image.fromarray((np.clip(rgba, 0, 1) * 255 + 0.5).astype(np.uint8), 'RGBA').save(path, optimize=True)
+    return reached
+
+
+def write_copies(out: Path) -> None:
+    """The pack's copies.json: each forest picture's file (the first of its paths) and the other paths it also stands for."""
+    copies = {kind[key][0]: kind[key][1:] for kind in FOREST_PICTURES.values() for key in ('colour', 'normal', 'occlusion') if len(kind[key]) > 1}
+    (out / 'copies.json').write_text(json.dumps({'schema_version': 1, 'kind': 'copies', 'copies': copies}, indent=2) + '\n')
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--out', type=Path, default=PACK, help='the pack folder to write into')
@@ -529,6 +703,11 @@ def main() -> int:
     for name, kind in PROPS.items():
         if chosen(name):
             print(name, make_prop(name, kind, args.out))
+    for name, kind in FOREST_PICTURES.items():
+        if chosen(name):
+            print(name, 'regions', make_forest_picture(name, kind, args.out))
+    if any(chosen(name) for name in FOREST_PICTURES):
+        write_copies(args.out)
     for name, kind in KINDS.items():
         if not chosen(name):
             continue

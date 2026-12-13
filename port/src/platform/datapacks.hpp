@@ -13,7 +13,8 @@
  * Datapacks (docs/ITEM_FRAMEWORK.md): folders in datapacks/ beside the data folder holding files at the
  * paths they replace. datapacks/datapacks.json lists the active ones, {"schema_version": 1,
  * "load_order": [...]}, later packs winning. A listed pack the player's datapacks/ lacks is looked for
- * among the packs the game ships.
+ * among the packs the game ships. A pack's copies.json ({"schema_version": 1, "kind": "copies", "copies": {"file": ["other path", ...]}})
+ * has a file of its own found at other paths too (the same picture's copies in other folders), unless it holds files there itself.
  */
 namespace dc::platform::datapacks {
 

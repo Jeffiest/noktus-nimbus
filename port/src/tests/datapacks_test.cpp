@@ -219,6 +219,44 @@ TEST_F(Datapacks, OnlyFilesPresentAtLoadAreFound) {
     EXPECT_EQ(Texts("chara/later.dat"), std::vector<std::string>{"later"});
 }
 
+// A pack's copies.json has one file found at other paths too (a picture's copies in other areas' folders), not over a file the pack
+// holds there itself; what it can't use is skipped.
+TEST_F(Datapacks, APacksCopiesFindOneFileAtOtherPaths) {
+    Write("art", "textures/a/bark.png", "bark");
+    Write("art", "textures/b/own.png", "own");
+    Write("art", "copies.json", R"({"schema_version": 1, "kind": "copies", "copies": {
+        "textures/a/bark.png": ["textures/b/bark_copy.png", "TEXTURES/C/Other.png", "textures/b/own.png", "../outside.png"],
+        "textures/a/missing.png": ["textures/d/x.png"]}})");
+    Config(R"({"schema_version": 1, "load_order": ["art"]})");
+    ASSERT_EQ(datapacks::Find("textures/b/bark_copy.png").size(), 1u);
+    EXPECT_EQ(Text(datapacks::Find("textures/b/bark_copy.png").front()), "bark");
+    EXPECT_EQ(Text(datapacks::Find("textures/c/other.png").front()), "bark") << "ignoring case";
+    EXPECT_EQ(Text(datapacks::Find("textures/b/own.png").front()), "own") << "the pack's own file wins over a copy";
+    EXPECT_TRUE(datapacks::Find("textures/d/x.png").empty()) << "a missing file's copies skipped";
+    EXPECT_TRUE(datapacks::Find("outside.png").empty());
+}
+
+// A higher pack's file wins over a lower pack's copy at the same path, as over its file.
+TEST_F(Datapacks, AHigherPacksFileWinsOverALowerPacksCopy) {
+    Write("low", "textures/a/bark.png", "low bark");
+    Write("low", "copies.json", R"({"schema_version": 1, "kind": "copies", "copies": {"textures/a/bark.png": ["textures/b/bark.png"]}})");
+    Write("high", "textures/b/bark.png", "high bark");
+    Config(R"({"schema_version": 1, "load_order": ["low", "high"]})");
+    EXPECT_EQ(Text(datapacks::Find("textures/b/bark.png").front()), "high bark");
+    EXPECT_EQ(Text(datapacks::Find("textures/a/bark.png").front()), "low bark");
+}
+
+// A mistyped copies.json is said and skipped, never thrown at loading; a folder's members list a copy by its own name.
+TEST_F(Datapacks, AMistypedCopiesFileIsSkippedAndCopiesListByTheirOwnNames) {
+    Write("art", "textures/a/bark.png", "bark");
+    Write("art", "copies.json", R"({"schema_version": "1", "kind": 5, "copies": {}})");
+    EXPECT_NO_THROW(Config(R"({"schema_version": 1, "load_order": ["art"]})"));
+    EXPECT_EQ(datapacks::Find("textures/a/bark.png").size(), 1u) << "the pack still loads";
+    Write("art", "copies.json", R"({"schema_version": 1, "kind": "copies", "copies": {"textures/a/bark.png": ["gameplay/things/A_Much_Longer_Name.json"]}})");
+    Config(R"({"schema_version": 1, "load_order": ["art"]})");
+    EXPECT_EQ(datapacks::Members("gameplay/things"), std::vector<std::string>{"A_Much_Longer_Name.json"});
+}
+
 // A folder's files across every pack, each name once, in the lowest pack's spelling; not its folders, nor files further down.
 TEST_F(Datapacks, MembersListAFoldersFilesAcrossPacks) {
     Write("first", "gameplay/Fishing/species/Bobo.json", "first");

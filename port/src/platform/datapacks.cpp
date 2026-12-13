@@ -37,6 +37,7 @@ struct Pack {
     std::string                                  root; /**< Its folder, as the log names it. */
     std::shared_ptr<const vfs::Mount>            mount;
     std::unordered_map<std::string, std::size_t> files; /**< Each file's entry, by its case-folded path. */
+    std::unordered_map<std::string, std::string> copies; /**< Each copy (copies.json) as the pack spells it, by its case-folded path. */
 };
 
 /**
@@ -119,6 +120,55 @@ std::vector<Listed> ReadConfig(const std::filesystem::path &directory, const std
     return configured;
 }
 
+// A pack's copies.json ({"schema_version": 1, "kind": "copies", "copies": {"file": ["other path", ...]}}): each of its files that also
+// stands at other paths, the same picture's copies in other areas' folders, say, so a pack holds it once. Each other path is found as the
+// file itself, unless the pack holds a file there of its own. What it can't use is said and skipped.
+void AddCopies(Pack &pack, const std::filesystem::path &folder) {
+    const auto found = pack.files.find("copies.json");
+    if (found == pack.files.end()) {
+        return;
+    }
+    const std::filesystem::path path = folder / "copies.json";
+    std::vector<std::uint8_t> bytes;
+    if (!vfs::Read(vfs::Ref(pack.mount, found->second), bytes)) {
+        Diagnostic(path, "cannot be read; its copies skipped");
+        return;
+    }
+    // Checked by kind before it's read, so a mistyped file is said and skipped, never thrown at loading.
+    const nlohmann::json root = nlohmann::json::parse(bytes.begin(), bytes.end(), nullptr, false);
+    const auto version = root.is_object() ? root.find("schema_version") : root.end();
+    const auto kind = root.is_object() ? root.find("kind") : root.end();
+    const auto copies = root.is_object() ? root.find("copies") : root.end();
+    if (!root.is_object() || version == root.end() || !version->is_number_integer() || *version != 1 || kind == root.end() || !kind->is_string() ||
+        *kind != "copies" || copies == root.end() || !copies->is_object()) {
+        Diagnostic(path, "expected schema_version 1, kind \"copies\" and a copies object; its copies skipped");
+        return;
+    }
+    for (const auto &[file, others] : copies->items()) {
+        const auto source = pack.files.find(vfs::FoldKey(file));
+        if (!vfs::SafeRelative(file) || source == pack.files.end() || pack.copies.contains(vfs::FoldKey(file)) || !others.is_array()) {
+            Diagnostic(path, std::format("{}: not a file of the pack with a list of other paths; skipped", file));
+            continue;
+        }
+        const std::size_t index = source->second;
+        for (const nlohmann::json &other : others) {
+            if (!other.is_string() || !vfs::SafeRelative(other.get_ref<const std::string &>())) {
+                Diagnostic(path, std::format("{}: a copy that isn't a safe relative path; skipped", file));
+                continue;
+            }
+            const std::string &spelled = other.get_ref<const std::string &>();
+            std::string        folded = vfs::FoldKey(spelled);
+            if (pack.copies.contains(folded)) {
+                Diagnostic(path, std::format("{}: another file's copy already; skipped", spelled));
+                continue;
+            }
+            if (pack.files.try_emplace(folded, index).second) {
+                pack.copies.emplace(std::move(folded), spelled);
+            }
+        }
+    }
+}
+
 } // namespace
 
 std::filesystem::path ShippedDirectory() {
@@ -177,11 +227,21 @@ void Load(const std::filesystem::path &data_root, const std::filesystem::path &s
     for (Listed &entry : std::views::reverse(listed)) {
         Pack pack{.root = PathsDisplay(entry.path), .mount = std::move(entry.mount), .files = {}};
         for (std::size_t file = 0; file < pack.mount->Count(); file++) {
+            pack.files.emplace(vfs::FoldKey(pack.mount->Name(file)), file);
+        }
+        AddCopies(pack, entry.path);
+        // Each path it answers to, its files (two spelled alike but for case both) and its copies: a copy another pack also holds is that
+        // pack's conflict as much as a file.
+        for (std::size_t file = 0; file < pack.mount->Count(); file++) {
             std::string folded = vfs::FoldKey(pack.mount->Name(file));
             if (!NoConflict(folded)) {
                 holders[folded].push_back(entry.path / PathsFromUtf8(std::string(pack.mount->Name(file))));
             }
-            pack.files.emplace(std::move(folded), file);
+        }
+        for (const auto &[folded, spelled] : pack.copies) {
+            if (!NoConflict(folded)) {
+                holders[folded].push_back(entry.path / PathsFromUtf8(spelled));
+            }
         }
         packs.push_back(std::move(pack));
     }
@@ -276,7 +336,9 @@ std::vector<std::string> Members(std::string_view directory) {
     for (const Pack &pack : std::views::reverse(packs)) {
         for (const auto &[key, entry] : pack.files) {
             if (key.starts_with(prefix) && key.find('/', prefix.size()) == std::string::npos) {
-                const std::string name = pack.mount->Name(entry);
+                // A copy as copies.json spells it; a file as the pack's folder does.
+                const auto        copy = pack.copies.find(key);
+                const std::string name = copy != pack.copies.end() ? copy->second : std::string(pack.mount->Name(entry));
                 names.try_emplace(key.substr(prefix.size()), name.substr(name.size() - (key.size() - prefix.size())));
             }
         }

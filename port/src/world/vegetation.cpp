@@ -93,7 +93,17 @@ void Load() {
                         throw std::runtime_error(std::format("{}: a rule is one of each_card, poles and trunk", rule.picture));
                     }
                 }
-                native_config::NoteUnknown(row, {"picture", "region", "model", "only_joining", "each_card", "poles", "trunk"}, "crowns.");
+                if (row.contains("rock")) {
+                    const Json &rock = native_config::At(row, "rock");
+                    if (!rock.is_boolean()) {
+                        throw std::runtime_error(std::format("{}: rock must be true or false", rule.picture));
+                    }
+                    rule.rock = rock.get<bool>();
+                    if (rule.rock && (rule.poles || rule.each_card || rule.trunk)) {
+                        throw std::runtime_error(std::format("{}: a rule is one of each_card, poles, trunk and rock", rule.picture));
+                    }
+                }
+                native_config::NoteUnknown(row, {"picture", "region", "model", "only_joining", "each_card", "poles", "trunk", "rock"}, "crowns.");
                 read.push_back(std::move(rule));
             }
         }

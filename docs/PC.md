@@ -2064,7 +2064,10 @@ A datapack (`docs/ITEM_FRAMEWORK.md`, "Datapacks") replaces a texture's picture 
 same path as one of its levels, as a KTX2 or as the PNG `noktus-convert export-png` writes there: a
 document's level `p_0.ktx2` beside `textures/img/p_img.json` is replaced by
 `textures/img/p_0.png` (or `.ktx2`) in the pack, the highest-priority pack's file winning whichever form
-it takes. A level is the same size as the game's, or for the first level 2, 4 or 8 times it along both
+it takes. A pack's `copies.json` (`{"schema_version": 1, "kind": "copies", "copies": {"file": ["other path", ...]}}`)
+has one of its files also stand at other paths, the same picture's copies in other areas' folders say, so the pack holds it once
+(`datapacks::AddCopies`): a copy is found as the file itself unless the pack holds a file there of its own, and a higher pack's file
+there wins over it as over a file. A level is the same size as the game's, or for the first level 2, 4 or 8 times it along both
 sides: the texture is then drawn at that detail, still addressed at the game's size, so the game's draws
 and copies take it as they are. The levels under a replaced one that the pack leaves out are made from
 it, each pixel the mean of the four above, at whatever detail the first gave. A picture of another size,

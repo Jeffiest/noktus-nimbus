@@ -30,9 +30,15 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
   real links rather than flat pictures.
 - High Detail Meshes: Norune's fences round its houses are split-rail fences of rough round logs, lashed with rope at their posts,
   rather than flat boards, and so are the fences it drew as flat pictures, along the windmill's hill and round the mayor's grounds.
-- High Detail Meshes: Norune's tree trunks are round, in a newly painted bark with the original's mossy foot, rather than five flat sides.
+- High Detail Meshes: Norune's and Matataki's tree trunks are round, Matataki's branches too, in newly painted bark with the originals' mossy
+  feet, rather than a few flat sides.
 - High Detail Meshes: Norune's and Matataki's trees' leaves (the tree house's distant trees too) are a little brighter, and Wise Owl Forest's
   hanging moss a little darker, nearer the original's.
+- High Detail Meshes: Wise Owl Forest's great trees have bark painted anew at four times the detail, deep-fissured, with its bands and
+  strips of moss where the original's are, and the planks, log ends and bark beside it too.
+- High Detail Meshes: Wise Owl Forest's rock piles are made of finer, rounded, rugged stones, each where the game's rock was.
+- For modders: a pack's `copies.json` has one file of the pack also stand at other paths (the same picture in other areas' folders), so a
+  pack holds a replaced picture once.
 
 ### Fixed
 

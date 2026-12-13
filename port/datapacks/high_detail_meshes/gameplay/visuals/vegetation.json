@@ -3,6 +3,48 @@
   "kind": "vegetation",
   "crowns": [
     {
+      "picture": "textures/dun/mpd_pack/d02m01_img-efb6252437819f79_9",
+      "region": [0.0, 0.0, 0.5, 1.0],
+      "model": "props/rock/model.gltf",
+      "rock": true
+    },
+    {
+      "picture": "textures/dun/mpd_pack/d02m01_img-678d9355db0e736e_9",
+      "region": [0.0, 0.0, 0.5, 1.0],
+      "model": "props/rock/model.gltf",
+      "rock": true
+    },
+    {
+      "picture": "textures/dun/mpd_pack/d02i01_img-b6c89b01041a4096_9",
+      "region": [0.0, 0.0, 0.5, 1.0],
+      "model": "props/rock/model.gltf",
+      "rock": true
+    },
+    {
+      "picture": "textures/rmdat/d02i01_img-b1925b992de114ac_9",
+      "region": [0.0, 0.0, 0.5, 1.0],
+      "model": "props/rock/model.gltf",
+      "rock": true
+    },
+    {
+      "picture": "textures/gedit/s84/d02m01_img-5095e9717da8dbf4_9",
+      "region": [0.0, 0.0, 0.5, 1.0],
+      "model": "props/rock/model.gltf",
+      "rock": true
+    },
+    {
+      "picture": "textures/gedit/s44/d02i01_img-d8d6690a5a2ac2f4_9",
+      "region": [0.0, 0.0, 0.5, 1.0],
+      "model": "props/rock/model.gltf",
+      "rock": true
+    },
+    {
+      "picture": "textures/gedit/s97/s9701_img-f4a7a41cbdd1e92a_9",
+      "region": [0.0, 0.0, 0.5, 1.0],
+      "model": "props/rock/model.gltf",
+      "rock": true
+    },
+    {
       "picture": "textures/gedit/e01/e01t01_img-441f9a83d7f9042a_16",
       "region": [0.5, 0.0, 1.0, 0.5],
       "model": "vegetation/broadleaf/crown.gltf"
@@ -58,6 +100,12 @@
       "picture": "textures/gedit/e02/e02t01_img-ad0eceb2847ed95e_2",
       "region": [0.5, 0.05, 1.0, 0.5],
       "model": "vegetation/hedge/crown.gltf"
+    },
+    {
+      "picture": "textures/gedit/e02/e02b02_img-354e5b909935c92d_3",
+      "region": [0.0, 0.0, 0.125, 0.5],
+      "model": "props/trunk_matataki/model.gltf",
+      "trunk": true
     },
     {
       "picture": "textures/gedit/e02/e02b02_img-354e5b909935c92d_3",

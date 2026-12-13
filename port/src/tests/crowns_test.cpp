@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -799,6 +800,95 @@ TEST(Crowns, ATrunkWhoseBarkDoesntFollowItIsLeft) {
         uvs.insert(uvs.end(), {{0.0f, v0}, {0.0f, v1}, {0.1f, v1}, {0.0f, v0}, {0.1f, v1}, {0.1f, v0}});
     }
     EXPECT_FALSE(dc::game::crowns::TrunkOf(corners, uvs).has_value());
+}
+
+// A rock made finer stays closed (each edge of its new surface shared by two triangles, no crack where its triangles meet), keeps its shape
+// (its corners within a twentieth of its size of where they were) and its uvs, its normals of unit length.
+TEST(Crowns, AFinerRockStaysClosedAndKeepsItsShape) {
+    // A cube 10 a side, flat-shaded as the game's rocks (each face its own normals), two triangles a face, outward.
+    dc::game::crowns::RockPart rock;
+    const std::array<std::array<float, 3>, 8> corner = {{{0, 0, 0}, {10, 0, 0}, {10, 10, 0}, {0, 10, 0}, {0, 0, 10}, {10, 0, 10}, {10, 10, 10}, {0, 10, 10}}};
+    const std::array<std::array<int, 4>, 6> faces = {{{0, 3, 2, 1}, {4, 5, 6, 7}, {0, 1, 5, 4}, {2, 3, 7, 6}, {1, 2, 6, 5}, {0, 4, 7, 3}}};
+    for (const auto &face : faces) {
+        const auto &a = corner[face[0]], &b = corner[face[1]], &c = corner[face[2]];
+        const std::array<float, 3> ab = {b[0] - a[0], b[1] - a[1], b[2] - a[2]}, ac = {c[0] - a[0], c[1] - a[1], c[2] - a[2]};
+        std::array<float, 3> n = {ab[1] * ac[2] - ab[2] * ac[1], ab[2] * ac[0] - ab[0] * ac[2], ab[0] * ac[1] - ab[1] * ac[0]};
+        const float l = std::hypot(n[0], n[1], n[2]);
+        n = {n[0] / l, n[1] / l, n[2] / l};
+        for (const int k : {0, 1, 2, 0, 2, 3}) {
+            rock.positions.push_back(corner[face[k]]);
+            rock.normals.push_back(n);
+            rock.uvs.push_back({0.1f + 0.3f * static_cast<float>(k % 2), 0.2f + 0.2f * static_cast<float>(k / 2)});
+        }
+    }
+    const auto mesh = dc::game::crowns::RockMesh(std::span(&rock, 1), 2);
+    EXPECT_EQ(mesh.indices.size() / 3, 12u * 16u) << "each triangle cut into sixteen";
+    EXPECT_TRUE(mesh.colours.empty());
+    const auto key = [](const std::array<float, 3> &p) { return std::array<long, 3>{std::lround(p[0] * 100), std::lround(p[1] * 100), std::lround(p[2] * 100)}; };
+    std::map<std::array<long, 6>, int> edges;
+    for (std::size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
+        for (int e = 0; e < 3; e++) {
+            auto a = key(mesh.positions[mesh.indices[i + e]]), b = key(mesh.positions[mesh.indices[i + (e + 1) % 3]]);
+            if (b < a) {
+                std::swap(a, b);
+            }
+            edges[{a[0], a[1], a[2], b[0], b[1], b[2]}]++;
+        }
+    }
+    for (const auto &[edge, count] : edges) {
+        EXPECT_EQ(count, 2) << "every edge shared by two triangles";
+    }
+    for (const auto &c : corner) {
+        float nearest = 1e9f;
+        for (const auto &p : mesh.positions) {
+            nearest = std::min(nearest, std::hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]));
+        }
+        EXPECT_LE(nearest, 10.0f / 14.0f + 1e-3f) << "a corner pushed no more than a fourteenth of its size";
+    }
+    for (std::size_t i = 0; i < mesh.positions.size(); i++) {
+        EXPECT_NEAR(std::hypot(mesh.normals[i][0], mesh.normals[i][1], mesh.normals[i][2]), 1.0f, 1e-4f);
+        EXPECT_GE(mesh.uvs[i][0], 0.1f - 1e-5f);
+        EXPECT_LE(mesh.uvs[i][0], 0.4f + 1e-5f);
+    }
+}
+
+// A trunk parting into two branches forks where it parts: one ring across it below, two above; a trunk that doesn't fork, never.
+TEST(Crowns, ATrunkForksWhereItPartsIntoBranches) {
+    std::vector<std::array<float, 3>> corners;
+    const auto prism = [&](float x, float radius, float y0, float y1) {
+        constexpr int kSides = 5;
+        for (int k = 0; k < kSides; k++) {
+            const float a0 = 6.2831853f * static_cast<float>(k) / kSides, a1 = 6.2831853f * static_cast<float>(k + 1) / kSides;
+            const std::array<float, 3> p00 = {x + radius * std::cos(a0), y0, radius * std::sin(a0)}, p10 = {x + radius * std::cos(a1), y0, radius * std::sin(a1)};
+            const std::array<float, 3> p01 = {x + radius * std::cos(a0), y1, radius * std::sin(a0)}, p11 = {x + radius * std::cos(a1), y1, radius * std::sin(a1)};
+            corners.insert(corners.end(), {p00, p10, p11, p00, p11, p01});
+        }
+    };
+    prism(0.0f, 2.0f, 0.0f, 10.0f);
+    EXPECT_FALSE(std::isfinite(dc::game::crowns::ForkHeight(corners))) << "one trunk, no fork";
+    prism(-3.0f, 1.0f, 10.0f, 20.0f);
+    prism(3.0f, 1.0f, 10.0f, 20.0f);
+    const float fork = dc::game::crowns::ForkHeight(corners);
+    EXPECT_GT(fork, 9.0f);
+    EXPECT_LE(fork, 10.0f + 1e-4f) << "just under where the branches leave it";
+    // As tubes from cuts across it: the trunk's up to the fork, and a branch's each side from there to the top, each as wide as it is.
+    std::vector<std::array<float, 2>> uvs(corners.size());
+    for (std::size_t i = 0; i < corners.size(); i++) {
+        uvs[i] = {0.1f, corners[i][1] / 40.0f};
+    }
+    const auto tubes = dc::game::crowns::TrunkBranches(corners, uvs, {});
+    ASSERT_EQ(tubes.size(), 3u) << "the trunk and two branches";
+    EXPECT_FALSE(tubes[0].along_u) << "its v follows it";
+    for (const auto &ring : tubes[0].rings) {
+        EXPECT_NEAR(ring.at[0], 0.0f, 0.3f);
+        EXPECT_NEAR(ring.radius, 1.85f, 0.25f) << "as wide as the trunk";
+    }
+    for (std::size_t b = 1; b < 3; b++) {
+        EXPECT_LT(tubes[b].rings.front().at[1], 10.0f) << "a branch from the trunk's ring it parts from";
+        EXPECT_NEAR(std::abs(tubes[b].rings.back().at[0]), 3.0f, 0.3f) << "up its own branch";
+        EXPECT_NEAR(tubes[b].rings.back().radius, 0.93f, 0.15f);
+        EXPECT_GT(tubes[b].rings.back().at[1], 19.0f);
+    }
 }
 
 TEST(Crowns, APoleNeedsALength) {

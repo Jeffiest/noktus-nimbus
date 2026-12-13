@@ -33,9 +33,14 @@ struct Rule {
                                                     the card (a strand: a vine, a moss garland, an ivy patch; a chain of cards a strand), all
                                                     of a piece's drawn as one mesh. */
     bool                 trunk = false;        /**< Each of its parts (a tree's trunk, a branch) a round tube along it, as thick as it is at
-                                                    each height, standing in for it, in its model's first material: its picture round it once
-                                                    and up it from the part's place along the game's band (its region) to the band's top; its
-                                                    triangles still the tree's trunk for its crown's limbs. */
+                                                    each height, standing in for it (a part that forks, its trunk's and each branch's tubes:
+                                                    TrunkBranches), in its model's first material: its picture round it once and up it from
+                                                    the part's place along the game's band (its region) to the band's top; its triangles still
+                                                    the tree's trunk for its crown's limbs. */
+    bool                 rock = false;         /**< Each of its parts (its triangles joined by their corners: a rock of a pile) a finer rock
+                                                    standing in for it (RockMesh): its own shape and place, each triangle cut into sixteen
+                                                    and its surface made rugged, in the game's own picture and uvs. Its model only lends its
+                                                    material. */
     bool                 poles = false;        /**< Each of its parts (its triangles joined by their corners: a board, a post, a rail) a pole:
                                                     its model (a log of radius 1 round y, 0 to 1 up it) laid along the part's longest way, as
                                                     thick as the part is across, all of a piece's drawn as one mesh (a fence's rails and posts). */
@@ -110,10 +115,39 @@ struct TrunkShape {
 std::optional<TrunkShape> TrunkOf(std::span<const std::array<float, 3>> corners, std::span<const std::array<float, 2>> uvs,
                                   std::span<const std::array<float, 4>> colours = {});
 
+/** Whether, and just under where, a part (its triangles, three corners each) first forks: of a few dozen levels up it, past its foot, the
+ *  one below the lowest where it crosses in more than one ring (a trunk parting into branches). Infinity where it never forks. A trunk rule
+ *  cuts a part that forks into tubes (TrunkBranches). */
+float ForkHeight(std::span<const std::array<float, 3>> corners);
+
+/** A trunk that forks (ForkHeight) as tubes, its trunk's and each branch's, from straight cuts across it (its triangles, three corners
+ *  each, their uvs and colours, colours may be left out): at even heights up it, each closed ring where a cut crosses it (its middle, its
+ *  mean distance from it less the slant of a leaning branch's cut, as far along the bark and shaded as the game drew it there), each
+ *  linked to the nearest ring of the cut below; a run
+ *  of rings one tube, each branch's starting from the ring it parts from. Its bark's way along it the uv that follows height. Empty where
+ *  there's no height. */
+std::vector<TrunkShape> TrunkBranches(std::span<const std::array<float, 3>> corners, std::span<const std::array<float, 2>> uvs,
+                                      std::span<const std::array<float, 4>> colours);
+
 /** Trunk parts' tubes in one mesh, twelve sides, facing out: each ring as wide and shaded as the game's part was there (colours only where
  *  every part is shaded); a picture round each once (u), and up it (v, 0 at the trunk's foot, 1 at its crown) as far as the ring's place
  *  along the game's band of its picture (band: u0, v0, u1, v1, the rule's region), whichever way the band runs up the trunk. No material. */
 data::pack_models::Primitive TrunkTubes(std::span<const TrunkShape> trunks, const std::array<float, 4> &band);
+
+/** A rock rule's part (Rule::rock): its triangles, three corners each, as the game drew them (place, normal, uv, colour; colours left out
+ *  where the game's part has none). */
+struct RockPart {
+    std::vector<std::array<float, 3>> positions;
+    std::vector<std::array<float, 3>> normals;
+    std::vector<std::array<float, 2>> uvs;
+    std::vector<std::array<float, 4>> colours;
+};
+
+/** Rock parts made finer, in one mesh: each triangle cut into 4^levels, each point rounded towards its corners' tangent planes (Phong
+ *  tessellation) and pushed along the part's smoothed normal there by a rugged noise of its place (a fourteenth of the part's size at most),
+ *  so neighbouring triangles agree and the rock keeps its shape;
+ *  uvs and colours between the corners'; normals smoothed over the new surface. No material. */
+data::pack_models::Primitive RockMesh(std::span<const RockPart> parts, int levels);
 
 /** One part of a poles rule's (Rule::poles), in the piece's space: from one end of its longest way to the other, through its middle, and its
  *  radius (half its mean thickness across). */
@@ -145,6 +179,8 @@ struct Tree {
     std::vector<Card>    cards;
     std::vector<Pole>    poles;
     std::vector<TrunkShape> trunks;
+    std::vector<RockPart> rocks;
+    std::string          texture; /**< A rock rule's: its triangles' texture, by the game's name for it. */
     float                flat_width = 0.0f; /**< All its cards in one upright plane (a tuft's single card): that plane's width across; else 0. */
 };
 

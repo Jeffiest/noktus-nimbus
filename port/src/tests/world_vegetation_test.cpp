@@ -123,6 +123,20 @@ TEST_F(WorldVegetation, ARuleMayRoundEachPartIntoATrunk) {
     EXPECT_TRUE(crowns::Rules().empty()) << "trunk or each_card, not both";
 }
 
+// A pile's rule: each of its parts a finer rock (rock), false where left out; one kind of rule only.
+TEST_F(WorldVegetation, ARuleMayMakeEachPartAFinerRock) {
+    nlohmann::json pile = Crown("textures/atlas", {0.0, 0.0, 0.5, 0.5});
+    pile["rock"] = true;
+    Use(nlohmann::json::array({pile, Crown("textures/atlas", {0.5, 0.5, 1.0, 1.0})}));
+    auto rules = crowns::Rules();
+    ASSERT_EQ(rules.size(), 2u);
+    EXPECT_TRUE(rules[0].rock);
+    EXPECT_FALSE(rules[1].rock) << "false where left out";
+    pile["trunk"] = true;
+    Use(nlohmann::json::array({pile}));
+    EXPECT_TRUE(crowns::Rules().empty()) << "rock or trunk, not both";
+}
+
 TEST_F(WorldVegetation, ABadRegionOrOverlappingRegionsAreRefusedWhole) {
     Use(nlohmann::json::array({Crown("textures/atlas", {0.5, 0.0, 0.4, 0.5})}));
     EXPECT_TRUE(crowns::Rules().empty()) << "its corners out of order";

@@ -218,6 +218,12 @@
     },
     {
       "fileMatch": [
+        "**/copies.json"
+      ],
+      "url": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/copies.schema.json"
+    },
+    {
+      "fileMatch": [
         "**/modpack.json"
       ],
       "url": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/modpack.schema.json"

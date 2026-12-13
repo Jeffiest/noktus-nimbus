@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "kind": "copies",
+  "copies": {
+    "textures/dun/mpd_pack/d02m01_img-efb6252437819f79_5.png": [
+      "textures/dun/mpd_pack/d02i01_img-b6c89b01041a4096_5.png",
+      "textures/dun/mpd_pack/d02m01_img-678d9355db0e736e_5.png",
+      "textures/gedit/s44/d02i01_img-d8d6690a5a2ac2f4_5.png",
+      "textures/gedit/s84/d02m01_img-5095e9717da8dbf4_5.png",
+      "textures/gedit/s97/s9701_img-f4a7a41cbdd1e92a_5.png",
+      "textures/rmdat/d02i01_img-b1925b992de114ac_5.png"
+    ],
+    "textures/dun/mpd_pack/d02i01_img-b6c89b01041a4096_5_n.png": [
+      "textures/gedit/s44/d02i01_img-d8d6690a5a2ac2f4_5_n.png",
+      "textures/gedit/s84/d02m01_img-5095e9717da8dbf4_5_n.png",
+      "textures/gedit/s97/s9701_img-f4a7a41cbdd1e92a_5_n.png"
+    ],
+    "textures/dun/mpd_pack/d02i01_img-b6c89b01041a4096_5_o.png": [
+      "textures/gedit/s44/d02i01_img-d8d6690a5a2ac2f4_5_o.png",
+      "textures/gedit/s84/d02m01_img-5095e9717da8dbf4_5_o.png",
+      "textures/gedit/s97/s9701_img-f4a7a41cbdd1e92a_5_o.png"
+    ],
+    "textures/dun/mpd_pack/d02m01_img-efb6252437819f79_1.png": [
+      "textures/dun/mpd_pack/d02b01_img-742cadcf4bb73150_0.png",
+      "textures/dun/mpd_pack/d02i01_img-b6c89b01041a4096_1.png",
+      "textures/dun/mpd_pack/d02m01_img-678d9355db0e736e_1.png",
+      "textures/gedit/s44/d02i01_img-d8d6690a5a2ac2f4_1.png",
+      "textures/gedit/s46/d02b01_img-912e233c1f6d92e7_0.png",
+      "textures/gedit/s84/d02m01_img-5095e9717da8dbf4_1.png",
+      "textures/gedit/s97/s9701_img-f4a7a41cbdd1e92a_1.png",
+      "textures/rmdat/d02b01_img-f106e785a3d30e6f_0.png",
+      "textures/rmdat/d02i01_img-b1925b992de114ac_1.png"
+    ],
+    "textures/dun/mpd_pack/d02b01_img-742cadcf4bb73150_0_n.png": [
+      "textures/gedit/s44/d02i01_img-d8d6690a5a2ac2f4_1_n.png",
+      "textures/gedit/s46/d02b01_img-912e233c1f6d92e7_0_n.png",
+      "textures/gedit/s84/d02m01_img-5095e9717da8dbf4_1_n.png",
+      "textures/gedit/s97/s9701_img-f4a7a41cbdd1e92a_1_n.png"
+    ],
+    "textures/dun/mpd_pack/d02b01_img-742cadcf4bb73150_0_o.png": [
+      "textures/gedit/s44/d02i01_img-d8d6690a5a2ac2f4_1_o.png",
+      "textures/gedit/s46/d02b01_img-912e233c1f6d92e7_0_o.png",
+      "textures/gedit/s84/d02m01_img-5095e9717da8dbf4_1_o.png",
+      "textures/gedit/s97/s9701_img-f4a7a41cbdd1e92a_1_o.png"
+    ],
+    "textures/dun/mpd_pack/d02m01_img-efb6252437819f79_8.png": [
+      "textures/dun/mpd_pack/d02i01_img-b6c89b01041a4096_8.png",
+      "textures/dun/mpd_pack/d02m01_img-678d9355db0e736e_8.png",
+      "textures/gedit/s44/d02i01_img-d8d6690a5a2ac2f4_8.png",
+      "textures/gedit/s84/d02m01_img-5095e9717da8dbf4_8.png",
+      "textures/gedit/s97/s9701_img-f4a7a41cbdd1e92a_8.png",
+      "textures/rmdat/d02i01_img-b1925b992de114ac_8.png"
+    ],
+    "textures/dun/mpd_pack/d02b01_img-742cadcf4bb73150_13_n.png": [
+      "textures/gedit/s44/d02i01_img-d8d6690a5a2ac2f4_8_n.png",
+      "textures/gedit/s84/d02m01_img-5095e9717da8dbf4_8_n.png",
+      "textures/gedit/s97/s9701_img-f4a7a41cbdd1e92a_8_n.png"
+    ],
+    "textures/dun/mpd_pack/d02b01_img-742cadcf4bb73150_13_o.png": [
+      "textures/gedit/s44/d02i01_img-d8d6690a5a2ac2f4_8_o.png",
+      "textures/gedit/s84/d02m01_img-5095e9717da8dbf4_8_o.png",
+      "textures/gedit/s97/s9701_img-f4a7a41cbdd1e92a_8_o.png"
+    ]
+  }
+}
