@@ -910,6 +910,11 @@ TEST(Crowns, AFinerRockStaysClosedAndKeepsItsShape) {
         EXPECT_GE(mesh.uvs[i][0], 0.1f - 1e-5f);
         EXPECT_LE(mesh.uvs[i][0], 0.4f + 1e-5f);
     }
+    // Its faces kept: the cube's faces meet at 90 degrees, past the crease, so no normal leans half way between two of them (as one
+    // smoothed across its edges would at the edge), only as far as its rugged surface tilts it.
+    for (const auto &normal : mesh.normals) {
+        EXPECT_GE(std::max({std::abs(normal[0]), std::abs(normal[1]), std::abs(normal[2])}), 0.8f) << "a face's normal, not an edge's mean";
+    }
     // Every triangle facing out, from the cube's middle.
     for (std::size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
         const auto &a = mesh.positions[mesh.indices[i]], &b = mesh.positions[mesh.indices[i + 1]], &c = mesh.positions[mesh.indices[i + 2]];

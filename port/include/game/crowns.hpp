@@ -174,10 +174,12 @@ struct RockPart {
     std::vector<std::array<float, 4>> colours;
 };
 
-/** Rock parts made finer, in one mesh: each triangle cut into 4^levels, each point rounded towards its corners' tangent planes (Phong
- *  tessellation) and pushed along the part's smoothed normal there by a rugged noise of its place (a fourteenth of the part's size at most),
- *  so neighbouring triangles agree and the rock keeps its shape;
- *  colours between the corners'; each triangle wound to face the way its corners' normals do; normals smoothed over the new surface. Its uvs the game's, between the corners', or with tile (the world
+/** Rock parts made finer, in one mesh: each triangle cut into 4^levels, each point rounded a little towards its corners' tangent planes
+ *  (Phong tessellation, 0.12 of the way) and pushed along the part's smoothed normal there by a rugged noise of its place (a fourteenth of
+ *  the part's size at most), so neighbouring triangles agree and the rock keeps its shape;
+ *  colours between the corners'; each triangle wound to face the way its corners' normals do; normals smoothed over the new surface but
+ *  not across an edge where the game's faces meet at more than 25 degrees, so a boulder keeps its faces. Its uvs the game's, between the
+ *  corners', or with tile (the world
  *  units a picture's side covers) its own: each of the game's triangles projected along the axis it faces most. No material. */
 data::pack_models::Primitive RockMesh(std::span<const RockPart> parts, int levels, float tile = 0.0f);
 

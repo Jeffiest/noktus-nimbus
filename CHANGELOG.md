@@ -39,8 +39,8 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
   strips of moss where the original's are, and the planks, log ends and bark beside it too.
 - High Detail Meshes: Wise Owl Forest's great trees' trunks and branches are smoothly rounded rather than a few flat sides, in a bark of
   our own laid at its real size, with the original's moss as a layer of its own round their feet and along their branches.
-- High Detail Meshes: Wise Owl Forest's rock piles are made of finer, rounded, rugged stones in a newly painted mossy stone, each where the
-  game's rock was.
+- High Detail Meshes: Wise Owl Forest's rock piles are made of finer, rugged boulders that keep the original's faces, in a newly painted
+  mossy stone, each where the game's rock was; the boss floor's and its clearing's piles too.
 - For modders: a pack's `copies.json` has one file of the pack also stand at other paths (the same picture in other areas' folders), so a
   pack holds a replaced picture once.
 

@@ -1348,8 +1348,14 @@ float Rugged(const std::array<float, 3> &p) {
 
 } // namespace
 
-// How far a rock's facets are rounded towards a stone's curve (Phong tessellation's alpha): most of the way.
-constexpr float kRockRound = 0.6f;
+// How far a part's facets are rounded towards a curve through its corners (Phong tessellation's alpha): a bark rule's trunks most of the
+// way, round as trunks are; a rock's an eighth, so its facets stay a boulder's faces (most of the way made the forest's piles balls).
+constexpr float kBarkRound = 0.6f;
+constexpr float kRockRound = 0.12f;
+
+// The angle, as its cosine, past which a rock's facets meet at an edge rather than shading into each other (25 degrees): a boulder's
+// faces stay its own, its gentler bends smooth.
+constexpr float kRockCrease = 0.906f;
 
 // The world units a rock's picture covers along a side, its own uvs (RockMesh): 3 m, so a rock shows a part of the stone's patches.
 constexpr float kRockTile = 30.0f;
@@ -1362,10 +1368,11 @@ std::array<long, 3> PlaceKey(const std::array<float, 3> &p) {
 }
 
 // A part (RockPart) made finer onto a mesh (RockMesh's and BarkMesh's): each triangle cut n by n, rounded towards its corners' tangent
-// planes (Phong tessellation, kRockRound), pushed along its smoothed normal by a rugged noise of its place (rugged of its size at most; 0
-// none), wound to face the way its normals do, its normals smoothed over the new surface. Each point's uv from uv_of (its place before it's
+// planes (Phong tessellation, by rounding), pushed along its smoothed normal by a rugged noise of its place (rugged of its size at most; 0
+// none), wound to face the way its normals do, its normals smoothed over the new surface, across the game's triangles' edges only where
+// they meet within crease (a cosine; -1 everywhere). Each point's uv from uv_of (its place before it's
 // rounded, the game's uv there, the two axes across the game's triangle's face); its game uv kept in games where asked.
-void AppendFiner(data::pack_models::Primitive &mesh, const RockPart &part, int n, bool shaded, float rugged,
+void AppendFiner(data::pack_models::Primitive &mesh, const RockPart &part, int n, bool shaded, float rugged, float rounding, float crease,
                  const std::function<std::array<float, 2>(const std::array<float, 3> &, const std::array<float, 2> &, const std::array<std::size_t, 2> &)> &uv_of,
                  std::vector<std::array<float, 2>> *games) {
     // Its size (its box's longest side) sets how rugged and how fine: rugged of it at most, its bulges a third of it across.
@@ -1389,6 +1396,7 @@ void AppendFiner(data::pack_models::Primitive &mesh, const RockPart &part, int n
     }
     const auto        first = static_cast<std::uint32_t>(mesh.positions.size());
     const std::size_t first_index = mesh.indices.size();
+    std::vector<std::array<float, 3>> facing_of; // each new point's game triangle's way out, for creases
     for (std::size_t t = 0; t + 2 < part.positions.size(); t += 3) {
         const std::array<std::size_t, 3> c = {t, t + 1, t + 2};
         const auto &a = part.positions[c[0]], &b = part.positions[c[1]], &cc = part.positions[c[2]];
@@ -1430,7 +1438,7 @@ void AppendFiner(data::pack_models::Primitive &mesh, const RockPart &part, int n
                     }
                 }
                 for (std::size_t d = 0; d < 3; d++) {
-                    at[d] += kRockRound * (round[d] - at[d]);
+                    at[d] += rounding * (round[d] - at[d]);
                 }
                 const float push = depth > 0.0f ? depth * Rugged({at[0] * scale, at[1] * scale, at[2] * scale}) : 0.0f;
                 mesh.positions.push_back({at[0] + way[0] * push, at[1] + way[1] * push, at[2] + way[2] * push});
@@ -1459,6 +1467,8 @@ void AppendFiner(data::pack_models::Primitive &mesh, const RockPart &part, int n
         // cancel its neighbours' as they're smoothed.
         const bool inward = face[0] * (normal[0][0] + normal[1][0] + normal[2][0]) + face[1] * (normal[0][1] + normal[1][1] + normal[2][1]) +
                                 face[2] * (normal[0][2] + normal[1][2] + normal[2][2]) < 0.0f;
+        const std::array<float, 3> out = Unit(inward ? std::array<float, 3>{-face[0], -face[1], -face[2]} : face, normal[0]);
+        facing_of.resize(mesh.positions.size() - first, out);
         const auto triangle = [&](std::uint32_t p, std::uint32_t q, std::uint32_t r) {
             mesh.indices.insert(mesh.indices.end(), inward ? std::initializer_list<std::uint32_t>{p, r, q} : std::initializer_list<std::uint32_t>{p, q, r});
         };
@@ -1471,25 +1481,33 @@ void AppendFiner(data::pack_models::Primitive &mesh, const RockPart &part, int n
             }
         }
     }
-    // Normals over the new surface: each place's the mean of the faces round it, wherever its copies are.
-    std::map<std::array<long, 3>, std::array<float, 3>> faces;
-    for (std::size_t i = first; i < mesh.positions.size(); i++) {
-        faces.try_emplace(PlaceKey(mesh.positions[i]));
-    }
+    // Normals over the new surface: each point's the mean of the faces round its place, wherever its copies are, of those whose game
+    // triangle meets its own within crease.
+    struct Face {
+        std::array<float, 3> face;
+        std::array<float, 3> facing;
+    };
+    std::map<std::array<long, 3>, std::vector<Face>> faces;
     for (std::size_t i = first_index; i + 2 < mesh.indices.size(); i += 3) {
         const auto &a = mesh.positions[mesh.indices[i]];
         const auto &b = mesh.positions[mesh.indices[i + 1]];
         const auto &cc = mesh.positions[mesh.indices[i + 2]];
         const std::array<float, 3> face = Cross({b[0] - a[0], b[1] - a[1], b[2] - a[2]}, {cc[0] - a[0], cc[1] - a[1], cc[2] - a[2]});
         for (const std::uint32_t v : {mesh.indices[i], mesh.indices[i + 1], mesh.indices[i + 2]}) {
-            auto &sum = faces[PlaceKey(mesh.positions[v])];
-            for (std::size_t k = 0; k < 3; k++) {
-                sum[k] += face[k];
-            }
+            faces[PlaceKey(mesh.positions[v])].push_back({face, facing_of[v - first]});
         }
     }
     for (std::size_t i = first; i < mesh.positions.size(); i++) {
-        mesh.normals[i] = Unit(faces[PlaceKey(mesh.positions[i])], mesh.normals[i]);
+        const std::array<float, 3> &own = facing_of[i - first];
+        std::array<float, 3>        sum{};
+        for (const Face &f : faces[PlaceKey(mesh.positions[i])]) {
+            if (crease <= -1.0f || f.facing[0] * own[0] + f.facing[1] * own[1] + f.facing[2] * own[2] >= crease) {
+                for (std::size_t k = 0; k < 3; k++) {
+                    sum[k] += f.face[k];
+                }
+            }
+        }
+        mesh.normals[i] = Unit(sum, mesh.normals[i]);
     }
 }
 
@@ -1512,7 +1530,7 @@ data::pack_models::Primitive RockMesh(std::span<const RockPart> parts, int level
             continue;
         }
         // Its own uvs: the triangle projected along the axis it faces most, a picture's side to tile units; else the game's.
-        AppendFiner(mesh, part, n, shaded, kRockRugged, [&](const std::array<float, 3> &at, const std::array<float, 2> &game, const std::array<std::size_t, 2> &across) {
+        AppendFiner(mesh, part, n, shaded, kRockRugged, kRockRound, kRockCrease, [&](const std::array<float, 3> &at, const std::array<float, 2> &game, const std::array<std::size_t, 2> &across) {
             return tile > 0.0f ? std::array<float, 2>{at[across[0]] / tile, at[across[1]] / tile} : game;
         }, nullptr);
     }
@@ -1590,7 +1608,7 @@ BarkMeshes BarkMesh(std::span<const RockPart> parts, int levels, float tile, con
         const auto first = static_cast<std::uint32_t>(out.bark.positions.size());
         const std::size_t first_index = out.bark.indices.size();
         std::vector<std::array<float, 2>> games;
-        AppendFiner(out.bark, part, n, shaded, 0.0f, [&](const std::array<float, 3> &, const std::array<float, 2> &game, const std::array<std::size_t, 2> &) {
+        AppendFiner(out.bark, part, n, shaded, 0.0f, kBarkRound, -1.0f, [&](const std::array<float, 3> &, const std::array<float, 2> &game, const std::array<std::size_t, 2> &) {
             return own(game);
         }, &games);
         if (!moss || standoff <= 0.0f || std::abs(moss->edge - moss->thick) < 1e-6f) {

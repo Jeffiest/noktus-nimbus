@@ -129,6 +129,20 @@
       "moss": {"way": "u", "thick": 0.235, "edge": 0.41}
     },
     {
+      "picture": "textures/gedit/s46/d02b01_img-912e233c1f6d92e7_13",
+      "region": [0.0, 0.5, 0.5, 1.0],
+      "model": "props/forest_branch/model.gltf",
+      "bark": true,
+      "moss": {"way": "u", "thick": 0.235, "edge": 0.41}
+    },
+    {
+      "picture": "textures/rmdat/d02b01_img-f106e785a3d30e6f_13",
+      "region": [0.0, 0.5, 0.5, 1.0],
+      "model": "props/forest_branch/model.gltf",
+      "bark": true,
+      "moss": {"way": "u", "thick": 0.235, "edge": 0.41}
+    },
+    {
       "picture": "textures/dun/mpd_pack/d02m01_img-efb6252437819f79_8",
       "region": [0.0, 0.5, 0.5, 1.0],
       "model": "props/forest_branch/model.gltf",
@@ -176,6 +190,24 @@
       "model": "props/forest_branch/model.gltf",
       "bark": true,
       "moss": {"way": "u", "thick": 0.235, "edge": 0.41}
+    },
+    {
+      "picture": "textures/dun/mpd_pack/d02b01_img-742cadcf4bb73150_14",
+      "region": [0.0, 0.5, 0.5, 1.0],
+      "model": "props/rock/model.gltf",
+      "rock": true
+    },
+    {
+      "picture": "textures/gedit/s46/d02b01_img-912e233c1f6d92e7_14",
+      "region": [0.0, 0.5, 0.5, 1.0],
+      "model": "props/rock/model.gltf",
+      "rock": true
+    },
+    {
+      "picture": "textures/rmdat/d02b01_img-f106e785a3d30e6f_14",
+      "region": [0.0, 0.5, 0.5, 1.0],
+      "model": "props/rock/model.gltf",
+      "rock": true
     },
     {
       "picture": "textures/dun/mpd_pack/d02m01_img-efb6252437819f79_9",
@@ -620,6 +652,16 @@
     },
     {
       "picture": "textures/rmdat/d02b01_img-f106e785a3d30e6f_14",
+      "region": [0.75, 0.75, 1.0, 1.0],
+      "model": "vegetation/grass_tuft/crown.gltf"
+    },
+    {
+      "picture": "textures/gedit/s46/d02b01_img-912e233c1f6d92e7_14",
+      "region": [0.5, 0.75, 0.75, 1.0],
+      "model": "vegetation/grass_tuft/crown.gltf"
+    },
+    {
+      "picture": "textures/gedit/s46/d02b01_img-912e233c1f6d92e7_14",
       "region": [0.75, 0.75, 1.0, 1.0],
       "model": "vegetation/grass_tuft/crown.gltf"
     },

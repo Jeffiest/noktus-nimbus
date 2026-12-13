@@ -294,13 +294,15 @@ a trunk's foot), 0.6 ms in all.
 ## The forest's rocks
 
 Wise Owl Forest's rock piles (the `st` frames, 10 to 16 rocks a pile, each rock about 42 triangles, the left half of the game's `d02b10`,
-d02m01's picture 9, and its copies, one rule over that half) are the game's rocks made finer, each in its place, by a `rock` rule, in our
-own stone rather than the game's atlas: each part (a rock) has each triangle cut into sixteen (`crowns::RockMesh`), wound to face the way
-its normals do (some of the game's rocks' triangles are wound the other way), each point rounded towards its corners' tangent planes
-(Phong tessellation, 0.6 of the way, so the facets curve into a stone's form) and pushed along the rock's smoothed normal by a rugged
+d02m01's picture 9, and its copies, one rule over that half; the boss floor's set's, its picture 14's lower left quarter, the boss floor's,
+the sub-map `s46`'s and the title's demo's) are the game's rocks made finer, each in its place, by a `rock` rule, in our own stone rather
+than the game's atlas: each part (a rock) has each triangle cut into sixteen (`crowns::RockMesh`), wound to face the way its normals do
+(some of the game's rocks' triangles are wound the other way), each point rounded a little towards its corners' tangent planes (Phong
+tessellation, 0.12 of the way: further made balls of the boulders, seen in `s46`) and pushed along the rock's smoothed normal by a rugged
 noise of its place (`Rugged`: broad bulges, sharp ridges, fine grain; a fourteenth of the rock's size at most), so neighbouring triangles
-agree and the rock stays closed; its normals smoothed over the new surface; its own uvs, each of the game's triangles projected along the
-axis it faces most, a picture's side to 30 units (3 m). Its material is `props/rock/model.gltf`'s, our own stone (`ForestStone`,
+agree and the rock stays closed; its normals smoothed over the new surface, but not across an edge where the game's faces meet at more
+than 25 degrees, so a boulder keeps its faces; its own uvs, each of the game's triangles projected along the axis it faces most, a
+picture's side to 30 units (3 m). Its material is `props/rock/model.gltf`'s, our own stone (`ForestStone`,
 `paint_forest_stone`: lumpy, grainy blue-grey rock, pale lichen on its high patches, dark moss stippled over much of it), its brightness
 brought to the spread of the game's two rock pictures and its mean colour theirs, (40, 48, 44). About 670 triangles a rock; every pile on
 a forest floor drawn costs nothing measurable (RTX 3070, 1080p).
