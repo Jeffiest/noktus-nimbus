@@ -76,6 +76,11 @@
             "type": "boolean",
             "default": false
           },
+          "mat": {
+            "description": "Each of its parts (its triangles joined by their corners: a card of moss over an eave or down a wall's top) drawn as its model's moss instead of the game's picture: each of its triangles on both its faces, each standing off its own side by its model's \"moss\" node's scale, in the material its y names, the picture across it at the part's size and down it across the part's own v from whichever end lies higher, cut at 0.85 of it. Not with each_card, poles, trunk, rock, bark or overgrown. False if left out.",
+            "type": "boolean",
+            "default": false
+          },
           "moss": {
             "description": "A bark rule's: where the game's picture of its parts has moss, thickest where its uv that way (way) is thick, running out at edge on either side of it (a band from a trunk's foot up it: way v; a strip along one side of a branch: way u).",
             "type": "object",

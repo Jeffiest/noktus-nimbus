@@ -378,7 +378,8 @@
     {
       "picture": "textures/gedit/e02/e02t01_img-ad0eceb2847ed95e_2",
       "region": [0.0, 0.286, 0.5, 0.75],
-      "model": "vegetation/jungle_shrub/crown.gltf"
+      "model": "props/moss_mat/model.gltf",
+      "mat": true
     },
     {
       "picture": "textures/gedit/e02/e02t01_img-ad0eceb2847ed95e_2",

@@ -60,6 +60,9 @@ struct Rule {
     bool                 overgrown = false;    /**< Each group of its cards (boxes overlapping, as a plant's, only with its own rule's) whose
                                                     uvs span its region whole (a sign's board, its lettering) kept as the game draws it,
                                                     overgrown with its model's moss from its top down (OvergrownMoss). */
+    bool                 mat = false;          /**< Each of its parts (its triangles joined by their corners: a card of moss over an eave, a
+                                                    wall's top) drawn as its model's moss instead, laid as the game's picture runs (MatMoss),
+                                                    standing off it by the moss marker's size. */
 };
 
 /** The rules, from vegetation.json (world::vegetation); none: the game's crowns as it drew them. Pieces built after take them. */
@@ -231,6 +234,14 @@ std::vector<Pole> CardPoles(std::span<const std::array<float, 2>> rails, std::sp
  *  laid along the group, its corners' principal axis across the ground, and out from its middle to its edges); shaded as the game's parts
  *  are, where they are. No material. */
 data::pack_models::Primitive OvergrownMoss(std::span<const RockPart> parts, const std::array<float, 4> &region, float reach, float standoff);
+
+/** A mat rule's part (Rule::mat) as moss in its place, in one mesh: each of its triangles on both its faces, each standing standoff off its
+ *  own side (the game draws its cards from either side, many facing into the wall or roof they lie on); its picture down it across its own
+ *  v, 0 at whichever end of it lies higher in the world (moss grows down from an eave, a wall's top, a ridge; the game lays these cards
+ *  either way up) to 1 at the other, cut at 0.85 (a skirt's picture runs out there), and across it at the same scale, the world length its
+ *  v span runs (along each face's level way, or a face lying flat along the part's principal axis). Shaded as the game's part is, where it
+ *  is. No material. */
+data::pack_models::Primitive MatMoss(const RockPart &part, float standoff);
 
 /** A tree's crown cards' box, in the piece's space, and the rule they're of; for an each_card rule, all its cards in the piece, each; for a
  *  poles rule, its parts' poles. */

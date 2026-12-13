@@ -1053,6 +1053,49 @@ TEST(Crowns, ASignIsOvergrownFromItsTop) {
     EXPECT_TRUE(dc::game::crowns::OvergrownMoss(std::span(&strap, 1), region, 2.5f, 0.05f).indices.empty());
 }
 
+// A mat rule's card as moss in its place: down it as the game's picture runs (thick at the region's highest v), cut where the moss runs
+// out, whichever way the card lies, standing off it.
+TEST(Crowns, AMatCardIsMossAsItsPictureRuns) {
+    // A card lying almost flat (a roof's slope), 10 by 10, its v 0.75 at its far edge (z 10) and 0.25 at its near one.
+    dc::game::crowns::RockPart card;
+    const std::array<std::array<float, 3>, 4> corner = {{{0, 0, 0}, {10, 0, 0}, {10, 1, 10}, {0, 1, 10}}};
+    const std::array<std::array<float, 2>, 4> uv = {{{0.0f, 0.25f}, {0.5f, 0.25f}, {0.5f, 0.75f}, {0.0f, 0.75f}}};
+    for (const int k : {0, 2, 1, 0, 3, 2}) {
+        card.positions.push_back(corner[k]);
+        card.normals.push_back({0.0f, 1.0f, 0.0f});
+        card.uvs.push_back(uv[k]);
+    }
+    const auto mesh = dc::game::crowns::MatMoss(card, 0.05f);
+    ASSERT_FALSE(mesh.indices.empty()) << "a flat card still mossed";
+    for (std::size_t i = 0; i < mesh.positions.size(); i++) {
+        EXPECT_GE(mesh.uvs[i][1], -1e-4f);
+        EXPECT_LE(mesh.uvs[i][1], 0.85f + 1e-4f);
+        // Down it from its higher edge (z 10, v 0.75): 0 there, the moss running out by z 1.5.
+        EXPECT_NEAR(mesh.uvs[i][1], (10.0f - (mesh.positions[i][2])) / 10.0f, 0.02f);
+        EXPECT_GT(std::abs(mesh.normals[i][1]), 0.9f) << "facing up or down, each face its own side";
+    }
+    // Each triangle wound the way its normals face, off its own side of the card.
+    int up = 0, down = 0;
+    for (std::size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
+        const auto &a = mesh.positions[mesh.indices[i]], &b = mesh.positions[mesh.indices[i + 1]], &c = mesh.positions[mesh.indices[i + 2]];
+        const float ny = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]);
+        EXPECT_GT(ny * mesh.normals[mesh.indices[i]][1], 0.0f) << "triangle " << i / 3 << " wound as its normal faces";
+        const float y = (a[1] + b[1] + c[1]) / 3.0f, card = 0.1f * ((a[2] + b[2] + c[2]) / 3.0f);
+        (y > card ? up : down)++;
+    }
+    EXPECT_EQ(up, down) << "as many above the card as below it";
+    // The same card laid the other way up (its v 0.75 at its lower edge): still thick at its higher edge.
+    dc::game::crowns::RockPart turned = card;
+    for (auto &uv : turned.uvs) {
+        uv[1] = 1.0f - uv[1];
+    }
+    const auto other = dc::game::crowns::MatMoss(turned, 0.05f);
+    ASSERT_FALSE(other.indices.empty());
+    for (std::size_t i = 0; i < other.positions.size(); i++) {
+        EXPECT_NEAR(other.uvs[i][1], (10.0f - other.positions[i][2]) / 10.0f, 0.02f) << "thick at its higher edge whichever way its picture runs";
+    }
+}
+
 // A trunk parting into two branches forks where it parts: one ring across it below, two above; a trunk that doesn't fork, never.
 TEST(Crowns, ATrunkForksWhereItPartsIntoBranches) {
     std::vector<std::array<float, 3>> corners;

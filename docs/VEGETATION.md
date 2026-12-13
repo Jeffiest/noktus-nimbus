@@ -143,8 +143,9 @@ ground, so its crown is a cone (`Crown.cone`: lobes drawn in towards the middle 
 ring of lobes at its foot so its leaves reach the ground), of smaller, darker leaves (`Leaves` with its own colours and sizes), on thin
 stems from the ground (no trunk of the game's: its own limbs). 992 triangles at `lod0` (under the smaller plants' 1,000), 368 at `lod1` (its limbs a side and a ring fewer there).
 
-Matataki's bushes are rounder: the same generator's domes (no cone) in the game's own colours, `jungle_shrub` (its yellow-olive bushes)
-and `hedge` (its olive hedge bands, fitted along them, thin as they're low), each under 1,000 triangles (its trees' dark leaves, a
+Matataki's hedges are rounder: the same generator's domes (no cone) in the game's own colours, `hedge` (its olive hedge bands, fitted
+along them, thin as they're low), under 1,000 triangles (its yellow-olive cards over its eaves are moss: "Matataki's moss mats"; its
+trees' dark leaves, a
 `dark_bush` once, are its own crown: "Matataki's trees").
 The shrubs' leaf pictures are 512 a side (the trees' 1,024).
 
@@ -257,6 +258,16 @@ top, six to eight strands trailing down from it to lengths of their own, their c
 standing a little off what it hangs over; the pictures' dense tops and trailing tendrils, their top rows the cards' feet. The ivy in its
 picture's dark green, (39, 56, 23), the creeper a copy in its yellow-olive, (86, 85, 38) (`crown_creeper.gltf`). 274 triangles a card;
 about 0.05 ms in Matataki at 1080p on the RTX 3070.
+
+## Matataki's moss mats
+
+The yellow-olive cards the game hangs over Matataki's eaves and down its walls' tops, decks' edges and rails (`e02t01`'s third picture, u 0
+to 0.5, v 0.286 to 0.75, lying on roofs' lips and down fascias and walls) are moss, a carpet of it as the owner's reference: a `mat` rule
+lays `props/moss_mat`'s moss on each card in its place (`crowns::MatMoss`): each of its triangles on both its faces, each 0.05 off its own
+side (the game draws them from either side, many facing into the roof or wall they lie on), the picture down it across the card's own v
+from whichever end of it lies higher (moss grows down from an eave or a ridge; the game lays the cards either way up), cut at 0.85 of it,
+and across it at the same scale, the world length its v span runs, so the cushions stay round on a long eave. The trunks' carpet of moss
+(`MossLayer`) in the picture's yellow-olive, (85, 84, 37).
 
 ## Matataki's signs
 
@@ -466,6 +477,10 @@ them, the same way):
 - `overgrown` (false if left out): each group of its cards (boxes overlapping, only with its own rule's) whose uvs span 0.9 of its region
   each way kept as the game draws it and overgrown with its model's moss from its top down, as far as its `moss` marker's x (units), in
   the material its y names, standing off by its size ("Matataki's signs"). Not with `each_card`, `poles`, `trunk`, `rock` or `bark`.
+- `mat` (false if left out): each of its parts (a card of moss over an eave, a wall's top) drawn as its model's moss in its place, on both
+  its faces, down its own v from its higher end, in the material its `moss` marker names, standing off by its size ("Matataki's moss
+  mats"). Not with
+  `each_card`, `poles`, `trunk`, `rock`, `bark` or `overgrown`.
 - `moss` (a `bark` rule's, none if left out): where the game's picture has moss, `{"way": "u" or "v", "thick": t, "edge": e}`: thickest
   where the picture's uv that way is t, running out towards e either side of it (a skirt's picture laid across it from t to e).
 - `model`: a glTF from the data's root, a pack's own, +y up: the node `lod0` (its leaves) at least; `lod1` if it has one; `lod0_limbs` and

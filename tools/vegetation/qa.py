@@ -22,7 +22,7 @@ PACK = HERE.parents[1] / 'port' / 'datapacks' / 'high_detail_meshes'
 # Each model's role (docs/HIGH_DETAIL_MESHES.md, section 2): lod0's ceiling. A strand's (each_card) is per card; lod1 at most half lod0.
 ROLES = {
     'broadleaf': ('Medium Environment Asset', 3000), 'palm': ('Medium Environment Asset', 3000),
-    'shrub': ('Medium Environment Asset', 3000), 'jungle_shrub': ('Medium Environment Asset', 3000), 'hedge': ('Medium Environment Asset', 3000),
+    'shrub': ('Medium Environment Asset', 3000), 'hedge': ('Medium Environment Asset', 3000),
     'forest_bush': ('Medium Environment Asset', 3000), 'billboard_tree': ('Medium Environment Asset', 3000),
     'matataki_tree': ('Medium Environment Asset', 3000),
     'agave': ('Small / Background Prop', 1000), 'fern': ('Small / Background Prop', 1000), 'broad_leaf': ('Small / Background Prop', 1000),
@@ -42,6 +42,7 @@ ROLES = {
     'forest_branch': ('Material carrier, never drawn', 50),
     'rock': ('Material carrier, never drawn', 50),  # a rock rule's rocks are the game's made finer at run time, sixteen triangles a triangle
     'sign_moss': ('Material carrier, never drawn', 50),  # an overgrown rule's shell is built over the sign at run time
+    'moss_mat': ('Material carrier, never drawn', 50),  # a mat rule's moss is laid over the game's cards at run time
 }
 
 COMPONENT = {5120: 'b', 5121: 'B', 5122: 'h', 5123: 'H', 5125: 'I', 5126: 'f'}
