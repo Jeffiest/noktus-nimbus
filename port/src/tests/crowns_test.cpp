@@ -928,6 +928,70 @@ TEST(Crowns, AFinerRockStaysClosedAndKeepsItsShape) {
     }
 }
 
+// A bark rule's tube (the map's own trunk) made finer: its picture laid at its real size, round it a whole number of times so its seam
+// meets, up it as long as it is; rounded between its flat sides and its circle; its moss a shell where the game's picture has it.
+TEST(Crowns, ABarkTubeIsLaidAtItsRealSize) {
+    // A tube of radius 5 and 40 high, eight sides and four rows, its picture round it once over u 0 to 0.5 and up it over v 0 to 1, as
+    // the forest's trunks; its normals out.
+    dc::game::crowns::RockPart tube;
+    constexpr int kSides = 8, kRows = 4;
+    const auto corner = [](int k, int row) {
+        const float angle = 6.2831853f * static_cast<float>(k) / kSides;
+        return std::array<float, 3>{5.0f * std::cos(angle), 10.0f * static_cast<float>(row), 5.0f * std::sin(angle)};
+    };
+    for (int row = 0; row < kRows; row++) {
+        for (int k = 0; k < kSides; k++) {
+            const std::array<std::pair<int, int>, 6> quad = {{{k, row}, {k, row + 1}, {k + 1, row + 1}, {k, row}, {k + 1, row + 1}, {k + 1, row}}};
+            for (const auto &[kk, rr] : quad) {
+                const auto p = corner(kk, rr);
+                tube.positions.push_back(p);
+                tube.normals.push_back({p[0] / 5.0f, 0.0f, p[2] / 5.0f});
+                tube.uvs.push_back({0.5f * static_cast<float>(kk) / kSides, static_cast<float>(rr) / kRows});
+            }
+        }
+    }
+    const auto meshes = dc::game::crowns::BarkMesh(std::span(&tube, 1), 2, 10.0f);
+    const auto &bark = meshes.bark;
+    EXPECT_EQ(bark.indices.size() / 3, static_cast<std::size_t>(kSides * kRows * 2 * 16)) << "each triangle cut into sixteen";
+    EXPECT_TRUE(meshes.moss.indices.empty()) << "no moss asked for";
+    float low_u = 1e9f, high_u = -1e9f, low_v = 1e9f, high_v = -1e9f;
+    for (std::size_t i = 0; i < bark.positions.size(); i++) {
+        const auto &p = bark.positions[i];
+        const float radius = std::hypot(p[0], p[2]);
+        EXPECT_GE(radius, 5.0f * std::cos(3.14159265f / kSides) - 1e-3f) << "no further in than its flat sides";
+        EXPECT_LE(radius, 5.05f) << "no further out than its circle";
+        low_u = std::min(low_u, bark.uvs[i][0]);
+        high_u = std::max(high_u, bark.uvs[i][0]);
+        low_v = std::min(low_v, bark.uvs[i][1]);
+        high_v = std::max(high_v, bark.uvs[i][1]);
+        // Up it at its real size: 40 high, four tiles.
+        EXPECT_NEAR(bark.uvs[i][1], p[1] / 10.0f, 0.02f);
+    }
+    // Round it some 30.6 units (its eight sides' chords): three tiles, a whole number, so the seam meets.
+    EXPECT_NEAR(low_u, 0.0f, 1e-4f);
+    EXPECT_NEAR(high_u, 3.0f, 1e-4f);
+    EXPECT_NEAR(low_v, 0.0f, 1e-4f);
+    EXPECT_NEAR(high_v, 4.0f, 1e-3f);
+    // Moss in a band from its foot (thick at v 0, its picture's top at v 0.5): a shell over the lower part, standing off the bark, across it
+    // from 0 at the foot, round it as the bark is.
+    const auto band = dc::game::crowns::BarkMesh(std::span(&tube, 1), 2, 10.0f, dc::game::crowns::MossPlace{.way_u = false, .thick = 0.0f, .edge = 0.5f}, 0.2f);
+    ASSERT_FALSE(band.moss.indices.empty());
+    for (std::size_t i = 0; i < band.moss.positions.size(); i++) {
+        const auto &p = band.moss.positions[i];
+        EXPECT_LE(p[1], 0.85f * 20.0f + 2.5f + 1e-3f) << "none past where its picture runs out, a finer row's slack";
+        EXPECT_GE(std::hypot(p[0], p[2]), 5.0f * std::cos(3.14159265f / kSides) + 0.19f) << "off the bark";
+        EXPECT_GE(band.moss.uvs[i][1], 0.0f);
+        EXPECT_LE(band.moss.uvs[i][1], 0.95f + 1e-5f) << "held below its picture's top";
+        EXPECT_NEAR(band.moss.uvs[i][1], std::min(p[1] / 20.0f, 0.95f), 0.02f);
+    }
+    // A strip down one side (u 0.25 the far side, x -5): only there.
+    const auto strip = dc::game::crowns::BarkMesh(std::span(&tube, 1), 2, 10.0f, dc::game::crowns::MossPlace{.way_u = true, .thick = 0.25f, .edge = 0.35f}, 0.2f);
+    ASSERT_FALSE(strip.moss.indices.empty());
+    for (const auto &p : strip.moss.positions) {
+        EXPECT_LT(p[0], 0.0f) << "on the side its picture's strip lies";
+    }
+}
+
 // A trunk parting into two branches forks where it parts: one ring across it below, two above; a trunk that doesn't fork, never.
 TEST(Crowns, ATrunkForksWhereItPartsIntoBranches) {
     std::vector<std::array<float, 3>> corners;

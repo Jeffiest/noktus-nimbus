@@ -99,10 +99,10 @@ struct Made {
     // many half the card's width (the marker's size), so its sides follow the bark round instead of standing off it as the flat card does.
     std::optional<float> wraps;
     // Its "bark_tile" marker: a trunk rule's bark a tiling picture laid at its real size, a side of it this many units (the marker's size)
-    // round the tube and up it (TrunkTubes), rather than the game's band of its picture once up the trunk.
+    // round the tube and up it (TrunkTubes), rather than the game's band of its picture once up the trunk; a bark rule's so too (BarkMesh).
     std::optional<float> bark_tile;
     // Its "moss" marker: a trunk rule's tubes skirted in moss (TrunkMoss), in its material of the marker's y, up to its x above the tree's
-    // foot, standing off the bark by its size.
+    // foot, standing off the bark by its size; a bark rule's parts mossed where the rule's moss says (BarkMesh), in that material, so far off.
     std::optional<MossSkirt> moss;
 };
 std::map<std::string, std::shared_ptr<const Made>> g_made;
@@ -1354,143 +1354,276 @@ constexpr float kRockRound = 0.6f;
 // The world units a rock's picture covers along a side, its own uvs (RockMesh): 3 m, so a rock shows a part of the stone's patches.
 constexpr float kRockTile = 30.0f;
 
+namespace {
+
+// A part's corners' places as keys: the same place the same key, whichever triangle it's a corner of.
+std::array<long, 3> PlaceKey(const std::array<float, 3> &p) {
+    return {std::lround(p[0] * 100.0f), std::lround(p[1] * 100.0f), std::lround(p[2] * 100.0f)};
+}
+
+// A part (RockPart) made finer onto a mesh (RockMesh's and BarkMesh's): each triangle cut n by n, rounded towards its corners' tangent
+// planes (Phong tessellation, kRockRound), pushed along its smoothed normal by a rugged noise of its place (rugged of its size at most; 0
+// none), wound to face the way its normals do, its normals smoothed over the new surface. Each point's uv from uv_of (its place before it's
+// rounded, the game's uv there, the two axes across the game's triangle's face); its game uv kept in games where asked.
+void AppendFiner(data::pack_models::Primitive &mesh, const RockPart &part, int n, bool shaded, float rugged,
+                 const std::function<std::array<float, 2>(const std::array<float, 3> &, const std::array<float, 2> &, const std::array<std::size_t, 2> &)> &uv_of,
+                 std::vector<std::array<float, 2>> *games) {
+    // Its size (its box's longest side) sets how rugged and how fine: rugged of it at most, its bulges a third of it across.
+    std::array<float, 3> low = part.positions.front(), high = part.positions.front();
+    for (const auto &p : part.positions) {
+        for (std::size_t k = 0; k < 3; k++) {
+            low[k] = std::min(low[k], p[k]);
+            high[k] = std::max(high[k], p[k]);
+        }
+    }
+    const float size = std::max({high[0] - low[0], high[1] - low[1], high[2] - low[2], 1e-3f});
+    const float depth = size * rugged;
+    const float scale = 3.0f / size;
+    // Each corner's normal the mean of the part's normals at its place, so triangles meeting there push it alike.
+    std::map<std::array<long, 3>, std::array<float, 3>> smooth;
+    for (std::size_t v = 0; v < part.positions.size(); v++) {
+        auto &sum = smooth[PlaceKey(part.positions[v])];
+        for (std::size_t k = 0; k < 3; k++) {
+            sum[k] += v < part.normals.size() ? part.normals[v][k] : 0.0f;
+        }
+    }
+    const auto        first = static_cast<std::uint32_t>(mesh.positions.size());
+    const std::size_t first_index = mesh.indices.size();
+    for (std::size_t t = 0; t + 2 < part.positions.size(); t += 3) {
+        const std::array<std::size_t, 3> c = {t, t + 1, t + 2};
+        const auto &a = part.positions[c[0]], &b = part.positions[c[1]], &cc = part.positions[c[2]];
+        const std::array<float, 3> face = Cross({b[0] - a[0], b[1] - a[1], b[2] - a[2]}, {cc[0] - a[0], cc[1] - a[1], cc[2] - a[2]});
+        // The two axes across the axis the triangle faces most.
+        const std::size_t facing = std::abs(face[0]) >= std::abs(face[1]) && std::abs(face[0]) >= std::abs(face[2]) ? 0 : std::abs(face[1]) >= std::abs(face[2]) ? 1 : 2;
+        const std::array<std::size_t, 2> across = facing == 0 ? std::array<std::size_t, 2>{2, 1} : facing == 1 ? std::array<std::size_t, 2>{0, 2} : std::array<std::size_t, 2>{0, 1};
+        std::array<std::array<float, 3>, 3> normal{};
+        for (std::size_t k = 0; k < 3; k++) {
+            normal[k] = Unit(smooth[PlaceKey(part.positions[c[k]])], {0.0f, 1.0f, 0.0f});
+        }
+        const auto base = static_cast<std::uint32_t>(mesh.positions.size());
+        for (int i = 0; i <= n; i++) {
+            for (int j = 0; j <= n - i; j++) {
+                const float b1 = static_cast<float>(i) / static_cast<float>(n), b2 = static_cast<float>(j) / static_cast<float>(n);
+                const float b0 = 1.0f - b1 - b2;
+                std::array<float, 3> at{}, way{};
+                std::array<float, 2> game{};
+                std::array<float, 4> colour{};
+                for (std::size_t k = 0; k < 3; k++) {
+                    at[k] = b0 * part.positions[c[0]][k] + b1 * part.positions[c[1]][k] + b2 * part.positions[c[2]][k];
+                    way[k] = b0 * normal[0][k] + b1 * normal[1][k] + b2 * normal[2][k];
+                }
+                for (std::size_t k = 0; k < 2; k++) {
+                    game[k] = b0 * part.uvs[c[0]][k] + b1 * part.uvs[c[1]][k] + b2 * part.uvs[c[2]][k];
+                }
+                const std::array<float, 2> uv = uv_of(at, game, across);
+                way = Unit(way, normal[0]);
+                // Rounded (Phong tessellation): the point drawn towards each corner's tangent plane, by how near that corner it lies,
+                // so the game's flat facets curve into a rounded form; this leaves the corners where they were (the push below moves
+                // them too), and an edge's points depend on its own two corners alone, so neighbours agree.
+                std::array<float, 3> round{};
+                const std::array<float, 3> weight = {b0, b1, b2};
+                for (std::size_t k = 0; k < 3; k++) {
+                    const auto &p = part.positions[c[k]];
+                    const float off = (at[0] - p[0]) * normal[k][0] + (at[1] - p[1]) * normal[k][1] + (at[2] - p[2]) * normal[k][2];
+                    for (std::size_t d = 0; d < 3; d++) {
+                        round[d] += weight[k] * (at[d] - off * normal[k][d]);
+                    }
+                }
+                for (std::size_t d = 0; d < 3; d++) {
+                    at[d] += kRockRound * (round[d] - at[d]);
+                }
+                const float push = depth > 0.0f ? depth * Rugged({at[0] * scale, at[1] * scale, at[2] * scale}) : 0.0f;
+                mesh.positions.push_back({at[0] + way[0] * push, at[1] + way[1] * push, at[2] + way[2] * push});
+                mesh.normals.push_back(way);
+                mesh.uvs.push_back(uv);
+                if (games) {
+                    games->push_back(game);
+                }
+                if (shaded) {
+                    for (std::size_t k = 0; k < 4; k++) {
+                        colour[k] = b0 * part.colours[c[0]][k] + b1 * part.colours[c[1]][k] + b2 * part.colours[c[2]][k];
+                    }
+                    mesh.colours.push_back(colour);
+                }
+            }
+        }
+        // The grid's rows: row i has n - i + 1 points, from the triangle's first corner towards its second.
+        const auto at = [&](int i, int j) {
+            std::uint32_t index = base;
+            for (int r = 0; r < i; r++) {
+                index += static_cast<std::uint32_t>(n - r + 1);
+            }
+            return index + static_cast<std::uint32_t>(j);
+        };
+        // Wound to face the way its normals do: a triangle of the game's wound the other way would face in, and its face's normal would
+        // cancel its neighbours' as they're smoothed.
+        const bool inward = face[0] * (normal[0][0] + normal[1][0] + normal[2][0]) + face[1] * (normal[0][1] + normal[1][1] + normal[2][1]) +
+                                face[2] * (normal[0][2] + normal[1][2] + normal[2][2]) < 0.0f;
+        const auto triangle = [&](std::uint32_t p, std::uint32_t q, std::uint32_t r) {
+            mesh.indices.insert(mesh.indices.end(), inward ? std::initializer_list<std::uint32_t>{p, r, q} : std::initializer_list<std::uint32_t>{p, q, r});
+        };
+        for (int i = 0; i < n; i++) {
+            for (int j = 0; j < n - i; j++) {
+                triangle(at(i, j), at(i + 1, j), at(i, j + 1));
+                if (j + 1 < n - i) {
+                    triangle(at(i + 1, j), at(i + 1, j + 1), at(i, j + 1));
+                }
+            }
+        }
+    }
+    // Normals over the new surface: each place's the mean of the faces round it, wherever its copies are.
+    std::map<std::array<long, 3>, std::array<float, 3>> faces;
+    for (std::size_t i = first; i < mesh.positions.size(); i++) {
+        faces.try_emplace(PlaceKey(mesh.positions[i]));
+    }
+    for (std::size_t i = first_index; i + 2 < mesh.indices.size(); i += 3) {
+        const auto &a = mesh.positions[mesh.indices[i]];
+        const auto &b = mesh.positions[mesh.indices[i + 1]];
+        const auto &cc = mesh.positions[mesh.indices[i + 2]];
+        const std::array<float, 3> face = Cross({b[0] - a[0], b[1] - a[1], b[2] - a[2]}, {cc[0] - a[0], cc[1] - a[1], cc[2] - a[2]});
+        for (const std::uint32_t v : {mesh.indices[i], mesh.indices[i + 1], mesh.indices[i + 2]}) {
+            auto &sum = faces[PlaceKey(mesh.positions[v])];
+            for (std::size_t k = 0; k < 3; k++) {
+                sum[k] += face[k];
+            }
+        }
+    }
+    for (std::size_t i = first; i < mesh.positions.size(); i++) {
+        mesh.normals[i] = Unit(faces[PlaceKey(mesh.positions[i])], mesh.normals[i]);
+    }
+}
+
+// How rugged a rock is: a fourteenth of its size at most.
+constexpr float kRockRugged = 1.0f / 14.0f;
+
+// A bark rule's moss layer's picture (MossPlace), a skirt's: none past 0.85 of the way up it (MossLayer's reach), so no shell there; a
+// point past that held a little below its top, so its texels aren't blended with the thick foot the picture wraps round to.
+constexpr float kMossEnd = 0.85f;
+constexpr float kMossTop = 0.95f;
+
+} // namespace
+
 data::pack_models::Primitive RockMesh(std::span<const RockPart> parts, int levels, float tile) {
     data::pack_models::Primitive mesh;
     const int  n = 1 << std::clamp(levels, 0, 4);
-    const auto key = [](const std::array<float, 3> &p) {
-        return std::array<long, 3>{std::lround(p[0] * 100.0f), std::lround(p[1] * 100.0f), std::lround(p[2] * 100.0f)};
-    };
     const bool shaded = !parts.empty() && std::ranges::all_of(parts, [](const RockPart &part) { return !part.colours.empty(); });
     for (const RockPart &part : parts) {
         if (part.positions.size() < 3) {
             continue;
         }
-        // Its size (its box's longest side) sets how rugged and how fine: a fourteenth of it at most, its bulges a third of it across.
-        std::array<float, 3> low = part.positions.front(), high = part.positions.front();
-        for (const auto &p : part.positions) {
-            for (std::size_t k = 0; k < 3; k++) {
-                low[k] = std::min(low[k], p[k]);
-                high[k] = std::max(high[k], p[k]);
-            }
-        }
-        const float size = std::max({high[0] - low[0], high[1] - low[1], high[2] - low[2], 1e-3f});
-        const float depth = size / 14.0f;
-        const float scale = 3.0f / size;
-        // Each corner's normal the mean of the part's normals at its place, so triangles meeting there push it alike.
-        std::map<std::array<long, 3>, std::array<float, 3>> smooth;
-        for (std::size_t v = 0; v < part.positions.size(); v++) {
-            auto &sum = smooth[key(part.positions[v])];
-            for (std::size_t k = 0; k < 3; k++) {
-                sum[k] += v < part.normals.size() ? part.normals[v][k] : 0.0f;
-            }
-        }
-        const auto        first = static_cast<std::uint32_t>(mesh.positions.size());
-        const std::size_t first_index = mesh.indices.size();
-        for (std::size_t t = 0; t + 2 < part.positions.size(); t += 3) {
-            const std::array<std::size_t, 3> c = {t, t + 1, t + 2};
-            // Its own uvs: the triangle projected along the axis it faces most, a picture's side to tile units.
-            std::array<std::size_t, 2> across = {0, 2};
-            if (tile > 0.0f) {
-                const auto &a = part.positions[c[0]], &b = part.positions[c[1]], &cc = part.positions[c[2]];
-                const std::array<float, 3> face = Cross({b[0] - a[0], b[1] - a[1], b[2] - a[2]}, {cc[0] - a[0], cc[1] - a[1], cc[2] - a[2]});
-                const std::size_t facing = std::abs(face[0]) >= std::abs(face[1]) && std::abs(face[0]) >= std::abs(face[2]) ? 0 : std::abs(face[1]) >= std::abs(face[2]) ? 1 : 2;
-                across = facing == 0 ? std::array<std::size_t, 2>{2, 1} : facing == 1 ? std::array<std::size_t, 2>{0, 2} : std::array<std::size_t, 2>{0, 1};
-            }
-            std::array<std::array<float, 3>, 3> normal{};
-            for (std::size_t k = 0; k < 3; k++) {
-                normal[k] = Unit(smooth[key(part.positions[c[k]])], {0.0f, 1.0f, 0.0f});
-            }
-            const auto base = static_cast<std::uint32_t>(mesh.positions.size());
-            for (int i = 0; i <= n; i++) {
-                for (int j = 0; j <= n - i; j++) {
-                    const float b1 = static_cast<float>(i) / static_cast<float>(n), b2 = static_cast<float>(j) / static_cast<float>(n);
-                    const float b0 = 1.0f - b1 - b2;
-                    std::array<float, 3> at{}, way{};
-                    std::array<float, 2> uv{};
-                    std::array<float, 4> colour{};
-                    for (std::size_t k = 0; k < 3; k++) {
-                        at[k] = b0 * part.positions[c[0]][k] + b1 * part.positions[c[1]][k] + b2 * part.positions[c[2]][k];
-                        way[k] = b0 * normal[0][k] + b1 * normal[1][k] + b2 * normal[2][k];
-                    }
-                    for (std::size_t k = 0; k < 2; k++) {
-                        uv[k] = tile > 0.0f ? at[across[k]] / tile : b0 * part.uvs[c[0]][k] + b1 * part.uvs[c[1]][k] + b2 * part.uvs[c[2]][k];
-                    }
-                    way = Unit(way, normal[0]);
-                    // Rounded (Phong tessellation): the point drawn towards each corner's tangent plane, by how near that corner it lies,
-                    // so the game's flat facets curve into a stone's form; this leaves the corners where they were (the push below moves
-                    // them too), and an edge's points depend on its own two corners alone, so neighbours agree.
-                    std::array<float, 3> round{};
-                    const std::array<float, 3> weight = {b0, b1, b2};
-                    for (std::size_t k = 0; k < 3; k++) {
-                        const auto &p = part.positions[c[k]];
-                        const float off = (at[0] - p[0]) * normal[k][0] + (at[1] - p[1]) * normal[k][1] + (at[2] - p[2]) * normal[k][2];
-                        for (std::size_t d = 0; d < 3; d++) {
-                            round[d] += weight[k] * (at[d] - off * normal[k][d]);
-                        }
-                    }
-                    for (std::size_t d = 0; d < 3; d++) {
-                        at[d] += kRockRound * (round[d] - at[d]);
-                    }
-                    const float push = depth * Rugged({at[0] * scale, at[1] * scale, at[2] * scale});
-                    mesh.positions.push_back({at[0] + way[0] * push, at[1] + way[1] * push, at[2] + way[2] * push});
-                    mesh.normals.push_back(way);
-                    mesh.uvs.push_back(uv);
-                    if (shaded) {
-                        for (std::size_t k = 0; k < 4; k++) {
-                            colour[k] = b0 * part.colours[c[0]][k] + b1 * part.colours[c[1]][k] + b2 * part.colours[c[2]][k];
-                        }
-                        mesh.colours.push_back(colour);
-                    }
-                }
-            }
-            // The grid's rows: row i has n - i + 1 points, from the triangle's first corner towards its second.
-            const auto at = [&](int i, int j) {
-                std::uint32_t index = base;
-                for (int r = 0; r < i; r++) {
-                    index += static_cast<std::uint32_t>(n - r + 1);
-                }
-                return index + static_cast<std::uint32_t>(j);
-            };
-            // Wound to face the way its normals do: a triangle of the game's wound the other way would face in, and its face's normal would
-            // cancel its neighbours' as they're smoothed.
-            const auto &a = part.positions[c[0]], &b = part.positions[c[1]], &cc = part.positions[c[2]];
-            const std::array<float, 3> face = Cross({b[0] - a[0], b[1] - a[1], b[2] - a[2]}, {cc[0] - a[0], cc[1] - a[1], cc[2] - a[2]});
-            const bool inward = face[0] * (normal[0][0] + normal[1][0] + normal[2][0]) + face[1] * (normal[0][1] + normal[1][1] + normal[2][1]) +
-                                    face[2] * (normal[0][2] + normal[1][2] + normal[2][2]) < 0.0f;
-            const auto triangle = [&](std::uint32_t p, std::uint32_t q, std::uint32_t r) {
-                mesh.indices.insert(mesh.indices.end(), inward ? std::initializer_list<std::uint32_t>{p, r, q} : std::initializer_list<std::uint32_t>{p, q, r});
-            };
-            for (int i = 0; i < n; i++) {
-                for (int j = 0; j < n - i; j++) {
-                    triangle(at(i, j), at(i + 1, j), at(i, j + 1));
-                    if (j + 1 < n - i) {
-                        triangle(at(i + 1, j), at(i + 1, j + 1), at(i, j + 1));
-                    }
-                }
-            }
-        }
-        // Normals over the new surface: each place's the mean of the faces round it, wherever its copies are.
-        std::map<std::array<long, 3>, std::array<float, 3>> faces;
-        for (std::size_t i = first; i < mesh.positions.size(); i++) {
-            faces.try_emplace(key(mesh.positions[i]));
-        }
-        for (std::size_t i = first_index; i + 2 < mesh.indices.size(); i += 3) {
-            const auto &a = mesh.positions[mesh.indices[i]];
-            const auto &b = mesh.positions[mesh.indices[i + 1]];
-            const auto &cc = mesh.positions[mesh.indices[i + 2]];
-            const std::array<float, 3> face = Cross({b[0] - a[0], b[1] - a[1], b[2] - a[2]}, {cc[0] - a[0], cc[1] - a[1], cc[2] - a[2]});
-            for (const std::uint32_t v : {mesh.indices[i], mesh.indices[i + 1], mesh.indices[i + 2]}) {
-                auto &sum = faces[key(mesh.positions[v])];
-                for (std::size_t k = 0; k < 3; k++) {
-                    sum[k] += face[k];
-                }
-            }
-        }
-        for (std::size_t i = first; i < mesh.positions.size(); i++) {
-            mesh.normals[i] = Unit(faces[key(mesh.positions[i])], mesh.normals[i]);
-        }
+        // Its own uvs: the triangle projected along the axis it faces most, a picture's side to tile units; else the game's.
+        AppendFiner(mesh, part, n, shaded, kRockRugged, [&](const std::array<float, 3> &at, const std::array<float, 2> &game, const std::array<std::size_t, 2> &across) {
+            return tile > 0.0f ? std::array<float, 2>{at[across[0]] / tile, at[across[1]] / tile} : game;
+        }, nullptr);
     }
     return mesh;
+}
+
+BarkMeshes BarkMesh(std::span<const RockPart> parts, int levels, float tile, const std::optional<MossPlace> &moss, float standoff) {
+    BarkMeshes out;
+    const int  n = 1 << std::clamp(levels, 0, 4);
+    const bool shaded = !parts.empty() && std::ranges::all_of(parts, [](const RockPart &part) { return !part.colours.empty(); });
+    tile = std::max(tile, 1e-3f);
+    for (const RockPart &part : parts) {
+        if (part.positions.size() < 3 || part.uvs.size() != part.positions.size()) {
+            continue;
+        }
+        // How many units each way of the game's picture spans on it (the median over its triangles), and its uvs' spans.
+        std::vector<float> per_u, per_v;
+        std::array<float, 2> low = part.uvs.front(), high = part.uvs.front();
+        for (const auto &uv : part.uvs) {
+            for (std::size_t k = 0; k < 2; k++) {
+                low[k] = std::min(low[k], uv[k]);
+                high[k] = std::max(high[k], uv[k]);
+            }
+        }
+        for (std::size_t t = 0; t + 2 < part.positions.size(); t += 3) {
+            const auto &p0 = part.positions[t], &p1 = part.positions[t + 1], &p2 = part.positions[t + 2];
+            const auto &w0 = part.uvs[t], &w1 = part.uvs[t + 1], &w2 = part.uvs[t + 2];
+            const float du1 = w1[0] - w0[0], dv1 = w1[1] - w0[1], du2 = w2[0] - w0[0], dv2 = w2[1] - w0[1];
+            const float det = du1 * dv2 - du2 * dv1;
+            if (std::abs(det) < 1e-8f) {
+                continue;
+            }
+            std::array<float, 3> along_u{}, along_v{};
+            for (std::size_t k = 0; k < 3; k++) {
+                const float e1 = p1[k] - p0[k], e2 = p2[k] - p0[k];
+                along_u[k] = (e1 * dv2 - e2 * dv1) / det;
+                along_v[k] = (e2 * du1 - e1 * du2) / det;
+            }
+            per_u.push_back(std::sqrt(along_u[0] * along_u[0] + along_u[1] * along_u[1] + along_u[2] * along_u[2]));
+            per_v.push_back(std::sqrt(along_v[0] * along_v[0] + along_v[1] * along_v[1] + along_v[2] * along_v[2]));
+        }
+        if (per_u.empty()) {
+            continue;
+        }
+        const auto median = [](std::vector<float> &values) {
+            std::nth_element(values.begin(), values.begin() + static_cast<std::ptrdiff_t>(values.size() / 2), values.end());
+            return values[values.size() / 2];
+        };
+        const std::array<float, 2> units = {median(per_u), median(per_v)};
+        // A way that closes round the part (its seam: one place with uvs apart by over half the part's span that way) laid round it a
+        // whole number of times, as near its real size as that allows, so the seam meets; another laid at its real size.
+        std::array<bool, 2> closes{};
+        std::map<std::array<long, 3>, std::array<float, 4>> spread_at; // each place's lowest and highest u and v
+        for (std::size_t v = 0; v < part.positions.size(); v++) {
+            const auto [found, made] = spread_at.try_emplace(PlaceKey(part.positions[v]), std::array<float, 4>{part.uvs[v][0], part.uvs[v][1], part.uvs[v][0], part.uvs[v][1]});
+            auto &spread = found->second;
+            for (std::size_t k = 0; k < 2; k++) {
+                spread[k] = std::min(spread[k], part.uvs[v][k]);
+                spread[k + 2] = std::max(spread[k + 2], part.uvs[v][k]);
+            }
+        }
+        for (const auto &[place, spread] : spread_at) {
+            for (std::size_t k = 0; k < 2; k++) {
+                closes[k] = closes[k] || spread[k + 2] - spread[k] > 0.5f * (high[k] - low[k]);
+            }
+        }
+        std::array<float, 2> times{}; // own uv per game uv, each way
+        for (std::size_t k = 0; k < 2; k++) {
+            const float span = high[k] - low[k];
+            times[k] = closes[k] && span > 1e-6f ? std::max(1.0f, std::round(span * units[k] / tile)) / span : units[k] / tile;
+        }
+        const auto own = [&](const std::array<float, 2> &game) {
+            return std::array<float, 2>{(game[0] - low[0]) * times[0], (game[1] - low[1]) * times[1]};
+        };
+        const auto first = static_cast<std::uint32_t>(out.bark.positions.size());
+        const std::size_t first_index = out.bark.indices.size();
+        std::vector<std::array<float, 2>> games;
+        AppendFiner(out.bark, part, n, shaded, 0.0f, [&](const std::array<float, 3> &, const std::array<float, 2> &game, const std::array<std::size_t, 2> &) {
+            return own(game);
+        }, &games);
+        if (!moss || standoff <= 0.0f || std::abs(moss->edge - moss->thick) < 1e-6f) {
+            continue;
+        }
+        // The moss: a shell standing off the bark where the game's picture has it, thick where the way's uv is thick, running out towards
+        // edge either side; its picture along the moss's edge as the bark's other way, at the bark's size.
+        const std::size_t way = moss->way_u ? 0 : 1;
+        const auto        reach = [&](std::uint32_t v) { return std::abs(games[v - first][way] - moss->thick) / std::abs(moss->edge - moss->thick); };
+        std::map<std::uint32_t, std::uint32_t> shell_of;
+        for (std::size_t i = first_index; i + 2 < out.bark.indices.size(); i += 3) {
+            const std::uint32_t corner[3] = {out.bark.indices[i], out.bark.indices[i + 1], out.bark.indices[i + 2]};
+            if (std::min({reach(corner[0]), reach(corner[1]), reach(corner[2])}) >= kMossEnd) {
+                continue;
+            }
+            for (const std::uint32_t v : corner) {
+                const auto [found, made] = shell_of.try_emplace(v, static_cast<std::uint32_t>(out.moss.positions.size()));
+                if (made) {
+                    const auto &p = out.bark.positions[v];
+                    const auto &normal = out.bark.normals[v];
+                    out.moss.positions.push_back({p[0] + normal[0] * standoff, p[1] + normal[1] * standoff, p[2] + normal[2] * standoff});
+                    out.moss.normals.push_back(normal);
+                    const std::array<float, 2> bark_uv = out.bark.uvs[v];
+                    out.moss.uvs.push_back({bark_uv[1 - way], std::min(reach(v), kMossTop)});
+                    if (shaded) {
+                        out.moss.colours.push_back(out.bark.colours[v]);
+                    }
+                }
+                out.moss.indices.push_back(found->second);
+            }
+        }
+    }
+    return out;
 }
 
 // A rock rule's parts made finer (Rule::rock, RockMesh), in its model's first material on their own uvs, a picture's side to 30 units (3 m).
@@ -1508,6 +1641,32 @@ std::vector<StrandDraw> Rocks(const Made &made, std::span<const RockPart> rocks)
     }
     if (auto drawing = game::pack_model_draw::Extra(made.near, std::move(mesh))) {
         out.push_back({.drawing = std::move(drawing), .leaves = false});
+    }
+    return out;
+}
+
+// A bark rule's parts made finer (Rule::bark, BarkMesh), in its model's first material on their own uvs at its bark's real size (its
+// "bark_tile" marker), and its moss over them where the rule says the game's picture has it, in the material its "moss" marker names.
+std::vector<StrandDraw> Barks(const Made &made, std::span<const RockPart> barks, const std::optional<MossPlace> &moss) {
+    std::vector<StrandDraw> out;
+    if (!made.model || barks.empty() || !made.bark_tile) {
+        return out;
+    }
+    BarkMeshes meshes = BarkMesh(barks, 2, *made.bark_tile, made.moss ? moss : std::nullopt, made.moss ? made.moss->standoff : 0.0f);
+    for (const data::pack_models::Mesh &model_mesh : made.model->meshes) {
+        if (!model_mesh.skin && made.model->nodes[model_mesh.node].name == "lod0" && !model_mesh.primitives.empty()) {
+            meshes.bark.material = model_mesh.primitives.front().material;
+            break;
+        }
+    }
+    if (auto drawing = game::pack_model_draw::Extra(made.near, std::move(meshes.bark))) {
+        out.push_back({.drawing = std::move(drawing), .leaves = false});
+    }
+    if (made.moss && !meshes.moss.indices.empty()) {
+        meshes.moss.material = made.moss->material;
+        if (auto drawing = game::pack_model_draw::Extra(made.near, std::move(meshes.moss))) {
+            out.push_back({.drawing = std::move(drawing), .leaves = false});
+        }
     }
     return out;
 }
@@ -2522,7 +2681,7 @@ std::vector<Tree> SplitCards(render::Draw3DVisual &visual, std::span<const Rule>
     // An each_card rule's cards are one group, apart from every other rule's: each is laid along by itself, all drawn together.
     const auto each = [&](std::size_t c) {
         const Rule &rule = rules[static_cast<std::size_t>(card_rule[c])];
-        return rule.each_card || rule.poles || rule.trunk || rule.rock;
+        return rule.each_card || rule.poles || rule.trunk || rule.rock || rule.bark;
     };
     std::map<int, int> first_of_rule;
     for (std::size_t c = 0; c < cards.size(); c++) {
@@ -2576,7 +2735,7 @@ std::vector<Tree> SplitCards(render::Draw3DVisual &visual, std::span<const Rule>
         const float wide = std::max(tree.high[0] - tree.low[0], tree.high[2] - tree.low[2]);
         const bool  joined = std::ranges::any_of(votes[r], [&](const auto &vote) { return !rules[static_cast<std::size_t>(vote.first)].only_joining; });
         const Rule &rule = rules[static_cast<std::size_t>(tree.rule)];
-        if (!rule.each_card && !rule.poles && !rule.trunk && !rule.rock && (tree.high[1] - tree.low[1] < kFlatShare * wide || !joined)) {
+        if (!rule.each_card && !rule.poles && !rule.trunk && !rule.rock && !rule.bark && (tree.high[1] - tree.low[1] < kFlatShare * wide || !joined)) {
             flat.insert(r);
         }
     }
@@ -2662,6 +2821,8 @@ std::vector<Tree> SplitCards(render::Draw3DVisual &visual, std::span<const Rule>
         tree.rule = best;
         if (best >= 0 && rules[static_cast<std::size_t>(best)].rock) {
             tree.rocks = RockParts(visual, card_corners, members_of[r]);
+        } else if (best >= 0 && rules[static_cast<std::size_t>(best)].bark) {
+            tree.barks = RockParts(visual, card_corners, members_of[r]);
         } else if (best >= 0 && rules[static_cast<std::size_t>(best)].trunk) {
             tree.trunks = std::move(trunks_of[r]);
         } else if (best >= 0 && rules[static_cast<std::size_t>(best)].poles) {
@@ -2743,7 +2904,7 @@ void Find(render::Draw3DVisual &visual) {
     for (std::size_t t = 0; t < trees.size(); t++) {
         const Tree &tree = trees[t];
         const Rule &rule = usable[static_cast<std::size_t>(tree.rule)];
-        if (rule.trunk || rule.poles || rule.rock) {
+        if (rule.trunk || rule.poles || rule.rock || rule.bark) {
             Matrix identity{};
             identity[0] = identity[5] = identity[10] = identity[15] = 1.0f;
             crowns->trees.push_back({.made = MadeFor(rule.model),
@@ -2755,14 +2916,15 @@ void Find(render::Draw3DVisual &visual) {
                                      .high = tree.high,
                                      .part = static_cast<std::int32_t>(t),
                                      .strands = rule.rock    ? Rocks(*MadeFor(rule.model), tree.rocks)
+                                                : rule.bark  ? Barks(*MadeFor(rule.model), tree.barks, rule.moss)
                                                 : rule.trunk ? Trunks(*MadeFor(rule.model), tree.trunks, rule.region)
                                                              : Poles(*MadeFor(rule.model), tree.poles)});
             crowns->trees.back().strand = true;
             crowns->trees.back().shown = !crowns->trees.back().strands.empty(); // none made: the game's parts stay
             if (Tracing()) {
                 std::println(stderr, "crowns: {} {} of {} ({:.2f} {:.2f} {:.2f} {:.2f})",
-                             rule.rock ? tree.rocks.size() : rule.trunk ? tree.trunks.size() : tree.poles.size(),
-                             rule.rock ? "rocks" : rule.trunk ? "trunks" : "poles", rule.picture, rule.region[0],
+                             rule.rock ? tree.rocks.size() : rule.bark ? tree.barks.size() : rule.trunk ? tree.trunks.size() : tree.poles.size(),
+                             rule.rock ? "rocks" : rule.bark ? "barks" : rule.trunk ? "trunks" : "poles", rule.picture, rule.region[0],
                              rule.region[1], rule.region[2], rule.region[3]);
                 for (const TrunkShape &shape : tree.trunks) {
                     std::println(stderr, "crowns:   a trunk of {} rings, {} along, {}, its foot's radius {:.2f} colour {:.2f}", shape.rings.size(),

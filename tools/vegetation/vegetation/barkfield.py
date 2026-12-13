@@ -29,6 +29,8 @@ class BarkRelief:
     light: tuple[int, int, int] = (146, 130, 102)  # the plates' faces
     dark: tuple[int, int, int] = (30, 24, 17)      # deep in the furrows
     roughness: float = 0.9
+    normal_depth: float | None = None              # the normal map's furrows' depth, if shallower than depth (strong light from above
+                                                   # flares on steep furrows' walls as thin bright lines)
 
 
 def _horizon_occlusion(height: np.ndarray, depth_px: float, directions: int = 8, reach: tuple[int, ...] = (1, 2, 4, 8, 16, 32)) -> np.ndarray:
@@ -148,7 +150,7 @@ def paint_bark_relief(seed: int, kind: BarkRelief, size: int = 1024) -> Picture:
     colour = colour * (0.45 + 0.55 * occlusion)[..., None]  # the hollows darkened as the sky can't reach them
     colour = colour * (1.0 + 0.25 * (grey - 0.5)[..., None] * np.array([1.0, 0.6, -0.4]))  # here greyer, there a warmer brown
     alpha = np.ones((size, size), np.float32)
-    normal = relief_normal(height, kind.depth * size)
+    normal = relief_normal(height, (kind.depth if kind.normal_depth is None else kind.normal_depth) * size)
     color_out = np.concatenate([linear_to_srgb(np.clip(colour, 0, 1)), alpha[..., None]], -1)
     normal_out = np.concatenate([normal * 0.5 + 0.5, alpha[..., None]], -1)
     orm = np.stack([occlusion, np.full_like(alpha, kind.roughness), np.zeros_like(alpha), alpha], -1)

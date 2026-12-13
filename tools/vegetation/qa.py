@@ -38,6 +38,8 @@ ROLES = {
     'rope_strand': ('Modular / Repeated Prop, one length of a rope', 50),  # one length a strip
     'trunk': ('Material carrier, never drawn', 50),  # a trunk rule's tubes are built at run time, 24 triangles a ring
     'trunk_matataki': ('Material carrier, never drawn', 50),
+    'forest_trunk': ('Material carrier, never drawn', 50),  # a bark rule's trunks are the map's own made finer at run time
+    'forest_branch': ('Material carrier, never drawn', 50),
     'rock': ('Material carrier, never drawn', 50),  # a rock rule's rocks are the game's made finer at run time, sixteen triangles a triangle
 }
 

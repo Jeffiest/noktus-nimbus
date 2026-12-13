@@ -3,6 +3,181 @@
   "kind": "vegetation",
   "crowns": [
     {
+      "picture": "textures/dun/mpd_pack/d02m01_img-efb6252437819f79_5",
+      "region": [0.0, 0.0, 1.0, 1.0],
+      "model": "props/forest_trunk/model.gltf",
+      "bark": true,
+      "moss": {"way": "v", "thick": 0.25, "edge": 0.55}
+    },
+    {
+      "picture": "textures/dun/mpd_pack/d02i01_img-b6c89b01041a4096_5",
+      "region": [0.0, 0.0, 1.0, 1.0],
+      "model": "props/forest_trunk/model.gltf",
+      "bark": true,
+      "moss": {"way": "v", "thick": 0.25, "edge": 0.55}
+    },
+    {
+      "picture": "textures/dun/mpd_pack/d02m01_img-678d9355db0e736e_5",
+      "region": [0.0, 0.0, 1.0, 1.0],
+      "model": "props/forest_trunk/model.gltf",
+      "bark": true,
+      "moss": {"way": "v", "thick": 0.25, "edge": 0.55}
+    },
+    {
+      "picture": "textures/gedit/s44/d02i01_img-d8d6690a5a2ac2f4_5",
+      "region": [0.0, 0.0, 1.0, 1.0],
+      "model": "props/forest_trunk/model.gltf",
+      "bark": true,
+      "moss": {"way": "v", "thick": 0.25, "edge": 0.55}
+    },
+    {
+      "picture": "textures/gedit/s84/d02m01_img-5095e9717da8dbf4_5",
+      "region": [0.0, 0.0, 1.0, 1.0],
+      "model": "props/forest_trunk/model.gltf",
+      "bark": true,
+      "moss": {"way": "v", "thick": 0.25, "edge": 0.55}
+    },
+    {
+      "picture": "textures/gedit/s97/s9701_img-f4a7a41cbdd1e92a_5",
+      "region": [0.0, 0.0, 1.0, 1.0],
+      "model": "props/forest_trunk/model.gltf",
+      "bark": true,
+      "moss": {"way": "v", "thick": 0.25, "edge": 0.55}
+    },
+    {
+      "picture": "textures/rmdat/d02i01_img-b1925b992de114ac_5",
+      "region": [0.0, 0.0, 1.0, 1.0],
+      "model": "props/forest_trunk/model.gltf",
+      "bark": true,
+      "moss": {"way": "v", "thick": 0.25, "edge": 0.55}
+    },
+    {
+      "picture": "textures/dun/mpd_pack/d02m01_img-efb6252437819f79_1",
+      "region": [0.0, 0.0, 1.0, 1.0],
+      "model": "props/forest_trunk/model.gltf",
+      "bark": true,
+      "moss": {"way": "v", "thick": 0.2, "edge": 0.5}
+    },
+    {
+      "picture": "textures/dun/mpd_pack/d02b01_img-742cadcf4bb73150_0",
+      "region": [0.0, 0.0, 1.0, 1.0],
+      "model": "props/forest_trunk/model.gltf",
+      "bark": true,
+      "moss": {"way": "v", "thick": 0.2, "edge": 0.5}
+    },
+    {
+      "picture": "textures/dun/mpd_pack/d02i01_img-b6c89b01041a4096_1",
+      "region": [0.0, 0.0, 1.0, 1.0],
+      "model": "props/forest_trunk/model.gltf",
+      "bark": true,
+      "moss": {"way": "v", "thick": 0.2, "edge": 0.5}
+    },
+    {
+      "picture": "textures/dun/mpd_pack/d02m01_img-678d9355db0e736e_1",
+      "region": [0.0, 0.0, 1.0, 1.0],
+      "model": "props/forest_trunk/model.gltf",
+      "bark": true,
+      "moss": {"way": "v", "thick": 0.2, "edge": 0.5}
+    },
+    {
+      "picture": "textures/gedit/s44/d02i01_img-d8d6690a5a2ac2f4_1",
+      "region": [0.0, 0.0, 1.0, 1.0],
+      "model": "props/forest_trunk/model.gltf",
+      "bark": true,
+      "moss": {"way": "v", "thick": 0.2, "edge": 0.5}
+    },
+    {
+      "picture": "textures/gedit/s46/d02b01_img-912e233c1f6d92e7_0",
+      "region": [0.0, 0.0, 1.0, 1.0],
+      "model": "props/forest_trunk/model.gltf",
+      "bark": true,
+      "moss": {"way": "v", "thick": 0.2, "edge": 0.5}
+    },
+    {
+      "picture": "textures/gedit/s84/d02m01_img-5095e9717da8dbf4_1",
+      "region": [0.0, 0.0, 1.0, 1.0],
+      "model": "props/forest_trunk/model.gltf",
+      "bark": true,
+      "moss": {"way": "v", "thick": 0.2, "edge": 0.5}
+    },
+    {
+      "picture": "textures/gedit/s97/s9701_img-f4a7a41cbdd1e92a_1",
+      "region": [0.0, 0.0, 1.0, 1.0],
+      "model": "props/forest_trunk/model.gltf",
+      "bark": true,
+      "moss": {"way": "v", "thick": 0.2, "edge": 0.5}
+    },
+    {
+      "picture": "textures/rmdat/d02b01_img-f106e785a3d30e6f_0",
+      "region": [0.0, 0.0, 1.0, 1.0],
+      "model": "props/forest_trunk/model.gltf",
+      "bark": true,
+      "moss": {"way": "v", "thick": 0.2, "edge": 0.5}
+    },
+    {
+      "picture": "textures/rmdat/d02i01_img-b1925b992de114ac_1",
+      "region": [0.0, 0.0, 1.0, 1.0],
+      "model": "props/forest_trunk/model.gltf",
+      "bark": true,
+      "moss": {"way": "v", "thick": 0.2, "edge": 0.5}
+    },
+    {
+      "picture": "textures/dun/mpd_pack/d02b01_img-742cadcf4bb73150_13",
+      "region": [0.0, 0.5, 0.5, 1.0],
+      "model": "props/forest_branch/model.gltf",
+      "bark": true,
+      "moss": {"way": "u", "thick": 0.235, "edge": 0.41}
+    },
+    {
+      "picture": "textures/dun/mpd_pack/d02m01_img-efb6252437819f79_8",
+      "region": [0.0, 0.5, 0.5, 1.0],
+      "model": "props/forest_branch/model.gltf",
+      "bark": true,
+      "moss": {"way": "u", "thick": 0.235, "edge": 0.41}
+    },
+    {
+      "picture": "textures/dun/mpd_pack/d02i01_img-b6c89b01041a4096_8",
+      "region": [0.0, 0.5, 0.5, 1.0],
+      "model": "props/forest_branch/model.gltf",
+      "bark": true,
+      "moss": {"way": "u", "thick": 0.235, "edge": 0.41}
+    },
+    {
+      "picture": "textures/dun/mpd_pack/d02m01_img-678d9355db0e736e_8",
+      "region": [0.0, 0.5, 0.5, 1.0],
+      "model": "props/forest_branch/model.gltf",
+      "bark": true,
+      "moss": {"way": "u", "thick": 0.235, "edge": 0.41}
+    },
+    {
+      "picture": "textures/gedit/s44/d02i01_img-d8d6690a5a2ac2f4_8",
+      "region": [0.0, 0.5, 0.5, 1.0],
+      "model": "props/forest_branch/model.gltf",
+      "bark": true,
+      "moss": {"way": "u", "thick": 0.235, "edge": 0.41}
+    },
+    {
+      "picture": "textures/gedit/s84/d02m01_img-5095e9717da8dbf4_8",
+      "region": [0.0, 0.5, 0.5, 1.0],
+      "model": "props/forest_branch/model.gltf",
+      "bark": true,
+      "moss": {"way": "u", "thick": 0.235, "edge": 0.41}
+    },
+    {
+      "picture": "textures/gedit/s97/s9701_img-f4a7a41cbdd1e92a_8",
+      "region": [0.0, 0.5, 0.5, 1.0],
+      "model": "props/forest_branch/model.gltf",
+      "bark": true,
+      "moss": {"way": "u", "thick": 0.235, "edge": 0.41}
+    },
+    {
+      "picture": "textures/rmdat/d02i01_img-b1925b992de114ac_8",
+      "region": [0.0, 0.5, 0.5, 1.0],
+      "model": "props/forest_branch/model.gltf",
+      "bark": true,
+      "moss": {"way": "u", "thick": 0.235, "edge": 0.41}
+    },
+    {
       "picture": "textures/dun/mpd_pack/d02m01_img-efb6252437819f79_9",
       "region": [0.0, 0.0, 0.5, 1.0],
       "model": "props/rock/model.gltf",

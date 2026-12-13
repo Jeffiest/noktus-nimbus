@@ -32,6 +32,15 @@ from vegetation.colour import linear_to_srgb, srgb_to_linear  # noqa: E402
 # from the same seed (its noises the same at any size, its shading near it), so a limb leaves its trunk in the same bark.
 NORUNE_BARK, NORUNE_BARK_SEED = BarkRelief(), 37
 MATATAKI_BARK, MATATAKI_BARK_SEED = BarkRelief(light=(96, 86, 60), dark=(22, 19, 12)), 47
+# Wise Owl Forest's great trees' bark (the forest_trunk and forest_branch props): long plates between deep, near-black furrows as the
+# game's, the trunks' and their branches' painted alike, each matched to its own colour; its normal map shallower than its furrows, as the
+# forest's lights from above flared on their walls in thin bright lines.
+FOREST_BARK, FOREST_BARK_SEED = BarkRelief(plates=8, fissure=0.3, depth=0.06, light=(150, 138, 112), dark=(12, 10, 6), normal_depth=0.012), 53
+
+# The percentiles (5, 10, 25, 50, 75, 90, 97) of the forest bark's brightness (sRGB 0 to 255, the mean of its channels) below its moss in
+# the game's pictures, measured as their means are: the bark's spread, deep furrows and pale ridges, which a painting's is brought to.
+FOREST_BARK_SPREAD = (10, 14, 23, 36, 55, 77, 100)
+_SPREAD_AT = (5, 10, 25, 50, 75, 90, 97)
 
 
 def paint_wood(seed: int, kind, size: int):
@@ -366,6 +375,24 @@ PROPS = {
                        # Its trunks some three times as thick as Norune's: its bark's plates and its moss larger.
                        'markers': [('bark_tile', [0.0, 0.0, 0.0], 14.0), ('moss', [20.0, 1.0, 0.0], 0.15)],
                        'seeds': {'shape': 45, 'paint': MATATAKI_BARK_SEED}},
+    # Wise Owl Forest's great trees, the map's own trunks (the game's d02b01 and d02b02) and branches (d02b09's lower left quarter), a bark
+    # rule making each finer and laying this bark on it at its real size ("bark_tile": 20 units, 2 m, a side), and its moss over it where
+    # the game's pictures have it (the rule's moss), a cut-out layer of the game's fine yellow-olive moss, its second material, 0.15 off
+    # the bark (the "moss" marker; its x unused). Its mesh, a short length of tube, is never drawn.
+    'forest_trunk': {'build': lambda seed: (lambda mesh, note: ([mesh], note))(*rope_length()),
+                     'materials': [('bark', lambda seed: paint_bark_relief(seed, FOREST_BARK)),
+                                   ('moss', lambda seed: paint_moss_layer(seed, MossLayer(moss=(150, 156, 44), dark=(30, 32, 8), cover=0.7)))],
+                     'cutout': {'moss'},
+                     'spread': FOREST_BARK_SPREAD,
+                     'markers': [('bark_tile', [0.0, 0.0, 0.0], 20.0), ('moss', [1.0, 1.0, 0.0], 0.15)],
+                     'seeds': {'shape': 49, 'paint': FOREST_BARK_SEED}},
+    'forest_branch': {'build': lambda seed: (lambda mesh, note: ([mesh], note))(*rope_length()),
+                      'materials': [('bark', lambda seed: paint_bark_relief(seed, FOREST_BARK)),
+                                    ('moss', lambda seed: paint_moss_layer(seed, MossLayer(moss=(150, 156, 44), dark=(30, 32, 8), cover=0.7)))],
+                      'cutout': {'moss'},
+                      'spread': FOREST_BARK_SPREAD,
+                      'markers': [('bark_tile', [0.0, 0.0, 0.0], 20.0), ('moss', [1.0, 1.0, 0.0], 0.15)],
+                      'seeds': {'shape': 49, 'paint': FOREST_BARK_SEED}},
     'trunk': {'build': lambda seed: (lambda mesh, note: ([mesh], note))(*rope_length()),
               'materials': [('bark', lambda seed: paint_bark_relief(seed, NORUNE_BARK)), ('moss', lambda seed: paint_moss_layer(seed, MossLayer()))],
               'cutout': {'moss'},
@@ -406,6 +433,10 @@ GAME_PROP_MEAN = {
     'trunk_matataki': ('model_bark_color.png', (45, 38, 23)),
     # The flat fence's picture (e01t01's fifteenth, its rails' and posts' opaque texels), (35, 29, 12), darkened as fence_log's is.
     'rail_fence': ('model_wood_color.png', (29, 24, 10)),
+    # Wise Owl Forest's trunks' bark, the game's d02b01's and d02b02's below their moss (their last third), and its branches' (d02b09's lower
+    # left quarter, either side of its strip of moss).
+    'forest_trunk': ('model_bark_color.png', (52, 44, 26)),
+    'forest_branch': ('model_bark_color.png', (43, 34, 21)),
     'rope_rail': ('model_rope_color.png', (79, 70, 54)),  # the hanging rope's arch (e02t01's third, its bottom left), its opaque texels
     'rope_strand': ('model_rope_color.png', (96, 93, 77)),  # the rope strips (e02t01's third, its top left), their opaque texels
 }
@@ -421,6 +452,10 @@ LIMB_BARK_OF = {'broadleaf': 'trunk', 'matataki_tree': 'trunk_matataki'}
 GAME_PROP_OTHERS = {
     'trunk': [('model_moss_color.png', (110, 118, 51))],
     'trunk_matataki': [('model_moss_color.png', (47, 61, 26))],
+    # The forest's moss, the game's bark pictures' mossy texels (d02b01's and d02b02's band, d02b09's strip: those yellower than nine in
+    # ten of the bark's, about half the band's and most of the strip's).
+    'forest_trunk': [('model_moss_color.png', (66, 67, 21))],
+    'forest_branch': [('model_moss_color.png', (65, 67, 20))],
 }
 
 
@@ -562,10 +597,6 @@ def match_game_colours(out: Path, names) -> None:
                 print(name, other, scale_to_mean(folder / other, other_target, folder / other), 'the game\'s', other_target)
 
 
-# The percentiles (5, 10, 25, 50, 75, 90, 97) of the forest bark's brightness (sRGB 0 to 255, the mean of its channels) below its moss in
-# the game's pictures, measured as their means are: the bark's spread, deep furrows and pale ridges, which a painting's is brought to.
-FOREST_BARK_SPREAD = (10, 14, 23, 36, 55, 77, 100)
-_SPREAD_AT = (5, 10, 25, 50, 75, 90, 97)
 
 
 # Wise Owl Forest's pictures painted anew (vegetation/forest.py), each replacing the game's picture and its surface maps at four times its

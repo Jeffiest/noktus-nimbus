@@ -22,6 +22,14 @@ struct Draw3DVisual;
 
 namespace dc::game::crowns {
 
+/** Where the game's picture of a bark rule's parts has moss (Rule::moss): thickest where its u (way_u) or v is thick, running out towards
+ *  edge on either side of it (a band from a trunk's foot up it; a strip along one side of a branch). */
+struct MossPlace {
+    bool  way_u = false;
+    float thick = 0.0f;
+    float edge = 0.0f;
+};
+
 /** A kind of crown: the picture its cards show (as packs name pictures), the region of it that's the crown (u0, v0, u1, v1), its model. */
 struct Rule {
     std::string          picture;
@@ -44,6 +52,11 @@ struct Rule {
     bool                 poles = false;        /**< Each of its parts (its triangles joined by their corners: a board, a post, a rail) a pole:
                                                     its model (a log of radius 1 round y, 0 to 1 up it) laid along the part's longest way, as
                                                     thick as the part is across, all of a piece's drawn as one mesh (a fence's rails and posts). */
+    bool                 bark = false;         /**< Each of its parts (its triangles joined by their corners: a trunk, a branch the map itself
+                                                    draws) kept in its shape, made finer and rounded (BarkMesh), in its model's first material
+                                                    on its own uvs: the ways the game's run, at the bark's real size (its model's "bark_tile"),
+                                                    round it a whole number of times; moss (its model's "moss" marker) over it where moss says. */
+    std::optional<MossPlace> moss;             /**< A bark rule's: where the game's picture has moss. */
 };
 
 /** The rules, from vegetation.json (world::vegetation); none: the game's crowns as it drew them. Pieces built after take them. */
@@ -152,8 +165,8 @@ struct MossSkirt {
  *  tube reaches below its top. No material. */
 data::pack_models::Primitive TrunkMoss(std::span<const TrunkShape> trunks, const MossSkirt &skirt, float tile = 0.0f);
 
-/** A rock rule's part (Rule::rock): its triangles, three corners each, as the game drew them (place, normal, uv, colour; colours left out
- *  where the game's part has none). */
+/** A rock or bark rule's part (Rule::rock, Rule::bark): its triangles, three corners each, as the game drew them (place, normal, uv, colour;
+ *  colours left out where the game's part has none). */
 struct RockPart {
     std::vector<std::array<float, 3>> positions;
     std::vector<std::array<float, 3>> normals;
@@ -167,6 +180,22 @@ struct RockPart {
  *  colours between the corners'; each triangle wound to face the way its corners' normals do; normals smoothed over the new surface. Its uvs the game's, between the corners', or with tile (the world
  *  units a picture's side covers) its own: each of the game's triangles projected along the axis it faces most. No material. */
 data::pack_models::Primitive RockMesh(std::span<const RockPart> parts, int levels, float tile = 0.0f);
+
+/** A bark rule's parts made finer (BarkMesh): the bark, and the moss over it. */
+struct BarkMeshes {
+    data::pack_models::Primitive bark;
+    data::pack_models::Primitive moss;
+};
+
+/** Bark rule parts made finer, in one mesh, as RockMesh makes rocks but never rugged (the bark's relief is its picture's): each triangle cut
+ *  into 4^levels and rounded, its own uvs the ways the game's run, each laid at its real size (tile units a picture's side, the units the
+ *  game's picture spans that way on the part its median over the part's triangles); a way that closes round the part (a tube's seam) round
+ *  it a whole number of times, as near that size as it allows. Where moss is given (and a standoff), the moss over it: the finer triangles
+ *  where the game's uv that way (as stored: the forest's lie within the picture, none repeating it) lies within 0.85 of the way from thick
+ *  to edge (a skirt's picture holds none past that), standing standoff
+ *  off the bark; its picture along the moss's edge as the bark's other way, and across it from 0 at thick to 1 at edge (a skirt's picture:
+ *  thick at its top row, running out up it), held at 0.95 past it. No material. */
+BarkMeshes BarkMesh(std::span<const RockPart> parts, int levels, float tile, const std::optional<MossPlace> &moss = std::nullopt, float standoff = 0.0f);
 
 /** One part of a poles rule's (Rule::poles), in the piece's space: from one end of its longest way to the other, through its middle, and its
  *  radius (half its mean thickness across). */
@@ -199,6 +228,7 @@ struct Tree {
     std::vector<Pole>    poles;
     std::vector<TrunkShape> trunks;
     std::vector<RockPart> rocks;
+    std::vector<RockPart> barks;
     float                flat_width = 0.0f; /**< All its cards in one upright plane (a tuft's single card): that plane's width across; else 0. */
 };
 

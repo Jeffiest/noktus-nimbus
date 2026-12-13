@@ -103,7 +103,38 @@ void Load() {
                         throw std::runtime_error(std::format("{}: a rule is one of each_card, poles, trunk and rock", rule.picture));
                     }
                 }
-                native_config::NoteUnknown(row, {"picture", "region", "model", "only_joining", "each_card", "poles", "trunk", "rock"}, "crowns.");
+                if (row.contains("bark")) {
+                    const Json &bark = native_config::At(row, "bark");
+                    if (!bark.is_boolean()) {
+                        throw std::runtime_error(std::format("{}: bark must be true or false", rule.picture));
+                    }
+                    rule.bark = bark.get<bool>();
+                    if (rule.bark && (rule.poles || rule.each_card || rule.trunk || rule.rock)) {
+                        throw std::runtime_error(std::format("{}: a rule is one of each_card, poles, trunk, rock and bark", rule.picture));
+                    }
+                }
+                if (row.contains("moss")) {
+                    const Json &moss = native_config::At(row, "moss");
+                    if (!rule.bark) {
+                        throw std::runtime_error(std::format("{}: moss is a bark rule's", rule.picture));
+                    }
+                    if (!moss.is_object()) {
+                        throw std::runtime_error(std::format("{}: moss must be an object: way, thick, edge", rule.picture));
+                    }
+                    const std::string way = Text(moss, "way");
+                    if (way != "u" && way != "v") {
+                        throw std::runtime_error(std::format("{}: moss's way must be u or v", rule.picture));
+                    }
+                    game::crowns::MossPlace place{.way_u = way == "u",
+                                                  .thick = native_config::Float(native_config::At(moss, "thick")),
+                                                  .edge = native_config::Float(native_config::At(moss, "edge"))};
+                    if (!(place.thick >= 0.0f && place.thick <= 1.0f && place.edge >= 0.0f && place.edge <= 1.0f && place.thick != place.edge)) {
+                        throw std::runtime_error(std::format("{}: moss's thick and edge must be from 0 to 1, apart", rule.picture));
+                    }
+                    native_config::NoteUnknown(moss, {"way", "thick", "edge"}, "crowns.moss.");
+                    rule.moss = place;
+                }
+                native_config::NoteUnknown(row, {"picture", "region", "model", "only_joining", "each_card", "poles", "trunk", "rock", "bark", "moss"}, "crowns.");
                 read.push_back(std::move(rule));
             }
         }

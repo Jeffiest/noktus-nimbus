@@ -137,6 +137,40 @@ TEST_F(WorldVegetation, ARuleMayMakeEachPartAFinerRock) {
     EXPECT_TRUE(crowns::Rules().empty()) << "rock or trunk, not both";
 }
 
+TEST_F(WorldVegetation, ABarkRuleMayNameWhereItsMossIs) {
+    nlohmann::json trunks = Crown("textures/atlas", {0.0, 0.0, 0.5, 0.5});
+    trunks["bark"] = true;
+    trunks["moss"] = {{"way", "u"}, {"thick", 0.25}, {"edge", 0.4}};
+    nlohmann::json bare = Crown("textures/atlas", {0.5, 0.5, 1.0, 1.0});
+    bare["bark"] = true;
+    Use(nlohmann::json::array({trunks, bare}));
+    auto rules = crowns::Rules();
+    ASSERT_EQ(rules.size(), 2u);
+    EXPECT_TRUE(rules[0].bark);
+    ASSERT_TRUE(rules[0].moss.has_value());
+    EXPECT_TRUE(rules[0].moss->way_u);
+    EXPECT_FLOAT_EQ(rules[0].moss->thick, 0.25f);
+    EXPECT_FLOAT_EQ(rules[0].moss->edge, 0.4f);
+    EXPECT_TRUE(rules[1].bark);
+    EXPECT_FALSE(rules[1].moss.has_value()) << "none where left out";
+    nlohmann::json rock = trunks;
+    rock["rock"] = true;
+    Use(nlohmann::json::array({rock}));
+    EXPECT_TRUE(crowns::Rules().empty()) << "bark or rock, not both";
+    nlohmann::json not_bark = Crown("textures/atlas", {0.0, 0.0, 0.5, 0.5});
+    not_bark["moss"] = trunks["moss"];
+    Use(nlohmann::json::array({not_bark}));
+    EXPECT_TRUE(crowns::Rules().empty()) << "moss is a bark rule's";
+    nlohmann::json same = trunks;
+    same["moss"]["edge"] = 0.25;
+    Use(nlohmann::json::array({same}));
+    EXPECT_TRUE(crowns::Rules().empty()) << "thick and edge apart";
+    nlohmann::json sideways = trunks;
+    sideways["moss"]["way"] = "w";
+    Use(nlohmann::json::array({sideways}));
+    EXPECT_TRUE(crowns::Rules().empty()) << "its way u or v";
+}
+
 TEST_F(WorldVegetation, ABadRegionOrOverlappingRegionsAreRefusedWhole) {
     Use(nlohmann::json::array({Crown("textures/atlas", {0.5, 0.0, 0.4, 0.5})}));
     EXPECT_TRUE(crowns::Rules().empty()) << "its corners out of order";
