@@ -1,0 +1,206 @@
+"""Bark painted from a relief: a heightfield of real bark (long plates split by deep winding furrows, fibrous ridges on them, a fine
+crust), its colour, normal map and ambient occlusion all worked out from it, so the crevices darken and the
+ridges catch the light as a real bark's do; tiling both ways, laid at a real density on our own trunks. No moss in it: moss is a layer of
+its own (MossLayer), laid over what wants it (a trunk's foot, a log, a rock)."""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+import numpy as np
+
+from .colour import linear_to_srgb, srgb_to_linear
+from .paint import Picture
+
+
+@dataclass
+class BarkRelief:
+    """A tree's bark as a relief: furrows winding up the trunk where a noise drawn out up it crosses its middle (plates of them round a
+    tile, stretch times fewer up it), joining and parting as a real bark's do, as wide as fissure of the noise's swing; the plates between
+    them rough, finer shallower furrows in them here and there, broken across now and then, fibres up them and a fine crust; the furrows
+    as deep as depth (of a tile's side). Coloured from it: the furrows' dark, the plates' light, the hollows darker still as the sky can't
+    reach them."""
+    plates: int = 10                               # furrows round a tile, a whole number so it tiles
+    stretch: int = 5                               # how many times longer a plate's run is than wide
+    fissure: float = 0.26                          # the furrows' width, of the noise's swing
+    depth: float = 0.05                            # the furrows' depth, of a tile's side
+    meander: float = 0.12                          # how far the furrows wander sideways, of a tile's side about
+    light: tuple[int, int, int] = (146, 130, 102)  # the plates' faces
+    dark: tuple[int, int, int] = (30, 24, 17)      # deep in the furrows
+    roughness: float = 0.9
+
+
+def _horizon_occlusion(height: np.ndarray, depth_px: float, directions: int = 8, reach: tuple[int, ...] = (1, 2, 4, 8, 16, 32)) -> np.ndarray:
+    """How open to the sky each texel of a tiling heightfield (0 to 1, depth_px texels from its lowest to its highest) is: for each of a few
+    directions the steepest rise seen within reach, its sine taken from the sky (horizon-based ambient occlusion)."""
+    h = height * depth_px
+    occluded = np.zeros_like(height)
+    for k in range(directions):
+        a = 2.0 * math.pi * k / directions
+        dx, dy = math.cos(a), math.sin(a)
+        steepest = np.zeros_like(height)
+        for r in reach:
+            shifted = np.roll(np.roll(h, -int(round(dy * r)), 0), -int(round(dx * r)), 1)
+            steepest = np.maximum(steepest, (shifted - h) / r)
+        occluded += steepest / np.sqrt(1.0 + steepest * steepest)
+    return np.clip(1.0 - occluded / directions, 0.0, 1.0)
+
+
+def _blur_wrap(image: np.ndarray, radius: int) -> np.ndarray:
+    """A box blur that wraps (for tiling pictures), three passes."""
+    out = image.astype(np.float32)
+    for _ in range(3):
+        acc = np.zeros_like(out)
+        for d in range(-radius, radius + 1):
+            acc += np.roll(out, d, 0)
+        out = acc / (2 * radius + 1)
+        acc = np.zeros_like(out)
+        for d in range(-radius, radius + 1):
+            acc += np.roll(out, d, 1)
+        out = acc / (2 * radius + 1)
+    return out
+
+
+def _gradient(rng: np.random.Generator, size: int, across: int, up: int, warp_x=None, warp_y=None) -> np.ndarray:
+    """A gradient noise over size by size, about -1 to 1, tiling both ways: across cells round it and up cells along it, the place looked
+    up moved by warp (in cells). Smoother and less blocky than a lattice of values, its features round rather than square."""
+    angle = rng.random((up, across)) * 2.0 * math.pi
+    gx, gy = np.cos(angle), np.sin(angle)
+    ys, xs = np.mgrid[0:size, 0:size].astype(np.float32)
+    fx = xs / size * across + (0.0 if warp_x is None else warp_x)
+    fy = ys / size * up + (0.0 if warp_y is None else warp_y)
+    x0, y0 = np.floor(fx), np.floor(fy)
+    tx, ty = fx - x0, fy - y0
+    x0, y0 = x0.astype(int), y0.astype(int)
+
+    def corner(ix, iy, dx, dy):
+        i, j = ix % across, iy % up
+        return gx[j, i] * dx + gy[j, i] * dy
+
+    sx = tx * tx * tx * (tx * (tx * 6 - 15) + 10)
+    sy = ty * ty * ty * (ty * (ty * 6 - 15) + 10)
+    low = corner(x0, y0, tx, ty) * (1 - sx) + corner(x0 + 1, y0, tx - 1, ty) * sx
+    high = corner(x0, y0 + 1, tx, ty - 1) * (1 - sx) + corner(x0 + 1, y0 + 1, tx - 1, ty - 1) * sx
+    return (low * (1 - sy) + high * sy) * 1.41
+
+
+def _fbm(rng: np.random.Generator, size: int, across: int, up: int, octaves: int = 4, gain: float = 0.5, warp_x=None, warp_y=None) -> np.ndarray:
+    """Octaves of _gradient, each twice as fine and gain as strong as the last, about -1 to 1, tiling both ways."""
+    out = np.zeros((size, size), np.float32)
+    strength, total = 1.0, 0.0
+    for octave in range(octaves):
+        m = 2 ** octave
+        out += strength * _gradient(rng, size, across * m, up * m, None if warp_x is None else warp_x * m, None if warp_y is None else warp_y * m)
+        total += strength
+        strength *= gain
+    return out / total
+
+
+def bark_height(seed: int, kind: BarkRelief, size: int) -> tuple[np.ndarray, np.ndarray]:
+    """The bark's relief (0 to 1) and how far each texel is up a plate from its furrow (0 in it, 1 on the plate), size a side, tiling both
+    ways."""
+    rng = np.random.default_rng(seed)
+    up = max(1, round(kind.plates / kind.stretch))
+    # The furrows' broad meander, then the noise whose middle they follow, drawn out up the trunk.
+    warp_x = kind.meander * _fbm(rng, size, 3, 2, 3)
+    warp_y = 0.2 * _fbm(rng, size, 3, 2, 3)
+    swing = np.abs(_fbm(rng, size, kind.plates, up, 4, 0.45, warp_x * kind.plates / 3.0, warp_y))
+    width = kind.fissure * (0.6 + 0.8 * (0.5 + 0.5 * _fbm(rng, size, 4, 2, 2)))  # each furrow's width wandering
+    plate = 1.0 - (1.0 - np.clip(swing / width, 0.0, 1.0)) ** 2.2  # off the furrow's floor steeply, flat-topped
+    dome = np.clip(swing / 0.6, 0.0, 1.0) ** 0.5
+    # Finer shallower furrows in the plates, here and there.
+    fine = np.clip(np.abs(_fbm(rng, size, kind.plates * 3, max(1, up * 2), 3, 0.5, warp_x * kind.plates, warp_y * 2)) / 0.1, 0.0, 1.0) ** 0.8
+    fine = 1.0 - (1.0 - fine) * np.clip(_fbm(rng, size, kind.plates, up * 2, 2) * 3.0 + 0.3, 0.0, 1.0)
+    # Breaks across the plates now and then.
+    breaks = np.clip(np.abs(_fbm(rng, size, max(1, kind.plates // 2), kind.plates * 2, 3)) / 0.2, 0.0, 1.0) ** 0.6
+    breaks = 1.0 - (1.0 - breaks) * np.clip(_fbm(rng, size, kind.plates, max(1, kind.plates // 2), 2) * 4.0 - 1.3, 0.0, 1.0)
+    fibres = _fbm(rng, size, kind.plates * 14, max(2, up * 6), 3, 0.5, warp_x * kind.plates * 4.0, None)
+    crust = _fbm(rng, size, 96, 96, 3, 0.55)
+    lumps = _fbm(rng, size, 20, 12, 3, 0.5)
+    height = plate * (0.55 + 0.25 * dome) * (0.75 + 0.25 * fine) * (0.7 + 0.3 * breaks) + plate * (0.06 * fibres + 0.09 * lumps)
+    height = height + 0.05 * crust + 0.05 * (1.0 - plate) * crust  # the furrows' floors rough too
+    height = (height - height.min()) / (height.max() - height.min())
+    return height.astype(np.float32), plate.astype(np.float32)
+
+
+def relief_normal(height: np.ndarray, depth_px: float) -> np.ndarray:
+    """A tiling heightfield's normal map (x right, y up the picture, z out), its slopes wrapping round the tile's edges."""
+    h = height * depth_px
+    dx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * 0.5
+    dy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * 0.5
+    normal = np.stack([-dx, dy, np.ones_like(h)], -1)
+    return normal / np.linalg.norm(normal, axis=-1, keepdims=True)
+
+
+def paint_bark_relief(seed: int, kind: BarkRelief, size: int = 1024) -> Picture:
+    """A tiling bark (BarkRelief), size a side: its colour, normal map and occlusion all from its relief."""
+    rng = np.random.default_rng(seed + 500)
+    height, plate = bark_height(seed, kind, size)
+    occlusion = _horizon_occlusion(height, kind.depth * size)
+    cavity = np.clip((height - _blur_wrap(height, 4)) * 5.0 + 0.5, 0.0, 1.0)  # ridges' edges lighter, hollows darker
+    mottle = 0.5 + 0.5 * _fbm(rng, size, 6, 6, 4)
+    grey = 0.5 + 0.5 * _fbm(rng, size, 3, 3, 3)
+    light = srgb_to_linear(np.array(kind.light) / 255.0)
+    dark = srgb_to_linear(np.array(kind.dark) / 255.0)
+    tone = np.clip(0.3 * plate ** 2 + 0.7 * height ** 0.9 + 0.25 * (cavity - 0.5) + 0.2 * (mottle - 0.5), 0.0, 1.0)
+    colour = dark + (light - dark) * tone[..., None]
+    colour = colour * (0.45 + 0.55 * occlusion)[..., None]  # the hollows darkened as the sky can't reach them
+    colour = colour * (1.0 + 0.25 * (grey - 0.5)[..., None] * np.array([1.0, 0.6, -0.4]))  # here greyer, there a warmer brown
+    alpha = np.ones((size, size), np.float32)
+    normal = relief_normal(height, kind.depth * size)
+    color_out = np.concatenate([linear_to_srgb(np.clip(colour, 0, 1)), alpha[..., None]], -1)
+    normal_out = np.concatenate([normal * 0.5 + 0.5, alpha[..., None]], -1)
+    orm = np.stack([occlusion, np.full_like(alpha, kind.roughness), np.zeros_like(alpha), alpha], -1)
+    return Picture(color_out.astype(np.float32), normal_out.astype(np.float32), orm.astype(np.float32))
+
+
+@dataclass
+class MossLayer:
+    """Moss as a layer of its own, cut out where it isn't (its alpha), to lay over what wants it (a trunk's foot, a log, a rock): small
+    cushions packed into clumps, each cushion domed and stippled with its fronds; as a skirt (a trunk's foot) thick at its foot (the
+    picture's top row, v 0) and thinning up it to a ragged edge, none at its top; tiling round (and, not a skirt, up) it."""
+    moss: tuple[int, int, int] = (110, 124, 46)    # the cushions' tops, in the light
+    dark: tuple[int, int, int] = (26, 34, 12)      # deep between the fronds
+    cover: float = 0.8                             # how much of it the moss covers where densest
+    reach: float = 0.85                            # a skirt: how far up it the ragged edge reaches, about
+    skirt: bool = True
+    roughness: float = 0.95
+
+
+def paint_moss_layer(seed: int, kind: MossLayer, width: int = 1024, height: int = 1024) -> Picture:
+    """A layer of moss (MossLayer), width round by height up: its colour, its alpha (cut out at 0.5), its relief's normal map and
+    occlusion. Its noises are square and tiling, every width/height'th row of them kept (still tiling round it)."""
+    assert width % height == 0
+    step = width // height
+    rng = np.random.default_rng(seed)
+
+    def noise(cells: int, octaves: int = 3) -> np.ndarray:
+        return (0.5 + 0.5 * _fbm(rng, width, cells, cells, octaves))[::step, :]
+
+    clumps = noise(6)
+    cushions = noise(40, 2)
+    fronds = noise(240, 2)
+    ys = np.mgrid[0:height, 0:width][0].astype(np.float32) / height
+    cover = kind.cover * (0.45 + 0.9 * clumps)
+    if kind.skirt:
+        # Thick at its foot (the picture's top row), thinning up it to a ragged edge, none at its top.
+        edge = (kind.reach - ys) / kind.reach + (noise(4) - 0.5) * 1.1 + (noise(16) - 0.5) * 0.5 + (cushions - 0.5) * 0.35
+        cover = cover * np.clip(edge * 2.0, 0.0, 1.0) * np.clip((1.0 - ys) * 10.0, 0.0, 1.0)
+    # Each cushion domed: the moss where a cushion rises over what covers it.
+    dome = cushions * 0.7 + fronds * 0.3
+    alpha = (dome + cover - 1.0 > 0.0).astype(np.float32)
+    relief = np.clip((dome + cover - 1.0) * 3.0, 0.0, 1.0) * 0.7 + fronds * 0.3
+    relief = relief * alpha
+    moss = srgb_to_linear(np.array(kind.moss) / 255.0)
+    dark = srgb_to_linear(np.array(kind.dark) / 255.0)
+    tone = np.clip(0.15 + 0.6 * relief + 0.35 * (fronds - 0.5) + 0.2 * (clumps - 0.5), 0.0, 1.0)
+    colour = dark + (moss - dark) * tone[..., None]
+    colour = colour * (1.0 + 0.2 * (noise(8, 2) - 0.5)[..., None] * np.array([0.6, 0.2, -0.8]))  # here yellower, there bluer
+    occlusion = _horizon_occlusion(relief, 8.0, reach=(1, 2, 4, 8))
+    colour = colour * (0.5 + 0.5 * occlusion)[..., None]
+    normal = relief_normal(_blur_wrap(relief, 1), width / 60.0)  # wrapping round it, as the bark's
+    color_out = np.concatenate([linear_to_srgb(np.clip(colour, 0, 1)), alpha[..., None]], -1)
+    normal_out = np.concatenate([normal * 0.5 + 0.5, alpha[..., None]], -1)
+    orm = np.stack([occlusion, np.full_like(alpha, kind.roughness), np.zeros_like(alpha), alpha], -1)
+    return Picture(color_out.astype(np.float32), normal_out.astype(np.float32), orm.astype(np.float32))

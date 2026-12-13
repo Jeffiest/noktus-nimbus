@@ -106,6 +106,12 @@ def check(folder: Path, game_means: dict, game_places: dict, file: str = 'crown.
         line += f'; colour {tuple(int(round(v)) for v in mean)} aimed at {tuple(round(float(v), 1) for v in target)}'
         if off > 2.0:
             failures.append(f'{name}: colour off its target by {off:.0f}')
+        import generate
+        for other, other_target in generate.GAME_PROP_OTHERS.get(name, []):
+            rgba = np.asarray(Image.open(folder / other).convert('RGBA'))
+            mean = rgba[..., :3][rgba[..., 3] > 127].mean(0)
+            if float(np.abs(mean - np.asarray(other_target)).max()) > 2.0:
+                failures.append(f'{name}/{other}: colour {tuple(int(round(v)) for v in mean)} off its target {other_target}')
     for place, value in game_places.get(name, {}).items():
         # A place's copy (generate.GAME_LEAF_PLACES): the plant's glTF but for its leaf picture and the markers it leaves out, that picture
         # on the place's colour.

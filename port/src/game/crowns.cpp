@@ -98,6 +98,12 @@ struct Made {
     // Its "wraps" marker: laid along a card on a trunk (ivy), its x bent round a cylinder behind the card, touching it down its middle, of this
     // many half the card's width (the marker's size), so its sides follow the bark round instead of standing off it as the flat card does.
     std::optional<float> wraps;
+    // Its "bark_tile" marker: a trunk rule's bark a tiling picture laid at its real size, a side of it this many units (the marker's size)
+    // round the tube and up it (TrunkTubes), rather than the game's band of its picture once up the trunk.
+    std::optional<float> bark_tile;
+    // Its "moss" marker: a trunk rule's tubes skirted in moss (TrunkMoss), in its material of the marker's y, up to its x above the tree's
+    // foot, standing off the bark by its size.
+    std::optional<MossSkirt> moss;
 };
 std::map<std::string, std::shared_ptr<const Made>> g_made;
 
@@ -138,6 +144,19 @@ std::shared_ptr<const Made> MadeFor(const std::string &file) {
             if (node.name == "strand_sway") {
                 const float size = std::sqrt(node.local[0] * node.local[0] + node.local[1] * node.local[1] + node.local[2] * node.local[2]);
                 made->strand_sway = std::pair{node.local[12], std::max(1, static_cast<int>(std::lround(size)))};
+            }
+            if (node.name == "bark_tile") {
+                const float size = std::sqrt(node.local[0] * node.local[0] + node.local[1] * node.local[1] + node.local[2] * node.local[2]);
+                if (size > 0.0f) {
+                    made->bark_tile = size;
+                }
+            }
+            if (node.name == "moss") {
+                const float size = std::sqrt(node.local[0] * node.local[0] + node.local[1] * node.local[1] + node.local[2] * node.local[2]);
+                const long  material = std::lround(node.local[13]);
+                if (node.local[12] > 0.0f && material >= 0 && static_cast<std::size_t>(material) < model->materials.size()) {
+                    made->moss = MossSkirt{.height = node.local[12], .standoff = size, .material = static_cast<std::size_t>(material)};
+                }
             }
             if (node.name == "hub") {
                 made->hub = std::array<float, 3>{node.local[12], node.local[13], node.local[14]};
@@ -1080,13 +1099,91 @@ data::pack_models::Primitive GrowLimbs(std::span<const Tip> tips, std::span<cons
     return limbs;
 }
 
-data::pack_models::Primitive TrunkTubes(std::span<const TrunkShape> trunks, const std::array<float, 4> &band) {
-    constexpr int                kSides = 12;
+namespace {
+
+// A tube of twelve sides, facing out, through rings (from either end), each standing off its ring by standoff, onto out: each ring's corners
+// uv(its index, its share round), shaded with its ring's colour if shaded.
+void AppendTube(data::pack_models::Primitive &out, std::span<const TrunkShape::Ring> rings, float standoff,
+                const std::function<std::array<float, 2>(std::size_t, float)> &uv, bool shaded) {
+    constexpr int kSides = 12;
+    const auto    first = static_cast<std::uint32_t>(out.positions.size());
+    std::array<float, 3> last_side{};
+    for (std::size_t r = 0; r < rings.size(); r++) {
+        const TrunkShape::Ring &ring = rings[r];
+        const TrunkShape::Ring &below = rings[r == 0 ? 0 : r - 1];
+        const TrunkShape::Ring &above = rings[std::min(r + 1, rings.size() - 1)];
+        const std::array<float, 3> ahead = Unit({above.at[0] - below.at[0], above.at[1] - below.at[1], above.at[2] - below.at[2]}, {0.0f, 1.0f, 0.0f});
+        // Across it, turned as little as can be from the ring below (no twist up it); the first level where it can be.
+        const std::array<float, 3> seed = r == 0 ? (std::abs(ahead[1]) < 0.9f ? Cross({0.0f, 1.0f, 0.0f}, ahead) : std::array<float, 3>{1.0f, 0.0f, 0.0f}) : last_side;
+        const float                along = seed[0] * ahead[0] + seed[1] * ahead[1] + seed[2] * ahead[2];
+        const std::array<float, 3> side = Unit({seed[0] - ahead[0] * along, seed[1] - ahead[1] * along, seed[2] - ahead[2] * along}, {1.0f, 0.0f, 0.0f});
+        last_side = side;
+        const std::array<float, 3> round = Cross(ahead, side);
+        const float                radius = ring.radius + standoff;
+        for (int k = 0; k <= kSides; k++) {
+            const float share = static_cast<float>(k) / static_cast<float>(kSides);
+            const float angle = 6.2831853f * share;
+            const std::array<float, 3> n = {side[0] * std::cos(angle) + round[0] * std::sin(angle), side[1] * std::cos(angle) + round[1] * std::sin(angle),
+                                            side[2] * std::cos(angle) + round[2] * std::sin(angle)};
+            out.positions.push_back({ring.at[0] + n[0] * radius, ring.at[1] + n[1] * radius, ring.at[2] + n[2] * radius});
+            out.normals.push_back(n);
+            out.uvs.push_back(uv(r, share));
+            if (shaded) {
+                out.colours.push_back(ring.colour);
+            }
+        }
+    }
+    constexpr auto ring_size = static_cast<std::uint32_t>(kSides + 1);
+    for (std::uint32_t r = 0; r + 1 < rings.size(); r++) {
+        for (std::uint32_t k = 0; k < static_cast<std::uint32_t>(kSides); k++) {
+            const std::uint32_t a = first + r * ring_size + k;
+            const std::uint32_t b = a + 1;
+            const std::uint32_t c = a + ring_size;
+            const std::uint32_t d = c + 1;
+            out.indices.insert(out.indices.end(), {a, b, c, b, d, c}); // facing out: round from side to up turns clockwise seen down it
+        }
+    }
+}
+
+// How many times a tiling picture goes round a tube (TrunkTubes, TrunkMoss) a side of it tile units: a whole number, so it meets itself,
+// as near its real size round the tube's mean girth as can be.
+float TimesRound(const TrunkShape &trunk, float tile) {
+    float girth = 0.0f;
+    for (const TrunkShape::Ring &ring : trunk.rings) {
+        girth += 6.2831853f * ring.radius;
+    }
+    return std::max(1.0f, std::round(girth / static_cast<float>(trunk.rings.size()) / tile));
+}
+
+// A tube's rings from its foot up (the end lower down first).
+std::vector<TrunkShape::Ring> FootUp(const TrunkShape &trunk) {
+    std::vector<TrunkShape::Ring> rings = trunk.rings;
+    if (rings.front().at[1] > rings.back().at[1]) {
+        std::ranges::reverse(rings);
+    }
+    return rings;
+}
+
+} // namespace
+
+data::pack_models::Primitive TrunkTubes(std::span<const TrunkShape> trunks, const std::array<float, 4> &band, float tile) {
     data::pack_models::Primitive tube;
     // One mesh's colours all or none: shaded as the game shaded its parts, or lit as the game lights them as it draws.
     const bool shaded = std::ranges::all_of(trunks, &TrunkShape::shaded);
     for (const TrunkShape &trunk : trunks) {
         if (trunk.rings.size() < 2) {
+            continue;
+        }
+        if (tile > 0.0f) {
+            // Tiled: round it a whole number of times, up it by the way along it from the height its foot stands at (so a branch's bark
+            // carries on about where its parent's is).
+            const std::vector<TrunkShape::Ring> rings = FootUp(trunk);
+            const float                         times = TimesRound(trunk, tile);
+            std::vector<float>                  travelled = {rings.front().at[1]};
+            for (std::size_t r = 1; r < rings.size(); r++) {
+                travelled.push_back(travelled.back() + Distance(rings[r - 1].at, rings[r].at));
+            }
+            AppendTube(tube, rings, 0.0f, [&](std::size_t r, float share) { return std::array<float, 2>{share * times, travelled[r] / tile}; }, shaded);
             continue;
         }
         // Up the picture from the foot: the band's way along from its end at the trunk's foot (where the part's bark is at its lower end there).
@@ -1099,53 +1196,98 @@ data::pack_models::Primitive TrunkTubes(std::span<const TrunkShape> trunks, cons
             const float share = high > low ? std::clamp((along - low) / (high - low), 0.0f, 1.0f) : 0.0f;
             return rising ? share : 1.0f - share;
         };
-        const auto first = static_cast<std::uint32_t>(tube.positions.size());
-        std::array<float, 3> last_side{};
-        for (std::size_t r = 0; r < trunk.rings.size(); r++) {
-            const TrunkShape::Ring &ring = trunk.rings[r];
-            const TrunkShape::Ring &below = trunk.rings[r == 0 ? 0 : r - 1];
-            const TrunkShape::Ring &above = trunk.rings[std::min(r + 1, trunk.rings.size() - 1)];
-            const std::array<float, 3> ahead = Unit({above.at[0] - below.at[0], above.at[1] - below.at[1], above.at[2] - below.at[2]}, {0.0f, 1.0f, 0.0f});
-            // Across it, turned as little as can be from the ring below (no twist up it); the first level where it can be.
-            const std::array<float, 3> seed = r == 0 ? (std::abs(ahead[1]) < 0.9f ? Cross({0.0f, 1.0f, 0.0f}, ahead) : std::array<float, 3>{1.0f, 0.0f, 0.0f}) : last_side;
-            const float                along = seed[0] * ahead[0] + seed[1] * ahead[1] + seed[2] * ahead[2];
-            const std::array<float, 3> side = Unit({seed[0] - ahead[0] * along, seed[1] - ahead[1] * along, seed[2] - ahead[2] * along}, {1.0f, 0.0f, 0.0f});
-            last_side = side;
-            const std::array<float, 3> round = Cross(ahead, side);
-            for (int k = 0; k <= kSides; k++) {
-                const float share = static_cast<float>(k) / static_cast<float>(kSides);
-                const float angle = 6.2831853f * share;
-                const std::array<float, 3> n = {side[0] * std::cos(angle) + round[0] * std::sin(angle), side[1] * std::cos(angle) + round[1] * std::sin(angle),
-                                                side[2] * std::cos(angle) + round[2] * std::sin(angle)};
-                tube.positions.push_back({ring.at[0] + n[0] * ring.radius, ring.at[1] + n[1] * ring.radius, ring.at[2] + n[2] * ring.radius});
-                tube.normals.push_back(n);
-                tube.uvs.push_back({share, up(ring.along)});
-                if (shaded) {
-                    tube.colours.push_back(ring.colour);
-                }
-            }
-        }
-        constexpr auto ring_size = static_cast<std::uint32_t>(kSides + 1);
-        for (std::uint32_t r = 0; r + 1 < trunk.rings.size(); r++) {
-            for (std::uint32_t k = 0; k < static_cast<std::uint32_t>(kSides); k++) {
-                const std::uint32_t a = first + r * ring_size + k;
-                const std::uint32_t b = a + 1;
-                const std::uint32_t c = a + ring_size;
-                const std::uint32_t d = c + 1;
-                tube.indices.insert(tube.indices.end(), {a, b, c, b, d, c}); // facing out: round from side to up turns clockwise seen down it
-            }
-        }
+        AppendTube(tube, trunk.rings, 0.0f, [&](std::size_t r, float share) { return std::array<float, 2>{share, up(trunk.rings[r].along)}; }, shaded);
     }
     return tube;
 }
 
-// A trunk rule's parts as round tubes (Rule::trunk, TrunkTubes) in its model's first material.
+data::pack_models::Primitive TrunkMoss(std::span<const TrunkShape> trunks, const MossSkirt &skirt, float tile) {
+    data::pack_models::Primitive shell;
+    if (!(skirt.height > 0.0f)) {
+        return shell;
+    }
+    // Each tube's tree's foot: its own foot, lowered to the foot of any tube either of its ends stands against (a branch stub on its trunk, a branch
+    // from its parent's ring), and theirs in turn; a piece may hold several trees, their feet at heights of their own (a slope).
+    std::vector<std::vector<TrunkShape::Ring>> tubes;
+    for (const TrunkShape &trunk : trunks) {
+        tubes.push_back(trunk.rings.size() < 2 ? std::vector<TrunkShape::Ring>{} : FootUp(trunk));
+    }
+    std::vector<float> feet;
+    for (const auto &rings : tubes) {
+        feet.push_back(rings.empty() ? std::numeric_limits<float>::infinity() : rings.front().at[1]);
+    }
+    for (bool lowered = true; lowered;) {
+        lowered = false;
+        for (std::size_t t = 0; t < tubes.size(); t++) {
+            for (std::size_t u = 0; u < tubes.size() && !tubes[t].empty(); u++) {
+                if (u == t || !(feet[u] < feet[t])) {
+                    continue;
+                }
+                // Either end of it (a stub drooping from its trunk has its lower end at its tip).
+                const bool against = std::ranges::any_of(std::array{&tubes[t].front(), &tubes[t].back()}, [&](const TrunkShape::Ring *own) {
+                    return std::ranges::any_of(tubes[u], [&](const TrunkShape::Ring &ring) {
+                        return std::hypot(own->at[0] - ring.at[0], own->at[2] - ring.at[2]) < 2.0f * ring.radius + own->radius &&
+                               std::abs(own->at[1] - ring.at[1]) < 2.0f * ring.radius + own->radius;
+                    });
+                });
+                if (against) {
+                    feet[t] = feet[u];
+                    lowered = true;
+                }
+            }
+        }
+    }
+    const bool shaded = std::ranges::all_of(trunks, &TrunkShape::shaded);
+    for (std::size_t t = 0; t < trunks.size(); t++) {
+        const TrunkShape &trunk = trunks[t];
+        if (tubes[t].empty()) {
+            continue;
+        }
+        const float foot = feet[t];
+        const float top = foot + skirt.height;
+        // Its rings under the skirt's top, the last cut where the tube crosses it.
+        const std::vector<TrunkShape::Ring> &rings = tubes[t];
+        std::vector<TrunkShape::Ring>       run;
+        for (std::size_t r = 0; r < rings.size(); r++) {
+            if (rings[r].at[1] <= top) {
+                run.push_back(rings[r]);
+                continue;
+            }
+            if (r > 0) {
+                const TrunkShape::Ring &a = rings[r - 1];
+                const TrunkShape::Ring &b = rings[r];
+                const float             t = (top - a.at[1]) / (b.at[1] - a.at[1]);
+                TrunkShape::Ring        cut = a;
+                for (std::size_t i = 0; i < 3; i++) {
+                    cut.at[i] = a.at[i] + (b.at[i] - a.at[i]) * t;
+                }
+                for (std::size_t i = 0; i < 4; i++) {
+                    cut.colour[i] = a.colour[i] + (b.colour[i] - a.colour[i]) * t;
+                }
+                cut.radius = a.radius + (b.radius - a.radius) * t;
+                run.push_back(cut);
+            }
+            break;
+        }
+        if (run.size() < 2) {
+            continue;
+        }
+        const float times = tile > 0.0f ? TimesRound(trunk, tile) : 1.0f;
+        AppendTube(shell, run, skirt.standoff,
+                   [&](std::size_t r, float share) { return std::array<float, 2>{share * times, (run[r].at[1] - foot) / skirt.height}; }, shaded);
+    }
+    return shell;
+}
+
+// A trunk rule's parts as round tubes (Rule::trunk, TrunkTubes) in its model's first material, its bark tiled at its real size where its
+// model says (its "bark_tile" marker); skirted in moss (TrunkMoss) where its model has a "moss" marker.
 std::vector<StrandDraw> Trunks(const Made &made, std::span<const TrunkShape> trunks, const std::array<float, 4> &band) {
     std::vector<StrandDraw> out;
     if (!made.model || trunks.empty()) {
         return out;
     }
-    data::pack_models::Primitive tube = TrunkTubes(trunks, band);
+    const float                  tile = made.bark_tile.value_or(0.0f);
+    data::pack_models::Primitive tube = TrunkTubes(trunks, band, tile);
     for (const data::pack_models::Mesh &mesh : made.model->meshes) {
         if (!mesh.skin && made.model->nodes[mesh.node].name == "lod0" && !mesh.primitives.empty()) {
             tube.material = mesh.primitives.front().material;
@@ -1154,6 +1296,13 @@ std::vector<StrandDraw> Trunks(const Made &made, std::span<const TrunkShape> tru
     }
     if (auto drawing = game::pack_model_draw::Extra(made.near, std::move(tube))) {
         out.push_back({.drawing = std::move(drawing), .leaves = false});
+    }
+    if (made.moss) {
+        data::pack_models::Primitive shell = TrunkMoss(trunks, *made.moss, tile);
+        shell.material = made.moss->material;
+        if (auto drawing = game::pack_model_draw::Extra(made.near, std::move(shell))) {
+            out.push_back({.drawing = std::move(drawing), .leaves = false});
+        }
     }
     return out;
 }

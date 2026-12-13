@@ -324,13 +324,23 @@ the generator's `PROPS`, `tools/vegetation/vegetation/props.py`, coloured to the
   our own. A `trunk` rule makes each part (its triangles joined by their corners) a tube of twelve sides (`crowns::TrunkOf`,
   `crowns::TrunkTubes`): its axis a pole's (`PoleOf`), rings as far apart as it's thick (three to twelve), each at its corners' middle
   there, as wide as their mean distance from the axis and shaded as the game drew the part there (colours only where the game's part has
-  them; Norune's trunks the game lights as it draws, and so is the tube). Its model's picture goes round it once and up it from its foot
-  as far as each ring's place along the game's band (the rule's region; the way of the picture whose uvs follow the axis, Norune's u,
-  whichever way it runs up the trunk), so a branch stub high in the tree shows the picture's upper part. The bark (`TrunkBark`,
-  `props.paint_trunk_bark`, 512 round by 1,024 up, the trunk once) is the band painted anew at its contrast: pale grey-beige plates in
-  long strips up the trunk, split by dark fissures that wander, broken across here and there, flecked and streaked along the grain;
-  bright, spotty yellow-green moss over its foot with a ragged edge and in some fissures above; the crown's shade in its occlusion map
-  rather than its colour (the renderer casts the real shadow); its mean the band's but for that shade, (106, 97, 64). The game's triangles
+  them; Norune's trunks the game lights as it draws, and so is the tube). Its bark is a tiling picture laid at its real size (the model's
+  `bark_tile` marker, its size a side of it in units, 7 for Norune): round each tube a whole number of times, as near that as the tube's
+  mean girth allows, and up it by the way along it from the height its foot stands at, so a branch's bark carries on about where its
+  parent's is (without the marker, a picture of the trunk once goes round it once and up it as far as each ring's place along the game's
+  band, the rule's region). The bark (`barkfield.BarkRelief`, `paint_bark_relief`, 1,024 a side) is painted from a relief rather than
+  from noise: furrows winding up the trunk where a gradient noise drawn out five times up it crosses its middle (ten round a tile),
+  joining and parting as a real bark's do, flat-topped plates between them with finer shallower furrows here and there, breaks across now
+  and then, fibres up them and a crust; its colour (the furrows' dark, the plates' light), its normal map and its occlusion (how open each
+  texel is to the sky over the relief) all from that one relief, so the furrows darken and the plates catch the light together. Its mean is
+  the band's bark between its mossy foot and the crown's shade, (106, 92, 68). The moss is a layer of its own, not painted into the bark,
+  so it can be laid over what wants it: the model's second material, cut out (`MossLayer`, `paint_moss_layer`, 1,024 a side,
+  small domed cushions packed into clumps, thick at its foot and thinning up it in ragged tongues), its mean the game's trunks' mossy feet,
+  (110, 118, 51). The model's `moss` marker (its x a height in units, its y the material, its size a standoff) skirts the tubes with it
+  (`crowns::TrunkMoss`): a shell of each tube from its foot up to that height above its tree's foot (its own foot, or that of a tube either
+  end of it stands against, a stub on its trunk or a branch on its parent, so trees at heights of their own in one piece each have theirs),
+  cut there, standing that far off the bark, its picture round it as the bark's and up it from the tree's foot to the skirt's top; 9 units
+  for Norune, standing 0.08 off. The game's triangles
   are still the tree's trunk, so the crown's limbs grow from the tube's top as from the game's, in the crown's own bark (the broad-leaved
   crown's painted in the trunk's mean colour, so they leave it as one). A part whose bark follows neither way along its axis closely (a
   stub shorter than it's wide, its axis across it) stays as the game drew it, the plant's other parts tubes. About 220 triangles a trunk;
@@ -341,8 +351,9 @@ the generator's `PROPS`, `tools/vegetation/vegetation/props.py`, coloured to the
   bark there), each linked to the nearest ring of the cut below, a run of rings one tube and each branch's starting from the ring it parts
   from; the trunk (the tube from its foot) stood upright under its top ring, where it usually parts (the game's trunks lean, their flared
   feet pulled one way, which shows plainly on a round trunk), its foot flaring towards where it stood; the trunk and its branches up into
-  the crown, in their own bark (`props/trunk_matataki`, `TrunkBark` darker and greener than Norune's and lower in contrast, green moss at
-  its foot, its mean the strip's but for its crown's shade, (42, 41, 22)).
+  the crown, in their own bark (`props/trunk_matataki`, `BarkRelief` darker than Norune's and lower in contrast, its mean the strip's
+  between its mossy foot and its crown's shade, (45, 38, 23)), laid larger (`bark_tile` 14: the trunks are some three times as thick), and
+  skirted in a greener moss (47, 61, 26) to 20 units, standing 0.15 off.
 
 ## The document
 
@@ -381,7 +392,8 @@ them, the same way):
   material on its own uvs ("The forest's rocks"). Not with `each_card`, `poles` or `trunk`.
 - `model`: a glTF from the data's root, a pack's own, +y up: the node `lod0` (its leaves) at least; `lod1` if it has one; `lod0_limbs` and
   `lod1_limbs`, the limbs drawn where the tree's trunk isn't found; `lobe` markers for limbs grown from it, and the limbs' material that of
-  `lod0_limbs`; a `hub` marker for a crown set on its trunk's top; a `leaves` marker for leaves that are strips radiating from its y axis
+  `lod0_limbs`; a `hub` marker for a crown set on its trunk's top; a `trunk` rule's `bark_tile` marker for its bark tiled at its real size
+  and its `moss` marker for a skirt of moss over its trunks' feet ("Round trunks"); a `leaves` marker for leaves that are strips radiating from its y axis
   (u across, v from tip to base), each swaying of itself ("Swaying"); a `hangs` marker for an `each_card` model whose +x is laid straight
   down the world (the piece's -y) rather than across the card, so what hangs from a strand hangs as it would (turning to the card's own
   across only as the card nears upright); a `strand_sway` marker for an `each_card` model's leaves swaying, each of itself, by its x (a

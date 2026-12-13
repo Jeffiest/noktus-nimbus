@@ -733,6 +733,64 @@ TEST(Crowns, ATrunksTubeFacesOutWithItsPictureUpIt) {
     EXPECT_NEAR(down.uvs[13][1], 0.5f, 1e-5f) << "half way up, counted from the band's far end";
 }
 
+// A tiled bark (a "bark_tile" marker) laid at its real size: round the tube a whole number of times, as near the tile's side round its mean
+// girth as can be, and up it by the way along it from its foot's height, whichever end its rings start at.
+TEST(Crowns, ATiledBarkGoesRoundAWholeNumberOfTimesAndUpByLength) {
+    dc::game::crowns::TrunkShape trunk;
+    // From its top down: girth 2 pi 3 (about 18.8) at its foot, 2 pi 2 (12.6) at its top, a mean of about 15.7.
+    trunk.rings = {{.at = {0.0f, 25.0f, 0.0f}, .radius = 2.0f}, {.at = {0.0f, 5.0f, 0.0f}, .radius = 3.0f}};
+    const std::array<float, 4> band = {0.0f, 0.0f, 1.0f, 1.0f};
+    const auto tube = dc::game::crowns::TrunkTubes(std::span(&trunk, 1), band, 5.0f);
+    ASSERT_EQ(tube.uvs.size(), 2u * 13u);
+    // Its rings from the foot up: the first ring of corners the foot's.
+    EXPECT_NEAR(tube.positions[0][1], 5.0f, 1e-4f) << "laid from its foot";
+    EXPECT_NEAR(tube.uvs[12][0], 3.0f, 1e-5f) << "round three times (15.7 over 5)";
+    EXPECT_NEAR(tube.uvs[0][1], 1.0f, 1e-5f) << "its foot's height over the tile";
+    EXPECT_NEAR(tube.uvs[13][1], 5.0f, 1e-5f) << "20 units on, four tiles more";
+    // A thin one still goes round once.
+    trunk.rings[0].radius = trunk.rings[1].radius = 0.1f;
+    EXPECT_NEAR(dc::game::crowns::TrunkTubes(std::span(&trunk, 1), band, 5.0f).uvs[12][0], 1.0f, 1e-5f);
+}
+
+// A moss skirt: each tube from its foot up to the skirt's height above the tree's foot (the lowest ring of all), cut there, standing off the
+// bark; its picture from 0 at the tree's foot to 1 at the skirt's top; a tube wholly above it none.
+TEST(Crowns, AMossSkirtCoversTheTreesFootUpToItsHeight) {
+    std::array<dc::game::crowns::TrunkShape, 2> trunks;
+    trunks[0].rings = {{.at = {0.0f, 0.0f, 0.0f}, .radius = 2.0f}, {.at = {0.0f, 10.0f, 0.0f}, .radius = 1.0f}, {.at = {0.0f, 20.0f, 0.0f}, .radius = 1.0f}};
+    trunks[1].rings = {{.at = {1.5f, 12.0f, 0.0f}, .radius = 1.0f}, {.at = {5.0f, 30.0f, 0.0f}, .radius = 1.0f}}; // a branch from the trunk above the skirt
+    const dc::game::crowns::MossSkirt skirt{.height = 5.0f, .standoff = 0.1f, .material = 1};
+    const auto shell = dc::game::crowns::TrunkMoss(trunks, skirt, 5.0f);
+    ASSERT_EQ(shell.positions.size(), 2u * 13u) << "the trunk's foot ring and its cut at the top; the branch none";
+    float highest = 0.0f;
+    for (const auto &p : shell.positions) {
+        highest = std::max(highest, p[1]);
+    }
+    EXPECT_NEAR(highest, 5.0f, 1e-4f) << "cut at the skirt's top";
+    const float radius = std::hypot(shell.positions[0][0], shell.positions[0][2]);
+    EXPECT_NEAR(radius, 2.1f, 1e-4f) << "standing off the bark";
+    const float cut_radius = std::hypot(shell.positions[13][0], shell.positions[13][2]);
+    EXPECT_NEAR(cut_radius, 1.6f, 1e-4f) << "as wide as the trunk half way between its rings, and the standoff";
+    EXPECT_NEAR(shell.uvs[0][1], 0.0f, 1e-5f);
+    EXPECT_NEAR(shell.uvs[13][1], 1.0f, 1e-5f);
+    EXPECT_TRUE(dc::game::crowns::TrunkMoss(trunks, {.height = 0.0f}, 5.0f).positions.empty()) << "no height, no skirt";
+
+    // A second tree in the piece standing higher (on a slope), far from the first: its own skirt from its own foot.
+    std::array<dc::game::crowns::TrunkShape, 3> slope;
+    slope[0] = trunks[0];
+    slope[1] = trunks[1];
+    slope[2].rings = {{.at = {40.0f, 12.0f, 0.0f}, .radius = 2.0f}, {.at = {40.0f, 30.0f, 0.0f}, .radius = 1.0f}};
+    const auto both = dc::game::crowns::TrunkMoss(slope, skirt, 5.0f);
+    ASSERT_EQ(both.positions.size(), 4u * 13u) << "each tree's foot ring and its cut; the branch still none";
+    EXPECT_NEAR(both.positions[3u * 13u][1], 17.0f, 1e-4f) << "the higher tree's skirt cut 5 above its own foot";
+    EXPECT_NEAR(both.uvs[2u * 13u][1], 0.0f, 1e-5f);
+
+    // A stub drooping from the trunk: its lower end its tip, out from the trunk; its upper end against the trunk, so none.
+    std::array<dc::game::crowns::TrunkShape, 2> droop;
+    droop[0] = trunks[0];
+    droop[1].rings = {{.at = {1.5f, 12.0f, 0.0f}, .radius = 0.5f}, {.at = {9.0f, 8.0f, 0.0f}, .radius = 0.5f}};
+    EXPECT_EQ(dc::game::crowns::TrunkMoss(droop, {.height = 5.0f, .standoff = 0.1f}, 5.0f).positions.size(), 2u * 13u) << "the trunk's skirt only";
+}
+
 // Five-sided trunk faces up a part from y0 to y1 at x, u along it (0 to 0.5), v mirrored round it; its corners appended to the visual.
 void TrunkPart(dc::render::Draw3DVisual &visual, float x, float radius, float y0, float y1, int steps) {
     const auto first = static_cast<std::uint32_t>(visual.vertices.size());

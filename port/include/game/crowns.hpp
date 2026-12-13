@@ -131,8 +131,25 @@ std::vector<TrunkShape> TrunkBranches(std::span<const std::array<float, 3>> corn
 
 /** Trunk parts' tubes in one mesh, twelve sides, facing out: each ring as wide and shaded as the game's part was there (colours only where
  *  every part is shaded); a picture round each once (u), and up it (v, 0 at the trunk's foot, 1 at its crown) as far as the ring's place
- *  along the game's band of its picture (band: u0, v0, u1, v1, the rule's region), whichever way the band runs up the trunk. No material. */
-data::pack_models::Primitive TrunkTubes(std::span<const TrunkShape> trunks, const std::array<float, 4> &band);
+ *  along the game's band of its picture (band: u0, v0, u1, v1, the rule's region), whichever way the band runs up the trunk. With a tile
+ *  (units a side of a tiling picture), the picture laid at that size instead: round each tube a whole number of times as near it as its mean
+ *  girth allows, up it by the way along it from the height of its foot. No material. */
+data::pack_models::Primitive TrunkTubes(std::span<const TrunkShape> trunks, const std::array<float, 4> &band, float tile = 0.0f);
+
+/** A trunk rule's skirt of moss (its model's "moss" marker): how far above the tree's foot it reaches, how far it stands off the bark, in
+ *  which of the model's materials. */
+struct MossSkirt {
+    float       height = 0.0f;
+    float       standoff = 0.0f;
+    std::size_t material = 0;
+};
+
+/** A skirt of moss over trunk parts' tubes, in one mesh (TrunkTubes' twelve sides, facing out, as shaded), standing off each by the skirt's
+ *  standoff: each tube from its foot up to the skirt's height above its tree's foot, cut there (its tree's foot its own, or the foot of a
+ *  tube either of its ends stands against, within twice that tube's radius there, and so on down: a stub on its trunk, a branch on its parent); a
+ *  tiling picture round it as the bark is (tile, as TrunkTubes'), up it from 0 at the tree's foot to 1 at the skirt's top. Empty where no
+ *  tube reaches below its top. No material. */
+data::pack_models::Primitive TrunkMoss(std::span<const TrunkShape> trunks, const MossSkirt &skirt, float tile = 0.0f);
 
 /** A rock rule's part (Rule::rock): its triangles, three corners each, as the game drew them (place, normal, uv, colour; colours left out
  *  where the game's part has none). */
