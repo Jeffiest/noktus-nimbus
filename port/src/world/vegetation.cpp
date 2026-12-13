@@ -113,6 +113,16 @@ void Load() {
                         throw std::runtime_error(std::format("{}: a rule is one of each_card, poles, trunk, rock and bark", rule.picture));
                     }
                 }
+                if (row.contains("overgrown")) {
+                    const Json &overgrown = native_config::At(row, "overgrown");
+                    if (!overgrown.is_boolean()) {
+                        throw std::runtime_error(std::format("{}: overgrown must be true or false", rule.picture));
+                    }
+                    rule.overgrown = overgrown.get<bool>();
+                    if (rule.overgrown && (rule.poles || rule.each_card || rule.trunk || rule.rock || rule.bark)) {
+                        throw std::runtime_error(std::format("{}: a rule is one of each_card, poles, trunk, rock, bark and overgrown", rule.picture));
+                    }
+                }
                 if (row.contains("moss")) {
                     const Json &moss = native_config::At(row, "moss");
                     if (!rule.bark) {
@@ -134,7 +144,7 @@ void Load() {
                     native_config::NoteUnknown(moss, {"way", "thick", "edge"}, "crowns.moss.");
                     rule.moss = place;
                 }
-                native_config::NoteUnknown(row, {"picture", "region", "model", "only_joining", "each_card", "poles", "trunk", "rock", "bark", "moss"}, "crowns.");
+                native_config::NoteUnknown(row, {"picture", "region", "model", "only_joining", "each_card", "poles", "trunk", "rock", "bark", "moss", "overgrown"}, "crowns.");
                 read.push_back(std::move(rule));
             }
         }

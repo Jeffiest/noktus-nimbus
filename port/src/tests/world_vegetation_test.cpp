@@ -171,6 +171,19 @@ TEST_F(WorldVegetation, ABarkRuleMayNameWhereItsMossIs) {
     EXPECT_TRUE(crowns::Rules().empty()) << "its way u or v";
 }
 
+TEST_F(WorldVegetation, AnOvergrownRuleKeepsTheGamesPartsAndLaysMossOnThem) {
+    nlohmann::json sign = Crown("textures/atlas", {0.0, 0.0, 0.5, 0.5});
+    sign["overgrown"] = true;
+    Use(nlohmann::json::array({sign, Crown("textures/atlas", {0.5, 0.5, 1.0, 1.0})}));
+    auto rules = crowns::Rules();
+    ASSERT_EQ(rules.size(), 2u);
+    EXPECT_TRUE(rules[0].overgrown);
+    EXPECT_FALSE(rules[1].overgrown) << "false where left out";
+    sign["each_card"] = true;
+    Use(nlohmann::json::array({sign}));
+    EXPECT_TRUE(crowns::Rules().empty()) << "overgrown or each_card, not both";
+}
+
 TEST_F(WorldVegetation, ABadRegionOrOverlappingRegionsAreRefusedWhole) {
     Use(nlohmann::json::array({Crown("textures/atlas", {0.5, 0.0, 0.4, 0.5})}));
     EXPECT_TRUE(crowns::Rules().empty()) << "its corners out of order";

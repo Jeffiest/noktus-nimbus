@@ -57,6 +57,9 @@ struct Rule {
                                                     on its own uvs: the ways the game's run, at the bark's real size (its model's "bark_tile"),
                                                     round it a whole number of times; moss (its model's "moss" marker) over it where moss says. */
     std::optional<MossPlace> moss;             /**< A bark rule's: where the game's picture has moss. */
+    bool                 overgrown = false;    /**< Each group of its cards (boxes overlapping, as a plant's, only with its own rule's) whose
+                                                    uvs span its region whole (a sign's board, its lettering) kept as the game draws it,
+                                                    overgrown with its model's moss from its top down (OvergrownMoss). */
 };
 
 /** The rules, from vegetation.json (world::vegetation); none: the game's crowns as it drew them. Pieces built after take them. */
@@ -220,6 +223,15 @@ std::optional<Pole> PoleOf(std::span<const std::array<float, 3>> corners);
 std::vector<Pole> CardPoles(std::span<const std::array<float, 2>> rails, std::span<const std::array<float, 2>> posts, std::span<const Card> cards,
                             std::optional<std::array<float, 2>> sag = std::nullopt);
 
+/** An overgrown rule's group (Rule::overgrown) overgrown with moss, in one mesh: none unless its parts' uvs span 0.9 of its region each
+ *  way (a sign's board showing its lettering whole, not a torch's strap of the same picture); else each of its triangles (but those looking
+ *  down, an underside) from the group's top down as far as 0.85 of reach (a skirt's picture runs out there), cut there, standing standoff
+ *  off it along the way it faces (the
+ *  game's normals' way), its picture along each face's level way and down it at reach a side, 0 at its top (a face looking up, its top,
+ *  laid along the group, its corners' principal axis across the ground, and out from its middle to its edges); shaded as the game's parts
+ *  are, where they are. No material. */
+data::pack_models::Primitive OvergrownMoss(std::span<const RockPart> parts, const std::array<float, 4> &region, float reach, float standoff);
+
 /** A tree's crown cards' box, in the piece's space, and the rule they're of; for an each_card rule, all its cards in the piece, each; for a
  *  poles rule, its parts' poles. */
 struct Tree {
@@ -231,6 +243,7 @@ struct Tree {
     std::vector<TrunkShape> trunks;
     std::vector<RockPart> rocks;
     std::vector<RockPart> barks;
+    std::vector<RockPart> overgrown;
     float                flat_width = 0.0f; /**< All its cards in one upright plane (a tuft's single card): that plane's width across; else 0. */
 };
 

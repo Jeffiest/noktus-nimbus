@@ -37,6 +37,7 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
   hanging moss a little darker, nearer the original's.
 - High Detail Meshes: Wise Owl Forest's great trees have bark painted anew at four times the detail, deep-fissured, with its bands and
   strips of moss where the original's are, and the planks, log ends and bark beside it too.
+- High Detail Meshes: moss grows over the tops of Matataki's signs, their boards and lettering as the original's.
 - High Detail Meshes: Wise Owl Forest's great trees' trunks and branches are smoothly rounded rather than a few flat sides, in a bark of
   our own laid at its real size, with the original's moss as a layer of its own round their feet and along their branches.
 - High Detail Meshes: Wise Owl Forest's rock piles are made of finer, rugged boulders that keep the original's faces, in a newly painted

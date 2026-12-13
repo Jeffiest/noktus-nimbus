@@ -997,6 +997,62 @@ TEST(Crowns, ABarkTubeIsLaidAtItsRealSize) {
     }
 }
 
+// An overgrown rule's sign: moss over its board from its top down, as far as its picture's moss reaches, standing off each face the way it
+// faces; nothing for a part that shows a strip of its region only (a torch's straps).
+TEST(Crowns, ASignIsOvergrownFromItsTop) {
+    // A box board 24 long along x, 8 high (y 10 to 18), 1 thick, two triangles a face wound out, its front showing the region whole.
+    dc::game::crowns::RockPart board;
+    const std::array<std::array<float, 3>, 8> corner = {{{0, 10, 0}, {24, 10, 0}, {24, 18, 0}, {0, 18, 0}, {0, 10, 1}, {24, 10, 1}, {24, 18, 1}, {0, 18, 1}}};
+    const std::array<std::array<int, 4>, 6> faces = {{{0, 3, 2, 1}, {4, 5, 6, 7}, {0, 1, 5, 4}, {2, 3, 7, 6}, {1, 2, 6, 5}, {0, 4, 7, 3}}};
+    for (const auto &face : faces) {
+        const auto &a = corner[face[0]], &b = corner[face[1]], &c = corner[face[2]];
+        const std::array<float, 3> ab = {b[0] - a[0], b[1] - a[1], b[2] - a[2]}, ac = {c[0] - a[0], c[1] - a[1], c[2] - a[2]};
+        std::array<float, 3> n = {ab[1] * ac[2] - ab[2] * ac[1], ab[2] * ac[0] - ab[0] * ac[2], ab[0] * ac[1] - ab[1] * ac[0]};
+        const float l = std::hypot(n[0], n[1], n[2]);
+        n = {n[0] / l, n[1] / l, n[2] / l};
+        for (const int k : {0, 1, 2, 0, 2, 3}) {
+            board.positions.push_back(corner[face[k]]);
+            board.normals.push_back(n);
+            board.uvs.push_back({k == 1 || k == 2 ? 0.4f : 0.2f, k >= 2 ? 0.9f : 0.6f});
+        }
+    }
+    const std::array<float, 4> region = {0.2f, 0.6f, 0.4f, 0.9f};
+    const auto mesh = dc::game::crowns::OvergrownMoss(std::span(&board, 1), region, 2.5f, 0.05f);
+    ASSERT_FALSE(mesh.indices.empty());
+    EXPECT_TRUE(mesh.colours.empty()) << "the board unshaded";
+    for (std::size_t i = 0; i < mesh.positions.size(); i++) {
+        const auto &p = mesh.positions[i];
+        EXPECT_GE(p[1], 18.0f - 0.85f * 2.5f - 1e-3f) << "no further down than its picture's moss reaches";
+        EXPECT_LE(p[1], 18.05f + 1e-3f);
+        EXPECT_GE(mesh.uvs[i][1], -1e-4f);
+        EXPECT_LE(mesh.uvs[i][1], 0.85f + 1e-4f);
+        // Off the board, out the way its face does.
+        const auto &n = mesh.normals[i];
+        EXPECT_NEAR(std::hypot(n[0], n[1], n[2]), 1.0f, 1e-4f);
+        const bool outside = p[0] < -0.04f || p[0] > 24.04f || p[2] < -0.04f || p[2] > 1.04f || p[1] > 18.04f;
+        EXPECT_TRUE(outside) << "standing off the wood";
+        EXPECT_GT(n[1], -0.7f) << "no moss under the board";
+        // Down it from 0 at its top, the picture's side 2.5 units.
+        if (std::abs(n[1]) < 0.5f) {
+            EXPECT_NEAR(mesh.uvs[i][1], (18.0f - p[1]) / 2.5f, 1e-3f);
+        }
+    }
+    // Each triangle facing out, from the board's middle.
+    for (std::size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
+        const auto &a = mesh.positions[mesh.indices[i]], &b = mesh.positions[mesh.indices[i + 1]], &c = mesh.positions[mesh.indices[i + 2]];
+        const std::array<float, 3> ab = {b[0] - a[0], b[1] - a[1], b[2] - a[2]}, ac = {c[0] - a[0], c[1] - a[1], c[2] - a[2]};
+        const std::array<float, 3> n = {ab[1] * ac[2] - ab[2] * ac[1], ab[2] * ac[0] - ab[0] * ac[2], ab[0] * ac[1] - ab[1] * ac[0]};
+        const std::array<float, 3> out = {(a[0] + b[0] + c[0]) / 3 - 12, (a[1] + b[1] + c[1]) / 3 - 14, (a[2] + b[2] + c[2]) / 3 - 0.5f};
+        EXPECT_GT(n[0] * out[0] + n[1] * out[1] + n[2] * out[2], 0.0f) << "triangle " << i / 3 << " faces out";
+    }
+    // A strip of its region only (a torch's straps): none.
+    dc::game::crowns::RockPart strap = board;
+    for (auto &uv : strap.uvs) {
+        uv[1] = 0.7f + 0.03f * uv[1];
+    }
+    EXPECT_TRUE(dc::game::crowns::OvergrownMoss(std::span(&strap, 1), region, 2.5f, 0.05f).indices.empty());
+}
+
 // A trunk parting into two branches forks where it parts: one ring across it below, two above; a trunk that doesn't fork, never.
 TEST(Crowns, ATrunkForksWhereItPartsIntoBranches) {
     std::vector<std::array<float, 3>> corners;

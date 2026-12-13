@@ -41,6 +41,7 @@ ROLES = {
     'forest_trunk': ('Material carrier, never drawn', 50),  # a bark rule's trunks are the map's own made finer at run time
     'forest_branch': ('Material carrier, never drawn', 50),
     'rock': ('Material carrier, never drawn', 50),  # a rock rule's rocks are the game's made finer at run time, sixteen triangles a triangle
+    'sign_moss': ('Material carrier, never drawn', 50),  # an overgrown rule's shell is built over the sign at run time
 }
 
 COMPONENT = {5120: 'b', 5121: 'B', 5122: 'h', 5123: 'H', 5125: 'I', 5126: 'f'}

@@ -71,6 +71,11 @@
             "type": "boolean",
             "default": false
           },
+          "overgrown": {
+            "description": "Each group of its cards (those whose boxes overlap, as a plant's, only with this rule's own) whose uvs span 0.9 of this region each way (a sign's board showing its lettering whole) kept as the game draws it and overgrown with moss from its top down: each of its triangles as far as 0.85 of its model's \"moss\" node's x (units) below the group's top, standing that node's scale off it, in the material its y names, the picture laid along the group and down it at that many units a side. Not with each_card, poles, trunk, rock or bark. False if left out.",
+            "type": "boolean",
+            "default": false
+          },
           "moss": {
             "description": "A bark rule's: where the game's picture of its parts has moss, thickest where its uv that way (way) is thick, running out at edge on either side of it (a band from a trunk's foot up it: way v; a strip along one side of a branch: way u).",
             "type": "object",

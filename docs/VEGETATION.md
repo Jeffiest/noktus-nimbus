@@ -237,6 +237,20 @@ wide as the card both ways (its `round` marker: on one flat card a model with it
 round trunks' bark (`MATATAKI_BARK`, matched to their colour, `LIMB_BARK_OF`; the billboard's trunk, (27, 21, 9), is darker for the
 crown's shade painted on it). 2,000 triangles near, 702 far (Georama's view).
 
+## Matataki's signs
+
+Moss grows over Matataki's signs (the owner's item 10), the game's boards and their lettering kept, a carpet of it as the owner's reference
+of moss on wood (2026-12-13; moss hangs only where it would hang free, which none of these does): `overgrown` rules over each sign board's
+region of its picture (its shop signs on `e02t01`'s pictures 3, 8, 11, 12 and 13, and `e02b01`'s tenth; each region the board's own uvs,
+so a board spans it whole) lay `props/sign_moss`'s moss over each board from its top down, drawn with the game's board rather than in its
+place. A group of a rule's cards (their boxes overlapping, with no other rule's, so a bush in front of a sign doesn't take it; never cut
+into cells) is a sign only if its uvs span nine tenths of its region each way: Matataki's torches use narrow straps of the shop signs'
+region. Each of its triangles (`crowns::OvergrownMoss`; not those looking down, as moss grows on wood, not under it) is overgrown down
+from the group's top as far as the moss's picture reaches, 0.85
+of the model's `moss` marker's height (2.5 units, 25 cm), cut there, a shell standing 0.05 off it the way it faces, its picture along the
+face's own level way and down it at that height a side; the board's top laid along the board and out from its middle to its edges, thick
+over it. The moss is the trunks' carpet (`MossLayer`) in the green of Matataki's trunks' mossy feet, (47, 61, 26).
+
 ## The Treant's grove
 
 The grove where the Treant stands (sub-map `s03` alive, `s23` withered, both of Matataki) lays its plants out as Wise Owl Forest's atlas
@@ -428,6 +442,9 @@ them, the same way):
   in its model's first material on its own uvs at its `bark_tile`'s real size, the ways the game's run, round a part a whole number of
   times where the game's picture closes round it; moss over it where `moss` says, in the material its `moss` marker names (its y),
   standing off the bark by the marker's size ("The forest's trunks"). Not with `each_card`, `poles`, `trunk` or `rock`.
+- `overgrown` (false if left out): each group of its cards (boxes overlapping, only with its own rule's) whose uvs span 0.9 of its region
+  each way kept as the game draws it and overgrown with its model's moss from its top down, as far as its `moss` marker's x (units), in
+  the material its y names, standing off by its size ("Matataki's signs"). Not with `each_card`, `poles`, `trunk`, `rock` or `bark`.
 - `moss` (a `bark` rule's, none if left out): where the game's picture has moss, `{"way": "u" or "v", "thick": t, "edge": e}`: thickest
   where the picture's uv that way is t, running out towards e either side of it (a skirt's picture laid across it from t to e).
 - `model`: a glTF from the data's root, a pack's own, +y up: the node `lod0` (its leaves) at least; `lod1` if it has one; `lod0_limbs` and

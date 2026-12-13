@@ -220,6 +220,7 @@ struct Placed {
     std::vector<StrandDraw> strands; // an each_card rule's: its model along each card, one mesh a primitive
     float strand_flutter = 0.0f;     // and its leaves' flutter (StrandFlutter), in the piece's units
     bool strand = false; // an each_card rule's: no trunk, no limbs, no hub (Connect leaves it), shown only with strands made
+    bool keeps = false;  // an overgrown rule's: the game's parts drawn still, its moss laid on them
     float                                            sway_from = 0.0f; // the height it sways from, in the piece: its trunk's lowest tip, else its foot
 };
 
@@ -523,7 +524,7 @@ public:
     }
 
     bool Covers(std::int32_t part) const override {
-        return std::ranges::any_of(trees, [&](const Placed &tree) { return tree.part == part && tree.shown; });
+        return std::ranges::any_of(trees, [&](const Placed &tree) { return tree.part == part && tree.shown && !tree.keeps; });
     }
 
     void Draw(const float model[4][4], const RenderInfo &info, int program) const override {
@@ -1360,6 +1361,11 @@ constexpr float kRockCrease = 0.906f;
 // The world units a rock's picture covers along a side, its own uvs (RockMesh): 3 m, so a rock shows a part of the stone's patches.
 constexpr float kRockTile = 30.0f;
 
+// An overgrown rule's group is a sign only if its uvs span this much of its region each way (OvergrownMoss): a sign's board shows its
+// lettering whole, where another part on the same picture (a torch's straps among Matataki's shop signs) shows a strip of it.
+constexpr float kOvergrownWhole = 0.9f;
+
+
 namespace {
 
 // A part's corners' places as keys: the same place the same key, whichever triangle it's a corner of.
@@ -1644,6 +1650,135 @@ BarkMeshes BarkMesh(std::span<const RockPart> parts, int levels, float tile, con
     return out;
 }
 
+data::pack_models::Primitive OvergrownMoss(std::span<const RockPart> parts, const std::array<float, 4> &region, float reach, float standoff) {
+    data::pack_models::Primitive mesh;
+    std::array<float, 2> low_uv = {std::numeric_limits<float>::max(), std::numeric_limits<float>::max()};
+    std::array<float, 2> high_uv = {std::numeric_limits<float>::lowest(), std::numeric_limits<float>::lowest()};
+    float                high_y = std::numeric_limits<float>::lowest();
+    std::size_t          count = 0;
+    for (const RockPart &part : parts) {
+        for (std::size_t v = 0; v < part.positions.size(); v++) {
+            high_y = std::max(high_y, part.positions[v][1]);
+            for (std::size_t k = 0; k < 2 && v < part.uvs.size(); k++) {
+                low_uv[k] = std::min(low_uv[k], part.uvs[v][k]);
+                high_uv[k] = std::max(high_uv[k], part.uvs[v][k]);
+            }
+            count++;
+        }
+    }
+    if (count < 3 || reach <= 0.0f || high_uv[0] - low_uv[0] < kOvergrownWhole * (region[2] - region[0]) ||
+        high_uv[1] - low_uv[1] < kOvergrownWhole * (region[3] - region[1])) {
+        return mesh;
+    }
+    // The way along it: its corners' longest spread across the ground (their principal axis), its picture laid along that at its size.
+    std::array<float, 2> mean{};
+    for (const RockPart &part : parts) {
+        for (const auto &p : part.positions) {
+            mean = {mean[0] + p[0] / static_cast<float>(count), mean[1] + p[2] / static_cast<float>(count)};
+        }
+    }
+    float xx = 0.0f, xz = 0.0f, zz = 0.0f;
+    for (const RockPart &part : parts) {
+        for (const auto &p : part.positions) {
+            const float dx = p[0] - mean[0], dz = p[2] - mean[1];
+            xx += dx * dx;
+            xz += dx * dz;
+            zz += dz * dz;
+        }
+    }
+    const float angle = 0.5f * std::atan2(2.0f * xz, xx - zz);
+    const float way[2] = {std::cos(angle), std::sin(angle)};
+    // Its middle across that way, from which a face looking up (its top) has its moss laid out to its edges.
+    float middle = 0.0f;
+    {
+        float near_side = std::numeric_limits<float>::max(), far_side = std::numeric_limits<float>::lowest();
+        for (const RockPart &part : parts) {
+            for (const auto &p : part.positions) {
+                const float across = -p[0] * way[1] + p[2] * way[0];
+                near_side = std::min(near_side, across);
+                far_side = std::max(far_side, across);
+            }
+        }
+        middle = 0.5f * (near_side + far_side);
+    }
+    const bool  shaded = std::ranges::all_of(parts, [](const RockPart &part) { return part.colours.size() == part.positions.size(); });
+    struct Point {
+        std::array<float, 3> at;
+        std::array<float, 4> colour;
+        float                down;  // how far below the top, of the reach (its picture's v)
+        float                along; // its picture's u
+    };
+    for (const RockPart &part : parts) {
+        for (std::size_t t = 0; t + 2 < part.positions.size(); t += 3) {
+            const auto &a = part.positions[t], &b = part.positions[t + 1], &c = part.positions[t + 2];
+            std::array<float, 3> face = Cross({b[0] - a[0], b[1] - a[1], b[2] - a[2]}, {c[0] - a[0], c[1] - a[1], c[2] - a[2]});
+            // Facing the way the game's normals do (a triangle of the game's may be wound the other way, as the rocks' are).
+            std::array<float, 3> normals{};
+            for (std::size_t k = 0; k < 3 && t + k < part.normals.size(); k++) {
+                for (std::size_t d = 0; d < 3; d++) {
+                    normals[d] += part.normals[t + k][d];
+                }
+            }
+            const bool inward = face[0] * normals[0] + face[1] * normals[1] + face[2] * normals[2] < 0.0f;
+            if (inward) {
+                face = {-face[0], -face[1], -face[2]};
+            }
+            const std::array<float, 3> out = Unit(face, {0.0f, 1.0f, 0.0f});
+            if (out[1] < -0.7f) {
+                continue; // a face looking down (a board's underside): moss grows on the wood, not under it
+            }
+            // Its picture along the face's own level way (an end face's round its corner, not edge on) and down it from the top; a face
+            // looking up (the top) laid along the group and out from its middle to its edges, thick on it.
+            const bool                 up = out[1] > 0.7f;
+            const std::array<float, 3> level = up ? std::array<float, 3>{way[0], 0.0f, way[1]} : Unit({out[2], 0.0f, -out[0]}, {way[0], 0.0f, way[1]});
+            std::vector<Point> polygon;
+            for (const std::size_t k : inward ? std::array<std::size_t, 3>{t, t + 2, t + 1} : std::array<std::size_t, 3>{t, t + 1, t + 2}) {
+                const auto &p = part.positions[k];
+                const float down = up ? std::abs(-p[0] * way[1] + p[2] * way[0] - middle) / reach : (high_y - p[1]) / reach;
+                polygon.push_back({p, shaded ? part.colours[k] : std::array<float, 4>{1.0f, 1.0f, 1.0f, 1.0f}, down,
+                                   (p[0] * level[0] + p[2] * level[2]) / reach});
+            }
+            // Cut where its picture's moss runs out (kMossEnd of the way down): the shell no further.
+            std::vector<Point> kept;
+            for (std::size_t k = 0; k < polygon.size(); k++) {
+                const Point &p = polygon[k], &q = polygon[(k + 1) % polygon.size()];
+                if (p.down <= kMossEnd) {
+                    kept.push_back(p);
+                }
+                if ((p.down <= kMossEnd) != (q.down <= kMossEnd)) {
+                    const float f = (kMossEnd - p.down) / (q.down - p.down);
+                    Point cut{};
+                    for (std::size_t d = 0; d < 3; d++) {
+                        cut.at[d] = p.at[d] + (q.at[d] - p.at[d]) * f;
+                    }
+                    for (std::size_t d = 0; d < 4; d++) {
+                        cut.colour[d] = p.colour[d] + (q.colour[d] - p.colour[d]) * f;
+                    }
+                    cut.down = kMossEnd;
+                    cut.along = p.along + (q.along - p.along) * f;
+                    kept.push_back(cut);
+                }
+            }
+            if (kept.size() < 3) {
+                continue;
+            }
+            const auto base = static_cast<std::uint32_t>(mesh.positions.size());
+            for (const Point &p : kept) {
+                mesh.positions.push_back({p.at[0] + out[0] * standoff, p.at[1] + out[1] * standoff, p.at[2] + out[2] * standoff});
+                mesh.normals.push_back(out);
+                mesh.uvs.push_back({p.along, p.down});
+                if (shaded) {
+                    mesh.colours.push_back(p.colour);
+                }
+            }
+            for (std::size_t k = 1; k + 1 < kept.size(); k++) {
+                mesh.indices.insert(mesh.indices.end(), {base, base + static_cast<std::uint32_t>(k), base + static_cast<std::uint32_t>(k + 1)});
+            }
+        }
+    }
+    return mesh;
+}
+
 // A rock rule's parts made finer (Rule::rock, RockMesh), in its model's first material on their own uvs, a picture's side to 30 units (3 m).
 std::vector<StrandDraw> Rocks(const Made &made, std::span<const RockPart> rocks) {
     std::vector<StrandDraw> out;
@@ -1659,6 +1794,23 @@ std::vector<StrandDraw> Rocks(const Made &made, std::span<const RockPart> rocks)
     }
     if (auto drawing = game::pack_model_draw::Extra(made.near, std::move(mesh))) {
         out.push_back({.drawing = std::move(drawing), .leaves = false});
+    }
+    return out;
+}
+
+// An overgrown rule's group (Rule::overgrown, OvergrownMoss): its moss over the game's parts from their top down, as far as its model's
+// "moss" marker's height, standing that marker's standoff off them, in its material.
+std::vector<StrandDraw> Overgrown(const Made &made, std::span<const RockPart> parts, const std::array<float, 4> &region) {
+    std::vector<StrandDraw> out;
+    if (!made.model || parts.empty() || !made.moss) {
+        return out;
+    }
+    data::pack_models::Primitive mesh = OvergrownMoss(parts, region, made.moss->height, made.moss->standoff);
+    mesh.material = made.moss->material;
+    if (!mesh.indices.empty()) {
+        if (auto drawing = game::pack_model_draw::Extra(made.near, std::move(mesh))) {
+            out.push_back({.drawing = std::move(drawing), .leaves = false});
+        }
     }
     return out;
 }
@@ -2710,12 +2862,14 @@ std::vector<Tree> SplitCards(render::Draw3DVisual &visual, std::span<const Rule>
             }
         }
     }
+    // An overgrown rule's cards (a sign) group only with their own rule's, never with a plant's in front of them.
+    const auto overgrown = [&](std::size_t c) { return rules[static_cast<std::size_t>(card_rule[c])].overgrown ? card_rule[c] : -1; };
     for (std::size_t a = 0; a < cards.size(); a++) {
         if (each(a)) {
             continue;
         }
         for (std::size_t b = a + 1; b < cards.size(); b++) {
-            if (!each(b) && cards[a].Overlaps(cards[b])) {
+            if (!each(b) && overgrown(a) == overgrown(b) && cards[a].Overlaps(cards[b])) {
                 tree_of[static_cast<std::size_t>(root(static_cast<int>(a)))] = root(static_cast<int>(b));
             }
         }
@@ -2726,7 +2880,7 @@ std::vector<Tree> SplitCards(render::Draw3DVisual &visual, std::span<const Rule>
     }
     std::vector<bool> keep(cards.size());
     for (std::size_t c = 0; c < cards.size(); c++) {
-        keep[c] = each(c);
+        keep[c] = each(c) || overgrown(c) >= 0; // a sign whole: cut into cells, no piece would span its region (OvergrownMoss)
     }
     Regroup(cards, group, keep);
     std::map<int, Tree>               trees;
@@ -2753,7 +2907,7 @@ std::vector<Tree> SplitCards(render::Draw3DVisual &visual, std::span<const Rule>
         const float wide = std::max(tree.high[0] - tree.low[0], tree.high[2] - tree.low[2]);
         const bool  joined = std::ranges::any_of(votes[r], [&](const auto &vote) { return !rules[static_cast<std::size_t>(vote.first)].only_joining; });
         const Rule &rule = rules[static_cast<std::size_t>(tree.rule)];
-        if (!rule.each_card && !rule.poles && !rule.trunk && !rule.rock && !rule.bark && (tree.high[1] - tree.low[1] < kFlatShare * wide || !joined)) {
+        if (!rule.each_card && !rule.poles && !rule.trunk && !rule.rock && !rule.bark && !rule.overgrown && (tree.high[1] - tree.low[1] < kFlatShare * wide || !joined)) {
             flat.insert(r);
         }
     }
@@ -2841,6 +2995,8 @@ std::vector<Tree> SplitCards(render::Draw3DVisual &visual, std::span<const Rule>
             tree.rocks = RockParts(visual, card_corners, members_of[r]);
         } else if (best >= 0 && rules[static_cast<std::size_t>(best)].bark) {
             tree.barks = RockParts(visual, card_corners, members_of[r]);
+        } else if (best >= 0 && rules[static_cast<std::size_t>(best)].overgrown) {
+            tree.overgrown = RockParts(visual, card_corners, members_of[r]);
         } else if (best >= 0 && rules[static_cast<std::size_t>(best)].trunk) {
             tree.trunks = std::move(trunks_of[r]);
         } else if (best >= 0 && rules[static_cast<std::size_t>(best)].poles) {
@@ -2922,7 +3078,7 @@ void Find(render::Draw3DVisual &visual) {
     for (std::size_t t = 0; t < trees.size(); t++) {
         const Tree &tree = trees[t];
         const Rule &rule = usable[static_cast<std::size_t>(tree.rule)];
-        if (rule.trunk || rule.poles || rule.rock || rule.bark) {
+        if (rule.trunk || rule.poles || rule.rock || rule.bark || rule.overgrown) {
             Matrix identity{};
             identity[0] = identity[5] = identity[10] = identity[15] = 1.0f;
             crowns->trees.push_back({.made = MadeFor(rule.model),
@@ -2933,16 +3089,18 @@ void Find(render::Draw3DVisual &visual) {
                                      .low = tree.low,
                                      .high = tree.high,
                                      .part = static_cast<std::int32_t>(t),
-                                     .strands = rule.rock    ? Rocks(*MadeFor(rule.model), tree.rocks)
-                                                : rule.bark  ? Barks(*MadeFor(rule.model), tree.barks, rule.moss)
+                                     .strands = rule.rock        ? Rocks(*MadeFor(rule.model), tree.rocks)
+                                                : rule.overgrown ? Overgrown(*MadeFor(rule.model), tree.overgrown, rule.region)
+                                                : rule.bark      ? Barks(*MadeFor(rule.model), tree.barks, rule.moss)
                                                 : rule.trunk ? Trunks(*MadeFor(rule.model), tree.trunks, rule.region)
                                                              : Poles(*MadeFor(rule.model), tree.poles)});
             crowns->trees.back().strand = true;
+            crowns->trees.back().keeps = rule.overgrown;
             crowns->trees.back().shown = !crowns->trees.back().strands.empty(); // none made: the game's parts stay
             if (Tracing()) {
                 std::println(stderr, "crowns: {} {} of {} ({:.2f} {:.2f} {:.2f} {:.2f})",
-                             rule.rock ? tree.rocks.size() : rule.bark ? tree.barks.size() : rule.trunk ? tree.trunks.size() : tree.poles.size(),
-                             rule.rock ? "rocks" : rule.bark ? "barks" : rule.trunk ? "trunks" : "poles", rule.picture, rule.region[0],
+                             rule.rock ? tree.rocks.size() : rule.bark ? tree.barks.size() : rule.overgrown ? tree.overgrown.size() : rule.trunk ? tree.trunks.size() : tree.poles.size(),
+                             rule.rock ? "rocks" : rule.bark ? "barks" : rule.overgrown ? "overgrown parts" : rule.trunk ? "trunks" : "poles", rule.picture, rule.region[0],
                              rule.region[1], rule.region[2], rule.region[3]);
                 for (const TrunkShape &shape : tree.trunks) {
                     std::println(stderr, "crowns:   a trunk of {} rings, {} along, {}, its foot's radius {:.2f} colour {:.2f}", shape.rings.size(),

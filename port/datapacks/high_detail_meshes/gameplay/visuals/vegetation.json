@@ -3,6 +3,66 @@
   "kind": "vegetation",
   "crowns": [
     {
+      "picture": "textures/gedit/e02/e02t01_img-ad0eceb2847ed95e_11",
+      "region": [0.50390625, 0.00390625, 0.62109375, 0.37109375],
+      "model": "props/sign_moss/model.gltf",
+      "overgrown": true
+    },
+    {
+      "picture": "textures/gedit/e02/e02t01_img-ad0eceb2847ed95e_12",
+      "region": [0.1875, 0.6640625, 0.4375, 0.87109375],
+      "model": "props/sign_moss/model.gltf",
+      "overgrown": true
+    },
+    {
+      "picture": "textures/gedit/e02/e02t01_img-ad0eceb2847ed95e_12",
+      "region": [0.5, 0.74609375, 0.74609375, 0.99609375],
+      "model": "props/sign_moss/model.gltf",
+      "overgrown": true
+    },
+    {
+      "picture": "textures/gedit/e02/e02t01_img-ad0eceb2847ed95e_13",
+      "region": [0.5, 0.5, 0.99609375, 0.75],
+      "model": "props/sign_moss/model.gltf",
+      "overgrown": true
+    },
+    {
+      "picture": "textures/gedit/e02/e02t01_img-ad0eceb2847ed95e_13",
+      "region": [0.5, 0.75, 0.75, 0.99609375],
+      "model": "props/sign_moss/model.gltf",
+      "overgrown": true
+    },
+    {
+      "picture": "textures/gedit/e02/e02t01_img-ad0eceb2847ed95e_13",
+      "region": [0.75, 0.75, 0.99609375, 0.99609375],
+      "model": "props/sign_moss/model.gltf",
+      "overgrown": true
+    },
+    {
+      "picture": "textures/gedit/e02/e02t01_img-ad0eceb2847ed95e_3",
+      "region": [0.19140625, 0.390625, 0.4375, 0.640625],
+      "model": "props/sign_moss/model.gltf",
+      "overgrown": true
+    },
+    {
+      "picture": "textures/gedit/e02/e02t01_img-ad0eceb2847ed95e_8",
+      "region": [0.26171875, 0.0, 0.50390625, 0.26171875],
+      "model": "props/sign_moss/model.gltf",
+      "overgrown": true
+    },
+    {
+      "picture": "textures/gedit/e02/e02t01_img-ad0eceb2847ed95e_8",
+      "region": [0.26171875, 0.26171875, 0.50390625, 0.5],
+      "model": "props/sign_moss/model.gltf",
+      "overgrown": true
+    },
+    {
+      "picture": "textures/gedit/e02/e02b01_img-4d873a7518177a00_10",
+      "region": [0.0078125, 0.34375, 0.49609375, 0.49609375],
+      "model": "props/sign_moss/model.gltf",
+      "overgrown": true
+    },
+    {
       "picture": "textures/dun/mpd_pack/d02m01_img-efb6252437819f79_5",
       "region": [0.0, 0.0, 1.0, 1.0],
       "model": "props/forest_trunk/model.gltf",

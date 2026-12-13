@@ -393,6 +393,15 @@ PROPS = {
                       'spread': FOREST_BARK_SPREAD,
                       'markers': [('bark_tile', [0.0, 0.0, 0.0], 20.0), ('moss', [1.0, 1.0, 0.0], 0.15)],
                       'seeds': {'shape': 49, 'paint': FOREST_BARK_SEED}},
+    # Moss grown over Matataki's signs (the owner's item 10, and the owner's reference of 2026-12-13: a carpet of moss on the wood, hanging
+    # only where it would hang free), an overgrown rule laying it over each sign's board from its top down, the game's board and its
+    # lettering kept: the trunks' carpet of moss (MossLayer) in the green of Matataki's trunks' mossy feet, down 2.5 units (25 cm) from
+    # the top (the "moss" marker's x; its picture a side of that), 0.05 off the wood. Its mesh, a short length of tube, is never drawn.
+    'sign_moss': {'build': lambda seed: (lambda mesh, note: ([mesh], note))(*rope_length()),
+                  'materials': [('moss', lambda seed: paint_moss_layer(seed, MossLayer(moss=(70, 92, 34), dark=(16, 24, 8))))],
+                  'cutout': {'moss'},
+                  'markers': [('moss', [2.5, 0.0, 0.0], 0.05)],
+                  'seeds': {'shape': 51, 'paint': 53}},
     'trunk': {'build': lambda seed: (lambda mesh, note: ([mesh], note))(*rope_length()),
               'materials': [('bark', lambda seed: paint_bark_relief(seed, NORUNE_BARK)), ('moss', lambda seed: paint_moss_layer(seed, MossLayer()))],
               'cutout': {'moss'},
@@ -437,6 +446,7 @@ GAME_PROP_MEAN = {
     # left quarter, either side of its strip of moss).
     'forest_trunk': ('model_bark_color.png', (52, 44, 26)),
     'forest_branch': ('model_bark_color.png', (43, 34, 21)),
+    'sign_moss': ('model_moss_color.png', (47, 61, 26)),  # no picture of its own: the moss on Matataki's trunks' feet, as trunk_matataki's
     'rope_rail': ('model_rope_color.png', (79, 70, 54)),  # the hanging rope's arch (e02t01's third, its bottom left), its opaque texels
     'rope_strand': ('model_rope_color.png', (96, 93, 77)),  # the rope strips (e02t01's third, its top left), their opaque texels
 }
