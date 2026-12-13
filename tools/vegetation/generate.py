@@ -385,6 +385,25 @@ GAME_LEAF_MEAN = {
     'matataki_tree': ('crown_leaves_color.png', (32, 42, 23)),  # its crown's two regions of e02b02's fourth
 }
 
+# Plants whose leaves' colour is our own, as first painted (no card of the game's to match), kept as numbers so the owner's shade
+# (OWNER_LEAF_SHADE) can be laid on them as on the matched ones.
+OWN_LEAF_MEAN = {
+    'broadleaf': ('crown_leaves_color.png', (51.5, 71.7, 30.7)),  # Norune's crowns
+    'moss_strand': ('crown_leaves_color.png', (47.2, 63.3, 33.2)),  # Wise Owl Forest's hanging moss, the owner's choice of colour
+}
+
+# Every plant whose leaf picture is matched to a colour (match_game_colours, qa.py).
+LEAF_MEAN = {**GAME_LEAF_MEAN, **OWN_LEAF_MEAN}
+
+# The owner's shade on a plant's colour (LEAF_MEAN), its target's sRGB times this (2026-12-12): Norune's and Matataki's trees' leaves a
+# twentieth brighter ("just a little too dark"); Wise Owl Forest's hanging moss a tenth darker, nearer the original's.
+OWNER_LEAF_SHADE = {'broadleaf': 1.05, 'matataki_tree': 1.05, 'billboard_tree': 1.05, 'moss_strand': 0.9}
+
+
+def leaf_target(name: str) -> tuple:
+    """The colour a plant's leaf picture is matched to (LEAF_MEAN), in the owner's shade (OWNER_LEAF_SHADE), as sRGB 0 to 255."""
+    return tuple(min(255.0, c * OWNER_LEAF_SHADE.get(name, 1.0)) for c in LEAF_MEAN[name][1])
+
 
 # Places whose own picture of a plant paints it in other colours, each its card's opaque texels' mean (sRGB), measured as GAME_LEAF_MEAN's
 # were (2026-12-12). Each a copy of the plant's glTF, crown_<place>.gltf, sharing its mesh and its normal and ORM pictures, its leaf picture
@@ -457,14 +476,14 @@ def place_model(model: dict, file: str, own: str, drop, also=()) -> dict:
 
 
 def match_game_colours(out: Path, names) -> None:
-    """Scales each named plant's leaf picture to its game card's colour (GAME_LEAF_MEAN), then writes its places' copies (GAME_LEAF_PLACES)."""
+    """Scales each named plant's leaf picture to its colour (leaf_target), then writes its places' copies (GAME_LEAF_PLACES)."""
     for name in names:
-        if name not in GAME_LEAF_MEAN and name not in GAME_LEAF_FILE:
+        if name not in LEAF_MEAN and name not in GAME_LEAF_FILE:
             continue
         folder = out / 'vegetation' / name
-        if name in GAME_LEAF_MEAN:
-            file, target = GAME_LEAF_MEAN[name]
-            print(name, 'leaves', scale_to_mean(folder / file, target, folder / file), 'the game\'s', target)
+        if name in LEAF_MEAN:
+            file, target = LEAF_MEAN[name][0], leaf_target(name)
+            print(name, 'leaves', scale_to_mean(folder / file, target, folder / file), 'aimed at', tuple(round(c, 1) for c in target))
         else:
             file = GAME_LEAF_FILE[name]
         for place, value in GAME_LEAF_PLACES.get(name, {}).items():
@@ -492,7 +511,7 @@ def main() -> int:
     args = parser.parse_args()
     wanted = set(args.only.split(',')) if args.only else None
     if args.match_colours:
-        match_game_colours(args.out, [name for name in dict.fromkeys([*GAME_LEAF_MEAN, *GAME_LEAF_FILE, *GAME_PROP_MEAN]) if wanted is None or name in wanted])
+        match_game_colours(args.out, [name for name in dict.fromkeys([*LEAF_MEAN, *GAME_LEAF_FILE, *GAME_PROP_MEAN]) if wanted is None or name in wanted])
         return 0
     chosen = lambda name: wanted is None or name in wanted  # noqa: E731
     for name, kind in PALMS.items():
@@ -524,7 +543,7 @@ def main() -> int:
             leaf_mesh, limb_mesh, _ = crown(kind['seeds']['crown'], kind['crown'], leaves.notes['rects'], 0)
             parts = [(leaf_mesh.arrays(), leaves.color, leaves.normal, True), (limb_mesh.arrays(), wood.color, None, False)]
             Image.fromarray(render(parts, [0, 1.2, 4.6], [0, 1.0, 0])).save(args.gallery / f'{name}.png')
-    match_game_colours(args.out, [name for name in dict.fromkeys([*GAME_LEAF_MEAN, *GAME_LEAF_FILE, *GAME_PROP_MEAN]) if chosen(name)])
+    match_game_colours(args.out, [name for name in dict.fromkeys([*LEAF_MEAN, *GAME_LEAF_FILE, *GAME_PROP_MEAN]) if chosen(name)])
     return 0
 
 

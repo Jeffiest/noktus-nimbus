@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """The High Detail Meshes pack's models checked against docs/HIGH_DETAIL_MESHES.md (stage 5): each level's triangles against its role's
 budget, degenerate triangles, the materials (metallicFactor 0, cut-outs MASK at 0.5, foliage marked), and the leaf pictures' mean colour
-against the game's (GAME_LEAF_MEAN). Prints a report; exits 1 if anything fails.
+against its target (generate.leaf_target: the game's card's, GAME_LEAF_MEAN, or our own, OWN_LEAF_MEAN, in the owner's shade). Prints a
+report; exits 1 if anything fails.
   python3 tools/vegetation/qa.py [pack folder]"""
 
 from __future__ import annotations
@@ -52,7 +53,7 @@ def read(gltf: dict, blob: bytes, accessor: int) -> np.ndarray:
     return np.asarray(data).reshape(count, width) if width > 1 else np.asarray(data)
 
 
-def check(folder: Path, game_means: dict, game_places: dict, file: str = 'crown.gltf') -> list[str]:
+def check(folder: Path, game_means: dict, game_places: dict, file: str = 'crown.gltf', target_of=None) -> list[str]:
     name = folder.name
     gltf = json.loads((folder / file).read_text())
     blob = (folder / gltf['buffers'][0]['uri']).read_bytes()
@@ -95,14 +96,14 @@ def check(folder: Path, game_means: dict, game_places: dict, file: str = 'crown.
         if foliage and (material.get('alphaMode') != 'MASK' or material.get('alphaCutoff', 0.5) != 0.5):
             failures.append(f"{name}/{material['name']}: foliage not MASK at 0.5")
     if name in game_means:
-        file, target = game_means[name]
+        file, target = game_means[name][0], target_of(name) if target_of is not None else game_means[name][1]
         rgba = np.asarray(Image.open(folder / file).convert('RGBA'))
         solid = rgba[..., 3] > 127
         mean = rgba[..., :3][solid].mean(0)
         off = float(np.abs(mean - np.asarray(target)).max())
-        line += f'; colour {tuple(int(round(v)) for v in mean)} against the game\'s {target}'
+        line += f'; colour {tuple(int(round(v)) for v in mean)} aimed at {tuple(round(float(v), 1) for v in target)}'
         if off > 2.0:
-            failures.append(f'{name}: colour off the game\'s by {off:.0f}')
+            failures.append(f'{name}: colour off its target by {off:.0f}')
     for place, value in game_places.get(name, {}).items():
         # A place's copy (generate.GAME_LEAF_PLACES): the plant's glTF but for its leaf picture and the markers it leaves out, that picture
         # on the place's colour.
@@ -134,7 +135,7 @@ def main() -> int:
     failures = []
     for folder in sorted((pack / 'vegetation').iterdir()):
         if (folder / 'crown.gltf').exists():
-            failures += check(folder, generate.GAME_LEAF_MEAN, generate.GAME_LEAF_PLACES)
+            failures += check(folder, generate.LEAF_MEAN, generate.GAME_LEAF_PLACES, target_of=generate.leaf_target)
     for folder in sorted((pack / 'props').iterdir()) if (pack / 'props').exists() else []:
         if (folder / 'model.gltf').exists():
             failures += check(folder, generate.GAME_PROP_MEAN, {}, 'model.gltf')

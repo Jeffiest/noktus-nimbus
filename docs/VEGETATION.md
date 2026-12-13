@@ -225,13 +225,14 @@ Its trees' leaves (the `ha` frames of its tree pieces) are the tree house's atla
 and their big hanging crown are one crown (`vegetation/matataki_tree`), fitted to the game's cards' box over its trunk: the broad-leaved
 crown narrowing up it as the game's cone of cards does (its `cone` 0.45), a ring of six lobes broad at its foot (`foot`, `foot_reach`) and
 a lobe in the middle of its foot (`heart`) hiding the flat fins where the game's trunk ends, its limbs grown from the game's trunk, in its
-two regions' own dark greens, (32, 42, 23); 3,000 triangles near. (Laid card by card, as the forest's canopy, its leaf masses stood out
-past the crown at the cards' angles, the owner's report of 2026-12-12.) Their fern fronds are the tree house's fern. Its single trees the
-game draws on one card (the `ki5x` billboards, seen from Georama; the tree house's distant trees the same picture) are a whole tree
-(`vegetation/billboard_tree`): a crown broad and low, its own trunk from the ground into it (a part of `lod0`, in its bark, so the tree's
-box fitted to the card's holds it, the trunk the lower 43% as the card's is), standing as wide as the card both ways (its `round` marker:
-on one flat card a model with it is fitted to the card's width across both ways, as a `leaves` model is), in the billboard's own greens,
-(73, 101, 59). 2,000 triangles near, 702 far (Georama's view).
+two regions' own dark greens, (32, 42, 23) (a twentieth brighter in play, `OWNER_LEAF_SHADE`); 3,000 triangles near. (Laid card by card,
+as the forest's canopy, its leaf masses stood out past the crown at the cards' angles, the owner's report of 2026-12-12.) Their fern
+fronds are the tree house's fern. Its single trees the game draws on one card (the `ki5x` billboards, seen from Georama; the tree house's
+distant trees the same picture) are a whole tree (`vegetation/billboard_tree`): a crown broad and low, its own trunk from the ground into
+it (a part of `lod0`, in its bark, so the tree's box fitted to the card's holds it, the trunk the lower 43% as the card's is), standing as
+wide as the card both ways (its `round` marker: on one flat card a model with it is fitted to the card's width across both ways, as a
+`leaves` model is), in the billboard's own greens, (73, 101, 59) (a twentieth brighter, `OWNER_LEAF_SHADE`). 2,000 triangles near, 702 far
+(Georama's view).
 
 ## The Treant's grove
 
@@ -352,8 +353,12 @@ them, the same way):
   turning with the camera (`render::StandInMatrixScope`).
 - **The game's greens:** the generator scales each Wise Owl Forest plant's leaf picture, in linear light, so its opaque texels' mean is
   that of the game's card it stands in for (`generate.py`'s `GAME_LEAF_MEAN`, measured from the disc's pictures and kept as numbers;
-  `--match-colours` alone on pictures already written), keeping its painted variation: the fern, broad-leaved plant, grass tufts,
-  ledge bushes, ivy, leafy vines and canopy. The vines' and the moss's colours are the owner's own choice and stay.
+  `--match-colours` alone on pictures already written), keeping its painted variation: the fern, broad-leaved plant, grass tufts, ledge
+  bushes, ivy, leafy vines and canopy. The vines' and the moss's colours are the owner's own choice, kept as the base the shade below is
+  laid on; the colours of ours that the owner's shade is laid on are kept as numbers too (`OWN_LEAF_MEAN`: Norune's crowns, `broadleaf`,
+  and the hanging moss, `moss_strand`, as first painted). The owner's shade (`OWNER_LEAF_SHADE`, the target's sRGB times it;
+  `generate.leaf_target`, which `qa.py` checks against), 2026-12-12: Norune's and Matataki's trees' leaves (`broadleaf`, `matataki_tree`,
+  `billboard_tree`) a twentieth brighter, Wise Owl Forest's hanging moss a tenth darker, nearer the original's.
 - **Places that paint a plant otherwise:** where another map's picture of the same plant is in other colours, the plant has a copy for it,
   `crown_<place>.gltf`, sharing its mesh and its normal and ORM pictures on disk (in memory each model makes its own), its leaf picture
   scaled to that place's card instead (`GAME_LEAF_PLACES`; `qa.py` checks each copy is the plant's but for that picture). The tree
