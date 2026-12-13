@@ -319,6 +319,9 @@ struct MeshDraw {
     float         cast_height = 0.0f;
     float         grass_height = 0.0f;    /**< Ground grass grows on it, this tall in metres (0 none), where it lies near level and its colour is grass's:
                                                green to yellow-green, not dirt, stone or wood. Drawn round the camera, lit as the surface is. */
+    bool          grass_when_blended = false; /**< With grass_height: the grass grows on it even drawn blended (Transparent: Wise Owl Forest's floors, which the
+                                                   game blends), not only solid or a cutout; a band where one ground reaches over another (edge_noise) still
+                                                   not. */
     bool          shelters = false;       /**< Covers what's under it from the wind (Renderer::Shelter): the map's own surfaces, solid or cutouts, never
                                                what moves over it, whose own body would shelter it. Cut at cast_height where cast_up is given. */
     bool          shadow_only = false;    /**< Drawn into the sun's shadows alone (with casts_shadow), and nowhere else: not on the screen, in a reflection or

@@ -1326,6 +1326,12 @@ public:
         }
     }
 
+    void SetGrassCeiling(float height) override {
+        if (in_tick_ && std::isfinite(height)) {
+            tick_->grass_ceiling = height;
+        }
+    }
+
     void SetSun(const Sun &sun) override {
         if (!in_tick_) {
             return;
@@ -4469,6 +4475,11 @@ private:
         place.eye_y = eye_y;
         place.top = eye_y + level.above * metre;
         place.span = (level.above + level.below) * metre;
+        if (tick.grass_ceiling && *tick.grass_ceiling < place.top) {
+            // Under a dungeon's canopy: the map's depth starts at the ceiling, so what's over it (the canopy) is outside and the floor shows.
+            place.span = std::max(place.span - (place.top - *tick.grass_ceiling), metre);
+            place.top = *tick.grass_ceiling;
+        }
         place.reach = reach;
         place.metre = metre;
         if (over != nullptr) {
@@ -4526,7 +4537,7 @@ private:
             DepthDraw               ground;
             const bool              path = Pathed(record.draw);
             if (!record.draw.shelters || index >= kMostObjects || record.draw.index_count == 0 ||
-                (draw_class != DrawClass::Opaque && draw_class != DrawClass::Cutout && !path) || !PlaceForDepth(tick, index, &ground)) {
+                (draw_class != DrawClass::Opaque && draw_class != DrawClass::Cutout && !path && !(draw_class == DrawClass::Transparent && record.draw.grass_when_blended && record.draw.edge_noise == 0.0f)) || !PlaceForDepth(tick, index, &ground)) {
                 continue;
             }
             const Material &material = record.draw.material;

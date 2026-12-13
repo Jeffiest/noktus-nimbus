@@ -42,6 +42,8 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
   where their old leaves were; their harbour and desert scenes' too.
 - High Detail Meshes reaches Muska Lacka's desert scene's palms.
 - High Detail Meshes: the palms' crowns are broad drooping umbrellas as the originals are, rather than small thin stars.
+- Ground grass grows in the story's grassy places outside the towns too: round the tree house, in the Treant's grove, on the hillside road,
+  in the temple's courtyard and by Muska Lacka's desert oasis.
 - High Detail Meshes: plants out of view aren't drawn (their shadows still fall), about a tenth less GPU time in Wise Owl Forest.
 - High Detail Meshes: the yellow moss over Matataki's eaves and down its walls is a carpet of moss, not round leafy bushes sitting on the
   roofs.

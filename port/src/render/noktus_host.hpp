@@ -227,8 +227,12 @@ void NoktusSetWind(const std::array<float, 3> &wind, float gustiness, bool held 
 /** Where the player stands this tick (world::wind::Publish): the grass is fullest round it. */
 void NoktusSetPlayer(const std::array<float, 3> &place);
 
-/** How tall ground grass grows where the game is now, in metres, 0 for none (world::grass). */
-void NoktusSetGrassHeight(float metres);
+/** This tick's height over which nothing is the grass's ground (world::grass::CeilingHere: a dungeon's canopies). */
+void NoktusSetGrassCeiling(float height);
+
+/** How tall ground grass grows where the game is now, in metres, 0 for none (world::grass); outdoors only (a town's, a scene's: not in its
+ *  interiors), or under any light (a dungeon's, which the game lights as indoors). */
+void NoktusSetGrassHeight(float metres, bool outdoors_only = true);
 
 /** Something pressing the grass aside this tick (world::bending::Publish): a capsule from one end to the other, in the game's world. */
 void NoktusAddPush(const std::array<float, 3> &from, const std::array<float, 3> &to, float radius, float strength);

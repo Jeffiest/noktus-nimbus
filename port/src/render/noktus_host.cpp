@@ -86,6 +86,7 @@ std::atomic<bool> g_real_water = false;
 bool g_outdoors = false;
 // How tall ground grass grows here (world::grass, NoktusSetGrassHeight). Game thread.
 float g_grass_height = 0.0f;
+bool  g_grass_outdoors_only = true;
 // Where the map casts indoors (SetMapCastsBelow): up to this height. Game thread.
 std::optional<float> g_map_casts_below;
 // Whether the map's parts standing on the floor and rising past it cast their whole height (SetMapCastsTallWhole); and whether the draw being
@@ -1157,14 +1158,16 @@ bool Prepare(Mirror &mirror, const gfx::MeshConstants &constants, const gfx::Tex
     // dungeons, as for the sun's shadows below, a ceiling or a canopy over every floor would still all wind: there the map covers only up to
     // the height it casts to, its walls and pillars, or nothing.
     draw.shelters = of_the_world && mirror.pass == noktus::Pass::Ground && (g_outdoors || g_map_casts_below.has_value());
-    // Ground grass on the towns' ground (roadmap GENERATED_VEGETATION, slice 2), where Noktus finds it grass's colour: the Grass row's, or
-    // DC_GRASS=0 or 1 over it, to compare.
+    // Ground grass on the towns' and the grassy dungeons' ground (roadmap GENERATED_VEGETATION, slice 2), where Noktus finds it grass's
+    // colour: the Grass row's, or DC_GRASS=0 or 1 over it, to compare.
     static const int forced = [] {
         const char *value = std::getenv("DC_GRASS");
         return value == nullptr || value[0] == '\0' ? -1 : value[0] == '1' ? 1 : 0;
     }();
     const bool grass = forced >= 0 ? forced == 1 : g_settings.grass;
-    draw.grass_height = grass && g_outdoors && of_the_world && mirror.pass == noktus::Pass::Ground ? g_grass_height : 0.0f;
+    draw.grass_height = grass && (g_outdoors || !g_grass_outdoors_only) && of_the_world && mirror.pass == noktus::Pass::Ground ? g_grass_height : 0.0f;
+    // A dungeon's floors the game draws blended (Wise Owl Forest's), still its ground.
+    draw.grass_when_blended = draw.grass_height > 0.0f && !g_grass_outdoors_only;
     // A path's ground drawn with depth and a soft edge where the grass grows round it, its map made in Noktus the first time; elsewhere its cutout,
     // as the game drew it.
     if (draw.grass_height > 0.0f && texture.texture != gfx::kNullTexture) {
@@ -1876,8 +1879,9 @@ void NoktusSetWind(const std::array<float, 3> &wind, float gustiness, bool held)
     }
 }
 
-void NoktusSetGrassHeight(float metres) {
+void NoktusSetGrassHeight(float metres, bool outdoors_only) {
     g_grass_height = std::isfinite(metres) ? std::max(metres, 0.0f) : 0.0f;
+    g_grass_outdoors_only = outdoors_only;
 }
 
 void NoktusAddPush(const std::array<float, 3> &from, const std::array<float, 3> &to, float radius, float strength) {
@@ -1901,6 +1905,17 @@ void NoktusSetPlayer(const std::array<float, 3> &place) {
     std::scoped_lock guard(mirror.lock);
     if (mirror.open) {
         Guarded([&] { mirror.renderer->SetPlayer({place[0], place[1], place[2]}); });
+    }
+}
+
+void NoktusSetGrassCeiling(float height) {
+    if (!NoktusOn()) {
+        return;
+    }
+    Mirror          &mirror = State();
+    std::scoped_lock guard(mirror.lock);
+    if (mirror.open) {
+        Guarded([&] { mirror.renderer->SetGrassCeiling(height); });
     }
 }
 

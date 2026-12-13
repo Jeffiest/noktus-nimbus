@@ -31,6 +31,7 @@ public:
     void SetSun(const noktus::Sun &) override {}
     void SetWind(const noktus::Wind &) override {}
     void SetPlayer(const noktus::Vec3 &) override {}
+    void SetGrassCeiling(float) override {}
     void AddPush(const noktus::Push &) override {}
     noktus::SurfaceId Surface(const noktus::SurfaceDesc &) override { return noktus::SurfaceId::None; }
     void DrawTo(noktus::SurfaceId) override {}

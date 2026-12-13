@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/grass.schema.json",
   "title": "Noktus grass",
-  "description": "gameplay/visuals/grass.json: how tall ground grass grows in each town, in metres (world::grass::Load); it grows where the ground's colour is grass's. A town left out grows it 0.25 m tall; 0 grows none. And the pictures that are paths' ground laid over the grass, drawn with depth and a soft edge. docs/GRASS.md.",
+  "description": "gameplay/visuals/grass.json: how tall ground grass grows in each town, dungeon and scene (a town's sub-map), in metres (world::grass::Load); it grows where the ground's colour is grass's. A town left out grows it 0.25 m tall, a dungeon or a scene left out none; 0 grows none. And the pictures that are paths' ground laid over the grass, drawn with depth and a soft edge. docs/GRASS.md.",
   "type": "object",
   "properties": {
     "schema_version": {
@@ -35,6 +35,56 @@
         "additionalProperties": false
       }
     },
+    "dungeons": {
+      "description": "Dungeons that grow grass on their floors (a floor the game draws blended too), under a ceiling 6 m over the player's feet, so a canopy overhead isn't taken for ground. Each once.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "dungeon": {
+            "$ref": "#/$defs/dungeon",
+            "description": "Each once."
+          },
+          "height": {
+            "description": "Metres, 0 to 1.5; 0 none.",
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1.5
+          }
+        },
+        "required": [
+          "dungeon",
+          "height"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "scenes": {
+      "description": "A town's sub-maps (the tree house, the Treant's grove, the story's scenes) that grow grass, each by its folder under gedit (s01). Each once.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "scene": {
+            "description": "Its folder's name: s and two digits.",
+            "type": "string",
+            "pattern": "^s[0-9]{2}$",
+            "patternErrorMessage": "Should be its folder's name: s and two digits."
+          },
+          "height": {
+            "description": "Metres, 0 to 1.5; 0 none.",
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1.5
+          }
+        },
+        "required": [
+          "scene",
+          "height"
+        ],
+        "additionalProperties": false
+      }
+    },
     "paths": {
       "description": "Pictures that are paths' ground (a dirt patch laid over the grass, its edge its alpha), by their first level's path without its extension, as packs name pictures (export-png). Each once.",
       "type": "array",
@@ -52,6 +102,40 @@
   ],
   "additionalProperties": false,
   "$defs": {
+    "dungeon": {
+      "description": "A dungeon by its ID (world::Dungeon); the bare name or number earlier documents gave still reads.",
+      "anyOf": [
+        {
+          "enum": [
+            "vanilla:divine_beast_cave",
+            "vanilla:wise_owl_forest",
+            "vanilla:shipwreck",
+            "vanilla:sun_and_moon_temple",
+            "vanilla:moon_sea",
+            "vanilla:gallery_of_time",
+            "vanilla:demon_shaft"
+          ]
+        },
+        {
+          "description": "The dungeon's bare name, as earlier documents gave it.",
+          "enum": [
+            "divine_beast_cave",
+            "wise_owl_forest",
+            "shipwreck",
+            "sun_and_moon_temple",
+            "moon_sea",
+            "gallery_of_time",
+            "demon_shaft"
+          ]
+        },
+        {
+          "description": "The dungeon's number, as earlier documents gave it.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 6
+        }
+      ]
+    },
     "georama_town": {
       "description": "A town by its ID (world::Town, georama/tables.cpp); the bare name or number earlier documents gave still reads.",
       "anyOf": [

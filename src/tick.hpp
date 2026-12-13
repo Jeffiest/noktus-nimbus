@@ -217,6 +217,7 @@ struct Tick {
     double                   wind_time = 0.0; /**< The gusts' time at this tick, in seconds: the ticks the game has described, so the grass and what asks Renderer::Gust take the same gusts. */
     bool                     wind_held = false; /**< The gusts' clock stands still this tick (Wind::held): not moved between ticks either. */
     std::optional<Vec3>      player; /**< Where the player stands (Renderer::SetPlayer). */
+    std::optional<float>     grass_ceiling; /**< Over it, nothing is the grass's ground (Renderer::SetGrassCeiling). */
     std::vector<Push>        pushes; /**< What presses the grass aside (Renderer::AddPush). */
     std::vector<Vertex3D>      vertices;
     std::vector<Mat4>          joints; /**< Skinned meshes' poses, each joint's matrix. */

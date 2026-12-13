@@ -22,6 +22,7 @@
 #include "dataalloc.hpp"
 #include "dataset.hpp"
 #include "frame.hpp"
+#include "main.hpp"
 #include "mathutil.hpp"
 #include "nowload.hpp"
 #include "platform/clock.hpp"
@@ -494,7 +495,10 @@ void MGEndFrame() {
         if (recording) {
             textwipe::DrawDivider();
         }
-        render::NoktusSetGrassHeight(world::grass::HeightHere());
+        render::NoktusSetGrassHeight(world::grass::HeightHere(), game::mode != game::GAME_MODE_DUNGEON);
+        if (const std::optional<float> ceiling = world::grass::CeilingHere()) {
+            render::NoktusSetGrassCeiling(*ceiling);
+        }
         world::wind::Publish();    // the scene's wind, for the grass
         world::bending::Publish(); // and what presses it aside
         render::NoktusEndTick(); // last: the picks and the divider are part of the tick

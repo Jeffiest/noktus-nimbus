@@ -1,6 +1,6 @@
 # Ground grass
 
-Real grass on the towns' grassy ground, grown on the GPU round the camera each frame, as Ghost of Tsushima grows its grass: thin solid blades
+Real grass on the towns' grassy ground and the story's grassy scenes, grown on the GPU round the camera each frame, as Ghost of Tsushima grows its grass: thin solid blades
 near the player, crossed cards of a grass picture further out, swaying in the wind (docs/WIND.md) and pressed aside by bodies and swings,
 thinning at the verges; and the dirt paths over it drawn with depth and soft edges. Only for show: nothing in the game reads it. Code: Noktus's `RenderGroundMap`, `RunTrail`, `RunGrass` and `grass.comp`, `trail.comp`,
 `ground_map.vert`/`.frag` (`src/vulkan`); Chronicle's `world/grass`, `world/bending` and the host's marking of the ground.
@@ -117,7 +117,17 @@ pressing only the grass it reaches over the ground (a swing over the grass leave
 
 `gameplay/visuals/grass.json`, kind `grass` (schema `tools/datapacks/schema/grass.schema.json`): how tall the grass grows in each town, in metres,
 0 none. A town left out grows it 0.25 m tall. A pack replaces it whole. The game ships Norune 0.25, Matataki 0.3, Queens 0.2, Muska Lacka
-0.15, and none in Yellow Drops: it's on the moon. And `paths`, the pictures that are paths' ground (above), each by its first level's path
+0.15, and none in Yellow Drops: it's on the moon.
+
+`scenes`, a town's sub-maps that grow it, each by its folder under `gedit` (`s01`), as tall; one left out grows none. The game ships the
+tree house (`s01`, `s47`) and the Treant's grove (`s03`) 0.25, Muska Lacka's desert scene (`s17`) 0.15, the hillside road (`s41`) and the
+temple's courtyard (`s50`) 0.25. A scene grows it outdoors only, as a town does: not in its interiors.
+
+`dungeons`, the dungeons that grow it on their floors, as tall; one left out grows none, and the game ships none. A dungeon's floors are
+lit as indoors and some are drawn blended (Wise Owl Forest's, which the game blends): there the grass grows under any light and on a floor
+drawn blended (`MeshDraw::grass_when_blended`), though not on its bands where one ground reaches over another, so it ends at the floor's
+own edges. Its ground map takes nothing over a ceiling 6 m above the player's feet (`Renderer::SetGrassCeiling`, `world::grass::CeilingHere`),
+as a canopy, seen from above, would hide the floors under it. And `paths`, the pictures that are paths' ground (above), each by its first level's path
 without its extension, as export-png and packs name pictures: the game ships Norune's six dirt patches.
 
 ```json
@@ -127,7 +137,7 @@ without its extension, as export-png and packs name pictures: the game ships Nor
 
 The data's own copy is made as it's set up: data set up before a change to the document keeps the old one until it's set up again.
 
-Dungeons and interiors grow none yet.
+Interiors grow none.
 
 ## Options
 

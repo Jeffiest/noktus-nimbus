@@ -38,7 +38,8 @@ protected:
         fs::remove_all(directory);
     }
 
-    void Use(const nlohmann::json &towns, const nlohmann::json &paths = nullptr) const {
+    void Use(const nlohmann::json &towns, const nlohmann::json &paths = nullptr, const nlohmann::json &dungeons = nullptr,
+             const nlohmann::json &scenes = nullptr) const {
         const fs::path file = directory / "datapacks/test/gameplay/visuals/grass.json";
         fs::create_directories(file.parent_path());
         nlohmann::json document = {
@@ -48,6 +49,12 @@ protected:
         };
         if (!paths.is_null()) {
             document["paths"] = paths;
+        }
+        if (!dungeons.is_null()) {
+            document["dungeons"] = dungeons;
+        }
+        if (!scenes.is_null()) {
+            document["scenes"] = scenes;
         }
         std::ofstream(file) << document.dump();
         std::ofstream(directory / "datapacks/datapacks.json") << R"({"schema_version":1,"load_order":["test"]})";
@@ -99,6 +106,25 @@ TEST_F(WorldGrass, ADocumentListsPathsPictures) {
     EXPECT_FALSE(dc::render::IsPathPicture("textures/gedit/e01/e01b01_img-a8548cbda15461d4_1"));
     Use(nlohmann::json::array(), nlohmann::json::array({"textures/a", "textures/a"}));
     EXPECT_FALSE(dc::render::IsPathPicture("textures/a"));
+}
+
+// Dungeons and scenes (a town's sub-maps, by their folders) grow none unless the document names them; a name twice, or a scene's name not
+// its folder's, refuses the document whole.
+TEST_F(WorldGrass, ADocumentSetsDungeonsAndScenes) {
+    Use(nlohmann::json::array(), nullptr, nlohmann::json::array({{{"dungeon", "vanilla:wise_owl_forest"}, {"height", 0.2}}}),
+        nlohmann::json::array({{{"scene", "s01"}, {"height", 0.3}}}));
+    EXPECT_FLOAT_EQ(grass::DungeonHeight(1), 0.2f);
+    EXPECT_EQ(grass::DungeonHeight(0), 0.0f) << "a dungeon left out grows none";
+    EXPECT_EQ(grass::DungeonHeight(7), 0.0f);
+    EXPECT_FLOAT_EQ(grass::SceneHeight("s01"), 0.3f);
+    EXPECT_EQ(grass::SceneHeight("s47"), 0.0f) << "a scene left out grows none";
+    Use(nlohmann::json::array(), nullptr, nullptr, nlohmann::json::array({{{"scene", "s1"}, {"height", 0.3}}}));
+    EXPECT_EQ(grass::SceneHeight("s1"), 0.0f);
+    Use(nlohmann::json::array(), nullptr, nullptr,
+        nlohmann::json::array({{{"scene", "s01"}, {"height", 0.3}}, {{"scene", "s01"}, {"height", 0.2}}}));
+    EXPECT_EQ(grass::SceneHeight("s01"), 0.0f);
+    Use(nlohmann::json::array(), nullptr, nlohmann::json::array({{{"dungeon", "vanilla:wise_owl_forest"}, {"height", 2.0}}}));
+    EXPECT_EQ(grass::DungeonHeight(1), 0.0f);
 }
 
 } // namespace dc::test

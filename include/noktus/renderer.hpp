@@ -94,6 +94,9 @@ public:
     /** Where the player stands this tick, in the world: what's drawn for show (ground grass) is fullest round it. None given (Georama's view, a
      *  menu), it's fullest round the camera alone. */
     virtual void SetPlayer(const Vec3 &place) = 0;
+    /** The height in the world over which nothing is ground for the grass this tick (a dungeon's canopies, decks and ceilings, which seen from
+     *  above would hide its floors): none given, the grass's ground is whatever lies highest. */
+    virtual void SetGrassCeiling(float height) = 0;
     /** Something pressing the grass aside this tick (Push): every body and swing, each tick it's there. */
     virtual void AddPush(const Push &push) = 0;
 
