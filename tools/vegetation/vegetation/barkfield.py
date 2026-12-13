@@ -170,9 +170,35 @@ class MossLayer:
     roughness: float = 0.95
 
 
+def _domes(rng: np.random.Generator, size: int, cells: int, jitter: float = 0.8) -> np.ndarray:
+    """Cushions packed over size by size, tiling both ways: a point jittered in each of cells by cells, a dome round each (as tall as it's
+    wide, each its own size), the tallest at each texel; 0 between them, about 1 on a dome's crown."""
+    cell = size / cells
+    jit = (rng.random((cells, cells, 2)) - 0.5) * jitter
+    centre = np.stack([np.arange(cells)[:, None] + 0.5 + jit[..., 0], np.arange(cells)[None, :] + 0.5 + jit[..., 1]], -1).astype(np.float32)  # in cells: y, x
+    radius = (0.55 + 0.35 * rng.random((cells, cells))).astype(np.float32)
+    tall = (0.7 + 0.3 * rng.random((cells, cells))).astype(np.float32)
+    ys, xs = np.mgrid[0:size, 0:size].astype(np.float32) / cell
+    iy, ix = np.floor(ys).astype(int), np.floor(xs).astype(int)
+    out = np.zeros((size, size), np.float32)
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            cy, cx = iy + dy, ix + dx
+            wy, wx = cy % cells, cx % cells
+            # The point's place unwrapped: its neighbouring cell's own (past the tile's edge, the wrapped cell's) plus its jitter.
+            py = cy + centre[wy, wx, 0] - wy
+            px = cx + centre[wy, wx, 1] - wx
+            d = np.hypot(ys - py, xs - px) / radius[wy, wx]
+            out = np.maximum(out, tall[wy, wx] * np.sqrt(np.clip(1.0 - d * d, 0.0, 1.0)))
+    return out
+
+
 def paint_moss_layer(seed: int, kind: MossLayer, width: int = 1024, height: int = 1024) -> Picture:
     """A layer of moss (MossLayer), width round by height up: its colour, its alpha (cut out at 0.5), its relief's normal map and
-    occlusion. Its noises are square and tiling, every width/height'th row of them kept (still tiling round it)."""
+    occlusion, all from one heightfield. A mat of packed cushions (two sizes of domes, the small on the large, and a fine fuzz of shoots
+    over them), lumpy and thick in its clumps and broken into holes where the bark shows through, its edges the cushions' own; their tops
+    lit, the crevices between them deep. Its fields are square and tiling, every width/height'th row of them kept (still tiling round
+    it)."""
     assert width % height == 0
     step = width // height
     rng = np.random.default_rng(seed)
@@ -180,28 +206,36 @@ def paint_moss_layer(seed: int, kind: MossLayer, width: int = 1024, height: int 
     def noise(cells: int, octaves: int = 3) -> np.ndarray:
         return (0.5 + 0.5 * _fbm(rng, width, cells, cells, octaves))[::step, :]
 
-    clumps = noise(6)
-    cushions = noise(40, 2)
-    fronds = noise(240, 2)
+    big = _domes(rng, width, 22)[::step, :]
+    small = _domes(rng, width, 70)[::step, :]
+    grains = _domes(rng, width, 190, 1.0)[::step, :]  # the shoots' tips, a granular fuzz over the cushions
+    fuzz = 0.6 * grains + 0.4 * noise(300, 2)
+    # Where the mat lies: clumps of it, holes between, their edges wandering.
+    warp = noise(10) - 0.5
+    clumps = 0.6 * noise(5) + 0.4 * noise(14) + 0.25 * warp
     ys = np.mgrid[0:height, 0:width][0].astype(np.float32) / height
-    cover = kind.cover * (0.45 + 0.9 * clumps)
+    cover = kind.cover * (0.5 + 1.4 * (clumps - 0.5)) + 0.5 * (1.0 - kind.cover)
     if kind.skirt:
         # Thick at its foot (the picture's top row), thinning up it to a ragged edge, none at its top.
-        edge = (kind.reach - ys) / kind.reach + (noise(4) - 0.5) * 1.1 + (noise(16) - 0.5) * 0.5 + (cushions - 0.5) * 0.35
-        cover = cover * np.clip(edge * 2.0, 0.0, 1.0) * np.clip((1.0 - ys) * 10.0, 0.0, 1.0)
-    # Each cushion domed: the moss where a cushion rises over what covers it.
-    dome = cushions * 0.7 + fronds * 0.3
-    alpha = (dome + cover - 1.0 > 0.0).astype(np.float32)
-    relief = np.clip((dome + cover - 1.0) * 3.0, 0.0, 1.0) * 0.7 + fronds * 0.3
-    relief = relief * alpha
+        edge = (kind.reach - ys) / kind.reach + (noise(4) - 0.5) * 1.0 + (noise(16) - 0.5) * 0.4
+        cover = cover * np.clip(edge * 2.0, 0.0, 1.0) * np.clip((1.0 - ys) * 10.0, 0.0, 1.0) + 0.22 * np.clip(edge * 2.0, 0.0, 1.0)
+        # None past 0.85 of the way up whatever its noises do: what lays it (crowns::TrunkMoss, BarkMesh, OvergrownMoss) stops there.
+        cover = cover * np.clip((0.85 - ys) / 0.05, 0.0, 1.0)
+    # The mat's thickness: rising from its edge, so cushions at its rim are lower and break up into the bark.
+    mat = np.clip((cover - 0.5) * 3.0, 0.0, 1.0)
+    surface = 0.5 * big + 0.3 * small + 0.2 * fuzz
+    relief = mat * (0.35 + 0.65 * surface)
+    alpha = (relief > 0.22).astype(np.float32)
+    relief = np.where(alpha > 0, relief, 0.0).astype(np.float32)
     moss = srgb_to_linear(np.array(kind.moss) / 255.0)
     dark = srgb_to_linear(np.array(kind.dark) / 255.0)
-    tone = np.clip(0.15 + 0.6 * relief + 0.35 * (fronds - 0.5) + 0.2 * (clumps - 0.5), 0.0, 1.0)
+    occlusion = _horizon_occlusion(relief, 0.03 * width, reach=(1, 2, 4, 8, 16))
+    # Lit on the cushions' crowns, dark in the crevices between them; the shoots' tips catching the light.
+    tone = np.clip(0.05 + 0.7 * (0.55 * big + 0.45 * small) * mat + 0.45 * (fuzz - 0.4), 0.0, 1.0)
     colour = dark + (moss - dark) * tone[..., None]
-    colour = colour * (1.0 + 0.2 * (noise(8, 2) - 0.5)[..., None] * np.array([0.6, 0.2, -0.8]))  # here yellower, there bluer
-    occlusion = _horizon_occlusion(relief, 8.0, reach=(1, 2, 4, 8))
-    colour = colour * (0.5 + 0.5 * occlusion)[..., None]
-    normal = relief_normal(_blur_wrap(relief, 1), width / 60.0)  # wrapping round it, as the bark's
+    colour = colour * (1.0 + 0.3 * (noise(8, 2) - 0.5)[..., None] * np.array([0.7, 0.25, -0.9]))  # here yellower, there a deeper green
+    colour = colour * (0.35 + 0.65 * occlusion)[..., None]
+    normal = relief_normal(_blur_wrap(relief, 1), 0.03 * width)
     color_out = np.concatenate([linear_to_srgb(np.clip(colour, 0, 1)), alpha[..., None]], -1)
     normal_out = np.concatenate([normal * 0.5 + 0.5, alpha[..., None]], -1)
     orm = np.stack([occlusion, np.full_like(alpha, kind.roughness), np.zeros_like(alpha), alpha], -1)

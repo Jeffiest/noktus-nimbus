@@ -362,8 +362,11 @@ the generator's `PROPS`, `tools/vegetation/vegetation/props.py`, coloured to the
   and then, fibres up them and a crust; its colour (the furrows' dark, the plates' light), its normal map and its occlusion (how open each
   texel is to the sky over the relief) all from that one relief, so the furrows darken and the plates catch the light together. Its mean is
   the band's bark between its mossy foot and the crown's shade, (106, 92, 68). The moss is a layer of its own, not painted into the bark,
-  so it can be laid over what wants it: the model's second material, cut out (`MossLayer`, `paint_moss_layer`, 1,024 a side,
-  small domed cushions packed into clumps, thick at its foot and thinning up it in ragged tongues), its mean the game's trunks' mossy feet,
+  so it can be laid over what wants it: the model's second material, cut out (`MossLayer`, `paint_moss_layer`, 1,024 a side, a
+  carpet of moss as the owner's reference of 2026-12-13 grows on bark and wood: from one heightfield, cushions packed on a jittered grid in
+  two sizes with a granular fuzz of shoots over them, lumpy and thick in its clumps and broken into holes where the bark shows, its edges
+  the cushions' own, its crowns lit and the crevices between them deep, thick at its foot and thinning up it in ragged tongues), its mean
+  the game's trunks' mossy feet,
   (110, 118, 51). The model's `moss` marker (its x a height in units, its y the material, its size a standoff) skirts the tubes with it
   (`crowns::TrunkMoss`): a shell of each tube from its foot up to that height above its tree's foot (its own foot, or that of a tube either
   end of it stands against, a stub on its trunk or a branch on its parent, so trees at heights of their own in one piece each have theirs),
