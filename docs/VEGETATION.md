@@ -350,7 +350,9 @@ the generator's `PROPS`, `tools/vegetation/vegetation/props.py`, coloured to the
   heights instead (`crowns::TrunkBranches`), each ring where a cut crosses it (its middle, its mean distance from it, as far along the
   bark there), each linked to the nearest ring of the cut below, a run of rings one tube and each branch's starting from the ring it parts
   from; the trunk (the tube from its foot) stood upright under its top ring, where it usually parts (the game's trunks lean, their flared
-  feet pulled one way, which shows plainly on a round trunk), its foot flaring towards where it stood; the trunk and its branches up into
+  feet pulled one way, which shows plainly on a round trunk), its lowest third or so curving back over the game's foot at the game's girth
+  (a foot widened to cover the game's from under the top stood out through the plants about it) and carried a little under the part's
+  lowest corner (the lowest cut lies over it); the trunk and its branches up into
   the crown, in their own bark (`props/trunk_matataki`, `BarkRelief` darker than Norune's and lower in contrast, its mean the strip's
   between its mossy foot and its crown's shade, (45, 38, 23)), laid larger (`bark_tile` 14: the trunks are some three times as thick), and
   skirted in a greener moss (47, 61, 26) to 20 units, standing 0.15 off.

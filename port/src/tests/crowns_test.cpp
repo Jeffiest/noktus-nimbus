@@ -959,7 +959,9 @@ TEST(Crowns, ATrunkForksWhereItPartsIntoBranches) {
         EXPECT_NEAR(ring.at[0], 0.0f, 0.3f);
         EXPECT_NEAR(ring.radius, 1.85f, 0.25f) << "as wide as the trunk";
     }
-    // A trunk leaning 4 along x over its 10 stands upright under its top, its foot widened to cover where it stood.
+    EXPECT_LT(tubes[0].rings.front().at[1], 0.0f) << "stood on the ground, a little under the part's lowest corner";
+    // A trunk leaning 4 along x over its 10 stands upright under its top, its lowest part curving back over where its foot stood, as
+    // wide as it was there (a foot widened round the top's place to cover it stood out through the plants about it).
     std::vector<std::array<float, 3>> leaning;
     std::vector<std::array<float, 2>> leaning_uvs;
     for (std::size_t i = 0; i < corners.size(); i++) {
@@ -972,8 +974,17 @@ TEST(Crowns, ATrunkForksWhereItPartsIntoBranches) {
     }
     const auto upright = dc::game::crowns::TrunkBranches(leaning, leaning_uvs, {});
     ASSERT_FALSE(upright.empty());
-    EXPECT_NEAR(upright[0].rings.front().at[0], upright[0].rings.back().at[0], 1e-4f) << "upright";
-    EXPECT_GT(upright[0].rings.front().radius, 3.5f) << "its foot flaring towards where it stood";
+    const auto &stood = upright[0].rings;
+    const float foot = stood[1].at[1], span = stood.back().at[1] - foot;
+    for (const auto &ring : stood) {
+        if (ring.at[1] - foot >= 0.35f * span) {
+            EXPECT_NEAR(ring.at[0], stood.back().at[0], 1e-4f) << "upright above its foot";
+        }
+        EXPECT_NEAR(ring.radius, 1.85f, 0.25f) << "as wide as the game's, its foot no wider";
+    }
+    EXPECT_NEAR(stood.front().at[0], 4.0f, 0.4f) << "its foot where the game's stood";
+    EXPECT_NEAR(stood[1].at[0], stood.front().at[0], 1e-4f) << "the ring under it straight below its foot";
+    EXPECT_LT(stood.front().at[1], 0.0f) << "on the ground";
     for (std::size_t b = 1; b < 3; b++) {
         EXPECT_LT(tubes[b].rings.front().at[1], 10.0f) << "a branch from the trunk's ring it parts from";
         EXPECT_NEAR(std::abs(tubes[b].rings.back().at[0]), 3.0f, 0.3f) << "up its own branch";

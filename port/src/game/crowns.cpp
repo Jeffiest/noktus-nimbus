@@ -2074,6 +2074,11 @@ float ForkHeight(std::span<const std::array<float, 3>> corners) {
     return std::numeric_limits<float>::infinity();
 }
 
+// How far up a stood trunk (TrunkBranches) its foot curves back over the game's, a share of its height, and how far under the part's lowest
+// corner it reaches, a share of its foot's radius.
+constexpr float kFootCurve = 0.35f;
+constexpr float kFootSink = 0.05f;
+
 std::vector<TrunkShape> TrunkBranches(std::span<const std::array<float, 3>> corners, std::span<const std::array<float, 2>> uvs,
                                       std::span<const std::array<float, 4>> colours) {
     std::vector<TrunkShape> out;
@@ -2190,6 +2195,7 @@ std::vector<TrunkShape> TrunkBranches(std::span<const std::array<float, 3>> corn
     // there, from its parent's ring.
     std::vector<std::vector<int>> tube_of(kLevels);
     std::vector<bool>             branch; // each tube: one starting from another's ring, not from the part's foot
+    std::vector<int>              begun;  // each tube: the cut it starts at
     for (int level = 0; level < kLevels; level++) {
         auto &rings = levels[static_cast<std::size_t>(level)];
         tube_of[static_cast<std::size_t>(level)].assign(rings.size(), -1);
@@ -2233,6 +2239,7 @@ std::vector<TrunkShape> TrunkBranches(std::span<const std::array<float, 3>> corn
             tube.along_u = along_u;
             tube.shaded = !colours.empty();
             branch.push_back(from >= 0);
+            begun.push_back(level);
             if (from >= 0) {
                 tube.rings.push_back(levels[static_cast<std::size_t>(level - 1)][static_cast<std::size_t>(from)]);
             }
@@ -2243,7 +2250,9 @@ std::vector<TrunkShape> TrunkBranches(std::span<const std::array<float, 3>> corn
     }
     // The trunk (a tube from its foot) stood upright under where it parts into its branches: the game's lean as its rings' middles read it,
     // a flared foot pulled one way (Matataki's), shows plainly on a round trunk (the owner's report, 2026-12-12). Each ring moved under its
-    // top one, its foot widened by most of as far as it moved, fading fast up it, so the trunk flares out over the game's footprint.
+    // top one, but its lowest part curving back over the game's foot at the game's girth: a foot widened round the top's place to cover the
+    // game's stood well out of it, through the plants set about it (the owner's report, 2026-12-13). The cut nearest the foot lies a little
+    // over it, so a ring under it stands the trunk on the ground, a little below the part's lowest corner where the ground slopes (it hovered).
     for (std::size_t t = 0; t < out.size(); t++) {
         TrunkShape &tube = out[t];
         if (branch[t] || tube.rings.size() < 2) {
@@ -2253,11 +2262,17 @@ std::vector<TrunkShape> TrunkBranches(std::span<const std::array<float, 3>> corn
         const float             foot_y = tube.rings.front().at[1];
         const float             span = std::max(top.at[1] - foot_y, 1e-3f);
         for (TrunkShape::Ring &ring : tube.rings) {
-            const float moved = std::hypot(ring.at[0] - top.at[0], ring.at[2] - top.at[2]);
-            const float down = 1.0f - (ring.at[1] - foot_y) / span;
-            ring.radius += 0.6f * moved * down * down * down;
-            ring.at[0] = top.at[0];
-            ring.at[2] = top.at[2];
+            // Eased both ends: leaving the ground straight up, and meeting the upright part without a bend.
+            const float up = std::min((ring.at[1] - foot_y) / span / kFootCurve, 1.0f);
+            const float stay = 1.0f - up * up * (3.0f - 2.0f * up);
+            ring.at[0] = top.at[0] + (ring.at[0] - top.at[0]) * stay;
+            ring.at[2] = top.at[2] + (ring.at[2] - top.at[2]) * stay;
+        }
+        // Only a tube from the part's foot: one starting higher (over a cut that found no ring) isn't stood on the ground.
+        if (begun[t] == 0) {
+            TrunkShape::Ring ground = tube.rings.front();
+            ground.at[1] = low - kFootSink * ground.radius;
+            tube.rings.insert(tube.rings.begin(), ground);
         }
     }
     std::erase_if(out, [](const TrunkShape &tube) { return tube.rings.size() < 2; });

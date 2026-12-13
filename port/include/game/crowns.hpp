@@ -125,7 +125,8 @@ float ForkHeight(std::span<const std::array<float, 3>> corners);
  *  mean distance from it less the slant of a leaning branch's cut, as far along the bark and shaded as the game drew it there), each
  *  linked to the nearest ring of the cut below; a run
  *  of rings one tube, each branch's starting from the ring it parts from. The trunk (a tube from its foot) stood upright under its top
- *  ring, its foot flared towards where it stood. Its bark's way along it the uv that follows height. Empty where there's no height. */
+ *  ring, its lowest part curving back over the game's foot at the game's girth, and carried down a little under the part's lowest corner.
+ *  Its bark's way along it the uv that follows height. Empty where there's no height. */
 std::vector<TrunkShape> TrunkBranches(std::span<const std::array<float, 3>> corners, std::span<const std::array<float, 2>> uvs,
                                       std::span<const std::array<float, 4>> colours);
 
