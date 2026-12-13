@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <optional>
 #include <span>
 
 #include "mglib.hpp"
@@ -92,8 +93,37 @@ bool Resolve(u_long tex0, u_long tex1, gfx::DrawState &state, Texture &texture) 
     return true;
 }
 
-gfx::DrawState SpriteState() {
+namespace {
+
+std::optional<gfx::LogicalRect> g_clip;
+
+} // namespace
+
+void SetClip(const gfx::LogicalRect *clip) {
+    g_clip.reset();
+    if (clip != nullptr) {
+        g_clip = *clip;
+    }
+}
+
+const gfx::LogicalRect *Clip() { return g_clip ? &*g_clip : nullptr; }
+
+gfx::DrawState State() {
     gfx::DrawState state = Get().draw_state();
+    if (g_clip) {
+        const gfx::LogicalRect own = state.scissor ? state.scissor_rect : gfx::LogicalFrame();
+        const float            left = std::max(own.x, g_clip->x);
+        const float            top = std::max(own.y, g_clip->y);
+        const float            right = std::min(own.x + own.w, g_clip->x + g_clip->w);
+        const float            bottom = std::min(own.y + own.h, g_clip->y + g_clip->h);
+        state.scissor = true;
+        state.scissor_rect = {.x = left, .y = top, .w = std::max(0.0f, right - left), .h = std::max(0.0f, bottom - top)};
+    }
+    return state;
+}
+
+gfx::DrawState SpriteState() {
+    gfx::DrawState state = State();
     state.blend = true;
     state.alpha_test = false;
     state.depth_test = gfx::DepthTest::Always;
@@ -173,15 +203,23 @@ void DrawTextured(gfx::Primitive primitive, std::span<gfx::Vertex2D> vertices, u
         return;
     }
 
-    if (texture.binding.filter == gfx::Filter::Nearest && ScaledOnMainTarget()) {
+    DrawBound(primitive, vertices, texture.binding, state, texture.v_scale);
+}
+
+void DrawBound(gfx::Primitive primitive, std::span<gfx::Vertex2D> vertices, const gfx::TextureBinding &binding,
+               const gfx::DrawState &state, float v_scale) {
+    if (vertices.empty()) {
+        return;
+    }
+    if (binding.filter == gfx::Filter::Nearest && ScaledOnMainTarget()) {
         SettleEdgeSamples(primitive, vertices);
     }
     const float rows = RowScale();
     for (gfx::Vertex2D &vertex : vertices) {
         vertex.y *= rows;
-        vertex.v *= texture.v_scale;
+        vertex.v *= v_scale;
     }
-    textwipe::Draw2D(primitive, vertices, texture.binding, state);
+    textwipe::Draw2D(primitive, vertices, binding, state);
 }
 
 void DrawUntextured(gfx::Primitive primitive, std::span<gfx::Vertex2D> vertices,

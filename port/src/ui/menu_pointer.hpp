@@ -88,6 +88,11 @@ int MenuPointerSyntheticDown();
 void MenuPointerShow(const MenuPointer *pointer);
 
 /**
+ * The pointer a hand is drawn at; nullptr for none.
+ */
+const MenuPointer *MenuPointerShown();
+
+/**
  * The fingertip's place of the shown pointer's hand, if that pointer is in use.
  */
 bool MenuPointerHand(float &x, float &y);

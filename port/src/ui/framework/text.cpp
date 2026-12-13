@@ -654,20 +654,22 @@ int Label::GetWidth() {
     return m_cached_width;
 }
 
-void Label::Draw(int x, int y, int alpha) {
-    int       draw_x = x + m_dx;
-    const int draw_y = y + m_dy;
-    const int width = GetWidth();
+void Label::Draw(int x, int y, int alpha) { DrawAt(static_cast<float>(x), static_cast<float>(y), alpha); }
+
+void Label::DrawAt(float x, float y, int alpha) {
+    const float draw_x = x + static_cast<float>(m_dx);
+    const float draw_y = y + static_cast<float>(m_dy);
+    const int   width = GetWidth();
 
     if (UseScaledRenderer(m_raw_text, m_scale, m_xscale, m_yscale, m_weight, m_use_custom_rgb, m_outline_width)) {
-        auto center_x = static_cast<float>(draw_x);
+        float center_x = draw_x;
         if (m_align == Alignment::Left) {
-            center_x = static_cast<float>(draw_x) + static_cast<float>(width) * 0.5f;
+            center_x = draw_x + static_cast<float>(width) * 0.5f;
         } else if (m_align == Alignment::Right) {
-            center_x = static_cast<float>(draw_x) - static_cast<float>(width) * 0.5f;
+            center_x = draw_x - static_cast<float>(width) * 0.5f;
         }
         const float cap_height = detail::kBaseCapHeight * m_scale;
-        const float cap_top = static_cast<float>(draw_y) + 3.0f + (detail::kBaseCapHeight - cap_height) * 0.5f;
+        const float cap_top = draw_y + 3.0f + (detail::kBaseCapHeight - cap_height) * 0.5f;
 
         const ScaledDrawParams params{
             .color = m_color,
@@ -705,16 +707,18 @@ void Label::Draw(int x, int y, int alpha) {
         return;
     }
 
+    // The game's text renderer places letters at whole pixels.
+    int text_x = static_cast<int>(std::floor(draw_x));
     if (m_align == Alignment::Center) {
-        draw_x -= (width / 2);
+        text_x -= (width / 2);
     } else if (m_align == Alignment::Right) {
-        draw_x -= width;
+        text_x -= width;
     }
 
     MenuTextureReload(detail::kMessageTextureBlock);
     detail::ScopedShadow shadow_guard(m_drop_shadow);
     m_text.SetColour(m_color);
-    m_text.Draw(draw_x, draw_y, alpha);
+    m_text.Draw(text_x, static_cast<int>(std::floor(draw_y)), alpha);
 }
 
 void Label::DrawInRect(const Rect &box, int alpha) {

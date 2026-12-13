@@ -6,6 +6,9 @@
 #include "snd.hpp"
 #include "ui/framework/internal.hpp"
 #include "ui/menu_pointer.hpp"
+#include "ui/node/render_canvas.hpp"
+#include "ui/node/retail.hpp"
+#include "ui/node/root.hpp"
 
 namespace dc::ui {
 
@@ -243,42 +246,40 @@ void ConfirmModal::Draw(std::string_view title, std::string_view description,
         return;
     }
 
-    MenuTextureReload(detail::kMessageTextureBlock);
-
     const ConfirmLayout layout = LayOutConfirm(title, description);
-    TrackerWindow::Draw(layout.box_x, layout.box_y, layout.box_w, layout.box_h, alpha, preset);
 
-    MenuTextureReload(detail::kMessageTextureBlock);
+    node::Root     root;
+    node::Control &content = root.Content();
+    content.theme = node::RetailTheme();
+    content.modulate.a = static_cast<float>(alpha) / 128.0f;
+
+    node::Panel &box = content.Add<node::Panel>();
+    box.Overrides().SetStyleBox("Panel", "panel", std::make_shared<node::RetailWindowBox>(preset));
+    box.SetPlace({static_cast<float>(layout.box_x), static_cast<float>(layout.box_y)},
+                 {static_cast<float>(layout.box_w), static_cast<float>(layout.box_h)});
     for (size_t i = 0; i < layout.lines.size(); ++i) {
-        Label(layout.lines[i], ColorWhite).Draw(layout.box_x + 22, layout.box_y + 12 + static_cast<int>(i) * kModalLineSpacing, alpha);
+        node::Label &line = content.Add<node::Label>(layout.lines[i]);
+        line.SetPlace({static_cast<float>(layout.box_x + 22), static_cast<float>(layout.box_y + 12 + static_cast<int>(i) * kModalLineSpacing)}, {});
     }
 
-    constexpr int btn_w = kConfirmButtonWidth;
-    constexpr int btn_h = kConfirmButtonHeight;
-    const int     btn_x = layout.btn_x;
-    const int     btn_y0 = layout.btn_y0;
-    const int     btn_y1 = layout.btn_y1;
+    const ButtonStyle   style = ButtonStyle::Thin(ButtonPreset::Terracotta);
+    node::PlateButton  &yes = content.Add<node::PlateButton>(std::string(yes_label), style);
+    node::PlateButton  &no = content.Add<node::PlateButton>(std::string(no_label), style);
+    const node::Vec2    plate{static_cast<float>(kConfirmButtonWidth), static_cast<float>(kConfirmButtonHeight)};
+    yes.SetPlace({static_cast<float>(layout.btn_x), static_cast<float>(layout.btn_y0)}, plate);
+    no.SetPlace({static_cast<float>(layout.btn_x), static_cast<float>(layout.btn_y1)}, plate);
+    yes.lit = lit && chosen_choice == 0;
+    no.lit = lit && chosen_choice == 1;
 
-    ButtonStyle yes_style = ButtonStyle::Thin(ButtonPreset::Terracotta);
-    ButtonStyle no_style = yes_style;
-    yes_style.pressed = lit && chosen_choice == 0;
-    no_style.pressed = lit && chosen_choice == 1;
-    BevelButton::Draw(Rect(btn_x, btn_y0, btn_w, btn_h), yes_label, yes_style, alpha);
-    BevelButton::Draw(Rect(btn_x, btn_y1, btn_w, btn_h), no_label, no_style, alpha);
-    if (chosen_choice >= 0) {
-        return;
+    // Once the choice is made the frame and the hand are gone, as the game takes them away.
+    if (chosen_choice < 0) {
+        root.SetFocus(selected_choice == 0 ? &yes : &no);
+        content.Add<node::MenuHand>(&cursor, node::Vec2{-34.0f, 3.0f});
     }
 
-    const int sel_y = (selected_choice == 0) ? btn_y0 : btn_y1;
-    setbilinear(0);
-    MenuTextureReload(BtlMenuReadBlock);
-    StayTex = detail::FindMenuTexture("stayframe", StayTex);
-    if (StayTex != nullptr) {
-        DrawMenuWaku(btn_x - 14, sel_y - 6, btn_w + 12, btn_h - 4, 0, StayTex, alpha);
-    }
-
-    cursor.SetTarget(static_cast<float>(btn_x - 34), static_cast<float>(sel_y + 3));
-    cursor.Draw(alpha);
+    root.Layout();
+    node::RenderCanvas canvas;
+    root.Draw(canvas);
 }
 
 int ConfirmModal::Hit(std::string_view title, std::string_view description, float x, float y) {

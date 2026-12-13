@@ -501,3 +501,112 @@ checked by the captures of section 4, which can't be committed.
 
 - Which retail screen is first for the Pages composite of section 11 to be proven on? (The Tracker's
   was the journal's chest tracker, the Catalogue's the Georama request list.)
+
+---
+
+## 18. The control tree (`dc::ui::node`)
+
+The framework's screens are moving onto a tree of controls modelled on Godot's: every piece of a screen
+is a control with a place, a look and children, laid out by containers, coloured and lettered by a
+theme, taking the pad and the mouse itself, and drawn through a canvas that alone knows how the game
+draws. A screen says what goes where; it doesn't call the game's drawing, load texture blocks or set
+the bilinear switch. The aim is a UI that modders can add dialogs, menus and HUD elements to, and
+whose looks a pack can change, without the PS2's drawing model in the screens. It's in
+`port/src/ui/node/`, tested in `port/src/tests/ui_node_test.cpp` with a canvas that records and a font
+of fixed widths.
+
+```text
+port/src/ui/node/
+    types.hpp          Vec2, Rect2, Color, Margins, size flags, mouse filter, focus mode
+    signal.hpp         Signal<Args...>: callbacks connected, disconnected (also while emitting), emitted
+    canvas.hpp         Canvas, TextureRef, Font, TextLine, Lettering, HAlign, TextureFilter
+    theme.hpp          Theme, StyleBox (Empty, Flat, Texture: a nine-patch)
+    control.hpp        Control, Anchors, LayoutPreset, Action, InputEvent
+    root.hpp           Root: layout, drawing, input, focus, hover, sounds
+    containers.hpp     Container, HBox/VBoxContainer, MarginContainer, CenterContainer, PanelContainer, GridContainer
+    widgets.hpp        ColorRect, Panel, TextureRect, NinePatchRect, Label, BaseButton, Button, ProgressBar,
+                       ScrollContainer, ItemList, TextBlock
+    render_canvas.hpp  RenderCanvas, MenuPicture, OwnPicture: the canvas on the game's 2D drawing
+    game_font.hpp      GameFont: the game's fonts
+    game_root.hpp      GameRoot: a tree run by the game's pad, menu pointer and sounds
+    retail.hpp         RetailTheme and retail's looks: RetailWindowBox, RetailStayFrame, PlateButton, MenuHand
+```
+
+### Controls
+
+A control's rectangle is its anchors in its parent's (shares of it) moved by its offsets (pixels),
+grown to its minimum size; `SetPlace` and `SetAnchorsPreset` are the usual ways to set them. A
+container places its children itself, by their minimum sizes, size flags (fill, expand, shrink to the
+start, middle or end) and stretch ratios. A control draws itself, then its children in order, each
+over the last, under its own and its parents' `modulate`; `clip_contents` clips its children to it,
+and `texture_filter` says how its pictures are sampled (inherited, nearest at the top). `Process` is
+called once a game tick for animation.
+
+A control that goes away from one of its own signals (a menu closed by its button) or from `Process` is
+`QueueFree`d: it leaves the drawing, the mouse and focus at once, and is freed when the root has finished
+the call it's in (input, a tick, laying out or a focus change; at the end of the next such call when
+queued outside one), as Godot's `queue_free` does, so a screen keeps no pointer to it past that. The root lets go of focus, hover and the mouse's
+capture of anything taken out of the tree, and stops handing an event on when a control it reached left.
+
+### Themes
+
+A control's colours, constants, fonts, font sizes, style boxes and sounds are looked up by its theme
+type ("Label", "Button") and a name: in its own overrides, then in each theme up the tree, then in the
+default theme, under its `theme_type_variation` before its own type. A theme falls back to another, so a
+pack's theme can change single entries over the retail theme. A style box draws a control's surface and
+says how far in its content sits.
+
+### Widgets
+
+Labels wrap at spaces when `autowrap` is on and reshape their text only when the text, font, size,
+lettering or width changes (`TextBlock`). Buttons press on Accept while focused, or on a click let go
+over them, and draw their theme's box for their state. An `ItemList` moves its choice with Up and Down
+(and to the row the pointer moves over), scrolls to keep it in view, picks it with Accept or a click
+(on the press, as retail's menus take the pad's), and lets a press past its ends go on to move focus. A `ScrollContainer` scrolls its child by the wheel or its bar, and to the focused control
+under it.
+
+### Drawing
+
+`RenderCanvas` draws on the game's 2D path in the logical 640x480 frame. A retail picture
+(`MenuPicture`, by its name in the texture manager) is found and its block made resident as it's drawn,
+and drawn at whole pixels through `DrawMenu2DSprite`, so the port's swaps for retail's sprites (a
+controller's glyphs, translated painted titles) still apply; the port's own pictures (`OwnPicture`) and
+fills go straight to `draw2d`. Its clip is `draw2d::SetClip`, which `draw2d::State()` and
+`SpriteState()` add to the states they give: sprites, the game's text and captions. (Draws that read
+mglib's state directly, the 3D sprites and effects, aren't clipped; none draws in a tree.) A canvas made
+while another's clip is set draws within it and puts it back. A port picture about to be destroyed is
+`ForgetOwnPicture`d, so an old reference to it draws nothing. A picture's colour is the GS's: 1 leaves it as painted, up to 2
+brightens it; a fill's colour is the colour drawn.
+
+### Text
+
+A `Font` shapes a line at a size (a multiple of the font's own) and a `Lettering` (its colour and the
+game's effects: shadow, outline, bevel, engraving, painted lettering, halo, letter spacing, kerning,
+stretch) into a `TextLine`, which is measured and drawn at a point with an alignment. `GameFont` is the
+game's fonts, drawn as the framework's `Label` draws them: the game's own text renderer for a line at its
+own size, weight and colour (a lettering colour exactly one of the palette's, `GameTextColor`), the
+scaled renderer for every other. No new font is drawn: where the game has no font for something (its
+sprite digits, its painted headings), the picture stays.
+
+### Running a tree
+
+`GameRoot` holds a tree for a screen the port runs: each tick the pad's new presses go in as actions
+(`GamePad.Down`, without repeats while held, as the framework's lists read the pad),
+the menu pointer's motion, clicks (the right button as Cancel) and wheel as mouse input, then the tree
+moves on and is laid out. Theme sounds named `menu_cursor`, `menu_confirm` and `menu_refuse` play as the
+menus' sounds. A mouse button's release goes to the control its press went to; a wheel step a control
+doesn't use goes on to the list or scroll container it's in.
+
+### The retail theme
+
+`RetailTheme` letters text in the game's font and white, plays the menus' sounds, and frames a focused
+plate button with retail's selection frame. Retail's looks that are more than a picture are drawn by the
+framework's retail drawing until each is redrawn over the canvas: `RetailWindowBox` (a `WindowPreset`),
+`RetailStayFrame`, `PlateButton` (`BevelButton`) and `MenuHand` (`Cursor`). A screen built on them looks
+as it did before it moved, pixel for pixel.
+
+### Screens on it
+
+| Screen | Unit | Compared |
+|---|---|---|
+| `ConfirmModal` (the battle menu's Quit, the world map's and the floor select's leave questions, the title's Exit) | `port/src/ui/framework/dialogs.cpp` | The harness's `menu_quit`, two builds, pixel for pixel |

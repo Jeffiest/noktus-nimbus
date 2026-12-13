@@ -262,7 +262,7 @@ void Myset2DSprite(sceVif1Packet * /*packet*/, CTexture *texture, const CRect_i_
         return;
     }
 
-    render::DrawState state = draw2d::Get().draw_state();
+    render::DrawState state = draw2d::State();
     state.blend = true;
     state.fog = false;
     state.cull = render::CullMode::None;

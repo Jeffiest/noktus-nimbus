@@ -62,7 +62,23 @@ gfx::Filter FilterFromTex1(u_long tex1);
 bool Resolve(u_long tex0, u_long tex1, gfx::DrawState &state, Texture &texture);
 
 /**
- * The current state with what every 2D sprite writes over it: blending on, no alpha test, depth
+ * Clips the 2D drawn on the main target to `clip` (logical pixels) as well as to the window's scissor, until set back to null: the UI
+ * canvas's clip (ui/node/render_canvas.hpp).
+ */
+void SetClip(const gfx::LogicalRect *clip);
+
+/**
+ * The clip SetClip set; null for none.
+ */
+const gfx::LogicalRect *Clip();
+
+/**
+ * mglib's current draw state under the clip SetClip set.
+ */
+gfx::DrawState State();
+
+/**
+ * State() with what every 2D sprite writes over it: blending on, no alpha test, depth
  * ALWAYS without writes, no fog.
  */
 gfx::DrawState SpriteState();
@@ -89,6 +105,13 @@ gfx::Vertex2D Vertex(float x, float y, float z, float u, float v, u_char r, u_ch
  */
 void DrawTextured(gfx::Primitive primitive, std::span<gfx::Vertex2D> vertices, u_long tex0, u_long tex1,
                   gfx::DrawState state);
+
+/**
+ * Draws vertices with a texture already resolved (one of the port's own pictures, not one TEX0 names); y is in logical rows and is mapped
+ * to the current target, v is scaled by v_scale (Texture::v_scale).
+ */
+void DrawBound(gfx::Primitive primitive, std::span<gfx::Vertex2D> vertices, const gfx::TextureBinding &binding,
+               const gfx::DrawState &state, float v_scale = 1.0f);
 
 /**
  * Draws untextured vertices; y is in logical rows and is mapped to the current target.

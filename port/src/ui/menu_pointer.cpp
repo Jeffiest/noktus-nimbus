@@ -122,6 +122,8 @@ int MenuPointerSyntheticDown() { return synthetic_down; }
 
 void MenuPointerShow(const MenuPointer *pointer) { shown = pointer; }
 
+const MenuPointer *MenuPointerShown() { return shown; }
+
 bool MenuPointerHand(float &x, float &y) {
     if (shown == nullptr || !shown->IsOpen() || !shown->pointing) {
         return false;

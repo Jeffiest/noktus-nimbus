@@ -1,0 +1,117 @@
+#pragma once
+
+#include <cstdint>
+#include <memory>
+#include <string_view>
+
+#include "ui/node/types.hpp"
+
+/**
+ * What the control tree draws through (docs/UI_FRAMEWORK.md, "Drawing"): textures, fills, clipping and text, each in logical pixels. The
+ * tree never reaches the game's or the renderer's own calls; an implementation does (ui/node/render_canvas.hpp), and tests record into one of
+ * their own.
+ */
+namespace dc::ui::node {
+
+/**
+ * A picture a canvas can draw: an implementation's handle and the picture's size in texels. Empty (id 0) where none is loaded, which draws
+ * nothing.
+ */
+struct TextureRef {
+    std::uint64_t id = 0;
+    Vec2          size{};
+
+    constexpr bool operator==(const TextureRef &) const = default;
+    explicit constexpr operator bool() const { return id != 0; }
+};
+
+class Canvas;
+
+/** Where a line of text stands against the point it's drawn at: its left edge there, its middle, or its right edge. */
+enum class HAlign : std::uint8_t { Left, Center, Right };
+
+/** How pictures are sampled when drawn larger or smaller than their texels: the nearest texel (retail's menus) or blended. */
+enum class TextureFilter : std::uint8_t { Nearest, Linear };
+
+/**
+ * How a line is lettered: its colour and the effects the game's labels draw (Godot's font colour, outline and shadow theme items, and the
+ * game's own: a raised bevel, an engraving, the painted buttons' lettering, a halo). A font draws those it has and leaves the rest.
+ */
+struct Lettering {
+    Color color = Color::Bytes(240, 238, 232); /**< The letters' colour (the game's white). */
+    bool  shadow = true;                       /**< A drop shadow behind the letters. */
+    float outline = 0.0f;                      /**< An outer stroke's width in logical pixels; 0 for none. */
+    Color outline_color = Color::Bytes(16, 28, 68);
+    bool  bevel = false; /**< A raised bevel under the letters. */
+    Color bevel_color = Color::Bytes(108, 134, 192);
+    bool  recessed = false; /**< Engraved into the surface, as the stone buttons' words are. */
+    Color recess_dark = Color::Bytes(72, 34, 18);
+    Color recess_light = Color::Bytes(250, 195, 155);
+    bool  painted = false;       /**< Lettered as the painted buttons are: no outline, a soft brown shadow. */
+    bool  see_through = false;   /**< Fading makes the letters see-through, as retail's sprites fade, instead of darker. */
+    float halo = 0.0f;           /**< How far a soft dark halo reaches out from the letters; 0 for none. */
+    float halo_strength = 0.5f;  /**< How dark the halo is next to the letters, 0 to 1. */
+    float letter = 0.0f;         /**< Added to the gap between letters, in logical pixels. */
+    float kern = 0.0f;           /**< The font's kerning, at this strength; 0 for none. */
+    bool  ink_spacing = false;   /**< Letters spaced by their outlines rather than their pictures. */
+    float xscale = 1.0f;         /**< Stretches the letters across. */
+    float yscale = 1.0f;         /**< Stretches the letters up. */
+
+    bool operator==(const Lettering &) const = default;
+};
+
+/** A line of text shaped by a font at a size and lettering, ready to measure and draw (Godot's TextLine). */
+class TextLine {
+public:
+    virtual ~TextLine() = default;
+
+    /** How wide it's drawn, in logical pixels. */
+    virtual float Width() const = 0;
+
+    /**
+     * Draws it with its top at `at.y` and its left edge, middle or right edge at `at.x`, faded and tinted by `modulate` (multiplying its
+     * lettering's colours), clipped as the canvas is.
+     */
+    virtual void Draw(Canvas &canvas, Vec2 at, HAlign align, const Color &modulate) const = 0;
+};
+
+/**
+ * A typeface. Sizes are multiples of its own size (1 for the size the game draws it at). Text is UTF-8, and may hold the game's control
+ * codes where the font is the game's.
+ */
+class Font {
+public:
+    virtual ~Font() = default;
+
+    /** The line shaped at this size and lettering. */
+    virtual std::unique_ptr<TextLine> Shape(std::string_view text, float size, const Lettering &lettering) const = 0;
+
+    /** How far apart lines of it stand at this size, in logical pixels. */
+    virtual float LineHeight(float size) const = 0;
+};
+
+/**
+ * A surface the tree draws on. A picture's colour multiplies its own: white (1) leaves it as painted, and channels up to 2 brighten it as
+ * the GS's doubling does, which retail's art is drawn with. A fill's colour is the colour drawn. Alpha is opacity.
+ */
+class Canvas {
+public:
+    virtual ~Canvas() = default;
+
+    /** How pictures drawn next are sampled; the tree sets it from each control's texture_filter. */
+    TextureFilter filter = TextureFilter::Nearest;
+
+    /** A rectangle filled with a colour. */
+    virtual void DrawRect(const Rect2 &rect, const Color &color) = 0;
+
+    /** A region of a picture (`source`, in its texels) drawn into `dest`, stretched to fit it. */
+    virtual void DrawTexture(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Color &color) = 0;
+
+    /** Clips what's drawn after it to this rectangle (and to every clip already pushed) until PopClip. */
+    virtual void PushClip(const Rect2 &rect) = 0;
+
+    /** Ends the last PushClip. */
+    virtual void PopClip() = 0;
+};
+
+} // namespace dc::ui::node

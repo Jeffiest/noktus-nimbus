@@ -162,6 +162,11 @@ public:
     void Draw(int x, int y, int alpha = 0x80);
 
     /**
+     * Draw at a point between pixels: the scaled renderer places the line there, the game's text renderer at the pixel it's in.
+     */
+    void DrawAt(float x, float y, int alpha = 0x80);
+
+    /**
      * Draws the label vertically centered and horizontally aligned inside a bounding rectangle.
      */
     void DrawInRect(const Rect &box, int alpha = 0x80);
