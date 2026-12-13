@@ -166,7 +166,8 @@ darker for it, one standing clear lit. The Wise Owl Forest's ferns and broad-lea
 ## Wise Owl Forest's floor
 
 Its plants are one atlas (`d02m01`'s, both its floors' sets, `d02i01`'s and the boss floor's `d02b01`, each again as the title's demo
-loads it, from `rmdat`; a copy of a picture under another name takes its own rules, and only where the copy matches): with the same
+loads it, from `rmdat`, and in the story's scenes there, the sub-maps `s44`, `s84` and `s97`, the boss's clearing `s46` and `s96`; a copy of
+a picture under another name takes its own rules, and only where the copy matches, byte for byte here): with the same
 generators, in the colours of the game's own pictures of them and in the shapes of the plants they replace, their leaves each a shade of
 their own (`COLOR_0`, darker than painted, as the forest's cards are):
 
