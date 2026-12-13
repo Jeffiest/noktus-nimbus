@@ -494,8 +494,9 @@ def _rotated(array: np.ndarray, degrees: float) -> np.ndarray:
 
 
 def ivy_clusters(leaves: Picture, seed: int, size: int = 1024, per_cell: tuple[int, int] = (16, 20), length: tuple[float, float] = (0.3, 0.4),
-                 turn: float = 0.9, shade: tuple[float, float] = (0.65, 1.0), behind: float = 0.6) -> Picture:
-    """A picture of 2 by 2 cells, each a group of ivy leaves painted from paint_ivy_leaves' four (each tip up within `turn` of straight up,
+                 turn: float = 0.9, shade: tuple[float, float] = (0.65, 1.0), behind: float = 0.6,
+                 vine_colour: tuple[float, float, float] = (0.06, 0.05, 0.03)) -> Picture:
+    """A picture of 2 by 2 cells, each a vine down its middle and ivy leaves on it painted from paint_ivy_leaves' four (each tip up within `turn` of straight up,
     as the picture's leaves are, the card laying it upside down so they hang with their stalks at its firm edge; its length a share of the
     cell, tinted its own way as the patch's leaves were, those further back darker),
     laid over each other in straight alpha: a card of it shows a cluster of leaves for one card's overdraw (the owner's, 2026-12-12)."""
@@ -519,20 +520,28 @@ def ivy_clusters(leaves: Picture, seed: int, size: int = 1024, per_cell: tuple[i
     for row in range(2):
         for col in range(2):
             count = int(rng.integers(per_cell[0], per_cell[1] + 1))
-            # A rounded heap over the cell (a jittered grid's spots within a ragged ellipse, taken in a shuffled order): mostly leaves, not
-            # clear, with no straight edge where a card's side would show.
-            spots = []
-            for j in range(5):
-                for i in range(5):
-                    fx, fy = (i + rng.uniform(0.15, 0.85)) / 5.0, (j + rng.uniform(0.15, 0.85)) / 5.0
-                    if ((fx - 0.5) / 0.34) ** 2 + ((fy - 0.5) / 0.34) ** 2 <= rng.uniform(0.55, 1.0):
-                        spots.append((fx, fy))
-            order = rng.permutation(len(spots))
+            # A vine down the cell's middle, wandering a little, and every leaf's stalk on it, the leaves either side of it in turn, their
+            # tips turned away from it (a leaf whose stalk ended in the air read as fallen, the owner's report of 2026-12-13). Laid on a
+            # card upside down, the vine hangs down it with the leaves below their stalks.
+            phase = float(rng.uniform(0.0, 2.0 * math.pi))
+            vine_x = lambda fy, phase=phase: 0.5 + 0.045 * math.sin(6.0 * fy + phase)
+            radius = 0.011 * step
+            ys_, xs_ = np.mgrid[0:step, 0:step].astype(np.float32)
+            reach = np.full((step, step), 1e9, np.float32)
+            for fy in np.linspace(0.04, 0.96, 300):
+                reach = np.minimum(reach, np.hypot(xs_ - vine_x(fy) * step, ys_ - fy * step))
+            stem = np.clip(radius - reach + 0.5, 0.0, 1.0)
+            cell = (slice(row * step, (row + 1) * step), slice(col * step, (col + 1) * step))
+            stem_colour = np.array(vine_colour, np.float32) * (0.75 + 0.25 * np.clip(1.0 - reach / max(radius, 1.0), 0.0, 1.0))[..., None]
+            color[cell][..., :3] = np.where(stem[..., None] > 0, stem_colour, color[cell][..., :3])
+            color[cell][..., 3] = np.maximum(color[cell][..., 3], stem)
+            orm[cell][..., 1] = np.where(stem > 0.5, 0.8, orm[cell][..., 1])
             for k in range(count):
                 variant = int(rng.integers(4))
                 vr, vc = divmod(variant, 2)
                 box = (slice(vr * src, (vr + 1) * src), slice(vc * src, (vc + 1) * src))
-                angle = math.degrees(rng.uniform(-turn, turn))                # tip up, as painted
+                side = 1.0 if k % 2 == 0 else -1.0                              # its tip to the left (anticlockwise) or the right
+                angle = math.degrees(side * rng.uniform(0.2, turn))
                 tall = int(step * rng.uniform(*length))
                 c = _rotated(fit(leaves.color[box], tall), angle)
                 n = _rotated(fit(leaves.normal[box], tall), angle)
@@ -543,9 +552,22 @@ def ivy_clusters(leaves: Picture, seed: int, size: int = 1024, per_cell: tuple[i
                 n[..., 0] = (nx * math.cos(phi) - ny * math.sin(phi)) * 0.5 + 0.5
                 n[..., 1] = (nx * math.sin(phi) + ny * math.cos(phi)) * 0.5 + 0.5
                 h, w = c.shape[:2]
-                fx, fy = spots[int(order[k % len(spots)])]
-                x = int(np.clip(col * step + fx * step - w / 2, col * step, (col + 1) * step - w))
-                y = int(np.clip(row * step + fy * step - h / 2, row * step, (row + 1) * step - h))
+                # Its stalk's end (the leaf picture's bottom middle, 0.48 of it below its middle) turned with it, set on the vine.
+                # Low enough on the vine that the most upright leaf (its tip about its length above its stalk) stays in the cell, the vine
+                # running on bare above them: on the card, its tip trailing below its leaves.
+                fy = 0.42 + 0.5 * (k + rng.uniform(0.0, 1.0)) / count
+                base_x, base_y = col * step + vine_x(fy) * step, row * step + fy * step
+                d = 0.48 * tall
+                x = int(round(base_x - d * math.sin(phi) - w / 2))
+                y = int(round(base_y - d * math.cos(phi) - h / 2))
+                # Kept within its cell: cut where it runs over rather than moved off its vine.
+                if x < col * step:
+                    c, n, o = c[:, col * step - x:], n[:, col * step - x:], o[:, col * step - x:]
+                    x = col * step
+                if y < row * step:
+                    c, n, o = c[row * step - y:], n[row * step - y:], o[row * step - y:]
+                    y = row * step
+                h, w = c.shape[:2]
                 h, w = min(h, (row + 1) * step - y), min(w, (col + 1) * step - x)
                 c, n, o = c[:h, :w], n[:h, :w], o[:h, :w]
                 s = float(rng.uniform(*shade)) * (behind + (1.0 - behind) * k / max(count - 1, 1))
@@ -658,13 +680,13 @@ def ivy_curtain(seed: int, kind: IvyCurtain, cells: list[tuple[float, float, flo
     rng = np.random.default_rng(seed)
     leaves, stems = Mesh(), Mesh()
 
-    def card(centre: np.ndarray, side: float, along: float) -> None:
+    def card(centre: np.ndarray, side: float, along: float, most: float = 0.35) -> None:
         # A cluster card facing out, its picture upside down as the ivy's (its leaves' stalks at its top, their tips below), its leaves'
         # sway by how far down the curtain it hangs.
         u0, v0, u1, v1 = cells[int(rng.integers(len(cells)))]
         flip = rng.random() < 0.5
         shade = float(rng.uniform(*kind.shade))
-        turn = float(rng.uniform(-0.35, 0.35))
+        turn = float(rng.uniform(-most, most))
         c, s = math.cos(turn), math.sin(turn)
         index = {}
         for j in range(2):
@@ -700,5 +722,6 @@ def ivy_curtain(seed: int, kind: IvyCurtain, cells: list[tuple[float, float, flo
             x, y, _ = path(t)
             side = kind.size[0] + (kind.size[1] - kind.size[0]) * t
             side *= rng.uniform(0.85, 1.1)
-            card(np.array([x + rng.uniform(-0.02, 0.02), min(y, 1.0 - side * 0.65), lift + rng.uniform(-0.01, 0.01)]), side, t)
+            # Its painted vine (the cluster's middle) down the stem: centred on it, turned little.
+            card(np.array([x, min(y, 1.0 - side * 0.65), lift + rng.uniform(-0.01, 0.01)]), side, t, 0.12)
     return leaves, stems, {'triangles': leaves.triangles + stems.triangles}

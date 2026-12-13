@@ -208,7 +208,9 @@ their own (`COLOR_0`, darker than painted, as the forest's cards are):
   cards leave it halfway between their ways), so the game's chains of cards are strands curving as vines do rather than bending at each
   joint; and the ivy on its trunks (`ivy`, `IvyCards`), leaves of ivy's shape (a long pointed middle lobe, shorter ones beside it, a
   heart's notch at the stalk; four shapes, from deep-lobed to nearly heart-shaped, with pale palmate veins and a net of fine ones between)
-  painted in rounded groups of 16 to 20 (`ivy_clusters`: each turned to hang tip down, tinted its own way, those further back darker) on
+  painted in groups of 16 to 20 on a vine down each cluster's middle, every leaf's stalk on it, either side in turn, tips turned away from
+  it (`ivy_clusters`; a leaf whose stalk ended in the air read as fallen, the owner's report of 2026-12-13), each tinted its own way, those
+  further back darker, on
   four cards a patch, each a 3 by 3 grid domed a little off the bark and bent round the trunk (`wraps`), darkened as the single leaves were,
   on a wandering stem; 96 triangles. It was 40 single folded leaves a patch at first: 0.94 ms of floor 1, against about 0.5 ms as cards
   (2026-12-12, the owner's: performance first). All a piece's of a kind drawn as one mesh (`Strands`, `pack_model_draw::Extra`): on floor 1
@@ -250,7 +252,8 @@ the card's foot) is the forest's grass tuft, a copy in the picture's yellow-oliv
 Its ivy trailing from its eaves and over its fences (the `tuta` and `kusa` cards of `e02b05`'s first picture, its right half) and the
 creeper hanging over its houses, wells and deck edges (`e02t01`'s ninth, u 0.25 to 0.5, v 0.5 to 1) hang as curtains: an `each_card`
 rule lays `vegetation/ivy_curtain` along each card (`IvyCurtain`, `ivy_curtain`): a mass of the ivy's painted leaf clusters along its
-top, six to eight strands trailing down from it to lengths of their own, their clusters smaller towards their tips, each on a thin stem,
+top, six to eight strands trailing down from it to lengths of their own, their clusters smaller towards their tips, each on a thin stem
+(the clusters centred on it and turned little, so their painted vines follow it),
 standing a little off what it hangs over; the pictures' dense tops and trailing tendrils, their top rows the cards' feet. The ivy in its
 picture's dark green, (39, 56, 23), the creeper a copy in its yellow-olive, (86, 85, 38) (`crown_creeper.gltf`). 274 triangles a card;
 about 0.05 ms in Matataki at 1080p on the RTX 3070.
