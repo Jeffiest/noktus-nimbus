@@ -101,9 +101,9 @@ HUD.
 ```text
 port/src/ui/framework.hpp       umbrella header
 port/src/ui/framework/
-    types.hpp      palette constants, metrics, Alignment, FontWeight, Anchor, Rect, ZLayer, LayerQueue
-    text.hpp       TextStyle, Label, WrapText, DrawTextBox, DrawCounter, DrawStatus*
-    surfaces.hpp   WindowPreset, TrackerWindow, PaperWindow, HelpBox, Window, TabPlate, Divider, SubWindow
+    types.hpp      palette constants, metrics, Alignment, FontWeight, Anchor, Rect
+    text.hpp       TextStyle, Label, WrapText, ReadyGameText, DrawTextBox, DrawCounter
+    surfaces.hpp   WindowPreset, TrackerWindow, HelpBox, TabPlate, Divider
     buttons.hpp    ButtonPreset, ButtonStyle (Thick, Thin), BevelButton, DrawPaintedPlate, TextureButton
     widgets.hpp    ItemIcon, Picture, ScreenFill, ClippedRows, PictureNumber, Cursor, MenuHand, StayFrame,
                    ListCursor, SlotGrid, Brackets, ScrollBar, ProgressBar, MenuHeader
@@ -113,10 +113,8 @@ port/src/ui/framework/
     *.cpp          their implementations, and internal.hpp (ui::detail)
 ```
 
-About a third of the public API has no caller: `DialogBox`, `LayerQueue` and `ZLayer`,
-`SubWindow`, `MenuHeader`, `PaperWindow` and `Window`, `DrawTextBox`, the `DrawStatus*` family, five
-of `Label`'s draw variants, and the `NATIVE_COLOR_*` and `*_MENU` aliases. Section 14 says what
-happens to each.
+`DialogBox` and `MenuHeader` have no caller yet; section 14 says why they stay. What else had none was removed on 2026-12-13
+(section 14).
 
 ---
 
@@ -152,9 +150,9 @@ Each move is its own pull request and follows the same steps.
 - **Other frameworks use its public headers only.** Everything is in one codebase, so this isn't
   about a boundary between projects: `port/src/ui/framework/internal.hpp` is the framework's working
   detail (game headers, texture blocks, helpers) that it changes freely, and a unit reaching into it
-  breaks without warning when it does. **Proposal:** `dialog/framework.cpp` reads
-  `ui::detail::kMessageTextureBlock` there today; the framework gains one public call that readies the
-  message texture, and the dialog framework uses that.
+  breaks without warning when it does. A unit outside the framework that draws a `Label` on the game's
+  renderer between its own pictures readies the message texture with `ui::ReadyGameText()` (the dialog
+  framework does).
 - `ui::DrawPaintedPlate` recognises retail's painted plates by texture name inside the framework,
   which this rule would put in a module above it. It is left where it is by decision (it is
   Tororoi's, works, and moving it changes nothing anyone sees).
@@ -447,27 +445,28 @@ hands its composite, so the UI framework never knows what a fish or an enemy is.
 
 ---
 
-## 14. Cleanup (**Proposal**)
+## 14. Cleanup
 
 Measured against the goals: what a parity replacement of retail's screens needs stays and is
-finished; what nothing needs goes.
+finished; what nothing needs goes. **Done 2026-12-13** for the removals and the private header:
 
 | Item | Decision | Why |
 |---|---|---|
 | `ListView` | keep, finish with its users | every list retail has (items, shops, storage, save boards) is one; its first user is the catalogue, whose list sits clear of the scroll bar and whose bar draws a plain thumb where the options menu's pictures are not loaded |
 | `DialogBox` | keep, finish; `ConfirmModal` becomes a two-option `DialogBox` | one dialog implementation, not two |
 | `MenuHeader` | keep until the pages it heads move | a page header with the ring's icons; checked against retail when first used |
-| `DrawStatus*` | remove | #210 went back to retail's sprites for the status numbers, which is the rule (section 2) |
-| `LayerQueue`, `ZLayer`, `DeferDraw` | remove | no screen draws out of order; retail draws in order |
-| `SubWindow`, `PaperWindow`, `Window` | remove | wrappers of `TrackerWindow` and `Rect` no screen uses |
-| `DrawTextBox`, `Label::DrawInRect`, `DrawCenteredInRect`, `DrawAnchored`, `DrawWithStroke`, `DrawWrapped` | remove | unused; `Rect` anchoring and `WrapText` cover them |
-| `NATIVE_COLOR_*`, `BLUE_STONE_MENU`, `PAPER_MENU`, `DARK_TRANSLUCENT_MENU` | remove | aliases; the one use of `BLUE_STONE_MENU` takes `WindowPreset::BlueStone` |
-| `metrics` | keep what is used, the rest goes | constants nothing reads |
-| `ui::detail` reached from `dialog/framework.cpp` | public replacement (section 5) | the private header stays private |
-| Implicit renderer choice | explicit (section 6) | |
-| Screens' own `TextStyle` numbers | looks (section 8) | |
+| `DrawTextBox`, `Label::DrawInRect` | keep | the fishing fight's "Hit" and arrows use them (2026-12) |
+| `DrawStatus*` | removed | #210 went back to retail's sprites for the status numbers, which is the rule (section 2) |
+| `LayerQueue`, `ZLayer`, `DeferDraw` | removed | no screen draws out of order; retail draws in order |
+| `SubWindow`, `PaperWindow`, `Window` | removed | wrappers of `TrackerWindow` and `Rect` no screen used |
+| `Label::DrawCenteredInRect`, `DrawAnchored`, `DrawWithStroke`, `DrawWrapped` | removed | unused; `Rect` anchoring and `WrapText` cover them |
+| `BLUE_STONE_MENU`, `PAPER_MENU`, `DARK_TRANSLUCENT_MENU` | removed | aliases; the one use takes `WindowPreset::BlueStone` |
+| `metrics` | the thirteen nothing read removed | |
+| `ui::detail` reached from `dialog/framework.cpp` | `ui::ReadyGameText()` (section 5) | the private header stays private |
+| Implicit renderer choice | explicit, with the one renderer (section 6) | its rule reads values set at run time (a scale variable that is sometimes 1); marked by hand now, a site could change unseen |
+| Screens' own `TextStyle` numbers | looks (section 8), made as screens move | |
 
-Nothing removed changes what any screen draws.
+Nothing removed changed what any screen draws.
 
 ---
 

@@ -166,26 +166,6 @@ public:
      */
     void DrawInRect(const Rect &box, int alpha = 0x80);
 
-    /**
-     * Draws the label centered both horizontally and vertically inside the given bounds.
-     */
-    void DrawCenteredInRect(int x, int y, int width, int height, int alpha = 0x80);
-
-    /**
-     * Draws the label anchored to a region of a parent rectangle.
-     */
-    void DrawAnchored(const Rect &parent, Anchor anchor, int offset_x = 0, int offset_y = 0, int alpha = 0x80);
-
-    /**
-     * Draws the label with a multi-pass bitmap stroke outline.
-     */
-    void DrawWithStroke(int x, int y, u32 fill_color, u32 stroke_color, int stroke_px = 2, int alpha = 0x80);
-
-    /**
-     * Word-wraps and draws the label across multiple lines within max_width.
-     */
-    void DrawWrapped(int x, int y, int max_width, int line_height = 24, int alpha = 0x80);
-
 private:
     std::string    m_raw_text;                   /**< Raw UTF-8 text string. */
     text::GameText m_text;                       /**< Underlying message decoder and glyph layout instance. */
@@ -229,6 +209,12 @@ private:
 };
 
 /**
+ * Readies the game's message texture, which a Label drawn on the game's text renderer reads (UI_FRAMEWORK section 12): for a unit
+ * outside the framework drawing labels between other pictures.
+ */
+void ReadyGameText();
+
+/**
  * Draws a single-line styled label inside a bounding rectangle.
  */
 void DrawTextBox(std::string_view text, const Rect &box, const TextStyle &style = {}, int alpha = 0x80);
@@ -239,26 +225,5 @@ void DrawTextBox(std::string_view text, const Rect &box, const TextStyle &style 
 void DrawCounter(int x, int y, int current_val, int max_val,
                  float scale = metrics::kScaleBody, int alpha = 0x80,
                  u32 normal_color = ColorWhite, u32 complete_color = ColorGold);
-
-/**
- * Draws a weapon status abbreviation label with a vertical highlight gradient and dark outline.
- */
-void DrawStatusText(std::string_view text, int x, int y, Alignment align,
-                    u8 fill_r, u8 fill_g, u8 fill_b,
-                    float scale = 0.78f, int alpha = 0x80,
-                    u8 out_r = 14, u8 out_g = 26, u8 out_b = 64);
-
-/**
- * Draws a right-aligned weapon status number with a raised 3D slate-blue bevel.
- */
-void DrawStatusNumber(int value, int right_x, int y,
-                      float scale = 0.78f, int alpha = 0x80,
-                      bool highlight_red = false);
-
-/**
- * Draws a "current/max" weapon status numeric pair centered around slash_x.
- */
-void DrawStatusSlashPair(int current_val, int max_val, int slash_x, int y,
-                         float scale = 0.76f, int alpha = 0x80);
 
 } // namespace dc::ui

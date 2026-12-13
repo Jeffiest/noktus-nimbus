@@ -385,7 +385,7 @@ void DrawCategoryMenu() {
     const int     alpha = (ManualMenu.selection_level == -1) ? 0x40 : 0x80;
     constexpr int spacing = 28;
 
-    ui::TrackerWindow::Draw(135, 85, 220, 170 + ((kCategories - 5) * spacing), alpha, ui::BLUE_STONE_MENU);
+    ui::TrackerWindow::Draw(135, 85, 220, 170 + ((kCategories - 5) * spacing), alpha, ui::WindowPreset::BlueStone);
     MenuTextureReload(0x1A);
 
     const std::array<std::string, kCategories> categories = {

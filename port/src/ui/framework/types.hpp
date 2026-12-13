@@ -52,26 +52,6 @@ constexpr int kScreenWidth = 640;
 constexpr int kScreenHeight = 480;
 
 /**
- * Horizontal center of the logical screen in pixels.
- */
-constexpr int kScreenCenterX = 320;
-
-/**
- * Vertical center of the logical screen in pixels.
- */
-constexpr int kScreenCenterY = 240;
-
-/**
- * Default text scale factor for primary buttons.
- */
-constexpr float kScaleButton = 1.08f;
-
-/**
- * Default unit text scale factor.
- */
-constexpr float kScaleNormal = 1.00f;
-
-/**
  * Default text scale factor for section headers.
  */
 constexpr float kScaleHeader = 0.92f;
@@ -82,34 +62,9 @@ constexpr float kScaleHeader = 0.92f;
 constexpr float kScaleBody = 0.84f;
 
 /**
- * Default text scale factor for compact labels.
- */
-constexpr float kScaleSmall = 0.76f;
-
-/**
- * Standard horizontal outer window margin in logical pixels.
- */
-constexpr int kWindowMarginX = 28;
-
-/**
- * Standard vertical outer window margin in logical pixels.
- */
-constexpr int kWindowMarginY = 18;
-
-/**
- * Default inner padding for sub-windows in logical pixels.
- */
-constexpr int kSubWindowPadding = 12;
-
-/**
  * Default gap between split sub-window panes in logical pixels.
  */
 constexpr int kPaneGap = 16;
-
-/**
- * Default margin around divider lines in logical pixels.
- */
-constexpr int kDividerMargin = 10;
 
 /**
  * Standard list row height in logical pixels.
@@ -122,24 +77,9 @@ constexpr int kRowHeight = 22;
 constexpr int kRowStride = 25;
 
 /**
- * Small item icon dimension in logical pixels.
- */
-constexpr int kIconSizeSmall = 20;
-
-/**
  * Standard item icon dimension in logical pixels.
  */
 constexpr int kIconSizeStandard = 24;
-
-/**
- * Horizontal spacing between an icon and its label in logical pixels.
- */
-constexpr int kIconTextGap = 12;
-
-/**
- * Total horizontal width of a bracketed numeric counter in logical pixels.
- */
-constexpr int kCounterWidth = 82;
 
 /**
  * Default modal button width in logical pixels.
@@ -165,11 +105,6 @@ constexpr int kBannerWidth = 340;
  * Default stone title banner height in logical pixels.
  */
 constexpr int kBannerHeight = 28;
-
-/**
- * Default progress bar height in logical pixels.
- */
-constexpr int kProgressBarHeight = 22;
 
 /**
  * Minimum width of a modal dialog box in logical pixels.
@@ -433,42 +368,6 @@ struct Rect {
                        int stride = metrics::kRowStride) const {
         return Rect(x, y + index * stride, w, row_h);
     }
-};
-
-/**
- * Rendering layer priorities for deferred UI draw calls.
- */
-enum class ZLayer : int {
-    Background = 0,
-    Window = 10,
-    Recess = 20,
-    Content = 30,
-    Widgets = 40,
-    Brackets = 50,
-    Modal = 60,
-    Overlay = 70,
-    Cursor = 80,
-};
-
-/**
- * Deferred draw queue that sorts and flushes UI draw callbacks by Z-layer.
- */
-class LayerQueue {
-public:
-    /**
-     * Clears the deferred draw queue at the start of a frame.
-     */
-    static void Begin();
-
-    /**
-     * Enqueues a draw callback to execute at the given Z-layer priority.
-     */
-    static void Submit(ZLayer layer, std::function<void()> draw_fn);
-
-    /**
-     * Sorts and executes all queued draw callbacks in ascending Z-layer order.
-     */
-    static void Flush();
 };
 
 } // namespace dc::ui

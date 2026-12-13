@@ -673,10 +673,6 @@ void HelpBox::DrawTitled(int box_x, int bottom_y, int box_w, int text_offset_x,
     }
 }
 
-void Window::Draw(int x, int y, int width_px, int height_px, int alpha, WindowPreset preset) {
-    TrackerWindow::Draw(x, y, width_px, height_px, alpha, preset);
-}
-
 void TabPlate::Draw(int left, int right, int y, int alpha) {
     constexpr int plate_side = 24;
     constexpr int plate_height = 44;
@@ -710,44 +706,6 @@ void Divider::DrawHorizontal(int left_x, int right_x, int y, int alpha) {
     DrawMenu2DSprite(tex, CRect_i_(left_x, y, w, 1), uv_white, 0, 0, 0, (alpha * 95) >> 7);
     DrawMenu2DSprite(tex, CRect_i_(left_x, y + 1, w, 1), uv_white, 0, 0, 0, (alpha * 65) >> 7);
     DrawMenu2DSprite(tex, CRect_i_(left_x + 1, y + 2, w - 1, 1), uv_white, 255, 248, 230, (alpha * 48) >> 7);
-}
-
-void SubWindow::DrawBackground(int alpha) const {
-    if (m_preset != WindowPreset::None) {
-        TrackerWindow::Draw(m_outer, alpha, m_preset);
-    }
-}
-
-void SubWindow::DrawBanner(std::string_view title, int banner_w, int banner_h,
-                           int y_offset, int alpha) const {
-    const Rect banner_box = m_outer.Anchored(Anchor::TopCenter, banner_w, banner_h, 0, y_offset);
-    TrackerWindow::DrawStoneBanner(banner_box, alpha, 0x80, title);
-}
-
-void SubWindow::DrawAnchoredLabel(std::string_view text, Anchor anchor, const TextStyle &style,
-                                  int dx, int dy, int alpha) const {
-    Label label(text, style);
-    label.DrawAnchored(m_content, anchor, dx, dy, alpha);
-}
-
-std::pair<SubWindow, SubWindow> SubWindow::SplitVertical(int left_w, int gap,
-                                                         bool draw_divider, int alpha) const {
-    int divider_x = 0;
-    auto [left_r, right_r] = m_content.SplitVertical(left_w, gap, &divider_x);
-    if (draw_divider) {
-        Divider::DrawVertical(divider_x, m_content.Top(), m_content.Bottom(), alpha);
-    }
-    return {SubWindow(left_r), SubWindow(right_r)};
-}
-
-std::pair<SubWindow, SubWindow> SubWindow::SplitHorizontal(int top_h, int gap,
-                                                           bool draw_divider, int alpha) const {
-    int divider_y = 0;
-    auto [top_r, bot_r] = m_content.SplitHorizontal(top_h, gap, &divider_y);
-    if (draw_divider) {
-        Divider::DrawHorizontal(m_content.Left(), m_content.Right(), divider_y, alpha);
-    }
-    return {SubWindow(top_r), SubWindow(bot_r)};
 }
 
 } // namespace dc::ui

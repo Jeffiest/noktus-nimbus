@@ -15,7 +15,7 @@
 #include "render/draw2d.hpp"
 #include "snd.hpp"
 #include "texture.hpp"
-#include "ui/framework/internal.hpp"
+#include "ui/framework.hpp"
 
 namespace dc::dialog {
 
@@ -368,10 +368,10 @@ void DefaultRenderSession(const ActiveView &view) {
         static_cast<int>(std::lround(lay.box_w)),
         static_cast<int>(std::lround(lay.box_h)));
 
-    MenuTextureReload(ui::detail::kMessageTextureBlock);
+    ui::ReadyGameText();
     ui::TrackerWindow::Draw(box_rect, alpha, ui::WindowPreset::BlueStone);
 
-    MenuTextureReload(ui::detail::kMessageTextureBlock);
+    ui::ReadyGameText();
     const int text_x = static_cast<int>(std::lround(lay.text_x));
     const int text_y = static_cast<int>(std::lround(lay.text_y));
     const int stride = static_cast<int>(std::lround(g_state.layout_cfg.body_line_stride));
@@ -400,7 +400,7 @@ void DefaultRenderSession(const ActiveView &view) {
         const int total_choices = static_cast<int>(view.choices.size());
         const int vis_count = std::min(lay.visible_choice_count, total_choices - view.choice_scroll_offset);
 
-        MenuTextureReload(ui::detail::kMessageTextureBlock);
+        ui::ReadyGameText();
         for (int s = 0; s < vis_count; ++s) {
             const int         idx = view.choice_scroll_offset + s;
             const ChoiceItem &item = view.choices[static_cast<size_t>(idx)];

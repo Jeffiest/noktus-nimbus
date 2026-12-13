@@ -14,15 +14,6 @@ using namespace dc::game;
 namespace {
 
 /**
- * Deferred draw callback associated with a Z-order layer and submission index.
- */
-struct QueuedDrawCmd {
-    ZLayer                layer; /**< Target Z-layer for sorting. */
-    std::size_t           order; /**< Submission sequence number within the frame. */
-    std::function<void()> fn;    /**< Deferred draw callback. */
-};
-
-/**
  * Vertical line spacing inside modal dialog boxes in logical pixels.
  */
 constexpr int kModalLineSpacing = 20;
@@ -77,46 +68,7 @@ ConfirmLayout LayOutConfirm(std::string_view title, std::string_view description
     return layout;
 }
 
-/**
- * Returns the frame's deferred layer draw queue.
- */
-std::vector<QueuedDrawCmd> &GetLayerQueueStorage() {
-    static std::vector<QueuedDrawCmd> queue;
-    return queue;
-}
-
 } // namespace
-
-void LayerQueue::Begin() {
-    GetLayerQueueStorage().clear();
-}
-
-void LayerQueue::Submit(ZLayer layer, std::function<void()> draw_fn) {
-    if (!draw_fn) {
-        return;
-    }
-    auto &queue = GetLayerQueueStorage();
-    queue.push_back(QueuedDrawCmd{.layer = layer, .order = queue.size(), .fn = std::move(draw_fn)});
-}
-
-void LayerQueue::Flush() {
-    auto &queue = GetLayerQueueStorage();
-    if (queue.empty()) {
-        return;
-    }
-
-    std::ranges::stable_sort(queue, [](const QueuedDrawCmd &a, const QueuedDrawCmd &b) {
-        if (a.layer != b.layer) {
-            return static_cast<int>(a.layer) < static_cast<int>(b.layer);
-        }
-        return a.order < b.order;
-    });
-
-    for (const auto &cmd : queue) {
-        cmd.fn();
-    }
-    queue.clear();
-}
 
 void DialogBox::Configure(std::string_view title, std::string_view description,
                           std::vector<DialogOption> options,

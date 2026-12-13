@@ -425,12 +425,6 @@ void Cursor::Draw(int alpha) {
     DrawMenu2DSprite(m_texture, screen_rect, uv, alpha);
 }
 
-void Cursor::DeferDraw(int alpha) {
-    LayerQueue::Submit(ZLayer::Cursor, [this, alpha] {
-        this->Draw(alpha);
-    });
-}
-
 Brackets::Brackets() : m_texture(TexManager.GetTexture(const_cast<char *>("option2"), -1)) {}
 
 void Brackets::Draw(int left, int right, int top, int bottom, int alpha) {
@@ -464,12 +458,6 @@ void Brackets::Draw(int left, int right, int top, int bottom, int alpha) {
         const int box_h = std::max(16, bottom - top);
         DrawMenuWaku(left - 14, top - 6, box_w + 12, box_h - 4, 0, StayTex, alpha);
     }
-}
-
-void Brackets::DeferDraw(const Rect &box, int alpha) {
-    LayerQueue::Submit(ZLayer::Brackets, [this, box, alpha] {
-        this->Draw(box, alpha);
-    });
 }
 
 ScrollBar::ScrollBar()

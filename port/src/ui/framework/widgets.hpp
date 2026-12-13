@@ -378,11 +378,6 @@ public:
      */
     void Draw(int alpha = 0x80);
 
-    /**
-     * Enqueues the cursor to be drawn on the top-most ZLayer::Cursor layer.
-     */
-    void DeferDraw(int alpha = 0x80);
-
 private:
     float           m_cur_x{0.0f};      /**< Current interpolated X coordinate. */
     float           m_cur_y{0.0f};      /**< Current interpolated Y coordinate. */
@@ -416,11 +411,6 @@ public:
     void Draw(const Rect &box, int alpha = 0x80) {
         Draw(box.Left(), box.Right(), box.Top(), box.Bottom(), alpha);
     }
-
-    /**
-     * Enqueues the brackets to be drawn on ZLayer::Brackets.
-     */
-    void DeferDraw(const Rect &box, int alpha = 0x80);
 
 private:
     int             m_beat{0};          /**< Pulse animation frame counter. */
