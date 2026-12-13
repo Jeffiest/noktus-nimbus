@@ -1,0 +1,343 @@
+{
+ "asset": {
+  "version": "2.0",
+  "generator": "noktus-nimbus tools/vegetation"
+ },
+ "scene": 0,
+ "scenes": [
+  {
+   "nodes": [
+    0,
+    1,
+    2
+   ]
+  }
+ ],
+ "nodes": [
+  {
+   "name": "lod0",
+   "mesh": 0
+  },
+  {
+   "name": "lod1",
+   "mesh": 1
+  },
+  {
+   "name": "leaves",
+   "translation": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  }
+ ],
+ "meshes": [
+  {
+   "name": "lod0",
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 0,
+      "NORMAL": 1,
+      "TEXCOORD_0": 2,
+      "TEXCOORD_1": 3,
+      "_OCCLUSION": 4,
+      "COLOR_0": 5
+     },
+     "indices": 6,
+     "material": 0,
+     "mode": 4
+    }
+   ]
+  },
+  {
+   "name": "lod1",
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 7,
+      "NORMAL": 8,
+      "TEXCOORD_0": 9,
+      "TEXCOORD_1": 10,
+      "_OCCLUSION": 11,
+      "COLOR_0": 12
+     },
+     "indices": 13,
+     "material": 0,
+     "mode": 4
+    }
+   ]
+  }
+ ],
+ "materials": [
+  {
+   "name": "fronds",
+   "pbrMetallicRoughness": {
+    "baseColorTexture": {
+     "index": 1
+    },
+    "metallicFactor": 0.0,
+    "roughnessFactor": 1.0,
+    "metallicRoughnessTexture": {
+     "index": 0
+    }
+   },
+   "normalTexture": {
+    "index": 2
+   },
+   "occlusionTexture": {
+    "index": 0
+   },
+   "doubleSided": true,
+   "alphaMode": "MASK",
+   "alphaCutoff": 0.5,
+   "extensions": {
+    "KHR_materials_diffuse_transmission": {
+     "diffuseTransmissionFactor": 0.35
+    }
+   },
+   "extras": {
+    "foliage": true
+   }
+  }
+ ],
+ "textures": [
+  {
+   "source": 0,
+   "sampler": 0
+  },
+  {
+   "source": 1,
+   "sampler": 0
+  },
+  {
+   "source": 2,
+   "sampler": 0
+  }
+ ],
+ "images": [
+  {
+   "uri": "crown_fronds_orm.png"
+  },
+  {
+   "uri": "crown_fronds_withered_color.png"
+  },
+  {
+   "uri": "crown_fronds_normal.png"
+  }
+ ],
+ "samplers": [
+  {
+   "magFilter": 9729,
+   "minFilter": 9987,
+   "wrapS": 10497,
+   "wrapT": 10497
+  }
+ ],
+ "accessors": [
+  {
+   "bufferView": 0,
+   "componentType": 5126,
+   "count": 243,
+   "type": "VEC3",
+   "min": [
+    -0.7598493695259094,
+    0.0,
+    -0.8453876376152039
+   ],
+   "max": [
+    0.9866625666618347,
+    0.5212069153785706,
+    0.6500856876373291
+   ]
+  },
+  {
+   "bufferView": 1,
+   "componentType": 5126,
+   "count": 243,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 2,
+   "componentType": 5126,
+   "count": 243,
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 3,
+   "componentType": 5126,
+   "count": 243,
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 4,
+   "componentType": 5126,
+   "count": 243,
+   "type": "SCALAR"
+  },
+  {
+   "bufferView": 5,
+   "componentType": 5126,
+   "count": 243,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 6,
+   "componentType": 5125,
+   "count": 864,
+   "type": "SCALAR"
+  },
+  {
+   "bufferView": 7,
+   "componentType": 5126,
+   "count": 90,
+   "type": "VEC3",
+   "min": [
+    -0.6306551098823547,
+    0.0,
+    -0.7720600366592407
+   ],
+   "max": [
+    0.9866024851799011,
+    0.4465732276439667,
+    0.5976683497428894
+   ]
+  },
+  {
+   "bufferView": 8,
+   "componentType": 5126,
+   "count": 90,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 9,
+   "componentType": 5126,
+   "count": 90,
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 10,
+   "componentType": 5126,
+   "count": 90,
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 11,
+   "componentType": 5126,
+   "count": 90,
+   "type": "SCALAR"
+  },
+  {
+   "bufferView": 12,
+   "componentType": 5126,
+   "count": 90,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 13,
+   "componentType": 5125,
+   "count": 288,
+   "type": "SCALAR"
+  }
+ ],
+ "bufferViews": [
+  {
+   "buffer": 0,
+   "byteOffset": 0,
+   "byteLength": 2916,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 2916,
+   "byteLength": 2916,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 5832,
+   "byteLength": 1944,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 7776,
+   "byteLength": 1944,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 9720,
+   "byteLength": 972,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 10692,
+   "byteLength": 2916,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 13608,
+   "byteLength": 3456,
+   "target": 34963
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 17064,
+   "byteLength": 1080,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 18144,
+   "byteLength": 1080,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 19224,
+   "byteLength": 720,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 19944,
+   "byteLength": 720,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 20664,
+   "byteLength": 360,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 21024,
+   "byteLength": 1080,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 22104,
+   "byteLength": 1152,
+   "target": 34963
+  }
+ ],
+ "buffers": [
+  {
+   "uri": "crown.bin",
+   "byteLength": 23256
+  }
+ ],
+ "extensionsUsed": [
+  "KHR_materials_diffuse_transmission"
+ ]
+}

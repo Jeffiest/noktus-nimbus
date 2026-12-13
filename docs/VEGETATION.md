@@ -230,6 +230,17 @@ trunk the lower 43% as the card's is), standing as wide as the card both ways (i
 fitted to the card's width across both ways, as a `leaves` model is), in the billboard's own greens, (73, 101, 59). 2,000 triangles near,
 702 far (Georama's view).
 
+## The Treant's grove
+
+The grove where the Treant stands (sub-map `s03` alive, `s23` withered, both of Matataki) lays its plants out as Wise Owl Forest's atlas
+does (`s0302`'s and `s2302`'s third pictures, the forest's regions to within a few texels): the forest's rules on them, alive the forest's
+plants (its canopy the grove's brighter green, (46, 75, 13), its moss the grove's olive), withered a copy of each plant in the withered
+grove's browns (`crown_withered.gltf`: fern, broad-leaved plant, ledge bush, moss, leafy and twisted vines, ivy, canopy and grass tufts,
+each to its own region's colour, (43, 37, 26) to (72, 63, 42)). Its grass clumps and ivy strips (`s0301`'s and `s2301`'s fourth
+pictures) are grass tufts and ivy, alive and withered alike. A plant whose own colours are the owner's (the moss, the twisted vine) names
+its leaf picture in `GAME_LEAF_FILE` for its places' copies. The Treant's own leaves (its hair, `s2304`'s third picture) and the band of
+leaves under the canopy's edge stay the game's.
+
 ## Props
 
 The same rules lay models that aren't plants where the game draws a card or a board of something solid (`props/<name>/model.gltf`, made by

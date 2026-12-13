@@ -104,15 +104,16 @@ def check(folder: Path, game_means: dict, game_places: dict, file: str = 'crown.
     for place, value in game_places.get(name, {}).items():
         # A place's copy (generate.GAME_LEAF_PLACES): the plant's glTF but for its leaf picture and the markers it leaves out, that picture
         # on the place's colour.
-        target, drop = (value, ()) if isinstance(value[0], int) else value
-        file = game_means[name][0]
+        import generate
+        target, drop, others = generate.place_value(value)
+        file = game_means[name][0] if name in game_means else generate.GAME_LEAF_FILE[name]
         own = file.replace('_color.png', f'_{place}_color.png')
         copy = folder / f'crown_{place}.gltf'
         if not copy.exists() or not (folder / own).exists():
             failures.append(f'{name}: no {place} copy')
             continue
-        import generate
-        expected = generate.place_model(json.loads(json.dumps(gltf)), file, own, drop)
+        expected = generate.place_model(json.loads(json.dumps(gltf)), file, own, drop,
+                                        [(other, generate.place_picture(other, place)) for other in others])
         if json.loads(copy.read_text()) != expected:
             failures.append(f'{name}: crown_{place}.gltf not crown.gltf with {own}')
         rgba = np.asarray(Image.open(folder / own).convert('RGBA'))

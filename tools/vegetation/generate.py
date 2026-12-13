@@ -372,9 +372,22 @@ GAME_LEAF_MEAN = {
 GAME_LEAF_PLACES = {
     # The tree house of the title's demo and of sub-maps s01 and s47: the same crowns as Wise Owl Forest's, painted greyer; its ferns a
     # brighter, yellower green.
-    'canopy': {'tree_house': (37, 48, 26)},
-    'fern': {'tree_house': (58, 84, 8)},
+    # The Treant's grove (sub-map s03 alive, s23 withered): the forest's atlas laid out alike (s0302's and s2302's third pictures), its canopy
+    # brighter alive, every plant in the withered grove's browns; its grass clumps (s0301's and s2301's fourth pictures) a grass tuft.
+    'canopy': {'tree_house': (37, 48, 26), 'treant': (46, 75, 13), 'withered': (57, 47, 35)},
+    'fern': {'tree_house': (58, 84, 8), 'withered': (63, 51, 38)},
+    'broad_leaf': {'withered': (49, 40, 30)},
+    'forest_bush': {'withered': (43, 37, 26)},
+    'leafy_vine': {'withered': (72, 63, 42)},
+    'ivy': {'withered': (53, 44, 33)},
+    'grass_tuft': {'treant': (46, 52, 24), 'withered': (49, 43, 29)},
+    'moss_strand': {'treant': (56, 63, 17), 'withered': (54, 44, 33)},
+    # Its second stem painted green, made dry brown too: a withered vine's stems show more than its leaves.
+    'twisted_vine': {'withered': ((67, 55, 41), (), {'crown_stem2_color.png': (62, 52, 38)})},
 }
+
+# The leaf picture of a plant whose own colours are the owner's (not GAME_LEAF_MEAN's), for its places' copies.
+GAME_LEAF_FILE = {'moss_strand': 'crown_leaves_color.png', 'twisted_vine': 'crown_leaves_color.png'}
 
 
 def scale_to_mean(path: Path, target, out_path: Path) -> tuple:
@@ -394,13 +407,26 @@ def scale_to_mean(path: Path, target, out_path: Path) -> tuple:
     return tuple(int(round(v)) for v in linear_to_srgb(lin)[solid].mean(0) * 255.0)
 
 
-def place_model(model: dict, file: str, own: str, drop) -> dict:
-    """A place's copy of a plant's glTF: its leaf picture own in place of file, and the marker nodes named in drop left out (from the scene's
-    list too, the nodes after them renumbered)."""
-    images = [image for image in model['images'] if image['uri'] == file]
-    assert len(images) == 1, f'its glTF shows {file} {len(images)} times'
+def place_value(value) -> tuple:
+    """A GAME_LEAF_PLACES entry as (colour, markers left out, {another picture: its colour}): a colour alone, or the first two or all three."""
+    if isinstance(value[0], int):
+        return value, (), {}
+    return (tuple(value) + ((), {}))[:3]
+
+
+def place_picture(file: str, place: str) -> str:
+    """A place's own copy of a plant's picture, by name."""
+    return file.replace('_color.png', f'_{place}_color.png')
+
+
+def place_model(model: dict, file: str, own: str, drop, also=()) -> dict:
+    """A place's copy of a plant's glTF: its leaf picture own in place of file (and each (picture, its copy) of also), and the marker nodes
+    named in drop left out (from the scene's list too, the nodes after them renumbered)."""
     assert not any('children' in node for node in model['nodes']), 'its nodes have children, which leaving a node out would renumber'
-    images[0]['uri'] = own
+    for old, new in [(file, own), *also]:
+        images = [image for image in model['images'] if image['uri'] == old]
+        assert len(images) == 1, f'its glTF shows {old} {len(images)} times'
+        images[0]['uri'] = new
     gone = [i for i, node in enumerate(model['nodes']) if node.get('name') in drop and 'mesh' not in node]
     if gone:
         renumber = {old: new for new, old in enumerate(i for i in range(len(model['nodes'])) if i not in gone)}
@@ -413,16 +439,22 @@ def place_model(model: dict, file: str, own: str, drop) -> dict:
 def match_game_colours(out: Path, names) -> None:
     """Scales each named plant's leaf picture to its game card's colour (GAME_LEAF_MEAN), then writes its places' copies (GAME_LEAF_PLACES)."""
     for name in names:
-        if name not in GAME_LEAF_MEAN:
+        if name not in GAME_LEAF_MEAN and name not in GAME_LEAF_FILE:
             continue
-        file, target = GAME_LEAF_MEAN[name]
         folder = out / 'vegetation' / name
-        print(name, 'leaves', scale_to_mean(folder / file, target, folder / file), 'the game\'s', target)
+        if name in GAME_LEAF_MEAN:
+            file, target = GAME_LEAF_MEAN[name]
+            print(name, 'leaves', scale_to_mean(folder / file, target, folder / file), 'the game\'s', target)
+        else:
+            file = GAME_LEAF_FILE[name]
         for place, value in GAME_LEAF_PLACES.get(name, {}).items():
-            colour, drop = (value, ()) if isinstance(value[0], int) else value
-            own = file.replace('_color.png', f'_{place}_color.png')
+            colour, drop, others = place_value(value)
+            own = place_picture(file, place)
             print(name, place, 'leaves', scale_to_mean(folder / file, colour, folder / own), 'the game\'s', colour)
-            model = place_model(json.loads((folder / 'crown.gltf').read_text()), file, own, drop)
+            for other, other_colour in others.items():
+                print(name, place, other, scale_to_mean(folder / other, other_colour, folder / place_picture(other, place)), 'aimed at', other_colour)
+            also = [(other, place_picture(other, place)) for other in others]
+            model = place_model(json.loads((folder / 'crown.gltf').read_text()), file, own, drop, also)
             (folder / f'crown_{place}.gltf').write_text(json.dumps(model, indent=1))
     for name in names:
         if name in GAME_PROP_MEAN:
@@ -440,7 +472,7 @@ def main() -> int:
     args = parser.parse_args()
     wanted = set(args.only.split(',')) if args.only else None
     if args.match_colours:
-        match_game_colours(args.out, [name for name in [*GAME_LEAF_MEAN, *GAME_PROP_MEAN] if wanted is None or name in wanted])
+        match_game_colours(args.out, [name for name in dict.fromkeys([*GAME_LEAF_MEAN, *GAME_LEAF_FILE, *GAME_PROP_MEAN]) if wanted is None or name in wanted])
         return 0
     chosen = lambda name: wanted is None or name in wanted  # noqa: E731
     for name, kind in PALMS.items():
@@ -472,7 +504,7 @@ def main() -> int:
             leaf_mesh, limb_mesh, _ = crown(kind['seeds']['crown'], kind['crown'], leaves.notes['rects'], 0)
             parts = [(leaf_mesh.arrays(), leaves.color, leaves.normal, True), (limb_mesh.arrays(), wood.color, None, False)]
             Image.fromarray(render(parts, [0, 1.2, 4.6], [0, 1.0, 0])).save(args.gallery / f'{name}.png')
-    match_game_colours(args.out, [name for name in [*GAME_LEAF_MEAN, *GAME_PROP_MEAN] if chosen(name)])
+    match_game_colours(args.out, [name for name in dict.fromkeys([*GAME_LEAF_MEAN, *GAME_LEAF_FILE, *GAME_PROP_MEAN]) if chosen(name)])
     return 0
 
 
