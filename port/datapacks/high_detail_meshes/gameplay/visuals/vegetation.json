@@ -3,6 +3,48 @@
   "kind": "vegetation",
   "crowns": [
     {
+      "picture": "textures/dun/mpd_pack/d07m01_img-3ff701eda6278d22_15",
+      "region": [0.0, 0.5, 1.0, 1.0],
+      "model": "props/lichen_fringe/model.gltf",
+      "fringe": true
+    },
+    {
+      "picture": "textures/dun/mpd_pack/d07m01_img-4a84829a1880196b_15",
+      "region": [0.0, 0.5, 1.0, 1.0],
+      "model": "props/lichen_fringe/model.gltf",
+      "fringe": true
+    },
+    {
+      "picture": "textures/dun/mpd_pack/d07m01_img-4aaf8970096f537e_15",
+      "region": [0.0, 0.5, 1.0, 1.0],
+      "model": "props/lichen_fringe/model.gltf",
+      "fringe": true
+    },
+    {
+      "picture": "textures/dun/mpd_pack/d07m01_img-84d063840247d160_15",
+      "region": [0.0, 0.5, 1.0, 1.0],
+      "model": "props/lichen_fringe/model.gltf",
+      "fringe": true
+    },
+    {
+      "picture": "textures/dun/mpd_pack/d07m01_img-d4b172730c3e28c5_15",
+      "region": [0.0, 0.5, 1.0, 1.0],
+      "model": "props/lichen_fringe/model.gltf",
+      "fringe": true
+    },
+    {
+      "picture": "textures/dun/mpd_pack/d07m01_img-ec119b85ef2214e1_15",
+      "region": [0.0, 0.5, 1.0, 1.0],
+      "model": "props/lichen_fringe/model.gltf",
+      "fringe": true
+    },
+    {
+      "picture": "textures/gedit/s51/s5101_img-5bdcde9d26adbf9e_12",
+      "region": [0.0, 0.5, 1.0, 1.0],
+      "model": "props/lichen_fringe/model.gltf",
+      "fringe": true
+    },
+    {
       "picture": "textures/gedit/e02/e02t01_img-ad0eceb2847ed95e_11",
       "region": [0.50390625, 0.00390625, 0.62109375, 0.37109375],
       "model": "props/sign_moss/model.gltf",

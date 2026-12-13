@@ -24,7 +24,7 @@ from vegetation.strand import (HangingMoss, IvyCards, IvyLeaf, IvyPatch, MossTre
 from vegetation.canopy import CanopyPatch, canopy_patch, masses  # noqa: E402
 from vegetation.tree import Crown, _tube, crown  # noqa: E402
 from vegetation.props import Chain, Iron, Lashing, Log, Rope, Wood, chain, lashing, log, paint_iron, paint_log_end, paint_log_sides, paint_rope, rope_length  # noqa: E402
-from vegetation.barkfield import BarkRelief, MossLayer, paint_bark_relief, paint_moss_layer  # noqa: E402
+from vegetation.barkfield import BarkRelief, LichenLayer, MossLayer, paint_bark_relief, paint_lichen_layer, paint_moss_layer  # noqa: E402
 from vegetation.photo import photo_picture  # noqa: E402
 from vegetation.forest import ForestAtlas, ForestBark, ForestStone, Moss, paint_forest_atlas, paint_forest_bark, paint_forest_stone  # noqa: E402
 from vegetation.colour import linear_to_srgb, srgb_to_linear  # noqa: E402
@@ -437,6 +437,15 @@ PROPS = {
                         'materials': [('bark', lambda seed: photo_picture('palm_tree_bark'))],
                         'markers': [('bark_tile', [0.0, 0.0, 0.0], 13.0), ('bark_tile_up', [0.0, 0.0, 0.0], 26.0)],
                         'seeds': {'shape': 67, 'paint': 69}},
+    # Lichen at the Demon Shaft's walls' and pillars' feet (the owner, 2026-12-13: lichen rather than grass), a fringe rule laying it over
+    # each of its grass cards in their place from the picture's foot, the dense edge, up the band: foliose rosettes of rounded lobes in
+    # patches on the stone (LichenLayer), in the picture's grey-green, 0.04 off the card (the "moss" marker; its x unused). Its mesh, a
+    # short length of tube, is never drawn.
+    'lichen_fringe': {'build': lambda seed: (lambda mesh, note: ([mesh], note))(*rope_length()),
+                      'materials': [('lichen', lambda seed: paint_lichen_layer(seed, LichenLayer()))],
+                      'cutout': {'lichen'},
+                      'markers': [('moss', [1.0, 0.0, 0.0], 0.04)],
+                      'seeds': {'shape': 71, 'paint': 73}},
     'trunk': {'build': lambda seed: (lambda mesh, note: ([mesh], note))(*rope_length()),
               'materials': [('bark', lambda seed: paint_bark_relief(seed, NORUNE_BARK)), ('moss', lambda seed: paint_moss_layer(seed, MossLayer()))],
               'cutout': {'moss'},
@@ -482,7 +491,11 @@ GAME_PROP_MEAN = {
     'forest_trunk': ('model_bark_color.png', (52, 44, 26)),
     'forest_branch': ('model_bark_color.png', (43, 34, 21)),
     'sign_moss': ('model_moss_color.png', (47, 61, 26)),  # no picture of its own: the moss on Matataki's trunks' feet, as trunk_matataki's
-    'moss_mat': ('model_moss_color.png', (85, 84, 37)),  # e02t01's third picture's moss over the eaves, its opaque texels
+    'moss_mat': ('model_moss_color.png', (85, 84, 37)),
+    # The Demon Shaft's grass picture's lower half, its opaque texels (60, 69, 48), a little darker: lit in the shaft's warm light over the
+    # game's dark painting, the owner's look of 2026-12-13 took a sage (80, 90, 64) down to this, its wall about as dark as the game's, and
+    # then about 5% greener.
+    'lichen_fringe': ('model_lichen_color.png', (54, 66, 44)),  # e02t01's third picture's moss over the eaves, its opaque texels
     # The palms' trunk strips between the crown's green at their tops and the shade painted at their feet (v 0.15 to 0.8).
     'palm_trunk_coconut': ('model_bark_color.png', (180, 165, 130)),
     'palm_trunk_date': ('model_bark_color.png', (194, 176, 129)),

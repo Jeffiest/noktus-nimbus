@@ -215,6 +215,19 @@ TEST_F(WorldVegetation, ACrownRuleMayGroupItsPlantsByTheirCorners) {
     }
 }
 
+TEST_F(WorldVegetation, AFringeRuleIsItsOwnKind) {
+    nlohmann::json grass = Crown("textures/atlas", {0.0, 0.5, 1.0, 1.0});
+    grass["fringe"] = true;
+    Use(nlohmann::json::array({grass, Crown("textures/atlas", {0.0, 0.0, 0.5, 0.5})}));
+    auto rules = crowns::Rules();
+    ASSERT_EQ(rules.size(), 2u);
+    EXPECT_TRUE(rules[0].fringe);
+    EXPECT_FALSE(rules[1].fringe) << "false where left out";
+    grass["mat"] = true;
+    Use(nlohmann::json::array({grass}));
+    EXPECT_TRUE(crowns::Rules().empty()) << "fringe or mat, not both";
+}
+
 TEST_F(WorldVegetation, ABadRegionOrOverlappingRegionsAreRefusedWhole) {
     Use(nlohmann::json::array({Crown("textures/atlas", {0.5, 0.0, 0.4, 0.5})}));
     EXPECT_TRUE(crowns::Rules().empty()) << "its corners out of order";

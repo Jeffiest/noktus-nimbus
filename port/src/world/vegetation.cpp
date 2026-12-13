@@ -143,6 +143,16 @@ void Load() {
                         throw std::runtime_error(std::format("{}: a rule is one of each_card, poles, trunk, rock, bark, overgrown and mat", rule.picture));
                     }
                 }
+                if (row.contains("fringe")) {
+                    const Json &fringe = native_config::At(row, "fringe");
+                    if (!fringe.is_boolean()) {
+                        throw std::runtime_error(std::format("{}: fringe must be true or false", rule.picture));
+                    }
+                    rule.fringe = fringe.get<bool>();
+                    if (rule.fringe && (rule.poles || rule.each_card || rule.trunk || rule.rock || rule.bark || rule.overgrown || rule.mat)) {
+                        throw std::runtime_error(std::format("{}: a rule is one of each_card, poles, trunk, rock, bark, overgrown, mat and fringe", rule.picture));
+                    }
+                }
                 if (row.contains("moss")) {
                     const Json &moss = native_config::At(row, "moss");
                     if (!rule.bark) {
@@ -164,10 +174,10 @@ void Load() {
                     native_config::NoteUnknown(moss, {"way", "thick", "edge"}, "crowns.moss.");
                     rule.moss = place;
                 }
-                if (rule.by_corners && (rule.each_card || rule.poles || rule.trunk || rule.rock || rule.bark || rule.overgrown || rule.mat)) {
-                    throw std::runtime_error(std::format("{}: by_corners is a crown's, not with each_card, poles, trunk, rock, bark, overgrown or mat", rule.picture));
+                if (rule.by_corners && (rule.each_card || rule.poles || rule.trunk || rule.rock || rule.bark || rule.overgrown || rule.mat || rule.fringe)) {
+                    throw std::runtime_error(std::format("{}: by_corners is a crown's, not with each_card, poles, trunk, rock, bark, overgrown, mat or fringe", rule.picture));
                 }
-                native_config::NoteUnknown(row, {"picture", "region", "model", "only_joining", "by_corners", "each_card", "poles", "trunk", "rock", "bark", "moss", "overgrown", "mat"}, "crowns.");
+                native_config::NoteUnknown(row, {"picture", "region", "model", "only_joining", "by_corners", "each_card", "poles", "trunk", "rock", "bark", "moss", "overgrown", "mat", "fringe"}, "crowns.");
                 read.push_back(std::move(rule));
             }
         }

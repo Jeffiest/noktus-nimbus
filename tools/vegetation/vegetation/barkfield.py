@@ -240,3 +240,87 @@ def paint_moss_layer(seed: int, kind: MossLayer, width: int = 1024, height: int 
     normal_out = np.concatenate([normal * 0.5 + 0.5, alpha[..., None]], -1)
     orm = np.stack([occlusion, np.full_like(alpha, kind.roughness), np.zeros_like(alpha), alpha], -1)
     return Picture(color_out.astype(np.float32), normal_out.astype(np.float32), orm.astype(np.float32))
+
+
+@dataclass
+class LichenLayer:
+    """Lichen as a layer of its own, cut out where it isn't (its alpha), as MossLayer is: foliose rosettes on stone, each a ring of rounded,
+    crinkled lobes lying flat with raised rims and veins out from its heart, overlapping where they grow together; a granular crust of
+    smaller ones and specks between; thick at its foot (the picture's top row, v 0) and breaking up towards a ragged edge, none past 0.85."""
+    light: tuple[int, int, int] = (150, 158, 122)  # the lobes' rims, in the light
+    dark: tuple[int, int, int] = (28, 32, 22)      # deep under the lobes
+    cover: float = 0.65                            # how much of it the lichen covers where densest
+    reach: float = 0.8                             # how far up it the ragged edge reaches, about
+    roughness: float = 0.95
+
+
+def _rosettes(rng: np.random.Generator, size: int, cells: int, rows: int) -> tuple[np.ndarray, np.ndarray]:
+    """Foliose rosettes over size by rows (a share of size up), tiling round: one jittered in each cell (cells round), its scalloped edge of
+    its own lobes, its height a flat plate rising to its lobes' rims and veined out from its heart; the tallest at each texel, and how far in
+    from its rosette's edge each texel is (0 outside, 1 at its heart)."""
+    cell = size / cells
+    up = max(1, int(round(rows / cell)))
+    jit = (rng.random((up, cells, 2)) - 0.5) * 0.8
+    radius = (0.45 + 0.5 * rng.random((up, cells))).astype(np.float32)
+    lobes = rng.integers(6, 12, (up, cells))
+    phase = (rng.random((up, cells)) * 2.0 * math.pi).astype(np.float32)
+    ys, xs = np.mgrid[0:rows, 0:size].astype(np.float32) / cell
+    iy, ix = np.floor(ys).astype(int), np.floor(xs).astype(int)
+    height = np.zeros((rows, size), np.float32)
+    inside = np.zeros((rows, size), np.float32)
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            cy, cx = iy + dy, ix + dx
+            wy, wx = np.clip(cy, 0, up - 1), cx % cells
+            py = cy + 0.5 + jit[wy, wx, 0]
+            px = cx + 0.5 + jit[wy, wx, 1]
+            ddx, ddy = xs - px, ys - py
+            d = np.hypot(ddx, ddy)
+            theta = np.arctan2(ddy, ddx)
+            k = lobes[wy, wx]
+            scallop = 0.78 + 0.22 * np.abs(np.cos(0.5 * k * theta + phase[wy, wx])) ** 0.5  # its lobes' rounded margins
+            r = radius[wy, wx] * scallop
+            t = d / np.maximum(r, 1e-3)                                     # 0 at its heart, 1 at its edge
+            lobe_t = np.abs(np.sin(0.5 * k * theta + phase[wy, wx]))       # 0 down a lobe's middle, 1 between lobes
+            plate = 0.55 + 0.25 * t ** 3 + 0.05 * np.cos(t * 9.0) * (1.0 - t) - 0.15 * (1.0 - lobe_t) * (1.0 - t)  # rims, rings, veins
+            here = np.where(t < 1.0, plate * (0.75 + 0.25 * radius[wy, wx]), 0.0)
+            height = np.maximum(height, here)
+            inside = np.maximum(inside, np.clip(1.0 - t, 0.0, 1.0))
+    return height, inside
+
+
+def paint_lichen_layer(seed: int, kind: LichenLayer, width: int = 1024, height: int = 1024) -> Picture:
+    """A layer of lichen (LichenLayer), width round by height up: its colour, alpha (cut out at 0.5), normal map and occlusion, from one
+    heightfield of rosettes in two sizes and a granular crust."""
+    rng = np.random.default_rng(seed)
+
+    def noise(cells: int, octaves: int = 3) -> np.ndarray:
+        step = width // height
+        return (0.5 + 0.5 * _fbm(rng, width, cells, cells, octaves))[::step, :][:height]
+
+    big, big_in = _rosettes(rng, width, 9, height)
+    small, small_in = _rosettes(rng, width, 26, height)
+    crust = (_domes(rng, width, 160, 1.0)[:height] if width == height else _domes(rng, width, 160, 1.0)[::width // height, :])
+    ys = np.mgrid[0:height, 0:width][0].astype(np.float32) / height
+    edge = (kind.reach - ys) / kind.reach + (noise(4) - 0.5) * 0.9 + (noise(14) - 0.5) * 0.4
+    cover = kind.cover * np.clip(edge * 1.6, 0.0, 1.0) * np.clip((0.85 - ys) / 0.05, 0.0, 1.0)
+    patches = 0.6 * noise(6) + 0.4 * noise(18)  # where it grows: patches with the stone between
+    keep_big = patches < cover * 0.75
+    keep_small = 0.5 * patches + 0.5 * noise(30) < cover * 0.85
+    relief = np.maximum(np.where(keep_big, big, 0.0), np.where(keep_small, small * 0.8, 0.0))
+    specks = np.where((crust > 0.75) & (noise(20) < cover * 0.8), 0.35 * crust, 0.0)
+    relief = np.maximum(relief, specks).astype(np.float32)
+    alpha = (relief > 0.2).astype(np.float32)
+    relief = np.where(alpha > 0, relief + 0.05 * (noise(200, 2) - 0.5), 0.0).astype(np.float32)
+    light = srgb_to_linear(np.array(kind.light) / 255.0)
+    dark = srgb_to_linear(np.array(kind.dark) / 255.0)
+    occlusion = _horizon_occlusion(relief, 0.02 * width, reach=(1, 2, 4, 8))
+    tone = np.clip(0.25 + 0.75 * relief + 0.15 * (noise(40, 2) - 0.5), 0.0, 1.0)
+    colour = dark + (light - dark) * tone[..., None]
+    colour = colour * (1.0 + 0.25 * (noise(7, 2) - 0.5)[..., None] * np.array([0.5, 0.2, -0.6]))  # here yellower, there greyer
+    colour = colour * (0.4 + 0.6 * occlusion)[..., None]
+    normal = relief_normal(_blur_wrap(relief, 1), 0.02 * width)
+    color_out = np.concatenate([linear_to_srgb(np.clip(colour, 0, 1)), alpha[..., None]], -1)
+    normal_out = np.concatenate([normal * 0.5 + 0.5, alpha[..., None]], -1)
+    orm = np.stack([occlusion, np.full_like(alpha, kind.roughness), np.zeros_like(alpha), alpha], -1)
+    return Picture(color_out.astype(np.float32), normal_out.astype(np.float32), orm.astype(np.float32))

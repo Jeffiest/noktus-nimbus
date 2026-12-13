@@ -86,6 +86,11 @@
             "type": "boolean",
             "default": false
           },
+          "fringe": {
+            "description": "Each of its parts (its triangles joined by their corners: a card of growth at a wall's or a pillar's foot) kept as the game draws it and grown from its dense edge (where the picture's v is highest): a model with a \"moss\" node its layer laid over the part from that edge, on both its faces, thick there and cut at 0.85 of the way across, as a mat rule lays its moss; else the model (a tuft about a unit tall, laid as an each_card model is) standing straight up along that edge triangle by triangle, as tall as 0.7 of the band on a part standing up and 0.35 on one lying flat, which also has a sparser row of smaller tufts 0.4 of the band out, spaced 0.6 of their size apart. Not with each_card, poles, trunk, rock, bark, overgrown or mat. False if left out.",
+            "type": "boolean",
+            "default": false
+          },
           "moss": {
             "description": "A bark rule's: where the game's picture of its parts has moss, thickest where its uv that way (way) is thick, running out at edge on either side of it (a band from a trunk's foot up it: way v; a strip along one side of a branch: way u).",
             "type": "object",

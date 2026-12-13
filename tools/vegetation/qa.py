@@ -42,7 +42,8 @@ ROLES = {
     'forest_branch': ('Material carrier, never drawn', 50),
     'rock': ('Material carrier, never drawn', 50),  # a rock rule's rocks are the game's made finer at run time, sixteen triangles a triangle
     'sign_moss': ('Material carrier, never drawn', 50),  # an overgrown rule's shell is built over the sign at run time
-    'moss_mat': ('Material carrier, never drawn', 50),  # a mat rule's moss is laid over the game's cards at run time
+    'moss_mat': ('Material carrier, never drawn', 50),
+    'lichen_fringe': ('Material carrier, never drawn', 50),  # a fringe rule's lichen is laid over the game's cards at run time  # a mat rule's moss is laid over the game's cards at run time
     'palm_trunk_coconut': ('Material carrier, never drawn', 50),
     'palm_trunk_date': ('Material carrier, never drawn', 50),
 }

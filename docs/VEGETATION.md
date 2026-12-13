@@ -276,6 +276,27 @@ from whichever end of it lies higher (moss grows down from an eave or a ridge; t
 and across it at the same scale, the world length its v span runs, so the cushions stay round on a long eave. The trunks' carpet of moss
 (`MossLayer`) in the picture's yellow-olive, (85, 84, 37).
 
+## The Demon Shaft's lichen
+
+The Demon Shaft paints its walls' and pillars' feet with growth (`d07m01`'s sixteenth picture, its lower half, and its copy `s5101`'s
+thirteenth in the scene `s51`): cards up the walls, the picture's dense edge (its highest v) at the floor and fading up about a metre, and
+cards lying round their feet, fading out about two, many joined in strips round a pillar's foot or a wall's corner. A `fringe` rule keeps
+the game's cards and lays lichen over each (the owner, 2026-12-13: lichen rather than grass) as a mat rule lays its moss (`crowns::MatMoss`
+with `from_high_v`: on both its faces, standing 0.04 off, thick at the picture's dense edge whichever way up the card lies, cut at 0.85 of
+the way across, its picture across it at the same scale). The lichen (`props/lichen_fringe`, `LichenLayer`, `paint_lichen_layer`, 1,024 a
+side) is a cut-out layer of foliose rosettes, each a ring of rounded lobes lying flat with raised rims and veins from its heart, in two
+sizes, overlapping where they grow together, with a granular crust between, in patches with the stone showing through, thick at its foot
+and breaking up to a ragged edge; (54, 66, 44), the game's picture's grey-green (60, 69, 48) a little darker and greener, so a wall lit
+in the shaft's warm light over the game's dark painting is about as dark as the game's (the owner's look, 2026-12-13, took a paler sage
+down and about 5% greener). About 0.25 ms more on the first floor's starting room, on the RTX
+3070 at 1080p.
+
+A fringe rule's model without a `moss` marker stands tufts instead (`crowns::FringeTufts`): a model about a unit tall, laid as an `each_card`
+model is, straight up along each card's dense edge triangle by triangle (a strip's tufts follow its turns), as tall as `kFringeUpright`
+(0.7) of the band on a card standing up and `kFringeFlat` (0.35) on one lying down, where a second row 0.7 as large and half as many stands
+0.4 of the band out; `kFringeSpacing` (0.6) of their size apart, a short stretch its share by chance, each placed and sized a little apart by
+a hash of where it stands. None ships one yet.
+
 ## Matataki's signs
 
 Moss grows over Matataki's signs (the owner's item 10), the game's boards and their lettering kept, a carpet of it as the owner's reference
@@ -495,6 +516,10 @@ them, the same way):
 - `overgrown` (false if left out): each group of its cards (boxes overlapping, only with its own rule's) whose uvs span 0.9 of its region
   each way kept as the game draws it and overgrown with its model's moss from its top down, as far as its `moss` marker's x (units), in
   the material its y names, standing off by its size ("Matataki's signs"). Not with `each_card`, `poles`, `trunk`, `rock` or `bark`.
+- `fringe` (false if left out): each of its parts (a card of growth at a wall's or a pillar's foot) kept as the game draws it and grown
+  from its dense edge (its highest v): a model with a `moss` marker its layer laid over it from there as a mat rule's is; else the model
+  (a tuft about a unit tall, laid as an `each_card` model is) standing up along that edge and, on a part lying flat, in a sparser row
+  further out ("The Demon Shaft's lichen"). Not with `each_card`, `poles`, `trunk`, `rock`, `bark`, `overgrown` or `mat`.
 - `mat` (false if left out): each of its parts (a card of moss over an eave, a wall's top) drawn as its model's moss in its place, on both
   its faces, down its own v from its higher end, in the material its `moss` marker names, standing off by its size ("Matataki's moss
   mats"). Not with

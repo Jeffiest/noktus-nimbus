@@ -64,6 +64,12 @@ struct Rule {
     bool                 overgrown = false;    /**< Each group of its cards (boxes overlapping, as a plant's, only with its own rule's) whose
                                                     uvs span its region whole (a sign's board, its lettering) kept as the game draws it,
                                                     overgrown with its model's moss from its top down (OvergrownMoss). */
+    bool                 fringe = false;       /**< Each of its parts (its triangles joined by their corners: a card of growth at a wall's or a
+                                                    pillar's foot) kept as the game draws it and grown from its dense edge (the picture's
+                                                    highest v): with a "moss" marker, its model's layer (lichen) laid over it as a mat rule's
+                                                    is, from that edge (MatMoss); else its model (a tuft about a unit up y, laid as an
+                                                    each_card model is) standing upright along that edge, and on a card lying flat a sparser
+                                                    row further out (FringeTufts). */
     bool                 mat = false;          /**< Each of its parts (its triangles joined by their corners: a card of moss over an eave, a
                                                     wall's top) drawn as its model's moss instead, laid as the game's picture runs (MatMoss),
                                                     standing off it by the moss marker's size. */
@@ -185,6 +191,18 @@ struct RockPart {
     std::vector<std::array<float, 4>> colours;
 };
 
+/** A fringe rule's tufts on one part (Rule::fringe): each a card standing straight up the world from its foot, as tall as the model is laid
+ *  (its length), across it a way of its own. Triangle by triangle (a part may be a strip of cards round a pillar's foot or a wall's corner):
+ *  along its stretch of the part's dense edge (its two corners within 0.15 of the part's v's span of its highest v), the band's extent away
+ *  from it there (the part's v's span at the triangle's world units per v) setting their size: kFringeUpright of it where the triangle stands
+ *  up (a wall's grass, the band running up it), kFringeFlat where it lies down (an apron round a foot), where a second row stands 0.4 of the
+ *  band out, smaller and half as many. kFringeSpacing of their size apart, a short stretch's share by chance, each placed and sized a little
+ *  apart by a hash of where it is. None for a part of fewer than three corners or no v's span; none on a triangle of no such stretch. */
+inline constexpr float kFringeUpright = 0.7f;
+inline constexpr float kFringeFlat = 0.35f;
+inline constexpr float kFringeSpacing = 0.6f;
+std::vector<Card> FringeTufts(const RockPart &part);
+
 /** Rock parts made finer, in one mesh: each triangle cut into 4^levels, each point rounded a little towards its corners' tangent planes
  *  (Phong tessellation, 0.12 of the way) and pushed along the part's smoothed normal there by a rugged noise of its place (a fourteenth of
  *  the part's size at most), so neighbouring triangles agree and the rock keeps its shape;
@@ -243,10 +261,10 @@ data::pack_models::Primitive OvergrownMoss(std::span<const RockPart> parts, cons
 /** A mat rule's part (Rule::mat) as moss in its place, in one mesh: each of its triangles on both its faces, each standing standoff off its
  *  own side (the game draws its cards from either side, many facing into the wall or roof they lie on); its picture down it across its own
  *  v, 0 at whichever end of it lies higher in the world (moss grows down from an eave, a wall's top, a ridge; the game lays these cards
- *  either way up) to 1 at the other, cut at 0.85 (a skirt's picture runs out there), and across it at the same scale, the world length its
- *  v span runs (along each face's level way, or a face lying flat along the part's principal axis). Shaded as the game's part is, where it
- *  is. No material. */
-data::pack_models::Primitive MatMoss(const RockPart &part, float standoff);
+ *  either way up; from_high_v: at its picture's highest v, a fringe's dense edge, its foot) to 1 at the other, cut at 0.85 (a skirt's picture
+ *  runs out there), and across it at the same scale, the world length its v span runs (along each face's level way, or a face lying flat along
+ *  the part's principal axis). Shaded as the game's part is, where it is. No material. */
+data::pack_models::Primitive MatMoss(const RockPart &part, float standoff, bool from_high_v = false);
 
 /** A tree's crown cards' box, in the piece's space, and the rule they're of; for an each_card rule, all its cards in the piece, each; for a
  *  poles rule, its parts' poles. */

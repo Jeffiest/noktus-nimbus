@@ -312,6 +312,65 @@ TEST(Crowns, PalmsCloseTogetherStayApartByTheirCorners) {
     EXPECT_EQ(SplitCards(merged, rules, Picture).size(), 1u) << "by their boxes, one wide tree";
 }
 
+// A card of grass as two triangles: its corners a, b along its dense edge (v 1, the picture's foot) and c, d across the band from them (v
+// 0.5), u 0 to 1 along it.
+dc::game::crowns::RockPart GrassCard(std::array<float, 3> a, std::array<float, 3> b, std::array<float, 3> c, std::array<float, 3> d) {
+    dc::game::crowns::RockPart part;
+    part.positions = {a, b, c, a, c, d};
+    part.uvs = {{0.0f, 1.0f}, {1.0f, 1.0f}, {1.0f, 0.5f}, {0.0f, 1.0f}, {1.0f, 0.5f}, {0.0f, 0.5f}};
+    return part;
+}
+
+// A fringe's tufts stand straight up along a card's dense edge, sized to the band: on a wall's card one row at its foot; on a card lying
+// flat a second, sparser row of smaller tufts out across the band.
+TEST(Crowns, AFringeStandsTuftsAlongItsDenseEdge) {
+    using dc::game::crowns::FringeTufts;
+    // Up a wall: its foot along x at y 0, the band 10 high.
+    const auto wall = FringeTufts(GrassCard({0, 0, 0}, {20, 0, 0}, {20, 10, 0}, {0, 10, 0}));
+    ASSERT_FALSE(wall.empty());
+    const float size = dc::game::crowns::kFringeUpright * 10.0f;
+    const float wanted = 20.0f / (dc::game::crowns::kFringeSpacing * size);
+    EXPECT_GE(static_cast<float>(wall.size()), std::floor(wanted));
+    EXPECT_LE(static_cast<float>(wall.size()), std::floor(wanted) + 1.0f);
+    for (const auto &tuft : wall) {
+        EXPECT_FLOAT_EQ(tuft.from[1], 0.0f) << "at the wall's foot";
+        EXPECT_NEAR(tuft.from[2], 0.0f, 1e-4f);
+        EXPECT_GE(tuft.from[0], 0.0f);
+        EXPECT_LE(tuft.from[0], 20.0f);
+        EXPECT_FLOAT_EQ(tuft.to[0], tuft.from[0]) << "straight up";
+        EXPECT_FLOAT_EQ(tuft.to[2], tuft.from[2]);
+        EXPECT_GE(tuft.to[1] - tuft.from[1], 0.8f * size - 1e-4f);
+        EXPECT_LE(tuft.to[1] - tuft.from[1], 1.2f * size + 1e-4f);
+        EXPECT_NEAR(tuft.across[1], 0.0f, 1e-6f) << "turned about the up axis";
+    }
+    // Lying flat: its dense edge along x at z 0, the band running out to z 20.
+    const auto apron = FringeTufts(GrassCard({0, 0, 0}, {20, 0, 0}, {20, 0, 20}, {0, 0, 20}));
+    ASSERT_GT(apron.size(), 1u);
+    std::size_t out = 0;
+    for (const auto &tuft : apron) {
+        EXPECT_FLOAT_EQ(tuft.from[1], 0.0f) << "on the ground";
+        EXPECT_GT(tuft.to[1], tuft.from[1]) << "standing up off it";
+        out += tuft.from[2] > 1.0f;
+    }
+    EXPECT_GT(out, 0u) << "a row out across the band";
+    EXPECT_LT(out, apron.size() - out) << "sparser than the one at its edge";
+    dc::game::crowns::RockPart flat_v = GrassCard({0, 0, 0}, {20, 0, 0}, {20, 10, 0}, {0, 10, 0});
+    for (auto &uv : flat_v.uvs) {
+        uv[1] = 1.0f;
+    }
+    EXPECT_TRUE(FringeTufts(flat_v).empty()) << "no span of v: no way the band runs";
+    // A strip of two cards round a corner (an L at a pillar's foot): its tufts along each card's foot, none cut across the corner.
+    dc::game::crowns::RockPart corner = GrassCard({0, 0, 0}, {20, 0, 0}, {20, 10, 0}, {0, 10, 0});
+    const dc::game::crowns::RockPart side = GrassCard({20, 0, 0}, {20, 0, 20}, {20, 10, 20}, {20, 10, 0});
+    corner.positions.insert(corner.positions.end(), side.positions.begin(), side.positions.end());
+    corner.uvs.insert(corner.uvs.end(), side.uvs.begin(), side.uvs.end());
+    const auto round = FringeTufts(corner);
+    ASSERT_FALSE(round.empty());
+    for (const auto &tuft : round) {
+        EXPECT_TRUE(std::abs(tuft.from[2]) < 1e-3f || std::abs(tuft.from[0] - 20.0f) < 1e-3f) << "on one of the two feet";
+    }
+}
+
 // An upright card from (x, 0, z) along (dx, 0, dz), 1.5 high, on the atlas's crown.
 void Upright(dc::render::Draw3DVisual &visual, float x, float z, float dx, float dz) {
     const auto first = static_cast<std::uint32_t>(visual.vertices.size());
@@ -1147,6 +1206,12 @@ TEST(Crowns, AMatCardIsMossAsItsPictureRuns) {
     ASSERT_FALSE(other.indices.empty());
     for (std::size_t i = 0; i < other.positions.size(); i++) {
         EXPECT_NEAR(other.uvs[i][1], (10.0f - other.positions[i][2]) / 10.0f, 0.02f) << "thick at its higher edge whichever way its picture runs";
+    }
+    // A fringe's (from_high_v): thick at its picture's highest v whichever end lies higher, the turned card's lower edge (z 0).
+    const auto fringe = dc::game::crowns::MatMoss(turned, 0.05f, true);
+    ASSERT_FALSE(fringe.indices.empty());
+    for (std::size_t i = 0; i < fringe.positions.size(); i++) {
+        EXPECT_NEAR(fringe.uvs[i][1], fringe.positions[i][2] / 10.0f, 0.02f) << "thick at its picture's dense edge";
     }
 }
 
