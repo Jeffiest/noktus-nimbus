@@ -140,6 +140,10 @@ Before finalizing any asset, run an automated Blender `bmesh` validation pass an
   model's cache misses a triangle (a leaf card's 2.0 is its least, its four corners shared with no other). Not `gltfpack`'s quantization
   or compression, which the game can't read (section 4). (Cut-out leaves discard in the shader, which keeps most GPUs from rejecting hidden
   pixels early, so the overdraw order pays only once foliage has a depth pre-pass.)
+* **Blender's check:** `blender --background --factory-startup --python tools/vegetation/blender_qa.py` imports each model as Blender reads
+  it and checks each mesh with bmesh: no loose vertices, no faces of no area, no face twice; a closed prop (the chain's links, a log with
+  its cut ends) welded at its seams has every edge shared by two faces and every face facing outwards. Cards, strips and open tubes are
+  open by design. Run with Blender 3.4 on 2026-12-12: every model passes.
 * **The pack's check:** `python3 tools/vegetation/qa.py` reports each model's levels against its role's budget, its cache misses, degenerate triangles,
   its materials (`metallicFactor` 0, foliage `MASK` at 0.5) and the forest's leaf colours against the game's; it exits 1 on a failure.
   The generator drops triangles of no area as it writes a mesh.

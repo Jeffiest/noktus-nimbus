@@ -7,6 +7,7 @@ python3 tools/vegetation/generate.py                   # into port/datapacks/hig
 python3 tools/vegetation/generate.py --gallery DIR     # and a preview of each plant into DIR
 python3 tools/vegetation/generate.py --match-colours   # only scale the leaf pictures to the game's colours (GAME_LEAF_MEAN, GAME_LEAF_PLACES)
 python3 tools/vegetation/qa.py                         # check the pack against docs/HIGH_DETAIL_MESHES.md
+blender --background --factory-startup --python tools/vegetation/blender_qa.py   # and each mesh's topology, in Blender
 ```
 
 Needs Python 3.10+, numpy and Pillow.
