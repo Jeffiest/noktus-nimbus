@@ -38,6 +38,13 @@ KINDS = {
                        'crown': Crown(lobes=(8, 10), height=1.1, cards=600), 'trunk': (1.2, 0.18, 0.45), 'round': True,
                        'seeds': {'leaves': 41, 'bark': 43, 'crown': 47}},
     'broadleaf': {'leaves': Leaves(), 'bark': Bark(), 'crown': Crown(), 'seeds': {'leaves': 7, 'bark': 3, 'crown': 11}},
+    # Matataki's trees (the "ha" frames' cards over the "ki", "cube3" and "obj3" trunks, picture e02b02's fourth): one solid crown fitted
+    # to the game's, broad at its foot and narrowing up it as the game's cone of cards does, its limbs grown from the game's trunk, in the
+    # picture's own dark greens. (Laid card by card, as the forest's canopy, its masses stood out past the crown at the cards' angles.)
+    'matataki_tree': {'leaves': Leaves(), 'bark': Bark(light=(70, 62, 46), dark=(28, 24, 18), moss=(52, 62, 34)),
+                      'crown': Crown(lobes=(11, 12), lobe_size=(0.4, 0.56), height=1.3, base=0.0, cards=1020, cone=0.45, foot=6,
+                                     foot_reach=0.68, heart=0.45, sides=4, steps=5),
+                      'seeds': {'leaves': 61, 'bark': 63, 'crown': 67}},
     'shrub': {
         'leaves': Leaves(light=(62, 80, 40), dark=(18, 28, 12), vein=(76, 92, 50), length=(0.15, 0.21), width=0.48, per_twig=(13, 17),
                      forks=(3, 4), hue_spread=0.06, micro_shadow=0.5),
@@ -369,6 +376,7 @@ GAME_LEAF_MEAN = {
     'leafy_vine': ('crown_leaves_color.png', (62, 88, 57)),
     'canopy': ('crown_leaves_color.png', (21, 48, 7)),
     'billboard_tree': ('crown_leaves_color.png', (73, 101, 59)),  # the billboard's crown, its picture's opaque texels below its trunk
+    'matataki_tree': ('crown_leaves_color.png', (32, 42, 23)),  # its crown's two regions of e02b02's fourth
 }
 
 

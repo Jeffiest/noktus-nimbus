@@ -29,6 +29,9 @@ class Crown:
     root: float = 0.3                     # where the limbs start, up the crown's height from its underside
     lobe_tone: tuple[float, float] = (0.7, 1.05)  # how dark and light a lobe's leaves are made
     cone: float = 0.0                     # 0 a rounded crown; towards 1 a cone, narrowing to a point (a conifer-like shrub)
+    foot: int = 3                         # a cone's lobes in a ring at its foot,
+    foot_reach: float = 0.55              # how far out (of its half width)
+    heart: float = 0.0                    # a lobe this size in the middle of its foot (hiding where a game's trunk ends), none at 0
     sides: int = 6                        # a limb's sides
     steps: int = 7                        # its rings along it, less one
     twig_sides: int = 4                   # a twig's sides
@@ -100,9 +103,11 @@ def crown(seed: int, kind: Crown, cells: list[tuple[float, float, float, float]]
             tapered.append((np.array([at[0] * narrow, at[1], at[2] * narrow]), size * (1.0 - 0.55 * kind.cone * up)))
         tapered.append((np.array([0.0, kind.base + 0.9 * kind.height, 0.0]), 0.18))
         # And a ring at its foot, so its leaves come down to the ground with no stem showing.
-        for k in range(3):
-            a = 2 * math.pi * (k + rng.uniform(0.0, 0.3)) / 3
-            tapered.append((np.array([0.55 * math.cos(a), kind.base + 0.12 * kind.height, 0.55 * math.sin(a)]), 0.42))
+        for k in range(kind.foot):
+            a = 2 * math.pi * (k + rng.uniform(0.0, 0.3)) / kind.foot
+            tapered.append((np.array([kind.foot_reach * math.cos(a), kind.base + 0.12 * kind.height, kind.foot_reach * math.sin(a)]), 0.42))
+        if kind.heart > 0.0:
+            tapered.append((np.array([0.0, kind.base + 0.1 * kind.height, 0.0]), kind.heart))
         lobes = tapered
     # Each lobe its own tone, the crown's light and dark patches: higher lobes lighter, lower and some at random darker.
     tones = [float(np.clip(kind.lobe_tone[0] + (kind.lobe_tone[1] - kind.lobe_tone[0]) * (0.55 * rng.random() + 0.45 * np.clip((at[1] - kind.base) / kind.height, 0, 1)),

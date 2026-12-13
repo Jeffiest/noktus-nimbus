@@ -22,7 +22,7 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
 - High Detail Meshes reaches the title screen's demo, which showed the game's flat plants: Wise Owl Forest's ferns, canopy and vines,
   and the tree house's ferns and canopy, are the new ones there too, and so are the forest's last floor's. The tree house's canopy and
   ferns keep its own colours, greyer overhead and a brighter green below.
-- High Detail Meshes: Matataki's trees have crowns of real leaf masses and ferns at their feet, as the tree house's, and the single
+- High Detail Meshes: Matataki's trees have whole crowns of real leaves, shaped as the game's, and ferns at their feet, and the single
   trees it drew as flat pictures (seen from Georama) are whole trees with trunks.
 - High Detail Meshes: the Treant's grove has the new plants, green while it lives and withered, dry and brown before.
 - High Detail Meshes: Matataki's rope handrails are real ropes, sagging between their posts, rather than flat pictures.

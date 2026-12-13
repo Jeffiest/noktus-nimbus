@@ -141,7 +141,7 @@ stems from the ground (no trunk of the game's: its own limbs). 992 triangles at 
 
 Matataki's bushes are rounder: the same generator's domes (no cone) in the game's own colours, `jungle_shrub` (its yellow-olive bushes)
 and `hedge` (its olive hedge bands, fitted along them, thin as they're low), each under 1,000 triangles (its trees' dark leaves, a
-`dark_bush` once, are the tree house's canopy: "Matataki's trees").
+`dark_bush` once, are its own crown: "Matataki's trees").
 The shrubs' leaf pictures are 512 a side (the trees' 1,024).
 
 ## Palms and rosettes
@@ -221,14 +221,17 @@ their own (`COLOR_0`, darker than painted, as the forest's cards are):
 
 ## Matataki's trees
 
-Its trees' leaves (the `ha` frames of its tree pieces) are the tree house's atlas laid out alike (`e02b02`'s fourth): their canopy band
-and their big hanging crown each the tree house's canopy laid along each card (`crown_tree_house.gltf`), their fern fronds its fern, the
-band's colour the tree house's ((36, 47, 26) against its (37, 48, 26)). Its single trees the game draws on one card (the `ki5x`
-billboards, seen from Georama; the tree house's distant trees the same picture) are a whole tree (`vegetation/billboard_tree`): a crown
-broad and low, its own trunk from the ground into it (a part of `lod0`, in its bark, so the tree's box fitted to the card's holds it, the
-trunk the lower 43% as the card's is), standing as wide as the card both ways (its `round` marker: on one flat card a model with it is
-fitted to the card's width across both ways, as a `leaves` model is), in the billboard's own greens, (73, 101, 59). 2,000 triangles near,
-702 far (Georama's view).
+Its trees' leaves (the `ha` frames of its tree pieces) are the tree house's atlas laid out alike (`e02b02`'s fourth). Their canopy band
+and their big hanging crown are one crown (`vegetation/matataki_tree`), fitted to the game's cards' box over its trunk: the broad-leaved
+crown narrowing up it as the game's cone of cards does (its `cone` 0.45), a ring of six lobes broad at its foot (`foot`, `foot_reach`) and
+a lobe in the middle of its foot (`heart`) hiding the flat fins where the game's trunk ends, its limbs grown from the game's trunk, in its
+two regions' own dark greens, (32, 42, 23); 3,000 triangles near. (Laid card by card, as the forest's canopy, its leaf masses stood out
+past the crown at the cards' angles, the owner's report of 2026-12-12.) Their fern fronds are the tree house's fern. Its single trees the
+game draws on one card (the `ki5x` billboards, seen from Georama; the tree house's distant trees the same picture) are a whole tree
+(`vegetation/billboard_tree`): a crown broad and low, its own trunk from the ground into it (a part of `lod0`, in its bark, so the tree's
+box fitted to the card's holds it, the trunk the lower 43% as the card's is), standing as wide as the card both ways (its `round` marker:
+on one flat card a model with it is fitted to the card's width across both ways, as a `leaves` model is), in the billboard's own greens,
+(73, 101, 59). 2,000 triangles near, 702 far (Georama's view).
 
 ## The Treant's grove
 
