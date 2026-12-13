@@ -293,7 +293,9 @@ bool GiveLampFlame(const float *middle, float scale, float fog, float seen_throu
     }
     const float size = scale * kLampFlame;
     const float foot[3] = {middle[0], middle[1] - kFlameFoot * size, middle[2]};
-    return GiveFlameAt(middle, foot, kFlameHeight * size, kFlameWidth * size, fog, FlameGlow(), seen_through);
+    // Seen through no more than its own lamp's glass, about as wide as its flame: the game's offset (15 units on Gaffer's wagons, for its
+    // halo sprite) let the flame through the wagon's canvas behind it too (the owner's report, 2026-12-12).
+    return GiveFlameAt(middle, foot, kFlameHeight * size, kFlameWidth * size, fog, FlameGlow(), std::min(seen_through, kFlameWidth * size));
 }
 
 bool GiveCandleFlame(const float *position, float half_width, float half_height) {

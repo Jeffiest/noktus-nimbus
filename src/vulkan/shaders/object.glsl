@@ -22,7 +22,7 @@ layout(set = 0, binding = 1) uniform Object {
     vec4 sway_now;        // with kObjectSway: how far its top goes now, in the object; the height it sways from
     vec4 sway_before;     // the frame before's; how tall it is above that
     vec4 sway_more;       // the wind's time now and the frame before, seconds; its flutter now and the frame before, in the object
-    vec4 surface;         // with kObjectSpecular: its highlights' strength, its roughness
+    vec4 surface;         // with kObjectSpecular: its highlights' strength, its roughness; z its lift towards the eye (MeshDraw::lift)
 } object;
 
 const uint kObjectLit = 1u;

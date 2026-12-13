@@ -366,6 +366,13 @@ struct MeshDraw {
      */
     bool                 thin = false;
     /**
+     * Drawn nearer the eye than it stands by this much, in the world's units, along each vertex's own line of sight, so it lands where it
+     * would on the screen but in front of a surface it lies on and dips into by less (ivy bent round a trunk the game drew with a few
+     * flat sides): in the scene's own view only (lit, through the scene's projection), not its reflections or the sun's shadows; less of it
+     * within six times the lift of the eye, none within twice. 0 as it stands.
+     */
+    float                lift = 0.0f;
+    /**
      * A band where one ground's picture reaches over its neighbour's across the edge between them (Wise Owl Forest's grass and its paths' dirt),
      * drawn with a line that wanders rather than a fade: its vertices' alpha how far across the band a place is (1 on the edge, 0 at the band's far
      * side), world_u and world_v where it is in the world, in the world's units. A noise there moves the line: 1 the side that reaches further where

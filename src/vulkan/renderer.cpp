@@ -5204,6 +5204,7 @@ private:
         object.detail[3] = Pathed(draw) ? kPathReach * (host_.world_units_per_metre > 0.0f ? host_.world_units_per_metre : 1.0f) : 0.0f;
         object.surface[0] = draw.specular;
         object.surface[1] = std::clamp(draw.roughness, 0.0f, 1.0f);
+        object.surface[2] = std::max(draw.lift, 0.0f);
         if (const std::optional<SwayNow> sway = SwayFor(tick, draw, transform)) {
             object.flags |= kObjectSway | (draw.sway.leaves ? kObjectSwayLeaves : 0u) | (draw.sway.strand_cells > 0 ? kObjectSwayStrands : 0u);
             object.sway_now[0] = sway->bend_now.x;

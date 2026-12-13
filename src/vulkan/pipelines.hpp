@@ -92,7 +92,7 @@ struct ObjectConstants {
     float         sway_now[4];         // with kObjectSway: how far its top goes now, in the object; the height it sways from
     float         sway_before[4];      // the frame before's; how tall it is above that
     float         sway_more[4];        // the wind's time now and the frame before, seconds; its flutter now and the frame before, in the object
-    float         surface[4];          // with kObjectSpecular: its highlights' strength, its roughness
+    float         surface[4];          // with kObjectSpecular: its highlights' strength, its roughness; then its lift (MeshDraw::lift)
 };
 static_assert(sizeof(ObjectConstants) <= kObjectStride);
 

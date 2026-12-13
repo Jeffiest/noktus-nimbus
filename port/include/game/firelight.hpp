@@ -101,7 +101,8 @@ bool GiveFlame(const float *middle, float scale, float fog, bool glows = false);
  * @param middle The halo's middle, in the world.
  * @param scale The halo's scale, as DrawFire was given it.
  * @param fog How much of it the fog leaves, 0 to 1.
- * @param seen_through How far towards the eye the game drew its halo in front of the flame.
+ * @param seen_through How far towards the eye the game drew its halo in front of the flame; the flame is seen through no more than its own
+ *        width of what stands there (its lamp's glass).
  */
 bool GiveLampFlame(const float *middle, float scale, float fog, float seen_through);
 

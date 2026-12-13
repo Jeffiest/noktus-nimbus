@@ -39,7 +39,12 @@ std::array<float, 3> Cross(const std::array<float, 3> &a, const std::array<float
     return {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
 }
 
+// How much nearer the eye a wrapping strand is drawn (render::foliage::Lift), in the game's units: 15 cm, enough that the forest's ivy
+// stays whole in front of its trunks' bark, little enough that the plants at their feet still stand in front of it (2026-12-12).
+constexpr float kStrandLift = 1.5f;
+
 // DC_CROWNS_TRACE=1: each piece's crowns, where they're found and how they're fitted.
+
 bool Tracing() {
     static const bool tracing = [] {
         const char *value = std::getenv("DC_CROWNS_TRACE");
@@ -515,6 +520,13 @@ public:
                 std::optional<render::foliage::Thin> thin;
                 if (tree.made->thin) {
                     thin.emplace(); // a vine or moss in the occlusion's depth darkened the rock behind it in blocks (the owner, 2026-12-09)
+                }
+                // A strand bent round the trunk it lies on (ivy) dips into the game's few-sided trunk where it bulges past the bend; drawn
+                // nearer the eye by a little, it stays in front of the bark (the owner's report, 2026-12-12). The trunks are in other models
+                // than the ivy, out of reach as it's built.
+                std::optional<render::foliage::Lift> lift;
+                if (tree.made->wraps) {
+                    lift.emplace(kStrandLift);
                 }
                 for (const StrandDraw &strand : tree.strands) {
                     // Its leaves each flutter of themselves in the wind, its stems still (fixed to the trunks and lines the game's cards are).

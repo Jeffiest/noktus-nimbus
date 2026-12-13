@@ -146,6 +146,17 @@ void main() {
     } else if ((object.flags & kObjectOccluded) != 0u) {
         v_cluster = clip.xyw; // its eye distance alone, for ambient occlusion, in a frame without lights
     }
+    // Lifted (MeshDraw::lift), in the scene's own view: its depth as if it stood that much nearer along its line of sight, where it lands on the
+    // screen kept; after its place in the eye's space above, so its light is where it stands. Less of it close to the eye, none within twice
+    // the lift, so nothing near is lifted past the near plane.
+    if (object.surface.z > 0.0 && (object.flags & kObjectInScene) != 0u && (object.flags & kObjectClipped) == 0u && clip.w > 0.0) {
+        const vec4  eye = point_lights.inverse_projection * clip;
+        const vec3  at = eye.xyz / eye.w;
+        const float distance = length(at);
+        const float lift = object.surface.z * smoothstep(2.0 * object.surface.z, 6.0 * object.surface.z, distance);
+        const vec4  nearer = point_lights.projection * vec4(at * ((distance - lift) / distance), 1.0);
+        clip.z = nearer.z / nearer.w * clip.w;
+    }
     // Ground cells reach the same screen edge through different transforms: snapping closes the seams between them.
     if (clip.w != 0.0) {
         vec2 ndc = clip.xy / clip.w;

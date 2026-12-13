@@ -341,7 +341,10 @@ them, the same way):
   kept out of ambient occlusion's depth, which took a vine for a wall and darkened the rock behind it (`render::foliage::Thin`,
   `MeshDraw::thin`); a `wraps` marker for an `each_card` model laid on a trunk (the forest's ivy, 1.4): its x bent round a cylinder
   behind the card, touching it down its middle, of its size times half the card's width, so its sides follow the bark round rather than
-  standing off it as the game's flat card does. A plant standing in for one of the game's billboards (a card turned to face the eye) stands as its frame does, never
+  standing off it as the game's flat card does. Where the game's few-sided trunk bulges past that cylinder the leaves would dip into the
+  bark, so a wrapping strand is drawn 15 cm nearer the eye along each vertex's line of sight (`render::foliage::Lift`, Noktus's
+  `MeshDraw::lift`: its depth only, where it lands on the screen kept, in the scene's own view), in front of the bark but behind the
+  plants at the trunk's foot; the trunks are in other models than the ivy, out of reach as it's built. A plant standing in for one of the game's billboards (a card turned to face the eye) stands as its frame does, never
   turning with the camera (`render::StandInMatrixScope`).
 - **The game's greens:** the generator scales each Wise Owl Forest plant's leaf picture, in linear light, so its opaque texels' mean is
   that of the game's card it stands in for (`generate.py`'s `GAME_LEAF_MEAN`, measured from the disc's pictures and kept as numbers;

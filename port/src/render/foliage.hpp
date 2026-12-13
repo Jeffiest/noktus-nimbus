@@ -57,4 +57,19 @@ private:
 /** Whether the surface being drawn is thin (Thin). */
 bool InThin();
 
+/** Around a strand's draws that lie on a surface (ivy on a trunk): drawn this much nearer the eye (Noktus's MeshDraw::lift). Restored after. */
+class Lift {
+public:
+    explicit Lift(float by);
+    ~Lift();
+    Lift(const Lift &) = delete;
+    Lift &operator=(const Lift &) = delete;
+
+private:
+    float previous;
+};
+
+/** How much nearer the surface being drawn is drawn (Lift), in the world's units; 0 outside one. */
+float Lifted();
+
 } // namespace dc::render::foliage

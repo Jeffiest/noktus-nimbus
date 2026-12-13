@@ -10,6 +10,7 @@ namespace {
 bool g_foliage = false; // game thread
 bool g_volume = false;  // game thread
 bool g_thin = false;    // game thread
+float g_lift = 0.0f;    // game thread
 
 } // namespace
 
@@ -55,6 +56,18 @@ Thin::~Thin() {
 
 bool InThin() {
     return g_thin;
+}
+
+Lift::Lift(float by) : previous(g_lift) {
+    g_lift = by;
+}
+
+Lift::~Lift() {
+    g_lift = previous;
+}
+
+float Lifted() {
+    return g_lift;
 }
 
 } // namespace dc::render::foliage
