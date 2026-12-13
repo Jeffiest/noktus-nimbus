@@ -28,6 +28,16 @@ from vegetation.barkfield import BarkRelief, MossLayer, paint_bark_relief, paint
 from vegetation.forest import ForestAtlas, ForestBark, ForestStone, Moss, paint_forest_atlas, paint_forest_bark, paint_forest_stone  # noqa: E402
 from vegetation.colour import linear_to_srgb, srgb_to_linear  # noqa: E402
 
+# Norune's and Matataki's round trunks' bark (the trunk and trunk_matataki props), their crowns' limbs in it too: the same relief, painted
+# from the same seed (its noises the same at any size, its shading near it), so a limb leaves its trunk in the same bark.
+NORUNE_BARK, NORUNE_BARK_SEED = BarkRelief(), 37
+MATATAKI_BARK, MATATAKI_BARK_SEED = BarkRelief(light=(96, 86, 60), dark=(22, 19, 12)), 47
+
+
+def paint_wood(seed: int, kind, size: int):
+    """A crown's limbs' bark: a relief's (BarkRelief, a round trunk's) or the ridged bark's (Bark)."""
+    return paint_bark_relief(seed, kind, size=size) if isinstance(kind, BarkRelief) else bark(seed, kind, size=size)
+
 ROOT = Path(__file__).resolve().parents[2]
 PACK = ROOT / 'port' / 'datapacks' / 'high_detail_meshes'
 
@@ -40,16 +50,17 @@ KINDS = {
     'billboard_tree': {'leaves': Leaves(), 'bark': Bark(light=(70, 62, 46), dark=(28, 24, 18), moss=(52, 62, 34)),
                        'crown': Crown(lobes=(8, 10), height=1.1, cards=600), 'trunk': (1.2, 0.18, 0.45), 'round': True,
                        'seeds': {'leaves': 41, 'bark': 43, 'crown': 47}},
-    # Norune's trees (their crowns' limbs in the bark of their round trunks' bark's colours, so they leave the trunk as one).
-    'broadleaf': {'leaves': Leaves(), 'bark': Bark(light=(126, 116, 76), dark=(38, 34, 22), moss=(96, 106, 40)), 'crown': Crown(),
-                  'seeds': {'leaves': 7, 'bark': 3, 'crown': 11}},
+    # Norune's trees (their crowns' limbs in their round trunks' bark, so they leave the trunk as one).
+    'broadleaf': {'leaves': Leaves(), 'bark': NORUNE_BARK, 'crown': Crown(),
+                  'seeds': {'leaves': 7, 'bark': NORUNE_BARK_SEED, 'crown': 11}},
     # Matataki's trees (the "ha" frames' cards over the "ki", "cube3" and "obj3" trunks, picture e02b02's fourth): one solid crown fitted
     # to the game's, broad at its foot and narrowing up it as the game's cone of cards does, its limbs grown from the game's trunk, in the
-    # picture's own dark greens. (Laid card by card, as the forest's canopy, its masses stood out past the crown at the cards' angles.)
-    'matataki_tree': {'leaves': Leaves(), 'bark': Bark(light=(70, 62, 46), dark=(28, 24, 18), moss=(52, 62, 34)),
+    # picture's own dark greens, its limbs in its round trunks' bark. (Laid card by card, as the forest's canopy, its masses stood out past
+    # the crown at the cards' angles.)
+    'matataki_tree': {'leaves': Leaves(), 'bark': MATATAKI_BARK,
                       'crown': Crown(lobes=(11, 12), lobe_size=(0.4, 0.56), height=1.3, base=0.0, cards=1020, cone=0.45, foot=6,
                                      foot_reach=0.68, heart=0.45, sides=4, steps=5),
-                      'seeds': {'leaves': 61, 'bark': 63, 'crown': 67}},
+                      'seeds': {'leaves': 61, 'bark': MATATAKI_BARK_SEED, 'crown': 67}},
     'shrub': {
         'leaves': Leaves(light=(62, 80, 40), dark=(18, 28, 12), vein=(76, 92, 50), length=(0.15, 0.21), width=0.48, per_twig=(13, 17),
                      forks=(3, 4), hue_spread=0.06, micro_shadow=0.5),
@@ -255,7 +266,7 @@ def make(name: str, kind: dict, out: Path) -> dict:
     folder = out / 'vegetation' / name
     folder.mkdir(parents=True, exist_ok=True)
     leaves = leaf_clusters(kind['seeds']['leaves'], kind['leaves'], size=kind.get('leaf_size', 1024))
-    wood = bark(kind['seeds']['bark'], kind['bark'], size=512)
+    wood = paint_wood(kind['seeds']['bark'], kind['bark'], 512)
     materials = [
         gltf.Material('leaves', leaves, cutout=True, double_sided=True, foliage=True, transmission=0.35),
         gltf.Material('bark', wood, cutout=False, double_sided=False),
@@ -349,17 +360,17 @@ PROPS = {
     # 0.5), a trunk rule rounding each up to where it parts into the branches inside its crown: our own bark as Norune's, darker and lower
     # in contrast, its moss greener.
     'trunk_matataki': {'build': lambda seed: (lambda mesh, note: ([mesh], note))(*rope_length()),
-                       'materials': [('bark', lambda seed: paint_bark_relief(seed, BarkRelief(light=(96, 86, 60), dark=(22, 19, 12)))),
+                       'materials': [('bark', lambda seed: paint_bark_relief(seed, MATATAKI_BARK)),
                                      ('moss', lambda seed: paint_moss_layer(seed, MossLayer(moss=(70, 92, 34), dark=(16, 24, 8))))],
                        'cutout': {'moss'},
                        # Its trunks some three times as thick as Norune's: its bark's plates and its moss larger.
                        'markers': [('bark_tile', [0.0, 0.0, 0.0], 14.0), ('moss', [20.0, 1.0, 0.0], 0.15)],
-                       'seeds': {'shape': 45, 'paint': 47}},
+                       'seeds': {'shape': 45, 'paint': MATATAKI_BARK_SEED}},
     'trunk': {'build': lambda seed: (lambda mesh, note: ([mesh], note))(*rope_length()),
-              'materials': [('bark', lambda seed: paint_bark_relief(seed, BarkRelief())), ('moss', lambda seed: paint_moss_layer(seed, MossLayer()))],
+              'materials': [('bark', lambda seed: paint_bark_relief(seed, NORUNE_BARK)), ('moss', lambda seed: paint_moss_layer(seed, MossLayer()))],
               'cutout': {'moss'},
               'markers': [('bark_tile', [0.0, 0.0, 0.0], 7.0), ('moss', [9.0, 1.0, 0.0], 0.08)],
-              'seeds': {'shape': 31, 'paint': 37}},
+              'seeds': {'shape': 31, 'paint': NORUNE_BARK_SEED}},
 }
 
 
@@ -398,6 +409,11 @@ GAME_PROP_MEAN = {
     'rope_rail': ('model_rope_color.png', (79, 70, 54)),  # the hanging rope's arch (e02t01's third, its bottom left), its opaque texels
     'rope_strand': ('model_rope_color.png', (96, 93, 77)),  # the rope strips (e02t01's third, its top left), their opaque texels
 }
+
+
+# The crowns whose limbs are in a round trunk's bark (NORUNE_BARK, MATATAKI_BARK), their bark picture matched to that trunk's colour
+# (GAME_PROP_MEAN), so a limb leaving its trunk is the trunk's colour.
+LIMB_BARK_OF = {'broadleaf': 'trunk', 'matataki_tree': 'trunk_matataki'}
 
 
 # A prop's other pictures' colours (sRGB, their opaque texels' mean), as GAME_PROP_MEAN's first: the trunks' moss, the game's trunks' mossy
@@ -525,6 +541,9 @@ def match_game_colours(out: Path, names) -> None:
             print(name, 'leaves', scale_to_mean(folder / file, target, folder / file), 'aimed at', tuple(round(c, 1) for c in target))
         else:
             file = GAME_LEAF_FILE[name]
+        if name in LIMB_BARK_OF:
+            target = GAME_PROP_MEAN[LIMB_BARK_OF[name]][1]
+            print(name, 'limbs', scale_to_mean(folder / 'crown_bark_color.png', target, folder / 'crown_bark_color.png'), 'the trunk\'s', target)
         for place, value in GAME_LEAF_PLACES.get(name, {}).items():
             colour, drop, others = place_value(value)
             own = place_picture(file, place)
@@ -743,7 +762,7 @@ def main() -> int:
             from PIL import Image
             args.gallery.mkdir(parents=True, exist_ok=True)
             leaves = leaf_clusters(kind['seeds']['leaves'], kind['leaves'], size=512)
-            wood = bark(kind['seeds']['bark'], kind['bark'], size=256)
+            wood = paint_wood(kind['seeds']['bark'], kind['bark'], 256)
             leaf_mesh, limb_mesh, _ = crown(kind['seeds']['crown'], kind['crown'], leaves.notes['rects'], 0)
             parts = [(leaf_mesh.arrays(), leaves.color, leaves.normal, True), (limb_mesh.arrays(), wood.color, None, False)]
             Image.fromarray(render(parts, [0, 1.2, 4.6], [0, 1.0, 0])).save(args.gallery / f'{name}.png')

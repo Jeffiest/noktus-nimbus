@@ -112,6 +112,15 @@ def check(folder: Path, game_means: dict, game_places: dict, file: str = 'crown.
             mean = rgba[..., :3][rgba[..., 3] > 127].mean(0)
             if float(np.abs(mean - np.asarray(other_target)).max()) > 2.0:
                 failures.append(f'{name}/{other}: colour {tuple(int(round(v)) for v in mean)} off its target {other_target}')
+    import generate
+    if name in generate.LIMB_BARK_OF and (folder / 'crown_bark_color.png').exists():
+        # A crown's limbs in its round trunks' bark, on the trunk's colour.
+        target = generate.GAME_PROP_MEAN[generate.LIMB_BARK_OF[name]][1]
+        rgba = np.asarray(Image.open(folder / 'crown_bark_color.png').convert('RGBA'))
+        mean = rgba[..., :3][rgba[..., 3] > 127].mean(0)
+        line += f'; limbs {tuple(int(round(v)) for v in mean)} aimed at {target}'
+        if float(np.abs(mean - np.asarray(target)).max()) > 2.0:
+            failures.append(f'{name}/crown_bark_color.png: colour {tuple(int(round(v)) for v in mean)} off its trunk\'s {target}')
     for place, value in game_places.get(name, {}).items():
         # A place's copy (generate.GAME_LEAF_PLACES): the plant's glTF but for its leaf picture and the markers it leaves out, that picture
         # on the place's colour.

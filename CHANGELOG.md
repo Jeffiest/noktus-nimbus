@@ -31,7 +31,8 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
 - High Detail Meshes: Norune's fences round its houses are split-rail fences of rough round logs, lashed with rope at their posts,
   rather than flat boards, and so are the fences it drew as flat pictures, along the windmill's hill and round the mayor's grounds.
 - High Detail Meshes: Norune's and Matataki's tree trunks are round, Matataki's branches too, rather than a few flat sides, in a bark of
-  our own with deep winding furrows, laid at its real size, and moss climbing their feet as the originals' do.
+  our own with deep winding furrows, laid at its real size, the branches inside their crowns in the same bark, and moss climbing their
+  feet as the originals' do.
 - High Detail Meshes: Norune's and Matataki's trees' leaves (the tree house's distant trees too) are a little brighter, and Wise Owl Forest's
   hanging moss a little darker, nearer the original's.
 - High Detail Meshes: Wise Owl Forest's great trees have bark painted anew at four times the detail, deep-fissured, with its bands and

@@ -124,7 +124,8 @@ before as it was then, for the anti-aliasing's motion. `DC_SWAY=0` holds them st
   higher ones lighter, for the crown's light and dark patches. Occlusion deeper in, lower down and in the creases between lobes; a tenth of
   the cards deep inside its upper part, dark, seen through its gaps. 1,000 cards (2,000 triangles) at `lod0`, 400 at `lod1`.
 - **Limbs** (`lodN_limbs`, where the tree's own trunk isn't found): tapered from a root inside the crown's lower middle, up and then out
-  to each lobe, a twig on into it, all within the leaves; bark painted ridged and mossy.
+  to each lobe, a twig on into it, all within the leaves; in Norune's round trunks' bark (`BarkRelief`, the trunk prop's own relief and
+  seed, so the same picture; matched to the trunk's colour, `LIMB_BARK_OF`), round each limb once and along it in its own girths.
 - **Lobes:** each an empty node named `lobe`, its translation the lobe's middle and its scale its size, for limbs grown at run time.
 - Leaves 2,000 triangles at `lod0`, 800 at `lod1`; its own limbs 880 and 240; limbs grown from a trunk 84 triangles a lobe (840 for its ten
   lobes). A tree may take up to 3,000.
@@ -224,8 +225,9 @@ their own (`COLOR_0`, darker than painted, as the forest's cards are):
 Its trees' leaves (the `ha` frames of its tree pieces) are the tree house's atlas laid out alike (`e02b02`'s fourth). Their canopy band
 and their big hanging crown are one crown (`vegetation/matataki_tree`), fitted to the game's cards' box over its trunk: the broad-leaved
 crown narrowing up it as the game's cone of cards does (its `cone` 0.45), a ring of six lobes broad at its foot (`foot`, `foot_reach`) and
-a lobe in the middle of its foot (`heart`) hiding the flat fins where the game's trunk ends, its limbs grown from the game's trunk, in its
-two regions' own dark greens, (32, 42, 23) (a twentieth brighter in play, `OWNER_LEAF_SHADE`); 3,000 triangles near. (Laid card by card,
+a lobe in the middle of its foot (`heart`) hiding the flat fins where the game's trunk ends, its limbs grown from the game's trunk in its
+round trunks' bark (`MATATAKI_BARK`), in its two regions' own dark greens, (32, 42, 23) (a twentieth brighter in play,
+`OWNER_LEAF_SHADE`); 3,000 triangles near. (Laid card by card,
 as the forest's canopy, its leaf masses stood out past the crown at the cards' angles, the owner's report of 2026-12-12.) Their fern
 fronds are the tree house's fern. Its single trees the game draws on one card (the `ki5x` billboards, seen from Georama; the tree house's
 distant trees the same picture) are a whole tree (`vegetation/billboard_tree`): a crown broad and low, its own trunk from the ground into
@@ -341,8 +343,9 @@ the generator's `PROPS`, `tools/vegetation/vegetation/props.py`, coloured to the
   end of it stands against, a stub on its trunk or a branch on its parent, so trees at heights of their own in one piece each have theirs),
   cut there, standing that far off the bark, its picture round it as the bark's and up it from the tree's foot to the skirt's top; 9 units
   for Norune, standing 0.08 off. The game's triangles
-  are still the tree's trunk, so the crown's limbs grow from the tube's top as from the game's, in the crown's own bark (the broad-leaved
-  crown's painted in the trunk's mean colour, so they leave it as one). A part whose bark follows neither way along its axis closely (a
+  are still the tree's trunk, so the crown's limbs grow from the tube's top as from the game's, in the crown's own bark, the trunk's
+  relief painted from its seed and matched to its colour (`NORUNE_BARK`, `MATATAKI_BARK`, `LIMB_BARK_OF`), so they leave it as one.
+  A part whose bark follows neither way along its axis closely (a
   stub shorter than it's wide, its axis across it) stays as the game drew it, the plant's other parts tubes. About 220 triangles a trunk;
   Norune facing its trees costs about 0.03 ms more on an RTX 3070 at 1080p (measured with fifteen sides). Matataki's trees (`ki`, `cube3`,
   `obj3`, on the tree house's bark strip, e02b02's fourth, u 0 to 0.125, v 0 to 0.5) are their trunk and branches in one part: a part that
