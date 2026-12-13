@@ -264,6 +264,54 @@ TEST(Crowns, JoiningCardsAndFlatLiesAreLeft) {
     EXPECT_FALSE(flat.strips[0].stood_in);
 }
 
+// Palms close together (Muska Lacka's): each crown's fronds one piece, joined at their hub, reaching into the other's box. A by_corners rule
+// takes each piece as a plant of its own, where overlapping boxes made them one; a curling frond (only_joining) over both joins the nearer.
+TEST(Crowns, PalmsCloseTogetherStayApartByTheirCorners) {
+    std::vector<Rule> rules = {{.picture = "textures/atlas", .region = {0.5f, 0.0f, 1.0f, 0.5f}, .model = "palm.gltf", .by_corners = true},
+                               {.picture = "textures/atlas", .region = {0.0f, 0.5f, 0.25f, 0.75f}, .model = "palm.gltf", .only_joining = true}};
+    // A crown at x = 0 and another at x = 6: four fronds from each hub, 4 long, so their boxes overlap between x 2 and 4.
+    const auto palms = [] {
+        dc::render::Draw3DVisual visual;
+        for (const float hub : {0.0f, 6.0f}) {
+            for (const float way : {-1.0f, 1.0f}) {
+                for (const float side : {-1.0f, 1.0f}) {
+                    const auto first = static_cast<std::uint32_t>(visual.vertices.size());
+                    const std::array<std::array<float, 3>, 3> corners = {{{hub, 10.0f, 0.0f}, {hub + way * 4.0f, 9.0f, side}, {hub + way * 4.0f, 8.0f, 0.0f}}};
+                    for (std::size_t c = 0; c < 3; c++) {
+                        gfx::Vertex3D vertex{};
+                        for (std::size_t a = 0; a < 3; a++) {
+                            vertex.position[a] = corners[c][a];
+                        }
+                        vertex.uv[0] = 0.6f + 0.1f * static_cast<float>(c);
+                        vertex.uv[1] = 0.1f * static_cast<float>(c);
+                        visual.vertices.push_back(vertex);
+                    }
+                    visual.indices.insert(visual.indices.end(), {first, first + 1, first + 2});
+                }
+            }
+        }
+        Triangle(visual, 3.6f, 8.5f, 0.0f); // a curling frond between them, nearer the second's middle
+        for (std::size_t v = visual.vertices.size() - 3; v < visual.vertices.size(); v++) {
+            visual.vertices[v].uv[1] += 0.55f;
+        }
+        visual.strips = {Strip(5, 0, static_cast<std::uint32_t>(visual.indices.size()))};
+        return visual;
+    };
+    dc::render::Draw3DVisual apart = palms();
+    auto trees = SplitCards(apart, rules, Picture);
+    ASSERT_EQ(trees.size(), 2u) << "two palms, not one";
+    std::ranges::sort(trees, {}, [](const auto &tree) { return tree.low[0]; });
+    EXPECT_FLOAT_EQ(trees[0].low[0], -4.0f);
+    EXPECT_FLOAT_EQ(trees[0].high[0], 4.0f) << "the first palm's fronds only";
+    EXPECT_FLOAT_EQ(trees[1].low[0], 2.0f);
+    EXPECT_FLOAT_EQ(trees[1].high[0], 10.0f);
+    EXPECT_EQ(trees[1].rule, 0) << "the crown's rule, the curling frond with it";
+
+    rules[0].by_corners = false;
+    dc::render::Draw3DVisual merged = palms();
+    EXPECT_EQ(SplitCards(merged, rules, Picture).size(), 1u) << "by their boxes, one wide tree";
+}
+
 // An upright card from (x, 0, z) along (dx, 0, dz), 1.5 high, on the atlas's crown.
 void Upright(dc::render::Draw3DVisual &visual, float x, float z, float dx, float dz) {
     const auto first = static_cast<std::uint32_t>(visual.vertices.size());
@@ -750,6 +798,12 @@ TEST(Crowns, ATiledBarkGoesRoundAWholeNumberOfTimesAndUpByLength) {
     // A thin one still goes round once.
     trunk.rings[0].radius = trunk.rings[1].radius = 0.1f;
     EXPECT_NEAR(dc::game::crowns::TrunkTubes(std::span(&trunk, 1), band, 5.0f).uvs[12][0], 1.0f, 1e-5f);
+    // A picture twice as tall as it's wide (a "bark_tile_up" marker, a photograph's): as far round, half as many up.
+    trunk.rings[0].radius = 2.0f;
+    trunk.rings[1].radius = 3.0f;
+    const auto tall = dc::game::crowns::TrunkTubes(std::span(&trunk, 1), band, 5.0f, 10.0f);
+    EXPECT_NEAR(tall.uvs[12][0], 3.0f, 1e-5f) << "round as before";
+    EXPECT_NEAR(tall.uvs[13][1], 2.5f, 1e-5f) << "25 units up over 10";
 }
 
 // A moss skirt: each tube from its foot up to the skirt's height above the tree's foot (the lowest ring of all), cut there, standing off the

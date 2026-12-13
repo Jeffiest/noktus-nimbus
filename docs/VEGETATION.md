@@ -53,8 +53,8 @@ With the pack on, each is drawn with a generated crown instead, at every level o
   there and back within it), in the trunk's vertices' colour, so they meet as one, and so a pack replacing that texture changes the
   limbs too (`pack_model_draw::Extra` with the game's texture). A tree without a trunk found keeps the model's own limbs. Only the
   frames of a model being loaded (`LoadMDSFile`, `BeginModel` to `Connect`) are joined so. A crown that grows from a hub (its model's
-  `hub` marker: a palm's fronds) is set with its hub on the highest tip of the tree's largest piece of trunk (its trunk, not a cluster
-  of fruit in its crown), each level moved so; with no trunk under it, it isn't one (the same picture's ground plants) and the plant
+  `hub` marker: a palm's fronds) is set with its hub on the highest tip of the tree's trunk (a trunk rule's part where there is one, else
+  its largest piece: its trunk, not a cluster of fruit in its crown), each level moved so; with no trunk under it, it isn't one (the same picture's ground plants) and the plant
   keeps the game's cards. It sways from its hub, held on its trunk, its hanging fronds' tips the most.
 - **Drawn with the piece** (`render::Draw3DStandIn`): while it draws, the piece's stood-in strips are left out and the crowns drawn at the
   piece's matrix, in its shadows too. Walking through the town, always at its nearest level; in Georama's view, a crown narrower than an
@@ -155,10 +155,17 @@ The shrubs' leaf pictures are 512 a side (the trees' 1,024).
 
 - **Palm:** a crown of feathered fronds (`paint_frond`: narrow leaflets angled up from a midrib both ways, shorter towards the tip, each one
   smooth shape round its own line, broad, its width reaching twice as far up and down the picture as across it, folded along its midvein) as
-  folded strips (a V, the leaflets angled up from the midrib), 20 to 24 of them arching out from the hub all round, the later ones younger
-  and more upright, each drooping to its tip under its own weight (`PalmCrown`), each its own shade. Its `hub` marker at its origin. 660
-  triangles at `lod0`, 196 at `lod1`. Queens' and Muska Lacka's palms, and Queens' harbour scenes' (`s33`, `s09`, their copies of its
-  picture). Not yet Muska Lacka's desert scene's (`s17`): its palms' cards overlap so that they're taken as one tree, far too wide.
+  folded strips (a shallow V, the leaflets angled up from the midrib), 18 to 22 of them arching out low from the hub all round, few of the
+  later, younger ones standing up, each drooping well below the hub under its own weight (`PalmCrown`), each its own shade: a broad umbrella
+  as the game's palms are (the owner's report of 2026-12-13: the first crowns read as small thin stars). Its `hub` marker at its origin,
+  and a `spread` marker of 1.35: a model's box taken as that many times smaller about its middle when it's fitted, so the crown reaches
+  that much past the game's cards each way (their wide cards fill their box to its edge, where a frond narrows to its tip). 600 triangles
+  at `lod0`, 182 at `lod1`. Queens' and Muska Lacka's palms, Queens' harbour scenes' (`s33`, `s09`, their copies of its
+  picture) and Muska Lacka's desert scene's (`s17`). Muska Lacka's palms stand close enough that their fronds reach into each other's: as
+  cards whose boxes overlap, two or three palms were taken as one tree, fitted as one crown far too wide on one trunk. Its rules are
+  `by_corners`: a palm's crown is its fronds joined at their corners (each palm's crown is one piece of 64 triangles meeting at its hub),
+  and a curling frond under it (`only_joining`) joins the crown whose middle is nearest. Each crown's hub is set on its trunk's top
+  (`Connect`): a trunk rule's tube where there is one (below), before a cluster of dates under the crown as large as the trunk.
 - **Rosette** (the agave): stiff blades (`paint_blade`: pointed, a pale edge and a darker heart) as folded strips from its heart on the
   ground, the outer ones low and long, the inner near upright and shorter (`Rosette`), each its own shade. 740 triangles at `lod0`, 216 at
   `lod1`. Muska Lacka's spiky plants, its desert scene's (`s17`) too.
@@ -434,6 +441,13 @@ the generator's `PROPS`, `tools/vegetation/vegetation/props.py`, coloured to the
   the crown, in their own bark (`props/trunk_matataki`, `BarkRelief` darker than Norune's and lower in contrast, its mean the strip's
   between its mossy foot and its crown's shade, (45, 38, 23)), laid larger (`bark_tile` 14: the trunks are some three times as thick), and
   skirted in a greener moss (47, 61, 26) to 20 units, standing 0.15 off.
+  The palms' trunks are tubes in a photographed palm's bark, no moss (`props/palm_trunk_coconut` and `props/palm_trunk_date`):
+  Queens' coconut palms (the strip on the right of `e03b01`'s eighth picture, u 0.75 to 1, and its copies in `s33` and `s09`) and Muska
+  Lacka's date palms (`e04b01`'s fourth, its right half, and `s17`'s copy). The bark is Poly Haven's Palm Tree Bark (CC0, the owner's
+  choice of 2026-12-13; `tools/vegetation/sources/palm_tree_bark`, its colour, normal and occlusion-roughness maps at 1,024 by 2,048),
+  sun-bleached and ringed where the old leaves were, laid at its real size: 13 units round (`bark_tile`) and 26 up (`bark_tile_up`, a
+  picture twice as tall as it's wide). Its colour is matched to each town's: the strips' between the crown's green at their tops and the
+  shade at their feet, (180, 165, 130) and (194, 176, 129).
 
 ## The document
 
@@ -458,6 +472,10 @@ them, the same way):
 - `region`: u0, v0, u1, v1 of the picture, v down it; two crowns' regions of one picture don't overlap.
 - `only_joining` (false if left out): its cards taken only where they join another rule's in one plant; a plant only of them stays the
   game's. Muska Lacka's curling frond, which its palms' crowns and its ground ferns both show, is so.
+- `by_corners` (false if left out): its plants are its cards joined by their corners (a palm's crown, its fronds meeting at its hub),
+  not those whose boxes overlap, so palms whose fronds reach into each other stay apart; an `only_joining` rule's card over such plants
+  joins the one whose middle is nearest ("Palms and rosettes"). Not with `only_joining`, `each_card`, `poles`, `trunk`, `rock`, `bark`,
+  `overgrown` or `mat`.
 - `each_card` (false if left out): each of its cards a plant of its own, the model (its own unit up y from 0 to 1 from its origin, x across
   the card against the way u grows, z = x cross y out of the face the card's picture reads from) laid along the card from its low v's end to
   its high v's, scaled alike by the card's length and bent along the curve through its chain's joints: a strand (a vine, a moss garland), a
@@ -485,8 +503,10 @@ them, the same way):
   where the picture's uv that way is t, running out towards e either side of it (a skirt's picture laid across it from t to e).
 - `model`: a glTF from the data's root, a pack's own, +y up: the node `lod0` (its leaves) at least; `lod1` if it has one; `lod0_limbs` and
   `lod1_limbs`, the limbs drawn where the tree's trunk isn't found; `lobe` markers for limbs grown from it, and the limbs' material that of
-  `lod0_limbs`; a `hub` marker for a crown set on its trunk's top; a `trunk` rule's `bark_tile` marker for its bark tiled at its real size
-  and its `moss` marker for a skirt of moss over its trunks' feet ("Round trunks"), a `bark` rule's
+  `lod0_limbs`; a `hub` marker for a crown set on its trunk's top, and with it a `spread` marker (its size a factor) for a crown fitted
+  that many times as large as the game's cards' box about its middle (a crown on a hub only: one standing on the ground would sink by as
+  much); a `trunk` rule's `bark_tile` marker for its bark tiled at its real size (a `bark_tile_up` marker for a picture taller than it's
+  wide, its size the units up the trunk) and its `moss` marker for a skirt of moss over its trunks' feet ("Round trunks"), a `bark` rule's
   for its moss's material and standoff (its x, the skirt's height, unused there but above 0 for the marker to count); a `leaves`
   marker for leaves that are strips radiating from its y axis
   (u across, v from tip to base), each swaying of itself ("Swaying"); a `hangs` marker for an `each_card` model whose +x is laid straight

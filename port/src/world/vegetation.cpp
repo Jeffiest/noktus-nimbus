@@ -66,6 +66,16 @@ void Load() {
                     }
                     rule.only_joining = joining.get<bool>();
                 }
+                if (row.contains("by_corners")) {
+                    const Json &corners = native_config::At(row, "by_corners");
+                    if (!corners.is_boolean()) {
+                        throw std::runtime_error(std::format("{}: by_corners must be true or false", rule.picture));
+                    }
+                    rule.by_corners = corners.get<bool>();
+                    if (rule.by_corners && rule.only_joining) {
+                        throw std::runtime_error(std::format("{}: a rule is by_corners or only_joining, not both", rule.picture));
+                    }
+                }
                 if (row.contains("each_card")) {
                     const Json &each = native_config::At(row, "each_card");
                     if (!each.is_boolean()) {
@@ -154,7 +164,10 @@ void Load() {
                     native_config::NoteUnknown(moss, {"way", "thick", "edge"}, "crowns.moss.");
                     rule.moss = place;
                 }
-                native_config::NoteUnknown(row, {"picture", "region", "model", "only_joining", "each_card", "poles", "trunk", "rock", "bark", "moss", "overgrown", "mat"}, "crowns.");
+                if (rule.by_corners && (rule.each_card || rule.poles || rule.trunk || rule.rock || rule.bark || rule.overgrown || rule.mat)) {
+                    throw std::runtime_error(std::format("{}: by_corners is a crown's, not with each_card, poles, trunk, rock, bark, overgrown or mat", rule.picture));
+                }
+                native_config::NoteUnknown(row, {"picture", "region", "model", "only_joining", "by_corners", "each_card", "poles", "trunk", "rock", "bark", "moss", "overgrown", "mat"}, "crowns.");
                 read.push_back(std::move(rule));
             }
         }

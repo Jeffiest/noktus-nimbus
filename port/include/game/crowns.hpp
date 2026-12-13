@@ -37,6 +37,10 @@ struct Rule {
     std::string          model; /**< A glTF from the data's root (a pack's), its nearest level the node "lod0", the next "lod1". */
     bool                 only_joining = false; /**< Its cards taken only where they join another rule's in one plant (a palm's curling
                                                     fronds, not the ground fern the same picture also makes). */
+    bool                 by_corners = false;   /**< Its plants its cards joined by their corners (a palm's crown, its fronds one piece
+                                                    meeting at its hub), not those whose boxes overlap: palms whose fronds reach into each
+                                                    other stay apart, each on its own trunk. An only_joining rule's cards over one (its
+                                                    curling fronds) join the nearest. */
     bool                 each_card = false;    /**< Each of its cards a plant of its own, its model (one unit up y from 0 to 1) laid along
                                                     the card (a strand: a vine, a moss garland, an ivy patch; a chain of cards a strand), all
                                                     of a piece's drawn as one mesh. */
@@ -153,8 +157,9 @@ std::vector<TrunkShape> TrunkBranches(std::span<const std::array<float, 3>> corn
  *  every part is shaded); a picture round each once (u), and up it (v, 0 at the trunk's foot, 1 at its crown) as far as the ring's place
  *  along the game's band of its picture (band: u0, v0, u1, v1, the rule's region), whichever way the band runs up the trunk. With a tile
  *  (units a side of a tiling picture), the picture laid at that size instead: round each tube a whole number of times as near it as its mean
- *  girth allows, up it by the way along it from the height of its foot. No material. */
-data::pack_models::Primitive TrunkTubes(std::span<const TrunkShape> trunks, const std::array<float, 4> &band, float tile = 0.0f);
+ *  girth allows, up it by the way along it from the height of its foot, tile_up units a picture up it where given (a picture taller than
+ *  it's wide), else tile. No material. */
+data::pack_models::Primitive TrunkTubes(std::span<const TrunkShape> trunks, const std::array<float, 4> &band, float tile = 0.0f, float tile_up = 0.0f);
 
 /** A trunk rule's skirt of moss (its model's "moss" marker): how far above the tree's foot it reaches, how far it stands off the bark, in
  *  which of the model's materials. */

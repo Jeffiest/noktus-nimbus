@@ -38,6 +38,10 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
 - High Detail Meshes: Wise Owl Forest's great trees have bark painted anew at four times the detail, deep-fissured, with its bands and
   strips of moss where the original's are, and the planks, log ends and bark beside it too.
 - High Detail Meshes: moss grows over the tops of Matataki's signs, their boards and lettering as the original's.
+- High Detail Meshes: Queens' and Muska Lacka's palm trunks are round, rather than a few flat sides, in a photographed palm's bark, ringed
+  where their old leaves were; their harbour and desert scenes' too.
+- High Detail Meshes reaches Muska Lacka's desert scene's palms.
+- High Detail Meshes: the palms' crowns are broad drooping umbrellas as the originals are, rather than small thin stars.
 - High Detail Meshes: plants out of view aren't drawn (their shadows still fall), about a tenth less GPU time in Wise Owl Forest.
 - High Detail Meshes: the yellow moss over Matataki's eaves and down its walls is a carpet of moss, not round leafy bushes sitting on the
   roofs.
@@ -57,6 +61,8 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
 
 ### Fixed
 
+- High Detail Meshes: Muska Lacka's palms that stand close together are each a palm on its own trunk, rather than two or three taken as
+  one wide crown.
 - High Detail Meshes: Wise Owl Forest's ivy no longer sinks into the trunks it climbs.
 - The lamps on Gaffer's wagons in Norune no longer show their flames through the canvas when seen from behind.
 - Towns no longer pop parts of themselves in as you walk and turn: the whole town is always drawn, Matataki's far side and Queens'

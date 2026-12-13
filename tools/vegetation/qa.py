@@ -43,6 +43,8 @@ ROLES = {
     'rock': ('Material carrier, never drawn', 50),  # a rock rule's rocks are the game's made finer at run time, sixteen triangles a triangle
     'sign_moss': ('Material carrier, never drawn', 50),  # an overgrown rule's shell is built over the sign at run time
     'moss_mat': ('Material carrier, never drawn', 50),  # a mat rule's moss is laid over the game's cards at run time
+    'palm_trunk_coconut': ('Material carrier, never drawn', 50),
+    'palm_trunk_date': ('Material carrier, never drawn', 50),
 }
 
 COMPONENT = {5120: 'b', 5121: 'B', 5122: 'h', 5123: 'H', 5125: 'I', 5126: 'f'}

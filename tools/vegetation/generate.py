@@ -25,6 +25,7 @@ from vegetation.canopy import CanopyPatch, canopy_patch, masses  # noqa: E402
 from vegetation.tree import Crown, _tube, crown  # noqa: E402
 from vegetation.props import Chain, Iron, Lashing, Log, Rope, Wood, chain, lashing, log, paint_iron, paint_log_end, paint_log_sides, paint_rope, rope_length  # noqa: E402
 from vegetation.barkfield import BarkRelief, MossLayer, paint_bark_relief, paint_moss_layer  # noqa: E402
+from vegetation.photo import photo_picture  # noqa: E402
 from vegetation.forest import ForestAtlas, ForestBark, ForestStone, Moss, paint_forest_atlas, paint_forest_bark, paint_forest_stone  # noqa: E402
 from vegetation.colour import linear_to_srgb, srgb_to_linear  # noqa: E402
 
@@ -103,7 +104,12 @@ KINDS['forest_bush'] = {'leaves': Leaves(light=(44, 78, 72), dark=(6, 16, 18), v
 # Wise Owl Forest's floor: a fern's clump of the same fronds arching from the ground (no hub: no trunk under it), and a rosette of broad
 # leaves; in the colours of the game's own pictures of them.
 PALMS = {
-    'palm': {'frond': Frond(), 'crown': PalmCrown(shade=(0.75, 1.0)), 'seeds': {'frond': 5, 'crown': 9}, 'hub': True},
+    # The palms' crowns as broad umbrellas, as the game's are (the owner's report, 2026-12-13: ours read as small thin stars): fronds a
+    # little wider and fuller, folded shallower, most arching out low and drooping well below the hub, few standing up; and laid a third
+    # wider than the game's cards ("spread"), whose wide cards fill their box to its edge where a frond's tip is narrow.
+    'palm': {'frond': Frond(leaflets=50, leaflet_width=0.022),
+             'crown': PalmCrown(fronds=(18, 22), length=(1.0, 1.15), width=0.58, rise=(0.25, 0.85), droop=0.95, fold=0.25, shade=(0.75, 1.0)),
+             'seeds': {'frond': 5, 'crown': 9}, 'hub': True, 'spread': 1.35},
     'fern': {'frond': Frond(light=(66, 88, 48), dark=(12, 26, 10), rib=(84, 100, 54), leaflets=20, leaflet_width=0.045, angle=0.65, droop=0.06,
                             pinnules=14, triangular=True, leaflet_jitter=0.12, roughness=0.8),
              'crown': PalmCrown(fronds=(7, 9), length=(0.9, 1.15), width=0.5, rise=(0.45, 0.95), droop=0.3, fold=0.15, segments=8, triangular=True,
@@ -258,7 +264,8 @@ def make_palm(name: str, kind: dict, out: Path) -> dict:
         notes[f'lod{level}'] = {'leaf_triangles': note['triangles']}
     # Its fronds are strips from its origin, each swaying of itself ("leaves").
     gltf.write(folder / 'crown.gltf', materials, levels,
-               markers=([('hub', [0.0, 0.0, 0.0], 1.0)] if kind['hub'] else []) + [('leaves', [0.0, 0.0, 0.0], 1.0)])
+               markers=([('hub', [0.0, 0.0, 0.0], 1.0)] if kind['hub'] else []) + [('leaves', [0.0, 0.0, 0.0], 1.0)] +
+               ([('spread', [0.0, 0.0, 0.0], kind['spread'])] if 'spread' in kind else []))
     return notes
 
 
@@ -417,6 +424,19 @@ PROPS = {
                  'cutout': {'moss'},
                  'markers': [('moss', [1.0, 0.0, 0.0], 0.05)],
                  'seeds': {'shape': 55, 'paint': 57}},
+    # Queens' and Muska Lacka's palms' trunks (the game's few-sided prisms on its trunk strips: e03b01's eighth, u 0.75 to 1; e04b01's fourth,
+    # its right half; their copies in s09, s33 and s17), a trunk rule rounding each into a tube in a photographed palm's bark (the owner's
+    # choice, 2026-12-13: Poly Haven's Palm Tree Bark, CC0, sources/palm_tree_bark), laid at its real size: 13 units (1.3 m) round
+    # ("bark_tile") and 26 up ("bark_tile_up"); its colour matched to each town's trunks (GAME_PROP_MEAN). No moss: a desert's and a
+    # harbour's. Its mesh, a short length of tube, is never drawn.
+    'palm_trunk_coconut': {'build': lambda seed: (lambda mesh, note: ([mesh], note))(*rope_length()),
+                           'materials': [('bark', lambda seed: photo_picture('palm_tree_bark'))],
+                           'markers': [('bark_tile', [0.0, 0.0, 0.0], 13.0), ('bark_tile_up', [0.0, 0.0, 0.0], 26.0)],
+                           'seeds': {'shape': 63, 'paint': 65}},
+    'palm_trunk_date': {'build': lambda seed: (lambda mesh, note: ([mesh], note))(*rope_length()),
+                        'materials': [('bark', lambda seed: photo_picture('palm_tree_bark'))],
+                        'markers': [('bark_tile', [0.0, 0.0, 0.0], 13.0), ('bark_tile_up', [0.0, 0.0, 0.0], 26.0)],
+                        'seeds': {'shape': 67, 'paint': 69}},
     'trunk': {'build': lambda seed: (lambda mesh, note: ([mesh], note))(*rope_length()),
               'materials': [('bark', lambda seed: paint_bark_relief(seed, NORUNE_BARK)), ('moss', lambda seed: paint_moss_layer(seed, MossLayer()))],
               'cutout': {'moss'},
@@ -463,6 +483,9 @@ GAME_PROP_MEAN = {
     'forest_branch': ('model_bark_color.png', (43, 34, 21)),
     'sign_moss': ('model_moss_color.png', (47, 61, 26)),  # no picture of its own: the moss on Matataki's trunks' feet, as trunk_matataki's
     'moss_mat': ('model_moss_color.png', (85, 84, 37)),  # e02t01's third picture's moss over the eaves, its opaque texels
+    # The palms' trunk strips between the crown's green at their tops and the shade painted at their feet (v 0.15 to 0.8).
+    'palm_trunk_coconut': ('model_bark_color.png', (180, 165, 130)),
+    'palm_trunk_date': ('model_bark_color.png', (194, 176, 129)),
     'rope_rail': ('model_rope_color.png', (79, 70, 54)),  # the hanging rope's arch (e02t01's third, its bottom left), its opaque texels
     'rope_strand': ('model_rope_color.png', (96, 93, 77)),  # the rope strips (e02t01's third, its top left), their opaque texels
 }

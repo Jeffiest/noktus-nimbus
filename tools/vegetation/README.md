@@ -1,6 +1,7 @@
 # Vegetation generators
 
-Make the High Detail Meshes pack's plants and props (docs/VEGETATION.md): every picture and model from parameters and seeds, the same files each run.
+Make the High Detail Meshes pack's plants and props (docs/VEGETATION.md): every picture and model from parameters and seeds, the same files each run,
+but for the few pictures taken from a photographed surface under CC0, in `sources/` (each folder's `SOURCE.md` says where from).
 
 ```sh
 python3 tools/vegetation/generate.py                   # into port/datapacks/high_detail_meshes
@@ -24,5 +25,6 @@ Needs Python 3.10+, numpy and Pillow.
 | `vegetation/mesh.py` | The meshes' attributes: wind weights in the second uv set, occlusion as `_OCCLUSION`; triangles of no area dropped as written. |
 | `vegetation/trim.py` | Leaf cards cut to their leaves: a convex outline of up to 8 vertices round a cell's opaque texels, for a kind with `'trim'` (none yet: docs/HIGH_DETAIL_MESHES.md, "Overdraw before triangles"). |
 | `qa.py` | The pack checked against docs/HIGH_DETAIL_MESHES.md: budgets by role, degenerate triangles, materials, the forest's colours. |
+| `vegetation/photo.py` | A photographed surface's maps from `sources/` (colour, OpenGL normal, occlusion-roughness-metal) as a picture set: the palms' trunks' bark. |
 | `vegetation/gltf.py` | glTF 2.0 out, metallic-roughness materials, each level a node (`lod0`, `lod1`). |
 | `vegetation/preview.py` | A plain CPU drawing of a plant for the gallery; the game draws them with Noktus's own light. |

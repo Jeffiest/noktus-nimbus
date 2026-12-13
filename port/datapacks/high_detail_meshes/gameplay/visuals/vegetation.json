@@ -345,13 +345,26 @@
     {
       "picture": "textures/gedit/e04/e04b01_img-1516c661c4ffb2a0_15",
       "region": [0.0, 0.0, 0.37, 1.0],
-      "model": "vegetation/palm/crown.gltf"
+      "model": "vegetation/palm/crown.gltf",
+      "by_corners": true
     },
     {
       "picture": "textures/gedit/e04/e04b01_img-1516c661c4ffb2a0_15",
       "region": [0.375, 0.0, 1.0, 1.0],
       "model": "vegetation/palm/crown.gltf",
       "only_joining": true
+    },
+    {
+      "picture": "textures/gedit/e03/e03b01_img-72933a557cbadaa4_7",
+      "region": [0.75, 0.0, 1.0, 1.0],
+      "model": "props/palm_trunk_coconut/model.gltf",
+      "trunk": true
+    },
+    {
+      "picture": "textures/gedit/e04/e04b01_img-1516c661c4ffb2a0_3",
+      "region": [0.5, 0.0, 1.0, 1.0],
+      "model": "props/palm_trunk_date/model.gltf",
+      "trunk": true
     },
     {
       "picture": "textures/gedit/e04/e04b01_img-1516c661c4ffb2a0_16",
@@ -1219,6 +1232,36 @@
       "picture": "textures/gedit/s09/s0901_img-b197b29c5d7e5656_9",
       "region": [0.0, 0.0, 0.48, 1.0],
       "model": "vegetation/palm/crown.gltf"
+    },
+    {
+      "picture": "textures/gedit/s33/s3301_img-632fc2a87183a38e_7",
+      "region": [0.75, 0.0, 1.0, 1.0],
+      "model": "props/palm_trunk_coconut/model.gltf",
+      "trunk": true
+    },
+    {
+      "picture": "textures/gedit/s09/s0901_img-b197b29c5d7e5656_9",
+      "region": [0.75, 0.0, 1.0, 1.0],
+      "model": "props/palm_trunk_coconut/model.gltf",
+      "trunk": true
+    },
+    {
+      "picture": "textures/gedit/s17/s1701_img-de0d66b2239ddc2a_5",
+      "region": [0.0, 0.0, 0.37, 1.0],
+      "model": "vegetation/palm/crown.gltf",
+      "by_corners": true
+    },
+    {
+      "picture": "textures/gedit/s17/s1701_img-de0d66b2239ddc2a_5",
+      "region": [0.375, 0.0, 1.0, 1.0],
+      "model": "vegetation/palm/crown.gltf",
+      "only_joining": true
+    },
+    {
+      "picture": "textures/gedit/s17/s1701_img-de0d66b2239ddc2a_1",
+      "region": [0.5, 0.0, 1.0, 1.0],
+      "model": "props/palm_trunk_date/model.gltf",
+      "trunk": true
     },
     {
       "picture": "textures/gedit/s17/s1701_img-de0d66b2239ddc2a_6",

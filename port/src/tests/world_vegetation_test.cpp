@@ -197,6 +197,24 @@ TEST_F(WorldVegetation, AMatRuleIsItsOwnKind) {
     EXPECT_TRUE(crowns::Rules().empty()) << "mat or overgrown, not both";
 }
 
+// A palm's crown rule may group its plants by their corners (by_corners), false where left out; a crown's, not with only_joining nor another
+// kind.
+TEST_F(WorldVegetation, ACrownRuleMayGroupItsPlantsByTheirCorners) {
+    nlohmann::json palm = Crown("textures/atlas", {0.0, 0.0, 0.5, 0.5});
+    palm["by_corners"] = true;
+    Use(nlohmann::json::array({palm, Crown("textures/atlas", {0.5, 0.5, 1.0, 1.0})}));
+    auto rules = crowns::Rules();
+    ASSERT_EQ(rules.size(), 2u);
+    EXPECT_TRUE(rules[0].by_corners);
+    EXPECT_FALSE(rules[1].by_corners) << "false where left out";
+    for (const char *other : {"only_joining", "trunk", "each_card"}) {
+        nlohmann::json both = palm;
+        both[other] = true;
+        Use(nlohmann::json::array({both}));
+        EXPECT_TRUE(crowns::Rules().empty()) << "by_corners and " << other;
+    }
+}
+
 TEST_F(WorldVegetation, ABadRegionOrOverlappingRegionsAreRefusedWhole) {
     Use(nlohmann::json::array({Crown("textures/atlas", {0.5, 0.0, 0.4, 0.5})}));
     EXPECT_TRUE(crowns::Rules().empty()) << "its corners out of order";

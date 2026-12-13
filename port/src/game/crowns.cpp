@@ -101,6 +101,9 @@ struct Made {
     // Its "bark_tile" marker: a trunk rule's bark a tiling picture laid at its real size, a side of it this many units (the marker's size)
     // round the tube and up it (TrunkTubes), rather than the game's band of its picture once up the trunk; a bark rule's so too (BarkMesh).
     std::optional<float> bark_tile;
+    // Its "bark_tile_up" marker: a trunk rule's bark picture taller than it's wide (a photograph's), this many units up the tube (its size);
+    // without it, as far up as round.
+    std::optional<float> bark_tile_up;
     // Its "moss" marker: a trunk rule's tubes skirted in moss (TrunkMoss), in its material of the marker's y, up to its x above the tree's
     // foot, standing off the bark by its size; a bark rule's parts mossed where the rule's moss says (BarkMesh), in that material, so far off.
     std::optional<MossSkirt> moss;
@@ -124,6 +127,7 @@ std::shared_ptr<const Made> MadeFor(const std::string &file) {
         made->far = drawings[1];
         made->near_limbs = drawings[2];
         made->far_limbs = drawings[3];
+        float spread = 1.0f;
         for (const data::pack_models::Node &node : model->nodes) {
             if (node.name == "leaves") {
                 made->leaves = true;
@@ -145,10 +149,10 @@ std::shared_ptr<const Made> MadeFor(const std::string &file) {
                 const float size = std::sqrt(node.local[0] * node.local[0] + node.local[1] * node.local[1] + node.local[2] * node.local[2]);
                 made->strand_sway = std::pair{node.local[12], std::max(1, static_cast<int>(std::lround(size)))};
             }
-            if (node.name == "bark_tile") {
+            if (node.name == "bark_tile" || node.name == "bark_tile_up") {
                 const float size = std::sqrt(node.local[0] * node.local[0] + node.local[1] * node.local[1] + node.local[2] * node.local[2]);
                 if (size > 0.0f) {
-                    made->bark_tile = size;
+                    (node.name == "bark_tile" ? made->bark_tile : made->bark_tile_up) = size;
                 }
             }
             if (node.name == "moss") {
@@ -160,6 +164,12 @@ std::shared_ptr<const Made> MadeFor(const std::string &file) {
             }
             if (node.name == "hub") {
                 made->hub = std::array<float, 3>{node.local[12], node.local[13], node.local[14]};
+            }
+            if (node.name == "spread") {
+                const float size = std::sqrt(node.local[0] * node.local[0] + node.local[1] * node.local[1] + node.local[2] * node.local[2]);
+                if (size > 0.0f) {
+                    spread = size;
+                }
             }
             if (node.name == "sag") {
                 made->sag = std::array<float, 2>{node.local[12], std::sqrt(node.local[0] * node.local[0] + node.local[1] * node.local[1] + node.local[2] * node.local[2])};
@@ -184,6 +194,15 @@ std::shared_ptr<const Made> MadeFor(const std::string &file) {
         const auto far_box = game::pack_model_draw::PlacedBox(*model, "lod1");
         made->far_low = far_box[0];
         made->far_high = far_box[1];
+        // Its "spread" marker: fitted as if its box were that many times smaller about its middle, so it reaches that much past the game's
+        // cards each way (a palm's crown: the game's wide cards fill their box to its edge, where a frond narrows to its tip).
+        for (auto [low, high] : {std::pair{&made->low, &made->high}, std::pair{&made->far_low, &made->far_high}}) {
+            for (std::size_t k = 0; k < 3 && spread != 1.0f; k++) {
+                const float middle = 0.5f * ((*low)[k] + (*high)[k]);
+                (*low)[k] = middle + ((*low)[k] - middle) / spread;
+                (*high)[k] = middle + ((*high)[k] - middle) / spread;
+            }
+        }
         if (made->far && (made->far_high[0] <= made->far_low[0] || made->far_high[1] <= made->far_low[1] || made->far_high[2] <= made->far_low[2])) {
             made->far.reset();
         }
@@ -1167,7 +1186,7 @@ std::vector<TrunkShape::Ring> FootUp(const TrunkShape &trunk) {
 
 } // namespace
 
-data::pack_models::Primitive TrunkTubes(std::span<const TrunkShape> trunks, const std::array<float, 4> &band, float tile) {
+data::pack_models::Primitive TrunkTubes(std::span<const TrunkShape> trunks, const std::array<float, 4> &band, float tile, float tile_up) {
     data::pack_models::Primitive tube;
     // One mesh's colours all or none: shaded as the game shaded its parts, or lit as the game lights them as it draws.
     const bool shaded = std::ranges::all_of(trunks, &TrunkShape::shaded);
@@ -1184,7 +1203,8 @@ data::pack_models::Primitive TrunkTubes(std::span<const TrunkShape> trunks, cons
             for (std::size_t r = 1; r < rings.size(); r++) {
                 travelled.push_back(travelled.back() + Distance(rings[r - 1].at, rings[r].at));
             }
-            AppendTube(tube, rings, 0.0f, [&](std::size_t r, float share) { return std::array<float, 2>{share * times, travelled[r] / tile}; }, shaded);
+            const float up = tile_up > 0.0f ? tile_up : tile;
+            AppendTube(tube, rings, 0.0f, [&](std::size_t r, float share) { return std::array<float, 2>{share * times, travelled[r] / up}; }, shaded);
             continue;
         }
         // Up the picture from the foot: the band's way along from its end at the trunk's foot (where the part's bark is at its lower end there).
@@ -1288,7 +1308,7 @@ std::vector<StrandDraw> Trunks(const Made &made, std::span<const TrunkShape> tru
         return out;
     }
     const float                  tile = made.bark_tile.value_or(0.0f);
-    data::pack_models::Primitive tube = TrunkTubes(trunks, band, tile);
+    data::pack_models::Primitive tube = TrunkTubes(trunks, band, tile, made.bark_tile_up.value_or(0.0f));
     for (const data::pack_models::Mesh &mesh : made.model->meshes) {
         if (!mesh.skin && made.model->nodes[mesh.node].name == "lod0" && !mesh.primitives.empty()) {
             tube.material = mesh.primitives.front().material;
@@ -3037,14 +3057,60 @@ std::vector<Tree> SplitCards(render::Draw3DVisual &visual, std::span<const Rule>
             }
         }
     }
+    // A by_corners rule's cards (a palm's crown) are a plant where they share a corner's place, whatever else their boxes overlap: Muska
+    // Lacka's palms stand close enough that their fronds reach into each other's, and as one plant two crowns were fitted as one, on one
+    // trunk. An only_joining rule's card over such plants (a curling frond under a palm's crown) joins the one whose middle is nearest.
+    const auto by_corners = [&](std::size_t c) { return rules[static_cast<std::size_t>(card_rule[c])].by_corners; };
+    std::vector<bool> joined(cards.size());
+    {
+        std::map<std::array<long, 3>, int> first_at;
+        for (std::size_t c = 0; c < cards.size(); c++) {
+            if (!by_corners(c)) {
+                continue;
+            }
+            for (const std::uint32_t v : card_corners[c]) {
+                const float *p = visual.vertices[v].position;
+                const auto [found, made] = first_at.try_emplace(PlaceKey({p[0], p[1], p[2]}), static_cast<int>(c));
+                if (!made) {
+                    tree_of[static_cast<std::size_t>(root(static_cast<int>(c)))] = root(found->second);
+                }
+            }
+        }
+        std::map<int, Box> crowns;
+        for (std::size_t c = 0; c < cards.size(); c++) {
+            if (by_corners(c)) {
+                crowns[root(static_cast<int>(c))].Merge(cards[c]);
+            }
+        }
+        const auto middle = [](const Box &box, int a) { return 0.5f * (box.low[static_cast<std::size_t>(a)] + box.high[static_cast<std::size_t>(a)]); };
+        for (std::size_t c = 0; c < cards.size() && !crowns.empty(); c++) {
+            if (!rules[static_cast<std::size_t>(card_rule[c])].only_joining) {
+                continue;
+            }
+            int   nearest = -1;
+            float best = std::numeric_limits<float>::max();
+            for (const auto &[crown, box] : crowns) {
+                const float d = std::hypot(middle(box, 0) - middle(cards[c], 0), middle(box, 2) - middle(cards[c], 2));
+                if (box.Overlaps(cards[c]) && d < best) {
+                    best = d;
+                    nearest = crown;
+                }
+            }
+            if (nearest >= 0) {
+                tree_of[static_cast<std::size_t>(root(static_cast<int>(c)))] = root(nearest);
+                joined[c] = true;
+            }
+        }
+    }
     // An overgrown rule's cards (a sign) group only with their own rule's, never with a plant's in front of them.
     const auto overgrown = [&](std::size_t c) { return rules[static_cast<std::size_t>(card_rule[c])].overgrown ? card_rule[c] : -1; };
+    const auto apart = [&](std::size_t c) { return each(c) || by_corners(c) || joined[c]; };
     for (std::size_t a = 0; a < cards.size(); a++) {
-        if (each(a)) {
+        if (apart(a)) {
             continue;
         }
         for (std::size_t b = a + 1; b < cards.size(); b++) {
-            if (!each(b) && overgrown(a) == overgrown(b) && cards[a].Overlaps(cards[b])) {
+            if (!apart(b) && overgrown(a) == overgrown(b) && cards[a].Overlaps(cards[b])) {
                 tree_of[static_cast<std::size_t>(root(static_cast<int>(a)))] = root(static_cast<int>(b));
             }
         }
@@ -3055,7 +3121,7 @@ std::vector<Tree> SplitCards(render::Draw3DVisual &visual, std::span<const Rule>
     }
     std::vector<bool> keep(cards.size());
     for (std::size_t c = 0; c < cards.size(); c++) {
-        keep[c] = each(c) || overgrown(c) >= 0; // a sign whole: cut into cells, no piece would span its region (OvergrownMoss)
+        keep[c] = each(c) || overgrown(c) >= 0 || by_corners(c) || joined[c]; // a sign whole: cut into cells, no piece would span its region (OvergrownMoss); a palm's crown one already
     }
     Regroup(cards, group, keep);
     std::map<int, Tree>               trees;
@@ -3404,7 +3470,8 @@ void Connect(std::span<const Framed> frames) {
             std::vector<std::vector<Triangle>> trunk_of(waiting->second->trees.size());
             std::vector<Bark>                  bark_of(waiting->second->trees.size()); // the tree's largest piece's bark, its limbs' too
             std::vector<std::size_t>           largest(waiting->second->trees.size(), 0);
-            std::vector<std::vector<Triangle>> main_piece(waiting->second->trees.size()); // its largest piece: its trunk
+            std::vector<std::vector<Triangle>> main_piece(waiting->second->trees.size()); // its trunk: a trunk rule's part, else its largest piece
+            std::vector<std::pair<bool, std::size_t>> main_rank(waiting->second->trees.size(), {false, 0});
             // The crowns' boxes together, reaching twice their height below (where trunks stand) and a tenth of their width aside, for a quick
             // test before a piece is placed: it holds every piece the test below can take.
             Box near;
@@ -3465,6 +3532,12 @@ void Connect(std::span<const Framed> frames) {
                 }
                 if (owner >= 0) {
                     const auto o = static_cast<std::size_t>(owner);
+                    // A trunk rule's part (drawn in its model's bark, so no picture of the game's: piece.texture empty) is the trunk a palm's
+                    // crown sits on before any larger piece (a cluster of dates under the crown as large as Muska Lacka's trunks).
+                    if (const std::pair<bool, std::size_t> rank = {piece.texture.empty(), placed.size()}; rank > main_rank[o]) {
+                        main_rank[o] = rank;
+                        main_piece[o] = placed;
+                    }
                     if (placed.size() > largest[o] && !piece.texture.empty()) {
                         float low = std::numeric_limits<float>::max();
                         for (const Triangle &triangle : placed) {
@@ -3473,7 +3546,6 @@ void Connect(std::span<const Framed> frames) {
                             }
                         }
                         largest[o] = placed.size();
-                        main_piece[o] = placed;
                         // Which way its bark runs up it: v against height over its corners.
                         float lean = 0.0f;
                         for (std::size_t t = 0; t < placed.size(); t++) {
@@ -3508,8 +3580,8 @@ void Connect(std::span<const Framed> frames) {
                     tree.shown = !tree.made->hub;
                     continue;
                 }
-                // A crown that grows from a hub (a palm's fronds) set with it on its trunk's top: the highest tip of its largest piece (its trunk,
-                // not a cluster of fruit in its crown), each level moved so.
+                // A crown that grows from a hub (a palm's fronds) set with it on its trunk's top: the highest tip of its trunk (main_piece: a
+                // trunk rule's part, else its largest piece, not a cluster of fruit in its crown), each level moved so.
                 if (tree.made->hub) {
                     const std::vector<Tip> trunk_tips = Tips(main_piece[t]);
                     if (!trunk_tips.empty()) {
