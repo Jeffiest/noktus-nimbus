@@ -339,8 +339,10 @@ the generator's `PROPS`, `tools/vegetation/vegetation/props.py`, coloured to the
   forks (`crowns::ForkHeight`, the height under the lowest of 32 levels where it crosses in more than one ring) is cut across at sixteen
   heights instead (`crowns::TrunkBranches`), each ring where a cut crosses it (its middle, its mean distance from it, as far along the
   bark there), each linked to the nearest ring of the cut below, a run of rings one tube and each branch's starting from the ring it parts
-  from; the trunk and its branches up into the crown, in their own bark (`props/trunk_matataki`, `TrunkBark` darker and greener than
-  Norune's and lower in contrast, green moss at its foot, its mean the strip's but for its crown's shade, (42, 41, 22)).
+  from; the trunk (the tube from its foot) stood upright under its top ring, where it usually parts (the game's trunks lean, their flared
+  feet pulled one way, which shows plainly on a round trunk), its foot flaring towards where it stood; the trunk and its branches up into
+  the crown, in their own bark (`props/trunk_matataki`, `TrunkBark` darker and greener than Norune's and lower in contrast, green moss at
+  its foot, its mean the strip's but for its crown's shade, (42, 41, 22)).
 
 ## The document
 

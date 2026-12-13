@@ -901,6 +901,21 @@ TEST(Crowns, ATrunkForksWhereItPartsIntoBranches) {
         EXPECT_NEAR(ring.at[0], 0.0f, 0.3f);
         EXPECT_NEAR(ring.radius, 1.85f, 0.25f) << "as wide as the trunk";
     }
+    // A trunk leaning 4 along x over its 10 stands upright under its top, its foot widened to cover where it stood.
+    std::vector<std::array<float, 3>> leaning;
+    std::vector<std::array<float, 2>> leaning_uvs;
+    for (std::size_t i = 0; i < corners.size(); i++) {
+        auto p = corners[i];
+        if (p[1] <= 10.0f) {
+            p[0] += 4.0f * (1.0f - p[1] / 10.0f);
+        }
+        leaning.push_back(p);
+        leaning_uvs.push_back(uvs[i]);
+    }
+    const auto upright = dc::game::crowns::TrunkBranches(leaning, leaning_uvs, {});
+    ASSERT_FALSE(upright.empty());
+    EXPECT_NEAR(upright[0].rings.front().at[0], upright[0].rings.back().at[0], 1e-4f) << "upright";
+    EXPECT_GT(upright[0].rings.front().radius, 3.5f) << "its foot flaring towards where it stood";
     for (std::size_t b = 1; b < 3; b++) {
         EXPECT_LT(tubes[b].rings.front().at[1], 10.0f) << "a branch from the trunk's ring it parts from";
         EXPECT_NEAR(std::abs(tubes[b].rings.back().at[0]), 3.0f, 0.3f) << "up its own branch";
