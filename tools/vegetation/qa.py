@@ -28,7 +28,7 @@ ROLES = {
     'agave': ('Small / Background Prop', 1000), 'fern': ('Small / Background Prop', 1000), 'broad_leaf': ('Small / Background Prop', 1000),
     'grass_tuft': ('Small / Background Prop', 1000),  # a clump of blades, not one cluster
     'ivy': ('Foliage cluster, a card', 400), 'leafy_vine': ('Foliage cluster, a card', 400), 'moss_strand': ('Foliage cluster, a card', 400),
-    'twisted_vine': ('Foliage cluster, a card', 400), 'canopy': ('Small / Background Prop, a card', 1000),  # each card a rounded mass of 260 cluster cards
+    'twisted_vine': ('Foliage cluster, a card', 400), 'ivy_curtain': ('Foliage cluster, a card', 400), 'canopy': ('Small / Background Prop, a card', 1000),  # each card a rounded mass of 260 cluster cards
     # Over the repeated props' 600: the castle's chains have 34 links down each card, as the game's picture draws them (the look first);
     # 36 cards in all, only in the castle.
     'chain': ('Modular / Repeated Prop, the look first', 1700),

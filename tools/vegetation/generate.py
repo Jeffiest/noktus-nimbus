@@ -20,7 +20,7 @@ from vegetation.occlusion import bake  # noqa: E402
 from vegetation.paint import Bark, Leaves, bark, leaf_clusters  # noqa: E402
 from vegetation.palm import Blade, BroadLeaf, Frond, PalmCrown, Rosette, paint_blade, paint_broad_leaf, paint_frond, palm_crown, rosette  # noqa: E402
 from vegetation.strand import (HangingMoss, IvyCards, IvyLeaf, IvyPatch, MossTress, Spray, TwistedVine, hanging_moss, ivy_cards, ivy_clusters, ivy_patch,  # noqa: E402
-                               paint_ivy_leaves, paint_moss_tress, spray, twisted_vine)
+                               IvyCurtain, ivy_curtain, paint_ivy_leaves, paint_moss_tress, spray, twisted_vine)
 from vegetation.canopy import CanopyPatch, canopy_patch, masses  # noqa: E402
 from vegetation.tree import Crown, _tube, crown  # noqa: E402
 from vegetation.props import Chain, Iron, Lashing, Log, Rope, Wood, chain, lashing, log, paint_iron, paint_log_end, paint_log_sides, paint_rope, rope_length  # noqa: E402
@@ -154,6 +154,15 @@ STRANDS = {
                                               seed + 1, shade=(0.5, 0.9)),
             'seeds': {'leaf': 87, 'strand': 88}, 'bark': Bark(light=(70, 62, 40), dark=(28, 24, 16), moss=(56, 70, 34), ridges=4),
             'sway': (0.012, 2), 'wraps': 1.4},  # round the trunk behind its card (the owner's option 3, 2026-12-10)
+    # Matataki's ivy trailing from its eaves and over its fences (e02b05's first picture, its right half, the "tuta" cards) and the creeper
+    # hanging over its houses and wells (e02t01's ninth, a copy in its yellow-olive): a curtain on each card, a mass of the ivy's painted
+    # leaf clusters along its top and strands trailing down from it, the picture's dense top and trailing tendrils (its top row the
+    # card's foot, as the game's pictures are laid).
+    'ivy_curtain': {'build': lambda seed, leaf: ivy_curtain(seed, IvyCurtain(), leaf.notes['rects']), 'cards': True,
+                    'leaf': lambda seed: ivy_clusters(paint_ivy_leaves(seed, IvyLeaf(light=(92, 118, 46), dark=(20, 34, 10), vein=(128, 146, 76)),
+                                                                       size=256), seed + 1, shade=(0.5, 0.9)),
+                    'seeds': {'leaf': 97, 'strand': 98}, 'bark': Bark(light=(70, 62, 40), dark=(28, 24, 16), moss=(56, 70, 34), ridges=4),
+                    'sway': (0.015, 2)},
 }
 
 
@@ -484,6 +493,7 @@ GAME_LEAF_MEAN = {
     'canopy': ('crown_leaves_color.png', (21, 48, 7)),
     'billboard_tree': ('crown_leaves_color.png', (73, 101, 59)),  # the billboard's crown, its picture's opaque texels below its trunk
     'matataki_tree': ('crown_leaves_color.png', (32, 42, 23)),  # its crown's two regions of e02b02's fourth
+    'ivy_curtain': ('crown_leaves_color.png', (39, 56, 23)),  # Matataki's trailing ivy, e02b05's first picture's right half
 }
 
 # Plants whose leaves' colour is our own, as first painted (no card of the game's to match), kept as numbers so the owner's shade
@@ -522,6 +532,7 @@ GAME_LEAF_PLACES = {
     'leafy_vine': {'withered': (72, 63, 42)},
     'ivy': {'withered': (53, 44, 33)},
     'grass_tuft': {'treant': (46, 52, 24), 'withered': (49, 43, 29), 'matataki': (119, 117, 25)},
+    'ivy_curtain': {'creeper': (86, 85, 38)},  # Matataki's creeper over its houses and wells, e02t01's ninth, u 0.25 to 0.5, v 0.5 to 1
     'moss_strand': {'treant': (56, 63, 17), 'withered': (54, 44, 33)},
     # Its second stem painted green, made dry brown too: a withered vine's stems show more than its leaves.
     'twisted_vine': {'withered': ((67, 55, 41), (), {'crown_stem2_color.png': (62, 52, 38)})},

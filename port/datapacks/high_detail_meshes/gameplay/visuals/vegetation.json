@@ -359,6 +359,18 @@
       "model": "vegetation/agave/crown.gltf"
     },
     {
+      "picture": "textures/gedit/e02/e02b05_img-ed0f0691fb74364c_0",
+      "region": [0.5, 0.0, 1.0, 1.0],
+      "model": "vegetation/ivy_curtain/crown.gltf",
+      "each_card": true
+    },
+    {
+      "picture": "textures/gedit/e02/e02t01_img-ad0eceb2847ed95e_8",
+      "region": [0.25, 0.5, 0.5, 1.0],
+      "model": "vegetation/ivy_curtain/crown_creeper.gltf",
+      "each_card": true
+    },
+    {
       "picture": "textures/gedit/e02/e02t01_img-ad0eceb2847ed95e_2",
       "region": [0.045, 0.0, 0.21, 0.286],
       "model": "vegetation/grass_tuft/crown_matataki.gltf"

@@ -634,3 +634,71 @@ def ivy_cards(seed: int, kind: IvyCards, cells: list[tuple[float, float, float, 
                     leaves.triangle(a, b, c)
                     leaves.triangle(a, c, d)
     return leaves, stems, {'triangles': leaves.triangles + stems.triangles}
+
+
+@dataclass
+class IvyCurtain:
+    """Ivy or creeper trailing down from an eave, a rail or a wall's top, as Matataki's cards of it are: a mass of leaf clusters along its
+    top, strands trailing down from it to lengths of their own, their clusters smaller towards their tips, each on a thin stem; standing a
+    little off what it hangs over. Its own unit: up y from 0 (the card's foot) to 1 (its top, where it hangs from), across x."""
+
+    strands: tuple[int, int] = (6, 8)
+    width: float = 0.42                         # half its width across, of its length (the cards are about as wide as tall)
+    length: tuple[float, float] = (0.45, 0.95)  # each strand's, down from its top
+    top: int = 6                                # clusters in the mass along its top
+    step: float = 0.1                           # between a strand's clusters
+    size: tuple[float, float] = (0.34, 0.15)    # a cluster's size at its strand's top and at its tip
+    lift: tuple[float, float] = (0.015, 0.06)   # how far off what it hangs over
+    shade: tuple[float, float] = (0.6, 0.85)
+    stem_radius: float = 0.008
+
+
+def ivy_curtain(seed: int, kind: IvyCurtain, cells: list[tuple[float, float, float, float]]) -> tuple[Mesh, Mesh, dict]:
+    """A trailing curtain of ivy cluster cards (IvyCurtain): its leaves' mesh, its stems' mesh, and notes."""
+    rng = np.random.default_rng(seed)
+    leaves, stems = Mesh(), Mesh()
+
+    def card(centre: np.ndarray, side: float, along: float) -> None:
+        # A cluster card facing out, its picture upside down as the ivy's (its leaves' stalks at its top, their tips below), its leaves'
+        # sway by how far down the curtain it hangs.
+        u0, v0, u1, v1 = cells[int(rng.integers(len(cells)))]
+        flip = rng.random() < 0.5
+        shade = float(rng.uniform(*kind.shade))
+        turn = float(rng.uniform(-0.35, 0.35))
+        c, s = math.cos(turn), math.sin(turn)
+        index = {}
+        for j in range(2):
+            for i in range(2):
+                gx, gy = i - 0.5, j - 0.5
+                offset = np.array([gx * c - gy * s, gx * s + gy * c, 0.0]) * side
+                u = u0 + (gx + 0.5) * (u1 - u0)
+                if flip:
+                    u = u0 + u1 - u
+                v = v0 + (gy + 0.5) * (v1 - v0)
+                index[i, j] = leaves.add(centre + offset, np.array([0.0, 0.0, 1.0]), (u, v), (0.2, along), 1.0, (shade, shade, shade))
+        leaves.triangle(index[0, 0], index[1, 0], index[1, 1])
+        leaves.triangle(index[0, 0], index[1, 1], index[0, 1])
+
+    # The mass along its top, under it (above, it would show over the eave or rail it hangs from).
+    for k in range(kind.top):
+        x = -kind.width + (k + 0.5) * 2.0 * kind.width / kind.top + rng.uniform(-0.05, 0.05)
+        side = kind.size[0] * rng.uniform(1.0, 1.25)
+        # Its corners turned as far as 0.35 reach half its side times cos 0.35 + sin 0.35 (0.64 of it) up.
+        card(np.array([x, 1.0 - side * 0.65 - rng.uniform(0.0, 0.05), float(rng.uniform(*kind.lift))]), side, 0.0)
+    # Its strands, trailing down from its top.
+    count = int(rng.integers(kind.strands[0], kind.strands[1] + 1))
+    for k in range(count):
+        x0 = -kind.width + (k + 0.5) * 2.0 * kind.width / count + rng.uniform(-0.04, 0.04)
+        length = float(rng.uniform(*kind.length))
+        sway, phase = rng.uniform(0.02, 0.06), rng.uniform(0.0, 2.0 * math.pi)
+        lift = float(rng.uniform(*kind.lift))
+        path = lambda t, x0=x0, length=length, sway=sway, phase=phase, lift=lift: (x0 + sway * (math.sin(5.0 * t + phase) - math.sin(phase)), 1.0 - length * t, lift * 0.6)
+        _tube(stems, path, kind.stem_radius, 5, 3)
+        steps = max(2, int(length / kind.step))
+        for n in range(1, steps + 1):
+            t = n / steps
+            x, y, _ = path(t)
+            side = kind.size[0] + (kind.size[1] - kind.size[0]) * t
+            side *= rng.uniform(0.85, 1.1)
+            card(np.array([x + rng.uniform(-0.02, 0.02), min(y, 1.0 - side * 0.65), lift + rng.uniform(-0.01, 0.01)]), side, t)
+    return leaves, stems, {'triangles': leaves.triangles + stems.triangles}

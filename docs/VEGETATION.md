@@ -247,6 +247,14 @@ roofs, rocks, ledges and round house posts: tufts rooted at the card's foot, the
 the card's foot) is the forest's grass tuft, a copy in the picture's yellow-olive (`crown_matataki.gltf`, (119, 117, 25),
 `GAME_LEAF_PLACES`).
 
+Its ivy trailing from its eaves and over its fences (the `tuta` and `kusa` cards of `e02b05`'s first picture, its right half) and the
+creeper hanging over its houses, wells and deck edges (`e02t01`'s ninth, u 0.25 to 0.5, v 0.5 to 1) hang as curtains: an `each_card`
+rule lays `vegetation/ivy_curtain` along each card (`IvyCurtain`, `ivy_curtain`): a mass of the ivy's painted leaf clusters along its
+top, six to eight strands trailing down from it to lengths of their own, their clusters smaller towards their tips, each on a thin stem,
+standing a little off what it hangs over; the pictures' dense tops and trailing tendrils, their top rows the cards' feet. The ivy in its
+picture's dark green, (39, 56, 23), the creeper a copy in its yellow-olive, (86, 85, 38) (`crown_creeper.gltf`). 274 triangles a card;
+about 0.05 ms in Matataki at 1080p on the RTX 3070.
+
 ## Matataki's signs
 
 Moss grows over Matataki's signs (the owner's item 10), the game's boards and their lettering kept, a carpet of it as the owner's reference

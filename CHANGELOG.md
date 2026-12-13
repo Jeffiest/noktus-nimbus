@@ -38,6 +38,8 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
 - High Detail Meshes: Wise Owl Forest's great trees have bark painted anew at four times the detail, deep-fissured, with its bands and
   strips of moss where the original's are, and the planks, log ends and bark beside it too.
 - High Detail Meshes: moss grows over the tops of Matataki's signs, their boards and lettering as the original's.
+- High Detail Meshes: Matataki's ivy and creepers hang from its eaves, fences, houses and wells as strands of real leaves rather than flat
+  cards.
 - High Detail Meshes: Matataki's tufts of yellow grass on its roofs, rocks and ledges are real tufts of blades rather than flat cards.
 - High Detail Meshes reaches the opening's Norune, Queens' harbour scenes, Muska Lacka's desert scene (its agaves) and the ending's hillside
   road, which still showed the game's flat plants.
