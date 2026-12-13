@@ -138,6 +138,8 @@ struct Tick {
         Vec3          water_low{1.0f, 1.0f, 1.0f};     /**< Water drawn from what's behind it: its mesh's box, for its plane (planar reflections). */
         Vec3          water_high{-1.0f, -1.0f, -1.0f}; /**< Low past high: none. */
         float         water_near = 0.0f;               /**< And where its box's centre lands in depth, 1 near and 0 far: the nearest water is reflected. */
+        Vec3          plant_low{1.0f, 1.0f, 1.0f};     /**< A plant's (foliage, a volume, a thin strand): its mesh's box, so a plant off the screen goes undrawn */
+        Vec3          plant_high{-1.0f, -1.0f, -1.0f}; /**< there (OutsideView). Low past high: not a plant, always drawn. */
     };
 
     /** A 2D draw, its vertices held in flat_vertices. */

@@ -52,6 +52,7 @@ A plant's cost is mostly pixels, not triangles: cut-out leaves stacked deep each
 again (Wise Owl Forest's plants: about 3 ms over the game's own cards on an RTX 3070 at 1080p, 0.9 ms of it shadows, on 2026-12-12). Fewer,
 larger cards of painted clusters (the canopy, the ivy) and Noktus's depth pre-pass for foliage (each pixel lit once,
 [MODEL_FRAMEWORK.md](MODEL_FRAMEWORK.md)) brought that to about 0.2 ms; what's left is mostly the cards' area in the sun's shadows.
+A plant wholly off the screen isn't drawn there (docs/PERFORMANCE.md, "Plants off the screen"), though it still casts.
 
 * **Cards hug their leaves, where it pays:** a leaf card can be a convex outline of up to 8 vertices cut round its opaque texels
   (`tools/vegetation/vegetation/trim.py`, a kind's `'trim'`) rather than a quad. Measured on 2026-12-12 (RTX 3070, 1080p) it doesn't yet:

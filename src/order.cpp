@@ -122,6 +122,31 @@ float CentreDepth(const Mat4 &m, const Bounds &bounds) {
     return std::isnan(depth) ? 0.0f : depth;
 }
 
+bool OutsideView(const Mat4 &m, const Bounds &bounds, float margin) {
+    if (bounds.Empty() || !std::isfinite(margin)) {
+        return false;
+    }
+    // Each corner's place against the clip volume's four sides and the eye's plane: a side it's past sets its bit; outside only where every corner shares one.
+    unsigned shared = 0x1Fu;
+    for (int corner = 0; corner < 8; corner++) {
+        const float x = (corner & 1) != 0 ? bounds.high.x + margin : bounds.low.x - margin;
+        const float y = (corner & 2) != 0 ? bounds.high.y + margin : bounds.low.y - margin;
+        const float z = (corner & 4) != 0 ? bounds.high.z + margin : bounds.low.z - margin;
+        const float cx = m[0] * x + m[4] * y + m[8] * z + m[12];
+        const float cy = m[1] * x + m[5] * y + m[9] * z + m[13];
+        const float cw = m[3] * x + m[7] * y + m[11] * z + m[15];
+        if (!std::isfinite(cx) || !std::isfinite(cy) || !std::isfinite(cw)) {
+            return false;
+        }
+        const unsigned past = (cx < -cw ? 1u : 0u) | (cx > cw ? 2u : 0u) | (cy < -cw ? 4u : 0u) | (cy > cw ? 8u : 0u) | (cw <= 0.0f ? 16u : 0u);
+        shared &= past;
+        if (shared == 0u) {
+            return false;
+        }
+    }
+    return shared != 0u;
+}
+
 const std::vector<std::uint32_t> &OrderPlan::Plan(const Tick &tick) {
     std::vector<std::uint32_t> &order = order_;
     std::vector<std::uint32_t> &moved = moved_;

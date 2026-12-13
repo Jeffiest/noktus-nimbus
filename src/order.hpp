@@ -34,6 +34,13 @@ float Nearness(const Mat4 &eye_from_object, const Bounds &bounds);
 float CentreDepth(const Mat4 &clip_from_object, const Bounds &bounds);
 
 /**
+ * Whether a box, grown by margin each way (in the object's units), lies wholly outside the view clip_from_object projects into: its corners all past one
+ * side of the clip volume (left, right, below or above), or all at or behind the eye. Its far end isn't tested: the world's far reach is the game's. False
+ * for an empty box, or one that can't be worked out. What a plant off the screen is left undrawn on the screen by.
+ */
+bool OutsideView(const Mat4 &clip_from_object, const Bounds &bounds, float margin);
+
+/**
  * The order a tick's commands are played in. Within each stretch of drawing on the screen, the world's opaque meshes go first, nearest first, then its cutouts in
  * the order the game gave them, so that what's drawn after them is tested against their depth rather than drawn over, and each cutout's soft edge blends with the
  * solid world behind it: the start of drawing by pass, not by the game's order. Equally near opaque meshes keep the game's order. Then decals and the world's own

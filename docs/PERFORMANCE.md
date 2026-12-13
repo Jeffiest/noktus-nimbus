@@ -100,3 +100,12 @@ The presets as built (`runs/step12-slice4-final`, against a second High run of t
 
 Low is about half of High; Kazarov's GPU time was 0.1 to 0.4 ms, so what Low keeps (the scene lit, the finish) is still several times that.
 
+## Plants off the screen
+
+The screen's passes leave a plant undrawn there when it's wholly off the screen (2026-12-13, the owner's): a draw of foliage, a volume or a
+thin strand carries its mesh's box (`Tick::MeshRecord::plant_low`, `plant_high`), and as its object is filled the box, grown each way by a
+fifth of its size for its sway, is tested against the clip volume its matrix projects into (`OutsideView`: every corner past one side, or
+behind the eye). Its draw and its share of the foliage's depth pre-pass are skipped; the sun's shadow passes don't ask, so a plant off the
+screen still casts onto it. What's on the screen is unchanged, pixel for pixel. The GPU already clipped what was off the screen, so what's
+saved is vertex work and draws: Wise Owl Forest's floor 1, its walk, from about 3.7 ms to 3.3 at 1080p on the RTX 3070; Matataki from 5.29
+to 5.27.

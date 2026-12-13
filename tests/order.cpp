@@ -257,6 +257,28 @@ int main() {
         Check("a path's ground follows the ground's own draws, before the grass and what stands on it",
               Order(tick) == std::vector<std::uint32_t>{0, 5, 4, 1, 2, 3});
     }
+    {
+        // A plain projection: x and y over -z, w = -z (the eye looks down -z, a 90 degree view either way).
+        noktus::Mat4 clip = Identity();
+        clip[11] = -1.0f;
+        clip[15] = 0.0f;
+        const auto box = [](float x0, float y0, float z0, float x1, float y1, float z1) {
+            noktus::Bounds b;
+            b.Add({x0, y0, z0});
+            b.Add({x1, y1, z1});
+            return b;
+        };
+        Check("a plant in front of the eye is in view", !noktus::OutsideView(clip, box(-1, -1, -6, 1, 1, -4), 0.0f));
+        Check("one wholly to the right of the view is out of it", noktus::OutsideView(clip, box(8, -1, -6, 10, 1, -4), 0.0f));
+        Check("one wholly above it is out of it", noktus::OutsideView(clip, box(-1, 8, -6, 1, 10, -4), 0.0f));
+        Check("one behind the eye is out of it", noktus::OutsideView(clip, box(-1, -1, 4, 1, 1, 6), 0.0f));
+        Check("one straddling the view's edge is in view", !noktus::OutsideView(clip, box(3, -1, -6, 8, 1, -4), 0.0f));
+        Check("one the eye is inside is in view", !noktus::OutsideView(clip, box(-1, -1, -1, 1, 1, 1), 0.0f));
+        Check("one just past the edge comes into view by its margin", !noktus::OutsideView(clip, box(5.5f, -1, -5, 7, 1, -5), 1.0f) &&
+                                                                       noktus::OutsideView(clip, box(5.5f, -1, -5, 7, 1, -5), 0.0f));
+        Check("one past the left and one past the right sides are not out of view together", !noktus::OutsideView(clip, box(-10, -1, -6, 10, 1, -4), 0.0f));
+        Check("nothing is never out of view", !noktus::OutsideView(clip, noktus::Bounds{}, 0.0f));
+    }
     std::puts(g_failures == 0 ? "order: passed" : "order: FAILED");
     return g_failures == 0 ? 0 : 1;
 }

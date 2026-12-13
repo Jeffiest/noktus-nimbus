@@ -450,6 +450,10 @@ constexpr int kFirstCleanChecks = 16;
 
 double Now() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
+// How much a plant's box is grown each way for its sway before it's taken to be off the screen (OutsideView), a share of its size: a crown's top bends
+// along the wind by an eighth of its height at the strongest (Sway::bend), a strand by its cells' flutter; a fifth keeps a leaf swaying into view drawn.
+constexpr float kPlantViewMargin = 0.2f;
+
 // Two threads share this when paced. The game's thread describes ticks, and knows what exists through known_textures_ and known_meshes_, so it never touches what the render
 // thread is using. The render thread plays ticks. Everything Vulkan, and the maps behind it, is under gpu_lock_; handing ticks over is under hand_lock_.
 // A driver can spend a whole refresh inside a frame's waits, and a load makes the game's thread ask for gpu_lock_ hundreds of times, so the render thread lets it go for them: see
@@ -1417,6 +1421,10 @@ public:
         record.scene_light = scene_light_;
         record.nearness = record.classed.draw_class == DrawClass::Opaque ? Nearness(EyeFrom(draw), mesh->bounds) : 0.0f; // only the opaque are sorted by it
         record.depth_key = Blended(record.classed) ? CentreDepth(Multiply(camera_.projection, EyeFrom(draw)), mesh->bounds) : 0.0f;
+        if ((draw.foliage || draw.volume || draw.thin) && !mesh->bounds.Empty()) {
+            record.plant_low = mesh->bounds.low;
+            record.plant_high = mesh->bounds.high;
+        }
         if (draw.refracts && !mesh->bounds.Empty()) {
             record.water_low = mesh->bounds.low; // its plane through the box's middle (WaterPlane), where it's flat enough
             record.water_high = mesh->bounds.high;
@@ -3276,7 +3284,13 @@ private:
             projecting_ = false;
             prepassed_.assign(tick.meshes.size(), 0);
             prepass_run_.clear();
-            const auto plays = [&](std::uint32_t index) { return early_[index] == 0 && (!(lean_ || screen_only_) || RunsLean(tick.commands[index], index)); };
+            const auto plays = [&](std::uint32_t index) {
+                const auto *mesh = std::get_if<Tick::Mesh>(&tick.commands[index]);
+                if (mesh != nullptr && mesh->index < culled_.size() && culled_[mesh->index] != 0) {
+                    return false; // a plant off the screen (FillObject)
+                }
+                return early_[index] == 0 && (!(lean_ || screen_only_) || RunsLean(tick.commands[index], index));
+            };
             for (std::size_t at = 0; at < plan.size(); at++) {
                 const std::uint32_t index = plan[at];
                 if (!plays(index)) {
@@ -4989,6 +5003,7 @@ private:
             }
         }
         const std::size_t count = std::min(tick.meshes.size(), kMostObjects);
+        culled_.assign(tick.meshes.size(), 0);
         const auto        fill = [&](std::size_t index) { FillObject(tick, index); };
         if (count >= host_.parallel_from) {
             workers_.ForEach(count, fill);
@@ -5017,6 +5032,15 @@ private:
         ObjectConstants object = {};
         const Mat4      mvp = Multiply(Multiply(Multiply(Multiply(record.projection, views_[record.view]), draw.projection), transform), draw.local);
         std::memcpy(object.mvp, mvp.data(), sizeof(object.mvp));
+        // A plant wholly off the screen goes undrawn there (the play loop's plays): its box grown by a share of its size for its sway and flutter, which
+        // the vertex shader moves its leaves by. Its shadow is still cast (the sun's passes don't ask).
+        if (index < culled_.size()) {
+            Bounds box;
+            box.low = record.plant_low;
+            box.high = record.plant_high;
+            const float size = box.Empty() ? 0.0f : std::max({box.high.x - box.low.x, box.high.y - box.low.y, box.high.z - box.low.z});
+            culled_[index] = OutsideView(mvp, box, kPlantViewMargin * size) ? 1 : 0;
+        }
         if (frame_clips_ != nullptr) {
             // Where the frame before drew it, or with nothing to say, where it would have stood still in the world.
             Mat4               previous = mvp;
@@ -9967,6 +9991,9 @@ private:
     double                                link_seconds_ = 0.0; // set on a worker, read once it's finished
     bool                                  linking_ = false;
     std::vector<std::array<float, 2>>     object_pixels_;
+    // Each of the tick's meshes: 1 where it's a plant wholly off the screen this frame (FillObject), so the screen's passes leave it undrawn. Each written by
+    // one worker alone.
+    mutable std::vector<std::uint8_t>     culled_;
     double                                last_shown_ = 0.0;
     double                                last_seen_ = 0.0; // when the last frame waited for was seen, or 0 if it wasn't
     std::uint64_t                         last_seen_id_ = 0;
