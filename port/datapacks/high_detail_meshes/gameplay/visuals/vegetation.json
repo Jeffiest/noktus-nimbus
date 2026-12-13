@@ -23,6 +23,12 @@
       "model": "vegetation/shrub/crown.gltf"
     },
     {
+      "picture": "textures/gedit/e01/e01t01_img-441f9a83d7f9042a_16",
+      "region": [0.0, 0.355, 0.5, 0.485],
+      "model": "props/trunk/model.gltf",
+      "trunk": true
+    },
+    {
       "picture": "textures/gedit/e03/e03b01_img-72933a557cbadaa4_7",
       "region": [0.0, 0.0, 0.48, 1.0],
       "model": "vegetation/palm/crown.gltf"

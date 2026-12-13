@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <string>
@@ -621,6 +622,201 @@ TEST(Crowns, AHangingRopesCardIsMadeARope) {
     EXPECT_NEAR(middle[1], 3.0f, 1e-4f) << "half way down at its middle";
     EXPECT_NEAR(middle[2], 4.0f, 1e-4f);
     EXPECT_NEAR(rope[0].radius, 0.4f, 1e-4f);
+}
+
+// A tapering trunk, a ring of eight sides narrowing from 2 at its foot to 1 at its top 12 up and leaning 3 along x, its bark's u 0 to 0.5
+// round it and v 0.4 at its foot to 0.3 at its top: its rings follow its middle, as thick as it is at each height and as far along the
+// bark, its v along it and its u's span once round.
+TEST(Crowns, ATrunksRingsFollowItsGirthAndBark) {
+    std::vector<std::array<float, 3>> corners;
+    std::vector<std::array<float, 2>> uvs;
+    constexpr int kSides = 8;
+    const auto at = [](int k, float t) {
+        const float angle = 6.2831853f * static_cast<float>(k) / kSides;
+        const float radius = 2.0f - t;
+        return std::array<float, 3>{3.0f * t + radius * std::cos(angle), 12.0f * t, radius * std::sin(angle)};
+    };
+    for (int step = 0; step < 4; step++) {
+        const float t0 = static_cast<float>(step) / 4.0f, t1 = static_cast<float>(step + 1) / 4.0f;
+        for (int k = 0; k < kSides; k++) {
+            const float u0 = 0.5f * static_cast<float>(k) / kSides, u1 = 0.5f * static_cast<float>(k + 1) / kSides;
+            corners.insert(corners.end(), {at(k, t0), at(k + 1, t0), at(k + 1, t1), at(k, t0), at(k + 1, t1), at(k, t1)});
+            uvs.insert(uvs.end(), {{u0, 0.4f - 0.1f * t0}, {u1, 0.4f - 0.1f * t0}, {u1, 0.4f - 0.1f * t1}, {u0, 0.4f - 0.1f * t0}, {u1, 0.4f - 0.1f * t1}, {u0, 0.4f - 0.1f * t1}});
+        }
+    }
+    const auto trunk = dc::game::crowns::TrunkOf(corners, uvs);
+    ASSERT_TRUE(trunk.has_value());
+    ASSERT_GE(trunk->rings.size(), 3u);
+    EXPECT_FALSE(trunk->along_u) << "its v follows it";
+    EXPECT_NEAR(trunk->across[0], 0.0f, 1e-5f);
+    EXPECT_NEAR(trunk->across[1], 0.5f, 1e-5f);
+    EXPECT_EQ(trunk->bands, 1) << "the span once round";
+    const auto &foot = trunk->rings.front();
+    const auto &top = trunk->rings.back();
+    const bool upward = foot.at[1] < top.at[1];
+    const auto &low = upward ? foot : top;
+    const auto &high = upward ? top : foot;
+    EXPECT_NEAR(low.at[0], 0.0f, 0.05f) << "its foot's middle";
+    EXPECT_NEAR(high.at[0], 3.0f, 0.05f) << "leaning with it";
+    EXPECT_NEAR(high.at[1], 12.0f, 0.05f);
+    // An octagon's corners lie on its circle; the ring is their mean distance from its middle.
+    EXPECT_NEAR(low.radius, 2.0f, 0.1f) << "as thick as its foot";
+    EXPECT_NEAR(high.radius, 1.0f, 0.1f) << "narrowing to its top";
+    EXPECT_NEAR(low.along, 0.4f, 1e-3f) << "as far along the bark";
+    EXPECT_NEAR(high.along, 0.3f, 1e-3f);
+    for (std::size_t r = 1; r < trunk->rings.size(); r++) {
+        EXPECT_LT(std::abs(trunk->rings[r].radius - trunk->rings[r - 1].radius), 0.6f) << "no ring missing its girth";
+    }
+}
+
+// The game's own trunks: five faces up it, its u along it, each face its v's whole span, one way then back, and darker at its foot.
+TEST(Crowns, ATrunksBarkMayRunAlongItsUAndMirrorRoundIt) {
+    std::vector<std::array<float, 3>> corners;
+    std::vector<std::array<float, 2>> uvs;
+    std::vector<std::array<float, 4>> colours;
+    constexpr int kSides = 5;
+    const auto at = [](int k, float t) {
+        const float angle = 6.2831853f * static_cast<float>(k) / kSides;
+        return std::array<float, 3>{2.0f * std::cos(angle), 20.0f * t, 2.0f * std::sin(angle)};
+    };
+    const auto v = [](int k) { return k % 2 == 0 ? 0.36f : 0.46f; };
+    for (int step = 0; step < 3; step++) {
+        const float t0 = static_cast<float>(step) / 3.0f, t1 = static_cast<float>(step + 1) / 3.0f;
+        for (int k = 0; k < kSides; k++) {
+            corners.insert(corners.end(), {at(k, t0), at(k + 1, t0), at(k + 1, t1), at(k, t0), at(k + 1, t1), at(k, t1)});
+            uvs.insert(uvs.end(), {{0.5f * t0, v(k)}, {0.5f * t0, v(k + 1)}, {0.5f * t1, v(k + 1)}, {0.5f * t0, v(k)}, {0.5f * t1, v(k + 1)}, {0.5f * t1, v(k)}});
+            const std::array<float, 4> c0 = {0.5f + 0.5f * t0, 0.5f + 0.5f * t0, 0.5f + 0.5f * t0, 1.0f};
+            const std::array<float, 4> c1 = {0.5f + 0.5f * t1, 0.5f + 0.5f * t1, 0.5f + 0.5f * t1, 1.0f};
+            colours.insert(colours.end(), {c0, c0, c1, c0, c1, c1});
+        }
+    }
+    const auto trunk = dc::game::crowns::TrunkOf(corners, uvs, colours);
+    ASSERT_TRUE(trunk.has_value());
+    EXPECT_TRUE(trunk->along_u) << "its u follows it";
+    EXPECT_NEAR(trunk->across[0], 0.36f, 1e-5f);
+    EXPECT_NEAR(trunk->across[1], 0.46f, 1e-5f);
+    EXPECT_EQ(trunk->bands, 5) << "the span once a face";
+    const auto &low = trunk->rings.front().at[1] < trunk->rings.back().at[1] ? trunk->rings.front() : trunk->rings.back();
+    const auto &high = trunk->rings.front().at[1] < trunk->rings.back().at[1] ? trunk->rings.back() : trunk->rings.front();
+    EXPECT_NEAR(low.along, 0.0f, 1e-3f);
+    EXPECT_NEAR(high.along, 0.5f, 1e-3f);
+    EXPECT_NEAR(low.colour[0], 0.5f, 1e-3f) << "shaded as the game shaded its foot";
+    EXPECT_NEAR(high.colour[0], 1.0f, 1e-3f);
+}
+
+// A trunk's tube faces out (a one-sided bark drawn inward shows its far inside, lit from behind), its bark mirrored band by band round it.
+TEST(Crowns, ATrunksTubeFacesOutAndMirrorsItsBark) {
+    dc::game::crowns::TrunkShape trunk;
+    trunk.rings = {{.at = {0.0f, 0.0f, 0.0f}, .radius = 2.0f, .along = 0.0f}, {.at = {0.0f, 10.0f, 0.0f}, .radius = 1.0f, .along = 0.5f}};
+    trunk.along_u = true;
+    trunk.across = {0.36f, 0.46f};
+    trunk.bands = 5;
+    const auto tube = dc::game::crowns::TrunkTubes(std::span(&trunk, 1));
+    ASSERT_FALSE(tube.indices.empty());
+    EXPECT_TRUE(tube.colours.empty()) << "a part the game lights as it draws is lit so";
+    EXPECT_EQ(tube.positions.size(), 2u * 16u) << "fifteen sides, three to each of five bands, and the seam's again";
+    for (std::size_t i = 0; i + 2 < tube.indices.size(); i += 3) {
+        const auto &a = tube.positions[tube.indices[i]];
+        const auto &b = tube.positions[tube.indices[i + 1]];
+        const auto &c = tube.positions[tube.indices[i + 2]];
+        const std::array<float, 3> ab = {b[0] - a[0], b[1] - a[1], b[2] - a[2]};
+        const std::array<float, 3> ac = {c[0] - a[0], c[1] - a[1], c[2] - a[2]};
+        const std::array<float, 3> normal = {ab[1] * ac[2] - ab[2] * ac[1], ab[2] * ac[0] - ab[0] * ac[2], ab[0] * ac[1] - ab[1] * ac[0]};
+        const std::array<float, 2> out = {(a[0] + b[0] + c[0]) / 3.0f, (a[2] + b[2] + c[2]) / 3.0f};
+        EXPECT_GT(normal[0] * out[0] + normal[2] * out[1], 0.0f) << "triangle " << i / 3 << " faces out";
+    }
+    EXPECT_NEAR(tube.uvs[0][1], 0.36f, 1e-5f) << "a band from one side";
+    EXPECT_NEAR(tube.uvs[3][1], 0.46f, 1e-5f) << "to the other, three sides on";
+    EXPECT_NEAR(tube.uvs[6][1], 0.36f, 1e-5f) << "and back";
+    EXPECT_NEAR(tube.uvs[0][0], 0.0f, 1e-5f) << "its u along it";
+    EXPECT_NEAR(tube.uvs[16][0], 0.5f, 1e-5f);
+}
+
+// Five-sided trunk faces up a part from y0 to y1 at x, u along it (0 to 0.5), v mirrored round it; its corners appended to the visual.
+void TrunkPart(dc::render::Draw3DVisual &visual, float x, float radius, float y0, float y1, int steps) {
+    const auto first = static_cast<std::uint32_t>(visual.vertices.size());
+    constexpr int kSides = 5;
+    for (int step = 0; step <= steps; step++) {
+        for (int k = 0; k <= kSides; k++) {
+            const float angle = 6.2831853f * static_cast<float>(k) / kSides;
+            gfx::Vertex3D vertex{};
+            vertex.position[0] = x + radius * std::cos(angle);
+            vertex.position[1] = y0 + (y1 - y0) * static_cast<float>(step) / static_cast<float>(steps);
+            vertex.position[2] = radius * std::sin(angle);
+            vertex.uv[0] = 0.5f * static_cast<float>(step) / static_cast<float>(steps);
+            vertex.uv[1] = k % 2 == 0 ? 0.36f : 0.46f;
+            visual.vertices.push_back(vertex);
+        }
+    }
+    for (std::uint32_t step = 0; step < static_cast<std::uint32_t>(steps); step++) {
+        for (std::uint32_t k = 0; k < kSides; k++) {
+            const std::uint32_t a = first + step * (kSides + 1) + k, b = a + 1, c = a + kSides + 1, d = c + 1;
+            visual.indices.insert(visual.indices.end(), {a, b, d, a, d, c});
+        }
+    }
+}
+
+std::vector<Rule> TrunkRules() {
+    std::vector<Rule> rules = kRules;
+    Rule bark{.picture = "textures/other", .region = {0.0f, 0.0f, 1.0f, 1.0f}, .model = "trunk.gltf"};
+    bark.trunk = true;
+    rules.push_back(bark);
+    return rules;
+}
+
+// A trunk rule's trees take their bark's texture from their own strip, though a strip before it is cut in two first (its rest kept, its
+// card cut out after it), moving every strip after it on.
+TEST(Crowns, ATrunksTextureIsItsOwnStrips) {
+    dc::render::Draw3DVisual visual;
+    Triangle(visual, 20.0f, 0.0f, 0.1f); // on the atlas, in no region: kept
+    Triangle(visual, 0.0f, 5.0f, 0.6f);  // a crown's card, on the atlas: cut out
+    TrunkPart(visual, 50.0f, 2.0f, 0.0f, 21.0f, 3);
+    visual.strips = {Strip(5, 0, 6), Strip(7, 6, static_cast<std::uint32_t>(visual.indices.size()) - 6)};
+    visual.strips[0].texture_name = "atlas";
+    visual.strips[1].texture_name = "bark";
+    const auto trees = SplitCards(visual, TrunkRules(), Picture);
+    ASSERT_GE(visual.strips.size(), 3u) << "the atlas's strip in two";
+    const auto trunk = std::ranges::find_if(trees, [](const auto &tree) { return !tree.trunks.empty(); });
+    ASSERT_NE(trunk, trees.end());
+    EXPECT_EQ(trunk->texture, "bark") << "its own strip's, not the cut card strip's now at its old place";
+    EXPECT_EQ(trunk->trunks.front().bands, 5);
+}
+
+// A part of a trunk rule's plant that can't be read (a stub shorter than it's wide) stays as the game drew it; the plant's others are
+// tubes.
+TEST(Crowns, ATrunkPartNotReadStaysTheGames) {
+    dc::render::Draw3DVisual visual;
+    TrunkPart(visual, 0.0f, 2.0f, 0.0f, 21.0f, 3); // a trunk
+    const auto stub_first = static_cast<std::uint32_t>(visual.indices.size());
+    TrunkPart(visual, 0.0f, 3.0f, 30.0f, 31.0f, 1); // over it, apart, wider than it's long: its axis across it
+    visual.strips = {Strip(7, 0, static_cast<std::uint32_t>(visual.indices.size()))};
+    visual.strips[0].texture_name = "bark";
+    const auto trees = SplitCards(visual, TrunkRules(), Picture);
+    ASSERT_EQ(trees.size(), 1u);
+    EXPECT_EQ(trees[0].trunks.size(), 1u) << "the trunk's tube only";
+    std::uint32_t kept = 0, stood_in = 0;
+    for (const auto &strip : visual.strips) {
+        (strip.stood_in ? stood_in : kept) += strip.index_count;
+    }
+    EXPECT_EQ(kept, static_cast<std::uint32_t>(visual.indices.size()) - stub_first) << "the stub's triangles kept";
+    EXPECT_EQ(stood_in, stub_first) << "the trunk's stood in";
+}
+
+// A part whose bark follows neither way along its axis isn't read as a trunk: a short, wide stub, its longest edge across it.
+TEST(Crowns, ATrunkWhoseBarkDoesntFollowItIsLeft) {
+    std::vector<std::array<float, 3>> corners;
+    std::vector<std::array<float, 2>> uvs;
+    constexpr int kSides = 5;
+    const auto at = [](int k, float y) {
+        const float angle = 6.2831853f * static_cast<float>(k) / kSides;
+        return std::array<float, 3>{3.0f * std::cos(angle), y, 3.0f * std::sin(angle)};
+    };
+    for (int k = 0; k < kSides; k++) {
+        corners.insert(corners.end(), {at(k, 0.0f), at(k + 1, 0.0f), at(k + 1, 1.0f), at(k, 0.0f), at(k + 1, 1.0f), at(k, 1.0f)});
+        const float v0 = k % 2 == 0 ? 0.36f : 0.46f, v1 = k % 2 == 0 ? 0.46f : 0.36f;
+        uvs.insert(uvs.end(), {{0.0f, v0}, {0.0f, v1}, {0.1f, v1}, {0.0f, v0}, {0.1f, v1}, {0.1f, v0}});
+    }
+    EXPECT_FALSE(dc::game::crowns::TrunkOf(corners, uvs).has_value());
 }
 
 TEST(Crowns, APoleNeedsALength) {

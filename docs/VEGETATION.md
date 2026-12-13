@@ -280,6 +280,21 @@ the generator's `PROPS`, `tools/vegetation/vegetation/props.py`, coloured to the
   of 12 triangles, its twist in the rope picture. The vine-wrapped strip on its right is the stairs' posts as well as ropes, and stays the
   game's.
 
+- **Round trunks** (`props/trunk/model.gltf`): Norune's trees' trunks and their branch stubs (the `miki` frames, the band of its tree
+  picture they show, `e01t01`'s seventeenth, u 0 to 0.5 and v 0.355 to 0.485), each a prism of five flat sides, are round. A `trunk` rule
+  makes each part (its triangles joined by their corners) a tube (`crowns::TrunkOf`): its axis a pole's (`PoleOf`), rings as far apart as
+  it's thick (three to twelve), each at its corners' middle there, as wide as their mean distance from the axis, as far along the bark and
+  shaded as the game drew the part there (colours only where the game's part has them; Norune's trunks the game lights as it draws, and so
+  is the tube). The way of the picture whose uvs follow the axis runs along it (Norune's u); the other's span goes round it as many times
+  as the game's level edges cross it, mirrored each time, as the game's faces each show the bark's whole width one way and the next back
+  (five on Norune's trunks); a tube of at least twelve sides, a whole number to each band, so each turn is on a corner
+  (`crowns::TrunkTubes`). It draws in the game's own texture with its derived maps; the model only lends its material, rough as bark. The
+  game's triangles are still the tree's trunk, so the crown's limbs grow from the tube's top as from the game's. About 270 triangles a
+  trunk. A part whose bark follows neither way along its axis closely (a stub shorter than it's wide, its axis across it) stays as the
+  game drew it, the plant's other parts tubes. Norune facing its trees costs about 0.03 ms more on an RTX 3070 at 1080p. Matataki's trees
+  (`ki`, `cube3`, `obj3`, the tree house's bark strip) are their trunk and branches in one part, which one tube can't stand in for, and
+  stay the game's.
+
 ## The document
 
 `gameplay/visuals/vegetation.json`, kind `vegetation` (schema `tools/datapacks/schema/vegetation.schema.json`), the pack's naming Norune's
@@ -308,6 +323,11 @@ them, the same way):
   its high v's, scaled alike by the card's length and bent along the curve through its chain's joints: a strand (a vine, a moss garland), a
   chain of cards end to end one strand, or a patch lying on a surface. A piece's cards of the rule drawn as one mesh, not grouped into
   plants nor fitted to a box; no level of detail, no limbs; its leaves sway with a `strand_sway` marker ("Swaying").
+- `poles` (false if left out): each of its parts (its triangles joined by their corners) a pole, the model (a log of radius 1 round its y,
+  0 to 1 up it) laid along the part's longest way as thick as it is across ("Fence logs"). Not with `each_card`.
+- `trunk` (false if left out): each of its parts a round tube standing in for it, as thick as it is at each height, in the game's own bark
+  and shading, still its tree's trunk for a crown's limbs ("Round trunks"); the model only lends its first material. Not with
+  `each_card` or `poles`.
 - `model`: a glTF from the data's root, a pack's own, +y up: the node `lod0` (its leaves) at least; `lod1` if it has one; `lod0_limbs` and
   `lod1_limbs`, the limbs drawn where the tree's trunk isn't found; `lobe` markers for limbs grown from it, and the limbs' material that of
   `lod0_limbs`; a `hub` marker for a crown set on its trunk's top; a `leaves` marker for leaves that are strips radiating from its y axis

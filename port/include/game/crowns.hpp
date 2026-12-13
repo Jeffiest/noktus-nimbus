@@ -32,6 +32,9 @@ struct Rule {
     bool                 each_card = false;    /**< Each of its cards a plant of its own, its model (one unit up y from 0 to 1) laid along
                                                     the card (a strand: a vine, a moss garland, an ivy patch; a chain of cards a strand), all
                                                     of a piece's drawn as one mesh. */
+    bool                 trunk = false;        /**< Each of its parts (a tree's trunk, a branch) a round tube along it, as thick as it is at
+                                                    each height and in the game's own bark (its texture, its uvs), standing in for it; its
+                                                    triangles still the tree's trunk for its crown's limbs. Its model only lends its material. */
     bool                 poles = false;        /**< Each of its parts (its triangles joined by their corners: a board, a post, a rail) a pole:
                                                     its model (a log of radius 1 round y, 0 to 1 up it) laid along the part's longest way, as
                                                     thick as the part is across, all of a piece's drawn as one mesh (a fence's rails and posts). */
@@ -84,6 +87,36 @@ struct CurvePoint {
 };
 CurvePoint AlongCurve(const Card &card, const CardEnds &ends, float t);
 
+/** A trunk rule's part (Rule::trunk) as a round tube: its rings up it (each its middle, its radius, and as the game drew the part there, how
+ *  far along its bark and its shading), and its bark round it: which of the picture's ways runs along it, the span across, and how many
+ *  times round the game laid that span (mirrored each time, as the game's faces each show the bark's whole width, one way then back). */
+struct TrunkShape {
+    struct Ring {
+        std::array<float, 3> at{};
+        float                radius = 0.0f;
+        float                along = 0.0f;                         /**< The bark's u (along_u) or v there. */
+        std::array<float, 4> colour = {1.0f, 1.0f, 1.0f, 1.0f};   /**< The game's shading there (its corners' mean colour, 1 as drawn), if shaded. */
+    };
+    std::vector<Ring>    rings;
+    bool                 along_u = false; /**< The bark's u runs along it (its v round it); else its v along, its u round. */
+    std::array<float, 2> across{};       /**< The other way's span. */
+    int                  bands = 1;      /**< How many times round the span is laid, mirrored each time. */
+    bool                 shaded = false; /**< The game's part has colours of its own (shading baked in); else the game lights it as it draws. */
+};
+
+/** A trunk part's tube from its triangles' corners, their uvs and their colours (three a triangle; colours may be left out): its axis as a
+ *  pole's (PoleOf), its rings from half its length apart at most to as far apart as it's thick, each from the corners nearest it (their
+ *  middle, their mean distance from the axis through it, their mean bark along it and colour); the way of the picture whose uvs follow the
+ *  axis runs along it, and the other's span is laid round it as many times as the game's level edges cross it. None for no triangle, no
+ *  length or no thickness, or bark following neither way along the axis (a stub shorter than it's wide, a trunk and a large branch in one part). */
+std::optional<TrunkShape> TrunkOf(std::span<const std::array<float, 3>> corners, std::span<const std::array<float, 2>> uvs,
+                                  std::span<const std::array<float, 4>> colours = {});
+
+/** Trunk parts' tubes in one mesh, facing out: each ring as wide, as far along the bark and shaded as the game's part was there (colours
+ *  only where every part is shaded), the bark's span across laid round it band by band, mirrored each time; at least a dozen sides, a
+ *  whole number to each band, so each band's turn is on a corner. No material. */
+data::pack_models::Primitive TrunkTubes(std::span<const TrunkShape> trunks);
+
 /** One part of a poles rule's (Rule::poles), in the piece's space: from one end of its longest way to the other, through its middle, and its
  *  radius (half its mean thickness across). */
 struct Pole {
@@ -113,6 +146,8 @@ struct Tree {
     int                  rule = -1;
     std::vector<Card>    cards;
     std::vector<Pole>    poles;
+    std::vector<TrunkShape> trunks;
+    std::string          texture; /**< A trunk rule's: its triangles' texture, by the game's name for it. */
     float                flat_width = 0.0f; /**< All its cards in one upright plane (a tuft's single card): that plane's width across; else 0. */
 };
 

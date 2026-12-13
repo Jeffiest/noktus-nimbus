@@ -55,6 +55,11 @@
             "description": "Each of its parts (its triangles joined by their corners: a board, a post, a rail) a pole: the model (a log of radius 1 round its own y, from 0 to 1 up it, its first primitive's picture round it once) laid along the part's longest way, as thick as the part is across, its first primitive's picture running on along it as far as the pole is long for its girth (a fence's rails and posts). All of a piece's drawn as one mesh. Not with each_card. False if left out.",
             "type": "boolean",
             "default": false
+          },
+          "trunk": {
+            "description": "Each of its parts (its triangles joined by their corners: a tree's trunk, a branch) a round tube standing in for it, as thick as the part is at each height along it and in the game's own bark (its picture, its uvs round and up it), shaded as the game shaded the part; the part's triangles still count as its tree's trunk, so a crown rule's limbs grow from it. The model only lends its first material (its roughness, its look). Not with each_card or poles. False if left out.",
+            "type": "boolean",
+            "default": false
           }
         },
         "required": [

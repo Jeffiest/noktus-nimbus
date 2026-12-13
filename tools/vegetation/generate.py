@@ -23,7 +23,7 @@ from vegetation.strand import (HangingMoss, IvyCards, IvyLeaf, IvyPatch, MossTre
                                paint_ivy_leaves, paint_moss_tress, spray, twisted_vine)
 from vegetation.canopy import CanopyPatch, canopy_patch, masses  # noqa: E402
 from vegetation.tree import Crown, _tube, crown  # noqa: E402
-from vegetation.props import Chain, Iron, Lashing, Log, Rope, Wood, chain, lashing, log, paint_iron, paint_log_end, paint_log_sides, paint_rope, rope_length  # noqa: E402
+from vegetation.props import Chain, Iron, Lashing, Log, Rope, Wood, chain, lashing, log, paint_iron, paint_log_end, paint_bark_carrier, paint_log_sides, paint_rope, rope_length  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 PACK = ROOT / 'port' / 'datapacks' / 'high_detail_meshes'
@@ -321,6 +321,12 @@ PROPS = {
                     'materials': [('rope', lambda seed: paint_rope(seed, Rope(wraps=8)))],
                     'markers': [('rail', [0.5, 0.0, 0.0], 0.3), ('thin', [0.0, 0.0, 0.0], 1.0)],
                     'seeds': {'shape': 23, 'paint': 29}},
+    # The trees' trunks and branches the game draws as a few flat sides (Norune's "miki" frames), a trunk rule rounding each into a tube
+    # of twelve sides or more as thick as it is at each height, in the game's own bark: this model only lends it its material, rough as
+    # bark. Its mesh, a short length of tube, is never drawn.
+    'trunk': {'build': lambda seed: (lambda mesh, note: ([mesh], note))(*rope_length()),
+              'materials': [('bark', lambda seed: paint_bark_carrier(seed))],
+              'seeds': {'shape': 31, 'paint': 37}},
 }
 
 

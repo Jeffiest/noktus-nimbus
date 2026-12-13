@@ -105,6 +105,24 @@ TEST_F(WorldVegetation, ARuleMayLayItsModelAlongEachPart) {
     EXPECT_TRUE(crowns::Rules().empty()) << "each_card or poles, not both";
 }
 
+// A tree's bark's rule: each of its parts a round trunk (trunk), false where left out; not with poles or each_card.
+TEST_F(WorldVegetation, ARuleMayRoundEachPartIntoATrunk) {
+    nlohmann::json bark = Crown("textures/atlas", {0.5, 0.0, 1.0, 0.5});
+    bark["trunk"] = true;
+    Use(nlohmann::json::array({bark, Crown("textures/atlas", {0.0, 0.5, 0.5, 1.0})}));
+    auto rules = crowns::Rules();
+    ASSERT_EQ(rules.size(), 2u);
+    EXPECT_TRUE(rules[0].trunk);
+    EXPECT_FALSE(rules[1].trunk) << "false where left out";
+    bark["poles"] = true;
+    Use(nlohmann::json::array({bark}));
+    EXPECT_TRUE(crowns::Rules().empty()) << "trunk or poles, not both";
+    bark.erase("poles");
+    bark["each_card"] = true;
+    Use(nlohmann::json::array({bark}));
+    EXPECT_TRUE(crowns::Rules().empty()) << "trunk or each_card, not both";
+}
+
 TEST_F(WorldVegetation, ABadRegionOrOverlappingRegionsAreRefusedWhole) {
     Use(nlohmann::json::array({Crown("textures/atlas", {0.5, 0.0, 0.4, 0.5})}));
     EXPECT_TRUE(crowns::Rules().empty()) << "its corners out of order";
