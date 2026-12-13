@@ -626,7 +626,7 @@ TEST(Crowns, AHangingRopesCardIsMadeARope) {
 
 // A tapering trunk, a ring of eight sides narrowing from 2 at its foot to 1 at its top 12 up and leaning 3 along x, its bark's u 0 to 0.5
 // round it and v 0.4 at its foot to 0.3 at its top: its rings follow its middle, as thick as it is at each height and as far along the
-// bark, its v along it and its u's span once round.
+// bark, its v along it.
 TEST(Crowns, ATrunksRingsFollowItsGirthAndBark) {
     std::vector<std::array<float, 3>> corners;
     std::vector<std::array<float, 2>> uvs;
@@ -648,9 +648,6 @@ TEST(Crowns, ATrunksRingsFollowItsGirthAndBark) {
     ASSERT_TRUE(trunk.has_value());
     ASSERT_GE(trunk->rings.size(), 3u);
     EXPECT_FALSE(trunk->along_u) << "its v follows it";
-    EXPECT_NEAR(trunk->across[0], 0.0f, 1e-5f);
-    EXPECT_NEAR(trunk->across[1], 0.5f, 1e-5f);
-    EXPECT_EQ(trunk->bands, 1) << "the span once round";
     const auto &foot = trunk->rings.front();
     const auto &top = trunk->rings.back();
     const bool upward = foot.at[1] < top.at[1];
@@ -670,7 +667,7 @@ TEST(Crowns, ATrunksRingsFollowItsGirthAndBark) {
 }
 
 // The game's own trunks: five faces up it, its u along it, each face its v's whole span, one way then back, and darker at its foot.
-TEST(Crowns, ATrunksBarkMayRunAlongItsUAndMirrorRoundIt) {
+TEST(Crowns, ATrunksBarkMayRunAlongItsU) {
     std::vector<std::array<float, 3>> corners;
     std::vector<std::array<float, 2>> uvs;
     std::vector<std::array<float, 4>> colours;
@@ -693,9 +690,6 @@ TEST(Crowns, ATrunksBarkMayRunAlongItsUAndMirrorRoundIt) {
     const auto trunk = dc::game::crowns::TrunkOf(corners, uvs, colours);
     ASSERT_TRUE(trunk.has_value());
     EXPECT_TRUE(trunk->along_u) << "its u follows it";
-    EXPECT_NEAR(trunk->across[0], 0.36f, 1e-5f);
-    EXPECT_NEAR(trunk->across[1], 0.46f, 1e-5f);
-    EXPECT_EQ(trunk->bands, 5) << "the span once a face";
     const auto &low = trunk->rings.front().at[1] < trunk->rings.back().at[1] ? trunk->rings.front() : trunk->rings.back();
     const auto &high = trunk->rings.front().at[1] < trunk->rings.back().at[1] ? trunk->rings.back() : trunk->rings.front();
     EXPECT_NEAR(low.along, 0.0f, 1e-3f);
@@ -704,17 +698,17 @@ TEST(Crowns, ATrunksBarkMayRunAlongItsUAndMirrorRoundIt) {
     EXPECT_NEAR(high.colour[0], 1.0f, 1e-3f);
 }
 
-// A trunk's tube faces out (a one-sided bark drawn inward shows its far inside, lit from behind), its bark mirrored band by band round it.
-TEST(Crowns, ATrunksTubeFacesOutAndMirrorsItsBark) {
+// A trunk's tube faces out (a one-sided bark drawn inward shows its far inside, lit from behind); its picture round it once and up it from
+// its foot as far as each ring's place along the game's band, the band's top the picture's top.
+TEST(Crowns, ATrunksTubeFacesOutWithItsPictureUpIt) {
     dc::game::crowns::TrunkShape trunk;
-    trunk.rings = {{.at = {0.0f, 0.0f, 0.0f}, .radius = 2.0f, .along = 0.0f}, {.at = {0.0f, 10.0f, 0.0f}, .radius = 1.0f, .along = 0.5f}};
+    trunk.rings = {{.at = {0.0f, 0.0f, 0.0f}, .radius = 2.0f, .along = 0.0f}, {.at = {0.0f, 10.0f, 0.0f}, .radius = 1.0f, .along = 0.25f}};
     trunk.along_u = true;
-    trunk.across = {0.36f, 0.46f};
-    trunk.bands = 5;
-    const auto tube = dc::game::crowns::TrunkTubes(std::span(&trunk, 1));
+    const std::array<float, 4> band = {0.0f, 0.355f, 0.5f, 0.485f};
+    const auto tube = dc::game::crowns::TrunkTubes(std::span(&trunk, 1), band);
     ASSERT_FALSE(tube.indices.empty());
     EXPECT_TRUE(tube.colours.empty()) << "a part the game lights as it draws is lit so";
-    EXPECT_EQ(tube.positions.size(), 2u * 16u) << "fifteen sides, three to each of five bands, and the seam's again";
+    EXPECT_EQ(tube.positions.size(), 2u * 13u) << "twelve sides, and the seam's again";
     for (std::size_t i = 0; i + 2 < tube.indices.size(); i += 3) {
         const auto &a = tube.positions[tube.indices[i]];
         const auto &b = tube.positions[tube.indices[i + 1]];
@@ -725,11 +719,17 @@ TEST(Crowns, ATrunksTubeFacesOutAndMirrorsItsBark) {
         const std::array<float, 2> out = {(a[0] + b[0] + c[0]) / 3.0f, (a[2] + b[2] + c[2]) / 3.0f};
         EXPECT_GT(normal[0] * out[0] + normal[2] * out[1], 0.0f) << "triangle " << i / 3 << " faces out";
     }
-    EXPECT_NEAR(tube.uvs[0][1], 0.36f, 1e-5f) << "a band from one side";
-    EXPECT_NEAR(tube.uvs[3][1], 0.46f, 1e-5f) << "to the other, three sides on";
-    EXPECT_NEAR(tube.uvs[6][1], 0.36f, 1e-5f) << "and back";
-    EXPECT_NEAR(tube.uvs[0][0], 0.0f, 1e-5f) << "its u along it";
-    EXPECT_NEAR(tube.uvs[16][0], 0.5f, 1e-5f);
+    EXPECT_NEAR(tube.uvs[0][0], 0.0f, 1e-5f) << "round it once";
+    EXPECT_NEAR(tube.uvs[12][0], 1.0f, 1e-5f);
+    EXPECT_NEAR(tube.uvs[0][1], 0.0f, 1e-5f) << "its foot the picture's foot";
+    EXPECT_NEAR(tube.uvs[13][1], 0.5f, 1e-5f) << "half way along the band, half way up the picture";
+
+    // The band running down the trunk (its bark's along highest at its foot): the picture still from the foot up.
+    trunk.rings[0].along = 0.5f;  // the foot, at the band's far end
+    trunk.rings[1].along = 0.25f; // half way along it, down from there
+    const auto down = dc::game::crowns::TrunkTubes(std::span(&trunk, 1), band);
+    EXPECT_NEAR(down.uvs[0][1], 0.0f, 1e-5f) << "its foot the picture's foot";
+    EXPECT_NEAR(down.uvs[13][1], 0.5f, 1e-5f) << "half way up, counted from the band's far end";
 }
 
 // Five-sided trunk faces up a part from y0 to y1 at x, u along it (0 to 0.5), v mirrored round it; its corners appended to the visual.
@@ -762,24 +762,6 @@ std::vector<Rule> TrunkRules() {
     bark.trunk = true;
     rules.push_back(bark);
     return rules;
-}
-
-// A trunk rule's trees take their bark's texture from their own strip, though a strip before it is cut in two first (its rest kept, its
-// card cut out after it), moving every strip after it on.
-TEST(Crowns, ATrunksTextureIsItsOwnStrips) {
-    dc::render::Draw3DVisual visual;
-    Triangle(visual, 20.0f, 0.0f, 0.1f); // on the atlas, in no region: kept
-    Triangle(visual, 0.0f, 5.0f, 0.6f);  // a crown's card, on the atlas: cut out
-    TrunkPart(visual, 50.0f, 2.0f, 0.0f, 21.0f, 3);
-    visual.strips = {Strip(5, 0, 6), Strip(7, 6, static_cast<std::uint32_t>(visual.indices.size()) - 6)};
-    visual.strips[0].texture_name = "atlas";
-    visual.strips[1].texture_name = "bark";
-    const auto trees = SplitCards(visual, TrunkRules(), Picture);
-    ASSERT_GE(visual.strips.size(), 3u) << "the atlas's strip in two";
-    const auto trunk = std::ranges::find_if(trees, [](const auto &tree) { return !tree.trunks.empty(); });
-    ASSERT_NE(trunk, trees.end());
-    EXPECT_EQ(trunk->texture, "bark") << "its own strip's, not the cut card strip's now at its old place";
-    EXPECT_EQ(trunk->trunks.front().bands, 5);
 }
 
 // A part of a trunk rule's plant that can't be read (a stub shorter than it's wide) stays as the game drew it; the plant's others are

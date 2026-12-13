@@ -35,7 +35,7 @@ ROLES = {
     'rail_fence': ('Modular / Repeated Prop, one pole of a fence section', 200),  # a card's two rails and two posts, 336 with lashings
     'rope_rail': ('Modular / Repeated Prop, one length of a rope', 50),  # eight lengths a card, 96
     'rope_strand': ('Modular / Repeated Prop, one length of a rope', 50),  # one length a strip
-    'trunk': ('Material carrier, never drawn', 50),  # a trunk rule's tubes are built at run time, 24 triangles or more a ring
+    'trunk': ('Material carrier, never drawn', 50),  # a trunk rule's tubes are built at run time, 24 triangles a ring
 }
 
 COMPONENT = {5120: 'b', 5121: 'B', 5122: 'h', 5123: 'H', 5125: 'I', 5126: 'f'}

@@ -23,7 +23,7 @@ from vegetation.strand import (HangingMoss, IvyCards, IvyLeaf, IvyPatch, MossTre
                                paint_ivy_leaves, paint_moss_tress, spray, twisted_vine)
 from vegetation.canopy import CanopyPatch, canopy_patch, masses  # noqa: E402
 from vegetation.tree import Crown, _tube, crown  # noqa: E402
-from vegetation.props import Chain, Iron, Lashing, Log, Rope, Wood, chain, lashing, log, paint_iron, paint_log_end, paint_bark_carrier, paint_log_sides, paint_rope, rope_length  # noqa: E402
+from vegetation.props import Chain, Iron, Lashing, Log, Rope, Wood, chain, lashing, log, paint_iron, paint_log_end, paint_log_sides, paint_rope, paint_trunk_bark, rope_length, TrunkBark  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 PACK = ROOT / 'port' / 'datapacks' / 'high_detail_meshes'
@@ -37,7 +37,9 @@ KINDS = {
     'billboard_tree': {'leaves': Leaves(), 'bark': Bark(light=(70, 62, 46), dark=(28, 24, 18), moss=(52, 62, 34)),
                        'crown': Crown(lobes=(8, 10), height=1.1, cards=600), 'trunk': (1.2, 0.18, 0.45), 'round': True,
                        'seeds': {'leaves': 41, 'bark': 43, 'crown': 47}},
-    'broadleaf': {'leaves': Leaves(), 'bark': Bark(), 'crown': Crown(), 'seeds': {'leaves': 7, 'bark': 3, 'crown': 11}},
+    # Norune's trees (their crowns' limbs in the bark of their round trunks' colours, TrunkBark's mean, so they leave the trunk as one).
+    'broadleaf': {'leaves': Leaves(), 'bark': Bark(light=(126, 116, 76), dark=(38, 34, 22), moss=(96, 106, 40)), 'crown': Crown(),
+                  'seeds': {'leaves': 7, 'bark': 3, 'crown': 11}},
     # Matataki's trees (the "ha" frames' cards over the "ki", "cube3" and "obj3" trunks, picture e02b02's fourth): one solid crown fitted
     # to the game's, broad at its foot and narrowing up it as the game's cone of cards does, its limbs grown from the game's trunk, in the
     # picture's own dark greens. (Laid card by card, as the forest's canopy, its masses stood out past the crown at the cards' angles.)
@@ -329,10 +331,11 @@ PROPS = {
                     'markers': [('rail', [0.5, 0.0, 0.0], 0.3), ('thin', [0.0, 0.0, 0.0], 1.0)],
                     'seeds': {'shape': 23, 'paint': 29}},
     # The trees' trunks and branches the game draws as a few flat sides (Norune's "miki" frames), a trunk rule rounding each into a tube
-    # of twelve sides or more as thick as it is at each height, in the game's own bark: this model only lends it its material, rough as
-    # bark. Its mesh, a short length of tube, is never drawn.
+    # of twelve sides as thick as it is at each height, in this bark (TrunkBark: the band of the game's tree picture they showed,
+    # painted anew, its mossy foot and the crown's shade kept): the picture once up the trunk, round it once. Its mesh, a short length of
+    # tube, is never drawn.
     'trunk': {'build': lambda seed: (lambda mesh, note: ([mesh], note))(*rope_length()),
-              'materials': [('bark', lambda seed: paint_bark_carrier(seed))],
+              'materials': [('bark', lambda seed: paint_trunk_bark(seed, TrunkBark()))],
               'seeds': {'shape': 31, 'paint': 37}},
 }
 
@@ -356,6 +359,9 @@ GAME_PROP_MEAN = {
     # Norune's house picture (e01t01's eighth), the beam's band its fences' boards show, (94, 72, 51), darkened by the fifth more that round
     # logs read on the screen in the sun than the game's flat boards (measured side by side, 2026-12-12), so the fence keeps its dark tone.
     'fence_log': ('model_wood_color.png', (77, 59, 42)),
+    # Norune's trunks' band of its tree picture (e01t01's seventeenth, u 0 to 0.5 and v 0.355 to 0.485) but for its last eighth, the crown's
+    # shade, which the renderer casts.
+    'trunk': ('model_bark_color.png', (106, 97, 64)),
     # The flat fence's picture (e01t01's fifteenth, its rails' and posts' opaque texels), (35, 29, 12), darkened as fence_log's is.
     'rail_fence': ('model_wood_color.png', (29, 24, 10)),
     'rope_rail': ('model_rope_color.png', (79, 70, 54)),  # the hanging rope's arch (e02t01's third, its bottom left), its opaque texels

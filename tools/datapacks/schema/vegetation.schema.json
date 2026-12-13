@@ -57,7 +57,7 @@
             "default": false
           },
           "trunk": {
-            "description": "Each of its parts (its triangles joined by their corners: a tree's trunk, a branch) a round tube standing in for it, as thick as the part is at each height along it and in the game's own bark (its picture, its uvs round and up it), shaded as the game shaded the part; the part's triangles still count as its tree's trunk, so a crown rule's limbs grow from it. The model only lends its first material (its roughness, its look). Not with each_card or poles. False if left out.",
+            "description": "Each of its parts (its triangles joined by their corners: a tree's trunk, a branch) a round tube standing in for it, as thick as the part is at each height along it and shaded as the game shaded the part, in its model's first material: its picture round it once and up it from the tube's foot as far as each place's position along the game's band of its picture (this region, the way of the picture its uvs follow up it), so the picture paints the trunk once from foot to crown. The part's triangles still count as its tree's trunk, so a crown rule's limbs grow from it. Not with each_card or poles. False if left out.",
             "type": "boolean",
             "default": false
           }

@@ -30,7 +30,7 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
   real links rather than flat pictures.
 - High Detail Meshes: Norune's fences round its houses are split-rail fences of rough round logs, lashed with rope at their posts,
   rather than flat boards, and so are the fences it drew as flat pictures, along the windmill's hill and round the mayor's grounds.
-- High Detail Meshes: Norune's tree trunks are round, in the game's own bark, rather than five flat sides.
+- High Detail Meshes: Norune's tree trunks are round, in a newly painted bark with the original's mossy foot, rather than five flat sides.
 
 ### Fixed
 
