@@ -57,7 +57,7 @@
             "default": false
           },
           "rock": {
-            "description": "Each of its parts (its triangles joined by their corners: a rock of a pile) a finer rock standing in for it: each triangle cut into sixteen, its facets rounded towards a stone's curve and its surface made rugged by a noise of its place (a fourteenth of its size at most), its own shape, place and pile kept, in the game's own picture and uvs. Its model only lends its material. Not with each_card, poles or trunk. False if left out.",
+            "description": "Each of its parts (its triangles joined by their corners: a rock of a pile) a finer rock standing in for it: each triangle cut into sixteen, its facets rounded towards a stone's curve and its surface made rugged by a noise of its place (a fourteenth of its size at most), its own shape, place and pile kept, in its model's first material on its own uvs (each of the game's triangles projected along the axis it faces most, a picture's side to 30 units). Not with each_card, poles or trunk. False if left out.",
             "type": "boolean",
             "default": false
           },

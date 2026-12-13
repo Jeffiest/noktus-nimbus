@@ -269,13 +269,16 @@ Each picture has copies at other paths, in the forest's other areas, its sub-map
 ## The forest's rocks
 
 Wise Owl Forest's rock piles (the `st` frames, 10 to 16 rocks a pile, each rock about 42 triangles, the left half of the game's `d02b10`,
-d02m01's picture 9, and its copies) are the game's rocks made finer, each in its place, by a `rock` rule (`props/rock/model.gltf` lends
-its material): each part (a rock) has each triangle cut into sixteen (`crowns::RockMesh`), each point rounded towards its corners'
-tangent planes (Phong tessellation, 0.6 of the way, so the facets curve into a stone's form, the corners staying put) and pushed along
-the rock's smoothed normal by a rugged noise of its place (`Rugged`: broad bulges, sharp ridges, fine grain; a fourteenth of the rock's
-size at most), so neighbouring triangles agree and the rock stays closed; its normals smoothed over the new surface; drawn in the game's
-own picture and uvs and the maps derived from them. About 670 triangles a rock; every pile on a forest floor drawn costs nothing
-measurable (RTX 3070, 1080p). The other half of the picture is plants' cards, so the rocks' picture stays the game's for now.
+d02m01's picture 9, and its copies, one rule over that half) are the game's rocks made finer, each in its place, by a `rock` rule, in our
+own stone rather than the game's atlas: each part (a rock) has each triangle cut into sixteen (`crowns::RockMesh`), wound to face the way
+its normals do (some of the game's rocks' triangles are wound the other way), each point rounded towards its corners' tangent planes
+(Phong tessellation, 0.6 of the way, so the facets curve into a stone's form) and pushed along the rock's smoothed normal by a rugged
+noise of its place (`Rugged`: broad bulges, sharp ridges, fine grain; a fourteenth of the rock's size at most), so neighbouring triangles
+agree and the rock stays closed; its normals smoothed over the new surface; its own uvs, each of the game's triangles projected along the
+axis it faces most, a picture's side to 30 units (3 m). Its material is `props/rock/model.gltf`'s, our own stone (`ForestStone`,
+`paint_forest_stone`: lumpy, grainy blue-grey rock, pale lichen on its high patches, dark moss stippled over much of it), its brightness
+brought to the spread of the game's two rock pictures and its mean colour theirs, (40, 48, 44). About 670 triangles a rock; every pile on
+a forest floor drawn costs nothing measurable (RTX 3070, 1080p).
 
 ## Props
 
@@ -372,8 +375,8 @@ them, the same way):
 - `trunk` (false if left out): each of its parts a round tube standing in for it (a part that forks, its trunk's and each branch's), as
   thick as it is at each height and shaded as the game's, in its model's first material up it from the part's place along the game's band
   (the region), still its tree's trunk for a crown's limbs ("Round trunks"). Not with `each_card`, `poles` or `rock`.
-- `rock` (false if left out): each of its parts a finer rock standing in for it, its shape, place and pile kept, in the game's picture
-  and uvs ("The forest's rocks"). Not with `each_card`, `poles` or `trunk`.
+- `rock` (false if left out): each of its parts a finer rock standing in for it, its shape, place and pile kept, in its model's first
+  material on its own uvs ("The forest's rocks"). Not with `each_card`, `poles` or `trunk`.
 - `model`: a glTF from the data's root, a pack's own, +y up: the node `lod0` (its leaves) at least; `lod1` if it has one; `lod0_limbs` and
   `lod1_limbs`, the limbs drawn where the tree's trunk isn't found; `lobe` markers for limbs grown from it, and the limbs' material that of
   `lod0_limbs`; a `hub` marker for a crown set on its trunk's top; a `leaves` marker for leaves that are strips radiating from its y axis

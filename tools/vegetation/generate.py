@@ -23,8 +23,8 @@ from vegetation.strand import (HangingMoss, IvyCards, IvyLeaf, IvyPatch, MossTre
                                paint_ivy_leaves, paint_moss_tress, spray, twisted_vine)
 from vegetation.canopy import CanopyPatch, canopy_patch, masses  # noqa: E402
 from vegetation.tree import Crown, _tube, crown  # noqa: E402
-from vegetation.props import Chain, Iron, Lashing, Log, Rope, Wood, chain, lashing, log, paint_iron, paint_log_end, paint_log_sides, paint_plain, paint_rope, paint_trunk_bark, rope_length, TrunkBark  # noqa: E402
-from vegetation.forest import ForestAtlas, ForestBark, Moss, paint_forest_atlas, paint_forest_bark  # noqa: E402
+from vegetation.props import Chain, Iron, Lashing, Log, Rope, Wood, chain, lashing, log, paint_iron, paint_log_end, paint_log_sides, paint_rope, paint_trunk_bark, rope_length, TrunkBark  # noqa: E402
+from vegetation.forest import ForestAtlas, ForestBark, ForestStone, Moss, paint_forest_atlas, paint_forest_bark, paint_forest_stone  # noqa: E402
 from vegetation.colour import linear_to_srgb, srgb_to_linear  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -336,10 +336,12 @@ PROPS = {
     # of twelve sides as thick as it is at each height, in this bark (TrunkBark: the band of the game's tree picture they showed,
     # painted anew, its mossy foot and the crown's shade kept): the picture once up the trunk, round it once. Its mesh, a short length of
     # tube, is never drawn.
-    # Wise Owl Forest's rocks (the "st" frames' piles, the left half of the game's d02b10), a rock rule making each finer in the game's own
-    # picture and uvs: this model only lends it its material, rough as stone. Its mesh, a short length of tube, is never drawn.
+    # Wise Owl Forest's rocks (the "st" frames' piles, the left half of the game's d02b10), a rock rule making each finer, its own uvs laid
+    # on this material, our own mossy stone (ForestStone), not the game's atlas. Its mesh, a short length of tube, is never drawn.
     'rock': {'build': lambda seed: (lambda mesh, note: ([mesh], note))(*rope_length()),
-             'materials': [('stone', lambda seed: paint_plain(seed, 0.85))],
+             'materials': [('stone', lambda seed: paint_forest_stone(seed, ForestStone()))],
+             # The game's two rock pictures' brightness percentiles (_SPREAD_AT), as FOREST_BARK_SPREAD's are measured.
+             'spread': (6, 11, 22, 39, 60, 84, 110),
              'seeds': {'shape': 41, 'paint': 43}},
     # Matataki's trees' trunks (the "ki", "cube3" and "obj3" frames on the tree house's bark strip, e02b02's fourth, u 0 to 0.125, v 0 to
     # 0.5), a trunk rule rounding each up to where it parts into the branches inside its crown: its own bark, the strip painted anew,
@@ -358,7 +360,11 @@ def make_prop(name: str, kind: dict, out: Path) -> dict:
     folder = out / 'props' / name
     folder.mkdir(parents=True, exist_ok=True)
     meshes, note = kind['build'](kind['seeds']['shape'])
-    materials = [gltf.Material(name, paint(kind['seeds']['paint'] + i), cutout=False, double_sided=False) for i, (name, paint) in enumerate(kind['materials'])]
+    pictures = [paint(kind['seeds']['paint'] + i) for i, (_, paint) in enumerate(kind['materials'])]
+    if 'spread' in kind:
+        # Its first picture's brightness brought to the game's spread (match_spread) before its mean is matched (GAME_PROP_MEAN).
+        match_spread(pictures[0].color[..., :3], kind['spread'])
+    materials = [gltf.Material(name, picture, cutout=False, double_sided=False) for (name, _), picture in zip(kind['materials'], pictures)]
     levels = [gltf.Level('lod0', [(mesh.arrays(), i) for i, mesh in enumerate(meshes)])]
     # Other nodes the rule places itself (a pole rule's "lashing"), each its mesh and its material.
     levels += [gltf.Level(node, [(build(kind['seeds']['shape']).arrays(), material)]) for node, build, material in kind.get('extra_levels', [])]
@@ -376,6 +382,8 @@ GAME_PROP_MEAN = {
     # Norune's trunks' band of its tree picture (e01t01's seventeenth, u 0 to 0.5 and v 0.355 to 0.485) but for its last eighth, the crown's
     # shade, which the renderer casts.
     'trunk': ('model_bark_color.png', (106, 97, 64)),
+    # The forest's rocks: the mean of the game's two rock pictures (d02b10's left half).
+    'rock': ('model_stone_color.png', (40, 48, 44)),
     # Matataki's trunks' bark strip but for its last quarter, the crown's shade.
     'trunk_matataki': ('model_bark_color.png', (42, 41, 22)),
     # The flat fence's picture (e01t01's fifteenth, its rails' and posts' opaque texels), (35, 29, 12), darkened as fence_log's is.

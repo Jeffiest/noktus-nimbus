@@ -236,3 +236,43 @@ def paint_forest_atlas(seed: int, kind: ForestAtlas, size: int = 1024) -> Pictur
     right = forest_bark_layers(seed + 5, kind.right, size)
     place(right[0][:, :half], right[1][:, :half], right[2][:, :half], 0, half)
     return _picture(colour, relief, occlusion, kind.roughness, seed, size / 28.0)
+
+
+@dataclass
+class ForestStone:
+    """Wise Owl Forest's rocks' stone, our own material (its own uvs on the finer rocks, no atlas of the game's): lumpy, grainy blue-grey
+    rock, pale lichen on its high patches, dark moss stippled over much of it as the game's mossy stones are; tiling both ways."""
+    light: tuple[int, int, int] = (176, 188, 194)  # the stone's pale blue-grey
+    dark: tuple[int, int, int] = (8, 10, 12)       # its hollows
+    moss: tuple[int, int, int] = (70, 100, 62)     # the moss's dark green
+    moss_share: float = 0.55                       # how much of it the moss covers
+    roughness: float = 0.82
+
+
+def paint_forest_stone(seed: int, kind: ForestStone, size: int = 1024) -> Picture:
+    """The forest's stone (ForestStone), size a side: lumpy, grainy rock, pale lichen whitening its high patches, moss stippled over much
+    of it, darkest in its hollows."""
+    rng = np.random.default_rng(seed)
+    octaves = [_noise(rng, size, cells) for cells in (4, 9, 20, 45, 110, 260)]
+    lumps = 0.35 * octaves[0] + 0.25 * octaves[1] + 0.18 * octaves[2] + 0.12 * octaves[3] + 0.06 * octaves[4] + 0.04 * octaves[5]
+    ridges = _ridged(_noise(rng, size, 14)) * 0.5 + _ridged(_noise(rng, size, 34)) * 0.5
+    relief = 0.75 * lumps + 0.25 * ridges
+    relief = (relief - relief.min()) / (relief.max() - relief.min())
+    grain = octaves[5]
+    hollow = np.clip((0.45 - relief) / 0.3, 0, 1)
+    tone = np.clip(0.1 + 0.9 * relief + 0.35 * (grain - 0.5) + 0.2 * (octaves[4] - 0.5), 0, 1) ** 1.6 * (1.0 - 0.6 * hollow)
+    light = srgb_to_linear(np.array(kind.light) / 255.0)
+    dark = srgb_to_linear(np.array(kind.dark) / 255.0)
+    colour = dark + (light - dark) * tone[..., None]
+    # Pale lichen whitening the stone's high patches, grainy.
+    lichen = np.clip((_noise(rng, size, 6) - 0.55) * 4.0, 0, 1) * np.clip((relief - 0.4) * 3.0, 0, 1) * (0.5 + 0.5 * grain)
+    colour = colour + (srgb_to_linear(np.array([190, 198, 180]) / 255.0) - colour) * (lichen * 0.7)[..., None]
+    # Moss stippled over much of it, thickest in its hollows and its patches.
+    patches = np.clip((_noise(rng, size, 5) * 0.6 + hollow * 0.6 + octaves[2] * 0.2 - (1.0 - kind.moss_share)) * 2.5, 0, 1)
+    stipple = _noise(rng, size, 300)
+    cover = np.clip((patches - (1.0 - stipple) * 0.6) * 2.2, 0, 1)
+    moss = srgb_to_linear(np.array(kind.moss) / 255.0)
+    colour = colour + (moss * (0.4 + 1.1 * _noise(rng, size, 220))[..., None] - colour) * cover[..., None]
+    relief = relief * (1 - 0.35 * cover) + cover * (0.5 + 0.2 * stipple) * 0.35
+    occlusion = np.clip(0.5 + 0.5 * (1.0 - hollow), 0, 1)
+    return _picture(colour, relief, occlusion, kind.roughness, seed, size / 24.0)

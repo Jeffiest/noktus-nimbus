@@ -39,8 +39,8 @@ struct Rule {
                                                     the tree's trunk for its crown's limbs. */
     bool                 rock = false;         /**< Each of its parts (its triangles joined by their corners: a rock of a pile) a finer rock
                                                     standing in for it (RockMesh): its own shape and place, each triangle cut into sixteen
-                                                    and its surface made rugged, in the game's own picture and uvs. Its model only lends its
-                                                    material. */
+                                                    and its surface made rugged, in its model's first material on its own uvs (no atlas of
+                                                    the game's). */
     bool                 poles = false;        /**< Each of its parts (its triangles joined by their corners: a board, a post, a rail) a pole:
                                                     its model (a log of radius 1 round y, 0 to 1 up it) laid along the part's longest way, as
                                                     thick as the part is across, all of a piece's drawn as one mesh (a fence's rails and posts). */
@@ -146,8 +146,9 @@ struct RockPart {
 /** Rock parts made finer, in one mesh: each triangle cut into 4^levels, each point rounded towards its corners' tangent planes (Phong
  *  tessellation) and pushed along the part's smoothed normal there by a rugged noise of its place (a fourteenth of the part's size at most),
  *  so neighbouring triangles agree and the rock keeps its shape;
- *  uvs and colours between the corners'; normals smoothed over the new surface. No material. */
-data::pack_models::Primitive RockMesh(std::span<const RockPart> parts, int levels);
+ *  colours between the corners'; each triangle wound to face the way its corners' normals do; normals smoothed over the new surface. Its uvs the game's, between the corners', or with tile (the world
+ *  units a picture's side covers) its own: each of the game's triangles projected along the axis it faces most. No material. */
+data::pack_models::Primitive RockMesh(std::span<const RockPart> parts, int levels, float tile = 0.0f);
 
 /** One part of a poles rule's (Rule::poles), in the piece's space: from one end of its longest way to the other, through its middle, and its
  *  radius (half its mean thickness across). */
@@ -180,7 +181,6 @@ struct Tree {
     std::vector<Pole>    poles;
     std::vector<TrunkShape> trunks;
     std::vector<RockPart> rocks;
-    std::string          texture; /**< A rock rule's: its triangles' texture, by the game's name for it. */
     float                flat_width = 0.0f; /**< All its cards in one upright plane (a tuft's single card): that plane's width across; else 0. */
 };
 

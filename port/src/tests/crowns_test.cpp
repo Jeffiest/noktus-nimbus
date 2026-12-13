@@ -815,7 +815,9 @@ TEST(Crowns, AFinerRockStaysClosedAndKeepsItsShape) {
         std::array<float, 3> n = {ab[1] * ac[2] - ab[2] * ac[1], ab[2] * ac[0] - ab[0] * ac[2], ab[0] * ac[1] - ab[1] * ac[0]};
         const float l = std::hypot(n[0], n[1], n[2]);
         n = {n[0] / l, n[1] / l, n[2] / l};
-        for (const int k : {0, 1, 2, 0, 2, 3}) {
+        // The first face wound the other way, as some of the game's rocks' triangles are, its normals still outward.
+        const bool reversed = &face == &faces[0];
+        for (const int k : reversed ? std::initializer_list<int>{0, 2, 1, 0, 3, 2} : std::initializer_list<int>{0, 1, 2, 0, 2, 3}) {
             rock.positions.push_back(corner[face[k]]);
             rock.normals.push_back(n);
             rock.uvs.push_back({0.1f + 0.3f * static_cast<float>(k % 2), 0.2f + 0.2f * static_cast<float>(k / 2)});
@@ -849,6 +851,22 @@ TEST(Crowns, AFinerRockStaysClosedAndKeepsItsShape) {
         EXPECT_NEAR(std::hypot(mesh.normals[i][0], mesh.normals[i][1], mesh.normals[i][2]), 1.0f, 1e-4f);
         EXPECT_GE(mesh.uvs[i][0], 0.1f - 1e-5f);
         EXPECT_LE(mesh.uvs[i][0], 0.4f + 1e-5f);
+    }
+    // Every triangle facing out, from the cube's middle.
+    for (std::size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
+        const auto &a = mesh.positions[mesh.indices[i]], &b = mesh.positions[mesh.indices[i + 1]], &c = mesh.positions[mesh.indices[i + 2]];
+        const std::array<float, 3> ab = {b[0] - a[0], b[1] - a[1], b[2] - a[2]}, ac = {c[0] - a[0], c[1] - a[1], c[2] - a[2]};
+        const std::array<float, 3> n = {ab[1] * ac[2] - ab[2] * ac[1], ab[2] * ac[0] - ab[0] * ac[2], ab[0] * ac[1] - ab[1] * ac[0]};
+        const std::array<float, 3> out = {(a[0] + b[0] + c[0]) / 3 - 5, (a[1] + b[1] + c[1]) / 3 - 5, (a[2] + b[2] + c[2]) / 3 - 5};
+        EXPECT_GT(n[0] * out[0] + n[1] * out[1] + n[2] * out[2], 0.0f) << "triangle " << i / 3 << " faces out";
+    }
+    // Its own uvs: each face projected along the axis it faces, a picture's side to tile units.
+    const auto own = dc::game::crowns::RockMesh(std::span(&rock, 1), 2, 20.0f);
+    for (std::size_t i = 0; i < own.positions.size(); i++) {
+        EXPECT_GE(own.uvs[i][0], -0.1f);
+        EXPECT_LE(own.uvs[i][0], 0.6f) << "a cube 10 a side, half a picture across";
+        EXPECT_GE(own.uvs[i][1], -0.1f);
+        EXPECT_LE(own.uvs[i][1], 0.6f);
     }
 }
 

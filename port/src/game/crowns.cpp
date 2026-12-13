@@ -1202,7 +1202,10 @@ float Rugged(const std::array<float, 3> &p) {
 // How far a rock's facets are rounded towards a stone's curve (Phong tessellation's alpha): most of the way.
 constexpr float kRockRound = 0.6f;
 
-data::pack_models::Primitive RockMesh(std::span<const RockPart> parts, int levels) {
+// The world units a rock's picture covers along a side, its own uvs (RockMesh): 3 m, so a rock shows a part of the stone's patches.
+constexpr float kRockTile = 30.0f;
+
+data::pack_models::Primitive RockMesh(std::span<const RockPart> parts, int levels, float tile) {
     data::pack_models::Primitive mesh;
     const int  n = 1 << std::clamp(levels, 0, 4);
     const auto key = [](const std::array<float, 3> &p) {
@@ -1236,6 +1239,14 @@ data::pack_models::Primitive RockMesh(std::span<const RockPart> parts, int level
         const std::size_t first_index = mesh.indices.size();
         for (std::size_t t = 0; t + 2 < part.positions.size(); t += 3) {
             const std::array<std::size_t, 3> c = {t, t + 1, t + 2};
+            // Its own uvs: the triangle projected along the axis it faces most, a picture's side to tile units.
+            std::array<std::size_t, 2> across = {0, 2};
+            if (tile > 0.0f) {
+                const auto &a = part.positions[c[0]], &b = part.positions[c[1]], &cc = part.positions[c[2]];
+                const std::array<float, 3> face = Cross({b[0] - a[0], b[1] - a[1], b[2] - a[2]}, {cc[0] - a[0], cc[1] - a[1], cc[2] - a[2]});
+                const std::size_t facing = std::abs(face[0]) >= std::abs(face[1]) && std::abs(face[0]) >= std::abs(face[2]) ? 0 : std::abs(face[1]) >= std::abs(face[2]) ? 1 : 2;
+                across = facing == 0 ? std::array<std::size_t, 2>{2, 1} : facing == 1 ? std::array<std::size_t, 2>{0, 2} : std::array<std::size_t, 2>{0, 1};
+            }
             std::array<std::array<float, 3>, 3> normal{};
             for (std::size_t k = 0; k < 3; k++) {
                 normal[k] = Unit(smooth[key(part.positions[c[k]])], {0.0f, 1.0f, 0.0f});
@@ -1253,7 +1264,7 @@ data::pack_models::Primitive RockMesh(std::span<const RockPart> parts, int level
                         way[k] = b0 * normal[0][k] + b1 * normal[1][k] + b2 * normal[2][k];
                     }
                     for (std::size_t k = 0; k < 2; k++) {
-                        uv[k] = b0 * part.uvs[c[0]][k] + b1 * part.uvs[c[1]][k] + b2 * part.uvs[c[2]][k];
+                        uv[k] = tile > 0.0f ? at[across[k]] / tile : b0 * part.uvs[c[0]][k] + b1 * part.uvs[c[1]][k] + b2 * part.uvs[c[2]][k];
                     }
                     way = Unit(way, normal[0]);
                     // Rounded (Phong tessellation): the point drawn towards each corner's tangent plane, by how near that corner it lies,
@@ -1291,11 +1302,20 @@ data::pack_models::Primitive RockMesh(std::span<const RockPart> parts, int level
                 }
                 return index + static_cast<std::uint32_t>(j);
             };
+            // Wound to face the way its normals do: a triangle of the game's wound the other way would face in, and its face's normal would
+            // cancel its neighbours' as they're smoothed.
+            const auto &a = part.positions[c[0]], &b = part.positions[c[1]], &cc = part.positions[c[2]];
+            const std::array<float, 3> face = Cross({b[0] - a[0], b[1] - a[1], b[2] - a[2]}, {cc[0] - a[0], cc[1] - a[1], cc[2] - a[2]});
+            const bool inward = face[0] * (normal[0][0] + normal[1][0] + normal[2][0]) + face[1] * (normal[0][1] + normal[1][1] + normal[2][1]) +
+                                    face[2] * (normal[0][2] + normal[1][2] + normal[2][2]) < 0.0f;
+            const auto triangle = [&](std::uint32_t p, std::uint32_t q, std::uint32_t r) {
+                mesh.indices.insert(mesh.indices.end(), inward ? std::initializer_list<std::uint32_t>{p, r, q} : std::initializer_list<std::uint32_t>{p, q, r});
+            };
             for (int i = 0; i < n; i++) {
                 for (int j = 0; j < n - i; j++) {
-                    mesh.indices.insert(mesh.indices.end(), {at(i, j), at(i + 1, j), at(i, j + 1)});
+                    triangle(at(i, j), at(i + 1, j), at(i, j + 1));
                     if (j + 1 < n - i) {
-                        mesh.indices.insert(mesh.indices.end(), {at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)});
+                        triangle(at(i + 1, j), at(i + 1, j + 1), at(i, j + 1));
                     }
                 }
             }
@@ -1324,20 +1344,20 @@ data::pack_models::Primitive RockMesh(std::span<const RockPart> parts, int level
     return mesh;
 }
 
-// A rock rule's parts made finer (Rule::rock, RockMesh), in its model's first material and the game's own picture (texture) and uvs.
-std::vector<StrandDraw> Rocks(const Made &made, std::span<const RockPart> rocks, const std::string &texture) {
+// A rock rule's parts made finer (Rule::rock, RockMesh), in its model's first material on their own uvs, a picture's side to 30 units (3 m).
+std::vector<StrandDraw> Rocks(const Made &made, std::span<const RockPart> rocks) {
     std::vector<StrandDraw> out;
     if (!made.model || rocks.empty()) {
         return out;
     }
-    data::pack_models::Primitive mesh = RockMesh(rocks, 2);
+    data::pack_models::Primitive mesh = RockMesh(rocks, 2, kRockTile);
     for (const data::pack_models::Mesh &model_mesh : made.model->meshes) {
         if (!model_mesh.skin && made.model->nodes[model_mesh.node].name == "lod0" && !model_mesh.primitives.empty()) {
             mesh.material = model_mesh.primitives.front().material;
             break;
         }
     }
-    if (auto drawing = game::pack_model_draw::Extra(made.near, std::move(mesh), texture.empty() ? std::nullopt : std::optional<std::string>(texture))) {
+    if (auto drawing = game::pack_model_draw::Extra(made.near, std::move(mesh))) {
         out.push_back({.drawing = std::move(drawing), .leaves = false});
     }
     return out;
@@ -2274,7 +2294,6 @@ std::vector<Tree> SplitCards(render::Draw3DVisual &visual, std::span<const Rule>
     std::vector<Box>              cards;
     std::vector<int>              card_rule;
     std::vector<std::array<std::uint32_t, 3>> card_corners; // its vertices
-    std::vector<std::string>      card_texture; // its strip's texture, by the game's name (the strips are rebuilt before it's wanted)
     for (std::size_t s = 0; s < visual.strips.size(); s++) {
         const render::Draw3DStrip &strip = visual.strips[s];
         for (std::uint32_t i = strip.first_index; i + 2 < strip.first_index + strip.index_count; i += 3) {
@@ -2300,7 +2319,6 @@ std::vector<Tree> SplitCards(render::Draw3DVisual &visual, std::span<const Rule>
             cards.push_back(box);
             card_rule.push_back(rule);
             card_corners.push_back({corner[0], corner[1], corner[2]});
-            card_texture.push_back(strip.texture_name);
         }
     }
     if (cards.empty()) {
@@ -2459,7 +2477,6 @@ std::vector<Tree> SplitCards(render::Draw3DVisual &visual, std::span<const Rule>
         tree.rule = best;
         if (best >= 0 && rules[static_cast<std::size_t>(best)].rock) {
             tree.rocks = RockParts(visual, card_corners, members_of[r]);
-            tree.texture = card_texture[members_of[r].front()];
         } else if (best >= 0 && rules[static_cast<std::size_t>(best)].trunk) {
             tree.trunks = std::move(trunks_of[r]);
         } else if (best >= 0 && rules[static_cast<std::size_t>(best)].poles) {
@@ -2552,7 +2569,7 @@ void Find(render::Draw3DVisual &visual) {
                                      .low = tree.low,
                                      .high = tree.high,
                                      .part = static_cast<std::int32_t>(t),
-                                     .strands = rule.rock    ? Rocks(*MadeFor(rule.model), tree.rocks, tree.texture)
+                                     .strands = rule.rock    ? Rocks(*MadeFor(rule.model), tree.rocks)
                                                 : rule.trunk ? Trunks(*MadeFor(rule.model), tree.trunks, rule.region)
                                                              : Poles(*MadeFor(rule.model), tree.poles)});
             crowns->trees.back().strand = true;

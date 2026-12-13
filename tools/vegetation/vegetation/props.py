@@ -371,16 +371,6 @@ def paint_trunk_bark(seed: int, kind: TrunkBark, width: int = 512, height: int =
     return Picture(color_out, normal_out, orm)
 
 
-def paint_plain(seed: int, roughness: float = 0.85, size: int = 8) -> Picture:
-    """A rule's material whose meshes draw in the game's own picture and the maps derived from it (a rock rule's): only its roughness and
-    look its own, plain and flat."""
-    del seed
-    color = np.ones((size, size, 4)) * np.array([0.5, 0.5, 0.5, 1.0])
-    normal = np.ones((size, size, 4)) * np.array([0.5, 0.5, 1.0, 1.0])
-    orm = np.ones((size, size, 4)) * np.array([1.0, roughness, 0.0, 1.0])
-    return Picture(color, normal, orm)
-
-
 def rope_length(sides: int = 6) -> tuple[Mesh, dict]:
     """One length of rope for a pole rule (radius 1 round y, 0 to 1 up it, open at its ends, which meet the next length's): its picture round
     it once (u) and along it (v, run on along each length by the game)."""
