@@ -137,11 +137,15 @@ int McCheckMCPs2(MC_CARD_INFO *card) {
     return 1;
 }
 
-void DrawObjectVibe(int x, int y, CTexture *texture, CRect_i_ src_rect, unsigned char alpha, int flag) {
+void AddObjectVibe(ui::node::Control &parent, int x, int y, CTexture *texture, CRect_i_ src_rect, unsigned char alpha, int flag) {
     float    dest_x = static_cast<float>(x) + 7.0f * cosf(0.08055365830659866f * static_cast<float>(CursorVibeCnt));
     float    dest_y = static_cast<float>(y) + 5.0f * sinf(0.1163552850484848f * static_cast<float>(CursorVibeCnt));
     CRect_i_ dest_rect(static_cast<s32>(dest_x), static_cast<s32>(dest_y), src_rect.width, src_rect.height);
-    DrawMenu2DSprite(texture, dest_rect, src_rect, alpha, alpha, alpha, flag);
+    AddMenuSpriteColoured(parent, texture, dest_rect, src_rect, alpha, alpha, alpha, flag);
+}
+
+void DrawObjectVibe(int x, int y, CTexture *texture, CRect_i_ src_rect, unsigned char alpha, int flag) {
+    DrawMenuTree([&](ui::node::Control &parent) { AddObjectVibe(parent, x, y, texture, src_rect, alpha, flag); });
 }
 
 void DrawObjectVibe(int x, int y, CTexture *texture, RECT src_rect, unsigned char alpha, int flag) {
@@ -150,7 +154,7 @@ void DrawObjectVibe(int x, int y, CTexture *texture, RECT src_rect, unsigned cha
 }
 
 // The menus' hand follows the mouse while a screen has taken it as a pointer (port/src/menu_mouse.cpp).
-void DrawMenuObjectVibe(int x, int y, int shadow, int icon_u) {
+void AddMenuObjectVibe(ui::node::Control &parent, int x, int y, int shadow, int icon_u) {
     CTexture *texture = TexManager.GetTexture(AtoraVibeTextureName, -1);
     CRect_i_  src(icon_u, 0x28, 0x20, 0x20);
     float     pointer_x = 0.0f;
@@ -160,18 +164,22 @@ void DrawMenuObjectVibe(int x, int y, int shadow, int icon_u) {
         CRect_i_ dest(static_cast<int>(pointer_x), static_cast<int>(pointer_y), src.width, src.height);
 
         if (shadow != 0) {
-            DrawMenu2DSprite(texture, CRect_i_(dest.x + 5, dest.y + 3, src.width, src.height), src, 0, 0, 0, 100);
+            AddMenuSpriteColoured(parent, texture, CRect_i_(dest.x + 5, dest.y + 3, src.width, src.height), src, 0, 0, 0, 100);
         }
 
-        DrawMenu2DSprite(texture, dest, src, 0x80, 0x80, 0x80, 0x80);
+        AddMenuSpriteColoured(parent, texture, dest, src, 0x80, 0x80, 0x80, 0x80);
         return;
     }
 
     if (shadow != 0) {
-        DrawObjectVibe(x + 5, y + 3, texture, src, 0, 100);
+        AddObjectVibe(parent, x + 5, y + 3, texture, src, 0, 100);
     }
 
-    DrawObjectVibe(x, y, texture, src, 0x80, 0x80);
+    AddObjectVibe(parent, x, y, texture, src, 0x80, 0x80);
+}
+
+void DrawMenuObjectVibe(int x, int y, int shadow, int icon_u) {
+    DrawMenuTree([&](ui::node::Control &parent) { AddMenuObjectVibe(parent, x, y, shadow, icon_u); });
 }
 
 void DrawMenuHelpWindow(CTexture *texture, int style, int x, int y, float width, float height, int alpha) {
@@ -258,7 +266,7 @@ void MenuHelpWinDraw(int x, int y, float width, float height, int alpha) {
     MenuHelpWinDraw(x, y, width, height, alpha, 0, 0, StayTex);
 }
 
-void DrawMenuWaku(float x, float y, int width, int height, int type, CTexture *texture, int alpha) {
+void AddMenuWaku(ui::node::Control &parent, float x, float y, int width, int height, int type, CTexture *texture, int alpha) {
     if (texture != nullptr) {
         static int MenuWakuCnt = 0;
 
@@ -271,16 +279,20 @@ void DrawMenuWaku(float x, float y, int width, int height, int type, CTexture *t
             {{74, 72, 16, 16}, {106, 72, 27, 24}}
         };
         const RECT &src = corner[type];
-        DrawMenu2DSprite(texture, CRect_i_(left, top, src.width, src.height), CRect_i_(src.x, src.y, src.width, src.height), alpha);
-        DrawMenu2DSprite(texture, CRect_i_(right, top, src.width, src.height), CRect_i_(src.x + src.width, src.y, src.width, src.height), alpha);
-        DrawMenu2DSprite(texture, CRect_i_(left, bottom, src.width, src.height), CRect_i_(src.x, src.y + src.height, src.width, src.height), alpha);
-        DrawMenu2DSprite(texture, CRect_i_(right, bottom, src.width, src.height), CRect_i_(src.x + src.width, src.y + src.height, src.width, src.height), alpha);
+        AddMenuSprite(parent, texture, CRect_i_(left, top, src.width, src.height), CRect_i_(src.x, src.y, src.width, src.height)).modulate.a = MenuAlpha(alpha);
+        AddMenuSprite(parent, texture, CRect_i_(right, top, src.width, src.height), CRect_i_(src.x + src.width, src.y, src.width, src.height)).modulate.a = MenuAlpha(alpha);
+        AddMenuSprite(parent, texture, CRect_i_(left, bottom, src.width, src.height), CRect_i_(src.x, src.y + src.height, src.width, src.height)).modulate.a = MenuAlpha(alpha);
+        AddMenuSprite(parent, texture, CRect_i_(right, bottom, src.width, src.height), CRect_i_(src.x + src.width, src.y + src.height, src.width, src.height)).modulate.a = MenuAlpha(alpha);
         MenuWakuCnt++;
 
         if (MenuWakuCnt < 0 || MenuWakuCnt >= 30) {
             MenuWakuCnt = 0;
         }
     }
+}
+
+void DrawMenuWaku(float x, float y, int width, int height, int type, CTexture *texture, int alpha) {
+    DrawMenuTree([&](ui::node::Control &parent) { AddMenuWaku(parent, x, y, width, height, type, texture, alpha); });
 }
 
 int DrawMenuNumber(int number, int x, int y, CTexture *texture, RECT rect, int overlap, int flag) {

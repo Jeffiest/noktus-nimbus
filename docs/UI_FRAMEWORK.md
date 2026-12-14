@@ -594,8 +594,9 @@ menus' pictures: the menus' coloured call even untinted (its swaps and row cut d
 which the menus' swaps (`DrawMenu2DSprite`'s) don't take and which doesn't cut a source a row or two taller than its rectangle. `GamePicture` names a picture by
 the texture the game holds it in (an item's icon sheet, a pack's icon), for a tree built for one draw. `DrawRectShaded` (a
 `ColorRect`'s `shade`) fills a rectangle with a colour at each corner, as retail's gradient bars are drawn (`DrawMenuColorGradation`). `DrawRectBox`
-(a `ColorRect` that's a `box`) fills as retail's fill box fills (`MGFillBox`), in whole field rows. A picture is sampled by the canvas's filter (each control's `texture_filter`, nearest unless it says otherwise), not by whatever
-bilinear switch the screen calling it left set.
+(a `ColorRect` that's a `box`) fills as retail's fill box fills (`MGFillBox`), in whole field rows. A picture is sampled by the canvas's filter (each control's `texture_filter`, nearest unless it says otherwise). A tree drawn where
+retail drew straight away (`DrawMenuTree`, `ScopedMenuTree`) takes retail's bilinear switch as it's set (`RetailFilter`), so its
+sprites sample as retail's did.
 
 ### Text
 
@@ -745,6 +746,7 @@ takes, or its `close` action, goes back to the list. A scene is a HUD or a journ
 | The dungeon's other pieces: the weapon's gauge at the bottom left, PAUSE, the minimap (its cells and the traps', boxes', Atla's, items' and monsters' symbols; the player's arrow stays retail's turned sprite, by a draw step), the enemy's life gauge and the lock-on's corners where the target projects to | `port/src/game/dun/gameloop.cpp`, `port/src/game/dungeonmap.cpp` (`DrawMiniMap`), `port/src/game/monstorunit.cpp`, `port/src/game/randomitem.cpp` | A fight on the first floor (the gauge charging and spent), two builds, pixel for pixel; the minimap, the lock-on's corners and the enemy's gauge weren't on screen in the captures |
 | The floor's title card, the damage numbers where a hit projects to, and the ailments' icons in the dungeon's HUD, each a tree drawn as its function leaves (`ScopedMenuTree`, for functions that return from the middle of their drawing) | `port/src/game/collisiondata.cpp` (`StartMessageDraw`), `port/src/game/hitvalue.cpp` (`CHitValue::Draw`), `port/src/game/shot_freefuncs.cpp` (`BtStatusErrDraw`) | A floor's start and a fight, two builds, pixel for pixel; an ailment's icon wasn't reached |
 | The event battles' button prompts: the bars, CAUTION, the buttons sliding in at their scale, OK/COOL and the sparks, and the result, one tree drawn as `EBDraw` leaves | `port/src/game/ebattle.cpp` (`AddButton`, `AddButtonSub`, `AddDrawOk`) | Not captured: no hook reaches an event battle; reviewed against retail's calls (the plain call at the same rectangles, alphas taken as an unsigned char) |
+| The menus' cursor: the bobbing hand (following the mouse's pointer where a screen has taken it) and the orange frame's corners, wherever retail's menus draw them (`DrawMenuObjectVibe`, `DrawObjectVibe`, `DrawMenuWaku` each draw a tree; `AddMenuObjectVibe`, `AddObjectVibe`, `AddMenuWaku` for trees of their own) | `port/src/game/memcard.cpp` | The battle menu's ring, the item menu, the weapon menu and CUSTOMIZE, the allies page, the Georama parts with an element held, the quick change and a shop, two builds, pixel for pixel |
 | The weapon menu's action plates, its prompts (YES/NO, warning) and its build-up list | `port/src/battlemenu/weapon_menu.cpp` | The plates, EQUIP lit, REPAIR hovered and used, DUMP and its question, Upgrade's question, the build-up list, two builds, pixel for pixel; the centred warning and the list's scroll bar (a pack's chart with more than five targets) weren't reached |
 
 The villager conversation hub's own renderer (`DefaultRenderSession` in `port/src/dialog/framework.cpp`)

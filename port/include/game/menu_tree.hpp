@@ -3,6 +3,7 @@
 #include <functional>
 
 #include "rect.hpp"
+#include "snd.hpp"
 #include "ui/node/control.hpp"
 #include "ui/node/render_canvas.hpp"
 #include "ui/node/root.hpp"
@@ -15,6 +16,12 @@
 namespace dc::game {
 
 class CTexture;
+
+/**
+ * How retail's sprites drawn now would be sampled: as its bilinear switch (setbilinear) is set, for a tree drawn where retail drew straight
+ * away; its pictures' own filter, where one is given, still holds.
+ */
+inline ui::node::TextureFilter RetailFilter() { return PortBilinear() != 0 ? ui::node::TextureFilter::Linear : ui::node::TextureFilter::Nearest; }
 
 /** The game's alpha (0x80 opaque) as a control's. */
 inline float MenuAlpha(int alpha) { return static_cast<float>(alpha) / 128.0f; }
@@ -109,6 +116,7 @@ public:
     ScopedMenuTree(const ScopedMenuTree &) = delete;
     ScopedMenuTree &operator=(const ScopedMenuTree &) = delete;
     ~ScopedMenuTree() {
+        m_root.Content().texture_filter = RetailFilter();
         m_root.Layout();
         ui::node::RenderCanvas canvas;
         m_root.Draw(canvas);
@@ -120,10 +128,20 @@ private:
     ui::node::Root m_root;
 };
 
-/** Parts retail drew straight away, built as a tree and drawn now. */
+/**
+ * The menus' cursor: the bobbing hand (DrawMenuObjectVibe, or a picture bobbing as it does, DrawObjectVibe), following the mouse's pointer
+ * where a screen has taken it, and the orange frame's four corners closing in (DrawMenuWaku). The hand reads CursorVibeCnt and the frame
+ * steps its own count as they're built, so build them where retail drew them.
+ */
+void AddObjectVibe(ui::node::Control &parent, int x, int y, CTexture *texture, CRect_i_ src_rect, unsigned char alpha, int flag);
+void AddMenuObjectVibe(ui::node::Control &parent, int x, int y, int shadow, int icon_u);
+void AddMenuWaku(ui::node::Control &parent, float x, float y, int width, int height, int type, CTexture *texture, int alpha);
+
+/** Parts retail drew straight away, built as a tree and drawn now, sampled as retail's bilinear switch is set (RetailFilter). */
 template <typename Build>
 void DrawMenuTree(Build &&build) {
     ui::node::Root root;
+    root.Content().texture_filter = RetailFilter();
     build(root.Content());
     root.Layout();
     ui::node::RenderCanvas canvas;
