@@ -280,6 +280,8 @@ public:
     int        overlap = 0;
     float      clip_top = 0.0f;
     float      clip_bottom = 480.0f;
+    /** Which of retail's sprite calls its digits are drawn through (the coloured one for DrawMenuNumber's tinted form). */
+    SpriteCall sprite_call = SpriteCall::Menu;
 
     /** Where its leftmost digit starts, as DrawMenuNumber gives it back. */
     int Left() const;

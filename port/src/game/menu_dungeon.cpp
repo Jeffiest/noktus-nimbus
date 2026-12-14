@@ -2550,7 +2550,7 @@ int GetWeaponMsgNo2(s32 item_no) {
     return 0;
 }
 
-void DrawWepAttach(int x, int y, WEAPON_HAVE *weapon, [[maybe_unused]] int selected, int alpha) {
+void AddWepAttach(ui::node::Control &parent, int x, int y, WEAPON_HAVE *weapon, int alpha) {
     const int holes = GetWeaponHoleNum(weapon->item_no);
 
     if (holes <= 0) {
@@ -2567,18 +2567,22 @@ void DrawWepAttach(int x, int y, WEAPON_HAVE *weapon, [[maybe_unused]] int selec
             CTexture   *texture = RetCTex(item_no, u, v);
             CRect_i_    src(u, v, 32, 32);
             CRect_i_    dest(x, y, size, size);
-            DrawMenu2DSprite(texture, dest, src, alpha);
+            AddMenuSprite(parent, texture, dest, src).modulate.a = MenuAlpha(alpha);
             int volume = GetAttachVolumeForMsg(&weapon->attach[i]);
 
             if (item_no == ITEM_ATTACH_SYNTHESIS_SPHERE) {
                 volume = weapon->attach[i].sphere_weapon_no;
             }
 
-            DrawAttachNumberOrWeapon(x, y, 0, 0x280, item_no, volume, alpha, 0);
+            AddMenuAttachNumber(parent, x, y, 0, 0x280, item_no, volume, alpha, 0);
         }
 
         x += 42.0f;
     }
+}
+
+void DrawWepAttach(int x, int y, WEAPON_HAVE *weapon, [[maybe_unused]] int selected, int alpha) {
+    DrawMenuTree([&](ui::node::Control &parent) { AddWepAttach(parent, x, y, weapon, alpha); });
 }
 
 int GetAtraTipNowHave(int tip_no, int georama_no) {

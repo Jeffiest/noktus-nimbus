@@ -57,6 +57,13 @@ void AddMenuDraw(ui::node::Control &parent, std::function<void()> draw);
 int AddMenuNumber(ui::node::Control &parent, int number, int x, int y, const CTexture *texture, const RECT &digits, int overlap, int alpha,
                   int top = 0, int bottom = SCREEN_HEIGHT);
 
+/**
+ * A number in a sprite digit set as DrawMenuNumber's coloured form draws it (always through the menus' coloured call, cut at the screen),
+ * at a colour of the GS's (0x80 as painted); gives back where its leftmost digit starts.
+ */
+int AddMenuNumberColoured(ui::node::Control &parent, int number, int x, int y, const CTexture *texture, const RECT &digits, int overlap, int r, int g,
+                          int b, int alpha);
+
 /** A rectangle shaded between retail's colours at its corners (DrawMenuColorGradation), a fill's colours as drawn. */
 void AddMenuGradation(ui::node::Control &parent, const CRect_i_ &rect, const spRGBA &top_left, const spRGBA &top_right, const spRGBA &bottom_left,
                       const spRGBA &bottom_right);
@@ -82,6 +89,9 @@ void AddPersonalBoardCount(ui::node::Control &parent, int num, int x, int y, CTe
 
 /** A Georama part's element on a board, over its shadow, cut at top and bottom (retail's DrawAtoraParts). */
 void AddAtoraParts(ui::node::Control &parent, int x, int y, int tip_no, int top, int bottom, int alpha);
+
+/** An attachment's number or a sphere's weapon over its icon (DrawAttachNumberOrWeapon), cut at top and bottom. */
+void AddMenuAttachNumber(ui::node::Control &parent, int x, int y, int top, int bottom, int item_no, int value, int alpha, int vibe);
 
 /** Parts retail drew straight away, built as a tree and drawn now. */
 template <typename Build>

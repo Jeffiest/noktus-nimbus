@@ -854,6 +854,18 @@ int AddMenuNumber(ui::node::Control &parent, int number, int x, int y, const CTe
     return x - GetNumberKeta(number) * (digits.width - overlap);
 }
 
+int AddMenuNumberColoured(ui::node::Control &parent, int number, int x, int y, const CTexture *texture, const RECT &digits, int overlap, int r, int g,
+                          int b, int alpha) {
+    if (texture == nullptr) {
+        return 0;
+    }
+    const int left = AddMenuNumber(parent, number, x, y, texture, digits, overlap, alpha);
+    auto     &sprite = static_cast<ui::node::SpriteNumber &>(parent.Child(parent.ChildCount() - 1));
+    sprite.sprite_call = ui::node::SpriteCall::MenuColoured;
+    sprite.modulate = {static_cast<float>(r) / 128.0f, static_cast<float>(g) / 128.0f, static_cast<float>(b) / 128.0f, MenuAlpha(alpha)};
+    return left;
+}
+
 void AddMenuBox(ui::node::Control &parent, const CRect_i_ &field, unsigned char r, unsigned char g, unsigned char b, unsigned char a) {
     auto &fill = parent.Add<ui::node::ColorRect>(ui::node::Color{static_cast<float>(r) / 255.0f, static_cast<float>(g) / 255.0f,
                                                                  static_cast<float>(b) / 255.0f, static_cast<float>(a) / 128.0f});
@@ -3157,5 +3169,9 @@ void AddPersonalBoardIcons(ui::node::Control &parent, int page, int count, int x
 }
 
 void AddPersonalBoardCount(ui::node::Control &parent, int num, int x, int y, CTexture *texture, int alpha) { AddBoardCount(parent, num, x, y, texture, alpha); }
+
+void AddMenuAttachNumber(ui::node::Control &parent, int x, int y, int top, int bottom, int item_no, int value, int alpha, int vibe) {
+    AddAttachNumberOrWeapon(parent, x, y, top, bottom, item_no, value, alpha, vibe);
+}
 
 } // namespace dc::game

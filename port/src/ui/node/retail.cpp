@@ -324,8 +324,13 @@ void SpriteNumber::Draw(Canvas &canvas, const Color &modulate) const {
             height = bottom - y;
         }
         const float source_x = digits.x + static_cast<float>(width * (value % 10));
-        canvas.DrawTexture(picture, {static_cast<float>(x), static_cast<float>(y), static_cast<float>(width), static_cast<float>(height - 1)},
-                           {source_x, static_cast<float>(source_y), static_cast<float>(width), static_cast<float>(height)}, modulate);
+        const Rect2 dest{static_cast<float>(x), static_cast<float>(y), static_cast<float>(width), static_cast<float>(height - 1)};
+        const Rect2 source{source_x, static_cast<float>(source_y), static_cast<float>(width), static_cast<float>(height)};
+        if (sprite_call == SpriteCall::Menu) {
+            canvas.DrawTexture(picture, dest, source, modulate);
+        } else {
+            canvas.DrawTextureAs(picture, dest, source, modulate, sprite_call);
+        }
         value /= 10;
     }
 }
