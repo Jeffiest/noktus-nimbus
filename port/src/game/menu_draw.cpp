@@ -821,6 +821,14 @@ ui::node::TextureRect &AddMenuSprite(ui::node::Control &parent, const CTexture *
     return rect;
 }
 
+ui::node::TextureRect &AddMenuSpriteColoured(ui::node::Control &parent, const CTexture *texture, const CRect_i_ &dest, const CRect_i_ &source,
+                                             int r, int g, int b, int alpha) {
+    ui::node::TextureRect &rect = AddMenuSprite(parent, texture, dest, source);
+    rect.sprite_call = ui::node::SpriteCall::MenuColoured;
+    rect.modulate = {static_cast<float>(r) / 128.0f, static_cast<float>(g) / 128.0f, static_cast<float>(b) / 128.0f, MenuAlpha(alpha)};
+    return rect;
+}
+
 void AddMenuReload(ui::node::Control &parent, int block) {
     AddMenuDraw(parent, [block] { MenuTextureReload(block); });
 }
@@ -2071,10 +2079,7 @@ void AddCommonIcons(node::Control &parent, int page, int count, int x, int y, in
             draw_x = left;
 
             for (int i = 0; i < 120; i++) {
-                // The Georama parts stay retail's drawing until the Atla page moves.
-                parent.Add<node::Control>().draw.Connect([draw_x, draw_y, tip = PerBoardPt->atla_elements[i], top, bottom, alpha](node::Canvas &, const node::Color &) {
-                    DrawAtoraParts(draw_x, draw_y, tip, top, bottom - 4, alpha);
-                });
+                AddAtoraParts(parent, draw_x, draw_y, PerBoardPt->atla_elements[i], top, bottom - 4, alpha);
                 draw_x += 0x28;
 
                 if (i % 5 == 4) {
@@ -3146,5 +3151,11 @@ void AddPersonalBoardScrollBar(ui::node::Control &parent, int count, int x, int 
                                int alpha) {
     AddBoardScrollBar(parent, count, x, y, scroll, top_row, texture, alpha);
 }
+
+void AddPersonalBoardIcons(ui::node::Control &parent, int page, int count, int x, int y, int top, int bottom, int alpha) {
+    AddCommonIcons(parent, page, count, x, y, top, bottom, alpha);
+}
+
+void AddPersonalBoardCount(ui::node::Control &parent, int num, int x, int y, CTexture *texture, int alpha) { AddBoardCount(parent, num, x, y, texture, alpha); }
 
 } // namespace dc::game

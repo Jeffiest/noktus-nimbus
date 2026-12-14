@@ -37,6 +37,13 @@ inline ui::node::Color MenuColour(const spRGBA &colour) {
  */
 ui::node::TextureRect &AddMenuSprite(ui::node::Control &parent, const CTexture *texture, const CRect_i_ &dest, const CRect_i_ &source);
 
+/**
+ * One of retail's sprites drawn through the menus' coloured call (DrawMenu2DSprite with a colour), at the GS's colour and alpha (0x80 as
+ * painted), even where the colour is 0x80 (the untinted call's swaps and row cut differ).
+ */
+ui::node::TextureRect &AddMenuSpriteColoured(ui::node::Control &parent, const CTexture *texture, const CRect_i_ &dest, const CRect_i_ &source,
+                                             int r, int g, int b, int alpha);
+
 /** A texture block made resident where retail made it so, between the draws around it. */
 void AddMenuReload(ui::node::Control &parent, int block);
 
@@ -70,6 +77,11 @@ void AddPersonalBoardTag(ui::node::Control &parent, int tag, int x, int y, CText
 void AddPersonalBoardFrame(ui::node::Control &parent, int x, int y, CTexture *texture, int alpha);
 void AddPersonalBoardScrollBar(ui::node::Control &parent, int count, int x, int y, float &scroll, unsigned char top_row, CTexture *texture,
                                int alpha);
+void AddPersonalBoardIcons(ui::node::Control &parent, int page, int count, int x, int y, int top, int bottom, int alpha);
+void AddPersonalBoardCount(ui::node::Control &parent, int num, int x, int y, CTexture *texture, int alpha);
+
+/** A Georama part's element on a board, over its shadow, cut at top and bottom (DrawAtoraParts). */
+void AddAtoraParts(ui::node::Control &parent, int x, int y, int tip_no, int top, int bottom, int alpha);
 
 /** Parts retail drew straight away, built as a tree and drawn now. */
 template <typename Build>

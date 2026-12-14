@@ -26,6 +26,7 @@
 #include "menu_draw.hpp"
 #include "menu_inventory.hpp"
 #include "menu_save.hpp"
+#include "menu_tree.hpp"
 #include "menuetc.hpp"
 #include "mglib.hpp"
 #include "options/screen.hpp"
@@ -365,7 +366,7 @@ CTexture *RetCTexAtora(int tip_no, int &x, int &y) {
 
 } // namespace
 
-void DrawAtoraParts(int x, int y, int tip_no, int top, int bottom, int alpha) {
+void AddAtoraParts(ui::node::Control &parent, int x, int y, int tip_no, int top, int bottom, int alpha) {
     int src_x = 0;
     int src_y = 0;
 
@@ -395,9 +396,13 @@ void DrawAtoraParts(int x, int y, int tip_no, int top, int bottom, int alpha) {
     MenuTextureClip(y, src_y, height, top, bottom);
     CRect_i_ src(src_x, src_y, 36, height);
     CRect_i_ shadow(x + 2, y + 1, 36, height);
-    DrawMenu2DSprite(texture, shadow, src, 0, 0, 0, (alpha * 80) >> 7);
+    AddMenuSpriteColoured(parent, texture, shadow, src, 0, 0, 0, (alpha * 80) >> 7);
     CRect_i_ dest(x, y, 36, height);
-    DrawMenu2DSprite(texture, dest, src, alpha);
+    AddMenuSprite(parent, texture, dest, src).modulate.a = MenuAlpha(alpha);
+}
+
+void DrawAtoraParts(int x, int y, int tip_no, int top, int bottom, int alpha) {
+    DrawMenuTree([&](ui::node::Control &parent) { AddAtoraParts(parent, x, y, tip_no, top, bottom, alpha); });
 }
 
 namespace {
@@ -579,7 +584,7 @@ int AtraTipCanDisplay(EDIT_CHIP_ATTACH_DATA *attach) {
  * Draws the arrow from a chip slot to the chip it hangs off, covering the slot
  * while that chip is missing, as the slot's link code directs.
  */
-void AtoraTipRelationDraw(int x, int y, EDITPARTS_INFO *info, int slot, int link, int alpha) {
+void AddAtoraTipRelation(ui::node::Control &parent, int x, int y, EDITPARTS_INFO *info, int slot, int link, int alpha) {
     int dx = 0;
     int dy = 0;
     int u = 0;
@@ -619,11 +624,11 @@ void AtoraTipRelationDraw(int x, int y, EDITPARTS_INFO *info, int slot, int link
         }
 
         if (link < 50 && link > 0) {
-            DrawMenu2DSprite(Sozai, CRect_i_(x + dx, y + dy, 12, height), CRect_i_(u, v, 12, height), alpha);
+            AddMenuSprite(parent, Sozai, CRect_i_(x + dx, y + dy, 12, height), CRect_i_(u, v, 12, height)).modulate.a = MenuAlpha(alpha);
         }
 
         if (link >= 10) {
-            DrawMenu2DSprite(Sozai, CRect_i_(x, y, 36, 35), CRect_i_(220, 346, 36, 37), alpha);
+            AddMenuSprite(parent, Sozai, CRect_i_(x, y, 36, 35), CRect_i_(220, 346, 36, 37)).modulate.a = MenuAlpha(alpha);
         }
 
         tipcurCnt++;
@@ -718,6 +723,8 @@ int GetAtraMsgNo(int map_no, int element) {
 
     return mes_no;
 }
+
+void AddAtraBuildNum(ui::node::Control &parent, EDITPARTS_INFO *info, int x, int y, int alpha);
 
 namespace {
 
@@ -828,7 +835,7 @@ void AtoraTipGetTexPos(int tip_no, int &x, int &y) {
 /**
  * Draws a chip's icon as either the object or the resident it stands for.
  */
-void AtoraTipObjectOrPerson(int x, int y, int tip_no, int dark, int alpha) {
+void AddAtoraTipObjectOrPerson(ui::node::Control &parent, int x, int y, int tip_no, int dark, int alpha) {
     int       u = 0;
     int       v = 0;
     CTexture *texture = RetCTexAtora(tip_no, u, v);
@@ -843,7 +850,7 @@ void AtoraTipObjectOrPerson(int x, int y, int tip_no, int dark, int alpha) {
         blue = 0;
     }
 
-    DrawMenu2DSprite(texture, CRect_i_(x, y, source.width, source.height - 1), source, red, green, blue, alpha);
+    AddMenuSpriteColoured(parent, texture, CRect_i_(x, y, source.width, source.height - 1), source, red, green, blue, alpha);
 }
 
 /**
@@ -868,17 +875,17 @@ CTexture *AtoraTipHoleTexInfoGet(int gold, unsigned char *color) {
  * Draws the placement gauge of a georama part, filled in proportion to what has
  * been placed, with the placed-over-total count beside it.
  */
-void AtoraPlateDrawHaichiBar(EDITPARTS_INFO *info, int x, int y, int flag) {
+void AddAtoraPlateHaichiBar(ui::node::Control &parent, EDITPARTS_INFO *info, int x, int y, int flag) {
     int      empty = 83 - info->placed * 83 / info->stock;
     CRect_i_ src(244, 323 - empty, 12, empty);
     CRect_i_ dest(x + 12, y + 107 - empty, 12, empty);
-    DrawMenu2DSprite(Sozai, dest, src, flag);
-    DrawAtraBuildNum(info, x, y, flag);
+    AddMenuSprite(parent, Sozai, dest, src).modulate.a = MenuAlpha(flag);
+    AddAtraBuildNum(parent, info, x, y, flag);
 }
 
 } // namespace
 
-void DrawAtraBuildNum(EDITPARTS_INFO *info, int x, int y, int alpha) {
+void AddAtraBuildNum(ui::node::Control &parent, EDITPARTS_INFO *info, int x, int y, int alpha) {
     RECT digit = {0, 212, 12, 12};
 
     int num_x = x + 8;
@@ -895,12 +902,16 @@ void DrawAtraBuildNum(EDITPARTS_INFO *info, int x, int y, int alpha) {
         num_x += 12;
     }
 
-    num_x = DrawMenuNumber(info->stock, num_x, y + 5, StayTex, digit, 1, alpha);
-    DrawMenu2DSprite(StayTex, CRect_i_(num_x - 10, y + 5, 12, 12), CRect_i_(120, digit.y, 12, 12), alpha);
-    DrawMenuNumber(info->stock - info->placed, num_x - 7, y + 5, StayTex, digit, 1, alpha);
+    num_x = AddMenuNumber(parent, info->stock, num_x, y + 5, StayTex, digit, 1, alpha);
+    AddMenuSprite(parent, StayTex, CRect_i_(num_x - 10, y + 5, 12, 12), CRect_i_(120, digit.y, 12, 12)).modulate.a = MenuAlpha(alpha);
+    AddMenuNumber(parent, info->stock - info->placed, num_x - 7, y + 5, StayTex, digit, 1, alpha);
 }
 
-void DrawAtora(int x, int y, int parts_index, int alpha) {
+void DrawAtraBuildNum(EDITPARTS_INFO *info, int x, int y, int alpha) {
+    DrawMenuTree([&](ui::node::Control &parent) { AddAtraBuildNum(parent, info, x, y, alpha); });
+}
+
+void AddAtora(ui::node::Control &parent, int x, int y, int parts_index, int alpha) {
     std::array<unsigned char, 4> colour{};
 
     if (y < -100 || y > 0x1CC) {
@@ -924,10 +935,10 @@ void DrawAtora(int x, int y, int parts_index, int alpha) {
         v = 0x78;
     }
 
-    DrawMenu2DSprite(Sozai, CRect_i_(x, y, 0x100, 0x78), CRect_i_(0, v, 0x100, 0x79), alpha);
+    AddMenuSprite(parent, Sozai, CRect_i_(x, y, 0x100, 0x78), CRect_i_(0, v, 0x100, 0x79)).modulate.a = MenuAlpha(alpha);
 
     if (0 < info->stock && MenuAtoraSel.map_no != 5) {
-        AtoraPlateDrawHaichiBar(info, x, y, alpha);
+        AddAtoraPlateHaichiBar(parent, info, x, y, alpha);
     }
 
     int picture_x = x + 0x20;
@@ -947,7 +958,7 @@ void DrawAtora(int x, int y, int parts_index, int alpha) {
     }
 
     if (draw_picture != 0) {
-        DrawMenu2DSprite(Sozai, CRect_i_(picture_x, picture_y, 0x54, 0x54), CRect_i_(u, v, 0x54, 0x54), alpha);
+        AddMenuSprite(parent, Sozai, CRect_i_(picture_x, picture_y, 0x54, 0x54), CRect_i_(u, v, 0x54, 0x54)).modulate.a = MenuAlpha(alpha);
     }
 
     u = 0;
@@ -956,8 +967,8 @@ void DrawAtora(int x, int y, int parts_index, int alpha) {
     int slot_y = 8;
 
     if (parts->elements[0].id < 0) {
-        DrawMenu2DSprite(Sozai, CRect_i_(x + 0x88, y - 1, 0x78, 0x5D), CRect_i_(0, 0xF0, 0x78, 0x5C), alpha);
-        DrawMenu2DSprite(Sozai, CRect_i_(x + 0x88, y + 7, 0x64, 0x1C), CRect_i_(0, 0x164, 0x64, 0x1C), alpha);
+        AddMenuSprite(parent, Sozai, CRect_i_(x + 0x88, y - 1, 0x78, 0x5D), CRect_i_(0, 0xF0, 0x78, 0x5C)).modulate.a = MenuAlpha(alpha);
+        AddMenuSprite(parent, Sozai, CRect_i_(x + 0x88, y + 7, 0x64, 0x1C), CRect_i_(0, 0x164, 0x64, 0x1C)).modulate.a = MenuAlpha(alpha);
     } else if (event == 0) {
         for (int i = 0; i < 6; i++) {
             GetEditAtraChipData(MenuAtoraSel.map_no, parts->elements[i].id);
@@ -972,19 +983,19 @@ void DrawAtora(int x, int y, int parts_index, int alpha) {
 
                 int tip_x = x + slot_x;
                 int tip_y = y + slot_y;
-                AtoraTipRelationDraw(tip_x, tip_y, info, i, status, alpha);
+                AddAtoraTipRelation(parent, tip_x, tip_y, info, i, status, alpha);
 
                 if ((chip->required_element < 0 || status < 3) && status != ATORA_LINK_HIDDEN) {
                     AtoraTipGetTexPos(chip->id, u, v);
                     CTexture *hole = AtoraTipHoleTexInfoGet(all_tips, colour.data());
-                    DrawMenu2DSprite(hole, CRect_i_(tip_x, tip_y, 0x24, 0x24), CRect_i_(u, v, 0x24, 0x25), colour[0], colour[1], colour[2], alpha);
+                    AddMenuSpriteColoured(parent, hole, CRect_i_(tip_x, tip_y, 0x24, 0x24), CRect_i_(u, v, 0x24, 0x25), colour[0], colour[1], colour[2], alpha);
                 }
 
                 if (info->elements[i].enabled != 0) {
-                    AtoraTipObjectOrPerson(tip_x, tip_y, info->elements[i].id, all_tips, alpha);
+                    AddAtoraTipObjectOrPerson(parent, tip_x, tip_y, info->elements[i].id, all_tips, alpha);
 
                     if (complete == 0 && chip->npc_no >= 0 && AlreadyPeopleTalk(MenuAtoraSel.map_no, chip->id) == 0 && AtoraHeyCnt % (chip->id + 0x4B) < 0x46) {
-                        DrawMenu2DSprite(CompleteTex, CRect_i_(tip_x - 9, tip_y - 7, 0x20, 0x15), CRect_i_(0xE2, 0, 0x20, 0x16), alpha);
+                        AddMenuSprite(parent, CompleteTex, CRect_i_(tip_x - 9, tip_y - 7, 0x20, 0x15), CRect_i_(0xE2, 0, 0x20, 0x16)).modulate.a = MenuAlpha(alpha);
                     }
                 }
             }
@@ -1016,7 +1027,7 @@ void DrawAtora(int x, int y, int parts_index, int alpha) {
         float height = 88.0f + 3.0f * wave;
         base_x = static_cast<int>(static_cast<float>(base_x) + 8.0f * cosf(PI * CompMsgCt / (180.0f + count)));
         base_y = static_cast<int>(static_cast<float>(base_y) + 4.0f * sinf(PI * CompMsgCt / (140.0f + count)));
-        DrawMenu2DSprite(CompleteTex, CRect_i_(base_x, base_y, static_cast<int>(width), static_cast<int>(height)), CRect_i_(0, 0x28, 0x80, 0x58), alpha);
+        AddMenuSprite(parent, CompleteTex, CRect_i_(base_x, base_y, static_cast<int>(width), static_cast<int>(height)), CRect_i_(0, 0x28, 0x80, 0x58)).modulate.a = MenuAlpha(alpha);
     }
 
     CompMsgCt++;
@@ -1026,24 +1037,28 @@ void DrawAtora(int x, int y, int parts_index, int alpha) {
     }
 }
 
+void DrawAtora(int x, int y, int parts_index, int alpha) {
+    DrawMenuTree([&](ui::node::Control &parent) { AddAtora(parent, x, y, parts_index, alpha); });
+}
+
 namespace {
 
 /**
  * Draws an empty plate of the georama board with a caption in its centre.
  */
-void DrawAtoraNothing(int x, int y, int alpha) {
-    DrawMenu2DSprite(Sozai, CRect_i_(x, y, 18, 18), CRect_i_(184, 346, 18, 18), alpha);
-    DrawMenu2DSprite(Sozai, CRect_i_(x + 18, y, 220, 18), CRect_i_(200, 346, 4, 18), alpha);
-    DrawMenu2DSprite(Sozai, CRect_i_(x + 238, y, 18, 18), CRect_i_(202, 346, 18, 18), alpha);
-    DrawMenu2DSprite(Sozai, CRect_i_(x, y + 18, 18, 84), CRect_i_(184, 360, 18, 4), alpha);
-    DrawMenu2DSprite(Sozai, CRect_i_(x + 238, y + 18, 18, 84), CRect_i_(202, 360, 18, 4), alpha);
-    DrawMenu2DSprite(Sozai, CRect_i_(x, y + 102, 18, 18), CRect_i_(184, 364, 18, 18), alpha);
-    DrawMenu2DSprite(Sozai, CRect_i_(x + 18, y + 102, 220, 18), CRect_i_(200, 364, 4, 18), alpha);
-    DrawMenu2DSprite(Sozai, CRect_i_(x + 238, y + 102, 18, 18), CRect_i_(202, 364, 18, 18), alpha);
+void AddAtoraNothing(ui::node::Control &parent, int x, int y, int alpha) {
+    AddMenuSprite(parent, Sozai, CRect_i_(x, y, 18, 18), CRect_i_(184, 346, 18, 18)).modulate.a = MenuAlpha(alpha);
+    AddMenuSprite(parent, Sozai, CRect_i_(x + 18, y, 220, 18), CRect_i_(200, 346, 4, 18)).modulate.a = MenuAlpha(alpha);
+    AddMenuSprite(parent, Sozai, CRect_i_(x + 238, y, 18, 18), CRect_i_(202, 346, 18, 18)).modulate.a = MenuAlpha(alpha);
+    AddMenuSprite(parent, Sozai, CRect_i_(x, y + 18, 18, 84), CRect_i_(184, 360, 18, 4)).modulate.a = MenuAlpha(alpha);
+    AddMenuSprite(parent, Sozai, CRect_i_(x + 238, y + 18, 18, 84), CRect_i_(202, 360, 18, 4)).modulate.a = MenuAlpha(alpha);
+    AddMenuSprite(parent, Sozai, CRect_i_(x, y + 102, 18, 18), CRect_i_(184, 364, 18, 18)).modulate.a = MenuAlpha(alpha);
+    AddMenuSprite(parent, Sozai, CRect_i_(x + 18, y + 102, 220, 18), CRect_i_(200, 364, 4, 18)).modulate.a = MenuAlpha(alpha);
+    AddMenuSprite(parent, Sozai, CRect_i_(x + 238, y + 102, 18, 18), CRect_i_(202, 364, 18, 18)).modulate.a = MenuAlpha(alpha);
     int lang = GetMenuLangFlag();
     // Horizontal offset of the message, by menu language.
     constexpr std::array<s8, 7> message_x = {64, 64, 64, 64, 54, 64, 64};
-    DrawMenu2DSprite(Sozai, CRect_i_(x + message_x[lang], y + 44, 132, 30), CRect_i_(124, 418, 132, 30), alpha);
+    AddMenuSprite(parent, Sozai, CRect_i_(x + message_x[lang], y + 44, 132, 30), CRect_i_(124, 418, 132, 30)).modulate.a = MenuAlpha(alpha);
 }
 
 /**
@@ -1421,7 +1436,7 @@ namespace {
 /**
  * Draws the Atla town board, its inventory, and the active cursor.
  */
-void DrawAtoraSelect(int fade) {
+void AddAtoraSelect(ui::node::Control &parent, int fade) {
     float cursor_x = 0.0f;
     float cursor_y = 0.0f;
     int   waku_size = 0;
@@ -1458,7 +1473,7 @@ void DrawAtoraSelect(int fade) {
         all_tips = AtoraAllTipGet(info->parts_no);
     }
 
-    MenuTextureReload(AtoraTextureReadBlock);
+    AddMenuReload(parent, AtoraTextureReadBlock);
     float target = 146.0f - 130.0f * MenuAtoraSel.board_pos;
     float step = (target - MenuAtoraSel.scroll_y) / 2.0f;
     int   odd = static_cast<int>(step) % 2;
@@ -1497,14 +1512,14 @@ void DrawAtoraSelect(int fade) {
         AtoraHeyCnt++;
 
         while (0 <= parts) {
-            DrawAtora(0x38, static_cast<int>(y), parts, alpha);
+            AddAtora(parent, 0x38, static_cast<int>(y), parts, alpha);
             parts = CommonMenuAtoraInfo->GetNextParts(parts);
             y += 130.0f;
             remaining--;
         }
 
         while (remaining > 0) {
-            DrawAtoraNothing(0x38, static_cast<int>(y), alpha);
+            AddAtoraNothing(parent, 0x38, static_cast<int>(y), alpha);
             y += 130.0f;
             remaining--;
         }
@@ -1523,17 +1538,20 @@ void DrawAtoraSelect(int fade) {
                 source.x += 0x50;
             }
 
-            DrawMenu2DSprite(CompleteTex, CRect_i_(0x83, static_cast<int>(1.0f + sign_y), source.width, source.height), source, 6, 6, 6, (alpha * 0x50) >> 7);
-            DrawMenu2DSprite(CompleteTex, CRect_i_(0x80, static_cast<int>(sign_y), source.width, source.height), source, alpha);
+            AddMenuSpriteColoured(parent, CompleteTex, CRect_i_(0x83, static_cast<int>(1.0f + sign_y), source.width, source.height), source, 6, 6, 6, (alpha * 0x50) >> 7);
+            AddMenuSprite(parent, CompleteTex, CRect_i_(0x80, static_cast<int>(sign_y), source.width, source.height), source).modulate.a = MenuAlpha(alpha);
         }
 
         if (MenuAtoraSel.step == ATORA_STEP_COMPLETE_FLASH) {
-            sceGsAlpha blend = mgAlpha;
-            blend.bits.a = 0;
-            blend.bits.b = 2;
-            blend.bits.c = 0;
-            blend.bits.d = 1;
-            MGSetGsALPHA(&blend);
+            // The flash is blended as retail blended it, the blend set before it and put back after.
+            AddMenuDraw(parent, [] {
+                sceGsAlpha blend = mgAlpha;
+                blend.bits.a = 0;
+                blend.bits.b = 2;
+                blend.bits.c = 0;
+                blend.bits.d = 1;
+                MGSetGsALPHA(&blend);
+            });
             int flash = static_cast<int>(128.0f - 3.0f * MenuAtoraSel.step_count);
 
             if (flash < 5) {
@@ -1541,45 +1559,47 @@ void DrawAtoraSelect(int fade) {
                 MenuAtoraSel.step = ATORA_STEP_RUN;
             }
 
-            DrawMenu2DSprite(Sozai, CRect_i_(0x34, 0x8B, 0x10C, 0x82), CRect_i_(0x8C, 0x1C0, 0x74, 0x40), flash);
-            MGSetGsALPHA(nullptr);
+            AddMenuSprite(parent, Sozai, CRect_i_(0x34, 0x8B, 0x10C, 0x82), CRect_i_(0x8C, 0x1C0, 0x74, 0x40)).modulate.a = MenuAlpha(flash);
+            AddMenuDraw(parent, [] { MGSetGsALPHA(nullptr); });
         }
 
-        AtoraBoardFadeEffect();
+        // The frame picture's fade stays retail's drawing (a backdrop through a changed copy of its texture).
+        AddMenuDraw(parent, [] { AtoraBoardFadeEffect(); });
     }
 
     int count = PersonalRetMax(MenuAtoraSel.board.page);
     int board_y = 0x7F - MenuAtoraSel.board.top_row * 0x28;
     MenuAtoraSel.board.y += (board_y - MenuAtoraSel.board.y) / 4.0f;
     board_y = static_cast<int>(MenuAtoraSel.board.y);
-    MenuTextureReload(PerBoardTex->block);
-    DrawPerBoardDraw(0, count, 0x168, board_y, 0x81, 0x121, PerBoardTex, 0x80);
+    AddMenuReload(parent, PerBoardTex->block);
+    AddPersonalBoardCells(parent, 0, 0x168, board_y, 0x81, 0x121, PerBoardTex, 0x80);
 
     if (AtoraTextureEnterFlag != 0) {
-        MenuTextureReload(AtoraTextureReadBlock);
-        CommonIconDraw(MenuAtoraSel.board.page, count, 0x168, board_y + 1, 0x81, 0x121, alpha);
+        AddMenuReload(parent, AtoraTextureReadBlock);
+        AddPersonalBoardIcons(parent, MenuAtoraSel.board.page, count, 0x168, board_y + 1, 0x81, 0x121, alpha);
     }
 
-    MenuTextureReload(PerBoardTex->block);
-    PersonalBoardTagDraw(MenuAtoraSel.board.page, 0x154, 0x78, PerBoardTex, 0, 0x80);
+    AddMenuReload(parent, PerBoardTex->block);
+    AddPersonalBoardTag(parent, MenuAtoraSel.board.page, 0x154, 0x78, PerBoardTex, 0, 0x80);
 
     if (PerBoardTex != nullptr) {
-        MenuTextureReload(PerBoardTex->block);
-        PersonalBoardDrawWaku(0x154, 0x78, PerBoardTex, 0x80);
-        PersonalBoardScrlBarDraw(count, 0x154, 0x78, MenuAtoraSel.board.scroll, MenuAtoraSel.board.top_row, PerBoardTex, 0x80);
-        PersonalBoardMaxDraw(count, 0x154, 0x78, PerBoardTex, 0x80);
+        AddMenuReload(parent, PerBoardTex->block);
+        AddPersonalBoardFrame(parent, 0x154, 0x78, PerBoardTex, 0x80);
+        AddPersonalBoardScrollBar(parent, count, 0x154, 0x78, MenuAtoraSel.board.scroll, MenuAtoraSel.board.top_row, PerBoardTex, 0x80);
+        AddPersonalBoardCount(parent, count, 0x154, 0x78, PerBoardTex, 0x80);
     }
 
-    AtoraNameDraw(0);
+    // The names stay the game's messages until message windows are on the framework.
+    AddMenuDraw(parent, [] { AtoraNameDraw(0); });
 
     if (0 < GetAtoraMaxVillage() - 3) {
         int arrow_y = static_cast<int>(66.0f + 4.0f * sinf(PI * static_cast<float>(CursorVibeCnt % 79 - 40) / 40.0f));
-        DrawMenu2DSprite(PerBoardTex, CRect_i_(0x146, arrow_y, 0x1A, 0x18), CRect_i_(0x62, 0x14, 0x1A, 0x18), 0x80);
-        DrawMenu2DSprite(PerBoardTex, CRect_i_(0x20C, arrow_y, 0x1A, 0x18), CRect_i_(0x7C, 0x14, 0x1A, 0x18), 0x80);
+        AddMenuSprite(parent, PerBoardTex, CRect_i_(0x146, arrow_y, 0x1A, 0x18), CRect_i_(0x62, 0x14, 0x1A, 0x18)).modulate.a = MenuAlpha(0x80);
+        AddMenuSprite(parent, PerBoardTex, CRect_i_(0x20C, arrow_y, 0x1A, 0x18), CRect_i_(0x7C, 0x14, 0x1A, 0x18)).modulate.a = MenuAlpha(0x80);
     }
 
     if (PerBoardTex != nullptr) {
-        MenuTextureReload(PerBoardTex->block);
+        AddMenuReload(parent, PerBoardTex->block);
     }
 
     switch (MenuAtoraSel.mode) {
@@ -1663,7 +1683,7 @@ void DrawAtoraSelect(int fade) {
     MenuAtoraSel.cursor_y += (cursor_y - MenuAtoraSel.cursor_y) / 4.0f;
 
     if (MenuAtoraSel.step == ATORA_STEP_RUN) {
-        MenuTextureReload(AtoraTextureReadBlock);
+        AddMenuReload(parent, AtoraTextureReadBlock);
         int tip_no = NowTipHavePt->tip_no;
 
         if (tip_no > -1) {
@@ -1675,11 +1695,11 @@ void DrawAtoraSelect(int fade) {
                 int      tip_x = static_cast<int>(2.0f + (MenuAtoraSel.cursor_x + sway_x));
                 int      tip_y = static_cast<int>(MenuAtoraSel.cursor_y + sway_y - 14.0f);
                 CRect_i_ source(u, v, 0x24, 0x24);
-                DrawMenu2DSprite(texture, CRect_i_(tip_x + 5, tip_y + 3, 0x24, 0x24), source, 10, 10, 10, 0x50);
+                AddMenuSpriteColoured(parent, texture, CRect_i_(tip_x + 5, tip_y + 3, 0x24, 0x24), source, 10, 10, 10, 0x50);
                 float hand_x = MenuAtoraSel.cursor_x + sway_x;
                 float hand_y = MenuAtoraSel.cursor_y + sway_y;
-                DrawMenu2DSprite(StayTex, CRect_i_(static_cast<int>(hand_x) + 6, static_cast<int>(hand_y) + 3, 0x20, 0x20), CRect_i_(0x80, 0x28, 0x20, 0x20), 10, 10, 10, 0x50);
-                DrawMenu2DSprite(texture, CRect_i_(tip_x, tip_y, 0x24, 0x24), source, 0x80);
+                AddMenuSpriteColoured(parent, StayTex, CRect_i_(static_cast<int>(hand_x) + 6, static_cast<int>(hand_y) + 3, 0x20, 0x20), CRect_i_(0x80, 0x28, 0x20, 0x20), 10, 10, 10, 0x50);
+                AddMenuSprite(parent, texture, CRect_i_(tip_x, tip_y, 0x24, 0x24), source).modulate.a = MenuAlpha(0x80);
             }
         }
 
@@ -1703,9 +1723,14 @@ void DrawAtoraSelect(int fade) {
         }
 
         if (draw_waku != 0) {
-            DrawMenuWaku(waku_x + 0x15, waku_y - 0xE, waku_size, waku_size, 0, StayTex, 0x80);
+            // The cursor's frame stays retail's drawing until the menus' cursor moves.
+            AddMenuDraw(parent, [waku_x, waku_y, waku_size] { DrawMenuWaku(waku_x + 0x15, waku_y - 0xE, waku_size, waku_size, 0, StayTex, 0x80); });
         }
     }
+}
+
+void DrawAtoraSelect(int fade) {
+    DrawMenuTree([&](ui::node::Control &parent) { AddAtoraSelect(parent, fade); });
 }
 
 /**
