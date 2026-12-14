@@ -889,6 +889,13 @@ void AddMenuBox(ui::node::Control &parent, const CRect_i_ &field, unsigned char 
 
 void AddMenuGradation(ui::node::Control &parent, const CRect_i_ &rect, const spRGBA &top_left, const spRGBA &top_right, const spRGBA &bottom_left,
                       const spRGBA &bottom_right) {
+    // A strip of negative size, which retail still draws (mirrored back from its edge), goes to its call as it is; a control has none.
+    if (rect.width < 0 || rect.height < 0) {
+        AddMenuDraw(parent, [rect, corners = std::array<spRGBA, 4>{top_left, top_right, bottom_left, bottom_right}]() mutable {
+            set2DSpriteC4(GetVif1Packet(), rect, &corners[0], &corners[1], &corners[2], &corners[3]);
+        });
+        return;
+    }
     // A fill's colours are drawn as given: the bytes as a fraction of 255, the alpha the GS's.
     const auto colour = [](const spRGBA &c) {
         return ui::node::Color{static_cast<float>(c.r) / 255.0f, static_cast<float>(c.g) / 255.0f, static_cast<float>(c.b) / 255.0f,

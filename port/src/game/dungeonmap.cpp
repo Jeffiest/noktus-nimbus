@@ -23,6 +23,7 @@
 #include "frameattr.hpp"
 #include "framevu1.hpp"
 #include "mathutil.hpp"
+#include "menu_tree.hpp"
 #include "mglib.hpp"
 #include "rect.hpp"
 #include "render/passes.hpp"
@@ -655,6 +656,9 @@ void CDungeonMap::DrawMiniMap(float *pos, float angle) {
         BtEquipMasuisyou = 1;
     }
 
+    ui::node::Root     root;
+    ui::node::Control &parent = root.Content();
+
     visible = BtEquipMap ? 0 : 1;
     map_texture = TexManager.GetTexture("minimap1", -1);
     symbol_texture = TexManager.GetTexture("itempack", -1);
@@ -682,7 +686,9 @@ void CDungeonMap::DrawMiniMap(float *pos, float angle) {
                 map_dst.y = row * 16 + 64;
                 map_dst.width = 16;
                 map_dst.height = 16;
-                set2DSprite(Vif1Packet, map_texture, map_dst, map_src, alpha, alpha, alpha, blue);
+                ui::node::TextureRect &piece = AddMenuSprite(parent, map_texture, map_dst, map_src);
+                piece.sprite_call = ui::node::SpriteCall::Plain;
+                piece.modulate = MenuGrey(alpha, blue);
             }
         }
     }
@@ -700,7 +706,8 @@ void CDungeonMap::DrawMiniMap(float *pos, float angle) {
     player_dst.y = map_x;
     player_dst.width = 12;
     player_dst.height = 12;
-    set2DSprite(Vif1Packet, symbol_texture, player_dst, player_src, 7, 7, angle);
+    // The player's arrow stays retail's turned sprite until the canvas turns pictures.
+    AddMenuDraw(parent, [symbol_texture, player_dst, player_src, angle] { set2DSprite(Vif1Packet, symbol_texture, player_dst, player_src, 7, 7, angle); });
 
     for (int i = 0; i < 3; i++) {
         int cell;
@@ -728,7 +735,7 @@ void CDungeonMap::DrawMiniMap(float *pos, float angle) {
             trap_dst.y = map_y + 68;
             trap_dst.width = 8;
             trap_dst.height = 8;
-            set2DSprite(Vif1Packet, symbol_texture, trap_dst, trap_src, blue);
+            AddMenuSpritePlain(parent, symbol_texture, trap_dst, trap_src, blue);
         }
     }
 
@@ -758,7 +765,7 @@ void CDungeonMap::DrawMiniMap(float *pos, float angle) {
             box_dst.y = map_y + 68;
             box_dst.width = 8;
             box_dst.height = 8;
-            set2DSprite(Vif1Packet, symbol_texture, box_dst, box_src, blue);
+            AddMenuSpritePlain(parent, symbol_texture, box_dst, box_src, blue);
         }
     }
 
@@ -788,8 +795,14 @@ void CDungeonMap::DrawMiniMap(float *pos, float angle) {
             atra_dst.y = map_y + 68;
             atra_dst.width = 8;
             atra_dst.height = 8;
-            set2DSprite(Vif1Packet, symbol_texture, atra_dst, atra_src, blue);
+            AddMenuSpritePlain(parent, symbol_texture, atra_dst, atra_src, blue);
         }
+    }
+
+    root.Layout();
+    {
+        ui::node::RenderCanvas canvas;
+        root.Draw(canvas);
     }
 
     BtEquipMap = saved_map;

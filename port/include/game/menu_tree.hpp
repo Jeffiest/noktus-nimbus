@@ -67,7 +67,10 @@ int AddMenuNumber(ui::node::Control &parent, int number, int x, int y, const CTe
 int AddMenuNumberColoured(ui::node::Control &parent, int number, int x, int y, const CTexture *texture, const RECT &digits, int overlap, int r, int g,
                           int b, int alpha);
 
-/** A rectangle shaded between retail's colours at its corners (DrawMenuColorGradation), a fill's colours as drawn. */
+/**
+ * A rectangle shaded between retail's colours at its corners (DrawMenuColorGradation), a fill's colours as drawn. One of negative size goes
+ * to retail's call itself, which draws it mirrored back from its edge.
+ */
 void AddMenuGradation(ui::node::Control &parent, const CRect_i_ &rect, const spRGBA &top_left, const spRGBA &top_right, const spRGBA &bottom_left,
                       const spRGBA &bottom_right);
 

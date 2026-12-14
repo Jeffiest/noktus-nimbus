@@ -12,6 +12,7 @@
 #include "hitvalue.hpp"
 #include "item/host.hpp"
 #include "mathutil.hpp"
+#include "menu_tree.hpp"
 #include "mglib.hpp"
 #include "rect.hpp"
 #include "shot_freefuncs.hpp"
@@ -82,13 +83,15 @@ void CRandomItem::Draw() {
 void CRandomItem::MapSymbolDraw() {
     CTexture *texture = TexManager.GetTexture("itempack", -1);
 
-    for (int i = 0; i < 32; i++) {
-        if (id[i] != -1 && amount[i] == -1) {
-            int x = static_cast<int>(0.1f * (position[i][0] - 80.0f));
-            int y = static_cast<int>(0.1f * (position[i][2] - 80.0f));
-            set2DSprite(Vif1Packet, texture, CRect_i_(x + 0x184, y + 0x48, 8, 8), CRect_i_(0x50, 0x68, 8, 8));
+    DrawMenuTree([&](ui::node::Control &parent) {
+        for (int i = 0; i < 32; i++) {
+            if (id[i] != -1 && amount[i] == -1) {
+                int x = static_cast<int>(0.1f * (position[i][0] - 80.0f));
+                int y = static_cast<int>(0.1f * (position[i][2] - 80.0f));
+                AddMenuSpritePlain(parent, texture, CRect_i_(x + 0x184, y + 0x48, 8, 8), CRect_i_(0x50, 0x68, 8, 8), 0x80);
+            }
         }
-    }
+    });
 }
 
 int CRandomItem::checkEvent() {

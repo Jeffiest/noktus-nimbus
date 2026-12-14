@@ -74,6 +74,7 @@
 #include "menu_dungeon.hpp"
 #include "menu_misc.hpp"
 #include "menu_save.hpp"
+#include "menu_tree.hpp"
 #include "menuitemstep.hpp"
 #include "mglib.hpp"
 #include "monstorunit.hpp"
@@ -2619,22 +2620,27 @@ void DunMainDraw() {
 
         int gauge_alpha = rogoY3 + 0x60;
 
-        if (static_cast<int>(BtActStatus.action_gauge) >= 100) {
-            if (BtActStatus.gauge_flash == 0) {
-                set2DSprite(Vif1Packet, TEX_WepGage, CRect_i_(0x28, SCREEN_HEIGHT - 0x34, 0x80, 0x1C), CRect_i_(0, 0, 0x80, 0x1C), gauge_alpha);
-            } else {
-                set2DSprite(Vif1Packet, TEX_WepGage, CRect_i_(0x28, SCREEN_HEIGHT - 0x34, 0x80, 0x1C), CRect_i_(0, 0x1C, 0x80, 0x1C), gauge_alpha);
+        // The weapon's gauge, its alpha taken as an unsigned char as retail's call took it.
+        DrawMenuTree([&](ui::node::Control &parent) {
+            const auto alpha = static_cast<unsigned char>(gauge_alpha);
+
+            if (static_cast<int>(BtActStatus.action_gauge) >= 100) {
+                if (BtActStatus.gauge_flash == 0) {
+                    AddMenuSpritePlain(parent, TEX_WepGage, CRect_i_(0x28, SCREEN_HEIGHT - 0x34, 0x80, 0x1C), CRect_i_(0, 0, 0x80, 0x1C), alpha);
+                } else {
+                    AddMenuSpritePlain(parent, TEX_WepGage, CRect_i_(0x28, SCREEN_HEIGHT - 0x34, 0x80, 0x1C), CRect_i_(0, 0x1C, 0x80, 0x1C), alpha);
+                }
             }
-        }
 
-        float wear = BtActStatus.action_gauge;
+            float wear = BtActStatus.action_gauge;
 
-        if (static_cast<int>(wear) < 100) {
-            int left = static_cast<int>(wear);
+            if (static_cast<int>(wear) < 100) {
+                int left = static_cast<int>(wear);
 
-            set2DSprite(Vif1Packet, TEX_WepGage, CRect_i_(0x28, SCREEN_HEIGHT - 0x34, 0x80, 0x1C), CRect_i_(0, 0x54, 0x80, 0x1C), gauge_alpha);
-            set2DSprite(Vif1Packet, TEX_WepGage, CRect_i_(0x42, SCREEN_HEIGHT - 0x34, left, 0x1C), CRect_i_(0x1A, 0x38, left, 0x1C), gauge_alpha);
-        }
+                AddMenuSpritePlain(parent, TEX_WepGage, CRect_i_(0x28, SCREEN_HEIGHT - 0x34, 0x80, 0x1C), CRect_i_(0, 0x54, 0x80, 0x1C), alpha);
+                AddMenuSpritePlain(parent, TEX_WepGage, CRect_i_(0x42, SCREEN_HEIGHT - 0x34, left, 0x1C), CRect_i_(0x1A, 0x38, left, 0x1C), alpha);
+            }
+        });
 
         if (infoMap != 0 && NowDngMap->map_type == 1) {
             sceVu0FVECTOR map_pos;
@@ -2662,7 +2668,9 @@ void DunMainDraw() {
 
         if (exitMenuFlag != 0) {
             TexManager.ReloadTexture(Vif1Packet, 7);
-            set2DSprite(Vif1Packet, NamedTexture("pause"), CRect_i_(0x100, 0xCC, 0x80, 0x28), 0, 0);
+            DrawMenuTree([](ui::node::Control &parent) {
+                AddMenuSpritePlain(parent, NamedTexture("pause"), CRect_i_(0x100, 0xCC, 0x80, 0x28), CRect_i_(0, 0, 0x80, 0x28), 0x80);
+            });
         }
 
         setbilinear(1);
@@ -5517,19 +5525,20 @@ void DrawTargetLife() {
     border.y = EnemyLifeGage.y - 1;
     border.width = 66;
     border.height = 6;
-    set2DSpriteC4(Vif1Packet, border, &ELifeB1, &ELifeB2, &ELifeB1, &ELifeB2);
-
     ground.x = x;
     ground.y = EnemyLifeGage.y;
     ground.width = 64;
     ground.height = 4;
-    set2DSpriteC4(Vif1Packet, ground, &ELifeN1, &ELifeN1, &ELifeN1, &ELifeN1);
-
     life.x = x;
     life.y = EnemyLifeGage.y;
     life.width = width;
     life.height = 4;
-    set2DSpriteC4(Vif1Packet, life, &ELife1, &ELife2, &ELife1, &ELife2);
+
+    DrawMenuTree([&](ui::node::Control &parent) {
+        AddMenuGradation(parent, border, ELifeB1, ELifeB2, ELifeB1, ELifeB2);
+        AddMenuGradation(parent, ground, ELifeN1, ELifeN1, ELifeN1, ELifeN1);
+        AddMenuGradation(parent, life, ELife1, ELife2, ELife1, ELife2);
+    });
 }
 
 namespace {
@@ -5561,10 +5570,14 @@ void DrawtargetCursor(float *world, float width, float height, float alpha) {
 
         static int rate = static_cast<int>(16.0f * alpha);
 
-        set2DSprite(Vif1Packet, texture, CRect_i_(top_left[0], top_left[1], 0x10, 0x10), CRect_i_(0, 0x20, 0x10, 0x10), rate);
-        set2DSprite(Vif1Packet, texture, CRect_i_(bottom_right[0], top_left[1], 0x10, 0x10), CRect_i_(0, 0, 0x10, 0x10), rate);
-        set2DSprite(Vif1Packet, texture, CRect_i_(top_left[0], bottom_right[1], 0x10, 0x10), CRect_i_(0, 0x30, 0x10, 0x10), rate);
-        set2DSprite(Vif1Packet, texture, CRect_i_(bottom_right[0], bottom_right[1], 0x10, 0x10), CRect_i_(0, 0x10, 0x10, 0x10), rate);
+        // The lock-on's corners, where the target projects to; the alpha taken as an unsigned char as retail's call took it.
+        DrawMenuTree([&](ui::node::Control &parent) {
+            const auto alpha = static_cast<unsigned char>(rate);
+            AddMenuSpritePlain(parent, texture, CRect_i_(top_left[0], top_left[1], 0x10, 0x10), CRect_i_(0, 0x20, 0x10, 0x10), alpha);
+            AddMenuSpritePlain(parent, texture, CRect_i_(bottom_right[0], top_left[1], 0x10, 0x10), CRect_i_(0, 0, 0x10, 0x10), alpha);
+            AddMenuSpritePlain(parent, texture, CRect_i_(top_left[0], bottom_right[1], 0x10, 0x10), CRect_i_(0, 0x30, 0x10, 0x10), alpha);
+            AddMenuSpritePlain(parent, texture, CRect_i_(bottom_right[0], bottom_right[1], 0x10, 0x10), CRect_i_(0, 0x10, 0x10, 0x10), alpha);
+        });
     }
 
     setbilinear(1);

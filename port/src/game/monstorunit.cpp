@@ -31,6 +31,7 @@
 #include "hitvalue.hpp"
 #include "itemdata.hpp"
 #include "journal/bestiary.hpp"
+#include "menu_tree.hpp"
 #include "monster_combat.hpp"
 #include "combat/trace.hpp"
 #include "mathutil.hpp"
@@ -462,25 +463,27 @@ void CMonstorUnit::DrawMapSymbol(float * /*offset*/) {
     CRect_i_      clip;
     CTexture     *texture = TexManager.GetTexture("itempack", -1);
 
-    for (int i = 0; i < 16; i++) {
-        if (monster[i].state != -1 && monster[i].revealed != 0) {
-            bool draw = BtEquipMasuisyou != 0 || DebugStatus[3] != 0 || monster[i].state == 2;
+    DrawMenuTree([&](ui::node::Control &parent) {
+        for (int i = 0; i < 16; i++) {
+            if (monster[i].state != -1 && monster[i].revealed != 0) {
+                bool draw = BtEquipMasuisyou != 0 || DebugStatus[3] != 0 || monster[i].state == 2;
 
-            if (draw) {
-                CCharacter *character = &chara[i][0];
-                character->GetPosition(position);
-                clip.x = 72;
-                clip.y = 96;
-                clip.width = 8;
-                clip.height = 8;
-                screen.x = static_cast<int>(0.1f * position[0]) + 384;
-                screen.y = static_cast<int>(0.1f * position[2]) + 68;
-                screen.width = 8;
-                screen.height = 8;
-                set2DSprite(Vif1Packet, texture, screen, clip);
+                if (draw) {
+                    CCharacter *character = &chara[i][0];
+                    character->GetPosition(position);
+                    clip.x = 72;
+                    clip.y = 96;
+                    clip.width = 8;
+                    clip.height = 8;
+                    screen.x = static_cast<int>(0.1f * position[0]) + 384;
+                    screen.y = static_cast<int>(0.1f * position[2]) + 68;
+                    screen.width = 8;
+                    screen.height = 8;
+                    AddMenuSpritePlain(parent, texture, screen, clip, 0x80);
+                }
             }
         }
-    }
+    });
 }
 
 void CMonstorUnit::SetKey() {
