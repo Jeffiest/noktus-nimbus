@@ -64,6 +64,12 @@ enum class HudPlace : std::uint8_t { Town, Dungeon };
 /** Every scene a document marks as HUD ("hud"), in ID order. */
 const std::vector<std::shared_ptr<const SceneDocument>> &HudScenes();
 
+/** Every scene a document makes a journal page ("journal"), in ID order. */
+const std::vector<std::shared_ptr<const SceneDocument>> &JournalScenes();
+
+/** A journal page's category name, in the language the game is in. */
+std::string JournalLabel(const SceneDocument &scene);
+
 /** The quest a HUD scene's when names; empty for none. */
 const std::string &HudQuest(const SceneDocument &scene);
 

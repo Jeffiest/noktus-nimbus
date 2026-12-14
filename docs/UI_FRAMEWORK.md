@@ -694,7 +694,11 @@ right and the dungeon's status at the top left and bottom left.
             "children": [ { "type": "label", "text": "line", "args": [{ "quest_var": { "quest": "pack:notice", "var": "rats" } }] } ] } }
 ```
 
-Journal pages are next.
+A scene with a **`journal`** field, `{"label": "tab"}`, is a page of the journal (the battle menu's Journal):
+it's listed after the game's own pages under its label (a text of the document's), the packs' pages by ID, at most four
+(`port/src/game/menu_manual.cpp`). Chosen, it runs with the pad, and with the mouse in the battle menu's Journal (as the game's own pages
+do; the Georama menu's Journal reads only the pad), until Cancel that nothing on it takes, or its `close` action,
+goes back to the list. A scene is a HUD or a journal page, not both.
 
 ### Screens on it
 

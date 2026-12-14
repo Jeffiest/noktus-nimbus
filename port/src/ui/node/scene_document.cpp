@@ -38,6 +38,8 @@ struct SceneDocument {
     bool                     hud_dungeon = true;
     std::string              when_quest; /**< Shows only while this quest is at one of when_stages; empty: always. */
     std::vector<std::string> when_stages;
+    bool                     journal = false;
+    std::pair<std::string, std::string> journal_label; /**< The journal category's text: its key and its English. */
 };
 
 namespace {
@@ -51,14 +53,19 @@ constexpr std::string_view    kThemes = "gameplay/ui/themes/";
 
 std::map<std::string, std::shared_ptr<const SceneDocument>, std::less<>> g_scenes;
 std::map<std::string, std::shared_ptr<const Theme>, std::less<>>         g_themes;
-std::vector<std::shared_ptr<const SceneDocument>>                        g_huds; /**< g_scenes' HUD scenes, kept as they're read. */
+std::vector<std::shared_ptr<const SceneDocument>>                        g_huds;     /**< g_scenes' HUD scenes, kept as they're read. */
+std::vector<std::shared_ptr<const SceneDocument>>                        g_journals; /**< g_scenes' journal pages. */
 
 void AddScene(std::shared_ptr<const SceneDocument> scene) {
     g_scenes.insert_or_assign(scene->id, std::move(scene));
     g_huds.clear();
+    g_journals.clear();
     for (const std::shared_ptr<const SceneDocument> &each : std::views::values(g_scenes)) {
         if (each->hud) {
             g_huds.push_back(each);
+        }
+        if (each->journal) {
+            g_journals.push_back(each);
         }
     }
 }
@@ -770,7 +777,7 @@ std::string KeyId(std::string_view id) {
 std::shared_ptr<const SceneDocument> ParseScene(const Json &document) {
     auto scene = std::make_shared<SceneDocument>();
     scene->id = IdAt(document, "ui_scene");
-    native_config::NoteUnknown(document, {"schema_version", "kind", "id", "theme", "root", "text", "hud"});
+    native_config::NoteUnknown(document, {"schema_version", "kind", "id", "theme", "root", "text", "hud", "journal"});
     if (const Json *hud = Optional(document, "hud")) {
         if (!hud->is_object()) {
             Fail("hud", "is not an object (where, when)");
@@ -812,6 +819,22 @@ std::shared_ptr<const SceneDocument> ParseScene(const Json &document) {
         for (const auto &[name, english] : texts->items()) {
             scene->texts.emplace(name, std::pair{std::format("ui.{}.{}", KeyId(scene->id), name), String(english, "text." + name)});
         }
+    }
+    if (const Json *journal = Optional(document, "journal")) {
+        if (!journal->is_object()) {
+            Fail("journal", "is not an object (label)");
+        }
+        native_config::NoteUnknown(*journal, {"label"}, "journal.");
+        const std::string label = String(Member(*journal, "label", "journal"), "journal.label");
+        const auto        found = scene->texts.find(label);
+        if (found == scene->texts.end()) {
+            Fail("journal.label", std::format("no text called {}", label));
+        }
+        if (scene->hud) {
+            Fail("journal", "a scene is a HUD or a journal page, not both");
+        }
+        scene->journal = true;
+        scene->journal_label = found->second;
     }
     scene->root = Member(document, "root", "ui_scene");
     // Built once as it's read, so a document that can't be is reported at start-up rather than when it's shown.
@@ -865,6 +888,7 @@ void LoadUiDocuments() {
     g_themes.clear();
     g_scenes.clear();
     g_huds.clear();
+    g_journals.clear();
     // One ID a file, the file named for it (':' as '.'), so two can't hold one ID.
     const auto named_for = [](const Json &document, const std::string &name) {
         const std::string id = String(Member(document, "id", "document"), "id");
@@ -894,6 +918,10 @@ std::shared_ptr<const SceneDocument> FindScene(std::string_view id) {
 const std::string &SceneId(const SceneDocument &scene) { return scene.id; }
 
 const std::vector<std::shared_ptr<const SceneDocument>> &HudScenes() { return g_huds; }
+
+const std::vector<std::shared_ptr<const SceneDocument>> &JournalScenes() { return g_journals; }
+
+std::string JournalLabel(const SceneDocument &scene) { return localize::LocalizeText(scene.journal_label.first, scene.journal_label.second); }
 
 const std::string &HudQuest(const SceneDocument &scene) { return scene.when_quest; }
 

@@ -13,7 +13,8 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
 - Mods: a quest can show a pack's own UI scene in a conversation (a notice board, a menu), drawn in the game's own look, chosen with
   the pad or the mouse; its buttons and lists can move quests on, set flags, play sounds and open other scenes, and a UI theme of the
   pack's own can restyle its scenes. A pack's scene can also sit over play in towns and dungeons as part of the HUD (a quest tracker,
-  a counter), showing live values such as a quest's progress, the money or an item's count. docs/UI_FRAMEWORK.md, "Scenes from packs".
+  a counter), showing live values such as a quest's progress, the money or an item's count, or be a page of the Journal of its
+  own. docs/UI_FRAMEWORK.md, "Scenes from packs".
 
 ### Changed
 

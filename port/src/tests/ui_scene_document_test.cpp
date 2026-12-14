@@ -179,3 +179,27 @@ TEST(UiSceneDocument, AValueThatCannotBeReadSaysWhere) {
 }
 
 } // namespace
+
+namespace {
+
+TEST(UiSceneDocument, AJournalPageIsListedUnderItsLabel) {
+    const auto scene = ParseSceneDocument(R"({ "id": "test:notes", "journal": { "label": "tab" },
+      "text": { "tab": "Notes" }, "root": { "type": "panel" } })");
+    const auto &pages = JournalScenes();
+    EXPECT_NE(std::ranges::find(pages, scene), pages.end());
+    EXPECT_EQ(JournalLabel(*scene), "Notes");
+
+    const auto refused = [](std::string_view json) -> std::string {
+        try {
+            ParseSceneDocument(json);
+        } catch (const std::runtime_error &error) {
+            return error.what();
+        }
+        return "accepted";
+    };
+    EXPECT_EQ(refused(R"({"id": "t:j1", "journal": {"label": "missing"}, "root": {"type": "control"}})"), "journal.label: no text called missing");
+    EXPECT_EQ(refused(R"({"id": "t:j2", "hud": {}, "journal": {"label": "a"}, "text": {"a": "A"}, "root": {"type": "control"}})"),
+              "journal: a scene is a HUD or a journal page, not both");
+}
+
+} // namespace

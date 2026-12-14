@@ -1075,6 +1075,13 @@ void JournalMouse(const MenuPointerTake &take) {
         MenuPointerPress(kInputCircle);
         return;
     }
+    // A pack's page takes the mouse itself, as its controls do (Cancel above, from the right button).
+    if (ManualMenu.mode == kManualModePack) {
+        if (take.pointing) {
+            JournalPackPagePointer(g_battle.x, g_battle.y, take.moved, take.clicked, take.released, take.wheel);
+        }
+        return;
+    }
     // The bestiary and the fishing log are catalogues: their lists follow the hand themselves (ListView), the
     // wheel moves through them, and the page arrows turn the pages, as Georama's requests.
     if (ManualMenu.mode == kManualModeBestiary || ManualMenu.mode == kManualModeFishing) {
@@ -1095,7 +1102,7 @@ void JournalMouse(const MenuPointerTake &take) {
     if (ManualMenu.mode == kManualModeChests) {
         journal_chest::HandlePointer(x, y);
     } else if (ManualMenu.mode == MANUAL_MODE_SELECT && ManualMenu.selection_level == -2) {
-        if (x >= 135 && x < 355 && y >= 96 && y < 96 + (7 * 28)) {
+        if (x >= 135 && x < 355 && y >= 96 && y < 96 + (JournalCategoryCount() * 28)) {
             ManualMenu.category = static_cast<int>((y - 96) / 28);
             MenuPointerPress(kInputCross);
         }

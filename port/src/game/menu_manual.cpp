@@ -8,9 +8,13 @@
 #include <cstdlib>
 #include <format>
 #include <iterator>
+#include <memory>
+#include <optional>
+#include <print>
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 #include <utility>
 #include <vector>
 
@@ -33,9 +37,12 @@
 #include "texture.hpp"
 #include "ui/framework.hpp"
 #include "ui/journal_bestiary.hpp"
+#include "quest/framework.hpp"
+#include "ui/node/game_root.hpp"
 #include "ui/node/render_canvas.hpp"
 #include "ui/node/retail.hpp"
 #include "ui/node/root.hpp"
+#include "ui/node/scene_document.hpp"
 #include "ui/journal_chest.hpp"
 #include "ui/journal_fishing.hpp"
 #include "userstatus.hpp"
@@ -139,6 +146,66 @@ constexpr int kCategoryFishing = 6;
 constexpr int kCategories = 7;
 
 ui::Cursor s_menu_cursor;
+
+// The packs' journal pages the category window has room for, after the game's own.
+constexpr int kMostPackPages = 4;
+
+std::span<const std::shared_ptr<const ui::node::SceneDocument>> PackPages() {
+    const auto &pages = ui::node::JournalScenes();
+    static bool said = false;
+    if (pages.size() > kMostPackPages && !said) {
+        said = true;
+        std::println(stderr, "journal: {} pack pages; the first {} by ID are shown", pages.size(), kMostPackPages);
+    }
+    return std::span(pages).first(std::min<std::size_t>(pages.size(), kMostPackPages));
+}
+
+/**
+ * A pack's journal page while it's open: its tree, run by the pad (the battle menu's pointer is passed in, JournalPackPagePointer), and
+ * what its actions asked for, acted on once its tick is done. Cancel that nothing on the page takes goes back to the categories.
+ */
+class PackPage final : public ui::node::SceneActions {
+public:
+    explicit PackPage(const ui::node::SceneDocument &document) { Build(document); }
+
+    void Close() override { closing = true; }
+    void OpenScene(std::string_view id) override { next = std::string(id); }
+    void SetQuestStage(std::string_view quest_id, std::string_view stage) override {
+        if (!quest::ChangeStage(quest_id, stage)) {
+            std::println(stderr, "journal: page {}: no quest {} at a stage {}", id, quest_id, stage);
+        }
+    }
+    void SetGameFlag(int flag, bool on) override {
+        if (quest::IGame *game = quest::Game()) {
+            game->SetGameFlag(flag, on);
+        }
+    }
+    void PlaySound(std::string_view name) override { ui::node::PlayGameSound(name); }
+
+    // Builds a scene in its place (the page's first, or one it opened).
+    void Build(const ui::node::SceneDocument &document) {
+        id = ui::node::SceneId(document);
+        root = std::make_unique<ui::node::GameRoot>();
+        ui::node::Control *focus = nullptr;
+        root->Tree().Content().AddChild(ui::node::BuildScene(document, *this, &focus));
+        if (focus != nullptr) {
+            root->Tree().SetFocus(focus);
+        }
+        root->Tree().unhandled_input.Connect([this](const ui::node::InputEvent &event) {
+            if (event.kind == ui::node::InputEvent::Kind::Action && event.action == ui::node::Action::Cancel && event.pressed) {
+                closing = true;
+            }
+        });
+        root->Tree().Layout();
+    }
+
+    std::string                         id;
+    std::unique_ptr<ui::node::GameRoot> root;
+    bool                                closing = false;
+    std::optional<std::string>          next;
+};
+
+std::unique_ptr<PackPage> s_pack_page;
 
 s16 Port_ManualImgLoad() {
     int size = 0;
@@ -368,6 +435,7 @@ int SetManualMsgBuffer() {
 }
 
 void ExitManualMenu() {
+    s_pack_page.reset();
     int texture_blocks[] = {ManualMenu.common_texture_block, ManualMenu.image_texture_block,
                             ManualMenu.extra_texture_block, -1};
     MenuTextureDelete(texture_blocks);
@@ -386,34 +454,38 @@ namespace {
 
 // The category window as a control tree: the window and its rows fade together while a manual is open, the hand doesn't.
 struct CategoryTree {
-    CategoryTree() {
+    explicit CategoryTree(int count) {
         root.Content().theme = ui::node::PortScreenTheme();
         window = &root.Content().Add<ui::node::Panel>();
         window->Overrides().SetStyleBox("Panel", "panel", std::make_shared<ui::node::RetailWindowBox>(ui::WindowPreset::BlueStone));
-        for (int i = 0; i < kCategories; i++) {
-            rows[static_cast<std::size_t>(i)] =
-                &ui::node::AddGameLabel(root.Content(), {}, 160.0f, static_cast<float>(100 + (i * kSpacing)), 1.0f, ui::ColorWhite);
+        for (int i = 0; i < count; i++) {
+            rows.push_back(&ui::node::AddGameLabel(root.Content(), {}, 160.0f, static_cast<float>(100 + (i * kSpacing)), 1.0f, ui::ColorWhite));
         }
         hand = &root.Content().Add<ui::node::MenuHand>(&s_menu_cursor, ui::node::Vec2{126.0f - 160.0f, -2.0f});
     }
 
     static constexpr int kSpacing = 28;
 
-    ui::node::Root                                    root;
-    ui::node::Panel                                  *window = nullptr;
-    std::array<ui::node::Label *, kCategories>        rows{};
-    ui::node::MenuHand                               *hand = nullptr;
+    ui::node::Root                 root;
+    ui::node::Panel               *window = nullptr;
+    std::vector<ui::node::Label *> rows;
+    ui::node::MenuHand            *hand = nullptr;
 };
 
 void DrawCategoryMenu() {
-    static CategoryTree tree;
-    const float         fade = (ManualMenu.selection_level == -1) ? 0x40 / 128.0f : 1.0f;
-    constexpr int       spacing = CategoryTree::kSpacing;
+    const int                            count = JournalCategoryCount();
+    static std::unique_ptr<CategoryTree> tree_made;
+    if (!tree_made || static_cast<int>(tree_made->rows.size()) != count) {
+        tree_made = std::make_unique<CategoryTree>(count);
+    }
+    CategoryTree   &tree = *tree_made;
+    const float     fade = (ManualMenu.selection_level == -1) ? 0x40 / 128.0f : 1.0f;
+    constexpr int   spacing = CategoryTree::kSpacing;
 
-    tree.window->SetPlace({135.0f, 85.0f}, {220.0f, static_cast<float>(170 + ((kCategories - 5) * spacing))});
+    tree.window->SetPlace({135.0f, 85.0f}, {220.0f, static_cast<float>(170 + ((count - 5) * spacing))});
     tree.window->modulate.a = fade;
 
-    const std::array<std::string, kCategories> categories = {
+    std::vector<std::string> categories = {
         LocalizeText("manual.category.georama", "Georama"),
         LocalizeText("manual.category.dungeon", "Dungeon"),
         LocalizeText("manual.category.weapon", "Weapon"),
@@ -421,8 +493,11 @@ void DrawCategoryMenu() {
         LocalizeText("manual.category.miracle_chests", "Miracle Chests"),
         LocalizeText("manual.category.bestiary", "Bestiary"),
         LocalizeText("manual.category.fishing", "Fish")};
+    for (const std::shared_ptr<const ui::node::SceneDocument> &page : PackPages()) {
+        categories.push_back(ui::node::JournalLabel(*page));
+    }
 
-    for (int i = 0; i < kCategories; i++) {
+    for (int i = 0; i < count; i++) {
         ui::node::Label &row = *tree.rows[static_cast<std::size_t>(i)];
         const u32        color = (i == ManualMenu.category && ManualMenu.selection_level == -2)
                                      ? ui::ColorYellow
@@ -435,7 +510,7 @@ void DrawCategoryMenu() {
     }
 
     const bool choosing = ManualMenu.selection_level == -2;
-    tree.hand->target = choosing ? tree.rows[static_cast<std::size_t>(ManualMenu.category)] : nullptr;
+    tree.hand->target = choosing && ManualMenu.category >= 0 && ManualMenu.category < count ? tree.rows[static_cast<std::size_t>(ManualMenu.category)] : nullptr;
 
     tree.root.Layout();
     ui::node::RenderCanvas canvas;
@@ -478,7 +553,7 @@ int MenuManualKey() {
             int *selection = nullptr;
 
             if (ManualMenu.selection_level == -2) {
-                maximum = kCategories - 1;
+                maximum = JournalCategoryCount() - 1;
                 selection = &ManualMenu.category;
             } else if (ManualMenu.selection_level == -1) {
                 constexpr std::array k_entry_max = {4, 4, 3, 2};
@@ -535,6 +610,14 @@ int MenuManualKey() {
                     } else if (ManualMenu.category == kCategoryFishing) {
                         ManualMenu.mode = kManualModeFishing;
                         ui::journal_fishing::Open();
+                    } else if (ManualMenu.category >= kCategories) {
+                        // A pack's page: its tree, its first tick a tick away so the Cross that opened it isn't its own.
+                        const auto pages = PackPages();
+                        const auto index = static_cast<std::size_t>(ManualMenu.category - kCategories);
+                        if (index < pages.size()) {
+                            ManualMenu.mode = kManualModePack;
+                            s_pack_page = std::make_unique<PackPage>(*pages[index]);
+                        }
                     } else {
                         ManualMenu.selection_level++;
                         CommonMenuMes3.cursor_row = 0;
@@ -559,6 +642,27 @@ int MenuManualKey() {
             }
             break;
         }
+
+        case kManualModePack:
+            if (s_pack_page) {
+                s_pack_page->root->Tick();
+                if (s_pack_page->closing) {
+                    s_pack_page.reset();
+                } else if (s_pack_page->next) {
+                    const std::string next = *s_pack_page->next;
+                    s_pack_page->next.reset();
+                    if (const auto document = ui::node::FindScene(next)) {
+                        s_pack_page->Build(*document);
+                    } else {
+                        std::println(stderr, "journal: no ui_scene is called {}", next);
+                    }
+                }
+            }
+            if (!s_pack_page) {
+                ManualMenu.mode = MANUAL_MODE_SELECT;
+                ComMenuSePlay(MENU_SOUND_REFUSE);
+            }
+            break;
 
         case kManualModeChests:
             if (ui::journal_chest::HandleKey()) {
@@ -657,6 +761,12 @@ void MenuManualDraw() {
         ui::journal_fishing::Draw();
         return;
     }
+    if (ManualMenu.mode == kManualModePack) {
+        if (s_pack_page) {
+            s_pack_page->root->Draw();
+        }
+        return;
+    }
 
     if (ManualMenu.mode >= MANUAL_MODE_OPENING && ManualMenu.mode < MANUAL_MODE_COUNT && ManualMenu.images_ready != 0) {
         MenuTextureReload(ManualMenu.image_texture_block);
@@ -721,6 +831,28 @@ std::vector<std::pair<std::string, std::string>> JournalStrings() {
     ui::journal_bestiary::AppendStrings(out);
     ui::journal_fishing::AppendStrings(out);
     return out;
+}
+
+int JournalCategoryCount() { return kCategories + static_cast<int>(PackPages().size()); }
+
+void JournalPackPagePointer(float x, float y, bool moved, unsigned clicked, unsigned released, float wheel) {
+    if (ManualMenu.mode != kManualModePack || !s_pack_page) {
+        return;
+    }
+    ui::node::Root  &tree = s_pack_page->root->Tree();
+    const ui::node::Vec2 at{x, y};
+    if (moved) {
+        tree.Input(ui::node::InputEvent::Motion(at));
+    }
+    if ((clicked & 1) != 0) {
+        tree.Input(ui::node::InputEvent::Click(at));
+    }
+    if ((released & 1) != 0) {
+        tree.Input(ui::node::InputEvent::Click(at, 1, false));
+    }
+    if (wheel != 0.0f) {
+        tree.Input({.kind = ui::node::InputEvent::Kind::MouseWheel, .position = at, .wheel = wheel});
+    }
 }
 
 } // namespace dc::game

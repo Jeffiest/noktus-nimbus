@@ -30,6 +30,7 @@ enum ManualMenuMode {
 constexpr s16 kManualModeChests = 100;
 constexpr s16 kManualModeBestiary = 101;
 constexpr s16 kManualModeFishing = 102;
+constexpr s16 kManualModePack = 103; /**< A pack's journal page: a UI scene (docs/UI_FRAMEWORK.md, "Scenes from packs"). */
 
 class ClsMes;
 class CTexture;
@@ -128,4 +129,15 @@ void MenuManualDraw();
  */
 std::vector<std::pair<std::string, std::string>> JournalStrings();
 
+
+/**
+ * How many categories the journal lists: the game's and the packs' pages (at most four of those).
+ */
+int JournalCategoryCount();
+
+/**
+ * The menu pointer for a pack's journal page, while one is open: where it is, the buttons pressed and let go this tick (bit n-1 for
+ * mouse button n) and the wheel, as the page's controls take the mouse.
+ */
+void JournalPackPagePointer(float x, float y, bool moved, unsigned clicked, unsigned released, float wheel);
 } // namespace dc::game
