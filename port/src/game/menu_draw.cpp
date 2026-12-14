@@ -874,6 +874,12 @@ int AddMenuNumberColoured(ui::node::Control &parent, int number, int x, int y, c
 }
 
 void AddMenuBox(ui::node::Control &parent, const CRect_i_ &field, unsigned char r, unsigned char g, unsigned char b, unsigned char a) {
+    // A box of negative size, which retail's fill box still draws (a column back from its edge: the dungeon's experience bar's first
+    // points), goes to it as it is; a control has no negative size.
+    if (field.width < 0 || field.height < 0) {
+        AddMenuDraw(parent, [field, r, g, b, a] { MGFillBox(field, r, g, b, a); });
+        return;
+    }
     auto &fill = parent.Add<ui::node::ColorRect>(ui::node::Color{static_cast<float>(r) / 255.0f, static_cast<float>(g) / 255.0f,
                                                                  static_cast<float>(b) / 255.0f, static_cast<float>(a) / 128.0f});
     fill.box = true;

@@ -32,6 +32,7 @@
 #include "mainselect.hpp"
 #include "mathutil.hpp"
 #include "menu_inventory.hpp"
+#include "menu_tree.hpp"
 #include "mglib.hpp"
 #include "monstorunit.hpp"
 #include "motionmodel.hpp"
@@ -414,24 +415,30 @@ float SetBattleStyle(int map_no, int preserve_bgm) {
     return nearest;
 }
 
-int ValuePrint(int x, int y, int value, int palette, unsigned char alpha) {
+int AddValuePrint(ui::node::Control &parent, int x, int y, int value, int palette, unsigned char alpha) {
     CTexture *texture = TexManager.GetTexture("stayframe", -1);
     const int source_y = (palette * 12) + 0xB0;
     int       hundreds_shown = 0;
     int       digit = value / 100;
 
     if (digit > 0) {
-        set2DSprite(Vif1Packet, texture, CRect_i_(x, y, 12, 12), CRect_i_(digit * 12, source_y, 12, 12), alpha);
+        AddMenuSpritePlain(parent, texture, CRect_i_(x, y, 12, 12), CRect_i_(digit * 12, source_y, 12, 12), static_cast<unsigned char>(alpha));
         value -= digit * 100;
         x += 12;
         hundreds_shown++;
     }
 
     digit = value / 10;
-    set2DSprite(Vif1Packet, texture, CRect_i_(x, y, 12, 12), CRect_i_(digit * 12, source_y, 12, 12), alpha);
+    AddMenuSpritePlain(parent, texture, CRect_i_(x, y, 12, 12), CRect_i_(digit * 12, source_y, 12, 12), static_cast<unsigned char>(alpha));
     digit = value % 10;
-    set2DSprite(Vif1Packet, texture, CRect_i_(x + 12, y, 12, 12), CRect_i_(digit * 12, source_y, 12, 12), alpha);
+    AddMenuSpritePlain(parent, texture, CRect_i_(x + 12, y, 12, 12), CRect_i_(digit * 12, source_y, 12, 12), static_cast<unsigned char>(alpha));
     return hundreds_shown + 2;
+}
+
+int ValuePrint(int x, int y, int value, int palette, unsigned char alpha) {
+    int shown = 0;
+    DrawMenuTree([&](ui::node::Control &parent) { shown = AddValuePrint(parent, x, y, value, palette, alpha); });
+    return shown;
 }
 
 void BtStatusAlarmInit() {
@@ -487,11 +494,11 @@ namespace {
 
 // Fills a status bar's trough: the frame is `cells` four-pixel columns from x 0x30, and the trough
 // runs from the left cap's fourth column to the right cap's second on the frame's rows 4 to 10.
-void StatusBarFill(int frame_y, int cells, float value, float max, spRGBA *left, spRGBA *right) {
+void AddStatusBarFill(ui::node::Control &parent, int frame_y, int cells, float value, float max, spRGBA *left, spRGBA *right) {
     const int trough = cells * 4 - 5;
     const int length = std::clamp(static_cast<int>(static_cast<float>(trough) * value / max), 0, trough);
 
-    set2DSpriteC4(Vif1Packet, CRect_i_(0x33, frame_y + 4, length, 7), left, right, left, right);
+    AddMenuGradation(parent, CRect_i_(0x33, frame_y + 4, length, 7), *left, *right, *left, *right);
 }
 
 } // namespace
@@ -513,6 +520,9 @@ void topStatusInfo(int y, int selected_item, int floor) {
     if (georama < 0 || georama >= 7) {
         return;
     }
+
+    ui::node::Root     root;
+    ui::node::Control &parent = root.Content();
 
     y -= 10;
     y += BtActStatus.hud_shake_y;
@@ -537,23 +547,23 @@ void topStatusInfo(int y, int selected_item, int floor) {
 
     auto *upper = reinterpret_cast<spRGBA *>(BtGetStatusPal(0, life_max, life));
     auto *lower = reinterpret_cast<spRGBA *>(BtGetStatusPal2(0, life_max, life));
-    set2DSprite(Vif1Packet, icons, CRect_i_(0x30, y, 4, 0x10), CRect_i_(0x68, 0x70, 4, 0x10), alpha);
+    AddMenuSpritePlain(parent, icons, CRect_i_(0x30, y, 4, 0x10), CRect_i_(0x68, 0x70, 4, 0x10), static_cast<unsigned char>(alpha));
 
     for (int i = 0; i < cells - 2; i++) {
-        set2DSprite(Vif1Packet, icons, CRect_i_(i * 4 + 0x34, y, 4, 0x10), CRect_i_(0x6C, 0x70, 4, 0x10), alpha);
+        AddMenuSpritePlain(parent, icons, CRect_i_(i * 4 + 0x34, y, 4, 0x10), CRect_i_(0x6C, 0x70, 4, 0x10), static_cast<unsigned char>(alpha));
     }
 
-    set2DSprite(Vif1Packet, icons, CRect_i_((cells - 1) * 4 + 0x30, y, 4, 0x10), CRect_i_(0x70, 0x70, 4, 0x10), alpha);
+    AddMenuSpritePlain(parent, icons, CRect_i_((cells - 1) * 4 + 0x30, y, 4, 0x10), CRect_i_(0x70, 0x70, 4, 0x10), static_cast<unsigned char>(alpha));
 
     if (life > 0.0f) {
-        StatusBarFill(y, cells, life, life_max, upper, lower);
+        AddStatusBarFill(parent, y, cells, life, life_max, upper, lower);
     }
 
     cells = (cells - 1) * 4 + 0x38;
-    cells += ValuePrint(cells, y + 7, static_cast<int>(life), 0, alpha) * 10;
-    set2DSprite(Vif1Packet, frame, CRect_i_(cells, y + 7, 0xC, 0xC), CRect_i_(0x78, 0xB0, 0xC, 0xC), alpha);
-    ValuePrint(cells + 10, y + 7, static_cast<int>(life_max), 0, alpha);
-    set2DSprite(Vif1Packet, icons, CRect_i_(0x20, y, 0x10, 0x10), CRect_i_(0x40, 0xA0, 0x10, 0x10), alpha);
+    cells += AddValuePrint(parent, cells, y + 7, static_cast<int>(life), 0, alpha) * 10;
+    AddMenuSpritePlain(parent, frame, CRect_i_(cells, y + 7, 0xC, 0xC), CRect_i_(0x78, 0xB0, 0xC, 0xC), static_cast<unsigned char>(alpha));
+    AddValuePrint(parent, cells + 10, y + 7, static_cast<int>(life_max), 0, alpha);
+    AddMenuSpritePlain(parent, icons, CRect_i_(0x20, y, 0x10, 0x10), CRect_i_(0x40, 0xA0, 0x10, 0x10), static_cast<unsigned char>(alpha));
 
     WEAPON_HAVE *weapon = &UserStatus->chara_weapons[chara][weapon_slot];
     float        durability_max = weapon->durability;
@@ -575,25 +585,25 @@ void topStatusInfo(int y, int selected_item, int floor) {
 
     upper = reinterpret_cast<spRGBA *>(BtGetStatusPal(1, durability_max, durability));
     lower = reinterpret_cast<spRGBA *>(BtGetStatusPal2(1, durability_max, durability));
-    set2DSprite(Vif1Packet, icons, CRect_i_(0x30, y + 0x11, 4, 0x10), CRect_i_(0x68, 0x70, 4, 0x10), alpha);
+    AddMenuSpritePlain(parent, icons, CRect_i_(0x30, y + 0x11, 4, 0x10), CRect_i_(0x68, 0x70, 4, 0x10), static_cast<unsigned char>(alpha));
 
     for (int i = 0; i < cells - 2; i++) {
-        set2DSprite(Vif1Packet, icons, CRect_i_(i * 4 + 0x34, y + 0x11, 4, 0x10), CRect_i_(0x6C, 0x70, 4, 0x10), alpha);
+        AddMenuSpritePlain(parent, icons, CRect_i_(i * 4 + 0x34, y + 0x11, 4, 0x10), CRect_i_(0x6C, 0x70, 4, 0x10), static_cast<unsigned char>(alpha));
     }
 
-    set2DSprite(Vif1Packet, icons, CRect_i_((cells - 1) * 4 + 0x30, y + 0x11, 4, 0x10), CRect_i_(0x70, 0x70, 4, 0x10), alpha);
+    AddMenuSpritePlain(parent, icons, CRect_i_((cells - 1) * 4 + 0x30, y + 0x11, 4, 0x10), CRect_i_(0x70, 0x70, 4, 0x10), static_cast<unsigned char>(alpha));
 
     if (durability > 0.0f) {
-        StatusBarFill(y + 0x11, cells, durability, durability_max, upper, lower);
+        AddStatusBarFill(parent, y + 0x11, cells, durability, durability_max, upper, lower);
     }
 
     int exp_max = GetWeaponMaxExp(weapon);
     int width = static_cast<int>(bar);
-    MGFillBox(CRect_i_(0x340, ((y + 0x1F) >> 1) * 16, (width - 1) * 16, 0x10), 0x40, 0x40, 0x40, alpha);
+    AddMenuBox(parent, CRect_i_(0x340, ((y + 0x1F) >> 1) * 16, (width - 1) * 16, 0x10), 0x40, 0x40, 0x40, alpha);
 
     if (weapon->experience > 0) {
         int filled = static_cast<int>(static_cast<float>(weapon->experience) * (static_cast<float>(width) / static_cast<float>(exp_max)));
-        MGFillBox(CRect_i_(0x340, ((y + 0x1F) >> 1) * 16, (filled - 1) * 16, 0x10), 0, 0xA2, 0xFF, alpha);
+        AddMenuBox(parent, CRect_i_(0x340, ((y + 0x1F) >> 1) * 16, (filled - 1) * 16, 0x10), 0, 0xA2, 0xFF, alpha);
     }
 
     cells = (cells - 1) * 4 + 0x38;
@@ -603,10 +613,10 @@ void topStatusInfo(int y, int selected_item, int floor) {
         shown++;
     }
 
-    cells += ValuePrint(cells, y + 0x18, shown, 0, alpha) * 10;
-    set2DSprite(Vif1Packet, frame, CRect_i_(cells, y + 0x18, 0xC, 0xC), CRect_i_(0x78, 0xB0, 0xC, 0xC), alpha);
-    ValuePrint(cells + 10, y + 0x18, static_cast<int>(durability_max), 0, alpha);
-    set2DSprite(Vif1Packet, icons, CRect_i_(0x20, y + 0x10, 0x10, 0x10), CRect_i_(0x40, 0xB0, 0x10, 0x10), alpha);
+    cells += AddValuePrint(parent, cells, y + 0x18, shown, 0, alpha) * 10;
+    AddMenuSpritePlain(parent, frame, CRect_i_(cells, y + 0x18, 0xC, 0xC), CRect_i_(0x78, 0xB0, 0xC, 0xC), static_cast<unsigned char>(alpha));
+    AddValuePrint(parent, cells + 10, y + 0x18, static_cast<int>(durability_max), 0, alpha);
+    AddMenuSpritePlain(parent, icons, CRect_i_(0x20, y + 0x10, 0x10, 0x10), CRect_i_(0x40, 0xB0, 0x10, 0x10), static_cast<unsigned char>(alpha));
 
     float water_max = UserStatus->water_max[chara];
     float water = UserStatus->water_now[chara];
@@ -616,27 +626,28 @@ void topStatusInfo(int y, int selected_item, int floor) {
         alpha = statusAlarmRate;
     }
 
-    set2DSprite(Vif1Packet, icons, CRect_i_(0x20, y + 0x22, 0x12, 0x14), CRect_i_(0x64, 0x84, 0x12, 0x14), alpha);
+    AddMenuSpritePlain(parent, icons, CRect_i_(0x20, y + 0x22, 0x12, 0x14), CRect_i_(0x64, 0x84, 0x12, 0x14), static_cast<unsigned char>(alpha));
     int drops = static_cast<int>(water_max) / 10;
 
     for (cells = 0; cells < drops; cells++) {
-        set2DSprite(Vif1Packet, icons, CRect_i_(cells * 0x12 + 0x32, y + 0x22, 0x12, 0x14), CRect_i_(0x64, 0x98, 0x12, 0x14), alpha);
+        AddMenuSpritePlain(parent, icons, CRect_i_(cells * 0x12 + 0x32, y + 0x22, 0x12, 0x14), CRect_i_(0x64, 0x98, 0x12, 0x14), static_cast<unsigned char>(alpha));
     }
 
     if (static_cast<int>(water_max) % 10 != 0) {
-        set2DSprite(Vif1Packet, icons, CRect_i_(drops * 0x12 + 0x32, y + 0x22, 0x12, 0x14), CRect_i_(0x64, 0xAC, 0x18, 0x14), alpha);
+        AddMenuSpritePlain(parent, icons, CRect_i_(drops * 0x12 + 0x32, y + 0x22, 0x12, 0x14), CRect_i_(0x64, 0xAC, 0x18, 0x14), static_cast<unsigned char>(alpha));
     }
 
     int full_drops = static_cast<int>(water) / 10;
 
     for (cells = 0; cells < full_drops; cells++) {
-        set2DSprite(Vif1Packet, icons, CRect_i_(cells * 0x12 + 0x33, y + 0x22, 0x10, 0x14), CRect_i_(0, 0x48, 0x10, 0x14), 0x50);
+        AddMenuSpritePlain(parent, icons, CRect_i_(cells * 0x12 + 0x33, y + 0x22, 0x10, 0x14), CRect_i_(0, 0x48, 0x10, 0x14), static_cast<unsigned char>(0x50));
     }
 
     int leftover = static_cast<int>(water) % 10;
 
     if (leftover != 0) {
-        set2DSprite(Vif1Packet, icons, CRect_i_(full_drops * 0x12 + 0x33, y + 0x22, 0x10, 0x14), CRect_i_((3 - static_cast<int>(static_cast<float>(leftover) / 2.5f)) * 16, 0x48, 0x10, 0x14), 0x50);
+        const int drop_u = (3 - static_cast<int>(static_cast<float>(leftover) / 2.5f)) * 16;
+        AddMenuSpritePlain(parent, icons, CRect_i_(full_drops * 0x12 + 0x33, y + 0x22, 0x10, 0x14), CRect_i_(drop_u, 0x48, 0x10, 0x14), static_cast<unsigned char>(0x50));
     }
 
     static float popupYRate = -PI;
@@ -664,63 +675,63 @@ void topStatusInfo(int y, int selected_item, int floor) {
             bob = 0;
         }
 
-        set2DSprite(Vif1Packet, icons, CRect_i_(i * 40 + 0x126, y + 2, 0x24, 0x24), CRect_i_(0x24, 0x5C, 0x24, 0x24), glow + 0x80);
+        AddMenuSpritePlain(parent, icons, CRect_i_(i * 40 + 0x126, y + 2, 0x24, 0x24), CRect_i_(0x24, 0x5C, 0x24, 0x24), static_cast<unsigned char>(glow + 0x80));
 
         if (pack->quick_item_slot[i] != -1) {
-            set2DSprite(Vif1Packet, icons, CRect_i_(i * 40 + 0x128, y + 4 + bob, 0x1F, 0x1F), CRect_i_((i << 5) + 0x20, 0, 0x1F, 0x1F));
+            AddMenuSpritePlain(parent, icons, CRect_i_(i * 40 + 0x128, y + 4 + bob, 0x1F, 0x1F), CRect_i_((i << 5) + 0x20, 0, 0x1F, 0x1F), 0x80);
 
             if (pack->quick_item_qty[i] > 1) {
                 int tens = pack->quick_item_qty[i] / 10;
 
                 if (tens > 0) {
-                    set2DSprite(Vif1Packet, frame, CRect_i_(i * 40 + 0x12F, y + 0x17, 0xC, 0xC), CRect_i_(tens * 12, 0xD4, 0xC, 0xC));
+                    AddMenuSpritePlain(parent, frame, CRect_i_(i * 40 + 0x12F, y + 0x17, 0xC, 0xC), CRect_i_(tens * 12, 0xD4, 0xC, 0xC), 0x80);
                 }
 
-                set2DSprite(Vif1Packet, frame, CRect_i_(i * 40 + 0x13B, y + 0x17, 0xC, 0xC), CRect_i_(pack->quick_item_qty[i] % 10 * 12, 0xD4, 0xC, 0xC));
+                AddMenuSpritePlain(parent, frame, CRect_i_(i * 40 + 0x13B, y + 0x17, 0xC, 0xC), CRect_i_(pack->quick_item_qty[i] % 10 * 12, 0xD4, 0xC, 0xC), 0x80);
             }
         }
     }
 
-    set2DSprite(Vif1Packet, icons, CRect_i_(0x1FC, y, 0x66, 0x29), CRect_i_(0x9A, 1, 0x66, 0x29));
+    AddMenuSpritePlain(parent, icons, CRect_i_(0x1FC, y, 0x66, 0x29), CRect_i_(0x9A, 1, 0x66, 0x29), 0x80);
 
     if (BtUraDongeon != 0) {
-        set2DSprite(Vif1Packet, icons, CRect_i_(0x23C, y, 0x26, 0x29), CRect_i_(0xDA, 0x2B, 0x26, 0x29));
+        AddMenuSpritePlain(parent, icons, CRect_i_(0x23C, y, 0x26, 0x29), CRect_i_(0xDA, 0x2B, 0x26, 0x29), 0x80);
     }
 
     if (BtEquipMasuisyou != 0) {
-        set2DSprite(Vif1Packet, icons, CRect_i_(0x1FE, y + 5, 0x20, 0x20), CRect_i_(0, 0xA0, 0x20, 0x20));
+        AddMenuSpritePlain(parent, icons, CRect_i_(0x1FE, y + 5, 0x20, 0x20), CRect_i_(0, 0xA0, 0x20, 0x20), 0x80);
     }
 
     if (BtEquipMap != 0) {
-        set2DSprite(Vif1Packet, icons, CRect_i_(0x21E, y + 5, 0x20, 0x20), CRect_i_(0x20, 0xA0, 0x20, 0x20));
+        AddMenuSpritePlain(parent, icons, CRect_i_(0x21E, y + 5, 0x20, 0x20), CRect_i_(0x20, 0xA0, 0x20, 0x20), 0x80);
     }
 
     int last_floor = maxFloorTbl__3[georama];
 
     if (floor + 1 == last_floor) {
-        set2DSprite(Vif1Packet, frame, CRect_i_(0x23C, y + 0x12, 0x26, 0x11), CRect_i_(0x78, 0x9E, 0x26, 0x12));
+        AddMenuSpritePlain(parent, frame, CRect_i_(0x23C, y + 0x12, 0x26, 0x11), CRect_i_(0x78, 0x9E, 0x26, 0x12), 0x80);
     } else {
         const int x = floor + 1 >= 10 ? 0x245 : 0x23F;
 
         int number_y = y + 0x12;
 
         if (floor + 1 >= 10) {
-            set2DSprite(Vif1Packet, frame, CRect_i_(x - 4, number_y, 0xE, 0x11), CRect_i_((floor + 1) / 10 * 12, 0x9E, 0xC, 0x12));
+            AddMenuSpritePlain(parent, frame, CRect_i_(x - 4, number_y, 0xE, 0x11), CRect_i_((floor + 1) / 10 * 12, 0x9E, 0xC, 0x12), 0x80);
         }
 
-        set2DSprite(Vif1Packet, frame, CRect_i_(x + 9, number_y, 0xE, 0x11), CRect_i_((floor + 1) % 10 * 12, 0x9E, 0xC, 0x12));
+        AddMenuSpritePlain(parent, frame, CRect_i_(x + 9, number_y, 0xE, 0x11), CRect_i_((floor + 1) % 10 * 12, 0x9E, 0xC, 0x12), 0x80);
     }
 
     selected_item *= 40;
-    set2DSprite(Vif1Packet, frame, CRect_i_(selected_item + 0xFC, y, 0x10, 0x10), CRect_i_(0x4A, 0x48, 0x10, 0x10));
-    set2DSprite(Vif1Packet, frame, CRect_i_(selected_item + 0x113, y, 0x10, 0x10), CRect_i_(0x5A, 0x48, 0x10, 0x10));
-    set2DSprite(Vif1Packet, frame, CRect_i_(selected_item + 0xFC, y + 0x16, 0x10, 0x10), CRect_i_(0x4A, 0x58, 0x10, 0x10));
-    set2DSprite(Vif1Packet, frame, CRect_i_(selected_item + 0x113, y + 0x16, 0x10, 0x10), CRect_i_(0x5A, 0x58, 0x10, 0x10));
+    AddMenuSpritePlain(parent, frame, CRect_i_(selected_item + 0xFC, y, 0x10, 0x10), CRect_i_(0x4A, 0x48, 0x10, 0x10), 0x80);
+    AddMenuSpritePlain(parent, frame, CRect_i_(selected_item + 0x113, y, 0x10, 0x10), CRect_i_(0x5A, 0x48, 0x10, 0x10), 0x80);
+    AddMenuSpritePlain(parent, frame, CRect_i_(selected_item + 0xFC, y + 0x16, 0x10, 0x10), CRect_i_(0x4A, 0x58, 0x10, 0x10), 0x80);
+    AddMenuSpritePlain(parent, frame, CRect_i_(selected_item + 0x113, y + 0x16, 0x10, 0x10), CRect_i_(0x5A, 0x58, 0x10, 0x10), 0x80);
 
     y -= BtActStatus.hud_shake_y;
     alpha = y + 0x6A;
-    set2DSprite(Vif1Packet, icons, CRect_i_(0x18, 0x1AC, 0x2A, 0x1D), CRect_i_(0x78, 0x37, 0x2A, 0x1D), alpha);
-    set2DSprite(Vif1Packet, icons, CRect_i_(0x45, 0x1A8, 0x2B, 0x10), CRect_i_(0xA2, 0x37, 0x2B, 0x10), alpha);
+    AddMenuSpritePlain(parent, icons, CRect_i_(0x18, 0x1AC, 0x2A, 0x1D), CRect_i_(0x78, 0x37, 0x2A, 0x1D), static_cast<unsigned char>(alpha));
+    AddMenuSpritePlain(parent, icons, CRect_i_(0x45, 0x1A8, 0x2B, 0x10), CRect_i_(0xA2, 0x37, 0x2B, 0x10), static_cast<unsigned char>(alpha));
     int u = 0;
     int v = 0;
     int item = UserStatus->chara_weapons[chara][weapon_slot].item_no;
@@ -734,7 +745,11 @@ void topStatusInfo(int y, int selected_item, int floor) {
         v = 0x20;
     }
 
-    set2DSprite(Vif1Packet, icons, CRect_i_(0x1D, 0x1A4, 0x20, 0x20), CRect_i_(u, v, 0x20, 0x20), alpha);
+    AddMenuSpritePlain(parent, icons, CRect_i_(0x1D, 0x1A4, 0x20, 0x20), CRect_i_(u, v, 0x20, 0x20), static_cast<unsigned char>(alpha));
+
+    root.Layout();
+    ui::node::RenderCanvas canvas;
+    root.Draw(canvas);
 }
 
 int StatusErrCheck(int status) {

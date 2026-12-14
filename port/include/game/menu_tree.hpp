@@ -76,7 +76,7 @@ void AddIconParts(ui::node::Control &parent, int item_no, int x, int y, int top,
 
 /**
  * A box filled as MGFillBox fills it: its rectangle as MGFillBox takes it (sixteenths of a pixel, y and height in field rows, so in whole
- * rows), a fill's colours as drawn.
+ * rows), a fill's colours as drawn. One of negative size goes to MGFillBox itself, which draws it back from its edge.
  */
 void AddMenuBox(ui::node::Control &parent, const CRect_i_ &field, unsigned char r, unsigned char g, unsigned char b, unsigned char a);
 
