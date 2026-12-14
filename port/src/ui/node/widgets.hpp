@@ -22,6 +22,8 @@ public:
     std::string_view ThemeType() const override { return "ColorRect"; }
 
     Color color;
+    /** A colour at each corner, times the modulate, shading between them (Canvas::DrawRectShaded), in place of `color`; none: flat. */
+    std::optional<Corners> shade;
 
 protected:
     void Draw(Canvas &canvas, const Color &modulate) const override;

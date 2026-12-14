@@ -125,7 +125,13 @@ Lettering ThemeLettering(const Control &control, std::string_view color_name) {
 
 // ---- ColorRect, Panel ----
 
-void ColorRect::Draw(Canvas &canvas, const Color &modulate) const { canvas.DrawRect(GetRect(), color * modulate); }
+void ColorRect::Draw(Canvas &canvas, const Color &modulate) const {
+    if (shade) {
+        canvas.DrawRectShaded(GetRect(), *shade * modulate);
+        return;
+    }
+    canvas.DrawRect(GetRect(), color * modulate);
+}
 
 void Panel::Draw(Canvas &canvas, const Color &modulate) const {
     if (const std::shared_ptr<const StyleBox> box = ThemeStyleBox("panel")) {

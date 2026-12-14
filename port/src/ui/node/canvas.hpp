@@ -129,6 +129,9 @@ public:
     /** A rectangle filled with a colour. */
     virtual void DrawRect(const Rect2 &rect, const Color &color) = 0;
 
+    /** A rectangle filled with a colour at each corner shading between them (retail's gradient bars, DrawMenuColorGradation). */
+    virtual void DrawRectShaded(const Rect2 &rect, const Corners &colours) = 0;
+
     /** A region of a picture (`source`, in its texels) drawn into `dest`, stretched to fit it. */
     virtual void DrawTexture(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Color &color) = 0;
 

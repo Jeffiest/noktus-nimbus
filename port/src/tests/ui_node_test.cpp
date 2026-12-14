@@ -28,6 +28,7 @@ public:
     };
 
     void DrawRect(const Rect2 &rect, const Color &color) override { ops.push_back({"rect", rect, color}); }
+    void DrawRectShaded(const Rect2 &rect, const Corners &colours) override { ops.push_back({"rect_shaded", rect, colours.top_left}); }
     void DrawTexture(const TextureRef &, const Rect2 &dest, const Rect2 &, const Color &color) override { ops.push_back({"texture", dest, color}); }
     void DrawTexturePlain(const TextureRef &, const Rect2 &dest, const Rect2 &, const Color &color) override { ops.push_back({"plain", dest, color}); }
     void DrawTextureShaded(const TextureRef &, const Rect2 &dest, const Rect2 &, const Corners &colours) override {
@@ -715,4 +716,19 @@ TEST(UiNode, ASpriteNumberStandsItsDigitsAsDrawMenuNumberDoes) {
     EXPECT_EQ(canvas.ops[1].rect.x, 178.0f);
     EXPECT_EQ(canvas.ops[2].rect.x, 167.0f);
     EXPECT_EQ(number.Left(), 167);
+}
+
+// A shaded fill draws its corners' colours under its modulate, in place of its flat colour.
+TEST(UiNode, AShadedFillDrawsItsCornersUnderItsModulate) {
+    Root       root;
+    ColorRect &fill = root.Content().Add<ColorRect>(Color{1.0f, 0.0f, 0.0f, 1.0f});
+    fill.shade = Corners::Horizontal({0.5f, 0.5f, 0.5f, 1.0f}, {0.25f, 0.25f, 0.25f, 1.0f});
+    fill.modulate.a = 0.5f;
+    fill.SetPlace({4.0f, 6.0f}, {30.0f, 6.0f});
+    root.Layout();
+    RecordingCanvas canvas;
+    root.Draw(canvas);
+    ASSERT_EQ(canvas.ops.size(), 1u);
+    EXPECT_EQ(canvas.ops[0].kind, "rect_shaded");
+    EXPECT_EQ(canvas.ops[0].color, (Color{0.5f, 0.5f, 0.5f, 0.5f}));
 }

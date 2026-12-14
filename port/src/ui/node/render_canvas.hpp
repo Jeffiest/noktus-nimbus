@@ -58,6 +58,7 @@ public:
     ~RenderCanvas() override;
 
     void DrawRect(const Rect2 &rect, const Color &color) override;
+    void DrawRectShaded(const Rect2 &rect, const Corners &colours) override;
     void DrawTexture(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Color &color) override;
     void DrawTexturePlain(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Color &color) override;
     void DrawTextureShaded(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Corners &colours) override;

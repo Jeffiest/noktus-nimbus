@@ -202,6 +202,26 @@ void RenderCanvas::DrawRect(const Rect2 &rect, const Color &color) {
     draw2d::RestoreTestZbuf();
 }
 
+void RenderCanvas::DrawRectShaded(const Rect2 &rect, const Corners &colours) {
+    if (rect.w <= 0.0f || rect.h <= 0.0f) {
+        return;
+    }
+    // As set2DSpriteC4 draws it: a strip, top left, top right, bottom left, bottom right; a fill's colour as drawn, its alpha the GS's,
+    // past 0x80 where retail's tables give more.
+    const auto vertex = [](float x, float y, const Color &colour) {
+        const auto alpha = static_cast<u_char>(std::clamp(std::lround(colour.a * 128.0f), 0L, 255L));
+        return draw2d::Vertex(x, y, 0.0f, 0.0f, 0.0f, Byte(colour.r), Byte(colour.g), Byte(colour.b), alpha);
+    };
+    std::array<gfx::Vertex2D, 4> strip = {
+        vertex(rect.x, rect.y, colours.top_left),
+        vertex(rect.Right(), rect.y, colours.top_right),
+        vertex(rect.x, rect.Bottom(), colours.bottom_left),
+        vertex(rect.Right(), rect.Bottom(), colours.bottom_right),
+    };
+    draw2d::DrawUntextured(gfx::Primitive::TriangleStrip, strip, draw2d::SpriteState());
+    draw2d::RestoreTestZbuf();
+}
+
 void RenderCanvas::DrawTexture(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Color &color) {
     DrawPicture(texture, dest, source, {color, color, color, color}, Call::Menu);
 }

@@ -30,6 +30,7 @@
 #include "menu_draw.hpp"
 #include "menu_dungeon.hpp"
 #include "menu_inventory.hpp"
+#include "menu_tree.hpp"
 #include "menu_manual.hpp"
 #include "menu_misc.hpp"
 #include "menu_save.hpp"
@@ -57,6 +58,8 @@ namespace {
 
 int  GetVisitInfo(int place, int menu_mode);
 void DrawStatusNumberNowAndMax(int *values, int x, int y, int color, int alpha);
+void AddStatusNumberNowAndMax(ui::node::Control &parent, const int *values, int x, int y, int color, int alpha);
+void AddCharaStatusMsg(ui::node::Control &parent, int x, int y, int chara, int per_member, int alpha);
 void BattleMenuAppear();
 int  BattleMenuExit();
 void InitItemTrushStart();
@@ -6769,13 +6772,15 @@ int ItemMenuModeKey() {
     return 0;
 }
 
-void ActiveItemDraw(int x, int y, int alpha) {
+namespace {
+
+void AddActiveItem(ui::node::Control &parent, int x, int y, int alpha) {
     RECT digits = {0x90, 0xDC, 0xC, 0xC};
 
-    MenuTextureReload(ItemMenuWeaponIconReadBlock);
+    AddMenuReload(parent, ItemMenuWeaponIconReadBlock);
     int slot_x = x + 0xE;
     int slot_y = 0;
-    DrawMenu2DSprite(CharaStatus, CRect_i_(slot_x, y + 1, 0xE0, 0x4F), CRect_i_(0, 0, 0xE0, 0x50), alpha);
+    AddMenuSprite(parent, CharaStatus, CRect_i_(slot_x, y + 1, 0xE0, 0x4F), CRect_i_(0, 0, 0xE0, 0x50)).modulate.a = MenuAlpha(alpha);
     s16 *items = MenuItemPackPt->quick_item_slot;
     s16 *counts = MenuItemPackPt->quick_item_qty;
 
@@ -6788,23 +6793,29 @@ void ActiveItemDraw(int x, int y, int alpha) {
             }
 
             slot_y = y + 0x1F;
-            DrawMenu2DSprite(CharaStatus, CRect_i_(slot_x, slot_y, 0x2C, 0x2C), CRect_i_(0x128, 0, 0x2C, 0x2C), alpha);
-            DrawIconParts(item_no, slot_x + 6, slot_y + 6, 0, 0x280, alpha, 0);
+            AddMenuSprite(parent, CharaStatus, CRect_i_(slot_x, slot_y, 0x2C, 0x2C), CRect_i_(0x128, 0, 0x2C, 0x2C)).modulate.a = MenuAlpha(alpha);
+            AddIconParts(parent, item_no, slot_x + 6, slot_y + 6, 0, 0x280, alpha, 0);
             s16 count = counts[i];
 
             if (count >= 2) {
-                DrawMenuNumber(count, slot_x + 0x26, slot_y + 0x1E, PerBoardTex, digits, 0, alpha);
+                AddMenuNumber(parent, count, slot_x + 0x26, slot_y + 0x1E, PerBoardTex, digits, 0, alpha);
             }
         }
     }
 
     switch (BtlMenuMode) {
         case BATTLE_MENU_MODE_DUNGEON:
-            DngActiveItemTextureCopy();
+            AddMenuDraw(parent, [] { DngActiveItemTextureCopy(); });
             break;
         default:
             break;
     }
+}
+
+} // namespace
+
+void ActiveItemDraw(int x, int y, int alpha) {
+    DrawMenuTree([&](ui::node::Control &parent) { AddActiveItem(parent, x, y, alpha); });
 }
 
 namespace {
@@ -6827,37 +6838,43 @@ void MenuCharaPolyDraw() {
 
 } // namespace
 
-void ItemMenuCharaStatusDraw(int x, int y, int chara, int alpha) {
+namespace {
+
+void AddItemMenuCharaStatus(ui::node::Control &parent, int x, int y, int chara, int alpha) {
     int draw_x = 0;
     int draw_y = 0;
 
     if (CharaStatus != nullptr) {
-        MenuTextureReload(ItemMenuWeaponIconReadBlock);
-        DrawMenu2DSprite(CharaStatus, CRect_i_(x, y + 1, 0xFC, 0x85), CRect_i_(0, 0x50, 0xFC, 0x86), alpha);
+        AddMenuReload(parent, ItemMenuWeaponIconReadBlock);
+        AddMenuSprite(parent, CharaStatus, CRect_i_(x, y + 1, 0xFC, 0x85), CRect_i_(0, 0x50, 0xFC, 0x86)).modulate.a = MenuAlpha(alpha);
         int  level = BtlMenuStatusPt->defense[chara];
         RECT number_rect = {0x100, 0x60, 0xC, 0xE};
-        DrawMenuNumber(level, x + 0x64, y + 0x24, CharaStatus, number_rect, 1, alpha);
+        AddMenuNumber(parent, level, x + 0x64, y + 0x24, CharaStatus, number_rect, 1, alpha);
 
         if (MenuExTextureReadFlag == MENU_EX_TEX_READY && chara < BtlMenuStatusPt->party_size) {
-            MenuTextureReload(MenuExtendReadBlock);
-            MGSetWindowRect(CRect_i_(x + 0x82, 0x5D, 0x76, 0x3F));
-            MenuPolygonDraw(alpha, MenuCharaPolyDraw);
-            MGSetWindowRect();
+            AddMenuReload(parent, MenuExtendReadBlock);
+            // The party member's model stays the 3D renderer's.
+            AddMenuDraw(parent, [x, alpha] {
+                MGSetWindowRect(CRect_i_(x + 0x82, 0x5D, 0x76, 0x3F));
+                MenuPolygonDraw(alpha, MenuCharaPolyDraw);
+                MGSetWindowRect();
+            });
             spRGBA top;
             spRGBA bottom;
             top.r = top.g = top.b = bottom.r = bottom.g = bottom.b = 0x80;
             top.a = 0;
             bottom.a = alpha;
-            MenuTextureReload(ItemMenuWeaponIconReadBlock);
+            AddMenuReload(parent, ItemMenuWeaponIconReadBlock);
             draw_x = x + 0x7E;
             draw_y = y + 0x6E;
-            set2DSprite(GetVif1Packet(), CharaStatus, CRect_i_(draw_x, draw_y + 1, 0x7E, 0x17), CRect_i_(0x7E, 0xBE, 0x7E, 0x18), &top, &top, &bottom, &bottom, 1);
+            AddMenuSprite(parent, CharaStatus, CRect_i_(draw_x, draw_y + 1, 0x7E, 0x17), CRect_i_(0x7E, 0xBE, 0x7E, 0x18)).shade =
+                ui::node::Corners::Vertical(MenuColour(top), MenuColour(bottom));
         }
 
-        MenuTextureReload(BtlMenuReadBlock);
+        AddMenuReload(parent, BtlMenuReadBlock);
         draw_x = x + 0x6E;
         draw_y = y + 0x14;
-        CharaStatusMsgDraw(draw_x, draw_y, chara, 0, alpha);
+        AddCharaStatusMsg(parent, draw_x, draw_y, chara, 0, alpha);
         CDngStatusData *status = BtlMenuStatusPt;
         int             hp = status->hp[chara];
         int             max_hp = status->max_hp[chara];
@@ -6888,27 +6905,27 @@ void ItemMenuCharaStatusDraw(int x, int y, int chara, int alpha) {
             durability_max = 1.0f;
         }
 
-        MenuTextureReload(ItemMenuWeaponIconReadBlock);
+        AddMenuReload(parent, ItemMenuWeaponIconReadBlock);
         int      hp_width = max_hp * 153 / 200;
         int      durability_width = 153.0f * durability_max / 99.0f;
         CRect_i_ bar_src(0x154, 0, 4, 0x10);
         draw_y = y + 0x41;
-        DrawMenu2DSprite(CharaStatus, CRect_i_(x + 0x22, draw_y, hp_width, 0x10), bar_src, alpha);
-        DrawMenu2DSprite(CharaStatus, CRect_i_(x + 0x1A + hp_width, draw_y, 0xA, 0x10), CRect_i_(0x154, 0, 0xA, 0x10), alpha);
+        AddMenuSprite(parent, CharaStatus, CRect_i_(x + 0x22, draw_y, hp_width, 0x10), bar_src).modulate.a = MenuAlpha(alpha);
+        AddMenuSprite(parent, CharaStatus, CRect_i_(x + 0x1A + hp_width, draw_y, 0xA, 0x10), CRect_i_(0x154, 0, 0xA, 0x10)).modulate.a = MenuAlpha(alpha);
         draw_y = y + 0x51;
-        DrawMenu2DSprite(CharaStatus, CRect_i_(x + 0x22, draw_y, durability_width, 0x10), bar_src, alpha);
-        DrawMenu2DSprite(CharaStatus, CRect_i_(x + 0x1A + durability_width, draw_y, 0xA, 0x10), CRect_i_(0x158, 0, 0xA, 0x10), alpha);
+        AddMenuSprite(parent, CharaStatus, CRect_i_(x + 0x22, draw_y, durability_width, 0x10), bar_src).modulate.a = MenuAlpha(alpha);
+        AddMenuSprite(parent, CharaStatus, CRect_i_(x + 0x1A + durability_width, draw_y, 0xA, 0x10), CRect_i_(0x158, 0, 0xA, 0x10)).modulate.a = MenuAlpha(alpha);
         float thirst_value = BtlMenuStatusPt->water_max[chara];
         int   thirst = thirst_value / 10.0f;
         draw_x = x + 0x1E;
         draw_y = y + 0x62;
 
         for (int i = 0; i < thirst - 1; i++) {
-            DrawMenu2DSprite(CharaStatus, CRect_i_(draw_x, draw_y + 2, 0x12, 0x15), CRect_i_(0x154, 0x10, 0x12, 0x14), alpha);
+            AddMenuSprite(parent, CharaStatus, CRect_i_(draw_x, draw_y + 2, 0x12, 0x15), CRect_i_(0x154, 0x10, 0x12, 0x14)).modulate.a = MenuAlpha(alpha);
             draw_x += 0x12;
         }
 
-        DrawMenu2DSprite(CharaStatus, CRect_i_(draw_x, draw_y + 2, 0x18, 0x15), CRect_i_(0x166, 0x10, 0x18, 0x14), alpha);
+        AddMenuSprite(parent, CharaStatus, CRect_i_(draw_x, draw_y + 2, 0x18, 0x15), CRect_i_(0x166, 0x10, 0x18, 0x14)).modulate.a = MenuAlpha(alpha);
         draw_x = x + 0x1F;
         draw_y = y + 0x47;
         float hp_fill = static_cast<float>(hp_width * hp) / static_cast<float>(max_hp);
@@ -6930,23 +6947,19 @@ void ItemMenuCharaStatusDraw(int x, int y, int chara, int alpha) {
         gradation.colors[2].a = alpha;
         gradation.colors[1].a = alpha;
         gradation.colors[0].a = alpha;
-        DrawMenuColorGradation(Ps2Lvalue(CRect_i_(draw_x, draw_y - 1, static_cast<int>(hp_fill), 6)), &info->colors[0], &info->colors[1], &info->colors[2], &info->colors[3]);
+        AddMenuGradation(parent, CRect_i_(draw_x, draw_y - 1, static_cast<int>(hp_fill), 6), info->colors[0], info->colors[1], info->colors[2], info->colors[3]);
         int values[2] = {hp, max_hp};
         draw_x = x + 0x3C + hp_width;
         draw_y = y + 0x47;
-        DrawStatusNumberNowAndMax(values, draw_x, draw_y, 1, alpha);
-        int motion = 0;
-        int now_motion = MenuCharaFrame.motion_no;
+        AddStatusNumberNowAndMax(parent, values, draw_x, draw_y, 1, alpha);
+        // The model's motion changes where retail changed it, after the model drew this frame.
+        AddMenuDraw(parent, [hp_fill, low_hp] {
+            const int motion = hp_fill < low_hp ? 1 : 0;
 
-        if (hp_fill < low_hp) {
-            motion = 1;
-        } else {
-            motion = 0;
-        }
-
-        if (motion != now_motion) {
-            MenuCharaFrame.SetMotion(motion, 0);
-        }
+            if (motion != MenuCharaFrame.motion_no) {
+                MenuCharaFrame.SetMotion(motion, 0);
+            }
+        });
 
         draw_x = x + 0x1F;
         draw_y = y + 0x56;
@@ -6965,25 +6978,25 @@ void ItemMenuCharaStatusDraw(int x, int y, int chara, int alpha) {
         gradation.colors[2].a = alpha;
         gradation.colors[1].a = alpha;
         gradation.colors[0].a = alpha;
-        DrawMenuColorGradation(Ps2Lvalue(CRect_i_(draw_x, draw_y, static_cast<int>(hp_fill), 6)), &gradation.colors[0], &gradation.colors[1], &gradation.colors[2], &gradation.colors[3]);
+        AddMenuGradation(parent, CRect_i_(draw_x, draw_y, static_cast<int>(hp_fill), 6), gradation.colors[0], gradation.colors[1], gradation.colors[2], gradation.colors[3]);
         draw_x = x + 0x3C + durability_width;
         draw_y = y + 0x57;
         values[0] = GetDispVolumeForFloat(durability);
         values[1] = static_cast<int>(durability_max);
-        DrawStatusNumberNowAndMax(values, draw_x, draw_y, 1, alpha);
+        AddStatusNumberNowAndMax(parent, values, draw_x, draw_y, 1, alpha);
         draw_x = x + 0x20;
         draw_y = y + 0x60;
         int drops = static_cast<int>(BtlMenuStatusPt->water_now[chara]) / 10;
 
         for (int i = 0; i < drops; i++) {
-            DrawMenu2DSprite(CharaStatus, CRect_i_(draw_x, draw_y, 0x10, 0x14), CRect_i_(0x128, 0x2C, 0x10, 0x14), alpha);
+            AddMenuSprite(parent, CharaStatus, CRect_i_(draw_x, draw_y, 0x10, 0x14), CRect_i_(0x128, 0x2C, 0x10, 0x14)).modulate.a = MenuAlpha(alpha);
             draw_x += 0x12;
         }
 
         drops = static_cast<int>(BtlMenuStatusPt->water_now[chara]) % 10;
 
         if (drops != 0) {
-            DrawMenu2DSprite(CharaStatus, CRect_i_(draw_x, draw_y, 0x10, 0x14), CRect_i_(0x128 + (3 - static_cast<int>(drops / 2.5f)) * 0x10, 0x2C, 0x10, 0x14), alpha);
+            AddMenuSprite(parent, CharaStatus, CRect_i_(draw_x, draw_y, 0x10, 0x14), CRect_i_(0x128 + (3 - static_cast<int>(drops / 2.5f)) * 0x10, 0x2C, 0x10, 0x14)).modulate.a = MenuAlpha(alpha);
         }
 
         draw_y = y - 0x14;
@@ -6998,9 +7011,9 @@ void ItemMenuCharaStatusDraw(int x, int y, int chara, int alpha) {
             if (tab == chara) {
                 if (after != 0) {
                     draw_x = x + 0x10 + chara * 0xC;
-                    DrawMenu2DSprite(CharaStatus, CRect_i_(draw_x, draw_y - 1, 0x20, 0x1B), CRect_i_(0, 0xD8, 0x20, 0x1C), alpha);
-                    DrawMenu2DSprite(CharaStatus, CRect_i_(draw_x + 0x20, draw_y - 1, 0x5E, 0x1B), CRect_i_(0x20, 0xD8, 0x4A, 0x1C), alpha);
-                    DrawMenu2DSprite(CharaStatus, CRect_i_(draw_x + 0x7E, draw_y - 1, 0x20, 0x1B), CRect_i_(0x6A, 0xD8, 0x20, 0x1C), alpha);
+                    AddMenuSprite(parent, CharaStatus, CRect_i_(draw_x, draw_y - 1, 0x20, 0x1B), CRect_i_(0, 0xD8, 0x20, 0x1C)).modulate.a = MenuAlpha(alpha);
+                    AddMenuSprite(parent, CharaStatus, CRect_i_(draw_x + 0x20, draw_y - 1, 0x5E, 0x1B), CRect_i_(0x20, 0xD8, 0x4A, 0x1C)).modulate.a = MenuAlpha(alpha);
+                    AddMenuSprite(parent, CharaStatus, CRect_i_(draw_x + 0x7E, draw_y - 1, 0x20, 0x1B), CRect_i_(0x6A, 0xD8, 0x20, 0x1C)).modulate.a = MenuAlpha(alpha);
                 } else {
                     after = 1;
                     tab = party_size - 1;
@@ -7022,7 +7035,7 @@ void ItemMenuCharaStatusDraw(int x, int y, int chara, int alpha) {
                     }
                 }
 
-                DrawMenu2DSprite(CharaStatus, CRect_i_(draw_x, draw_y + 2, 0x1C, 0x13), CRect_i_(tex_x, tex_y, 0x1C, 0x14), alpha);
+                AddMenuSprite(parent, CharaStatus, CRect_i_(draw_x, draw_y + 2, 0x1C, 0x13), CRect_i_(tex_x, tex_y, 0x1C, 0x14)).modulate.a = MenuAlpha(alpha);
             }
         }
 
@@ -7035,13 +7048,15 @@ void ItemMenuCharaStatusDraw(int x, int y, int chara, int alpha) {
         CTexture *icon = custom != nullptr ? custom : TexManager.GetTexture("wepicon", -1);
 
         if (icon != nullptr && item_no >= ITEM_WEAPON_START) {
-            MenuTextureReload(ItemMenuWeaponIconReadBlock);
+            AddMenuReload(parent, ItemMenuWeaponIconReadBlock);
             WEAPON_HAVE total;
             WeaponAllValueSet(weapon, &total, 0);
-            DrawMenu2DSprite(icon, CRect_i_(draw_x, draw_y, 0x20, 0x20), CRect_i_(tex_x, tex_y, 0x20, 0x20), alpha);
-            DrawMenuNumber(total.attack, draw_x + 0x20, draw_y + 0x14, CharaStatus, number_rect, 1, alpha);
+            AddMenuSprite(parent, icon, CRect_i_(draw_x, draw_y, 0x20, 0x20), CRect_i_(tex_x, tex_y, 0x20, 0x20)).modulate.a = MenuAlpha(alpha);
+            AddMenuNumber(parent, total.attack, draw_x + 0x20, draw_y + 0x14, CharaStatus, number_rect, 1, alpha);
         }
 
+        // The member's name stays the game's message until message windows are on the framework.
+        AddMenuDraw(parent, [x, y, chara, alpha] {
         MenuTextureReload(CommonMenuMes3.tex_block);
         int mes_no = chara + 0xC2;
 
@@ -7056,7 +7071,14 @@ void ItemMenuCharaStatusDraw(int x, int y, int chara, int alpha) {
         s8  name_offset[7] = {0, 6, 6, 6, 6, 6, 6};
         int lang = BtlMenuNowLang;
         DrawMenuClsMes(&CommonMenuMes3, x + 0x5A + chara * 0xC - name_length * char_width[lang] + name_offset[lang], y - 0x12);
+        });
     }
+}
+
+} // namespace
+
+void ItemMenuCharaStatusDraw(int x, int y, int chara, int alpha) {
+    DrawMenuTree([&](ui::node::Control &parent) { AddItemMenuCharaStatus(parent, x, y, chara, alpha); });
 }
 
 void ItemNaviCursor(int item_no) {
@@ -7137,7 +7159,9 @@ void ItemNaviCursor(int item_no) {
     }
 }
 
-void CharaStatusMsgDraw(int x, int y, int chara, int per_member, int alpha) {
+namespace {
+
+void AddCharaStatusMsg(ui::node::Control &parent, int x, int y, int chara, int per_member, int alpha) {
     static float statusCnt = -PI;
 
     int bob_y = static_cast<int>(static_cast<float>(y) + 4.0f * sinf(statusCnt));
@@ -7172,7 +7196,7 @@ void CharaStatusMsgDraw(int x, int y, int chara, int per_member, int alpha) {
     if (icon >= 0) {
         int u = icon / 3 * 0x44 + 0x78;
         int v = icon % 3 * 0x24 + 0x14;
-        DrawMenu2DSprite(BtStatus, CRect_i_(x, bob_y, 0x44, 0x23), CRect_i_(u, v, 0x44, 0x24), alpha);
+        AddMenuSprite(parent, BtStatus, CRect_i_(x, bob_y, 0x44, 0x23), CRect_i_(u, v, 0x44, 0x24)).modulate.a = MenuAlpha(alpha);
     }
 
     float period = 0.0f;
@@ -7189,6 +7213,12 @@ void CharaStatusMsgDraw(int x, int y, int chara, int per_member, int alpha) {
     if (!(statusCnt < PI)) {
         statusCnt = -PI;
     }
+}
+
+} // namespace
+
+void CharaStatusMsgDraw(int x, int y, int chara, int per_member, int alpha) {
+    DrawMenuTree([&](ui::node::Control &parent) { AddCharaStatusMsg(parent, x, y, chara, per_member, alpha); });
 }
 
 namespace {
@@ -8502,16 +8532,20 @@ void BattleManualDraw() {
 /**
  * Draws a current-over-maximum pair, reddening it as the value runs low.
  */
-void DrawStatusNumberNowAndMax(int *values, int x, int y, int color, int alpha) {
+void AddStatusNumberNowAndMax(ui::node::Control &parent, const int *values, int x, int y, int color, int alpha) {
     RECT digits = NumberSprite[0];
 
     if (values[0] < 0.3f * values[1]) {
         digits.y += 12;
     }
 
-    int end = DrawMenuNumber(values[1], x, y, StayTex, digits, color, alpha);
-    DrawMenu2DSprite(StayTex, CRect_i_(end - 11, y, 12, 12), CRect_i_(0x78, digits.y, 12, 12), alpha);
-    DrawMenuNumber(values[0], end - 11, y, StayTex, digits, color, alpha);
+    const int end = AddMenuNumber(parent, values[1], x, y, StayTex, digits, color, alpha);
+    AddMenuSprite(parent, StayTex, CRect_i_(end - 11, y, 12, 12), CRect_i_(0x78, digits.y, 12, 12)).modulate.a = MenuAlpha(alpha);
+    AddMenuNumber(parent, values[0], end - 11, y, StayTex, digits, color, alpha);
+}
+
+void DrawStatusNumberNowAndMax(int *values, int x, int y, int color, int alpha) {
+    DrawMenuTree([&](ui::node::Control &parent) { AddStatusNumberNowAndMax(parent, values, x, y, color, alpha); });
 }
 
 } // namespace

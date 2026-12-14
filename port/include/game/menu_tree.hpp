@@ -1,0 +1,70 @@
+#pragma once
+
+#include <functional>
+
+#include "rect.hpp"
+#include "ui/node/control.hpp"
+#include "ui/node/render_canvas.hpp"
+#include "ui/node/root.hpp"
+#include "ui/node/widgets.hpp"
+
+/**
+ * Retail's menus' drawing as control trees (docs/UI_FRAMEWORK.md, "Screens on it"): the pieces a screen moved onto the tree is built of,
+ * each standing where retail drew its sprite, in the order it drew them.
+ */
+namespace dc::game {
+
+class CTexture;
+
+/** The game's alpha (0x80 opaque) as a control's. */
+inline float MenuAlpha(int alpha) { return static_cast<float>(alpha) / 128.0f; }
+
+/** A grey of the GS's (0x80 as painted) at an alpha, as a control's colour. */
+inline ui::node::Color MenuGrey(int level, int alpha) {
+    const float value = static_cast<float>(level) / 128.0f;
+    return {value, value, value, MenuAlpha(alpha)};
+}
+
+/** A corner colour of retail's (a sprite's, the GS's scale) as a control's. */
+inline ui::node::Color MenuColour(const spRGBA &colour) {
+    return {static_cast<float>(colour.r) / 128.0f, static_cast<float>(colour.g) / 128.0f, static_cast<float>(colour.b) / 128.0f,
+            MenuAlpha(colour.a)};
+}
+
+/**
+ * One of retail's sprites as a control: a region of a texture the game holds drawn into a rectangle as given (some are a row short of
+ * their source), white and opaque until the caller says otherwise.
+ */
+ui::node::TextureRect &AddMenuSprite(ui::node::Control &parent, const CTexture *texture, const CRect_i_ &dest, const CRect_i_ &source);
+
+/** A texture block made resident where retail made it so, between the draws around it. */
+void AddMenuReload(ui::node::Control &parent, int block);
+
+/** Retail's own drawing at this point of the tree (a message window, a 3D model, an effect not yet moved), run as the tree draws. */
+void AddMenuDraw(ui::node::Control &parent, std::function<void()> draw);
+
+/**
+ * A number in a sprite digit set as DrawMenuNumber draws it with an alpha (its last digit ending at x, `overlap` pixels into each other,
+ * cut at top and bottom); gives back where its leftmost digit starts, as DrawMenuNumber does, or 0 with no texture.
+ */
+int AddMenuNumber(ui::node::Control &parent, int number, int x, int y, const CTexture *texture, const RECT &digits, int overlap, int alpha,
+                  int top = 0, int bottom = SCREEN_HEIGHT);
+
+/** A rectangle shaded between retail's colours at its corners (DrawMenuColorGradation), a fill's colours as drawn. */
+void AddMenuGradation(ui::node::Control &parent, const CRect_i_ &rect, const spRGBA &top_left, const spRGBA &top_right, const spRGBA &bottom_left,
+                      const spRGBA &bottom_right);
+
+/** An item's icon over its shadow, and an attachment's number or a sphere's weapon over it (DrawIconParts), cut at top and bottom. */
+void AddIconParts(ui::node::Control &parent, int item_no, int x, int y, int top, int bottom, int alpha, int number);
+
+/** Parts retail drew straight away, built as a tree and drawn now. */
+template <typename Build>
+void DrawMenuTree(Build &&build) {
+    ui::node::Root root;
+    build(root.Content());
+    root.Layout();
+    ui::node::RenderCanvas canvas;
+    root.Draw(canvas);
+}
+
+} // namespace dc::game
