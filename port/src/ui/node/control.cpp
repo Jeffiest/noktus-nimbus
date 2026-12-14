@@ -237,6 +237,9 @@ void Control::ProcessTree() {
         return;
     }
     Process();
+    if (process.Connected()) {
+        process.Emit();
+    }
     // By index: a control's Process may add children (not remove them).
     for (std::size_t i = 0; i < m_children.size(); i++) {
         m_children[i]->ProcessTree();

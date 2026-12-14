@@ -100,6 +100,7 @@
 #include "sysmes.hpp"
 #include "texture.hpp"
 #include "textureanime.hpp"
+#include "ui/node/hud_layer.hpp"
 #include "userstatus.hpp"
 #include "vutext.hpp"
 #include "weaponeffect.hpp"
@@ -2652,6 +2653,8 @@ void DunMainDraw() {
         topStatusInfo(rogoY3, itemNowSel, UserStatus->cur_floor);
         BtStatusErrDraw(rogoY3);
         render::SetUiAnchor({});
+        // Packs' HUD scenes, over the dungeon's own status (ui/node/hud_layer.hpp).
+        ui::node::DrawHud(ui::node::HudPlace::Dungeon);
 
         for (CHitValue &value : HitValue) {
             value.Draw();

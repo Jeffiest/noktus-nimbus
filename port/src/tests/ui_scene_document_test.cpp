@@ -3,12 +3,18 @@
 
 #include <gtest/gtest.h>
 
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
+#include "quest/documents.hpp"
+#include "quest/framework.hpp"
 #include "ui/node/containers.hpp"
 #include "ui/node/retail.hpp"
+#include "ui/node/root.hpp"
 #include "ui/node/scene_document.hpp"
 #include "ui/node/widgets.hpp"
 
@@ -120,6 +126,56 @@ TEST(UiSceneDocument, ADocumentThatCannotBeUsedSaysWhere) {
     EXPECT_EQ(refused(R"({"id": "t:g", "root": {"type": "panel", "looks": {"styles": {"panel": {"flat": {}, "retail_window": "paper"}}}}})"),
               "root.looks.styles.panel: is more than one kind of style (flat, retail_window, picture or empty)");
     EXPECT_EQ(refused(R"({"id": "t:h", "root": {"type": "grid", "columns": 0}})"), "root.columns: is not from 1 to 64");
+    EXPECT_EQ(refused(R"({"id": "T:Board", "root": {"type": "control"}})"), "id: T:Board is not lower-case letters, digits, _ and :");
+}
+
+} // namespace
+
+namespace {
+
+TEST(UiSceneDocument, AHudSceneShowsWhereAndWhileItsQuestSays) {
+    dc::quest::Clear();
+    dc::quest::RegisterDocument(nlohmann::json::parse(R"({
+        "schema_version": 2, "kind": "quest", "id": "test:hudq", "stages": ["open", "taken"],
+        "options": [{ "npc": {}, "label": "ask", "steps": ["close"] }], "text": { "ask": "Ask" } })"));
+    const auto scene = ParseSceneDocument(R"({ "id": "test:tracker",
+      "hud": { "where": ["dungeon"], "when": { "quest": "test:hudq", "stages": ["taken"] } },
+      "text": { "line": "Notice: %1" },
+      "root": { "type": "label", "name": "line", "text": "line", "args": [{ "quest_stage": "test:hudq" }] } })");
+    EXPECT_FALSE(HudShows(*scene, HudPlace::Dungeon)) << "its quest not yet taken";
+    EXPECT_TRUE(dc::quest::ChangeStage("test:hudq", "taken"));
+    EXPECT_TRUE(HudShows(*scene, HudPlace::Dungeon));
+    EXPECT_FALSE(HudShows(*scene, HudPlace::Town)) << "not where it says";
+    const auto huds = HudScenes();
+    EXPECT_NE(std::ranges::find(huds, scene), huds.end());
+
+    // Its text kept to the quest's stage each tick.
+    RecordingActions actions;
+    Root             root;
+    root.Content().AddChild(BuildScene(*scene, actions));
+    auto *line = root.Content().Child(0).Find<Label>("line");
+    ASSERT_NE(line, nullptr);
+    EXPECT_EQ(line->Text(), "Notice: taken");
+    EXPECT_TRUE(dc::quest::ChangeStage("test:hudq", "open"));
+    root.Process();
+    EXPECT_EQ(line->Text(), "Notice: open");
+    dc::quest::Clear();
+}
+
+TEST(UiSceneDocument, AValueThatCannotBeReadSaysWhere) {
+    const auto refused = [](std::string_view json) -> std::string {
+        try {
+            ParseSceneDocument(json);
+        } catch (const std::runtime_error &error) {
+            return error.what();
+        }
+        return "accepted";
+    };
+    EXPECT_EQ(refused(R"({"id": "t:v1", "text": {"a": "%1"}, "root": {"type": "label", "text": "a", "args": [{"game_number": 40}]}})"),
+              "root.args[0].game_number: is not from 0 to 31");
+    EXPECT_EQ(refused(R"({"id": "t:v2", "hud": {"where": ["sky"]}, "root": {"type": "control"}})"), "hud.where[0]: can't be sky");
+    EXPECT_EQ(refused(R"({"id": "t:v3", "text": {"a": "%1"}, "root": {"type": "label", "text": "a", "args": ["luck"]}})"),
+              "root.args[0]: is not a value (quest_stage, quest_var, money, item_count or game_number)");
 }
 
 } // namespace

@@ -12,10 +12,12 @@
 #include <utility>
 
 #include "data/data_read.hpp"
+#include "item/framework.hpp"
 #include "localize/localize.hpp"
 #include "platform/datapacks.hpp"
 #include "platform/native_config.hpp"
 #include "platform/vfs.hpp"
+#include "quest/framework.hpp"
 #include "ui/node/containers.hpp"
 #include "ui/node/game_font.hpp"
 #include "ui/node/render_canvas.hpp"
@@ -31,6 +33,11 @@ struct SceneDocument {
     std::string theme; /**< A ui_theme's ID; empty for the port's screens' theme. */
     nlohmann::json root;
     std::map<std::string, std::pair<std::string, std::string>, std::less<>> texts; /**< Name: its key and its English. */
+    bool                     hud = false;
+    bool                     hud_town = true;
+    bool                     hud_dungeon = true;
+    std::string              when_quest; /**< Shows only while this quest is at one of when_stages; empty: always. */
+    std::vector<std::string> when_stages;
 };
 
 namespace {
@@ -44,6 +51,17 @@ constexpr std::string_view    kThemes = "gameplay/ui/themes/";
 
 std::map<std::string, std::shared_ptr<const SceneDocument>, std::less<>> g_scenes;
 std::map<std::string, std::shared_ptr<const Theme>, std::less<>>         g_themes;
+std::vector<std::shared_ptr<const SceneDocument>>                        g_huds; /**< g_scenes' HUD scenes, kept as they're read. */
+
+void AddScene(std::shared_ptr<const SceneDocument> scene) {
+    g_scenes.insert_or_assign(scene->id, std::move(scene));
+    g_huds.clear();
+    for (const std::shared_ptr<const SceneDocument> &each : std::views::values(g_scenes)) {
+        if (each->hud) {
+            g_huds.push_back(each);
+        }
+    }
+}
 
 [[noreturn]] void Fail(const std::string &where, std::string_view message) { throw std::runtime_error(std::format("{}: {}", where, message)); }
 
@@ -295,6 +313,69 @@ SceneAction ActionsAt(const Json &value, const std::string &where) {
     };
 }
 
+using ArgFn = std::function<std::string()>;
+
+// A value a text's %1... shows, read again each tick (quest stage, a quest's number, money, an item's count, a game number).
+ArgFn ArgAt(const Json &arg, const std::string &where) {
+    if (arg == "money") {
+        return [] { return std::to_string(quest::Game() != nullptr ? quest::Game()->Money() : 0); };
+    }
+    if (!arg.is_object() || arg.size() != 1) {
+        Fail(where, "is not a value (quest_stage, quest_var, money, item_count or game_number)");
+    }
+    if (const Json *stage = Optional(arg, "quest_stage")) {
+        return [quest_id = String(*stage, where + ".quest_stage")] {
+            const quest::Progress *progress = quest::FindProgress(quest_id);
+            return progress != nullptr ? progress->stage : std::string();
+        };
+    }
+    if (const Json *var = Optional(arg, "quest_var")) {
+        const std::string quest_id = String(Member(*var, "quest", where + ".quest_var"), where + ".quest_var.quest");
+        const std::string name = String(Member(*var, "var", where + ".quest_var"), where + ".quest_var.var");
+        return [quest_id, name] {
+            const quest::Progress *progress = quest::FindProgress(quest_id);
+            if (progress == nullptr) {
+                return std::string("0");
+            }
+            const auto found = progress->vars.find(name);
+            return std::to_string(found != progress->vars.end() ? found->second : 0);
+        };
+    }
+    if (const Json *item = Optional(arg, "item_count")) {
+        const std::string id = String(*item, where + ".item_count");
+        const item::Def  *def = item::Find(id);
+        if (def == nullptr) {
+            Fail(where + ".item_count", std::format("no item is called {}", id));
+        }
+        return [number = def->number] { return std::to_string(quest::Game() != nullptr ? quest::Game()->ItemCount(number) : 0); };
+    }
+    if (const Json *slot = Optional(arg, "game_number")) {
+        const float number = Number(*slot, where + ".game_number");
+        if (number < 0.0f || number > 31.0f) {
+            Fail(where + ".game_number", "is not from 0 to 31");
+        }
+        return [slot_no = static_cast<int>(number)] { return std::to_string(quest::Game() != nullptr ? quest::Game()->GameNumber(slot_no) : 0); };
+    }
+    Fail(where, "is not a value (quest_stage, quest_var, money, item_count or game_number)");
+}
+
+// A text with its %1... filled from values.
+std::string Fill(const std::string &text, const std::vector<ArgFn> &args) {
+    std::string out;
+    for (std::size_t i = 0; i < text.size(); i++) {
+        if (text[i] == '%' && i + 1 < text.size() && text[i + 1] >= '1' && text[i + 1] <= '9') {
+            const auto index = static_cast<std::size_t>(text[i + 1] - '1');
+            if (index < args.size()) {
+                out += args[index]();
+                i++;
+                continue;
+            }
+        }
+        out += text[i];
+    }
+    return out;
+}
+
 struct Builder {
     const SceneDocument &scene;
     SceneActions        &actions;
@@ -307,6 +388,31 @@ struct Builder {
             Fail(where, std::format("no text called {}", name));
         }
         return localize::LocalizeText(found->second.first, found->second.second);
+    }
+
+    // A control's text, its %1... kept to the node's args each tick (set is how the control takes a text).
+    template <typename Set>
+    void BindText(Control &control, const Json &node, const std::string &where, Set set) const {
+        const Json *text = Optional(node, "text");
+        if (text == nullptr) {
+            return;
+        }
+        const std::string  shown = Text(*text, where + ".text");
+        std::vector<ArgFn> args;
+        if (const Json *list = Optional(node, "args")) {
+            if (!list->is_array()) {
+                Fail(where + ".args", "is not a list of values");
+            }
+            for (std::size_t i = 0; i < list->size(); i++) {
+                args.push_back(ArgAt((*list)[i], std::format("{}.args[{}]", where, i)));
+            }
+        }
+        if (args.empty()) {
+            set(shown);
+            return;
+        }
+        set(Fill(shown, args));
+        control.process.Connect([shown, args = std::move(args), set] { set(Fill(shown, args)); });
     }
 
     // Connects a signal to the actions a document names for it; the host outlives the tree.
@@ -434,9 +540,7 @@ struct Builder {
 
     void Properties(Control &control, const std::string &type, const Json &node, const std::string &where) const {
         if (auto *label = dynamic_cast<Label *>(&control)) {
-            if (const Json *text = Optional(node, "text")) {
-                label->SetText(Text(*text, where + ".text"));
-            }
+            BindText(control, node, where, [label](std::string text) { label->SetText(std::move(text)); });
             if (const Json *align = Optional(node, "align")) {
                 label->horizontal_alignment = AlignAt(*align, where + ".align");
             }
@@ -481,16 +585,12 @@ struct Builder {
                 fill->color = ColorAt(*color, where + ".color");
             }
         } else if (auto *button = dynamic_cast<Button *>(&control)) {
-            if (const Json *text = Optional(node, "text")) {
-                button->SetText(Text(*text, where + ".text"));
-            }
+            BindText(control, node, where, [button](std::string text) { button->SetText(std::move(text)); });
             if (const Json *align = Optional(node, "align")) {
                 button->alignment = AlignAt(*align, where + ".align");
             }
         } else if (auto *plate = dynamic_cast<PlateButton *>(&control)) {
-            if (const Json *text = Optional(node, "text")) {
-                plate->text = Text(*text, where + ".text");
-            }
+            BindText(control, node, where, [plate](std::string text) { plate->text = std::move(text); });
             if (const Json *preset = Optional(node, "plate")) {
                 plate->style.preset = Named<ButtonPreset>(*preset, where + ".plate",
                                                           {{"terracotta", ButtonPreset::Terracotta},
@@ -559,9 +659,7 @@ struct Builder {
                 scroll->follow_focus = Bool(*follow, where + ".follow_focus");
             }
         } else if (auto *banner = dynamic_cast<StoneBanner *>(&control)) {
-            if (const Json *text = Optional(node, "text")) {
-                banner->title = Text(*text, where + ".text");
-            }
+            BindText(control, node, where, [banner](std::string text) { banner->title = std::move(text); });
         } else if (auto *divider = dynamic_cast<RetailDivider *>(&control)) {
             if (const Json *vertical = Optional(node, "vertical")) {
                 divider->vertical = Bool(*vertical, where + ".vertical");
@@ -595,7 +693,7 @@ struct Builder {
              "focus",         "focused",     "mouse",     "looks",        "text",     "align",        "valign",   "autowrap", "line_spacing",
              "picture",       "region",      "stretch",   "expand",       "patch",    "draw_center",  "color",    "preset",   "min",
              "max",           "value",       "vertical",  "items",        "select",   "columns",      "follow_focus", "plate",  "hand_offset",
-             "disabled",      "on_pressed"},
+             "disabled",      "on_pressed",  "args"},
             where + ".");
         if (const Json *name = Optional(node, "name")) {
             control->SetName(String(*name, where + ".name"));
@@ -654,6 +752,15 @@ public:
     void PlaySound(std::string_view) override {}
 };
 
+// An ID as the quest documents have them: lower-case letters, digits, _ and :, so a quest's show_scene finds it by its spelling.
+std::string IdAt(const Json &document, const char *kind) {
+    const std::string id = String(Member(document, "id", kind), "id");
+    if (id.empty() || !std::ranges::all_of(id, [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == ':'; })) {
+        Fail("id", std::format("{} is not lower-case letters, digits, _ and :", id));
+    }
+    return id;
+}
+
 std::string KeyId(std::string_view id) {
     std::string key(id);
     std::ranges::replace(key, ':', '.');
@@ -662,8 +769,36 @@ std::string KeyId(std::string_view id) {
 
 std::shared_ptr<const SceneDocument> ParseScene(const Json &document) {
     auto scene = std::make_shared<SceneDocument>();
-    scene->id = String(Member(document, "id", "ui_scene"), "id");
-    native_config::NoteUnknown(document, {"schema_version", "kind", "id", "theme", "root", "text"});
+    scene->id = IdAt(document, "ui_scene");
+    native_config::NoteUnknown(document, {"schema_version", "kind", "id", "theme", "root", "text", "hud"});
+    if (const Json *hud = Optional(document, "hud")) {
+        if (!hud->is_object()) {
+            Fail("hud", "is not an object (where, when)");
+        }
+        native_config::NoteUnknown(*hud, {"where", "when"}, "hud.");
+        scene->hud = true;
+        if (const Json *where = Optional(*hud, "where")) {
+            if (!where->is_array() || where->empty()) {
+                Fail("hud.where", "is not a list of places (town, dungeon)");
+            }
+            scene->hud_town = scene->hud_dungeon = false;
+            for (std::size_t i = 0; i < where->size(); i++) {
+                const HudPlace place = Named<HudPlace>((*where)[i], std::format("hud.where[{}]", i), {{"town", HudPlace::Town}, {"dungeon", HudPlace::Dungeon}});
+                (place == HudPlace::Town ? scene->hud_town : scene->hud_dungeon) = true;
+            }
+        }
+        if (const Json *when = Optional(*hud, "when")) {
+            native_config::NoteUnknown(*when, {"quest", "stages"}, "hud.when.");
+            scene->when_quest = String(Member(*when, "quest", "hud.when"), "hud.when.quest");
+            const Json &stages = Member(*when, "stages", "hud.when");
+            if (!stages.is_array() || stages.empty()) {
+                Fail("hud.when.stages", "is not a list of the quest's stages");
+            }
+            for (std::size_t i = 0; i < stages.size(); i++) {
+                scene->when_stages.push_back(String(stages[i], std::format("hud.when.stages[{}]", i)));
+            }
+        }
+    }
     if (const Json *theme = Optional(document, "theme")) {
         scene->theme = String(*theme, "theme");
         if (!g_themes.contains(scene->theme)) {
@@ -686,7 +821,7 @@ std::shared_ptr<const SceneDocument> ParseScene(const Json &document) {
 }
 
 void ParseTheme(const Json &document) {
-    const std::string id = String(Member(document, "id", "ui_theme"), "id");
+    const std::string id = IdAt(document, "ui_theme");
     native_config::NoteUnknown(document, {"schema_version", "kind", "id", "types"});
     auto        theme = std::make_shared<Theme>();
     const Json &types = Member(document, "types", "ui_theme");
@@ -729,6 +864,7 @@ std::vector<std::string> Files(std::string_view folder) {
 void LoadUiDocuments() {
     g_themes.clear();
     g_scenes.clear();
+    g_huds.clear();
     // One ID a file, the file named for it (':' as '.'), so two can't hold one ID.
     const auto named_for = [](const Json &document, const std::string &name) {
         const std::string id = String(Member(document, "id", "document"), "id");
@@ -745,8 +881,7 @@ void LoadUiDocuments() {
     for (const std::string &name : Files(kScenes)) {
         native_config::Read(std::format("ui/scenes/{}", name), kSceneKind, [&](const Json &document) {
             named_for(document, name);
-            std::shared_ptr<const SceneDocument> scene = ParseScene(document);
-            g_scenes.insert_or_assign(scene->id, std::move(scene));
+            AddScene(ParseScene(document));
         });
     }
 }
@@ -757,6 +892,23 @@ std::shared_ptr<const SceneDocument> FindScene(std::string_view id) {
 }
 
 const std::string &SceneId(const SceneDocument &scene) { return scene.id; }
+
+const std::vector<std::shared_ptr<const SceneDocument>> &HudScenes() { return g_huds; }
+
+const std::string &HudQuest(const SceneDocument &scene) { return scene.when_quest; }
+
+const std::vector<std::string> &HudStages(const SceneDocument &scene) { return scene.when_stages; }
+
+bool HudShows(const SceneDocument &scene, HudPlace place) {
+    if (!scene.hud || !(place == HudPlace::Town ? scene.hud_town : scene.hud_dungeon)) {
+        return false;
+    }
+    if (scene.when_quest.empty()) {
+        return true;
+    }
+    const quest::Progress *progress = quest::FindProgress(scene.when_quest);
+    return progress != nullptr && std::ranges::find(scene.when_stages, progress->stage) != scene.when_stages.end();
+}
 
 std::unique_ptr<Control> BuildScene(const SceneDocument &scene, SceneActions &actions, Control **focus) {
     const Builder            builder{.scene = scene, .actions = actions, .focus = focus};
@@ -771,7 +923,7 @@ std::unique_ptr<Control> BuildScene(const SceneDocument &scene, SceneActions &ac
 
 std::shared_ptr<const SceneDocument> ParseSceneDocument(std::string_view json) {
     std::shared_ptr<const SceneDocument> scene = ParseScene(Json::parse(json));
-    g_scenes.insert_or_assign(scene->id, scene);
+    AddScene(scene);
     return scene;
 }
 

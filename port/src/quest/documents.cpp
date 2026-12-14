@@ -127,10 +127,16 @@ public:
         pages.clear();
     }
 
-    // back, close and open_shop end the choice: its pages first, then nothing after.
-    void End(const std::function<void(Scene &)> &ending) {
-        Flush();
+    // back, close and open_shop end the choice, and nothing after them runs. back goes back first and then says the choice's pages
+    // over the page it went back to, as the C++ quests do (Back, then Say); close and open_shop say them first, which closing ends.
+    void End(const std::function<void(Scene &)> &ending, bool pages_after = false) {
+        if (!pages_after) {
+            Flush();
+        }
         ending(scene);
+        if (pages_after) {
+            Flush();
+        }
         ended = true;
     }
 
@@ -608,7 +614,7 @@ private:
 
     Step ParseStep(const Json &step, const std::string &where) const {
         if (step == "back") {
-            return [](Runner &runner) { runner.End([](Scene &scene) { scene.Back(); }); };
+            return [](Runner &runner) { runner.End([](Scene &scene) { scene.Back(); }, true); };
         }
         if (step == "close") {
             return [](Runner &runner) { runner.End([](Scene &scene) { scene.Close(); }); };

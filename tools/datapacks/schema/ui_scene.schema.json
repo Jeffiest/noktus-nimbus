@@ -31,6 +31,44 @@
     },
     "root": {
       "$ref": "#/$defs/ui_node"
+    },
+    "hud": {
+      "description": "Shows the scene over play, taking no input (DrawHud): where (town, dungeon; left out, both) and when (while a quest is at one of some stages; left out, always). It keeps to the window's edge its place is nearest.",
+      "type": "object",
+      "properties": {
+        "where": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "town",
+              "dungeon"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "when": {
+          "type": "object",
+          "properties": {
+            "quest": {
+              "type": "string"
+            },
+            "stages": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1
+            }
+          },
+          "required": [
+            "quest",
+            "stages"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
     }
   },
   "required": [
@@ -141,6 +179,77 @@
           "items": {
             "$ref": "#/$defs/ui_action"
           }
+        }
+      ]
+    },
+    "ui_arg": {
+      "description": "A value a text's %1... shows, read again each tick (ArgAt): a quest's stage, one of its numbers, the money, how many of an item the party carries, one of the game's 32 numbers.",
+      "anyOf": [
+        {
+          "const": "money"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "quest_stage": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "quest_stage"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "quest_var": {
+              "type": "object",
+              "properties": {
+                "quest": {
+                  "type": "string"
+                },
+                "var": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "quest",
+                "var"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "quest_var"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "item_count": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "item_count"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "game_number": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 31
+            }
+          },
+          "required": [
+            "game_number"
+          ],
+          "additionalProperties": false
         }
       ]
     },
@@ -436,6 +545,13 @@
           "description": "A text's name in the document's text.",
           "type": "string"
         },
+        "args": {
+          "description": "The values its text's %1, %2... show, kept to them each tick.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ui_arg"
+          }
+        },
         "align": {
           "description": "A label's or button's text across (left, center, right); a box's children along it (begin, center, end).",
           "enum": [
@@ -530,7 +646,8 @@
         },
         "columns": {
           "type": "integer",
-          "minimum": 1
+          "minimum": 1,
+          "maximum": 64
         },
         "follow_focus": {
           "type": "boolean"
@@ -624,6 +741,28 @@
           "$ref": "#/$defs/ui_margins"
         }
       },
+      "oneOf": [
+        {
+          "required": [
+            "flat"
+          ]
+        },
+        {
+          "required": [
+            "retail_window"
+          ]
+        },
+        {
+          "required": [
+            "picture"
+          ]
+        },
+        {
+          "required": [
+            "empty"
+          ]
+        }
+      ],
       "additionalProperties": false
     }
   }

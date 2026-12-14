@@ -529,7 +529,8 @@ port/src/ui/node/
     render_canvas.hpp  RenderCanvas, MenuPicture, OwnPicture: the canvas on the game's 2D drawing
     game_font.hpp      GameFont: the game's fonts
     game_root.hpp      GameRoot: a tree run by the game's pad, menu pointer and sounds
-    scene_document.hpp ui_scene and ui_theme documents: LoadUiDocuments, FindScene, BuildScene, SceneActions
+    scene_document.hpp ui_scene and ui_theme documents: LoadUiDocuments, FindScene, BuildScene, SceneActions, HudScenes
+    hud_layer.hpp      DrawHud: packs' HUD scenes over play
     retail.hpp         RetailTheme, PortScreenTheme, AddGameLabel and retail's looks: RetailWindowBox, RetailStayFrame,
                        PlateButton, MenuHand, StoneBanner, RetailDivider, TallyCounter, ItemLabel, RetailProgressBar,
                        RetailBrackets, RetailScrollBar, RetailTabPlate, RetailList
@@ -659,7 +660,9 @@ once as it's read, so one that can't be is reported in the mod report then, nami
   `mouse`, `focus` (takes focus) and `focused` (has it as the scene opens), its own `looks`, its type's properties
   and its `children`.
 - **Text** is named: `"text": "title"` is the document's `title`, whose key is `ui.<id>.<name>` for the language files, the ID's
-  `:` as `.` (`ui.pack.board.title`).
+  `:` as `.` (`ui.pack.board.title`). A label's, button's or banner's `args` fill its text's `%1`, `%2`... and are read again each
+  tick: `{"quest_stage": id}`, `{"quest_var": {"quest", "var"}}`, `"money"`, `{"item_count": item_id}` (what the party carries),
+  `{"game_number": slot}`.
 - **Pictures** are retail's by their name in the texture manager, `"retail:gaiji"`, for now.
 - **Looks** (`looks` on a control, or a theme's `types`) are by theme type: `colors` (a text colour's name or
   [r, g, b(, a)] from 0 to 255), `constants`, `font_sizes`, `fonts` (`thin`, `normal`, `bold`, `status`, `title`),
@@ -673,7 +676,25 @@ once as it's read, so one that can't be is reported in the mod report then, nami
 
 A quest shows a scene with its `show_scene` step (docs/QUEST_FRAMEWORK.md), in the conversation's place: the NPC
 host runs it with the pad and the mouse until it closes, then the quest's `then` steps run and the conversation
-goes on (docs/DIALOG_FRAMEWORK.md, "A scene in the window's place"). HUD elements and journal pages are next.
+goes on (docs/DIALOG_FRAMEWORK.md, "A scene in the window's place").
+
+A scene with a **`hud`** field shows over play and takes no input (`port/src/ui/node/hud_layer.cpp`): `where`, `town`
+(while the player walks, over the town's clock and names) and `dungeon` (over the floor's status, while it shows),
+both if left out; `when`, `{"quest": id, "stages": [...]}`, while the quest is at one of them, always if left out. Each
+keeps to the window's edge its place is nearest, as the dungeon's status does: a scene whose middle is in the logical
+frame's left, right, top or bottom third moves with that edge on a wider window. The town's clock sits at the top
+right and the dungeon's status at the top left and bottom left.
+
+```json
+{ "schema_version": 2, "kind": "ui_scene", "id": "pack:tracker",
+  "hud": { "where": ["town", "dungeon"], "when": { "quest": "pack:notice", "stages": ["taken"] } },
+  "text": { "line": "Rats left: %1" },
+  "root": { "type": "panel_container", "preset": "top_right", "size": [150, 30], "offset": [-12, 80],
+            "looks": { "styles": { "panel": { "retail_window": "dark", "margins": [12, 6, 12, 6] } } },
+            "children": [ { "type": "label", "text": "line", "args": [{ "quest_var": { "quest": "pack:notice", "var": "rats" } }] } ] } }
+```
+
+Journal pages are next.
 
 ### Screens on it
 

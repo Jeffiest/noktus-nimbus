@@ -817,6 +817,24 @@ TEST_F(QuestFramework, ADocumentsPagesAreReadInTheOrderItListsThem) {
     EXPECT_FALSE(dialog::IsSessionActive());
 }
 
+TEST_F(QuestFramework, ADocumentsBackGoesBackThenSaysItsPages) {
+    quest::RegisterDocument(nlohmann::json::parse(R"({
+        "schema_version": 2, "kind": "quest", "id": "test:back", "stages": ["start"],
+        "options": [{
+            "npc": { "town": "matataki", "villager": 3 }, "label": "ask",
+            "steps": [{ "ask": "offer", "choices": [{ "label": "no", "steps": [{ "say": "bye" }, "back", { "say": "never" }] }] }]
+        }],
+        "text": { "ask": "Ask", "offer": "Well?", "no": "No", "bye": "Maybe later", "never": "Not shown" }
+    })"));
+    ASSERT_TRUE(dialog::TryInterceptOpen(Npc(1, 3), {}));
+    Pick("Ask");
+    EXPECT_EQ(View().current_slice.raw_text, "Well?");
+    Pick("No");
+    EXPECT_EQ(View().current_slice.raw_text, "Maybe later") << "its page over the one it went back to, not gone with the question";
+    Read();
+    EXPECT_EQ(View().formatted_choice_labels, (std::vector<std::string>{"Talk", "Ask", "Never mind"})) << "the question gone";
+}
+
 TEST_F(QuestFramework, ADocumentShowsASceneInTheConversationAndGoesOnOnceItCloses) {
     quest::RegisterDocument(nlohmann::json::parse(R"({
         "schema_version": 2, "kind": "quest", "id": "test:board", "stages": ["open", "taken"],

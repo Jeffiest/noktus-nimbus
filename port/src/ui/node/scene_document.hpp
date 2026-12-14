@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -56,6 +57,21 @@ std::unique_ptr<Control> BuildScene(const SceneDocument &scene, SceneActions &ac
 
 /** A scene's ID. */
 const std::string &SceneId(const SceneDocument &scene);
+
+/** Where a HUD scene can show. */
+enum class HudPlace : std::uint8_t { Town, Dungeon };
+
+/** Every scene a document marks as HUD ("hud"), in ID order. */
+const std::vector<std::shared_ptr<const SceneDocument>> &HudScenes();
+
+/** The quest a HUD scene's when names; empty for none. */
+const std::string &HudQuest(const SceneDocument &scene);
+
+/** The stages a HUD scene's when names. */
+const std::vector<std::string> &HudStages(const SceneDocument &scene);
+
+/** Whether a HUD scene shows here now: its where, and its when (a quest at one of some stages). */
+bool HudShows(const SceneDocument &scene, HudPlace place);
 
 /** Reads one scene document (for tests and tools); throws std::runtime_error naming what's wrong. */
 std::shared_ptr<const SceneDocument> ParseSceneDocument(std::string_view json);

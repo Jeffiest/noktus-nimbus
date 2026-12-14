@@ -158,7 +158,7 @@ steps when not, and the steps after it either way.
 | `{"say_then_close": "name", "args": [...]}` | A page that ends the conversation once read. |
 | `{"show_scene": "pack:board", "then": [...]}` | A UI scene (a pack's `ui_scene`, docs/UI_FRAMEWORK.md, "Scenes from packs") in the conversation's place, run by the pad and the mouse until it closes; then `then` runs, as a choice of the quest does, and the page under it shows. A scene that isn't there is passed over, said in the log. |
 | `{"ask": "name", "args": [...], "choices": [{"label": "name", "color": "grey", "steps": [...]}]}` | A question; each choice runs its steps as a choice of the quest. |
-| `"back"`, `"close"` | Back a page, or end the conversation; the pages said before it are pushed first, and the steps after it are not run. `say_then_close` ends after a page. |
+| `"back"`, `"close"` | Back a page, or end the conversation; the steps after it are not run. `back` goes back first and then shows the pages said before it over the page it went back to (`[{"say": "poor"}, "back"]` says "poor", then the page under the question shows); `back` from an option's own steps, with only the NPC's menu under it, ends the conversation and its pages aren't seen; `close` ends the conversation, so pages before it are not seen: `say_then_close` ends after a page. |
 | `{"stage": "asked"}` | Moves the quest on. |
 | `{"set_var": "paid", "value": 1}`, `{"add_var": "times", "value": 1}` | |
 | `{"give_item": "id", "then": [...], "else": [...]}` | A bag item, a weapon or an attachment (vanilla or a pack's); `else` where there is no room (the bag, the character's ten weapons, forty attachments). |

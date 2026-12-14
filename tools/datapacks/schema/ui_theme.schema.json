@@ -188,6 +188,28 @@
           "$ref": "#/$defs/ui_margins"
         }
       },
+      "oneOf": [
+        {
+          "required": [
+            "flat"
+          ]
+        },
+        {
+          "required": [
+            "retail_window"
+          ]
+        },
+        {
+          "required": [
+            "picture"
+          ]
+        },
+        {
+          "required": [
+            "empty"
+          ]
+        }
+      ],
       "additionalProperties": false
     }
   }

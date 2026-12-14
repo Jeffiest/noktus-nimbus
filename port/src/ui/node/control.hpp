@@ -240,6 +240,9 @@ public:
      */
     mutable Signal<Canvas &, const Color &> draw;
 
+    /** Called once a game tick after Process, for a screen's own per-tick work on it (a label's text kept to a value). */
+    Signal<> process;
+
     Signal<> focus_entered;
     Signal<> focus_exited;
     Signal<> mouse_entered;
