@@ -131,9 +131,15 @@ std::vector<std::pair<std::string, std::string>> JournalStrings();
 
 
 /**
- * How many categories the journal lists: the game's and the packs' pages (at most four of those).
+ * How many categories the journal lists: the game's and the packs' pages.
  */
 int JournalCategoryCount();
+
+/**
+ * How many of them the category window shows at once (the game's and four packs' pages; past them it scrolls), and the first it shows.
+ */
+int JournalCategoryShown();
+int JournalCategoryTop();
 
 /**
  * The menu pointer for a pack's journal page, while one is open: where it is, the buttons pressed and let go this tick (bit n-1 for

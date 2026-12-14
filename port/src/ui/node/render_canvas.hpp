@@ -1,6 +1,7 @@
 #pragma once
 
 #include <optional>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -20,6 +21,13 @@ namespace dc::ui::node {
  * drawn. Its size is the picture's if it's loaded when asked for, else empty: ask once it's loaded where the size matters.
  */
 TextureRef MenuPicture(std::string_view name);
+
+/**
+ * A pack's picture by its path in the packs (PNG or KTX2, the highest-priority pack's file, as every pack file is), read at once so its
+ * size is known and made a texture the first time it's drawn (none can be before the renderer is up); kept for the run, as packs change
+ * only at a start. Its size is its pixels'. Empty, saying why, where it can't be read.
+ */
+TextureRef PackPicture(std::string_view path, std::string &why);
 
 /** A picture of the port's own (render::CreateTexture), of this size in texels; drawn with the canvas's filter, not the binding's. */
 TextureRef OwnPicture(const gfx::TextureBinding &binding, Vec2 size);

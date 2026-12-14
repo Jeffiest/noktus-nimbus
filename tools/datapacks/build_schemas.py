@@ -1448,7 +1448,13 @@ UI_DEFS = {
                            {"type": "array", "items": {"type": "number", "minimum": 0, "maximum": 255}, "minItems": 3, "maxItems": 4}]},
     "ui_margins": {"description": "One number for every side, or [left, top, right, bottom] (MarginsAt).",
                    "anyOf": [{"type": "number"}, {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4}]},
-    "ui_picture": {"description": "One of retail's pictures by its name in the texture manager: retail:<name> (PictureAt).", "type": "string", "pattern": "^retail:.+$"},
+    "ui_picture": {
+        "description": "One of retail's pictures by its name in the texture manager, retail:<name>, or a pack's PNG or KTX2 by its path in the packs, drawn at its own size in pixels (PictureAt).",
+        "anyOf": [
+            {"type": "string", "pattern": "^retail:.+$"},
+            {"allOf": [{"$ref": "#/$defs/pack_path"}, {"pattern": "\\.([pP][nN][gG]|[kK][tT][xX]2)$"}]},
+        ],
+    },
     "ui_action": {"description": "One action (ActionsAt): close the scene, open another in its place, set a quest's stage, set or clear a game flag (0 to 8191), play a sound by its theme name (menu_cursor, menu_confirm, menu_refuse).",
                   "anyOf": [{"const": "close"},
                             {"type": "object", "properties": {"open_scene": {"type": "string"}}, "required": ["open_scene"], "additionalProperties": False},

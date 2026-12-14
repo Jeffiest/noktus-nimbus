@@ -34,6 +34,12 @@
   ],
   "additionalProperties": false,
   "$defs": {
+    "pack_path": {
+      "description": "A file's path in the packs, from a pack's root, with / between folders: not absolute, no .. (datapacks::Find; the game compares it ignoring case).",
+      "type": "string",
+      "pattern": "^(?![/\\\\])(?![A-Za-z]:)(?!(.*/)?\\.\\.(/|$))[^\\\\]+$",
+      "patternErrorMessage": "Should be a file's path in the packs, from a pack's root, with / between folders: not absolute, no .. (datapacks::Find; the game compares it ignoring case)."
+    },
     "schema_version_2": {
       "description": "The kind's schema version, 2 for every kind today (native_config::Kind, port/src/platform/native_config.hpp). A document of an older version is brought up to it as it is read; one of a later version is refused, saying so, and the next document is tried (docs/DOCUMENTS.md, \"Versions\").",
       "const": 2
@@ -130,10 +136,23 @@
       ]
     },
     "ui_picture": {
-      "description": "One of retail's pictures by its name in the texture manager: retail:<name> (PictureAt).",
-      "type": "string",
-      "pattern": "^retail:.+$",
-      "patternErrorMessage": "Should be one of retail's pictures by its name in the texture manager: retail:<name> (PictureAt)."
+      "description": "One of retail's pictures by its name in the texture manager, retail:<name>, or a pack's PNG or KTX2 by its path in the packs, drawn at its own size in pixels (PictureAt).",
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^retail:.+$"
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/pack_path"
+            },
+            {
+              "pattern": "\\.([pP][nN][gG]|[kK][tT][xX]2)$"
+            }
+          ]
+        }
+      ]
     },
     "ui_style": {
       "description": "A surface (StyleAt): a flat colour with a border, one of retail's window plates, a region of a retail picture as a nine-patch, or nothing; each with the margins its content keeps.",

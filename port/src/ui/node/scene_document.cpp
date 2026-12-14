@@ -180,13 +180,22 @@ T Named(const Json &value, const std::string &where, std::initializer_list<std::
     Fail(where, std::format("can't be {}", name));
 }
 
-// A retail picture by its name in the texture manager, "retail:gaiji".
+// A retail picture by its name in the texture manager, "retail:gaiji", or a pack's by its path in the packs, PNG or KTX2.
 TextureRef PictureAt(const Json &value, const std::string &where) {
     const std::string name = String(value, where);
-    if (!name.starts_with("retail:") || name.size() == 7) {
-        Fail(where, "is not a retail picture (\"retail:<name>\")");
+    if (name.starts_with("retail:") && name.size() > 7) {
+        return MenuPicture(std::string_view(name).substr(7));
     }
-    return MenuPicture(std::string_view(name).substr(7));
+    const std::string folded = vfs::FoldKey(name);
+    if (!folded.ends_with(".png") && !folded.ends_with(".ktx2")) {
+        Fail(where, "is not a retail picture (\"retail:<name>\") or a pack's .png or .ktx2");
+    }
+    std::string      why;
+    const TextureRef picture = PackPicture(name, why);
+    if (!picture) {
+        Fail(where, std::format("{} {}", name, why));
+    }
+    return picture;
 }
 
 std::shared_ptr<const Font> FontAt(const Json &value, const std::string &where) {

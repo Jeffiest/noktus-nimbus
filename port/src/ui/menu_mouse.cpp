@@ -1069,8 +1069,10 @@ bool WeaponMouse(const MenuPointerTake &take) {
     }
 }
 
+} // namespace
+
 // The new journal categories and tracker use their displayed row positions.
-void JournalMouse(const MenuPointerTake &take) {
+void JournalPointer(const MenuPointerTake &take, float x, float y) {
     if ((take.clicked & 2) != 0) {
         MenuPointerPress(kInputCircle);
         return;
@@ -1078,7 +1080,7 @@ void JournalMouse(const MenuPointerTake &take) {
     // A pack's page takes the mouse itself, as its controls do (Cancel above, from the right button).
     if (ManualMenu.mode == kManualModePack) {
         if (take.pointing) {
-            JournalPackPagePointer(g_battle.x, g_battle.y, take.moved, take.clicked, take.released, take.wheel);
+            JournalPackPagePointer(x, y, take.moved, take.clicked, take.released, take.wheel);
         }
         return;
     }
@@ -1087,23 +1089,26 @@ void JournalMouse(const MenuPointerTake &take) {
     if (ManualMenu.mode == kManualModeBestiary || ManualMenu.mode == kManualModeFishing) {
         int pressed = take.wheel > 0.0f ? kInputUp : take.wheel < 0.0f ? kInputDown : 0;
         if (pressed == 0 && take.pointing && (take.clicked & 1) != 0) {
-            const int arrow = ManualMenu.mode == kManualModeBestiary ? journal_bestiary::PageArrowAt(g_battle.x, g_battle.y)
-                                                                     : journal_fishing::PageArrowAt(g_battle.x, g_battle.y);
+            const int arrow = ManualMenu.mode == kManualModeBestiary ? journal_bestiary::PageArrowAt(x, y)
+                                                                     : journal_fishing::PageArrowAt(x, y);
             pressed = arrow < 0 ? kInputLeft : arrow > 0 ? kInputRight : 0;
         }
         MenuPointerPress(pressed);
         return;
     }
+    // The categories' wheel moves the choice, scrolling a list longer than the window.
+    if (ManualMenu.mode == MANUAL_MODE_SELECT && ManualMenu.selection_level == -2 && take.wheel != 0.0f) {
+        MenuPointerPress(take.wheel > 0.0f ? kInputUp : kInputDown);
+        return;
+    }
     if (!take.pointing || (take.clicked & 1) == 0) {
         return;
     }
-    const float x = g_battle.x;
-    const float y = g_battle.y;
     if (ManualMenu.mode == kManualModeChests) {
         journal_chest::HandlePointer(x, y);
     } else if (ManualMenu.mode == MANUAL_MODE_SELECT && ManualMenu.selection_level == -2) {
-        if (x >= 135 && x < 355 && y >= 96 && y < 96 + (JournalCategoryCount() * 28)) {
-            ManualMenu.category = static_cast<int>((y - 96) / 28);
+        if (x >= 135 && x < 355 && y >= 96 && y < 96 + (JournalCategoryShown() * 28)) {
+            ManualMenu.category = JournalCategoryTop() + static_cast<int>((y - 96) / 28);
             MenuPointerPress(kInputCross);
         }
     } else if (ManualMenu.mode == MANUAL_MODE_SELECT && ManualMenu.selection_level == -1) {
@@ -1119,6 +1124,8 @@ void JournalMouse(const MenuPointerTake &take) {
         MenuPointerPress(x < 160 ? kInputLeft : kInputCross);
     }
 }
+
+namespace {
 
 void BattleMouse() {
     if (!g_battle.IsOpen()) {
@@ -1156,7 +1163,7 @@ void BattleMouse() {
         case BTLMENU_STATE_MANUAL_OPEN:
             // Like Georama, the manual keeps its OPEN state after the slide finishes.
             if (BtlEffectFlag == BTLEFFECT_NONE) {
-                JournalMouse(take);
+                JournalPointer(take, g_battle.x, g_battle.y);
             }
             break;
         case BTLMENU_STATE_MOVE:

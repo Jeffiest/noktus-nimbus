@@ -31,6 +31,7 @@
 #include "texture.hpp"
 #include "ui/framework.hpp"
 #include "ui/georama_requests.hpp"
+#include "ui/menu_mouse.hpp"
 #include "ui/menu_pointer.hpp"
 #include "ui/node/render_canvas.hpp"
 #include "ui/node/retail.hpp"
@@ -125,6 +126,12 @@ constexpr int kHelpBoxBottom = 452;
 // The pages the port draws on the UI framework, which take the mouse.
 ui::MenuPointer g_pointer;
 bool            g_mouse_page_drawn = false;
+
+// The Journal is open, its icon has moved off, and it isn't closing: its page takes the mouse.
+bool JournalTakesPointer() {
+    return (EditSwitch == EditMenuState::Manual || EditSwitch == EditMenuState::ManualIn) && EdMenuEffectFlag == EdMenuIconMove::Still &&
+           GetNowManualMenuMode() != MANUAL_MODE_CLOSING;
+}
 
 int  EditMenuStart();
 void EditMenuSelectDraw();
@@ -611,7 +618,8 @@ void EditMenuDraw() {
             break;
     }
 
-    if (EditSwitch == EditMenuState::Select || EditSwitch == EditMenuState::Analyze || EditSwitch == EditMenuState::Requests) {
+    if (EditSwitch == EditMenuState::Select || EditSwitch == EditMenuState::Analyze || EditSwitch == EditMenuState::Requests ||
+        JournalTakesPointer()) {
         g_mouse_page_drawn = true;
     }
 
@@ -1594,6 +1602,11 @@ void EditMenuMouseUpdate() {
     ui::MenuPointerShow(&g_pointer);
 
     const ui::MenuPointerTake take = g_pointer.Take(EdCur.x, EdCur.y);
+    if (JournalTakesPointer()) {
+        // The Journal as the battle menu's works it, once its icon has moved off and while it isn't closing.
+        ui::JournalPointer(take, g_pointer.x, g_pointer.y);
+        return;
+    }
     if (!take.pointing) {
         return;
     }

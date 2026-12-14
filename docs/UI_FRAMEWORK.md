@@ -663,7 +663,10 @@ once as it's read, so one that can't be is reported in the mod report then, nami
   `:` as `.` (`ui.pack.board.title`). A label's, button's or banner's `args` fill its text's `%1`, `%2`... and are read again each
   tick: `{"quest_stage": id}`, `{"quest_var": {"quest", "var"}}`, `"money"`, `{"item_count": item_id}` (what the party carries),
   `{"game_number": slot}`.
-- **Pictures** are retail's by their name in the texture manager, `"retail:gaiji"`, for now.
+- **Pictures** are retail's by their name in the texture manager, `"retail:gaiji"`, or a pack's PNG or KTX2 by its path in the
+  packs, `"ui/board.png"` (the highest-priority pack's file), up to 4096 pixels a side. A pack's picture is read as the document
+  is and is as many logical pixels as it has pixels: draw one at more detail at a smaller size with a texture_rect's `expand` and
+  `stretch`, and `"filter": "linear"`.
 - **Looks** (`looks` on a control, or a theme's `types`) are by theme type: `colors` (a text colour's name or
   [r, g, b(, a)] from 0 to 255), `constants`, `font_sizes`, `fonts` (`thin`, `normal`, `bold`, `status`, `title`),
   `sounds`, and `styles`: `flat` (a colour and a border), `retail_window` (`blue_stone`, `paper`, `dark`,
@@ -694,11 +697,11 @@ right and the dungeon's status at the top left and bottom left.
             "children": [ { "type": "label", "text": "line", "args": [{ "quest_var": { "quest": "pack:notice", "var": "rats" } }] } ] } }
 ```
 
-A scene with a **`journal`** field, `{"label": "tab"}`, is a page of the journal (the battle menu's Journal):
-it's listed after the game's own pages under its label (a text of the document's), the packs' pages by ID, at most four
-(`port/src/game/menu_manual.cpp`). Chosen, it runs with the pad, and with the mouse in the battle menu's Journal (as the game's own pages
-do; the Georama menu's Journal reads only the pad), until Cancel that nothing on it takes, or its `close` action,
-goes back to the list. A scene is a HUD or a journal page, not both.
+A scene with a **`journal`** field, `{"label": "tab"}`, is a page of the Journal (the battle menu's and the Georama menu's):
+it's listed after the game's own pages under its label (a text of the document's), the packs' pages by ID; the category window shows
+eleven rows, the game's seven and four packs', and scrolls past them, with a scroll bar (`port/src/game/menu_manual.cpp`). Chosen, it runs
+with the pad and the mouse (`ui::JournalPointer`, which works the whole Journal for both menus' pointers), until Cancel that nothing on it
+takes, or its `close` action, goes back to the list. A scene is a HUD or a journal page, not both.
 
 ### Screens on it
 

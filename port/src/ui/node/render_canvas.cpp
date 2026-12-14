@@ -3,11 +3,14 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <format>
 #include <string>
 
 #include "menu_draw.hpp"
+#include "platform/datapacks.hpp"
 #include "rect.hpp"
 #include "render/draw2d.hpp"
+#include "render/texture_registry.hpp"
 #include "snd.hpp"
 #include "texture.hpp"
 
@@ -17,10 +20,14 @@ namespace {
 
 namespace draw2d = render::draw2d;
 
-/** A picture a TextureRef names: retail's by name, or the port's own by its binding. */
+/** A picture a TextureRef names: retail's by name, a pack's by its path, or the port's own by its binding. */
 struct Picture {
-    std::string         name; /**< Retail's picture's name; empty for one of the port's own. */
-    gfx::TextureBinding binding;
+    std::string                name; /**< Retail's picture's name; empty for a pack's or the port's own. */
+    gfx::TextureBinding        binding;
+    std::string                pack;    /**< A pack's picture's path, case-folded; empty for retail's or the port's own. */
+    render::PortDecodedTexture pending; /**< A pack's picture's pixels, kept until its texture is made. */
+    unsigned                   key = 0; /**< A pack's picture's texture, once made. */
+    Vec2                       size{};  /**< A pack's picture's size in texels. */
 };
 
 std::vector<Picture> &Pictures() {
@@ -28,8 +35,8 @@ std::vector<Picture> &Pictures() {
     return pictures;
 }
 
-const Picture *Find(const TextureRef &texture) {
-    const std::vector<Picture> &pictures = Pictures();
+Picture *Find(const TextureRef &texture) {
+    std::vector<Picture> &pictures = Pictures();
     return texture.id != 0 && texture.id <= pictures.size() ? &pictures[texture.id - 1] : nullptr;
 }
 
@@ -95,9 +102,53 @@ TextureRef MenuPicture(std::string_view name) {
     return ref;
 }
 
+TextureRef PackPicture(std::string_view path, std::string &why) {
+    // Big enough for a whole screen at four times the game's detail.
+    constexpr int kLargest = 4096;
+    std::vector<Picture> &pictures = Pictures();
+    // By the path as the packs compare it, so one file is read once however a document spells it.
+    const std::string     key = vfs::FoldKey(path);
+    auto                  found = std::ranges::find_if(pictures, [&](const Picture &picture) { return picture.pack == key; });
+    if (found == pictures.end()) {
+        const std::vector<vfs::Ref> files = platform::datapacks::Find(path);
+        if (files.empty()) {
+            why = "is in no pack";
+            return {};
+        }
+        std::vector<std::uint8_t> bytes;
+        std::vector<std::uint8_t> rgba;
+        int                       width = 0;
+        int                       height = 0;
+        if (!vfs::Read(files.front(), bytes)) {
+            why = "can't be read";
+            return {};
+        }
+        if (!render::PortDecodePicture(bytes, width, height, rgba, why)) {
+            return {};
+        }
+        if (width < 1 || height < 1 || width > kLargest || height > kLargest) {
+            why = std::format("is {}x{}, larger than {} on a side", width, height, kLargest);
+            return {};
+        }
+        Picture picture;
+        picture.pack = key;
+        picture.pending.width = static_cast<unsigned>(width);
+        picture.pending.height = static_cast<unsigned>(height);
+        picture.pending.format = gfx::TextureFormat::Rgba8;
+        picture.pending.has_alpha = true;
+        picture.pending.levels.push_back(std::move(rgba));
+        picture.size = {static_cast<float>(width), static_cast<float>(height)};
+        pictures.push_back(std::move(picture));
+        found = pictures.end() - 1;
+    }
+    return {.id = static_cast<std::uint64_t>(found - pictures.begin()) + 1, .size = found->size};
+}
+
 TextureRef OwnPicture(const gfx::TextureBinding &binding, Vec2 size) {
     std::vector<Picture> &pictures = Pictures();
-    auto found = std::ranges::find_if(pictures, [&](const Picture &picture) { return picture.name.empty() && picture.binding == binding; });
+    auto found = std::ranges::find_if(pictures, [&](const Picture &picture) {
+        return picture.name.empty() && picture.pack.empty() && picture.binding == binding;
+    });
     if (found == pictures.end()) {
         pictures.push_back({.name = {}, .binding = binding});
         found = pictures.end() - 1;
@@ -107,7 +158,7 @@ TextureRef OwnPicture(const gfx::TextureBinding &binding, Vec2 size) {
 
 void ForgetOwnPicture(const gfx::TextureBinding &binding) {
     for (Picture &picture : Pictures()) {
-        if (picture.name.empty() && picture.binding == binding) {
+        if (picture.name.empty() && picture.pack.empty() && picture.binding == binding) {
             picture.binding = {};
         }
     }
@@ -136,7 +187,7 @@ void RenderCanvas::DrawRect(const Rect2 &rect, const Color &color) {
 }
 
 void RenderCanvas::DrawTexture(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Color &color) {
-    const Picture *picture = Find(texture);
+    Picture *picture = Find(texture);
     if (picture == nullptr || dest.w <= 0.0f || dest.h <= 0.0f || color.a <= 0.0f) {
         return;
     }
@@ -145,6 +196,25 @@ void RenderCanvas::DrawTexture(const TextureRef &texture, const Rect2 &dest, con
     const u_char b = Gs(color.b);
     const u_char a = GsAlpha(color.a);
 
+    if (!picture->pack.empty()) {
+        // Made once the renderer is up (until then PortCreateTexture makes none, and this asks again next time).
+        if (picture->key == 0 && !picture->pending.levels.empty()) {
+            picture->key = render::PortCreateTexture(picture->pending, render::PortTextureOwner::Other, nullptr);
+            if (picture->key != 0) {
+                picture->pending = {};
+            }
+        }
+        if (picture->key == 0) {
+            return;
+        }
+        // TCC set: the picture's own alpha, as the packs' item icons are drawn.
+        const u_long tex0 = static_cast<u_long>(picture->key) | (1ull << 34);
+        const u_long tex1 = (filter == TextureFilter::Linear ? 0x20ul : 0ul) | 0x41;
+        std::array<gfx::Vertex2D, 4> quad = Quad(dest, source, r, g, b, a);
+        draw2d::DrawTextured(gfx::Primitive::Quads, quad, tex0, tex1, draw2d::SpriteState());
+        draw2d::RestoreTestZbuf();
+        return;
+    }
     if (picture->name.empty()) {
         if (picture->binding.texture == gfx::kNullTexture) {
             return;

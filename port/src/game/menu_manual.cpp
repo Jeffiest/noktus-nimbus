@@ -147,17 +147,25 @@ constexpr int kCategories = 7;
 
 ui::Cursor s_menu_cursor;
 
-// The packs' journal pages the category window has room for, after the game's own.
-constexpr int kMostPackPages = 4;
+// The rows the category window has room for: the game's own and four packs' pages. Past them the list scrolls.
+constexpr int kMostShownCategories = kCategories + 4;
 
-std::span<const std::shared_ptr<const ui::node::SceneDocument>> PackPages() {
-    const auto &pages = ui::node::JournalScenes();
-    static bool said = false;
-    if (pages.size() > kMostPackPages && !said) {
-        said = true;
-        std::println(stderr, "journal: {} pack pages; the first {} by ID are shown", pages.size(), kMostPackPages);
+// The first category the window shows.
+int s_category_top = 0;
+
+std::span<const std::shared_ptr<const ui::node::SceneDocument>> PackPages() { return ui::node::JournalScenes(); }
+
+int ShownCategories() { return std::min(JournalCategoryCount(), kMostShownCategories); }
+
+// Scrolled so the chosen category is in the window.
+void KeepCategoryShown() {
+    const int shown = ShownCategories();
+    s_category_top = std::clamp(s_category_top, 0, JournalCategoryCount() - shown);
+    if (ManualMenu.category < s_category_top) {
+        s_category_top = ManualMenu.category;
+    } else if (ManualMenu.category >= s_category_top + shown) {
+        s_category_top = ManualMenu.category - shown + 1;
     }
-    return std::span(pages).first(std::min<std::size_t>(pages.size(), kMostPackPages));
 }
 
 /**
@@ -367,6 +375,7 @@ int InitMenuManual(int *texture_blocks, u_long128 *load_buffer) {
     ManualMenu.extra_texture_block = texture_blocks[2];
     ManualMenu.mode = MANUAL_MODE_LOADING;
     ManualMenu.category = 0;
+    s_category_top = 0;
     ManualMenu.selection_level = -2;
     ManualMenu.entry = 0;
     ManualMenu.transition_frame = 0;
@@ -454,17 +463,23 @@ namespace {
 
 // The category window as a control tree: the window and its rows fade together while a manual is open, the hand doesn't.
 struct CategoryTree {
-    explicit CategoryTree(int count) {
+    explicit CategoryTree(int count, bool scrolls) {
         root.Content().theme = ui::node::PortScreenTheme();
         window = &root.Content().Add<ui::node::Panel>();
         window->Overrides().SetStyleBox("Panel", "panel", std::make_shared<ui::node::RetailWindowBox>(ui::WindowPreset::BlueStone));
         for (int i = 0; i < count; i++) {
             rows.push_back(&ui::node::AddGameLabel(root.Content(), {}, 160.0f, static_cast<float>(100 + (i * kSpacing)), 1.0f, ui::ColorWhite));
         }
+        if (scrolls) {
+            bar = &root.Content().Add<ui::node::RetailScrollBar>(scroll_bar);
+        }
         hand = &root.Content().Add<ui::node::MenuHand>(&s_menu_cursor, ui::node::Vec2{126.0f - 160.0f, -2.0f});
     }
 
     static constexpr int kSpacing = 28;
+
+    ui::ScrollBar                  scroll_bar;
+    ui::node::RetailScrollBar     *bar = nullptr;
 
     ui::node::Root                 root;
     ui::node::Panel               *window = nullptr;
@@ -474,15 +489,18 @@ struct CategoryTree {
 
 void DrawCategoryMenu() {
     const int                            count = JournalCategoryCount();
+    const int                            shown = ShownCategories();
     static std::unique_ptr<CategoryTree> tree_made;
-    if (!tree_made || static_cast<int>(tree_made->rows.size()) != count) {
-        tree_made = std::make_unique<CategoryTree>(count);
+    if (!tree_made || static_cast<int>(tree_made->rows.size()) != shown || (tree_made->bar != nullptr) != (count > shown)) {
+        tree_made = std::make_unique<CategoryTree>(shown, count > shown);
     }
     CategoryTree   &tree = *tree_made;
     const float     fade = (ManualMenu.selection_level == -1) ? 0x40 / 128.0f : 1.0f;
     constexpr int   spacing = CategoryTree::kSpacing;
+    KeepCategoryShown();
+    const int top = s_category_top;
 
-    tree.window->SetPlace({135.0f, 85.0f}, {220.0f, static_cast<float>(170 + ((count - 5) * spacing))});
+    tree.window->SetPlace({135.0f, 85.0f}, {220.0f, static_cast<float>(170 + ((shown - 5) * spacing))});
     tree.window->modulate.a = fade;
 
     std::vector<std::string> categories = {
@@ -497,20 +515,30 @@ void DrawCategoryMenu() {
         categories.push_back(ui::node::JournalLabel(*page));
     }
 
-    for (int i = 0; i < count; i++) {
+    for (int i = 0; i < shown; i++) {
         ui::node::Label &row = *tree.rows[static_cast<std::size_t>(i)];
-        const u32        color = (i == ManualMenu.category && ManualMenu.selection_level == -2)
+        const u32        color = (top + i == ManualMenu.category && ManualMenu.selection_level == -2)
                                      ? ui::ColorYellow
                                      : ui::ColorWhite;
-        row.SetText(categories[static_cast<std::size_t>(i)]);
+        row.SetText(categories[static_cast<std::size_t>(top + i)]);
         ui::node::Lettering lettering;
         lettering.color = ui::node::GameTextColor(color);
         row.label_settings = lettering;
         row.modulate.a = fade;
     }
 
+    // Always shown, as the game's lists' bars are (ListView): a list longer than the window says so.
+    if (tree.bar != nullptr) {
+        tree.bar->SetPlace({330.0f, 100.0f}, {0.0f, static_cast<float>((shown * spacing) - 7)});
+        tree.bar->total = count;
+        tree.bar->shown = shown;
+        tree.bar->first = top;
+        tree.bar->modulate.a = fade;
+    }
+
     const bool choosing = ManualMenu.selection_level == -2;
-    tree.hand->target = choosing && ManualMenu.category >= 0 && ManualMenu.category < count ? tree.rows[static_cast<std::size_t>(ManualMenu.category)] : nullptr;
+    const int  row = ManualMenu.category - top;
+    tree.hand->target = choosing && row >= 0 && row < shown ? tree.rows[static_cast<std::size_t>(row)] : nullptr;
 
     tree.root.Layout();
     ui::node::RenderCanvas canvas;
@@ -834,6 +862,10 @@ std::vector<std::pair<std::string, std::string>> JournalStrings() {
 }
 
 int JournalCategoryCount() { return kCategories + static_cast<int>(PackPages().size()); }
+
+int JournalCategoryShown() { return ShownCategories(); }
+
+int JournalCategoryTop() { return s_category_top; }
 
 void JournalPackPagePointer(float x, float y, bool moved, unsigned clicked, unsigned released, float wheel) {
     if (ManualMenu.mode != kManualModePack || !s_pack_page) {

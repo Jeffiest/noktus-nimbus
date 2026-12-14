@@ -6,10 +6,16 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
+#include "data_fixture.hpp"
+#include "gfx/gfx.hpp"
+#include "platform/datapacks.hpp"
 #include "quest/documents.hpp"
 #include "quest/framework.hpp"
 #include "ui/node/containers.hpp"
@@ -118,8 +124,10 @@ TEST(UiSceneDocument, ADocumentThatCannotBeUsedSaysWhere) {
     EXPECT_EQ(refused(R"({"id": "t:b", "root": {"type": "label", "text": "missing"}})"), "root.text: no text called missing");
     EXPECT_EQ(refused(R"({"id": "t:c", "root": {"type": "button", "on_pressed": [{"teleport": 1}]}})"),
               "root.on_pressed[0]: is not an action (\"close\", open_scene, quest_stage, set_flag, clear_flag or play_sound)");
-    EXPECT_EQ(refused(R"({"id": "t:d", "root": {"type": "texture_rect", "picture": "icons/fish.png"}})"),
-              "root.picture: is not a retail picture (\"retail:<name>\")");
+    EXPECT_EQ(refused(R"({"id": "t:d", "root": {"type": "texture_rect", "picture": "icons/fish.jpg"}})"),
+              "root.picture: is not a retail picture (\"retail:<name>\") or a pack's .png or .ktx2");
+    EXPECT_EQ(refused(R"({"id": "t:d2", "root": {"type": "texture_rect", "picture": "icons/fish.png"}})"),
+              "root.picture: icons/fish.png is in no pack");
     EXPECT_EQ(refused(R"({"id": "t:e", "theme": "nope", "root": {"type": "control"}})"), "theme: no ui_theme is called nope");
     EXPECT_EQ(refused(R"({"id": "t:f", "root": {"type": "control", "children": [{"type": "button", "on_pressed": {"set_flag": 9000}}]}})"),
               "root.children[0].on_pressed[0]: names no game flag (0 to 8191)");
@@ -127,6 +135,43 @@ TEST(UiSceneDocument, ADocumentThatCannotBeUsedSaysWhere) {
               "root.looks.styles.panel: is more than one kind of style (flat, retail_window, picture or empty)");
     EXPECT_EQ(refused(R"({"id": "t:h", "root": {"type": "grid", "columns": 0}})"), "root.columns: is not from 1 to 64");
     EXPECT_EQ(refused(R"({"id": "T:Board", "root": {"type": "control"}})"), "id: T:Board is not lower-case letters, digits, _ and :");
+}
+
+// A pack's picture is read as the document is, so a texture_rect knows its size before anything is drawn.
+TEST(UiSceneDocument, APacksPictureIsReadWithItsSize) {
+    namespace fs = std::filesystem;
+    const fs::path root = dc::test::datafix::TempDir("ui_scene_pictures");
+    fs::create_directories(root / "data");
+    fs::create_directories(root / "datapacks/art/ui");
+    const std::vector<std::uint8_t> pixels(6 * 3 * 4, 0x80);
+    ASSERT_TRUE(gfx::WritePng(root / "datapacks/art/ui/board.png", pixels.data(), 6, 3));
+    std::ofstream(root / "datapacks/art/ui/broken.png") << "not a picture";
+    std::ofstream(root / "datapacks/datapacks.json") << R"({"schema_version": 1, "load_order": ["art"]})";
+    dc::platform::datapacks::Load(root / "data", {});
+    struct Cleanup {
+        fs::path root;
+        ~Cleanup() {
+            dc::platform::datapacks::Clear();
+            std::error_code ignored;
+            fs::remove_all(root, ignored);
+        }
+    } cleanup{root};
+
+    const auto scene = ParseSceneDocument(R"({"id": "t:art", "root": {"type": "texture_rect", "name": "art", "picture": "ui/board.png"}})");
+    RecordingActions actions;
+    auto             top = BuildScene(*scene, actions, nullptr);
+    auto            *art = top->Find<TextureRect>("art");
+    ASSERT_NE(art, nullptr);
+    EXPECT_TRUE(static_cast<bool>(art->texture));
+    EXPECT_EQ(art->texture.size, (Vec2{6.0f, 3.0f}));
+    EXPECT_EQ(art->CombinedMinimumSize(), (Vec2{6.0f, 3.0f}));
+
+    try {
+        ParseSceneDocument(R"({"id": "t:broken", "root": {"type": "texture_rect", "picture": "ui/broken.png"}})");
+        ADD_FAILURE() << "a file that isn't a picture was taken";
+    } catch (const std::runtime_error &error) {
+        EXPECT_TRUE(std::string_view(error.what()).starts_with("root.picture: ui/broken.png ")) << error.what();
+    }
 }
 
 } // namespace
