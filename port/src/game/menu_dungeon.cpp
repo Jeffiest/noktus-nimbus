@@ -2334,7 +2334,7 @@ void CharaChangeDraw() {
             AddMenuNumber(parent, value, 0xB7, 0x140, QuickCharaTex, value_digits, 0, alpha);
             int   lang = GetMenuLangFlag();
             float help_width[7] = {10.6f, 10.6f, 10.6f, 14.0f, 12.0f, 11.8f, 10.7f};
-            AddMenuDraw(parent, [width = help_width[lang], alpha] { MenuHelpWinDraw(100, 0x154, width, 0.9f, alpha); });
+            AddMenuHelpWin(parent, 100, 0x154, help_width[lang], 0.9f, alpha);
             u8  count_shift[7] = {0, 0, 0, 56, 28, 16, 0};
             int count_x = count_shift[lang];
             AddMenuSprite(parent, QuickCharaTex, CRect_i_(0x76, 0x164, 0x20, 0x20), CRect_i_(0, 0x60, 0x20, 0x20)).modulate.a = MenuAlpha(alpha);

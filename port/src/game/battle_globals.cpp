@@ -359,8 +359,7 @@ void AddCharaNameUp(ui::node::Control &parent, int x, int y, int brightness, int
     }
 
     AddMenuSprite(parent, CharaFace, CRect_i_(left, top, 88, 88), CRect_i_(face_x, face_y, 106, 106)).modulate.a = MenuAlpha(blend_mode);
-    // The title's window and message stay the game's until message windows are on the framework.
-    AddMenuDraw(parent, [left, top, blend_mode] { DrawMenuHelpWindow(TexManager.GetTexture("window", -1), -1, left + 102, top + 16, 8.6f, 1.0f, blend_mode); });
+    AddMenuHelpWindow(parent, TexManager.GetTexture("window", -1), -1, left + 102, top + 16, 8.6f, 1.0f, blend_mode);
     AddMenuSpriteColoured(parent, NameTemp, CRect_i_(left + 97, top + 16, 26, 23), CRect_i_(0, 256, 26, 24), static_cast<u8>(brightness), static_cast<u8>(brightness), static_cast<u8>(brightness), blend_mode);
     AddMenuSpriteColoured(parent, NameTemp, CRect_i_(left + 123, top + 16, 210, 23), CRect_i_(26, 256, 172, 24), static_cast<u8>(brightness), static_cast<u8>(brightness), static_cast<u8>(brightness), blend_mode);
     AddMenuSpriteColoured(parent, NameTemp, CRect_i_(left + 333, top + 16, 26, 23), CRect_i_(198, 256, 26, 24), static_cast<u8>(brightness), static_cast<u8>(brightness), static_cast<u8>(brightness), blend_mode);

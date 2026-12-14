@@ -67,6 +67,8 @@ public:
     std::optional<Turn> turn;
     /** Which of retail's sprite calls it's drawn through (Canvas::DrawTextureAs), as retail drew some of its menus' pictures. */
     SpriteCall sprite_call = SpriteCall::Menu;
+    bool       flip_h = false; /**< Drawn mirrored left to right (its region read from right to left, as retail's negative widths). */
+    bool       flip_v = false; /**< Drawn upside down (its region read from bottom to top, as retail's negative heights). */
 
 protected:
     void Draw(Canvas &canvas, const Color &modulate) const override;

@@ -25,6 +25,8 @@ public:
         Rect2       rect;
         Color       color;
         std::string text{};
+        Rect2       source{};
+        Diagonal    diagonal = Diagonal::Rising;
     };
 
     void DrawRect(const Rect2 &rect, const Color &color) override { ops.push_back({"rect", rect, color}); }
@@ -33,12 +35,14 @@ public:
     void DrawTextureTurned(const TextureRef &, const Rect2 &dest, const Rect2 &, const Color &color, const Turn &) override {
         ops.push_back({"turned", dest, color});
     }
-    void DrawTexture(const TextureRef &, const Rect2 &dest, const Rect2 &, const Color &color) override { ops.push_back({"texture", dest, color}); }
+    void DrawTexture(const TextureRef &, const Rect2 &dest, const Rect2 &source, const Color &color) override {
+        ops.push_back({"texture", dest, color, {}, source});
+    }
     void DrawTextureAs(const TextureRef &, const Rect2 &dest, const Rect2 &, const Color &color, SpriteCall call) override {
         ops.push_back({call == SpriteCall::Plain ? "plain" : "coloured", dest, color});
     }
     void DrawTextureShaded(const TextureRef &, const Rect2 &dest, const Rect2 &, const Corners &colours) override {
-        ops.push_back({"shaded", dest, colours.top_left});
+        ops.push_back({"shaded", dest, colours.top_left, {}, {}, colours.diagonal});
         ops.push_back({"shaded_bottom", dest, colours.bottom_right});
     }
     void PushClip(const Rect2 &rect) override { ops.push_back({"clip", rect, {}}); }
@@ -691,6 +695,38 @@ TEST(UiNode, AShadedPictureDrawsItsTopAndBottomColoursUnderItsModulate) {
     EXPECT_EQ(canvas.ops[2].kind, "texture");
     EXPECT_EQ(canvas.ops[3].kind, "plain");
     EXPECT_EQ(canvas.ops[4].kind, "coloured") << "the coloured call even untinted";
+}
+
+// A flipped picture reads its region backwards (as retail's negative sizes), in the rectangle it had; a shade keeps its diagonal under
+// the modulate.
+TEST(UiNode, AFlippedPictureReadsItsRegionBackwards) {
+    Root         root;
+    TextureRect &across = root.Content().Add<TextureRect>();
+    across.texture = {.id = 1, .size = {64.0f, 64.0f}};
+    across.region = {8.0f, 4.0f, 16.0f, 12.0f};
+    across.expand = true;
+    across.flip_h = true;
+    across.SetPlace({10.0f, 20.0f}, {16.0f, 12.0f});
+    TextureRect &down = root.Content().Add<TextureRect>();
+    down.texture = {.id = 1, .size = {64.0f, 64.0f}};
+    down.region = {8.0f, 4.0f, 16.0f, 12.0f};
+    down.expand = true;
+    down.flip_v = true;
+    down.SetPlace({10.0f, 40.0f}, {16.0f, 12.0f});
+    TextureRect &falling = root.Content().Add<TextureRect>();
+    falling.texture = {.id = 1, .size = {64.0f, 64.0f}};
+    falling.shade = Corners{.top_left = {}, .top_right = {}, .bottom_left = {}, .bottom_right = {}, .diagonal = Diagonal::Falling};
+    falling.modulate = {1.0f, 1.0f, 1.0f, 0.5f};
+    root.Layout();
+    RecordingCanvas canvas;
+    root.Draw(canvas);
+    ASSERT_EQ(canvas.ops.size(), 4u);
+    EXPECT_EQ(canvas.ops[0].rect, (Rect2{10.0f, 20.0f, 16.0f, 12.0f}));
+    EXPECT_EQ(canvas.ops[0].source, (Rect2{24.0f, 4.0f, -16.0f, 12.0f}));
+    EXPECT_EQ(canvas.ops[1].rect, (Rect2{10.0f, 40.0f, 16.0f, 12.0f}));
+    EXPECT_EQ(canvas.ops[1].source, (Rect2{8.0f, 16.0f, 16.0f, -12.0f}));
+    EXPECT_EQ(canvas.ops[2].kind, "shaded");
+    EXPECT_EQ(canvas.ops[2].diagonal, Diagonal::Falling) << "kept under the modulate";
 }
 
 // A font laying text out once shapes each text the first time it's asked for, and hands the same line back after.

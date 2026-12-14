@@ -45,12 +45,19 @@ struct Turn {
     bool operator==(const Turn &) const = default;
 };
 
+/**
+ * Which diagonal a shaded picture's two triangles meet along, which decides how its corners' colours blend across its middle: from bottom
+ * left to top right (retail's shaded sprites, the menus'), or from top left to bottom right (some of a speech bubble's pieces).
+ */
+enum class Diagonal : std::uint8_t { Rising, Falling };
+
 /** A colour at each corner of a picture. */
 struct Corners {
-    Color top_left;
-    Color top_right;
-    Color bottom_left;
-    Color bottom_right;
+    Color    top_left;
+    Color    top_right;
+    Color    bottom_left;
+    Color    bottom_right;
+    Diagonal diagonal = Diagonal::Rising;
 
     /** Shading from one colour along the top edge to another along the bottom. */
     static constexpr Corners Vertical(const Color &top, const Color &bottom) { return {top, top, bottom, bottom}; }
@@ -58,7 +65,7 @@ struct Corners {
     static constexpr Corners Horizontal(const Color &left, const Color &right) { return {left, right, left, right}; }
 
     constexpr Corners operator*(const Color &modulate) const {
-        return {top_left * modulate, top_right * modulate, bottom_left * modulate, bottom_right * modulate};
+        return {top_left * modulate, top_right * modulate, bottom_left * modulate, bottom_right * modulate, diagonal};
     }
     bool operator==(const Corners &) const = default;
 };

@@ -158,7 +158,7 @@ Vec2 TextureRect::MinimumSize() const {
 }
 
 void TextureRect::Draw(Canvas &canvas, const Color &modulate) const {
-    const Rect2 source = Source();
+    Rect2 source = Source();
     if (!texture || source.w <= 0.0f || source.h <= 0.0f) {
         return;
     }
@@ -180,6 +180,12 @@ void TextureRect::Draw(Canvas &canvas, const Color &modulate) const {
             dest = {rect.x + (rect.w - w) * 0.5f, rect.y + (rect.h - h) * 0.5f, w, h};
             break;
         }
+    }
+    if (flip_h) {
+        source = {source.x + source.w, source.y, -source.w, source.h};
+    }
+    if (flip_v) {
+        source = {source.x, source.y + source.h, source.w, -source.h};
     }
     if (turn) {
         canvas.DrawTextureTurned(texture, dest, source, modulate, *turn);

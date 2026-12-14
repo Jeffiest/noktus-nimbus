@@ -371,8 +371,14 @@ void RenderCanvas::DrawPicture(const TextureRef &texture, const Rect2 &dest, con
                 game::set2DSprite(game::GetVif1Packet(), loaded, IntRect(dest), IntRect(source), top_left.r, top_left.g, top_left.b, top_left.a);
                 return;
             case Call::Corners:
-                // As retail drew its shaded sprites: the corner-coloured call, which no swap of the port's takes.
-                game::DrawMenu2DSprite(loaded, IntRect(dest), IntRect(source), &top_left, &top_right, &bottom_left, &bottom_right);
+                // As retail drew its shaded sprites: the corner-coloured call, which no swap of the port's takes; its strip's other order
+                // where the triangles meet along the falling diagonal.
+                if (colours.diagonal == Diagonal::Falling) {
+                    game::set2DSprite(game::GetVif1Packet(), loaded, IntRect(dest), IntRect(source), &top_left, &top_right, &bottom_left, &bottom_right,
+                                      0);
+                } else {
+                    game::DrawMenu2DSprite(loaded, IntRect(dest), IntRect(source), &top_left, &top_right, &bottom_left, &bottom_right);
+                }
                 return;
         }
     }

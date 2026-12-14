@@ -4,6 +4,10 @@
 
 #include <libpkt.h>
 
+namespace dc::ui::node {
+class Control;
+}
+
 namespace dc::game {
 
 /**
@@ -428,10 +432,10 @@ public:
     void MakeFukidashi(sceVif1Packet *packet);
 
     /**
-     * Draws the window's frame once, offset by @p dx and @p dy; @p frame asks
-     * for the nine-slice frame rather than one plain sprite.
+     * The speech bubble's picture once, offset by @p dx and @p dy, as controls: dark (its outline and shadow), or with @p frame shaded
+     * from its middle out in nine pieces.
      */
-    void DrawMesWin_sub(CTexture *texture, int dx, int dy, int frame);
+    void AddMesWin_sub(ui::node::Control &parent, CTexture *texture, int dx, int dy, int frame);
 
     /**
      * Draws one external character of the text at the colour its palette

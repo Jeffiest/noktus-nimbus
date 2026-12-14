@@ -27,6 +27,7 @@
 #include "item/host.hpp"
 #include "localize/localize.hpp"
 #include "main.hpp"
+#include "menu_tree.hpp"
 #include "mglib.hpp"
 #include "platform/config.hpp"
 #include "platform/load_work_profile.hpp"
@@ -1923,7 +1924,7 @@ void SetspRGBA(spRGBA *colour, int r, int g, int b, int a) {
 
 } // namespace
 
-void ClsMes::DrawMesWin_sub(CTexture *texture, int dx, int dy, int frame) {
+void ClsMes::AddMesWin_sub(ui::node::Control &parent, CTexture *texture, int dx, int dy, int frame) {
     int area[4];
     int pos[2];
 
@@ -1978,8 +1979,23 @@ void ClsMes::DrawMesWin_sub(CTexture *texture, int dx, int dy, int frame) {
         SetspRGBA(&bright, 0x80, 0x80, 0x80, 0x80);
         SetspRGBA(&dim, 0x60, 0x60, 0x60, 0x80);
 
+        // A piece shaded between the bright middle and the dim edge, its triangles meeting along the diagonal retail's strip gave it. One of
+        // negative size (a growing bubble's truncated edges can come out a pixel short) goes to retail's call, which draws it mirrored.
+        const auto piece = [&](const CRect_i_ &dest, const CRect_i_ &source, const spRGBA &top_left, const spRGBA &top_right, const spRGBA &bottom_left,
+                               const spRGBA &bottom_right, int mode) {
+            if (dest.width < 0 || dest.height < 0) {
+                AddMenuDraw(parent, [texture, dest, source, colours = std::array<spRGBA, 4>{top_left, top_right, bottom_left, bottom_right}, mode]() mutable {
+                    set2DSprite(Vif1Packet, texture, dest, source, &colours[0], &colours[1], &colours[2], &colours[3], mode);
+                });
+                return;
+            }
+            AddMenuSprite(parent, texture, dest, source).shade =
+                ui::node::Corners{MenuColour(top_left), MenuColour(top_right), MenuColour(bottom_left), MenuColour(bottom_right),
+                                  mode != 0 ? ui::node::Diagonal::Rising : ui::node::Diagonal::Falling};
+        };
+
         if (MesAbsDrawOff == 0) {
-            set2DSprite(Vif1Packet, texture, CRect_i_(screen_x, screen_y, draw_width, draw_height), CRect_i_(tex_x, tex_y, draw_width, draw_height), &dim, &dim, &dim, &dim, 1);
+            piece(CRect_i_(screen_x, screen_y, draw_width, draw_height), CRect_i_(tex_x, tex_y, draw_width, draw_height), dim, dim, dim, dim, 1);
         }
 
         float win_left = this->win_x;
@@ -2018,42 +2034,39 @@ void ClsMes::DrawMesWin_sub(CTexture *texture, int dx, int dy, int frame) {
         int lower_tex_h = outer_y + outer_h - core_y - core_h;
 
         if (MesAbsDrawOff == 0) {
-            set2DSprite(Vif1Packet, texture, CRect_i_(outer_x, upper_screen_y, left_w, upper_h), CRect_i_(outer_x, outer_y, left_w, upper_tex_h), &dim, &dim, &dim, &bright, 1);
-            set2DSprite(Vif1Packet, texture, CRect_i_(core_x, upper_screen_y, core_w, upper_h), CRect_i_(core_x, outer_y, core_w, upper_tex_h), &dim, &dim, &bright, &bright, 1);
-            set2DSprite(Vif1Packet, texture, CRect_i_(right_x, upper_screen_y, right_w, upper_h), CRect_i_(right_x, outer_y, right_w, upper_tex_h), &dim, &dim, &bright, &dim, 0);
-            set2DSprite(Vif1Packet, texture, CRect_i_(outer_x, middle_screen_y, left_w, core_h), CRect_i_(outer_x, core_y, left_w, core_h), &dim, &bright, &dim, &bright, 1);
-            set2DSprite(Vif1Packet, texture, CRect_i_(core_x, middle_screen_y, core_w, core_h), CRect_i_(core_x, core_y, core_w, core_h), &bright, &bright, &bright, &bright, 1);
-            set2DSprite(Vif1Packet, texture, CRect_i_(right_x, middle_screen_y, right_w, core_h), CRect_i_(right_x, core_y, right_w, core_h), &bright, &dim, &bright, &dim, 1);
-            set2DSprite(Vif1Packet, texture, CRect_i_(outer_x, lower_screen_y, left_w, lower_h), CRect_i_(outer_x, lower_tex_y, left_w, lower_tex_h), &dim, &bright, &dim, &dim, 0);
-            set2DSprite(Vif1Packet, texture, CRect_i_(core_x, lower_screen_y, core_w, lower_h), CRect_i_(core_x, lower_tex_y, core_w, lower_tex_h), &bright, &bright, &dim, &dim, 1);
-            set2DSprite(Vif1Packet, texture, CRect_i_(right_x, lower_screen_y, right_w, lower_h), CRect_i_(right_x, lower_tex_y, right_w, lower_tex_h), &bright, &dim, &dim, &dim, 1);
+            piece(CRect_i_(outer_x, upper_screen_y, left_w, upper_h), CRect_i_(outer_x, outer_y, left_w, upper_tex_h), dim, dim, dim, bright, 1);
+            piece(CRect_i_(core_x, upper_screen_y, core_w, upper_h), CRect_i_(core_x, outer_y, core_w, upper_tex_h), dim, dim, bright, bright, 1);
+            piece(CRect_i_(right_x, upper_screen_y, right_w, upper_h), CRect_i_(right_x, outer_y, right_w, upper_tex_h), dim, dim, bright, dim, 0);
+            piece(CRect_i_(outer_x, middle_screen_y, left_w, core_h), CRect_i_(outer_x, core_y, left_w, core_h), dim, bright, dim, bright, 1);
+            piece(CRect_i_(core_x, middle_screen_y, core_w, core_h), CRect_i_(core_x, core_y, core_w, core_h), bright, bright, bright, bright, 1);
+            piece(CRect_i_(right_x, middle_screen_y, right_w, core_h), CRect_i_(right_x, core_y, right_w, core_h), bright, dim, bright, dim, 1);
+            piece(CRect_i_(outer_x, lower_screen_y, left_w, lower_h), CRect_i_(outer_x, lower_tex_y, left_w, lower_tex_h), dim, bright, dim, dim, 0);
+            piece(CRect_i_(core_x, lower_screen_y, core_w, lower_h), CRect_i_(core_x, lower_tex_y, core_w, lower_tex_h), bright, bright, dim, dim, 1);
+            piece(CRect_i_(right_x, lower_screen_y, right_w, lower_h), CRect_i_(right_x, lower_tex_y, right_w, lower_tex_h), bright, dim, dim, dim, 1);
         }
     } else if (MesAbsDrawOff == 0) {
-        set2DSprite(Vif1Packet, texture, CRect_i_(screen_x, screen_y, draw_width, draw_height), CRect_i_(tex_x, tex_y, draw_width, draw_height), 0, 0, 0, std::min(this->edge_alpha, 0x80));
+        AddMenuSpritePlain(parent, texture, CRect_i_(screen_x, screen_y, draw_width, draw_height), CRect_i_(tex_x, tex_y, draw_width, draw_height),
+                           std::min(this->edge_alpha, 0x80))
+            .modulate = MenuGrey(0, std::min(this->edge_alpha, 0x80));
     }
 }
 
-/**
- * Draws a help window from nine texture pieces, stretching the edges and the
- * middle to the requested size.
- */
-void MyMenuHelpWinDraw(int x, int y, int width, int height, int shade, int u, int v, CTexture *texture) {
+void AddMesStayFrame(ui::node::Control &parent, int x, int y, int width, int height, int shade, int u, int v, CTexture *texture) {
     int bar_width = width < 0x20 ? 0 : width - 0x20;
     int bar_height = height < 0x1C ? 0 : height - 0x1C;
 
-    setbilinear(0);
+    const int  alpha = (shade * 100) >> 7;
+    const auto piece = [&](const CRect_i_ &dest, const CRect_i_ &source) { AddMenuSpritePlain(parent, texture, dest, source, alpha); };
 
-    const int alpha = (shade * 100) >> 7;
-
-    set2DSprite(Vif1Packet, texture, CRect_i_(x, y, 0x10, 0xE), CRect_i_(u, v, 0x10, 0xE), alpha);
-    set2DSprite(Vif1Packet, texture, CRect_i_(x, y + 0xE, 0x10, bar_height), CRect_i_(u, v + 0xE, 0x10, 0x24), alpha);
-    set2DSprite(Vif1Packet, texture, CRect_i_(x, bar_height + (y + 0xE), 0x10, 0xE), CRect_i_(u, v + 0x32, 0x10, 0xE), alpha);
-    set2DSprite(Vif1Packet, texture, CRect_i_(x + 0x10, y, bar_width, 0xE), CRect_i_(u + 0x10, v, 0x20, 0xE), alpha);
-    set2DSprite(Vif1Packet, texture, CRect_i_(x + 0x10, y + 0xE, bar_width, bar_height), CRect_i_(u + 0x10, v + 0xE, 0x20, 0x24), alpha);
-    set2DSprite(Vif1Packet, texture, CRect_i_(x + 0x10, bar_height + (y + 0xE), bar_width, 0xE), CRect_i_(u + 0x10, v + 0x32, 0x20, 0xE), alpha);
-    set2DSprite(Vif1Packet, texture, CRect_i_(bar_width + (x + 0x10), y, 0x10, 0xE), CRect_i_(u + 0x30, v, 0x10, 0xE), alpha);
-    set2DSprite(Vif1Packet, texture, CRect_i_(bar_width + (x + 0x10), y + 0xE, 0x10, bar_height), CRect_i_(u + 0x30, v + 0xE, 0x10, 0x24), alpha);
-    set2DSprite(Vif1Packet, texture, CRect_i_(bar_width + (x + 0x10), bar_height + (y + 0xE), 0x10, 0xE), CRect_i_(u + 0x30, v + 0x32, 0x10, 0xE), alpha);
+    piece(CRect_i_(x, y, 0x10, 0xE), CRect_i_(u, v, 0x10, 0xE));
+    piece(CRect_i_(x, y + 0xE, 0x10, bar_height), CRect_i_(u, v + 0xE, 0x10, 0x24));
+    piece(CRect_i_(x, bar_height + (y + 0xE), 0x10, 0xE), CRect_i_(u, v + 0x32, 0x10, 0xE));
+    piece(CRect_i_(x + 0x10, y, bar_width, 0xE), CRect_i_(u + 0x10, v, 0x20, 0xE));
+    piece(CRect_i_(x + 0x10, y + 0xE, bar_width, bar_height), CRect_i_(u + 0x10, v + 0xE, 0x20, 0x24));
+    piece(CRect_i_(x + 0x10, bar_height + (y + 0xE), bar_width, 0xE), CRect_i_(u + 0x10, v + 0x32, 0x20, 0xE));
+    piece(CRect_i_(bar_width + (x + 0x10), y, 0x10, 0xE), CRect_i_(u + 0x30, v, 0x10, 0xE));
+    piece(CRect_i_(bar_width + (x + 0x10), y + 0xE, 0x10, bar_height), CRect_i_(u + 0x30, v + 0xE, 0x10, 0x24));
+    piece(CRect_i_(bar_width + (x + 0x10), bar_height + (y + 0xE), 0x10, 0xE), CRect_i_(u + 0x30, v + 0x32, 0x10, 0xE));
 }
 
 void GetPos_AbsPosSet(int x, int y, int width, int height, int win_width, int win_height, int align, int *out_x, int *out_y) {
@@ -3185,12 +3198,14 @@ void ClsMes::DrawMesWin() {
 
         texture = draw2d::Get().find_texture("fukidashibase");
         setbilinear(1);
-        this->DrawMesWin_sub(texture, -1, -1, 0);
-        this->DrawMesWin_sub(texture, 1, -1, 0);
-        this->DrawMesWin_sub(texture, -1, 1, 0);
-        this->DrawMesWin_sub(texture, 1, 1, 0);
-        this->DrawMesWin_sub(texture, 5, 5, 0);
-        this->DrawMesWin_sub(texture, 0, 0, 1);
+        DrawMenuTree([&](ui::node::Control &parent) {
+            this->AddMesWin_sub(parent, texture, -1, -1, 0);
+            this->AddMesWin_sub(parent, texture, 1, -1, 0);
+            this->AddMesWin_sub(parent, texture, -1, 1, 0);
+            this->AddMesWin_sub(parent, texture, 1, 1, 0);
+            this->AddMesWin_sub(parent, texture, 5, 5, 0);
+            this->AddMesWin_sub(parent, texture, 0, 0, 1);
+        });
 
         if (this->fade_in != 0 && this->fade < 1.0f) {
             return;
@@ -3220,7 +3235,10 @@ void ClsMes::DrawMesWin() {
             }
 
             if (MesAbsDrawOff == 0) {
-                MyMenuHelpWinDraw(px, py, width, height, 0x80, 0, 0, draw2d::Get().find_texture("stayframe"));
+                setbilinear(0);
+                DrawMenuTree([&](ui::node::Control &parent) {
+                    AddMesStayFrame(parent, px, py, width, height, 0x80, 0, 0, draw2d::Get().find_texture("stayframe"));
+                });
             }
         }
     }
@@ -3364,89 +3382,88 @@ void ClsMes::DrawMesWin() {
         text_pass(!letters_ready && TtfReady());
     }
 
-    if (this->page_arrow != 0 &&
-        ((this->text_no >= this->text_len && this->cursor_row < 0) || this->waiting != 0) &&
-        (this->blink >> 4) % 2 != 0) {
-        texture = draw2d::Get().find_texture("syst04");
+    // The page arrow, the end mark, the choice window's arrows and the hand, as controls over the text.
+    DrawMenuTree([&](ui::node::Control &parent) {
+        if (this->page_arrow != 0 &&
+            ((this->text_no >= this->text_len && this->cursor_row < 0) || this->waiting != 0) &&
+            (this->blink >> 4) % 2 != 0) {
+            texture = draw2d::Get().find_texture("syst04");
 
-        int screen_x = this->text_x + (this->char_width * this->text_columns >> 1) - 8;
-        int screen_y = this->text_y + this->char_height * this->text_rows;
-
-        CRect_i_ screen(screen_x + offset_x, screen_y + offset_y, 0x10, 0x10);
-        CRect_i_ texel(0, 0, 0x10, 0x10);
-
-        if (MesAbsDrawOff == 0) {
-            set2DSprite(Vif1Packet, texture, screen, texel, std::min(this->edge_alpha, 0x80));
-        }
-    }
-
-    if (this->end_mark != 0) {
-        texture = draw2d::Get().find_texture("syst04");
-
-        int screen_x = this->text_x + (this->char_width * this->text_columns >> 1) - 8;
-        int screen_y = this->text_y + this->char_height * this->text_rows;
-
-        CRect_i_ screen(screen_x + offset_x, screen_y + offset_y, 0x10, 0x10);
-        CRect_i_ texel(0, 0, 0x10, 0x10);
-
-        if (MesAbsDrawOff == 0) {
-            set2DSprite(Vif1Packet, texture, screen, texel,
-                        std::min(this->edge_alpha, 0x80));
-        }
-    }
-
-    // The dialog framework's choice window, its choices running on past it: the page arrow, blinking as
-    // it does, where the page arrow goes for more below, and turned over above the first choice for
-    // more above (ClsMesSetChoiceScroll).
-    if (this == g_choice_mes && this->cursor_row >= 0 && (g_choice_more_above || g_choice_more_below) &&
-        (this->blink >> 4) % 2 != 0 && MesAbsDrawOff == 0) {
-        texture = draw2d::Get().find_texture("syst04");
-
-        int       screen_x = this->text_x + (this->char_width * this->text_columns >> 1) - 8 + offset_x;
-        const int alpha = std::min(this->edge_alpha, 0x80);
-
-        if (g_choice_more_above) {
-            int screen_y = this->text_y + this->char_height * g_choice_first_row - 0x10;
-            set2DSprite(Vif1Packet, texture, CRect_i_(screen_x, screen_y + offset_y, 0x10, 0x10),
-                        CRect_i_(0, 0x10, 0x10, -0x10), alpha);
-        }
-
-        if (g_choice_more_below) {
+            int screen_x = this->text_x + (this->char_width * this->text_columns >> 1) - 8;
             int screen_y = this->text_y + this->char_height * this->text_rows;
-            set2DSprite(Vif1Packet, texture, CRect_i_(screen_x, screen_y + offset_y, 0x10, 0x10),
-                        CRect_i_(0, 0, 0x10, 0x10), alpha);
-        }
-    }
 
-    if (this->cursor_row >= 0) {
-        texture = draw2d::Get().find_texture("gaiji");
+            CRect_i_ screen(screen_x + offset_x, screen_y + offset_y, 0x10, 0x10);
+            CRect_i_ texel(0, 0, 0x10, 0x10);
 
-        // The cursor stands two characters further left, clear of the choice text.
-        int screen_x = this->text_x;
-        screen_x -= 0xC;
-        screen_x -= this->char_width * 2;
-
-        this->cursor_y = (this->cursor_y + this->char_height * this->cursor_row) / 2;
-
-        int screen_y = this->cursor_y + this->text_y;
-
-        CRect_i_ screen(screen_x + offset_x, screen_y - 4 + offset_y, 0x20, 0x20);
-        CRect_i_ texel(0x60, 0x60, 0x20, 0x20);
-
-        // The dialog framework's window: the hand is at the mouse pointer while one is in use.
-        float pointer_x = 0.0f;
-        float pointer_y = 0.0f;
-        if (this == g_choice_mes && MenuPointerHand(pointer_x, pointer_y)) {
-            screen = CRect_i_(static_cast<int>(pointer_x), static_cast<int>(pointer_y), 0x20, 0x20);
+            if (MesAbsDrawOff == 0) {
+                AddMenuSpritePlain(parent, texture, screen, texel, std::min(this->edge_alpha, 0x80));
+            }
         }
 
-        if (MesAbsDrawOff == 0) {
-            set2DSprite(Vif1Packet, texture, screen, texel,
-                        std::min(this->edge_alpha, 0x80));
+        if (this->end_mark != 0) {
+            texture = draw2d::Get().find_texture("syst04");
+
+            int screen_x = this->text_x + (this->char_width * this->text_columns >> 1) - 8;
+            int screen_y = this->text_y + this->char_height * this->text_rows;
+
+            CRect_i_ screen(screen_x + offset_x, screen_y + offset_y, 0x10, 0x10);
+            CRect_i_ texel(0, 0, 0x10, 0x10);
+
+            if (MesAbsDrawOff == 0) {
+                AddMenuSpritePlain(parent, texture, screen, texel, std::min(this->edge_alpha, 0x80));
+            }
         }
-    } else {
-        this->cursor_y = 0;
-    }
+
+        // The dialog framework's choice window, its choices running on past it: the page arrow, blinking as
+        // it does, where the page arrow goes for more below, and turned over above the first choice for
+        // more above (ClsMesSetChoiceScroll).
+        if (this == g_choice_mes && this->cursor_row >= 0 && (g_choice_more_above || g_choice_more_below) &&
+            (this->blink >> 4) % 2 != 0 && MesAbsDrawOff == 0) {
+            texture = draw2d::Get().find_texture("syst04");
+
+            int       screen_x = this->text_x + (this->char_width * this->text_columns >> 1) - 8 + offset_x;
+            const int alpha = std::min(this->edge_alpha, 0x80);
+
+            if (g_choice_more_above) {
+                int screen_y = this->text_y + this->char_height * g_choice_first_row - 0x10;
+                AddMenuSpritePlain(parent, texture, CRect_i_(screen_x, screen_y + offset_y, 0x10, 0x10), CRect_i_(0, 0, 0x10, 0x10), alpha).flip_v = true;
+            }
+
+            if (g_choice_more_below) {
+                int screen_y = this->text_y + this->char_height * this->text_rows;
+                AddMenuSpritePlain(parent, texture, CRect_i_(screen_x, screen_y + offset_y, 0x10, 0x10), CRect_i_(0, 0, 0x10, 0x10), alpha);
+            }
+        }
+
+        if (this->cursor_row >= 0) {
+            texture = draw2d::Get().find_texture("gaiji");
+
+            // The cursor stands two characters further left, clear of the choice text.
+            int screen_x = this->text_x;
+            screen_x -= 0xC;
+            screen_x -= this->char_width * 2;
+
+            this->cursor_y = (this->cursor_y + this->char_height * this->cursor_row) / 2;
+
+            int screen_y = this->cursor_y + this->text_y;
+
+            CRect_i_ screen(screen_x + offset_x, screen_y - 4 + offset_y, 0x20, 0x20);
+            CRect_i_ texel(0x60, 0x60, 0x20, 0x20);
+
+            // The dialog framework's window: the hand is at the mouse pointer while one is in use.
+            float pointer_x = 0.0f;
+            float pointer_y = 0.0f;
+            if (this == g_choice_mes && MenuPointerHand(pointer_x, pointer_y)) {
+                screen = CRect_i_(static_cast<int>(pointer_x), static_cast<int>(pointer_y), 0x20, 0x20);
+            }
+
+            if (MesAbsDrawOff == 0) {
+                AddMenuSpritePlain(parent, texture, screen, texel, std::min(this->edge_alpha, 0x80));
+            }
+        } else {
+            this->cursor_y = 0;
+        }
+    });
 }
 
 void ClsMesSetChoiceRows(const ClsMes *mes, int first_row) {

@@ -137,6 +137,18 @@ void AddObjectVibe(ui::node::Control &parent, int x, int y, CTexture *texture, C
 void AddMenuObjectVibe(ui::node::Control &parent, int x, int y, int shadow, int icon_u);
 void AddMenuWaku(ui::node::Control &parent, float x, float y, int width, int height, int type, CTexture *texture, int alpha);
 
+/** A help window of nine pieces of its texture, its middle stretched by a width and a height in 24-pixel tiles (DrawMenuHelpWindow). */
+void AddMenuHelpWindow(ui::node::Control &parent, CTexture *texture, int style, int x, int y, float width, float height, int alpha);
+
+/** A help window of nine pieces at a place in its texture, its middle stretched by tiles 16 wide and 22 high (MenuHelpWinDraw). */
+void AddMenuHelpWin(ui::node::Control &parent, int x, int y, float width, float height, int alpha, int u, int v, CTexture *texture);
+
+/** The help window of the common menu texture (MenuHelpWinDraw's short form). */
+void AddMenuHelpWin(ui::node::Control &parent, int x, int y, float width, float height, int alpha);
+
+/** A message window's frame (MyMenuHelpWinDraw): nine pieces of the stay frame through retail's plain call, its size in pixels. */
+void AddMesStayFrame(ui::node::Control &parent, int x, int y, int width, int height, int shade, int u, int v, CTexture *texture);
+
 /** Parts retail drew straight away, built as a tree and drawn now, sampled as retail's bilinear switch is set (RetailFilter). */
 template <typename Build>
 void DrawMenuTree(Build &&build) {
