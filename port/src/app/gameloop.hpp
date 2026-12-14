@@ -95,6 +95,17 @@ bool GameSetTownMenu(const char *number);
 int GameTakeTownMenu();
 
 /**
+ * Test hook: a shop to open once a town is walking, as a shopkeeper's talk opens it (ShopNoInput's number: 0 to 20 an item shop, 100 to
+ * 105 storage). False for anything else.
+ */
+bool GameSetTownShop(const char *number);
+
+/**
+ * The shop GameSetTownShop asked for, once; -1 for none.
+ */
+int GameTakeTownShop();
+
+/**
  * Test hook: a town script program to raise the first time Cross goes down in a town, as stepping
  * onto its spot and pressing Cross does (133 asks fishing's "Continue fishing / Quit fishing", 11 is
  * Norune's fishing sign). False for anything but a number above 0.

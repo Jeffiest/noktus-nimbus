@@ -229,6 +229,7 @@ struct Jump {
 
 Jump g_jump;
 int  g_town_menu;
+int  g_town_shop = -1;
 int  g_town_event;
 // The dungeon --town-dungeon asked for, plus one; 0 for none.
 int  g_town_dungeon;
@@ -753,6 +754,21 @@ bool GameSetTownMenu(const char *number) {
 
 int GameTakeTownMenu() {
     return std::exchange(g_town_menu, 0);
+}
+
+bool GameSetTownShop(const char *number) {
+    const std::string_view digits = number;
+    int                    shop = -1;
+    const auto [end, error] = std::from_chars(digits.data(), digits.data() + digits.size(), shop);
+    if (error != std::errc{} || end != digits.data() + digits.size() || !((shop >= 0 && shop <= 20) || (shop >= 100 && shop <= 105))) {
+        return false;
+    }
+    g_town_shop = shop;
+    return true;
+}
+
+int GameTakeTownShop() {
+    return std::exchange(g_town_shop, -1);
 }
 
 bool GameSetTownEvent(const char *number) {

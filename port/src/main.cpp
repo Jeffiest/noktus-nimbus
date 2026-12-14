@@ -89,6 +89,7 @@ struct Options {
     const char  *party = nullptr;
     const char  *monster_near = nullptr;
     const char  *town_menu = nullptr;
+    const char  *town_shop = nullptr;
     const char  *town_dungeon = nullptr;
     const char  *town_clock = nullptr;
     const char  *town_place = nullptr;
@@ -151,6 +152,7 @@ Options g_options;
                  "                     (DC_MONSTER_NEAR; a test hook for scripted fights)\n"
                  "  --town-menu N      open town menu N once a town walks: 8 fish exchange, 9 bait board,\n"
                  "                     10 fishing records, 11 rods board (DC_TOWN_MENU)\n"
+                 "  --town-shop N      open shop N once a town walks: 0-20 an item shop, 100-105 storage (DC_TOWN_SHOP)\n"
                  "  --town-event N     raise town program N the first time Cross goes down in a town (DC_TOWN_EVENT)\n"
                  "  --town-dungeon N   enter dungeon N (0-6) once a town walks, at its floor select (DC_TOWN_DUNGEON)\n"
                  "  --town-clock H     set the town's clock to hour H (0-23) once it walks (DC_TOWN_CLOCK)\n"
@@ -209,6 +211,8 @@ Options ParseOptions(int argc, const char **argv) {
             options.monster_near = value();
         } else if (arg == "--town-menu") {
             options.town_menu = value();
+        } else if (arg == "--town-shop") {
+            options.town_shop = value();
         } else if (arg == "--town-event") {
             options.town_event = value();
         } else if (arg == "--town-dungeon") {
@@ -494,6 +498,13 @@ int Run(int argc, const char **argv) {
     }
     if (options.town_menu != nullptr && *options.town_menu != '\0' && !GameSetTownMenu(options.town_menu)) {
         std::fprintf(stderr, "bad --town-menu: %s\n", options.town_menu);
+        std::exit(kExitUsage);
+    }
+    if (options.town_shop == nullptr) {
+        options.town_shop = std::getenv("DC_TOWN_SHOP");
+    }
+    if (options.town_shop != nullptr && *options.town_shop != '\0' && !GameSetTownShop(options.town_shop)) {
+        std::fprintf(stderr, "bad --town-shop: %s (0 to 20, or 100 to 105)\n", options.town_shop);
         std::exit(kExitUsage);
     }
     if (options.town_event == nullptr) {

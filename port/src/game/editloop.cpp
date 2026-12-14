@@ -2111,6 +2111,9 @@ int EditLoop() {
             EdUseItemInit();
             EdSetUseItem(items.data());
             goto_menu = menu;
+        } else if (const int shop = app::GameTakeTownShop(); shop >= 0) {
+            EdSetShopNo(shop);
+            goto_menu = ED_MENU_SHOP;
         }
     }
 

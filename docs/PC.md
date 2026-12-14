@@ -111,7 +111,7 @@ a language the data lacks, and its English button reads as the disc's art does.
 | `--width W`, `--height H` | window size in pixels, over `config.json` (default: the monitor's resolution) |
 | `--jump MODE[:MAP]` | test hook: start in a mode (see "Test hooks"); also `DC_JUMP` |
 | `--fast-load` | test hook: loading-screen holds and fades of a few ticks; also `DC_FAST_LOAD=1` |
-| `--town-menu N`, `--town-event N` | test hooks: open a town menu, or raise a town program (see "Test hooks") |
+| `--town-menu N`, `--town-shop N`, `--town-event N` | test hooks: open a town menu or a shop, or raise a town program (see "Test hooks") |
 | `--town-clock H`, `--town-interior NAME`, `--town-talk`, `--dungeon-ura`, `--dungeon-open atla\|chest` | test hooks: set the town's clock, enter an interior, stand before the nearest villager, swap to a floor's back side, or open the nearest Atla or chest (see "Test hooks") |
 | `--give ITEM,...` | test hook: items and weapons the party is given when a town or dungeon starts (see "Test hooks"); also `DC_GIVE` |
 | `--party N` | test hook: the party made up to N members when a town or dungeon starts (see "Test hooks"); also `DC_PARTY` |
@@ -667,6 +667,9 @@ For tests and debugging only; nothing the game does depends on them.
 - `--town-menu N` (or `DC_TOWN_MENU`) opens a town menu once the town walks, set up as the
   town's scripts set it up: `8` the fish exchange, `9` the bait board (every bait), `10` the
   fishing records, `11` the rods board (the rods carried). Anything else exits with status 2.
+- `--town-shop N` (or `DC_TOWN_SHOP`) opens shop `N` once the town walks, as a shopkeeper's talk opens it
+  (`ShopNoInput`'s number): `0` to `20` an item shop, `100` to `105` storage, without the keeper's talk before it. It isn't
+  meant to be given with `--town-menu` (the shop waits for that menu to close) or `--town-interior`. Anything else exits with status 2.
 - `--town-event N` (or `DC_TOWN_EVENT`) raises town program `N` the first time Cross goes down in
   the town, as stepping onto its spot and pressing Cross does: `133` asks fishing's "Continue
   fishing / Quit fishing", and `11` is Norune's fishing sign. With `--jump autosave` and a script
