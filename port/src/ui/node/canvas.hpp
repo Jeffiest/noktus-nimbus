@@ -88,6 +88,13 @@ public:
 
     /** How far apart lines of it stand at this size, in logical pixels. */
     virtual float LineHeight(float size) const = 0;
+
+    /**
+     * Whether it lays out a text's own line breaks itself, as the game's text renderer does with its own spacing: a block of text that
+     * isn't wrapped hands it the whole text as one line. The block's height then counts LineHeight a line, which may not be the font's
+     * own spacing: such a text stands true only at the top of its rectangle.
+     */
+    virtual bool BreaksLines() const { return false; }
 };
 
 /**

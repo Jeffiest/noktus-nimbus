@@ -36,6 +36,8 @@
 #include "ui/area_card.hpp"
 #include "ui/framework.hpp"
 #include "ui/georama_requests.hpp"
+#include "ui/node/render_canvas.hpp"
+#include "ui/node/retail.hpp"
 
 namespace dc::options {
 
@@ -457,7 +459,7 @@ void RunMouse() {
             return;
         }
         Texts &texts = GetTexts();
-        ui::Label &next = g_screen.calibration == Calibration::Peak ? texts.next : texts.done;
+        Text &next = g_screen.calibration == Calibration::Peak ? texts.next : texts.done;
         if (Inside(x, y, kExitX - 4, kHelpY - 2, kExitX + next.GetWidth() + 4, kHelpY + 18)) {
             CalibrateNext();
         } else if (Inside(x, y, kExitX - 4, kBackY - 2, kExitX + texts.back.GetWidth() + 4, kBackY + 18)) {
@@ -672,24 +674,74 @@ bool CalibrationCanStep(int direction) {
     return direction < 0 ? config.hdr_paper_white > kLeastPaperWhite : config.hdr_paper_white < std::min(kMostPaperWhite, config.hdr_peak);
 }
 
+void Text::Attach(ui::node::Control &parent) {
+    m_label = &parent.Add<ui::node::Label>();
+    m_label->visible = false;
+    SetColor(ui::ColorWhite);
+}
+
+void Text::SetText(std::string_view text) { m_label->SetText(std::string(text)); }
+
+void Text::SetColor(u32 color) {
+    ui::node::Lettering lettering;
+    lettering.color = ui::node::GameTextColor(color);
+    m_label->label_settings = lettering;
+}
+
+void Text::SetAlignment(ui::Alignment align) { m_align = align; }
+
+const std::string &Text::GetText() const { return m_label->Text(); }
+
+int Text::GetWidth() const { return static_cast<int>(m_label->CombinedMinimumSize().x); }
+
+void Text::Draw(int x, int y, int alpha) {
+    m_label->visible = alpha > 0;
+    m_label->SetPlace({static_cast<float>(x), static_cast<float>(y)}, {});
+    m_label->horizontal_alignment = m_align == ui::Alignment::Left     ? ui::node::HAlign::Left
+                                    : m_align == ui::Alignment::Center ? ui::node::HAlign::Center
+                                                                       : ui::node::HAlign::Right;
+    m_label->grow_horizontal = m_align == ui::Alignment::Left     ? ui::node::GrowDirection::End
+                               : m_align == ui::Alignment::Center ? ui::node::GrowDirection::Both
+                                                                  : ui::node::GrowDirection::Begin;
+    m_label->modulate.a = static_cast<float>(alpha) / 128.0f;
+}
+
+void Text::Hide() { m_label->visible = false; }
+
+void Texts::HideAll() {
+    ui::node::Control &content = root.Content();
+    for (std::size_t i = 0; i < content.ChildCount(); i++) {
+        content.Child(i).visible = false;
+    }
+}
+
+void Texts::DrawShown() {
+    root.Layout();
+    ui::node::RenderCanvas canvas;
+    root.Draw(canvas);
+}
+
 Texts::Texts() {
+    root.Content().theme = ui::node::PortScreenTheme();
+    for (Text *text : {&left, &right, &row_left, &row_right, &l1, &r1, &shortcuts, &calibrate_title, &calibrate_value, &peak, &paper_white,
+                       &next, &done, &back}) {
+        text->Attach(root.Content());
+    }
     left.SetText("<");
-    left.SetColor(ui::ColorWhite);
     right.SetText(">");
-    right.SetColor(ui::ColorWhite);
+    row_left.SetText("<");
+    row_right.SetText(">");
     l1.SetText(kGlyphL1);
-    l1.SetColor(ui::ColorWhite);
     r1.SetText(kGlyphR1);
-    r1.SetColor(ui::ColorWhite);
 
     shortcuts.SetText(LocalizeText("options.shortcuts", kShortcutsText));
-    shortcuts.SetColor(ui::ColorWhite);
-    const auto set = [](ui::Label &label, std::string_view text, u32 color, ui::Alignment align) {
+    const auto set = [](Text &label, std::string_view text, u32 color, ui::Alignment align) {
         label.SetText(text);
         label.SetColor(color);
         label.SetAlignment(align);
     };
     set(calibrate_title, LocalizeText("options.video.hdr_calibrate.label", "Calibrate HDR"), ui::ColorGold, ui::Alignment::Center);
+    set(calibrate_value, {}, ui::ColorYellow, ui::Alignment::Center);
     set(peak, LocalizeText("options.video.hdr_peak.label", "Peak Brightness"), ui::ColorWhite, ui::Alignment::Center);
     set(paper_white, LocalizeText("options.video.hdr_paper_white.label", "Paper White"), ui::ColorWhite, ui::Alignment::Center);
     set(next, LocalizeText("options.calibrate.next", kNextText), ui::ColorWhite, ui::Alignment::Left);
@@ -705,14 +757,17 @@ Texts::Texts() {
     int index = 0;
     int page_index = 0;
     for (const Page &page : Pages()) {
-        tabs.emplace_back(LocalizeText(PageKey(page.name), page.name), ui::ColorWhite);
+        tabs.emplace_back().Attach(root.Content());
+        tabs.back().SetText(LocalizeText(PageKey(page.name), page.name));
         help.Set(kPageHelp + page_index++, LocalizeText(PageKey(page.name) + ".help", page.help) + "\n" +
                                                LocalizeText("options.help.turn_page", kTurnPageText));
         labels.emplace_back();
         values.emplace_back();
         for (const Row &row : page.rows) {
-            labels.back().emplace_back(LocalizeText("options." + std::string(row.key) + ".label", row.label), ui::ColorWhite);
-            values.back().emplace_back("", ui::ColorWhite, ui::Alignment::Center);
+            labels.back().emplace_back().Attach(root.Content());
+            labels.back().back().SetText(LocalizeText("options." + std::string(row.key) + ".label", row.label));
+            values.back().emplace_back().Attach(root.Content());
+            values.back().back().SetAlignment(ui::Alignment::Center);
             if (row.help != nullptr) {
                 help.Set(kRowHelp + index, LocalizeText("options." + std::string(row.key) + ".help", row.help));
             }

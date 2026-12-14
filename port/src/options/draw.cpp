@@ -15,6 +15,7 @@
 #include "text/textwipe.hpp"
 #include "texture.hpp"
 #include "ui/framework.hpp"
+#include "ui/node/render_canvas.hpp"
 
 namespace dc::options {
 
@@ -88,7 +89,9 @@ void DrawSelection(int alpha) {
                           : RowValue(row, config);
         }
 
-        int val_w = ui::Label(val_str).GetWidth();
+        Text &value = texts.values[g_screen.page][g_screen.row];
+        value.SetText(val_str);
+        int val_w = value.GetWidth();
         int val_center = (kValueX + kValueRight) / 2;
         int val_left = val_center - (val_w / 2);
         int val_right = val_left + val_w;
@@ -186,7 +189,7 @@ void DrawRows(int alpha) {
         int        y = RowTop(r) + 2;
         bool       selected = (g_screen.row == r);
 
-        ui::Label &label = texts.labels[g_screen.page][r];
+        Text &label = texts.labels[g_screen.page][r];
         label.Draw(kLabelX, y, alpha);
 
         std::string val_str;
@@ -199,8 +202,10 @@ void DrawRows(int alpha) {
         }
 
         if (!val_str.empty()) {
-            ui::Label val_lbl(val_str, selected ? ui::ColorYellow : ui::ColorWhite, ui::Alignment::Center);
-            int       val_w = val_lbl.GetWidth();
+            Text &val_lbl = texts.values[g_screen.page][r];
+            val_lbl.SetText(val_str);
+            val_lbl.SetColor(selected ? ui::ColorYellow : ui::ColorWhite);
+            int val_w = val_lbl.GetWidth();
             int       val_center = (kValueX + kValueRight) / 2;
             int       val_left = val_center - (val_w / 2);
             int       val_right = val_left + val_w;
@@ -227,12 +232,12 @@ void DrawRows(int alpha) {
                 }
 
                 if (has_prev) {
-                    texts.left.SetColor(active_dir < 0 ? ui::ColorYellow : ui::ColorWhite);
-                    texts.left.Draw(val_left - arrow_pad - texts.left.GetWidth(), y, alpha);
+                    texts.row_left.SetColor(active_dir < 0 ? ui::ColorYellow : ui::ColorWhite);
+                    texts.row_left.Draw(val_left - arrow_pad - texts.row_left.GetWidth(), y, alpha);
                 }
                 if (has_next) {
-                    texts.right.SetColor(active_dir > 0 ? ui::ColorYellow : ui::ColorWhite);
-                    texts.right.Draw(val_right + arrow_pad, y, alpha);
+                    texts.row_right.SetColor(active_dir > 0 ? ui::ColorYellow : ui::ColorWhite);
+                    texts.row_right.Draw(val_right + arrow_pad, y, alpha);
                 }
             }
         }
@@ -246,11 +251,11 @@ void DrawCalibration(int alpha) {
     const Row    *row = FindRow(peak ? "video.hdr_peak" : "video.hdr_paper_white");
     const Config &config = ConfigGet();
 
-    MenuTextureReload(0x1A);
     texts.calibrate_title.Draw((L1X() + R1X() + texts.r1.GetWidth()) / 2, kTabY, alpha);
     (peak ? texts.peak : texts.paper_white).Draw(kCalibrateCenter, kStepLabelY, alpha);
 
-    ui::Label       value(row != nullptr ? RowValue(*row, config) : std::string(), ui::ColorYellow, ui::Alignment::Center);
+    Text &value = texts.calibrate_value;
+    value.SetText(row != nullptr ? RowValue(*row, config) : std::string());
     const int       value_left = kCalibrateCenter - value.GetWidth() / 2;
     const int       value_right = value_left + value.GetWidth();
     constexpr int   arrow_pad = 12;
@@ -263,16 +268,17 @@ void DrawCalibration(int alpha) {
     }
     direction = direction < 0 && !has_prev ? 1 : direction > 0 && !has_next ? -1 : direction;
     if (has_prev) {
-        texts.left.SetColor(direction < 0 ? ui::ColorYellow : ui::ColorWhite);
-        texts.left.Draw(value_left - arrow_pad - texts.left.GetWidth(), kCalibrateValueY, alpha);
+        texts.row_left.SetColor(direction < 0 ? ui::ColorYellow : ui::ColorWhite);
+        texts.row_left.Draw(value_left - arrow_pad - texts.row_left.GetWidth(), kCalibrateValueY, alpha);
     }
     if (has_next) {
-        texts.right.SetColor(direction > 0 ? ui::ColorYellow : ui::ColorWhite);
-        texts.right.Draw(value_right + arrow_pad, kCalibrateValueY, alpha);
+        texts.row_right.SetColor(direction > 0 ? ui::ColorYellow : ui::ColorWhite);
+        texts.row_right.Draw(value_right + arrow_pad, kCalibrateValueY, alpha);
     }
 
     (peak ? texts.next : texts.done).Draw(kExitX, kHelpY, alpha);
     texts.back.Draw(kExitX, kBackY, alpha);
+    texts.DrawShown();
 
     if (g_screen.pointing) {
         s_cursor.SetPointer(g_screen.pointer_x, g_screen.pointer_y);
@@ -280,8 +286,8 @@ void DrawCalibration(int alpha) {
         s_cursor.ClearPointer();
     }
     MenuTextureReload(g_screen.block_no);
-    const int box_left = value_left - arrow_pad - texts.left.GetWidth() - 18;
-    const int box_right = value_right + arrow_pad + texts.right.GetWidth() + 18;
+    const int box_left = value_left - arrow_pad - texts.row_left.GetWidth() - 18;
+    const int box_right = value_right + arrow_pad + texts.row_right.GetWidth() + 18;
     s_brackets.Draw(box_left, box_right, kCalibrateValueY - 1, kCalibrateValueY + 21, alpha);
     s_cursor.PointAt(static_cast<float>(box_left - 4), static_cast<float>(kCalibrateValueY + 10));
     s_cursor.Draw(alpha);
@@ -340,6 +346,7 @@ void Draw() {
     }
 
     MenuTextureReload(g_screen.block_no);
+    GetTexts().HideAll();
     int alpha = 0x80;
 
     switch (g_screen.step) {
@@ -382,10 +389,10 @@ void Draw() {
 
     DrawHelp(alpha);
 
-    MenuTextureReload(0x1A);
     GetTexts().shortcuts.Draw(kExitX, kHelpY, alpha);
     DrawTabs(alpha);
     DrawRows(alpha);
+    GetTexts().DrawShown();
 
     if (g_screen.step == OPTION_STEP_RUN) {
         DrawSelection(alpha);

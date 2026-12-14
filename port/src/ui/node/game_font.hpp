@@ -22,6 +22,7 @@ public:
 
     std::unique_ptr<TextLine> Shape(std::string_view text, float size, const Lettering &lettering) const override;
     float                     LineHeight(float size) const override;
+    bool                      BreaksLines() const override { return true; }
 
 private:
     FontWeight m_weight;

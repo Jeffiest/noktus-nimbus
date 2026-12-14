@@ -96,7 +96,7 @@ public:
     /** Its widest line's width, and its lines' height with `line_spacing` between them. */
     Vec2 Size(float line_spacing = 0.0f) const;
 
-    std::size_t LineCount() const { return m_lines.size(); }
+    std::size_t LineCount() const { return m_lines.size() + m_breaks; }
 
     /** Draws it in `rect`, each line placed across by `align`, the lines together up and down by `valign`. */
     void Draw(Canvas &canvas, const Rect2 &rect, HAlign align, VAlign valign, const Color &modulate, float line_spacing = 0.0f) const;
@@ -109,6 +109,7 @@ private:
     float                                  m_wrap = 0.0f;
     bool                                   m_shaped = false;
     std::vector<std::unique_ptr<TextLine>> m_lines;
+    std::size_t                            m_breaks = 0; /**< Line breaks in a text its font lays out whole. */
 };
 
 /** A control's lettering from its theme: `color_name`'s colour (else "font_color"), "font_outline_color", "outline_size", "shadow". */

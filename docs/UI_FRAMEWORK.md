@@ -591,7 +591,8 @@ game's effects: shadow, outline, bevel, engraving, painted lettering, halo, lett
 stretch) into a `TextLine`, which is measured and drawn at a point with an alignment. `GameFont` is the
 game's fonts, drawn as the framework's `Label` draws them: the game's own text renderer for a line at its
 own size, weight and colour (a lettering colour exactly one of the palette's, `GameTextColor`), the
-scaled renderer for every other. No new font is drawn: where the game has no font for something (its
+scaled renderer for every other. It lays out a text's own line breaks as the game does (`Font::BreaksLines`),
+so a label that doesn't wrap hands it the whole text. No new font is drawn: where the game has no font for something (its
 sprite digits, its painted headings), the picture stays.
 
 ### Running a tree
@@ -633,6 +634,8 @@ progress bar's words are still the framework's `Label`s until those looks move.
 | The language select (`lang_set`'s bands, the title's hand for the mouse) | `port/src/game/langset.cpp` | Fading in, settled, moved and wrapped, two builds, pixel for pixel |
 | The journal's category window | `port/src/game/menu_manual.cpp` | Settled, the hand sliding, moved, and faded behind an open manual, two builds, pixel for pixel |
 | `HelpBox::DrawTitled` (the battle menu's and the Georama menu's help) | `port/src/ui/framework/surfaces.cpp` | The ring fading in, settled and moved; the Georama menu, two builds, pixel for pixel |
+| The Georama menu's Analysis page controls line | `port/src/game/editmenu.cpp` | The page opening and settled, two builds, pixel for pixel |
+| The Options screen's text: tabs, rows, values and their arrows, the shortcuts, HDR calibration's words (its plate, bar, exit plate, brackets and hand are still drawn directly) | `port/src/options/draw.cpp`, `port/src/options/screen.cpp` | Fading in, moving, a value stepped, the next tab, two builds, pixel for pixel; calibration (HDR) wasn't reached |
 | The weapon menu's action plates, its prompts (YES/NO, warning) and its build-up list | `port/src/battlemenu/weapon_menu.cpp` | The plates, EQUIP lit, REPAIR hovered and used, DUMP and its question, Upgrade's question, the build-up list, two builds, pixel for pixel; the centred warning and the list's scroll bar (a pack's chart with more than five targets) weren't reached |
 
 The villager conversation hub's own renderer (`DefaultRenderSession` in `port/src/dialog/framework.cpp`)

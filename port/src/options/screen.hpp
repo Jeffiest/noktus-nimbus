@@ -10,6 +10,8 @@
 #include "options/rows.hpp"
 #include "platform/config.hpp"
 #include "ui/framework.hpp"
+#include "ui/node/root.hpp"
+#include "ui/node/widgets.hpp"
 
 namespace dc::game {
 class CTexture;
@@ -115,24 +117,64 @@ extern Screen g_screen;
 /**
  * Localised labels and help messages the screen draws, built for the current language.
  */
+/**
+ * One of the screen's lines of text: a label in the screen's control tree (Texts::root), which a draw this frame places and shows
+ * (docs/UI_FRAMEWORK.md, section 18). It keeps its text, colour and alignment, as the framework's Label it stands in for did.
+ */
+class Text {
+public:
+    /** Makes its label, last under `parent` (drawn over what's before it). */
+    void Attach(ui::node::Control &parent);
+
+    void SetText(std::string_view text);
+    void SetColor(u32 color);
+    void SetAlignment(ui::Alignment align);
+    const std::string &GetText() const;
+
+    /** Its width in whole logical pixels, as the framework's Label measured it. */
+    int GetWidth() const;
+
+    /** Shows it this frame standing on (x, y) by its alignment, at the game's alpha (0x80 opaque). */
+    void Draw(int x, int y, int alpha);
+
+    /** Hides it until it's drawn again. */
+    void Hide();
+
+private:
+    ui::node::Label *m_label = nullptr;
+    ui::Alignment    m_align = ui::Alignment::Left;
+};
+
 struct Texts {
-    std::deque<ui::Label>             tabs;
-    std::deque<std::deque<ui::Label>> labels;
-    std::deque<std::deque<ui::Label>> values;
-    ui::Label                         left;
-    ui::Label                         right;
-    ui::Label                         l1;
-    ui::Label                         r1;
-    ui::Label                         shortcuts;
-    ui::Label                         calibrate_title;
-    ui::Label                         peak;
-    ui::Label                         paper_white;
-    ui::Label                         next;
-    ui::Label                         done;
-    ui::Label                         back;
-    text::GameTextFile                help;
+    /** The texts as a control tree: each frame every one is hidden, those drawn shown, and the tree drawn once (DrawShown). */
+    ui::node::Root root;
+
+    std::deque<Text>             tabs;
+    std::deque<std::deque<Text>> labels;
+    std::deque<std::deque<Text>> values;
+    Text                         left;  /**< The tabs' arrows. */
+    Text                         right;
+    Text                         row_left; /**< A chosen row's value's arrows (and the calibration value's). */
+    Text                         row_right;
+    Text                         l1;
+    Text                         r1;
+    Text                         shortcuts;
+    Text                         calibrate_title;
+    Text                         calibrate_value;
+    Text                         peak;
+    Text                         paper_white;
+    Text                         next;
+    Text                         done;
+    Text                         back;
+    text::GameTextFile           help;
 
     Texts();
+
+    /** Hides every text, before a frame's draws show those it draws. */
+    void HideAll();
+
+    /** Draws the texts shown this frame. */
+    void DrawShown();
 };
 
 /**

@@ -32,6 +32,9 @@
 #include "ui/framework.hpp"
 #include "ui/georama_requests.hpp"
 #include "ui/menu_pointer.hpp"
+#include "ui/node/render_canvas.hpp"
+#include "ui/node/retail.hpp"
+#include "ui/node/root.hpp"
 
 namespace dc::game {
 
@@ -412,6 +415,19 @@ void DrawMainMenuHelp(int alpha) {
     ui::HelpBox::DrawTitled(static_cast<int>(WindowPos[0]), kHelpBoxBottom, kHelpBoxWidth, text_x, title, desc, alpha);
 }
 
+// The Analysis page's controls line, centred at the foot, as a control tree.
+void DrawAnalysisControls() {
+    static ui::node::Root   root;
+    static ui::node::Label *line = [] {
+        root.Content().theme = ui::node::PortScreenTheme();
+        return &ui::node::AddGameLabel(root.Content(), {}, 320.0f, 418.0f, 1.0f, ui::ColorWhite, ui::node::HAlign::Center);
+    }();
+    line->SetText(localize::LocalizeText("requests.analysis", "{square} Requests   {circle} Back"));
+    root.Layout();
+    ui::node::RenderCanvas canvas;
+    root.Draw(canvas);
+}
+
 } // namespace
 
 void EditMenuInit(int *texture_blocks, int start_at_atora) {
@@ -553,9 +569,7 @@ void EditMenuDraw() {
             break;
         case EditMenuState::Analyze:
             AnalyzeEditDraw();
-            MenuTextureReload(0x1A);
-            ui::Label(localize::LocalizeText("requests.analysis", "{square} Requests   {circle} Back"), ui::ColorWhite, ui::Alignment::Center)
-                .Draw(320, 418, 0x80);
+            DrawAnalysisControls();
 
             // The page has no hand of its own; the mouse's follows the pointer.
             if (g_pointer.IsOpen() && g_pointer.pointing) {

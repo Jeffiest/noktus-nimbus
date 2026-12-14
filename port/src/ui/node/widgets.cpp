@@ -56,7 +56,13 @@ void TextBlock::Set(std::string_view text, std::shared_ptr<const Font> font, flo
     m_wrap = wrap;
     m_shaped = true;
     m_lines.clear();
+    m_breaks = 0;
     if (m_font == nullptr || m_text.empty()) {
+        return;
+    }
+    if (wrap <= 0.0f && m_font->BreaksLines()) {
+        m_breaks = static_cast<std::size_t>(std::ranges::count(m_text, '\n'));
+        m_lines.push_back(m_font->Shape(m_text, size, lettering));
         return;
     }
     std::size_t start = 0;
@@ -85,7 +91,7 @@ Vec2 TextBlock::Size(float line_spacing) const {
     for (const std::unique_ptr<TextLine> &line : m_lines) {
         width = std::max(width, line->Width());
     }
-    const auto count = static_cast<float>(m_lines.size());
+    const auto count = static_cast<float>(m_lines.size() + m_breaks);
     return {width, m_font->LineHeight(m_size) * count + line_spacing * (count - 1.0f)};
 }
 
