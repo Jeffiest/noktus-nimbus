@@ -112,7 +112,7 @@ a language the data lacks, and its English button reads as the disc's art does.
 | `--jump MODE[:MAP]` | test hook: start in a mode (see "Test hooks"); also `DC_JUMP` |
 | `--fast-load` | test hook: loading-screen holds and fades of a few ticks; also `DC_FAST_LOAD=1` |
 | `--town-menu N`, `--town-event N` | test hooks: open a town menu, or raise a town program (see "Test hooks") |
-| `--town-clock H`, `--town-interior NAME`, `--dungeon-ura`, `--dungeon-open atla\|chest` | test hooks: set the town's clock, enter an interior, swap to a floor's back side, or open the nearest Atla or chest (see "Test hooks") |
+| `--town-clock H`, `--town-interior NAME`, `--town-talk`, `--dungeon-ura`, `--dungeon-open atla\|chest` | test hooks: set the town's clock, enter an interior, stand before the nearest villager, swap to a floor's back side, or open the nearest Atla or chest (see "Test hooks") |
 | `--give ITEM,...` | test hook: items and weapons the party is given when a town or dungeon starts (see "Test hooks"); also `DC_GIVE` |
 | `--party N` | test hook: the party made up to N members when a town or dungeon starts (see "Test hooks"); also `DC_PARTY` |
 | `--monster-near D` | test hook: the nearest monster brought D in front of the player once a dungeon floor has one (see "Test hooks"); also `DC_MONSTER_NEAR` |
@@ -681,6 +681,8 @@ For tests and debugging only; nothing the game does depends on them.
   those), or as the town left it without one, once the town walks, so a capture can show a spot the town's start doesn't. The
   camera arrives with the player, behind it when it's turned and at its own angle otherwise, as the town's start places them.
   Anything else exits with status 2.
+- `--town-talk` (or `DC_TOWN_TALK=1`) stands the player four units before the nearest villager, along the way it faces and facing
+  it, once the town walks, so a scripted Cross talks to it (`EdSearchNearNPC`'s reach and facing).
 - `--town-interior NAME` (or `DC_TOWN_INTERIOR`) enters the town's interior `NAME` (`i01h01`, as its folder is named) once
   the town walks, through `GotoInterior`, at the time of day the clock shows.
 - `--dungeon-ura` swaps to the floor's back side once the dungeon plays, as the script's request does, and stands the player one cell into

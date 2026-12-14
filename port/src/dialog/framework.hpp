@@ -160,6 +160,8 @@ struct ActiveView {
     int32_t                  choice_scroll_offset = 0; /**< Index of the first visible choice. */
     ComputedLayout           layout;
     bool                     show_choices_on_current_slice = false; /**< Choices show only on a page's last slice. */
+    /** The UI scene the top page shows instead of the window (PushScene); empty for a page of text or choices. */
+    std::string              scene;
 };
 
 /**
@@ -227,6 +229,12 @@ public:
      * Ends the session.
      */
     virtual void Close() noexcept = 0;
+
+    /**
+     * Pushes a page that shows a UI scene (docs/UI_FRAMEWORK.md, "Scenes from packs") in place of the window: the host runs it, the
+     * pad and the mouse its, until it closes (FinishScene); then after runs, as a choice's on_select does, and the page under it shows.
+     */
+    virtual void PushScene(std::string_view scene_id, std::function<void(ISessionController &)> after = {}) = 0;
 };
 
 using OptionProviderFn = std::function<void(const NpcContext &ctx, std::vector<ChoiceItem> &out_choices)>;
@@ -238,6 +246,12 @@ using RenderSessionFn = std::function<void(const ActiveView &view)>;
  * Resets the session state.
  */
 void Init();
+
+/**
+ * The scene on top closed: its page goes, what it was pushed with runs, and the page under it shows (or the session ends from the
+ * bottom page). Called by the host once the scene has finished its tick.
+ */
+void FinishScene();
 
 /**
  * Closes any session and drops the registered callbacks, providers and widgets.

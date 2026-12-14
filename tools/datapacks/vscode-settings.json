@@ -182,6 +182,18 @@
     },
     {
       "fileMatch": [
+        "**/gameplay/ui/scenes/*.json"
+      ],
+      "url": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/ui_scene.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/gameplay/ui/themes/*.json"
+      ],
+      "url": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/ui_theme.schema.json"
+    },
+    {
+      "fileMatch": [
         "**/gameplay/georama/parts.json"
       ],
       "url": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/georama_parts.schema.json"

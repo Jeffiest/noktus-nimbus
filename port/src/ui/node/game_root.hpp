@@ -25,6 +25,9 @@ public:
     /** Its screen closed: the pointer goes back to the pad once no mouse button is held. Call every tick until true. */
     bool Close();
 
+    /** Another screen takes the mouse over from it (MenuPointer::Abandon): forgotten without handing it back to the pad. */
+    void Abandon();
+
     /**
      * One tick: the pad's new presses go to the tree as actions (a direction, Cross Accept, Circle Cancel, Square Option, Triangle Extra,
      * L1 and R1), the pointer's motion, clicks (the right button as Cancel) and wheel as mouse input; then the tree moves on and is laid out.

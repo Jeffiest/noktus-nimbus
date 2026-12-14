@@ -817,6 +817,31 @@ TEST_F(QuestFramework, ADocumentsPagesAreReadInTheOrderItListsThem) {
     EXPECT_FALSE(dialog::IsSessionActive());
 }
 
+TEST_F(QuestFramework, ADocumentShowsASceneInTheConversationAndGoesOnOnceItCloses) {
+    quest::RegisterDocument(nlohmann::json::parse(R"({
+        "schema_version": 2, "kind": "quest", "id": "test:board", "stages": ["open", "taken"],
+        "options": [{
+            "npc": { "town": "matataki", "villager": 3 }, "label": "ask",
+            "steps": [{ "say": "before" }, { "show_scene": "test:notice", "then": [
+                { "if": { "at_stage": "taken" }, "then": [{ "say": "thanks" }], "else": [{ "say": "later" }] }] }]
+        }],
+        "text": { "ask": "The board", "before": "Look at this", "thanks": "Thanks", "later": "Later" }
+    })"));
+    ASSERT_TRUE(dialog::TryInterceptOpen(Npc(1, 3), {}));
+    Pick("The board");
+    EXPECT_EQ(View().current_slice.raw_text, "Look at this") << "pages before the scene first, as listed";
+    Read();
+    EXPECT_EQ(View().scene, "test:notice");
+
+    // The scene's own action moves the quest on; once it closes, the steps after it see that.
+    EXPECT_TRUE(quest::ChangeStage("test:board", "taken"));
+    EXPECT_FALSE(quest::ChangeStage("test:board", "nowhere"));
+    EXPECT_FALSE(quest::ChangeStage("test:nobody", "taken"));
+    dialog::FinishScene();
+    EXPECT_TRUE(View().scene.empty());
+    EXPECT_EQ(View().current_slice.raw_text, "Thanks");
+}
+
 // A document that says the NPC's own line and sets the game's flags, numbers and map flags.
 nlohmann::json FlagsDocument() {
     return nlohmann::json::parse(R"({

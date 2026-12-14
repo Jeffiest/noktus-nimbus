@@ -51,6 +51,8 @@ struct FrameNode {
     int32_t                  choice_scroll_offset = 0;
     bool                     hub = false;             // TryInterceptOpen's menu, which RefreshHub builds again.
     bool                     close_when_read = false; // PushClosingMessage's: confirming its last slice ends the session.
+    std::string              scene;                   // PushScene's: a UI scene the host shows in place of the window.
+    std::function<void(ISessionController &)> after_scene;
 };
 
 // The widgets look their textures up when made, so the default renderer makes them when it first
@@ -250,6 +252,7 @@ void RebuildActiveView(bool frame_changed = false) {
 
     ActiveView &view = g_state.cached_view;
     view.context = g_state.active_ctx;
+    view.scene = top.scene;
     view.current_slice = top.slices[static_cast<size_t>(top.current_slice_idx)];
     view.slice_index = top.current_slice_idx;
     view.slice_count = static_cast<int32_t>(top.slices.size());
@@ -536,7 +539,18 @@ public:
     void Close() noexcept override {
         EndSession(SessionEnd::Closed);
     }
+
+    void PushScene(std::string_view scene_id, std::function<void(ISessionController &)> after) override {
+        FrameNode node;
+        node.scene = std::string(scene_id);
+        node.after_scene = std::move(after);
+        g_state.stack.push_back(std::move(node));
+        RebuildActiveView(true);
+    }
 };
+
+// A scene on top takes the pad and the mouse (its host runs it): the window's input does nothing.
+bool SceneOnTop() { return g_state.active && !g_state.stack.empty() && !g_state.stack.back().scene.empty(); }
 
 } // namespace
 
@@ -1064,11 +1078,34 @@ void DrawSession() {
     }
 }
 
+void FinishScene() {
+    if (!SceneOnTop()) {
+        return;
+    }
+    std::function<void(ISessionController &)> after = std::move(g_state.stack.back().after_scene);
+    g_state.stack.pop_back();
+    if (after) {
+        SessionControllerImpl controller;
+        after(controller);
+    }
+    if (!g_state.active) {
+        return;
+    }
+    if (g_state.stack.empty()) {
+        EndSession(SessionEnd::Closed);
+        return;
+    }
+    RebuildActiveView(true);
+}
+
 void ForceCloseSession() noexcept {
     EndSession(SessionEnd::Closed);
 }
 
 bool InputMoveUp() {
+    if (SceneOnTop()) {
+        return false;
+    }
     if (!g_state.active || g_state.stack.empty()) {
         return false;
     }
@@ -1094,6 +1131,9 @@ bool InputMoveUp() {
 }
 
 bool InputMoveDown() {
+    if (SceneOnTop()) {
+        return false;
+    }
     if (!g_state.active || g_state.stack.empty()) {
         return false;
     }
@@ -1119,6 +1159,9 @@ bool InputMoveDown() {
 }
 
 bool InputHoverChoice(int32_t visible_row_index) {
+    if (SceneOnTop()) {
+        return false;
+    }
     if (!g_state.active || g_state.stack.empty() || !g_state.cached_view.show_choices_on_current_slice) {
         return false;
     }
@@ -1153,6 +1196,9 @@ int32_t HitTestChoiceRow(float px, float py) noexcept {
 }
 
 bool InputScrollWheel(int32_t wheel_notches) {
+    if (SceneOnTop()) {
+        return false;
+    }
     if (wheel_notches == 0 || !g_state.active || g_state.stack.empty() ||
         !g_state.cached_view.show_choices_on_current_slice) {
         return false;
@@ -1177,6 +1223,9 @@ bool InputScrollWheel(int32_t wheel_notches) {
 }
 
 bool InputConfirm() {
+    if (SceneOnTop()) {
+        return false;
+    }
     if (!g_state.active || g_state.stack.empty()) {
         return false;
     }
@@ -1219,6 +1268,9 @@ bool InputConfirm() {
 }
 
 bool InputCancel() {
+    if (SceneOnTop()) {
+        return false;
+    }
     if (!g_state.active || g_state.stack.empty()) {
         return false;
     }

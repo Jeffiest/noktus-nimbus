@@ -140,6 +140,16 @@ bool GameSetTownPlace(const char *place);
 std::optional<std::array<float, 4>> GameTakeTownPlace();
 
 /**
+ * Test hook: once the current town walks, stand the player before the nearest villager, facing them, so a scripted Cross talks to them.
+ */
+void GameSetTownTalk();
+
+/**
+ * Whether GameSetTownTalk asked for that, once.
+ */
+bool GameTakeTownTalk();
+
+/**
  * Test hook: an interior of the current town (i01h01, as its folder is named) to enter once the town
  * is walking, as its door does, so a capture can show one.
  */

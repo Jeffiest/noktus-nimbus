@@ -181,6 +181,16 @@ a text measurer, so it needs no font.
 
 ---
 
+### A scene in the window's place
+
+`ISessionController::PushScene(id, after)` pushes a page that shows a UI scene (a pack's `ui_scene`,
+docs/UI_FRAMEWORK.md, "Scenes from packs") instead of a page of text: a quest's `show_scene` step does it. While
+it's on top the window's input does nothing and the NPC host (`port/src/dialog/npc.cpp`) runs the scene: it hides
+`EditMes1`, hands the window's mouse to the scene's tree, ticks the tree with the pad and the pointer (not on the
+tick it opens, while the press that chose it is still down) and draws it beside `EditMes1`. The scene's `close`
+ends its page through `FinishScene` once its tick is done: `after` runs, and the page under it shows again, the
+window made anew and its mouse handed back. `open_scene` runs another scene on the same page.
+
 ## 6. Not done yet
 
 - Wrapping measures in the menu font, close to but not exactly the talk window's.

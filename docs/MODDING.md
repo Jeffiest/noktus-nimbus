@@ -39,6 +39,7 @@ from then on: it shows the last start's, so start the game again after changing 
 | Items: the tables, prices, custom items, bait, keys | docs/ITEM_FRAMEWORK.md |
 | Weapons and attachments: custom ones, abilities and traits, the build-up chart, icons and models | docs/ITEM_FRAMEWORK.md ("Build-up", "Custom weapons", "Custom attachments", "Icon pictures", "Custom models") |
 | Quests: stages, NPC dialog choices, conditions, steps, shops | docs/QUEST_FRAMEWORK.md, docs/DIALOG_FRAMEWORK.md |
+| UI scenes (a board, a menu a quest shows) and themes (looks over the game's) | docs/UI_FRAMEWORK.md, "Scenes from packs" |
 | Fishing: fish, species, places, prizes, the bite and fight | docs/FISHING_FRAMEWORK.md |
 | Dungeons: loot, the clown, rules | docs/DUNGEON.md |
 | The monsters on each floor | docs/ENEMIES.md |

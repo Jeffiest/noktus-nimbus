@@ -1249,6 +1249,7 @@
             "say": {},
             "say_then_close": {},
             "ask": {},
+            "show_scene": {},
             "stage": {},
             "set_var": {},
             "add_var": {},
@@ -1361,57 +1362,56 @@
                   "else": {
                     "if": {
                       "required": [
-                        "stage"
+                        "show_scene"
                       ]
                     },
                     "then": {
                       "type": "object",
                       "properties": {
-                        "stage": {
-                          "$ref": "#/$defs/stage_name"
+                        "show_scene": {
+                          "description": "A ui_scene's ID (gameplay/ui/scenes/), shown in the conversation's place until it closes (Scene::ShowScene). docs/UI_FRAMEWORK.md, \"Scenes from packs\".",
+                          "type": "string"
+                        },
+                        "then": {
+                          "$ref": "#/$defs/steps",
+                          "description": "Run once the scene closes, as a choice of the quest runs."
                         }
                       },
                       "required": [
-                        "stage"
+                        "show_scene"
                       ],
                       "additionalProperties": false,
-                      "description": "Moves the quest on."
+                      "description": "Shows a UI scene."
                     },
                     "else": {
                       "if": {
                         "required": [
-                          "add_var"
+                          "stage"
                         ]
                       },
                       "then": {
                         "type": "object",
                         "properties": {
-                          "add_var": {
-                            "type": "string"
-                          },
-                          "value": {
-                            "type": "integer",
-                            "minimum": -2147483648,
-                            "maximum": 2147483647
+                          "stage": {
+                            "$ref": "#/$defs/stage_name"
                           }
                         },
                         "required": [
-                          "add_var",
-                          "value"
+                          "stage"
                         ],
                         "additionalProperties": false,
-                        "description": "Adds to a quest number."
+                        "description": "Moves the quest on."
                       },
                       "else": {
                         "if": {
                           "required": [
-                            "set_var"
+                            "add_var"
                           ]
                         },
                         "then": {
                           "type": "object",
                           "properties": {
-                            "set_var": {
+                            "add_var": {
                               "type": "string"
                             },
                             "value": {
@@ -1421,49 +1421,47 @@
                             }
                           },
                           "required": [
-                            "set_var",
+                            "add_var",
                             "value"
                           ],
                           "additionalProperties": false,
-                          "description": "Sets a quest number."
+                          "description": "Adds to a quest number."
                         },
                         "else": {
                           "if": {
                             "required": [
-                              "give_item"
+                              "set_var"
                             ]
                           },
                           "then": {
                             "type": "object",
                             "properties": {
-                              "give_item": {
-                                "$ref": "#/$defs/item_id"
+                              "set_var": {
+                                "type": "string"
                               },
-                              "then": {
-                                "$ref": "#/$defs/steps",
-                                "description": "Run when it does what it says."
-                              },
-                              "else": {
-                                "$ref": "#/$defs/steps",
-                                "description": "Run when it does not."
+                              "value": {
+                                "type": "integer",
+                                "minimum": -2147483648,
+                                "maximum": 2147483647
                               }
                             },
                             "required": [
-                              "give_item"
+                              "set_var",
+                              "value"
                             ],
                             "additionalProperties": false,
-                            "description": "Gives the item; else where there is no room."
+                            "description": "Sets a quest number."
                           },
                           "else": {
                             "if": {
                               "required": [
-                                "take_item"
+                                "give_item"
                               ]
                             },
                             "then": {
                               "type": "object",
                               "properties": {
-                                "take_item": {
+                                "give_item": {
                                   "$ref": "#/$defs/item_id"
                                 },
                                 "then": {
@@ -1476,21 +1474,21 @@
                                 }
                               },
                               "required": [
-                                "take_item"
+                                "give_item"
                               ],
                               "additionalProperties": false,
-                              "description": "Takes the item; else where the player has none."
+                              "description": "Gives the item; else where there is no room."
                             },
                             "else": {
                               "if": {
                                 "required": [
-                                  "show_item_received"
+                                  "take_item"
                                 ]
                               },
                               "then": {
                                 "type": "object",
                                 "properties": {
-                                  "show_item_received": {
+                                  "take_item": {
                                     "$ref": "#/$defs/item_id"
                                   },
                                   "then": {
@@ -1503,72 +1501,72 @@
                                   }
                                 },
                                 "required": [
-                                  "show_item_received"
+                                  "take_item"
                                 ],
                                 "additionalProperties": false,
-                                "description": "Shows the item received; else where the town cannot."
+                                "description": "Takes the item; else where the player has none."
                               },
                               "else": {
                                 "if": {
                                   "required": [
-                                    "give_money"
+                                    "show_item_received"
                                   ]
                                 },
                                 "then": {
                                   "type": "object",
                                   "properties": {
-                                    "give_money": {
-                                      "type": "integer",
-                                      "minimum": -2147483648,
-                                      "maximum": 2147483647
+                                    "show_item_received": {
+                                      "$ref": "#/$defs/item_id"
+                                    },
+                                    "then": {
+                                      "$ref": "#/$defs/steps",
+                                      "description": "Run when it does what it says."
+                                    },
+                                    "else": {
+                                      "$ref": "#/$defs/steps",
+                                      "description": "Run when it does not."
                                     }
                                   },
                                   "required": [
-                                    "give_money"
+                                    "show_item_received"
                                   ],
                                   "additionalProperties": false,
-                                  "description": "Gives money."
+                                  "description": "Shows the item received; else where the town cannot."
                                 },
                                 "else": {
                                   "if": {
                                     "required": [
-                                      "take_money"
+                                      "give_money"
                                     ]
                                   },
                                   "then": {
                                     "type": "object",
                                     "properties": {
-                                      "take_money": {
+                                      "give_money": {
                                         "type": "integer",
                                         "minimum": -2147483648,
                                         "maximum": 2147483647
-                                      },
-                                      "then": {
-                                        "$ref": "#/$defs/steps",
-                                        "description": "Run when it does what it says."
-                                      },
-                                      "else": {
-                                        "$ref": "#/$defs/steps",
-                                        "description": "Run when it does not."
                                       }
                                     },
                                     "required": [
-                                      "take_money"
+                                      "give_money"
                                     ],
                                     "additionalProperties": false,
-                                    "description": "Takes money; else where the player has too little."
+                                    "description": "Gives money."
                                   },
                                   "else": {
                                     "if": {
                                       "required": [
-                                        "if"
+                                        "take_money"
                                       ]
                                     },
                                     "then": {
                                       "type": "object",
                                       "properties": {
-                                        "if": {
-                                          "$ref": "#/$defs/condition"
+                                        "take_money": {
+                                          "type": "integer",
+                                          "minimum": -2147483648,
+                                          "maximum": 2147483647
                                         },
                                         "then": {
                                           "$ref": "#/$defs/steps",
@@ -1580,179 +1578,207 @@
                                         }
                                       },
                                       "required": [
-                                        "if"
+                                        "take_money"
                                       ],
                                       "additionalProperties": false,
-                                      "description": "Runs then or else by a condition."
+                                      "description": "Takes money; else where the player has too little."
                                     },
                                     "else": {
                                       "if": {
                                         "required": [
-                                          "open_shop"
+                                          "if"
                                         ]
                                       },
                                       "then": {
                                         "type": "object",
                                         "properties": {
-                                          "open_shop": {
-                                            "$ref": "#/$defs/shop"
+                                          "if": {
+                                            "$ref": "#/$defs/condition"
+                                          },
+                                          "then": {
+                                            "$ref": "#/$defs/steps",
+                                            "description": "Run when it does what it says."
+                                          },
+                                          "else": {
+                                            "$ref": "#/$defs/steps",
+                                            "description": "Run when it does not."
                                           }
                                         },
                                         "required": [
-                                          "open_shop"
+                                          "if"
                                         ],
                                         "additionalProperties": false,
-                                        "description": "Ends the conversation and opens a shop."
+                                        "description": "Runs then or else by a condition."
                                       },
                                       "else": {
                                         "if": {
                                           "required": [
-                                            "say_talk_line"
+                                            "open_shop"
                                           ]
                                         },
                                         "then": {
                                           "type": "object",
                                           "properties": {
-                                            "say_talk_line": {
-                                              "description": "Message number in the conversation's message file, 0 to 32767; villager k's lines start at 20 + 20k (Scene::SayTalkLine).",
-                                              "type": "integer",
-                                              "minimum": 0,
-                                              "maximum": 32767
-                                            },
-                                            "or": {
-                                              "$ref": "#/$defs/text_key",
-                                              "description": "The text for a town whose file has no such line; left out, no page."
+                                            "open_shop": {
+                                              "$ref": "#/$defs/shop"
                                             }
                                           },
                                           "required": [
-                                            "say_talk_line"
+                                            "open_shop"
                                           ],
                                           "additionalProperties": false,
-                                          "description": "A page of the NPC's own talk line, as the game shows it."
+                                          "description": "Ends the conversation and opens a shop."
                                         },
                                         "else": {
                                           "if": {
                                             "required": [
-                                              "set_game_flag"
+                                              "say_talk_line"
                                             ]
                                           },
                                           "then": {
                                             "type": "object",
                                             "properties": {
-                                              "set_game_flag": {
-                                                "description": "A game flag, 0 to 8191. The story reads them: keep a quest's own state in set_var.",
+                                              "say_talk_line": {
+                                                "description": "Message number in the conversation's message file, 0 to 32767; villager k's lines start at 20 + 20k (Scene::SayTalkLine).",
                                                 "type": "integer",
                                                 "minimum": 0,
-                                                "maximum": 8191
+                                                "maximum": 32767
+                                              },
+                                              "or": {
+                                                "$ref": "#/$defs/text_key",
+                                                "description": "The text for a town whose file has no such line; left out, no page."
                                               }
                                             },
                                             "required": [
-                                              "set_game_flag"
+                                              "say_talk_line"
                                             ],
                                             "additionalProperties": false,
-                                            "description": "Sets a game flag, as the town scripts do."
+                                            "description": "A page of the NPC's own talk line, as the game shows it."
                                           },
                                           "else": {
                                             "if": {
                                               "required": [
-                                                "clear_game_flag"
+                                                "set_game_flag"
                                               ]
                                             },
                                             "then": {
                                               "type": "object",
                                               "properties": {
-                                                "clear_game_flag": {
-                                                  "description": "A game flag, 0 to 8191.",
+                                                "set_game_flag": {
+                                                  "description": "A game flag, 0 to 8191. The story reads them: keep a quest's own state in set_var.",
                                                   "type": "integer",
                                                   "minimum": 0,
                                                   "maximum": 8191
                                                 }
                                               },
                                               "required": [
-                                                "clear_game_flag"
+                                                "set_game_flag"
                                               ],
                                               "additionalProperties": false,
-                                              "description": "Clears a game flag."
+                                              "description": "Sets a game flag, as the town scripts do."
                                             },
                                             "else": {
                                               "if": {
                                                 "required": [
-                                                  "set_game_number"
+                                                  "clear_game_flag"
                                                 ]
                                               },
                                               "then": {
                                                 "type": "object",
                                                 "properties": {
-                                                  "set_game_number": {
-                                                    "$ref": "#/$defs/game_number"
+                                                  "clear_game_flag": {
+                                                    "description": "A game flag, 0 to 8191.",
+                                                    "type": "integer",
+                                                    "minimum": 0,
+                                                    "maximum": 8191
                                                   }
                                                 },
                                                 "required": [
-                                                  "set_game_number"
+                                                  "clear_game_flag"
                                                 ],
                                                 "additionalProperties": false,
-                                                "description": "Sets one of the game's 32 numbers."
+                                                "description": "Clears a game flag."
                                               },
                                               "else": {
                                                 "if": {
                                                   "required": [
-                                                    "add_game_number"
+                                                    "set_game_number"
                                                   ]
                                                 },
                                                 "then": {
                                                   "type": "object",
                                                   "properties": {
-                                                    "add_game_number": {
+                                                    "set_game_number": {
                                                       "$ref": "#/$defs/game_number"
                                                     }
                                                   },
                                                   "required": [
-                                                    "add_game_number"
+                                                    "set_game_number"
                                                   ],
                                                   "additionalProperties": false,
-                                                  "description": "Adds to one of the game's 32 numbers; it stops at the number's limits."
+                                                  "description": "Sets one of the game's 32 numbers."
                                                 },
                                                 "else": {
                                                   "if": {
                                                     "required": [
-                                                      "set_map_flag"
+                                                      "add_game_number"
                                                     ]
                                                   },
                                                   "then": {
                                                     "type": "object",
                                                     "properties": {
-                                                      "set_map_flag": {
-                                                        "$ref": "#/$defs/map_flag"
+                                                      "add_game_number": {
+                                                        "$ref": "#/$defs/game_number"
                                                       }
                                                     },
                                                     "required": [
-                                                      "set_map_flag"
+                                                      "add_game_number"
                                                     ],
                                                     "additionalProperties": false,
-                                                    "description": "Sets a map's flag."
+                                                    "description": "Adds to one of the game's 32 numbers; it stops at the number's limits."
                                                   },
                                                   "else": {
                                                     "if": {
                                                       "required": [
-                                                        "clear_map_flag"
+                                                        "set_map_flag"
                                                       ]
                                                     },
                                                     "then": {
                                                       "type": "object",
                                                       "properties": {
-                                                        "clear_map_flag": {
+                                                        "set_map_flag": {
                                                           "$ref": "#/$defs/map_flag"
                                                         }
                                                       },
                                                       "required": [
-                                                        "clear_map_flag"
+                                                        "set_map_flag"
                                                       ],
                                                       "additionalProperties": false,
-                                                      "description": "Clears a map's flag."
+                                                      "description": "Sets a map's flag."
                                                     },
                                                     "else": {
-                                                      "not": {},
-                                                      "errorMessage": "No such step: a step is \"back\", \"close\" or an object whose first known key is say, say_then_close, ask, stage, set_var, add_var, give_item, take_item, show_item_received, give_money, take_money, if, open_shop, say_talk_line, set_game_flag, clear_game_flag, set_game_number, add_game_number, set_map_flag or clear_map_flag."
+                                                      "if": {
+                                                        "required": [
+                                                          "clear_map_flag"
+                                                        ]
+                                                      },
+                                                      "then": {
+                                                        "type": "object",
+                                                        "properties": {
+                                                          "clear_map_flag": {
+                                                            "$ref": "#/$defs/map_flag"
+                                                          }
+                                                        },
+                                                        "required": [
+                                                          "clear_map_flag"
+                                                        ],
+                                                        "additionalProperties": false,
+                                                        "description": "Clears a map's flag."
+                                                      },
+                                                      "else": {
+                                                        "not": {},
+                                                        "errorMessage": "No such step: a step is \"back\", \"close\" or an object whose first known key is say, say_then_close, ask, show_scene, stage, set_var, add_var, give_item, take_item, show_item_received, give_money, take_money, if, open_shop, say_talk_line, set_game_flag, clear_game_flag, set_game_number, add_game_number, set_map_flag or clear_map_flag."
+                                                      }
                                                     }
                                                   }
                                                 }

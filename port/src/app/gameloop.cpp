@@ -82,6 +82,7 @@
 #include "title/opening.hpp"
 #include "title/rushmovi.hpp"
 #include "title/title.hpp"
+#include "ui/node/scene_document.hpp"
 #include "wind.hpp"
 #include "world/grass.hpp"
 #include "world/vegetation.hpp"
@@ -233,6 +234,7 @@ int  g_town_event;
 int  g_town_dungeon;
 int  g_town_clock;
 std::optional<std::array<float, 4>> g_town_place;
+bool                                g_town_talk = false;
 std::string g_town_interior;
 bool g_dungeon_ura;
 DungeonOpen g_dungeon_open = DungeonOpen::None;
@@ -819,6 +821,10 @@ std::optional<std::array<float, 4>> GameTakeTownPlace() {
     return std::exchange(g_town_place, std::nullopt);
 }
 
+void GameSetTownTalk() { g_town_talk = true; }
+
+bool GameTakeTownTalk() { return std::exchange(g_town_talk, false); }
+
 void GameSetTownInterior(const char *name) {
     g_town_interior = name;
 }
@@ -1035,6 +1041,8 @@ int RunGame([[maybe_unused]] int argc, [[maybe_unused]] char **argv) {
     qol::Load();
     // After the items and fishing: a quest document names items, and counts catches.
     quest::LoadDocuments();
+    // After the quests, whose show_scene steps name the scenes (a scene missing is said when a quest shows it).
+    ui::node::LoadUiDocuments();
     combat::LoadActions();
     combat::monsters::LoadMonsters();
     // The packs' model files' changes to the motions, worked out while the game starts (docs/STANDARD_MOTIONS.md, "From packs").

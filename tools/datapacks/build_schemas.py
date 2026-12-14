@@ -1189,6 +1189,7 @@ STEP_OBJECT = chain([
     (["say_then_close"], obj({"say_then_close": {"$ref": "#/$defs/text_key"}, "args": ARGS}, ["say_then_close"], "A page that ends the conversation once read.")),
     (["say"], obj({"say": {"$ref": "#/$defs/text_key"}, "args": ARGS}, ["say"], "A page of text.")),
     (["ask"], obj({"ask": {"$ref": "#/$defs/text_key"}, "args": ARGS, "choices": {"type": "array", "items": {"$ref": "#/$defs/choice"}}}, ["ask", "choices"], "A question.")),
+    (["show_scene"], obj({"show_scene": {"description": "A ui_scene's ID (gameplay/ui/scenes/), shown in the conversation's place until it closes (Scene::ShowScene). docs/UI_FRAMEWORK.md, \"Scenes from packs\".", "type": "string"}, "then": {"$ref": "#/$defs/steps", "description": "Run once the scene closes, as a choice of the quest runs."}}, ["show_scene"], "Shows a UI scene.")),
     (["stage"], obj({"stage": {"$ref": "#/$defs/stage_name"}}, ["stage"], "Moves the quest on.")),
     (["add_var"], obj({"add_var": {"type": "string"}, "value": INT32}, ["add_var", "value"], "Adds to a quest number.")),
     (["set_var"], obj({"set_var": {"type": "string"}, "value": INT32}, ["set_var", "value"], "Sets a quest number.")),
@@ -1206,8 +1207,8 @@ STEP_OBJECT = chain([
     (["add_game_number"], obj({"add_game_number": {"$ref": "#/$defs/game_number"}}, ["add_game_number"], "Adds to one of the game's 32 numbers; it stops at the number's limits.")),
     (["set_map_flag"], obj({"set_map_flag": {"$ref": "#/$defs/map_flag"}}, ["set_map_flag"], "Sets a map's flag.")),
     (["clear_map_flag"], obj({"clear_map_flag": {"$ref": "#/$defs/map_flag"}}, ["clear_map_flag"], "Clears a map's flag.")),
-], {"not": {}, "errorMessage": "No such step: a step is \"back\", \"close\" or an object whose first known key is say, say_then_close, ask, stage, set_var, add_var, give_item, take_item, show_item_received, give_money, take_money, if, open_shop, say_talk_line, set_game_flag, clear_game_flag, set_game_number, add_game_number, set_map_flag or clear_map_flag."})
-STEP_VERBS = ["say", "say_then_close", "ask", "stage", "set_var", "add_var", "give_item", "take_item", "show_item_received", "give_money", "take_money", "if", "open_shop", "say_talk_line", "set_game_flag", "clear_game_flag", "set_game_number", "add_game_number", "set_map_flag", "clear_map_flag"]
+], {"not": {}, "errorMessage": "No such step: a step is \"back\", \"close\" or an object whose first known key is say, say_then_close, ask, show_scene, stage, set_var, add_var, give_item, take_item, show_item_received, give_money, take_money, if, open_shop, say_talk_line, set_game_flag, clear_game_flag, set_game_number, add_game_number, set_map_flag or clear_map_flag."})
+STEP_VERBS = ["say", "say_then_close", "ask", "show_scene", "stage", "set_var", "add_var", "give_item", "take_item", "show_item_received", "give_money", "take_money", "if", "open_shop", "say_talk_line", "set_game_flag", "clear_game_flag", "set_game_number", "add_game_number", "set_map_flag", "clear_map_flag"]
 BY_SPECIES = {"not": {}, "errorMessage": "fish_species counts by species alone (Parser::ParseCounter)"}
 NOT_SO = {"not": {}, "errorMessage": "cannot count fish_points so: it counts every catch's points (Parser::ParseCounter)"}
 QUEST_DEFS = {
@@ -1433,6 +1434,121 @@ add(gameplay(
                      "edge": {"description": "Where it has run out, 0 to 1, apart from thick.", "type": "number", "minimum": 0, "maximum": 1}},
                  "required": ["way", "thick", "edge"], "additionalProperties": False},
     }, ["picture", "region", "model"])}}, []))
+
+
+# ---- UI scenes and themes (port/src/ui/node/scene_document.cpp) ----
+
+def _numbers(count, description):
+    return {"description": description, "type": "array", "items": {"type": "number"}, "minItems": count, "maxItems": count}
+
+
+UI_DEFS = {
+    "ui_color": {"description": "A colour: one of the game's text colours by name, or 0-255 channels [r, g, b] or [r, g, b, a] (ColorAt).",
+                 "anyOf": [{"enum": ["white", "gold", "yellow", "blue", "green", "grey"]},
+                           {"type": "array", "items": {"type": "number", "minimum": 0, "maximum": 255}, "minItems": 3, "maxItems": 4}]},
+    "ui_margins": {"description": "One number for every side, or [left, top, right, bottom] (MarginsAt).",
+                   "anyOf": [{"type": "number"}, {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4}]},
+    "ui_picture": {"description": "One of retail's pictures by its name in the texture manager: retail:<name> (PictureAt).", "type": "string", "pattern": "^retail:.+$"},
+    "ui_action": {"description": "One action (ActionsAt): close the scene, open another in its place, set a quest's stage, set or clear a game flag (0 to 8191), play a sound by its theme name (menu_cursor, menu_confirm, menu_refuse).",
+                  "anyOf": [{"const": "close"},
+                            {"type": "object", "properties": {"open_scene": {"type": "string"}}, "required": ["open_scene"], "additionalProperties": False},
+                            {"type": "object", "properties": {"quest_stage": {"type": "object", "properties": {"quest": {"type": "string"}, "stage": {"type": "string"}},
+                                                                            "required": ["quest", "stage"], "additionalProperties": False}},
+                             "required": ["quest_stage"], "additionalProperties": False},
+                            {"type": "object", "properties": {"set_flag": {"type": "integer", "minimum": 0, "maximum": 8191}}, "required": ["set_flag"], "additionalProperties": False},
+                            {"type": "object", "properties": {"clear_flag": {"type": "integer", "minimum": 0, "maximum": 8191}}, "required": ["clear_flag"], "additionalProperties": False},
+                            {"type": "object", "properties": {"play_sound": {"type": "string"}}, "required": ["play_sound"], "additionalProperties": False}]},
+    "ui_actions": {"description": "An action, or a list run in order.", "anyOf": [{"$ref": "#/$defs/ui_action"}, {"type": "array", "items": {"$ref": "#/$defs/ui_action"}}]},
+    "ui_style": {"description": "A surface (StyleAt): a flat colour with a border, one of retail's window plates, a region of a retail picture as a nine-patch, or nothing; each with the margins its content keeps.",
+                 "type": "object",
+                 "properties": {
+                     "flat": {"type": "object", "properties": {"background": {"$ref": "#/$defs/ui_color"}, "border_color": {"$ref": "#/$defs/ui_color"}, "border": {"$ref": "#/$defs/ui_margins"}}, "additionalProperties": False},
+                     "retail_window": {"enum": ["blue_stone", "paper", "dark", "recessed"]},
+                     "picture": {"$ref": "#/$defs/ui_picture"},
+                     "region": _numbers(4, "The picture's region, x, y, width, height in texels; left out, all of it."),
+                     "patch": {"$ref": "#/$defs/ui_margins"},
+                     "tint": {"$ref": "#/$defs/ui_color"},
+                     "empty": {"description": "No surface, only margins.", "type": "boolean"},
+                     "margins": {"$ref": "#/$defs/ui_margins"}},
+                 "additionalProperties": False},
+    "ui_looks": {"description": "Looks under one theme type (ApplyLooks), each by name: colours (font_color...), constants (separation, row_height...), font sizes (font_size, a multiple of the font's own), fonts (a face of the game's), sounds (a theme sound name for an event: pressed, cursor...) and styles (panel, normal, hover, focus...).",
+                 "type": "object",
+                 "properties": {
+                     "colors": {"type": "object", "additionalProperties": {"$ref": "#/$defs/ui_color"}},
+                     "constants": {"type": "object", "additionalProperties": {"type": "number"}},
+                     "font_sizes": {"type": "object", "additionalProperties": {"type": "number", "exclusiveMinimum": 0}},
+                     "fonts": {"type": "object", "additionalProperties": {"enum": ["thin", "normal", "bold", "status", "title"]}},
+                     "sounds": {"type": "object", "additionalProperties": {"type": "string"}},
+                     "styles": {"type": "object", "additionalProperties": {"$ref": "#/$defs/ui_style"}}},
+                 "additionalProperties": False},
+    "ui_node": {"description": "A control (Builder::Build): its type, its place, its looks, its type's properties and its children, drawn after it in order.",
+                "type": "object",
+                "properties": {
+                    "type": {"enum": ["control", "panel", "color_rect", "label", "texture_rect", "nine_patch", "button", "plate_button", "progress_bar", "item_list",
+                                      "vbox", "hbox", "margin", "center", "panel_container", "grid", "scroll", "stone_banner", "divider", "menu_hand"]},
+                    "name": {"description": "Its name, for a path to it (\"board/choices/take\").", "type": "string"},
+                    "children": {"type": "array", "items": {"$ref": "#/$defs/ui_node"}},
+                    "preset": {"description": "Anchors from a preset; with size, it stands that big about its anchor.",
+                               "enum": ["top_left", "top_right", "bottom_left", "bottom_right", "center_top", "center_bottom", "center_left", "center_right",
+                                        "center", "full_rect", "top_wide", "bottom_wide", "left_wide", "right_wide"]},
+                    "size": _numbers(2, "Its size, with preset or position."),
+                    "offset": _numbers(2, "With preset: moves it by this much."),
+                    "position": _numbers(2, "Its top left from its parent's, with size."),
+                    "anchors": _numbers(4, "Its edges as shares of its parent's, left, top, right, bottom."),
+                    "offsets": {"$ref": "#/$defs/ui_margins"},
+                    "min_size": _numbers(2, "At least this big."),
+                    "size_flags": {"type": "object", "properties": {axis: {"type": "array", "items": {"enum": ["fill", "expand", "shrink_begin", "shrink_center", "shrink_end"]}} for axis in ("h", "v")}, "additionalProperties": False},
+                    "stretch_ratio": {"type": "number", "exclusiveMinimum": 0},
+                    "grow": {"type": "object", "properties": {axis: {"enum": ["begin", "end", "both"]} for axis in ("h", "v")}, "additionalProperties": False},
+                    "visible": {"type": "boolean"},
+                    "modulate": {"$ref": "#/$defs/ui_color"},
+                    "theme_type": {"description": "A theme type its looks are found under before its own (a variation).", "type": "string"},
+                    "clip": {"description": "Its children clipped to it.", "type": "boolean"},
+                    "filter": {"enum": ["nearest", "linear"]},
+                    "mouse": {"enum": ["stop", "pass", "ignore"]},
+                    "focus": {"description": "Whether it takes focus from the pad and the mouse.", "type": "boolean"},
+                    "focused": {"description": "Whether it has focus as the scene opens.", "type": "boolean"},
+                    "looks": {"$ref": "#/$defs/ui_looks"},
+                    "text": {"description": "A text's name in the document's text.", "type": "string"},
+                    "align": {"description": "A label's or button's text across (left, center, right); a box's children along it (begin, center, end).", "enum": ["left", "center", "right", "begin", "end"]},
+                    "valign": {"enum": ["top", "center", "bottom"]},
+                    "autowrap": {"type": "boolean"},
+                    "line_spacing": {"type": "number"},
+                    "picture": {"$ref": "#/$defs/ui_picture"},
+                    "region": _numbers(4, "The picture's region, x, y, width, height in texels."),
+                    "stretch": {"enum": ["scale", "keep", "keep_centered", "keep_aspect_centered"]},
+                    "expand": {"type": "boolean"},
+                    "patch": {"$ref": "#/$defs/ui_margins"},
+                    "draw_center": {"type": "boolean"},
+                    "color": {"$ref": "#/$defs/ui_color"},
+                    "min": {"type": "number"}, "max": {"type": "number"}, "value": {"type": "number"}, "vertical": {"type": "boolean"},
+                    "items": {"type": "array", "items": {"type": "object", "properties": {"text": {"type": "string"}, "disabled": {"type": "boolean"}, "on_activated": {"$ref": "#/$defs/ui_actions"}},
+                                                         "required": ["text"], "additionalProperties": False}},
+                    "select": {"type": "integer", "minimum": 0},
+                    "columns": {"type": "integer", "minimum": 1},
+                    "follow_focus": {"type": "boolean"},
+                    "plate": {"description": "A plate button's surface.", "enum": ["terracotta", "amber_gold", "stone_green", "slate_blue"]},
+                    "hand_offset": _numbers(2, "Where the hand stands from the focused control's top left."),
+                    "disabled": {"type": "boolean"},
+                    "on_pressed": {"$ref": "#/$defs/ui_actions"}},
+                "required": ["type"], "additionalProperties": False},
+}
+
+add(gameplay(
+    "ui_theme", "Noktus UI theme",
+    "gameplay/ui/themes/<id>.json: looks over the retail theme, by theme type (ParseTheme). A scene names one by its ID. docs/UI_FRAMEWORK.md, \"Scenes from packs\".",
+    {"id": {"description": "The theme's ID, in the pack's namespace.", "type": "string", "pattern": "^[a-z0-9_:]+$"},
+     "types": {"description": "Looks by theme type (Label, Button, Panel, ItemList, PlateButton, or a variation a scene's control names).", "type": "object", "additionalProperties": {"$ref": "#/$defs/ui_looks"}}},
+    ["id", "types"], defs=UI_DEFS))
+
+add(gameplay(
+    "ui_scene", "Noktus UI scene",
+    "gameplay/ui/scenes/<id>.json: a tree of controls with its texts and the actions its buttons and lists run (ParseScene, BuildScene). docs/UI_FRAMEWORK.md, \"Scenes from packs\".",
+    {"id": {"description": "The scene's ID, in the pack's namespace.", "type": "string", "pattern": "^[a-z0-9_:]+$"},
+     "theme": {"description": "A ui_theme's ID; left out, the port's screens' theme.", "type": "string"},
+     "text": {"description": "Each text's name and its English; its key is ui.<id>.<name>, ':' as '.'.", "type": "object", "additionalProperties": {"type": "string"}},
+     "root": {"$ref": "#/$defs/ui_node"}},
+    ["id", "root"], defs=UI_DEFS))
 
 
 # ---- the packs' own files ----
@@ -1862,6 +1978,8 @@ FILE_MATCH = {
     "fishing_places": [f"{G}fishing/places.json"],
     "fish_prizes": [f"{G}fishing/prizes.json"],
     "quest": [f"{G}quests/*.json"],
+    "ui_scene": [f"{G}ui/scenes/*.json"],
+    "ui_theme": [f"{G}ui/themes/*.json"],
     "georama_parts": [f"{G}georama/parts.json"],
     "georama_atla": [f"{G}georama/atla.json"],
     "wind": [f"{G}visuals/wind.json"],

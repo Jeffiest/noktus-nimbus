@@ -156,6 +156,7 @@ steps when not, and the steps after it either way.
 |---|---|
 | `{"say": "name", "args": [...]}` | A page of text. |
 | `{"say_then_close": "name", "args": [...]}` | A page that ends the conversation once read. |
+| `{"show_scene": "pack:board", "then": [...]}` | A UI scene (a pack's `ui_scene`, docs/UI_FRAMEWORK.md, "Scenes from packs") in the conversation's place, run by the pad and the mouse until it closes; then `then` runs, as a choice of the quest does, and the page under it shows. A scene that isn't there is passed over, said in the log. |
 | `{"ask": "name", "args": [...], "choices": [{"label": "name", "color": "grey", "steps": [...]}]}` | A question; each choice runs its steps as a choice of the quest. |
 | `"back"`, `"close"` | Back a page, or end the conversation; the pages said before it are pushed first, and the steps after it are not run. `say_then_close` ends after a page. |
 | `{"stage": "asked"}` | Moves the quest on. |

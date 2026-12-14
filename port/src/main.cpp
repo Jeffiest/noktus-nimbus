@@ -92,6 +92,7 @@ struct Options {
     const char  *town_dungeon = nullptr;
     const char  *town_clock = nullptr;
     const char  *town_place = nullptr;
+    bool         town_talk = false;
     const char  *town_interior = nullptr;
     bool         dungeon_ura = false;
     const char  *dungeon_open = nullptr;
@@ -154,6 +155,8 @@ Options g_options;
                  "  --town-dungeon N   enter dungeon N (0-6) once a town walks, at its floor select (DC_TOWN_DUNGEON)\n"
                  "  --town-clock H     set the town's clock to hour H (0-23) once it walks (DC_TOWN_CLOCK)\n"
                  "  --town-place X,Y,Z[,TURN]  put the player there once the town walks (DC_TOWN_PLACE)\n"
+                 "  --town-talk        stand the player before the nearest villager once the town walks, so Cross\n"
+                 "                     talks (DC_TOWN_TALK=1)\n"
                  "  --town-interior N  enter the town's interior N (i01h01) once it walks (DC_TOWN_INTERIOR)\n"
                  "  --dungeon-ura      swap to the floor's back side once the dungeon plays, at its entrance\n"
                  "  --dungeon-open X   once a floor plays, open the nearest atla or chest (DC_DUNGEON_OPEN)\n",
@@ -214,6 +217,8 @@ Options ParseOptions(int argc, const char **argv) {
             options.town_clock = value();
         } else if (arg == "--town-place") {
             options.town_place = value();
+        } else if (arg == "--town-talk") {
+            options.town_talk = true;
         } else if (arg == "--town-interior") {
             options.town_interior = value();
         } else if (arg == "--dungeon-ura") {
@@ -519,6 +524,9 @@ int Run(int argc, const char **argv) {
     if (options.town_place != nullptr && *options.town_place != '\0' && !GameSetTownPlace(options.town_place)) {
         std::fprintf(stderr, "bad --town-place: %s\n", options.town_place);
         std::exit(kExitUsage);
+    }
+    if (const char *talk = std::getenv("DC_TOWN_TALK"); options.town_talk || (talk != nullptr && *talk != '\0' && std::string_view(talk) != "0")) {
+        GameSetTownTalk();
     }
     if (options.town_interior == nullptr) {
         options.town_interior = std::getenv("DC_TOWN_INTERIOR");

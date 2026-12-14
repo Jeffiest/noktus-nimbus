@@ -50,6 +50,11 @@ bool DialogNpcSpeaking();
 void DialogNpcShowWindow();
 
 /**
+ * Draws the UI scene a page shows in the window's place, if one is up (Scene::ShowScene); beside EditMes1's own drawing.
+ */
+void DialogNpcDraw();
+
+/**
  * Line message of the town's villager message file (the one EditMes1 reads the villagers' own
  * conversations from, even while the framework's window has it), as GameTextDecode writes it;
  * empty where it has none.

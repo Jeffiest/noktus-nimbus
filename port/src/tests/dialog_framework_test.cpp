@@ -170,6 +170,57 @@ TEST_F(DialogFramework, TalkHandsBackToTheHost) {
     EXPECT_EQ(dialog::TakeSessionEnd(), dialog::SessionEnd::None);
 }
 
+TEST_F(DialogFramework, AScenePageTakesNoWindowInputAndGoesBackWhenFinished) {
+    std::vector<std::string> ran;
+    dialog::RegisterOptionProvider([&](const dialog::NpcContext &, std::vector<dialog::ChoiceItem> &out) {
+        dialog::ChoiceItem board = Item("Board");
+        board.on_select = [&](dialog::ISessionController &session) {
+            session.PushScene("pack:board", [&](dialog::ISessionController &after) {
+                ran.emplace_back("after");
+                after.PushRawMessage("Thanks");
+            });
+        };
+        out.push_back(std::move(board));
+    });
+    ASSERT_TRUE(dialog::TryInterceptOpen(Villager(), {}));
+    ASSERT_TRUE(dialog::InputMoveDown());
+    ASSERT_TRUE(dialog::InputConfirm());
+
+    EXPECT_EQ(View().scene, "pack:board");
+    EXPECT_FALSE(dialog::InputMoveDown()) << "the scene takes the pad itself";
+    EXPECT_FALSE(dialog::InputConfirm());
+    EXPECT_FALSE(dialog::InputCancel());
+    EXPECT_TRUE(dialog::IsSessionActive());
+    EXPECT_TRUE(ran.empty());
+
+    dialog::FinishScene();
+    EXPECT_EQ(ran, std::vector<std::string>{"after"});
+    EXPECT_TRUE(View().scene.empty());
+    EXPECT_EQ(View().current_slice.wrapped_markup_lines, (std::vector<std::string>{"Thanks"})) << "what after pushed, over the hub";
+    ASSERT_TRUE(dialog::InputConfirm());
+    EXPECT_EQ(View().formatted_choice_labels, (std::vector<std::string>{"Talk", "Board", "Never mind"})) << "back to the hub";
+}
+
+TEST_F(DialogFramework, FinishingWithNoSceneOnTopDoesNothingAndAfterMayEndTheSession) {
+    dialog::RegisterOptionProvider([](const dialog::NpcContext &, std::vector<dialog::ChoiceItem> &out) {
+        dialog::ChoiceItem board = Item("Board");
+        board.on_select = [](dialog::ISessionController &session) {
+            session.PushScene("pack:board", [](dialog::ISessionController &after) { after.Close(); });
+        };
+        out.push_back(std::move(board));
+    });
+    ASSERT_TRUE(dialog::TryInterceptOpen(Villager(), {}));
+    dialog::FinishScene();
+    EXPECT_TRUE(dialog::IsSessionActive()) << "no scene on top: nothing to finish";
+
+    ASSERT_TRUE(dialog::InputMoveDown());
+    ASSERT_TRUE(dialog::InputConfirm());
+    ASSERT_EQ(View().scene, "pack:board");
+    dialog::FinishScene();
+    EXPECT_FALSE(dialog::IsSessionActive()) << "what the scene was pushed with closed it";
+    EXPECT_EQ(dialog::TakeSessionEnd(), dialog::SessionEnd::Closed);
+}
+
 TEST_F(DialogFramework, NeverMindAndCancelClose) {
     dialog::RegisterOptionProvider([](const dialog::NpcContext &, std::vector<dialog::ChoiceItem> &out) {
         out.push_back(Item("Quest"));

@@ -8,6 +8,12 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
 
 ## Unreleased
 
+### Added
+
+- Mods: a quest can show a pack's own UI scene in a conversation (a notice board, a menu), drawn in the game's own look, chosen with
+  the pad or the mouse; its buttons and lists can move quests on, set flags, play sounds and open other scenes, and a UI theme of the
+  pack's own can restyle its scenes. docs/UI_FRAMEWORK.md, "Scenes from packs".
+
 ### Changed
 
 - Rivers and lakes no longer show the old water texture's tiles and seams on their surface: they keep its colour, with the new water's own

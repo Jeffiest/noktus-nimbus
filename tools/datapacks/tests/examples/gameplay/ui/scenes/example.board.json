@@ -1,0 +1,17 @@
+{
+  "schema_version": 2, "kind": "ui_scene", "id": "example:board", "theme": "example:dark",
+  "text": { "title": "Notice Board", "take": "Take it", "leave": "Leave" },
+  "root": {
+    "type": "panel", "name": "board", "preset": "center", "size": [300, 200],
+    "looks": { "styles": { "panel": { "retail_window": "paper", "margins": 12 } } },
+    "children": [
+      { "type": "label", "name": "title", "text": "title", "position": [20, 10], "align": "center" },
+      { "type": "vbox", "name": "choices", "position": [20, 60], "size": [260, 100], "children": [
+        { "type": "plate_button", "name": "take", "text": "take", "plate": "amber_gold", "focused": true,
+          "on_pressed": [{ "quest_stage": { "quest": "example:notice", "stage": "taken" } }, { "set_flag": 12 }, "close"] },
+        { "type": "button", "name": "leave", "text": "leave", "on_pressed": [{ "play_sound": "menu_refuse" }, { "open_scene": "example:board" }] }
+      ] },
+      { "type": "menu_hand", "hand_offset": [-34, 3] }
+    ]
+  }
+}

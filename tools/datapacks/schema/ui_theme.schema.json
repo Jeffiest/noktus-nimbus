@@ -1,0 +1,194 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/SirFancyBacon/noktus-nimbus/main/tools/datapacks/schema/ui_theme.schema.json",
+  "title": "Noktus UI theme",
+  "description": "gameplay/ui/themes/<id>.json: looks over the retail theme, by theme type (ParseTheme). A scene names one by its ID. docs/UI_FRAMEWORK.md, \"Scenes from packs\".",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "$ref": "#/$defs/schema_version_2"
+    },
+    "kind": {
+      "description": "Must be ui_theme (native_config::Read, ReadEach).",
+      "const": "ui_theme"
+    },
+    "id": {
+      "description": "The theme's ID, in the pack's namespace.",
+      "type": "string",
+      "pattern": "^[a-z0-9_:]+$",
+      "patternErrorMessage": "Should be the theme's ID, in the pack's namespace."
+    },
+    "types": {
+      "description": "Looks by theme type (Label, Button, Panel, ItemList, PlateButton, or a variation a scene's control names).",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/ui_looks"
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "kind",
+    "id",
+    "types"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "schema_version_2": {
+      "description": "The kind's schema version, 2 for every kind today (native_config::Kind, port/src/platform/native_config.hpp). A document of an older version is brought up to it as it is read; one of a later version is refused, saying so, and the next document is tried (docs/DOCUMENTS.md, \"Versions\").",
+      "const": 2
+    },
+    "ui_color": {
+      "description": "A colour: one of the game's text colours by name, or 0-255 channels [r, g, b] or [r, g, b, a] (ColorAt).",
+      "anyOf": [
+        {
+          "enum": [
+            "white",
+            "gold",
+            "yellow",
+            "blue",
+            "green",
+            "grey"
+          ]
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 255
+          },
+          "minItems": 3,
+          "maxItems": 4
+        }
+      ]
+    },
+    "ui_looks": {
+      "description": "Looks under one theme type (ApplyLooks), each by name: colours (font_color...), constants (separation, row_height...), font sizes (font_size, a multiple of the font's own), fonts (a face of the game's), sounds (a theme sound name for an event: pressed, cursor...) and styles (panel, normal, hover, focus...).",
+      "type": "object",
+      "properties": {
+        "colors": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/ui_color"
+          }
+        },
+        "constants": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          }
+        },
+        "font_sizes": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          }
+        },
+        "fonts": {
+          "type": "object",
+          "additionalProperties": {
+            "enum": [
+              "thin",
+              "normal",
+              "bold",
+              "status",
+              "title"
+            ]
+          }
+        },
+        "sounds": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "styles": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/ui_style"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "ui_margins": {
+      "description": "One number for every side, or [left, top, right, bottom] (MarginsAt).",
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4,
+          "maxItems": 4
+        }
+      ]
+    },
+    "ui_picture": {
+      "description": "One of retail's pictures by its name in the texture manager: retail:<name> (PictureAt).",
+      "type": "string",
+      "pattern": "^retail:.+$",
+      "patternErrorMessage": "Should be one of retail's pictures by its name in the texture manager: retail:<name> (PictureAt)."
+    },
+    "ui_style": {
+      "description": "A surface (StyleAt): a flat colour with a border, one of retail's window plates, a region of a retail picture as a nine-patch, or nothing; each with the margins its content keeps.",
+      "type": "object",
+      "properties": {
+        "flat": {
+          "type": "object",
+          "properties": {
+            "background": {
+              "$ref": "#/$defs/ui_color"
+            },
+            "border_color": {
+              "$ref": "#/$defs/ui_color"
+            },
+            "border": {
+              "$ref": "#/$defs/ui_margins"
+            }
+          },
+          "additionalProperties": false
+        },
+        "retail_window": {
+          "enum": [
+            "blue_stone",
+            "paper",
+            "dark",
+            "recessed"
+          ]
+        },
+        "picture": {
+          "$ref": "#/$defs/ui_picture"
+        },
+        "region": {
+          "description": "The picture's region, x, y, width, height in texels; left out, all of it.",
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4,
+          "maxItems": 4
+        },
+        "patch": {
+          "$ref": "#/$defs/ui_margins"
+        },
+        "tint": {
+          "$ref": "#/$defs/ui_color"
+        },
+        "empty": {
+          "description": "No surface, only margins.",
+          "type": "boolean"
+        },
+        "margins": {
+          "$ref": "#/$defs/ui_margins"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

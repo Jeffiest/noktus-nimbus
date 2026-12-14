@@ -275,6 +275,11 @@ public:
      * A page of text, as Say says it, that ends the conversation once read.
      */
     void SayThenClose(Text text, std::vector<std::string> args = {});
+    /**
+     * Shows a UI scene (a pack's ui_scene) in the conversation's place until it closes; then `then` runs as a choice of the quest does,
+     * and the page under it shows.
+     */
+    void ShowScene(std::string_view scene_id, SceneFn then = {});
 
     dialog::ISessionController &Session() const { return *session; }
 
@@ -466,6 +471,12 @@ const Progress   *FindProgress(std::string_view id);
  * counts as it happens: fishing's catches). False for a quest that isn't registered.
  */
 bool ChangeVar(std::string_view quest, std::string_view name, const std::function<int(int)> &change);
+
+/**
+ * Moves a registered quest to one of its stages from outside its rules and choices (a UI scene's action). False for a quest that isn't
+ * registered or a stage it doesn't have, which changes nothing.
+ */
+bool ChangeStage(std::string_view quest, std::string_view stage);
 
 /**
  * The game quests act on; until it is set, rules and choices do nothing.

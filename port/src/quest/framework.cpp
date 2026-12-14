@@ -172,6 +172,14 @@ void Scene::SayThenClose(Text text, std::vector<std::string> args) {
     session->PushClosingMessage(Localized(text), std::move(args));
 }
 
+void Scene::ShowScene(std::string_view scene_id, SceneFn then) {
+    session->PushScene(scene_id, [quest_id = QuestId(), then = std::move(then)](dialog::ISessionController &after) {
+        if (then) {
+            RunScene(quest_id, then, after);
+        }
+    });
+}
+
 void Scene::Back() { session->PopPage(); }
 
 void Scene::Close() { session->Close(); }
@@ -374,6 +382,15 @@ bool ChangeVar(std::string_view quest, std::string_view name, const std::functio
     }
     int &value = entry->progress.vars[std::string(name)];
     value = change(value);
+    return true;
+}
+
+bool ChangeStage(std::string_view quest, std::string_view stage) {
+    Entry *entry = FindEntry(quest);
+    if (entry == nullptr || !entry->quest.HasStage(stage)) {
+        return false;
+    }
+    entry->progress.stage = std::string(stage);
     return true;
 }
 

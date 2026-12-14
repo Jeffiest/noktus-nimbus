@@ -2059,6 +2059,38 @@ int EditLoop() {
             MainCamera.SetFollow(at[0], 14.0f + at[1], at[2]);
             MainCamera.Step(-1);
         }
+        if (app::GameTakeTownTalk()) {
+            // Four units before the nearest villager, along the way it faces (EdSearchNearNPC's reach and facing), facing it.
+            sceVu0FVECTOR from;
+            Chara->GetPosition(from);
+            int   nearest = -1;
+            float nearest_distance = 0.0f;
+            for (int i = 0; i < 10; i++) {
+                if (EdVillager[i].villager_id < 0 || EdVillager[i].initialized == 0 || EdVillager[i].draw_enabled == 0) {
+                    continue;
+                }
+                sceVu0FVECTOR at;
+                EdVillager[i].GetPosition(at);
+                const float distance = std::hypot(at[0] - from[0], at[2] - from[2]);
+                if (nearest < 0 || distance < nearest_distance) {
+                    nearest = i;
+                    nearest_distance = distance;
+                }
+            }
+            if (nearest >= 0) {
+                sceVu0FVECTOR at;
+                sceVu0FVECTOR turn;
+                EdVillager[nearest].GetPosition(at);
+                EdVillager[nearest].GetRotation(turn);
+                sceVu0FVECTOR stand = {at[0] + 4.0f * std::sin(turn[1]), at[1], at[2] + 4.0f * std::cos(turn[1]), 1.0f};
+                Chara->SetPosition(stand);
+                Chara->SetRotation(0.0f, std::atan2(at[0] - stand[0], at[2] - stand[2]), 0.0f);
+                MainCamera.SetFollow(stand[0], 14.0f + stand[1], stand[2]);
+                MainCamera.Step(-1);
+            } else {
+                std::fprintf(stderr, "--town-talk: no villager here\n");
+            }
+        }
         if (std::string interior = app::GameTakeTownInterior(); !interior.empty()) {
             GotoInterior(interior.data(), 0, 0, nullptr, -1);
         }
@@ -2886,6 +2918,8 @@ void EditMainDraw() {
         if (mes_mode == ED_MODE_TALK || mes_mode == ED_MODE_FISHING || mes_mode == ED_MODE_EVENT || mes_mode == ED_MODE_GEORAMA) {
             TexManager.ReloadTexture(Vif1Packet, EditMes1.tex_block);
             EditMes1.DrawMesWin();
+            // A UI scene a conversation shows in the window's place (dialog/npc.cpp).
+            dialog::DialogNpcDraw();
 
             if (GameMode == ED_MODE_EVENT) {
                 EditEventMes1.DrawMesWin();

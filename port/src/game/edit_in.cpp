@@ -25,6 +25,7 @@
 #include "dataalloc.hpp"
 #include "dataread.hpp"
 #include "dataset.hpp"
+#include "dialog/npc.hpp"
 #include "dispctrl.hpp"
 #include "ebattle.hpp"
 #include "edit.hpp"
@@ -1057,6 +1058,8 @@ void MainDraw() {
     if (GameMode == EdInMode::TALK || GameMode == EdInMode::EVENT) {
         TexManager.ReloadTexture(Vif1Packet, EditMes1.tex_block);
         EditMes1.DrawMesWin();
+        // A UI scene a conversation shows in the window's place (dialog/npc.cpp).
+        dialog::DialogNpcDraw();
 
         if (GameMode == EdInMode::EVENT) {
             EditEventMes1.DrawMesWin();

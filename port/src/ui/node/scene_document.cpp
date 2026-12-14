@@ -1,0 +1,790 @@
+// nlohmann/json before the game headers, whose one-letter macros it cannot stand.
+#include <nlohmann/json.hpp>
+
+#include "ui/node/scene_document.hpp"
+
+#include <algorithm>
+#include <array>
+#include <format>
+#include <map>
+#include <ranges>
+#include <stdexcept>
+#include <utility>
+
+#include "data/data_read.hpp"
+#include "localize/localize.hpp"
+#include "platform/datapacks.hpp"
+#include "platform/native_config.hpp"
+#include "platform/vfs.hpp"
+#include "ui/node/containers.hpp"
+#include "ui/node/game_font.hpp"
+#include "ui/node/render_canvas.hpp"
+#include "ui/node/retail.hpp"
+#include "ui/node/widgets.hpp"
+
+namespace dc::ui::node {
+
+using namespace dc::platform;
+
+struct SceneDocument {
+    std::string id;
+    std::string theme; /**< A ui_theme's ID; empty for the port's screens' theme. */
+    nlohmann::json root;
+    std::map<std::string, std::pair<std::string, std::string>, std::less<>> texts; /**< Name: its key and its English. */
+};
+
+namespace {
+
+using Json = nlohmann::json;
+
+constexpr native_config::Kind kSceneKind{.name = "ui_scene"};
+constexpr native_config::Kind kThemeKind{.name = "ui_theme"};
+constexpr std::string_view    kScenes = "gameplay/ui/scenes/";
+constexpr std::string_view    kThemes = "gameplay/ui/themes/";
+
+std::map<std::string, std::shared_ptr<const SceneDocument>, std::less<>> g_scenes;
+std::map<std::string, std::shared_ptr<const Theme>, std::less<>>         g_themes;
+
+[[noreturn]] void Fail(const std::string &where, std::string_view message) { throw std::runtime_error(std::format("{}: {}", where, message)); }
+
+const Json &Member(const Json &object, std::string_view name, const std::string &where) {
+    const auto found = object.find(name);
+    if (found == object.end()) {
+        Fail(where, std::format("no {}", name));
+    }
+    return *found;
+}
+
+const Json *Optional(const Json &object, std::string_view name) {
+    const auto found = object.find(name);
+    return found == object.end() ? nullptr : &*found;
+}
+
+std::string String(const Json &value, const std::string &where) {
+    if (!value.is_string()) {
+        Fail(where, "is not a string");
+    }
+    return value.get<std::string>();
+}
+
+float Number(const Json &value, const std::string &where) {
+    if (!value.is_number()) {
+        Fail(where, "is not a number");
+    }
+    return value.get<float>();
+}
+
+bool Bool(const Json &value, const std::string &where) {
+    if (!value.is_boolean()) {
+        Fail(where, "is not true or false");
+    }
+    return value.get<bool>();
+}
+
+template <std::size_t N>
+std::array<float, N> Numbers(const Json &value, const std::string &where) {
+    if (!value.is_array() || value.size() != N) {
+        Fail(where, std::format("is not a list of {} numbers", N));
+    }
+    std::array<float, N> out{};
+    for (std::size_t i = 0; i < N; i++) {
+        out[i] = Number(value[i], std::format("{}[{}]", where, i));
+    }
+    return out;
+}
+
+Vec2 VecAt(const Json &value, const std::string &where) {
+    const auto pair = Numbers<2>(value, where);
+    return {pair[0], pair[1]};
+}
+
+Rect2 RectAt(const Json &value, const std::string &where) {
+    const auto four = Numbers<4>(value, where);
+    return {four[0], four[1], four[2], four[3]};
+}
+
+Margins MarginsAt(const Json &value, const std::string &where) {
+    if (value.is_number()) {
+        const float all = Number(value, where);
+        return {all, all, all, all};
+    }
+    const auto four = Numbers<4>(value, where);
+    return {four[0], four[1], four[2], four[3]};
+}
+
+// A colour: one of the game's text colours by name, or 0-255 channels, [r, g, b] or [r, g, b, a].
+Color ColorAt(const Json &value, const std::string &where) {
+    if (value.is_string()) {
+        static constexpr std::array<std::pair<std::string_view, u32>, 6> kNamed = {{
+            {"white", ColorWhite},
+            {"gold", ColorGold},
+            {"yellow", ColorYellow},
+            {"blue", ColorBlue},
+            {"green", ColorGreen},
+            {"grey", ColorGrey},
+        }};
+        const std::string name = String(value, where);
+        const auto        found = std::ranges::find(kNamed, name, &std::pair<std::string_view, u32>::first);
+        if (found == kNamed.end()) {
+            Fail(where, std::format("no colour is called {}", name));
+        }
+        return GameTextColor(found->second);
+    }
+    if (!value.is_array() || (value.size() != 3 && value.size() != 4)) {
+        Fail(where, "is not a colour's name or [r, g, b] or [r, g, b, a] from 0 to 255");
+    }
+    std::array<float, 4> channels = {255.0f, 255.0f, 255.0f, 255.0f};
+    for (std::size_t i = 0; i < value.size(); i++) {
+        const float channel = Number(value[i], std::format("{}[{}]", where, i));
+        if (channel < 0.0f || channel > 255.0f) {
+            Fail(where, "has a channel outside 0 to 255");
+        }
+        channels[i] = channel;
+    }
+    return {channels[0] / 255.0f, channels[1] / 255.0f, channels[2] / 255.0f, channels[3] / 255.0f};
+}
+
+template <typename T>
+T Named(const Json &value, const std::string &where, std::initializer_list<std::pair<std::string_view, T>> names) {
+    const std::string name = String(value, where);
+    for (const auto &[key, result] : names) {
+        if (key == name) {
+            return result;
+        }
+    }
+    Fail(where, std::format("can't be {}", name));
+}
+
+// A retail picture by its name in the texture manager, "retail:gaiji".
+TextureRef PictureAt(const Json &value, const std::string &where) {
+    const std::string name = String(value, where);
+    if (!name.starts_with("retail:") || name.size() == 7) {
+        Fail(where, "is not a retail picture (\"retail:<name>\")");
+    }
+    return MenuPicture(std::string_view(name).substr(7));
+}
+
+std::shared_ptr<const Font> FontAt(const Json &value, const std::string &where) {
+    const FontWeight weight = Named<FontWeight>(value, where,
+                                                {{"thin", FontWeight::Thin},
+                                                 {"normal", FontWeight::Normal},
+                                                 {"bold", FontWeight::Bold},
+                                                 {"status", FontWeight::Status},
+                                                 {"title", FontWeight::Title}});
+    return std::make_shared<GameFont>(weight, true);
+}
+
+std::shared_ptr<const StyleBox> StyleAt(const Json &value, const std::string &where) {
+    if (!value.is_object() || value.size() < 1) {
+        Fail(where, "is not a style (flat, retail_window, picture or empty)");
+    }
+    native_config::NoteUnknown(value, {"flat", "retail_window", "picture", "region", "patch", "tint", "empty", "margins"}, where + ".");
+    if (std::ranges::count_if(std::array{"flat", "retail_window", "picture", "empty"}, [&](const char *kind) { return value.contains(kind); }) > 1) {
+        Fail(where, "is more than one kind of style (flat, retail_window, picture or empty)");
+    }
+    const Json *margins = Optional(value, "margins");
+    const auto  with_margins = [&](auto box) {
+        if (margins != nullptr) {
+            box->content_margins = MarginsAt(*margins, where + ".margins");
+        }
+        return box;
+    };
+    if (const Json *flat = Optional(value, "flat")) {
+        auto box = std::make_shared<StyleBoxFlat>();
+        native_config::NoteUnknown(*flat, {"background", "border_color", "border"}, where + ".flat.");
+        if (const Json *background = Optional(*flat, "background")) {
+            box->background = ColorAt(*background, where + ".flat.background");
+        }
+        if (const Json *border_color = Optional(*flat, "border_color")) {
+            box->border_color = ColorAt(*border_color, where + ".flat.border_color");
+        }
+        if (const Json *border = Optional(*flat, "border")) {
+            box->border = MarginsAt(*border, where + ".flat.border");
+        }
+        return with_margins(box);
+    }
+    if (const Json *window = Optional(value, "retail_window")) {
+        const WindowPreset preset = Named<WindowPreset>(*window, where + ".retail_window",
+                                                        {{"blue_stone", WindowPreset::BlueStone},
+                                                         {"paper", WindowPreset::Paper},
+                                                         {"dark", WindowPreset::DarkTranslucent},
+                                                         {"recessed", WindowPreset::Recessed}});
+        return with_margins(std::make_shared<RetailWindowBox>(preset));
+    }
+    if (const Json *picture = Optional(value, "picture")) {
+        auto box = std::make_shared<StyleBoxTexture>();
+        box->texture = PictureAt(*picture, where + ".picture");
+        if (const Json *region = Optional(value, "region")) {
+            box->region = RectAt(*region, where + ".region");
+        }
+        if (const Json *patch = Optional(value, "patch")) {
+            box->patch = MarginsAt(*patch, where + ".patch");
+        }
+        if (const Json *tint = Optional(value, "tint")) {
+            box->tint = ColorAt(*tint, where + ".tint");
+        }
+        return with_margins(box);
+    }
+    if (Optional(value, "empty") != nullptr) {
+        return with_margins(std::make_shared<StyleBoxEmpty>());
+    }
+    Fail(where, "is not a style (flat, retail_window, picture or empty)");
+}
+
+// Looks under one theme type: colours, constants, font sizes, fonts, sounds and styles by name.
+void ApplyLooks(Theme &theme, std::string_view type, const Json &looks, const std::string &where) {
+    if (!looks.is_object()) {
+        Fail(where, "is not an object of looks");
+    }
+    native_config::NoteUnknown(looks, {"colors", "constants", "font_sizes", "fonts", "sounds", "styles"}, where + ".");
+    const auto each = [&](std::string_view group, const auto &apply) {
+        if (const Json *entries = Optional(looks, group)) {
+            if (!entries->is_object()) {
+                Fail(std::format("{}.{}", where, group), "is not an object");
+            }
+            for (const auto &[name, value] : entries->items()) {
+                apply(name, value, std::format("{}.{}.{}", where, group, name));
+            }
+        }
+    };
+    each("colors", [&](const std::string &name, const Json &value, const std::string &at) { theme.SetColor(type, name, ColorAt(value, at)); });
+    each("constants", [&](const std::string &name, const Json &value, const std::string &at) { theme.SetConstant(type, name, Number(value, at)); });
+    each("font_sizes", [&](const std::string &name, const Json &value, const std::string &at) { theme.SetFontSize(type, name, Number(value, at)); });
+    each("fonts", [&](const std::string &name, const Json &value, const std::string &at) { theme.SetFont(type, name, FontAt(value, at)); });
+    each("sounds", [&](const std::string &name, const Json &value, const std::string &at) { theme.SetSound(type, name, String(value, at)); });
+    each("styles", [&](const std::string &name, const Json &value, const std::string &at) { theme.SetStyleBox(type, name, StyleAt(value, at)); });
+}
+
+// The actions a button or a list's row runs, in order.
+SceneAction ActionsAt(const Json &value, const std::string &where) {
+    std::vector<SceneAction> actions;
+    const Json               list = value.is_array() ? value : Json::array({value});
+    for (std::size_t i = 0; i < list.size(); i++) {
+        const Json       &action = list[i];
+        const std::string at = std::format("{}[{}]", where, i);
+        if (action == "close") {
+            actions.emplace_back([](SceneActions &host) { host.Close(); });
+            continue;
+        }
+        if (!action.is_object() || action.size() != 1) {
+            Fail(at, "is not an action (\"close\", open_scene, quest_stage, set_flag, clear_flag or play_sound)");
+        }
+        if (const Json *open = Optional(action, "open_scene")) {
+            actions.emplace_back([id = String(*open, at + ".open_scene")](SceneActions &host) { host.OpenScene(id); });
+        } else if (const Json *stage = Optional(action, "quest_stage")) {
+            const std::string quest = String(Member(*stage, "quest", at + ".quest_stage"), at + ".quest_stage.quest");
+            const std::string name = String(Member(*stage, "stage", at + ".quest_stage"), at + ".quest_stage.stage");
+            actions.emplace_back([quest, name](SceneActions &host) { host.SetQuestStage(quest, name); });
+        } else if (const Json *set = Optional(action, "set_flag"); set != nullptr || Optional(action, "clear_flag") != nullptr) {
+            const bool  on = set != nullptr;
+            const float flag = Number(on ? *set : action["clear_flag"], at);
+            if (flag < 0.0f || flag >= 256.0f * 32.0f || flag != static_cast<float>(static_cast<int>(flag))) {
+                Fail(at, "names no game flag (0 to 8191)");
+            }
+            actions.emplace_back([flag = static_cast<int>(flag), on](SceneActions &host) { host.SetGameFlag(flag, on); });
+        } else if (const Json *sound = Optional(action, "play_sound")) {
+            actions.emplace_back([name = String(*sound, at + ".play_sound")](SceneActions &host) { host.PlaySound(name); });
+        } else {
+            Fail(at, "is not an action (\"close\", open_scene, quest_stage, set_flag, clear_flag or play_sound)");
+        }
+    }
+    return [actions = std::move(actions)](SceneActions &host) {
+        for (const SceneAction &action : actions) {
+            action(host);
+        }
+    };
+}
+
+struct Builder {
+    const SceneDocument &scene;
+    SceneActions        &actions;
+    Control            **focus;
+
+    std::string Text(const Json &value, const std::string &where) const {
+        const std::string name = String(value, where);
+        const auto        found = scene.texts.find(name);
+        if (found == scene.texts.end()) {
+            Fail(where, std::format("no text called {}", name));
+        }
+        return localize::LocalizeText(found->second.first, found->second.second);
+    }
+
+    // Connects a signal to the actions a document names for it; the host outlives the tree.
+    void Connect(Signal<> &signal, const Json &value, const std::string &where) const {
+        signal.Connect([run = ActionsAt(value, where), &host = actions] { run(host); });
+    }
+
+    static std::unique_ptr<Control> Make(const std::string &type, const std::string &where) {
+        static const std::map<std::string, std::function<std::unique_ptr<Control>()>, std::less<>> kTypes = {
+            {"control", [] { return std::make_unique<Control>(); }},
+            {"panel", [] { return std::make_unique<Panel>(); }},
+            {"color_rect", [] { return std::make_unique<ColorRect>(); }},
+            {"label", [] { return std::make_unique<Label>(); }},
+            {"texture_rect", [] { return std::make_unique<TextureRect>(); }},
+            {"nine_patch", [] { return std::make_unique<NinePatchRect>(); }},
+            {"button", [] { return std::make_unique<Button>(); }},
+            {"plate_button", [] { return std::make_unique<PlateButton>(); }},
+            {"progress_bar", [] { return std::make_unique<ProgressBar>(); }},
+            {"item_list", [] { return std::make_unique<ItemList>(); }},
+            {"vbox", [] { return std::make_unique<VBoxContainer>(); }},
+            {"hbox", [] { return std::make_unique<HBoxContainer>(); }},
+            {"margin", [] { return std::make_unique<MarginContainer>(); }},
+            {"center", [] { return std::make_unique<CenterContainer>(); }},
+            {"panel_container", [] { return std::make_unique<PanelContainer>(); }},
+            {"grid", [] { return std::make_unique<GridContainer>(); }},
+            {"scroll", [] { return std::make_unique<ScrollContainer>(); }},
+            {"stone_banner", [] { return std::make_unique<StoneBanner>(); }},
+            {"divider", [] { return std::make_unique<RetailDivider>(); }},
+            {"menu_hand", [] { return std::make_unique<MenuHand>(); }},
+        };
+        const auto found = kTypes.find(type);
+        if (found == kTypes.end()) {
+            Fail(where + ".type", std::format("no control type is called {}", type));
+        }
+        return found->second();
+    }
+
+    void Place(Control &control, const Json &node, const std::string &where) const {
+        if (const Json *preset = Optional(node, "preset")) {
+            control.SetAnchorsPreset(Named<LayoutPreset>(*preset, where + ".preset",
+                                                         {{"top_left", LayoutPreset::TopLeft},
+                                                          {"top_right", LayoutPreset::TopRight},
+                                                          {"bottom_left", LayoutPreset::BottomLeft},
+                                                          {"bottom_right", LayoutPreset::BottomRight},
+                                                          {"center_top", LayoutPreset::CenterTop},
+                                                          {"center_bottom", LayoutPreset::CenterBottom},
+                                                          {"center_left", LayoutPreset::CenterLeft},
+                                                          {"center_right", LayoutPreset::CenterRight},
+                                                          {"center", LayoutPreset::Center},
+                                                          {"full_rect", LayoutPreset::FullRect},
+                                                          {"top_wide", LayoutPreset::TopWide},
+                                                          {"bottom_wide", LayoutPreset::BottomWide},
+                                                          {"left_wide", LayoutPreset::LeftWide},
+                                                          {"right_wide", LayoutPreset::RightWide}}));
+            // A size at a point anchor stands about it as the anchor sits in the parent (left at 0, middle at 0.5, right at 1).
+            const Vec2 size = Optional(node, "size") != nullptr ? VecAt(node["size"], where + ".size") : Vec2{};
+            const auto axis = [](float low_anchor, float high_anchor, float extent, float &low, float &high) {
+                if (low_anchor == high_anchor) {
+                    low = -extent * low_anchor;
+                    high = low + extent;
+                } else {
+                    low = 0.0f;
+                    high = 0.0f;
+                }
+            };
+            axis(control.anchors.left, control.anchors.right, size.x, control.offsets.left, control.offsets.right);
+            axis(control.anchors.top, control.anchors.bottom, size.y, control.offsets.top, control.offsets.bottom);
+            if (const Json *offset = Optional(node, "offset")) {
+                const Vec2 by = VecAt(*offset, where + ".offset");
+                control.offsets.left += by.x;
+                control.offsets.right += by.x;
+                control.offsets.top += by.y;
+                control.offsets.bottom += by.y;
+            }
+        } else if (const Json *position = Optional(node, "position")) {
+            control.SetPlace(VecAt(*position, where + ".position"),
+                             Optional(node, "size") != nullptr ? VecAt(node["size"], where + ".size") : Vec2{});
+        } else if (const Json *anchors = Optional(node, "anchors")) {
+            const auto four = Numbers<4>(*anchors, where + ".anchors");
+            control.anchors = {four[0], four[1], four[2], four[3]};
+            if (const Json *offsets = Optional(node, "offsets")) {
+                control.offsets = MarginsAt(*offsets, where + ".offsets");
+            }
+        }
+        if (const Json *least = Optional(node, "min_size")) {
+            control.custom_minimum_size = VecAt(*least, where + ".min_size");
+        }
+        if (const Json *flags = Optional(node, "size_flags")) {
+            native_config::NoteUnknown(*flags, {"h", "v"}, where + ".size_flags.");
+            const auto parse = [&](const char *axis) -> std::uint8_t {
+                const Json *list = Optional(*flags, axis);
+                if (list == nullptr) {
+                    return kSizeFill;
+                }
+                std::uint8_t out = 0;
+                for (std::size_t i = 0; i < list->size(); i++) {
+                    out |= Named<std::uint8_t>((*list)[i], std::format("{}.size_flags.{}[{}]", where, axis, i),
+                                               {{"fill", kSizeFill}, {"expand", kSizeExpand}, {"shrink_center", kSizeShrinkCenter},
+                                                {"shrink_end", kSizeShrinkEnd}, {"shrink_begin", kSizeShrinkBegin}});
+                }
+                return out;
+            };
+            control.size_flags_horizontal = parse("h");
+            control.size_flags_vertical = parse("v");
+        }
+        if (const Json *ratio = Optional(node, "stretch_ratio")) {
+            control.stretch_ratio = Number(*ratio, where + ".stretch_ratio");
+        }
+        if (const Json *grow = Optional(node, "grow")) {
+            native_config::NoteUnknown(*grow, {"h", "v"}, where + ".grow.");
+            const auto direction = [&](const char *axis) {
+                const Json *value = Optional(*grow, axis);
+                return value == nullptr ? GrowDirection::Auto
+                                        : Named<GrowDirection>(*value, std::format("{}.grow.{}", where, axis),
+                                                               {{"begin", GrowDirection::Begin}, {"end", GrowDirection::End}, {"both", GrowDirection::Both}});
+            };
+            control.grow_horizontal = direction("h");
+            control.grow_vertical = direction("v");
+        }
+    }
+
+    HAlign AlignAt(const Json &value, const std::string &where) const {
+        return Named<HAlign>(value, where, {{"left", HAlign::Left}, {"center", HAlign::Center}, {"right", HAlign::Right}});
+    }
+
+    void Properties(Control &control, const std::string &type, const Json &node, const std::string &where) const {
+        if (auto *label = dynamic_cast<Label *>(&control)) {
+            if (const Json *text = Optional(node, "text")) {
+                label->SetText(Text(*text, where + ".text"));
+            }
+            if (const Json *align = Optional(node, "align")) {
+                label->horizontal_alignment = AlignAt(*align, where + ".align");
+            }
+            if (const Json *valign = Optional(node, "valign")) {
+                label->vertical_alignment =
+                    Named<VAlign>(*valign, where + ".valign", {{"top", VAlign::Top}, {"center", VAlign::Center}, {"bottom", VAlign::Bottom}});
+            }
+            if (const Json *wrap = Optional(node, "autowrap")) {
+                label->autowrap = Bool(*wrap, where + ".autowrap");
+            }
+            if (const Json *spacing = Optional(node, "line_spacing")) {
+                label->line_spacing = Number(*spacing, where + ".line_spacing");
+            }
+        } else if (auto *picture = dynamic_cast<TextureRect *>(&control)) {
+            picture->texture = PictureAt(Member(node, "picture", where), where + ".picture");
+            if (const Json *region = Optional(node, "region")) {
+                picture->region = RectAt(*region, where + ".region");
+            }
+            if (const Json *stretch = Optional(node, "stretch")) {
+                picture->stretch_mode = Named<StretchMode>(*stretch, where + ".stretch",
+                                                           {{"scale", StretchMode::Scale},
+                                                            {"keep", StretchMode::Keep},
+                                                            {"keep_centered", StretchMode::KeepCentered},
+                                                            {"keep_aspect_centered", StretchMode::KeepAspectCentered}});
+            }
+            if (const Json *expand = Optional(node, "expand")) {
+                picture->expand = Bool(*expand, where + ".expand");
+            }
+        } else if (auto *patch = dynamic_cast<NinePatchRect *>(&control)) {
+            patch->texture = PictureAt(Member(node, "picture", where), where + ".picture");
+            if (const Json *region = Optional(node, "region")) {
+                patch->region = RectAt(*region, where + ".region");
+            }
+            if (const Json *margins = Optional(node, "patch")) {
+                patch->patch = MarginsAt(*margins, where + ".patch");
+            }
+            if (const Json *center = Optional(node, "draw_center")) {
+                patch->draw_center = Bool(*center, where + ".draw_center");
+            }
+        } else if (auto *fill = dynamic_cast<ColorRect *>(&control)) {
+            if (const Json *color = Optional(node, "color")) {
+                fill->color = ColorAt(*color, where + ".color");
+            }
+        } else if (auto *button = dynamic_cast<Button *>(&control)) {
+            if (const Json *text = Optional(node, "text")) {
+                button->SetText(Text(*text, where + ".text"));
+            }
+            if (const Json *align = Optional(node, "align")) {
+                button->alignment = AlignAt(*align, where + ".align");
+            }
+        } else if (auto *plate = dynamic_cast<PlateButton *>(&control)) {
+            if (const Json *text = Optional(node, "text")) {
+                plate->text = Text(*text, where + ".text");
+            }
+            if (const Json *preset = Optional(node, "plate")) {
+                plate->style.preset = Named<ButtonPreset>(*preset, where + ".plate",
+                                                          {{"terracotta", ButtonPreset::Terracotta},
+                                                           {"amber_gold", ButtonPreset::AmberGold},
+                                                           {"stone_green", ButtonPreset::StoneGreen},
+                                                           {"slate_blue", ButtonPreset::SlateBlue}});
+            }
+        } else if (auto *bar = dynamic_cast<ProgressBar *>(&control)) {
+            if (const Json *least = Optional(node, "min")) {
+                bar->min_value = Number(*least, where + ".min");
+            }
+            if (const Json *most = Optional(node, "max")) {
+                bar->max_value = Number(*most, where + ".max");
+            }
+            if (const Json *value = Optional(node, "value")) {
+                bar->value = Number(*value, where + ".value");
+            }
+            if (const Json *vertical = Optional(node, "vertical")) {
+                bar->vertical = Bool(*vertical, where + ".vertical");
+            }
+        } else if (auto *list = dynamic_cast<ItemList *>(&control)) {
+            std::vector<SceneAction> picks;
+            if (const Json *items = Optional(node, "items")) {
+                if (!items->is_array()) {
+                    Fail(where + ".items", "is not a list");
+                }
+                for (std::size_t i = 0; i < items->size(); i++) {
+                    const Json       &item = (*items)[i];
+                    const std::string at = std::format("{}.items[{}]", where, i);
+                    native_config::NoteUnknown(item, {"text", "disabled", "on_activated"}, at + ".");
+                    const int index = list->AddItem(Text(Member(item, "text", at), at + ".text"));
+                    if (const Json *disabled = Optional(item, "disabled")) {
+                        list->GetItem(static_cast<std::size_t>(index)).disabled = Bool(*disabled, at + ".disabled");
+                    }
+                    picks.push_back(Optional(item, "on_activated") != nullptr ? ActionsAt(item["on_activated"], at + ".on_activated")
+                                                                               : SceneAction{});
+                }
+            }
+            if (Optional(node, "select") != nullptr) {
+                const float select = Number(node["select"], where + ".select");
+                if (select < 0.0f || select >= static_cast<float>(list->ItemCount())) {
+                    Fail(where + ".select", "is not one of the list's items");
+                }
+                list->Select(static_cast<int>(select));
+            }
+            list->item_activated.Connect([picks = std::move(picks), &host = actions](int index) {
+                if (index >= 0 && static_cast<std::size_t>(index) < picks.size() && picks[static_cast<std::size_t>(index)]) {
+                    picks[static_cast<std::size_t>(index)](host);
+                }
+            });
+        } else if (auto *box = dynamic_cast<BoxContainer *>(&control)) {
+            if (const Json *align = Optional(node, "align")) {
+                box->alignment = Named<BoxAlignment>(*align, where + ".align",
+                                                     {{"begin", BoxAlignment::Begin}, {"center", BoxAlignment::Center}, {"end", BoxAlignment::End}});
+            }
+        } else if (auto *grid = dynamic_cast<GridContainer *>(&control)) {
+            if (const Json *columns = Optional(node, "columns")) {
+                const float count = Number(*columns, where + ".columns");
+                if (count < 1.0f || count > 64.0f) {
+                    Fail(where + ".columns", "is not from 1 to 64");
+                }
+                grid->columns = static_cast<int>(count);
+            }
+        } else if (auto *scroll = dynamic_cast<ScrollContainer *>(&control)) {
+            if (const Json *follow = Optional(node, "follow_focus")) {
+                scroll->follow_focus = Bool(*follow, where + ".follow_focus");
+            }
+        } else if (auto *banner = dynamic_cast<StoneBanner *>(&control)) {
+            if (const Json *text = Optional(node, "text")) {
+                banner->title = Text(*text, where + ".text");
+            }
+        } else if (auto *divider = dynamic_cast<RetailDivider *>(&control)) {
+            if (const Json *vertical = Optional(node, "vertical")) {
+                divider->vertical = Bool(*vertical, where + ".vertical");
+            }
+        } else if (auto *hand = dynamic_cast<MenuHand *>(&control)) {
+            if (const Json *offset = Optional(node, "hand_offset")) {
+                hand->offset = VecAt(*offset, where + ".hand_offset");
+            }
+        }
+        if (auto *pressable = dynamic_cast<BaseButton *>(&control)) {
+            if (const Json *disabled = Optional(node, "disabled")) {
+                pressable->disabled = Bool(*disabled, where + ".disabled");
+            }
+            if (const Json *pressed = Optional(node, "on_pressed")) {
+                Connect(pressable->pressed, *pressed, where + ".on_pressed");
+            }
+        }
+        (void)type;
+    }
+
+    std::unique_ptr<Control> Build(const Json &node, const std::string &where) const {
+        if (!node.is_object()) {
+            Fail(where, "is not a control (an object with a type)");
+        }
+        const std::string        type = String(Member(node, "type", where), where + ".type");
+        std::unique_ptr<Control> control = Make(type, where);
+        native_config::NoteUnknown(
+            node,
+            {"type",          "name",        "children",  "preset",       "size",     "offset",       "position", "anchors",  "offsets",
+             "min_size",      "size_flags",  "stretch_ratio", "grow",     "visible",  "modulate",     "theme_type", "clip",   "filter",
+             "focus",         "focused",     "mouse",     "looks",        "text",     "align",        "valign",   "autowrap", "line_spacing",
+             "picture",       "region",      "stretch",   "expand",       "patch",    "draw_center",  "color",    "preset",   "min",
+             "max",           "value",       "vertical",  "items",        "select",   "columns",      "follow_focus", "plate",  "hand_offset",
+             "disabled",      "on_pressed"},
+            where + ".");
+        if (const Json *name = Optional(node, "name")) {
+            control->SetName(String(*name, where + ".name"));
+        }
+        Place(*control, node, where);
+        if (const Json *visible = Optional(node, "visible")) {
+            control->visible = Bool(*visible, where + ".visible");
+        }
+        if (const Json *modulate = Optional(node, "modulate")) {
+            control->modulate = ColorAt(*modulate, where + ".modulate");
+        }
+        if (const Json *variation = Optional(node, "theme_type")) {
+            control->theme_type_variation = String(*variation, where + ".theme_type");
+        }
+        if (const Json *clip = Optional(node, "clip")) {
+            control->clip_contents = Bool(*clip, where + ".clip");
+        }
+        if (const Json *filter = Optional(node, "filter")) {
+            control->texture_filter =
+                Named<TextureFilter>(*filter, where + ".filter", {{"nearest", TextureFilter::Nearest}, {"linear", TextureFilter::Linear}});
+        }
+        if (const Json *mouse = Optional(node, "mouse")) {
+            control->mouse_filter =
+                Named<MouseFilter>(*mouse, where + ".mouse", {{"stop", MouseFilter::Stop}, {"pass", MouseFilter::Pass}, {"ignore", MouseFilter::Ignore}});
+        }
+        if (const Json *takes = Optional(node, "focus")) {
+            control->focus_mode = Bool(*takes, where + ".focus") ? FocusMode::All : FocusMode::None;
+        }
+        if (const Json *looks = Optional(node, "looks")) {
+            ApplyLooks(control->Overrides(), control->theme_type_variation.empty() ? control->ThemeType() : control->theme_type_variation, *looks,
+                       where + ".looks");
+        }
+        Properties(*control, type, node, where);
+        if (focus != nullptr && Optional(node, "focused") != nullptr && Bool(node["focused"], where + ".focused")) {
+            *focus = control.get();
+        }
+        if (const Json *children = Optional(node, "children")) {
+            if (!children->is_array()) {
+                Fail(where + ".children", "is not a list");
+            }
+            for (std::size_t i = 0; i < children->size(); i++) {
+                control->AddChild(Build((*children)[i], std::format("{}.children[{}]", where, i)));
+            }
+        }
+        return control;
+    }
+};
+
+// Actions that do nothing, for building a scene as it's read only to check it.
+class NoActions final : public SceneActions {
+public:
+    void Close() override {}
+    void OpenScene(std::string_view) override {}
+    void SetQuestStage(std::string_view, std::string_view) override {}
+    void SetGameFlag(int, bool) override {}
+    void PlaySound(std::string_view) override {}
+};
+
+std::string KeyId(std::string_view id) {
+    std::string key(id);
+    std::ranges::replace(key, ':', '.');
+    return key;
+}
+
+std::shared_ptr<const SceneDocument> ParseScene(const Json &document) {
+    auto scene = std::make_shared<SceneDocument>();
+    scene->id = String(Member(document, "id", "ui_scene"), "id");
+    native_config::NoteUnknown(document, {"schema_version", "kind", "id", "theme", "root", "text"});
+    if (const Json *theme = Optional(document, "theme")) {
+        scene->theme = String(*theme, "theme");
+        if (!g_themes.contains(scene->theme)) {
+            Fail("theme", std::format("no ui_theme is called {}", scene->theme));
+        }
+    }
+    if (const Json *texts = Optional(document, "text")) {
+        if (!texts->is_object()) {
+            Fail("text", "is not an object of texts");
+        }
+        for (const auto &[name, english] : texts->items()) {
+            scene->texts.emplace(name, std::pair{std::format("ui.{}.{}", KeyId(scene->id), name), String(english, "text." + name)});
+        }
+    }
+    scene->root = Member(document, "root", "ui_scene");
+    // Built once as it's read, so a document that can't be is reported at start-up rather than when it's shown.
+    NoActions none;
+    BuildScene(*scene, none);
+    return scene;
+}
+
+void ParseTheme(const Json &document) {
+    const std::string id = String(Member(document, "id", "ui_theme"), "id");
+    native_config::NoteUnknown(document, {"schema_version", "kind", "id", "types"});
+    auto        theme = std::make_shared<Theme>();
+    const Json &types = Member(document, "types", "ui_theme");
+    if (!types.is_object()) {
+        Fail("types", "is not an object of theme types");
+    }
+    for (const auto &[type, looks] : types.items()) {
+        ApplyLooks(*theme, type, looks, "types." + type);
+    }
+    theme->fallback = PortScreenTheme();
+    g_themes.insert_or_assign(id, std::move(theme));
+}
+
+// Each file name once, the data's and every active pack's, the highest-priority pack's first.
+std::vector<std::string> Files(std::string_view folder) {
+    std::map<std::string, std::string> files;
+    for (const std::string &name : datapacks::Members(folder.substr(0, folder.size() - 1))) {
+        files.try_emplace(vfs::FoldKey(name), name);
+    }
+    if (data::DataReadIndexed()) {
+        for (const std::string &path : data::DataReadListFiles()) {
+            if (path.size() <= folder.size() || vfs::FoldKey(path.substr(0, folder.size())) != vfs::FoldKey(folder)) {
+                continue;
+            }
+            const std::string name = path.substr(folder.size());
+            if (name.find('/') == std::string::npos) {
+                files.try_emplace(vfs::FoldKey(name), name);
+            }
+        }
+    }
+    std::vector<std::string> out;
+    for (std::string &name : std::views::values(files)) {
+        out.push_back(std::move(name));
+    }
+    return out;
+}
+
+} // namespace
+
+void LoadUiDocuments() {
+    g_themes.clear();
+    g_scenes.clear();
+    // One ID a file, the file named for it (':' as '.'), so two can't hold one ID.
+    const auto named_for = [](const Json &document, const std::string &name) {
+        const std::string id = String(Member(document, "id", "document"), "id");
+        if (vfs::FoldKey(name) != vfs::FoldKey(KeyId(id) + ".json")) {
+            Fail("id", std::format("{} belongs in {}.json", id, KeyId(id)));
+        }
+    };
+    for (const std::string &name : Files(kThemes)) {
+        native_config::Read(std::format("ui/themes/{}", name), kThemeKind, [&](const Json &document) {
+            named_for(document, name);
+            ParseTheme(document);
+        });
+    }
+    for (const std::string &name : Files(kScenes)) {
+        native_config::Read(std::format("ui/scenes/{}", name), kSceneKind, [&](const Json &document) {
+            named_for(document, name);
+            std::shared_ptr<const SceneDocument> scene = ParseScene(document);
+            g_scenes.insert_or_assign(scene->id, std::move(scene));
+        });
+    }
+}
+
+std::shared_ptr<const SceneDocument> FindScene(std::string_view id) {
+    const auto found = g_scenes.find(id);
+    return found != g_scenes.end() ? found->second : nullptr;
+}
+
+const std::string &SceneId(const SceneDocument &scene) { return scene.id; }
+
+std::unique_ptr<Control> BuildScene(const SceneDocument &scene, SceneActions &actions, Control **focus) {
+    const Builder            builder{.scene = scene, .actions = actions, .focus = focus};
+    std::unique_ptr<Control> top = std::make_unique<Control>();
+    top->SetAnchorsPreset(LayoutPreset::FullRect);
+    top->mouse_filter = MouseFilter::Ignore;
+    const auto theme = g_themes.find(scene.theme);
+    top->theme = theme != g_themes.end() ? theme->second : PortScreenTheme();
+    top->AddChild(builder.Build(scene.root, "root"));
+    return top;
+}
+
+std::shared_ptr<const SceneDocument> ParseSceneDocument(std::string_view json) {
+    std::shared_ptr<const SceneDocument> scene = ParseScene(Json::parse(json));
+    g_scenes.insert_or_assign(scene->id, scene);
+    return scene;
+}
+
+void ParseThemeDocument(std::string_view json) { ParseTheme(Json::parse(json)); }
+
+std::vector<std::pair<std::string, std::string>> UiDocumentStrings() {
+    std::vector<std::pair<std::string, std::string>> out;
+    for (const std::shared_ptr<const SceneDocument> &scene : std::views::values(g_scenes)) {
+        for (const auto &text : std::views::values(scene->texts)) {
+            out.push_back(text);
+        }
+    }
+    return out;
+}
+
+} // namespace dc::ui::node

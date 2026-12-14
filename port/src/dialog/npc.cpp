@@ -1,6 +1,9 @@
 #include "dialog/npc.hpp"
 
 #include <algorithm>
+#include <memory>
+#include <optional>
+#include <print>
 #include <cstdlib>
 #include <string>
 #include <string_view>
@@ -14,8 +17,11 @@
 #include "localize/localize.hpp"
 #include "menu_draw.hpp"
 #include "platform/input.hpp"
+#include "quest/framework.hpp"
 #include "text/gametext.hpp"
 #include "ui/menu_pointer.hpp"
+#include "ui/node/game_root.hpp"
+#include "ui/node/scene_document.hpp"
 
 namespace dc::dialog {
 
@@ -140,6 +146,108 @@ std::string WindowText(const ActiveView &view, int &first_row, int &cursor_row) 
     return text;
 }
 
+/**
+ * A UI scene the conversation shows in the window's place (Scene::ShowScene, docs/UI_FRAMEWORK.md, "Scenes from packs"): its tree,
+ * run by the pad and the mouse while it's up, and what its actions asked for, acted on once its tick is done.
+ */
+class SceneRun final : public ui::node::SceneActions {
+public:
+    SceneRun(std::string page, const ui::node::SceneDocument &document) : page(std::move(page)), id(ui::node::SceneId(document)) {
+        ui::node::Control *focus = nullptr;
+        root.Tree().Content().AddChild(ui::node::BuildScene(document, *this, &focus));
+        if (focus != nullptr) {
+            root.Tree().SetFocus(focus);
+        }
+        root.Tree().Layout();
+    }
+
+    void Close() override { closing = true; }
+    void OpenScene(std::string_view next_id) override { next = std::string(next_id); }
+    void SetQuestStage(std::string_view quest_id, std::string_view stage) override {
+        if (!quest::ChangeStage(quest_id, stage)) {
+            std::println(stderr, "dialog: scene {}: no quest {} at a stage {}", id, quest_id, stage);
+        }
+    }
+    void SetGameFlag(int flag, bool on) override {
+        if (quest::IGame *game = quest::Game()) {
+            game->SetGameFlag(flag, on);
+        }
+    }
+    void PlaySound(std::string_view name) override { ui::node::PlayGameSound(name); }
+
+    std::string                page; /**< The page's scene, as the session has it (an opened scene runs in its place). */
+    std::string                id;   /**< The scene running. */
+    ui::node::GameRoot         root;
+    bool                       closing = false;
+    std::optional<std::string> next;
+};
+
+std::unique_ptr<SceneRun> g_scene;
+
+bool SceneUp() {
+    const ActiveView *view = GetActiveView();
+    return view != nullptr && !view->scene.empty();
+}
+
+// The window out of sight while a scene is up, made again from the page under it once the scene is gone.
+void HideForScene() {
+    EditMes1.mes_made = -1;
+    EditMes1.cursor_row = -1;
+    ClsMesSetChoiceRows(nullptr, 0);
+    ClsMesSetChoiceScroll(false, false);
+    g_window.choice_rows = 0;
+    g_window.shown.clear();
+}
+
+// The mouse back to the window, whose pointer takes it again (a button the scene closed with held acts only once let go).
+void EndScene() {
+    if (g_scene) {
+        g_scene->root.Abandon();
+        g_scene.reset();
+    }
+    g_window.pointer.Open();
+}
+
+// A scene started on its page: the window's mouse handed to it. Its first tick waits: the press that chose it is still down.
+bool StartScene(const std::string &page, std::string_view id) {
+    const std::shared_ptr<const ui::node::SceneDocument> document = ui::node::FindScene(id);
+    if (document == nullptr) {
+        std::println(stderr, "dialog: no ui_scene is called {}", id);
+        return false;
+    }
+    if (g_scene) {
+        g_scene->root.Abandon();
+    } else {
+        g_window.pointer.Abandon();
+    }
+    g_scene = std::make_unique<SceneRun>(page, *document);
+    g_scene->root.Open();
+    return true;
+}
+
+// One tick of the scene on top; false once it has closed (its page gone).
+void StepScene() {
+    const ActiveView *view = GetActiveView();
+    if (!g_scene || g_scene->page != view->scene) {
+        if (!StartScene(view->scene, view->scene)) {
+            FinishScene();
+        }
+        return;
+    }
+    g_scene->root.Tick();
+    // Closing wins over opening another (a list that does both closes); a scene to open that isn't there leaves this one up.
+    if (g_scene->closing) {
+        EndScene();
+        FinishScene();
+        return;
+    }
+    if (g_scene->next) {
+        const std::string next = *g_scene->next;
+        g_scene->next.reset();
+        StartScene(g_scene->page, next);
+    }
+}
+
 // Makes EditMes1 show the open session, rebuilding its window only when the text changes.
 void ShowWindow() {
     const ActiveView *view = GetActiveView();
@@ -234,6 +342,19 @@ bool DialogNpcOpen(int map_no, int character_info_id, int mes_no) {
 DialogNpcState DialogNpcStep() {
     StepSession();
 
+    // A scene up takes the tick's pad and mouse itself; the window reads none of it.
+    if (SceneUp()) {
+        StepScene();
+        if (IsSessionActive()) {
+            return DialogNpcState::Running;
+        }
+        if (g_scene) {
+            EndScene();
+        }
+        HideWindow();
+        return TakeSessionEnd() == SessionEnd::PlayOriginal ? DialogNpcState::PlayOriginal : DialogNpcState::Closed;
+    }
+
     // As EdTalkMode's choice prompt reads the pad: Up and Down move, Cross takes (or, while the
     // text is still typing out, shows it whole), Circle backs out.
     if (GamePad.Down(PAD_UP) != 0 && InputMoveUp()) {
@@ -261,14 +382,24 @@ DialogNpcState DialogNpcStep() {
 
 bool DialogNpcSpeaking() {
     const ActiveView *view = GetActiveView();
-    if (view == nullptr) {
+    if (view == nullptr || !view->scene.empty()) {
         return false;
     }
     return !std::ranges::all_of(view->current_slice.wrapped_markup_lines, [](const std::string &line) { return line.empty(); });
 }
 
 void DialogNpcShowWindow() {
+    if (SceneUp()) {
+        HideForScene();
+        return;
+    }
     ShowWindow();
+}
+
+void DialogNpcDraw() {
+    if (g_scene) {
+        g_scene->root.Draw();
+    }
 }
 
 std::string DialogNpcTalkLine(int message) {
@@ -280,10 +411,18 @@ bool DialogNpcMouseOpen() {
 }
 
 void DialogNpcMouseRelease() {
+    // A session closed from outside under a scene: its mouse back to the window's, which hands it to the pad.
+    if (g_scene) {
+        EndScene();
+    }
     g_window.pointer.Close();
 }
 
 void DialogNpcMouseUpdate() {
+    // A scene takes the mouse itself as it ticks.
+    if (SceneUp()) {
+        return;
+    }
     MenuPointer &pointer = g_window.pointer;
     if (!pointer.IsOpen()) {
         // What is held as the window opens (the click that started the talk) acts only once let go.

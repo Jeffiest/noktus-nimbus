@@ -70,12 +70,15 @@ struct Page {
         SayThenClose,
         Ask,
         TalkLine, /**< The NPC's own line, message, with text as its fallback. */
+        Scene,    /**< A UI scene, scene, shown in the conversation's place; then runs once it closes. */
     };
     Kind                            kind;
     Text                            text;
     std::vector<std::string>        args;
     std::vector<dialog::ChoiceItem> choices;
     int                             message = -1;
+    std::string                     scene;
+    SceneFn                         then;
 };
 
 class Runner;
@@ -109,6 +112,9 @@ public:
                     break;
                 case Page::Kind::Ask:
                     scene.Ask(page.text, std::move(page.choices), std::move(page.args));
+                    break;
+                case Page::Kind::Scene:
+                    scene.ShowScene(page.scene, std::move(page.then));
                     break;
                 case Page::Kind::TalkLine:
                     // A line the town's file lacks, with no fallback, says nothing rather than an empty page.
@@ -647,6 +653,17 @@ private:
                     items.push_back(runner.scene.Choice(choice.label, choice.on_select, choice.color));
                 }
                 runner.Push({.kind = Page::Kind::Ask, .text = prompt, .args = Fill(args, runner.scene), .choices = std::move(items)});
+            };
+        }
+        if (step.contains("show_scene")) {
+            const Json       &show = Object(step, where, {"show_scene", "then"});
+            const std::string id = String(show["show_scene"], where + ".show_scene");
+            SceneFn           then;
+            if (const Json *after = Optional(show, "then")) {
+                then = Play(texts, std::make_shared<const Steps>(ParseSteps(*after, where + ".then")));
+            }
+            return [id, then = std::move(then)](Runner &runner) {
+                runner.Push({.kind = Page::Kind::Scene, .text = {}, .args = {}, .choices = {}, .message = -1, .scene = id, .then = then});
             };
         }
         if (step.contains("stage")) {

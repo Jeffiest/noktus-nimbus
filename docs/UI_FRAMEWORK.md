@@ -529,6 +529,7 @@ port/src/ui/node/
     render_canvas.hpp  RenderCanvas, MenuPicture, OwnPicture: the canvas on the game's 2D drawing
     game_font.hpp      GameFont: the game's fonts
     game_root.hpp      GameRoot: a tree run by the game's pad, menu pointer and sounds
+    scene_document.hpp ui_scene and ui_theme documents: LoadUiDocuments, FindScene, BuildScene, SceneActions
     retail.hpp         RetailTheme, PortScreenTheme, AddGameLabel and retail's looks: RetailWindowBox, RetailStayFrame,
                        PlateButton, MenuHand, StoneBanner, RetailDivider, TallyCounter, ItemLabel, RetailProgressBar,
                        RetailBrackets, RetailScrollBar, RetailTabPlate, RetailList
@@ -623,6 +624,56 @@ on a point, as the framework's `Label` draws at one.
 the tree draws on the game's text renderer is laid out without drawing on the game's random numbers, which
 it did before they moved, every frame (the scaled renderer never draws on them). The banner's title and the
 progress bar's words are still the framework's `Label`s until those looks move.
+
+### Scenes from packs
+
+A pack describes a screen of its own in a **`ui_scene`** document (`gameplay/ui/scenes/<id>.json`, the ID with
+`:` as `.`), and looks over the game's in a **`ui_theme`** document (`gameplay/ui/themes/<id>.json`), both read
+at start-up after the quests from the data and every active pack, one ID a file, the highest-priority pack's
+first, a file named for its ID (`port/src/ui/node/scene_document.cpp`); JSON Schemas are in `tools/datapacks/schema/`. A scene is built
+once as it's read, so one that can't be is reported in the mod report then, naming where.
+
+```json
+{
+  "schema_version": 2, "kind": "ui_scene", "id": "pack:board", "theme": "pack:dark",
+  "text": { "title": "Notice Board", "take": "TAKE IT", "leave": "LEAVE" },
+  "root": {
+    "type": "panel", "preset": "center", "size": [360, 180],
+    "looks": { "styles": { "panel": { "retail_window": "blue_stone" } } },
+    "children": [
+      { "type": "label", "text": "title", "position": [24, 16] },
+      { "type": "vbox", "position": [132, 100], "size": [96, 60], "children": [
+        { "type": "plate_button", "text": "take", "focus": true, "focused": true,
+          "on_pressed": [{ "quest_stage": { "quest": "pack:notice", "stage": "taken" } }, "close"] },
+        { "type": "plate_button", "text": "leave", "focus": true, "on_pressed": "close" } ] },
+      { "type": "menu_hand", "hand_offset": [-34, 3] } ]
+  }
+}
+```
+
+- **Controls:** `control`, `panel`, `color_rect`, `label`, `texture_rect`, `nine_patch`, `button`, `plate_button`,
+  `progress_bar`, `item_list`, the containers `vbox`, `hbox`, `margin`, `center`, `panel_container`, `grid`,
+  `scroll`, and retail's `stone_banner`, `divider` and `menu_hand`. Each has a `name` (for a path to it), a place
+  (`preset` with a `size` and an `offset`, or `position` and `size`, or `anchors` and `offsets`; `min_size`,
+  `size_flags`, `stretch_ratio`, `grow`), `visible`, `modulate`, `theme_type` (a variation), `clip`, `filter`,
+  `mouse`, `focus` (takes focus) and `focused` (has it as the scene opens), its own `looks`, its type's properties
+  and its `children`.
+- **Text** is named: `"text": "title"` is the document's `title`, whose key is `ui.<id>.<name>` for the language files, the ID's
+  `:` as `.` (`ui.pack.board.title`).
+- **Pictures** are retail's by their name in the texture manager, `"retail:gaiji"`, for now.
+- **Looks** (`looks` on a control, or a theme's `types`) are by theme type: `colors` (a text colour's name or
+  [r, g, b(, a)] from 0 to 255), `constants`, `font_sizes`, `fonts` (`thin`, `normal`, `bold`, `status`, `title`),
+  `sounds`, and `styles`: `flat` (a colour and a border), `retail_window` (`blue_stone`, `paper`, `dark`,
+  `recessed`), `picture` (a region as a nine-patch) or `empty`, each with `margins`. A theme falls back to the
+  port's screens' theme for anything it doesn't set.
+- **Actions,** a button's `on_pressed` and a list row's `on_activated`, one or a list run in order: `"close"`,
+  `{"open_scene": id}`, `{"quest_stage": {"quest", "stage"}}`, `{"set_flag": n}`, `{"clear_flag": n}`,
+  `{"play_sound": name}`. They are fixed until Luau, which connects to the same signals (`pressed`,
+  `item_activated`).
+
+A quest shows a scene with its `show_scene` step (docs/QUEST_FRAMEWORK.md), in the conversation's place: the NPC
+host runs it with the pad and the mouse until it closes, then the quest's `then` steps run and the conversation
+goes on (docs/DIALOG_FRAMEWORK.md, "A scene in the window's place"). HUD elements and journal pages are next.
 
 ### Screens on it
 

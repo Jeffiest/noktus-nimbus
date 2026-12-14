@@ -38,6 +38,7 @@
 #include "ui/georama_requests.hpp"
 #include "ui/node/render_canvas.hpp"
 #include "ui/node/retail.hpp"
+#include "ui/node/scene_document.hpp"
 
 namespace dc::options {
 
@@ -1019,6 +1020,9 @@ std::vector<std::pair<std::string, std::string>> OptionStrings() {
         out.push_back(std::move(entry));
     }
     for (auto &entry : QuestStrings()) {
+        out.push_back(std::move(entry));
+    }
+    for (auto &entry : ui::node::UiDocumentStrings()) {
         out.push_back(std::move(entry));
     }
     for (auto &entry : fishing::Strings()) {

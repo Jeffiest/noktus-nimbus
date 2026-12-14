@@ -70,6 +70,13 @@ bool GameRoot::Close() {
     return m_pointer.Close();
 }
 
+void GameRoot::Abandon() {
+    if (MenuPointerShown() == &m_pointer) {
+        MenuPointerShow(nullptr);
+    }
+    m_pointer.Abandon();
+}
+
 void GameRoot::Tick() {
     for (const auto &[button, action] : kPadActions) {
         if (game::GamePad.Down(button)) {
