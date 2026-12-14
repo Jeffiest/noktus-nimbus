@@ -2,6 +2,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <optional>
 
 #include "clsmes.hpp"
 #include "gameutil.hpp"
@@ -16,6 +17,7 @@
 #include "texture.hpp"
 #include "ui/framework.hpp"
 #include "ui/node/render_canvas.hpp"
+#include "ui/node/retail.hpp"
 
 namespace dc::options {
 
@@ -31,24 +33,49 @@ ui::Cursor    s_cursor;
 ui::Brackets  s_brackets;
 ui::ScrollBar s_scrollbar;
 
-void DrawSprite(int x, int y, int u, int v, int width, int height, int alpha) {
-    DrawMenu2DSprite(g_screen.texture, CRect_i_(x, y, width, height), CRect_i_(u, v, width, height), alpha);
+float Fade(int alpha) { return static_cast<float>(alpha) / 128.0f; }
+
+void Show(ui::node::Control &control, int x, int y, int w, int h, int alpha) {
+    control.visible = alpha > 0;
+    control.SetPlace({static_cast<float>(x), static_cast<float>(y)}, {static_cast<float>(w), static_cast<float>(h)});
+    control.modulate.a = Fade(alpha);
+}
+
+// A region of the screen's own picture (option2), drawn where it's placed.
+void ShowPicture(ui::node::TextureRect &plate, int x, int y, int u, int v, int width, int height, int alpha) {
+    plate.texture = ui::node::MenuPicture("option2");
+    plate.region = {static_cast<float>(u), static_cast<float>(v), static_cast<float>(width), static_cast<float>(height)};
+    Show(plate, x, y, width, height, alpha);
 }
 
 void DrawTabPlate(int alpha) {
     int left = L1X();
     int right = R1X() + GetTexts().r1.GetWidth();
-    ui::TabPlate::Draw(left, right, kTabY, alpha);
+    Show(*GetTexts().tab_plate, left, kTabY, right - left, 0, alpha);
 }
 
 void DrawScrollBar(int alpha) {
     if (!Scrolls(g_screen.page) || g_screen.bar_frames <= 0) {
         return;
     }
-    int bar_alpha = alpha * std::min(g_screen.bar_frames, bar_fade) / bar_fade;
-    int rows = RowCount(g_screen.page);
-    MenuTextureReload(g_screen.block_no);
-    s_scrollbar.Draw(kBarX, kRowY, kVisibleRows * kRowStep, rows, kVisibleRows, FirstRow(), bar_alpha);
+    int                        bar_alpha = alpha * std::min(g_screen.bar_frames, bar_fade) / bar_fade;
+    ui::node::RetailScrollBar &bar = *GetTexts().scroll_bar;
+    bar.total = RowCount(g_screen.page);
+    bar.shown = kVisibleRows;
+    bar.first = FirstRow();
+    bar.ready_block = g_screen.block_no;
+    Show(bar, kBarX, kRowY, 0, kVisibleRows * kRowStep, bar_alpha);
+}
+
+// The brackets round a box and the hand's fingertip at a spot, following the mouse's pointer while it points.
+void ShowSelection(int left, int right, int top, int bottom, float tip_x, float tip_y, int alpha) {
+    Texts &texts = GetTexts();
+    texts.brackets->ready_block = g_screen.block_no;
+    Show(*texts.brackets, left, top, right - left, bottom - top, alpha);
+    texts.hand->pointer = g_screen.pointing ? std::optional(ui::node::Vec2{g_screen.pointer_x, g_screen.pointer_y}) : std::nullopt;
+    texts.hand->point = ui::node::Vec2{tip_x, tip_y};
+    texts.hand->visible = alpha > 0;
+    texts.hand->modulate.a = Fade(alpha);
 }
 
 void DrawSelection(int alpha) {
@@ -56,28 +83,17 @@ void DrawSelection(int alpha) {
     Glyph  glyph = g_screen.pointing ? g_screen.glyph : Glyph::None;
     int    rows = RowCount(g_screen.page);
 
-    if (g_screen.pointing) {
-        s_cursor.SetPointer(g_screen.pointer_x, g_screen.pointer_y);
-    } else {
-        s_cursor.ClearPointer();
-    }
-
-    MenuTextureReload(g_screen.block_no);
-
     if (glyph == Glyph::L1 || glyph == Glyph::R1) {
         int x = glyph == Glyph::L1 ? L1X() : R1X();
         int w = (glyph == Glyph::L1 ? texts.l1 : texts.r1).GetWidth();
-        s_brackets.Draw(x - 8, x + w + 8, kTabY - 4, kTabY + 22, alpha);
-        s_cursor.PointAt(static_cast<float>(x - 12), static_cast<float>(kTabY + 9));
+        ShowSelection(x - 8, x + w + 8, kTabY - 4, kTabY + 22, static_cast<float>(x - 12), static_cast<float>(kTabY + 9), alpha);
     } else if (glyph != Glyph::None) {
         int y = glyph == Glyph::Up ? kRowY - 4 : kRowY + kVisibleRows * kRowStep - 16;
-        s_brackets.Draw(kBarX - 10, kBarX + 18, y - 6, y + 16, alpha);
-        s_cursor.PointAt(static_cast<float>(kBarX - 12), static_cast<float>(y + 5));
+        ShowSelection(kBarX - 10, kBarX + 18, y - 6, y + 16, static_cast<float>(kBarX - 12), static_cast<float>(y + 5), alpha);
     } else if (g_screen.row == kOnTabs) {
         int x = TabX(g_screen.page);
         int w = texts.tabs[g_screen.page].GetWidth();
-        s_brackets.Draw(x - 8, x + w + 8, kTabY - 4, kTabY + 22, alpha);
-        s_cursor.PointAt(static_cast<float>(L1X() - 18), static_cast<float>(kTabY + 9));
+        ShowSelection(x - 8, x + w + 8, kTabY - 4, kTabY + 22, static_cast<float>(L1X() - 18), static_cast<float>(kTabY + 9), alpha);
     } else if (g_screen.row < rows) {
         const Row    &row = CurrentPage().rows[g_screen.row];
         const Config &config = ConfigGet();
@@ -126,15 +142,12 @@ void DrawSelection(int alpha) {
         int top_y = row_top_y + 1;
         int bottom_y = row_top_y + 23;
 
-        s_brackets.Draw(box_left, box_right, top_y, bottom_y, alpha);
         // The fingertip at the middle of the frame, as on the screen's other targets.
-        s_cursor.PointAt(static_cast<float>(kLabelX - 18), static_cast<float>((top_y + bottom_y) / 2));
+        ShowSelection(box_left, box_right, top_y, bottom_y, static_cast<float>(kLabelX - 18), static_cast<float>((top_y + bottom_y) / 2), alpha);
     } else {
-        s_brackets.Draw(kExitX - 6, kExitX + kExitWidth + 6, kExitY - 4, kExitY + kExitHeight + 4, alpha);
-        s_cursor.PointAt(static_cast<float>(kExitX - 12), static_cast<float>(kExitY + kExitHeight / 2));
+        ShowSelection(kExitX - 6, kExitX + kExitWidth + 6, kExitY - 4, kExitY + kExitHeight + 4, static_cast<float>(kExitX - 12),
+                      static_cast<float>(kExitY + kExitHeight / 2), alpha);
     }
-
-    s_cursor.Draw(alpha);
 }
 
 void DrawTabs(int alpha) {
@@ -278,22 +291,15 @@ void DrawCalibration(int alpha) {
 
     (peak ? texts.next : texts.done).Draw(kExitX, kHelpY, alpha);
     texts.back.Draw(kExitX, kBackY, alpha);
-    texts.DrawShown();
 
-    if (g_screen.pointing) {
-        s_cursor.SetPointer(g_screen.pointer_x, g_screen.pointer_y);
-    } else {
-        s_cursor.ClearPointer();
-    }
-    MenuTextureReload(g_screen.block_no);
     const int box_left = value_left - arrow_pad - texts.row_left.GetWidth() - 18;
     const int box_right = value_right + arrow_pad + texts.row_right.GetWidth() + 18;
-    s_brackets.Draw(box_left, box_right, kCalibrateValueY - 1, kCalibrateValueY + 21, alpha);
-    s_cursor.PointAt(static_cast<float>(box_left - 4), static_cast<float>(kCalibrateValueY + 10));
-    s_cursor.Draw(alpha);
+    ShowSelection(box_left, box_right, kCalibrateValueY - 1, kCalibrateValueY + 21, static_cast<float>(box_left - 4),
+                  static_cast<float>(kCalibrateValueY + 10), alpha);
 }
 
-void DrawHelp(int alpha) {
+// Retail's help window and its message, drawn in the tree's order by the help window's draw signal.
+void DrawHelpWindow(int alpha) {
     float win_x = 0.0f;
     float win_y = 0.0f;
     float win_w = 0.0f;
@@ -318,7 +324,26 @@ void DrawHelp(int alpha) {
     DrawMenuClsMes(&CommonMenuMes2, static_cast<int>(win_x + text_x), static_cast<int>(win_y + text_y));
 }
 
+void DrawHelp(int alpha) {
+    // The tree draws nothing at alpha 0, but retail's message is drawn on every frame, as it was before the screen moved.
+    if (alpha <= 0) {
+        DrawHelpWindow(alpha);
+        return;
+    }
+    ui::node::Control &window = *GetTexts().help_window;
+    if (!window.draw.Connected()) {
+        window.draw.Connect([](ui::node::Canvas &, const ui::node::Color &modulate) { DrawHelpWindow(ui::node::GameAlpha(modulate)); });
+    }
+    Show(window, 0, 0, 0, 0, alpha);
+}
+
 } // namespace
+
+ui::Cursor &SelectionCursor() { return s_cursor; }
+
+ui::Brackets &SelectionBrackets() { return s_brackets; }
+
+ui::ScrollBar &RowsScrollBar() { return s_scrollbar; }
 
 void Draw() {
     const auto drawing = std::chrono::steady_clock::now();
@@ -361,25 +386,22 @@ void Draw() {
     }
     alpha = std::clamp(alpha, 0, 0x80);
 
+    Texts &texts = GetTexts();
     if (g_screen.mode == OPTION_OPEN_TITLE) {
-        DrawSprite(0x50, 0x28, 0xB3, 0x118, 0xAA, 0x28, alpha);
+        ShowPicture(*texts.title_plate, 0x50, 0x28, 0xB3, 0x118, 0xAA, 0x28, alpha);
     }
 
     DrawTabPlate(alpha);
     if (g_screen.calibration != Calibration::Off) {
         DrawHelp(alpha);
         DrawCalibration(alpha);
+        texts.DrawShown();
         setbilinear(1);
         return;
     }
     DrawScrollBar(alpha);
 
-    MenuTextureReload(g_screen.block_no);
-    ui::TextureButton::Draw(
-        ui::Rect(kExitX, kExitY, kExitWidth, kExitHeight),
-        g_screen.texture,
-        ui::Rect(452, 224, kExitWidth, kExitHeight),
-        alpha);
+    ShowPicture(*texts.exit_plate, kExitX, kExitY, 452, 224, kExitWidth, kExitHeight, alpha);
 
     if (g_screen.step == OPTION_STEP_RUN) {
         g_screen.step_count = 0;
@@ -389,14 +411,14 @@ void Draw() {
 
     DrawHelp(alpha);
 
-    GetTexts().shortcuts.Draw(kExitX, kHelpY, alpha);
+    texts.shortcuts.Draw(kExitX, kHelpY, alpha);
     DrawTabs(alpha);
     DrawRows(alpha);
-    GetTexts().DrawShown();
 
     if (g_screen.step == OPTION_STEP_RUN) {
         DrawSelection(alpha);
     }
+    texts.DrawShown();
 
     setbilinear(1);
 }

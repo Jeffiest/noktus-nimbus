@@ -216,9 +216,13 @@ void ItemLabel::Draw(Canvas &canvas, const Color &modulate) const {
 void RetailScrollBar::Draw(Canvas &, const Color &modulate) const {
     const int  alpha = GameAlpha(modulate);
     const Rect rect = IntRect(GetRect());
-    if (alpha > 0) {
-        m_bar.Draw(rect.x, rect.y, rect.h, total, shown, first, alpha);
+    if (alpha <= 0) {
+        return;
     }
+    if (ready_block >= 0) {
+        game::MenuTextureReload(ready_block);
+    }
+    m_bar.Draw(rect.x, rect.y, rect.h, total, shown, first, alpha);
 }
 
 void RetailProgressBar::Draw(Canvas &, const Color &modulate) const {
@@ -230,18 +234,42 @@ void RetailProgressBar::Draw(Canvas &, const Color &modulate) const {
 
 void RetailBrackets::Draw(Canvas &, const Color &modulate) const {
     const int alpha = GameAlpha(modulate);
+    if (alpha <= 0) {
+        return;
+    }
+    if (ready_block >= 0) {
+        game::MenuTextureReload(ready_block);
+    }
+    (m_kept != nullptr ? *m_kept : m_own).Draw(IntRect(GetRect()), alpha);
+}
+
+void RetailTabPlate::Draw(Canvas &, const Color &modulate) const {
+    const int  alpha = GameAlpha(modulate);
+    const Rect rect = IntRect(GetRect());
     if (alpha > 0) {
-        m_brackets.Draw(IntRect(GetRect()), alpha);
+        TabPlate::Draw(rect.x, rect.x + rect.w, rect.y, alpha);
     }
 }
 
 void MenuHand::Draw(Canvas &, const Color &modulate) const {
     const Control *focused = target != nullptr ? target : GetRoot() != nullptr ? GetRoot()->Focused() : nullptr;
     const int      alpha = GameAlpha(modulate);
-    if (focused == nullptr || alpha <= 0) {
+    if ((focused == nullptr && !point) || alpha <= 0) {
         return;
     }
     Cursor &cursor = m_kept != nullptr ? *m_kept : m_own;
+    if (takes_pointer) {
+        if (pointer) {
+            cursor.SetPointer(pointer->x, pointer->y);
+        } else {
+            cursor.ClearPointer();
+        }
+    }
+    if (point) {
+        cursor.PointAt(point->x, point->y);
+        cursor.Draw(alpha);
+        return;
+    }
     cursor.SetTarget(focused->GetRect().x + offset.x, focused->GetRect().y + offset.y);
     cursor.Draw(alpha);
 }

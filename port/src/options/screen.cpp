@@ -722,7 +722,18 @@ void Texts::DrawShown() {
 }
 
 Texts::Texts() {
-    root.Content().theme = ui::node::PortScreenTheme();
+    ui::node::Control &content = root.Content();
+    content.theme = ui::node::PortScreenTheme();
+    // Retail's pictures here are sampled by their texels (the screen draws with the bilinear switch off).
+    content.texture_filter = ui::node::TextureFilter::Nearest;
+    title_plate = &content.Add<ui::node::TextureRect>();
+    title_plate->expand = true;
+    tab_plate = &content.Add<ui::node::RetailTabPlate>();
+    scroll_bar = &content.Add<ui::node::RetailScrollBar>(RowsScrollBar());
+    exit_plate = &content.Add<ui::node::TextureRect>();
+    exit_plate->expand = true;
+    help_window = &content.Add<ui::node::Control>();
+    help_window->mouse_filter = ui::node::MouseFilter::Ignore;
     for (Text *text : {&left, &right, &row_left, &row_right, &l1, &r1, &shortcuts, &calibrate_title, &calibrate_value, &peak, &paper_white,
                        &next, &done, &back}) {
         text->Attach(root.Content());
@@ -774,6 +785,9 @@ Texts::Texts() {
             ++index;
         }
     }
+    brackets = &content.Add<ui::node::RetailBrackets>(&SelectionBrackets());
+    hand = &content.Add<ui::node::MenuHand>(&SelectionCursor());
+    hand->takes_pointer = true;
 }
 
 namespace {

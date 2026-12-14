@@ -234,6 +234,12 @@ public:
      */
     virtual bool GuiInput(const InputEvent &event);
 
+    /**
+     * Called as it draws, after its own Draw and before its children, with the canvas and its modulate (Godot's draw signal): drawing of a
+     * screen's own, such as one of retail's that has no control, in its place among the tree's.
+     */
+    mutable Signal<Canvas &, const Color &> draw;
+
     Signal<> focus_entered;
     Signal<> focus_exited;
     Signal<> mouse_entered;

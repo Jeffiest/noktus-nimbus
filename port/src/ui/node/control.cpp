@@ -181,6 +181,9 @@ void Control::DrawTree(Canvas &canvas, const Color &parent_modulate) const {
     const TextureFilter outer = canvas.filter;
     canvas.filter = texture_filter.value_or(outer);
     Draw(canvas, tree * self_modulate);
+    if (draw.Connected()) {
+        draw.Emit(canvas, tree * self_modulate);
+    }
     if (!m_children.empty()) {
         if (clip_contents) {
             canvas.PushClip(m_rect);

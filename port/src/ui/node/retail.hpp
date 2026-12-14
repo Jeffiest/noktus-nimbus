@@ -135,17 +135,32 @@ protected:
     void Draw(Canvas &canvas, const Color &modulate) const override;
 };
 
+/** Retail's tab plate (TabPlate) along its rectangle's top, from its left edge to its right. */
+class RetailTabPlate final : public Control {
+public:
+    RetailTabPlate() { mouse_filter = MouseFilter::Ignore; }
+    std::string_view ThemeType() const override { return "RetailTabPlate"; }
+
+protected:
+    void Draw(Canvas &canvas, const Color &modulate) const override;
+};
+
 /** Retail's pulsing corner brackets (Brackets) round its rectangle; the pulse moves on each time it's drawn, as the framework's does. */
 class RetailBrackets final : public Control {
 public:
-    RetailBrackets() { mouse_filter = MouseFilter::Ignore; }
+    /** Pulses brackets of its own, or ones a screen keeps. */
+    explicit RetailBrackets(Brackets *kept = nullptr) : m_kept(kept) { mouse_filter = MouseFilter::Ignore; }
     std::string_view ThemeType() const override { return "RetailBrackets"; }
+
+    /** A texture block made resident before drawing (a screen's whose texture the brackets' picture is in); -1 for none. */
+    int ready_block = -1;
 
 protected:
     void Draw(Canvas &canvas, const Color &modulate) const override;
 
 private:
-    mutable Brackets m_brackets;
+    Brackets        *m_kept;
+    mutable Brackets m_own;
 };
 
 /**
@@ -160,6 +175,8 @@ public:
     int total = 0;
     int shown = 0;
     int first = 0;
+    /** A texture block made resident before drawing; -1 for none. */
+    int ready_block = -1;
 
 protected:
     void Draw(Canvas &canvas, const Color &modulate) const override;
@@ -232,6 +249,11 @@ public:
 
     Vec2           offset;
     const Control *target = nullptr;
+    /** A fingertip spot it points at (Cursor::PointAt: the hand's corner 26 left and 14 up of it), over target and focus. */
+    std::optional<Vec2> point;
+    /** Whether it follows the mouse's pointer while `pointer` holds one (Cursor::SetPointer), and the pad's way while not. */
+    bool                takes_pointer = false;
+    std::optional<Vec2> pointer;
 
 protected:
     void Draw(Canvas &canvas, const Color &modulate) const override;

@@ -10,6 +10,7 @@
 #include "options/rows.hpp"
 #include "platform/config.hpp"
 #include "ui/framework.hpp"
+#include "ui/node/retail.hpp"
 #include "ui/node/root.hpp"
 #include "ui/node/widgets.hpp"
 
@@ -145,9 +146,26 @@ private:
     ui::Alignment    m_align = ui::Alignment::Left;
 };
 
+/** The hand, the brackets and the rows' scroll bar the screen keeps across its draws (options/draw.cpp). */
+ui::Cursor    &SelectionCursor();
+ui::Brackets  &SelectionBrackets();
+ui::ScrollBar &RowsScrollBar();
+
 struct Texts {
-    /** The texts as a control tree: each frame every one is hidden, those drawn shown, and the tree drawn once (DrawShown). */
+    /**
+     * The screen as a control tree, in the order it's drawn: the title's plate, the tabs' plate, the rows' scroll bar, EXIT, the help
+     * window (retail's message, drawn by its draw signal), the texts, then the brackets and the hand. Each frame every piece is hidden,
+     * those drawn shown, and the tree drawn once (DrawShown).
+     */
     ui::node::Root root;
+
+    ui::node::TextureRect     *title_plate = nullptr;
+    ui::node::RetailTabPlate  *tab_plate = nullptr;
+    ui::node::RetailScrollBar *scroll_bar = nullptr;
+    ui::node::TextureRect     *exit_plate = nullptr;
+    ui::node::Control         *help_window = nullptr;
+    ui::node::RetailBrackets  *brackets = nullptr;
+    ui::node::MenuHand        *hand = nullptr;
 
     std::deque<Text>             tabs;
     std::deque<std::deque<Text>> labels;

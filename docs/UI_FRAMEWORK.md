@@ -531,7 +531,7 @@ port/src/ui/node/
     game_root.hpp      GameRoot: a tree run by the game's pad, menu pointer and sounds
     retail.hpp         RetailTheme, PortScreenTheme, AddGameLabel and retail's looks: RetailWindowBox, RetailStayFrame,
                        PlateButton, MenuHand, StoneBanner, RetailDivider, TallyCounter, ItemLabel, RetailProgressBar,
-                       RetailBrackets, RetailScrollBar, RetailList
+                       RetailBrackets, RetailScrollBar, RetailTabPlate, RetailList
 ```
 
 ### Controls
@@ -545,7 +545,8 @@ start, middle or end) and stretch ratios. A control draws itself, then its child
 over the last, under its own and its parents' `modulate`, then `DrawOver` over them (a list's hand
 and scroll bar over its rows); `clip_contents` clips its children to it,
 and `texture_filter` says how its pictures are sampled (inherited, nearest at the top). `Process` is
-called once a game tick for animation.
+called once a game tick for animation. A control's `draw` signal (Godot's) lets a screen draw something
+of its own in the control's place in the order, such as one of retail's windows that has no control.
 
 A control that goes away from one of its own signals (a menu closed by its button) or from `Process` is
 `QueueFree`d: it leaves the drawing, the mouse and focus at once, and is freed when the root has finished
@@ -609,8 +610,8 @@ doesn't use goes on to the list or scroll container it's in.
 `RetailTheme` letters text in the game's font and white, plays the menus' sounds, and frames a focused
 plate button with retail's selection frame. Retail's looks that are more than a picture are drawn by the
 framework's retail drawing until each is redrawn over the canvas: `RetailWindowBox` (a `WindowPreset`),
-`RetailStayFrame`, `PlateButton` (`BevelButton`), `MenuHand` (`Cursor`, following focus or a given
-control), `StoneBanner` (at a brightness, with its title's style), `RetailScrollBar` (`ScrollBar`, its
+`RetailStayFrame`, `PlateButton` (`BevelButton`), `MenuHand` (`Cursor`, following focus, a given control
+or a spot, and the mouse's pointer where it takes it), `RetailTabPlate` (`TabPlate`), `StoneBanner` (at a brightness, with its title's style), `RetailScrollBar` (`ScrollBar`, its
 state the screen's), `RetailDivider`, `TallyCounter` (`DrawCounter`'s "[done/total]"), `ItemLabel` (an
 item's icon and a line after it, which stands at the left edge where there's no icon to draw: whether there
 is is known only once the icon is drawn), `RetailProgressBar`, `RetailBrackets` and `RetailList` (`ListView`
@@ -635,7 +636,7 @@ progress bar's words are still the framework's `Label`s until those looks move.
 | The journal's category window | `port/src/game/menu_manual.cpp` | Settled, the hand sliding, moved, and faded behind an open manual, two builds, pixel for pixel |
 | `HelpBox::DrawTitled` (the battle menu's and the Georama menu's help) | `port/src/ui/framework/surfaces.cpp` | The ring fading in, settled and moved; the Georama menu, two builds, pixel for pixel |
 | The Georama menu's Analysis page controls line | `port/src/game/editmenu.cpp` | The page opening and settled, two builds, pixel for pixel |
-| The Options screen's text: tabs, rows, values and their arrows, the shortcuts, HDR calibration's words (its plate, bar, exit plate, brackets and hand are still drawn directly) | `port/src/options/draw.cpp`, `port/src/options/screen.cpp` | Fading in, moving, a value stepped, the next tab, two builds, pixel for pixel; calibration (HDR) wasn't reached |
+| The Options screen: its title and tab plates, the rows' scroll bar, EXIT, the help window (retail's message, by its draw signal), the text (tabs, rows, values and their arrows, the shortcuts, HDR calibration's words), the brackets and the hand | `port/src/options/draw.cpp`, `port/src/options/screen.cpp` | Fading in, moving, a value stepped, the next tab, opened from the title, two builds, pixel for pixel; calibration (HDR) wasn't reached |
 | The weapon menu's action plates, its prompts (YES/NO, warning) and its build-up list | `port/src/battlemenu/weapon_menu.cpp` | The plates, EQUIP lit, REPAIR hovered and used, DUMP and its question, Upgrade's question, the build-up list, two builds, pixel for pixel; the centred warning and the list's scroll bar (a pack's chart with more than five targets) weren't reached |
 
 The villager conversation hub's own renderer (`DefaultRenderSession` in `port/src/dialog/framework.cpp`)
