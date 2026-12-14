@@ -18,6 +18,9 @@
 #include "render/texture_registry.hpp"
 #include "render/types.hpp"
 #include "ui/framework/internal.hpp"
+#include "ui/node/render_canvas.hpp"
+#include "ui/node/retail.hpp"
+#include "ui/node/root.hpp"
 
 namespace dc::ui {
 
@@ -653,24 +656,31 @@ void HelpBox::DrawTitled(int box_x, int bottom_y, int box_w, int text_offset_x,
         return;
     }
 
-    MenuTextureReload(detail::kMessageTextureBlock);
     const int                draw_x = box_x + (text_offset_x > 0 ? text_offset_x : 22);
     const int                max_text_w = box_w - 46;
     std::vector<std::string> lines = WrapText(desc, max_text_w);
     const int                num_lines = std::max(1, static_cast<int>(lines.size()));
     const int                box_h = 32 + (num_lines * line_height);
     const int                box_y = bottom_y - box_h;
+    const int                title_y = box_y + 12;
+    const int                desc_y = title_y + 24;
 
-    Draw(box_x, box_y, box_w, box_h, alpha);
-
-    MenuTextureReload(detail::kMessageTextureBlock);
-    const int title_y = box_y + 12;
-    const int desc_y = title_y + 24;
-
-    Label(title, ColorWhite).Draw(draw_x, title_y, alpha);
+    // The box and its lines as a control tree, faded together.
+    node::Root     root;
+    node::Control &content = root.Content();
+    content.theme = node::RetailTheme();
+    content.modulate.a = static_cast<float>(alpha) / 128.0f;
+    node::Panel &box = content.Add<node::Panel>();
+    box.Overrides().SetStyleBox("Panel", "panel", std::make_shared<node::RetailWindowBox>(WindowPreset::DarkTranslucent, true));
+    box.SetPlace({static_cast<float>(box_x), static_cast<float>(box_y)}, {static_cast<float>(box_w), static_cast<float>(box_h)});
+    node::AddGameLabel(content, std::string(title), static_cast<float>(draw_x), static_cast<float>(title_y), 1.0f, ColorWhite);
     for (size_t i = 0; i < lines.size(); ++i) {
-        Label(lines[i], ColorWhite).Draw(draw_x, desc_y + static_cast<int>(i) * line_height, alpha);
+        node::AddGameLabel(content, lines[i], static_cast<float>(draw_x), static_cast<float>(desc_y + static_cast<int>(i) * line_height), 1.0f,
+                           ColorWhite);
     }
+    root.Layout();
+    node::RenderCanvas canvas;
+    root.Draw(canvas);
 }
 
 void TabPlate::Draw(int left, int right, int y, int alpha) {

@@ -11,6 +11,7 @@
 #include "ui/framework/surfaces.hpp"
 #include "ui/framework/types.hpp"
 #include "ui/framework/widgets.hpp"
+#include "ui/node/game_font.hpp"
 #include "ui/node/theme.hpp"
 #include "ui/node/widgets.hpp"
 

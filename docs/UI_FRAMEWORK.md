@@ -630,6 +630,8 @@ progress bar's words are still the framework's `Label`s until those looks move.
 | `Tracker` (the journal's chest tracker) | `port/src/ui/framework/tracker.cpp` | Opening, moving, the filter turned and wrapping, two builds, pixel for pixel |
 | The title menu's rows and the version line (type variations `TitleRow` and `TitleVersion`) | `port/src/title/title_menu.cpp` | The rows fading in and settled, two builds, pixel for pixel; the version shows only in a release build |
 | The language select (`lang_set`'s bands, the title's hand for the mouse) | `port/src/game/langset.cpp` | Fading in, settled, moved and wrapped, two builds, pixel for pixel |
+| The journal's category window | `port/src/game/menu_manual.cpp` | Settled, the hand sliding, moved, and faded behind an open manual, two builds, pixel for pixel |
+| `HelpBox::DrawTitled` (the battle menu's and the Georama menu's help) | `port/src/ui/framework/surfaces.cpp` | The ring fading in, settled and moved; the Georama menu, two builds, pixel for pixel |
 
 The villager conversation hub's own renderer (`DefaultRenderSession` in `port/src/dialog/framework.cpp`)
 has no caller: conversations draw in retail's message window (`port/src/dialog/npc.cpp`), so it stays on

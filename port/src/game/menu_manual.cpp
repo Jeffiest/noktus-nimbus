@@ -33,6 +33,9 @@
 #include "texture.hpp"
 #include "ui/framework.hpp"
 #include "ui/journal_bestiary.hpp"
+#include "ui/node/render_canvas.hpp"
+#include "ui/node/retail.hpp"
+#include "ui/node/root.hpp"
 #include "ui/journal_chest.hpp"
 #include "ui/journal_fishing.hpp"
 #include "userstatus.hpp"
@@ -381,12 +384,34 @@ int GetNowManualMenuMode() {
 
 namespace {
 
-void DrawCategoryMenu() {
-    const int     alpha = (ManualMenu.selection_level == -1) ? 0x40 : 0x80;
-    constexpr int spacing = 28;
+// The category window as a control tree: the window and its rows fade together while a manual is open, the hand doesn't.
+struct CategoryTree {
+    CategoryTree() {
+        root.Content().theme = ui::node::PortScreenTheme();
+        window = &root.Content().Add<ui::node::Panel>();
+        window->Overrides().SetStyleBox("Panel", "panel", std::make_shared<ui::node::RetailWindowBox>(ui::WindowPreset::BlueStone));
+        for (int i = 0; i < kCategories; i++) {
+            rows[static_cast<std::size_t>(i)] =
+                &ui::node::AddGameLabel(root.Content(), {}, 160.0f, static_cast<float>(100 + (i * kSpacing)), 1.0f, ui::ColorWhite);
+        }
+        hand = &root.Content().Add<ui::node::MenuHand>(&s_menu_cursor, ui::node::Vec2{126.0f - 160.0f, -2.0f});
+    }
 
-    ui::TrackerWindow::Draw(135, 85, 220, 170 + ((kCategories - 5) * spacing), alpha, ui::WindowPreset::BlueStone);
-    MenuTextureReload(0x1A);
+    static constexpr int kSpacing = 28;
+
+    ui::node::Root                                    root;
+    ui::node::Panel                                  *window = nullptr;
+    std::array<ui::node::Label *, kCategories>        rows{};
+    ui::node::MenuHand                               *hand = nullptr;
+};
+
+void DrawCategoryMenu() {
+    static CategoryTree tree;
+    const float         fade = (ManualMenu.selection_level == -1) ? 0x40 / 128.0f : 1.0f;
+    constexpr int       spacing = CategoryTree::kSpacing;
+
+    tree.window->SetPlace({135.0f, 85.0f}, {220.0f, static_cast<float>(170 + ((kCategories - 5) * spacing))});
+    tree.window->modulate.a = fade;
 
     const std::array<std::string, kCategories> categories = {
         LocalizeText("manual.category.georama", "Georama"),
@@ -398,16 +423,23 @@ void DrawCategoryMenu() {
         LocalizeText("manual.category.fishing", "Fish")};
 
     for (int i = 0; i < kCategories; i++) {
-        const u32 color = (i == ManualMenu.category && ManualMenu.selection_level == -2)
-                              ? ui::ColorYellow
-                              : ui::ColorWhite;
-        ui::Label(categories[i], color).Draw(160, 100 + (i * spacing), alpha);
+        ui::node::Label &row = *tree.rows[static_cast<std::size_t>(i)];
+        const u32        color = (i == ManualMenu.category && ManualMenu.selection_level == -2)
+                                     ? ui::ColorYellow
+                                     : ui::ColorWhite;
+        row.SetText(categories[static_cast<std::size_t>(i)]);
+        ui::node::Lettering lettering;
+        lettering.color = ui::node::GameTextColor(color);
+        row.label_settings = lettering;
+        row.modulate.a = fade;
     }
 
-    if (ManualMenu.selection_level == -2) {
-        s_menu_cursor.SetTarget(126.0f, static_cast<float>(100 + (ManualMenu.category * spacing) - 2));
-        s_menu_cursor.Draw(0x80);
-    }
+    const bool choosing = ManualMenu.selection_level == -2;
+    tree.hand->target = choosing ? tree.rows[static_cast<std::size_t>(ManualMenu.category)] : nullptr;
+
+    tree.root.Layout();
+    ui::node::RenderCanvas canvas;
+    tree.root.Draw(canvas);
 }
 
 bool IsMultiPageManualEntry() {
