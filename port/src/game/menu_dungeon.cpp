@@ -42,6 +42,7 @@
 #include "memorycardaccess.hpp"
 #include "menu_inventory.hpp"
 #include "menu_misc.hpp"
+#include "menu_tree.hpp"
 #include "menuetc.hpp"
 #include "menuitemstep.hpp"
 #include "mglib.hpp"
@@ -1853,7 +1854,9 @@ void PickerDraw() {
             PlaceRing();
         }
 
-        MenuTextureReload(CharaChangeTexBlock);
+        ui::node::Root     root;
+        ui::node::Control &parent = root.Content();
+        AddMenuReload(parent, CharaChangeTexBlock);
 
         for (int i = 0; i < g_picker.count; i++) {
             int element = g_picker.elements[i];
@@ -1862,22 +1865,26 @@ void PickerDraw() {
             int x = static_cast<int>(QuickCharaPos[0] + g_picker.ring_pos[i][0] + inset);
             int y = static_cast<int>(QuickCharaPos[1] + g_picker.ring_pos[i][1] + inset);
 
-            DrawMenu2DSprite(g_picker.icons, CRect_i_(x, y, kIconSize, kIconSize), CRect_i_(cell % 8 * kIconSize, cell / 8 * kIconSize, kIconSize, kIconSize), 0x80, 0x80, 0x80, alpha);
+            AddMenuSpriteColoured(parent, g_picker.icons, CRect_i_(x, y, kIconSize, kIconSize), CRect_i_(cell % 8 * kIconSize, cell / 8 * kIconSize, kIconSize, kIconSize), 0x80, 0x80, 0x80, alpha);
         }
 
-        if (closing) {
-            setbilinear(1);
-            return;
+        if (!closing) {
+            // The cursor's frame and hand stay retail's drawing until the menus' cursor moves.
+            AddMenuDraw(parent, [] {
+                DrawMenuWaku(QuickCharaPos[0] - changeMenu_long - 11.0f, QuickCharaPos[1] - 12, 0x34, 0x34, 0, StayTex, 0x80);
+                CursorVibeCnt++;
+
+                if (CursorVibeCnt > 1080000) {
+                    CursorVibeCnt = 0;
+                }
+
+                DrawMenuObjectVibe(QuickCharaPos[0] - changeMenu_long - 32.0f, QuickCharaPos[1] + 6, 1, 0x40);
+            });
         }
 
-        DrawMenuWaku(QuickCharaPos[0] - changeMenu_long - 11.0f, QuickCharaPos[1] - 12, 0x34, 0x34, 0, StayTex, 0x80);
-        CursorVibeCnt++;
-
-        if (CursorVibeCnt > 1080000) {
-            CursorVibeCnt = 0;
-        }
-
-        DrawMenuObjectVibe(QuickCharaPos[0] - changeMenu_long - 32.0f, QuickCharaPos[1] + 6, 1, 0x40);
+        root.Layout();
+        ui::node::RenderCanvas canvas;
+        root.Draw(canvas);
     }
 
     setbilinear(1);
@@ -2196,7 +2203,9 @@ void CharaChangeDraw() {
     FrameImageDraw(100, 0x80);
 
     if (CharaChangeReadFlag != 0) {
-        MenuTextureReload(CharaChangeTexBlock);
+        ui::node::Root     root;
+        ui::node::Control &parent = root.Content();
+        AddMenuReload(parent, CharaChangeTexBlock);
         TexManager.GetTexture("stayframe", -1);
         int alpha = 0x80;
 
@@ -2267,29 +2276,35 @@ void CharaChangeDraw() {
                 shade = 0x40;
             }
 
-            DrawMenu2DSprite(portraits, CRect_i_(x, y, 0x30, 0x30), CRect_i_(u, v, 0x30, 0x30), shade, shade, shade, alpha);
+            AddMenuSpriteColoured(parent, portraits, CRect_i_(x, y, 0x30, 0x30), CRect_i_(u, v, 0x30, 0x30), shade, shade, shade, alpha);
         }
 
         if (ChangeMenu.step != CharaChangeStep::Loaded && ChangeMenu.step != CharaChangeStep::Loading && ChangeMenu.step != CharaChangeStep::Blocked && ChangeMenu.step != CharaChangeStep::Unk4) {
-            DrawMenuWaku(QuickCharaPos[0] - changeMenu_long - 11.0f, QuickCharaPos[1] - 12, 0x34, 0x34, 0, StayTex, 0x80);
+            // The cursor's frame and hand stay retail's drawing until the menus' cursor moves.
+            AddMenuDraw(parent, [] { DrawMenuWaku(QuickCharaPos[0] - changeMenu_long - 11.0f, QuickCharaPos[1] - 12, 0x34, 0x34, 0, StayTex, 0x80); });
         }
 
-        int cursor_x = 0;
-        int cursor_y = 0;
+        // The cursor's place, set by the message's step where there's a message (its place comes from the message's layout).
+        auto cursor = std::make_shared<std::array<int, 2>>();
+        int &cursor_x = (*cursor)[0];
+        int &cursor_y = (*cursor)[1];
 
         if (ChangeMenu.step == CharaChangeStep::ItemPrompt || ChangeMenu.step == CharaChangeStep::Blocked || ChangeMenu.step == CharaChangeStep::Unk4) {
-            AllFadeForMenu(0x40);
-            CommonMenuMes3.stay_frame = true;
-            CommonMenuMes3.auto_pos = MES_POS_CENTRE;
-            MenuTextureReload(CommonMenuMes3.tex_block);
-            CommonMenuMes3.Step();
-            CommonMenuMes3.DrawMesWin();
-            cursor_x = CommonMenuMes3.text_x - 0x1E;
-            cursor_y = CommonMenuMes3.text_y + 0x10 + ChangeMenu.cursor_row * 0x18;
-            ChangeMenu.cursor_x += (cursor_x - ChangeMenu.cursor_x) / 4.0f;
-            ChangeMenu.cursor_y += (cursor_y - ChangeMenu.cursor_y) / 4.0f;
-            cursor_x = ChangeMenu.cursor_x;
-            cursor_y = ChangeMenu.cursor_y;
+            // The message stays the game's window until message windows are on the framework.
+            AddMenuDraw(parent, [cursor] {
+                AllFadeForMenu(0x40);
+                CommonMenuMes3.stay_frame = true;
+                CommonMenuMes3.auto_pos = MES_POS_CENTRE;
+                MenuTextureReload(CommonMenuMes3.tex_block);
+                CommonMenuMes3.Step();
+                CommonMenuMes3.DrawMesWin();
+                int x = CommonMenuMes3.text_x - 0x1E;
+                int y = CommonMenuMes3.text_y + 0x10 + ChangeMenu.cursor_row * 0x18;
+                ChangeMenu.cursor_x += (x - ChangeMenu.cursor_x) / 4.0f;
+                ChangeMenu.cursor_y += (y - ChangeMenu.cursor_y) / 4.0f;
+                (*cursor)[0] = ChangeMenu.cursor_x;
+                (*cursor)[1] = ChangeMenu.cursor_y;
+            });
         } else {
             CommonMenuMes3.auto_pos = MES_POS_NONE;
             cursor_x = QuickCharaPos[0] - changeMenu_long - 32.0f;
@@ -2301,50 +2316,60 @@ void CharaChangeDraw() {
             }
         }
 
-        CursorVibeCnt++;
+        AddMenuDraw(parent, [] {
+            CursorVibeCnt++;
 
-        if (CursorVibeCnt > 1080000) {
-            CursorVibeCnt = 0;
-        }
+            if (CursorVibeCnt > 1080000) {
+                CursorVibeCnt = 0;
+            }
+        });
 
         if (ChangeMenu.mode != 0) {
-            MenuTextureReload(CharaChangeTexBlock);
-            DrawMenu2DSprite(QuickCharaTex, CRect_i_(0x5C, 0x138, 0x1A, 0x1B), CRect_i_(0xA6, 0, 0x1A, 0x1C), alpha);
-            DrawMenu2DSprite(QuickCharaTex, CRect_i_(0x76, 0x138, 0x30, 0x1B), CRect_i_(0xC0, 0, 0x20, 0x1C), alpha);
-            DrawMenu2DSprite(QuickCharaTex, CRect_i_(0xA6, 0x138, 0x1A, 0x1B), CRect_i_(0xE0, 0, 0x1A, 0x1C), alpha);
+            AddMenuReload(parent, CharaChangeTexBlock);
+            AddMenuSprite(parent, QuickCharaTex, CRect_i_(0x5C, 0x138, 0x1A, 0x1B), CRect_i_(0xA6, 0, 0x1A, 0x1C)).modulate.a = MenuAlpha(alpha);
+            AddMenuSprite(parent, QuickCharaTex, CRect_i_(0x76, 0x138, 0x30, 0x1B), CRect_i_(0xC0, 0, 0x20, 0x1C)).modulate.a = MenuAlpha(alpha);
+            AddMenuSprite(parent, QuickCharaTex, CRect_i_(0xA6, 0x138, 0x1A, 0x1B), CRect_i_(0xE0, 0, 0x1A, 0x1C)).modulate.a = MenuAlpha(alpha);
             int  value = static_cast<u16>(ChangeStatusDataPt->money_signed);
             RECT value_digits = {0x70, 0x74, 0xC, 0xC};
-            DrawMenuNumber(value, 0xB7, 0x140, QuickCharaTex, value_digits, 0, alpha);
+            AddMenuNumber(parent, value, 0xB7, 0x140, QuickCharaTex, value_digits, 0, alpha);
             int   lang = GetMenuLangFlag();
             float help_width[7] = {10.6f, 10.6f, 10.6f, 14.0f, 12.0f, 11.8f, 10.7f};
-            MenuHelpWinDraw(100, 0x154, help_width[lang], 0.9f, alpha);
+            AddMenuDraw(parent, [width = help_width[lang], alpha] { MenuHelpWinDraw(100, 0x154, width, 0.9f, alpha); });
             u8  count_shift[7] = {0, 0, 0, 56, 28, 16, 0};
             int count_x = count_shift[lang];
-            DrawMenu2DSprite(QuickCharaTex, CRect_i_(0x76, 0x164, 0x20, 0x20), CRect_i_(0, 0x60, 0x20, 0x20), alpha);
-            DrawMenu2DSprite(QuickCharaTex, CRect_i_(count_x + 0x104, 0x16C, 0x10, 0x10), CRect_i_(0x20, 0x60, 0x10, 0x10), alpha);
-            MenuTextureReload(CommonMenuMes1.tex_block);
+            AddMenuSprite(parent, QuickCharaTex, CRect_i_(0x76, 0x164, 0x20, 0x20), CRect_i_(0, 0x60, 0x20, 0x20)).modulate.a = MenuAlpha(alpha);
+            AddMenuSprite(parent, QuickCharaTex, CRect_i_(count_x + 0x104, 0x16C, 0x10, 0x10), CRect_i_(0x20, 0x60, 0x10, 0x10)).modulate.a = MenuAlpha(alpha);
+            AddMenuDraw(parent, [lang] {
+                MenuTextureReload(CommonMenuMes1.tex_block);
 
-            if (lang == LANG_JAPANESE) {
-                DrawMenuClsMes(&CommonMenuMes1, 0xA0, 0x154);
-            } else {
-                CommonMenuMes1.line_pos[0].x = 0xA0;
-                CommonMenuMes1.line_pos[0].y = 0x15E;
-                CommonMenuMes1.line_pos[1].x = 0xA6;
-                CommonMenuMes1.line_pos[1].y = 0x172;
-                CommonMenuMes1.Step();
-                CommonMenuMes1.DrawMesWin();
-            }
+                if (lang == LANG_JAPANESE) {
+                    DrawMenuClsMes(&CommonMenuMes1, 0xA0, 0x154);
+                } else {
+                    CommonMenuMes1.line_pos[0].x = 0xA0;
+                    CommonMenuMes1.line_pos[0].y = 0x15E;
+                    CommonMenuMes1.line_pos[1].x = 0xA6;
+                    CommonMenuMes1.line_pos[1].y = 0x172;
+                    CommonMenuMes1.Step();
+                    CommonMenuMes1.DrawMesWin();
+                }
+            });
 
             RECT       count_digits = {0, 0x9E, 0xC, 0x12};
             ITEM_PACK *pack = &ChangeStatusDataPt->item_pack;
             int        count = GetNowItemNum(ITEM_STAND_IN_POWDER, pack);
             count_x += 0x122;
             count_x += (count_digits.width >> 1) * GetNumberKeta(count);
-            DrawMenuNumber(count, count_x, 0x16C, count_digits, StayTex, 0, 0, SCREEN_HEIGHT, alpha);
+            AddMenuNumber(parent, count, count_x, 0x16C, StayTex, count_digits, 0, alpha, 0, SCREEN_HEIGHT);
         }
 
         if (ChangeMenu.step != CharaChangeStep::Loaded && ChangeMenu.step != CharaChangeStep::Loading && ChangeMenu.step != CharaChangeStep::Blocked && ChangeMenu.step != CharaChangeStep::Unk4) {
-            DrawMenuObjectVibe(cursor_x, cursor_y, 1, 0x40);
+            AddMenuDraw(parent, [cursor] { DrawMenuObjectVibe((*cursor)[0], (*cursor)[1], 1, 0x40); });
+        }
+
+        root.Layout();
+        {
+            ui::node::RenderCanvas canvas;
+            root.Draw(canvas);
         }
 
         setbilinear(1);
