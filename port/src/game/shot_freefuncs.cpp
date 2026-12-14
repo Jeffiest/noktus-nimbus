@@ -863,6 +863,8 @@ void BtSetStatusErr(int status) {
 }
 
 void BtStatusErrDraw(int y) {
+    ScopedMenuTree tree;
+
     CTexture                                   *texture = TexManager.GetTexture("itempack", -1);
     constexpr std::array<int, 5>                status_flags = {AILMENT_FREEZE, AILMENT_STAMINA, AILMENT_POISON, AILMENT_CURSE, AILMENT_GOO};
     constexpr std::array<std::array<int, 2>, 5> icon_cells = {
@@ -878,7 +880,7 @@ void BtStatusErrDraw(int y) {
 
     for (int icon = 4; icon >= 0; icon--) {
         if (status & status_flags[icon]) {
-            set2DSprite(Vif1Packet, texture, CRect_i_(430, y - 10, 62, 35), CRect_i_((icon_cells[icon][0] * 62) + 132, (icon_cells[icon][1] * 36) + 84, 62, 36));
+            AddMenuSpritePlain(tree.Parent(), texture, CRect_i_(430, y - 10, 62, 35), CRect_i_((icon_cells[icon][0] * 62) + 132, (icon_cells[icon][1] * 36) + 84, 62, 36), 0x80);
         }
     }
 }

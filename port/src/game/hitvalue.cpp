@@ -13,6 +13,7 @@
 #include "menu_dungeon.hpp"
 #include "menu_inventory.hpp"
 #include "menu_misc.hpp"
+#include "menu_tree.hpp"
 #include "mglib.hpp"
 #include "qol/features.hpp"
 #include "rect.hpp"
@@ -255,6 +256,7 @@ void CHitValue::Draw() {
         return;
     }
 
+    ScopedMenuTree     tree;
     CTexture          *digit_texture = TexManager.GetTexture("stayframe", -1);
     CTexture          *mark_texture = TexManager.GetTexture("itempack", -1);
     std::array<int, 4> screen{};
@@ -276,7 +278,7 @@ void CHitValue::Draw() {
 
     if (digits[0] == -2) {
         int bounce = static_cast<int>(48.0f * sinf(digit_angle[0]));
-        set2DSprite(Vif1Packet, mark_texture, CRect_i_(screen[0], screen[1] - bounce - 48, 72, 24), CRect_i_(0, 128, 72, 24), static_cast<u8>(alpha));
+        AddMenuSpritePlain(tree.Parent(), mark_texture, CRect_i_(screen[0], screen[1] - bounce - 48, 72, 24), CRect_i_(0, 128, 72, 24), static_cast<u8>(alpha));
         return;
     }
 
@@ -286,7 +288,7 @@ void CHitValue::Draw() {
         }
 
         int bounce = static_cast<int>(48.0f * sinf(digit_angle[place]));
-        set2DSprite(Vif1Packet, digit_texture, CRect_i_(screen[0] - place * texel.width, screen[1] - bounce - 48, texel.width, texel.height), CRect_i_(texel.x + digits[place] * texel.width, texel.y, texel.width, texel.height), static_cast<u8>(alpha));
+        AddMenuSpritePlain(tree.Parent(), digit_texture, CRect_i_(screen[0] - place * texel.width, screen[1] - bounce - 48, texel.width, texel.height), CRect_i_(texel.x + digits[place] * texel.width, texel.y, texel.width, texel.height), static_cast<u8>(alpha));
     }
 }
 

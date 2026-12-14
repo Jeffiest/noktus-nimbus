@@ -99,6 +99,27 @@ void AddAtoraParts(ui::node::Control &parent, int x, int y, int tip_no, int top,
 /** An attachment's number or a sphere's weapon over its icon (DrawAttachNumberOrWeapon), cut at top and bottom. */
 void AddMenuAttachNumber(ui::node::Control &parent, int x, int y, int top, int bottom, int item_no, int value, int alpha, int vibe);
 
+/**
+ * A tree drawn as it goes out of scope, for a function that returns from the middle of its drawing: what it built by then is drawn, as
+ * retail had drawn it by then. Declare it after any scope (an anchor, a layer) its drawing is to happen in.
+ */
+class ScopedMenuTree {
+public:
+    ScopedMenuTree() = default;
+    ScopedMenuTree(const ScopedMenuTree &) = delete;
+    ScopedMenuTree &operator=(const ScopedMenuTree &) = delete;
+    ~ScopedMenuTree() {
+        m_root.Layout();
+        ui::node::RenderCanvas canvas;
+        m_root.Draw(canvas);
+    }
+
+    ui::node::Control &Parent() { return m_root.Content(); }
+
+private:
+    ui::node::Root m_root;
+};
+
 /** Parts retail drew straight away, built as a tree and drawn now. */
 template <typename Build>
 void DrawMenuTree(Build &&build) {

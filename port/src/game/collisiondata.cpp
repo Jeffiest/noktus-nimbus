@@ -20,6 +20,7 @@
 #include "hitmark.hpp"
 #include "itemdata.hpp"
 #include "mainselect.hpp"
+#include "menu_tree.hpp"
 #include "mglib.hpp"
 #include "rect.hpp"
 #include "snd.hpp"
@@ -609,10 +610,12 @@ int DebugInfomationIF() {
 }
 
 void StartMessageDraw(CTexture *texture, int dungeon, int floor, int ura, int alpha) {
+    ScopedMenuTree tree;
+
     const std::array<int, 7> &centers = *center_ptr[LanguageCode];
     int                       x = centers[dungeon] + 0x82;
 
-    set2DSprite(Vif1Packet, texture, CRect_i_(0x82, 0xAA, 0x17C, 0x32), CRect_i_(0, 0, 0x17C, 0x32), alpha);
+    AddMenuSpritePlain(tree.Parent(), texture, CRect_i_(0x82, 0xAA, 0x17C, 0x32), CRect_i_(0, 0, 0x17C, 0x32), static_cast<unsigned char>(alpha));
 
     floor++;
 
@@ -623,15 +626,15 @@ void StartMessageDraw(CTexture *texture, int dungeon, int floor, int ura, int al
     if (floor < 10) {
         x -= 0x13;
         const int ones_x = floor % 10 * 0x26;
-        set2DSprite(Vif1Packet, texture, CRect_i_(x, 0xAA, 0x26, 0x32), CRect_i_(ones_x, 0x32, 0x26, 0x32), alpha);
+        AddMenuSpritePlain(tree.Parent(), texture, CRect_i_(x, 0xAA, 0x26, 0x32), CRect_i_(ones_x, 0x32, 0x26, 0x32), static_cast<unsigned char>(alpha));
     }
 
     if (floor >= 10 && floor < 100) {
         x -= 0x26;
         const int tens_x = floor / 10 * 0x26;
-        set2DSprite(Vif1Packet, texture, CRect_i_(x, 0xAA, 0x26, 0x32), CRect_i_(tens_x, 0x32, 0x26, 0x32), alpha);
+        AddMenuSpritePlain(tree.Parent(), texture, CRect_i_(x, 0xAA, 0x26, 0x32), CRect_i_(tens_x, 0x32, 0x26, 0x32), static_cast<unsigned char>(alpha));
         const int ones_x = floor % 10 * 0x26;
-        set2DSprite(Vif1Packet, texture, CRect_i_(x + 0x26, 0xAA, 0x26, 0x32), CRect_i_(ones_x, 0x32, 0x26, 0x32), alpha);
+        AddMenuSpritePlain(tree.Parent(), texture, CRect_i_(x + 0x26, 0xAA, 0x26, 0x32), CRect_i_(ones_x, 0x32, 0x26, 0x32), static_cast<unsigned char>(alpha));
     }
 
     if (floor >= 100) {
@@ -639,20 +642,20 @@ void StartMessageDraw(CTexture *texture, int dungeon, int floor, int ura, int al
         const int hundreds_x = hundreds * 0x26;
 
         floor -= hundreds * 100;
-        set2DSprite(Vif1Packet, texture, CRect_i_(x - 0x39, 0xAA, 0x26, 0x32), CRect_i_(hundreds_x, 0x32, 0x26, 0x32), alpha);
+        AddMenuSpritePlain(tree.Parent(), texture, CRect_i_(x - 0x39, 0xAA, 0x26, 0x32), CRect_i_(hundreds_x, 0x32, 0x26, 0x32), static_cast<unsigned char>(alpha));
         const int tens_x = floor / 10 * 0x26;
-        set2DSprite(Vif1Packet, texture, CRect_i_(x - 0x13, 0xAA, 0x26, 0x32), CRect_i_(tens_x, 0x32, 0x26, 0x32), alpha);
+        AddMenuSpritePlain(tree.Parent(), texture, CRect_i_(x - 0x13, 0xAA, 0x26, 0x32), CRect_i_(tens_x, 0x32, 0x26, 0x32), static_cast<unsigned char>(alpha));
         const int ones_x = floor % 10 * 0x26;
-        set2DSprite(Vif1Packet, texture, CRect_i_(x + 0x13, 0xAA, 0x26, 0x32), CRect_i_(ones_x, 0x32, 0x26, 0x32), alpha);
+        AddMenuSpritePlain(tree.Parent(), texture, CRect_i_(x + 0x13, 0xAA, 0x26, 0x32), CRect_i_(ones_x, 0x32, 0x26, 0x32), static_cast<unsigned char>(alpha));
     }
 
     if (ura != 0) {
-        set2DSprite(Vif1Packet, texture, CRect_i_(0x10E, 0xE6, 0x64, 0x32), CRect_i_(0x114, 0x7C, 0x64, 0x32), alpha);
+        AddMenuSpritePlain(tree.Parent(), texture, CRect_i_(0x10E, 0xE6, 0x64, 0x32), CRect_i_(0x114, 0x7C, 0x64, 0x32), static_cast<unsigned char>(alpha));
         return;
     }
 
     if (UserStatus->res_limit_zone_current >= 0) {
-        set2DSprite(Vif1Packet, texture, CRect_i_(0xC8, 0xE6, 0xF0, 0x32), CRect_i_(0, 0x7C, 0xF0, 0x32), alpha);
+        AddMenuSpritePlain(tree.Parent(), texture, CRect_i_(0xC8, 0xE6, 0xF0, 0x32), CRect_i_(0, 0x7C, 0xF0, 0x32), static_cast<unsigned char>(alpha));
     }
 }
 
