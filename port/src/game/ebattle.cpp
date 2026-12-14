@@ -33,6 +33,7 @@
 #include "mapparts.hpp"
 #include "mathutil.hpp"
 #include "menu_save.hpp"
+#include "menu_tree.hpp"
 #include "mglib.hpp"
 #include "npcharacter.hpp"
 #include "platform/config.hpp"
@@ -198,9 +199,9 @@ int key_mode = 0xFFFF;
 
 void  init_draw_ok();
 void  set_draw_ok(int type, int button);
-void  DrawButton(int buttons, int x, int y, float scale, int early);
-void  DrawButtonSub(int x, int y, int texture_x, int texture_y, float scale);
-void  draw_ok(int x);
+void  AddButton(ui::node::Control &parent, int buttons, int x, int y, float scale, int early);
+void  AddButtonSub(ui::node::Control &parent, int x, int y, int texture_x, int texture_y, float scale);
+void  AddDrawOk(ui::node::Control &parent, int x);
 float button_scale(int button);
 
 } // namespace
@@ -694,6 +695,8 @@ void EBDraw() {
     }
 
     setbilinear(0);
+    // The event battle's prompts, drawn as the function leaves, whichever way it does.
+    ScopedMenuTree tree;
 
     int lang = LanguageCode;
 
@@ -726,7 +729,7 @@ void EBDraw() {
         int top = SCREEN_HALF_HEIGHT - (texel.height >> 1);
 
         if (eb_result > 0 || (eb_finish_cnt >> 2) % 2 != 0) {
-            set2DSprite(GetVif1Packet(), tex2, CRect_i_(left, top, texel.width, texel.height), texel.x, texel.y);
+            AddMenuSpritePlain(tree.Parent(), tex2, CRect_i_(left, top, texel.width, texel.height), CRect_i_(texel.x, texel.y, texel.width, texel.height), 0x80);
         }
 
         return;
@@ -749,14 +752,14 @@ void EBDraw() {
         bar.x += shift;
         left_edge.x += shift;
         right_edge.x += shift;
-        MGFillBox(bar, 0, 0x28, 0xA0, 0x40);
-        MGFillBox(left_edge, 0xFF, 0xFF, 0xFF, 0x20);
-        MGFillBox(right_edge, 0xFF, 0xFF, 0xFF, 0x20);
+        AddMenuBox(tree.Parent(), bar, 0, 0x28, 0xA0, 0x40);
+        AddMenuBox(tree.Parent(), left_edge, 0xFF, 0xFF, 0xFF, 0x20);
+        AddMenuBox(tree.Parent(), right_edge, 0xFF, 0xFF, 0xFF, 0x20);
 
         if ((eb_intro_cnt >> 2) % 2 != 0) {
             int left = 0x140 - (Caution.width >> 1);
             int top = SCREEN_HALF_HEIGHT - (Caution.height >> 1);
-            set2DSprite(GetVif1Packet(), tex2, CRect_i_(left, top, Caution.width, Caution.height), Caution.x, Caution.y);
+            AddMenuSpritePlain(tree.Parent(), tex2, CRect_i_(left, top, Caution.width, Caution.height), CRect_i_(Caution.x, Caution.y, Caution.width, Caution.height), 0x80);
         }
 
         if (eb_intro_cnt % 8 == 0) {
@@ -771,9 +774,9 @@ void EBDraw() {
     }
 
     TexManager.ReloadTexture(GetVif1Packet(), 0x2D);
-    MGFillBox(bar, 0, 0x28, 0xA0, 0x40);
-    MGFillBox(left_edge, 0xFF, 0xFF, 0xFF, 0x20);
-    MGFillBox(right_edge, 0xFF, 0xFF, 0xFF, 0x20);
+    AddMenuBox(tree.Parent(), bar, 0, 0x28, 0xA0, 0x40);
+    AddMenuBox(tree.Parent(), left_edge, 0xFF, 0xFF, 0xFF, 0x20);
+    AddMenuBox(tree.Parent(), right_edge, 0xFF, 0xFF, 0xFF, 0x20);
     eb_chara->GetMotionInfo(eb_chara->motion_no);
 
     float frame_speed = speed;
@@ -784,7 +787,7 @@ void EBDraw() {
         delta *= frame_speed;
         float position = 200.0f - delta;
         auto  x = static_cast<int>(position);
-        DrawButton(key->buttons, x, 0x140, button_scale(i), key->highlight);
+        AddButton(tree.Parent(), key->buttons, x, 0x140, button_scale(i), key->highlight);
     }
 
     if (eb_key_count > 0) {
@@ -793,7 +796,7 @@ void EBDraw() {
         delta *= frame_speed;
         float position = 200.0f - delta;
         auto  x = static_cast<int>(position);
-        draw_ok(x);
+        AddDrawOk(tree.Parent(), x);
     }
 }
 
@@ -802,7 +805,7 @@ namespace {
 /**
  * Draws one button prompt of the event battle.
  */
-void DrawButton(int buttons, int x, int y, float scale, int early) {
+void AddButton(ui::node::Control &parent, int buttons, int x, int y, float scale, int early) {
     if (x < -0x20) {
         return;
     }
@@ -812,34 +815,34 @@ void DrawButton(int buttons, int x, int y, float scale, int early) {
     }
 
     if (early != 0) {
-        DrawButtonSub(x, y, 0, 0x60, scale);
+        AddButtonSub(parent, x, y, 0, 0x60, scale);
     } else if ((buttons & 0x20) != 0) {
-        DrawButtonSub(x, y, 0, 0, scale);
+        AddButtonSub(parent, x, y, 0, 0, scale);
     } else if ((buttons & 0x10) != 0) {
-        DrawButtonSub(x, y, 0x20, 0, scale);
+        AddButtonSub(parent, x, y, 0x20, 0, scale);
     } else if ((buttons & 0x80) != 0) {
-        DrawButtonSub(x, y, 0x40, 0, scale);
+        AddButtonSub(parent, x, y, 0x40, 0, scale);
     } else if ((buttons & 0x40) != 0) {
-        DrawButtonSub(x, y, 0x60, 0, scale);
+        AddButtonSub(parent, x, y, 0x60, 0, scale);
     } else if ((buttons & 0x1000) != 0) {
         if ((buttons & 0x8000) != 0) {
-            DrawButtonSub(x, y, 0x20, 0x40, scale);
+            AddButtonSub(parent, x, y, 0x20, 0x40, scale);
         } else if ((buttons & 0x2000) != 0) {
-            DrawButtonSub(x, y, 0, 0x40, scale);
+            AddButtonSub(parent, x, y, 0, 0x40, scale);
         } else {
-            DrawButtonSub(x, y, 0, 0x20, scale);
+            AddButtonSub(parent, x, y, 0, 0x20, scale);
         }
     } else if ((buttons & 0x8000) != 0) {
-        DrawButtonSub(x, y, 0x60, 0x20, scale);
+        AddButtonSub(parent, x, y, 0x60, 0x20, scale);
     } else if ((buttons & 0x2000) != 0) {
-        DrawButtonSub(x, y, 0x40, 0x20, scale);
+        AddButtonSub(parent, x, y, 0x40, 0x20, scale);
     } else if ((buttons & 0x4000) != 0) {
         if ((buttons & 0x8000) != 0) {
-            DrawButtonSub(x, y, 0x60, 0x40, scale);
+            AddButtonSub(parent, x, y, 0x60, 0x40, scale);
         } else if ((buttons & 0x2000) != 0) {
-            DrawButtonSub(x, y, 0x40, 0x40, scale);
+            AddButtonSub(parent, x, y, 0x40, 0x40, scale);
         } else {
-            DrawButtonSub(x, y, 0x20, 0x20, scale);
+            AddButtonSub(parent, x, y, 0x20, 0x20, scale);
             return;
         }
     }
@@ -848,7 +851,7 @@ void DrawButton(int buttons, int x, int y, float scale, int early) {
 /**
  * Draws one button prompt at a scale.
  */
-void DrawButtonSub(int x, int y, int texture_x, int texture_y, float scale) {
+void AddButtonSub(ui::node::Control &parent, int x, int y, int texture_x, int texture_y, float scale) {
     auto     width = static_cast<int>(32.0f * scale);
     auto     height = static_cast<int>(32.0f * scale);
     CRect_i_ screen;
@@ -865,7 +868,7 @@ void DrawButtonSub(int x, int y, int texture_x, int texture_y, float scale) {
     screen.y = y;
     screen.width = width;
     screen.height = height;
-    set2DSprite(GetVif1Packet(), tex, screen, texel);
+    AddMenuSpritePlain(parent, tex, screen, texel, 0x80);
 }
 
 /**
@@ -900,7 +903,7 @@ namespace {
 /**
  * Draws the success flash after a button is pressed in time.
  */
-void draw_ok(int x) {
+void AddDrawOk(ui::node::Control &parent, int x) {
     // clang-format off
     static sceVu0FVECTOR dir[8] = {
         {1.0f, 0.0f, 0.0f, 0.0f},   {-1.0f, 0.0f, 0.0f, 0.0f},
@@ -939,7 +942,7 @@ void draw_ok(int x) {
         int      top = 318 - height;
         CRect_i_ result_screen(left, top, width, height);
 
-        set2DSprite(GetVif1Packet(), tex2, result_screen, texel->x, texel->y);
+        AddMenuSpritePlain(parent, tex2, result_screen, CRect_i_(texel->x, texel->y, result_screen.width, result_screen.height), 0x80);
     }
 
     texel = &spark_texel;
@@ -958,7 +961,7 @@ void draw_ok(int x) {
 
         if (alpha > 0) {
             CRect_i_ screen(left, top, width, height);
-            set2DSprite(GetVif1Packet(), tex, screen, spark_texel, static_cast<unsigned char>(alpha));
+            AddMenuSpritePlain(parent, tex, screen, spark_texel, static_cast<unsigned char>(alpha));
         }
     }
 }
