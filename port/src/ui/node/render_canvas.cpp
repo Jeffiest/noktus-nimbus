@@ -6,6 +6,7 @@
 #include <format>
 #include <string>
 
+#include "editloop.hpp"
 #include "menu_draw.hpp"
 #include "mglib.hpp"
 #include "platform/datapacks.hpp"
@@ -249,6 +250,35 @@ void RenderCanvas::DrawTextureAs(const TextureRef &texture, const Rect2 &dest, c
 
 void RenderCanvas::DrawTextureShaded(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Corners &colours) {
     DrawPicture(texture, dest, source, colours, Call::Corners);
+}
+
+void RenderCanvas::DrawTextureTurned(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Color &color, const Turn &turn) {
+    Picture *picture = Find(texture);
+    if (picture == nullptr || (picture->name.empty() && picture->game == nullptr) || !Whole(dest) || !Whole(source)) {
+        DrawTexture(texture, dest, source, color);
+        return;
+    }
+    game::CTexture *loaded = picture->game != nullptr ? const_cast<game::CTexture *>(picture->game) : FindMenuPicture(picture->name);
+    if (loaded == nullptr || color.a <= 0.0f) {
+        return;
+    }
+    if (loaded->block >= 0) {
+        game::MenuTextureReload(loaded->block);
+    }
+    const ScopedBilinear bilinear(filter);
+    const auto           pivot_x = static_cast<int>(turn.pivot.x);
+    const auto           pivot_y = static_cast<int>(turn.pivot.y);
+    switch (turn.call) {
+        case TurnCall::Sprite:
+            // Retail's menus' turned sprite: as painted, opaque, whatever the colour.
+            game::set2DSprite(game::GetVif1Packet(), loaded, IntRect(dest), IntRect(source), pivot_x, pivot_y, turn.angle);
+            return;
+        case TurnCall::Editor: {
+            const auto alpha = static_cast<u_char>(std::clamp(std::lround(color.a * 128.0f), 0L, 255L));
+            game::set2DSpriteRot(game::GetVif1Packet(), loaded, IntRect(dest), IntRect(source), pivot_x, pivot_y, turn.angle, alpha);
+            return;
+        }
+    }
 }
 
 void RenderCanvas::DrawPicture(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Corners &colours, Call call) {

@@ -181,6 +181,10 @@ void TextureRect::Draw(Canvas &canvas, const Color &modulate) const {
             break;
         }
     }
+    if (turn) {
+        canvas.DrawTextureTurned(texture, dest, source, modulate, *turn);
+        return;
+    }
     if (shade) {
         canvas.DrawTextureShaded(texture, dest, source, *shade * modulate);
         return;

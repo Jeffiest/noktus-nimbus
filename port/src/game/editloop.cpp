@@ -3560,10 +3560,9 @@ void EdDrawClock(int x, int y) {
         hand_screen.y = y + 54;
         hand_screen.width = 22;
         hand_screen.height = 40;
-        // The hand stays retail's turned sprite (its corners truncated as retail turned them) until the canvas turns pictures.
-        AddMenuDraw(parent, [hand_screen, hand_texel, angle] {
-            set2DSpriteRot(GetVif1Packet(), TexManager.GetTexture("dayclock", -1), hand_screen, hand_texel, 12, 40, angle, 128);
-        });
+        // The hand, turned about its foot as the Georama editor's turned sprite turns it (its corners truncated as retail's were).
+        AddMenuSprite(parent, TexManager.GetTexture("dayclock", -1), hand_screen, hand_texel).turn =
+            ui::node::Turn{.pivot = {12.0f, 40.0f}, .angle = angle, .call = ui::node::TurnCall::Editor};
         root.Layout();
         ui::node::RenderCanvas canvas;
         root.Draw(canvas);

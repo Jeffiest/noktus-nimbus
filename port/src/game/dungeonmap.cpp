@@ -706,8 +706,8 @@ void CDungeonMap::DrawMiniMap(float *pos, float angle) {
     player_dst.y = map_x;
     player_dst.width = 12;
     player_dst.height = 12;
-    // The player's arrow stays retail's turned sprite until the canvas turns pictures.
-    AddMenuDraw(parent, [symbol_texture, player_dst, player_src, angle] { set2DSprite(Vif1Packet, symbol_texture, player_dst, player_src, 7, 7, angle); });
+    // The player's arrow, turned about its middle by the menus' turned sprite.
+    AddMenuSprite(parent, symbol_texture, player_dst, player_src).turn = ui::node::Turn{.pivot = {7.0f, 7.0f}, .angle = angle};
 
     for (int i = 0; i < 3; i++) {
         int cell;

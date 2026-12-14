@@ -63,6 +63,8 @@ public:
 
     /** A colour at each corner, times the modulate, shading between them (Canvas::DrawTextureShaded); none: flat. */
     std::optional<Corners> shade;
+    /** Turned about a point through one of retail's turned sprites (Canvas::DrawTextureTurned); none: upright. */
+    std::optional<Turn> turn;
     /** Which of retail's sprite calls it's drawn through (Canvas::DrawTextureAs), as retail drew some of its menus' pictures. */
     SpriteCall sprite_call = SpriteCall::Menu;
 

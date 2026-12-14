@@ -33,6 +33,18 @@ class Canvas;
  */
 enum class SpriteCall : std::uint8_t { Menu, MenuColoured, Plain };
 
+/** Which of retail's turned sprites a turned picture is drawn as: the menus' (set2DSprite turned), or the Georama editor's own (12.4 units). */
+enum class TurnCall : std::uint8_t { Sprite, Editor };
+
+/** A picture turned about a point (in its rectangle, from the top left) by an angle in radians, through one of retail's turned sprites. */
+struct Turn {
+    Vec2     pivot{};
+    float    angle = 0.0f;
+    TurnCall call = TurnCall::Sprite;
+
+    bool operator==(const Turn &) const = default;
+};
+
 /** A colour at each corner of a picture. */
 struct Corners {
     Color top_left;
@@ -160,6 +172,12 @@ public:
      * that drew retail's shaded sprites draws as it did.
      */
     virtual void DrawTextureShaded(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Corners &colours) = 0;
+
+    /**
+     * As DrawTexture, turned about a point by retail's turned sprite (the clock's hand, the minimap's arrow): only retail's pictures turn,
+     * through retail's own call with its quirks; any other is drawn unturned.
+     */
+    virtual void DrawTextureTurned(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Color &color, const Turn &turn) = 0;
 
     /** Clips what's drawn after it to this rectangle (and to every clip already pushed) until PopClip. */
     virtual void PushClip(const Rect2 &rect) = 0;

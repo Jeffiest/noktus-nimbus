@@ -30,6 +30,9 @@ public:
     void DrawRect(const Rect2 &rect, const Color &color) override { ops.push_back({"rect", rect, color}); }
     void DrawRectShaded(const Rect2 &rect, const Corners &colours) override { ops.push_back({"rect_shaded", rect, colours.top_left}); }
     void DrawRectBox(const Rect2 &rect, const Color &color) override { ops.push_back({"rect_box", rect, color}); }
+    void DrawTextureTurned(const TextureRef &, const Rect2 &dest, const Rect2 &, const Color &color, const Turn &) override {
+        ops.push_back({"turned", dest, color});
+    }
     void DrawTexture(const TextureRef &, const Rect2 &dest, const Rect2 &, const Color &color) override { ops.push_back({"texture", dest, color}); }
     void DrawTextureAs(const TextureRef &, const Rect2 &dest, const Rect2 &, const Color &color, SpriteCall call) override {
         ops.push_back({call == SpriteCall::Plain ? "plain" : "coloured", dest, color});
@@ -753,4 +756,21 @@ TEST(UiNode, ABoxFillDrawsAsRetailsFillBox) {
     ASSERT_EQ(canvas.ops.size(), 1u);
     EXPECT_EQ(canvas.ops[0].kind, "rect_box");
     EXPECT_EQ(canvas.ops[0].color, (Color{0.5f, 0.5f, 0.5f, 0.5f}));
+}
+
+// A turned picture draws through the canvas's turned call, under its modulate.
+TEST(UiNode, ATurnedPictureDrawsTurned) {
+    Root         root;
+    TextureRect &hand = root.Content().Add<TextureRect>();
+    hand.texture = {.id = 1, .size = {22.0f, 40.0f}};
+    hand.region = {88.0f, 0.0f, 22.0f, 40.0f};
+    hand.expand = true;
+    hand.SetPlace({564.0f, 54.0f}, {22.0f, 40.0f});
+    hand.turn = Turn{.pivot = {12.0f, 40.0f}, .angle = 0.5f, .call = TurnCall::Editor};
+    root.Layout();
+    RecordingCanvas canvas;
+    root.Draw(canvas);
+    ASSERT_EQ(canvas.ops.size(), 1u);
+    EXPECT_EQ(canvas.ops[0].kind, "turned");
+    EXPECT_EQ(canvas.ops[0].rect, (Rect2{564.0f, 54.0f, 22.0f, 40.0f}));
 }
