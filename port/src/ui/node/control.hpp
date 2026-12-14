@@ -69,6 +69,13 @@ struct Anchors {
     constexpr bool operator==(const Anchors &) const = default;
 };
 
+/**
+ * Which way a control grows when its minimum size is more than its anchors and offsets give it (Godot's grow direction): from the edge its
+ * anchors hold it at (Auto: the right or bottom anchored at 1 grows back, one anchored in the middle both ways, any other forward), toward
+ * the start, toward the end, or both ways from the middle. A label placed by a point grows Begin to stand right-aligned on it, Both centred.
+ */
+enum class GrowDirection : std::uint8_t { Auto, Begin, End, Both };
+
 /** Common anchors (Godot's layout presets). */
 enum class LayoutPreset : std::uint8_t {
     TopLeft,
@@ -151,6 +158,8 @@ public:
     std::uint8_t size_flags_horizontal = kSizeFill;
     std::uint8_t size_flags_vertical = kSizeFill;
     float        stretch_ratio = 1.0f; /**< Its share of a container's spare room against other expanding children's. */
+    GrowDirection grow_horizontal = GrowDirection::Auto;
+    GrowDirection grow_vertical = GrowDirection::Auto;
 
     /** Sets anchors (and, keeping its size, offsets) to a preset. */
     void SetAnchorsPreset(LayoutPreset preset);
@@ -234,6 +243,9 @@ public:
 protected:
     /** Draws itself under `modulate` (its parents', its own and its self_modulate), before its children. */
     virtual void Draw(Canvas &canvas, const Color &modulate) const;
+
+    /** Draws over its children, outside its clip (a list's cursor and scroll bar over its rows). */
+    virtual void DrawOver(Canvas &canvas, const Color &modulate) const;
 
     /** Moves on one game tick (an animation, a cursor sliding); called for every visible control, parents first. It may add children; to take one out, QueueFree it. */
     virtual void Process() {}

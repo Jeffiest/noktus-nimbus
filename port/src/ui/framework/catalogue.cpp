@@ -13,6 +13,8 @@
 #include "ui/framework/surfaces.hpp"
 #include "ui/framework/text.hpp"
 #include "ui/framework/widgets.hpp"
+#include "ui/node/game_font.hpp"
+#include "ui/node/render_canvas.hpp"
 
 namespace dc::ui {
 
@@ -44,19 +46,44 @@ constexpr float kLeastSqueeze = 0.62f;
 
 } // namespace
 
+using node::AddGameLabel;
+
 Catalogue::Catalogue() {
+    node::Control &content = m_root.Content();
+    content.theme = node::PortScreenTheme();
+
+    node::Panel &paper = content.Add<node::Panel>();
+    paper.Overrides().SetStyleBox("Panel", "panel", std::make_shared<node::RetailWindowBox>(WindowPreset::Paper));
+    paper.SetPlace({64.0f, 91.0f}, {512.0f, 262.0f});
+    m_banner = &content.Add<node::StoneBanner>();
+    m_banner->SetPlace({150.0f, 74.0f}, {340.0f, 28.0f});
+    content.Add<node::RetailDivider>(true).SetPlace({static_cast<float>(kDividerX), 132.0f}, {0.0f, 338.0f - 132.0f});
+    m_list_heading = &AddGameLabel(content, {}, kLeftPaneX, 132.0f, kHeaderScale, ColorYellow);
+
     ListViewConfig config;
     config.bounds = Rect(kLeftPaneX, kListY, kListWidth, kRowSpacing * kVisibleRows);
     config.row_height = 20;
     config.row_stride = kRowSpacing;
     config.visible_rows = kVisibleRows;
     config.wrap_navigation = true;
-    m_list.SetConfig(config);
+    m_list = &content.Add<node::RetailList>(config);
+
+    m_summary = &content.Add<node::Control>();
+    m_summary->mouse_filter = node::MouseFilter::Ignore;
+    m_summary->Add<node::RetailDivider>(false).SetPlace({84.0f, 285.0f}, {static_cast<float>(kDividerX - 10 - 84), 0.0f});
+    m_summary_label = &AddGameLabel(*m_summary, {}, kLeftPaneX, 287.0f, kHeaderScale, ColorGold);
+    m_tally = &m_summary->Add<node::TallyCounter>(kBodyScale);
+    m_tally->SetPlace({static_cast<float>(kLeftPaneX), 316.0f}, {});
+
+    m_detail = &content.Add<node::Control>();
+    m_detail->mouse_filter = node::MouseFilter::Ignore;
+    m_controls = &AddGameLabel(content, {}, 320.0f, 418.0f, 1.0f, ColorWhite, node::HAlign::Center);
 }
 
 void Catalogue::Open(CatalogueSource source) {
     m_source = std::move(source);
-    m_list.Reset(0);
+    SyncRows(false);
+    m_list->List().Reset(0);
     m_page = 0;
     m_page_entry = 0;
 }
@@ -66,11 +93,11 @@ int Catalogue::Count() const {
 }
 
 int Catalogue::Pages() const {
-    return Count() > 0 ? static_cast<int>(m_source.detail(m_list.SelectedIndex()).pages.size()) : 0;
+    return Count() > 0 ? static_cast<int>(m_source.detail(Selected()).pages.size()) : 0;
 }
 
 int Catalogue::EntryAt(float x, float y) const {
-    return m_list.HitTest(x, y, Count());
+    return m_list->List().HitTest(x, y, Count());
 }
 
 Rect Catalogue::PageArrowRect(int direction) const {
@@ -96,9 +123,10 @@ bool Catalogue::HandleKey() {
         ComMenuSePlay(MENU_SOUND_REFUSE);
         return true;
     }
-    m_list.HandleInput(Count());
-    if (m_list.SelectedIndex() != m_page_entry) {
-        m_page_entry = m_list.SelectedIndex();
+    SyncRows(false);
+    m_list->HandleInput();
+    if (Selected() != m_page_entry) {
+        m_page_entry = Selected();
         m_page = 0;
     }
     if (GamePad.Down(PAD_LEFT)) {
@@ -109,72 +137,103 @@ bool Catalogue::HandleKey() {
     return false;
 }
 
-void Catalogue::Draw() {
+void Catalogue::SyncRows(bool contents) {
     const int count = Count();
-
-    TrackerWindow::DrawPaper(64, 91, 512, 262, 0x80);
-    TrackerWindow::DrawStoneBanner(Rect(150, 74, 340, 28), 0x80, 0x80, m_source.title);
-
-    Divider::DrawVertical(kDividerX, 132, 338, 0x80);
-
-    MenuTextureReload(0x1A);
-    Label(m_source.list_heading, ColorYellow, Alignment::Left, true, kHeaderScale).Draw(kLeftPaneX, 132, 0x80);
-
-    m_list.Draw(count, [this](int index, const Rect &row, bool /*selected*/, int alpha) {
+    while (m_list->Count() > count) {
+        m_list->RemoveChild(m_list->Child(m_list->ChildCount() - 1));
+    }
+    m_rows.resize(static_cast<std::size_t>(count));
+    while (m_list->Count() < count) {
+        node::Label &added = m_list->Add<node::Label>();
+        added.Overrides().SetFontSize("Label", "font_size", kBodyScale);
+        m_rows[static_cast<std::size_t>(m_list->Count() - 1)] = {.label = {}, .color = 0};
+    }
+    if (!contents) {
+        return;
+    }
+    // Only the rows in view are asked for, as the list drew them before it was a tree.
+    ListView &list = m_list->List();
+    list.EnsureVisible(count);
+    const int   first = list.FirstRow();
+    const int   last = std::min(count, first + list.GetConfig().visible_rows);
+    const float row_width = static_cast<float>(list.GetVisibleRowRect(0).w);
+    for (int index = first; index < last; index++) {
+        auto                &row = static_cast<node::Label &>(m_list->Child(static_cast<std::size_t>(index)));
         const CatalogueEntry entry = m_source.entry(index);
-        MenuTextureReload(0x1A);
-        Label     label(entry.label, entry.color, Alignment::Left, true, kBodyScale);
-        const int width = label.GetWidth();
-        if (width > row.w) {
-            label.SetXScale(std::max(kLeastSqueeze, static_cast<float>(row.w) / static_cast<float>(width)));
+        RowKey              &key = m_rows[static_cast<std::size_t>(index)];
+        if (key.label == entry.label && key.color == entry.color && row.label_settings) {
+            continue;
         }
-        label.Draw(row.x, row.y, alpha);
-    });
+        key = {.label = entry.label, .color = entry.color};
+        // As the battle menu's captions do, a long label is squeezed rather than cut, but no further than kLeastSqueeze.
+        node::Lettering lettering;
+        lettering.color = node::GameTextColor(entry.color);
+        row.SetText(entry.label);
+        row.label_settings = lettering;
+        const float width = row.CombinedMinimumSize().x;
+        if (width > row_width) {
+            lettering.xscale = std::max(kLeastSqueeze, row_width / width);
+            row.label_settings = lettering;
+        }
+    }
+}
 
-    if (m_source.summary && !m_source.summary_label.empty()) {
+void Catalogue::BuildDetail() {
+    while (m_detail->ChildCount() > 0) {
+        m_detail->RemoveChild(m_detail->Child(0));
+    }
+    m_indicator = {};
+    if (Count() <= 0) {
+        return;
+    }
+    const CatalogueDetail detail = m_source.detail(Selected());
+    AddGameLabel(*m_detail, detail.heading, kRightPaneX, 132.0f, kHeaderScale, ColorYellow);
+
+    int y = 158;
+    for (const std::string &line : WrapText(detail.status, kRightPaneWidth, kBodyScale)) {
+        AddGameLabel(*m_detail, line, kRightPaneX, static_cast<float>(y), kBodyScale, detail.status_color);
+        y += kLineSpacing;
+    }
+
+    const int pages = static_cast<int>(detail.pages.size());
+    if (pages <= 0) {
+        return;
+    }
+    const CataloguePage &page = detail.pages[std::clamp(m_page, 0, pages - 1)];
+    y += kLineSpacing / 2;
+    AddGameLabel(*m_detail, page.title, kRightPaneX, static_cast<float>(y), kBodyScale, ColorGold);
+    if (pages > 1) {
+        node::Label &indicator = AddGameLabel(*m_detail, std::format("< {}/{} >", std::clamp(m_page, 0, pages - 1) + 1, pages), kRightPaneRight,
+                                          static_cast<float>(y), kBodyScale, ColorYellow, node::HAlign::Right);
+        const int width = static_cast<int>(indicator.CombinedMinimumSize().x);
+        m_indicator = Rect(kRightPaneRight - width, y, width, 20);
+    }
+    y += kLineSpacing + 2;
+    for (const std::string &line : WrapText(page.text, kRightPaneWidth, kPageScale)) {
+        if (y > kDetailBottom - kPageLineSpacing) {
+            break;
+        }
+        AddGameLabel(*m_detail, line, kRightPaneX, static_cast<float>(y), kPageScale, page.color);
+        y += kPageLineSpacing;
+    }
+}
+
+void Catalogue::Draw() {
+    SyncRows(true);
+    m_banner->title = m_source.title;
+    m_list_heading->SetText(m_source.list_heading);
+    m_summary->visible = m_source.summary && !m_source.summary_label.empty();
+    if (m_summary->visible) {
         const TrackerTally tally = m_source.summary();
-        Divider::DrawHorizontal(84, kDividerX - 10, 285, 0x80);
-        MenuTextureReload(0x1A);
-        Label(m_source.summary_label, ColorGold, Alignment::Left, true, kHeaderScale).Draw(kLeftPaneX, 287, 0x80);
-        DrawCounter(kLeftPaneX, 316, tally.done, tally.total, kBodyScale);
+        m_summary_label->SetText(m_source.summary_label);
+        m_tally->Set(tally.done, tally.total);
     }
+    BuildDetail();
+    m_controls->SetText(m_source.controls);
 
-    if (count > 0) {
-        const CatalogueDetail detail = m_source.detail(m_list.SelectedIndex());
-        MenuTextureReload(0x1A);
-        Label(detail.heading, ColorYellow, Alignment::Left, true, kHeaderScale).Draw(kRightPaneX, 132, 0x80);
-
-        int y = 158;
-        for (const std::string &line : WrapText(detail.status, kRightPaneWidth, kBodyScale)) {
-            Label(line, detail.status_color, Alignment::Left, true, kBodyScale).Draw(kRightPaneX, y, 0x80);
-            y += kLineSpacing;
-        }
-
-        const int pages = static_cast<int>(detail.pages.size());
-        m_indicator = {};
-        if (pages > 0) {
-            const CataloguePage &page = detail.pages[std::clamp(m_page, 0, pages - 1)];
-            y += kLineSpacing / 2;
-            Label(page.title, ColorGold, Alignment::Left, true, kBodyScale).Draw(kRightPaneX, y, 0x80);
-            if (pages > 1) {
-                Label     indicator(std::format("< {}/{} >", std::clamp(m_page, 0, pages - 1) + 1, pages), ColorYellow, Alignment::Right, true, kBodyScale);
-                const int width = indicator.GetWidth();
-                indicator.Draw(kRightPaneRight, y, 0x80);
-                m_indicator = Rect(kRightPaneRight - width, y, width, 20);
-            }
-            y += kLineSpacing + 2;
-            for (const std::string &line : WrapText(page.text, kRightPaneWidth, kPageScale)) {
-                if (y > kDetailBottom - kPageLineSpacing) {
-                    break;
-                }
-                Label(line, page.color, Alignment::Left, true, kPageScale).Draw(kRightPaneX, y, 0x80);
-                y += kPageLineSpacing;
-            }
-        }
-    }
-
-    MenuTextureReload(0x1A);
-    Label(m_source.controls, ColorWhite, Alignment::Center).Draw(320, 418, 0x80);
+    m_root.Layout();
+    node::RenderCanvas canvas;
+    m_root.Draw(canvas);
 }
 
 } // namespace dc::ui

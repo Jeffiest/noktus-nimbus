@@ -240,12 +240,12 @@ public:
      */
     Brackets &GetBrackets() { return m_brackets; }
 
-private:
     /**
      * Clamps the first visible row so the selected item stays within the viewport.
      */
     void EnsureVisible(int total_items);
 
+private:
     ListViewConfig m_cfg{};        /**< Active list configuration. */
     int            m_selected{0};  /**< Currently selected item index. */
     int            m_first_row{0}; /**< Index of the top-most visible item. */

@@ -9,6 +9,7 @@
 
 #include "ui/node/containers.hpp"
 #include "ui/node/root.hpp"
+#include "ui/node/retail.hpp"
 #include "ui/node/widgets.hpp"
 
 namespace {
@@ -587,4 +588,63 @@ TEST(UiNode, FocusLostToAControlTakenOutByAFocusSignalIsNotGiven) {
     root.SetFocus(second);
     EXPECT_EQ(entered, 0);
     EXPECT_EQ(root.Focused(), nullptr);
+}
+
+TEST(UiNode, AControlGrowsToItsMinimumSizeTheWayItsGrowDirectionSays) {
+    Root root;
+    Box &forward = root.Content().Add<Box>(Vec2{40.0f, 10.0f});
+    forward.SetPlace({100.0f, 50.0f}, {});
+    Box &back = root.Content().Add<Box>(Vec2{40.0f, 10.0f});
+    back.SetPlace({100.0f, 50.0f}, {});
+    back.grow_horizontal = GrowDirection::Begin;
+    back.grow_vertical = GrowDirection::Begin;
+    Box &both = root.Content().Add<Box>(Vec2{40.0f, 10.0f});
+    both.SetPlace({100.0f, 50.0f}, {});
+    both.grow_horizontal = GrowDirection::Both;
+    root.Layout();
+    EXPECT_EQ(forward.GetRect(), (Rect2{100.0f, 50.0f, 40.0f, 10.0f}));
+    EXPECT_EQ(back.GetRect(), (Rect2{60.0f, 40.0f, 40.0f, 10.0f})) << "its right and bottom edges on the point";
+    EXPECT_EQ(both.GetRect(), (Rect2{80.0f, 50.0f, 40.0f, 10.0f})) << "its middle on the point across";
+}
+
+TEST(UiNode, DrawOverComesAfterTheChildrenAndOutsideTheClip) {
+    struct Framed final : Control {
+        void DrawOver(Canvas &canvas, const Color &modulate) const override { canvas.DrawRect(GetRect(), Color{0.0f, 0.0f, 1.0f, 1.0f} * modulate); }
+    };
+    Root    root;
+    Framed &framed = root.Content().Add<Framed>();
+    framed.SetPlace({0.0f, 0.0f}, {50.0f, 50.0f});
+    framed.clip_contents = true;
+    framed.modulate.a = 0.5f;
+    framed.Add<Box>(Vec2{10.0f, 10.0f}, Color{1.0f, 0.0f, 0.0f, 1.0f});
+    root.Layout();
+    RecordingCanvas canvas;
+    root.Draw(canvas);
+    ASSERT_EQ(canvas.ops.size(), 4u);
+    EXPECT_EQ(canvas.ops[0].kind, "clip");
+    EXPECT_EQ(canvas.ops[1].color.r, 1.0f) << "the child";
+    EXPECT_EQ(canvas.ops[2].kind, "unclip");
+    EXPECT_EQ(canvas.ops[3].color, (Color{0.0f, 0.0f, 1.0f, 0.5f})) << "over it, under the control's modulate";
+}
+
+TEST(UiNode, ATallyCounterStandsItsPartsWhereTheFrameworksCounterDrawsThem) {
+    auto           font = std::make_shared<FixedFont>();
+    Root           root;
+    auto           theme = std::make_shared<Theme>();
+    theme->SetFont("Label", "font", font);
+    root.Content().theme = theme;
+    TallyCounter &tally = root.Content().Add<TallyCounter>(1.0f);
+    tally.SetPlace({100.0f, 200.0f}, {});
+    tally.Set(3, 12);
+    root.Layout();
+    RecordingCanvas canvas;
+    root.Draw(canvas);
+    std::vector<RecordingCanvas::Op> text = TextOps(canvas);
+    ASSERT_EQ(text.size(), 5u);
+    EXPECT_EQ(text[0].rect.x, 100.0f) << "\"[\" from the left";
+    EXPECT_EQ(text[1].rect.Right(), 128.0f) << "the count ending at 28";
+    EXPECT_EQ(text[2].rect.x + text[2].rect.w * 0.5f, 138.0f) << "\"/\" centred on 38";
+    EXPECT_EQ(text[3].rect.Right(), 173.0f) << "the total ending at 73";
+    EXPECT_EQ(text[4].rect.Right(), 182.0f) << "\"]\" ending at 82";
+    EXPECT_EQ(text[0].rect.y, 200.0f);
 }

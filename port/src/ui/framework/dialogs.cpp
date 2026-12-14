@@ -254,7 +254,7 @@ void ConfirmModal::Draw(std::string_view title, std::string_view description,
     content.modulate.a = static_cast<float>(alpha) / 128.0f;
 
     node::Panel &box = content.Add<node::Panel>();
-    box.Overrides().SetStyleBox("Panel", "panel", std::make_shared<node::RetailWindowBox>(preset));
+    box.Overrides().SetStyleBox("Panel", "panel", std::make_shared<node::RetailWindowBox>(preset, true));
     box.SetPlace({static_cast<float>(layout.box_x), static_cast<float>(layout.box_y)},
                  {static_cast<float>(layout.box_w), static_cast<float>(layout.box_h)});
     for (size_t i = 0; i < layout.lines.size(); ++i) {

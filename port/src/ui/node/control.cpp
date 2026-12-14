@@ -136,22 +136,27 @@ void Control::LayoutChildren() {
         float          bottom = m_rect.y + m_rect.h * a.bottom + o.bottom;
         // Never smaller than its minimum: grown from the edge its anchors hold it at (both ways from the middle for a centred one).
         const Vec2 least = child->CombinedMinimumSize();
-        const auto grow = [](float &low, float &high, float least_extent, float anchor_low, float anchor_high) {
+        const auto grow = [](float &low, float &high, float least_extent, float anchor_low, float anchor_high, GrowDirection direction) {
             const float lack = least_extent - (high - low);
             if (lack <= 0.0f) {
                 return;
             }
-            if (anchor_low == anchor_high && anchor_low == 1.0f) {
+            if (direction == GrowDirection::Auto) {
+                direction = anchor_low == anchor_high && anchor_low == 1.0f   ? GrowDirection::Begin
+                            : anchor_low == anchor_high && anchor_low == 0.5f ? GrowDirection::Both
+                                                                              : GrowDirection::End;
+            }
+            if (direction == GrowDirection::Begin) {
                 low -= lack;
-            } else if (anchor_low == anchor_high && anchor_low == 0.5f) {
+            } else if (direction == GrowDirection::Both) {
                 low -= lack * 0.5f;
                 high += lack * 0.5f;
             } else {
                 high += lack;
             }
         };
-        grow(left, right, least.x, a.left, a.right);
-        grow(top, bottom, least.y, a.top, a.bottom);
+        grow(left, right, least.x, a.left, a.right, child->grow_horizontal);
+        grow(top, bottom, least.y, a.top, a.bottom, child->grow_vertical);
         child->SetRect({left, top, right - left, bottom - top});
     }
 }
@@ -187,10 +192,13 @@ void Control::DrawTree(Canvas &canvas, const Color &parent_modulate) const {
             canvas.PopClip();
         }
     }
+    DrawOver(canvas, tree * self_modulate);
     canvas.filter = outer;
 }
 
 void Control::Draw(Canvas &, const Color &) const {}
+
+void Control::DrawOver(Canvas &, const Color &) const {}
 
 void Control::QueueFree() {
     // The root's own content goes only with the root; a control in no tree, with its parent or its owner.

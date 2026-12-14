@@ -89,7 +89,7 @@ private:
     Lettering     m_lettering;
     float         m_size;
     FontWeight    m_weight;
-    mutable Label m_label;
+    mutable ui::Label m_label;
 };
 
 } // namespace

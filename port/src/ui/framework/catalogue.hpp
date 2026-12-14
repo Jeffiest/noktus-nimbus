@@ -7,6 +7,8 @@
 #include "ui/framework/dialogs.hpp"
 #include "ui/framework/tracker.hpp"
 #include "ui/framework/types.hpp"
+#include "ui/node/retail.hpp"
+#include "ui/node/root.hpp"
 
 namespace dc::ui {
 
@@ -93,18 +95,37 @@ public:
     /**
      * The selected entry.
      */
-    int Selected() const { return m_list.SelectedIndex(); }
+    int Selected() const { return m_list->List().SelectedIndex(); }
 
 private:
+    /** One row as last shown, so its width is measured again only when it changes. */
+    struct RowKey {
+        std::string label;
+        u32         color = ColorWhite;
+    };
+
     int  Count() const;
     int  Pages() const;
     void TurnPage(int direction);
+    /** As many rows as the source has entries; with `contents`, the rows in view brought up to their entries. */
+    void SyncRows(bool contents);
+    /** The detail pane laid out afresh for the selected entry. */
+    void BuildDetail();
 
-    CatalogueSource m_source;
-    ListView        m_list;
-    int             m_page = 0;
-    int             m_page_entry = -1; /**< The entry m_page belongs to. */
-    Rect            m_indicator;       /**< Where Draw put the page indicator, "< 1/3 >"; empty for none. */
+    CatalogueSource     m_source;
+    node::Root          m_root;
+    node::RetailList   *m_list = nullptr;
+    node::StoneBanner  *m_banner = nullptr;
+    node::Label        *m_list_heading = nullptr;
+    node::Control      *m_summary = nullptr;
+    node::Label        *m_summary_label = nullptr;
+    node::TallyCounter *m_tally = nullptr;
+    node::Control      *m_detail = nullptr;
+    node::Label        *m_controls = nullptr;
+    std::vector<RowKey> m_rows;
+    int                 m_page = 0;
+    int                 m_page_entry = -1; /**< The entry m_page belongs to. */
+    Rect                m_indicator;       /**< Where Draw put the page indicator, "< 1/3 >"; empty for none. */
 };
 
 } // namespace dc::ui

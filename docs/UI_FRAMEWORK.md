@@ -529,16 +529,21 @@ port/src/ui/node/
     render_canvas.hpp  RenderCanvas, MenuPicture, OwnPicture: the canvas on the game's 2D drawing
     game_font.hpp      GameFont: the game's fonts
     game_root.hpp      GameRoot: a tree run by the game's pad, menu pointer and sounds
-    retail.hpp         RetailTheme and retail's looks: RetailWindowBox, RetailStayFrame, PlateButton, MenuHand
+    retail.hpp         RetailTheme, PortScreenTheme, AddGameLabel and retail's looks: RetailWindowBox, RetailStayFrame,
+                       PlateButton, MenuHand, StoneBanner, RetailDivider, TallyCounter, ItemLabel, RetailProgressBar,
+                       RetailBrackets, RetailList
 ```
 
 ### Controls
 
 A control's rectangle is its anchors in its parent's (shares of it) moved by its offsets (pixels),
-grown to its minimum size; `SetPlace` and `SetAnchorsPreset` are the usual ways to set them. A
+grown to its minimum size (from the edge its anchors hold it at, or as `grow_horizontal` and
+`grow_vertical` say: a label standing on a point grows back from it to be right-aligned there, both
+ways to be centred); `SetPlace` and `SetAnchorsPreset` are the usual ways to set them. A
 container places its children itself, by their minimum sizes, size flags (fill, expand, shrink to the
 start, middle or end) and stretch ratios. A control draws itself, then its children in order, each
-over the last, under its own and its parents' `modulate`; `clip_contents` clips its children to it,
+over the last, under its own and its parents' `modulate`, then `DrawOver` over them (a list's hand
+and scroll bar over its rows); `clip_contents` clips its children to it,
 and `texture_filter` says how its pictures are sampled (inherited, nearest at the top). `Process` is
 called once a game tick for animation.
 
@@ -602,11 +607,23 @@ doesn't use goes on to the list or scroll container it's in.
 `RetailTheme` letters text in the game's font and white, plays the menus' sounds, and frames a focused
 plate button with retail's selection frame. Retail's looks that are more than a picture are drawn by the
 framework's retail drawing until each is redrawn over the canvas: `RetailWindowBox` (a `WindowPreset`),
-`RetailStayFrame`, `PlateButton` (`BevelButton`) and `MenuHand` (`Cursor`). A screen built on them looks
-as it did before it moved, pixel for pixel.
+`RetailStayFrame`, `PlateButton` (`BevelButton`), `MenuHand` (`Cursor`, following focus or a given
+control), `StoneBanner`, `RetailDivider`, `TallyCounter` (`DrawCounter`'s "[done/total]"), `ItemLabel` (an
+item's icon and a line after it, which stands at the left edge where there's no icon to draw: whether there
+is is known only once the icon is drawn), `RetailProgressBar`, `RetailBrackets` and `RetailList` (`ListView`
+with the rows as its children, read by the pad and the menu pointer as `ListView` reads them). A screen built
+on them looks as it did before it moved, pixel for pixel. `AddGameLabel` stands a label in the game's font
+on a point, as the framework's `Label` draws at one.
+
+`PortScreenTheme` is the retail theme for the port's own screens (the catalogues, the trackers): text
+the tree draws on the game's text renderer is laid out without drawing on the game's random numbers, which
+it did before they moved, every frame (the scaled renderer never draws on them). The banner's title and the
+progress bar's words are still the framework's `Label`s until those looks move.
 
 ### Screens on it
 
 | Screen | Unit | Compared |
 |---|---|---|
 | `ConfirmModal` (the battle menu's Quit, the world map's and the floor select's leave questions, the title's Exit) | `port/src/ui/framework/dialogs.cpp` | The harness's `menu_quit`, two builds, pixel for pixel |
+| `Catalogue` (the Georama request list, the bestiary, the journal's fish page) | `port/src/ui/framework/catalogue.cpp` | Opening, moving, a page turned and scrolling, two builds, pixel for pixel |
+| `Tracker` (the journal's chest tracker) | `port/src/ui/framework/tracker.cpp` | Opening, moving, the filter turned and wrapping, two builds, pixel for pixel |

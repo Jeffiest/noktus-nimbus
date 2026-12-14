@@ -6,6 +6,8 @@
 
 #include "ui/framework/types.hpp"
 #include "ui/framework/widgets.hpp"
+#include "ui/node/retail.hpp"
+#include "ui/node/root.hpp"
 
 namespace dc::ui {
 
@@ -55,6 +57,8 @@ struct TrackerSource {
  */
 class Tracker {
 public:
+    Tracker();
+
     /**
      * Shows source, starting at the first group and filtered.
      */
@@ -102,7 +106,23 @@ private:
     int           m_selected = 0;
     bool          m_filtered = true;
     Cursor        m_cursor;
-    Brackets      m_brackets;
+
+    node::Root              m_root;
+    node::StoneBanner      *m_banner = nullptr;
+    node::Label            *m_filter = nullptr;
+    node::Label            *m_groups_heading = nullptr;
+    node::Control          *m_groups = nullptr;
+    node::Label            *m_all_label = nullptr;
+    node::TallyCounter     *m_all = nullptr;
+    node::Control          *m_right = nullptr; /**< The selected group's side, and what's drawn only with a group to show. */
+    node::Label            *m_breakdown = nullptr;
+    node::Control          *m_rows = nullptr;
+    node::Label            *m_group_label = nullptr;
+    node::TallyCounter     *m_group = nullptr;
+    node::RetailProgressBar *m_progress = nullptr;
+    node::Label            *m_controls = nullptr;
+    node::RetailBrackets   *m_brackets = nullptr;
+    node::MenuHand         *m_hand = nullptr;
 };
 
 } // namespace dc::ui
