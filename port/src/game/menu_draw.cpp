@@ -3124,4 +3124,19 @@ void DrawFullSizePicture(CTexture *texture, int x, int y, int alpha) {
                      CRect_i_(0, 0, 640, 448), alpha);
 }
 
+void AddPersonalBoardCells(ui::node::Control &parent, int mark, int x, int y, int top, int bottom, CTexture *texture, int alpha) {
+    AddBoardCells(parent, mark, x, y, top, bottom, texture, alpha);
+}
+
+void AddPersonalBoardTag(ui::node::Control &parent, int tag, int x, int y, CTexture *texture, int shift, int alpha) {
+    AddBoardTag(parent, tag, x, y, texture, shift, alpha);
+}
+
+void AddPersonalBoardFrame(ui::node::Control &parent, int x, int y, CTexture *texture, int alpha) { AddBoardFrame(parent, x, y, texture, alpha); }
+
+void AddPersonalBoardScrollBar(ui::node::Control &parent, int count, int x, int y, float &scroll, unsigned char top_row, CTexture *texture,
+                               int alpha) {
+    AddBoardScrollBar(parent, count, x, y, scroll, top_row, texture, alpha);
+}
+
 } // namespace dc::game

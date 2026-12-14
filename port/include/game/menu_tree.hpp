@@ -57,6 +57,14 @@ void AddMenuGradation(ui::node::Control &parent, const CRect_i_ &rect, const spR
 /** An item's icon over its shadow, and an attachment's number or a sphere's weapon over it (DrawIconParts), cut at top and bottom. */
 void AddIconParts(ui::node::Control &parent, int item_no, int x, int y, int top, int bottom, int alpha, int number);
 
+/** The shared item board's parts (DrawPerBoardDraw, PersonalBoardTagDraw, PersonalBoardDrawWaku, PersonalBoardScrlBarDraw), for the boards
+ * the shops draw of their own. */
+void AddPersonalBoardCells(ui::node::Control &parent, int mark, int x, int y, int top, int bottom, CTexture *texture, int alpha);
+void AddPersonalBoardTag(ui::node::Control &parent, int tag, int x, int y, CTexture *texture, int shift, int alpha);
+void AddPersonalBoardFrame(ui::node::Control &parent, int x, int y, CTexture *texture, int alpha);
+void AddPersonalBoardScrollBar(ui::node::Control &parent, int count, int x, int y, float &scroll, unsigned char top_row, CTexture *texture,
+                               int alpha);
+
 /** Parts retail drew straight away, built as a tree and drawn now. */
 template <typename Build>
 void DrawMenuTree(Build &&build) {

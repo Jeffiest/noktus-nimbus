@@ -25,6 +25,7 @@
 #include "mathutil.hpp"
 #include "memcard.hpp"
 #include "menu_draw.hpp"
+#include "menu_tree.hpp"
 #include "menu_dungeon.hpp"
 #include "menu_inventory.hpp"
 #include "menu_misc.hpp"
@@ -491,11 +492,11 @@ ITEM_MONEY_ENTRY PriceList[296] = {
 
 namespace {
 
-void DrawSellTicket_2(int x, int y, int clip_top, int clip_bottom, int alpha);
+void AddSellTicket_2(ui::node::Control &parent, int x, int y, int clip_top, int clip_bottom, int alpha);
 
 void SetShopTalkMsgPos();
 
-void DrawCheckButton(int x, int y, int alpha);
+void AddCheckButton(ui::node::Control &parent, int x, int y, int alpha);
 
 void ItemShopGoodInitialize(int shop_no);
 
@@ -855,12 +856,12 @@ void SetItemShopTalkMode(int talk_mode, int msg_mode) {
     }
 }
 
-void ShopIconDraw(short *item_no, unsigned char *value, int count, int x, int y, int clip_top, int clip_bottom, int alpha) {
+void AddShopIcons(ui::node::Control &parent, short *item_no, unsigned char *value, int count, int x, int y, int clip_top, int clip_bottom, int alpha) {
     int draw_x = x;
     int draw_y = y;
 
     for (int i = 0; i < count; i++) {
-        DrawIconParts(item_no[i], draw_x, draw_y, clip_top, clip_bottom, alpha, value[i]);
+        AddIconParts(parent, item_no[i], draw_x, draw_y, clip_top, clip_bottom, alpha, value[i]);
         draw_x += 0x28;
 
         if (i % 5 == 4) {
@@ -870,10 +871,11 @@ void ShopIconDraw(short *item_no, unsigned char *value, int count, int x, int y,
     }
 }
 
+
 /**
  * Draws the left and right arrows of the recharge shop.
  */
-void ChargeShopLRDraw(int alpha) {
+void AddChargeShopLR(ui::node::Control &parent, int alpha) {
     int x = -1;
     int gap = x;
 
@@ -892,10 +894,14 @@ void ChargeShopLRDraw(int alpha) {
         CRect_i_ texel(0x62, 0x14, 0x1A, 0x18);
         int      y = 66.0f + 4.0f * sinf(PI * (CursorVibeCnt % 79 - 40) / 40.0f);
 
-        DrawMenu2DSprite(PerBoardTex, CRect_i_(x, y, texel.width, texel.height), texel, alpha);
+        AddMenuSprite(parent, PerBoardTex, CRect_i_(x, y, texel.width, texel.height), texel).modulate.a = MenuAlpha(alpha);
         texel.x += texel.width;
-        DrawMenu2DSprite(PerBoardTex, CRect_i_(x + gap, y, texel.width, texel.height), texel, alpha);
+        AddMenuSprite(parent, PerBoardTex, CRect_i_(x + gap, y, texel.width, texel.height), texel).modulate.a = MenuAlpha(alpha);
     }
+}
+
+void ChargeShopLRDraw(int alpha) {
+    DrawMenuTree([&](ui::node::Control &parent) { AddChargeShopLR(parent, alpha); });
 }
 
 /**
@@ -970,7 +976,7 @@ void ShopCurDraw(int x, int y, int pos, int top, int mode, int select, int alpha
 /**
  * Draws one shop icon at a position.
  */
-void DrawShopIcon(int x, int y, int selected, int alpha) {
+void AddShopIcon(ui::node::Control &parent, int x, int y, int selected, int alpha) {
     int v = 0x50;
     int width = 0xA2;
 
@@ -979,7 +985,11 @@ void DrawShopIcon(int x, int y, int selected, int alpha) {
         width = 0xC8;
     }
 
-    DrawMenu2DSprite(ShopBoard, CRect_i_(x, y, width, 0x28), CRect_i_(0x14, v, width, 0x28), alpha);
+    AddMenuSprite(parent, ShopBoard, CRect_i_(x, y, width, 0x28), CRect_i_(0x14, v, width, 0x28)).modulate.a = MenuAlpha(alpha);
+}
+
+void DrawShopIcon(int x, int y, int selected, int alpha) {
+    DrawMenuTree([&](ui::node::Control &parent) { AddShopIcon(parent, x, y, selected, alpha); });
 }
 
 /**
@@ -2403,15 +2413,15 @@ void DrawChargeShop() {
 
 namespace {
 
-void ChargeShopMaxDraw(int max, int x, int y, int alpha) {
+void AddChargeShopMax(ui::node::Control &parent, int max, int x, int y, int alpha) {
     int left = x + 0xD2;
     int top = y - 0x28;
 
-    DrawMenu2DSprite(ShopBoard, CRect_i_(left, top + 1, 0x30, 0x2F), CRect_i_(0x100, 0x90, 0x30, 0x30), alpha);
+    AddMenuSprite(parent, ShopBoard, CRect_i_(left, top + 1, 0x30, 0x2F), CRect_i_(0x100, 0x90, 0x30, 0x30)).modulate.a = MenuAlpha(alpha);
     RECT digits = {0x90, 0xDC, 12, 13};
     left = x + 0xF7;
     top = y - 0xE;
-    DrawMenuNumber(max, left, top, ShopBoard, digits, 1, alpha);
+    AddMenuNumber(parent, max, left, top, ShopBoard, digits, 1, alpha);
     left = x + 0xF2;
     top = y - 0x22;
     int count = 0;
@@ -2443,12 +2453,13 @@ void ChargeShopMaxDraw(int max, int x, int y, int alpha) {
             break;
     }
 
-    DrawMenuNumber(count, left, top, ShopBoard, digits, 1, alpha);
+    AddMenuNumber(parent, count, left, top, ShopBoard, digits, 1, alpha);
 }
+
 
 } // namespace
 
-void ChargeShopBoardDraw(int x, int y, int alpha) {
+void AddChargeShopBoard(ui::node::Control &parent, int x, int y, int alpha) {
     auto items = std::make_unique<s16[]>(60);
     auto values = std::make_unique<u8[]>(60);
     int  top = y + 9;
@@ -2458,7 +2469,7 @@ void ChargeShopBoardDraw(int x, int y, int alpha) {
 
     ShopMenu.stock_y += (static_cast<float>(board_y) - ShopMenu.stock_y) / 4.0f;
     board_y = static_cast<int>(ShopMenu.stock_y);
-    DrawPerBoardDraw(0, 0x64, left, board_y, top, bottom, ShopBoard, alpha);
+    AddPersonalBoardCells(parent, 0, left, board_y, top, bottom, ShopBoard, alpha);
 
     int board_mode = ShopMenu.board.page;
     int i = 0;
@@ -2499,7 +2510,7 @@ void ChargeShopBoardDraw(int x, int y, int alpha) {
         values[i] = 0;
     }
 
-    ShopIconDraw(items.get(), values.get(), 60, left + 4, board_y + 6, top, bottom, 0x80);
+    AddShopIcons(parent, items.get(), values.get(), 60, left + 4, board_y + 6, top, bottom, 0x80);
 
     int tag = 0;
 
@@ -2515,10 +2526,14 @@ void ChargeShopBoardDraw(int x, int y, int alpha) {
             break;
     }
 
-    PersonalBoardTagDraw(board_mode, x, y, ShopBoard, tag, alpha);
-    PersonalBoardDrawWaku(x, y, ShopBoard, alpha);
-    PersonalBoardScrlBarDraw(ChargeShopMax[board_mode], x, y, ShopMenu.stock_scroll, ShopMenu.stock_top_row, ShopBoard, alpha);
-    ChargeShopMaxDraw(ChargeShopMax[board_mode], x, y, alpha);
+    AddPersonalBoardTag(parent, board_mode, x, y, ShopBoard, tag, alpha);
+    AddPersonalBoardFrame(parent, x, y, ShopBoard, alpha);
+    AddPersonalBoardScrollBar(parent, ChargeShopMax[board_mode], x, y, ShopMenu.stock_scroll, ShopMenu.stock_top_row, ShopBoard, alpha);
+    AddChargeShopMax(parent, ChargeShopMax[board_mode], x, y, alpha);
+}
+
+void ChargeShopBoardDraw(int x, int y, int alpha) {
+    DrawMenuTree([&](ui::node::Control &parent) { AddChargeShopBoard(parent, x, y, alpha); });
 }
 
 namespace {
@@ -3059,7 +3074,7 @@ namespace {
 /**
  * Draws the item shop's board with its goods and their prices.
  */
-void DrawItemShopBoard2(int x, int y, int alpha) {
+void AddItemShopBoard2(ui::node::Control &parent, int x, int y, int alpha) {
     int top = y + 9;
     int bottom = y + 0xA9;
     int board_y;
@@ -3068,7 +3083,7 @@ void DrawItemShopBoard2(int x, int y, int alpha) {
     board_y = y + 6 - ShopMenu.stock_top_row * 0x28;
     ShopMenu.stock_y += (static_cast<float>(board_y) - ShopMenu.stock_y) / 4.0f;
     board_y = ShopMenu.stock_y;
-    DrawPerBoardDraw(0, 0x1E, left, board_y, top, bottom, ShopBoard, 0x80);
+    AddPersonalBoardCells(parent, 0, left, board_y, top, bottom, ShopBoard, 0x80);
 
     int icon_x = left + 2;
     int icon_y = board_y + 6;
@@ -3085,7 +3100,7 @@ void DrawItemShopBoard2(int x, int y, int alpha) {
             num = ShopListPt[i].data.param[1];
         }
 
-        DrawIconParts(item, icon_x, icon_y, top, bottom, alpha, num);
+        AddIconParts(parent, item, icon_x, icon_y, top, bottom, alpha, num);
         icon_x += 0x28;
 
         if (i % 5 == 4) {
@@ -3094,26 +3109,30 @@ void DrawItemShopBoard2(int x, int y, int alpha) {
         }
     }
 
-    DrawSellTicket_2(left + 2, board_y + 6, top, bottom, 0x80);
+    AddSellTicket_2(parent, left + 2, board_y + 6, top, bottom, 0x80);
 
     CRect_i_ screen(x, y - 0x13, 0x80, 0x14);
     CRect_i_ texel(0x100, 0x7C, 0x80, 0x14);
-    DrawMenu2DSprite(ShopBoard, screen, texel, alpha);
+    AddMenuSprite(parent, ShopBoard, screen, texel).modulate.a = MenuAlpha(alpha);
     screen.x += 0x80;
     texel.x += 0x80;
     texel.y = 0x1C;
-    DrawMenu2DSprite(ShopBoard, screen, texel, alpha);
+    AddMenuSprite(parent, ShopBoard, screen, texel).modulate.a = MenuAlpha(alpha);
 
-    PersonalBoardDrawWaku(x, y, ShopBoard, 0x80);
-    PersonalBoardScrlBarDraw(0x1E, x, y, ShopMenu.stock_scroll, ShopMenu.stock_top_row, ShopBoard, 0x80);
-    DrawCheckButton(x + 0xA8, y + 0xAA, 0x80);
+    AddPersonalBoardFrame(parent, x, y, ShopBoard, 0x80);
+    AddPersonalBoardScrollBar(parent, 0x1E, x, y, ShopMenu.stock_scroll, ShopMenu.stock_top_row, ShopBoard, 0x80);
+    AddCheckButton(parent, x + 0xA8, y + 0xAA, 0x80);
+}
+
+void DrawItemShopBoard2(int x, int y, int alpha) {
+    DrawMenuTree([&](ui::node::Control &parent) { AddItemShopBoard2(parent, x, y, alpha); });
 }
 
 /**
  * Draws the running total the purchase will come to.
  */
-void DrawMoneyCheckBoard2(int x, int y, int alpha) {
-    DrawMenu2DSprite(ShopBoard, CRect_i_(x, y + 1, 0x60, 0x1B), CRect_i_(0xD0, 0xC0, 0x60, 0x1C), alpha);
+void AddMoneyCheckBoard2(ui::node::Control &parent, int x, int y, int alpha) {
+    AddMenuSprite(parent, ShopBoard, CRect_i_(x, y + 1, 0x60, 0x1B), CRect_i_(0xD0, 0xC0, 0x60, 0x1C)).modulate.a = MenuAlpha(alpha);
     int  buy = BuyMoneyCheck2();
     int  balance = SellMoneyCheck2() - buy;
     RECT digits = {0, 0xDC, 0xC, 0xC};
@@ -3134,17 +3153,21 @@ void DrawMoneyCheckBoard2(int x, int y, int alpha) {
 
     x += 0x54;
     y += 7;
-    x = DrawMenuNumber(abs(balance), x, y, ShopBoard, digits, 1, alpha);
+    x = AddMenuNumber(parent, abs(balance), x, y, ShopBoard, digits, 1, alpha);
 
     if (balance != 0) {
-        DrawMenu2DSprite(ShopBoard, CRect_i_(x - 0xC, y, 0xC, 0xC), CRect_i_(u, v, 0xC, 0xC), alpha);
+        AddMenuSprite(parent, ShopBoard, CRect_i_(x - 0xC, y, 0xC, 0xC), CRect_i_(u, v, 0xC, 0xC)).modulate.a = MenuAlpha(alpha);
     }
+}
+
+void DrawMoneyCheckBoard2(int x, int y, int alpha) {
+    DrawMenuTree([&](ui::node::Control &parent) { AddMoneyCheckBoard2(parent, x, y, alpha); });
 }
 
 /**
  * Draws the shop's confirmation button.
  */
-void DrawCheckButton(int x, int y, int alpha) {
+void AddCheckButton(ui::node::Control &parent, int x, int y, int alpha) {
     int u = 0x130;
 
     switch (ShopMenu.talk_mode) {
@@ -3158,13 +3181,14 @@ void DrawCheckButton(int x, int y, int alpha) {
             break;
     }
 
-    DrawMenu2DSprite(ShopBoard, CRect_i_(x, y, 0x60, 0x20), CRect_i_(u, 0x90, 0x60, 0x20), alpha);
+    AddMenuSprite(parent, ShopBoard, CRect_i_(x, y, 0x60, 0x20), CRect_i_(u, 0x90, 0x60, 0x20)).modulate.a = MenuAlpha(alpha);
 }
+
 
 /**
  * Draws the small price ticket, clipped to the digits it has to show.
  */
-void DrawSmallSellTicket(int selected, int x, int y, int clip_top, int clip_bottom, int alpha) {
+void AddSmallSellTicket(ui::node::Control &parent, int selected, int x, int y, int clip_top, int clip_bottom, int alpha) {
     int draw_x = x + 0x16;
     int draw_y = y + 0x18;
     int v = 0xB0;
@@ -3179,13 +3203,14 @@ void DrawSmallSellTicket(int selected, int x, int y, int clip_top, int clip_bott
     }
 
     MenuTextureClip(draw_y, v, height, clip_top, clip_bottom);
-    DrawMenu2DSprite(ShopBoard, CRect_i_(draw_x, draw_y, 0x10, height), CRect_i_(0x130, v, 0x10, height), alpha);
+    AddMenuSprite(parent, ShopBoard, CRect_i_(draw_x, draw_y, 0x10, height), CRect_i_(0x130, v, 0x10, height)).modulate.a = MenuAlpha(alpha);
 }
+
 
 /**
  * Draws the large price ticket of the shop slot under the cursor.
  */
-void DrawBigSellTicket(int selected, int money, int x, int y, int alpha) {
+void AddBigSellTicket(ui::node::Control &parent, int selected, int money, int x, int y, int alpha) {
     int  draw_x = x + 0x12;
     int  draw_y = y + 0x14;
     int  u = 0x1A0;
@@ -3196,14 +3221,18 @@ void DrawBigSellTicket(int selected, int money, int x, int y, int alpha) {
         clip.y += 0xC;
     }
 
-    DrawMenu2DSprite(ShopBoard, CRect_i_(draw_x, draw_y, 0x2C, 0x20), CRect_i_(u, 0xB0, 0x2C, 0x20), alpha);
-    DrawMenuNumber(money, draw_x + 0x24, draw_y + 0xE, ShopBoard, clip, 0, alpha);
+    AddMenuSprite(parent, ShopBoard, CRect_i_(draw_x, draw_y, 0x2C, 0x20), CRect_i_(u, 0xB0, 0x2C, 0x20)).modulate.a = MenuAlpha(alpha);
+    AddMenuNumber(parent, money, draw_x + 0x24, draw_y + 0xE, ShopBoard, clip, 0, alpha);
+}
+
+void DrawBigSellTicket(int selected, int money, int x, int y, int alpha) {
+    DrawMenuTree([&](ui::node::Control &parent) { AddBigSellTicket(parent, selected, money, x, y, alpha); });
 }
 
 /**
  * Draws the selling price ticket of one shop slot.
  */
-void DrawSellTicket_2(int x, int y, int clip_top, int clip_bottom, int alpha) {
+void AddSellTicket_2(ui::node::Control &parent, int x, int y, int clip_top, int clip_bottom, int alpha) {
     int draw_x = x;
     int draw_y = y;
     int visible;
@@ -3239,7 +3268,7 @@ void DrawSellTicket_2(int x, int y, int clip_top, int clip_bottom, int alpha) {
             }
 
             if (visible) {
-                DrawSmallSellTicket(selected, draw_x, draw_y, clip_top, clip_bottom, alpha);
+                AddSmallSellTicket(parent, selected, draw_x, draw_y, clip_top, clip_bottom, alpha);
             }
 
             draw_x += 0x28;
@@ -3252,10 +3281,11 @@ void DrawSellTicket_2(int x, int y, int clip_top, int clip_bottom, int alpha) {
     }
 }
 
+
 /**
  * Draws the price ticket of one shop slot, small or large according to the price.
  */
-void DrawLocalTicket(int x, int y, int clip_top, int clip_bottom, int slot, int item_no, int alpha) {
+void AddLocalTicket(ui::node::Control &parent, int x, int y, int clip_top, int clip_bottom, int slot, int item_no, int alpha) {
     int money;
     int ticket_x;
     int ticket_y;
@@ -3271,18 +3301,19 @@ void DrawLocalTicket(int x, int y, int clip_top, int clip_bottom, int slot, int 
         ticket_y = y + (slot / 5) * 0x28;
 
         if (ticket_y >= clip_top || ticket_y < clip_bottom) {
-            DrawBigSellTicket(0, money, ticket_x, ticket_y, 0x80);
+            AddBigSellTicket(parent, 0, money, ticket_x, ticket_y, 0x80);
         }
     } else {
         ticket_x = x + (slot % 5) * 0x28;
         ticket_y = y + (slot / 5) * 0x28;
-        DrawSmallSellTicket(0, ticket_x, ticket_y, clip_top, clip_bottom, alpha);
+        AddSmallSellTicket(parent, 0, ticket_x, ticket_y, clip_top, clip_bottom, alpha);
     }
 }
 
+
 } // namespace
 
-void DrawSellTicket22(int x, int y, int clip_top, int clip_bottom, int alpha) {
+void AddSellTicket22(ui::node::Control &parent, int x, int y, int clip_top, int clip_bottom, int alpha) {
     int             page = ShopMenu.board.page;
     int             board_max[3] = {100, 60, 40};
     int             i;
@@ -3299,7 +3330,7 @@ void DrawSellTicket22(int x, int y, int clip_top, int clip_bottom, int alpha) {
                     item_no = pack->item[i];
 
                     if (item_no >= ITEM_DUNGEON_START) {
-                        DrawLocalTicket(x, y, clip_top, clip_bottom, i, item_no, alpha);
+                        AddLocalTicket(parent, x, y, clip_top, clip_bottom, i, item_no, alpha);
                     }
                 }
             }
@@ -3314,7 +3345,7 @@ void DrawSellTicket22(int x, int y, int clip_top, int clip_bottom, int alpha) {
                         item_no = weapons[j].item_no;
 
                         if (item_no >= ITEM_WEAPON_START) {
-                            DrawLocalTicket(x, y, clip_top, clip_bottom, j + i * 10, item_no, 0x80);
+                            AddLocalTicket(parent, x, y, clip_top, clip_bottom, j + i * 10, item_no, 0x80);
                         }
                     }
                 }
@@ -3327,13 +3358,17 @@ void DrawSellTicket22(int x, int y, int clip_top, int clip_bottom, int alpha) {
                     item_no = attach[i].id;
 
                     if (item_no >= ITEM_ATTACH_START) {
-                        DrawLocalTicket(x, y, clip_top, clip_bottom, i, item_no, 0x80);
+                        AddLocalTicket(parent, x, y, clip_top, clip_bottom, i, item_no, 0x80);
                     }
                 }
             }
 
             break;
     }
+}
+
+void DrawSellTicket22(int x, int y, int clip_top, int clip_bottom, int alpha) {
+    DrawMenuTree([&](ui::node::Control &parent) { AddSellTicket22(parent, x, y, clip_top, clip_bottom, alpha); });
 }
 
 namespace {
