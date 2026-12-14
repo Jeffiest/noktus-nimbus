@@ -226,8 +226,9 @@ void RenderCanvas::DrawTexture(const TextureRef &texture, const Rect2 &dest, con
     DrawPicture(texture, dest, source, {color, color, color, color}, Call::Menu);
 }
 
-void RenderCanvas::DrawTexturePlain(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Color &color) {
-    DrawPicture(texture, dest, source, {color, color, color, color}, Call::Plain);
+void RenderCanvas::DrawTextureAs(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Color &color, SpriteCall call) {
+    DrawPicture(texture, dest, source, {color, color, color, color},
+                call == SpriteCall::Plain ? Call::Plain : call == SpriteCall::MenuColoured ? Call::MenuColoured : Call::Menu);
 }
 
 void RenderCanvas::DrawTextureShaded(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Corners &colours) {
@@ -311,6 +312,9 @@ void RenderCanvas::DrawPicture(const TextureRef &texture, const Rect2 &dest, con
                 } else {
                     game::DrawMenu2DSprite(loaded, IntRect(dest), IntRect(source), top_left.r, top_left.g, top_left.b, top_left.a);
                 }
+                return;
+            case Call::MenuColoured:
+                game::DrawMenu2DSprite(loaded, IntRect(dest), IntRect(source), top_left.r, top_left.g, top_left.b, top_left.a);
                 return;
             case Call::Plain:
                 // Retail's plain sprite, which no swap of the port's takes and no row of the menus' call clamps.

@@ -30,7 +30,9 @@ public:
     void DrawRect(const Rect2 &rect, const Color &color) override { ops.push_back({"rect", rect, color}); }
     void DrawRectShaded(const Rect2 &rect, const Corners &colours) override { ops.push_back({"rect_shaded", rect, colours.top_left}); }
     void DrawTexture(const TextureRef &, const Rect2 &dest, const Rect2 &, const Color &color) override { ops.push_back({"texture", dest, color}); }
-    void DrawTexturePlain(const TextureRef &, const Rect2 &dest, const Rect2 &, const Color &color) override { ops.push_back({"plain", dest, color}); }
+    void DrawTextureAs(const TextureRef &, const Rect2 &dest, const Rect2 &, const Color &color, SpriteCall call) override {
+        ops.push_back({call == SpriteCall::Plain ? "plain" : "coloured", dest, color});
+    }
     void DrawTextureShaded(const TextureRef &, const Rect2 &dest, const Rect2 &, const Corners &colours) override {
         ops.push_back({"shaded", dest, colours.top_left});
         ops.push_back({"shaded_bottom", dest, colours.bottom_right});
@@ -670,17 +672,21 @@ TEST(UiNode, AShadedPictureDrawsItsTopAndBottomColoursUnderItsModulate) {
     flat.texture = {.id = 1, .size = {16.0f, 16.0f}};
     TextureRect &plain = root.Content().Add<TextureRect>();
     plain.texture = {.id = 1, .size = {16.0f, 16.0f}};
-    plain.plain = true;
+    plain.sprite_call = SpriteCall::Plain;
+    TextureRect &coloured = root.Content().Add<TextureRect>();
+    coloured.texture = {.id = 1, .size = {16.0f, 16.0f}};
+    coloured.sprite_call = SpriteCall::MenuColoured;
     root.Layout();
     RecordingCanvas canvas;
     root.Draw(canvas);
-    ASSERT_EQ(canvas.ops.size(), 4u);
+    ASSERT_EQ(canvas.ops.size(), 5u);
     EXPECT_EQ(canvas.ops[0].kind, "shaded");
     EXPECT_EQ(canvas.ops[0].rect, (Rect2{10.0f, 20.0f, 16.0f, 15.0f})) << "expanded: its rectangle as given, a row short of its region";
     EXPECT_EQ(canvas.ops[0].color, (Color{1.0f, 1.0f, 1.0f, 0.125f}));
     EXPECT_EQ(canvas.ops[1].color, (Color{0.5f, 0.5f, 0.5f, 0.5f}));
     EXPECT_EQ(canvas.ops[2].kind, "texture");
     EXPECT_EQ(canvas.ops[3].kind, "plain");
+    EXPECT_EQ(canvas.ops[4].kind, "coloured") << "the coloured call even untinted";
 }
 
 // A font laying text out once shapes each text the first time it's asked for, and hands the same line back after.

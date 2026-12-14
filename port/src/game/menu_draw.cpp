@@ -945,7 +945,7 @@ void AddIconParts(ui::node::Control &parent, int item_no, int x, int y, int top,
             MenuTextureClip(position, v, length, top, bottom);
             const CRect_i_ source(u, v, 32, length);
             ui::node::TextureRect &shadow = AddMenuSprite(parent, texture, CRect_i_(x + 2, position + 1, 32, length), source);
-            shadow.plain = true;
+            shadow.sprite_call = ui::node::SpriteCall::Plain;
             shadow.modulate = MenuGrey(0, alpha * 0x50 >> 7);
             AddMenuSprite(parent, texture, CRect_i_(x, position, 32, length), source).modulate.a = MenuAlpha(alpha);
             AddAttachNumberOrWeapon(parent, x, y, top, bottom, item_no, number, alpha, 0);
@@ -2137,7 +2137,7 @@ void AddBoardTag(node::Control &parent, int tag, int x, int y, CTexture *texture
                     top = y - 0x30;
                     row = kind * 0x30;
                     node::TextureRect &dim = AddMenuSprite(parent, texture, CRect_i_(x, top + 2, 0x100, 0x2F), CRect_i_(0x100, row, 0x100, 0x30));
-                    dim.plain = true;
+                    dim.sprite_call = node::SpriteCall::Plain;
                     dim.modulate = MenuGrey(bright, alpha);
                 }
             }
@@ -2223,7 +2223,7 @@ void AddBoardTag(node::Control &parent, int tag, int x, int y, CTexture *texture
                     const int column = (index % 2) * 0x60;
                     row = (index >> 1) * 0x30;
                     node::TextureRect &village_tag = AddMenuSprite(parent, VillageBar, CRect_i_(left, top + 2, 0x60, 0x2F), CRect_i_(column, row, 0x60, 0x30));
-                    village_tag.plain = true;
+                    village_tag.sprite_call = node::SpriteCall::Plain;
                     village_tag.modulate = MenuGrey(bright, alpha);
 
                     if (last) {
@@ -2449,7 +2449,9 @@ void DrawPerBoardDraw(int mark, [[maybe_unused]] int count, int x, int y, int to
     DrawMenuTree([&](node::Control &parent) { AddBoardCells(parent, mark, x, y, top, bottom, texture, alpha); });
 }
 
-void CommonTrushDraw(int x, int y, int alpha) {
+namespace {
+
+void AddCommonTrush(ui::node::Control &parent, int x, int y, int alpha) {
     PERSONAL_BOARD *board = PerBoardPt;
     CRect_i_        source(0x190, 0x90, 0x30, 0x30);
     const CRect_i_  dest(x, y + 1, 0x30, 0x2F);
@@ -2463,7 +2465,7 @@ void CommonTrushDraw(int x, int y, int alpha) {
             source.x += 0x30;
         }
 
-        DrawMenu2DSprite(PerBoardTex, dest, source, alpha);
+        AddMenuSprite(parent, PerBoardTex, dest, source).modulate.a = MenuAlpha(alpha);
         board->trash_frame++;
 
         if (frame > 15) {
@@ -2475,8 +2477,14 @@ void CommonTrushDraw(int x, int y, int alpha) {
             source.x = 0x130;
         }
 
-        DrawMenu2DSprite(PerBoardTex, dest, source, alpha);
+        AddMenuSprite(parent, PerBoardTex, dest, source).modulate.a = MenuAlpha(alpha);
     }
+}
+
+} // namespace
+
+void CommonTrushDraw(int x, int y, int alpha) {
+    DrawMenuTree([&](ui::node::Control &parent) { AddCommonTrush(parent, x, y, alpha); });
 }
 
 int IsEnableTrushThrow(int item_no) {
@@ -2539,14 +2547,22 @@ int IsEnableTrushThrow(int item_no) {
     return enable ? 1 : 0;
 }
 
-void CommonMoneyBoardDraw(int x, int y, int money, int alpha) {
+namespace {
+
+void AddCommonMoneyBoard(ui::node::Control &parent, int x, int y, int money, int alpha) {
     const int top = y + 2;
 
-    DrawMenu2DSprite(PerBoardTex, CRect_i_(x, top, 0x1A, 0x1B), CRect_i_(0x160, 0xC0, 0x1A, 0x1C), alpha);
-    DrawMenu2DSprite(PerBoardTex, CRect_i_(x + 0x1A, top, 0x2A, 0x1B), CRect_i_(0x17A, 0xC0, 0x20, 0x1C), alpha);
-    DrawMenu2DSprite(PerBoardTex, CRect_i_(x + 0x44, top, 0x1A, 0x1B), CRect_i_(0x19A, 0xC0, 0x1A, 0x1C), alpha);
+    AddMenuSprite(parent, PerBoardTex, CRect_i_(x, top, 0x1A, 0x1B), CRect_i_(0x160, 0xC0, 0x1A, 0x1C)).modulate.a = MenuAlpha(alpha);
+    AddMenuSprite(parent, PerBoardTex, CRect_i_(x + 0x1A, top, 0x2A, 0x1B), CRect_i_(0x17A, 0xC0, 0x20, 0x1C)).modulate.a = MenuAlpha(alpha);
+    AddMenuSprite(parent, PerBoardTex, CRect_i_(x + 0x44, top, 0x1A, 0x1B), CRect_i_(0x19A, 0xC0, 0x1A, 0x1C)).modulate.a = MenuAlpha(alpha);
     RECT digits = {0, 0xDC, 12, 12};
-    DrawMenuNumber(money, x + 0x55, y + 8, PerBoardTex, digits, 0, alpha);
+    AddMenuNumber(parent, money, x + 0x55, y + 8, PerBoardTex, digits, 0, alpha);
+}
+
+} // namespace
+
+void CommonMoneyBoardDraw(int x, int y, int money, int alpha) {
+    DrawMenuTree([&](ui::node::Control &parent) { AddCommonMoneyBoard(parent, x, y, money, alpha); });
 }
 
 int SearchBoardNowPosItemExist(int page, int cell) {

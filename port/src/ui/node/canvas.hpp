@@ -27,6 +27,12 @@ struct TextureRef {
 
 class Canvas;
 
+/**
+ * Which of retail's sprite calls a picture of the game's is drawn through: the menus' (untinted, or coloured when tinted), the menus'
+ * coloured call whatever the colour, or the plain one.
+ */
+enum class SpriteCall : std::uint8_t { Menu, MenuColoured, Plain };
+
 /** A colour at each corner of a picture. */
 struct Corners {
     Color top_left;
@@ -136,10 +142,11 @@ public:
     virtual void DrawTexture(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Color &color) = 0;
 
     /**
-     * As DrawTexture, through retail's plain sprite call rather than the menus' (as retail drew some of its menus' pictures: no swap of the
-     * port's takes it, and a source a row or two taller than its rectangle isn't cut to it).
+     * As DrawTexture, through one of retail's sprite calls chosen rather than by the colour (as retail drew some of its menus' pictures):
+     * the menus' coloured call even untinted, or the plain call, which no swap of the port's takes and which doesn't cut a source a row or
+     * two taller than its rectangle to it.
      */
-    virtual void DrawTexturePlain(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Color &color) = 0;
+    virtual void DrawTextureAs(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Color &color, SpriteCall call) = 0;
 
     /**
      * As DrawTexture, a colour at each corner shading between them (retail's sprites drawn with a colour at each corner: the save boards

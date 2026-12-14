@@ -61,8 +61,8 @@ public:
 
     /** A colour at each corner, times the modulate, shading between them (Canvas::DrawTextureShaded); none: flat. */
     std::optional<Corners> shade;
-    /** Drawn through retail's plain sprite call (Canvas::DrawTexturePlain), as retail drew some of its menus' pictures. */
-    bool plain = false;
+    /** Which of retail's sprite calls it's drawn through (Canvas::DrawTextureAs), as retail drew some of its menus' pictures. */
+    SpriteCall sprite_call = SpriteCall::Menu;
 
 protected:
     void Draw(Canvas &canvas, const Color &modulate) const override;

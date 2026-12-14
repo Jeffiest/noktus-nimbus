@@ -4,6 +4,7 @@
 #include <cstring>
 
 #include "menu_draw.hpp"
+#include "menu_tree.hpp"
 #include "savedata.hpp"
 
 namespace dc::game {
@@ -96,11 +97,13 @@ void CMenuIconAutoGet::IconMoveTarSet(int index, int slot, int item, int count, 
 }
 
 void CMenuIconAutoGet::IconAutoMoveDraw() {
-    for (const MENU_AUTO_GET_ICON &entry : icon) {
-        if (entry.item >= ITEM_DUNGEON_START) {
-            DrawIconParts(entry.item, static_cast<int>(entry.x), static_cast<int>(entry.y), 0, 640, 128, 0);
+    DrawMenuTree([this](ui::node::Control &parent) {
+        for (const MENU_AUTO_GET_ICON &entry : icon) {
+            if (entry.item >= ITEM_DUNGEON_START) {
+                AddIconParts(parent, entry.item, static_cast<int>(entry.x), static_cast<int>(entry.y), 0, 640, 128, 0);
+            }
         }
-    }
+    });
 }
 
 } // namespace dc::game

@@ -2072,14 +2072,22 @@ void DrawLimmitMax(int x, int y, int alpha) {
 
 } // namespace
 
-void DrawBtlMenuLRCursor(int x, int y, int width, int alpha) {
+namespace {
+
+void AddBtlMenuLRCursor(ui::node::Control &parent, int x, int y, int width, int alpha) {
     int      count = CursorVibeCnt % 79;
     double   pi = PI;
     int      draw_y = static_cast<int>(static_cast<float>(y) + 4.0f * sinf(static_cast<float>(pi * (static_cast<double>(count) - 40.0) / 40.0)));
     CRect_i_ source(0x62, 0x14, 0x1A, 0x18);
-    DrawMenu2DSprite(PerBoardTex, CRect_i_(x, draw_y, source.width, source.height), source, alpha);
+    AddMenuSprite(parent, PerBoardTex, CRect_i_(x, draw_y, source.width, source.height), source).modulate.a = MenuAlpha(alpha);
     source.x += source.width;
-    DrawMenu2DSprite(PerBoardTex, CRect_i_(x + width, draw_y, source.width, source.height), source, alpha);
+    AddMenuSprite(parent, PerBoardTex, CRect_i_(x + width, draw_y, source.width, source.height), source).modulate.a = MenuAlpha(alpha);
+}
+
+} // namespace
+
+void DrawBtlMenuLRCursor(int x, int y, int width, int alpha) {
+    DrawMenuTree([&](ui::node::Control &parent) { AddBtlMenuLRCursor(parent, x, y, width, alpha); });
 }
 
 void DrawWeaponStatusTag(int x, int y, WEAPON_HAVE *weapon, int build, int weapon_no, int alpha) {
@@ -4667,7 +4675,9 @@ int ItemTrushKey(int *thrown, int *thrown_vol, int slot) {
 
 } // namespace
 
-void DrawTrushItem() {
+namespace {
+
+void AddTrushItem(ui::node::Control &parent) {
     int items[7];
     int values[7];
 
@@ -4685,15 +4695,17 @@ void DrawTrushItem() {
     int first[3] = {0, 3, 4};
     int entry = first[page];
     int y = 0x7E;
-    MenuTextureReload(ItemMenuWeaponIconReadBlock);
+    AddMenuReload(parent, ItemMenuWeaponIconReadBlock);
     static int ncnt = 0;
     int        bright = static_cast<int>(112.0f + 48.0f * sinf(PI * static_cast<float>(ncnt - 0x3C) / 60.0f));
 
     for (int i = 0; i < 3; i++) {
         if ((ItemMenuMode.overflow_pages & (1 << (i + 1))) && page == i) {
             for (int j = 0; j < ItemMenuMode.overflow_count[i]; j++, entry++) {
-                DrawMenu2DSprite(CharaStatus, CRect_i_(0x138, y, 0x2A, 0x29), CRect_i_(0xC2, 0xD6, 0x2A, 0x2A), bright, bright, bright, 0x80);
-                DrawIconParts(items[entry], 0x13C, y + 6, 0, 0x280, 0x80, values[entry]);
+                ui::node::TextureRect &slot = AddMenuSprite(parent, CharaStatus, CRect_i_(0x138, y, 0x2A, 0x29), CRect_i_(0xC2, 0xD6, 0x2A, 0x2A));
+                slot.sprite_call = ui::node::SpriteCall::MenuColoured;
+                slot.modulate = MenuGrey(bright, 0x80);
+                AddIconParts(parent, items[entry], 0x13C, y + 6, 0, 0x280, 0x80, values[entry]);
                 y += 0x2E;
             }
 
@@ -4708,15 +4720,24 @@ void DrawTrushItem() {
         ncnt = 0;
     }
 
-    MenuTextureReload(AtoraNameMes.tex_block);
+    // The message stays the game's window until message windows are on the framework.
+    AddMenuDraw(parent, [] {
+        MenuTextureReload(AtoraNameMes.tex_block);
 
-    if (AtoraNameMes.mes_made != 0xBB) {
-        AtoraNameMes.MakeMesWin(0xBB);
-    }
+        if (AtoraNameMes.mes_made != 0xBB) {
+            AtoraNameMes.MakeMesWin(0xBB);
+        }
 
-    AtoraNameMes.stay_frame = true;
-    AtoraNameMes.edge_alpha = 0x80;
-    DrawMenuClsMes(&AtoraNameMes, 0x34, 0x152);
+        AtoraNameMes.stay_frame = true;
+        AtoraNameMes.edge_alpha = 0x80;
+        DrawMenuClsMes(&AtoraNameMes, 0x34, 0x152);
+    });
+}
+
+} // namespace
+
+void DrawTrushItem() {
+    DrawMenuTree([](ui::node::Control &parent) { AddTrushItem(parent); });
 }
 
 namespace {

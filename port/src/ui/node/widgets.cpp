@@ -181,8 +181,8 @@ void TextureRect::Draw(Canvas &canvas, const Color &modulate) const {
         canvas.DrawTextureShaded(texture, dest, source, *shade * modulate);
         return;
     }
-    if (plain) {
-        canvas.DrawTexturePlain(texture, dest, source, modulate);
+    if (sprite_call != SpriteCall::Menu) {
+        canvas.DrawTextureAs(texture, dest, source, modulate, sprite_call);
         return;
     }
     canvas.DrawTexture(texture, dest, source, modulate);
