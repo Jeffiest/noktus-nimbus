@@ -17,6 +17,10 @@
 #include "text/captionfont.hpp"
 #include "title/tisound.hpp"
 #include "ui/framework.hpp"
+#include "ui/node/game_font.hpp"
+#include "ui/node/render_canvas.hpp"
+#include "ui/node/retail.hpp"
+#include "ui/node/root.hpp"
 
 namespace dc::title::menu {
 
@@ -160,34 +164,88 @@ float BearingFromS(const std::string &text) {
 
 } // namespace
 
+namespace {
+
+// The title's looks over the port's screens' (docs/UI_FRAMEWORK.md, section 18): its rows in the title font, its version in the status
+// font, each a type variation of Label.
+std::shared_ptr<const ui::node::Theme> TitleTheme() {
+    static const std::shared_ptr<const ui::node::Theme> theme = [] {
+        auto made = std::make_shared<ui::node::Theme>();
+        made->SetFont("TitleRow", "font", std::make_shared<ui::node::GameFont>(ui::FontWeight::Title, true));
+        made->SetFont("TitleVersion", "font", std::make_shared<ui::node::GameFont>(ui::FontWeight::Status, true));
+        made->fallback = ui::node::PortScreenTheme();
+        return made;
+    }();
+    return theme;
+}
+
+// The rows, as the painting letters them: its cream, no shadow but a soft dark halo, the font's kerning and spacing by the outlines.
+struct RowsTree {
+    RowsTree() {
+        root.Content().theme = TitleTheme();
+        ui::node::Lettering lettering;
+        lettering.color = ui::node::Color::Bytes(kCreamR, kCreamG, kCreamB);
+        lettering.shadow = false;
+        lettering.halo = kHaloReach;
+        lettering.halo_strength = kHaloStrength;
+        lettering.xscale = kStretch;
+        lettering.letter = kLetterGap;
+        lettering.kern = kKernStrength;
+        lettering.ink_spacing = true;
+        lettering.see_through = true;
+        for (ui::node::Label *&row : rows) {
+            row = &root.Content().Add<ui::node::Label>();
+            row->theme_type_variation = "TitleRow";
+            row->Overrides().SetFontSize("TitleRow", "font_size", kCapHeight / 14.5f);
+            row->label_settings = lettering;
+        }
+    }
+
+    ui::node::Root                        root;
+    std::array<ui::node::Label *, kRowCount> rows{};
+};
+
+// The version, in the copyright lines' own lettering: a plain sans with a dark shadow, smaller, its left edge on theirs.
+struct VersionTree {
+    VersionTree() {
+        root.Content().theme = TitleTheme();
+        label = &root.Content().Add<ui::node::Label>();
+        label->theme_type_variation = "TitleVersion";
+        label->Overrides().SetFontSize("TitleVersion", "font_size", kVersionScale);
+        ui::node::Lettering lettering;
+        lettering.color = ui::node::Color::Bytes(kCopyrightGrey, kCopyrightGrey, kCopyrightGrey);
+        lettering.see_through = true;
+        label->label_settings = lettering;
+    }
+
+    ui::node::Root   root;
+    ui::node::Label *label = nullptr;
+};
+
+void DrawTree(const ui::node::Root &root) {
+    ui::node::RenderCanvas canvas;
+    root.Draw(canvas);
+}
+
+} // namespace
+
 void Draw(int selected, int selected_alpha, int other_alpha) {
-    ui::TextStyle style;
-    style.align = ui::Alignment::Left;
-    style.weight = ui::FontWeight::Title;
-    style.scale = kCapHeight / 14.5f;
-    style.xscale = kStretch;
-    style.letter = kLetterGap;
-    style.kern = kKernStrength;
-    style.ink_spacing = true;
-    style.use_custom_rgb = true;
-    style.see_through = true;
+    static RowsTree tree;
     // Label puts the capitals' top 3 below its y, less half what the scale adds to their height.
     const int cap_offset = static_cast<int>(std::lround(3.0f - ((kCapHeight - 14.5f) * 0.5f)));
-
     for (int row = 0; row < kRowCount; ++row) {
-        const bool chosen = row == selected;
-        style.fill_r = kCreamR;
-        style.fill_g = kCreamG;
-        style.fill_b = kCreamB;
-        style.drop_shadow = false;
-        style.halo = kHaloReach;
-        style.halo_strength = kHaloStrength;
+        ui::node::Label  &label = *tree.rows[static_cast<std::size_t>(row)];
         const std::string text = LocalizeText(kRows[row].key, kRows[row].english);
-        ui::Label         label(text, style);
-        label.Draw(kTextLeft + static_cast<int>(std::lround(BearingFromS(text))), kFirstTextTop + row * kRowStride - cap_offset,
-                   // Retail's alphas on the painting's doubled texels (above).
-                   chosen ? selected_alpha : std::min(other_alpha * 2 * kOtherRowsShare / kOtherRowsOf, 0x80));
+        label.SetText(text);
+        label.SetPlace({static_cast<float>(kTextLeft + static_cast<int>(std::lround(BearingFromS(text)))),
+                        static_cast<float>(kFirstTextTop + row * kRowStride - cap_offset)},
+                       {});
+        // Retail's alphas on the painting's doubled texels (above).
+        const int alpha = row == selected ? selected_alpha : std::min(other_alpha * 2 * kOtherRowsShare / kOtherRowsOf, 0x80);
+        label.modulate.a = static_cast<float>(alpha) / 128.0f;
     }
+    tree.root.Layout();
+    DrawTree(tree.root);
 }
 
 void DrawVersion(int bottom, int alpha) {
@@ -195,15 +253,12 @@ void DrawVersion(int bottom, int alpha) {
     if (version.empty()) {
         return;
     }
-    // In the copyright lines' own lettering, a plain sans with a dark shadow, smaller, its left edge on theirs.
-    ui::TextStyle style;
-    style.align = ui::Alignment::Left;
-    style.weight = ui::FontWeight::Status;
-    style.scale = kVersionScale;
-    style.see_through = true;
-    style.use_custom_rgb = true;
-    style.fill_r = style.fill_g = style.fill_b = kCopyrightGrey;
-    ui::Label(std::format("Noktus Nimbus {}", version), style).Draw(kCopyrightLeft, bottom, alpha);
+    static VersionTree tree;
+    tree.label->SetText(std::format("Noktus Nimbus {}", version));
+    tree.label->SetPlace({static_cast<float>(kCopyrightLeft), static_cast<float>(bottom)}, {});
+    tree.label->modulate.a = static_cast<float>(alpha) / 128.0f;
+    tree.root.Layout();
+    DrawTree(tree.root);
 }
 
 bool ConfirmOpen() {

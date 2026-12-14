@@ -166,7 +166,13 @@ void RenderCanvas::DrawTexture(const TextureRef &texture, const Rect2 &dest, con
     }
     const ScopedBilinear bilinear(filter);
     if (Whole(dest) && Whole(source)) {
-        game::DrawMenu2DSprite(loaded, IntRect(dest), IntRect(source), r, g, b, a);
+        // As the framework drew retail's pictures: as painted through the alpha-only call (Picture), tinted through the coloured one; their
+        // swaps for retail's sprites differ.
+        if (r == 0x80 && g == 0x80 && b == 0x80) {
+            game::DrawMenu2DSprite(loaded, IntRect(dest), IntRect(source), a);
+        } else {
+            game::DrawMenu2DSprite(loaded, IntRect(dest), IntRect(source), r, g, b, a);
+        }
         return;
     }
     std::array<gfx::Vertex2D, 4> quad = Quad(dest, source, r, g, b, a);

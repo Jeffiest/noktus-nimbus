@@ -15,6 +15,9 @@
 #include "snd.hpp"
 #include "texture.hpp"
 #include "ui/framework.hpp"
+#include "ui/node/render_canvas.hpp"
+#include "ui/node/root.hpp"
+#include "ui/node/widgets.hpp"
 #include "ui/menu_pointer.hpp"
 #include "vutext.hpp"
 
@@ -51,9 +54,6 @@ int EntryAt(float x, float y) {
     return -1;
 }
 
-void DrawBand(const ui::Rect &band, int opacity) {
-    ui::Picture::Draw(TexManager.GetTexture("lang_set", -1), band, band, Fade.Get(opacity));
-}
 
 // The mouse, while the screen is choosing: a hover moves the cursor to the language under it, a left click chooses it, the wheel moves the cursor as Up
 // and Down do. Retail's screen plays no sound, and nor does this. The pointer is the title's hand, which follows the mouse while it's in use; with the
@@ -200,23 +200,61 @@ int LangsetProc() {
     return 0;
 }
 
+namespace {
+
+ui::node::Rect2 Place(const ui::Rect &rect) {
+    return {static_cast<float>(rect.x), static_cast<float>(rect.y), static_cast<float>(rect.w), static_cast<float>(rect.h)};
+}
+
+// The screen as a control tree: lang_set's heading and a band per language, each drawn where it lies in the picture and sampled
+// smoothly, as retail's; then the hand, sampled by its texels.
+struct LangsetTree {
+    LangsetTree() {
+        root.Content().texture_filter = ui::node::TextureFilter::Linear;
+        for (std::size_t band = 0; band < bands.size(); band++) {
+            ui::node::TextureRect &picture = root.Content().Add<ui::node::TextureRect>();
+            const ui::Rect         where = band == 0 ? kHeading : Entry(static_cast<int>(band) - 1);
+            picture.region = Place(where);
+            picture.SetPlace({picture.region.x, picture.region.y}, {picture.region.w, picture.region.h});
+            picture.expand = true;
+            bands[band] = &picture;
+        }
+        hand = &root.Content().Add<ui::node::TextureRect>();
+        hand->region = Place(kHand);
+        hand->expand = true;
+        hand->texture_filter = ui::node::TextureFilter::Nearest;
+    }
+
+    ui::node::Root                                         root;
+    std::array<ui::node::TextureRect *, kLanguageCount + 1> bands{};
+    ui::node::TextureRect                                 *hand = nullptr;
+};
+
+float Opacity(int opacity) { return static_cast<float>(Fade.Get(opacity)) / 128.0f; }
+
+} // namespace
+
 void LangsetDraw() {
-    setbilinear(1);
-    TexManager.ReloadTexture(GetVif1Packet(), 0);
-    DrawBand(kHeading, kLit);
-    for (int language = 0; language < kLanguageCount; language++) {
-        DrawBand(Entry(language), language == Cursor ? kLit : kDim);
+    static LangsetTree tree;
+    const ui::node::TextureRef plate = ui::node::MenuPicture("lang_set");
+    for (std::size_t band = 0; band < tree.bands.size(); band++) {
+        tree.bands[band]->texture = plate;
+        tree.bands[band]->modulate.a = Opacity(band == 0 || static_cast<int>(band) - 1 == Cursor ? kLit : kDim);
     }
     if (Proc == LANGSET_SELECT) {
         g_hand_shown = ui::MenuPointerHand(g_hand_x, g_hand_y);
     }
-    if (g_hand != nullptr && g_hand_shown) {
-        // Drawn as the title draws it, without the menus' shadow.
-        TexManager.ReloadTexture(GetVif1Packet(), 1);
-        setbilinear(0);
-        ui::Picture::Draw(g_hand, {static_cast<int>(g_hand_x), static_cast<int>(g_hand_y), kHand.w, kHand.h}, kHand, Fade.Get(kLit));
-        setbilinear(1);
+    // Drawn as the title draws it, without the menus' shadow.
+    tree.hand->visible = g_hand != nullptr && g_hand_shown;
+    if (tree.hand->visible) {
+        tree.hand->texture = ui::node::MenuPicture("icon01");
+        tree.hand->SetPlace({static_cast<float>(static_cast<int>(g_hand_x)), static_cast<float>(static_cast<int>(g_hand_y))},
+                            {static_cast<float>(kHand.w), static_cast<float>(kHand.h)});
+        tree.hand->modulate.a = Opacity(kLit);
     }
+    tree.root.Layout();
+    ui::node::RenderCanvas canvas;
+    tree.root.Draw(canvas);
 }
 
 } // namespace dc::game

@@ -574,7 +574,8 @@ under it.
 
 `RenderCanvas` draws on the game's 2D path in the logical 640x480 frame. A retail picture
 (`MenuPicture`, by its name in the texture manager) is found and its block made resident as it's drawn,
-and drawn at whole pixels through `DrawMenu2DSprite`, so the port's swaps for retail's sprites (a
+and drawn at whole pixels through `DrawMenu2DSprite` (its alpha-only form for a picture drawn as painted, as
+the framework's `Picture` drew them, its coloured form for a tinted one), so the port's swaps for retail's sprites (a
 controller's glyphs, translated painted titles) still apply; the port's own pictures (`OwnPicture`) and
 fills go straight to `draw2d`. Its clip is `draw2d::SetClip`, which `draw2d::State()` and
 `SpriteState()` add to the states they give: sprites, the game's text and captions. (Draws that read
@@ -627,3 +628,9 @@ progress bar's words are still the framework's `Label`s until those looks move.
 | `ConfirmModal` (the battle menu's Quit, the world map's and the floor select's leave questions, the title's Exit) | `port/src/ui/framework/dialogs.cpp` | The harness's `menu_quit`, two builds, pixel for pixel |
 | `Catalogue` (the Georama request list, the bestiary, the journal's fish page) | `port/src/ui/framework/catalogue.cpp` | Opening, moving, a page turned and scrolling, two builds, pixel for pixel |
 | `Tracker` (the journal's chest tracker) | `port/src/ui/framework/tracker.cpp` | Opening, moving, the filter turned and wrapping, two builds, pixel for pixel |
+| The title menu's rows and the version line (type variations `TitleRow` and `TitleVersion`) | `port/src/title/title_menu.cpp` | The rows fading in and settled, two builds, pixel for pixel; the version shows only in a release build |
+| The language select (`lang_set`'s bands, the title's hand for the mouse) | `port/src/game/langset.cpp` | Fading in, settled, moved and wrapped, two builds, pixel for pixel |
+
+The villager conversation hub's own renderer (`DefaultRenderSession` in `port/src/dialog/framework.cpp`)
+has no caller: conversations draw in retail's message window (`port/src/dialog/npc.cpp`), so it stays on
+the framework's drawing until it is used or removed.
