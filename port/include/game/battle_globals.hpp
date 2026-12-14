@@ -1,5 +1,7 @@
 #pragma once
 
+#include <vector>
+
 #include "common.h"
 
 namespace dc::game {
@@ -7,7 +9,6 @@ namespace dc::game {
 class CTexture;
 struct RS_STACKDATA;
 struct funcdata;
-struct spRGBA;
 
 /**
  * Gives every party member their default name.
@@ -44,10 +45,19 @@ void NameDefaultSet(int chara_no);
  */
 void CharaSelectNameDraw2(int x, int y, short *name, CTexture **textures, int blend_mode);
 
-/**
- * Draws a party member's name centred on the save board, with a shadow and a top-to-bottom gradient.
- */
-void DrawSaveBoardCharaName2(int x, int y, short *name, CTexture **textures, spRGBA top_color, spRGBA bottom_color);
+/** One letter of a name on the save board: which of the four name sheets it's from (as SaveMenuMojiTextbl holds them), where it stands and
+ * its cell's corner on that sheet (0x16 by 0x17). */
+struct SaveBoardNameCell {
+    int sheet;
+    int x;
+    int y;
+    int cell_x;
+    int cell_y;
+};
+
+/** The letters of a party member's name centred on the save board (AddSaveBoard draws each over its shadow), last letter first. */
+std::vector<SaveBoardNameCell> SaveBoardNameCells(int x, int y, const s16 *name);
+
 
 /**
  * Counts the characters of a party member's name, up to ten, or gives zero outside the party.

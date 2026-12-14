@@ -57,6 +57,13 @@ public:
     StretchMode stretch_mode = StretchMode::Scale;
     bool        expand = false; /**< Whether it may be smaller than the region (else that's its minimum size). */
 
+    /** Colours its top and bottom edges are drawn in, times the modulate, shading between them (Canvas::DrawTextureShaded); none: flat. */
+    struct Shade {
+        Color top;
+        Color bottom;
+    };
+    std::optional<Shade> shade;
+
 protected:
     void Draw(Canvas &canvas, const Color &modulate) const override;
 

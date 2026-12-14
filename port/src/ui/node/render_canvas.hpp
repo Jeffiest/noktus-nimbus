@@ -48,6 +48,7 @@ public:
 
     void DrawRect(const Rect2 &rect, const Color &color) override;
     void DrawTexture(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Color &color) override;
+    void DrawTextureShaded(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Color &top, const Color &bottom) override;
     void PushClip(const Rect2 &rect) override;
     void PopClip() override;
 

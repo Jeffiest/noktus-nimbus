@@ -114,6 +114,13 @@ public:
     /** A region of a picture (`source`, in its texels) drawn into `dest`, stretched to fit it. */
     virtual void DrawTexture(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Color &color) = 0;
 
+    /**
+     * As DrawTexture, its colour shading from `top` along the top edge to `bottom` along the bottom (retail's sprites drawn with a colour at
+     * each corner, as the save boards fade at the screen's edges). Drawn as given even where the two are alike, so a screen that drew
+     * retail's shaded sprites draws as it did.
+     */
+    virtual void DrawTextureShaded(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Color &top, const Color &bottom) = 0;
+
     /** Clips what's drawn after it to this rectangle (and to every clip already pushed) until PopClip. */
     virtual void PushClip(const Rect2 &rect) = 0;
 

@@ -98,6 +98,30 @@ std::unique_ptr<TextLine> GameFont::Shape(std::string_view text, float size, con
     return std::make_unique<GameLine>(text, size, m_weight, lettering, m_keep_game_random);
 }
 
+namespace {
+
+// A line laid out once, drawn by every label it's shaped for.
+class SharedLine final : public TextLine {
+public:
+    explicit SharedLine(std::shared_ptr<const TextLine> line) : m_line(std::move(line)) {}
+    float Width() const override { return m_line->Width(); }
+    void  Draw(Canvas &canvas, Vec2 at, HAlign align, const Color &modulate) const override { m_line->Draw(canvas, at, align, modulate); }
+
+private:
+    std::shared_ptr<const TextLine> m_line;
+};
+
+} // namespace
+
+std::unique_ptr<TextLine> LaidOnceFont::Shape(std::string_view text, float size, const Lettering &lettering) const {
+    auto found = std::ranges::find_if(m_laid, [&](const Laid &laid) { return laid.text == text && laid.size == size && laid.lettering == lettering; });
+    if (found == m_laid.end()) {
+        m_laid.push_back({.text = std::string(text), .size = size, .lettering = lettering, .line = m_font->Shape(text, size, lettering)});
+        found = m_laid.end() - 1;
+    }
+    return std::make_unique<SharedLine>(found->line);
+}
+
 float GameFont::LineHeight(float size) const { return kLineHeight * size; }
 
 Color GameTextColor(u32 palette) {

@@ -37,6 +37,11 @@
 #include "text/caption_text.hpp"
 #include "texture.hpp"
 #include "ui/menu_pointer.hpp"
+#include "ui/node/game_font.hpp"
+#include "ui/node/render_canvas.hpp"
+#include "ui/node/retail.hpp"
+#include "ui/node/root.hpp"
+#include "ui/node/widgets.hpp"
 #include "userstatus.hpp"
 
 namespace dc::game {
@@ -3275,20 +3280,6 @@ void DrawMenuSave(char * /*frame_name*/) {
     SaveMenu.board_y += (y - SaveMenu.board_y) / 4.0f;
     y = SaveMenu.board_y;
     float board_x = 140.0f;
-    int   bright = 0x80;
-
-    switch (SaveMenu.key_no) {
-        case SAVE_KEY_SAVE_DECIDE:
-        case SAVE_KEY_LOAD_DECIDE:
-        case SAVE_KEY_LOAD:
-        case SAVE_KEY_ALERT:
-        case SAVE_KEY_FORMAT:
-        case SAVE_KEY_DIF_VERSION:
-            bright = 0x40;
-            break;
-        default:
-            break;
-    }
 
     int show = 0;
 
@@ -3308,6 +3299,18 @@ void DrawMenuSave(char * /*frame_name*/) {
         show = 1;
     }
 
+    // The screen as a control tree: the boards, the message, the hand and the title, drawn in that order.
+    ui::node::Root     root;
+    ui::node::Control &content = root.Content();
+    // The boards' text laid out once, drawing on the game's random numbers as the static text retail kept did.
+    static const std::shared_ptr<const ui::node::Theme> theme = [] {
+        auto made = std::make_shared<ui::node::Theme>();
+        made->SetFont("Label", "font", std::make_shared<ui::node::LaidOnceFont>(std::make_shared<ui::node::GameFont>()));
+        made->fallback = ui::node::RetailTheme();
+        return made;
+    }();
+    content.theme = theme;
+
     if (show != 0) {
         for (int row = 0; row < rows; row++, y += kBoardStep) {
             if (y <= -kBoardStep || y >= SCREEN_HEIGHT) {
@@ -3315,9 +3318,9 @@ void DrawMenuSave(char * /*frame_name*/) {
             }
 
             if (std::cmp_less(row, SaveSlots.saves.size())) {
-                DrawSaveBoard(&SaveSlots.saves[row], SaveMenuMojiTextbl, static_cast<int>(board_x), static_cast<int>(y), bright, alpha);
+                AddSaveBoard(content, &SaveSlots.saves[row], static_cast<int>(board_x), static_cast<int>(y), alpha);
             } else {
-                DrawNewFileTemplete(static_cast<int>(board_x), static_cast<int>(y), alpha);
+                AddNewFileBoard(content, static_cast<int>(board_x), static_cast<int>(y));
             }
         }
     }
@@ -3374,18 +3377,16 @@ void DrawMenuSave(char * /*frame_name*/) {
             break;
     }
 
-    MenuTextureReload(CommonMenuMes2.tex_block);
-    CommonMenuMes2.edge_alpha = std::clamp(alpha, 0, 0x80);
-
-    DrawMenuClsMes(&CommonMenuMes2, static_cast<int>(text_x), static_cast<int>(text_y));
+    // The message stays the game's message window until message windows are on the framework.
+    content.Add<ui::node::Control>().draw.Connect([text_x, text_y, alpha](ui::node::Canvas &, const ui::node::Color &) {
+        MenuTextureReload(CommonMenuMes2.tex_block);
+        CommonMenuMes2.edge_alpha = std::clamp(alpha, 0, 0x80);
+        DrawMenuClsMes(&CommonMenuMes2, static_cast<int>(text_x), static_cast<int>(text_y));
+    });
     int hand_x = -1;
     int hand_y = -1;
-    CommonMenuMes2.cursor_row = -1;
 
     switch (SaveMenu.key_no) {
-        case SAVE_KEY_MODE_SELECT:
-            CommonMenuMes2.cursor_row = SaveMenu.file_no + 2;
-            break;
         case SAVE_KEY_FILE_SELECT:
             if (rows > 0) {
                 hand_x = 0x78;
@@ -3401,9 +3402,17 @@ void DrawMenuSave(char * /*frame_name*/) {
         static int hand_frame = 0;
         float      draw_x = static_cast<float>(hand_x) + 7.0f * cosf(0.0805536583f * hand_frame);
         float      draw_y = static_cast<float>(hand_y) + 5.0f * sinf(0.116355285f * hand_frame);
-        CRect_i_   source(0x160, 0xD6, 0x20, 0x20);
-        DrawMenu2DSprite(SaveBoard, CRect_i_(static_cast<int>(5.0f + draw_x), static_cast<int>(3.0f + draw_y), source.width, source.height), source, 0, 0, 0, alpha);
-        DrawMenu2DSprite(SaveBoard, CRect_i_(static_cast<int>(draw_x), static_cast<int>(draw_y), source.width, source.height), source, alpha);
+        // The hand and its shadow, black at the shadow's place.
+        const ui::node::Rect2 source{0x160, 0xD6, 0x20, 0x20};
+        for (const bool shadow : {true, false}) {
+            auto &hand = content.Add<ui::node::TextureRect>();
+            hand.texture = ui::node::MenuPicture("save");
+            hand.region = source;
+            hand.SetPlace({static_cast<float>(static_cast<int>((shadow ? 5.0f : 0.0f) + draw_x)), static_cast<float>(static_cast<int>((shadow ? 3.0f : 0.0f) + draw_y))},
+                          {source.w, source.h});
+            const float level = shadow ? 0.0f : 1.0f;
+            hand.modulate = {level, level, level, static_cast<float>(alpha) / 128.0f};
+        }
         hand_frame++;
 
         if (!(static_cast<float>(hand_frame) < 105299.0f)) {
@@ -3424,7 +3433,12 @@ void DrawMenuSave(char * /*frame_name*/) {
 
     switch (SaveMenu.mode) {
         case SAVE_MENU_MODE_LOAD: {
-            DrawMenu2DSprite(SaveBoard, CRect_i_(0x46, 0x32, 0x3A, 0x27), CRect_i_(0x110, 0xD8, 0x3A, 0x28), alpha);
+            auto &icon = content.Add<ui::node::TextureRect>();
+            icon.texture = ui::node::MenuPicture("save");
+            icon.region = {0x110, 0xD8, 0x3A, 0x28};
+            icon.expand = true;
+            icon.SetPlace({0x46, 0x32}, {0x3A, 0x27});
+            icon.modulate.a = static_cast<float>(alpha) / 128.0f;
             // LOAD in the menu captions' lettering over the painted one: its letters span x 6 to 72 of
             // the picture and its capitals rows 5 to 24. Without the font the painted LOAD is drawn.
             std::string title;
@@ -3433,18 +3447,35 @@ void DrawMenuSave(char * /*frame_name*/) {
             std::string load_word;
             std::string prompt;
             GetLocalizedSaveLoadStrings(title, desc, save_word, load_word, prompt);
-            if (caption::DrawTitle(load_word, 0x86, 0x37, 6, 72, 5, 24, 0.1f, {}, alpha)) {
-                return;
-            }
-            DrawMenu2DSprite(SaveBoard, CRect_i_(0x86, 0x37, 0x50, 0x1E), CRect_i_(0x110, 0x100, 0x50, 0x1E), alpha);
-            return;
+            auto &caption = content.Add<ui::node::CaptionTitle>();
+            caption.text = load_word;
+            caption.left = 6.0f;
+            caption.right = 72.0f;
+            caption.top = 5.0f;
+            caption.bottom = 24.0f;
+            caption.space = 0.1f;
+            caption.painted = ui::node::MenuPicture("save");
+            caption.painted_region = {0x110, 0x100, 0x50, 0x1E};
+            caption.SetPlace({0x86, 0x37}, {0x50, 0x1E});
+            caption.modulate.a = static_cast<float>(alpha) / 128.0f;
+            break;
         }
         case SAVE_MENU_MODE_ENDING:
-            DrawMainMenuIcon(0x46, 0x32, 5, 1, 0x80, alpha);
+            content.Add<ui::node::Control>().draw.Connect(
+                [alpha](ui::node::Canvas &, const ui::node::Color &) { DrawMainMenuIcon(0x46, 0x32, 5, 1, 0x80, alpha); });
             break;
         default:
             break;
     }
+
+    root.Layout();
+    {
+        ui::node::RenderCanvas canvas;
+        root.Draw(canvas);
+    }
+
+    // The message's hand row for the next draw, set after this one as retail set it.
+    CommonMenuMes2.cursor_row = SaveMenu.key_no == SAVE_KEY_MODE_SELECT ? SaveMenu.file_no + 2 : -1;
 }
 
 /**

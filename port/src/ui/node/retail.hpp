@@ -263,4 +263,27 @@ private:
     mutable Cursor m_own;
 };
 
+/**
+ * A title in the menu captions' lettering over a painted one (caption::DrawTitle: the load screen's LOAD), its letters stretched over the
+ * painted letters' span (`left` to `right`, `top` to `bottom` of the picture at its top left); the painted picture itself, drawn into its
+ * rectangle, where the captions' font isn't there.
+ */
+class CaptionTitle final : public Control {
+public:
+    CaptionTitle() { mouse_filter = MouseFilter::Ignore; }
+    std::string_view ThemeType() const override { return "CaptionTitle"; }
+
+    std::string text;
+    float       left = 0.0f;
+    float       right = 0.0f;
+    float       top = 0.0f;
+    float       bottom = 0.0f;
+    float       space = 0.0f;
+    TextureRef  painted{};
+    Rect2       painted_region{};
+
+protected:
+    void Draw(Canvas &canvas, const Color &modulate) const override;
+};
+
 } // namespace dc::ui::node

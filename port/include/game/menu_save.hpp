@@ -4,6 +4,10 @@
 
 #include "menu_draw.hpp"
 
+namespace dc::ui::node {
+class Control;
+}
+
 namespace dc::game {
 
 /**
@@ -255,14 +259,15 @@ int SaveMenuTextureEnter();
 int SaveMenuEffectFadeOut();
 
 /**
- * Draws the board of one save slot with its save data summary.
+ * Adds the board of one save slot with its save data summary to a control tree, at (x, y) and an alpha (0x80 opaque), each part fading at
+ * the screen's top and bottom edges as retail's did.
  */
-void DrawSaveBoard(SAVEDATA_INFO *info, CTexture **name_texture, int x, int y, int unused, int alpha);
+void AddSaveBoard(ui::node::Control &parent, const SAVEDATA_INFO *info, int x, int y, int alpha);
 
 /**
- * Draws the board of a save slot that holds no save data.
+ * Adds the board of a save slot that holds no save data.
  */
-void DrawNewFileTemplete(int x, int y, int alpha);
+void AddNewFileBoard(ui::node::Control &parent, int x, int y);
 
 /**
  * Starts memory card access and checks the card for existing save data.

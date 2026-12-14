@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <vector>
 
 #include "clsmes.hpp"
 #include "dataread.hpp"
@@ -266,29 +267,33 @@ namespace {
 /**
  * Gives the texture and cell one name character draws from.
  */
-CTexture *GetNameTextureInfo(CTexture **textures, int char_code, int &cell_x, int &cell_y) {
-    CTexture *texture = nullptr;
+int NameSheetCell(int char_code, int &cell_x, int &cell_y) {
+    int sheet = 0;
 
     if (char_code == 0) {
         char_code = 0xE6;
-        texture = textures[0];
+        sheet = 0;
     } else if (char_code < 0x52) {
         char_code -= 1;
-        texture = textures[1];
+        sheet = 1;
     } else if (char_code < 0xA2) {
         char_code -= 0x52;
-        texture = textures[2];
+        sheet = 2;
     } else if (char_code < 0x104) {
         char_code -= 0xA2;
-        texture = textures[0];
+        sheet = 0;
     } else {
         char_code -= 0x104;
-        texture = textures[3];
+        sheet = 3;
     }
 
     cell_x = (char_code % 10) * 0x16;
     cell_y = (char_code / 10) * 0x16;
-    return texture;
+    return sheet;
+}
+
+CTexture *GetNameTextureInfo(CTexture **textures, int char_code, int &cell_x, int &cell_y) {
+    return textures[NameSheetCell(char_code, cell_x, cell_y)];
 }
 
 /**
@@ -2011,10 +2016,8 @@ void CharaSelectNameDraw2(int x, int y, short *name, CTexture **textures, int bl
     }
 }
 
-void DrawSaveBoardCharaName2(int x, int y, s16 *name, CTexture **textures, spRGBA top_color, spRGBA bottom_color) {
-    spRGBA shadow_top = {.r = 10, .g = 10, .b = 10, .a = top_color.a};
-    spRGBA shadow_bottom = {.r = 10, .g = 10, .b = 10, .a = bottom_color.a};
-    int    last = 9;
+std::vector<SaveBoardNameCell> SaveBoardNameCells(int x, int y, const s16 *name) {
+    int last = 9;
 
     while (name[last] == 0 && last > 0) {
         last--;
@@ -2039,14 +2042,12 @@ void DrawSaveBoardCharaName2(int x, int y, s16 *name, CTexture **textures, spRGB
 
     int draw_x = x + 0x36 + (width >> 1) - ((width / (last + 1)) >> 1);
 
+    std::vector<SaveBoardNameCell> cells;
     for (; last >= 0; last--) {
         int       cell_x = 0;
         int       cell_y = 0;
-        CTexture *texture = GetNameTextureInfo(textures, name[last], cell_x, cell_y);
-        CRect_i_  cell_rect(cell_x, cell_y, 0x16, 0x17);
-
-        DrawMenu2DSprite(texture, CRect_i_(draw_x + 2, y + 2, 0x16, 0x15), cell_rect, &shadow_top, &shadow_top, &shadow_bottom, &shadow_bottom);
-        DrawMenu2DSprite(texture, CRect_i_(draw_x, y, 0x16, 0x15), cell_rect, &top_color, &top_color, &bottom_color, &bottom_color);
+        const int sheet = NameSheetCell(name[last], cell_x, cell_y);
+        cells.push_back({.sheet = sheet, .x = draw_x, .y = y, .cell_x = cell_x, .cell_y = cell_y});
 
         int kerning_step = 0;
 
@@ -2056,6 +2057,7 @@ void DrawSaveBoardCharaName2(int x, int y, s16 *name, CTexture **textures, spRGB
 
         draw_x -= 0x14 - kerning_step;
     }
+    return cells;
 }
 
 int GetMsgLengthCharaName(int chara_no) {

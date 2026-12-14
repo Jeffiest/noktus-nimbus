@@ -377,7 +377,7 @@ int CMemoryCardAccess::GetSaveFileInfoFromMc(int file_no) {
     info.play_time = save->GetPlayTime();
     info.party_size = save->GetDngStatus()->GetPartySize();
 
-    // DrawSaveBoard names the map from a table of 62; a dungeon's autosave shows its town.
+    // AddSaveBoard names the map from a table of 62; a dungeon's autosave shows its town.
     if (IsDungeonMap(info.map_no)) {
         info.map_no -= DUNGEON_MAP_BASE;
     }

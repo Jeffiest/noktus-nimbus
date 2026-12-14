@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "ui/node/containers.hpp"
+#include "ui/node/game_font.hpp"
 #include "ui/node/root.hpp"
 #include "ui/node/retail.hpp"
 #include "ui/node/widgets.hpp"
@@ -28,6 +29,10 @@ public:
 
     void DrawRect(const Rect2 &rect, const Color &color) override { ops.push_back({"rect", rect, color}); }
     void DrawTexture(const TextureRef &, const Rect2 &dest, const Rect2 &, const Color &color) override { ops.push_back({"texture", dest, color}); }
+    void DrawTextureShaded(const TextureRef &, const Rect2 &dest, const Rect2 &, const Color &top, const Color &bottom) override {
+        ops.push_back({"shaded", dest, top});
+        ops.push_back({"shaded_bottom", dest, bottom});
+    }
     void PushClip(const Rect2 &rect) override { ops.push_back({"clip", rect, {}}); }
     void PopClip() override { ops.push_back({"unclip", {}, {}}); }
 
@@ -647,4 +652,41 @@ TEST(UiNode, ATallyCounterStandsItsPartsWhereTheFrameworksCounterDrawsThem) {
     EXPECT_EQ(text[3].rect.Right(), 173.0f) << "the total ending at 73";
     EXPECT_EQ(text[4].rect.Right(), 182.0f) << "\"]\" ending at 82";
     EXPECT_EQ(text[0].rect.y, 200.0f);
+}
+
+// A shaded picture draws its top and bottom colours, each under the modulate; one without a shade draws flat.
+TEST(UiNode, AShadedPictureDrawsItsTopAndBottomColoursUnderItsModulate) {
+    Root         root;
+    TextureRect &shaded = root.Content().Add<TextureRect>();
+    shaded.texture = {.id = 1, .size = {16.0f, 16.0f}};
+    shaded.region = {0.0f, 0.0f, 16.0f, 16.0f};
+    shaded.expand = true;
+    shaded.SetPlace({10.0f, 20.0f}, {16.0f, 15.0f});
+    shaded.shade = TextureRect::Shade{.top = {1.0f, 1.0f, 1.0f, 0.25f}, .bottom = {0.5f, 0.5f, 0.5f, 1.0f}};
+    shaded.modulate = {1.0f, 1.0f, 1.0f, 0.5f};
+    TextureRect &flat = root.Content().Add<TextureRect>();
+    flat.texture = {.id = 1, .size = {16.0f, 16.0f}};
+    root.Layout();
+    RecordingCanvas canvas;
+    root.Draw(canvas);
+    ASSERT_EQ(canvas.ops.size(), 3u);
+    EXPECT_EQ(canvas.ops[0].kind, "shaded");
+    EXPECT_EQ(canvas.ops[0].rect, (Rect2{10.0f, 20.0f, 16.0f, 15.0f})) << "expanded: its rectangle as given, a row short of its region";
+    EXPECT_EQ(canvas.ops[0].color, (Color{1.0f, 1.0f, 1.0f, 0.125f}));
+    EXPECT_EQ(canvas.ops[1].color, (Color{0.5f, 0.5f, 0.5f, 0.5f}));
+    EXPECT_EQ(canvas.ops[2].kind, "texture");
+}
+
+// A font laying text out once shapes each text the first time it's asked for, and hands the same line back after.
+TEST(UiNode, ALaidOnceFontShapesEachTextOnce) {
+    const auto         font = std::make_shared<FixedFont>();
+    const LaidOnceFont once(font);
+    const Lettering    lettering;
+    const auto         first = once.Shape("Auto", 1.0f, lettering);
+    const auto         again = once.Shape("Auto", 1.0f, lettering);
+    EXPECT_EQ(font->shaped, 1);
+    EXPECT_EQ(again->Width(), first->Width());
+    once.Shape("!", 1.0f, lettering);
+    once.Shape("Auto", 2.0f, lettering);
+    EXPECT_EQ(font->shaped, 3) << "another text, another size";
 }

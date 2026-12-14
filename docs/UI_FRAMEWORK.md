@@ -585,7 +585,9 @@ fills go straight to `draw2d`. Its clip is `draw2d::SetClip`, which `draw2d::Sta
 mglib's state directly, the 3D sprites and effects, aren't clipped; none draws in a tree.) A canvas made
 while another's clip is set draws within it and puts it back. A port picture about to be destroyed is
 `ForgetOwnPicture`d, so an old reference to it draws nothing. A picture's colour is the GS's: 1 leaves it as painted, up to 2
-brightens it; a fill's colour is the colour drawn.
+brightens it; a fill's colour is the colour drawn. `DrawTextureShaded` draws a picture in one colour along its top edge and another
+along its bottom, as retail's corner-coloured sprites are drawn (the save boards fading at the screen's edges), through that same
+sprite call, which none of the port's swaps takes; a `TextureRect`'s `shade` draws it so.
 
 ### Text
 
@@ -595,7 +597,9 @@ stretch) into a `TextLine`, which is measured and drawn at a point with an align
 game's fonts, drawn as the framework's `Label` draws them: the game's own text renderer for a line at its
 own size, weight and colour (a lettering colour exactly one of the palette's, `GameTextColor`), the
 scaled renderer for every other. It lays out a text's own line breaks as the game does (`Font::BreaksLines`),
-so a label that doesn't wrap hands it the whole text. No new font is drawn: where the game has no font for something (its
+so a label that doesn't wrap hands it the whole text. `LaidOnceFont` lays each text out once and draws that line after, for a tree
+built anew each draw over text retail kept laid out (a static `GameText`), so the game's random numbers are drawn on once, as retail
+drew on them. No new font is drawn: where the game has no font for something (its
 sprite digits, its painted headings), the picture stays.
 
 ### Running a tree
@@ -616,8 +620,9 @@ framework's retail drawing until each is redrawn over the canvas: `RetailWindowB
 or a spot, and the mouse's pointer where it takes it), `RetailTabPlate` (`TabPlate`), `StoneBanner` (at a brightness, with its title's style), `RetailScrollBar` (`ScrollBar`, its
 state the screen's), `RetailDivider`, `TallyCounter` (`DrawCounter`'s "[done/total]"), `ItemLabel` (an
 item's icon and a line after it, which stands at the left edge where there's no icon to draw: whether there
-is is known only once the icon is drawn), `RetailProgressBar`, `RetailBrackets` and `RetailList` (`ListView`
-with the rows as its children, read by the pad and the menu pointer as `ListView` reads them). A screen built
+is is known only once the icon is drawn), `RetailProgressBar`, `RetailBrackets`, `RetailList` (`ListView`
+with the rows as its children, read by the pad and the menu pointer as `ListView` reads them) and `CaptionTitle` (a title in the
+menu captions' lettering over a painted one, `caption::DrawTitle`, the painted picture where that font is missing). A screen built
 on them looks as it did before it moved, pixel for pixel. `AddGameLabel` stands a label in the game's font
 on a point, as the framework's `Label` draws at one.
 
@@ -716,6 +721,7 @@ takes, or its `close` action, goes back to the list. A scene is a HUD or a journ
 | `HelpBox::DrawTitled` (the battle menu's and the Georama menu's help) | `port/src/ui/framework/surfaces.cpp` | The ring fading in, settled and moved; the Georama menu, two builds, pixel for pixel |
 | The Georama menu's Analysis page controls line | `port/src/game/editmenu.cpp` | The page opening and settled, two builds, pixel for pixel |
 | The Options screen: its title and tab plates, the rows' scroll bar, EXIT, the help window (retail's message, by its draw signal), the text (tabs, rows, values and their arrows, the shortcuts, HDR calibration's words), the brackets and the hand | `port/src/options/draw.cpp`, `port/src/options/screen.cpp` | Fading in, moving, a value stepped, the next tab, opened from the title, two builds, pixel for pixel; calibration (HDR) wasn't reached |
+| The save and load screens (the battle menu's, the Georama menu's, the title's and at start-up): each slot's board (its picture, number or "Auto", name, play time, dungeon count, town and faces, each fading at the screen's edges as retail's did), the new file's board, the hand, the icon and LOAD; the message stays retail's window, by a draw signal | `port/src/game/menu_save.cpp` (`AddSaveBoard`, `AddNewFileBoard`), `port/src/game/memcard.cpp` (`DrawMenuSave`) | The battle menu's save list fading in, moved to the new file, a file chosen; the title's load list fading in, scrolled fast to the autosave, its question, two builds, pixel for pixel; the "!" of a save naming missing items and the after-ending save weren't reached |
 | The weapon menu's action plates, its prompts (YES/NO, warning) and its build-up list | `port/src/battlemenu/weapon_menu.cpp` | The plates, EQUIP lit, REPAIR hovered and used, DUMP and its question, Upgrade's question, the build-up list, two builds, pixel for pixel; the centred warning and the list's scroll bar (a pack's chart with more than five targets) weren't reached |
 
 The villager conversation hub's own renderer (`DefaultRenderSession` in `port/src/dialog/framework.cpp`)

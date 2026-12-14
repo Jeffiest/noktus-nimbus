@@ -251,6 +251,68 @@ void RenderCanvas::DrawTexture(const TextureRef &texture, const Rect2 &dest, con
     draw2d::RestoreTestZbuf();
 }
 
+void RenderCanvas::DrawTextureShaded(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Color &top, const Color &bottom) {
+    Picture *picture = Find(texture);
+    if (picture == nullptr || dest.w <= 0.0f || dest.h <= 0.0f || (top.a <= 0.0f && bottom.a <= 0.0f)) {
+        return;
+    }
+    game::spRGBA upper = {.r = Gs(top.r), .g = Gs(top.g), .b = Gs(top.b), .a = GsAlpha(top.a)};
+    game::spRGBA lower = {.r = Gs(bottom.r), .g = Gs(bottom.g), .b = Gs(bottom.b), .a = GsAlpha(bottom.a)};
+    if (!picture->name.empty()) {
+        game::CTexture *loaded = FindMenuPicture(picture->name);
+        if (loaded == nullptr) {
+            return;
+        }
+        if (loaded->block >= 0) {
+            game::MenuTextureReload(loaded->block);
+        }
+        const ScopedBilinear bilinear(filter);
+        if (Whole(dest) && Whole(source)) {
+            // As retail drew its shaded sprites: the corner-coloured call, which no swap of the port's takes.
+            game::DrawMenu2DSprite(loaded, IntRect(dest), IntRect(source), &upper, &upper, &lower, &lower);
+            return;
+        }
+        std::array<gfx::Vertex2D, 4> quad = Quad(dest, source, upper.r, upper.g, upper.b, upper.a);
+        for (std::size_t corner : {std::size_t{2}, std::size_t{3}}) {
+            quad[corner] = draw2d::Vertex(corner == 2 ? dest.Right() : dest.x, dest.Bottom(), 0.0f, corner == 2 ? source.Right() : source.x,
+                                          source.Bottom(), lower.r, lower.g, lower.b, lower.a);
+        }
+        const u_long tex1 = (static_cast<u_long>(game::PortBilinear()) << 5) | 0x41;
+        draw2d::DrawTextured(gfx::Primitive::Quads, quad, loaded->tex0, tex1, draw2d::SpriteState());
+        draw2d::RestoreTestZbuf();
+        return;
+    }
+    // The port's own and the packs' pictures: as DrawTexture draws them, the bottom corners in the bottom colour.
+    std::array<gfx::Vertex2D, 4> quad = Quad(dest, source, upper.r, upper.g, upper.b, upper.a);
+    for (std::size_t corner : {std::size_t{2}, std::size_t{3}}) {
+        quad[corner] = draw2d::Vertex(corner == 2 ? dest.Right() : dest.x, dest.Bottom(), 0.0f, corner == 2 ? source.Right() : source.x,
+                                      source.Bottom(), lower.r, lower.g, lower.b, lower.a);
+    }
+    if (!picture->pack.empty()) {
+        if (picture->key == 0 && !picture->pending.levels.empty()) {
+            picture->key = render::PortCreateTexture(picture->pending, render::PortTextureOwner::Other, nullptr);
+            if (picture->key != 0) {
+                picture->pending = {};
+            }
+        }
+        if (picture->key == 0) {
+            return;
+        }
+        const u_long tex0 = static_cast<u_long>(picture->key) | (1ull << 34);
+        const u_long tex1 = (filter == TextureFilter::Linear ? 0x20ul : 0ul) | 0x41;
+        draw2d::DrawTextured(gfx::Primitive::Quads, quad, tex0, tex1, draw2d::SpriteState());
+        draw2d::RestoreTestZbuf();
+        return;
+    }
+    if (picture->binding.texture == gfx::kNullTexture) {
+        return;
+    }
+    gfx::TextureBinding binding = picture->binding;
+    binding.filter = filter == TextureFilter::Linear ? gfx::Filter::Linear : gfx::Filter::Nearest;
+    draw2d::DrawBound(gfx::Primitive::Quads, quad, binding, draw2d::SpriteState());
+    draw2d::RestoreTestZbuf();
+}
+
 void RenderCanvas::PushClip(const Rect2 &rect) {
     const std::optional<Rect2> within = m_clips.empty() ? m_outer : std::optional(m_clips.back());
     m_clips.push_back(within ? within->Intersect(rect) : rect);

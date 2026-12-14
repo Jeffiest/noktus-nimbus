@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "text/caption_text.hpp"
 #include "ui/framework/internal.hpp"
 #include "ui/framework/surfaces.hpp"
 #include "ui/node/game_font.hpp"
@@ -272,6 +273,14 @@ void MenuHand::Draw(Canvas &, const Color &modulate) const {
     }
     cursor.SetTarget(focused->GetRect().x + offset.x, focused->GetRect().y + offset.y);
     cursor.Draw(alpha);
+}
+
+void CaptionTitle::Draw(Canvas &canvas, const Color &modulate) const {
+    const Rect2 &rect = GetRect();
+    if (::dc::text::caption::DrawTitle(text, static_cast<int>(rect.x), static_cast<int>(rect.y), left, right, top, bottom, space, {}, GameAlpha(modulate))) {
+        return;
+    }
+    canvas.DrawTexture(painted, rect, painted_region, modulate);
 }
 
 } // namespace dc::ui::node
