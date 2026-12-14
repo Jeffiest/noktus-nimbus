@@ -520,20 +520,8 @@ int GetLimmitMsg();
  */
 void DrawBattleMain();
 
-/**
- * Draws one unselected party member's face, life and magic bars.
- */
-void DrawOtherCharaStatus(int x, int y, int chara, int alpha);
 
-/**
- * Draws one party member's dungeon status panel with their weapon and condition.
- */
-void DngComStatus(int x, int y, int chara, int alpha);
 
-/**
- * Draws the selected party member's full status panel.
- */
-void DrawSelCharaStatus(float x, float y, int chara, int alpha, int face_size, int face_alpha, int face_x, int face_y);
 
 /**
  * Loads the battle menu's texture blocks and message buffers.

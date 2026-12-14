@@ -138,6 +138,12 @@ public:
     /** A rectangle filled with a colour at each corner shading between them (retail's gradient bars, DrawMenuColorGradation). */
     virtual void DrawRectShaded(const Rect2 &rect, const Corners &colours) = 0;
 
+    /**
+     * A rectangle filled as retail's fill box fills it (MGFillBox, the allies page's gauges): in whole field rows, with the 3D state's
+     * blending rather than the sprites'. A fill's colour is the colour drawn.
+     */
+    virtual void DrawRectBox(const Rect2 &rect, const Color &color) = 0;
+
     /** A region of a picture (`source`, in its texels) drawn into `dest`, stretched to fit it. */
     virtual void DrawTexture(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Color &color) = 0;
 

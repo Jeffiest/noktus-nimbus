@@ -29,6 +29,7 @@ public:
 
     void DrawRect(const Rect2 &rect, const Color &color) override { ops.push_back({"rect", rect, color}); }
     void DrawRectShaded(const Rect2 &rect, const Corners &colours) override { ops.push_back({"rect_shaded", rect, colours.top_left}); }
+    void DrawRectBox(const Rect2 &rect, const Color &color) override { ops.push_back({"rect_box", rect, color}); }
     void DrawTexture(const TextureRef &, const Rect2 &dest, const Rect2 &, const Color &color) override { ops.push_back({"texture", dest, color}); }
     void DrawTextureAs(const TextureRef &, const Rect2 &dest, const Rect2 &, const Color &color, SpriteCall call) override {
         ops.push_back({call == SpriteCall::Plain ? "plain" : "coloured", dest, color});
@@ -736,5 +737,20 @@ TEST(UiNode, AShadedFillDrawsItsCornersUnderItsModulate) {
     root.Draw(canvas);
     ASSERT_EQ(canvas.ops.size(), 1u);
     EXPECT_EQ(canvas.ops[0].kind, "rect_shaded");
+    EXPECT_EQ(canvas.ops[0].color, (Color{0.5f, 0.5f, 0.5f, 0.5f}));
+}
+
+// A box fill draws as retail's fill box, its colour under its modulate.
+TEST(UiNode, ABoxFillDrawsAsRetailsFillBox) {
+    Root       root;
+    ColorRect &fill = root.Content().Add<ColorRect>(Color{0.5f, 0.5f, 0.5f, 1.0f});
+    fill.box = true;
+    fill.modulate.a = 0.5f;
+    fill.SetPlace({4.0f, 6.0f}, {52.0f, 4.0f});
+    root.Layout();
+    RecordingCanvas canvas;
+    root.Draw(canvas);
+    ASSERT_EQ(canvas.ops.size(), 1u);
+    EXPECT_EQ(canvas.ops[0].kind, "rect_box");
     EXPECT_EQ(canvas.ops[0].color, (Color{0.5f, 0.5f, 0.5f, 0.5f}));
 }

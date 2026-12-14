@@ -130,6 +130,10 @@ void ColorRect::Draw(Canvas &canvas, const Color &modulate) const {
         canvas.DrawRectShaded(GetRect(), *shade * modulate);
         return;
     }
+    if (box) {
+        canvas.DrawRectBox(GetRect(), color * modulate);
+        return;
+    }
     canvas.DrawRect(GetRect(), color * modulate);
 }
 

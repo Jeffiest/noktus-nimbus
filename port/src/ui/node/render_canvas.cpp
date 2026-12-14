@@ -222,6 +222,22 @@ void RenderCanvas::DrawRectShaded(const Rect2 &rect, const Corners &colours) {
     draw2d::RestoreTestZbuf();
 }
 
+void RenderCanvas::DrawRectBox(const Rect2 &rect, const Color &color) {
+    // MGFillBox's rectangle is in sixteenths, its y and height in field rows (two of the logical frame's).
+    const bool rows = Whole(rect) && std::fmod(rect.y, 2.0f) == 0.0f && std::fmod(rect.h, 2.0f) == 0.0f;
+    if (!rows) {
+        DrawRect(rect, color);
+        return;
+    }
+    if (rect.w <= 0.0f || rect.h <= 0.0f) {
+        return;
+    }
+    const auto alpha = static_cast<u_char>(std::clamp(std::lround(color.a * 128.0f), 0L, 255L));
+    game::MGFillBox(game::CRect_i_(static_cast<int>(rect.x) * 16, static_cast<int>(rect.y) / 2 * 16, static_cast<int>(rect.w) * 16,
+                                   static_cast<int>(rect.h) / 2 * 16),
+                    Byte(color.r), Byte(color.g), Byte(color.b), alpha);
+}
+
 void RenderCanvas::DrawTexture(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Color &color) {
     DrawPicture(texture, dest, source, {color, color, color, color}, Call::Menu);
 }
@@ -241,8 +257,12 @@ void RenderCanvas::DrawPicture(const TextureRef &texture, const Rect2 &dest, con
         (colours.top_left.a <= 0.0f && colours.top_right.a <= 0.0f && colours.bottom_left.a <= 0.0f && colours.bottom_right.a <= 0.0f)) {
         return;
     }
-    const auto gs = [](const Color &colour) {
-        return game::spRGBA{.r = Gs(colour.r), .g = Gs(colour.g), .b = Gs(colour.b), .a = GsAlpha(colour.a)};
+    // Retail's sprites take their alpha as the GS does, past 0x80 where retail gives more (it draws them more opaque); the port's own and
+    // the packs' pictures stop at opaque.
+    const bool retail = !picture->name.empty() || picture->game != nullptr;
+    const auto gs = [retail](const Color &colour) {
+        const auto alpha = retail ? static_cast<u_char>(std::clamp(std::lround(colour.a * 128.0f), 0L, 255L)) : GsAlpha(colour.a);
+        return game::spRGBA{.r = Gs(colour.r), .g = Gs(colour.g), .b = Gs(colour.b), .a = alpha};
     };
     game::spRGBA top_left = gs(colours.top_left);
     game::spRGBA top_right = gs(colours.top_right);

@@ -483,7 +483,9 @@ void DrawBattleMain() {
     PortDrawBattleMenuMain();
 }
 
-void DrawOtherCharaStatus(int x, int y, int chara, int alpha) {
+namespace {
+
+void AddOtherCharaStatus(ui::node::Control &parent, int x, int y, int chara, int alpha) {
     int bar_x = x - 5;
     int bar_y = y + 3;
 
@@ -513,9 +515,9 @@ void DrawOtherCharaStatus(int x, int y, int chara, int alpha) {
     int   water = static_cast<int>(status->water_now[chara]);
     int   max_water = static_cast<int>(status->water_max[chara]);
     float values[4] = {hp, max_hp, whp, max_whp};
-    MGFillBox(CRect_i_((bar_x - 3) * 16, ((bar_y - 2) >> 1) * 16, 0x3A0, 0x30), 0x14, 0x14, 0x14, alpha);
+    AddMenuBox(parent, CRect_i_((bar_x - 3) * 16, ((bar_y - 2) >> 1) * 16, 0x3A0, 0x30), 0x14, 0x14, 0x14, alpha);
     int hp_len = static_cast<int>(52.0f * hp / max_hp);
-    MGFillBox(CRect_i_(bar_x * 16, (bar_y >> 1) * 16, 0x340, 0x20), 0x4F, 0x4F, 0x4F, alpha);
+    AddMenuBox(parent, CRect_i_(bar_x * 16, (bar_y >> 1) * 16, 0x340, 0x20), 0x4F, 0x4F, 0x4F, alpha);
     CRect_i_ hp_rect(bar_x * 16, (bar_y >> 1) * 16, hp_len * 16, 0x20);
     int      r = 0x4D;
     int      g = 0xE7;
@@ -527,19 +529,23 @@ void DrawOtherCharaStatus(int x, int y, int chara, int alpha) {
         b = 0xEA;
     }
 
-    MGFillBox(hp_rect, r, g, b, alpha);
-    MGFillBox(CRect_i_((bar_x + 1) * 16, ((bar_y + 4) >> 1) * 16, 0x3A0, 0x30), 0x14, 0x14, 0x14, alpha);
+    AddMenuBox(parent, hp_rect, r, g, b, alpha);
+    AddMenuBox(parent, CRect_i_((bar_x + 1) * 16, ((bar_y + 4) >> 1) * 16, 0x3A0, 0x30), 0x14, 0x14, 0x14, alpha);
     float whp_len = 52.0f * whp / max_whp;
     int   whp_width = static_cast<int>(whp_len);
-    MGFillBox(CRect_i_((bar_x + 4) * 16, ((bar_y + 6) >> 1) * 16, 0x340, 0x20), 0x4F, 0x4F, 0x4F, alpha);
-    MGFillBox(CRect_i_((bar_x + 4) * 16, ((bar_y + 6) >> 1) * 16, static_cast<int>(whp_len) * 16, 0x20), 0xFF, 0xB1, 0x49, alpha);
-    MGFillBox(CRect_i_((bar_x + 5) * 16, ((bar_y + 10) >> 1) * 16, 0x3A0, 0x40), 0x14, 0x14, 0x14, alpha);
+    AddMenuBox(parent, CRect_i_((bar_x + 4) * 16, ((bar_y + 6) >> 1) * 16, 0x340, 0x20), 0x4F, 0x4F, 0x4F, alpha);
+    AddMenuBox(parent, CRect_i_((bar_x + 4) * 16, ((bar_y + 6) >> 1) * 16, static_cast<int>(whp_len) * 16, 0x20), 0xFF, 0xB1, 0x49, alpha);
+    AddMenuBox(parent, CRect_i_((bar_x + 5) * 16, ((bar_y + 10) >> 1) * 16, 0x3A0, 0x40), 0x14, 0x14, 0x14, alpha);
     int water_len = water * 0x34 / max_water;
-    MGFillBox(CRect_i_((bar_x + 8) * 16, ((bar_y + 12) >> 1) * 16, 0x340, 0x20), 0x4F, 0x4F, 0x4F, alpha);
-    MGFillBox(CRect_i_((bar_x + 8) * 16, ((bar_y + 12) >> 1) * 16, water_len * 16, 0x20), 0xC8, 0xEF, 0xF2, alpha);
+    AddMenuBox(parent, CRect_i_((bar_x + 8) * 16, ((bar_y + 12) >> 1) * 16, 0x340, 0x20), 0x4F, 0x4F, 0x4F, alpha);
+    AddMenuBox(parent, CRect_i_((bar_x + 8) * 16, ((bar_y + 12) >> 1) * 16, water_len * 16, 0x20), 0xC8, 0xEF, 0xF2, alpha);
 }
 
-void DngComStatus(int x, int y, int chara, int alpha) {
+} // namespace
+
+namespace {
+
+void AddDngComStatus(ui::node::Control &parent, int x, int y, int chara, int alpha) {
     CTexture *texture = TexManager.GetTexture("charastb", -1);
     int       left = x - 6;
     int       fill = 0;
@@ -582,9 +588,9 @@ void DngComStatus(int x, int y, int chara, int alpha) {
 
     for (int i = 0; i < 2; i++) {
         int length = static_cast<int>(148.0f * values[i][1] / full[i]);
-        DrawMenu2DSprite(texture, CRect_i_(left + 0x10, y + 5, 4, 0xF), CRect_i_(0x10, 0xB0, 4, 0x10), alpha);
-        DrawMenu2DSprite(texture, CRect_i_(left + 0x14, y + 5, length, 0xF), CRect_i_(0x14, 0xB0, 4, 0x10), alpha);
-        DrawMenu2DSprite(texture, CRect_i_(left + 0x13 + length, y + 5, 4, 0xF), CRect_i_(0x18, 0xB0, 4, 0x10), alpha);
+        AddMenuSprite(parent, texture, CRect_i_(left + 0x10, y + 5, 4, 0xF), CRect_i_(0x10, 0xB0, 4, 0x10)).modulate.a = MenuAlpha(alpha);
+        AddMenuSprite(parent, texture, CRect_i_(left + 0x14, y + 5, length, 0xF), CRect_i_(0x14, 0xB0, 4, 0x10)).modulate.a = MenuAlpha(alpha);
+        AddMenuSprite(parent, texture, CRect_i_(left + 0x13 + length, y + 5, 4, 0xF), CRect_i_(0x18, 0xB0, 4, 0x10)).modulate.a = MenuAlpha(alpha);
         fill = static_cast<int>(static_cast<float>(length) * values[i][0] / values[i][1]);
 
         if (i == 0) {
@@ -603,7 +609,7 @@ void DngComStatus(int x, int y, int chara, int alpha) {
         colours.colors[2].a = alpha;
         colours.colors[1].a = alpha;
         colours.colors[0].a = alpha;
-        DrawMenuColorGradation(Ps2Lvalue(CRect_i_(left + 0x14, y + 6, fill, 6)), &colours.colors[0], &colours.colors[1], &colours.colors[2], &colours.colors[3]);
+        AddMenuGradation(parent, CRect_i_(left + 0x14, y + 6, fill, 6), colours.colors[0], colours.colors[1], colours.colors[2], colours.colors[3]);
         int number_x = left + 0x4C + length;
 
         while (x + 0x9A < number_x) {
@@ -613,7 +619,7 @@ void DngComStatus(int x, int y, int chara, int alpha) {
         int numbers[2];
         numbers[0] = GetDispVolumeForFloat(values[i][0]);
         numbers[1] = GetDispVolumeForFloat(values[i][1]);
-        DrawStatusNumberNowAndMax(numbers, number_x, y + 6, 1, alpha);
+        AddStatusNumberNowAndMax(parent, numbers, number_x, y + 6, 1, alpha);
         y += 0x10;
         row_y += 0x10;
     }
@@ -622,26 +628,30 @@ void DngComStatus(int x, int y, int chara, int alpha) {
     int drop_x = left + 0x12;
 
     for (int i = 0; i < drops - 1; i++) {
-        DrawMenu2DSprite(texture, CRect_i_(drop_x, y + 5, 0x12, 0x13), CRect_i_(0x22, 0x9C, 0x12, 0x14), alpha);
+        AddMenuSprite(parent, texture, CRect_i_(drop_x, y + 5, 0x12, 0x13), CRect_i_(0x22, 0x9C, 0x12, 0x14)).modulate.a = MenuAlpha(alpha);
         drop_x += 0x12;
     }
 
-    DrawMenu2DSprite(texture, CRect_i_(drop_x, y + 5, 0x18, 0x14), CRect_i_(0x34, 0x9C, 0x18, 0x14), alpha);
+    AddMenuSprite(parent, texture, CRect_i_(drop_x, y + 5, 0x18, 0x14), CRect_i_(0x34, 0x9C, 0x18, 0x14)).modulate.a = MenuAlpha(alpha);
     int water_alpha = (alpha * 0x50) >> 7;
     int full_drops = static_cast<int>(BtlMenuStatusPt->water_now[chara]) / 10;
 
     for (int i = 0; i < full_drops; i++) {
-        DrawMenu2DSprite(texture, CRect_i_(left + 0x13 + i * 0x12, y, 0x10, 0x14), CRect_i_(0, 0x88, 0x10, 0x14), water_alpha);
+        AddMenuSprite(parent, texture, CRect_i_(left + 0x13 + i * 0x12, y, 0x10, 0x14), CRect_i_(0, 0x88, 0x10, 0x14)).modulate.a = MenuAlpha(water_alpha);
     }
 
     int rest = static_cast<int>(BtlMenuStatusPt->water_now[chara]) % 10;
 
     if (rest != 0) {
-        DrawMenu2DSprite(texture, CRect_i_(left + 0x13 + full_drops * 0x12, y, 0x10, 0x14), CRect_i_((3 - static_cast<int>(static_cast<float>(rest) / 2.5f)) * 16, 0x88, 0x10, 0x14), water_alpha);
+        AddMenuSprite(parent, texture, CRect_i_(left + 0x13 + full_drops * 0x12, y, 0x10, 0x14), CRect_i_((3 - static_cast<int>(static_cast<float>(rest) / 2.5f)) * 16, 0x88, 0x10, 0x14)).modulate.a = MenuAlpha(water_alpha);
     }
 }
 
-void DrawSelCharaStatus(float x, float y, int chara, int alpha, int face_size, int face_alpha, int face_x, int face_y) {
+} // namespace
+
+namespace {
+
+void AddSelCharaStatus(ui::node::Control &parent, float x, float y, int chara, int alpha) {
     int       u = 0;
     int       v = 0;
     int       px = static_cast<int>(x - 144.0f);
@@ -649,17 +659,28 @@ void DrawSelCharaStatus(float x, float y, int chara, int alpha, int face_size, i
     int       py = static_cast<int>(top - 24.0f);
     CTexture *texture = TexManager.GetTexture("charastb", -1);
 
-    DrawMenu2DSprite(texture, CRect_i_(px, py - 1, 0x100, 0x88), CRect_i_(0, 0, 0x100, 0x88), alpha);
+    AddMenuSprite(parent, texture, CRect_i_(px, py - 1, 0x100, 0x88), CRect_i_(0, 0, 0x100, 0x88)).modulate.a = MenuAlpha(alpha);
     RECT digits = {0x40, 0x88, 0xC, 0xE};
-    DrawMenuNumber(static_cast<int>(BtlMenuStatusPt->defense[chara]), px + 0x5E, py + 0x72, texture, digits, 1, alpha);
+    AddMenuNumber(parent, static_cast<int>(BtlMenuStatusPt->defense[chara]), px + 0x5E, py + 0x72, texture, digits, 1, alpha);
 
     px = static_cast<int>(x - 132.0f);
     py = static_cast<int>(10.0f + y);
-    DngComStatus(px, py, chara, alpha);
+    AddDngComStatus(parent, px, py, chara, alpha);
     px = static_cast<int>(x - 110.0f);
     py = static_cast<int>(top - 18.0f);
-    CTexture *fonts[4] = {BtlAlpha, BtlKata, BtlHira, BtlEuro};
-    CharaSelectNameDraw2(px, py, static_cast<short *>(BtlMenuSaveDataPt->GetCharaName(chara)), fonts, alpha);
+    // The member's name, each letter over its shadow, placed as the save board places a name 0xE further right.
+    if (const s16 *name = static_cast<short *>(BtlMenuSaveDataPt->GetCharaName(chara)); name != nullptr) {
+        const std::array<CTexture *, 4> fonts = {BtlAlpha, BtlKata, BtlHira, BtlEuro};
+        for (const SaveBoardNameCell &cell : SaveBoardNameCells(px + 0x44 - 0x36, py, name)) {
+            CTexture *font = fonts[static_cast<std::size_t>(cell.sheet)];
+            if (font == nullptr) {
+                continue;
+            }
+            const CRect_i_ cell_rect(cell.cell_x, cell.cell_y, 0x16, 0x17);
+            AddMenuSprite(parent, font, CRect_i_(cell.x + 2, cell.y + 2, 0x16, 0x15), cell_rect).modulate = MenuGrey(10, alpha);
+            AddMenuSprite(parent, font, CRect_i_(cell.x, cell.y, 0x16, 0x15), cell_rect).modulate.a = MenuAlpha(alpha);
+        }
+    }
     px = static_cast<int>(x - 118.0f - 12.0f);
     py = static_cast<int>(70.0f + y);
     int          slot = BtlMenuStatusPt->equipped_weapon_slot[chara];
@@ -672,16 +693,18 @@ void DrawSelCharaStatus(float x, float y, int chara, int alpha, int face_size, i
         if (icon != nullptr) {
             WEAPON_HAVE total;
             WeaponAllValueSet(weapon, &total, 0);
-            DrawMenu2DSprite(icon, CRect_i_(px + 2, py + 2, 0x20, 0x20), CRect_i_(u, v, 0x20, 0x20), alpha);
-            DrawMenuNumber(total.attack, px + 0x20, py + 0x14, texture, digits, 1, alpha);
+            AddMenuSprite(parent, icon, CRect_i_(px + 2, py + 2, 0x20, 0x20), CRect_i_(u, v, 0x20, 0x20)).modulate.a = MenuAlpha(alpha);
+            AddMenuNumber(parent, total.attack, px + 0x20, py + 0x14, texture, digits, 1, alpha);
         }
     }
 
     px = static_cast<int>(x - 34.0f);
     py = static_cast<int>(64.0f + y);
     px = static_cast<int>(x - 40.0f);
-    CharaStatusMsgDraw(px, static_cast<int>(68.0f + y), chara, 1, alpha);
+    AddCharaStatusMsg(parent, px, static_cast<int>(68.0f + y), chara, 1, alpha);
 }
+
+} // namespace
 
 namespace {
 
@@ -1546,19 +1569,26 @@ void DrawCharaSelect() {
 
     ring_alpha = std::min(ring_alpha, 0x80);
 
+    ui::node::Root     root;
+    ui::node::Control &parent = root.Content();
+
     ring_alpha = std::max(ring_alpha, 0);
 
     bright = std::max(bright, 0);
 
-    MenuTextureReload(BtlMenuExReadBlock);
-    sceGsAlpha blend = mgAlpha;
-    blend.bits.a = 0;
-    blend.bits.b = 2;
-    blend.bits.c = 0;
-    blend.bits.d = 1;
-    MGSetGsALPHA(&blend);
-    DrawMenu2DSprite(TexManager.GetTexture("dgring", -1), CRect_i_(0x12A, 0x32, 0x118, 0x118), CRect_i_(0, 0, 0x80, 0x80), (ring_alpha * 0x8C) >> 7);
-    MGSetGsALPHA(nullptr);
+    AddMenuReload(parent, BtlMenuExReadBlock);
+    // The ring is blended as retail blended it, the blend set before it and put back after.
+    AddMenuDraw(parent, [] {
+        sceGsAlpha blend = mgAlpha;
+        blend.bits.a = 0;
+        blend.bits.b = 2;
+        blend.bits.c = 0;
+        blend.bits.d = 1;
+        MGSetGsALPHA(&blend);
+    });
+    AddMenuSprite(parent, TexManager.GetTexture("dgring", -1), CRect_i_(0x12A, 0x32, 0x118, 0x118), CRect_i_(0, 0, 0x80, 0x80)).modulate.a =
+        MenuAlpha((ring_alpha * 0x8C) >> 7);
+    AddMenuDraw(parent, [] { MGSetGsALPHA(nullptr); });
 
     switch (MenuChara.state) {
         case MENU_CHARA_OPEN:
@@ -1661,7 +1691,7 @@ void DrawCharaSelect() {
 
             status_alpha = std::max(status_alpha, 0);
 
-            DrawOtherCharaStatus(static_cast<int>(box_x), static_cast<int>(box_y), i, status_alpha);
+            AddOtherCharaStatus(parent, static_cast<int>(box_x), static_cast<int>(box_y), i, status_alpha);
             box_x = 394.0f + SysChara[i].x - 29.0f;
             box_y = 120.0f + SysChara[i].y - 3.0f;
 
@@ -1673,11 +1703,11 @@ void DrawCharaSelect() {
                 continue;
             }
 
-            MenuTextureReload(BtlMenuExReadBlock);
-            DrawSelCharaStatus(box_x, box_y, i, panel_alpha, static_cast<int>(size), face_alpha, static_cast<int>(draw_x), static_cast<int>(face_y));
+            AddMenuReload(parent, BtlMenuExReadBlock);
+            AddSelCharaStatus(parent, box_x, box_y, i, panel_alpha);
         }
 
-        MenuTextureReload(BtlMenuExReadBlock);
+        AddMenuReload(parent, BtlMenuExReadBlock);
         CTexture *face = MenuCharaFace;
         int       u = 0;
         int       v = 0;
@@ -1726,7 +1756,11 @@ void DrawCharaSelect() {
         }
 
         if (0.0f < draw_x && draw_x < 640.0f && 0.0f < face_y && face_y < SCREEN_HEIGHT_F) {
-            DrawMenu2DSprite(face, CRect_i_(static_cast<int>(draw_x), static_cast<int>(face_y), static_cast<int>(size), static_cast<int>(size)), CRect_i_(u, v, width, width), shade, shade, shade, face_alpha);
+            ui::node::TextureRect &portrait =
+                AddMenuSprite(parent, face, CRect_i_(static_cast<int>(draw_x), static_cast<int>(face_y), static_cast<int>(size), static_cast<int>(size)),
+                              CRect_i_(u, v, width, width));
+            portrait.sprite_call = ui::node::SpriteCall::MenuColoured;
+            portrait.modulate = MenuGrey(shade, face_alpha);
         }
     }
 
@@ -1735,11 +1769,14 @@ void DrawCharaSelect() {
 
     switch (MenuChara.state) {
         case MENU_CHARA_MESSAGE:
-            AllFadeForMenu(0x40);
-            CommonMenuMes1.auto_pos = MES_POS_CENTRE;
-            CommonMenuMes1.stay_frame = true;
-            CommonMenuMes1.Step();
-            CommonMenuMes1.DrawMesWin();
+            // The message stays the game's window until message windows are on the framework.
+            AddMenuDraw(parent, [] {
+                AllFadeForMenu(0x40);
+                CommonMenuMes1.auto_pos = MES_POS_CENTRE;
+                CommonMenuMes1.stay_frame = true;
+                CommonMenuMes1.Step();
+                CommonMenuMes1.DrawMesWin();
+            });
             break;
         case MENU_CHARA_OPEN:
         case MENU_CHARA_CLOSE:
@@ -1768,11 +1805,18 @@ void DrawCharaSelect() {
 
             SysCur[0] += (static_cast<float>(cursor_x) - SysCur[0]) / 4.0f;
             int draw_x = static_cast<int>(SysCur[0]);
-            DrawMenuWaku(waku_x, face_y, width, 0x82, 1, StayTex, 0x80);
-            DrawMenuObjectVibe(draw_x, static_cast<int>(SysCur[1]), 1, 0x40);
+            // The cursor's frame and hand stay retail's drawing until the menus' cursor moves.
+            AddMenuDraw(parent, [waku_x, face_y, width, draw_x] {
+                DrawMenuWaku(waku_x, face_y, width, 0x82, 1, StayTex, 0x80);
+                DrawMenuObjectVibe(draw_x, static_cast<int>(SysCur[1]), 1, 0x40);
+            });
             break;
         }
     }
+
+    root.Layout();
+    ui::node::RenderCanvas canvas;
+    root.Draw(canvas);
 }
 
 void DrawWepDamageDraw(RECT rect, WEAPON_HAVE *weapon, int alpha) {

@@ -846,6 +846,14 @@ int AddMenuNumber(ui::node::Control &parent, int number, int x, int y, const CTe
     return x - GetNumberKeta(number) * (digits.width - overlap);
 }
 
+void AddMenuBox(ui::node::Control &parent, const CRect_i_ &field, unsigned char r, unsigned char g, unsigned char b, unsigned char a) {
+    auto &fill = parent.Add<ui::node::ColorRect>(ui::node::Color{static_cast<float>(r) / 255.0f, static_cast<float>(g) / 255.0f,
+                                                                 static_cast<float>(b) / 255.0f, static_cast<float>(a) / 128.0f});
+    fill.box = true;
+    fill.SetPlace({static_cast<float>(field.x / 16), static_cast<float>(field.y / 16 * 2)},
+                  {static_cast<float>(field.width / 16), static_cast<float>(field.height / 16 * 2)});
+}
+
 void AddMenuGradation(ui::node::Control &parent, const CRect_i_ &rect, const spRGBA &top_left, const spRGBA &top_right, const spRGBA &bottom_left,
                       const spRGBA &bottom_right) {
     // A fill's colours are drawn as given: the bytes as a fraction of 255, the alpha the GS's.

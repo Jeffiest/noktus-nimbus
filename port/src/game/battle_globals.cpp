@@ -1965,57 +1965,6 @@ int GetFontLRTumeW(int position, int char_code) {
 
 } // namespace
 
-void CharaSelectNameDraw2(int x, int y, short *name, CTexture **textures, int blend_mode) {
-    if (name == nullptr) {
-        return;
-    }
-
-    int last = 9;
-
-    while (name[last] == 0 && last > 0) {
-        last--;
-    }
-
-    int condensed = 0;
-    int width = (last + 1) * 0x16;
-
-    if (width >= 0xB0) {
-        condensed = 1;
-    }
-
-    int kerning = 0;
-
-    for (int slot = last; slot >= 0; slot--) {
-        kerning += GetFontLRTumeW(slot, name[slot]);
-    }
-
-    if (condensed) {
-        width -= kerning;
-    }
-
-    int draw_x = x + 0x44 + (width >> 1) - ((width / (last + 1)) >> 1);
-
-    for (; last >= 0; last--) {
-        int       cell_x = 0;
-        int       cell_y = 0;
-        CTexture *texture = GetNameTextureInfo(textures, name[last], cell_x, cell_y);
-        CRect_i_  cell_rect(cell_x, cell_y, 0x16, 0x17);
-
-        if (texture != nullptr) {
-            DrawMenu2DSprite(texture, CRect_i_(draw_x + 2, y + 2, 0x16, 0x15), cell_rect, 10, 10, 10, blend_mode);
-            DrawMenu2DSprite(texture, CRect_i_(draw_x, y, 0x16, 0x15), cell_rect, blend_mode);
-        }
-
-        int kerning_step = 0;
-
-        if (last >= 0 && condensed == 1) {
-            kerning_step = GetFontLRTumeW(last, name[last]);
-        }
-
-        draw_x -= 0x14 - kerning_step;
-    }
-}
-
 std::vector<SaveBoardNameCell> SaveBoardNameCells(int x, int y, const s16 *name) {
     int last = 9;
 

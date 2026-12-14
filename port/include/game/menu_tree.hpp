@@ -57,6 +57,12 @@ void AddMenuGradation(ui::node::Control &parent, const CRect_i_ &rect, const spR
 /** An item's icon over its shadow, and an attachment's number or a sphere's weapon over it (DrawIconParts), cut at top and bottom. */
 void AddIconParts(ui::node::Control &parent, int item_no, int x, int y, int top, int bottom, int alpha, int number);
 
+/**
+ * A box filled as MGFillBox fills it: its rectangle as MGFillBox takes it (sixteenths of a pixel, y and height in field rows, so in whole
+ * rows), a fill's colours as drawn.
+ */
+void AddMenuBox(ui::node::Control &parent, const CRect_i_ &field, unsigned char r, unsigned char g, unsigned char b, unsigned char a);
+
 /** The shared item board's parts (DrawPerBoardDraw, PersonalBoardTagDraw, PersonalBoardDrawWaku, PersonalBoardScrlBarDraw), for the boards
  * the shops draw of their own. */
 void AddPersonalBoardCells(ui::node::Control &parent, int mark, int x, int y, int top, int bottom, CTexture *texture, int alpha);

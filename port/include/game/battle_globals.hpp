@@ -40,10 +40,6 @@ s32 NameEnterKey();
  */
 void NameDefaultSet(int chara_no);
 
-/**
- * Draws a party member's name on the character-select page.
- */
-void CharaSelectNameDraw2(int x, int y, short *name, CTexture **textures, int blend_mode);
 
 /** One letter of a name on the save board: which of the four name sheets it's from (as SaveMenuMojiTextbl holds them), where it stands and
  * its cell's corner on that sheet (0x16 by 0x17). */
