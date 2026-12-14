@@ -4,6 +4,9 @@
 #include <vector>
 
 #include "battlemenu/internal.hpp"
+#include "ui/node/render_canvas.hpp"
+#include "ui/node/retail.hpp"
+#include "ui/node/root.hpp"
 
 namespace dc::battlemenu {
 
@@ -206,6 +209,53 @@ void DrawWeaponTagBoardPort(int x, int y, WEAPON_HAVE *weapon, int build, int we
     }
 }
 
+// A weapon menu prompt as a control tree, faded together: the help box, its lines centred on one point, and any plate buttons under it.
+class ModalTree {
+public:
+    explicit ModalTree(int alpha) {
+        ui::node::Control &content = m_root.Content();
+        content.theme = ui::node::RetailTheme();
+        content.modulate.a = static_cast<float>(alpha) / 128.0f;
+        m_box = &content.Add<ui::node::Panel>();
+        m_box->Overrides().SetStyleBox("Panel", "panel", std::make_shared<ui::node::RetailWindowBox>(ui::WindowPreset::DarkTranslucent));
+    }
+
+    void AddLine(const std::string &line, int y) {
+        m_lines.push_back(&ui::node::AddGameLabel(m_root.Content(), line, 0.0f, static_cast<float>(y), 0.92f, ui::ColorWhite,
+                                                  ui::node::HAlign::Center));
+    }
+
+    int WidestLine() const {
+        int widest = 0;
+        for (const ui::node::Label *line : m_lines) {
+            widest = std::max(widest, static_cast<int>(line->CombinedMinimumSize().x));
+        }
+        return widest;
+    }
+
+    void PlaceBox(int x, int y, int w, int h, int centre_x) {
+        m_box->SetPlace({static_cast<float>(x), static_cast<float>(y)}, {static_cast<float>(w), static_cast<float>(h)});
+        for (ui::node::Label *line : m_lines) {
+            line->SetPlace({static_cast<float>(centre_x), line->offsets.top}, {});
+        }
+    }
+
+    void AddPlate(std::string text, const ui::ButtonStyle &style, int x, int y) {
+        m_root.Content().Add<ui::node::PlateButton>(std::move(text), style).SetPlace({static_cast<float>(x), static_cast<float>(y)}, {0x60, 23});
+    }
+
+    void Draw() {
+        m_root.Layout();
+        ui::node::RenderCanvas canvas;
+        m_root.Draw(canvas);
+    }
+
+private:
+    ui::node::Root                 m_root;
+    ui::node::Panel               *m_box = nullptr;
+    std::vector<ui::node::Label *> m_lines;
+};
+
 /**
  * Draws a weapon action confirmation prompt with YES and NO buttons.
  */
@@ -221,29 +271,19 @@ void DrawWeaponLeftConfirmDialog(int box_x, int box_y, int yes_x, int yes_y,
         lines.emplace_back(prompt);
     }
 
-    int max_w = 0;
-    for (const auto &line : lines) {
-        max_w = std::max(max_w, ui::Label(line, ui::ColorWhite, ui::Alignment::Left, true, 0.92f).GetWidth());
-    }
-
     constexpr int line_h = 20;
-    const int     box_w = std::clamp(max_w + 44, 212, 260);
-    const int     box_h = 34 + static_cast<int>(lines.size() - 1) * line_h;
-
-    ui::HelpBox::Draw(box_x, box_y, box_w, box_h, alpha);
-
+    ModalTree     tree(alpha);
     for (size_t i = 0; i < lines.size(); ++i) {
-        ui::Label(lines[i], ui::ColorWhite, ui::Alignment::Center, true, 0.92f)
-            .Draw(box_x + box_w / 2, box_y + 10 + static_cast<int>(i) * line_h, alpha);
+        tree.AddLine(lines[i], box_y + 10 + static_cast<int>(i) * line_h);
     }
+    const int box_w = std::clamp(tree.WidestLine() + 44, 212, 260);
+    const int box_h = 34 + static_cast<int>(lines.size() - 1) * line_h;
+    tree.PlaceBox(box_x, box_y, box_w, box_h, box_x + box_w / 2);
 
     const ui::ButtonStyle btn_style = ui::ButtonStyle::Thin(ui::ButtonPreset::Terracotta);
-
-    const std::string yes_txt = LocalizeText("battlemenu.quit.yes", "YES");
-    const std::string no_txt = LocalizeText("battlemenu.quit.no", "NO");
-
-    ui::BevelButton::Draw(ui::Rect(yes_x, yes_y, 0x60, 23), yes_txt, btn_style, alpha);
-    ui::BevelButton::Draw(ui::Rect(yes_x, yes_y + 0x1C, 0x60, 23), no_txt, btn_style, alpha);
+    tree.AddPlate(LocalizeText("battlemenu.quit.yes", "YES"), btn_style, yes_x, yes_y);
+    tree.AddPlate(LocalizeText("battlemenu.quit.no", "NO"), btn_style, yes_x, yes_y + 0x1C);
+    tree.Draw();
 }
 
 /**
@@ -260,23 +300,17 @@ void DrawWeaponCenteredWarningModal(int alpha) {
     }
 
     std::vector<std::string> lines = ui::WrapText(msg, 320, 0.92f);
-    int                      max_w = 0;
-    for (const auto &line : lines) {
-        max_w = std::max(max_w, ui::Label(line, ui::ColorWhite, ui::Alignment::Left, true, 0.92f).GetWidth());
-    }
 
     constexpr int line_h = 22;
-    const int     box_w = std::clamp(max_w + 52, 260, 380);
     const int     box_h = 38 + static_cast<int>(lines.size() - 1) * line_h;
-    const int     box_x = (640 - box_w) / 2;
     const int     box_y = (480 - box_h) / 2 - 16;
-
-    ui::HelpBox::Draw(box_x, box_y, box_w, box_h, alpha);
-
+    ModalTree     tree(alpha);
     for (size_t i = 0; i < lines.size(); ++i) {
-        ui::Label(lines[i], ui::ColorWhite, ui::Alignment::Center, true, 0.92f)
-            .Draw(320, box_y + 12 + static_cast<int>(i) * line_h, alpha);
+        tree.AddLine(lines[i], box_y + 12 + static_cast<int>(i) * line_h);
     }
+    const int box_w = std::clamp(tree.WidestLine() + 52, 260, 380);
+    tree.PlaceBox((640 - box_w) / 2, box_y, box_w, box_h, 320);
+    tree.Draw();
 }
 
 } // namespace
@@ -297,23 +331,24 @@ void PortDrawWeaponSelectDialog(int x, int y, int alpha) {
     constexpr int btn_h = 23;
     constexpr int row_stride = 0x1A;
 
-    // While a weapon is being chosen to equip, its button shows pressed, as the game's lit EQUIP does.
-    ui::ButtonStyle equip_style = ui::ButtonStyle::Thin(ui::ButtonPreset::Terracotta, 0x80);
-    equip_style.pressed = WepMenu.state == WEP_STATE_EQUIP;
-    ui::BevelButton::Draw(ui::Rect(left, top + 1, btn_w, btn_h), LocalizeText("weaponmenu.action.equip", "EQUIP"), equip_style, alpha);
+    ui::node::Root root;
+    root.Content().theme = ui::node::RetailTheme();
+    const auto plate = [&](std::string text, const ui::ButtonStyle &style, int px, int py, int plate_alpha) -> ui::node::PlateButton & {
+        ui::node::PlateButton &added = root.Content().Add<ui::node::PlateButton>(std::move(text), style);
+        added.SetPlace({static_cast<float>(px), static_cast<float>(py)}, {static_cast<float>(btn_w), static_cast<float>(btn_h)});
+        added.modulate.a = static_cast<float>(plate_alpha) / 128.0f;
+        return added;
+    };
 
-    ui::BevelButton::Draw(
-        ui::Rect(left, top + 1 + row_stride, btn_w, btn_h),
-        LocalizeText("weaponmenu.action.customize", "CUSTOMIZE"),
-        ui::ButtonStyle::Thin(ui::ButtonPreset::Terracotta, 0x80),
-        alpha);
+    // While a weapon is being chosen to equip, its button shows pressed, as the game's lit EQUIP does.
+    plate(LocalizeText("weaponmenu.action.equip", "EQUIP"), ui::ButtonStyle::Thin(ui::ButtonPreset::Terracotta, 0x80), left, top + 1, alpha).lit =
+        WepMenu.state == WEP_STATE_EQUIP;
+    plate(LocalizeText("weaponmenu.action.customize", "CUSTOMIZE"), ui::ButtonStyle::Thin(ui::ButtonPreset::Terracotta, 0x80), left,
+          top + 1 + row_stride, alpha);
 
     const int attr_x = (WepMenu.mode == WEP_MENU_ELEMENT) ? (left + 0x28) : left;
-    ui::BevelButton::Draw(
-        ui::Rect(attr_x, top + 1 + row_stride * 2, btn_w, btn_h),
-        LocalizeText("weaponmenu.action.attribute", "ATTRIBUTE"),
-        ui::ButtonStyle::Thin(ui::ButtonPreset::Terracotta, 0x80),
-        alpha);
+    plate(LocalizeText("weaponmenu.action.attribute", "ATTRIBUTE"), ui::ButtonStyle::Thin(ui::ButtonPreset::Terracotta, 0x80), attr_x,
+          top + 1 + row_stride * 2, alpha);
 
     int repair_bright = 0x80;
     if (repair_items <= 0 || weapon->durability_f == static_cast<float>(weapon->durability)) {
@@ -325,12 +360,8 @@ void PortDrawWeaponSelectDialog(int x, int y, int alpha) {
         repair_bright = std::abs(static_cast<int>(50.0f * std::sin(static_cast<float>(warm_cnt) / 12.0f))) + 0x78;
         warm_cnt = (warm_cnt + 1) % 1000000;
     }
-
-    ui::BevelButton::Draw(
-        ui::Rect(left, top + 1 + row_stride * 3, btn_w, btn_h),
-        LocalizeText("weaponmenu.action.repair", "REPAIR"),
-        ui::ButtonStyle::Thin(ui::ButtonPreset::Terracotta, repair_bright),
-        alpha);
+    plate(LocalizeText("weaponmenu.action.repair", "REPAIR"), ui::ButtonStyle::Thin(ui::ButtonPreset::Terracotta, repair_bright), left,
+          top + 1 + row_stride * 3, alpha);
 
     static int level_blink_cnt = 0;
     level_blink_cnt = (level_blink_cnt + 1) % 1000000;
@@ -360,23 +391,19 @@ void PortDrawWeaponSelectDialog(int x, int y, int alpha) {
                 btn_label = LocalizeText("weaponmenu.action.buildup", "BUILD-UP");
                 btn_preset = ui::ButtonPreset::StoneGreen;
             }
-
-            ui::BevelButton::Draw(
-                ui::Rect(left, dest_y, btn_w, btn_h),
-                btn_label,
-                ui::ButtonStyle::Thin(btn_preset, row_bright),
-                alpha);
+            plate(btn_label, ui::ButtonStyle::Thin(btn_preset, row_bright), left, dest_y, alpha);
             dest_y += row_stride;
         }
     }
 
     if (WepMenu.state == WEP_STATE_SCRAP_PROMPT || WepMenu.state == WEP_STATE_SCRAP_CONFIRM) {
-        ui::BevelButton::Draw(
-            ui::Rect(x + 0x64, y + 0x33, btn_w, btn_h),
-            LocalizeText("weaponmenu.action.discard", "DUMP"),
-            ui::ButtonStyle::Thin(ui::ButtonPreset::Terracotta, 0x80),
-            0x80);
+        plate(LocalizeText("weaponmenu.action.discard", "DUMP"), ui::ButtonStyle::Thin(ui::ButtonPreset::Terracotta, 0x80), x + 0x64, y + 0x33,
+              0x80);
     }
+
+    root.Layout();
+    ui::node::RenderCanvas canvas;
+    root.Draw(canvas);
 }
 
 namespace {
@@ -433,11 +460,16 @@ void PortDrawBuildUpWeaponSelect(int x, int y, int cursor) {
     constexpr int            box_w = 252;
     const int                box_h = header_h + shown * 0x26 + 22;
 
-    ui::HelpBox::Draw(x - 14, y - 12, box_w, box_h, 0x80);
+    ui::node::Root     root;
+    ui::node::Control &content = root.Content();
+    content.theme = ui::node::RetailTheme();
+    ui::node::Panel &box = content.Add<ui::node::Panel>();
+    box.Overrides().SetStyleBox("Panel", "panel", std::make_shared<ui::node::RetailWindowBox>(ui::WindowPreset::DarkTranslucent));
+    box.SetPlace({static_cast<float>(x - 14), static_cast<float>(y - 12)}, {static_cast<float>(box_w), static_cast<float>(box_h)});
 
     for (size_t i = 0; i < h_lines.size(); ++i) {
-        ui::Label(h_lines[i], ui::ColorWhite, ui::Alignment::Left, true, 0.86f)
-            .Draw(x + 4, y + static_cast<int>(i) * 20, 0x80);
+        ui::node::AddGameLabel(content, h_lines[i], static_cast<float>(x + 4), static_cast<float>(y + static_cast<int>(i) * 20), 0.86f,
+                               ui::ColorWhite);
     }
 
     const int first_row_y = BuildUpFirstRowY(y);
@@ -445,7 +477,6 @@ void PortDrawBuildUpWeaponSelect(int x, int y, int cursor) {
     for (int i = build_up_top; i < build_up_top + shown; i++) {
         const WEP_BUILDUP_INFO &build = builds[static_cast<std::size_t>(i)];
         const bool              selected = (i == cursor);
-        const int               brightness = selected ? 0x88 : 0x68;
 
         std::string target_name = "???";
         u32         text_col = ui::ColorWhite;
@@ -454,27 +485,30 @@ void PortDrawBuildUpWeaponSelect(int x, int y, int cursor) {
             text_col = selected ? ui::ColorYellow : ui::ColorWhite;
         }
 
-        const ui::TextStyle banner_txt{
+        ui::node::StoneBanner &banner = content.Add<ui::node::StoneBanner>(target_name);
+        banner.SetPlace({static_cast<float>(x + 0x10), static_cast<float>(row_y)}, {0xCC, 0x1F});
+        banner.brightness = selected ? 0x88 : 0x68;
+        banner.title_style = ui::TextStyle{
             .color = text_col,
             .drop_shadow = true,
             .align = ui::Alignment::Center,
             .scale = 0.90f,
         };
-
-        ui::TrackerWindow::DrawStoneBanner(
-            ui::Rect(x + 0x10, row_y, 0xCC, 0x1F),
-            0x80,
-            brightness,
-            target_name,
-            banner_txt);
-
         row_y += 0x26;
     }
 
     if (count > kBuildUpRows) {
         build_up_bar.Update(build_up_top != previous_top);
-        build_up_bar.Draw(x + 0xE2, first_row_y, shown * 0x26 - 7, count, kBuildUpRows, build_up_top);
+        ui::node::RetailScrollBar &bar = content.Add<ui::node::RetailScrollBar>(build_up_bar);
+        bar.SetPlace({static_cast<float>(x + 0xE2), static_cast<float>(first_row_y)}, {0.0f, static_cast<float>(shown * 0x26 - 7)});
+        bar.total = count;
+        bar.shown = kBuildUpRows;
+        bar.first = build_up_top;
     }
+
+    root.Layout();
+    ui::node::RenderCanvas canvas;
+    root.Draw(canvas);
 }
 
 int BuildUpTargetAt(float x, float y) {

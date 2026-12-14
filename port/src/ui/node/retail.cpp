@@ -83,7 +83,7 @@ void RetailWindowBox::Draw(Canvas &, const Rect2 &rect, const Color &modulate) c
 void StoneBanner::Draw(Canvas &, const Color &modulate) const {
     const int alpha = GameAlpha(modulate);
     if (alpha > 0) {
-        TrackerWindow::DrawStoneBanner(IntRect(GetRect()), alpha, 0x80, title);
+        TrackerWindow::DrawStoneBanner(IntRect(GetRect()), alpha, brightness, title, title_style);
     }
 }
 
@@ -211,6 +211,14 @@ void ItemLabel::Draw(Canvas &canvas, const Color &modulate) const {
                                                      static_cast<int>(icon_size), alpha);
     const float indent = icon ? text_indent : 0.0f;
     Shaped().Draw(canvas, {rect.x + indent, rect.y, std::max(0.0f, rect.w - indent), rect.h}, HAlign::Left, VAlign::Top, modulate);
+}
+
+void RetailScrollBar::Draw(Canvas &, const Color &modulate) const {
+    const int  alpha = GameAlpha(modulate);
+    const Rect rect = IntRect(GetRect());
+    if (alpha > 0) {
+        m_bar.Draw(rect.x, rect.y, rect.h, total, shown, first, alpha);
+    }
 }
 
 void RetailProgressBar::Draw(Canvas &, const Color &modulate) const {

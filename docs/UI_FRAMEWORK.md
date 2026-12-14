@@ -531,7 +531,7 @@ port/src/ui/node/
     game_root.hpp      GameRoot: a tree run by the game's pad, menu pointer and sounds
     retail.hpp         RetailTheme, PortScreenTheme, AddGameLabel and retail's looks: RetailWindowBox, RetailStayFrame,
                        PlateButton, MenuHand, StoneBanner, RetailDivider, TallyCounter, ItemLabel, RetailProgressBar,
-                       RetailBrackets, RetailList
+                       RetailBrackets, RetailScrollBar, RetailList
 ```
 
 ### Controls
@@ -609,7 +609,8 @@ doesn't use goes on to the list or scroll container it's in.
 plate button with retail's selection frame. Retail's looks that are more than a picture are drawn by the
 framework's retail drawing until each is redrawn over the canvas: `RetailWindowBox` (a `WindowPreset`),
 `RetailStayFrame`, `PlateButton` (`BevelButton`), `MenuHand` (`Cursor`, following focus or a given
-control), `StoneBanner`, `RetailDivider`, `TallyCounter` (`DrawCounter`'s "[done/total]"), `ItemLabel` (an
+control), `StoneBanner` (at a brightness, with its title's style), `RetailScrollBar` (`ScrollBar`, its
+state the screen's), `RetailDivider`, `TallyCounter` (`DrawCounter`'s "[done/total]"), `ItemLabel` (an
 item's icon and a line after it, which stands at the left edge where there's no icon to draw: whether there
 is is known only once the icon is drawn), `RetailProgressBar`, `RetailBrackets` and `RetailList` (`ListView`
 with the rows as its children, read by the pad and the menu pointer as `ListView` reads them). A screen built
@@ -632,6 +633,7 @@ progress bar's words are still the framework's `Label`s until those looks move.
 | The language select (`lang_set`'s bands, the title's hand for the mouse) | `port/src/game/langset.cpp` | Fading in, settled, moved and wrapped, two builds, pixel for pixel |
 | The journal's category window | `port/src/game/menu_manual.cpp` | Settled, the hand sliding, moved, and faded behind an open manual, two builds, pixel for pixel |
 | `HelpBox::DrawTitled` (the battle menu's and the Georama menu's help) | `port/src/ui/framework/surfaces.cpp` | The ring fading in, settled and moved; the Georama menu, two builds, pixel for pixel |
+| The weapon menu's action plates, its prompts (YES/NO, warning) and its build-up list | `port/src/battlemenu/weapon_menu.cpp` | The plates, EQUIP lit, REPAIR hovered and used, DUMP and its question, Upgrade's question, the build-up list, two builds, pixel for pixel; the centred warning and the list's scroll bar (a pack's chart with more than five targets) weren't reached |
 
 The villager conversation hub's own renderer (`DefaultRenderSession` in `port/src/dialog/framework.cpp`)
 has no caller: conversations draw in retail's message window (`port/src/dialog/npc.cpp`), so it stays on

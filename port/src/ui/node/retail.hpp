@@ -9,6 +9,7 @@
 #include "ui/framework/buttons.hpp"
 #include "ui/framework/dialogs.hpp"
 #include "ui/framework/surfaces.hpp"
+#include "ui/framework/text.hpp"
 #include "ui/framework/types.hpp"
 #include "ui/framework/widgets.hpp"
 #include "ui/node/game_font.hpp"
@@ -55,13 +56,15 @@ public:
     bool         ready_text_first; /**< Readies the message texture before the plate, as the modals always have. */
 };
 
-/** The stone banner with its gold title (TrackerWindow::DrawStoneBanner) over its rectangle. */
+/** The stone banner with its title (TrackerWindow::DrawStoneBanner, gold by default) over its rectangle, at a brightness (0x80 as painted). */
 class StoneBanner final : public Control {
 public:
     explicit StoneBanner(std::string title = {}) : title(std::move(title)) { mouse_filter = MouseFilter::Ignore; }
     std::string_view ThemeType() const override { return "StoneBanner"; }
 
     std::string title;
+    int         brightness = 0x80;
+    TextStyle   title_style{.color = ColorGold, .drop_shadow = true, .align = Alignment::Center, .scale = metrics::kScaleHeader};
 
 protected:
     void Draw(Canvas &canvas, const Color &modulate) const override;
@@ -143,6 +146,26 @@ protected:
 
 private:
     mutable Brackets m_brackets;
+};
+
+/**
+ * Retail's scroll bar (ScrollBar) down its rectangle's height at its left edge, for `total` rows of which `shown` show from `first`; the
+ * bar's state (how long it stays lit after a move) is a screen's, which moves it on (ScrollBar::Update).
+ */
+class RetailScrollBar final : public Control {
+public:
+    explicit RetailScrollBar(ScrollBar &kept) : m_bar(kept) { mouse_filter = MouseFilter::Ignore; }
+    std::string_view ThemeType() const override { return "RetailScrollBar"; }
+
+    int total = 0;
+    int shown = 0;
+    int first = 0;
+
+protected:
+    void Draw(Canvas &canvas, const Color &modulate) const override;
+
+private:
+    ScrollBar &m_bar;
 };
 
 /**
