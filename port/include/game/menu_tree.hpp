@@ -44,6 +44,9 @@ ui::node::TextureRect &AddMenuSprite(ui::node::Control &parent, const CTexture *
 ui::node::TextureRect &AddMenuSpriteColoured(ui::node::Control &parent, const CTexture *texture, const CRect_i_ &dest, const CRect_i_ &source,
                                              int r, int g, int b, int alpha);
 
+/** One of retail's sprites drawn through its plain call at an alpha (set2DSprite with an alpha), which the menus' swaps don't take. */
+ui::node::TextureRect &AddMenuSpritePlain(ui::node::Control &parent, const CTexture *texture, const CRect_i_ &dest, const CRect_i_ &source, int alpha);
+
 /** A texture block made resident where retail made it so, between the draws around it. */
 void AddMenuReload(ui::node::Control &parent, int block);
 

@@ -574,10 +574,6 @@ int BattleMenuCharaKey();
  */
 void DrawCharaSelect();
 
-/**
- * Draws one weapon's attack and endurance bars with its experience.
- */
-void DrawWepDamageDraw(RECT rect, WEAPON_HAVE *weapon, int alpha);
 
 /**
  * Draws one weapon's status panel.

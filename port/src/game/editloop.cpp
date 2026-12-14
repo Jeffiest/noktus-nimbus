@@ -72,6 +72,7 @@
 #include "mds.hpp"
 #include "memcard.hpp"
 #include "menu_draw.hpp"
+#include "menu_tree.hpp"
 #include "menu_misc.hpp"
 #include "menuetc.hpp"
 #include "menuitemstep.hpp"
@@ -3392,18 +3393,23 @@ void DrawDay() {
         CRectZero number;
 
         if (texture != nullptr) {
+            ui::node::Root     root;
+            ui::node::Control &parent = root.Content();
+            // Sampled as the switch left it: the clock before sets it, but isn't drawn while fishing or with time stopped.
+            parent.texture_filter = PortBilinear() != 0 ? ui::node::TextureFilter::Linear : ui::node::TextureFilter::Nearest;
+
             switch (LanguageCode) {
                 case LANG_JAPANESE:
-                    set2DSprite(GetVif1Packet(), texture, CRect_i_(x, 0xE4, title.width, title.height), title, alpha);
+                    AddMenuSpritePlain(parent, texture, CRect_i_(x, 0xE4, title.width, title.height), title, alpha);
                     x += 0x30;
                     break;
                 case LANG_ENGLISH_US:
                 case LANG_ENGLISH_UK:
                     width = week_word.width + (word_end.width + (word.width + ((count - 1) * 32)) + 0x48);
                     x = 0x140 - (width >> 1);
-                    set2DSprite(GetVif1Packet(), texture, CRect_i_(x, 0xE4, word.width, word.height), word, alpha);
+                    AddMenuSpritePlain(parent, texture, CRect_i_(x, 0xE4, word.width, word.height), word, alpha);
                     x += word.width + 0xC;
-                    set2DSprite(GetVif1Packet(), texture, CRect_i_(x, 0xE4, word_end.width, word_end.height), word_end, alpha);
+                    AddMenuSpritePlain(parent, texture, CRect_i_(x, 0xE4, word_end.width, word_end.height), word_end, alpha);
                     x += word_end.width + 0xC;
                     break;
                 case LANG_FRENCH:
@@ -3412,7 +3418,7 @@ void DrawDay() {
                 case LANG_SPANISH:
                     width = week_word.width + (word_end.width + (word.width + ((count - 1) * 32)) + 0x38);
                     x = 0x140 - (width >> 1);
-                    set2DSprite(GetVif1Packet(), texture, CRect_i_(x, 0xE4, word.width, word.height), word, alpha);
+                    AddMenuSpritePlain(parent, texture, CRect_i_(x, 0xE4, word.width, word.height), word, alpha);
                     x += word.width + 0xC;
                     break;
             }
@@ -3423,18 +3429,18 @@ void DrawDay() {
 
                 number.x += number.width * (value % 5);
                 number.y += number.height * (value / 5);
-                set2DSprite(GetVif1Packet(), texture, CRect_i_(x, 0xE2, number.width, number.height), number, alpha);
+                AddMenuSpritePlain(parent, texture, CRect_i_(x, 0xE2, number.width, number.height), number, alpha);
                 x += number.width;
             }
 
             switch (LanguageCode) {
                 case LANG_JAPANESE:
-                    set2DSprite(GetVif1Packet(), texture, CRect_i_(x, 0xE4, dai.width, dai.height), dai, alpha);
+                    AddMenuSpritePlain(parent, texture, CRect_i_(x, 0xE4, dai.width, dai.height), dai, alpha);
                     x += dai.width;
-                    set2DSprite(GetVif1Packet(), texture, CRect_i_(x, 0xE4, nichi.width, nichi.height), nichi, alpha);
+                    AddMenuSpritePlain(parent, texture, CRect_i_(x, 0xE4, nichi.width, nichi.height), nichi, alpha);
                     x += nichi.width;
                     weekday.x += week * 0x18;
-                    set2DSprite(GetVif1Packet(), texture, CRect_i_(x, 0xE4, weekday.width, weekday.height), weekday, alpha);
+                    AddMenuSpritePlain(parent, texture, CRect_i_(x, 0xE4, weekday.width, weekday.height), weekday, alpha);
                     break;
                 case LANG_ENGLISH_US:
                 case LANG_ENGLISH_UK:
@@ -3442,21 +3448,21 @@ void DrawDay() {
                 case LANG_GERMAN:
                 case LANG_ITALIAN:
                 case LANG_SPANISH:
-                    set2DSprite(GetVif1Packet(), texture, CRect_i_(x, 0xE4, nichi.width, nichi.height), nichi, alpha);
+                    AddMenuSpritePlain(parent, texture, CRect_i_(x, 0xE4, nichi.width, nichi.height), nichi, alpha);
                     x += nichi.width;
-                    set2DSprite(GetVif1Packet(), texture, CRect_i_(x, 0xE4, week_word.width, week_word.height), week_word, alpha);
+                    AddMenuSpritePlain(parent, texture, CRect_i_(x, 0xE4, week_word.width, week_word.height), week_word, alpha);
                     break;
             }
 
             drawn = 0;
             x = 0x134 - (width >> 1);
-            set2DSprite(GetVif1Packet(), texture, CRect_i_(x, 0xFC, bar_left.width, bar_left.height), bar_left, alpha);
+            AddMenuSpritePlain(parent, texture, CRect_i_(x, 0xFC, bar_left.width, bar_left.height), bar_left, alpha);
             drawn += bar_left.width;
             x += bar_left.width;
             remain = width - (bar_right.width >> 2);
 
             while (drawn < width - bar_right.width) {
-                set2DSprite(GetVif1Packet(), texture, CRect_i_(x, 0xFC, bar_middle.width, bar_middle.height), bar_middle, alpha);
+                AddMenuSpritePlain(parent, texture, CRect_i_(x, 0xFC, bar_middle.width, bar_middle.height), bar_middle, alpha);
                 x += bar_middle.width;
                 remain -= bar_middle.width;
                 drawn += bar_middle.width;
@@ -3464,7 +3470,11 @@ void DrawDay() {
 
             bar_right.x += bar_right.width - remain;
             bar_right.width = remain;
-            set2DSprite(GetVif1Packet(), texture, CRect_i_(x, 0xFC, bar_right.width, bar_right.height), bar_right, alpha);
+            AddMenuSpritePlain(parent, texture, CRect_i_(x, 0xFC, bar_right.width, bar_right.height), bar_right, alpha);
+
+            root.Layout();
+            ui::node::RenderCanvas canvas;
+            root.Draw(canvas);
         }
     }
 }
@@ -3491,7 +3501,9 @@ void DrawSysGra() {
             fade.width = 0x2800;
             fade.height = (SCREEN_HALF_HEIGHT << 4);
             render::Layer2DScope layer(render::Layer2D::Window);
-            MGFillBox(fade, 0, 0, 0, 0x40);
+            ui::node::Root       root;
+            ui::node::Control   &parent = root.Content();
+            AddMenuBox(parent, fade, 0, 0, 0, 0x40);
             setbilinear(0);
 
             CRect_i_ screen;
@@ -3504,7 +3516,10 @@ void DrawSysGra() {
             screen.y = 0xdc;
             screen.width = 0x80;
             screen.height = 0x28;
-            set2DSprite(GetVif1Packet(), pause, screen, texel, 0x80);
+            AddMenuSpritePlain(parent, pause, screen, texel, 0x80);
+            root.Layout();
+            ui::node::RenderCanvas canvas;
+            root.Draw(canvas);
         }
     }
 }
@@ -3527,7 +3542,9 @@ void EdDrawClock(int x, int y) {
         clock_screen.y = y + 14;
         clock_screen.width = 88;
         clock_screen.height = 80;
-        set2DSprite(GetVif1Packet(), TexManager.GetTexture("dayclock", -1), clock_screen, clock_texel, 128);
+        ui::node::Root     root;
+        ui::node::Control &parent = root.Content();
+        AddMenuSpritePlain(parent, TexManager.GetTexture("dayclock", -1), clock_screen, clock_texel, 128);
 
         float scale = 2.0f * (NowTime / 12.0f);
         float pi = PI_SHORT;
@@ -3543,7 +3560,13 @@ void EdDrawClock(int x, int y) {
         hand_screen.y = y + 54;
         hand_screen.width = 22;
         hand_screen.height = 40;
-        set2DSpriteRot(GetVif1Packet(), TexManager.GetTexture("dayclock", -1), hand_screen, hand_texel, 12, 40, angle, 128);
+        // The hand stays retail's turned sprite (its corners truncated as retail turned them) until the canvas turns pictures.
+        AddMenuDraw(parent, [hand_screen, hand_texel, angle] {
+            set2DSpriteRot(GetVif1Packet(), TexManager.GetTexture("dayclock", -1), hand_screen, hand_texel, 12, 40, angle, 128);
+        });
+        root.Layout();
+        ui::node::RenderCanvas canvas;
+        root.Draw(canvas);
     }
 }
 

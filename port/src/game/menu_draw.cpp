@@ -829,6 +829,13 @@ ui::node::TextureRect &AddMenuSpriteColoured(ui::node::Control &parent, const CT
     return rect;
 }
 
+ui::node::TextureRect &AddMenuSpritePlain(ui::node::Control &parent, const CTexture *texture, const CRect_i_ &dest, const CRect_i_ &source, int alpha) {
+    ui::node::TextureRect &rect = AddMenuSprite(parent, texture, dest, source);
+    rect.sprite_call = ui::node::SpriteCall::Plain;
+    rect.modulate.a = MenuAlpha(alpha);
+    return rect;
+}
+
 void AddMenuReload(ui::node::Control &parent, int block) {
     AddMenuDraw(parent, [block] { MenuTextureReload(block); });
 }
