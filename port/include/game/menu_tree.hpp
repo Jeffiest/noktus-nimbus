@@ -80,7 +80,7 @@ void AddPersonalBoardScrollBar(ui::node::Control &parent, int count, int x, int 
 void AddPersonalBoardIcons(ui::node::Control &parent, int page, int count, int x, int y, int top, int bottom, int alpha);
 void AddPersonalBoardCount(ui::node::Control &parent, int num, int x, int y, CTexture *texture, int alpha);
 
-/** A Georama part's element on a board, over its shadow, cut at top and bottom (DrawAtoraParts). */
+/** A Georama part's element on a board, over its shadow, cut at top and bottom (retail's DrawAtoraParts). */
 void AddAtoraParts(ui::node::Control &parent, int x, int y, int tip_no, int top, int bottom, int alpha);
 
 /** Parts retail drew straight away, built as a tree and drawn now. */

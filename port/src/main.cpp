@@ -150,7 +150,7 @@ Options g_options;
                  "  --party N          make the party up to N members (1-6) when a town or dungeon starts (DC_PARTY)\n"
                  "  --monster-near D   bring the nearest monster D in front of the player once a dungeon floor has one\n"
                  "                     (DC_MONSTER_NEAR; a test hook for scripted fights)\n"
-                 "  --town-menu N      open town menu N once a town walks: 8 fish exchange, 9 bait board,\n"
+                 "  --town-menu N      open town menu N once a town walks: 6 Register Name, 8 fish exchange, 9 bait board,\n"
                  "                     10 fishing records, 11 rods board (DC_TOWN_MENU)\n"
                  "  --town-shop N      open shop N once a town walks: 0-20 an item shop, 100-105 storage (DC_TOWN_SHOP)\n"
                  "  --town-event N     raise town program N the first time Cross goes down in a town (DC_TOWN_EVENT)\n"

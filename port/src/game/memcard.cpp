@@ -401,9 +401,6 @@ void AddAtoraParts(ui::node::Control &parent, int x, int y, int tip_no, int top,
     AddMenuSprite(parent, texture, dest, src).modulate.a = MenuAlpha(alpha);
 }
 
-void DrawAtoraParts(int x, int y, int tip_no, int top, int bottom, int alpha) {
-    DrawMenuTree([&](ui::node::Control &parent) { AddAtoraParts(parent, x, y, tip_no, top, bottom, alpha); });
-}
 
 namespace {
 
@@ -1037,9 +1034,6 @@ void AddAtora(ui::node::Control &parent, int x, int y, int parts_index, int alph
     }
 }
 
-void DrawAtora(int x, int y, int parts_index, int alpha) {
-    DrawMenuTree([&](ui::node::Control &parent) { AddAtora(parent, x, y, parts_index, alpha); });
-}
 
 namespace {
 

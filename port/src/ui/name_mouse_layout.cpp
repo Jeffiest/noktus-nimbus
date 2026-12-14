@@ -6,7 +6,7 @@ namespace dc::ui::name_mouse {
 
 namespace {
 
-// DrawNameTemplete is drawn at (0x42, 0x9E).
+// The keyboard (AddNameTemplete) is drawn at (0x42, 0x9E).
 constexpr int kFrameX = 0x42;
 constexpr int kFrameY = 0x9E;
 
@@ -15,7 +15,7 @@ constexpr int kLanguageCount = 7;
 using TabTable = std::array<std::array<short, kTabCount>, kLanguageCount>;
 
 // Where each language's tabs lie across the frame (Get_NameTemp_PutX) and how wide they are
-// (DrawNameTemplete's tab_width). A width of 0 is a tab the language does not have.
+// (AddNameTemplete's tab_width). A width of 0 is a tab the language does not have.
 constexpr TabTable kTabX = {
     {
      {40, 125, 209, 261, 311, 378, 40, 74, 111, 168, 223},

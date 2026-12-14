@@ -745,7 +745,7 @@ bool PositiveNumber(const char *text, int &number) {
 
 bool GameSetTownMenu(const char *number) {
     int menu = 0;
-    if (!PositiveNumber(number, menu) || menu < ED_MENU_FISHING_EXCHANGE || menu > ED_MENU_CHANGE_ROD) {
+    if (!PositiveNumber(number, menu) || ((menu < ED_MENU_FISHING_EXCHANGE || menu > ED_MENU_CHANGE_ROD) && menu != ED_MENU_NAME_REGISTRY)) {
         return false;
     }
     g_town_menu = menu;

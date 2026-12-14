@@ -248,11 +248,6 @@ int DrawMenuNumber(int number, int x, int y, RECT rect, CTexture *texture, int o
  */
 int GetMsgLengthMenu(ClsMes *mes, int mes_no);
 
-/**
- * Draws the icon of a georama chip with a drop shadow, clipped to a band of the
- * screen and skipped outside the board.
- */
-void DrawAtoraParts(int x, int y, int tip_no, int top, int bottom, int alpha);
 
 /**
  * Returns the message number describing a georama element.
@@ -264,12 +259,6 @@ int GetAtraMsgNo(int map_no, int element);
  */
 void DrawAtraBuildNum(EDITPARTS_INFO *info, int x, int y, int alpha);
 
-/**
- * Draws the plate of one georama part with its picture, placement gauge and
- * chip sockets, or a pulsing completion sprite once the part is ready for its
- * completion event.
- */
-void DrawAtora(int x, int y, int parts_index, int alpha);
 
 /**
  * Returns whether the georama menu is running an event.

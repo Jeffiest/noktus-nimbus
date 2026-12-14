@@ -191,7 +191,7 @@ void NameMouseUpdate() {
 bool NameMouseHand(CTexture *texture, CRect_i_ &screen, const CRect_i_ &texel, bool shadow) {
     float x = 0.0f;
     float y = 0.0f;
-    // DrawNameTemplete's hand: 32 by 32 at (0x1C0, 0x128) of nametemp.
+    // The keyboard hand (NameEnterDraw): 32 by 32 at (0x1C0, 0x128) of nametemp.
     if (!g_state.pointer.IsOpen() || texture != NameTemp || NameTemp == nullptr || texel.x != 0x1C0 ||
         texel.y != 0x128 || texel.width != 32 || texel.height != 32 || !MenuPointerHand(x, y)) {
         return false;

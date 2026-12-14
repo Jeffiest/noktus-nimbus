@@ -2103,7 +2103,9 @@ int EditLoop() {
         }
     }
     if (settled && goto_menu == 0) {
-        if (const int menu = app::GameTakeTownMenu(); menu != 0) {
+        if (const int menu = app::GameTakeTownMenu(); menu == ED_MENU_NAME_REGISTRY) {
+            goto_menu = menu;
+        } else if (menu != 0) {
             std::vector<int> items = menu == ED_MENU_CHANGE_ROD ? fishing::RodsCarried() : fishing::BaitItems();
             // The menus' list holds 32 with its end.
             items.resize(std::min<std::size_t>(items.size(), 31));

@@ -84,8 +84,9 @@ bool GameSetJump(const char *spec);
 
 /**
  * Test hook: a town menu (the game's ED_MENU_* number) to open once a town is walking, as the
- * town's own scripts open them: 8 the fish exchange, 9 the bait board, 10 the fishing records, 11
- * the rods board. False for anything else.
+ * town's own scripts open them: 6 the Register Name screen (the name of the member last set, Toan's
+ * by default), 8 the fish exchange, 9 the bait board, 10 the fishing records, 11 the rods board.
+ * False for anything else.
  */
 bool GameSetTownMenu(const char *number);
 

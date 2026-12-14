@@ -665,8 +665,8 @@ For tests and debugging only; nothing the game does depends on them.
   fight's blows land on it and its on the player (tools/harness/fight.py). Above 0 and at
   most 1000, or it exits with status 2.
 - `--town-menu N` (or `DC_TOWN_MENU`) opens a town menu once the town walks, set up as the
-  town's scripts set it up: `8` the fish exchange, `9` the bait board (every bait), `10` the
-  fishing records, `11` the rods board (the rods carried). Anything else exits with status 2.
+  town's scripts set it up: `6` the Register Name screen (Toan's name), `8` the fish exchange, `9` the bait board (every bait),
+  `10` the fishing records, `11` the rods board (the rods carried). Anything else exits with status 2.
 - `--town-shop N` (or `DC_TOWN_SHOP`) opens shop `N` once the town walks, as a shopkeeper's talk opens it
   (`ShopNoInput`'s number): `0` to `20` an item shop, `100` to `105` storage, without the keeper's talk before it. It isn't
   meant to be given with `--town-menu` (the shop waits for that menu to close) or `--town-interior`. Anything else exits with status 2.

@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "clsmes.hpp"
+#include "menu_tree.hpp"
 #include "dataread.hpp"
 #include "gamepad.hpp"
 #include "gameutil.hpp"
@@ -299,7 +300,7 @@ CTexture *GetNameTextureInfo(CTexture **textures, int char_code, int &cell_x, in
 /**
  * Draws the name being entered.
  */
-void DrawCharaName(int x, int y, int brightness, int blend_mode) {
+void AddCharaName(ui::node::Control &parent, int x, int y, int brightness, int blend_mode) {
     int       draw_x = x;
     CTexture *textures[4] = {AlphaTex, KataTex, HiraTex, EuroTex};
 
@@ -307,7 +308,7 @@ void DrawCharaName(int x, int y, int brightness, int blend_mode) {
         int       cell_x = 0;
         int       cell_y = 0;
         CTexture *texture = GetNameTextureInfo(textures, CharaName[slot], cell_x, cell_y);
-        DrawMenu2DSprite(texture, CRect_i_(draw_x, y, 22, 22), CRect_i_(cell_x, cell_y, 22, 22), brightness, brightness, brightness, blend_mode);
+        AddMenuSpriteColoured(parent, texture, CRect_i_(draw_x, y, 22, 22), CRect_i_(cell_x, cell_y, 22, 22), brightness, brightness, brightness, blend_mode);
         draw_x += 22;
     }
 }
@@ -315,7 +316,7 @@ void DrawCharaName(int x, int y, int brightness, int blend_mode) {
 /**
  * Draws the four corners of the frame around the name being entered, pulling them inward as the frame counter cycles.
  */
-void DrawNameRegiWaku(int x, int y, int size, int brightness, int blend_mode) {
+void AddNameRegiWaku(ui::node::Control &parent, int x, int y, int size, int brightness, int blend_mode) {
     float inset = 0.1f * (NameSelect.frame % 29);
     int   edge[4];
 
@@ -337,14 +338,14 @@ void DrawNameRegiWaku(int x, int y, int size, int brightness, int blend_mode) {
     };
 
     for (int corner_no = 0; corner_no < 4; corner_no++) {
-        DrawMenu2DSprite(NameTemp, CRect_i_(corner[corner_no][0], corner[corner_no][1], 12, 12), CRect_i_(cell[corner_no][0], cell[corner_no][1], 16, 16), static_cast<u8>(brightness), static_cast<u8>(brightness), static_cast<u8>(brightness), blend_mode);
+        AddMenuSpriteColoured(parent, NameTemp, CRect_i_(corner[corner_no][0], corner[corner_no][1], 12, 12), CRect_i_(cell[corner_no][0], cell[corner_no][1], 16, 16), static_cast<u8>(brightness), static_cast<u8>(brightness), static_cast<u8>(brightness), blend_mode);
     }
 }
 
 /**
  * Draws the top of the name-entry screen: the party member's face and title, the name being entered and the cursor over it.
  */
-void DrawCharaNameUp(int x, int y, int brightness, int blend_mode) {
+void AddCharaNameUp(ui::node::Control &parent, int x, int y, int brightness, int blend_mode) {
     int chara_no = NameSelect.chara_no;
     int left = x - 2;
     int top = y + 14;
@@ -357,35 +358,38 @@ void DrawCharaNameUp(int x, int y, int brightness, int blend_mode) {
         face_y = (chara_no - 3) * 106;
     }
 
-    DrawMenu2DSprite(CharaFace, CRect_i_(left, top, 88, 88), CRect_i_(face_x, face_y, 106, 106), blend_mode);
-    DrawMenuHelpWindow(TexManager.GetTexture("window", -1), -1, left + 102, top + 16, 8.6f, 1.0f, blend_mode);
-    DrawMenu2DSprite(NameTemp, CRect_i_(left + 97, top + 16, 26, 23), CRect_i_(0, 256, 26, 24), static_cast<u8>(brightness), static_cast<u8>(brightness), static_cast<u8>(brightness), blend_mode);
-    DrawMenu2DSprite(NameTemp, CRect_i_(left + 123, top + 16, 210, 23), CRect_i_(26, 256, 172, 24), static_cast<u8>(brightness), static_cast<u8>(brightness), static_cast<u8>(brightness), blend_mode);
-    DrawMenu2DSprite(NameTemp, CRect_i_(left + 333, top + 16, 26, 23), CRect_i_(198, 256, 26, 24), static_cast<u8>(brightness), static_cast<u8>(brightness), static_cast<u8>(brightness), blend_mode);
+    AddMenuSprite(parent, CharaFace, CRect_i_(left, top, 88, 88), CRect_i_(face_x, face_y, 106, 106)).modulate.a = MenuAlpha(blend_mode);
+    // The title's window and message stay the game's until message windows are on the framework.
+    AddMenuDraw(parent, [left, top, blend_mode] { DrawMenuHelpWindow(TexManager.GetTexture("window", -1), -1, left + 102, top + 16, 8.6f, 1.0f, blend_mode); });
+    AddMenuSpriteColoured(parent, NameTemp, CRect_i_(left + 97, top + 16, 26, 23), CRect_i_(0, 256, 26, 24), static_cast<u8>(brightness), static_cast<u8>(brightness), static_cast<u8>(brightness), blend_mode);
+    AddMenuSpriteColoured(parent, NameTemp, CRect_i_(left + 123, top + 16, 210, 23), CRect_i_(26, 256, 172, 24), static_cast<u8>(brightness), static_cast<u8>(brightness), static_cast<u8>(brightness), blend_mode);
+    AddMenuSpriteColoured(parent, NameTemp, CRect_i_(left + 333, top + 16, 26, 23), CRect_i_(198, 256, 26, 24), static_cast<u8>(brightness), static_cast<u8>(brightness), static_cast<u8>(brightness), blend_mode);
 
-    MenuTextureReload(AtoraNameMes.tex_block);
-    int   message_length = AtoraNameMes.GetMesLen_system(chara_no - 1220);
-    float char_width[7] = {18.0f, 12.0f, 12.0f, 12.0f, 12.0f, 12.0f, 12.0f};
-    float title_char_width = char_width[NameSelect.language];
-    AtoraNameMes.line_pos[0].x = 290.0f - title_char_width * (message_length / 2.0f);
-    AtoraNameMes.line_pos[0].y = 82;
-    AtoraNameMes.edge_alpha = blend_mode;
-    AtoraNameMes.Step();
-    AtoraNameMes.DrawMesWin();
-    MenuTextureReload(NameSelect.texture_block);
+    AddMenuDraw(parent, [chara_no, blend_mode] {
+        MenuTextureReload(AtoraNameMes.tex_block);
+        int   message_length = AtoraNameMes.GetMesLen_system(chara_no - 1220);
+        float char_width[7] = {18.0f, 12.0f, 12.0f, 12.0f, 12.0f, 12.0f, 12.0f};
+        float title_char_width = char_width[NameSelect.language];
+        AtoraNameMes.line_pos[0].x = 290.0f - title_char_width * (message_length / 2.0f);
+        AtoraNameMes.line_pos[0].y = 82;
+        AtoraNameMes.edge_alpha = blend_mode;
+        AtoraNameMes.Step();
+        AtoraNameMes.DrawMesWin();
+    });
+    AddMenuReload(parent, NameSelect.texture_block);
 
     if (NameSelect.area < NameSelectArea::Help) {
         CRect_i_ destination(left + 89, top + 25, 24, 24);
         CRect_i_ source(24, 472, 24, 24);
-        DrawMenu2DSprite(NameTemp, destination, source, blend_mode);
+        AddMenuSprite(parent, NameTemp, destination, source).modulate.a = MenuAlpha(blend_mode);
         source.x += 25;
         destination.x = left + 331;
-        DrawMenu2DSprite(NameTemp, destination, source, blend_mode);
+        AddMenuSprite(parent, NameTemp, destination, source).modulate.a = MenuAlpha(blend_mode);
     }
 
     left = x + 120;
     top = y + 58;
-    DrawCharaName(left, top, brightness, blend_mode);
+    AddCharaName(parent, left, top, brightness, blend_mode);
 
     left = x + 122;
     top = y + 82;
@@ -405,7 +409,7 @@ void DrawCharaNameUp(int x, int y, int brightness, int blend_mode) {
             underline_brightness = 0x38;
         }
 
-        DrawMenu2DSprite(NameTemp, CRect_i_(left, top, 18, 2), CRect_i_(470, 328, 18, 2), static_cast<u8>(underline_brightness), static_cast<u8>(underline_brightness), static_cast<u8>(underline_brightness), blend_mode);
+        AddMenuSpriteColoured(parent, NameTemp, CRect_i_(left, top, 18, 2), CRect_i_(470, 328, 18, 2), static_cast<u8>(underline_brightness), static_cast<u8>(underline_brightness), static_cast<u8>(underline_brightness), blend_mode);
         left += 22;
     }
 
@@ -424,7 +428,7 @@ void DrawCharaNameUp(int x, int y, int brightness, int blend_mode) {
             break;
         default:
             if (NameSelect.area < NameSelectArea::Help) {
-                DrawNameRegiWaku(left, top, 30, brightness, blend_mode);
+                AddNameRegiWaku(parent, left, top, 30, brightness, blend_mode);
                 int bob_frame = NameSelect.frame - 15;
 
                 if (NameSelect.area >= NameSelectArea::Help) {
@@ -432,7 +436,7 @@ void DrawCharaNameUp(int x, int y, int brightness, int blend_mode) {
                 }
 
                 top = (top - 20) + 4.0f * sinf(0.20943952f * (bob_frame % 31));
-                DrawMenu2DSprite(NameTemp, CRect_i_(left + 20, top, 24, 24), CRect_i_(488, 328, 24, 24), static_cast<u8>(brightness), static_cast<u8>(brightness), static_cast<u8>(brightness), blend_mode);
+                AddMenuSpriteColoured(parent, NameTemp, CRect_i_(left + 20, top, 24, 24), CRect_i_(488, 328, 24, 24), static_cast<u8>(brightness), static_cast<u8>(brightness), static_cast<u8>(brightness), blend_mode);
             }
 
             break;
@@ -476,7 +480,7 @@ namespace {
 /**
  * Draws the accented-character rows of the alphabet keyboard for one European language. PAL only.
  */
-void DrawEuroSpecialFont(int x, int y, int language, int brightness, int blend_mode) {
+void AddEuroSpecialFont(ui::node::Control &parent, int x, int y, int language, int brightness, int blend_mode) {
     EuroTex = TexManager.GetTexture("euro", -1);
 
     for (int row = 0; row < 2; row++) {
@@ -498,8 +502,8 @@ void DrawEuroSpecialFont(int x, int y, int language, int brightness, int blend_m
                 int cell_y = (char_code / 10) * 22;
                 int key_x = x + column * 34;
                 int key_y = y + row * 26;
-                DrawMenu2DSprite(EuroTex, CRect_i_(key_x + 1, key_y + 1, 22, 22), CRect_i_(cell_x, cell_y, 22, 23), 0, 0, 0, (blend_mode * 80) >> 7);
-                DrawMenu2DSprite(EuroTex, CRect_i_(key_x, key_y, 22, 22), CRect_i_(cell_x, cell_y, 22, 23), static_cast<u8>(brightness), static_cast<u8>(brightness), static_cast<u8>(brightness), blend_mode);
+                AddMenuSpriteColoured(parent, EuroTex, CRect_i_(key_x + 1, key_y + 1, 22, 22), CRect_i_(cell_x, cell_y, 22, 23), 0, 0, 0, (blend_mode * 80) >> 7);
+                AddMenuSpriteColoured(parent, EuroTex, CRect_i_(key_x, key_y, 22, 22), CRect_i_(cell_x, cell_y, 22, 23), static_cast<u8>(brightness), static_cast<u8>(brightness), static_cast<u8>(brightness), blend_mode);
             }
         }
     }
@@ -524,7 +528,7 @@ s16 Get_NameTemp_PutX(int language, int tab) {
 /**
  * Draws the character keyboard the name is entered from.
  */
-void DrawNameTemplete(int x, int y, int brightness, int blend_mode) {
+void AddNameTemplete(ui::node::Control &parent, int x, int y, int brightness, int blend_mode) {
     int input_mode = NameSelect.input_mode;
     int pushed_tab = NameSelect.pushed_tab;
     int draw_x = 0;
@@ -536,7 +540,7 @@ void DrawNameTemplete(int x, int y, int brightness, int blend_mode) {
     int key_y = 0;
     s16 key_count[4] = {89, 88, 52, 40};
 
-    DrawMenu2DSprite(NameTemp, CRect_i_(x, y, 0x200, 0x100), CRect_i_(0, 0, 0x200, 0x100), brightness, brightness, brightness, blend_mode);
+    AddMenuSpriteColoured(parent, NameTemp, CRect_i_(x, y, 0x200, 0x100), CRect_i_(0, 0, 0x200, 0x100), brightness, brightness, brightness, blend_mode);
 
     int language = NameSelect.language;
     int tab_height = 0x18;
@@ -573,7 +577,7 @@ void DrawNameTemplete(int x, int y, int brightness, int blend_mode) {
             tab_height = 0x28;
         }
 
-        DrawMenu2DSprite(NameTemp, CRect_i_(draw_x, draw_y, tab_width[language][pushed_tab], tab_height), CRect_i_(tex_u, tex_v, tab_width[language][pushed_tab], tab_height), brightness, brightness, brightness, blend_mode);
+        AddMenuSpriteColoured(parent, NameTemp, CRect_i_(draw_x, draw_y, tab_width[language][pushed_tab], tab_height), CRect_i_(tex_u, tex_v, tab_width[language][pushed_tab], tab_height), brightness, brightness, brightness, blend_mode);
     }
 
     draw_x = x + Get_NameTemp_PutX(language, input_mode);
@@ -583,7 +587,7 @@ void DrawNameTemplete(int x, int y, int brightness, int blend_mode) {
         tex_u += tab_width[language][i];
     }
 
-    DrawMenu2DSprite(NameTemp, CRect_i_(draw_x, draw_y, tab_width[language][input_mode], 0x18), CRect_i_(tex_u, 0x148, tab_width[language][input_mode], 0x18), brightness, brightness, brightness, blend_mode);
+    AddMenuSpriteColoured(parent, NameTemp, CRect_i_(draw_x, draw_y, tab_width[language][input_mode], 0x18), CRect_i_(tex_u, 0x148, tab_width[language][input_mode], 0x18), brightness, brightness, brightness, blend_mode);
 
     int       base_x = x + 0x38;
     int       base_y = y + 0x54;
@@ -610,8 +614,8 @@ void DrawNameTemplete(int x, int y, int brightness, int blend_mode) {
 
                 CRect_i_ tex_rect(tex_u, tex_v, 22, 23);
 
-                DrawMenu2DSprite(texture, CRect_i_(draw_x + 1, draw_y + 1, 22, 22), tex_rect, 0, 0, 0, (blend_mode * 0x50) >> 7);
-                DrawMenu2DSprite(texture, CRect_i_(draw_x, draw_y, 22, 22), tex_rect, brightness, brightness, brightness, blend_mode);
+                AddMenuSpriteColoured(parent, texture, CRect_i_(draw_x + 1, draw_y + 1, 22, 22), tex_rect, 0, 0, 0, (blend_mode * 0x50) >> 7);
+                AddMenuSpriteColoured(parent, texture, CRect_i_(draw_x, draw_y, 22, 22), tex_rect, brightness, brightness, brightness, blend_mode);
 
                 if (key < 0x23 && key != 0x1D) {
                     draw_x += 0x26;
@@ -680,12 +684,12 @@ void DrawNameTemplete(int x, int y, int brightness, int blend_mode) {
                 key_x = draw_x + (key % 13) * 34;
 
                 key_y = base_y + (key / 13) * 26;
-                DrawMenu2DSprite(AlphaTex, CRect_i_(key_x + 1, key_y + 1, 22, 22), tex_rect, 0, 0, 0, (blend_mode * 0x50) >> 7);
-                DrawMenu2DSprite(AlphaTex, CRect_i_(key_x, key_y, 22, 22), tex_rect, brightness, brightness, brightness, blend_mode);
+                AddMenuSpriteColoured(parent, AlphaTex, CRect_i_(key_x + 1, key_y + 1, 22, 22), tex_rect, 0, 0, 0, (blend_mode * 0x50) >> 7);
+                AddMenuSpriteColoured(parent, AlphaTex, CRect_i_(key_x, key_y, 22, 22), tex_rect, brightness, brightness, brightness, blend_mode);
             }
 
             if (NameSelect.language > LANG_ENGLISH_UK) {
-                DrawEuroSpecialFont(draw_x, key_y + 26, NameSelect.language - 2, brightness, blend_mode);
+                AddEuroSpecialFont(parent, draw_x, key_y + 26, NameSelect.language - 2, brightness, blend_mode);
             }
 
             break;
@@ -698,7 +702,7 @@ void DrawNameTemplete(int x, int y, int brightness, int blend_mode) {
                     tex_v = (cell_no / 10) * 22 + 0x6E;
                     key_x = base_x + (key % 10) * 38;
                     key_y = base_y + (key / 10) * 26;
-                    DrawMenu2DSprite(AlphaTex, CRect_i_(key_x, key_y, 22, 22), CRect_i_(tex_u, tex_v, 22, 23), brightness, brightness, brightness, blend_mode);
+                    AddMenuSpriteColoured(parent, AlphaTex, CRect_i_(key_x, key_y, 22, 22), CRect_i_(tex_u, tex_v, 22, 23), brightness, brightness, brightness, blend_mode);
                 }
             }
 
@@ -851,9 +855,12 @@ void NameEnterDraw() {
     }
 
     if (NameSelect.loaded != 0) {
-        MenuTextureReload(NameSelect.texture_block);
-        DrawMenu2DSprite(NameTemp, CRect_i_(0x30, 0x21, 0x3C, 0x27), CRect_i_(0x1C0, 0x100, 0x3C, 0x28), fade);
-        DrawMenu2DSprite(NameTemp, CRect_i_(0x6E, 0x24, 0xAE, 0x1F), CRect_i_(0xC0, 0x178, 0xAE, 0x20), fade);
+        ui::node::Root     root;
+        ui::node::Control &parent = root.Content();
+
+        AddMenuReload(parent, NameSelect.texture_block);
+        AddMenuSprite(parent, NameTemp, CRect_i_(0x30, 0x21, 0x3C, 0x27), CRect_i_(0x1C0, 0x100, 0x3C, 0x28)).modulate.a = MenuAlpha(fade);
+        AddMenuSprite(parent, NameTemp, CRect_i_(0x6E, 0x24, 0xAE, 0x1F), CRect_i_(0xC0, 0x178, 0xAE, 0x20)).modulate.a = MenuAlpha(fade);
 
         int name_color = brightness;
 
@@ -861,8 +868,8 @@ void NameEnterDraw() {
             name_color = 0x80;
         }
 
-        DrawCharaNameUp(0x3E, 0x36, name_color, fade);
-        DrawNameTemplete(0x42, 0x9E, brightness, fade);
+        AddCharaNameUp(parent, 0x3E, 0x36, name_color, fade);
+        AddNameTemplete(parent, 0x42, 0x9E, brightness, fade);
 
         switch (NameSelect.area) {
             case NameSelectArea::Tabs:
@@ -945,7 +952,7 @@ void NameEnterDraw() {
                 break;
             default: {
                 if (NameSelect.area == NameSelectArea::Keyboard && 230.0f <= NameSelect.cursor_y) {
-                    DrawNameRegiWaku(static_cast<int>(16.0f + cursor_x), static_cast<int>(cursor_y - 6.0f), 0x1C, brightness, fade);
+                    AddNameRegiWaku(parent, static_cast<int>(16.0f + cursor_x), static_cast<int>(cursor_y - 6.0f), 0x1C, brightness, fade);
                 }
 
                 // The hand sways on its own counter, which holds still while a tab flashes.
@@ -965,8 +972,8 @@ void NameEnterDraw() {
                 if (NameSelect.area < NameSelectArea::EmptyNotice) {
                     CRect_i_ hand_rect(0x1C0, 0x128, 0x20, 0x20);
 
-                    DrawMenu2DSprite(NameTemp, CRect_i_(static_cast<int>(2.0f + cursor_x), static_cast<int>(2.0f + cursor_y), 0x20, 0x20), hand_rect, 0, 0, 0, (fade * 0x50) >> 7);
-                    DrawMenu2DSprite(NameTemp, CRect_i_(static_cast<int>(cursor_x), static_cast<int>(cursor_y), 0x20, 0x20), hand_rect, brightness, brightness, brightness, fade);
+                    AddMenuSpriteColoured(parent, NameTemp, CRect_i_(static_cast<int>(2.0f + cursor_x), static_cast<int>(2.0f + cursor_y), 0x20, 0x20), hand_rect, 0, 0, 0, (fade * 0x50) >> 7);
+                    AddMenuSpriteColoured(parent, NameTemp, CRect_i_(static_cast<int>(cursor_x), static_cast<int>(cursor_y), 0x20, 0x20), hand_rect, brightness, brightness, brightness, fade);
                 }
 
                 break;
@@ -981,7 +988,7 @@ void NameEnterDraw() {
 
         CommonMenuMes3.text_x = 0x1B6;
         CommonMenuMes3.text_y = 0x58;
-        DrawMenu2DSprite(NameTemp, CRect_i_(0x1A3, 0x46, 0xB8, 0x51), CRect_i_(0, 0x178, 0xC0, 0x61), 0x64, 0x64, 0x64, fade);
+        AddMenuSpriteColoured(parent, NameTemp, CRect_i_(0x1A3, 0x46, 0xB8, 0x51), CRect_i_(0, 0x178, 0xC0, 0x61), 0x64, 0x64, 0x64, fade);
 
         if (NameSelect.area >= NameSelectArea::Help) {
             int win_x = 0xAE;
@@ -1003,26 +1010,36 @@ void NameEnterDraw() {
                     break;
             }
 
-            DrawMenu2DSprite(NameTemp, CRect_i_(win_x, win_y, win_width, 0x60), CRect_i_(0, 0x178, 0xC0, 0x61), 0x64, 0x64, 0x64, fade);
+            AddMenuSpriteColoured(parent, NameTemp, CRect_i_(win_x, win_y, win_width, 0x60), CRect_i_(0, 0x178, 0xC0, 0x61), 0x64, 0x64, 0x64, fade);
             CommonMenuMes2.text_x = win_x + 0x10;
             CommonMenuMes2.text_y = win_y + 0xE;
         }
 
-        MenuTextureReload(CommonMenuMes2.tex_block);
-        CommonMenuMes3.edge_alpha = fade;
-        CommonMenuMes3.Step();
-        CommonMenuMes3.DrawMesWin();
+        // The messages stay the game's windows until message windows are on the framework.
+        AddMenuDraw(parent, [fade] {
+            MenuTextureReload(CommonMenuMes2.tex_block);
+            CommonMenuMes3.edge_alpha = fade;
+            CommonMenuMes3.Step();
+            CommonMenuMes3.DrawMesWin();
 
-        switch (NameSelect.area) {
-            case NameSelectArea::Help:
-            case NameSelectArea::Confirm:
-            case NameSelectArea::EmptyNotice:
-                CommonMenuMes2.edge_alpha = fade;
-                CommonMenuMes2.Step();
-                CommonMenuMes2.DrawMesWin();
-                break;
-            default:
-                break;
+            switch (NameSelect.area) {
+                case NameSelectArea::Help:
+                case NameSelectArea::Confirm:
+                case NameSelectArea::EmptyNotice:
+                    CommonMenuMes2.edge_alpha = fade;
+                    CommonMenuMes2.Step();
+                    CommonMenuMes2.DrawMesWin();
+                    break;
+                default:
+                    break;
+            }
+        });
+
+        // Drawn before the state below, which can let the screen's textures go as it closes.
+        root.Layout();
+        {
+            ui::node::RenderCanvas canvas;
+            root.Draw(canvas);
         }
 
         setbilinear(0);

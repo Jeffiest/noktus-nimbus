@@ -4,7 +4,7 @@
 /*
  * Where the controls of the Register Name screen lie on the game's 640x480 2D screen, and which one a
  * point is over. Pure geometry with no game types, so tests can drive it: the numbers are the ones
- * DrawNameTemplete, DrawCharaName and NameEnterDraw draw with.
+ * AddNameTemplete, AddCharaName and NameEnterDraw place them at.
  */
 
 namespace dc::ui::name_mouse {
