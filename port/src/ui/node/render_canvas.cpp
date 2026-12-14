@@ -7,6 +7,7 @@
 #include <string>
 
 #include "menu_draw.hpp"
+#include "mglib.hpp"
 #include "platform/datapacks.hpp"
 #include "rect.hpp"
 #include "render/draw2d.hpp"
@@ -20,9 +21,10 @@ namespace {
 
 namespace draw2d = render::draw2d;
 
-/** A picture a TextureRef names: retail's by name, a pack's by its path, or the port's own by its binding. */
+/** A picture a TextureRef names: retail's by name or by the texture the game holds it in, a pack's by its path, or the port's own by its binding. */
 struct Picture {
     std::string                name; /**< Retail's picture's name; empty for a pack's or the port's own. */
+    const game::CTexture      *game = nullptr; /**< A texture the game holds (GamePicture); null for any other. */
     gfx::TextureBinding        binding;
     std::string                pack;    /**< A pack's picture's path, case-folded; empty for retail's or the port's own. */
     render::PortDecodedTexture pending; /**< A pack's picture's pixels, kept until its texture is made. */
@@ -147,7 +149,7 @@ TextureRef PackPicture(std::string_view path, std::string &why) {
 TextureRef OwnPicture(const gfx::TextureBinding &binding, Vec2 size) {
     std::vector<Picture> &pictures = Pictures();
     auto found = std::ranges::find_if(pictures, [&](const Picture &picture) {
-        return picture.name.empty() && picture.pack.empty() && picture.binding == binding;
+        return picture.name.empty() && picture.game == nullptr && picture.pack.empty() && picture.binding == binding;
     });
     if (found == pictures.end()) {
         pictures.push_back({.name = {}, .binding = binding});
@@ -156,9 +158,23 @@ TextureRef OwnPicture(const gfx::TextureBinding &binding, Vec2 size) {
     return {.id = static_cast<std::uint64_t>(found - pictures.begin()) + 1, .size = size};
 }
 
+TextureRef GamePicture(const game::CTexture *texture) {
+    if (texture == nullptr) {
+        return {};
+    }
+    std::vector<Picture> &pictures = Pictures();
+    auto found = std::ranges::find_if(pictures, [&](const Picture &picture) { return picture.game == texture; });
+    if (found == pictures.end()) {
+        pictures.push_back({.name = {}, .game = texture, .binding = {}});
+        found = pictures.end() - 1;
+    }
+    return {.id = static_cast<std::uint64_t>(found - pictures.begin()) + 1,
+            .size = {static_cast<float>(texture->width), static_cast<float>(texture->height)}};
+}
+
 void ForgetOwnPicture(const gfx::TextureBinding &binding) {
     for (Picture &picture : Pictures()) {
-        if (picture.name.empty() && picture.pack.empty() && picture.binding == binding) {
+        if (picture.name.empty() && picture.game == nullptr && picture.pack.empty() && picture.binding == binding) {
             picture.binding = {};
         }
     }
@@ -187,14 +203,44 @@ void RenderCanvas::DrawRect(const Rect2 &rect, const Color &color) {
 }
 
 void RenderCanvas::DrawTexture(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Color &color) {
+    DrawPicture(texture, dest, source, {color, color, color, color}, Call::Menu);
+}
+
+void RenderCanvas::DrawTexturePlain(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Color &color) {
+    DrawPicture(texture, dest, source, {color, color, color, color}, Call::Plain);
+}
+
+void RenderCanvas::DrawTextureShaded(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Corners &colours) {
+    DrawPicture(texture, dest, source, colours, Call::Corners);
+}
+
+void RenderCanvas::DrawPicture(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Corners &colours, Call call) {
     Picture *picture = Find(texture);
-    if (picture == nullptr || dest.w <= 0.0f || dest.h <= 0.0f || color.a <= 0.0f) {
+    if (picture == nullptr || dest.w <= 0.0f || dest.h <= 0.0f ||
+        (colours.top_left.a <= 0.0f && colours.top_right.a <= 0.0f && colours.bottom_left.a <= 0.0f && colours.bottom_right.a <= 0.0f)) {
         return;
     }
-    const u_char r = Gs(color.r);
-    const u_char g = Gs(color.g);
-    const u_char b = Gs(color.b);
-    const u_char a = GsAlpha(color.a);
+    const auto gs = [](const Color &colour) {
+        return game::spRGBA{.r = Gs(colour.r), .g = Gs(colour.g), .b = Gs(colour.b), .a = GsAlpha(colour.a)};
+    };
+    game::spRGBA top_left = gs(colours.top_left);
+    game::spRGBA top_right = gs(colours.top_right);
+    game::spRGBA bottom_left = gs(colours.bottom_left);
+    game::spRGBA bottom_right = gs(colours.bottom_right);
+    // The quad as draw2d takes it: top left, top right, bottom right, bottom left.
+    const auto quad = [&] {
+        std::array<gfx::Vertex2D, 4> corners = Quad(dest, source, top_left.r, top_left.g, top_left.b, top_left.a);
+        const auto                   set = [&](std::size_t corner, const game::spRGBA &colour) {
+            corners[corner].color[0] = colour.r;
+            corners[corner].color[1] = colour.g;
+            corners[corner].color[2] = colour.b;
+            corners[corner].color[3] = colour.a;
+        };
+        set(1, top_right);
+        set(2, bottom_right);
+        set(3, bottom_left);
+        return corners;
+    };
 
     if (!picture->pack.empty()) {
         // Made once the renderer is up (until then PortCreateTexture makes none, and this asks again next time).
@@ -208,26 +254,26 @@ void RenderCanvas::DrawTexture(const TextureRef &texture, const Rect2 &dest, con
             return;
         }
         // TCC set: the picture's own alpha, as the packs' item icons are drawn.
-        const u_long tex0 = static_cast<u_long>(picture->key) | (1ull << 34);
-        const u_long tex1 = (filter == TextureFilter::Linear ? 0x20ul : 0ul) | 0x41;
-        std::array<gfx::Vertex2D, 4> quad = Quad(dest, source, r, g, b, a);
-        draw2d::DrawTextured(gfx::Primitive::Quads, quad, tex0, tex1, draw2d::SpriteState());
+        const u_long                 tex0 = static_cast<u_long>(picture->key) | (1ull << 34);
+        const u_long                 tex1 = (filter == TextureFilter::Linear ? 0x20ul : 0ul) | 0x41;
+        std::array<gfx::Vertex2D, 4> corners = quad();
+        draw2d::DrawTextured(gfx::Primitive::Quads, corners, tex0, tex1, draw2d::SpriteState());
         draw2d::RestoreTestZbuf();
         return;
     }
-    if (picture->name.empty()) {
+    if (picture->name.empty() && picture->game == nullptr) {
         if (picture->binding.texture == gfx::kNullTexture) {
             return;
         }
         gfx::TextureBinding binding = picture->binding;
         binding.filter = filter == TextureFilter::Linear ? gfx::Filter::Linear : gfx::Filter::Nearest;
-        std::array<gfx::Vertex2D, 4> quad = Quad(dest, source, r, g, b, a);
-        draw2d::DrawBound(gfx::Primitive::Quads, quad, binding, draw2d::SpriteState());
+        std::array<gfx::Vertex2D, 4> corners = quad();
+        draw2d::DrawBound(gfx::Primitive::Quads, corners, binding, draw2d::SpriteState());
         draw2d::RestoreTestZbuf();
         return;
     }
 
-    game::CTexture *loaded = FindMenuPicture(picture->name);
+    game::CTexture *loaded = picture->game != nullptr ? const_cast<game::CTexture *>(picture->game) : FindMenuPicture(picture->name);
     if (loaded == nullptr) {
         return;
     }
@@ -236,80 +282,29 @@ void RenderCanvas::DrawTexture(const TextureRef &texture, const Rect2 &dest, con
     }
     const ScopedBilinear bilinear(filter);
     if (Whole(dest) && Whole(source)) {
-        // As the framework drew retail's pictures: as painted through the alpha-only call (Picture), tinted through the coloured one; their
-        // swaps for retail's sprites differ.
-        if (r == 0x80 && g == 0x80 && b == 0x80) {
-            game::DrawMenu2DSprite(loaded, IntRect(dest), IntRect(source), a);
-        } else {
-            game::DrawMenu2DSprite(loaded, IntRect(dest), IntRect(source), r, g, b, a);
+        switch (call) {
+            case Call::Menu:
+                // As the framework drew retail's pictures: as painted through the alpha-only call (Picture), tinted through the coloured
+                // one; their swaps for retail's sprites differ.
+                if (top_left.r == 0x80 && top_left.g == 0x80 && top_left.b == 0x80) {
+                    game::DrawMenu2DSprite(loaded, IntRect(dest), IntRect(source), top_left.a);
+                } else {
+                    game::DrawMenu2DSprite(loaded, IntRect(dest), IntRect(source), top_left.r, top_left.g, top_left.b, top_left.a);
+                }
+                return;
+            case Call::Plain:
+                // Retail's plain sprite, which no swap of the port's takes and no row of the menus' call clamps.
+                game::set2DSprite(game::GetVif1Packet(), loaded, IntRect(dest), IntRect(source), top_left.r, top_left.g, top_left.b, top_left.a);
+                return;
+            case Call::Corners:
+                // As retail drew its shaded sprites: the corner-coloured call, which no swap of the port's takes.
+                game::DrawMenu2DSprite(loaded, IntRect(dest), IntRect(source), &top_left, &top_right, &bottom_left, &bottom_right);
+                return;
         }
-        return;
     }
-    std::array<gfx::Vertex2D, 4> quad = Quad(dest, source, r, g, b, a);
+    std::array<gfx::Vertex2D, 4> corners = quad();
     const u_long                 tex1 = (static_cast<u_long>(game::PortBilinear()) << 5) | 0x41;
-    draw2d::DrawTextured(gfx::Primitive::Quads, quad, loaded->tex0, tex1, draw2d::SpriteState());
-    draw2d::RestoreTestZbuf();
-}
-
-void RenderCanvas::DrawTextureShaded(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Color &top, const Color &bottom) {
-    Picture *picture = Find(texture);
-    if (picture == nullptr || dest.w <= 0.0f || dest.h <= 0.0f || (top.a <= 0.0f && bottom.a <= 0.0f)) {
-        return;
-    }
-    game::spRGBA upper = {.r = Gs(top.r), .g = Gs(top.g), .b = Gs(top.b), .a = GsAlpha(top.a)};
-    game::spRGBA lower = {.r = Gs(bottom.r), .g = Gs(bottom.g), .b = Gs(bottom.b), .a = GsAlpha(bottom.a)};
-    if (!picture->name.empty()) {
-        game::CTexture *loaded = FindMenuPicture(picture->name);
-        if (loaded == nullptr) {
-            return;
-        }
-        if (loaded->block >= 0) {
-            game::MenuTextureReload(loaded->block);
-        }
-        const ScopedBilinear bilinear(filter);
-        if (Whole(dest) && Whole(source)) {
-            // As retail drew its shaded sprites: the corner-coloured call, which no swap of the port's takes.
-            game::DrawMenu2DSprite(loaded, IntRect(dest), IntRect(source), &upper, &upper, &lower, &lower);
-            return;
-        }
-        std::array<gfx::Vertex2D, 4> quad = Quad(dest, source, upper.r, upper.g, upper.b, upper.a);
-        for (std::size_t corner : {std::size_t{2}, std::size_t{3}}) {
-            quad[corner] = draw2d::Vertex(corner == 2 ? dest.Right() : dest.x, dest.Bottom(), 0.0f, corner == 2 ? source.Right() : source.x,
-                                          source.Bottom(), lower.r, lower.g, lower.b, lower.a);
-        }
-        const u_long tex1 = (static_cast<u_long>(game::PortBilinear()) << 5) | 0x41;
-        draw2d::DrawTextured(gfx::Primitive::Quads, quad, loaded->tex0, tex1, draw2d::SpriteState());
-        draw2d::RestoreTestZbuf();
-        return;
-    }
-    // The port's own and the packs' pictures: as DrawTexture draws them, the bottom corners in the bottom colour.
-    std::array<gfx::Vertex2D, 4> quad = Quad(dest, source, upper.r, upper.g, upper.b, upper.a);
-    for (std::size_t corner : {std::size_t{2}, std::size_t{3}}) {
-        quad[corner] = draw2d::Vertex(corner == 2 ? dest.Right() : dest.x, dest.Bottom(), 0.0f, corner == 2 ? source.Right() : source.x,
-                                      source.Bottom(), lower.r, lower.g, lower.b, lower.a);
-    }
-    if (!picture->pack.empty()) {
-        if (picture->key == 0 && !picture->pending.levels.empty()) {
-            picture->key = render::PortCreateTexture(picture->pending, render::PortTextureOwner::Other, nullptr);
-            if (picture->key != 0) {
-                picture->pending = {};
-            }
-        }
-        if (picture->key == 0) {
-            return;
-        }
-        const u_long tex0 = static_cast<u_long>(picture->key) | (1ull << 34);
-        const u_long tex1 = (filter == TextureFilter::Linear ? 0x20ul : 0ul) | 0x41;
-        draw2d::DrawTextured(gfx::Primitive::Quads, quad, tex0, tex1, draw2d::SpriteState());
-        draw2d::RestoreTestZbuf();
-        return;
-    }
-    if (picture->binding.texture == gfx::kNullTexture) {
-        return;
-    }
-    gfx::TextureBinding binding = picture->binding;
-    binding.filter = filter == TextureFilter::Linear ? gfx::Filter::Linear : gfx::Filter::Nearest;
-    draw2d::DrawBound(gfx::Primitive::Quads, quad, binding, draw2d::SpriteState());
+    draw2d::DrawTextured(gfx::Primitive::Quads, corners, loaded->tex0, tex1, draw2d::SpriteState());
     draw2d::RestoreTestZbuf();
 }
 

@@ -264,6 +264,31 @@ private:
 };
 
 /**
+ * A number in one of retail's sprite digit sets (DrawMenuNumber): its digits read right to left from the rectangle's right edge, each
+ * `digits.w` wide from the cell of 0 at `digits` onward and `overlap` pixels into the one before, drawn a row shorter than its cell and cut
+ * at `clip_top` and `clip_bottom` as MenuTextureClip cuts a sprite. White draws as painted; a tint draws through the coloured call, as
+ * retail's coloured numbers did.
+ */
+class SpriteNumber final : public Control {
+public:
+    SpriteNumber() { mouse_filter = MouseFilter::Ignore; }
+    std::string_view ThemeType() const override { return "SpriteNumber"; }
+
+    int        number = 0;
+    TextureRef picture{};
+    Rect2      digits{};
+    int        overlap = 0;
+    float      clip_top = 0.0f;
+    float      clip_bottom = 480.0f;
+
+    /** Where its leftmost digit starts, as DrawMenuNumber gives it back. */
+    int Left() const;
+
+protected:
+    void Draw(Canvas &canvas, const Color &modulate) const override;
+};
+
+/**
  * A title in the menu captions' lettering over a painted one (caption::DrawTitle: the load screen's LOAD), its letters stretched over the
  * painted letters' span (`left` to `right`, `top` to `bottom` of the picture at its top left); the painted picture itself, drawn into its
  * rectangle, where the captions' font isn't there.

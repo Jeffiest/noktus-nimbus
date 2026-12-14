@@ -585,9 +585,13 @@ fills go straight to `draw2d`. Its clip is `draw2d::SetClip`, which `draw2d::Sta
 mglib's state directly, the 3D sprites and effects, aren't clipped; none draws in a tree.) A canvas made
 while another's clip is set draws within it and puts it back. A port picture about to be destroyed is
 `ForgetOwnPicture`d, so an old reference to it draws nothing. A picture's colour is the GS's: 1 leaves it as painted, up to 2
-brightens it; a fill's colour is the colour drawn. `DrawTextureShaded` draws a picture in one colour along its top edge and another
-along its bottom, as retail's corner-coloured sprites are drawn (the save boards fading at the screen's edges), through that same
-sprite call, which none of the port's swaps takes; a `TextureRect`'s `shade` draws it so.
+brightens it; a fill's colour is the colour drawn. `DrawTextureShaded` draws a picture with a colour at each corner (`Corners`), as
+retail's corner-coloured sprites are drawn (the save boards fading at the screen's edges, the item board's cells darkening across),
+through that same sprite call, which none of the port's swaps takes; a `TextureRect`'s `shade` draws it so. `DrawTexturePlain`
+(a `TextureRect` that's `plain`) draws through retail's plain sprite call, as retail drew some menus' pictures: no swap takes it,
+and a source a row or two taller than its rectangle isn't cut to it as the menus' call cuts it. `GamePicture` names a picture by
+the texture the game holds it in (an item's icon sheet, a pack's icon), for a tree built for one draw. A picture is sampled by the canvas's filter (each control's `texture_filter`, nearest unless it says otherwise), not by whatever
+bilinear switch the screen calling it left set.
 
 ### Text
 
@@ -622,7 +626,9 @@ state the screen's), `RetailDivider`, `TallyCounter` (`DrawCounter`'s "[done/tot
 item's icon and a line after it, which stands at the left edge where there's no icon to draw: whether there
 is is known only once the icon is drawn), `RetailProgressBar`, `RetailBrackets`, `RetailList` (`ListView`
 with the rows as its children, read by the pad and the menu pointer as `ListView` reads them) and `CaptionTitle` (a title in the
-menu captions' lettering over a painted one, `caption::DrawTitle`, the painted picture where that font is missing). A screen built
+menu captions' lettering over a painted one, `caption::DrawTitle`, the painted picture where that font is missing). `SpriteNumber`
+is a number in one of retail's sprite digit sets (`DrawMenuNumber`): right to left from its right edge, each digit a row short of its
+cell, cut at its clip as `MenuTextureClip` cuts a sprite. A screen built
 on them looks as it did before it moved, pixel for pixel. `AddGameLabel` stands a label in the game's font
 on a point, as the framework's `Label` draws at one.
 
@@ -722,6 +728,7 @@ takes, or its `close` action, goes back to the list. A scene is a HUD or a journ
 | The Georama menu's Analysis page controls line | `port/src/game/editmenu.cpp` | The page opening and settled, two builds, pixel for pixel |
 | The Options screen: its title and tab plates, the rows' scroll bar, EXIT, the help window (retail's message, by its draw signal), the text (tabs, rows, values and their arrows, the shortcuts, HDR calibration's words), the brackets and the hand | `port/src/options/draw.cpp`, `port/src/options/screen.cpp` | Fading in, moving, a value stepped, the next tab, opened from the title, two builds, pixel for pixel; calibration (HDR) wasn't reached |
 | The save and load screens (the battle menu's, the Georama menu's, the title's and at start-up): each slot's board (its picture, number or "Auto", name, play time, dungeon count, town and faces, each fading at the screen's edges as retail's did), the new file's board, the hand, the icon and LOAD; the message stays retail's window, by a draw signal | `port/src/game/menu_save.cpp` (`AddSaveBoard`, `AddNewFileBoard`), `port/src/game/memcard.cpp` (`DrawMenuSave`) | The battle menu's save list fading in, moved to the new file, a file chosen; the title's load list fading in, scrolled fast to the autosave, its question, two builds, pixel for pixel; the "!" of a save naming missing items and the after-ending save weren't reached |
+| The shared item board (the item menu's, the weapon menu's, the shops' and storage's, and its parts the Georama Atla page and the shops draw): its cells, the icons over their shadows, attachments' numbers and spheres' weapons, the marks, the tabs, frame, scroll bar and counts; an item's icon wherever it's drawn (`DrawIconParts`); the Georama parts in its Atla pages stay retail's drawing, by a draw signal, until that page moves | `port/src/game/menu_draw.cpp` (`DrawPersonalBoard`'s tree: `AddBoardCells`, `AddCommonIcons`, `AddBoardOptions`, `AddIconParts`) | The item menu opening, its board's three pages, scrolled and moved; the weapon menu's board; the Georama page from the battle menu, two builds, pixel for pixel; the shops and storage weren't reached (the same parts) |
 | The weapon menu's action plates, its prompts (YES/NO, warning) and its build-up list | `port/src/battlemenu/weapon_menu.cpp` | The plates, EQUIP lit, REPAIR hovered and used, DUMP and its question, Upgrade's question, the build-up list, two builds, pixel for pixel; the centred warning and the list's scroll bar (a pack's chart with more than five targets) weren't reached |
 
 The villager conversation hub's own renderer (`DefaultRenderSession` in `port/src/dialog/framework.cpp`)

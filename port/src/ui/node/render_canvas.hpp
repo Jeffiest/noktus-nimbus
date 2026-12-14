@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -14,6 +15,10 @@
  * controller's button glyphs, translated painted titles) still take it; the port's own pictures and fills go straight to draw2d. Retail's
  * texture blocks and bilinear switch are dealt with here, never by a screen.
  */
+namespace dc::game {
+class CTexture;
+}
+
 namespace dc::ui::node {
 
 /**
@@ -28,6 +33,12 @@ TextureRef MenuPicture(std::string_view name);
  * only at a start. Its size is its pixels'. Empty, saying why, where it can't be read.
  */
 TextureRef PackPicture(std::string_view path, std::string &why);
+
+/**
+ * A picture by the texture the game holds it in (an item's icon sheet RetCTex picks, a pack's icon): for a tree built for one draw, as the
+ * texture is trusted only while the game keeps it. Its size is the texture's.
+ */
+TextureRef GamePicture(const game::CTexture *texture);
 
 /** A picture of the port's own (render::CreateTexture), of this size in texels; drawn with the canvas's filter, not the binding's. */
 TextureRef OwnPicture(const gfx::TextureBinding &binding, Vec2 size);
@@ -48,11 +59,16 @@ public:
 
     void DrawRect(const Rect2 &rect, const Color &color) override;
     void DrawTexture(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Color &color) override;
-    void DrawTextureShaded(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Color &top, const Color &bottom) override;
+    void DrawTexturePlain(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Color &color) override;
+    void DrawTextureShaded(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Corners &colours) override;
     void PushClip(const Rect2 &rect) override;
     void PopClip() override;
 
 private:
+    /** Which of retail's sprite calls a picture of the game's is drawn through. */
+    enum class Call : std::uint8_t { Menu, Plain, Corners };
+
+    void DrawPicture(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Corners &colours, Call call);
     void ApplyClip() const;
 
     std::optional<Rect2> m_outer;  /**< The clip set when it was made. */

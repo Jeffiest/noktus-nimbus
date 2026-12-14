@@ -283,4 +283,51 @@ void CaptionTitle::Draw(Canvas &canvas, const Color &modulate) const {
     canvas.DrawTexture(painted, rect, painted_region, modulate);
 }
 
+namespace {
+
+// The digits of a number, last first, as DrawMenuNumber counts them (GetNumberKeta): one for 0.
+int DigitCount(int number) {
+    int count = 1;
+    while (number >= 10) {
+        number /= 10;
+        count++;
+    }
+    return count;
+}
+
+} // namespace
+
+int SpriteNumber::Left() const {
+    const int width = static_cast<int>(digits.w);
+    return static_cast<int>(GetRect().Right()) - DigitCount(number) * (width - overlap);
+}
+
+void SpriteNumber::Draw(Canvas &canvas, const Color &modulate) const {
+    const Rect2 &rect = GetRect();
+    const int    width = static_cast<int>(digits.w);
+    const int    top = static_cast<int>(clip_top);
+    const int    bottom = static_cast<int>(clip_bottom);
+    int          x = static_cast<int>(rect.Right());
+    int          value = number;
+    for (int count = DigitCount(number); count > 0; count--) {
+        x -= width - overlap;
+        int y = static_cast<int>(rect.y);
+        int source_y = static_cast<int>(digits.y);
+        int height = static_cast<int>(digits.h);
+        // MenuTextureClip.
+        if (y < top && y + height > top) {
+            height = y + height - top;
+            source_y += top - y;
+            y = top;
+        }
+        if (y < bottom && y + height > bottom) {
+            height = bottom - y;
+        }
+        const float source_x = digits.x + static_cast<float>(width * (value % 10));
+        canvas.DrawTexture(picture, {static_cast<float>(x), static_cast<float>(y), static_cast<float>(width), static_cast<float>(height - 1)},
+                           {source_x, static_cast<float>(source_y), static_cast<float>(width), static_cast<float>(height)}, modulate);
+        value /= 10;
+    }
+}
+
 } // namespace dc::ui::node

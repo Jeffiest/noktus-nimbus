@@ -57,12 +57,10 @@ public:
     StretchMode stretch_mode = StretchMode::Scale;
     bool        expand = false; /**< Whether it may be smaller than the region (else that's its minimum size). */
 
-    /** Colours its top and bottom edges are drawn in, times the modulate, shading between them (Canvas::DrawTextureShaded); none: flat. */
-    struct Shade {
-        Color top;
-        Color bottom;
-    };
-    std::optional<Shade> shade;
+    /** A colour at each corner, times the modulate, shading between them (Canvas::DrawTextureShaded); none: flat. */
+    std::optional<Corners> shade;
+    /** Drawn through retail's plain sprite call (Canvas::DrawTexturePlain), as retail drew some of its menus' pictures. */
+    bool plain = false;
 
 protected:
     void Draw(Canvas &canvas, const Color &modulate) const override;

@@ -29,9 +29,10 @@ public:
 
     void DrawRect(const Rect2 &rect, const Color &color) override { ops.push_back({"rect", rect, color}); }
     void DrawTexture(const TextureRef &, const Rect2 &dest, const Rect2 &, const Color &color) override { ops.push_back({"texture", dest, color}); }
-    void DrawTextureShaded(const TextureRef &, const Rect2 &dest, const Rect2 &, const Color &top, const Color &bottom) override {
-        ops.push_back({"shaded", dest, top});
-        ops.push_back({"shaded_bottom", dest, bottom});
+    void DrawTexturePlain(const TextureRef &, const Rect2 &dest, const Rect2 &, const Color &color) override { ops.push_back({"plain", dest, color}); }
+    void DrawTextureShaded(const TextureRef &, const Rect2 &dest, const Rect2 &, const Corners &colours) override {
+        ops.push_back({"shaded", dest, colours.top_left});
+        ops.push_back({"shaded_bottom", dest, colours.bottom_right});
     }
     void PushClip(const Rect2 &rect) override { ops.push_back({"clip", rect, {}}); }
     void PopClip() override { ops.push_back({"unclip", {}, {}}); }
@@ -662,19 +663,23 @@ TEST(UiNode, AShadedPictureDrawsItsTopAndBottomColoursUnderItsModulate) {
     shaded.region = {0.0f, 0.0f, 16.0f, 16.0f};
     shaded.expand = true;
     shaded.SetPlace({10.0f, 20.0f}, {16.0f, 15.0f});
-    shaded.shade = TextureRect::Shade{.top = {1.0f, 1.0f, 1.0f, 0.25f}, .bottom = {0.5f, 0.5f, 0.5f, 1.0f}};
+    shaded.shade = Corners::Vertical({1.0f, 1.0f, 1.0f, 0.25f}, {0.5f, 0.5f, 0.5f, 1.0f});
     shaded.modulate = {1.0f, 1.0f, 1.0f, 0.5f};
     TextureRect &flat = root.Content().Add<TextureRect>();
     flat.texture = {.id = 1, .size = {16.0f, 16.0f}};
+    TextureRect &plain = root.Content().Add<TextureRect>();
+    plain.texture = {.id = 1, .size = {16.0f, 16.0f}};
+    plain.plain = true;
     root.Layout();
     RecordingCanvas canvas;
     root.Draw(canvas);
-    ASSERT_EQ(canvas.ops.size(), 3u);
+    ASSERT_EQ(canvas.ops.size(), 4u);
     EXPECT_EQ(canvas.ops[0].kind, "shaded");
     EXPECT_EQ(canvas.ops[0].rect, (Rect2{10.0f, 20.0f, 16.0f, 15.0f})) << "expanded: its rectangle as given, a row short of its region";
     EXPECT_EQ(canvas.ops[0].color, (Color{1.0f, 1.0f, 1.0f, 0.125f}));
     EXPECT_EQ(canvas.ops[1].color, (Color{0.5f, 0.5f, 0.5f, 0.5f}));
     EXPECT_EQ(canvas.ops[2].kind, "texture");
+    EXPECT_EQ(canvas.ops[3].kind, "plain");
 }
 
 // A font laying text out once shapes each text the first time it's asked for, and hands the same line back after.
@@ -689,4 +694,25 @@ TEST(UiNode, ALaidOnceFontShapesEachTextOnce) {
     once.Shape("!", 1.0f, lettering);
     once.Shape("Auto", 2.0f, lettering);
     EXPECT_EQ(font->shaped, 3) << "another text, another size";
+}
+
+// A sprite number reads right to left from its right edge, each digit a row short of its cell and the overlap into the one before, cut
+// at its clip as MenuTextureClip cuts a sprite.
+TEST(UiNode, ASpriteNumberStandsItsDigitsAsDrawMenuNumberDoes) {
+    Root          root;
+    SpriteNumber &number = root.Content().Add<SpriteNumber>();
+    number.number = 307;
+    number.picture = {.id = 1, .size = {256.0f, 256.0f}};
+    number.digits = {0x90, 0xDC, 12.0f, 12.0f};
+    number.overlap = 1;
+    number.clip_top = 104.0f;
+    number.SetPlace({200.0f, 100.0f}, {});
+    root.Layout();
+    RecordingCanvas canvas;
+    root.Draw(canvas);
+    ASSERT_EQ(canvas.ops.size(), 3u);
+    EXPECT_EQ(canvas.ops[0].rect, (Rect2{189.0f, 104.0f, 12.0f, 7.0f})) << "the 7 first, cut 4 rows at the top";
+    EXPECT_EQ(canvas.ops[1].rect.x, 178.0f);
+    EXPECT_EQ(canvas.ops[2].rect.x, 167.0f);
+    EXPECT_EQ(number.Left(), 167);
 }

@@ -172,7 +172,11 @@ void TextureRect::Draw(Canvas &canvas, const Color &modulate) const {
         }
     }
     if (shade) {
-        canvas.DrawTextureShaded(texture, dest, source, shade->top * modulate, shade->bottom * modulate);
+        canvas.DrawTextureShaded(texture, dest, source, *shade * modulate);
+        return;
+    }
+    if (plain) {
+        canvas.DrawTexturePlain(texture, dest, source, modulate);
         return;
     }
     canvas.DrawTexture(texture, dest, source, modulate);

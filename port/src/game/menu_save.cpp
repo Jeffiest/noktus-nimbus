@@ -585,10 +585,8 @@ ui::node::TextureRect &AddShaded(ui::node::Control &parent, const char *picture,
     rect.expand = true;
     rect.SetPlace({static_cast<float>(dest.x), static_cast<float>(dest.y)}, {static_cast<float>(dest.width), static_cast<float>(dest.height)});
     const float level = static_cast<float>(grey) / 128.0f;
-    rect.shade = ui::node::TextureRect::Shade{
-        .top = {level, level, level, static_cast<float>(top_alpha) / 128.0f},
-        .bottom = {level, level, level, static_cast<float>(bottom_alpha) / 128.0f},
-    };
+    rect.shade = ui::node::Corners::Vertical({level, level, level, static_cast<float>(top_alpha) / 128.0f},
+                                             {level, level, level, static_cast<float>(bottom_alpha) / 128.0f});
     return rect;
 }
 

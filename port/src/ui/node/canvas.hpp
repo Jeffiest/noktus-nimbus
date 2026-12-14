@@ -27,6 +27,24 @@ struct TextureRef {
 
 class Canvas;
 
+/** A colour at each corner of a picture. */
+struct Corners {
+    Color top_left;
+    Color top_right;
+    Color bottom_left;
+    Color bottom_right;
+
+    /** Shading from one colour along the top edge to another along the bottom. */
+    static constexpr Corners Vertical(const Color &top, const Color &bottom) { return {top, top, bottom, bottom}; }
+    /** Shading from one colour along the left edge to another along the right. */
+    static constexpr Corners Horizontal(const Color &left, const Color &right) { return {left, right, left, right}; }
+
+    constexpr Corners operator*(const Color &modulate) const {
+        return {top_left * modulate, top_right * modulate, bottom_left * modulate, bottom_right * modulate};
+    }
+    bool operator==(const Corners &) const = default;
+};
+
 /** Where a line of text stands against the point it's drawn at: its left edge there, its middle, or its right edge. */
 enum class HAlign : std::uint8_t { Left, Center, Right };
 
@@ -115,11 +133,17 @@ public:
     virtual void DrawTexture(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Color &color) = 0;
 
     /**
-     * As DrawTexture, its colour shading from `top` along the top edge to `bottom` along the bottom (retail's sprites drawn with a colour at
-     * each corner, as the save boards fade at the screen's edges). Drawn as given even where the two are alike, so a screen that drew
-     * retail's shaded sprites draws as it did.
+     * As DrawTexture, through retail's plain sprite call rather than the menus' (as retail drew some of its menus' pictures: no swap of the
+     * port's takes it, and a source a row or two taller than its rectangle isn't cut to it).
      */
-    virtual void DrawTextureShaded(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Color &top, const Color &bottom) = 0;
+    virtual void DrawTexturePlain(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Color &color) = 0;
+
+    /**
+     * As DrawTexture, a colour at each corner shading between them (retail's sprites drawn with a colour at each corner: the save boards
+     * fading at the screen's edges, the item board's cells darkening across). Drawn as given even where the colours are alike, so a screen
+     * that drew retail's shaded sprites draws as it did.
+     */
+    virtual void DrawTextureShaded(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Corners &colours) = 0;
 
     /** Clips what's drawn after it to this rectangle (and to every clip already pushed) until PopClip. */
     virtual void PushClip(const Rect2 &rect) = 0;

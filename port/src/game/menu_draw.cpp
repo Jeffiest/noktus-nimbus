@@ -55,6 +55,10 @@
 #include "texture.hpp"
 #include "ui/menu_pointer.hpp"
 #include "ui/name_mouse.hpp"
+#include "ui/node/render_canvas.hpp"
+#include "ui/node/retail.hpp"
+#include "ui/node/root.hpp"
+#include "ui/node/widgets.hpp"
 #include "userstatus.hpp"
 
 namespace dc::game {
@@ -809,10 +813,47 @@ void DrawMenuSideGradation(CRect_i_ &rect, spRGBA *left, spRGBA *right) {
 
 namespace {
 
+namespace node = ui::node;
+
+// The game's alpha (0x80 opaque) as a control's.
+float Alpha(int alpha) { return static_cast<float>(alpha) / 128.0f; }
+
+// A grey of the GS's (0x80 as painted) at an alpha, as a control's colour.
+node::Color Grey(int level, int alpha) {
+    const float value = static_cast<float>(level) / 128.0f;
+    return {value, value, value, Alpha(alpha)};
+}
+
+// One of retail's sprites as a control: a region of a texture the game holds drawn into a rectangle as given (some are a row short of
+// their source), white at full alpha until the caller says otherwise.
+node::TextureRect &AddSprite(node::Control &parent, const CTexture *texture, const CRect_i_ &dest, const CRect_i_ &source) {
+    auto &rect = parent.Add<node::TextureRect>();
+    rect.texture = node::GamePicture(texture);
+    rect.region = {static_cast<float>(source.x), static_cast<float>(source.y), static_cast<float>(source.width), static_cast<float>(source.height)};
+    rect.expand = true;
+    rect.SetPlace({static_cast<float>(dest.x), static_cast<float>(dest.y)}, {static_cast<float>(dest.width), static_cast<float>(dest.height)});
+    return rect;
+}
+
+// A texture block made resident where retail made it so, between the draws around it.
+void AddReload(node::Control &parent, int block) {
+    parent.Add<node::Control>().draw.Connect([block](node::Canvas &, const node::Color &) { MenuTextureReload(block); });
+}
+
+// Parts retail drew straight away, built as a tree and drawn now.
+template <typename Build>
+void DrawTree(Build &&build) {
+    node::Root root;
+    build(root.Content());
+    root.Layout();
+    node::RenderCanvas canvas;
+    root.Draw(canvas);
+}
+
 /**
- * Draws the mark over an item that cannot be set.
+ * Adds the mark over an item that cannot be set.
  */
-void DrawDontSetItemMark(int x, int y, int top, int bottom, int alpha) {
+void AddDontSetItemMark(node::Control &parent, int x, int y, int top, int bottom, int alpha) {
     if (y < top - 31 || y > bottom - 1) {
         return;
     }
@@ -821,12 +862,57 @@ void DrawDontSetItemMark(int x, int y, int top, int bottom, int alpha) {
     int length = 32;
     int source = 0xC0;
     MenuTextureClip(position, source, length, top, bottom);
-    DrawMenu2DSprite(PerBoardTex, CRect_i_(x, position, 32, length), CRect_i_(0x13C, source, 32, length), alpha);
+    AddSprite(parent, PerBoardTex, CRect_i_(x, position, 32, length), CRect_i_(0x13C, source, 32, length)).modulate.a = Alpha(alpha);
 }
 
-} // namespace
+void AddAttachNumberOrWeapon(node::Control &parent, int x, int y, int top, int bottom, int item_no, int value, int alpha, int vibe) {
+    int u = 0;
+    int v = 0;
 
-void DrawIconParts(int item_no, int x, int y, int top, int bottom, int alpha, int number) {
+    TexManager.GetTexture("wepicon", -1);
+
+    if (0 < value && item::AttachmentRoll(item_no) >= 0) {
+        const int number_x = x + 12;
+        int       draw_y = y + 10;
+        u = (value - 1) * 0x12 + 0x84;
+        v = 0xB0;
+        int height = 0x14;
+        MenuTextureClip(draw_y, v, height, top, bottom - 2);
+
+        if (draw_y < bottom) {
+            const CRect_i_ source(u, v, 0x12, height);
+
+            if (vibe != 0) {
+                parent.Add<node::Control>().draw.Connect(
+                    [number_x, draw_y, source](node::Canvas &, const node::Color &) { DrawObjectVibe(number_x, draw_y, StayTex, source, 0x80, 0x80); });
+            } else {
+                AddSprite(parent, StayTex, CRect_i_(number_x, draw_y, 0x12, height), source).modulate.a = Alpha(alpha);
+            }
+        }
+    }
+
+    if (item_no == ITEM_ATTACH_SYNTHESIS_SPHERE) {
+        CTexture *texture = RetCTex(static_cast<s16>(value), u, v);
+
+        if (texture != nullptr) {
+            int height = 0x20;
+            int draw_y = y;
+            MenuTextureClip(draw_y, v, height, top, bottom);
+            const CRect_i_ source(u, v, 0x20, height);
+
+            if (vibe != 0) {
+                parent.Add<node::Control>().draw.Connect(
+                    [x, draw_y, texture, source](node::Canvas &, const node::Color &) { DrawObjectVibe(x, draw_y, texture, source, 0x80, 0x80); });
+                return;
+            }
+
+            AddSprite(parent, texture, CRect_i_(x, draw_y, 0x20, height), source).modulate.a = Alpha((alpha * 0x80) >> 7);
+        }
+    }
+}
+
+// An item's icon over its shadow, and an attachment's number or a sphere's weapon over it.
+void AddIconParts(node::Control &parent, int item_no, int x, int y, int top, int bottom, int alpha, int number) {
     if (y < top - 31 || y > bottom - 1) {
         return;
     }
@@ -842,56 +928,24 @@ void DrawIconParts(int item_no, int x, int y, int top, int bottom, int alpha, in
         if (texture != nullptr) {
             int length = 32;
             MenuTextureClip(position, v, length, top, bottom);
-            CRect_i_ source(u, v, 32, length);
-            set2DSprite(GetVif1Packet(), texture, CRect_i_(x + 2, position + 1, 32, length), source, 0, 0, 0, alpha * 0x50 >> 7);
-            DrawMenu2DSprite(texture, CRect_i_(x, position, 32, length), source, alpha);
-            DrawAttachNumberOrWeapon(x, y, top, bottom, item_no, number, alpha, 0);
+            const CRect_i_ source(u, v, 32, length);
+            node::TextureRect &shadow = AddSprite(parent, texture, CRect_i_(x + 2, position + 1, 32, length), source);
+            shadow.plain = true;
+            shadow.modulate = Grey(0, alpha * 0x50 >> 7);
+            AddSprite(parent, texture, CRect_i_(x, position, 32, length), source).modulate.a = Alpha(alpha);
+            AddAttachNumberOrWeapon(parent, x, y, top, bottom, item_no, number, alpha, 0);
         }
     }
 }
 
+} // namespace
+
+void DrawIconParts(int item_no, int x, int y, int top, int bottom, int alpha, int number) {
+    DrawTree([&](node::Control &parent) { AddIconParts(parent, item_no, x, y, top, bottom, alpha, number); });
+}
+
 void DrawAttachNumberOrWeapon(int x, int y, int top, int bottom, int item_no, int value, int alpha, int vibe) {
-    int u = 0;
-    int v = 0;
-
-    TexManager.GetTexture("wepicon", -1);
-
-    if (0 < value && item::AttachmentRoll(item_no) >= 0) {
-        const int number_x = x + 12;
-        int       draw_y = y + 10;
-        u = (value - 1) * 0x12 + 0x84;
-        v = 0xB0;
-        int height = 0x14;
-        MenuTextureClip(draw_y, v, height, top, bottom - 2);
-
-        if (draw_y < bottom) {
-            CRect_i_ source(u, v, 0x12, height);
-
-            if (vibe != 0) {
-                DrawObjectVibe(number_x, draw_y, StayTex, source, 0x80, 0x80);
-            } else {
-                DrawMenu2DSprite(StayTex, CRect_i_(number_x, draw_y, 0x12, height), source, alpha);
-            }
-        }
-    }
-
-    if (item_no == ITEM_ATTACH_SYNTHESIS_SPHERE) {
-        CTexture *texture = RetCTex(static_cast<s16>(value), u, v);
-
-        if (texture != nullptr) {
-            int height = 0x20;
-            int draw_y = y;
-            MenuTextureClip(draw_y, v, height, top, bottom);
-            CRect_i_ source(u, v, 0x20, height);
-
-            if (vibe != 0) {
-                DrawObjectVibe(x, draw_y, texture, source, 0x80, 0x80);
-                return;
-            }
-
-            DrawMenu2DSprite(texture, CRect_i_(x, draw_y, 0x20, height), source, (alpha * 0x80) >> 7);
-        }
-    }
+    DrawTree([&](node::Control &parent) { AddAttachNumberOrWeapon(parent, x, y, top, bottom, item_no, value, alpha, vibe); });
 }
 
 void FadeTexX(int left_x, int left_width, int right_x, int right_width, char *name, int dim) {
@@ -1813,6 +1867,16 @@ int PersonalRetMax(int board_mode) {
     }
 }
 
+namespace {
+
+void AddBoardCells(node::Control &parent, int mark, int x, int y, int top, int bottom, CTexture *texture, int alpha);
+void AddCommonIcons(node::Control &parent, int page, int count, int x, int y, int top, int bottom, int alpha);
+void AddBoardOptions(node::Control &parent, int board_mode, int count, int x, int y, CTexture *texture, int alpha);
+
+} // namespace
+
+// The shared item board (the item menu's, the weapon menu's, the shops' and storage's) as a control tree: its cells, the icons in them, its
+// tabs, frame, scroll bar and counts.
 void DrawPersonalBoard(int x, int y, int board_mode, int alpha, [[maybe_unused]] int unused) {
     const int max = PersonalRetMax(board_mode);
     const int top = y + 9;
@@ -1823,27 +1887,29 @@ void DrawPersonalBoard(int x, int y, int board_mode, int alpha, [[maybe_unused]]
     PerBoardPt->y += (target_y - PerBoardPt->y) / 4.0f;
     const int row_y = static_cast<int>(PerBoardPt->y);
 
-    if (PerBoardPt->menu_kind == PERSONAL_BOARD_ATLA || PerBoardPt->menu_kind == PERSONAL_BOARD_ITEM) {
-        MenuTextureReload(PerBoardTex->block);
-    }
+    DrawTree([&](node::Control &parent) {
+        if (PerBoardPt->menu_kind == PERSONAL_BOARD_ATLA || PerBoardPt->menu_kind == PERSONAL_BOARD_ITEM) {
+            AddReload(parent, PerBoardTex->block);
+        }
 
-    const int mark = board_mode == BOARD_PAGE_WEAPON ? 2 : 0;
-    DrawPerBoardDraw(mark, max, left, row_y, top, bottom, PerBoardTex, alpha);
+        const int mark = board_mode == BOARD_PAGE_WEAPON ? 2 : 0;
+        AddBoardCells(parent, mark, left, row_y, top, bottom, PerBoardTex, alpha);
 
-    switch (PerBoardPt->menu_kind) {
-        case PERSONAL_BOARD_ATLA:
-            MenuTextureReload(PerBoardTex->block);
-            break;
-        case PERSONAL_BOARD_ITEM:
-            MenuTextureReload(ItemMenuWeaponIconReadBlock);
-            break;
-        default:
-            break;
-    }
+        switch (PerBoardPt->menu_kind) {
+            case PERSONAL_BOARD_ATLA:
+                AddReload(parent, PerBoardTex->block);
+                break;
+            case PERSONAL_BOARD_ITEM:
+                AddReload(parent, ItemMenuWeaponIconReadBlock);
+                break;
+            default:
+                break;
+        }
 
-    CommonIconDraw(board_mode, max, left + 2, row_y + 6, top, bottom, alpha);
-    MenuTextureReload(PerBoardTex->block);
-    PersonalBoardOptionDraw(board_mode, max, x, y, PerBoardTex, alpha);
+        AddCommonIcons(parent, board_mode, max, left + 2, row_y + 6, top, bottom, alpha);
+        AddReload(parent, PerBoardTex->block);
+        AddBoardOptions(parent, board_mode, max, x, y, PerBoardTex, alpha);
+    });
 }
 
 namespace {
@@ -1851,7 +1917,7 @@ namespace {
 /**
  * Draws the equipped-weapon marker on a personal-board entry.
  */
-void DrawNowEquipWeaponMark(int x, int y, int top, int bottom, int alpha) {
+void AddNowEquipWeaponMark(node::Control &parent, int x, int y, int top, int bottom, int alpha) {
     int position = y;
     int v = 0xC0;
     int length = 0x28;
@@ -1862,13 +1928,11 @@ void DrawNowEquipWeaponMark(int x, int y, int top, int bottom, int alpha) {
         return;
     }
 
-    MenuTextureReload(PerBoardTex->block);
-    DrawMenu2DSprite(PerBoardTex, CRect_i_(x, position, 0x28, length), CRect_i_(0x114, v, 0x28, length), alpha);
+    AddReload(parent, PerBoardTex->block);
+    AddSprite(parent, PerBoardTex, CRect_i_(x, position, 0x28, length), CRect_i_(0x114, v, 0x28, length)).modulate.a = Alpha(alpha);
 }
 
-} // namespace
-
-void CommonIconDraw(int page, int count, int x, int y, int top, int bottom, int alpha) {
+void AddCommonIcons(node::Control &parent, int page, int count, int x, int y, int top, int bottom, int alpha) {
     int       value = 0;
     int       draw_x = 0;
     const int weapon_x = x + 4;
@@ -1878,12 +1942,12 @@ void CommonIconDraw(int page, int count, int x, int y, int top, int bottom, int 
     switch (page) {
         case BOARD_PAGE_ATTACH: {
             if (PerBoardPt->menu_kind == PERSONAL_BOARD_WEAPON_ATTACH) {
-                MenuTextureReload(MenuShadowReadBlock);
+                AddReload(parent, MenuShadowReadBlock);
             } else {
                 icon = TexManager.GetTexture("wepicon", -1);
 
                 if (icon != nullptr) {
-                    MenuTextureReload(icon->block);
+                    AddReload(parent, icon->block);
                     WepIcon = icon;
                 }
             }
@@ -1902,7 +1966,7 @@ void CommonIconDraw(int page, int count, int x, int y, int top, int bottom, int 
                     value = attach[i].sphere_weapon_no;
                 }
 
-                DrawIconParts(id, draw_x, draw_y, top, bottom, alpha, value);
+                AddIconParts(parent, id, draw_x, draw_y, top, bottom, alpha, value);
                 draw_x += 0x28;
 
                 if (i % 5 == 4) {
@@ -1918,10 +1982,10 @@ void CommonIconDraw(int page, int count, int x, int y, int top, int bottom, int 
             const s16 *items = PerBoardPt->item_pack->item;
 
             for (int i = 0; i < count; i++) {
-                DrawIconParts(items[i], draw_x, draw_y, top, bottom, alpha, 0);
+                AddIconParts(parent, items[i], draw_x, draw_y, top, bottom, alpha, 0);
 
                 if (MenuTrushMark[i] != 0) {
-                    DrawDontSetItemMark(draw_x, draw_y, top, bottom, alpha);
+                    AddDontSetItemMark(parent, draw_x, draw_y, top, bottom, alpha);
                 }
 
                 draw_x += 0x28;
@@ -1940,7 +2004,7 @@ void CommonIconDraw(int page, int count, int x, int y, int top, int bottom, int 
             icon = TexManager.GetTexture("wepicon", -1);
 
             if (icon != nullptr) {
-                MenuTextureReload(icon->block);
+                AddReload(parent, icon->block);
                 WepIcon = icon;
             }
 
@@ -1953,14 +2017,14 @@ void CommonIconDraw(int page, int count, int x, int y, int top, int bottom, int 
                 const int equipped = PerBoardStatusPt->equipped_weapon_slot[i / 10];
 
                 if (party >= i / 10 + 1 && equipped >= 0 && slot == equipped) {
-                    DrawNowEquipWeaponMark(draw_x - 2, draw_y - 4, top + 1, bottom, alpha);
+                    AddNowEquipWeaponMark(parent, draw_x - 2, draw_y - 4, top + 1, bottom, alpha);
 
                     if (icon != nullptr) {
-                        MenuTextureReload(icon->block);
+                        AddReload(parent, icon->block);
                     }
                 }
 
-                DrawIconParts(item_no, draw_x, draw_y, top, bottom, alpha, 0);
+                AddIconParts(parent, item_no, draw_x, draw_y, top, bottom, alpha, 0);
                 draw_x += 0x28;
 
                 if (i % 5 == 4) {
@@ -1986,7 +2050,10 @@ void CommonIconDraw(int page, int count, int x, int y, int top, int bottom, int 
             draw_x = left;
 
             for (int i = 0; i < 120; i++) {
-                DrawAtoraParts(draw_x, draw_y, PerBoardPt->atla_elements[i], top, bottom - 4, alpha);
+                // The Georama parts stay retail's drawing until the Atla page moves.
+                parent.Add<node::Control>().draw.Connect([draw_x, draw_y, tip = PerBoardPt->atla_elements[i], top, bottom, alpha](node::Canvas &, const node::Color &) {
+                    DrawAtoraParts(draw_x, draw_y, tip, top, bottom - 4, alpha);
+                });
                 draw_x += 0x28;
 
                 if (i % 5 == 4) {
@@ -2002,22 +2069,47 @@ void CommonIconDraw(int page, int count, int x, int y, int top, int bottom, int 
     }
 }
 
+} // namespace
+
+void CommonIconDraw(int page, int count, int x, int y, int top, int bottom, int alpha) {
+    DrawTree([&](node::Control &parent) { AddCommonIcons(parent, page, count, x, y, top, bottom, alpha); });
+}
+
+namespace {
+
+void AddBoardFrame(node::Control &parent, int x, int y, CTexture *texture, int alpha) {
+    // The top strip at 1:1 texel height so the frame border meets the clipped grid at y=129.
+    const auto add = [&](const CRect_i_ &dest, const CRect_i_ &source) { AddSprite(parent, texture, dest, source).modulate.a = Alpha(alpha); };
+    add(CRect_i_(x, y + 1, 0x14, 0xBF), CRect_i_(0, 0, 0x14, 0xC0));
+    add(CRect_i_(x + 0x14, y + 1, 0xC8, 0x14), CRect_i_(0x14, 0, 0xC8, 0x14));
+    add(CRect_i_(x + 0xDC, y + 1, 0x24, 0xBF), CRect_i_(0xDC, 0, 0x24, 0xC0));
+    add(CRect_i_(x + 0x14, y + 0xA1, 0xC8, 0x1F), CRect_i_(0x14, 0xA0, 0xC8, 0x20));
+}
+
+void AddBoardTag(node::Control &parent, int tag, int x, int y, CTexture *texture, int shift, int alpha);
+void AddBoardScrollBar(node::Control &parent, int count, int x, int y, float &scroll, unsigned char top_row, CTexture *texture, int alpha);
+void AddBoardCount(node::Control &parent, int num, int x, int y, CTexture *texture, int alpha);
+
+void AddBoardOptions(node::Control &parent, int board_mode, int count, int x, int y, CTexture *texture, int alpha) {
+    AddBoardTag(parent, board_mode, x, y, texture, 0, alpha);
+    AddBoardFrame(parent, x, y, texture, alpha);
+    AddBoardScrollBar(parent, count, x, y, PerBoardPt->scroll, PerBoardPt->top_row, texture, alpha);
+    AddBoardCount(parent, count, x, y, texture, alpha);
+}
+
+} // namespace
+
 void PersonalBoardDrawWaku(int x, int y, CTexture *texture, int alpha) {
-    // Draw the top strip at 1:1 texel height so the frame border meets the clipped grid at y=129.
-    DrawMenu2DSprite(texture, CRect_i_(x, y + 1, 0x14, 0xBF), CRect_i_(0, 0, 0x14, 0xC0), alpha);
-    DrawMenu2DSprite(texture, CRect_i_(x + 0x14, y + 1, 0xC8, 0x14), CRect_i_(0x14, 0, 0xC8, 0x14), alpha);
-    DrawMenu2DSprite(texture, CRect_i_(x + 0xDC, y + 1, 0x24, 0xBF), CRect_i_(0xDC, 0, 0x24, 0xC0), alpha);
-    DrawMenu2DSprite(texture, CRect_i_(x + 0x14, y + 0xA1, 0xC8, 0x1F), CRect_i_(0x14, 0xA0, 0xC8, 0x20), alpha);
+    DrawTree([&](node::Control &parent) { AddBoardFrame(parent, x, y, texture, alpha); });
 }
 
 void PersonalBoardOptionDraw(int board_mode, int count, int x, int y, CTexture *texture, int alpha) {
-    PersonalBoardTagDraw(board_mode, x, y, texture, 0, alpha);
-    PersonalBoardDrawWaku(x, y, texture, alpha);
-    PersonalBoardScrlBarDraw(count, x, y, PerBoardPt->scroll, PerBoardPt->top_row, texture, alpha);
-    PersonalBoardMaxDraw(count, x, y, texture, alpha);
+    DrawTree([&](node::Control &parent) { AddBoardOptions(parent, board_mode, count, x, y, texture, alpha); });
 }
 
-void PersonalBoardTagDraw(int tag, int x, int y, CTexture *texture, int shift, int alpha) {
+namespace {
+
+void AddBoardTag(node::Control &parent, int tag, int x, int y, CTexture *texture, int shift, int alpha) {
     int bright = 0x80;
     int top = 0;
     int row = 0;
@@ -2031,13 +2123,15 @@ void PersonalBoardTagDraw(int tag, int x, int y, CTexture *texture, int shift, i
                 if (tag != kind) {
                     top = y - 0x30;
                     row = kind * 0x30;
-                    set2DSprite(GetVif1Packet(), texture, CRect_i_(x, top + 2, 0x100, 0x2F), CRect_i_(0x100, row, 0x100, 0x30), bright, bright, bright, alpha);
+                    node::TextureRect &dim = AddSprite(parent, texture, CRect_i_(x, top + 2, 0x100, 0x2F), CRect_i_(0x100, row, 0x100, 0x30));
+                    dim.plain = true;
+                    dim.modulate = Grey(bright, alpha);
                 }
             }
 
             top = y - 0x30;
             row = tag * 0x30;
-            DrawMenu2DSprite(texture, CRect_i_(x, top + 2, 0x100, 0x2F), CRect_i_(0x100, row, 0x100, 0x30), alpha);
+            AddSprite(parent, texture, CRect_i_(x, top + 2, 0x100, 0x2F), CRect_i_(0x100, row, 0x100, 0x30)).modulate.a = Alpha(alpha);
             x = x + 0x12 + tag * 0x44;
             top = y - 0x4C;
             {
@@ -2076,13 +2170,13 @@ void PersonalBoardTagDraw(int tag, int x, int y, CTexture *texture, int shift, i
                 x += shift;
 
                 if (shift == 0) {
-                    DrawMenu2DSprite(texture, CRect_i_(x, top + 1, width, 0x1B), CRect_i_(source, 0xC0, width, 0x1C), alpha);
+                    AddSprite(parent, texture, CRect_i_(x, top + 1, width, 0x1B), CRect_i_(source, 0xC0, width, 0x1C)).modulate.a = Alpha(alpha);
                 }
             }
             break;
         case PERSONAL_BOARD_ATLA:
             if (VillageBar != nullptr) {
-                MenuTextureReload(VillageBar->block);
+                AddReload(parent, VillageBar->block);
                 bool      last = false;
                 int       village = 2;
                 const int max_village = GetAtoraMaxVillage();
@@ -2109,13 +2203,15 @@ void PersonalBoardTagDraw(int tag, int x, int y, CTexture *texture, int shift, i
                     const int left = x + index * 0x1A;
 
                     if (last) {
-                        DrawMenu2DSprite(VillageBar, CRect_i_(x, y - 0x12, 0x100, 0x13), CRect_i_(0, 0x90, 0x100, 0x14), alpha);
+                        AddSprite(parent, VillageBar, CRect_i_(x, y - 0x12, 0x100, 0x13), CRect_i_(0, 0x90, 0x100, 0x14)).modulate.a = Alpha(alpha);
                         bright = 0x80;
                     }
 
                     const int column = (index % 2) * 0x60;
                     row = (index >> 1) * 0x30;
-                    set2DSprite(GetVif1Packet(), VillageBar, CRect_i_(left, top + 2, 0x60, 0x2F), CRect_i_(column, row, 0x60, 0x30), bright, bright, bright, alpha);
+                    node::TextureRect &village_tag = AddSprite(parent, VillageBar, CRect_i_(left, top + 2, 0x60, 0x2F), CRect_i_(column, row, 0x60, 0x30));
+                    village_tag.plain = true;
+                    village_tag.modulate = Grey(bright, alpha);
 
                     if (last) {
                         break;
@@ -2128,7 +2224,7 @@ void PersonalBoardTagDraw(int tag, int x, int y, CTexture *texture, int shift, i
 
                 top = y - 0x5A;
                 row = (tag - 3) * 0x28;
-                DrawMenu2DSprite(VillageName, CRect_i_(x, top + 1, 0x100, 0x27), CRect_i_(0, row, 0x100, 0x28), alpha);
+                AddSprite(parent, VillageName, CRect_i_(x, top + 1, 0x100, 0x27), CRect_i_(0, row, 0x100, 0x28)).modulate.a = Alpha(alpha);
             }
 
             break;
@@ -2137,7 +2233,15 @@ void PersonalBoardTagDraw(int tag, int x, int y, CTexture *texture, int shift, i
     }
 }
 
-void PersonalBoardScrlBarDraw(int count, int x, int y, float &scroll, unsigned char top_row, CTexture *texture, int alpha) {
+} // namespace
+
+void PersonalBoardTagDraw(int tag, int x, int y, CTexture *texture, int shift, int alpha) {
+    DrawTree([&](node::Control &parent) { AddBoardTag(parent, tag, x, y, texture, shift, alpha); });
+}
+
+namespace {
+
+void AddBoardScrollBar(node::Control &parent, int count, int x, int y, float &scroll, unsigned char top_row, CTexture *texture, int alpha) {
     const int bar_x = x + 0xE8;
     int       rows = count / 5;
 
@@ -2155,18 +2259,41 @@ void PersonalBoardScrlBarDraw(int count, int x, int y, float &scroll, unsigned c
     float    bar_y = static_cast<float>(y + 0x16) + 114.0f * top_row / rows;
     bar_y = scroll + (bar_y - scroll) / 4.0f;
     scroll = bar_y;
-    DrawMenu2DSprite(texture, CRect_i_(bar_x, static_cast<int>(bar_y), 8, 4), source, alpha);
+    AddSprite(parent, texture, CRect_i_(bar_x, static_cast<int>(bar_y), 8, 4), source).modulate.a = Alpha(alpha);
     source.y += 4;
-    DrawMenu2DSprite(texture, CRect_i_(bar_x, static_cast<int>(4.0f + bar_y), 8, length + 1), source, alpha);
+    AddSprite(parent, texture, CRect_i_(bar_x, static_cast<int>(4.0f + bar_y), 8, length + 1), source).modulate.a = Alpha(alpha);
     source.y += 4;
-    DrawMenu2DSprite(texture, CRect_i_(bar_x, static_cast<int>(4.0f + bar_y + length), 8, 4), source, alpha);
+    AddSprite(parent, texture, CRect_i_(bar_x, static_cast<int>(4.0f + bar_y + length), 8, 4), source).modulate.a = Alpha(alpha);
 }
 
-void PersonalBoardMaxDraw(int num, int x, int y, CTexture *texture, int alpha) {
+} // namespace
+
+void PersonalBoardScrlBarDraw(int count, int x, int y, float &scroll, unsigned char top_row, CTexture *texture, int alpha) {
+    DrawTree([&](node::Control &parent) { AddBoardScrollBar(parent, count, x, y, scroll, top_row, texture, alpha); });
+}
+
+namespace {
+
+// A number in the board's digits, its last digit ending at x, each a pixel into the one before (DrawMenuNumber's overlap of 1).
+void AddBoardNumber(node::Control &parent, int number, int x, int y, CTexture *texture, const RECT &digits, int alpha) {
+    if (texture == nullptr) {
+        return;
+    }
+    auto &sprite = parent.Add<node::SpriteNumber>();
+    sprite.number = number;
+    sprite.picture = node::GamePicture(texture);
+    sprite.digits = {static_cast<float>(digits.x), static_cast<float>(digits.y), static_cast<float>(digits.width), static_cast<float>(digits.height)};
+    sprite.overlap = 1;
+    sprite.clip_bottom = static_cast<float>(SCREEN_HEIGHT);
+    sprite.SetPlace({static_cast<float>(x), static_cast<float>(y)}, {});
+    sprite.modulate.a = Alpha(alpha);
+}
+
+void AddBoardCount(node::Control &parent, int num, int x, int y, CTexture *texture, int alpha) {
     int left = x + 0xD2;
     int top = y - 0x28;
 
-    DrawMenu2DSprite(texture, CRect_i_(left, top + 1, 0x30, 0x2F), CRect_i_(0x100, 0x90, 0x30, 0x30), alpha);
+    AddSprite(parent, texture, CRect_i_(left, top + 1, 0x30, 0x2F), CRect_i_(0x100, 0x90, 0x30, 0x30)).modulate.a = Alpha(alpha);
     RECT digits = {0x90, 0xDC, 12, 12};
     left = x + 0xF7;
     top = y - 0xE;
@@ -2175,7 +2302,7 @@ void PersonalBoardMaxDraw(int num, int x, int y, CTexture *texture, int alpha) {
         left += 2;
     }
 
-    DrawMenuNumber(num, left, top, texture, digits, 1, alpha);
+    AddBoardNumber(parent, num, left, top, texture, digits, alpha);
     left = x + 0xF4;
     top = y - 0x22;
 
@@ -2224,7 +2351,13 @@ void PersonalBoardMaxDraw(int num, int x, int y, CTexture *texture, int alpha) {
         digits.y += digits.height;
     }
 
-    DrawMenuNumber(max, left, top, texture, digits, 1, alpha);
+    AddBoardNumber(parent, max, left, top, texture, digits, alpha);
+}
+
+} // namespace
+
+void PersonalBoardMaxDraw(int num, int x, int y, CTexture *texture, int alpha) {
+    DrawTree([&](node::Control &parent) { AddBoardCount(parent, num, x, y, texture, alpha); });
 }
 
 namespace {
@@ -2232,7 +2365,7 @@ namespace {
 /**
  * Draws the base layers of a personal inventory board.
  */
-void DrawPersonalBoardBase(int x, int y, int top, int bottom, int count, CTexture *texture, int alpha) {
+void AddBoardRowBase(node::Control &parent, int x, int y, int top, int bottom, int count, CTexture *texture, int alpha) {
     if (y < top - 39 || y > bottom - 1) {
         return;
     }
@@ -2249,7 +2382,8 @@ void DrawPersonalBoardBase(int x, int y, int top, int bottom, int count, CTextur
     upper.a = alpha;
 
     for (int i = 0; i < count; i++) {
-        set2DSprite(GetVif1Packet(), texture, CRect_i_(x, y, 0x28, length), CRect_i_(0x20, v, 0x28, length), &upper, &lower, &upper, &lower, 1);
+        AddSprite(parent, texture, CRect_i_(x, y, 0x28, length), CRect_i_(0x20, v, 0x28, length)).shade =
+            node::Corners::Horizontal(Grey(upper.r, upper.a), Grey(lower.r, lower.a));
         upper.r = upper.g = upper.b = lower.r;
         lower.r = lower.g = lower.b = lower.r - step;
         step--;
@@ -2257,13 +2391,11 @@ void DrawPersonalBoardBase(int x, int y, int top, int bottom, int count, CTextur
     }
 }
 
-} // namespace
-
-void DrawPerBoardDraw(int mark, [[maybe_unused]] int count, int x, int y, int top, int bottom, CTexture *texture, int alpha) {
+void AddBoardCells(node::Control &parent, int mark, int x, int y, int top, int bottom, CTexture *texture, int alpha) {
     int row_y = y;
 
     for (int row = 0; row < 26; row++) {
-        DrawPersonalBoardBase(x, row_y, top, bottom, 5, texture, alpha);
+        AddBoardRowBase(parent, x, row_y, top, bottom, 5, texture, alpha);
         bool draw_mark = false;
 
         switch (mark) {
@@ -2294,7 +2426,8 @@ void DrawPerBoardDraw(int mark, [[maybe_unused]] int count, int x, int y, int to
                 left.a = alpha;
 
                 for (int i = 0; i < 5; i++) {
-                    set2DSprite(GetVif1Packet(), texture, CRect_i_(mark_x, mark_y, 0x28, height), CRect_i_(0x20, v, 0x28, height), &left, &right, &left, &right, 1);
+                    AddSprite(parent, texture, CRect_i_(mark_x, mark_y, 0x28, height), CRect_i_(0x20, v, 0x28, height)).shade =
+                        node::Corners::Horizontal(Grey(left.r, left.a), Grey(right.r, right.a));
                     left.r = left.g = left.b = right.r;
                     right.r = right.g = right.b = right.r - step;
                     step--;
@@ -2309,6 +2442,12 @@ void DrawPerBoardDraw(int mark, [[maybe_unused]] int count, int x, int y, int to
             break;
         }
     }
+}
+
+} // namespace
+
+void DrawPerBoardDraw(int mark, [[maybe_unused]] int count, int x, int y, int top, int bottom, CTexture *texture, int alpha) {
+    DrawTree([&](node::Control &parent) { AddBoardCells(parent, mark, x, y, top, bottom, texture, alpha); });
 }
 
 void CommonTrushDraw(int x, int y, int alpha) {
