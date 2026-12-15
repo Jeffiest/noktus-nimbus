@@ -530,6 +530,8 @@ port/src/ui/node/
     game_font.hpp      GameFont: the game's fonts
     game_root.hpp      GameRoot: a tree run by the game's pad, menu pointer and sounds
     scene_document.hpp ui_scene and ui_theme documents: LoadUiDocuments, FindScene, BuildScene, SceneActions, HudScenes
+    screen_values.hpp  ScreenValues, SceneBinds: the values a screen publishes and the binds kept to them
+    game_screen.hpp    GameScreen: one of the game's screens from its game: document
     hud_layer.hpp      DrawHud: packs' HUD scenes over play
     retail.hpp         RetailTheme, PortScreenTheme, AddGameLabel and retail's looks: RetailWindowBox, RetailStayFrame,
                        PlateButton, MenuHand, StoneBanner, RetailDivider, TallyCounter, ItemLabel, RetailProgressBar,
@@ -725,6 +727,38 @@ it's listed after the game's own pages under its label (a text of the document's
 eleven rows, the game's seven and four packs', and scrolls past them, with a scroll bar (`port/src/game/menu_manual.cpp`). Chosen, it runs
 with the pad and the mouse (`ui::JournalPointer`, which works the whole Journal for both menus' pointers), until Cancel that nothing on it
 takes, or its `close` action, goes back to the list. A scene is a HUD or a journal page, not both.
+
+### The game's screens
+
+The game's own screens are scene documents too, `game:<screen>` (`port/gameplay/ui/scenes/game.<screen>.json`), in the
+format packs use, each held by a `ui::node::GameScreen` (`port/src/ui/node/game_screen.hpp`): built once into a control
+tree that stays, every piece named, so whatever reaches a screen (Luau, a later theme) finds its pieces by path
+(`money_board/amount`). The game's code decides what a screen shows and publishes it as named **values**
+(`ui::node::ScreenValues`) each time it draws; the document decides how, and where each piece stands. They are read from
+the copy shipped beside the game (`assets/gameplay`), which always matches the code publishing their values, or else the
+data's; never from a pack, which is reported: what a pack may change on them waits for the enhanced theme. Drawn where
+retail drew them, by `game::DrawGameScreen`, or at their place in a tree retail's drawing still builds, by
+`game::AddGameScreen`. So far: the money board (`game:money_board`, the item menu's, shops' and storage's).
+
+What their documents add to the format (a pack's scene may use it too, but nothing publishes values to packs' scenes yet: there
+a `bind` keeps what the document gives, and a `repeat` shows all its `max`):
+
+- **`bind`** keeps a control's properties to values by name: `visible`, `position`, `rect`, `alpha` (0 to 1),
+  `modulate`, `draw` (the game's own drawing at the control's place: a 3D model, a message window not yet a document);
+  `region`, `picture`, `flip_h`, `flip_v` on a texture_rect; `number` and `picture` on a sprite_number; `text` on a label.
+  A property with no value keeps what the document gives it. A control whose place is bound is placed by `position`, not
+  by a preset or anchors; `alpha` and `modulate`, or `position` and `rect`, aren't bound together.
+- **`repeat`**, `{"over": "slots", "max": 3, "step": [64, 0]}`, builds a control `max` times, each `step` from the one
+  before, the i-th's values under `slots.<i>.` and as many shown as the value `slots` says. Found by the list, the index
+  and the control's own name (`slots/2/slot`).
+- **`"type": "scene"`** places another scene as a part, its values under the node's `values` name (`"values": "money"`:
+  the part's `amount` is `money.amount`); a part's controls are under the node's name, in the part's own theme where it
+  has one. It's laid out in the node's `size` (given with a `position` or a `preset`), so one that fills its parent needs both.
+- **`sprite_number`**: a number in one of retail's digit sets (`picture`, `digits`: the 0's region, `overlap`, `rows`
+  drawn between), its last digit ending at its position, as `DrawMenuNumber`.
+- **`game_draw`**: a place for the game's own drawing, bound by `draw`.
+- **`call`** on a texture_rect or sprite_number, `menu`, `menu_coloured` or `plain`: which of retail's sprite calls draws
+  it, as retail drew that picture; **`flip`**, `["h"]`, `["v"]`, mirrors a texture_rect.
 
 ### Screens on it
 

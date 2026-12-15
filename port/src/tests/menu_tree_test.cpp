@@ -8,6 +8,7 @@
 
 #include "menu_tree.hpp"
 #include "texture.hpp"
+#include "ui/node/scene_document.hpp"
 
 namespace dc::test {
 
@@ -83,6 +84,39 @@ TEST(MenuTree, APieceOfNoSizeGoesToRetailsCall) {
     EXPECT_FALSE(parent.Child(0).visible);
     EXPECT_FALSE(parent.Child(2).visible);
     EXPECT_TRUE(parent.Child(4).visible);
+}
+
+// One of the game's screens from its document, placed in a retail tree: drawn where the tree reaches it, kept to the values set as it
+// draws, its parts' pieces and its own drawing steps among the tree's.
+TEST(MenuTree, AGameScreenDrawsFromItsDocumentWhereATreePlacesIt) {
+    ParseSceneDocument(R"({ "schema_version": 2, "kind": "ui_scene", "id": "game:test_strip",
+      "root": { "type": "control", "name": "strip", "bind": { "position": "at" }, "children": [
+        { "type": "color_rect", "name": "fill", "position": [1, 2], "size": [10, 4], "color": [255, 0, 0] },
+        { "type": "game_draw", "name": "own", "bind": { "draw": "own" } } ] } })");
+    GameScreen      screen("game:test_strip");
+    RecordingCanvas canvas;
+    int             own = 0;
+    {
+        const game::ScopedTreeCanvas set(canvas);
+        game::DrawMenuTree([&](Control &parent) {
+            parent.Add<ColorRect>().SetPlace({0.0f, 0.0f}, {1.0f, 1.0f});
+            game::AddGameScreen(parent, screen, [&own](ScreenValues &values) {
+                values.Set("at", Vec2{100.0f, 50.0f});
+                values.Set("own", ScreenStep([&own](Canvas &, const Color &) { own++; }));
+            });
+            parent.Add<ColorRect>().SetPlace({5.0f, 5.0f}, {1.0f, 1.0f});
+        });
+    }
+    ASSERT_EQ(canvas.ops.size(), 3u);
+    EXPECT_EQ(canvas.ops[0].rect.x, 0.0f);
+    EXPECT_EQ(canvas.ops[1].rect, (Rect2{101.0f, 52.0f, 10.0f, 4.0f})) << "at its bound place, between the tree's own pieces";
+    EXPECT_EQ(canvas.ops[2].rect.x, 5.0f);
+    EXPECT_EQ(own, 1);
+    ASSERT_NE(screen.Tree(), nullptr);
+    EXPECT_NE(screen.Tree()->Find<ColorRect>("strip/fill"), nullptr) << "its controls stay, by their names, for whatever reaches them";
+
+    GameScreen missing("game:test_missing");
+    EXPECT_EQ(missing.Tree(), nullptr);
 }
 
 } // namespace dc::test

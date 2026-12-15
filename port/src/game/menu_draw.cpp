@@ -915,6 +915,24 @@ ScopedTreeCanvas::ScopedTreeCanvas(ui::node::Canvas &canvas) : m_saved(g_tree_ca
 
 ScopedTreeCanvas::~ScopedTreeCanvas() { g_tree_canvas = m_saved; }
 
+void DrawGameScreen(ui::node::GameScreen &screen) {
+    ui::node::RenderCanvas own;
+    ui::node::Canvas      &canvas = TreeCanvas() != nullptr ? *TreeCanvas() : own;
+    const auto             outer = canvas.filter;
+    canvas.filter = RetailFilter();
+    screen.Draw(canvas);
+    canvas.filter = outer;
+}
+
+void AddGameScreen(ui::node::Control &parent, ui::node::GameScreen &screen, std::function<void(ui::node::ScreenValues &)> fill) {
+    auto &step = parent.Add<ui::node::Control>();
+    step.mouse_filter = ui::node::MouseFilter::Ignore;
+    step.draw.Connect([&screen, fill = std::move(fill)](ui::node::Canvas &canvas, const ui::node::Color &tree) {
+        fill(screen.Values());
+        screen.Draw(canvas, tree);
+    });
+}
+
 void AddMenuReload(ui::node::Control &parent, int block) {
     AddMenuDraw(parent, [block] { MenuTextureReload(block); });
 }
@@ -2677,18 +2695,28 @@ int IsEnableTrushThrow(int item_no) {
     return enable ? 1 : 0;
 }
 
-void AddCommonMoneyBoard(ui::node::Control &parent, int x, int y, int money, int alpha) {
-    const int top = y + 2;
+namespace {
 
-    AddMenuSprite(parent, PerBoardTex, CRect_i_(x, top, 0x1A, 0x1B), CRect_i_(0x160, 0xC0, 0x1A, 0x1C)).modulate.a = MenuAlpha(alpha);
-    AddMenuSprite(parent, PerBoardTex, CRect_i_(x + 0x1A, top, 0x2A, 0x1B), CRect_i_(0x17A, 0xC0, 0x20, 0x1C)).modulate.a = MenuAlpha(alpha);
-    AddMenuSprite(parent, PerBoardTex, CRect_i_(x + 0x44, top, 0x1A, 0x1B), CRect_i_(0x19A, 0xC0, 0x1A, 0x1C)).modulate.a = MenuAlpha(alpha);
-    RECT digits = {0, 0xDC, 12, 12};
-    AddMenuNumber(parent, money, x + 0x55, y + 8, PerBoardTex, digits, 0, alpha);
+ui::node::GameScreen &MoneyBoard() {
+    static ui::node::GameScreen screen("game:money_board");
+    return screen;
+}
+
+void SetMoneyBoard(ui::node::ScreenValues &values, int x, int y, int money, int alpha) {
+    values.Set("position", ui::node::Vec2{static_cast<float>(x), static_cast<float>(y)});
+    values.Set("money", static_cast<double>(money));
+    values.Set("alpha", static_cast<double>(MenuAlpha(alpha)));
+}
+
+} // namespace
+
+void AddCommonMoneyBoard(ui::node::Control &parent, int x, int y, int money, int alpha) {
+    AddGameScreen(parent, MoneyBoard(), [x, y, money, alpha](ui::node::ScreenValues &values) { SetMoneyBoard(values, x, y, money, alpha); });
 }
 
 void CommonMoneyBoardDraw(int x, int y, int money, int alpha) {
-    DrawMenuTree([&](ui::node::Control &parent) { AddCommonMoneyBoard(parent, x, y, money, alpha); });
+    SetMoneyBoard(MoneyBoard().Values(), x, y, money, alpha);
+    DrawGameScreen(MoneyBoard());
 }
 
 int SearchBoardNowPosItemExist(int page, int cell) {

@@ -1,0 +1,19 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:money_board",
+  "root": {
+    "type": "control", "name": "money_board", "position": [0, 0],
+    "bind": { "position": "position", "alpha": "alpha" },
+    "children": [
+      { "type": "texture_rect", "name": "left", "picture": "retail:perbrd", "region": [352, 192, 26, 28], "expand": true,
+        "position": [0, 2], "size": [26, 27] },
+      { "type": "texture_rect", "name": "middle", "picture": "retail:perbrd", "region": [378, 192, 32, 28], "expand": true,
+        "position": [26, 2], "size": [42, 27] },
+      { "type": "texture_rect", "name": "right", "picture": "retail:perbrd", "region": [410, 192, 26, 28], "expand": true,
+        "position": [68, 2], "size": [26, 27] },
+      { "type": "sprite_number", "name": "amount", "picture": "retail:perbrd", "digits": [0, 220, 12, 12], "position": [85, 8],
+        "bind": { "number": "money" } }
+    ]
+  }
+}

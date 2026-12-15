@@ -6,6 +6,7 @@
 #include "rect.hpp"
 #include "snd.hpp"
 #include "ui/node/control.hpp"
+#include "ui/node/game_screen.hpp"
 #include "ui/node/render_canvas.hpp"
 #include "ui/node/root.hpp"
 #include "ui/node/widgets.hpp"
@@ -188,6 +189,15 @@ void AddMenuHelpWin(ui::node::Control &parent, int x, int y, float width, float 
 
 /** A message window's frame (MyMenuHelpWinDraw): nine pieces of the stay frame through retail's plain call, its size in pixels. */
 void AddMesStayFrame(ui::node::Control &parent, int x, int y, int width, int height, int shade, int u, int v, CTexture *texture);
+
+/**
+ * One of the game's screens from its scene document (ui::node::GameScreen), drawn now where retail drew it: on the trees' canvas where
+ * one is set, else on its own, sampled as retail's bilinear switch is set (RetailFilter). Its values are set before.
+ */
+void DrawGameScreen(ui::node::GameScreen &screen);
+
+/** One of the game's screens at this point of a tree, under the tree's colour; `fill` sets its values as the tree draws it. */
+void AddGameScreen(ui::node::Control &parent, ui::node::GameScreen &screen, std::function<void(ui::node::ScreenValues &)> fill);
 
 /** Parts retail drew straight away, built as a tree and drawn now, sampled as retail's bilinear switch is set (RetailFilter). */
 template <typename Build>

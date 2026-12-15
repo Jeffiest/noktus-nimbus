@@ -55,6 +55,13 @@ struct Kind {
 bool Read(std::string_view relative, const Kind &kind, const std::function<void(const Json &)> &parse);
 
 /**
+ * Passes the game's own document at a path under gameplay/ to parse, never a pack's: the copy shipped beside the game
+ * (assets/gameplay), which always matches the code reading it, or else the data's, which a setup published from it. Each
+ * pack holding one there is reported with `refused` (why packs can't change it). Returns whether one was used.
+ */
+bool ReadOwn(std::string_view relative, const Kind &kind, const std::function<void(const Json &)> &parse, std::string_view refused);
+
+/**
  * Passes every document at a path under gameplay/ to parse, the data's own and then each pack's from the
  * lowest priority up, so a later one can build on an earlier: a patch. One not of this kind, at a version
  * it doesn't read, or that parse throws for, is reported and skipped. Returns how many were used.

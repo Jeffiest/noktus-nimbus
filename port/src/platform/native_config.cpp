@@ -4,7 +4,10 @@
 #include <cmath>
 #include <cstdint>
 #include <exception>
+#include <filesystem>
 #include <format>
+#include <fstream>
+#include <iterator>
 #include <limits>
 #include <print>
 #include <stdexcept>
@@ -15,6 +18,7 @@
 #include "data/data_read.hpp"
 #include "platform/datapacks.hpp"
 #include "platform/mod_report.hpp"
+#include "platform/paths.hpp"
 
 namespace dc::platform::native_config {
 
@@ -90,6 +94,23 @@ bool Read(std::string_view relative, const Kind &kind, const std::function<void(
         std::vector<std::uint8_t> bytes;
         const bool                read = vfs::Read(file, bytes);
         if (Use(file.Display(), read, bytes, kind, parse)) {
+            return true;
+        }
+    }
+    return UseData(path, kind, parse);
+}
+
+bool ReadOwn(std::string_view relative, const Kind &kind, const std::function<void(const Json &)> &parse, std::string_view refused) {
+    const std::string path = std::format("gameplay/{}", relative);
+    for (const vfs::Ref &file : datapacks::Find(path)) {
+        Report(file.Display(), refused);
+    }
+    const std::filesystem::path shipped = PathsExecutable().parent_path() / "assets" / path;
+    std::error_code             error;
+    if (std::filesystem::is_regular_file(shipped, error)) {
+        std::ifstream             file(shipped, std::ios::binary);
+        std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+        if (Use(PathsDisplay(shipped), file.is_open() && !file.bad(), bytes, kind, parse)) {
             return true;
         }
     }

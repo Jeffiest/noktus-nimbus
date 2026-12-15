@@ -478,6 +478,8 @@ def check_document(path, kind, document):
     errors = []
     if not isinstance(document, dict):
         return errors
+    if kind == "ui_scene" and str(document.get("id", "")).startswith("game:") and PORT / "gameplay" not in Path(path).resolve().parents:
+        errors.append(("$.id", "is one of the game's own screens (game:...), which packs can't change yet (native_config::ReadOwn refuses it)"))
     if kind in TABLE_ROWS or kind.removesuffix("_patch") in TABLE_ROWS:
         table = kind.removesuffix("_patch")
         rows = document.get(TABLE_ROWS[table])

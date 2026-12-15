@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "ui/node/control.hpp"
+#include "ui/node/screen_values.hpp"
 
 /**
  * UI scenes and themes from documents (docs/UI_FRAMEWORK.md, "Scenes from packs"): a `ui_scene` document is a tree of controls with
@@ -51,9 +52,10 @@ std::shared_ptr<const SceneDocument> FindScene(std::string_view id);
 
 /**
  * Builds a scene's control tree, its theme the document's (over the retail theme), its actions run against `actions` (which must
- * outlive the tree). The tree's top control fills its parent; a control the document marks `focused` is returned in `focus`.
+ * outlive the tree). The tree's top control fills its parent; a control the document marks `focused` is returned in `focus`. Its
+ * controls' `bind`s go in `binds`, to be kept to a screen's values (SceneBinds::Apply); with none they're checked and dropped.
  */
-std::unique_ptr<Control> BuildScene(const SceneDocument &scene, SceneActions &actions, Control **focus = nullptr);
+std::unique_ptr<Control> BuildScene(const SceneDocument &scene, SceneActions &actions, Control **focus = nullptr, SceneBinds *binds = nullptr);
 
 /** A scene's ID. */
 const std::string &SceneId(const SceneDocument &scene);

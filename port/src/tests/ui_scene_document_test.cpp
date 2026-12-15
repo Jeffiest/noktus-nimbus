@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -21,6 +22,7 @@
 #include "ui/node/containers.hpp"
 #include "ui/node/retail.hpp"
 #include "ui/node/root.hpp"
+#include "ui/node/screen_values.hpp"
 #include "ui/node/scene_document.hpp"
 #include "ui/node/widgets.hpp"
 
@@ -245,6 +247,186 @@ TEST(UiSceneDocument, AJournalPageIsListedUnderItsLabel) {
     EXPECT_EQ(refused(R"({"id": "t:j1", "journal": {"label": "missing"}, "root": {"type": "control"}})"), "journal.label: no text called missing");
     EXPECT_EQ(refused(R"({"id": "t:j2", "hud": {}, "journal": {"label": "a"}, "text": {"a": "A"}, "root": {"type": "control"}})"),
               "journal: a scene is a HUD or a journal page, not both");
+}
+
+// The game's own screens: a scene's controls kept to values its screen publishes by name, a part placed by another scene with its values
+// under a name, and a control repeated over a list of values.
+TEST(UiSceneDocument, BindsKeepControlsToTheScreensValues) {
+    ParseSceneDocument(R"({ "schema_version": 2, "kind": "ui_scene", "id": "test:coins",
+      "root": { "type": "control", "name": "coins", "bind": { "position": "at", "alpha": "alpha" }, "children": [
+        { "type": "texture_rect", "name": "plate", "picture": "retail:perbrd", "region": [352, 192, 26, 28], "expand": true,
+          "position": [0, 2], "size": [26, 27], "call": "plain", "flip": ["v"] },
+        { "type": "sprite_number", "name": "amount", "picture": "retail:perbrd", "digits": [0, 220, 12, 12], "position": [85, 8],
+          "rows": [10, 400], "bind": { "number": "amount" } } ] } })");
+    const auto scene = ParseSceneDocument(R"({ "schema_version": 2, "kind": "ui_scene", "id": "test:screen",
+      "root": { "type": "control", "name": "screen", "children": [
+        { "type": "scene", "scene": "test:coins", "name": "money", "values": "money", "position": [300, 200] },
+        { "type": "texture_rect", "name": "slot", "picture": "retail:status", "region": [296, 0, 44, 44], "expand": true,
+          "position": [34, 31], "size": [44, 44], "repeat": { "over": "slots", "max": 3, "step": [64, 0] },
+          "bind": { "visible": "filled", "region": "frame" } },
+        { "type": "game_draw", "name": "model", "bind": { "draw": "model" } } ] } })");
+    RecordingActions actions;
+    SceneBinds       binds;
+    auto             top = BuildScene(*scene, actions, nullptr, &binds);
+
+    auto *plate = top->Find<TextureRect>("screen/money/coins/plate");
+    ASSERT_NE(plate, nullptr) << "a part's controls by their path under the node that placed it";
+    EXPECT_EQ(plate->sprite_call, SpriteCall::Plain);
+    EXPECT_TRUE(plate->flip_v);
+    auto *amount = top->Find<SpriteNumber>("screen/money/coins/amount");
+    ASSERT_NE(amount, nullptr);
+    EXPECT_FLOAT_EQ(amount->clip_top, 10.0f);
+    EXPECT_FLOAT_EQ(amount->clip_bottom, 400.0f);
+    auto *slot = top->Find<TextureRect>("screen/slots/2/slot");
+    ASSERT_NE(slot, nullptr) << "by the list, its index and its own name";
+
+    ScreenValues values;
+    int          drawn = 0;
+    values.Set("money.at", Vec2{10.0f, 20.0f});
+    values.Set("money.alpha", 0.5);
+    values.Set("money.amount", 1234.0);
+    values.Set("slots", 2.0);
+    values.Set("slots.1.filled", false);
+    values.Set("slots.2.region", Rect2{0.0f, 0.0f, 8.0f, 8.0f});
+    values.Set("model", ScreenStep([&drawn](Canvas &, const Color &) { drawn++; }));
+    binds.Apply(values);
+    Control *coins = top->Find<Control>("screen/money/coins");
+    EXPECT_EQ(coins->offsets.left, 10.0f);
+    EXPECT_EQ(coins->offsets.top, 20.0f);
+    EXPECT_FLOAT_EQ(coins->modulate.a, 0.5f);
+    EXPECT_EQ(amount->number, 1234);
+    EXPECT_TRUE(top->Find<Control>("screen/slots/0")->visible);
+    EXPECT_TRUE(top->Find<Control>("screen/slots/1")->visible);
+    EXPECT_FALSE(top->Find<Control>("screen/slots/2")->visible) << "as many shown as the count says";
+    EXPECT_TRUE(top->Find<Control>("screen/slots/0")->Child(0).visible) << "no value: as the document gives it";
+    EXPECT_FALSE(top->Find<Control>("screen/slots/1")->Child(0).visible);
+    EXPECT_EQ(slot->region, (Rect2{296.0f, 0.0f, 44.0f, 44.0f})) << "slots.2.region is named, but under its own index's name only";
+    EXPECT_EQ(top->Find<Control>("screen/slots/2")->offsets.left, 128.0f) << "two steps from the first";
+
+    values.Set("slots.2.frame", Rect2{0.0f, 0.0f, 8.0f, 8.0f});
+    values.Set("slots", 3.0);
+    binds.Apply(values);
+    EXPECT_EQ(slot->region, (Rect2{0.0f, 0.0f, 8.0f, 8.0f}));
+    EXPECT_TRUE(top->Find<Control>("screen/slots/2")->visible);
+
+    values.Clear();
+    binds.Apply(values);
+    EXPECT_EQ(coins->offsets.left, 0.0f) << "a value no longer published: back to the document's";
+    EXPECT_EQ(amount->number, 0);
+    EXPECT_EQ(slot->region, (Rect2{296.0f, 0.0f, 44.0f, 44.0f}));
+    EXPECT_EQ(drawn, 0) << "a step runs only as its control draws";
+}
+
+TEST(UiSceneDocument, PartsAndBindsThatCannotBeUsedSayWhere) {
+    const auto refused = [](std::string_view json) -> std::string {
+        try {
+            ParseSceneDocument(json);
+        } catch (const std::runtime_error &error) {
+            return error.what();
+        }
+        return "accepted";
+    };
+    EXPECT_EQ(refused(R"({"id": "t:p1", "root": {"type": "scene", "scene": "t:none"}})"), "root.scene: no ui_scene is called t:none");
+    EXPECT_EQ(refused(R"({"id": "t:p2", "root": {"type": "control", "bind": {"region": "r"}}})"), "root.bind.region: is not a property a Control binds");
+    EXPECT_EQ(refused(R"({"id": "t:p3", "root": {"type": "control", "repeat": {"over": "a", "max": 0}}})"), "root.repeat.max: is not a whole number from 1 to 256");
+    EXPECT_EQ(refused(R"({"id": "t:p5", "root": {"type": "control", "bind": {"alpha": "a", "modulate": "m"}}})"),
+              "root.bind: binds both alpha and modulate, which set the same thing");
+    EXPECT_EQ(refused(R"({"id": "t:p6", "root": {"type": "control", "preset": "center", "size": [4, 4], "bind": {"position": "p"}}})"),
+              "root.bind: binds the place of a control a preset or anchors place: give it a position");
+    EXPECT_EQ(refused(R"({"id": "t:p7", "root": {"type": "sprite_number", "picture": "retail:x", "digits": [0, 0, 8, 8], "number": 1.5}})"),
+              "root.number: is not a whole number");
+    EXPECT_EQ(refused(R"({"id": "t:p4", "root": {"type": "texture_rect", "picture": "retail:x", "call": "loud"}})"),
+              "root.call: can't be loud");
+}
+
+// A part repeated: each copy kept to its own values, and nothing kept to one that isn't in the tree.
+TEST(UiSceneDocument, ARepeatedPartKeepsEachCopyToItsOwnValues) {
+    ParseSceneDocument(R"({ "id": "test:cell", "root": { "type": "control", "name": "cell", "bind": { "position": "at" }, "children": [
+        { "type": "sprite_number", "name": "count", "picture": "retail:perbrd", "digits": [0, 0, 8, 8], "bind": { "number": "count" } } ] } })");
+    const auto scene = ParseSceneDocument(R"({ "id": "test:cells", "root": { "type": "control", "name": "board", "children": [
+        { "type": "scene", "scene": "test:cell", "name": "part", "values": "item", "repeat": { "over": "cells", "max": 2 } } ] } })");
+    RecordingActions actions;
+    SceneBinds       binds;
+    auto             top = BuildScene(*scene, actions, nullptr, &binds);
+    EXPECT_EQ(binds.Size(), 5u) << "a place and a number for each of the two, and the count";
+    ScreenValues values;
+    values.Set("cells.0.item.count", 3.0);
+    values.Set("cells.1.item.count", 7.0);
+    values.Set("cells.1.item.at", Vec2{5.0f, 6.0f});
+    binds.Apply(values);
+    ASSERT_NE(top->Find<SpriteNumber>("board/cells/1/part/cell/count"), nullptr);
+    EXPECT_EQ(top->Find<SpriteNumber>("board/cells/0/part/cell/count")->number, 3);
+    EXPECT_EQ(top->Find<SpriteNumber>("board/cells/1/part/cell/count")->number, 7);
+    EXPECT_EQ(top->Find<Control>("board/cells/1/part/cell")->offsets.left, 5.0f);
+}
+
+// The money board as shipped, against the numbers retail's CommonMoneyBoardDraw drew it with.
+TEST(UiSceneDocument, TheShippedMoneyBoardStandsWhereRetailDrewIt) {
+    const std::filesystem::path path =
+        std::filesystem::path(__FILE__).parent_path().parent_path().parent_path() / "gameplay/ui/scenes/game.money_board.json";
+    std::ifstream    file(path);
+    const auto       scene = ParseSceneDocument(std::string(std::istreambuf_iterator<char>(file), {}));
+    RecordingActions actions;
+    SceneBinds       binds;
+    Root             root;
+    Control         &top = root.Content().AddChild(BuildScene(*scene, actions, nullptr, &binds));
+    ScreenValues     values;
+    values.Set("position", Vec2{355.0f, 288.0f});
+    values.Set("money", 65535.0);
+    values.Set("alpha", 0.5);
+    binds.Apply(values);
+    root.Layout();
+    const auto piece = [&](const char *name, const Rect2 &dest, const Rect2 &source) {
+        auto *picture = top.Find<TextureRect>(std::string("money_board/") + name);
+        ASSERT_NE(picture, nullptr) << name;
+        EXPECT_EQ(picture->GetRect(), dest) << name;
+        EXPECT_EQ(picture->region, source) << name;
+    };
+    piece("left", {355, 290, 0x1A, 0x1B}, {0x160, 0xC0, 0x1A, 0x1C});
+    piece("middle", {355 + 0x1A, 290, 0x2A, 0x1B}, {0x17A, 0xC0, 0x20, 0x1C});
+    piece("right", {355 + 0x44, 290, 0x1A, 0x1B}, {0x19A, 0xC0, 0x1A, 0x1C});
+    auto *amount = top.Find<SpriteNumber>("money_board/amount");
+    ASSERT_NE(amount, nullptr);
+    EXPECT_EQ(amount->GetRect().x, 355.0f + 0x55);
+    EXPECT_EQ(amount->GetRect().y, 296.0f);
+    EXPECT_EQ(amount->digits, (Rect2{0, 0xDC, 12, 12}));
+    EXPECT_EQ(amount->number, 65535);
+    EXPECT_FLOAT_EQ(top.Find<Control>("money_board")->modulate.a, 0.5f);
+}
+
+// Read at start-up: the game's own screens from the copy beside it, a pack's of one refused, and a part before the scene that names it
+// whatever their files' order; two that name each other, neither.
+TEST(UiSceneDocument, PacksCannotChangeTheGamesScreensAndPartsAreReadWhenNamed) {
+    namespace fs = std::filesystem;
+    const fs::path root = dc::test::datafix::TempDir("ui_scene_own");
+    const fs::path scenes = root / "datapacks/mine/gameplay/ui/scenes";
+    fs::create_directories(root / "data");
+    fs::create_directories(scenes);
+    std::ofstream(root / "datapacks/datapacks.json") << R"({"schema_version": 1, "load_order": ["mine"]})";
+    const auto write = [&](const char *file, std::string_view body) {
+        std::ofstream(scenes / file) << R"({"schema_version": 2, "kind": "ui_scene", )" << body << "}";
+    };
+    write("game.mine.json", R"("id": "game:mine", "root": {"type": "control"})");
+    write("mine.a.json", R"("id": "mine:a", "root": {"type": "scene", "scene": "mine:z"})");
+    write("mine.z.json", R"("id": "mine:z", "root": {"type": "control"})");
+    write("mine.loop1.json", R"("id": "mine:loop1", "root": {"type": "scene", "scene": "mine:loop2"})");
+    write("mine.loop2.json", R"("id": "mine:loop2", "root": {"type": "scene", "scene": "mine:loop1"})");
+    struct Cleanup {
+        fs::path root;
+        ~Cleanup() {
+            dc::platform::datapacks::Clear();
+            LoadUiDocuments();
+            std::error_code ignored;
+            fs::remove_all(root, ignored);
+        }
+    } cleanup{root};
+    dc::platform::datapacks::Load(root / "data", {});
+    LoadUiDocuments();
+    EXPECT_EQ(FindScene("game:mine"), nullptr);
+    EXPECT_NE(FindScene("mine:a"), nullptr);
+    EXPECT_NE(FindScene("mine:z"), nullptr);
+    EXPECT_EQ(FindScene("mine:loop1"), nullptr);
+    EXPECT_EQ(FindScene("mine:loop2"), nullptr);
 }
 
 } // namespace

@@ -5,9 +5,13 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <filesystem>
 #include <format>
 #include <map>
+#include <optional>
 #include <ranges>
+#include <set>
 #include <stdexcept>
 #include <utility>
 
@@ -16,6 +20,7 @@
 #include "localize/localize.hpp"
 #include "platform/datapacks.hpp"
 #include "platform/native_config.hpp"
+#include "platform/paths.hpp"
 #include "platform/vfs.hpp"
 #include "quest/framework.hpp"
 #include "ui/node/containers.hpp"
@@ -97,6 +102,14 @@ float Number(const Json &value, const std::string &where) {
         Fail(where, "is not a number");
     }
     return value.get<float>();
+}
+
+int Whole(const Json &value, const std::string &where) {
+    const float number = Number(value, where);
+    if (number != std::floor(number) || std::abs(number) > 16777216.0f) {
+        Fail(where, "is not a whole number");
+    }
+    return static_cast<int>(number);
 }
 
 bool Bool(const Json &value, const std::string &where) {
@@ -392,10 +405,18 @@ std::string Fill(const std::string &text, const std::vector<ArgFn> &args) {
     return out;
 }
 
+std::shared_ptr<const SceneDocument> RequireScene(std::string_view id);
+
+// How deep parts may stand inside parts, so two that name each other are refused rather than built forever.
+constexpr int kDeepestPart = 16;
+
 struct Builder {
     const SceneDocument &scene;
     SceneActions        &actions;
     Control            **focus;
+    SceneBinds          *binds = nullptr; /**< Where a `bind` is kept; none: binds are checked and dropped. */
+    std::string          prefix;          /**< Before each value name a bind takes: a part's values name and a repeat's index. */
+    int                  depth = 0;       /**< Parts this one stands inside. */
 
     std::string Text(const Json &value, const std::string &where) const {
         const std::string name = String(value, where);
@@ -458,6 +479,13 @@ struct Builder {
             {"stone_banner", [] { return std::make_unique<StoneBanner>(); }},
             {"divider", [] { return std::make_unique<RetailDivider>(); }},
             {"menu_hand", [] { return std::make_unique<MenuHand>(); }},
+            {"sprite_number", [] { return std::make_unique<SpriteNumber>(); }},
+            {"game_draw",
+             [] {
+                 auto step = std::make_unique<Control>();
+                 step->mouse_filter = MouseFilter::Ignore;
+                 return step;
+             }},
         };
         const auto found = kTypes.find(type);
         if (found == kTypes.end()) {
@@ -550,6 +578,10 @@ struct Builder {
         }
     }
 
+    static SpriteCall CallAt(const Json &value, const std::string &where) {
+        return Named<SpriteCall>(value, where, {{"menu", SpriteCall::Menu}, {"menu_coloured", SpriteCall::MenuColoured}, {"plain", SpriteCall::Plain}});
+    }
+
     HAlign AlignAt(const Json &value, const std::string &where) const {
         return Named<HAlign>(value, where, {{"left", HAlign::Left}, {"center", HAlign::Center}, {"right", HAlign::Right}});
     }
@@ -584,6 +616,35 @@ struct Builder {
             }
             if (const Json *expand = Optional(node, "expand")) {
                 picture->expand = Bool(*expand, where + ".expand");
+            }
+            if (const Json *call = Optional(node, "call")) {
+                picture->sprite_call = CallAt(*call, where + ".call");
+            }
+            if (const Json *flip = Optional(node, "flip")) {
+                if (!flip->is_array()) {
+                    Fail(where + ".flip", "is not a list of h and v");
+                }
+                for (std::size_t i = 0; i < flip->size(); i++) {
+                    const bool h = Named<bool>((*flip)[i], std::format("{}.flip[{}]", where, i), {{"h", true}, {"v", false}});
+                    (h ? picture->flip_h : picture->flip_v) = true;
+                }
+            }
+        } else if (auto *digits = dynamic_cast<SpriteNumber *>(&control)) {
+            digits->picture = PictureAt(Member(node, "picture", where), where + ".picture");
+            digits->digits = RectAt(Member(node, "digits", where), where + ".digits");
+            if (const Json *overlap = Optional(node, "overlap")) {
+                digits->overlap = Whole(*overlap, where + ".overlap");
+            }
+            if (const Json *drawn = Optional(node, "rows")) {
+                const auto rows = Numbers<2>(*drawn, where + ".rows");
+                digits->clip_top = rows[0];
+                digits->clip_bottom = rows[1];
+            }
+            if (const Json *call = Optional(node, "call")) {
+                digits->sprite_call = CallAt(*call, where + ".call");
+            }
+            if (const Json *number = Optional(node, "number")) {
+                digits->number = Whole(*number, where + ".number");
             }
         } else if (auto *patch = dynamic_cast<NinePatchRect *>(&control)) {
             patch->texture = PictureAt(Member(node, "picture", where), where + ".picture");
@@ -696,12 +757,159 @@ struct Builder {
         (void)type;
     }
 
+    // Another scene placed here (a part: the money board, a help window), its values under this one's `values` name.
+    std::unique_ptr<Control> Part(const Json &node, const std::string &where) const {
+        const std::string id = String(Member(node, "scene", where), where + ".scene");
+        if (depth >= kDeepestPart) {
+            Fail(where + ".scene", std::format("{} stands inside {} parts: do two parts name each other?", id, kDeepestPart));
+        }
+        const std::shared_ptr<const SceneDocument> part = RequireScene(id);
+        if (part == nullptr) {
+            Fail(where + ".scene", std::format("no ui_scene is called {}", id));
+        }
+        auto holder = std::make_unique<Control>();
+        holder->mouse_filter = MouseFilter::Ignore;
+        std::string inner = prefix;
+        if (const Json *values = Optional(node, "values")) {
+            inner += String(*values, where + ".values") + ".";
+        }
+        Builder sub{.scene = *part, .actions = actions, .focus = focus, .binds = binds, .prefix = std::move(inner), .depth = depth + 1};
+        if (const auto theme = g_themes.find(part->theme); theme != g_themes.end()) {
+            holder->theme = theme->second;
+        }
+        // Its own document's read said what it holds that isn't known; not finished, this one says nothing.
+        const native_config::Parsing again(id);
+        holder->AddChild(sub.Build(part->root, std::format("{} ({}).root", where, id)));
+        return holder;
+    }
+
+    // A control built `max` times, the i-th `step` times i from the first and its values under "<over>.<i>."; as many shown as the value
+    // `over` says (all of them where it's unset). Each stands in a holder named for its index, under one named as `over`: "slots/2/slot".
+    std::unique_ptr<Control> Repeat(const Json &node, const Json &repeat, const std::string &where) const {
+        if (!repeat.is_object()) {
+            Fail(where + ".repeat", "is not an object (over, max, step)");
+        }
+        native_config::NoteUnknown(repeat, {"over", "max", "step"}, where + ".repeat.");
+        const std::string over = String(Member(repeat, "over", where + ".repeat"), where + ".repeat.over");
+        const float       max = Number(Member(repeat, "max", where + ".repeat"), where + ".repeat.max");
+        if (max < 1.0f || max > 256.0f || max != std::floor(max)) {
+            Fail(where + ".repeat.max", "is not a whole number from 1 to 256");
+        }
+        const Vec2 step = Optional(repeat, "step") != nullptr ? VecAt(repeat["step"], where + ".repeat.step") : Vec2{};
+        Json       one = node;
+        one.erase("repeat");
+        auto all = std::make_unique<Control>();
+        all->mouse_filter = MouseFilter::Ignore;
+        all->SetName(over);
+        std::vector<Control *> each;
+        for (int i = 0; i < static_cast<int>(max); i++) {
+            auto holder = std::make_unique<Control>();
+            holder->mouse_filter = MouseFilter::Ignore;
+            holder->SetName(std::to_string(i));
+            holder->SetPlace({step.x * static_cast<float>(i), step.y * static_cast<float>(i)}, {});
+            Builder sub = *this;
+            sub.prefix = std::format("{}{}.{}.", prefix, over, i);
+            // What the first holds that isn't known is said once, not for each.
+            std::optional<native_config::Parsing> again;
+            if (i > 0) {
+                again.emplace(native_config::Current());
+            }
+            holder->AddChild(sub.Build(one, std::format("{}[{}]", where, i)));
+            each.push_back(&all->AddChild(std::move(holder)));
+        }
+        if (binds != nullptr) {
+            binds->Add([count_name = prefix + over, each = std::move(each)](const ScreenValues &values) {
+                const ScreenValue *value = values.Get(count_name);
+                const double      *count = value != nullptr ? std::get_if<double>(value) : nullptr;
+                for (std::size_t i = 0; i < each.size(); i++) {
+                    each[i]->visible = count == nullptr || static_cast<double>(i) < *count;
+                }
+            });
+        }
+        return all;
+    }
+
+    // A control's properties kept to the screen's values by name; one with no value (or one of another kind) keeps what the document gave it.
+    void Bind(Control &control, const Json &bind, const std::string &where) const {
+        if (!bind.is_object()) {
+            Fail(where, "is not an object of properties and value names");
+        }
+        for (const auto &[one, other] : {std::pair{"alpha", "modulate"}, std::pair{"position", "rect"}}) {
+            if (bind.contains(one) && bind.contains(other)) {
+                Fail(where, std::format("binds both {} and {}, which set the same thing", one, other));
+            }
+        }
+        if ((bind.contains("position") || bind.contains("rect")) && control.anchors != Anchors{}) {
+            Fail(where, "binds the place of a control a preset or anchors place: give it a position");
+        }
+        for (const auto &[property, value] : bind.items()) {
+            const std::string at = where + "." + property;
+            const std::string name = prefix + String(value, at);
+            BindOne(control, property, name, at);
+        }
+    }
+
+    template <typename T, typename Set>
+    void Keep(const std::string &name, T given, Set set) const {
+        if (binds != nullptr) {
+            binds->Add([name, given = std::move(given), set](const ScreenValues &values) {
+                const ScreenValue *value = values.Get(name);
+                const T           *got = value != nullptr ? std::get_if<T>(value) : nullptr;
+                set(got != nullptr ? *got : given);
+            });
+        }
+    }
+
+    void BindOne(Control &control, const std::string &property, const std::string &name, const std::string &where) const {
+        Control *c = &control;
+        const auto size_of = [c] { return Vec2{c->offsets.right - c->offsets.left, c->offsets.bottom - c->offsets.top}; };
+        if (property == "visible") {
+            Keep<bool>(name, c->visible, [c](bool on) { c->visible = on; });
+        } else if (property == "position") {
+            Keep<Vec2>(name, Vec2{c->offsets.left, c->offsets.top}, [c, size_of](Vec2 at) { c->SetPlace(at, size_of()); });
+        } else if (property == "rect") {
+            const Vec2 size = size_of();
+            Keep<Rect2>(name, Rect2{c->offsets.left, c->offsets.top, size.x, size.y}, [c](const Rect2 &rect) { c->SetPlace({rect.x, rect.y}, {rect.w, rect.h}); });
+        } else if (property == "alpha") {
+            Keep<double>(name, static_cast<double>(c->modulate.a), [c](double alpha) { c->modulate.a = static_cast<float>(alpha); });
+        } else if (property == "modulate") {
+            Keep<Color>(name, c->modulate, [c](const Color &colour) { c->modulate = colour; });
+        } else if (property == "draw") {
+            auto step = std::make_shared<ScreenStep>();
+            c->draw.Connect([step](Canvas &canvas, const Color &tree) {
+                if (*step) {
+                    (*step)(canvas, tree);
+                }
+            });
+            Keep<ScreenStep>(name, ScreenStep{}, [step](const ScreenStep &given) { *step = given; });
+        } else if (auto *picture = dynamic_cast<TextureRect *>(c); picture != nullptr && property == "region") {
+            Keep<Rect2>(name, picture->region, [picture](const Rect2 &region) { picture->region = region; });
+        } else if (picture != nullptr && property == "picture") {
+            Keep<TextureRef>(name, picture->texture, [picture](const TextureRef &texture) { picture->texture = texture; });
+        } else if (picture != nullptr && property == "flip_h") {
+            Keep<bool>(name, picture->flip_h, [picture](bool on) { picture->flip_h = on; });
+        } else if (picture != nullptr && property == "flip_v") {
+            Keep<bool>(name, picture->flip_v, [picture](bool on) { picture->flip_v = on; });
+        } else if (auto *digits = dynamic_cast<SpriteNumber *>(c); digits != nullptr && property == "number") {
+            Keep<double>(name, static_cast<double>(digits->number), [digits](double number) { digits->number = static_cast<int>(number); });
+        } else if (digits != nullptr && property == "picture") {
+            Keep<TextureRef>(name, digits->picture, [digits](const TextureRef &texture) { digits->picture = texture; });
+        } else if (auto *label = dynamic_cast<Label *>(c); label != nullptr && property == "text") {
+            Keep<std::string>(name, label->Text(), [label](const std::string &text) {
+                if (label->Text() != text) {
+                    label->SetText(text);
+                }
+            });
+        } else {
+            Fail(where, std::format("is not a property a {} binds", c->ThemeType()));
+        }
+    }
+
     std::unique_ptr<Control> Build(const Json &node, const std::string &where) const {
         if (!node.is_object()) {
             Fail(where, "is not a control (an object with a type)");
         }
-        const std::string        type = String(Member(node, "type", where), where + ".type");
-        std::unique_ptr<Control> control = Make(type, where);
+        const std::string type = String(Member(node, "type", where), where + ".type");
         native_config::NoteUnknown(
             node,
             {"type",          "name",        "children",  "preset",       "size",     "offset",       "position", "anchors",  "offsets",
@@ -709,8 +917,14 @@ struct Builder {
              "focus",         "focused",     "mouse",     "looks",        "text",     "align",        "valign",   "autowrap", "line_spacing",
              "picture",       "region",      "stretch",   "expand",       "patch",    "draw_center",  "color",    "preset",   "min",
              "max",           "value",       "vertical",  "items",        "select",   "columns",      "follow_focus", "plate",  "hand_offset",
-             "disabled",      "on_pressed",  "args"},
+             "disabled",      "on_pressed",  "args",     "bind",     "repeat",       "scene",    "values",   "digits",
+             "overlap",       "rows",        "call",      "flip",         "number"},
             where + ".");
+        if (const Json *repeat = Optional(node, "repeat")) {
+            // Before the control is made: a part's binds are kept as it's built, and would outlive one built only to be dropped.
+            return Repeat(node, *repeat, where);
+        }
+        std::unique_ptr<Control> control = type == "scene" ? Part(node, where) : Make(type, where);
         if (const Json *name = Optional(node, "name")) {
             control->SetName(String(*name, where + ".name"));
         }
@@ -742,7 +956,12 @@ struct Builder {
             ApplyLooks(control->Overrides(), control->theme_type_variation.empty() ? control->ThemeType() : control->theme_type_variation, *looks,
                        where + ".looks");
         }
-        Properties(*control, type, node, where);
+        if (type != "scene") {
+            Properties(*control, type, node, where);
+        }
+        if (const Json *bind = Optional(node, "bind")) {
+            Bind(*control, *bind, where + ".bind");
+        }
         if (focus != nullptr && Optional(node, "focused") != nullptr && Bool(node["focused"], where + ".focused")) {
             *focus = control.get();
         }
@@ -867,6 +1086,13 @@ void ParseTheme(const Json &document) {
     g_themes.insert_or_assign(id, std::move(theme));
 }
 
+// The game's own screens (IDs game:...): read from the game's own copy alone (native_config::ReadOwn); what a pack may change on them
+// waits for the enhanced theme (S5).
+bool OwnScene(std::string_view name) {
+    const std::string key = vfs::FoldKey(name);
+    return key.starts_with("game.") && key != "game.json";
+}
+
 // Each file name once, the data's and every active pack's, the highest-priority pack's first.
 std::vector<std::string> Files(std::string_view folder) {
     std::map<std::string, std::string> files;
@@ -884,11 +1110,54 @@ std::vector<std::string> Files(std::string_view folder) {
             }
         }
     }
+    // The game's own screens, shipped beside it (native_config::ReadOwn).
+    std::error_code error;
+    for (std::filesystem::directory_iterator it(PathsExecutable().parent_path() / "assets" / folder, error), end; !error && it != end;
+         it.increment(error)) {
+        const std::string name = it->path().filename().string();
+        std::error_code   unknown;
+        if (it->is_regular_file(unknown) && OwnScene(name) && vfs::FoldKey(name).ends_with(".json")) {
+            files.try_emplace(vfs::FoldKey(name), name);
+        }
+    }
     std::vector<std::string> out;
     for (std::string &name : std::views::values(files)) {
         out.push_back(std::move(name));
     }
     return out;
+}
+
+// The scene files tried while the documents are read, so one a part names is read when it's first named and never twice.
+bool                            g_loading = false;
+std::set<std::string, std::less<>> g_tried;
+
+void LoadSceneFile(const std::string &name) {
+    if (!g_tried.insert(vfs::FoldKey(name)).second) {
+        return;
+    }
+    const auto use = [&](const Json &document) {
+        const std::string id = String(Member(document, "id", "document"), "id");
+        if (vfs::FoldKey(name) != vfs::FoldKey(KeyId(id) + ".json")) {
+            Fail("id", std::format("{} belongs in {}.json", id, KeyId(id)));
+        }
+        AddScene(ParseScene(document));
+    };
+    const std::string path = std::format("ui/scenes/{}", name);
+    if (OwnScene(name)) {
+        native_config::ReadOwn(path, kSceneKind, use, "packs can't change the game's own screens (game:...) yet");
+    } else {
+        native_config::Read(path, kSceneKind, use);
+    }
+}
+
+std::shared_ptr<const SceneDocument> RequireScene(std::string_view id) {
+    if (std::shared_ptr<const SceneDocument> found = FindScene(id)) {
+        return found;
+    }
+    if (g_loading) {
+        LoadSceneFile(KeyId(id) + ".json");
+    }
+    return FindScene(id);
 }
 
 } // namespace
@@ -911,12 +1180,12 @@ void LoadUiDocuments() {
             ParseTheme(document);
         });
     }
+    g_loading = true;
     for (const std::string &name : Files(kScenes)) {
-        native_config::Read(std::format("ui/scenes/{}", name), kSceneKind, [&](const Json &document) {
-            named_for(document, name);
-            AddScene(ParseScene(document));
-        });
+        LoadSceneFile(name);
     }
+    g_loading = false;
+    g_tried.clear();
 }
 
 std::shared_ptr<const SceneDocument> FindScene(std::string_view id) {
@@ -947,8 +1216,8 @@ bool HudShows(const SceneDocument &scene, HudPlace place) {
     return progress != nullptr && std::ranges::find(scene.when_stages, progress->stage) != scene.when_stages.end();
 }
 
-std::unique_ptr<Control> BuildScene(const SceneDocument &scene, SceneActions &actions, Control **focus) {
-    const Builder            builder{.scene = scene, .actions = actions, .focus = focus};
+std::unique_ptr<Control> BuildScene(const SceneDocument &scene, SceneActions &actions, Control **focus, SceneBinds *binds) {
+    const Builder            builder{.scene = scene, .actions = actions, .focus = focus, .binds = binds};
     std::unique_ptr<Control> top = std::make_unique<Control>();
     top->SetAnchorsPreset(LayoutPreset::FullRect);
     top->mouse_filter = MouseFilter::Ignore;
