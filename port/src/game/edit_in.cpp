@@ -48,6 +48,7 @@
 #include "mathutil.hpp"
 #include "mds.hpp"
 #include "menu_misc.hpp"
+#include "menu_tree.hpp"
 #include "mglib.hpp"
 #include "npcharacter.hpp"
 #include "objanime.hpp"
@@ -1121,7 +1122,6 @@ void MainDraw() {
             fade.y = 0;
             fade.width = 0x2800;
             fade.height = SCREEN_HALF_HEIGHT * 16;
-            MGFillBox(fade, 0, 0, 0, 0x40);
             setbilinear(0);
             CRect_i_ place;
             CRect_i_ texel;
@@ -1133,8 +1133,10 @@ void MainDraw() {
             place.y = SCREEN_HALF_HEIGHT - 20;
             place.width = 0x80;
             place.height = 0x28;
-            sceVif1Packet *packet = GetVif1Packet();
-            set2DSprite(packet, pause, place, texel, 0x80);
+            DrawMenuTree([&](ui::node::Control &parent) {
+                AddMenuBox(parent, fade, 0, 0, 0, 0x40);
+                AddMenuSpritePlain(parent, pause, place, texel, 0x80);
+            });
         }
     }
 

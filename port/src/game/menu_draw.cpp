@@ -896,16 +896,15 @@ int AddMenuNumberColoured(ui::node::Control &parent, int number, int x, int y, c
 
 void AddMenuBox(ui::node::Control &parent, const CRect_i_ &field, unsigned char r, unsigned char g, unsigned char b, unsigned char a) {
     // A box of negative size, which retail's fill box still draws (a column back from its edge: the dungeon's experience bar's first
-    // points), goes to it as it is; a control has no negative size.
-    if (field.width < 0 || field.height < 0) {
+    // points), goes to it as it is; a control has no negative size. So does one not at whole pixels and rows (sixteenths, eight a row).
+    if (field.width < 0 || field.height < 0 || field.x % 16 != 0 || field.width % 16 != 0 || field.y % 8 != 0 || field.height % 8 != 0) {
         AddMenuDraw(parent, [field, r, g, b, a] { MGFillBox(field, r, g, b, a); });
         return;
     }
     auto &fill = parent.Add<ui::node::ColorRect>(ui::node::Color{static_cast<float>(r) / 255.0f, static_cast<float>(g) / 255.0f,
                                                                  static_cast<float>(b) / 255.0f, static_cast<float>(a) / 128.0f});
     fill.box = true;
-    fill.SetPlace({static_cast<float>(field.x / 16), static_cast<float>(field.y / 16 * 2)},
-                  {static_cast<float>(field.width / 16), static_cast<float>(field.height / 16 * 2)});
+    fill.SetPlace({static_cast<float>(field.x / 16), static_cast<float>(field.y / 8)}, {static_cast<float>(field.width / 16), static_cast<float>(field.height / 8)});
 }
 
 void AddMenuGradation(ui::node::Control &parent, const CRect_i_ &rect, const spRGBA &top_left, const spRGBA &top_right, const spRGBA &bottom_left,
@@ -1040,38 +1039,39 @@ void FadeTexX(int left_x, int left_width, int right_x, int right_width, char *na
     texa.AEM = 1;
     texa.TA0 = 0x80;
     MGSetGsTEXA(&texa);
-    right.r = right.g = right.b = 0x40;
-    left.r = left.g = left.b = 0x40;
+    DrawMenuTree([&](ui::node::Control &parent) {
+        right.r = right.g = right.b = 0x40;
+        left.r = left.g = left.b = 0x40;
 
-    if (left_width != 0) {
-        right.a = 0x80;
+        if (left_width != 0) {
+            right.a = 0x80;
+            left.a = 0x80;
+            AddMenuSprite(parent, &texture, CRect_i_(0, 0, left_x, SCREEN_HEIGHT), CRect_i_(0, 0, left_x, (SCREEN_HEIGHT - 1))).shade = ui::node::Corners{MenuColour(left), MenuColour(right), MenuColour(left), MenuColour(right)};
+        }
+
         left.a = 0x80;
-        set2DSprite(GetVif1Packet(), &texture, CRect_i_(0, 0, left_x, SCREEN_HEIGHT), CRect_i_(0, 0, left_x, (SCREEN_HEIGHT - 1)), &left, &right, &left, &right, 1);
-    }
+        right.a = 0;
 
-    left.a = 0x80;
-    right.a = 0;
+        if (dim == 1) {
+            right.a = 0x40;
+        }
 
-    if (dim == 1) {
-        right.a = 0x40;
-    }
-
-    set2DSprite(GetVif1Packet(), &texture, CRect_i_(left_x, 0, left_width, SCREEN_HEIGHT), CRect_i_(left_x, 0, left_width, (SCREEN_HEIGHT - 1)), &left, &right, &left, &right, 1);
-    left.a = 0;
-    right.a = 0x80;
-
-    if (dim == 1) {
-        left.a = 0x40;
-    }
-
-    set2DSprite(GetVif1Packet(), &texture, CRect_i_(right_x, 0, right_width, SCREEN_HEIGHT), CRect_i_(right_x, 0, right_width, (SCREEN_HEIGHT - 1)), &left, &right, &left, &right, 1);
-
-    if (right_width != 0) {
+        AddMenuSprite(parent, &texture, CRect_i_(left_x, 0, left_width, SCREEN_HEIGHT), CRect_i_(left_x, 0, left_width, (SCREEN_HEIGHT - 1))).shade = ui::node::Corners{MenuColour(left), MenuColour(right), MenuColour(left), MenuColour(right)};
+        left.a = 0;
         right.a = 0x80;
-        left.a = 0x80;
-        set2DSprite(GetVif1Packet(), &texture, CRect_i_(right_x + right_width, 0, 0x280 - right_x - right_width, SCREEN_HEIGHT), CRect_i_(right_x + right_width, 0, 0x280 - right_x - right_width, (SCREEN_HEIGHT - 1)), &left, &right, &left, &right, 1);
-    }
 
+        if (dim == 1) {
+            left.a = 0x40;
+        }
+
+        AddMenuSprite(parent, &texture, CRect_i_(right_x, 0, right_width, SCREEN_HEIGHT), CRect_i_(right_x, 0, right_width, (SCREEN_HEIGHT - 1))).shade = ui::node::Corners{MenuColour(left), MenuColour(right), MenuColour(left), MenuColour(right)};
+
+        if (right_width != 0) {
+            right.a = 0x80;
+            left.a = 0x80;
+            AddMenuSprite(parent, &texture, CRect_i_(right_x + right_width, 0, 0x280 - right_x - right_width, SCREEN_HEIGHT), CRect_i_(right_x + right_width, 0, 0x280 - right_x - right_width, (SCREEN_HEIGHT - 1))).shade = ui::node::Corners{MenuColour(left), MenuColour(right), MenuColour(left), MenuColour(right)};
+        }
+    });
     MGSetGsTEXA(nullptr);
 }
 
@@ -2613,8 +2613,6 @@ int IsEnableTrushThrow(int item_no) {
     return enable ? 1 : 0;
 }
 
-namespace {
-
 void AddCommonMoneyBoard(ui::node::Control &parent, int x, int y, int money, int alpha) {
     const int top = y + 2;
 
@@ -2624,8 +2622,6 @@ void AddCommonMoneyBoard(ui::node::Control &parent, int x, int y, int money, int
     RECT digits = {0, 0xDC, 12, 12};
     AddMenuNumber(parent, money, x + 0x55, y + 8, PerBoardTex, digits, 0, alpha);
 }
-
-} // namespace
 
 void CommonMoneyBoardDraw(int x, int y, int money, int alpha) {
     DrawMenuTree([&](ui::node::Control &parent) { AddCommonMoneyBoard(parent, x, y, money, alpha); });
@@ -3181,13 +3177,16 @@ int ItemDataToHaveCopy(int item_no) {
     return vol;
 }
 
-void DrawFullSizePicture(CTexture *texture, int x, int y, int alpha) {
+void AddFullSizePicture(ui::node::Control &parent, CTexture *texture, int x, int y, int alpha) {
     if (texture == nullptr) {
         return;
     }
     // PAL artwork has 448 rows; the renderer expands full-screen sprites to the viewport.
-    DrawMenu2DSprite(texture, CRect_i_(x, y, MenuDispRc.width, MenuDispRc.height),
-                     CRect_i_(0, 0, 640, 448), alpha);
+    AddMenuSprite(parent, texture, CRect_i_(x, y, MenuDispRc.width, MenuDispRc.height), CRect_i_(0, 0, 640, 448)).modulate.a = MenuAlpha(alpha);
+}
+
+void DrawFullSizePicture(CTexture *texture, int x, int y, int alpha) {
+    DrawMenuTree([&](ui::node::Control &parent) { AddFullSizePicture(parent, texture, x, y, alpha); });
 }
 
 void AddPersonalBoardCells(ui::node::Control &parent, int mark, int x, int y, int top, int bottom, CTexture *texture, int alpha) {

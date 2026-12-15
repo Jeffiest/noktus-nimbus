@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "battlemenu/internal.hpp"
+#include "menu_tree.hpp"
 #include "ui/node/render_canvas.hpp"
 #include "ui/node/retail.hpp"
 #include "ui/node/root.hpp"
@@ -155,10 +156,13 @@ void WeaponNameDrawPort(int y, int selected_only, int alpha) {
             sceGsTexa texa = mgTexa;
             texa.AEM = 1;
             texa.TA0 = 0x80;
-            MGSetGsTEXA(&texa);
             CRect_i_ rect(0, 0x14A, 0x104, 0x76);
-            set2DSprite(GetVif1Packet(), frame, rect, rect, 0x40, 0x40, 0x40, alpha);
-            MGSetGsTEXA(nullptr);
+            // The picture drawn darkened through the plain call, its own alpha not taken (TCC off) under the GS's TEXA as retail set it.
+            DrawMenuTree([&](ui::node::Control &parent) {
+                AddMenuDraw(parent, [texa]() mutable { MGSetGsTEXA(&texa); });
+                AddMenuSpritePlain(parent, frame, rect, rect, alpha).modulate = MenuGrey(0x40, alpha);
+                AddMenuDraw(parent, [] { MGSetGsTEXA(nullptr); });
+            });
         }
     }
 }
@@ -187,8 +191,9 @@ void DrawWeaponTagBoardPort(int x, int y, WEAPON_HAVE *weapon, int build, int we
             brightness = 64;
         }
         const int top = tag * 0xAA;
-        DrawMenu2DSprite(WepStatus, CRect_i_(x, y, 0xD4, 0xAA), CRect_i_(0, top, 0xD4, 0xAA),
-                         brightness, brightness, brightness, alpha);
+        DrawMenuTree([&](ui::node::Control &parent) {
+            AddMenuSpriteColoured(parent, WepStatus, CRect_i_(x, y, 0xD4, 0xAA), CRect_i_(0, top, 0xD4, 0xAA), brightness, brightness, brightness, alpha);
+        });
         tag += step;
     }
 
@@ -595,7 +600,9 @@ void PortDrawAallWeapon(int x, int y, float depth, CCharacter *model,
     setbilinear(0);
 
     if (equipped != 0) {
-        DrawMenu2DSprite(WepStatus, CRect_i_(x + 10, y - 0x15, 0x40, 0x17), CRect_i_(0xD4, 0x141, 0x40, 0x17), alpha);
+        DrawMenuTree([&](ui::node::Control &parent) {
+            AddMenuSprite(parent, WepStatus, CRect_i_(x + 10, y - 0x15, 0x40, 0x17), CRect_i_(0xD4, 0x141, 0x40, 0x17)).modulate.a = MenuAlpha(alpha);
+        });
     }
 
     WeaponStarDraw(x + 4, y + 0x3C, weapon, alpha);
@@ -696,9 +703,11 @@ void PortBtlWeaponDraw(int x, float depth, int chara, int alpha) {
                 if (is_equipped != 0) {
                     MenuTextureReload(MenuShadowReadBlock);
                     constexpr const char *shadows[6] = {"kagetoan", "kagesyao", "kagegoro", "kageruby", "kageunga", "kageozu"};
-                    DrawMenu2DSprite(TexManager.GetTexture(const_cast<char *>(shadows[static_cast<int>(WepMenu.chara)]), -1),
-                                     CRect_i_(x + 0x24, 0x96, 0x64, 0x63),
-                                     CRect_i_(0, 0, 0x64, 0x64), draw_alpha * 9 / 40);
+                    DrawMenuTree([&](ui::node::Control &parent) {
+                        AddMenuSprite(parent, TexManager.GetTexture(const_cast<char *>(shadows[static_cast<int>(WepMenu.chara)]), -1),
+                                      CRect_i_(x + 0x24, 0x96, 0x64, 0x63), CRect_i_(0, 0, 0x64, 0x64))
+                            .modulate.a = MenuAlpha(static_cast<unsigned char>(draw_alpha * 9 / 40));
+                    });
                     MenuTextureReload(MenuExtendReadBlock);
                 }
 
@@ -814,8 +823,10 @@ void PortWeaponMenuDraw() {
                         face_u = 0x8C;
                     }
 
-                    DrawMenu2DSprite(face, CRect_i_(SysChara[i].x, 0xE, 0x64, 0x64),
-                                     CRect_i_(face_u, face_v, 0x6A, 0x6A), alpha, alpha, alpha, alpha);
+                    DrawMenuTree([&](ui::node::Control &parent) {
+                        AddMenuSpriteColoured(parent, face, CRect_i_(SysChara[i].x, 0xE, 0x64, 0x64), CRect_i_(face_u, face_v, 0x6A, 0x6A), alpha, alpha,
+                                              alpha, alpha);
+                    });
                 }
             }
 
@@ -832,9 +843,11 @@ void PortWeaponMenuDraw() {
                 if (arrow_ct % 50 < 30) {
                     const int step = (arrow_ct % 30) / 10 * 2;
                     CRect_i_  arrow(0x60, 0x68, 10, 0x18);
-                    DrawMenu2DSprite(BtStatus, CRect_i_(0x102 - step, 0x48, arrow.width, arrow.height), arrow, arrow_alpha);
-                    arrow.x += arrow.width;
-                    DrawMenu2DSprite(BtStatus, CRect_i_(step + 0x174, 0x48, arrow.width, arrow.height), arrow, arrow_alpha);
+                    DrawMenuTree([&](ui::node::Control &parent) {
+                        AddMenuSprite(parent, BtStatus, CRect_i_(0x102 - step, 0x48, arrow.width, arrow.height), arrow).modulate.a = MenuAlpha(arrow_alpha);
+                        arrow.x += arrow.width;
+                        AddMenuSprite(parent, BtStatus, CRect_i_(step + 0x174, 0x48, arrow.width, arrow.height), arrow).modulate.a = MenuAlpha(arrow_alpha);
+                    });
                 }
             }
             break;

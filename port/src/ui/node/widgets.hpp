@@ -24,7 +24,7 @@ public:
     Color color;
     /** A colour at each corner, times the modulate, shading between them (Canvas::DrawRectShaded), in place of `color`; none: flat. */
     std::optional<Corners> shade;
-    /** Filled as retail's fill box fills (Canvas::DrawRectBox), in whole field rows. */
+    /** Filled as retail's fill box fills (Canvas::DrawRectBox), at whole pixels and rows. */
     bool box = false;
 
 protected:

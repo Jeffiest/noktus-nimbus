@@ -23,6 +23,7 @@
 #include "menu_manual.hpp"
 #include "menu_misc.hpp"
 #include "menu_save.hpp"
+#include "menu_tree.hpp"
 #include "menuitemstep.hpp"
 #include "platform/input.hpp"
 #include "savedata.hpp"
@@ -1053,22 +1054,24 @@ void AnalyzeBackDraw(int alpha, int brightness) {
     int x = (AnalyzeBackBlockCnt / 5) - 0x36;
     int y = 0x3C;
 
-    for (int column = 0; column < 0xD; column++, x += 0x36, y = 0x3C) {
-        for (int row = 0; row < 5; row++, y += 0x36) {
-            int bottom = 0x36;
-            int top = 0;
+    DrawMenuTree([&](ui::node::Control &parent) {
+        for (int column = 0; column < 0xD; column++, x += 0x36, y = 0x3C) {
+            for (int row = 0; row < 5; row++, y += 0x36) {
+                int bottom = 0x36;
+                int top = 0;
 
-            if (y < 0x50) {
-                top = 0x50 - y;
+                if (y < 0x50) {
+                    top = 0x50 - y;
+                }
+
+                if (y + 0x36 > 0x130) {
+                    bottom = 0x130 - y;
+                }
+
+                AddMenuSpriteColoured(parent, AnaBar, CRect_i_(x, y + top, 0x36, bottom - top), CRect_i_(0x36, top, 0x36, bottom - top), brightness, brightness, brightness, alpha);
             }
-
-            if (y + 0x36 > 0x130) {
-                bottom = 0x130 - y;
-            }
-
-            DrawMenu2DSprite(AnaBar, CRect_i_(x, y + top, 0x36, bottom - top), CRect_i_(0x36, top, 0x36, bottom - top), brightness, brightness, brightness, alpha);
         }
-    }
+    });
 }
 
 /**
@@ -1174,75 +1177,83 @@ int AnalyzeBarDraw() {
     int bars_started = 0;
     int x = -0x3D;
 
-    for (int bar = 0; bar < 3; bar++) {
-        x += 0xB5;
+    DrawMenuTree([&](ui::node::Control &parent) {
+        for (int bar = 0; bar < 3; bar++) {
+            x += 0xB5;
 
-        if (bar != bars_started) {
-            break;
-        }
-
-        AnalyzeFill[bar] += 2.0f + (2.0f * static_cast<float>(ButtonAdd));
-        float goal = target[bar];
-
-        if (goal < AnalyzeFill[bar]) {
-            AnalyzeFill[bar] = goal;
-        }
-
-        float fill = AnalyzeFill[bar];
-        float edge = 0.08f * fill;
-
-        if (8.0f < edge) {
-            edge = 8.0f;
-        }
-
-        auto     top = static_cast<int>(306.0f - fill);
-        CRect_i_ bar_destination;
-        CRect_i_ bar_source;
-        bar_source.x = 0;
-        bar_source.y = (bar * 16) + 8;
-        bar_source.width = 0x36;
-        bar_source.height = 7;
-        auto height = static_cast<int>(fill);
-        bar_destination.x = x;
-        bar_destination.y = top;
-        bar_destination.width = 0x36;
-        bar_destination.height = height;
-        DrawMenu2DSprite(AnaBar, bar_destination, bar_source, 0x80);
-        DrawMenu2DSprite(AnaBar, CRect_i_(x, top, 0x36, static_cast<int>(edge)), CRect_i_(0, bar * 16, 0x36, 8), 0x80);
-        edge = 0.1f * AnalyzeFill[bar];
-
-        if (!(AnalyzeFill[bar] <= 0.0f)) {
-            DrawMenu2DSprite(AnaBar, CRect_i_(x + 0x36, static_cast<int>(static_cast<float>(top) + edge), 10, static_cast<int>(static_cast<float>(0x130 - top) - edge)), CRect_i_(0x56, 0x36, 10, 9), 0x80);
-        }
-
-        auto number = static_cast<int>(100.0f * AnalyzeFill[bar] / 144.0f);
-
-        if (percent[bar] < static_cast<float>(number)) {
-            number = static_cast<int>(percent[bar]);
-        }
-
-        int digit_x = x + 0x1B;
-
-        for (int digits = GetNumberKeta(number); digits != 0; digits--, digit_x -= 13) {
-            int digit = number % 10;
-            int u = digit * 13;
-            int v = 0x6F;
-
-            if (digit > 8) {
-                u = 0;
-                v = 0x5E;
+            if (bar != bars_started) {
+                break;
             }
 
-            DrawMenu2DSprite(AnaBar, CRect_i_(digit_x, top - 0x1E, 0x10, 0x18), CRect_i_(u, v, 13, 0x11), 0x8C);
-            number /= 10;
-        }
+            AnalyzeFill[bar] += 2.0f + (2.0f * static_cast<float>(ButtonAdd));
+            float goal = target[bar];
 
-        DrawMenu2DSprite(AnaBar, CRect_i_(x + 0x28, top - 0x1E, 0xF, 0x13), CRect_i_(13, 0x5E, 13, 0x11), 0x80);
+            if (goal < AnalyzeFill[bar]) {
+                AnalyzeFill[bar] = goal;
+            }
 
-        if (0.4f * goal <= AnalyzeFill[bar]) {
-            bars_started++;
+            float fill = AnalyzeFill[bar];
+            float edge = 0.08f * fill;
+
+            if (8.0f < edge) {
+                edge = 8.0f;
+            }
+
+            auto     top = static_cast<int>(306.0f - fill);
+            CRect_i_ bar_destination;
+            CRect_i_ bar_source;
+            bar_source.x = 0;
+            bar_source.y = (bar * 16) + 8;
+            bar_source.width = 0x36;
+            bar_source.height = 7;
+            auto height = static_cast<int>(fill);
+            bar_destination.x = x;
+            bar_destination.y = top;
+            bar_destination.width = 0x36;
+            bar_destination.height = height;
+            AddMenuSprite(parent, AnaBar, bar_destination, bar_source);
+            AddMenuSprite(parent, AnaBar, CRect_i_(x, top, 0x36, static_cast<int>(edge)), CRect_i_(0, bar * 16, 0x36, 8));
+            edge = 0.1f * AnalyzeFill[bar];
+
+            if (!(AnalyzeFill[bar] <= 0.0f)) {
+                const CRect_i_ side(x + 0x36, static_cast<int>(static_cast<float>(top) + edge), 10, static_cast<int>(static_cast<float>(0x130 - top) - edge));
+                // A bar all but empty gives its side a height of -1, which retail's call draws mirrored; a control has no negative size.
+                if (side.height < 0) {
+                    AddMenuDraw(parent, [side] { DrawMenu2DSprite(AnaBar, side, CRect_i_(0x56, 0x36, 10, 9), 0x80); });
+                } else {
+                    AddMenuSprite(parent, AnaBar, side, CRect_i_(0x56, 0x36, 10, 9));
+                }
+            }
+
+            auto number = static_cast<int>(100.0f * AnalyzeFill[bar] / 144.0f);
+
+            if (percent[bar] < static_cast<float>(number)) {
+                number = static_cast<int>(percent[bar]);
+            }
+
+            int digit_x = x + 0x1B;
+
+            for (int digits = GetNumberKeta(number); digits != 0; digits--, digit_x -= 13) {
+                int digit = number % 10;
+                int u = digit * 13;
+                int v = 0x6F;
+
+                if (digit > 8) {
+                    u = 0;
+                    v = 0x5E;
+                }
+
+                AddMenuSprite(parent, AnaBar, CRect_i_(digit_x, top - 0x1E, 0x10, 0x18), CRect_i_(u, v, 13, 0x11)).modulate.a = MenuAlpha(0x8C);
+                number /= 10;
+            }
+
+            AddMenuSprite(parent, AnaBar, CRect_i_(x + 0x28, top - 0x1E, 0xF, 0x13), CRect_i_(13, 0x5E, 13, 0x11));
+
+            if (0.4f * goal <= AnalyzeFill[bar]) {
+                bars_started++;
+            }
         }
-    }
+    });
 
     if (AnalyzeFill[2] == target[2]) {
         return 1;
@@ -1262,10 +1273,12 @@ ui::Rect AnalyzeHeadingRect(int bar) {
  * Draws the analysis page's three bar headings.
  */
 void DrawAnalyzeHeadings() {
-    for (int bar = 0; bar < 3; bar++) {
-        const ui::Rect heading = AnalyzeHeadingRect(bar);
-        DrawMenu2DSprite(Analyze, CRect_i_(heading.x, heading.y, heading.w, heading.h), CRect_i_(0x80, bar * 0x50, 0x7E, 0x50), 0x80);
-    }
+    DrawMenuTree([&](ui::node::Control &parent) {
+        for (int bar = 0; bar < 3; bar++) {
+            const ui::Rect heading = AnalyzeHeadingRect(bar);
+            AddMenuSprite(parent, Analyze, CRect_i_(heading.x, heading.y, heading.w, heading.h), CRect_i_(0x80, bar * 0x50, 0x7E, 0x50));
+        }
+    });
 }
 
 /**
@@ -1314,17 +1327,19 @@ void ToAnalyzeEditDraw() {
         done = AnalyzeBarDraw();
     }
 
-    DrawMenu2DSprite(AnaBar, CRect_i_(0, 0x130, static_cast<int>(bar), 0x18), CRect_i_(0, 0x36, 0x20, 0x18), 0x80);
+    DrawMenuTree([&](ui::node::Control &parent) {
+        AddMenuSprite(parent, AnaBar, CRect_i_(0, 0x130, static_cast<int>(bar), 0x18), CRect_i_(0, 0x36, 0x20, 0x18));
 
-    for (int x = 0x75; static_cast<float>(x) < bar; x += 0xB5) {
-        auto segment_width = static_cast<int>(bar - static_cast<float>(x));
+        for (int x = 0x75; static_cast<float>(x) < bar; x += 0xB5) {
+            auto segment_width = static_cast<int>(bar - static_cast<float>(x));
 
-        if (segment_width > 0x3C) {
-            segment_width = 0x3C;
+            if (segment_width > 0x3C) {
+                segment_width = 0x3C;
+            }
+
+            AddMenuSprite(parent, AnaBar, CRect_i_(x, 0x130, segment_width, 0xF), CRect_i_(0x20, 0x36, 0x36, 0xF));
         }
-
-        DrawMenu2DSprite(AnaBar, CRect_i_(x, 0x130, segment_width, 0xF), CRect_i_(0x20, 0x36, 0x36, 0xF), 0x80);
-    }
+    });
 
     CalMoveFromMenuIcon();
     EdEffectCt++;
@@ -1354,19 +1369,21 @@ void AnalyzeEditDraw() {
     AnalyzeBackDraw(0x80, 0x40);
     DrawAnalyzeHeadings();
     AnalyzeBarDraw();
-    DrawMenu2DSprite(AnaBar, CRect_i_(0, 0x130, 0x280, 0x18), CRect_i_(0, 0x36, 0x20, 0x18), 0x80);
+    DrawMenuTree([&](ui::node::Control &parent) {
+        AddMenuSprite(parent, AnaBar, CRect_i_(0, 0x130, 0x280, 0x18), CRect_i_(0, 0x36, 0x20, 0x18));
 
-    for (int bar = 0, x = 0x75; x < 0x280; bar++, x += 0xB5) {
-        int width = 0x280 - x;
+        for (int bar = 0, x = 0x75; x < 0x280; bar++, x += 0xB5) {
+            int width = 0x280 - x;
 
-        if (width > 0x3C) {
-            width = 0x3C;
+            if (width > 0x3C) {
+                width = 0x3C;
+            }
+
+            if (AnalyzeFill[bar] > 0.0f) {
+                AddMenuSprite(parent, AnaBar, CRect_i_(x, 0x130, width, 0xF), CRect_i_(0x20, 0x36, 0x36, 0xF));
+            }
         }
-
-        if (AnalyzeFill[bar] > 0.0f) {
-            DrawMenu2DSprite(AnaBar, CRect_i_(x, 0x130, width, 0xF), CRect_i_(0x20, 0x36, 0x36, 0xF), 0x80);
-        }
-    }
+    });
 }
 
 /**

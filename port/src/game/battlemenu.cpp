@@ -298,11 +298,13 @@ void DrawDngYesNoDialog(int x, int y, int alpha) {
     CRect_i_ dst(x, y, 0x60, 0x20);
     CRect_i_ src(0, 0, 0x60, 0x20);
 
-    for (int row = 0; row < 2; row++) {
-        DrawMenu2DSprite(BtStatus, dst, src, alpha);
-        dst.y += 0x1C;
-        src.y += 0x20;
-    }
+    DrawMenuTree([&](ui::node::Control &parent) {
+        for (int row = 0; row < 2; row++) {
+            AddMenuSprite(parent, BtStatus, dst, src).modulate.a = MenuAlpha(alpha);
+            dst.y += 0x1C;
+            src.y += 0x20;
+        }
+    });
 }
 
 /**
@@ -1938,23 +1940,6 @@ void DrawWepVolumeDisplay(int x, int y, WEAPON_HAVE *weapon, int alpha) {
     DrawMenuTree([&](ui::node::Control &parent) { AddWepVolumeDisplay(parent, x, y, weapon, alpha); });
 }
 
-namespace {
-
-/**
- * Draws the board a weapon's name sits on.
- */
-void DrawWeaponNameBoard(int x, int y, int width, int alpha, int brightness) {
-    CRect_i_ left(x, y + 1, 0x28, 0x1F);
-    CRect_i_ middle(x + 0x28, y + 1, 0x99, 0x1F);
-    CRect_i_ right(x + 0xAC, y + 1, 0x20, 0x1F);
-
-    DrawMenu2DSprite(WepStatus, left, CRect_i_(0xE0, 0x1A8, 0x28, 0x20), brightness, brightness, brightness, alpha);
-    DrawMenu2DSprite(WepStatus, middle, CRect_i_(0x108, 0x1A8, 0x78, 0x20), brightness, brightness, brightness, alpha);
-    DrawMenu2DSprite(WepStatus, right, CRect_i_(0xD4, 0x1D4, 0x20, 0x20), brightness, brightness, brightness, alpha);
-}
-
-} // namespace
-
 s32 GetWeaponNamePutX(s32 center_x, s32 width) {
     return center_x - (width >> 1);
 }
@@ -1968,101 +1953,6 @@ void SetLinePos(ClsMes *window, int line, int x, int y) {
     if (line >= 0 && line < 10) {
         window->line_pos[line].x = x;
         window->line_pos[line].y = y;
-    }
-}
-
-/**
- * Draws the names of the weapons either side of the cursor as they slide past.
- *
- * Weapons off screen, or hidden by the page's current mode, get the blank message. The window
- * is laid out again whenever a name or level changed, and the name frame is drawn under it while
- * the page is at its top level.
- */
-void WeaponNameDraw(int y, int selected_only, int alpha) {
-    int previous_mes[4];
-    int previous_level[4];
-
-    MenuTextureReload(AtoraNameMes.tex_block);
-    int slot = WepMenu.weapon_slot - 1;
-
-    for (int i = 0; i < 4; i++) {
-        previous_mes[i] = AtoraNameMes.mes_no[i];
-        previous_level[i] = AtoraNameMes.values[i];
-    }
-
-    int x = 22.0f + WeaponPos + slot * 0xD6;
-    AtoraNameMes.value_signed = true;
-
-    for (int i = 0; i < 3; i++) {
-        int mes_no = 0;
-        int level = 0;
-
-        if (x < -140 || x > 630 || (selected_only == 1 && slot != WepMenu.weapon_slot) || slot < 0 || slot > 9 || ((WepMenu.state == WEP_STATE_STATUS_BREAK_EFFECT || WepMenu.state == WEP_STATE_BUILDUP_EFFECT) && slot == WepMenu.weapon_slot) || (WepMenu.mode > WEP_MENU_LIST && slot != WepMenu.weapon_slot) || (WepMenu.state != WEP_STATE_REPAIR_EFFECT && WepMenu.state >= WEP_STATE_STATUS_BREAK_EFFECT && WepMenu.state < WEP_STATE_WARNING) || (WepMenu.state == WEP_STATE_LEVELUP_EFFECT && slot != WepMenu.weapon_slot)) {
-            mes_no = 999;
-        } else {
-            mes_no = GetWeaponMsgNo(&DngWepHavePt[slot]);
-
-            if (mes_no < 0 || slot < 0) {
-                mes_no = 999;
-            }
-
-            if (mes_no > 100) {
-                AtoraNameMes.GetMesWidth_system(mes_no);
-                level = DngWepHavePt[slot].level;
-            }
-        }
-
-        int width = AtoraNameMes.GetMesWidth_system(mes_no);
-        AtoraNameMes.mes_no[i] = mes_no;
-        AtoraNameMes.values[i] = level;
-        int name_x = GetWeaponNamePutX(x + 0x42, width);
-
-        if (level > 0) {
-            name_x -= 8;
-
-            if (level / 10 > 0) {
-                name_x -= 8;
-            }
-        }
-
-        SetLinePos(&AtoraNameMes, i, name_x, y);
-        x += 0xD6;
-        slot++;
-    }
-
-    for (int i = 0; i < 4; i++) {
-        if (AtoraNameMes.line_pos[i].y > 180) {
-            AtoraNameMes.line_pos[i].y = y;
-            AtoraNameMes.mes_no[i] = 999;
-        }
-    }
-
-    for (int i = 0; i < 4; i++) {
-        if (AtoraNameMes.mes_no[i] != previous_mes[i] || AtoraNameMes.values[i] != previous_level[i]) {
-            AtoraNameMes.mes_made = -1;
-            AtoraNameMes.MakeMesWin(150);
-            break;
-        }
-    }
-
-    AtoraNameMes.edge_alpha = alpha;
-    AtoraNameMes.Step();
-    AtoraNameMes.DrawMesWin();
-
-    if (WepMenu.mode == WEP_MENU_LIST && WepMenu.state == WEP_STATE_IDLE) {
-        CTexture *frame = TexManager.GetTexture("frame_image", -1);
-
-        if (frame != nullptr) {
-            TexManager.ReloadTexture(GetVif1Packet(), frame->block);
-            (reinterpret_cast<sceGsTex0 *>(&frame->tex0))->bits.tcc = 0;
-            sceGsTexa texa = mgTexa;
-            texa.AEM = 1;
-            texa.TA0 = 0x80;
-            MGSetGsTEXA(&texa);
-            CRect_i_ rect(0, 0x14A, 0x104, 0x76);
-            set2DSprite(GetVif1Packet(), frame, rect, rect, 0x40, 0x40, 0x40, alpha);
-            MGSetGsTEXA(nullptr);
-        }
     }
 }
 
@@ -2425,59 +2315,6 @@ void AddWeaponVsMonster(ui::node::Control &parent, int x, int y, WEAPON_HAVE *we
 void DrawWeaponVsMonster(int x, int y, WEAPON_HAVE *weapon, int build, int weapon_no, int alpha) {
     DrawMenuTree([&](ui::node::Control &parent) { AddWeaponVsMonster(parent, x, y, weapon, build, weapon_no, alpha); });
 }
-
-namespace {
-
-/**
- * Draws the three tag pages of a weapon and highlights the one the cursor is on.
- */
-void DrawWeaponTagBoard(int x, int y, WEAPON_HAVE *weapon, int build, int weapon_no, int alpha) {
-    int page = WepMenu.tag_page;
-    int tag = 0;
-    int i = 0;
-    int step = 1;
-    int wrapped = 0;
-
-    for (; i < 3; i++) {
-        int brightness = 128;
-
-        if (page == tag) {
-            if (wrapped != 0) {
-                tag = page;
-            } else {
-                tag = 2;
-                step = -1;
-                wrapped = 1;
-            }
-        }
-
-        if (WepMenu.mode == WEP_MENU_ELEMENT && tag != WEP_TAG_ELEMENT) {
-            brightness = 64;
-        }
-
-        int top = tag * 0xAA;
-        DrawMenu2DSprite(WepStatus, CRect_i_(x, y, 0xD4, 0xAA), CRect_i_(0, top, 0xD4, 0xAA), brightness, brightness, brightness, alpha);
-        tag += step;
-    }
-
-    if (weapon != nullptr) {
-        switch (page) {
-            case WEP_TAG_STATUS:
-                DrawWeaponStatusTag(x, y, weapon, build, weapon_no, alpha);
-                break;
-            case WEP_TAG_ELEMENT:
-                DrawWeaponElemTag(x, y, weapon, build, weapon_no, alpha);
-                break;
-            case WEP_TAG_VS_MONSTER:
-                DrawWeaponVsMonster(x, y, weapon, build, weapon_no, alpha);
-                break;
-            default:
-                break;
-        }
-    }
-}
-
-} // namespace
 
 void DrawAallWeapon(int x, int y, float depth, CCharacter *model,
                     WEAPON_HAVE *weapon, int equipped, int selected, int alpha) {
@@ -4574,26 +4411,29 @@ void RepairAndLevelUpDraw(int x, int y, int alpha) {
     int v = 0;
 
     float widths[7] = {10.7f, 10.7f, 10.7f, 15.3f, 11.8f, 12.2f, 12.3f};
-    MenuHelpWinDraw(x - 10, y, widths[BtlMenuNowLang], 2.2f, alpha);
-    int row_y = y + 0xE;
-    MenuTextureReload(BtlMenuReadBlock);
-    u8 items[2] = {ITEM_REPAIR_POWDER, ITEM_POWERUP_POWDER};
-    u8 shift[7] = {0, 0, 0, 58, 8, 22, 22};
+    DrawMenuTree([&](ui::node::Control &parent) {
+        AddMenuHelpWin(parent, x - 10, y, widths[BtlMenuNowLang], 2.2f, alpha);
+        int row_y = y + 0xE;
+        AddMenuReload(parent, BtlMenuReadBlock);
+        u8 items[2] = {ITEM_REPAIR_POWDER, ITEM_POWERUP_POWDER};
+        u8 shift[7] = {0, 0, 0, 58, 8, 22, 22};
 
-    for (int item_no : items) {
-        int       count = GetNowItemNum(item_no, MenuItemPackPt);
-        CTexture *icon = RetCTex(static_cast<u8>(item_no), u, v);
-        DrawMenu2DSprite(icon, CRect_i_(x + 0x10, row_y, 0x20, 0x20), CRect_i_(u, v, 0x20, 0x20), alpha);
-        DrawMenu2DSprite(BtStatus, CRect_i_(x + 0x9A + shift[BtlMenuNowLang], row_y + 8, 0x10, 0x10), CRect_i_(0x60, 0x58, 0x10, 0x10), alpha);
-        int number_x = x + 0xC0 + shift[BtlMenuNowLang];
+        for (int item_no : items) {
+            int       count = GetNowItemNum(item_no, MenuItemPackPt);
+            CTexture *icon = RetCTex(static_cast<u8>(item_no), u, v);
+            AddMenuSprite(parent, icon, CRect_i_(x + 0x10, row_y, 0x20, 0x20), CRect_i_(u, v, 0x20, 0x20)).modulate.a = MenuAlpha(alpha);
+            AddMenuSprite(parent, BtStatus, CRect_i_(x + 0x9A + shift[BtlMenuNowLang], row_y + 8, 0x10, 0x10), CRect_i_(0x60, 0x58, 0x10, 0x10)).modulate.a =
+                MenuAlpha(alpha);
+            int number_x = x + 0xC0 + shift[BtlMenuNowLang];
 
-        if (count / 10 > 0) {
-            number_x += NumberSprite[1].width >> 1;
+            if (count / 10 > 0) {
+                number_x += NumberSprite[1].width >> 1;
+            }
+
+            AddMenuNumber(parent, count, number_x, row_y + 8, StayTex, NumberSprite[1], 2, alpha);
+            row_y += 0x22;
         }
-
-        DrawMenuNumber(count, number_x, row_y + 8, StayTex, NumberSprite[1], 2, alpha);
-        row_y += 0x22;
-    }
+    });
 
     MenuTextureReload(CommonMenuMes3.tex_block);
 
@@ -7233,9 +7073,11 @@ void ItemNaviCursor(int item_no) {
             int      py = pos[i][1];
             CRect_i_ texel(0xD8, 0, 0x28, 0x14);
 
-            for (int j = 0; j < 2; j++, py -= 0x14, texel.x -= 0x28) {
-                DrawMenu2DSprite(BtStatus, CRect_i_(px, py, texel.width, texel.height), texel, 0x80);
-            }
+            DrawMenuTree([&](ui::node::Control &parent) {
+                for (int j = 0; j < 2; j++, py -= 0x14, texel.x -= 0x28) {
+                    AddMenuSprite(parent, BtStatus, CRect_i_(px, py, texel.width, texel.height), texel);
+                }
+            });
         }
     }
 
@@ -7925,24 +7767,27 @@ void DrawEscapeItem(int x, int y, int alpha) {
     int   v = 0;
 
     float height = 1.0f;
-    MenuHelpWinDraw(x, y, widths[BtlMenuNowLang], height, alpha);
-    int row_y = y + 0x10;
-    MenuTextureReload(BtlMenuReadBlock);
+    int   row_y = y + 0x10;
+    DrawMenuTree([&](ui::node::Control &parent) {
+        AddMenuHelpWin(parent, x, y, widths[BtlMenuNowLang], height, alpha);
+        AddMenuReload(parent, BtlMenuReadBlock);
 
-    if (PerBoardTex == nullptr) {
-        PerBoardTex = TexManager.GetTexture("perbrd", -1);
-    }
+        if (PerBoardTex == nullptr) {
+            PerBoardTex = TexManager.GetTexture("perbrd", -1);
+        }
 
-    int money = static_cast<CUserStatus *>(BtlMenuStatusPt)->money;
-    CommonMoneyBoardDraw(x, y - 0x1E, money, alpha);
-    s8        shift[7] = {0, 0, 0, 34, 0, 0, 0};
-    int       count = GetNowItemNum(ITEM_ESCAPE_POWDER, MenuItemPackPt);
-    CTexture *icon = RetCTex(0xAF, u, v);
-    DrawMenu2DSprite(icon, CRect_i_(x + 0x14, row_y, 0x20, 0x20), CRect_i_(u, v, 0x20, 0x20), alpha);
-    DrawMenu2DSprite(BtStatus, CRect_i_(x + 0x86 + shift[BtlMenuNowLang], row_y + 8, 0x10, 0x10), CRect_i_(0x60, 0x58, 0x10, 0x10), alpha);
-    int number_x = x + 0xA2 + shift[BtlMenuNowLang];
-    number_x += GetNumberKeta(count) * 6;
-    DrawMenuNumber(count, number_x, row_y + 8, StayTex, NumberSprite[1], 2, alpha);
+        int money = static_cast<CUserStatus *>(BtlMenuStatusPt)->money;
+        AddCommonMoneyBoard(parent, x, y - 0x1E, money, alpha);
+        s8        shift[7] = {0, 0, 0, 34, 0, 0, 0};
+        int       count = GetNowItemNum(ITEM_ESCAPE_POWDER, MenuItemPackPt);
+        CTexture *icon = RetCTex(0xAF, u, v);
+        AddMenuSprite(parent, icon, CRect_i_(x + 0x14, row_y, 0x20, 0x20), CRect_i_(u, v, 0x20, 0x20)).modulate.a = MenuAlpha(alpha);
+        AddMenuSprite(parent, BtStatus, CRect_i_(x + 0x86 + shift[BtlMenuNowLang], row_y + 8, 0x10, 0x10), CRect_i_(0x60, 0x58, 0x10, 0x10)).modulate.a =
+            MenuAlpha(alpha);
+        int number_x = x + 0xA2 + shift[BtlMenuNowLang];
+        number_x += GetNumberKeta(count) * 6;
+        AddMenuNumber(parent, count, number_x, row_y + 8, StayTex, NumberSprite[1], 2, alpha);
+    });
     s16 messages[7] = {0x138, 0x1A8, 0x1A8, 0x1A8, 0x1A8, 0x1A8, 0x1A8};
 
     if (CommonMenuMes1.mes_made != messages[BtlMenuNowLang]) {
@@ -8231,28 +8076,30 @@ void DrawMapCheck(int alpha) {
     CRect_i_ dst(0, 0, 0x10, 0xF);
     CRect_i_ src(0, 0x68, 0x15, 0x15);
 
-    for (int i = 0; i < 16; i++) {
-        WORLD_MAP_POS *place = &TownOrDngPos[i];
+    DrawMenuTree([&](ui::node::Control &parent) {
+        for (int i = 0; i < 16; i++) {
+            WORLD_MAP_POS *place = &TownOrDngPos[i];
 
-        if (place->visited > 0) {
-            CFrame *frame = MenuCharaFrame.frame->SearchFrame(place->frame);
+            if (place->visited > 0) {
+                CFrame *frame = MenuCharaFrame.frame->SearchFrame(place->frame);
 
-            if (frame != nullptr) {
-                int pos[2];
+                if (frame != nullptr) {
+                    int pos[2];
 
-                Get3DPosTo2DPos(frame, pos);
-                dst.x = pos[0];
-                dst.y = pos[1];
-                src.x = 0;
+                    Get3DPosTo2DPos(frame, pos);
+                    dst.x = pos[0];
+                    dst.y = pos[1];
+                    src.x = 0;
 
-                if (MenuMove.start_place == i) {
-                    src.x += 0x14;
+                    if (MenuMove.start_place == i) {
+                        src.x += 0x14;
+                    }
+
+                    AddMenuSprite(parent, MenuMoveTex, dst, src);
                 }
-
-                DrawMenu2DSprite(MenuMoveTex, dst, src, 0x80);
             }
         }
-    }
+    });
 }
 
 namespace {
@@ -8863,48 +8710,50 @@ void MenuClsMes::Draw1(int x, int y, int draw_alpha) {
                 }
 
                 row_y -= option_count * 10;
-                DrawMenu2DSprite(PerBoardTex, CRect_i_(x + 0x1E, row_y - 0x17, 0x52, 0x17), CRect_i_(0x80, 0x68, 0x52, 0x18), alpha);
-                DrawMenu2DSprite(PerBoardTex, CRect_i_(x - 0x24, y - 10, 0x20, 0x20), CRect_i_(0x80, 0x80, 0x20, 0x20), alpha);
                 CRect_i_  left(0x20, 0x80, 0x20, 0x18);
                 CRect_i_  middle(0x40, 0x80, 0x14, 0x18);
                 CRect_i_  right(0x78, 0x80, 0x8, 0x18);
                 CRect_i_  icon_src(0xEC, 0x50, 0x14, 0x14);
                 CTexture *face = TexManager.GetTexture("charaface", -1);
+                DrawMenuTree([&](ui::node::Control &parent) {
+                    AddMenuSprite(parent, PerBoardTex, CRect_i_(x + 0x1E, row_y - 0x17, 0x52, 0x17), CRect_i_(0x80, 0x68, 0x52, 0x18)).modulate.a = MenuAlpha(alpha);
+                    AddMenuSprite(parent, PerBoardTex, CRect_i_(x - 0x24, y - 10, 0x20, 0x20), CRect_i_(0x80, 0x80, 0x20, 0x20)).modulate.a = MenuAlpha(alpha);
 
-                for (option = 1; option <= 13; option++) {
-                    if (option == 8) {
-                        icon_src.x -= icon_src.width;
+                    for (option = 1; option <= 13; option++) {
+                        if (option == 8) {
+                            icon_src.x -= icon_src.width;
+                        }
+
+                        if (option_flags & (1 << option)) {
+                            if (IsWeaponOptionGoodOrBad(option)) {
+                                left.y = middle.y = right.y = 0x80;
+                            } else {
+                                left.y = middle.y = right.y = 0x68;
+                            }
+
+                            int icon = option;
+
+                            if (option > 7) {
+                                icon = option - 7;
+                            }
+
+                            if (option == 8 && icon == 1) {
+                                icon++;
+                            }
+
+                            if (option == 9 && icon == 2) {
+                                icon--;
+                            }
+
+                            icon_src.y = icon_src.height * (icon - 1) + 0x50;
+                            AddMenuSprite(parent, PerBoardTex, CRect_i_(x, row_y, left.width, left.height), left).modulate.a = MenuAlpha(alpha);
+                            AddMenuSprite(parent, PerBoardTex, CRect_i_(x + left.width, row_y, 100, middle.height), middle).modulate.a = MenuAlpha(alpha);
+                            AddMenuSprite(parent, PerBoardTex, CRect_i_(x + left.width + 100, row_y, right.width, right.height), right).modulate.a = MenuAlpha(alpha);
+                            AddMenuSprite(parent, face, CRect_i_(x + 2, row_y + 2, 0x14, 0x15), icon_src).modulate.a = MenuAlpha(alpha);
+                            row_y += left.height;
+                        }
                     }
-
-                    if (option_flags & (1 << option)) {
-                        if (IsWeaponOptionGoodOrBad(option)) {
-                            left.y = middle.y = right.y = 0x80;
-                        } else {
-                            left.y = middle.y = right.y = 0x68;
-                        }
-
-                        int icon = option;
-
-                        if (option > 7) {
-                            icon = option - 7;
-                        }
-
-                        if (option == 8 && icon == 1) {
-                            icon++;
-                        }
-
-                        if (option == 9 && icon == 2) {
-                            icon--;
-                        }
-
-                        icon_src.y = icon_src.height * (icon - 1) + 0x50;
-                        DrawMenu2DSprite(PerBoardTex, CRect_i_(x, row_y, left.width, left.height), left, alpha);
-                        DrawMenu2DSprite(PerBoardTex, CRect_i_(x + left.width, row_y, 100, middle.height), middle, alpha);
-                        DrawMenu2DSprite(PerBoardTex, CRect_i_(x + left.width + 100, row_y, right.width, right.height), right, alpha);
-                        DrawMenu2DSprite(face, CRect_i_(x + 2, row_y + 2, 0x14, 0x15), icon_src, alpha);
-                        row_y += left.height;
-                    }
-                }
+                });
 
                 MenuTextureReload(message->tex_block);
                 x += 0xB;

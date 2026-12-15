@@ -17,6 +17,7 @@
 namespace dc::game {
 
 class CTexture;
+struct EDITPARTS_INFO;
 
 /**
  * How retail's sprites drawn now would be sampled: as its bilinear switch (setbilinear) is set, for a tree drawn where retail drew straight
@@ -92,8 +93,8 @@ void AddMenuGradation(ui::node::Control &parent, const CRect_i_ &rect, const spR
 void AddIconParts(ui::node::Control &parent, int item_no, int x, int y, int top, int bottom, int alpha, int number);
 
 /**
- * A box filled as MGFillBox fills it: its rectangle as MGFillBox takes it (sixteenths of a pixel, y and height in field rows, so in whole
- * rows), a fill's colours as drawn. One of negative size goes to MGFillBox itself, which draws it back from its edge.
+ * A box filled as MGFillBox fills it: its rectangle as MGFillBox takes it (sixteenths of a pixel, y and height in field rows), a fill's
+ * colours as drawn. One of negative size, or not at whole pixels and rows (half field rows), goes to MGFillBox itself.
  */
 void AddMenuBox(ui::node::Control &parent, const CRect_i_ &field, unsigned char r, unsigned char g, unsigned char b, unsigned char a);
 
@@ -109,6 +110,15 @@ void AddPersonalBoardCount(ui::node::Control &parent, int num, int x, int y, CTe
 
 /** A Georama part's element on a board, over its shadow, cut at top and bottom (retail's DrawAtoraParts). */
 void AddAtoraParts(ui::node::Control &parent, int x, int y, int tip_no, int top, int bottom, int alpha);
+
+/** A Georama part's count against its stock, in the board's digits (DrawAtraBuildNum). */
+void AddAtraBuildNum(ui::node::Control &parent, EDITPARTS_INFO *info, int x, int y, int alpha);
+
+/** A picture of the whole screen (the game's 640x448 artwork) stretched over the menus' frame at an alpha (DrawFullSizePicture). */
+void AddFullSizePicture(ui::node::Control &parent, CTexture *texture, int x, int y, int alpha);
+
+/** The money plate the shops and the escape question show, with the money on it (CommonMoneyBoardDraw). */
+void AddCommonMoneyBoard(ui::node::Control &parent, int x, int y, int money, int alpha);
 
 /** An attachment's number or a sphere's weapon over its icon (DrawAttachNumberOrWeapon), cut at top and bottom. */
 void AddMenuAttachNumber(ui::node::Control &parent, int x, int y, int top, int bottom, int item_no, int value, int alpha, int vibe);

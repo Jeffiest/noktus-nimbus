@@ -304,49 +304,15 @@ int DrawMenuNumber(int number, int x, int y, CTexture *texture, RECT rect, int o
 }
 
 int DrawMenuNumber(int number, int x, int y, RECT rect, CTexture *texture, int overlap, unsigned char r, unsigned char g, unsigned char b, int flag) {
-    if (texture == nullptr) {
-        return 0;
-    }
-
-    for (int digits = GetNumberKeta(number); 0 < digits; digits--) {
-        int clip_y = y;
-        int digit = number % 10;
-        int width = rect.width;
-        x -= width - overlap;
-        int src_x = rect.x + width * digit;
-        int src_y = rect.y;
-        int height = rect.height;
-        MenuTextureClip(clip_y, src_y, height, 0, SCREEN_HEIGHT);
-        CRect_i_ src(src_x, src_y, width, height);
-        CRect_i_ dest(x, clip_y, width, height - 1);
-        DrawMenu2DSprite(texture, dest, src, r, g, b, flag);
-        number /= 10;
-    }
-
-    return x;
+    int left = 0;
+    DrawMenuTree([&](ui::node::Control &parent) { left = AddMenuNumberColoured(parent, number, x, y, texture, rect, overlap, r, g, b, flag); });
+    return left;
 }
 
 int DrawMenuNumber(int number, int x, int y, RECT rect, CTexture *texture, int overlap, int top, int bottom, int flag) {
-    if (texture == nullptr) {
-        return 0;
-    }
-
-    for (int digits = GetNumberKeta(number); 0 < digits; digits--) {
-        int clip_y = y;
-        int digit = number % 10;
-        int width = rect.width;
-        x -= width - overlap;
-        int src_x = rect.x + width * digit;
-        int src_y = rect.y;
-        int height = rect.height;
-        MenuTextureClip(clip_y, src_y, height, top, bottom);
-        CRect_i_ src(src_x, src_y, width, height);
-        CRect_i_ dest(x, clip_y, width, height - 1);
-        DrawMenu2DSprite(texture, dest, src, flag);
-        number /= 10;
-    }
-
-    return x;
+    int left = 0;
+    DrawMenuTree([&](ui::node::Control &parent) { left = AddMenuNumber(parent, number, x, y, texture, rect, overlap, flag, top, bottom); });
+    return left;
 }
 
 int GetMsgLengthMenu(ClsMes *mes, int mes_no) {
@@ -736,8 +702,6 @@ int GetAtraMsgNo(int map_no, int element) {
 
     return mes_no;
 }
-
-void AddAtraBuildNum(ui::node::Control &parent, EDITPARTS_INFO *info, int x, int y, int alpha);
 
 namespace {
 
@@ -1420,7 +1384,7 @@ void DrawMenuAtoraSelect() {
         }
 
         CRect_i_ rect(320, 0, 320, SCREEN_HEIGHT);
-        DrawMenu2DSprite(&frame, rect, rect, 0x40, 0x40, 0x40, tint);
+        DrawMenuTree([&](ui::node::Control &parent) { AddMenuSpriteColoured(parent, &frame, rect, rect, 0x40, 0x40, 0x40, tint); });
         MGSetGsTEXA(nullptr);
 
         if (MenuAtoraSel.step == ATORA_STEP_EVENT_FADE_OUT || MenuAtoraSel.step == ATORA_STEP_EVENT_FADE_IN) {
@@ -2651,24 +2615,26 @@ void AtoraBoardFadeEffect() {
     texa.AEM = 1;
     texa.TA0 = 0x80;
     MGSetGsTEXA(&texa);
-    spRGBA top;
-    spRGBA bottom;
-    bottom.r = bottom.g = bottom.b = 0x40;
-    top.r = top.g = top.b = 0x40;
-    bottom.a = 0x80;
-    top.a = 0x80;
-    set2DSprite(Vif1Packet, &frame, CRect_i_(0, 0, 320, 1), CRect_i_(0, 0, 320, 1), &top, &top, &bottom, &bottom, 1);
-    set2DSprite(Vif1Packet, &frame, CRect_i_(0, 1, 320, 60), CRect_i_(0, 0, 320, 61), &top, &top, &bottom, &bottom, 1);
-    top.a = 0x80;
-    bottom.a = 0;
-    set2DSprite(Vif1Packet, &frame, CRect_i_(0, 61, 320, 59), CRect_i_(0, 60, 320, 60), &top, &top, &bottom, &bottom, 1);
-    top.a = 0;
-    bottom.a = 0x80;
-    set2DSprite(Vif1Packet, &frame, CRect_i_(0, 277, 320, 89), CRect_i_(0, 276, 320, 90), &top, &top, &bottom, &bottom, 1);
-    bottom.a = 0x80;
-    top.a = 0x80;
-    set2DSprite(Vif1Packet, &frame, CRect_i_(0, 366, 320, 1), CRect_i_(0, 366, 320, 1), &top, &top, &bottom, &bottom, 1);
-    set2DSprite(Vif1Packet, &frame, CRect_i_(0, 367, 320, 113), CRect_i_(0, 366, 320, 114), &top, &top, &bottom, &bottom, 1);
+    DrawMenuTree([&](ui::node::Control &parent) {
+        spRGBA top;
+        spRGBA bottom;
+        bottom.r = bottom.g = bottom.b = 0x40;
+        top.r = top.g = top.b = 0x40;
+        bottom.a = 0x80;
+        top.a = 0x80;
+        AddMenuSprite(parent, &frame, CRect_i_(0, 0, 320, 1), CRect_i_(0, 0, 320, 1)).shade = ui::node::Corners{MenuColour(top), MenuColour(top), MenuColour(bottom), MenuColour(bottom)};
+        AddMenuSprite(parent, &frame, CRect_i_(0, 1, 320, 60), CRect_i_(0, 0, 320, 61)).shade = ui::node::Corners{MenuColour(top), MenuColour(top), MenuColour(bottom), MenuColour(bottom)};
+        top.a = 0x80;
+        bottom.a = 0;
+        AddMenuSprite(parent, &frame, CRect_i_(0, 61, 320, 59), CRect_i_(0, 60, 320, 60)).shade = ui::node::Corners{MenuColour(top), MenuColour(top), MenuColour(bottom), MenuColour(bottom)};
+        top.a = 0;
+        bottom.a = 0x80;
+        AddMenuSprite(parent, &frame, CRect_i_(0, 277, 320, 89), CRect_i_(0, 276, 320, 90)).shade = ui::node::Corners{MenuColour(top), MenuColour(top), MenuColour(bottom), MenuColour(bottom)};
+        bottom.a = 0x80;
+        top.a = 0x80;
+        AddMenuSprite(parent, &frame, CRect_i_(0, 366, 320, 1), CRect_i_(0, 366, 320, 1)).shade = ui::node::Corners{MenuColour(top), MenuColour(top), MenuColour(bottom), MenuColour(bottom)};
+        AddMenuSprite(parent, &frame, CRect_i_(0, 367, 320, 113), CRect_i_(0, 366, 320, 114)).shade = ui::node::Corners{MenuColour(top), MenuColour(top), MenuColour(bottom), MenuColour(bottom)};
+    });
     MGSetGsTEXA(nullptr);
 }
 

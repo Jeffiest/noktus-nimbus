@@ -237,9 +237,8 @@ void RenderCanvas::DrawRectShaded(const Rect2 &rect, const Corners &colours) {
 }
 
 void RenderCanvas::DrawRectBox(const Rect2 &rect, const Color &color) {
-    // MGFillBox's rectangle is in sixteenths, its y and height in field rows (two of the logical frame's).
-    const bool rows = Whole(rect) && std::fmod(rect.y, 2.0f) == 0.0f && std::fmod(rect.h, 2.0f) == 0.0f;
-    if (!rows) {
+    // MGFillBox's rectangle is in sixteenths, its y and height in field rows (two of the logical frame's): a logical row is eight.
+    if (!Whole(rect)) {
         DrawRect(rect, color);
         return;
     }
@@ -247,8 +246,8 @@ void RenderCanvas::DrawRectBox(const Rect2 &rect, const Color &color) {
         return;
     }
     const auto alpha = static_cast<u_char>(std::clamp(std::lround(color.a * 128.0f), 0L, 255L));
-    game::MGFillBox(game::CRect_i_(static_cast<int>(rect.x) * 16, static_cast<int>(rect.y) / 2 * 16, static_cast<int>(rect.w) * 16,
-                                   static_cast<int>(rect.h) / 2 * 16),
+    game::MGFillBox(game::CRect_i_(static_cast<int>(rect.x) * 16, static_cast<int>(rect.y) * 8, static_cast<int>(rect.w) * 16,
+                                   static_cast<int>(rect.h) * 8),
                     Byte(color.r), Byte(color.g), Byte(color.b), alpha);
 }
 
@@ -289,6 +288,12 @@ void RenderCanvas::DrawTextureTurned(const TextureRef &texture, const Rect2 &des
         case TurnCall::Editor: {
             const auto alpha = static_cast<u_char>(std::clamp(std::lround(color.a * 128.0f), 0L, 255L));
             game::set2DSpriteRot(game::GetVif1Packet(), loaded, IntRect(dest), IntRect(source), pivot_x, pivot_y, turn.angle, alpha);
+            return;
+        }
+        case TurnCall::Event: {
+            const auto alpha = static_cast<u_char>(std::clamp(std::lround(color.a * 128.0f), 0L, 255L));
+            game::set2DSpriteRot(game::GetVif1Packet(), loaded, IntRect(dest), IntRect(source), pivot_x, pivot_y, turn.angle, Gs(color.r), Gs(color.g),
+                                 Gs(color.b), alpha);
             return;
         }
     }

@@ -39,6 +39,7 @@
 #include "menu_dungeon.hpp"
 #include "menu_inventory.hpp"
 #include "menu_manual.hpp"
+#include "menu_tree.hpp"
 #include "menuitemstep.hpp"
 #include "mglib.hpp"
 #include "qol/features.hpp"
@@ -163,15 +164,17 @@ void DrawMenuNothing(int x, int y, int width, int height, char *name, int custom
         v = 0x159;
     }
 
-    DrawMenu2DSprite(texture, CRect_i_(x, y, 0x12, 0x12), CRect_i_(u, v, 0x12, 0x12), alpha);
-    DrawMenu2DSprite(texture, CRect_i_(x + 0x12, y, inner_w, 0x12), CRect_i_(u + 0x10, v, 4, 0x12), alpha);
-    DrawMenu2DSprite(texture, CRect_i_(x + 0x12 + inner_w, y, 0x12, 0x12), CRect_i_(u + 0x12, v, 0x12, 0x12), alpha);
-    DrawMenu2DSprite(texture, CRect_i_(x, y + 0x12, 0x12, inner_h), CRect_i_(u, v + 0xE, 0x12, 4), alpha);
-    DrawMenu2DSprite(texture, CRect_i_(x + 0x12 + inner_w, y + 0x12, 0x12, inner_h), CRect_i_(u + 0x12, v + 0xE, 0x12, 4), alpha);
-    DrawMenu2DSprite(texture, CRect_i_(x, y + 0x12 + inner_h, 0x12, 0x12), CRect_i_(u, v + 0x12, 0x12, 0x12), alpha);
-    DrawMenu2DSprite(texture, CRect_i_(x + 0x12, y + 0x12 + inner_h, inner_w, 0x12), CRect_i_(u + 0x10, v + 0x12, 4, 0x12), alpha);
-    DrawMenu2DSprite(texture, CRect_i_(x + 0x12 + inner_w, y + 0x12 + inner_h, 0x12, 0x12), CRect_i_(u + 0x12, v + 0x12, 0x12, 0x12), alpha);
-    DrawMenu2DSprite(texture, CRect_i_(x - 0x33 + (inner_w >> 1), y - 1 + (inner_h >> 1), 0x86, 0x22), CRect_i_(0xFA, 0x1D2, 0x86, 0x22), alpha);
+    DrawMenuTree([&](ui::node::Control &parent) {
+        AddMenuSprite(parent, texture, CRect_i_(x, y, 0x12, 0x12), CRect_i_(u, v, 0x12, 0x12)).modulate.a = MenuAlpha(alpha);
+        AddMenuSprite(parent, texture, CRect_i_(x + 0x12, y, inner_w, 0x12), CRect_i_(u + 0x10, v, 4, 0x12)).modulate.a = MenuAlpha(alpha);
+        AddMenuSprite(parent, texture, CRect_i_(x + 0x12 + inner_w, y, 0x12, 0x12), CRect_i_(u + 0x12, v, 0x12, 0x12)).modulate.a = MenuAlpha(alpha);
+        AddMenuSprite(parent, texture, CRect_i_(x, y + 0x12, 0x12, inner_h), CRect_i_(u, v + 0xE, 0x12, 4)).modulate.a = MenuAlpha(alpha);
+        AddMenuSprite(parent, texture, CRect_i_(x + 0x12 + inner_w, y + 0x12, 0x12, inner_h), CRect_i_(u + 0x12, v + 0xE, 0x12, 4)).modulate.a = MenuAlpha(alpha);
+        AddMenuSprite(parent, texture, CRect_i_(x, y + 0x12 + inner_h, 0x12, 0x12), CRect_i_(u, v + 0x12, 0x12, 0x12)).modulate.a = MenuAlpha(alpha);
+        AddMenuSprite(parent, texture, CRect_i_(x + 0x12, y + 0x12 + inner_h, inner_w, 0x12), CRect_i_(u + 0x10, v + 0x12, 4, 0x12)).modulate.a = MenuAlpha(alpha);
+        AddMenuSprite(parent, texture, CRect_i_(x + 0x12 + inner_w, y + 0x12 + inner_h, 0x12, 0x12), CRect_i_(u + 0x12, v + 0x12, 0x12, 0x12)).modulate.a = MenuAlpha(alpha);
+        AddMenuSprite(parent, texture, CRect_i_(x - 0x33 + (inner_w >> 1), y - 1 + (inner_h >> 1), 0x86, 0x22), CRect_i_(0xFA, 0x1D2, 0x86, 0x22)).modulate.a = MenuAlpha(alpha);
+    });
 }
 
 int GetMenuItemUseVolume() {
@@ -1373,14 +1376,16 @@ void DngEscapeMsgInit(ClsMes *title, ClsMes *choice, int dungeon) {
 }
 
 void DngEscapeMsgDraw() {
-    AllFadeForMenu(0x80);
-
     if (CharaNameMes == nullptr || DngMenuMes == nullptr) {
+        AllFadeForMenu(0x80);
         return;
     }
 
-    MenuTextureReload(DngEscapeBlock);
-    DrawFullSizePicture(DngEscapeTex, 0, 0, 0x80);
+    DrawMenuTree([&](ui::node::Control &parent) {
+        AddMenuBox(parent, CRect_i_(0, 0, 0x2800, SCREEN_HEIGHT << 4), 0, 0, 0, 0x80);
+        AddMenuReload(parent, DngEscapeBlock);
+        AddFullSizePicture(parent, DngEscapeTex, 0, 0, 0x80);
+    });
     MenuTextureReload(CharaNameMes->tex_block);
     setbilinear(0);
     CharaNameMes->stay_frame = true;
@@ -1572,37 +1577,39 @@ void WeaponOptionStatusDraw(WEAPON_HAVE *weapon, int x, int y, int alpha) {
     int      count = 0;
     CRect_i_ source(0xEC, 0x50, 0x14, 0x14);
 
-    for (int bit = 1; bit <= 13; bit++) {
-        if (bit == 8) {
-            source.x -= source.width;
+    DrawMenuTree([&](ui::node::Control &parent) {
+        for (int bit = 1; bit <= 13; bit++) {
+            if (bit == 8) {
+                source.x -= source.width;
+            }
+
+            if (flags & (1 << bit)) {
+                int row = bit;
+
+                if (bit > 7) {
+                    row = bit - 7;
+                }
+
+                if (bit == 8 && row == 1) {
+                    row++;
+                }
+
+                if (bit == 9 && row == 2) {
+                    row--;
+                }
+
+                source.y = source.height * (row - 1) + 0x50;
+                AddMenuSprite(parent, texture, CRect_i_(draw_x, draw_y, 0x14, 0x15), source).modulate.a = MenuAlpha(alpha);
+                draw_x += source.width;
+                count++;
+
+                if (count == 5) {
+                    draw_x = x;
+                    draw_y += source.height;
+                }
+            }
         }
-
-        if (flags & (1 << bit)) {
-            int row = bit;
-
-            if (bit > 7) {
-                row = bit - 7;
-            }
-
-            if (bit == 8 && row == 1) {
-                row++;
-            }
-
-            if (bit == 9 && row == 2) {
-                row--;
-            }
-
-            source.y = source.height * (row - 1) + 0x50;
-            DrawMenu2DSprite(texture, CRect_i_(draw_x, draw_y, 0x14, 0x15), source, alpha);
-            draw_x += source.width;
-            count++;
-
-            if (count == 5) {
-                draw_x = x;
-                draw_y += source.height;
-            }
-        }
-    }
+    });
 }
 
 void WeaponStarDraw(int x, int y, WEAPON_HAVE *weapon, int alpha) {
@@ -1620,15 +1627,17 @@ void WeaponStarDraw(int x, int y, WEAPON_HAVE *weapon, int alpha) {
     int      draw_x = x + 0x4C;
     CRect_i_ big_star(0x108, 0x176, 0x18, 0x18);
 
-    for (int i = 0; i < stars / 10; i++, draw_x += big_star.width) {
-        DrawMenu2DSprite(texture, CRect_i_(draw_x, y, big_star.width, big_star.height), big_star, alpha);
-    }
+    DrawMenuTree([&](ui::node::Control &parent) {
+        for (int i = 0; i < stars / 10; i++, draw_x += big_star.width) {
+            AddMenuSprite(parent, texture, CRect_i_(draw_x, y, big_star.width, big_star.height), big_star).modulate.a = MenuAlpha(alpha);
+        }
 
-    x -= 6;
+        x -= 6;
 
-    for (int i = 0; i < stars % 10; i++, x += 0x14) {
-        DrawMenu2DSprite(texture, CRect_i_(x, y + 0x16, 0x14, 0x14), CRect_i_(0x10A, 0x162, 0x14, 0x14), alpha);
-    }
+        for (int i = 0; i < stars % 10; i++, x += 0x14) {
+            AddMenuSprite(parent, texture, CRect_i_(x, y + 0x16, 0x14, 0x14), CRect_i_(0x10A, 0x162, 0x14, 0x14)).modulate.a = MenuAlpha(alpha);
+        }
+    });
 }
 
 namespace {

@@ -24,6 +24,7 @@
 #include "menu_misc.hpp"
 #include "dialog/script_question.hpp"
 #include "menu_save.hpp"
+#include "menu_tree.hpp"
 #include "shop.hpp"
 #include "options/menu_option.hpp"
 #include "platform/input.hpp"
@@ -1263,21 +1264,22 @@ void MenuMouseDrawOverlay() {
         question.Set("Throw this item away?");
         laid_out = true;
     }
-    MenuTextureReload(BtlMenuReadBlock);
-    MenuHelpWinDraw(0xA0, 0x94, 11.0f, 0.8f, 0x80);
-    MenuTextureReload(CommonMenuMes2.tex_block);
-    question.Draw(0xBE, 0xB0, 0x80);
-    MenuTextureReload(BtlMenuReadBlock);
-    CRect_i_ dst(kDiscardPlateX, kDiscardPlateY, 0x60, 0x20);
-    CRect_i_ src(0, 0, 0x60, 0x20);
-    for (int row = 0; row < 2; ++row) {
-        DrawMenu2DSprite(BtStatus, dst, src, 0x80);
-        dst.y += 0x1C;
-        src.y += 0x20;
-    }
-    DrawMenuWaku(static_cast<float>(kDiscardPlateX - 4), static_cast<float>(kDiscardPlateY - 2 + g_discard.answer * 0x1C), 0x68,
-                 0x26, 0, StayTex, 0x80);
-    DrawMenuObjectVibe(static_cast<int>(SysCur[0]), static_cast<int>(SysCur[1]), 1, 0x40);
+    DrawMenuTree([&](ui::node::Control &parent) {
+        AddMenuReload(parent, BtlMenuReadBlock);
+        AddMenuHelpWin(parent, 0xA0, 0x94, 11.0f, 0.8f, 0x80);
+        AddMenuReload(parent, CommonMenuMes2.tex_block);
+        AddMenuDraw(parent, [&] { question.Draw(0xBE, 0xB0, 0x80); });
+        AddMenuReload(parent, BtlMenuReadBlock);
+        CRect_i_ dst(kDiscardPlateX, kDiscardPlateY, 0x60, 0x20);
+        CRect_i_ src(0, 0, 0x60, 0x20);
+        for (int row = 0; row < 2; ++row) {
+            AddMenuSprite(parent, BtStatus, dst, src);
+            dst.y += 0x1C;
+            src.y += 0x20;
+        }
+        AddMenuWaku(parent, static_cast<float>(kDiscardPlateX - 4), static_cast<float>(kDiscardPlateY - 2 + g_discard.answer * 0x1C), 0x68, 0x26, 0, StayTex, 0x80);
+        AddMenuObjectVibe(parent, static_cast<int>(SysCur[0]), static_cast<int>(SysCur[1]), 1, 0x40);
+    });
 }
 
 } // namespace dc::ui

@@ -1409,7 +1409,7 @@ int EditLoop() {
             simple_event = 0;
             LoadScript();
 
-            MGFillBox(CRect_i_(0, 0, 0x2800, SCREEN_HALF_HEIGHT * 16), 0, 0, 0, 0x80);
+            DrawMenuTree([](ui::node::Control &parent) { AddMenuBox(parent, CRect_i_(0, 0, 0x2800, SCREEN_HALF_HEIGHT * 16), 0, 0, 0, 0x80); });
             MGEndFrame();
             TexManager.DeleteTextureBlock(0xF);
             EdNPCBuffer.used = 0;
@@ -1420,7 +1420,7 @@ int EditLoop() {
             EdInitVilagerPosition(EdVillager, EdVillagerInfo, pEditGround, nullptr);
             MGBeginFrame();
 
-            MGFillBox(CRect_i_(0, 0, 0x2800, SCREEN_HALF_HEIGHT * 16), 0, 0, 0, 0x80);
+            DrawMenuTree([](ui::node::Control &parent) { AddMenuBox(parent, CRect_i_(0, 0, 0x2800, SCREEN_HALF_HEIGHT * 16), 0, 0, 0, 0x80); });
 
             ED_EVENT_PARAM entry{};
 
@@ -1725,7 +1725,7 @@ int EditLoop() {
 
                 {
                     render::Layer2DScope layer(render::Layer2D::Window);
-                    MGFillBox(CRect_i_(0, 0, 0x2800, SCREEN_HALF_HEIGHT * 16), 0, 0, 0, 0x80);
+                    DrawMenuTree([](ui::node::Control &parent) { AddMenuBox(parent, CRect_i_(0, 0, 0x2800, SCREEN_HALF_HEIGHT * 16), 0, 0, 0, 0x80); });
                 }
                 MGEndFrame();
 
@@ -1745,7 +1745,7 @@ int EditLoop() {
 
                 {
                     render::Layer2DScope layer(render::Layer2D::Window);
-                    MGFillBox(CRect_i_(0, 0, 0x2800, SCREEN_HALF_HEIGHT * 16), 0, 0, 0, 0x80);
+                    DrawMenuTree([](ui::node::Control &parent) { AddMenuBox(parent, CRect_i_(0, 0, 0x2800, SCREEN_HALF_HEIGHT * 16), 0, 0, 0, 0x80); });
                 }
                 ItemVolumeStep.CheckItemVolume();
                 return 0;
@@ -2905,7 +2905,10 @@ void EditMainDraw() {
                 screen.y = 0;
                 screen.width = 0x2800;
                 screen.height = SCREEN_HALF_HEIGHT * 16;
-                MGFillBox(screen, static_cast<int>(fade[0]) & 0xFF, static_cast<int>(fade[1]) & 0xFF, static_cast<int>(fade[2]) & 0xFF, static_cast<int>(fade[3]) & 0xFF);
+                DrawMenuTree([&](ui::node::Control &parent) {
+                    AddMenuBox(parent, screen, static_cast<int>(fade[0]) & 0xFF, static_cast<int>(fade[1]) & 0xFF, static_cast<int>(fade[2]) & 0xFF,
+                               static_cast<int>(fade[3]) & 0xFF);
+                });
             }
         }
 
@@ -2965,18 +2968,20 @@ void EditMainDraw() {
                 back.y = 0xBF8;
                 back.width = 0x680;
                 back.height = 0x70;
-                MGFillBox(back, 0x14, 0x14, 0x14, 0x80);
                 bar.x = 0x1F40;
                 bar.y = 0xC08;
                 bar.width = 0x640;
                 bar.height = 0x50;
-                MGFillBox(bar, 0x64, 0x64, 0x64, 0x80);
                 fill.x = 0x1F40;
                 fill.y = 0xC08;
                 fill.width = percent * 0x10;
                 fill.height = 0x50;
-                MGFillBox(fill, 0xB4, 0x64, 0x28, 0x80);
-                DrawAtraBuildNum(info, 0x1F4, 0x181, 0x80);
+                DrawMenuTree([&](ui::node::Control &parent) {
+                    AddMenuBox(parent, back, 0x14, 0x14, 0x14, 0x80);
+                    AddMenuBox(parent, bar, 0x64, 0x64, 0x64, 0x80);
+                    AddMenuBox(parent, fill, 0xB4, 0x64, 0x28, 0x80);
+                    AddAtraBuildNum(parent, info, 0x1F4, 0x181, 0x80);
+                });
             }
         }
 
@@ -2990,7 +2995,7 @@ void EditMainDraw() {
             screen.y = 0;
             screen.width = 0x2800;
             screen.height = SCREEN_HALF_HEIGHT * 16;
-            MGFillBox(screen, 0, 0, 0, 0x80);
+            DrawMenuTree([&](ui::node::Control &parent) { AddMenuBox(parent, screen, 0, 0, 0, 0x80); });
         }
 
         clear_screen = 0;
@@ -3014,7 +3019,7 @@ void ParamDraw() {
     NowCursorPos[3] = 1.0f;
     MGRotTransPers2D(screen, NowCursorPos, 0);
     CRect_i_ cursor(screen[0] - 10, screen[1] - 32, 32, 32);
-    set2DSprite(Vif1Packet, TexManager.GetTexture("syst08", -1), cursor, 0, 0);
+    DrawMenuTree([&](ui::node::Control &parent) { AddMenuSpritePlain(parent, TexManager.GetTexture("syst08", -1), cursor, CRect_i_(0, 0, cursor.width, cursor.height), 0x80); });
     screen[0] = 320;
     screen[1] = SCREEN_HALF_HEIGHT;
 
@@ -3057,7 +3062,7 @@ void ParamDraw() {
             plate.y = screen[1];
             plate.width = 220;
             plate.height = 48;
-            set2DSprite(Vif1Packet, TexManager.GetTexture("pnplate", -1), plate, source, 0x60);
+            DrawMenuTree([&](ui::node::Control &parent) { AddMenuSpritePlain(parent, TexManager.GetTexture("pnplate", -1), plate, source, 0x60); });
         }
     }
 }

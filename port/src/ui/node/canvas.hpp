@@ -34,8 +34,11 @@ class Canvas;
  */
 enum class SpriteCall : std::uint8_t { Menu, MenuColoured, Plain };
 
-/** Which of retail's turned sprites a turned picture is drawn as: the menus' (set2DSprite turned), or the Georama editor's own (12.4 units). */
-enum class TurnCall : std::uint8_t { Sprite, Editor };
+/**
+ * Which of retail's turned sprites a turned picture is drawn as: the menus' (set2DSprite turned), the Georama editor's own (12.4 units), or
+ * the town's event pictures' (turned the other way, coloured, sampled as the canvas's filter says).
+ */
+enum class TurnCall : std::uint8_t { Sprite, Editor, Event };
 
 /** A picture turned about a point (in its rectangle, from the top left) by an angle in radians, through one of retail's turned sprites. */
 struct Turn {

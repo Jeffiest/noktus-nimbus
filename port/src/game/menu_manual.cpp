@@ -27,6 +27,7 @@
 #include "localize/localize.hpp"
 #include "memcard.hpp"
 #include "menu_draw.hpp"
+#include "menu_tree.hpp"
 #include "menuetc.hpp"
 #include "mglib.hpp"
 #include "rect.hpp"
@@ -305,18 +306,20 @@ void DrawPrevNextCursor() {
     constexpr std::array<int, 2> x = {0x40, 0x222};
     int                          image_count = GetNowManualPartTgaNum();
 
-    for (int cursor = 0; cursor < 2; cursor++, texel.y += 0x20) {
-        if (cursor == 0 && ManualMenu.image_page == 0) {
-            continue;
-        }
+    DrawMenuTree([&](ui::node::Control &parent) {
+        for (int cursor = 0; cursor < 2; cursor++, texel.y += 0x20) {
+            if (cursor == 0 && ManualMenu.image_page == 0) {
+                continue;
+            }
 
-        if (cursor == 1 && ManualMenu.image_page == image_count - 1) {
-            return;
-        }
+            if (cursor == 1 && ManualMenu.image_page == image_count - 1) {
+                return;
+            }
 
-        CRect_i_ screen(x[cursor], 0x106, texel.width, texel.height);
-        DrawMenu2DSprite(texture, screen, texel, 0x80);
-    }
+            CRect_i_ screen(x[cursor], 0x106, texel.width, texel.height);
+            AddMenuSprite(parent, texture, screen, texel);
+        }
+    });
 }
 
 namespace {
@@ -797,7 +800,9 @@ void MenuManualDraw() {
     }
 
     if (ManualMenu.mode >= MANUAL_MODE_OPENING && ManualMenu.mode < MANUAL_MODE_COUNT && ManualMenu.images_ready != 0) {
-        MenuTextureReload(ManualMenu.image_texture_block);
+        ScopedMenuTree           tree;
+        ui::node::Control       &parent = tree.Parent();
+        AddMenuReload(parent, ManualMenu.image_texture_block);
         const int  image_count = std::clamp(GetNowManualPartTgaNum(), 0, static_cast<int>(std::size(ManualMenuTex)));
         const int  target = -(ManualMenu.image_page * 0x280);
         const auto distance = static_cast<float>(target - ManualMenu.image_offset);
@@ -809,7 +814,7 @@ void MenuManualDraw() {
         int x = ManualMenu.image_offset;
         for (int image = 0; image < image_count; image++, x += 0x280) {
             if (image == 3) {
-                MenuTextureReload(ManualMenu.extra_texture_block);
+                AddMenuReload(parent, ManualMenu.extra_texture_block);
             }
             if (x > 0x280) {
                 break;
@@ -825,19 +830,19 @@ void MenuManualDraw() {
             CRect_i_  texel(source_x, 0, width, 0x1C0);
             CTexture *texture = ManualMenuTex[image];
             if (texture != nullptr) {
-                DrawMenu2DSprite(texture, screen, texel, 100, 100, 100, 0x80);
+                AddMenuSpriteColoured(parent, texture, screen, texel, 100, 100, 100, 0x80);
             } else {
                 int previous = image - 1;
                 while (previous >= 0 && ManualMenuTex[previous] == nullptr) {
                     --previous;
                 }
                 if (previous >= 0) {
-                    DrawMenu2DSprite(ManualMenuTex[previous], screen, texel, 0x50, 0x50, 0x50, 0x80);
+                    AddMenuSpriteColoured(parent, ManualMenuTex[previous], screen, texel, 0x50, 0x50, 0x50, 0x80);
                 }
             }
         }
-        MenuTextureReload(ManualMenu.common_texture_block);
-        DrawPrevNextCursor();
+        AddMenuReload(parent, ManualMenu.common_texture_block);
+        AddMenuDraw(parent, [] { DrawPrevNextCursor(); });
     }
 
     if (ManualMenu.messages_ready != 0 && ManualMenu.mode != MANUAL_MODE_CLOSING) {
