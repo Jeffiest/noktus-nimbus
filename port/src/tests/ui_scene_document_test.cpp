@@ -17,6 +17,7 @@
 #include "data_fixture.hpp"
 #include "gfx/gfx.hpp"
 #include "platform/datapacks.hpp"
+#include "platform/paths.hpp"
 #include "quest/documents.hpp"
 #include "quest/framework.hpp"
 #include "ui/node/containers.hpp"
@@ -333,6 +334,10 @@ TEST(UiSceneDocument, PartsAndBindsThatCannotBeUsedSayWhere) {
               "root.bind: binds both alpha and modulate, which set the same thing");
     EXPECT_EQ(refused(R"({"id": "t:p6", "root": {"type": "control", "preset": "center", "size": [4, 4], "bind": {"position": "p"}}})"),
               "root.bind: binds the place of a control a preset or anchors place: give it a position");
+    EXPECT_EQ(refused(R"({"id": "t:p8", "text": {"a": "%1"}, "root": {"type": "label", "text": "a", "args": ["money"], "bind": {"text": "t"}}})"),
+              "root.bind: binds the text of a control whose args write it");
+    EXPECT_EQ(refused(R"({"id": "t:p9", "root": {"type": "texture_rect"}})"), "root: no picture") << "unless it's bound";
+    EXPECT_EQ(refused(R"({"id": "t:p10", "root": {"type": "texture_rect", "bind": {"picture": "p"}}})"), "accepted");
     EXPECT_EQ(refused(R"({"id": "t:p7", "root": {"type": "sprite_number", "picture": "retail:x", "digits": [0, 0, 8, 8], "number": 1.5}})"),
               "root.number: is not a whole number");
     EXPECT_EQ(refused(R"({"id": "t:p4", "root": {"type": "texture_rect", "picture": "retail:x", "call": "loud"}})"),
@@ -406,6 +411,22 @@ TEST(UiSceneDocument, PacksCannotChangeTheGamesScreensAndPartsAreReadWhenNamed) 
     const auto write = [&](const char *file, std::string_view body) {
         std::ofstream(scenes / file) << R"({"schema_version": 2, "kind": "ui_scene", )" << body << "}";
     };
+    // The copy beside the game is read, whatever a pack's says; a broken one isn't, nor the pack's in its place.
+    const fs::path shipped = PathsExecutable().parent_path() / "assets/gameplay/ui/scenes";
+    fs::create_directories(shipped);
+    struct Shipped {
+        fs::path folder;
+        ~Shipped() {
+            std::error_code ignored;
+            fs::remove(folder / "game.test_own.json", ignored);
+            fs::remove(folder / "game.test_broken.json", ignored);
+        }
+    } shipped_files{shipped};
+    std::ofstream(shipped / "game.test_own.json") << R"({"schema_version": 2, "kind": "ui_scene", "id": "game:test_own",
+      "root": {"type": "control", "name": "ours"}})";
+    std::ofstream(shipped / "game.test_broken.json") << "{";
+    write("game.test_own.json", R"("id": "game:test_own", "root": {"type": "control", "name": "theirs"})");
+    write("game.test_broken.json", R"("id": "game:test_broken", "root": {"type": "control"})");
     write("game.mine.json", R"("id": "game:mine", "root": {"type": "control"})");
     write("mine.a.json", R"("id": "mine:a", "root": {"type": "scene", "scene": "mine:z"})");
     write("mine.z.json", R"("id": "mine:z", "root": {"type": "control"})");
@@ -423,6 +444,11 @@ TEST(UiSceneDocument, PacksCannotChangeTheGamesScreensAndPartsAreReadWhenNamed) 
     dc::platform::datapacks::Load(root / "data", {});
     LoadUiDocuments();
     EXPECT_EQ(FindScene("game:mine"), nullptr);
+    ASSERT_NE(FindScene("game:test_own"), nullptr);
+    RecordingActions actions;
+    EXPECT_NE(BuildScene(*FindScene("game:test_own"), actions)->Find<Control>("ours"), nullptr);
+    EXPECT_EQ(FindScene("game:test_broken"), nullptr);
+    EXPECT_NE(FindScene("game:item_icon"), nullptr) << "as shipped, with the part it names";
     EXPECT_NE(FindScene("mine:a"), nullptr);
     EXPECT_NE(FindScene("mine:z"), nullptr);
     EXPECT_EQ(FindScene("mine:loop1"), nullptr);

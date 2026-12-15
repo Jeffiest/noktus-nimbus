@@ -146,7 +146,10 @@ void Panel::Draw(Canvas &canvas, const Color &modulate) const {
 // ---- TextureRect, NinePatchRect ----
 
 Rect2 TextureRect::Source() const {
-    return region.w > 0.0f && region.h > 0.0f ? region : Rect2{0.0f, 0.0f, texture.size.x, texture.size.y};
+    Rect2 source = region.w > 0.0f && region.h > 0.0f ? region : Rect2{0.0f, 0.0f, texture.size.x, texture.size.y};
+    source.x += frame_step.x * static_cast<float>(frame);
+    source.y += frame_step.y * static_cast<float>(frame);
+    return source;
 }
 
 Vec2 TextureRect::MinimumSize() const {
@@ -179,6 +182,19 @@ void TextureRect::Draw(Canvas &canvas, const Color &modulate) const {
             const float h = source.h * scale;
             dest = {rect.x + (rect.w - w) * 0.5f, rect.y + (rect.h - h) * 0.5f, w, h};
             break;
+        }
+    }
+    if (rows && dest.h > 0.0f) {
+        const float scale = source.h / dest.h;
+        if (dest.y < rows->x && dest.Bottom() > rows->x) {
+            const float cut = rows->x - dest.y;
+            dest = {dest.x, rows->x, dest.w, dest.h - cut};
+            source = {source.x, flip_v ? source.y : source.y + cut * scale, source.w, source.h - cut * scale};
+        }
+        if (dest.y < rows->y && dest.Bottom() > rows->y) {
+            const float cut = dest.Bottom() - rows->y;
+            dest.h -= cut;
+            source = {source.x, flip_v ? source.y + cut * scale : source.y, source.w, source.h - cut * scale};
         }
     }
     if (flip_h) {

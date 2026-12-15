@@ -578,6 +578,12 @@ struct Builder {
         }
     }
 
+    // Whether the screen gives a control's property, and the document gives none of its own.
+    static bool Bound(const Json &node, const char *property) {
+        const Json *bind = Optional(node, "bind");
+        return bind != nullptr && bind->is_object() && bind->contains(property) && Optional(node, property) == nullptr;
+    }
+
     static SpriteCall CallAt(const Json &value, const std::string &where) {
         return Named<SpriteCall>(value, where, {{"menu", SpriteCall::Menu}, {"menu_coloured", SpriteCall::MenuColoured}, {"plain", SpriteCall::Plain}});
     }
@@ -603,7 +609,18 @@ struct Builder {
                 label->line_spacing = Number(*spacing, where + ".line_spacing");
             }
         } else if (auto *picture = dynamic_cast<TextureRect *>(&control)) {
-            picture->texture = PictureAt(Member(node, "picture", where), where + ".picture");
+            if (!Bound(node, "picture")) {
+                picture->texture = PictureAt(Member(node, "picture", where), where + ".picture");
+            }
+            if (const Json *step = Optional(node, "frame_step")) {
+                picture->frame_step = VecAt(*step, where + ".frame_step");
+            }
+            if (const Json *frame = Optional(node, "frame")) {
+                picture->frame = Whole(*frame, where + ".frame");
+            }
+            if (const Json *drawn = Optional(node, "rows")) {
+                picture->rows = VecAt(*drawn, where + ".rows");
+            }
             if (const Json *region = Optional(node, "region")) {
                 picture->region = RectAt(*region, where + ".region");
             }
@@ -630,7 +647,9 @@ struct Builder {
                 }
             }
         } else if (auto *digits = dynamic_cast<SpriteNumber *>(&control)) {
-            digits->picture = PictureAt(Member(node, "picture", where), where + ".picture");
+            if (!Bound(node, "picture")) {
+                digits->picture = PictureAt(Member(node, "picture", where), where + ".picture");
+            }
             digits->digits = RectAt(Member(node, "digits", where), where + ".digits");
             if (const Json *overlap = Optional(node, "overlap")) {
                 digits->overlap = Whole(*overlap, where + ".overlap");
@@ -886,12 +905,27 @@ struct Builder {
             Keep<Rect2>(name, picture->region, [picture](const Rect2 &region) { picture->region = region; });
         } else if (picture != nullptr && property == "picture") {
             Keep<TextureRef>(name, picture->texture, [picture](const TextureRef &texture) { picture->texture = texture; });
+        } else if (picture != nullptr && property == "frame") {
+            Keep<double>(name, static_cast<double>(picture->frame), [picture](double frame) { picture->frame = static_cast<int>(frame); });
+        } else if (picture != nullptr && property == "rows") {
+            if (binds != nullptr) {
+                binds->Add([name, given = picture->rows, picture](const ScreenValues &values) {
+                    const ScreenValue *value = values.Get(name);
+                    const Vec2        *rows = value != nullptr ? std::get_if<Vec2>(value) : nullptr;
+                    picture->rows = rows != nullptr ? std::optional(*rows) : given;
+                });
+            }
         } else if (picture != nullptr && property == "flip_h") {
             Keep<bool>(name, picture->flip_h, [picture](bool on) { picture->flip_h = on; });
         } else if (picture != nullptr && property == "flip_v") {
             Keep<bool>(name, picture->flip_v, [picture](bool on) { picture->flip_v = on; });
         } else if (auto *digits = dynamic_cast<SpriteNumber *>(c); digits != nullptr && property == "number") {
             Keep<double>(name, static_cast<double>(digits->number), [digits](double number) { digits->number = static_cast<int>(number); });
+        } else if (digits != nullptr && property == "rows") {
+            Keep<Vec2>(name, Vec2{digits->clip_top, digits->clip_bottom}, [digits](Vec2 rows) {
+                digits->clip_top = rows.x;
+                digits->clip_bottom = rows.y;
+            });
         } else if (digits != nullptr && property == "picture") {
             Keep<TextureRef>(name, digits->picture, [digits](const TextureRef &texture) { digits->picture = texture; });
         } else if (auto *label = dynamic_cast<Label *>(c); label != nullptr && property == "text") {
@@ -910,6 +944,10 @@ struct Builder {
             Fail(where, "is not a control (an object with a type)");
         }
         const std::string type = String(Member(node, "type", where), where + ".type");
+        if (const Json *repeat = Optional(node, "repeat")) {
+            // Before the control is made: a part's binds are kept as it's built, and would outlive one built only to be dropped.
+            return Repeat(node, *repeat, where);
+        }
         native_config::NoteUnknown(
             node,
             {"type",          "name",        "children",  "preset",       "size",     "offset",       "position", "anchors",  "offsets",
@@ -918,12 +956,9 @@ struct Builder {
              "picture",       "region",      "stretch",   "expand",       "patch",    "draw_center",  "color",    "preset",   "min",
              "max",           "value",       "vertical",  "items",        "select",   "columns",      "follow_focus", "plate",  "hand_offset",
              "disabled",      "on_pressed",  "args",     "bind",     "repeat",       "scene",    "values",   "digits",
-             "overlap",       "rows",        "call",      "flip",         "number"},
+             "overlap",       "rows",        "call",      "flip",         "number",   "frame",
+             "frame_step"},
             where + ".");
-        if (const Json *repeat = Optional(node, "repeat")) {
-            // Before the control is made: a part's binds are kept as it's built, and would outlive one built only to be dropped.
-            return Repeat(node, *repeat, where);
-        }
         std::unique_ptr<Control> control = type == "scene" ? Part(node, where) : Make(type, where);
         if (const Json *name = Optional(node, "name")) {
             control->SetName(String(*name, where + ".name"));
@@ -960,6 +995,9 @@ struct Builder {
             Properties(*control, type, node, where);
         }
         if (const Json *bind = Optional(node, "bind")) {
+            if (Optional(node, "args") != nullptr && bind->is_object() && bind->contains("text")) {
+                Fail(where + ".bind", "binds the text of a control whose args write it");
+            }
             Bind(*control, *bind, where + ".bind");
         }
         if (focus != nullptr && Optional(node, "focused") != nullptr && Bool(node["focused"], where + ".focused")) {

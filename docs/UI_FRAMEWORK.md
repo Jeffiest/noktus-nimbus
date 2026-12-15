@@ -738,14 +738,16 @@ tree that stays, every piece named, so whatever reaches a screen (Luau, a later 
 the copy shipped beside the game (`assets/gameplay`), which always matches the code publishing their values, or else the
 data's; never from a pack, which is reported: what a pack may change on them waits for the enhanced theme. Drawn where
 retail drew them, by `game::DrawGameScreen`, or at their place in a tree retail's drawing still builds, by
-`game::AddGameScreen`. So far: the money board (`game:money_board`, the item menu's, shops' and storage's).
+`game::AddGameScreen`. So far: the money board (`game:money_board`, the item menu's, shops' and storage's), and an item's
+icon (`game:item_icon`) with an attachment's number or the weapon in a Synthesis Sphere over it (`game:item_mark`).
 
 What their documents add to the format (a pack's scene may use it too, but nothing publishes values to packs' scenes yet: there
 a `bind` keeps what the document gives, and a `repeat` shows all its `max`):
 
 - **`bind`** keeps a control's properties to values by name: `visible`, `position`, `rect`, `alpha` (0 to 1),
   `modulate`, `draw` (the game's own drawing at the control's place: a 3D model, a message window not yet a document);
-  `region`, `picture`, `flip_h`, `flip_v` on a texture_rect; `number` and `picture` on a sprite_number; `text` on a label.
+  `region`, `picture`, `frame`, `rows`, `flip_h`, `flip_v` on a texture_rect; `number`, `picture` and `rows` on a
+  sprite_number; `text` on a label without `args`. A bound `picture` needs none in the document.
   A property with no value keeps what the document gives it. A control whose place is bound is placed by `position`, not
   by a preset or anchors; `alpha` and `modulate`, or `position` and `rect`, aren't bound together.
 - **`repeat`**, `{"over": "slots", "max": 3, "step": [64, 0]}`, builds a control `max` times, each `step` from the one
@@ -756,6 +758,8 @@ a `bind` keeps what the document gives, and a `repeat` shows all its `max`):
   has one. It's laid out in the node's `size` (given with a `position` or a `preset`), so one that fills its parent needs both.
 - **`sprite_number`**: a number in one of retail's digit sets (`picture`, `digits`: the 0's region, `overlap`, `rows`
   drawn between), its last digit ending at its position, as `DrawMenuNumber`.
+- **`frame_step`** and **`frame`** on a texture_rect: a strip of pictures, the region moved `frame` times `frame_step`
+  texels. **`rows`** there, `[top, bottom]`, cuts it to those rows of the screen, as retail cuts a scrolling board's.
 - **`game_draw`**: a place for the game's own drawing, bound by `draw`.
 - **`call`** on a texture_rect or sprite_number, `menu`, `menu_coloured` or `plain`: which of retail's sprite calls draws
   it, as retail drew that picture; **`flip`**, `["h"]`, `["v"]`, mirrors a texture_rect.

@@ -1,0 +1,16 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:item_mark",
+  "root": {
+    "type": "control", "name": "item_mark", "position": [0, 0],
+    "bind": { "position": "position" },
+    "children": [
+      { "type": "texture_rect", "name": "number", "picture": "retail:stayframe", "region": [114, 176, 18, 20], "frame_step": [18, 0],
+        "expand": true, "position": [12, 10], "size": [18, 20],
+        "bind": { "visible": "numbered", "frame": "number", "rows": "number_rows", "alpha": "alpha" } },
+      { "type": "texture_rect", "name": "weapon", "expand": true, "position": [0, 0], "size": [32, 32],
+        "bind": { "visible": "holds_weapon", "picture": "weapon", "region": "weapon_cell", "rows": "rows", "alpha": "alpha" } }
+    ]
+  }
+}

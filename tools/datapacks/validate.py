@@ -473,12 +473,18 @@ def list_entries(change, where):
     return []
 
 
+def is_shipped(path):
+    """Whether a file is one of the game's own documents, or the copy of one a build or a setup makes."""
+    shipped = PORT / "gameplay/ui/scenes" / Path(path).name
+    return shipped.is_file() and shipped.read_bytes() == Path(path).read_bytes()
+
+
 def check_document(path, kind, document):
     """The checks one file allows that a schema cannot make. Returns errors."""
     errors = []
     if not isinstance(document, dict):
         return errors
-    if kind == "ui_scene" and str(document.get("id", "")).startswith("game:") and PORT / "gameplay" not in Path(path).resolve().parents:
+    if kind == "ui_scene" and str(document.get("id", "")).startswith("game:") and not is_shipped(path):
         errors.append(("$.id", "is one of the game's own screens (game:...), which packs can't change yet (native_config::ReadOwn refuses it)"))
     if kind in TABLE_ROWS or kind.removesuffix("_patch") in TABLE_ROWS:
         table = kind.removesuffix("_patch")

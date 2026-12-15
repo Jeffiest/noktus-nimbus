@@ -70,6 +70,15 @@ public:
     bool       flip_h = false; /**< Drawn mirrored left to right (its region read from right to left, as retail's negative widths). */
     bool       flip_v = false; /**< Drawn upside down (its region read from bottom to top, as retail's negative heights). */
 
+    /** A strip of pictures: the region moved `frame` times this far over the texture (a number's digit, an animation's step). */
+    Vec2 frame_step{};
+    int  frame = 0;
+    /**
+     * The screen's rows it's drawn between, top (x) and bottom (y), cut as MenuTextureClip cuts a scrolling board's pictures: one wholly
+     * outside them is drawn whole, so hide it. A shade's colours span what's left.
+     */
+    std::optional<Vec2> rows;
+
 protected:
     void Draw(Canvas &canvas, const Color &modulate) const override;
 

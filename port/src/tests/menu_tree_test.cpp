@@ -2,10 +2,20 @@
 
 #include <gtest/gtest.h>
 
+#include <nlohmann/json.hpp>
+
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <span>
 #include <string>
 #include <vector>
 
+#include "itemdata.hpp"
+#include "mainselect.hpp"
+#include "memcard.hpp"
+#include "menu_draw.hpp"
 #include "menu_tree.hpp"
 #include "texture.hpp"
 #include "ui/node/scene_document.hpp"
@@ -22,8 +32,12 @@ public:
     void DrawRect(const Rect2 &rect, const Color &) override { ops.push_back({"rect", rect}); }
     void DrawRectShaded(const Rect2 &rect, const Corners &) override { ops.push_back({"rect_shaded", rect}); }
     void DrawRectBox(const Rect2 &rect, const Color &) override { ops.push_back({"rect_box", rect}); }
-    void DrawTexture(const TextureRef &, const Rect2 &dest, const Rect2 &, const Color &) override { ops.push_back({"texture", dest}); }
-    void DrawTextureAs(const TextureRef &, const Rect2 &dest, const Rect2 &, const Color &, SpriteCall) override { ops.push_back({"texture_as", dest}); }
+    void DrawTexture(const TextureRef &, const Rect2 &dest, const Rect2 &source, const Color &color) override {
+        ops.push_back({"texture", dest, source, color});
+    }
+    void DrawTextureAs(const TextureRef &, const Rect2 &dest, const Rect2 &source, const Color &color, SpriteCall) override {
+        ops.push_back({"texture_as", dest, source, color});
+    }
     void DrawTextureShaded(const TextureRef &, const Rect2 &dest, const Rect2 &, const Corners &) override { ops.push_back({"shaded", dest}); }
     void DrawTextureTurned(const TextureRef &, const Rect2 &dest, const Rect2 &, const Color &, const Turn &) override {
         ops.push_back({"turned", dest});
@@ -35,6 +49,8 @@ public:
     struct Op {
         std::string kind;
         Rect2       rect;
+        Rect2       source{};
+        Color       color{};
     };
     std::vector<Op> ops;
 };
@@ -117,6 +133,140 @@ TEST(MenuTree, AGameScreenDrawsFromItsDocumentWhereATreePlacesIt) {
 
     GameScreen missing("game:test_missing");
     EXPECT_EQ(missing.Tree(), nullptr);
+}
+
+// A picture's rows cut it as retail's MenuTextureClip cuts a scrolling board's, wherever it stands.
+TEST(MenuTree, APicturesRowsCutItAsRetailDoes) {
+    game::CTexture texture{};
+    for (int y = 60; y <= 240; y++) {
+        int position = y;
+        int v = 96;
+        int length = 32;
+        game::MenuTextureClip(position, v, length, 100, 200);
+        Root  root;
+        auto &picture = root.Content().Add<TextureRect>();
+        picture.texture = GamePicture(&texture);
+        picture.region = {64.0f, 96.0f, 32.0f, 32.0f};
+        picture.frame_step = {32.0f, 0.0f};
+        picture.frame = 2;
+        picture.expand = true;
+        picture.rows = Vec2{100.0f, 200.0f};
+        picture.SetPlace({10.0f, static_cast<float>(y)}, {32.0f, 32.0f});
+        root.Layout();
+        RecordingCanvas canvas;
+        root.Draw(canvas);
+        ASSERT_EQ(canvas.ops.size(), 1u);
+        EXPECT_EQ(canvas.ops[0].rect, (Rect2{10.0f, static_cast<float>(position), 32.0f, static_cast<float>(length)})) << y;
+        EXPECT_EQ(canvas.ops[0].source, (Rect2{128.0f, static_cast<float>(v), 32.0f, static_cast<float>(length)})) << y << ", two frames on";
+    }
+}
+
+// The shipped icon and its mark, drawn by the game's own AddIconParts, against what retail's arithmetic drew: at every height about a
+// board's edges, faded, and one after another on the same screen, so nothing of the last item's is left.
+TEST(MenuTree, TheShippedItemIconDrawsWhatRetailDrew) {
+    const std::filesystem::path scenes = std::filesystem::path(__FILE__).parent_path().parent_path().parent_path() / "gameplay/ui/scenes";
+    for (const char *name : {"game.item_mark.json", "game.item_icon.json"}) {
+        std::ifstream file(scenes / name);
+        ParseSceneDocument(std::string(std::istreambuf_iterator<char>(file), {}));
+    }
+    game::CTexture items{};
+    game::CTexture weapons{};
+    struct Icons {
+        game::CTexture *item = game::ItemIcon;
+        game::CTexture *weapon = game::WepIcon;
+        ~Icons() {
+            game::ItemIcon = item;
+            game::WepIcon = weapon;
+        }
+    } icons;
+    game::ItemIcon = &items;
+    game::WepIcon = &weapons;
+
+    constexpr int kTop = 100;
+    constexpr int kBottom = 200;
+    const auto    retail = [](int item, int y, int alpha, int value) {
+        std::vector<RecordingCanvas::Op> ops;
+        if (y < kTop - 31 || y > kBottom - 1) {
+            return ops;
+        }
+        const auto add = [&](const char *kind, int x, int top, int u, int v, int width, int height, int level) {
+            ops.push_back({kind, Rect2{static_cast<float>(x), static_cast<float>(top), static_cast<float>(width), static_cast<float>(height)},
+                           Rect2{static_cast<float>(u), static_cast<float>(v), static_cast<float>(width), static_cast<float>(height)},
+                           Color{1.0f, 1.0f, 1.0f, static_cast<float>(level) / 128.0f}});
+        };
+        int u = 0;
+        int v = 0;
+        game::RetCTex(static_cast<short>(item), u, v);
+        int position = y;
+        int length = 32;
+        game::MenuTextureClip(position, v, length, kTop, kBottom);
+        add("texture_as", 42, position + 1, u, v, 32, length, alpha * 0x50 >> 7);
+        add("texture", 40, position, u, v, 32, length, alpha);
+        if (value > 0 && item == game::ITEM_ATTACH_ATTACK) {
+            int number_y = y + 10;
+            int number_v = 0xB0;
+            int height = 0x14;
+            game::MenuTextureClip(number_y, number_v, height, kTop, kBottom - 2);
+            if (number_y < kBottom) {
+                add("texture", 52, number_y, (value - 1) * 0x12 + 0x84, number_v, 0x12, height, alpha);
+            }
+        }
+        if (item == game::ITEM_ATTACH_SYNTHESIS_SPHERE) {
+            game::RetCTex(static_cast<short>(value), u, v);
+            position = y;
+            length = 32;
+            game::MenuTextureClip(position, v, length, kTop, kBottom);
+            add("texture", 40, position, u, v, 32, length, alpha);
+        }
+        return ops;
+    };
+    const struct {
+        int item;
+        int value;
+    } cases[] = {
+        {game::ITEM_ATTACH_SYNTHESIS_SPHERE, game::ITEM_WEAPON_START},
+        {game::ITEM_BREAD, 0},
+        {game::ITEM_ATTACH_ATTACK, 3},
+        {game::ITEM_ATTACH_ATTACK, 0},
+    };
+    for (const int alpha : {0x80, 0x41}) {
+        for (int y = kTop - 34; y <= kBottom + 2; y++) {
+            for (const auto &[item, value] : cases) {
+                RecordingCanvas canvas;
+                {
+                    const game::ScopedTreeCanvas set(canvas);
+                    game::DrawMenuTree([&](Control &parent) { game::AddIconParts(parent, item, 40, y, kTop, kBottom, alpha, value); });
+                }
+                const auto expected = retail(item, y, alpha, value);
+                ASSERT_EQ(canvas.ops.size(), expected.size()) << "item " << item << " at " << y;
+                for (std::size_t i = 0; i < expected.size(); i++) {
+                    EXPECT_EQ(canvas.ops[i].kind, expected[i].kind) << "item " << item << " at " << y << ", piece " << i;
+                    EXPECT_EQ(canvas.ops[i].rect, expected[i].rect) << "item " << item << " at " << y << ", piece " << i;
+                    EXPECT_EQ(canvas.ops[i].source, expected[i].source) << "item " << item << " at " << y << ", piece " << i;
+                    EXPECT_EQ(std::lround(canvas.ops[i].color.a * 128.0f), std::lround(expected[i].color.a * 128.0f)) << "piece " << i;
+                    EXPECT_EQ(canvas.ops[i].color.r, i == 0 ? 0.0f : 1.0f) << "the shadow's black";
+                }
+            }
+        }
+    }
+}
+
+// A game screen keeps its texts to their values as it draws, and is made again in another language.
+TEST(MenuTree, AGameScreensTextsFollowTheirValuesAndTheLanguage) {
+    ParseSceneDocument(R"({ "id": "game:test_text", "text": { "gold": "Gold: %1", "plain": "Plain" },
+      "root": { "type": "control", "name": "top", "children": [
+        { "type": "label", "name": "gold", "text": "gold", "args": ["money"] }, { "type": "label", "name": "plain", "text": "plain" } ] } })");
+    GameScreen screen("game:test_text");
+    ASSERT_NE(screen.Tree(), nullptr);
+    screen.Tree()->Find<Label>("top/gold")->SetText("stale");
+    screen.Tree()->Find<Label>("top/plain")->SetText("stale");
+    ASSERT_TRUE(screen.Update());
+    EXPECT_EQ(screen.Tree()->Find<Label>("top/gold")->Text(), "Gold: 0");
+    EXPECT_EQ(screen.Tree()->Find<Label>("top/plain")->Text(), "stale") << "the same tree";
+    const auto was = game::LanguageCode;
+    game::LanguageCode = was + 1;
+    EXPECT_EQ(screen.Tree()->Find<Label>("top/plain")->Text(), "Plain") << "another language: built again";
+    game::LanguageCode = was;
 }
 
 } // namespace dc::test

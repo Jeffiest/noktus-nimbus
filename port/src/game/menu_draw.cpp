@@ -1006,6 +1006,38 @@ namespace {
 
 namespace node = ui::node;
 
+ui::node::GameScreen &ItemMark() {
+    static ui::node::GameScreen screen("game:item_mark");
+    return screen;
+}
+
+ui::node::GameScreen &ItemIconScreen() {
+    static ui::node::GameScreen screen("game:item_icon");
+    return screen;
+}
+
+/**
+ * The values of game:item_mark, at `under` in a screen's: an attachment's number, or the weapon in a Synthesis Sphere, over an icon at y,
+ * cut at top and bottom.
+ */
+void SetItemMark(node::ScreenValues &values, const std::string &under, int y, int top, int bottom, int item_no, int value, int alpha) {
+    // Retail draws the number, ten rows down the icon, only while it starts above the bottom, but cuts it two rows sooner.
+    values.Set(under + "numbered", 0 < value && item::AttachmentRoll(item_no) >= 0 && y + 10 < bottom);
+    values.Set(under + "number", static_cast<double>(value));
+    values.Set(under + "number_rows", node::Vec2{static_cast<float>(top), static_cast<float>(bottom - 2)});
+    values.Set(under + "alpha", static_cast<double>(MenuAlpha(alpha)));
+
+    int       u = 0;
+    int       v = 0;
+    CTexture *weapon = item_no == ITEM_ATTACH_SYNTHESIS_SPHERE ? RetCTex(static_cast<s16>(value), u, v) : nullptr;
+    values.Set(under + "holds_weapon", weapon != nullptr);
+    if (weapon != nullptr) {
+        values.Set(under + "weapon", node::GamePicture(weapon));
+        values.Set(under + "weapon_cell", node::Rect2{static_cast<float>(u), static_cast<float>(v), 32.0f, 32.0f});
+        values.Set(under + "rows", node::Vec2{static_cast<float>(top), static_cast<float>(bottom)});
+    }
+}
+
 /**
  * Adds the mark over an item that cannot be set.
  */
@@ -1027,6 +1059,15 @@ void AddAttachNumberOrWeapon(node::Control &parent, int x, int y, int top, int b
 
     TexManager.GetTexture("wepicon", -1);
 
+    // Not a held item's, which bobs with the hand: the game's document for the mark.
+    if (vibe == 0) {
+        AddGameScreen(parent, ItemMark(), [=](node::ScreenValues &values) {
+            values.Set("position", node::Vec2{static_cast<float>(x), static_cast<float>(y)});
+            SetItemMark(values, "", y, top, bottom, item_no, value, alpha);
+        });
+        return;
+    }
+
     if (0 < value && item::AttachmentRoll(item_no) >= 0) {
         const int number_x = x + 12;
         int       draw_y = y + 10;
@@ -1038,12 +1079,8 @@ void AddAttachNumberOrWeapon(node::Control &parent, int x, int y, int top, int b
         if (draw_y < bottom) {
             const CRect_i_ source(u, v, 0x12, height);
 
-            if (vibe != 0) {
-                parent.Add<node::Control>().draw.Connect(
-                    [number_x, draw_y, source](node::Canvas &, const node::Color &) { DrawObjectVibe(number_x, draw_y, StayTex, source, 0x80, 0x80); });
-            } else {
-                AddMenuSprite(parent, StayTex, CRect_i_(number_x, draw_y, 0x12, height), source).modulate.a = MenuAlpha(alpha);
-            }
+            parent.Add<node::Control>().draw.Connect(
+                [number_x, draw_y, source](node::Canvas &, const node::Color &) { DrawObjectVibe(number_x, draw_y, StayTex, source, 0x80, 0x80); });
         }
     }
 
@@ -1056,13 +1093,8 @@ void AddAttachNumberOrWeapon(node::Control &parent, int x, int y, int top, int b
             MenuTextureClip(draw_y, v, height, top, bottom);
             const CRect_i_ source(u, v, 0x20, height);
 
-            if (vibe != 0) {
-                parent.Add<node::Control>().draw.Connect(
-                    [x, draw_y, texture, source](node::Canvas &, const node::Color &) { DrawObjectVibe(x, draw_y, texture, source, 0x80, 0x80); });
-                return;
-            }
-
-            AddMenuSprite(parent, texture, CRect_i_(x, draw_y, 0x20, height), source).modulate.a = MenuAlpha((alpha * 0x80) >> 7);
+            parent.Add<node::Control>().draw.Connect(
+                [x, draw_y, texture, source](node::Canvas &, const node::Color &) { DrawObjectVibe(x, draw_y, texture, source, 0x80, 0x80); });
         }
     }
 }
@@ -1076,7 +1108,6 @@ void AddIconParts(ui::node::Control &parent, int item_no, int x, int y, int top,
         return;
     }
 
-    int                  position = y;
     const COM_ITEM_INFO *info = GetCommonItemInfo(item_no);
 
     if (info != nullptr && info->icon_index >= 0) {
@@ -1085,14 +1116,17 @@ void AddIconParts(ui::node::Control &parent, int item_no, int x, int y, int top,
         CTexture *texture = RetCTex(static_cast<short>(item_no), u, v);
 
         if (texture != nullptr) {
-            int length = 32;
-            MenuTextureClip(position, v, length, top, bottom);
-            const CRect_i_ source(u, v, 32, length);
-            ui::node::TextureRect &shadow = AddMenuSprite(parent, texture, CRect_i_(x + 2, position + 1, 32, length), source);
-            shadow.sprite_call = ui::node::SpriteCall::Plain;
-            shadow.modulate = MenuGrey(0, alpha * 0x50 >> 7);
-            AddMenuSprite(parent, texture, CRect_i_(x, position, 32, length), source).modulate.a = MenuAlpha(alpha);
-            AddAttachNumberOrWeapon(parent, x, y, top, bottom, item_no, number, alpha, 0);
+            AddGameScreen(parent, ItemIconScreen(), [=](node::ScreenValues &values) {
+                values.Set("position", node::Vec2{static_cast<float>(x), static_cast<float>(y)});
+                values.Set("picture", node::GamePicture(texture));
+                values.Set("cell", node::Rect2{static_cast<float>(u), static_cast<float>(v), 32.0f, 32.0f});
+                values.Set("rows", node::Vec2{static_cast<float>(top), static_cast<float>(bottom)});
+                values.Set("alpha", static_cast<double>(MenuAlpha(alpha)));
+                // The shadow is cut where the icon is, then drawn a row down.
+                values.Set("shadow_rows", node::Vec2{static_cast<float>(top + 1), static_cast<float>(bottom + 1)});
+                values.Set("shadow_alpha", static_cast<double>(MenuAlpha(alpha * 0x50 >> 7)));
+                SetItemMark(values, "mark.", y, top, bottom, item_no, number, alpha);
+            });
         }
     }
 }

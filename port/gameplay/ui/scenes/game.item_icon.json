@@ -1,0 +1,16 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:item_icon",
+  "root": {
+    "type": "control", "name": "item_icon", "position": [0, 0],
+    "bind": { "position": "position" },
+    "children": [
+      { "type": "texture_rect", "name": "shadow", "call": "plain", "modulate": [0, 0, 0], "expand": true, "position": [2, 1], "size": [32, 32],
+        "bind": { "picture": "picture", "region": "cell", "rows": "shadow_rows", "alpha": "shadow_alpha" } },
+      { "type": "texture_rect", "name": "icon", "expand": true, "position": [0, 0], "size": [32, 32],
+        "bind": { "picture": "picture", "region": "cell", "rows": "rows", "alpha": "alpha" } },
+      { "type": "scene", "name": "mark", "scene": "game:item_mark", "values": "mark" }
+    ]
+  }
+}

@@ -18,6 +18,8 @@ add_executable(darkcloud_tests ${CMAKE_CURRENT_SOURCE_DIR}/main.cpp ${TEST_SOURC
 set_target_properties(darkcloud_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 target_include_directories(darkcloud_tests PRIVATE ${CMAKE_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/tools/dcdata)
 dc_link_game(darkcloud_tests)
+# The game's own screens are read from the copy beside it.
+add_dependencies(darkcloud_tests dc_gameplay)
 kz_port_tests(darkcloud_tests)
 # Kazarov's own renderer and audio tests: neither is built.
 get_target_property(darkcloud_test_sources darkcloud_tests SOURCES)
