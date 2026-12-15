@@ -64,6 +64,7 @@ public:
     void DrawTextureAs(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Color &color, SpriteCall call) override;
     void DrawTextureShaded(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Corners &colours) override;
     void DrawTextureTurned(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Color &color, const Turn &turn) override;
+    void DrawQuads(const TextureRef &texture, std::span<const QuadVertex> vertices) override;
     void PushClip(const Rect2 &rect) override;
     void PopClip() override;
 

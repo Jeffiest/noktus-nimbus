@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <string_view>
 
 #include "ui/node/types.hpp"
@@ -68,6 +69,18 @@ struct Corners {
         return {top_left * modulate, top_right * modulate, bottom_left * modulate, bottom_right * modulate, diagonal};
     }
     bool operator==(const Corners &) const = default;
+};
+
+/**
+ * A corner of a quad drawn as laid out (Canvas::DrawQuads): where it is, where in the picture (as the picture's texture takes it: texels for
+ * retail's pictures, the atlas's own coordinates for the port's), and its colour, a picture's (the GS's: 1 as painted).
+ */
+struct QuadVertex {
+    Vec2  position;
+    Vec2  uv;
+    Color color;
+
+    bool operator==(const QuadVertex &) const = default;
 };
 
 /** Where a line of text stands against the point it's drawn at: its left edge there, its middle, or its right edge. */
@@ -185,6 +198,13 @@ public:
      * through retail's own call with its quirks; any other is drawn unturned.
      */
     virtual void DrawTextureTurned(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Color &color, const Turn &turn) = 0;
+
+    /**
+     * Quads laid out by whoever drew them (the message windows' letters, their outlines and symbols), four corners each (top left, top
+     * right, bottom right, bottom left), drawn from one picture in one batch. Their colours aren't capped at opaque, as a batch of retail's
+     * sprites takes them.
+     */
+    virtual void DrawQuads(const TextureRef &texture, std::span<const QuadVertex> vertices) = 0;
 
     /** Clips what's drawn after it to this rectangle (and to every clip already pushed) until PopClip. */
     virtual void PushClip(const Rect2 &rect) = 0;

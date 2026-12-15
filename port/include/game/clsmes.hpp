@@ -438,6 +438,12 @@ public:
     void AddMesWin_sub(ui::node::Control &parent, CTexture *texture, int dx, int dy, int frame);
 
     /**
+     * The text laid out as controls (one pass of it: the TrueType path's, or the letters' and sprites'): its button symbols, its sprites
+     * from @p texture as one batch, its letters and the TrueType path's quads, in the order retail drew them.
+     */
+    void AddMesText(ui::node::Control &parent, CTexture *texture, bool ttf, bool letters_ready, int dark, int offset_x, int offset_y);
+
+    /**
      * Draws one external character of the text at the colour its palette
      * entry asks for.
      */

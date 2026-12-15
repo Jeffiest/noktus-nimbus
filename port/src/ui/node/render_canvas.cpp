@@ -388,6 +388,55 @@ void RenderCanvas::DrawPicture(const TextureRef &texture, const Rect2 &dest, con
     draw2d::RestoreTestZbuf();
 }
 
+void RenderCanvas::DrawQuads(const TextureRef &texture, std::span<const QuadVertex> vertices) {
+    Picture *picture = Find(texture);
+    if (picture == nullptr || vertices.size() < 4) {
+        return;
+    }
+    std::vector<gfx::Vertex2D> quads;
+    quads.reserve(vertices.size() - vertices.size() % 4);
+    for (const QuadVertex &corner : vertices.first(vertices.size() - vertices.size() % 4)) {
+        quads.push_back(draw2d::Vertex(corner.position.x, corner.position.y, 0.0f, corner.uv.x, corner.uv.y, Gs(corner.color.r), Gs(corner.color.g),
+                                       Gs(corner.color.b), Gs(corner.color.a)));
+    }
+    if (!picture->pack.empty()) {
+        if (picture->key == 0 && !picture->pending.levels.empty()) {
+            picture->key = render::PortCreateTexture(picture->pending, render::PortTextureOwner::Other, nullptr);
+            if (picture->key != 0) {
+                picture->pending = {};
+            }
+        }
+        if (picture->key == 0) {
+            return;
+        }
+        const u_long tex0 = static_cast<u_long>(picture->key) | (1ull << 34);
+        const u_long tex1 = (filter == TextureFilter::Linear ? 0x20ul : 0ul) | 0x41;
+        draw2d::DrawTextured(gfx::Primitive::Quads, quads, tex0, tex1, draw2d::SpriteState());
+        draw2d::RestoreTestZbuf();
+        return;
+    }
+    if (picture->name.empty() && picture->game == nullptr) {
+        if (picture->binding.texture == gfx::kNullTexture) {
+            return;
+        }
+        gfx::TextureBinding binding = picture->binding;
+        binding.filter = filter == TextureFilter::Linear ? gfx::Filter::Linear : gfx::Filter::Nearest;
+        draw2d::DrawBound(gfx::Primitive::Quads, quads, binding, draw2d::SpriteState());
+        draw2d::RestoreTestZbuf();
+        return;
+    }
+    game::CTexture *loaded = picture->game != nullptr ? const_cast<game::CTexture *>(picture->game) : FindMenuPicture(picture->name);
+    if (loaded == nullptr) {
+        return;
+    }
+    if (loaded->block >= 0) {
+        game::MenuTextureReload(loaded->block);
+    }
+    const u_long tex1 = (filter == TextureFilter::Linear ? 0x20ul : 0ul) | 0x41;
+    draw2d::DrawTextured(gfx::Primitive::Quads, quads, loaded->tex0, tex1, draw2d::SpriteState());
+    draw2d::RestoreTestZbuf();
+}
+
 void RenderCanvas::PushClip(const Rect2 &rect) {
     const std::optional<Rect2> within = m_clips.empty() ? m_outer : std::optional(m_clips.back());
     m_clips.push_back(within ? within->Intersect(rect) : rect);

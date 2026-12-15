@@ -77,6 +77,26 @@ private:
     Rect2 Source() const;
 };
 
+/**
+ * Quads a screen laid out itself, drawn from one picture in one batch (Canvas::DrawQuads): the message windows' letters, their outlines and
+ * symbols. Their corners stand from its top left; its modulate tints them.
+ */
+class QuadBatch : public Control {
+public:
+    QuadBatch() { mouse_filter = MouseFilter::Ignore; }
+
+    std::string_view ThemeType() const override { return "QuadBatch"; }
+
+    TextureRef              texture{};
+    std::vector<QuadVertex> vertices; /**< Four corners a quad: top left, top right, bottom right, bottom left. */
+
+    /** A quad from a rectangle of the picture (`source`, as the picture's texture takes it) into `dest`, at a colour. */
+    void AddQuad(const Rect2 &dest, const Rect2 &source, const Color &color);
+
+protected:
+    void Draw(Canvas &canvas, const Color &modulate) const override;
+};
+
 /** A picture stretched as a nine-patch: its corners kept as painted, its edges and middle stretched (StyleBoxTexture). */
 class NinePatchRect : public Control {
 public:

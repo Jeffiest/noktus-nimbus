@@ -45,6 +45,11 @@ public:
         ops.push_back({"shaded", dest, colours.top_left, {}, {}, colours.diagonal});
         ops.push_back({"shaded_bottom", dest, colours.bottom_right});
     }
+    void DrawQuads(const TextureRef &, std::span<const QuadVertex> vertices) override {
+        for (const QuadVertex &corner : vertices) {
+            ops.push_back({"quad_corner", {corner.position.x, corner.position.y, 0.0f, 0.0f}, corner.color, {}, {corner.uv.x, corner.uv.y, 0.0f, 0.0f}});
+        }
+    }
     void PushClip(const Rect2 &rect) override { ops.push_back({"clip", rect, {}}); }
     void PopClip() override { ops.push_back({"unclip", {}, {}}); }
 
@@ -727,6 +732,27 @@ TEST(UiNode, AFlippedPictureReadsItsRegionBackwards) {
     EXPECT_EQ(canvas.ops[1].source, (Rect2{8.0f, 16.0f, 16.0f, -12.0f}));
     EXPECT_EQ(canvas.ops[2].kind, "shaded");
     EXPECT_EQ(canvas.ops[2].diagonal, Diagonal::Falling) << "kept under the modulate";
+}
+
+// A batch of quads draws its corners as laid out, from its own top left and under its modulate.
+TEST(UiNode, AQuadBatchDrawsItsCornersFromItsPlaceUnderItsModulate) {
+    Root       root;
+    QuadBatch &batch = root.Content().Add<QuadBatch>();
+    batch.texture = {.id = 1, .size = {64.0f, 64.0f}};
+    batch.AddQuad({10.0f, 20.0f, 8.0f, 6.0f}, {32.0f, 16.0f, 8.0f, 6.0f}, {1.5f, 1.0f, 0.5f, 1.0f});
+    batch.SetPlace({100.0f, 200.0f}, {});
+    batch.modulate = {1.0f, 1.0f, 1.0f, 0.5f};
+    root.Layout();
+    RecordingCanvas canvas;
+    root.Draw(canvas);
+    ASSERT_EQ(canvas.ops.size(), 4u);
+    EXPECT_EQ(canvas.ops[0].rect.x, 110.0f);
+    EXPECT_EQ(canvas.ops[0].rect.y, 220.0f);
+    EXPECT_EQ(canvas.ops[2].rect.x, 118.0f) << "the bottom right third";
+    EXPECT_EQ(canvas.ops[2].rect.y, 226.0f);
+    EXPECT_EQ(canvas.ops[2].source.x, 40.0f);
+    EXPECT_EQ(canvas.ops[2].source.y, 22.0f);
+    EXPECT_EQ(canvas.ops[3].color, (Color{1.5f, 1.0f, 0.5f, 0.5f})) << "brighter than painted where asked, faded by its modulate";
 }
 
 // A font laying text out once shapes each text the first time it's asked for, and hands the same line back after.

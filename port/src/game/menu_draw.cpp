@@ -44,6 +44,7 @@
 #include "platform/config.hpp"
 #include "platform/datapacks.hpp"
 #include "rect.hpp"
+#include "render/draw2d.hpp"
 #include "render/passes.hpp"
 #include "render/texture_registry.hpp"
 #include "render/types.hpp"
@@ -834,6 +835,22 @@ ui::node::TextureRect &AddMenuSpritePlain(ui::node::Control &parent, const CText
     rect.sprite_call = ui::node::SpriteCall::Plain;
     rect.modulate.a = MenuAlpha(alpha);
     return rect;
+}
+
+ui::node::QuadBatch &AddLaidQuads(ui::node::Control &parent, const gfx::TextureBinding &binding, std::span<const gfx::Vertex2D> quads) {
+    auto &batch = parent.Add<ui::node::QuadBatch>();
+    batch.texture = ui::node::OwnPicture(binding, {});
+    batch.texture_filter = binding.filter == gfx::Filter::Linear ? ui::node::TextureFilter::Linear : ui::node::TextureFilter::Nearest;
+    // The canvas maps y to the target's rows again as it draws (by a power of two, so exactly back).
+    const float rows = render::draw2d::RowScale();
+    batch.vertices.reserve(quads.size());
+    for (const gfx::Vertex2D &corner : quads) {
+        batch.vertices.push_back({.position = {corner.x, corner.y / rows},
+                                  .uv = {corner.u, corner.v},
+                                  .color = {static_cast<float>(corner.color[0]) / 128.0f, static_cast<float>(corner.color[1]) / 128.0f,
+                                            static_cast<float>(corner.color[2]) / 128.0f, static_cast<float>(corner.color[3]) / 128.0f}});
+    }
+    return batch;
 }
 
 void AddMenuReload(ui::node::Control &parent, int block) {

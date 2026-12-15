@@ -202,6 +202,30 @@ void TextureRect::Draw(Canvas &canvas, const Color &modulate) const {
     canvas.DrawTexture(texture, dest, source, modulate);
 }
 
+void QuadBatch::AddQuad(const Rect2 &dest, const Rect2 &source, const Color &color) {
+    vertices.push_back({{dest.x, dest.y}, {source.x, source.y}, color});
+    vertices.push_back({{dest.Right(), dest.y}, {source.Right(), source.y}, color});
+    vertices.push_back({{dest.Right(), dest.Bottom()}, {source.Right(), source.Bottom()}, color});
+    vertices.push_back({{dest.x, dest.Bottom()}, {source.x, source.Bottom()}, color});
+}
+
+void QuadBatch::Draw(Canvas &canvas, const Color &modulate) const {
+    if (!texture || vertices.empty()) {
+        return;
+    }
+    const Rect2 &rect = GetRect();
+    if (rect.x == 0.0f && rect.y == 0.0f && modulate == Color{1.0f, 1.0f, 1.0f, 1.0f}) {
+        canvas.DrawQuads(texture, vertices);
+        return;
+    }
+    std::vector<QuadVertex> placed(vertices);
+    for (QuadVertex &corner : placed) {
+        corner.position = {corner.position.x + rect.x, corner.position.y + rect.y};
+        corner.color = corner.color * modulate;
+    }
+    canvas.DrawQuads(texture, placed);
+}
+
 void NinePatchRect::Draw(Canvas &canvas, const Color &modulate) const {
     StyleBoxTexture box;
     box.texture = texture;

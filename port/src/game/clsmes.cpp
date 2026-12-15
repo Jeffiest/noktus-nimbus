@@ -104,6 +104,32 @@ EDIT_GAIJI *const EditGaijiTbl = EditGaijiStorage + kEditGaijiCodes;
 
 namespace {
 
+// Where DrawMesWin's sprites from the gaiji texture go while its text is laid out (retail drew them as one batch), and the tree its
+// button symbols join in the order retail drew them.
+std::vector<ui::node::QuadVertex> *g_sprites = nullptr;
+ui::node::Control                  *g_text_parent = nullptr;
+
+// One of the text's sprites, as retail's batch took it (set2DSprite_Core).
+void MesSprite(const CTexture *texture, const CRect_i_ &screen, const CRect_i_ &texel, u8 red, u8 green, u8 blue, u8 alpha) {
+    if (texture == nullptr || g_sprites == nullptr) {
+        return;
+    }
+    const ui::node::Color colour = {static_cast<float>(red) / 128.0f, static_cast<float>(green) / 128.0f, static_cast<float>(blue) / 128.0f,
+                                    static_cast<float>(alpha) / 128.0f};
+    const auto x0 = static_cast<float>(screen.x);
+    const auto y0 = static_cast<float>(screen.y);
+    const auto x1 = static_cast<float>(screen.x + screen.width);
+    const auto y1 = static_cast<float>(screen.y + screen.height);
+    const auto u0 = static_cast<float>(texel.x);
+    const auto v0 = static_cast<float>(texel.y);
+    const auto u1 = static_cast<float>(texel.x + texel.width);
+    const auto v1 = static_cast<float>(texel.y + texel.height);
+    g_sprites->push_back({{x0, y0}, {u0, v0}, colour});
+    g_sprites->push_back({{x1, y0}, {u1, v0}, colour});
+    g_sprites->push_back({{x1, y1}, {u1, v1}, colour});
+    g_sprites->push_back({{x0, y1}, {u0, v1}, colour});
+}
+
 s16 NameRegistTbl[8][11];
 
 /**
@@ -1524,13 +1550,13 @@ void ClsMes::MakeMesTexture(int mes_no) {
     }
 }
 
-void ClsMes::Myset2DSprite_Fuchi(sceVif1Packet *packet, CTexture *texture, int x, int y, int width, int height, int u, int v, int u_width, int v_height) {
+void ClsMes::Myset2DSprite_Fuchi(sceVif1Packet * /*packet*/, CTexture *texture, int x, int y, int width, int height, int u, int v, int u_width, int v_height) {
     switch (this->style) {
         case MES_EDGE_WHITE:
-            set2DSprite_Core(packet, texture, CRect_i_(x + 1, y + 1, width, height), CRect_i_(u, v, u_width, v_height), 0xFF, 0xFF, 0xFF, std::min(this->edge_alpha, 0x40));
+            MesSprite(texture, CRect_i_(x + 1, y + 1, width, height), CRect_i_(u, v, u_width, v_height), 0xFF, 0xFF, 0xFF, std::min(this->edge_alpha, 0x40));
             break;
         case MES_EDGE_BLACK:
-            set2DSprite_Core(packet, texture, CRect_i_(x + 1, y + 1, width, height), CRect_i_(u, v, u_width, v_height), 0, 0, 0, std::min(this->edge_alpha, 0x40));
+            MesSprite(texture, CRect_i_(x + 1, y + 1, width, height), CRect_i_(u, v, u_width, v_height), 0, 0, 0, std::min(this->edge_alpha, 0x40));
             break;
         case MES_EDGE_TABLE:
             for (const MES_FUCHI &pass : FuchiTbl_E) {
@@ -1538,13 +1564,13 @@ void ClsMes::Myset2DSprite_Fuchi(sceVif1Packet *packet, CTexture *texture, int x
                     break;
                 }
 
-                set2DSprite_Core(packet, texture, CRect_i_(x + pass.x, y + pass.y, width, height), CRect_i_(u, v, u_width, v_height), pass.r, pass.g, pass.b, std::min(this->edge_alpha, pass.alpha));
+                MesSprite(texture, CRect_i_(x + pass.x, y + pass.y, width, height), CRect_i_(u, v, u_width, v_height), pass.r, pass.g, pass.b, std::min(this->edge_alpha, pass.alpha));
             }
 
             break;
         case MES_EDGE_DOUBLE:
-            set2DSprite_Core(packet, texture, CRect_i_(x + 1, y + 1, width, height), CRect_i_(u, v, u_width, v_height), 0x40, 0x40, 0x40, std::min(this->edge_alpha, 0x80));
-            set2DSprite_Core(packet, texture, CRect_i_(x + 2, y + 2, width, height), CRect_i_(u, v, u_width, v_height), 0, 0, 0, std::min(this->edge_alpha, 0x80));
+            MesSprite(texture, CRect_i_(x + 1, y + 1, width, height), CRect_i_(u, v, u_width, v_height), 0x40, 0x40, 0x40, std::min(this->edge_alpha, 0x80));
+            MesSprite(texture, CRect_i_(x + 2, y + 2, width, height), CRect_i_(u, v, u_width, v_height), 0, 0, 0, std::min(this->edge_alpha, 0x80));
             break;
         default:
             break;
@@ -2433,9 +2459,11 @@ void LetterPass(const CRect_i_ &texel, float x, float y, float width, float heig
 }
 
 // The window's letters, each from its cell drawn at the screen's height for a cell.
-void DrawLetters(const std::vector<PendingLetter> &letters) {
+// The letters' quads as the 2D layer takes them (y in the current target's rows), from the letters' atlas (capfont::Binding, asked for after:
+// the atlas may start over while they're made).
+std::vector<render::Vertex2D> LetterQuads(const std::vector<PendingLetter> &letters) {
     if (letters.empty()) {
-        return;
+        return {};
     }
     const render::LogicalMapping  mapping = render::GetUiMapping(render::CurrentRenderTarget());
     const float                rows = draw2d::RowScale();
@@ -2522,10 +2550,7 @@ void DrawLetters(const std::vector<PendingLetter> &letters) {
             break;
         }
     }
-    if (!quads.empty()) {
-        textwipe::Draw2D(render::Primitive::Quads, quads, capfont::Binding(), draw2d::SpriteState());
-        draw2d::RestoreTestZbuf();
-    }
+    return quads;
 }
 
 // Myset2DSprite_Fuchi's outline and shadow passes for a font letter. Retail's pass is the 14x20 letter again, a whole
@@ -2965,7 +2990,16 @@ bool DrawPadGlyph(int code, const CRect_i_ &screen, int alpha) {
         default:
             return false;
     }
-    return GlyphDrawSlot(button, screen, alpha);
+    if (g_text_parent == nullptr) {
+        return GlyphDrawSlot(button, screen, alpha);
+    }
+    std::vector<render::Vertex2D> quads;
+    render::TextureBinding        binding;
+    if (!GlyphSlotQuads(button, screen, alpha, 0.0f, quads, binding)) {
+        return false;
+    }
+    AddLaidQuads(*g_text_parent, binding, quads);
+    return true;
 }
 
 } // namespace
@@ -2987,7 +3021,7 @@ void ClsMes::DrawGaijiFont(CTexture *texture, int index, const CRect_i_ &texel, 
         if (DrawPadGlyph(code, screen, std::min(this->edge_alpha, 0x80))) {
             return;
         }
-        set2DSprite_Core(Vif1Packet, texture, screen, texel, 0x80, 0x80, 0x80,
+        MesSprite(texture, screen, texel, 0x80, 0x80, 0x80,
                          std::min(this->edge_alpha, 0x80));
         return;
     }
@@ -3094,7 +3128,7 @@ void ClsMes::DrawGaijiFont(CTexture *texture, int index, const CRect_i_ &texel, 
         LetterQuad(texel, static_cast<float>(screen.x), static_cast<float>(screen.y), static_cast<float>(screen.width),
                    static_cast<float>(screen.height), r, g, b, std::min(this->edge_alpha, static_cast<int>(alpha)));
     } else {
-        set2DSprite_Core(Vif1Packet, texture, screen, texel, r, g, b, std::min(this->edge_alpha, static_cast<int>(alpha)));
+        MesSprite(texture, screen, texel, r, g, b, std::min(this->edge_alpha, static_cast<int>(alpha)));
     }
 
     switch (this->win_line[index].code) {
@@ -3169,8 +3203,131 @@ void ClsMes::DrawGaijiFont(CTexture *texture, int index, const CRect_i_ &texel, 
     }
 
     this->Myset2DSprite_Fuchi(Vif1Packet, texture, screen.x, screen.y, screen.width, screen.height, u, v, 14, 20);
-    set2DSprite_Core(Vif1Packet, texture, screen, CRect_i_(u, v, 14, 20), r, g, b,
+    MesSprite(texture, screen, CRect_i_(u, v, 14, 20), r, g, b,
                      std::min(this->edge_alpha, static_cast<int>(alpha)));
+}
+
+void ClsMes::AddMesText(ui::node::Control &parent, CTexture *texture, bool ttf, bool letters_ready, int dark, int offset_x, int offset_y) {
+    std::vector<PendingLetter>        letters;
+    std::vector<ui::node::QuadVertex> sprites;
+    g_letters = letters_ready ? &letters : nullptr;
+    g_sprites = &sprites;
+    g_text_parent = &parent;
+    std::vector<render::Vertex2D> ttf_edges;
+    std::vector<render::Vertex2D> ttf_fills;
+    std::vector<float>         ttf_xs;
+    std::vector<float>         ttf_squeeze;
+    if (ttf) {
+        TtfLayoutRows(*this, ttf_xs, ttf_squeeze);
+    }
+
+    const int line_count = std::clamp(this->win_line_num, 0, MES_WIN_LINE_MAX);
+    const int first_line = std::clamp(this->text_from, 0, line_count);
+    const int end_line = std::clamp(this->text_no, first_line, line_count);
+    for (int index = first_line; index < end_line; index++) {
+        if (MesAbsDrawOff != 0) {
+            continue;
+        }
+
+        int code = this->win_line[index].code;
+
+        if (code < -0x300 || code >= -0x251) {
+            continue;
+        }
+
+        if (ttf && code >= -0x2DF && QueueTtfGlyph(*this, index, dark, offset_x, offset_y, ttf_xs, ttf_squeeze, ttf_edges, ttf_fills)) {
+            continue;
+        }
+
+        int gaiji_index = code + 0x300;
+        int u = GaijiDataTbl[gaiji_index][kGaijiU];
+
+        if (code >= -0x2DF && code < -0x251 && this->narrow_gaiji_set != 1 &&
+            (this->narrow_gaiji_set == 2 || this->char_width < 0xB)) {
+            u += 0x80;
+        }
+
+        int v = GaijiDataTbl[gaiji_index][kGaijiV];
+        int glyph_width = GaijiDataTbl[gaiji_index][kGaijiWidth];
+        int glyph_height = GaijiDataTbl[gaiji_index][kGaijiHeight];
+        int dx = (this->char_width * GaijiDataTbl[gaiji_index][kGaijiCells] - glyph_width) / 2;
+        int dy = (this->char_height - glyph_height) / 2;
+
+        dx += GaijiDataTbl[gaiji_index][kGaijiXOff];
+
+        if (this->narrow_gaiji != 0 && (GaijiDataTbl[gaiji_index][kGaijiCode] == -0x2BD ||
+                                        GaijiDataTbl[gaiji_index][kGaijiCode] == -0x2BA)) {
+            dx -= 3;
+        }
+
+        dy += GaijiDataTbl[gaiji_index][kGaijiYOff];
+
+        if (this->char_height == 0x14) {
+            dy += 1;
+        }
+
+        int row = this->win_line[index].y / this->char_height;
+
+        if (row < 0 || std::cmp_greater_equal(row, std::size(this->line_pos)) || this->line_pos[row].x < 0 ||
+            this->line_pos[row].y < 0) {
+            int      line_x = this->win_line[index].x + this->text_x;
+            int      line_y = this->win_line[index].y + this->text_y;
+            int      screen_x = offset_x + (line_x + dx);
+            CRect_i_ screen;
+            screen.x = screen_x;
+            int screen_y = offset_y + (line_y + dy) - 3;
+            screen.y = screen_y;
+            screen.width = glyph_width;
+            screen.height = glyph_height;
+            CRect_i_ texel(u, v, glyph_width, glyph_height);
+
+            if (this->win_line[index].code >= -0x2DF && !LetterFuchi(*this, screen, texel)) {
+                this->Myset2DSprite_Fuchi(Vif1Packet, texture, screen_x, screen_y, glyph_width, glyph_height,
+                                          u, v, glyph_width, glyph_height);
+            }
+
+            this->DrawGaijiFont(texture, index, texel, screen, ChoiceRowDim(*this, row, this->win_line[index].clut), dark);
+        } else {
+            int screen_x = this->win_line[index].x + this->line_pos[row].x;
+            int screen_y = this->win_line[index].y + this->line_pos[row].y;
+            screen_y += dy;
+            CRect_i_ screen(screen_x + dx, screen_y - row * this->char_height, glyph_width, glyph_height);
+            CRect_i_ texel(u, v, glyph_width, glyph_height);
+
+            if (this->win_line[index].code >= -0x2DF && !LetterFuchi(*this, screen, texel)) {
+                this->Myset2DSprite_Fuchi(Vif1Packet, texture, screen_x + dx,
+                                          screen_y - row * this->char_height, glyph_width, glyph_height, u, v,
+                                          glyph_width, glyph_height);
+            }
+
+            this->DrawGaijiFont(texture, index, texel, screen, ChoiceRowDim(*this, row, this->win_line[index].clut), dark);
+        }
+    }
+
+    g_letters = nullptr;
+    g_sprites = nullptr;
+    g_text_parent = nullptr;
+
+    if (texture != nullptr && !sprites.empty()) {
+        // Retail's batch: nearest, whatever the bilinear switch says.
+        auto &batch = parent.Add<ui::node::QuadBatch>();
+        batch.texture = ui::node::GamePicture(texture);
+        batch.texture_filter = ui::node::TextureFilter::Nearest;
+        batch.vertices = std::move(sprites);
+    }
+
+    const std::vector<render::Vertex2D> letter_quads = LetterQuads(letters);
+    if (!letter_quads.empty()) {
+        AddLaidQuads(parent, capfont::Binding(), letter_quads);
+    }
+
+    if (!ttf_fills.empty()) {
+        const render::TextureBinding binding = ttffont::Binding();
+        if (!ttf_edges.empty()) {
+            AddLaidQuads(parent, binding, ttf_edges);
+        }
+        AddLaidQuads(parent, binding, ttf_fills);
+    }
 }
 
 void ClsMes::DrawMesWin() {
@@ -3268,113 +3425,10 @@ void ClsMes::DrawMesWin() {
     // The letters drawn from Chronicle Sharp, where both its fonts are there, in place of the font drawn in the TrueType
     // path's cells.
     const bool letters_ready = LettersReady();
-    auto       text_pass = [&](bool ttf) {
-        std::vector<PendingLetter> letters;
-        g_letters = letters_ready ? &letters : nullptr;
-        set2DSprite_Start(Vif1Packet, texture);
-        std::vector<render::Vertex2D> ttf_edges;
-        std::vector<render::Vertex2D> ttf_fills;
-        std::vector<float>         ttf_xs;
-        std::vector<float>         ttf_squeeze;
-        if (ttf) {
-            TtfLayoutRows(*this, ttf_xs, ttf_squeeze);
-        }
-
-        const int line_count = std::clamp(this->win_line_num, 0, MES_WIN_LINE_MAX);
-        const int first_line = std::clamp(this->text_from, 0, line_count);
-        const int end_line = std::clamp(this->text_no, first_line, line_count);
-        for (int index = first_line; index < end_line; index++) {
-            if (MesAbsDrawOff != 0) {
-                continue;
-            }
-
-            int code = this->win_line[index].code;
-
-            if (code < -0x300 || code >= -0x251) {
-                continue;
-            }
-
-            if (ttf && code >= -0x2DF && QueueTtfGlyph(*this, index, dark, offset_x, offset_y, ttf_xs, ttf_squeeze, ttf_edges, ttf_fills)) {
-                continue;
-            }
-
-            int gaiji_index = code + 0x300;
-            int u = GaijiDataTbl[gaiji_index][kGaijiU];
-
-            if (code >= -0x2DF && code < -0x251 && this->narrow_gaiji_set != 1 &&
-                (this->narrow_gaiji_set == 2 || this->char_width < 0xB)) {
-                u += 0x80;
-            }
-
-            int v = GaijiDataTbl[gaiji_index][kGaijiV];
-            int glyph_width = GaijiDataTbl[gaiji_index][kGaijiWidth];
-            int glyph_height = GaijiDataTbl[gaiji_index][kGaijiHeight];
-            int dx = (this->char_width * GaijiDataTbl[gaiji_index][kGaijiCells] - glyph_width) / 2;
-            int dy = (this->char_height - glyph_height) / 2;
-
-            dx += GaijiDataTbl[gaiji_index][kGaijiXOff];
-
-            if (this->narrow_gaiji != 0 && (GaijiDataTbl[gaiji_index][kGaijiCode] == -0x2BD ||
-                                            GaijiDataTbl[gaiji_index][kGaijiCode] == -0x2BA)) {
-                dx -= 3;
-            }
-
-            dy += GaijiDataTbl[gaiji_index][kGaijiYOff];
-
-            if (this->char_height == 0x14) {
-                dy += 1;
-            }
-
-            int row = this->win_line[index].y / this->char_height;
-
-            if (row < 0 || std::cmp_greater_equal(row, std::size(this->line_pos)) || this->line_pos[row].x < 0 ||
-                this->line_pos[row].y < 0) {
-                int      line_x = this->win_line[index].x + this->text_x;
-                int      line_y = this->win_line[index].y + this->text_y;
-                int      screen_x = offset_x + (line_x + dx);
-                CRect_i_ screen;
-                screen.x = screen_x;
-                int screen_y = offset_y + (line_y + dy) - 3;
-                screen.y = screen_y;
-                screen.width = glyph_width;
-                screen.height = glyph_height;
-                CRect_i_ texel(u, v, glyph_width, glyph_height);
-
-                if (this->win_line[index].code >= -0x2DF && !LetterFuchi(*this, screen, texel)) {
-                    this->Myset2DSprite_Fuchi(Vif1Packet, texture, screen_x, screen_y, glyph_width, glyph_height,
-                                              u, v, glyph_width, glyph_height);
-                }
-
-                this->DrawGaijiFont(texture, index, texel, screen, ChoiceRowDim(*this, row, this->win_line[index].clut), dark);
-            } else {
-                int screen_x = this->win_line[index].x + this->line_pos[row].x;
-                int screen_y = this->win_line[index].y + this->line_pos[row].y;
-                screen_y += dy;
-                CRect_i_ screen(screen_x + dx, screen_y - row * this->char_height, glyph_width, glyph_height);
-                CRect_i_ texel(u, v, glyph_width, glyph_height);
-
-                if (this->win_line[index].code >= -0x2DF && !LetterFuchi(*this, screen, texel)) {
-                    this->Myset2DSprite_Fuchi(Vif1Packet, texture, screen_x + dx,
-                                              screen_y - row * this->char_height, glyph_width, glyph_height, u, v,
-                                              glyph_width, glyph_height);
-                }
-
-                this->DrawGaijiFont(texture, index, texel, screen, ChoiceRowDim(*this, row, this->win_line[index].clut), dark);
-            }
-        }
-
-        set2DSprite_End(Vif1Packet, texture);
-        g_letters = nullptr;
-        DrawLetters(letters);
-
-        if (!ttf_fills.empty()) {
-            const render::TextureBinding binding = ttffont::Binding();
-            if (!ttf_edges.empty()) {
-                textwipe::Draw2D(render::Primitive::Quads, ttf_edges, binding, draw2d::SpriteState());
-            }
-            textwipe::Draw2D(render::Primitive::Quads, ttf_fills, binding, draw2d::SpriteState());
-            draw2d::RestoreTestZbuf();
-        }
+    // The text as controls: the button symbols where retail drew them, then its sprites as the one batch retail drew, the letters and the
+    // TrueType path's edges and fills.
+    auto text_pass = [&](bool ttf) {
+        DrawMenuTree([&](ui::node::Control &parent) { this->AddMesText(parent, texture, ttf, letters_ready, dark, offset_x, offset_y); });
     };
     if (textwipe::Active() && !letters_ready && TtfReady()) {
         textwipe::Both(text_pass);
