@@ -584,6 +584,18 @@ struct Builder {
         return bind != nullptr && bind->is_object() && bind->contains(property) && Optional(node, property) == nullptr;
     }
 
+    // Two colours a piece shades between: [left, right], or {"top": ..., "bottom": ...}.
+    static Corners ShadeAt(const Json &value, const std::string &where) {
+        if (value.is_object()) {
+            native_config::NoteUnknown(value, {"top", "bottom"}, where + ".");
+            return Corners::Vertical(ColorAt(Member(value, "top", where), where + ".top"), ColorAt(Member(value, "bottom", where), where + ".bottom"));
+        }
+        if (!value.is_array() || value.size() != 2) {
+            Fail(where, "is not two colours, [left, right] or a top and a bottom");
+        }
+        return Corners::Horizontal(ColorAt(value[0], where + "[0]"), ColorAt(value[1], where + "[1]"));
+    }
+
     static SpriteCall CallAt(const Json &value, const std::string &where) {
         return Named<SpriteCall>(value, where, {{"menu", SpriteCall::Menu}, {"menu_coloured", SpriteCall::MenuColoured}, {"plain", SpriteCall::Plain}});
     }
@@ -635,16 +647,10 @@ struct Builder {
                 picture->expand = Bool(*expand, where + ".expand");
             }
             if (const Json *shade = Optional(node, "shade")) {
-                const auto sides = [&]() -> std::array<Color, 2> {
-                    if (!shade->is_array() || shade->size() != 2) {
-                        Fail(where + ".shade", "is not two colours, left and right");
-                    }
-                    return {ColorAt((*shade)[0], where + ".shade[0]"), ColorAt((*shade)[1], where + ".shade[1]")};
-                }();
                 if (Optional(node, "call") != nullptr) {
                     Fail(where + ".shade", "is drawn through a call of its own, not the one named");
                 }
-                picture->shade = Corners::Horizontal(sides[0], sides[1]);
+                picture->shade = ShadeAt(*shade, where + ".shade");
             }
             if (const Json *call = Optional(node, "call")) {
                 picture->sprite_call = CallAt(*call, where + ".call");
@@ -697,6 +703,12 @@ struct Builder {
         } else if (auto *fill = dynamic_cast<ColorRect *>(&control)) {
             if (const Json *color = Optional(node, "color")) {
                 fill->color = ColorAt(*color, where + ".color");
+            }
+            if (const Json *shade = Optional(node, "shade")) {
+                if (Optional(node, "color") != nullptr) {
+                    Fail(where + ".shade", "is drawn in place of the colour given too");
+                }
+                fill->shade = ShadeAt(*shade, where + ".shade");
             }
         } else if (auto *button = dynamic_cast<Button *>(&control)) {
             BindText(control, node, where, [button](std::string text) { button->SetText(std::move(text)); });
@@ -871,12 +883,12 @@ struct Builder {
         if (!bind.is_object()) {
             Fail(where, "is not an object of properties and value names");
         }
-        for (const auto &[one, other] : {std::pair{"alpha", "modulate"}, std::pair{"position", "rect"}}) {
+        for (const auto &[one, other] : {std::pair{"alpha", "modulate"}, std::pair{"position", "rect"}, std::pair{"width", "rect"}}) {
             if (bind.contains(one) && bind.contains(other)) {
                 Fail(where, std::format("binds both {} and {}, which set the same thing", one, other));
             }
         }
-        if ((bind.contains("position") || bind.contains("rect")) && control.anchors != Anchors{}) {
+        if ((bind.contains("position") || bind.contains("rect") || bind.contains("width")) && control.anchors != Anchors{}) {
             Fail(where, "binds the place of a control a preset or anchors place: give it a position");
         }
         for (const auto &[property, value] : bind.items()) {
@@ -907,6 +919,9 @@ struct Builder {
         } else if (property == "rect") {
             const Vec2 size = size_of();
             Keep<Rect2>(name, Rect2{c->offsets.left, c->offsets.top, size.x, size.y}, [c](const Rect2 &rect) { c->SetPlace({rect.x, rect.y}, {rect.w, rect.h}); });
+        } else if (property == "width") {
+            // The rest of its place stays as it is then, the document's or a bound position.
+            Keep<double>(name, static_cast<double>(size_of().x), [c](double width) { c->offsets.right = c->offsets.left + static_cast<float>(width); });
         } else if (property == "alpha") {
             Keep<double>(name, static_cast<double>(c->modulate.a), [c](double alpha) { c->modulate.a = static_cast<float>(alpha); });
         } else if (property == "modulate") {

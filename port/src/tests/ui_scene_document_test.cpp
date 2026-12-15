@@ -339,13 +339,53 @@ TEST(UiSceneDocument, PartsAndBindsThatCannotBeUsedSayWhere) {
     EXPECT_EQ(refused(R"({"id": "t:p9", "root": {"type": "texture_rect"}})"), "root: no picture") << "unless it's bound";
     EXPECT_EQ(refused(R"({"id": "t:p10", "root": {"type": "texture_rect", "bind": {"picture": "p"}}})"), "accepted");
     EXPECT_EQ(refused(R"({"id": "t:p11", "root": {"type": "texture_rect", "picture": "retail:x", "shade": [[1, 2, 3]]}})"),
-              "root.shade: is not two colours, left and right");
+              "root.shade: is not two colours, [left, right] or a top and a bottom");
     EXPECT_EQ(refused(R"({"id": "t:p12", "root": {"type": "texture_rect", "picture": "retail:x", "call": "plain", "shade": [[1, 2, 3], [4, 5, 6]]}})"),
               "root.shade: is drawn through a call of its own, not the one named");
+    EXPECT_EQ(refused(R"({"id": "t:p13", "root": {"type": "texture_rect", "picture": "retail:x", "shade": {"top": [1, 2, 3]}}})"), "root.shade: no bottom");
+    EXPECT_EQ(refused(R"({"id": "t:p14", "root": {"type": "color_rect", "color": [1, 2, 3], "shade": [[1, 2, 3], [4, 5, 6]]}})"),
+              "root.shade: is drawn in place of the colour given too");
+    EXPECT_EQ(refused(R"({"id": "t:p15", "root": {"type": "control", "bind": {"width": "w", "rect": "r"}}})"),
+              "root.bind: binds both width and rect, which set the same thing");
+    EXPECT_EQ(refused(R"({"id": "t:p16", "root": {"type": "control", "preset": "full_rect", "bind": {"width": "w"}}})"),
+              "root.bind: binds the place of a control a preset or anchors place: give it a position");
     EXPECT_EQ(refused(R"({"id": "t:p7", "root": {"type": "sprite_number", "picture": "retail:x", "digits": [0, 0, 8, 8], "number": 1.5}})"),
               "root.number: is not a whole number");
     EXPECT_EQ(refused(R"({"id": "t:p4", "root": {"type": "texture_rect", "picture": "retail:x", "call": "loud"}})"),
               "root.call: can't be loud");
+}
+
+// A bar as long as its screen says: the pieces anchored to it follow, and its place stays its own, or the one bound with it.
+TEST(UiSceneDocument, ABoundWidthStretchesWhatIsAnchoredToIt) {
+    const auto scene = ParseSceneDocument(R"({ "id": "test:bar", "root": { "type": "control", "name": "bar", "position": [30, 60], "size": [5, 16],
+      "bind": { "width": "length", "position": "at" }, "children": [
+        { "type": "color_rect", "name": "fill", "shade": { "top": [255, 0, 0], "bottom": [0, 0, 255] }, "preset": "full_rect" },
+        { "type": "color_rect", "name": "end", "anchors": [1, 0, 1, 0], "offsets": [-8, 0, 2, 16] } ] } })");
+    RecordingActions actions;
+    SceneBinds       binds;
+    Root             root;
+    Control         &top = root.Content().AddChild(BuildScene(*scene, actions, nullptr, &binds));
+    auto            *fill = top.Find<ColorRect>("bar/fill");
+    auto            *end = top.Find<ColorRect>("bar/end");
+    ASSERT_NE(fill, nullptr);
+    ASSERT_NE(end, nullptr);
+    EXPECT_EQ(fill->shade, Corners::Vertical({1.0f, 0.0f, 0.0f, 1.0f}, {0.0f, 0.0f, 1.0f, 1.0f}));
+    ScreenValues values;
+    values.Set("length", 153.0);
+    binds.Apply(values);
+    root.Layout();
+    EXPECT_EQ(fill->GetRect(), (Rect2{30, 60, 153, 16}));
+    EXPECT_EQ(end->GetRect(), (Rect2{175, 60, 10, 16}));
+    values.Set("at", Vec2{40.0f, 70.0f});
+    values.Set("length", 20.0);
+    binds.Apply(values);
+    root.Layout();
+    EXPECT_EQ(fill->GetRect(), (Rect2{40, 70, 20, 16}));
+    EXPECT_EQ(end->GetRect(), (Rect2{52, 70, 10, 16}));
+    values.Clear();
+    binds.Apply(values);
+    root.Layout();
+    EXPECT_EQ(fill->GetRect(), (Rect2{30, 60, 5, 16})) << "as the document gives it";
 }
 
 // A part repeated: each copy kept to its own values, and nothing kept to one that isn't in the tree.

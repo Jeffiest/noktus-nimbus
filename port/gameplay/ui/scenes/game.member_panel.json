@@ -1,0 +1,84 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:member_panel",
+  "root": {
+    "type": "control", "name": "member_panel", "position": [0, 0],
+    "bind": { "position": "position", "alpha": "alpha" },
+    "children": [
+      { "type": "texture_rect", "name": "plate", "picture": "retail:status", "region": [0, 80, 252, 134], "expand": true,
+        "position": [0, 1], "size": [252, 133] },
+      { "type": "sprite_number", "name": "defense", "picture": "retail:status", "digits": [256, 96, 12, 14], "overlap": 1, "position": [100, 36],
+        "bind": { "number": "defense" } },
+
+      { "type": "control", "name": "member", "position": [0, 0], "bind": { "visible": "has_model" }, "children": [
+          { "type": "game_draw", "name": "model", "bind": { "draw": "model" } },
+          { "type": "texture_rect", "name": "feet", "picture": "retail:status", "region": [126, 190, 126, 24], "expand": true,
+            "position": [126, 111], "size": [126, 23], "shade": { "top": [255, 255, 255, 0], "bottom": [255, 255, 255] } }
+        ] },
+      { "type": "scene", "name": "status", "scene": "game:status_badge", "values": "status", "position": [110, 20], "size": [68, 35] },
+
+      { "type": "control", "name": "hp_track", "position": [34, 65], "size": [0, 16], "bind": { "width": "hp.length" }, "children": [
+          { "type": "texture_rect", "name": "bar", "picture": "retail:status", "region": [340, 0, 4, 16], "expand": true, "preset": "full_rect" },
+          { "type": "texture_rect", "name": "end", "picture": "retail:status", "region": [340, 0, 10, 16], "expand": true,
+            "anchors": [1, 0, 1, 0], "offsets": [-8, 0, 2, 16] }
+        ] },
+      { "type": "control", "name": "durability_track", "position": [34, 81], "size": [0, 16], "bind": { "width": "durability.length" }, "children": [
+          { "type": "texture_rect", "name": "bar", "picture": "retail:status", "region": [340, 0, 4, 16], "expand": true, "preset": "full_rect" },
+          { "type": "texture_rect", "name": "end", "picture": "retail:status", "region": [344, 0, 10, 16], "expand": true,
+            "anchors": [1, 0, 1, 0], "offsets": [-8, 0, 2, 16] }
+        ] },
+      { "type": "control", "name": "flask", "position": [30, 100], "repeat": { "over": "flasks", "max": 12, "step": [18, 0] }, "children": [
+          { "type": "texture_rect", "name": "more", "picture": "retail:status", "region": [340, 16, 18, 20], "expand": true,
+            "position": [0, 0], "size": [18, 21], "bind": { "visible": "more" } },
+          { "type": "texture_rect", "name": "last", "picture": "retail:status", "region": [358, 16, 24, 20], "expand": true,
+            "position": [0, 0], "size": [24, 21], "bind": { "visible": "last" } }
+        ] },
+
+      { "type": "control", "name": "hp", "position": [34, 65], "size": [0, 16], "bind": { "width": "hp.length" }, "children": [
+          { "type": "color_rect", "name": "full", "shade": [[64, 193, 130], [0, 129, 255]], "position": [-3, 5], "size": [0, 6],
+            "bind": { "visible": "hp.full", "width": "hp.fill" } },
+          { "type": "color_rect", "name": "low", "shade": [[255, 0, 198], [63, 0, 49]], "position": [-3, 5], "size": [0, 6],
+            "bind": { "visible": "hp.low", "width": "hp.fill" } },
+          { "type": "color_rect", "name": "critical", "shade": [[255, 0, 0], [63, 0, 0]], "position": [-3, 5], "size": [0, 6],
+            "bind": { "visible": "hp.critical", "width": "hp.fill" } },
+          { "type": "scene", "name": "numbers", "scene": "game:now_and_max", "values": "hp.numbers",
+            "anchors": [1, 0, 1, 0], "offsets": [26, 6, 26, 6] }
+        ] },
+      { "type": "control", "name": "durability", "position": [34, 81], "size": [0, 16], "bind": { "width": "durability.length" }, "children": [
+          { "type": "color_rect", "name": "left", "shade": [[255, 128, 0], [255, 32, 0]], "position": [-3, 5], "size": [0, 6],
+            "bind": { "width": "durability.fill" } },
+          { "type": "scene", "name": "numbers", "scene": "game:now_and_max", "values": "durability.numbers",
+            "anchors": [1, 0, 1, 0], "offsets": [26, 6, 26, 6] }
+        ] },
+      { "type": "texture_rect", "name": "drop", "picture": "retail:status", "region": [296, 44, 16, 20], "frame_step": [16, 0], "expand": true,
+        "position": [32, 96], "size": [16, 20], "repeat": { "over": "drops", "max": 12, "step": [18, 0] }, "bind": { "frame": "gone" } },
+
+      { "type": "texture_rect", "name": "tab", "picture": "retail:status", "region": [166, 216, 28, 20], "expand": true,
+        "position": [16, -18], "size": [28, 19], "repeat": { "over": "tabs_before", "max": 6, "step": [12, 0] } },
+      { "type": "control", "name": "after", "position": [121, -18], "children": [
+          { "type": "control", "name": "shift", "position": [20, 0], "bind": { "position": "tabs_after_shift" }, "children": [
+              { "type": "texture_rect", "name": "tab", "picture": "retail:status", "region": [138, 216, 28, 20], "expand": true,
+                "position": [60, 0], "size": [28, 19], "repeat": { "over": "tabs_after", "max": 6, "step": [-12, 0] }, "bind": { "visible": "shown" } }
+            ] }
+        ] },
+      { "type": "control", "name": "tab", "position": [16, -21], "repeat": { "over": "tabs_chosen", "max": 6, "step": [12, 0] },
+        "bind": { "visible": "shown" }, "children": [
+          { "type": "texture_rect", "name": "left", "picture": "retail:status", "region": [0, 216, 32, 28], "expand": true,
+            "position": [0, 0], "size": [32, 27] },
+          { "type": "texture_rect", "name": "middle", "picture": "retail:status", "region": [32, 216, 74, 28], "expand": true,
+            "position": [32, 0], "size": [94, 27] },
+          { "type": "texture_rect", "name": "right", "picture": "retail:status", "region": [106, 216, 32, 28], "expand": true,
+            "position": [126, 0], "size": [32, 27] }
+        ] },
+
+      { "type": "control", "name": "weapon", "position": [22, 16], "bind": { "visible": "has_weapon" }, "children": [
+          { "type": "texture_rect", "name": "icon", "expand": true, "position": [0, 0], "size": [32, 32],
+            "bind": { "picture": "weapon.sheet", "region": "weapon.cell" } },
+          { "type": "sprite_number", "name": "attack", "picture": "retail:status", "digits": [256, 96, 12, 14], "overlap": 1, "position": [32, 20],
+            "bind": { "number": "weapon.attack" } }
+        ] },
+      { "type": "game_draw", "name": "name", "bind": { "draw": "name" } }
+    ]
+  }
+}

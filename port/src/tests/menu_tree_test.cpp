@@ -7,31 +7,302 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstring>
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <functional>
 #include <iterator>
 #include <memory>
 #include <set>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
+#include "battle_globals.hpp"
 #include "battlemenu.hpp"
+#include "character.hpp"
+#include "clsmes.hpp"
 #include "itemdata.hpp"
 #include "mainselect.hpp"
 #include "memcard.hpp"
 #include "menu_draw.hpp"
+#include "menu_dungeon.hpp"
 #include "menu_inventory.hpp"
 #include "menu_tree.hpp"
+#include "mglib.hpp"
 #include "savedata.hpp"
 #include "item/host.hpp"
 #include "texture.hpp"
 #include "userstatus.hpp"
+#include "ui/node/retail.hpp"
 #include "ui/node/scene_document.hpp"
 
 namespace dc::game {
 extern PERSONAL_BOARD *PerBoardPt; // menu_draw.cpp
+
+namespace {
+
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wwritable-strings"
+#pragma clang diagnostic ignored "-Wunused-but-set-variable"
+// The item menu's member panel as it was drawn before its document, its function word for word: a tree of retail's calls. Shadowed: the
+// game's own steps (the model, its motion, the name), each a mark here, and the badge, where it stands before it bobs.
+struct RetailMemberPanel {
+    static void MenuCharaPolyDraw() {}
+
+    static void AddMenuDraw(ui::node::Control &parent, const std::function<void()> &) {
+        parent.Add<ui::node::Control>().draw.Connect(
+            [](ui::node::Canvas &canvas, const ui::node::Color &) { canvas.DrawRectBox({1.0f, 2.0f, 3.0f, 4.0f}, {}); });
+    }
+
+    static void AddCharaStatusMsg(ui::node::Control &parent, int x, int y, int chara, int, int alpha) {
+        if (BtlMenuStatusPt->hp[chara] <= 0) {
+            AddMenuSprite(parent, BtStatus, CRect_i_(x, y, 0x44, 0x23), CRect_i_(0x78, 0x14, 0x44, 0x24)).modulate.a = MenuAlpha(alpha);
+        } else if (BtlMenuStatusPt->ailments[chara] != 0) {
+            AddMenuSprite(parent, BtStatus, CRect_i_(x, y, 0x44, 0x23), CRect_i_(0xBC, 0x38, 0x44, 0x24)).modulate.a = MenuAlpha(alpha);
+        }
+    }
+
+    static void AddItemMenuCharaStatus(ui::node::Control &parent, int x, int y, int chara, int alpha) {
+        int draw_x = 0;
+        int draw_y = 0;
+
+        if (CharaStatus != nullptr) {
+            AddMenuReload(parent, ItemMenuWeaponIconReadBlock);
+            AddMenuSprite(parent, CharaStatus, CRect_i_(x, y + 1, 0xFC, 0x85), CRect_i_(0, 0x50, 0xFC, 0x86)).modulate.a = MenuAlpha(alpha);
+            int  level = BtlMenuStatusPt->defense[chara];
+            RECT number_rect = {0x100, 0x60, 0xC, 0xE};
+            AddMenuNumber(parent, level, x + 0x64, y + 0x24, CharaStatus, number_rect, 1, alpha);
+
+            if (MenuExTextureReadFlag == MENU_EX_TEX_READY && chara < BtlMenuStatusPt->party_size) {
+                AddMenuReload(parent, MenuExtendReadBlock);
+                // The party member's model stays the 3D renderer's.
+                AddMenuDraw(parent, [x, alpha] {
+                    MGSetWindowRect(CRect_i_(x + 0x82, 0x5D, 0x76, 0x3F));
+                    MenuPolygonDraw(alpha, MenuCharaPolyDraw);
+                    MGSetWindowRect();
+                });
+                spRGBA top;
+                spRGBA bottom;
+                top.r = top.g = top.b = bottom.r = bottom.g = bottom.b = 0x80;
+                top.a = 0;
+                bottom.a = alpha;
+                AddMenuReload(parent, ItemMenuWeaponIconReadBlock);
+                draw_x = x + 0x7E;
+                draw_y = y + 0x6E;
+                AddMenuSprite(parent, CharaStatus, CRect_i_(draw_x, draw_y + 1, 0x7E, 0x17), CRect_i_(0x7E, 0xBE, 0x7E, 0x18)).shade =
+                    ui::node::Corners::Vertical(MenuColour(top), MenuColour(bottom));
+            }
+
+            AddMenuReload(parent, BtlMenuReadBlock);
+            draw_x = x + 0x6E;
+            draw_y = y + 0x14;
+            AddCharaStatusMsg(parent, draw_x, draw_y, chara, 0, alpha);
+            CDngStatusData *status = BtlMenuStatusPt;
+            int             hp = status->hp[chara];
+            int             max_hp = status->max_hp[chara];
+
+            if (max_hp <= 0) {
+                max_hp = 1;
+            }
+
+            WEAPON_HAVE *weapon = nullptr;
+            int          slot = status->equipped_weapon_slot[chara];
+
+            if (slot < 0) {
+                weapon = &ItemMenuMode.board.weapon;
+            } else {
+                WEAPON_HAVE *row = status->chara_weapons[chara];
+                weapon = &row[slot];
+            }
+
+            float durability = 0.0f;
+            float durability_max = durability = 0.0f;
+
+            if (weapon != nullptr) {
+                durability = weapon->durability_f;
+                durability_max = weapon->durability;
+            }
+
+            if (durability_max < 0.0f) {
+                durability_max = 1.0f;
+            }
+
+            AddMenuReload(parent, ItemMenuWeaponIconReadBlock);
+            int      hp_width = max_hp * 153 / 200;
+            int      durability_width = 153.0f * durability_max / 99.0f;
+            CRect_i_ bar_src(0x154, 0, 4, 0x10);
+            draw_y = y + 0x41;
+            AddMenuSprite(parent, CharaStatus, CRect_i_(x + 0x22, draw_y, hp_width, 0x10), bar_src).modulate.a = MenuAlpha(alpha);
+            AddMenuSprite(parent, CharaStatus, CRect_i_(x + 0x1A + hp_width, draw_y, 0xA, 0x10), CRect_i_(0x154, 0, 0xA, 0x10)).modulate.a = MenuAlpha(alpha);
+            draw_y = y + 0x51;
+            AddMenuSprite(parent, CharaStatus, CRect_i_(x + 0x22, draw_y, durability_width, 0x10), bar_src).modulate.a = MenuAlpha(alpha);
+            AddMenuSprite(parent, CharaStatus, CRect_i_(x + 0x1A + durability_width, draw_y, 0xA, 0x10), CRect_i_(0x158, 0, 0xA, 0x10)).modulate.a = MenuAlpha(alpha);
+            float thirst_value = BtlMenuStatusPt->water_max[chara];
+            int   thirst = thirst_value / 10.0f;
+            draw_x = x + 0x1E;
+            draw_y = y + 0x62;
+
+            for (int i = 0; i < thirst - 1; i++) {
+                AddMenuSprite(parent, CharaStatus, CRect_i_(draw_x, draw_y + 2, 0x12, 0x15), CRect_i_(0x154, 0x10, 0x12, 0x14)).modulate.a = MenuAlpha(alpha);
+                draw_x += 0x12;
+            }
+
+            AddMenuSprite(parent, CharaStatus, CRect_i_(draw_x, draw_y + 2, 0x18, 0x15), CRect_i_(0x166, 0x10, 0x18, 0x14)).modulate.a = MenuAlpha(alpha);
+            draw_x = x + 0x1F;
+            draw_y = y + 0x47;
+            float hp_fill = static_cast<float>(hp_width * hp) / static_cast<float>(max_hp);
+            int   color = 0;
+            float low_hp = 0.3f * static_cast<float>(max_hp);
+
+            if (static_cast<float>(hp) < low_hp) {
+                color++;
+            }
+
+            if (static_cast<float>(hp) < 0.15f * static_cast<float>(max_hp)) {
+                color++;
+            }
+
+            GRADATION_COLOR_INFO2 *info = GetGradationColorInfo2(color + 0x16);
+            GRADATION_COLOR_INFO2  gradation{};
+            memcpy(&gradation, info, sizeof(gradation));
+            gradation.colors[3].a = alpha;
+            gradation.colors[2].a = alpha;
+            gradation.colors[1].a = alpha;
+            gradation.colors[0].a = alpha;
+            AddMenuGradation(parent, CRect_i_(draw_x, draw_y - 1, static_cast<int>(hp_fill), 6), info->colors[0], info->colors[1], info->colors[2], info->colors[3]);
+            int values[2] = {hp, max_hp};
+            draw_x = x + 0x3C + hp_width;
+            draw_y = y + 0x47;
+            AddStatusNumberNowAndMax(parent, values[0], values[1], draw_x, draw_y, alpha);
+            // The model's motion changes where retail changed it, after the model drew this frame.
+            AddMenuDraw(parent, [hp_fill, low_hp] {
+                const int motion = hp_fill < low_hp ? 1 : 0;
+
+                if (motion != MenuCharaFrame.motion_no) {
+                    MenuCharaFrame.SetMotion(motion, 0);
+                }
+            });
+
+            draw_x = x + 0x1F;
+            draw_y = y + 0x56;
+            hp_fill = static_cast<float>(durability_width) * durability / durability_max;
+            int durability_color = 0;
+
+            if (durability < 0.3f * durability_max) {
+                durability_color = 0x1A;
+            } else {
+                durability_color = 0x19;
+            }
+
+            info = GetGradationColorInfo2(0x19);
+            memcpy(&gradation, info, sizeof(gradation));
+            gradation.colors[3].a = alpha;
+            gradation.colors[2].a = alpha;
+            gradation.colors[1].a = alpha;
+            gradation.colors[0].a = alpha;
+            AddMenuGradation(parent, CRect_i_(draw_x, draw_y, static_cast<int>(hp_fill), 6), gradation.colors[0], gradation.colors[1], gradation.colors[2], gradation.colors[3]);
+            draw_x = x + 0x3C + durability_width;
+            draw_y = y + 0x57;
+            values[0] = GetDispVolumeForFloat(durability);
+            values[1] = static_cast<int>(durability_max);
+            AddStatusNumberNowAndMax(parent, values[0], values[1], draw_x, draw_y, alpha);
+            draw_x = x + 0x20;
+            draw_y = y + 0x60;
+            int drops = static_cast<int>(BtlMenuStatusPt->water_now[chara]) / 10;
+
+            for (int i = 0; i < drops; i++) {
+                AddMenuSprite(parent, CharaStatus, CRect_i_(draw_x, draw_y, 0x10, 0x14), CRect_i_(0x128, 0x2C, 0x10, 0x14)).modulate.a = MenuAlpha(alpha);
+                draw_x += 0x12;
+            }
+
+            drops = static_cast<int>(BtlMenuStatusPt->water_now[chara]) % 10;
+
+            if (drops != 0) {
+                AddMenuSprite(parent, CharaStatus, CRect_i_(draw_x, draw_y, 0x10, 0x14), CRect_i_(0x128 + (3 - static_cast<int>(drops / 2.5f)) * 0x10, 0x2C, 0x10, 0x14)).modulate.a = MenuAlpha(alpha);
+            }
+
+            draw_y = y - 0x14;
+            int party_size = BtlMenuStatusPt->party_size;
+            int tab = 0;
+            int i = 0;
+            int after = 0;
+            int tex_x = 0;
+            int tex_y = 0;
+
+            for (; i <= party_size; i++) {
+                if (tab == chara) {
+                    if (after != 0) {
+                        draw_x = x + 0x10 + chara * 0xC;
+                        AddMenuSprite(parent, CharaStatus, CRect_i_(draw_x, draw_y - 1, 0x20, 0x1B), CRect_i_(0, 0xD8, 0x20, 0x1C)).modulate.a = MenuAlpha(alpha);
+                        AddMenuSprite(parent, CharaStatus, CRect_i_(draw_x + 0x20, draw_y - 1, 0x5E, 0x1B), CRect_i_(0x20, 0xD8, 0x4A, 0x1C)).modulate.a = MenuAlpha(alpha);
+                        AddMenuSprite(parent, CharaStatus, CRect_i_(draw_x + 0x7E, draw_y - 1, 0x20, 0x1B), CRect_i_(0x6A, 0xD8, 0x20, 0x1C)).modulate.a = MenuAlpha(alpha);
+                    } else {
+                        after = 1;
+                        tab = party_size - 1;
+                    }
+                } else {
+                    draw_x = tab * 0xC + (x + 0x10 + after * 0x69);
+                    draw_y = y - 0x14;
+                    tex_y = 0xD8;
+
+                    if (after == 0) {
+                        tex_x = 0xA6;
+                        tab++;
+                    } else {
+                        tex_x = 0x8A;
+                        tab--;
+
+                        if (GetMenuLangFlag() > LANG_JAPANESE) {
+                            draw_x += 0x14;
+                        }
+                    }
+
+                    AddMenuSprite(parent, CharaStatus, CRect_i_(draw_x, draw_y + 2, 0x1C, 0x13), CRect_i_(tex_x, tex_y, 0x1C, 0x14)).modulate.a = MenuAlpha(alpha);
+                }
+            }
+
+            int item_no = weapon->item_no;
+            draw_x = x + 0x16;
+            draw_y = y + 0x10;
+            RetCTex(item_no, tex_x, tex_y);
+            // A custom weapon's own picture (at 0, 0 as RetCTex answered), else the sheet by its name, as retail looks it up.
+            CTexture *custom = CustomIconTexture(item_no);
+            CTexture *icon = custom != nullptr ? custom : TexManager.GetTexture("wepicon", -1);
+
+            if (icon != nullptr && item_no >= ITEM_WEAPON_START) {
+                AddMenuReload(parent, ItemMenuWeaponIconReadBlock);
+                WEAPON_HAVE total;
+                WeaponAllValueSet(weapon, &total, 0);
+                AddMenuSprite(parent, icon, CRect_i_(draw_x, draw_y, 0x20, 0x20), CRect_i_(tex_x, tex_y, 0x20, 0x20)).modulate.a = MenuAlpha(alpha);
+                AddMenuNumber(parent, total.attack, draw_x + 0x20, draw_y + 0x14, CharaStatus, number_rect, 1, alpha);
+            }
+
+            // The member's name stays the game's message until message windows are on the framework.
+            AddMenuDraw(parent, [x, y, chara, alpha] {
+            MenuTextureReload(CommonMenuMes3.tex_block);
+            int mes_no = chara + 0xC2;
+
+            if (CommonMenuMes3.mes_made != mes_no) {
+                CommonMenuMes3.MakeMesWin(mes_no);
+            }
+
+            int name_length = GetMsgLengthCharaName(chara);
+            CommonMenuMes3.edge_alpha = alpha;
+            CommonMenuMes3.stay_frame = false;
+            s8  char_width[7] = {8, 6, 6, 6, 6, 6, 6};
+            s8  name_offset[7] = {0, 6, 6, 6, 6, 6, 6};
+            int lang = BtlMenuNowLang;
+            DrawMenuClsMes(&CommonMenuMes3, x + 0x5A + chara * 0xC - name_length * char_width[lang] + name_offset[lang], y - 0x12);
+            });
+        }
+    }
+};
+#pragma clang diagnostic pop
+
+} // namespace
 }
 
 namespace dc::test {
@@ -44,7 +315,9 @@ using namespace dc::ui::node;
 class RecordingCanvas final : public Canvas {
 public:
     void DrawRect(const Rect2 &rect, const Color &) override { ops.push_back({"rect", rect}); }
-    void DrawRectShaded(const Rect2 &rect, const Corners &) override { ops.push_back({"rect_shaded", rect}); }
+    void DrawRectShaded(const Rect2 &rect, const Corners &colours) override {
+        ops.push_back({.kind = "rect_shaded", .rect = rect, .corners = colours});
+    }
     void DrawRectBox(const Rect2 &rect, const Color &) override { ops.push_back({"rect_box", rect}); }
     void DrawTexture(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Color &color) override {
         ops.push_back({"texture", dest, source, color, texture.id});
@@ -53,7 +326,7 @@ public:
         ops.push_back({call == SpriteCall::Plain ? "plain" : "coloured", dest, source, color, texture.id});
     }
     void DrawTextureShaded(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Corners &colours) override {
-        ops.push_back({"shaded", dest, source, colours.top_left, texture.id, colours.bottom_right});
+        ops.push_back({"shaded", dest, source, colours.top_left, texture.id, colours.bottom_right, colours});
     }
     void DrawTextureTurned(const TextureRef &, const Rect2 &dest, const Rect2 &, const Color &, const Turn &) override {
         ops.push_back({"turned", dest});
@@ -69,6 +342,7 @@ public:
         Color       color{};
         std::uint64_t picture = 0;
         Color       right{};
+        Corners     corners{};
     };
     std::vector<Op> ops;
 };
@@ -1033,6 +1307,201 @@ TEST(MenuTree, TheShippedStatusBadgeDrawsWhatRetailDrew) {
         }
     }
     EXPECT_EQ(seen.size(), 6u) << "every badge drawn";
+}
+
+// The item menu's panel of a party member as shipped, for every member in a party of every size, in and out of Japanese, with gauges of every
+// colour, against the function it was drawn with before, word for word.
+TEST(MenuTree, TheShippedMemberPanelDrawsWhatRetailDrew) {
+    for (const char *name : {"game.now_and_max.json", "game.status_badge.json", "game.member_panel.json"}) {
+        ReadShipped(name);
+    }
+    const auto     save = std::make_unique<game::CSaveData>();
+    game::CTexture status_sheet{};
+    game::CTexture badge_sheet{};
+    game::CTexture stay{};
+    struct Globals {
+        decltype(game::BtlMenuStatusPt)    status = game::BtlMenuStatusPt;
+        game::CTexture                    *chara = game::CharaStatus;
+        game::CTexture                    *badge = game::BtStatus;
+        game::CTexture                    *stay = game::StayTex;
+        std::array<s32, 3>                 blocks = {game::ItemMenuWeaponIconReadBlock, game::BtlMenuReadBlock, game::MenuExtendReadBlock};
+        s32                                flag = game::MenuExTextureReadFlag;
+        decltype(game::LanguageCode)       language = game::LanguageCode;
+        game::ITEM_MENU_MODE_INFO          mode = game::ItemMenuMode;
+        game::CTexture                     icons = game::TexManager.textures[3];
+        decltype(game::TexManager.texture_max) texture_max = game::TexManager.texture_max;
+        ~Globals() {
+            game::BtlMenuStatusPt = status;
+            game::CharaStatus = chara;
+            game::BtStatus = badge;
+            game::StayTex = stay;
+            game::ItemMenuWeaponIconReadBlock = blocks[0];
+            game::BtlMenuReadBlock = blocks[1];
+            game::MenuExtendReadBlock = blocks[2];
+            game::MenuExTextureReadFlag = flag;
+            game::LanguageCode = language;
+            game::ItemMenuMode = mode;
+            game::TexManager.textures[3] = icons;
+            game::TexManager.texture_max = texture_max;
+        }
+    } globals;
+    game::BtlMenuStatusPt = save->GetDngStatus();
+    game::CharaStatus = &status_sheet;
+    game::BtStatus = &badge_sheet;
+    game::StayTex = &stay;
+    game::ItemMenuWeaponIconReadBlock = game::BtlMenuReadBlock = game::MenuExtendReadBlock = -1; // No texture blocks here to reload.
+    game::TexManager.textures[3] = {};
+    std::strcpy(game::TexManager.textures[3].name, "wepicon");
+    game::TexManager.texture_max = std::max<decltype(game::TexManager.texture_max)>(game::TexManager.texture_max, 4);
+    auto &status = *game::BtlMenuStatusPt;
+
+    GameScreen                       screen("game:member_panel");
+    std::vector<RecordingCanvas::Op> expected;
+    const auto                       draw = [&](int chara, int alpha) {
+        RecordingCanvas before;
+        {
+            const game::ScopedTreeCanvas set(before);
+            game::DrawMenuTree([&](Control &parent) { game::RetailMemberPanel::AddItemMenuCharaStatus(parent, 0x3A, 0xB4, chara, alpha); });
+        }
+        // The motion's step, the one before the name's, is the caller's now, after the draw.
+        std::vector<std::size_t> steps;
+        for (std::size_t i = 0; i < before.ops.size(); i++) {
+            if (before.ops[i].kind == "rect_box") {
+                steps.push_back(i);
+            }
+        }
+        before.ops.erase(before.ops.begin() + static_cast<std::ptrdiff_t>(steps.at(steps.size() - 2)));
+        expected = std::move(before.ops);
+
+        game::SetMemberPanel(screen.Values(), 0x3A, 0xB4, chara, alpha);
+        const ScreenStep mark = [](Canvas &canvas, const Color &) { canvas.DrawRectBox({1.0f, 2.0f, 3.0f, 4.0f}, {}); };
+        screen.Values().Set("model", mark);
+        screen.Values().Set("name", mark);
+        RecordingCanvas now;
+        {
+            const game::ScopedTreeCanvas set(now);
+            game::DrawGameScreen(screen);
+        }
+        return std::move(now.ops);
+    };
+    std::set<std::array<float, 3>> fills;
+    bool                           armed = false;
+    const auto                     compare = [&](const std::vector<RecordingCanvas::Op> &ops, int alpha) {
+        ASSERT_EQ(ops.size(), expected.size());
+        bool hp_fill = true;
+        for (std::size_t i = 0; i < ops.size(); i++) {
+            SCOPED_TRACE(std::format("piece {}, {}", i, expected[i].kind));
+            RecordingCanvas::Op was = expected[i];
+            if (was.picture == GamePicture(&status_sheet).id) {
+                was.picture = MenuPicture("status").id;
+            }
+            if (was.picture == GamePicture(&badge_sheet).id) {
+                EXPECT_NEAR(ops[i].rect.y, was.rect.y, 4.0f) << "bobbing";
+                was.rect.y = ops[i].rect.y;
+            }
+            armed = armed || was.picture == GamePicture(&game::TexManager.textures[3]).id;
+            if (was.kind == "rect_shaded") {
+                fills.insert({was.corners.top_left.r, was.corners.top_left.g, was.corners.top_left.b});
+                // Retail left the HP's fill at full whatever the panel's alpha; it's only ever drawn at full, and now fades with the rest.
+                if (std::exchange(hp_fill, false)) {
+                    was.corners = was.corners * Color{1.0f, 1.0f, 1.0f, game::MenuAlpha(alpha)};
+                }
+            }
+            ASSERT_EQ(ops[i].kind, was.kind);
+            ASSERT_EQ(ops[i].picture, was.picture);
+            ASSERT_EQ(ops[i].rect, was.rect);
+            ASSERT_EQ(ops[i].source, was.source);
+            ASSERT_EQ(ops[i].color, was.color);
+            ASSERT_EQ(ops[i].corners, was.corners);
+        }
+    };
+
+    struct Gauges {
+        int   hp;
+        int   max_hp;
+        float left;
+        int   durability;
+        float water;
+        float water_max;
+        int   defense;
+        int   ailment;
+    };
+    const std::array<Gauges, 9> gauges = {{{50, 50, 30.0f, 30, 30.0f, 30.0f, 5, 0},
+                                           {200, 200, 98.5f, 99, 100.0f, 100.0f, 99, 0},
+                                           {14, 50, 0.4f, 33, 12.0f, 40.0f, 0, 0},
+                                           {15, 50, 9.9f, 33, 25.0f, 45.0f, 12, int{game::AILMENT_POISON}},
+                                           {7, 50, 5.0f, 12, 17.0f, 30.0f, 40, 0},
+                                           {8, 50, 12.0f, 12, 9.0f, 10.0f, 40, 0},
+                                           {0, 0, 1.0f, 1, 0.0f, 5.0f, 1, int{game::AILMENT_POISON}},
+                                           {77, 133, 60.2f, 71, 91.0f, 100.0f, 7, 0},
+                                           {1, 31, 0.0f, 45, 3.0f, 20.0f, 100, 0}}};
+    for (const int language : {int{game::LANG_JAPANESE}, 1, 4}) {
+        game::LanguageCode = static_cast<decltype(game::LanguageCode)>(language);
+        for (int party = 1; party <= 6; party++) {
+            for (int chara = 0; chara < 6; chara++) {
+                for (std::size_t g = 0; g < gauges.size(); g++) {
+                    SCOPED_TRACE(std::format("language {} party {} member {} gauges {}", language, party, chara, g));
+                    const Gauges &at = gauges[g];
+                    game::MenuExTextureReadFlag = g % 2 == 0 ? game::MENU_EX_TEX_READY : game::MENU_EX_TEX_UNREAD;
+                    status.party_size = static_cast<s8>(party);
+                    status.hp[chara] = static_cast<s16>(at.hp);
+                    status.max_hp[chara] = static_cast<s16>(at.max_hp);
+                    status.water_now[chara] = at.water;
+                    status.water_max[chara] = at.water_max;
+                    status.defense[chara] = at.defense;
+                    status.ailments[chara] = at.ailment;
+                    status.ailment_frames[chara] = 100;
+                    // One in two from a slot, the other in the hand; the last with no weapon's number, whose icon isn't drawn.
+                    const int slot = g % 2 == 0 ? static_cast<int>(g) : -1;
+                    status.equipped_weapon_slot[chara] = static_cast<s16>(slot);
+                    game::WEAPON_HAVE &weapon = slot < 0 ? game::ItemMenuMode.board.weapon : status.chara_weapons[chara][slot];
+                    weapon = {};
+                    weapon.item_no = static_cast<s16>(g + 1 == gauges.size() ? -1 : game::ITEM_WEAPON_START + static_cast<int>(g));
+                    weapon.durability = static_cast<s16>(at.durability);
+                    weapon.durability_f = at.left;
+                    weapon.attack = static_cast<s16>(10 * g + 3);
+                    const int alpha = g == 4 ? 0x41 : 0x80;
+                    compare(draw(chara, alpha), alpha);
+                    if (HasFatalFailure()) {
+                        return;
+                    }
+                }
+            }
+        }
+    }
+    EXPECT_EQ(fills.size(), 4u) << "HP in its three colours, and the weapon's";
+    EXPECT_TRUE(armed) << "a weapon's icon drawn";
+
+    // A member with nothing in hand: the gauge's fill is nothing, not the rectangle nothing over nothing would make.
+    status.equipped_weapon_slot[0] = -1;
+    game::ItemMenuMode.board.weapon = {};
+    game::ItemMenuMode.board.weapon.item_no = -1;
+    game::SetMemberPanel(screen.Values(), 0x3A, 0xB4, 0, 0x80);
+    screen.Values().Set("model", ScreenStep{});
+    screen.Values().Set("name", ScreenStep{});
+    RecordingCanvas empty;
+    {
+        const game::ScopedTreeCanvas set(empty);
+        game::DrawGameScreen(screen);
+    }
+    std::vector<float> widths;
+    for (const RecordingCanvas::Op &op : empty.ops) {
+        EXPECT_NE(op.picture, GamePicture(&game::TexManager.textures[3]).id) << "no weapon's icon";
+        if (op.kind == "rect_shaded") {
+            widths.push_back(op.rect.w);
+        }
+    }
+    ASSERT_EQ(widths.size(), 2u);
+    EXPECT_EQ(widths[1], 0.0f);
+    const auto *panel = screen.Tree();
+    ASSERT_NE(panel, nullptr);
+    const auto *track = panel->Find<Control>("member_panel/durability_track");
+    const auto *left = panel->Find<SpriteNumber>("member_panel/durability/numbers/now_and_max/before/now");
+    const auto *most = panel->Find<SpriteNumber>("member_panel/durability/numbers/now_and_max/max");
+    ASSERT_TRUE(track != nullptr && left != nullptr && most != nullptr);
+    EXPECT_EQ(track->GetRect().w, 0.0f);
+    EXPECT_EQ(left->number, 0);
+    EXPECT_EQ(most->number, 0);
 }
 
 // A game screen keeps its texts to their values as it draws, and is made again in another language.

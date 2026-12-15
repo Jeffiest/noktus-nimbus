@@ -135,6 +135,12 @@ void AddCommonMoneyBoard(ui::node::Control &parent, int x, int y, int money, int
  */
 void AddStatusNumberNowAndMax(ui::node::Control &parent, int now, int max, int x, int y, int alpha);
 
+/**
+ * The values of the item menu's panel of a party member (game:member_panel): their model, defence, HP, weapon, thirst and status, and the
+ * party's tabs. Steps the status badge's bob, so once a tick.
+ */
+void SetMemberPanel(ui::node::ScreenValues &values, int x, int y, int chara, int alpha);
+
 /** An attachment's number or a sphere's weapon over its icon (DrawAttachNumberOrWeapon), cut at top and bottom. */
 void AddMenuAttachNumber(ui::node::Control &parent, int x, int y, int top, int bottom, int item_no, int value, int alpha, int vibe);
 

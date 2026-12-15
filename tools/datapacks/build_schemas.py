@@ -1547,11 +1547,11 @@ UI_DEFS = {
                     "hand_offset": _numbers(2, "Where the hand stands from the focused control's top left."),
                     "disabled": {"type": "boolean"},
                     "on_pressed": {"$ref": "#/$defs/ui_actions"},
-                    "bind": {"description": "Properties kept to values the screen showing it publishes, by name (Builder::BindOne): visible, position, rect, alpha, "
+                    "bind": {"description": "Properties kept to values the screen showing it publishes, by name (Builder::BindOne): visible, position, rect, width, alpha, "
                                             "modulate, draw (the game's own drawing at its place); region, picture, frame, rows, flip_h, flip_v on a texture_rect; number, picture, frame, rows "
                                             "on a sprite_number; text on a label. One with no value keeps what the document gives it.",
                              "type": "object",
-                             "propertyNames": {"enum": ["visible", "position", "rect", "alpha", "modulate", "draw", "region", "picture", "frame", "rows", "flip_h", "flip_v", "number", "text"]},
+                             "propertyNames": {"enum": ["visible", "position", "rect", "width", "alpha", "modulate", "draw", "region", "picture", "frame", "rows", "flip_h", "flip_v", "number", "text"]},
                              "additionalProperties": {"type": "string", "minLength": 1}},
                     "repeat": {"description": "Built max times, the i-th step times i from the first, its values under <over>.<i>.; as many shown as the value over says "
                                               "(Builder::Repeat).",
@@ -1564,8 +1564,10 @@ UI_DEFS = {
                     "digits": _numbers(4, "A sprite number's 0 in its picture, x, y, width, height in texels, the other digits after it."),
                     "overlap": {"description": "How far a sprite number's digits stand into each other, in pixels.", "type": "integer"},
                     "rows": _numbers(2, "The screen's rows a texture rect or sprite number is drawn between, top and bottom: cut at them, drawn whole when wholly outside."),
-                    "shade": {"description": "A colour at a texture rect's left side and its right, times its modulate, shading between them; not with call.",
-                              "type": "array", "items": {"$ref": "#/$defs/ui_color"}, "minItems": 2, "maxItems": 2},
+                    "shade": {"description": "A colour at each side of a texture rect or a color rect, [left, right] or {top, bottom}, times its modulate, shading between them; not with a texture rect's call or a color rect's color.",
+                              "anyOf": [{"type": "array", "items": {"$ref": "#/$defs/ui_color"}, "minItems": 2, "maxItems": 2},
+                                        {"type": "object", "properties": {"top": {"$ref": "#/$defs/ui_color"}, "bottom": {"$ref": "#/$defs/ui_color"}},
+                                         "required": ["top", "bottom"], "additionalProperties": False}]},
                     "frame_step": _numbers(2, "A strip of pictures: how far, in texels, a texture rect's region, or a sprite number's 0, moves for each frame."),
                     "frame": {"description": "How many frame_steps a texture rect's region, or a sprite number's 0, is moved by.", "type": "integer"},
                     "call": {"description": "Which of retail's sprite calls a texture rect or sprite number is drawn through, as retail drew it (Canvas::DrawTextureAs).",
