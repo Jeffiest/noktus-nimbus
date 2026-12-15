@@ -520,9 +520,6 @@ int GetLimmitMsg();
  */
 void DrawBattleMain();
 
-
-
-
 /**
  * Loads the battle menu's texture blocks and message buffers.
  */
@@ -574,7 +571,6 @@ int BattleMenuCharaKey();
  */
 void DrawCharaSelect();
 
-
 /**
  * Draws one weapon's status panel.
  */
@@ -589,11 +585,6 @@ void DrawWepVolumeDisplay(int x, int y, WEAPON_HAVE *weapon, int alpha);
  * Returns the x position that centers a weapon name of a width.
  */
 s32 GetWeaponNamePutX(int center_x, int width);
-
-/**
- * Draws the gradient frame a weapon-status row sits in.
- */
-void DrawWeaponStatusWaku(int x, int y, int width, int limit);
 
 /**
  * Draws the left and right cursor arrows, bobbing them with a sine.

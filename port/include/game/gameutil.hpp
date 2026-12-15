@@ -117,16 +117,6 @@ int LookAt(CFrameVu1 *frame, float *target, _FRAMECONSTRAINT constraint);
 int LookAt(CFrameVu1 *frame, CFrameVu1 *target, _FRAMECONSTRAINT constraint);
 
 /**
- * Opens a batch of textured two-dimensional sprites in a VIF1 packet.
- */
-void set2DSprite_Start(sceVif1Packet *packet, CTexture *texture);
-
-/**
- * Closes the current two-dimensional sprite batch and fixes its tag lengths.
- */
-void set2DSprite_End(sceVif1Packet *packet, CTexture *texture);
-
-/**
  * Uploads a texture's 16-by-16 colour lookup table through a VIF1 packet.
  */
 void SetClut(sceVif1Packet *packet, CTexture *texture, i *clut);
@@ -334,11 +324,6 @@ unsigned int Color2Clut(unsigned int colour);
  * Turns one point about another by an angle, and writes where it lands.
  */
 void RollPos(float *centre, float *point, float angle, float *out);
-
-/**
- * Draws one part of a texture into a rectangle of the screen, at one colour.
- */
-void set2DSprite_Core(sceVif1Packet *packet, CTexture *texture, const CRect_i_ &screen, const CRect_i_ &texel, unsigned char red, unsigned char green, unsigned char blue, unsigned char alpha);
 
 /**
  * Tells whether a point lies inside a rectangle.

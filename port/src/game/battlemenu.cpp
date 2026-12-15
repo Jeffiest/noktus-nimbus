@@ -2113,10 +2113,6 @@ void AddWeaponStatusWaku(ui::node::Control &parent, int x, int y, int width, int
     AddMenuGradation(parent, rect, colours[limit][0], colours[limit][1], colours[limit][0], colours[limit][1]);
 }
 
-void DrawWeaponStatusWaku(int x, int y, int width, int limit) {
-    DrawMenuTree([&](ui::node::Control &parent) { AddWeaponStatusWaku(parent, x, y, width, limit); });
-}
-
 namespace {
 
 /**

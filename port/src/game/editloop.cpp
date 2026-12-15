@@ -3396,7 +3396,7 @@ void DrawDay() {
             ui::node::Root     root;
             ui::node::Control &parent = root.Content();
             // Sampled as the switch left it: the clock before sets it, but isn't drawn while fishing or with time stopped.
-            parent.texture_filter = PortBilinear() != 0 ? ui::node::TextureFilter::Linear : ui::node::TextureFilter::Nearest;
+            parent.texture_filter = RetailFilter();
 
             switch (LanguageCode) {
                 case LANG_JAPANESE:

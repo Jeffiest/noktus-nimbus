@@ -109,7 +109,7 @@ namespace {
 std::vector<ui::node::QuadVertex> *g_sprites = nullptr;
 ui::node::Control                  *g_text_parent = nullptr;
 
-// One of the text's sprites, as retail's batch took it (set2DSprite_Core).
+// One of the text's sprites, a quad of the batch retail drew them in.
 void MesSprite(const CTexture *texture, const CRect_i_ &screen, const CRect_i_ &texel, u8 red, u8 green, u8 blue, u8 alpha) {
     if (texture == nullptr || g_sprites == nullptr) {
         return;

@@ -417,16 +417,6 @@ int PortBilinear();
 void setAlphaFlag(sceVif1Packet *packet, sceGsAlpha *alpha);
 
 /**
- * Opens a run of sprites that all draw out of one texture.
- */
-void set2DSprite_Start(sceVif1Packet *packet, CTexture *texture);
-
-/**
- * Closes a run of sprites that set2DSprite_Start opened.
- */
-void set2DSprite_End(sceVif1Packet *packet, CTexture *texture);
-
-/**
  * Sends the palette a texture draws through.
  */
 void SetClut(sceVif1Packet *packet, CTexture *texture, i *clut);
