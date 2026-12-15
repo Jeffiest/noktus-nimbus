@@ -62,20 +62,20 @@ recovered, as `CCharacter::ClothStep` does with `PortImagePointer`) fixes the ro
 | port/src/game/title/op_b.cpp:926 | dc::game::OpB_InitProcess2 | port | escapes | `reinterpret_cast < std :: intptr_t >(& Wind)` | image | store: Chara__3[8].wind |
 | port/src/game/title/op_c.cpp:892 | dc::game::OpC_InitProcess5 | port | escapes | `reinterpret_cast < intptr_t >(& Wind)` | image | store: Chara__3[11].wind |
 | port/src/game/title/op_c.cpp:1579 | dc::game::OpC_MotionProcess | port | escapes | `reinterpret_cast < intptr_t >(& Wind)` | image | store: Chara__3[11].wind |
-| port/src/game/title/op_d.cpp:631 | dc::game::OpD_MotionProcess | port | escapes | `reinterpret_cast < intptr_t >(& Wind)` | image | store: Chara__3[cloth_actor].wind |
-| port/src/game/title/rushmovi.cpp:431 | dc::game::MotionProcess | port | escapes | `reinterpret_cast < std :: intptr_t >(& Wind__4)` | image | store: Chara__3[1].wind |
-| port/src/game/title/rushmovi.cpp:433 | dc::game::MotionProcess | port | escapes | `reinterpret_cast < std :: intptr_t >(& Wind__4)` | image | store: Chara__3[0].wind |
-| port/src/game/title/title.cpp:323 | dc::game::InitProcA | port | escapes | `reinterpret_cast < std :: intptr_t >(& Wind__4)` | image | store: Chara__3[0].wind |
-| port/src/game/title/title.cpp:657 | dc::game::InitProcB | port | escapes | `reinterpret_cast < std :: intptr_t >(& Wind__4)` | image | store: Chara__3[0].wind |
-| port/src/game/title/title.cpp:902 | dc::game::InitProcC | port | escapes | `reinterpret_cast < std :: intptr_t >(& Wind__4)` | image | store: Chara__3[0].wind |
-| port/src/game/title/title.cpp:1117 | dc::game::InitProcD | port | escapes | `reinterpret_cast < std :: intptr_t >(& Wind__4)` | image | store: Chara__3[0].wind |
-| port/src/game/title/title.cpp:1258 | dc::game::InitProcE | port | escapes | `reinterpret_cast < std :: intptr_t >(& Wind__4)` | image | store: Chara__3[0].wind |
-| port/src/game/title/title.cpp:1397 | dc::game::InitProcF | port | escapes | `reinterpret_cast < std :: intptr_t >(& Wind__4)` | image | store: Chara__3[0].wind |
-| port/src/game/title/title.cpp:1550 | dc::game::InitProcG | port | escapes | `reinterpret_cast < std :: intptr_t >(& Wind__4)` | image | store: Chara__3[0].wind |
-| port/src/game/title/title.cpp:1551 | dc::game::InitProcG | port | escapes | `reinterpret_cast < std :: intptr_t >(& Wind__4)` | image | store: Chara__3[1].wind |
-| port/src/game/title/title.cpp:1552 | dc::game::InitProcG | port | escapes | `reinterpret_cast < std :: intptr_t >(& Wind__4)` | image | store: Chara__3[2].wind |
-| port/src/game/title/title.cpp:1709 | dc::game::InitProcH | port | escapes | `reinterpret_cast < std :: intptr_t >(& Wind__4)` | image | store: Chara__3[1].wind |
-| port/src/game/title/title.cpp:1904 | dc::game::InitProcI | port | escapes | `reinterpret_cast < std :: intptr_t >(& Wind__4)` | image | store: Chara__3[0].wind |
+| port/src/game/title/op_d.cpp:634 | dc::game::OpD_MotionProcess | port | escapes | `reinterpret_cast < intptr_t >(& Wind)` | image | store: Chara__3[cloth_actor].wind |
+| port/src/game/title/rushmovi.cpp:432 | dc::game::MotionProcess | port | escapes | `reinterpret_cast < std :: intptr_t >(& Wind__4)` | image | store: Chara__3[1].wind |
+| port/src/game/title/rushmovi.cpp:434 | dc::game::MotionProcess | port | escapes | `reinterpret_cast < std :: intptr_t >(& Wind__4)` | image | store: Chara__3[0].wind |
+| port/src/game/title/title.cpp:324 | dc::game::InitProcA | port | escapes | `reinterpret_cast < std :: intptr_t >(& Wind__4)` | image | store: Chara__3[0].wind |
+| port/src/game/title/title.cpp:658 | dc::game::InitProcB | port | escapes | `reinterpret_cast < std :: intptr_t >(& Wind__4)` | image | store: Chara__3[0].wind |
+| port/src/game/title/title.cpp:903 | dc::game::InitProcC | port | escapes | `reinterpret_cast < std :: intptr_t >(& Wind__4)` | image | store: Chara__3[0].wind |
+| port/src/game/title/title.cpp:1118 | dc::game::InitProcD | port | escapes | `reinterpret_cast < std :: intptr_t >(& Wind__4)` | image | store: Chara__3[0].wind |
+| port/src/game/title/title.cpp:1259 | dc::game::InitProcE | port | escapes | `reinterpret_cast < std :: intptr_t >(& Wind__4)` | image | store: Chara__3[0].wind |
+| port/src/game/title/title.cpp:1398 | dc::game::InitProcF | port | escapes | `reinterpret_cast < std :: intptr_t >(& Wind__4)` | image | store: Chara__3[0].wind |
+| port/src/game/title/title.cpp:1551 | dc::game::InitProcG | port | escapes | `reinterpret_cast < std :: intptr_t >(& Wind__4)` | image | store: Chara__3[0].wind |
+| port/src/game/title/title.cpp:1552 | dc::game::InitProcG | port | escapes | `reinterpret_cast < std :: intptr_t >(& Wind__4)` | image | store: Chara__3[1].wind |
+| port/src/game/title/title.cpp:1553 | dc::game::InitProcG | port | escapes | `reinterpret_cast < std :: intptr_t >(& Wind__4)` | image | store: Chara__3[2].wind |
+| port/src/game/title/title.cpp:1710 | dc::game::InitProcH | port | escapes | `reinterpret_cast < std :: intptr_t >(& Wind__4)` | image | store: Chara__3[1].wind |
+| port/src/game/title/title.cpp:1905 | dc::game::InitProcI | port | escapes | `reinterpret_cast < std :: intptr_t >(& Wind__4)` | image | store: Chara__3[0].wind |
 
 ## Low-bits sites that can run (1)
 

@@ -14,6 +14,7 @@
 #include "title/scfader.hpp"
 #include "title/title.hpp"
 #include "title/title_rect.hpp"
+#include "title/title_tree.hpp"
 
 namespace dc::game {
 
@@ -96,18 +97,26 @@ void CSprite::Draw() {
         u_char size[5] = {250, 60, 40, 20, 20};
 
         for (int point = 0; point < 5; point++) {
-            set2DSprite(GetVif1Packet(), TexManager.GetTexture("pat01", -1), CRect<int>(static_cast<int>(x[point]), static_cast<int>(y[point] - 16.0f), 64, 64), CRect<int>(0, 0, 64, 64), static_cast<u_char>(CFade.Get(rand() % size[point])));
+            DrawTitleTree([&](ui::node::Control &parent) {
+                AddTitleSprite(parent, TexManager.GetTexture("pat01", -1), CRect<int>(static_cast<int>(x[point]), static_cast<int>(y[point] - 16.0f), 64, 64), CRect<int>(0, 0, 64, 64), static_cast<u_char>(CFade.Get(rand() % size[point])));
+            });
         }
 
-        set2DSprite(GetVif1Packet(), TexManager.GetTexture("pat02", -1), CRect<int>(static_cast<int>(8.0f + (x[0] - static_cast<float>(rand() % 8))), static_cast<int>(y[0] + static_cast<float>(rand() % 16)), 16, 16), CRect<int>(0, 0, 32, 32), static_cast<u_char>(CFade.Get(rand() % 128)));
+        DrawTitleTree([&](ui::node::Control &parent) {
+            AddTitleSprite(parent, TexManager.GetTexture("pat02", -1), CRect<int>(static_cast<int>(8.0f + (x[0] - static_cast<float>(rand() % 8))), static_cast<int>(y[0] + static_cast<float>(rand() % 16)), 16, 16), CRect<int>(0, 0, 32, 32), static_cast<u_char>(CFade.Get(rand() % 128)));
+        });
 
-        set2DSprite(GetVif1Packet(), TexManager.GetTexture("pat02", -1), CRect<int>(static_cast<int>(8.0f + (x[0] - static_cast<float>(rand() % 16))), static_cast<int>(y[0] + static_cast<float>(rand() % 24) - 6.0f), 16, 16), CRect<int>(0, 0, 32, 32), static_cast<u_char>(CFade.Get(rand() % 128)));
+        DrawTitleTree([&](ui::node::Control &parent) {
+            AddTitleSprite(parent, TexManager.GetTexture("pat02", -1), CRect<int>(static_cast<int>(8.0f + (x[0] - static_cast<float>(rand() % 16))), static_cast<int>(y[0] + static_cast<float>(rand() % 24) - 6.0f), 16, 16), CRect<int>(0, 0, 32, 32), static_cast<u_char>(CFade.Get(rand() % 128)));
+        });
 
         {
             u_char alpha[11] = {90, 80, 70, 60, 50, 40, 30, 20, 20, 10, 10};
 
             for (int point = 1; point < 12; point++) {
-                set2DSprite(GetVif1Packet(), TexManager.GetTexture("pat02", -1), CRect<int>(static_cast<int>(8.0f + (x[point] - static_cast<float>(rand() % 8))), static_cast<int>(4.0f + (y[point] + static_cast<float>(rand() % 16))), 8, 8), CRect<int>(0, 0, 32, 32), static_cast<u_char>(CFade.Get(alpha[point])));
+                DrawTitleTree([&](ui::node::Control &parent) {
+                    AddTitleSprite(parent, TexManager.GetTexture("pat02", -1), CRect<int>(static_cast<int>(8.0f + (x[point] - static_cast<float>(rand() % 8))), static_cast<int>(4.0f + (y[point] + static_cast<float>(rand() % 16))), 8, 8), CRect<int>(0, 0, 32, 32), static_cast<u_char>(CFade.Get(alpha[point])));
+                });
             }
         }
     }

@@ -39,6 +39,7 @@
 #include "title/script.hpp"
 #include "title/seireiking.hpp"
 #include "title/title_rect.hpp"
+#include "title/title_tree.hpp"
 #include "visual.hpp"
 #include "wind.hpp"
 
@@ -110,7 +111,9 @@ void DrawStarInFrame(CTexture *texture, const CRect<int> &screen, const CRect<in
     const int  u1 = cut(screen.x, screen.w, texel.x, texel.w, right);
     const int  v0 = cut(screen.y, screen.h, texel.y, texel.h, top);
     const int  v1 = cut(screen.y, screen.h, texel.y, texel.h, bottom);
-    set2DSprite(GetVif1Packet(), texture, CRect<int>(left, top, right - left, bottom - top), CRect<int>(u0, v0, u1 - u0, v1 - v0), alpha);
+    DrawTitleTree([&](ui::node::Control &parent) {
+        AddTitleSprite(parent, texture, CRect<int>(left, top, right - left, bottom - top), CRect<int>(u0, v0, u1 - u0, v1 - v0), alpha);
+    });
 }
 
 // A rising star turns towards its target above the screen a step at a time and restarts from the
@@ -1206,7 +1209,9 @@ static void DrawRuinStill(char *name, int fade) {
         ui::Picture::DrawSides(still->tex0, 0x41, render::draw2d::SpriteState(), ui::Rect(0, 0, 640, SCREEN_HEIGHT), ui::Rect(0, 0, 640, 448), 128, 128, 128,
                                fade);
     }
-    set2DSprite(GetVif1Packet(), still, CRect<int>(0, 0, 640, SCREEN_HEIGHT), CRect<int>(0, 0, 640, 448), static_cast<u_char>(fade));
+    DrawTitleTree([&](ui::node::Control &parent) {
+        AddTitleSprite(parent, still, CRect<int>(0, 0, 640, SCREEN_HEIGHT), CRect<int>(0, 0, 640, 448), static_cast<u_char>(fade));
+    });
 }
 
 // Two counters cross-fade groups of caption pieces; each star trail steers towards a point off the
@@ -1313,25 +1318,29 @@ static void Setsumei() {
         ui::Picture::DrawSides(backdrop->tex0, 0x41, render::draw2d::SpriteState(), ui::Rect(0, 0, 640, SCREEN_HEIGHT), ui::Rect(0, 0, 640, 448), 128,
                                128, 128, 128);
     }
-    set2DSprite(GetVif1Packet(), TexManager.GetTexture("0519", -1), CRect<int>(0, 0, 640, SCREEN_HEIGHT), CRect<int>(0, 0, 640, 448), 128);
-    set2DSprite(GetVif1Packet(), TexManager.GetTexture("0519p", -1), CRect<int>(540, 254, 88, 128), CRect<int>(89, 206, 88, 119), static_cast<u_char>(fade_a1));
-    set2DSprite(GetVif1Packet(), TexManager.GetTexture("0519p", -1), CRect<int>(540, 254, 88, 128), CRect<int>(0, 206, 88, 119), static_cast<u_char>(fade_a2));
-    set2DSprite(GetVif1Packet(), TexManager.GetTexture("0519p", -1), CRect<int>(450, 27, 105, 113), CRect<int>(117, 448, 105, 105), static_cast<u_char>(fade_b1));
-    set2DSprite(GetVif1Packet(), TexManager.GetTexture("0519p", -1), CRect<int>(450, 27, 105, 113), CRect<int>(222, 448, 105, 105), static_cast<u_char>(fade_b2));
-    set2DSprite(GetVif1Packet(), TexManager.GetTexture("0519p", -1), CRect<int>(450, 27, 105, 113), CRect<int>(327, 448, 105, 105), static_cast<u_char>(fade_b3));
-    set2DSprite(GetVif1Packet(), TexManager.GetTexture("0519p", -1), CRect<int>(350, 139, 208, 62), CRect<int>(432, 448, 208, 58), static_cast<u_char>(fade_b1));
-    set2DSprite(GetVif1Packet(), TexManager.GetTexture("0519p", -1), CRect<int>(350, 139, 208, 62), CRect<int>(432, 506, 208, 58), static_cast<u_char>(fade_b2));
-    set2DSprite(GetVif1Packet(), TexManager.GetTexture("0519p", -1), CRect<int>(350, 139, 208, 62), CRect<int>(432, 564, 208, 58), static_cast<u_char>(fade_b3));
-    set2DSprite(GetVif1Packet(), TexManager.GetTexture("0519p", -1), CRect<int>(100, 188, 117, 60), CRect<int>(0, 325, 117, 56), static_cast<u_char>(fade_a1));
-    set2DSprite(GetVif1Packet(), TexManager.GetTexture("0519p", -1), CRect<int>(100, 188, 117, 60), CRect<int>(0, 381, 117, 56), static_cast<u_char>(fade_a2));
+    DrawTitleTree([&](ui::node::Control &parent) {
+        AddTitleSprite(parent, TexManager.GetTexture("0519", -1), CRect<int>(0, 0, 640, SCREEN_HEIGHT), CRect<int>(0, 0, 640, 448), 128);
+        AddTitleSprite(parent, TexManager.GetTexture("0519p", -1), CRect<int>(540, 254, 88, 128), CRect<int>(89, 206, 88, 119), static_cast<u_char>(fade_a1));
+        AddTitleSprite(parent, TexManager.GetTexture("0519p", -1), CRect<int>(540, 254, 88, 128), CRect<int>(0, 206, 88, 119), static_cast<u_char>(fade_a2));
+        AddTitleSprite(parent, TexManager.GetTexture("0519p", -1), CRect<int>(450, 27, 105, 113), CRect<int>(117, 448, 105, 105), static_cast<u_char>(fade_b1));
+        AddTitleSprite(parent, TexManager.GetTexture("0519p", -1), CRect<int>(450, 27, 105, 113), CRect<int>(222, 448, 105, 105), static_cast<u_char>(fade_b2));
+        AddTitleSprite(parent, TexManager.GetTexture("0519p", -1), CRect<int>(450, 27, 105, 113), CRect<int>(327, 448, 105, 105), static_cast<u_char>(fade_b3));
+        AddTitleSprite(parent, TexManager.GetTexture("0519p", -1), CRect<int>(350, 139, 208, 62), CRect<int>(432, 448, 208, 58), static_cast<u_char>(fade_b1));
+        AddTitleSprite(parent, TexManager.GetTexture("0519p", -1), CRect<int>(350, 139, 208, 62), CRect<int>(432, 506, 208, 58), static_cast<u_char>(fade_b2));
+        AddTitleSprite(parent, TexManager.GetTexture("0519p", -1), CRect<int>(350, 139, 208, 62), CRect<int>(432, 564, 208, 58), static_cast<u_char>(fade_b3));
+        AddTitleSprite(parent, TexManager.GetTexture("0519p", -1), CRect<int>(100, 188, 117, 60), CRect<int>(0, 325, 117, 56), static_cast<u_char>(fade_a1));
+        AddTitleSprite(parent, TexManager.GetTexture("0519p", -1), CRect<int>(100, 188, 117, 60), CRect<int>(0, 381, 117, 56), static_cast<u_char>(fade_a2));
+    });
 
     if (static_cast<OpDSprite>(CScript__2.sprite) == OpDSprite::Caption1) {
-        set2DSprite(GetVif1Packet(), TexManager.GetTexture("0519p", -1), CRect<int>(6, 245, 178, 191), CRect<int>(388, 0, 178, 178), static_cast<u_char>(fade_a1));
-        set2DSprite(GetVif1Packet(), TexManager.GetTexture("0519p", -1), CRect<int>(184, 245, 178, 191), CRect<int>(388, 0, 178, 178), static_cast<u_char>(fade_a1));
-        set2DSprite(GetVif1Packet(), TexManager.GetTexture("0519p", -1), CRect<int>(362, 245, 178, 191), CRect<int>(388, 0, 178, 178), static_cast<u_char>(fade_a1));
-        set2DSprite(GetVif1Packet(), TexManager.GetTexture("0519p", -1), CRect<int>(6, 245, 178, 191), CRect<int>(210, 0, 178, 178), static_cast<u_char>(fade_a2));
-        set2DSprite(GetVif1Packet(), TexManager.GetTexture("0519p", -1), CRect<int>(184, 245, 178, 191), CRect<int>(210, 0, 178, 178), static_cast<u_char>(fade_a2));
-        set2DSprite(GetVif1Packet(), TexManager.GetTexture("0519p", -1), CRect<int>(362, 245, 178, 191), CRect<int>(210, 0, 178, 178), static_cast<u_char>(fade_a2));
+        DrawTitleTree([&](ui::node::Control &parent) {
+            AddTitleSprite(parent, TexManager.GetTexture("0519p", -1), CRect<int>(6, 245, 178, 191), CRect<int>(388, 0, 178, 178), static_cast<u_char>(fade_a1));
+            AddTitleSprite(parent, TexManager.GetTexture("0519p", -1), CRect<int>(184, 245, 178, 191), CRect<int>(388, 0, 178, 178), static_cast<u_char>(fade_a1));
+            AddTitleSprite(parent, TexManager.GetTexture("0519p", -1), CRect<int>(362, 245, 178, 191), CRect<int>(388, 0, 178, 178), static_cast<u_char>(fade_a1));
+            AddTitleSprite(parent, TexManager.GetTexture("0519p", -1), CRect<int>(6, 245, 178, 191), CRect<int>(210, 0, 178, 178), static_cast<u_char>(fade_a2));
+            AddTitleSprite(parent, TexManager.GetTexture("0519p", -1), CRect<int>(184, 245, 178, 191), CRect<int>(210, 0, 178, 178), static_cast<u_char>(fade_a2));
+            AddTitleSprite(parent, TexManager.GetTexture("0519p", -1), CRect<int>(362, 245, 178, 191), CRect<int>(210, 0, 178, 178), static_cast<u_char>(fade_a2));
+        });
     } else {
         static float x1 = 6.0f;
         static float y1 = 245.0f;
@@ -1357,7 +1366,9 @@ static void Setsumei() {
     DrawFallingStar(x2, y2, 240.0f, 726.0f, -328.0f);
 
     if (static_cast<OpDSprite>(CScript__2.sprite) == OpDSprite::Caption2) {
-        set2DSprite(GetVif1Packet(), TexManager.GetTexture("0519p", -1), CRect<int>(40, 193, 463, 221), CRect<int>(177, 206, 463, 242), static_cast<u_char>(fade_a1));
+        DrawTitleTree([&](ui::node::Control &parent) {
+            AddTitleSprite(parent, TexManager.GetTexture("0519p", -1), CRect<int>(40, 193, 463, 221), CRect<int>(177, 206, 463, 242), static_cast<u_char>(fade_a1));
+        });
     }
 }
 

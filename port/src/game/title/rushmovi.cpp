@@ -43,6 +43,7 @@
 #include "title/script.hpp"
 #include "title/title.hpp"
 #include "title/title_rect.hpp"
+#include "title/title_tree.hpp"
 #include "vutext.hpp"
 #include "water.hpp"
 #include "wind.hpp"
@@ -625,7 +626,9 @@ void DrawProcess() {
         if (StartDisp) {
             render::Layer2DScope layer(render::Layer2D::Ui);
             TexManager.ReloadTexture(Vif1Packet, 20);
-            set2DSprite(GetVif1Packet(), TexManager.GetTexture("start2", -1), CRect<int>(192, 392, 256, 32), CRect<int>(0, 0, 256, 32), fade);
+            DrawTitleTree([&](ui::node::Control &parent) {
+                AddTitleSprite(parent, TexManager.GetTexture("start2", -1), CRect<int>(192, 392, 256, 32), CRect<int>(0, 0, 256, 32), fade);
+            });
             fade = (fade + 2) & 127;
         }
 

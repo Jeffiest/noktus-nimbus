@@ -38,6 +38,7 @@
 #include "title/opening.hpp"
 #include "title/script.hpp"
 #include "title/title_rect.hpp"
+#include "title/title_tree.hpp"
 
 namespace dc::game {
 
@@ -647,7 +648,9 @@ void OpA_DrawProcess() {
 
         const int alpha = std::max(static_cast<int>(128.0f - cnt / 4.0f), 0);
 
-        set2DSprite(GetVif1Packet(), TexManager.GetTexture("ex", -1), CRect<int>(static_cast<int>(272.0f - cnt / 2.0f), static_cast<int>(10.0f - cnt / 2.0f), static_cast<int>(128.0f + cnt), static_cast<int>(128.0f + cnt)), CRect<int>(0, 0, 128, 128), static_cast<u_char>(alpha));
+        DrawTitleTree([&](ui::node::Control &parent) {
+            AddTitleSprite(parent, TexManager.GetTexture("ex", -1), CRect<int>(static_cast<int>(272.0f - cnt / 2.0f), static_cast<int>(10.0f - cnt / 2.0f), static_cast<int>(128.0f + cnt), static_cast<int>(128.0f + cnt)), CRect<int>(0, 0, 128, 128), static_cast<u_char>(alpha));
+        });
 
         if (sw == 0) {
             cnt -= cnt / 2.0f;

@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "menu_tree.hpp"
+#include "texture.hpp"
 
 namespace dc::test {
 
@@ -67,6 +68,21 @@ TEST(MenuTree, RetailTreesDrawOnTheCanvasSetWhileItIsInScope) {
     EXPECT_EQ(outer.ops[1].rect.x, 3.0f);
     ASSERT_EQ(inner.ops.size(), 1u);
     EXPECT_EQ(inner.ops[0].rect.x, 2.0f);
+}
+
+// A piece of no source size (retail stretches one texel) or of a negative rectangle (retail mirrors it) isn't drawn as a picture, which
+// would draw the whole one or nothing: it's kept from drawing and a step in its place draws it through retail's call.
+TEST(MenuTree, APieceOfNoSizeGoesToRetailsCall) {
+    game::CTexture texture{};
+    Root           root;
+    Control       &parent = root.Content();
+    game::AddMenuSprite(parent, &texture, game::CRect_i_(4, 4, 16, 16), game::CRect_i_(0, 0, 0, 16));
+    game::AddMenuSprite(parent, &texture, game::CRect_i_(4, 4, 16, -1), game::CRect_i_(0, 0, 16, 16));
+    game::AddMenuSprite(parent, &texture, game::CRect_i_(4, 4, 16, 16), game::CRect_i_(0, 0, 16, 16));
+    ASSERT_EQ(parent.ChildCount(), 5u) << "each of the two a hidden picture and a step after it, then the whole piece";
+    EXPECT_FALSE(parent.Child(0).visible);
+    EXPECT_FALSE(parent.Child(2).visible);
+    EXPECT_TRUE(parent.Child(4).visible);
 }
 
 } // namespace dc::test

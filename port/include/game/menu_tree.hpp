@@ -42,7 +42,8 @@ inline ui::node::Color MenuColour(const spRGBA &colour) {
 
 /**
  * One of retail's sprites as a control: a region of a texture the game holds drawn into a rectangle as given (some are a row short of
- * their source), white and opaque until the caller says otherwise.
+ * their source), white and opaque until the caller says otherwise. One with a source of no size or a negative rectangle (which retail
+ * stretches from one texel or mirrors) is kept from drawing, and retail's call draws it in its place with the colour and call given it.
  */
 ui::node::TextureRect &AddMenuSprite(ui::node::Control &parent, const CTexture *texture, const CRect_i_ &dest, const CRect_i_ &source);
 

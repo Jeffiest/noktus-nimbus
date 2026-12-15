@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "menu_tree.hpp"
 #include "mglib.hpp"
 #include "rect.hpp"
 #include "render/passes.hpp"
@@ -13,12 +14,14 @@ namespace {
 // Covers the screen in 64x16-pixel tiles; rect coordinates are in sixteenths of a pixel.
 void DrawFadeCover(float rate, s32 colour) {
     const u8 shade = colour != 0 ? 255 : 0;
-    for (s32 x = 0; x < 640; x += 64) {
-        for (s32 y = 0; y < SCREEN_HALF_HEIGHT; y += 16) {
-            const CRect_i_ rect(x * 16, y * 16, 1024, 256);
-            MGFillBox(rect, shade, shade, shade, static_cast<u8>(rate));
+    DrawMenuTree([&](ui::node::Control &parent) {
+        for (s32 x = 0; x < 640; x += 64) {
+            for (s32 y = 0; y < SCREEN_HALF_HEIGHT; y += 16) {
+                const CRect_i_ rect(x * 16, y * 16, 1024, 256);
+                AddMenuBox(parent, rect, shade, shade, shade, static_cast<u8>(rate));
+            }
         }
-    }
+    });
 }
 
 } // namespace

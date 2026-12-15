@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -813,12 +814,69 @@ void DrawMenuSideGradation(CRect_i_ &rect, spRGBA *left, spRGBA *right) {
     set2DSpriteC4(GetVif1Packet(), rect, left, right, left, right);
 }
 
+namespace {
+
+// The GS's byte for one of a control's colour channels (0x80 as painted), as the canvas takes it.
+u_char GsByte(float value) { return static_cast<u_char>(std::clamp(std::lround(value * 128.0f), 0L, 255L)); }
+
+// A piece the canvas can't draw as a picture (a source of no or negative size, which retail stretches from one texel or mirrors, or a
+// negative rectangle, which retail draws back from its edge), drawn by the retail call its control says, with its colour as built.
+void DrawRetailPiece(const ui::node::TextureRect &rect, const ui::node::Color &tree, const CTexture *texture, const CRect_i_ &dest,
+                     const CRect_i_ &source) {
+    auto                 *loaded = const_cast<CTexture *>(texture);
+    const ui::node::Color colour = tree * rect.modulate;
+    const auto            r = GsByte(colour.r);
+    const auto            g = GsByte(colour.g);
+    const auto            b = GsByte(colour.b);
+    const auto            a = GsByte(colour.a);
+    if (rect.shade) {
+        const auto corner = [](const ui::node::Color &colour) {
+            return spRGBA{.r = GsByte(colour.r), .g = GsByte(colour.g), .b = GsByte(colour.b), .a = GsByte(colour.a)};
+        };
+        const ui::node::Corners shade = *rect.shade * colour;
+        spRGBA                  top_left = corner(shade.top_left);
+        spRGBA                  top_right = corner(shade.top_right);
+        spRGBA                  bottom_left = corner(shade.bottom_left);
+        spRGBA                  bottom_right = corner(shade.bottom_right);
+        set2DSprite(GetVif1Packet(), loaded, dest, source, &top_left, &top_right, &bottom_left, &bottom_right, shade.diagonal == ui::node::Diagonal::Rising ? 1 : 0);
+        return;
+    }
+    switch (rect.sprite_call) {
+        case ui::node::SpriteCall::Menu:
+            if (r == 0x80 && g == 0x80 && b == 0x80) {
+                DrawMenu2DSprite(loaded, dest, source, a);
+            } else {
+                DrawMenu2DSprite(loaded, dest, source, r, g, b, a);
+            }
+            return;
+        case ui::node::SpriteCall::MenuColoured:
+            DrawMenu2DSprite(loaded, dest, source, r, g, b, a);
+            return;
+        case ui::node::SpriteCall::Plain:
+            set2DSprite(GetVif1Packet(), loaded, dest, source, r, g, b, a);
+            return;
+    }
+}
+
+} // namespace
+
 ui::node::TextureRect &AddMenuSprite(ui::node::Control &parent, const CTexture *texture, const CRect_i_ &dest, const CRect_i_ &source) {
     auto &rect = parent.Add<ui::node::TextureRect>();
     rect.texture = ui::node::GamePicture(texture);
     rect.region = {static_cast<float>(source.x), static_cast<float>(source.y), static_cast<float>(source.width), static_cast<float>(source.height)};
     rect.expand = true;
     rect.SetPlace({static_cast<float>(dest.x), static_cast<float>(dest.y)}, {static_cast<float>(dest.width), static_cast<float>(dest.height)});
+    // A region of no size would draw the whole picture and a control has no negative size: such a piece is kept from drawing and retail's
+    // call draws it in its place, with the colour and call its caller then gives it (a turned one excepted: retail turns only whole pieces).
+    if (texture != nullptr && (source.width <= 0 || source.height <= 0 || dest.width < 0 || dest.height < 0)) {
+        rect.visible = false;
+        // Under the colour the tree gives the step (its parents' fades and tints), as the picture would have been.
+        parent.Add<ui::node::Control>().draw.Connect([&rect, texture, dest, source](ui::node::Canvas &, const ui::node::Color &tree) {
+            if (!rect.turn) {
+                DrawRetailPiece(rect, tree, texture, dest, source);
+            }
+        });
+    }
     return rect;
 }
 

@@ -68,6 +68,7 @@ struct MAP_INFO {
 #include "title/script.hpp"
 #include "title/title.hpp"
 #include "title/title_draw.hpp"
+#include "title/title_tree.hpp"
 #include "title/titleloop.hpp"
 #include "vutext.hpp"
 #include "water.hpp"
@@ -2056,9 +2057,11 @@ void DrawProcTitle() {
     TitlePortCard(TexManager.GetTexture("bg01", -1), TitleAngle);
     TitleAngle -= 0.0005f;
 
-    set2DSprite(GetVif1Packet(), TexManager.GetTexture("dc01", -1), CRect<int>(0, 80, 288, 160), CRect<int>(0, 0, 288, 160), 128);
-    set2DSprite(GetVif1Packet(), TexManager.GetTexture("dc01", -1), CRect<int>(288, 129, 352, 160), CRect<int>(288, 49, 352, 160), 128);
-    set2DSprite(GetVif1Packet(), TexManager.GetTexture("dc01", -1), CRect<int>(0, 366, 640, 48), CRect<int>(0, 208, 640, 48), TitleFade);
+    DrawTitleTree([&](ui::node::Control &parent) {
+        AddTitleSprite(parent, TexManager.GetTexture("dc01", -1), CRect<int>(0, 80, 288, 160), CRect<int>(0, 0, 288, 160), 128);
+        AddTitleSprite(parent, TexManager.GetTexture("dc01", -1), CRect<int>(288, 129, 352, 160), CRect<int>(288, 49, 352, 160), 128);
+        AddTitleSprite(parent, TexManager.GetTexture("dc01", -1), CRect<int>(0, 366, 640, 48), CRect<int>(0, 208, 640, 48), TitleFade);
+    });
 
     TitleFadeCnt++;
 

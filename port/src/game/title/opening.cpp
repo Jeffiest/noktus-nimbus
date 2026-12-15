@@ -51,6 +51,7 @@
 #include "title/opening.hpp"
 #include "title/script.hpp"
 #include "title/title_rect.hpp"
+#include "title/title_tree.hpp"
 #include "vector.hpp"
 #include "vutext.hpp"
 
@@ -831,7 +832,7 @@ void DrawProcess() {
 
     if (Pause == 1) {
         setbilinear(0);
-        MGFillBox(CRect<int>(0, 0, 10240, SCREEN_HEIGHT * 8), 0, 0, 0, 64);
+        DrawTitleTree([](ui::node::Control &parent) { AddTitleBox(parent, CRect<int>(0, 0, 10240, SCREEN_HEIGHT * 8), 0, 0, 0, 64); });
         TexManager.ReloadTexture(Vif1Packet, 19);
 
         // The last opening scenes load no pause texture, so the overlay is drawn only when present.
@@ -862,7 +863,9 @@ void DrawProcess() {
         }
 
         if (pause_sprite != nullptr) {
-            set2DSprite(GetVif1Packet(), pause_sprite, CRect<int>(256, 160, 128, 128), CRect<int>(0, 0, 128, 128), 128);
+            DrawTitleTree([&](ui::node::Control &parent) {
+                AddTitleSprite(parent, pause_sprite, CRect<int>(256, 160, 128, 128), CRect<int>(0, 0, 128, 128), 128);
+            });
         }
 
         setbilinear(1);

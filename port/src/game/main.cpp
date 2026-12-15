@@ -49,6 +49,7 @@
 #include "title/bombeffect.hpp"
 #include "title/majinbeem.hpp"
 #include "title/title.hpp"
+#include "title/title_tree.hpp"
 #include "visualvu1.hpp"
 #include "vudata.hpp"
 #include "vutext.hpp"
@@ -533,7 +534,7 @@ void MemCheckWarning(char *texture_name) {
     rect.y = 0;
     rect.width = 640;
     rect.height = SCREEN_HEIGHT;
-    set2DSprite(GetVif1Packet(), TexManager.GetTexture(texture_name, -1), rect, texel);
+    DrawTitleTree([&](ui::node::Control &parent) { AddTitleSprite(parent, TexManager.GetTexture(texture_name, -1), rect, texel, 0x80); });
 
     if (GamePad.Down(PAD_CIRCLE)) {
         mem_chk_mode = MemCheckMode::Check;
