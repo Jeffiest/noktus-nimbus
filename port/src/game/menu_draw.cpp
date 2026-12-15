@@ -1054,19 +1054,26 @@ void SetItemMark(node::ScreenValues &values, const std::string &under, int y, in
     }
 }
 
+// A mark of the item board's on a cell, from the board's own sheet, cut at top and bottom.
+void AddBoardMark(node::Control &parent, node::GameScreen &screen, int x, int y, int top, int bottom, int alpha) {
+    AddGameScreen(parent, screen, [=](node::ScreenValues &values) {
+        values.Set("position", node::Vec2{static_cast<float>(x), static_cast<float>(y)});
+        values.Set("sheet", node::GamePicture(PerBoardTex));
+        values.Set("rows", node::Vec2{static_cast<float>(top), static_cast<float>(bottom)});
+        values.Set("alpha", static_cast<double>(MenuAlpha(alpha)));
+    });
+}
+
 /**
- * Adds the mark over an item that cannot be set.
+ * Adds the mark on an empty cell the active slots' items take up (SetMenuTrushMark).
  */
 void AddDontSetItemMark(node::Control &parent, int x, int y, int top, int bottom, int alpha) {
     if (y < top - 31 || y > bottom - 1) {
         return;
     }
 
-    int position = y;
-    int length = 32;
-    int source = 0xC0;
-    MenuTextureClip(position, source, length, top, bottom);
-    AddMenuSprite(parent, PerBoardTex, CRect_i_(x, position, 32, length), CRect_i_(0x13C, source, 32, length)).modulate.a = MenuAlpha(alpha);
+    static node::GameScreen screen("game:mark_reserved");
+    AddBoardMark(parent, screen, x, y, top, bottom, alpha);
 }
 
 void AddAttachNumberOrWeapon(node::Control &parent, int x, int y, int top, int bottom, int item_no, int value, int alpha, int vibe) {
@@ -2144,18 +2151,13 @@ namespace {
  * Draws the equipped-weapon marker on a personal-board entry.
  */
 void AddNowEquipWeaponMark(node::Control &parent, int x, int y, int top, int bottom, int alpha) {
-    int position = y;
-    int v = 0xC0;
-    int length = 0x28;
-
-    MenuTextureClip(position, v, length, top, bottom);
-
-    if (position + length < top || bottom <= position) {
+    if (y + 0x28 < top || bottom <= y) {
         return;
     }
 
+    static node::GameScreen screen("game:mark_equipped");
     AddMenuReload(parent, PerBoardTex->block);
-    AddMenuSprite(parent, PerBoardTex, CRect_i_(x, position, 0x28, length), CRect_i_(0x114, v, 0x28, length)).modulate.a = MenuAlpha(alpha);
+    AddBoardMark(parent, screen, x, y, top, bottom, alpha);
 }
 
 void AddCommonIcons(node::Control &parent, int page, int count, int x, int y, int top, int bottom, int alpha) {

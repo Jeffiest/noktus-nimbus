@@ -743,7 +743,8 @@ retail drew them, by `game::DrawGameScreen`, or at their place in a tree retail'
 Synthesis Sphere over it (`game:item_mark`), the item and weapon menus' page arrows (`game:page_arrows`), the item menu's active
 items (`game:active_items`), three slots each with an icon in it, and the item board's frame, cells, scroll bar, count
 and tabs (`game:board_cells`, `game:board_frame`, `game:board_scroll_bar`, `game:board_count`, `game:board_tabs`, the Georama parts'
-`game:village_tabs`), each from the sheet its screen gives it.
+`game:village_tabs`), each from the sheet its screen gives it, with its marks on a weapon equipped and on an empty cell
+the active items take up (`game:mark_equipped`, `game:mark_reserved`).
 
 What their documents add to the format (a pack's scene may use it too, but nothing publishes values to packs' scenes yet: there
 a `bind` keeps what the document gives, and a `repeat` shows all its `max`):

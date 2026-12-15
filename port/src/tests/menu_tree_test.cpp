@@ -24,6 +24,7 @@
 #include "menu_inventory.hpp"
 #include "menu_tree.hpp"
 #include "savedata.hpp"
+#include "item/host.hpp"
 #include "texture.hpp"
 #include "userstatus.hpp"
 #include "ui/node/scene_document.hpp"
@@ -237,7 +238,7 @@ TEST(MenuTree, TheShippedItemIconDrawsWhatRetailDrew) {
         game::MenuTextureClip(position, v, length, kTop, kBottom);
         add("plain", icon, 42, position + 1, u, v, 32, length, alpha * 0x50 >> 7);
         add("texture", icon, 40, position, u, v, 32, length, alpha);
-        if (value > 0 && item == game::ITEM_ATTACH_ATTACK) {
+        if (0 < value && item::AttachmentRoll(item) >= 0) {
             int number_y = y + 10;
             int number_v = 0xB0;
             int height = 0x14;
@@ -263,6 +264,8 @@ TEST(MenuTree, TheShippedItemIconDrawsWhatRetailDrew) {
         {game::ITEM_BREAD, 0},
         {game::ITEM_ATTACH_ATTACK, 3},
         {game::ITEM_ATTACH_ATTACK, 0},
+        {game::ITEM_ATTACH_MAGICAL_POWER, 1},
+        {game::ITEM_ATTACH_FIRE, 2},
     };
     for (const int alpha : {0x80, 0x41}) {
         for (int y = kTop - 34; y <= kBottom + 2; y++) {
@@ -749,6 +752,134 @@ TEST(MenuTree, TheShippedBoardCellsDrawWhatRetailDrew) {
                 }
             }
         }
+    }
+}
+
+// The board's marks as shipped, drawn by CommonIconDraw over a weapon equipped and the empty cells the active items take up, scrolled
+// through every height about the board, against retail's own functions with only their draws swapped.
+TEST(MenuTree, TheShippedBoardMarksDrawWhatRetailDrew) {
+    for (const char *name : {"game.item_mark.json", "game.item_icon.json", "game.mark_equipped.json", "game.mark_reserved.json"}) {
+        ReadShipped(name);
+    }
+    struct Globals {
+        game::PERSONAL_BOARD *board = game::PerBoardPt;
+        game::CTexture       *sheet = game::PerBoardTex;
+        game::CTexture       *items = game::ItemIcon;
+        game::CTexture       *weapons = game::WepIcon;
+        ~Globals() {
+            game::PerBoardPt = board;
+            game::PerBoardTex = sheet;
+            game::ItemIcon = items;
+            game::WepIcon = weapons;
+            game::DeleteMenuTrushMark();
+        }
+    } globals;
+    static const auto save = std::make_unique<game::CSaveData>(); // The board keeps it after the test.
+    auto              board = std::make_unique<game::PERSONAL_BOARD>();
+    game::CTexture    sheet{};
+    sheet.block = -1; // No texture blocks here to reload.
+    game::PerBoardTex = &sheet;
+    game::ItemIcon = game::WepIcon = nullptr; // The marks alone, without the icons.
+    game::CUserStatus &status = *save->GetDngStatus();
+    // Nine cells, two of them empty and both taken up by a stack of two in an active slot.
+    std::ranges::fill(status.item_pack.item, static_cast<s16>(game::ITEM_BREAD));
+    status.item_pack.num = 9;
+    status.item_pack.item[1] = status.item_pack.item[8] = -1;
+    status.item_pack.quick_item_qty[0] = 2;
+    for (auto &weapons : status.chara_weapons) {
+        for (auto &weapon : weapons) {
+            weapon.item_no = -1;
+        }
+    }
+    status.party_size = 2;
+    std::ranges::fill(status.equipped_weapon_slot, static_cast<s8>(3));
+    status.equipped_weapon_slot[0] = 7;
+    game::InitPersonalBoardMode(&status, board.get(), game::PERSONAL_BOARD_ITEM, game::BOARD_PAGE_ITEM);
+    game::SetMenuTrushMark(&status.item_pack);
+
+    constexpr int   kTop = 129;
+    constexpr int   kBottom = 289;
+    std::vector<RecordingCanvas::Op> expected;
+    const auto AddMenuSprite = [&](const game::CRect_i_ &dest, const game::CRect_i_ &source) {
+        const auto rect = [](const game::CRect_i_ &r) {
+            return Rect2{static_cast<float>(r.x), static_cast<float>(r.y), static_cast<float>(r.width), static_cast<float>(r.height)};
+        };
+        expected.push_back({"texture", rect(dest), rect(source)});
+    };
+    const auto AddDontSetItemMark = [&](int x, int y, int top, int bottom) {
+        if (y < top - 31 || y > bottom - 1) {
+            return;
+        }
+
+        int position = y;
+        int length = 32;
+        int source = 0xC0;
+        game::MenuTextureClip(position, source, length, top, bottom);
+        AddMenuSprite(game::CRect_i_(x, position, 32, length), game::CRect_i_(0x13C, source, 32, length));
+    };
+    const auto AddNowEquipWeaponMark = [&](int x, int y, int top, int bottom) {
+        int position = y;
+        int v = 0xC0;
+        int length = 0x28;
+
+        game::MenuTextureClip(position, v, length, top, bottom);
+
+        if (position + length < top || bottom <= position) {
+            return;
+        }
+
+        AddMenuSprite(game::CRect_i_(x, position, 0x28, length), game::CRect_i_(0x114, v, 0x28, length));
+    };
+    for (int y = kTop - 170; y <= kBottom + 10; y++) {
+        for (const int page : {static_cast<int>(game::BOARD_PAGE_ITEM), static_cast<int>(game::BOARD_PAGE_WEAPON)}) {
+            SCOPED_TRACE(std::format("page {} at {}", page, y));
+            expected.clear();
+            if (page == game::BOARD_PAGE_ITEM) {
+                AddDontSetItemMark(362 + 1 * 0x28, y, kTop, kBottom);
+                AddDontSetItemMark(362 + 3 * 0x28, y + 0x28, kTop, kBottom);
+            } else {
+                // Each member's ten cells are two rows: the first's seventh, the second's third, and none past the party.
+                AddNowEquipWeaponMark(362 + 4 + 2 * 0x28 - 2, y + 0x28 - 4, kTop + 1, kBottom);
+                AddNowEquipWeaponMark(362 + 4 + 3 * 0x28 - 2, y + 2 * 0x28 - 4, kTop + 1, kBottom);
+            }
+            RecordingCanvas canvas;
+            {
+                const game::ScopedTreeCanvas set(canvas);
+                game::CommonIconDraw(page, 30, 362, y, kTop, kBottom, 0x41);
+            }
+            ASSERT_EQ(canvas.ops.size(), expected.size());
+            for (std::size_t i = 0; i < expected.size(); i++) {
+                ExpectPainted(canvas.ops[i], 0x41);
+                EXPECT_EQ(canvas.ops[i].picture, GamePicture(&sheet).id);
+                EXPECT_EQ(canvas.ops[i].rect, expected[i].rect);
+                EXPECT_EQ(canvas.ops[i].source, expected[i].source);
+            }
+        }
+    }
+}
+
+// The money board drawn as shipped: its pieces' picture, call and fade, and each digit, over its test of where they stand.
+TEST(MenuTree, TheShippedMoneyBoardDrawsWhatRetailDrew) {
+    ReadShipped("game.money_board.json");
+    RecordingCanvas canvas;
+    {
+        const game::ScopedTreeCanvas set(canvas);
+        game::CommonMoneyBoardDraw(355, 288, 305, 0x41);
+    }
+    const std::vector<std::pair<Rect2, Rect2>> pieces = {
+        {{355, 290, 0x1A, 0x1B},        {0x160, 0xC0, 0x1A, 0x1C}},
+        {{355 + 0x1A, 290, 0x2A, 0x1B}, {0x17A, 0xC0, 0x20, 0x1C}},
+        {{355 + 0x44, 290, 0x1A, 0x1B}, {0x19A, 0xC0, 0x1A, 0x1C}},
+        {{440 - 12, 296, 12, 11},       {5 * 12, 0xDC, 12, 12}   },
+        {{440 - 24, 296, 12, 11},       {0, 0xDC, 12, 12}        },
+        {{440 - 36, 296, 12, 11},       {3 * 12, 0xDC, 12, 12}   },
+    };
+    ASSERT_EQ(canvas.ops.size(), pieces.size());
+    for (std::size_t i = 0; i < pieces.size(); i++) {
+        ExpectPainted(canvas.ops[i], 0x41);
+        EXPECT_EQ(canvas.ops[i].picture, MenuPicture("perbrd").id) << i;
+        EXPECT_EQ(canvas.ops[i].rect, pieces[i].first) << i;
+        EXPECT_EQ(canvas.ops[i].source, pieces[i].second) << i;
     }
 }
 

@@ -1,0 +1,13 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:mark_reserved",
+  "root": {
+    "type": "control", "name": "mark_reserved", "position": [0, 0],
+    "bind": { "position": "position", "alpha": "alpha" },
+    "children": [
+      { "type": "texture_rect", "name": "mark", "region": [316, 192, 32, 32], "expand": true, "position": [0, 0], "size": [32, 32],
+        "bind": { "picture": "sheet", "rows": "rows" } }
+    ]
+  }
+}
