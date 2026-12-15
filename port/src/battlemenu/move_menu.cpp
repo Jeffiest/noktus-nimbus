@@ -1,5 +1,6 @@
 #include "app/gameloop.hpp"
 #include "battlemenu/internal.hpp"
+#include "menu_tree.hpp"
 
 namespace dc::battlemenu {
 
@@ -212,7 +213,7 @@ void PortDrawMenuMove() {
     if (MenuMove.mode == MENU_MOVE_WORLD_MAP_DIRECT) {
         MenuTextureReload(MenuMove.tex_block);
         const int title_w = (GetMenuLangFlag() > LANG_JAPANESE) ? 0xE0 : 0xD8;
-        DrawMenu2DSprite(MenuMoveTex, CRect_i_(0x3C, 0x28, title_w, 0x28), CRect_i_(0, 0, title_w, 0x28), 0x80);
+        DrawMenuTree([&](ui::node::Control &parent) { AddMenuSprite(parent, MenuMoveTex, CRect_i_(0x3C, 0x28, title_w, 0x28), CRect_i_(0, 0, title_w, 0x28)); });
     }
 
     if (MenuMove.state == MENU_MOVE_STATE_SELECT || MenuMove.state == MENU_MOVE_STATE_CONFIRM) {

@@ -98,8 +98,10 @@ void ItemIcon::DrawInSlot(int item_no, int x, int y, int top, int bottom, int al
 }
 
 void Picture::Draw(CTexture *texture, const Rect &destination, const Rect &source, int alpha) {
-    DrawMenu2DSprite(texture, CRect_i_(destination.x, destination.y, destination.w, destination.h),
-                     CRect_i_(source.x, source.y, source.w, source.h), alpha);
+    DrawMenuTree([&](node::Control &parent) {
+        AddMenuSprite(parent, texture, CRect_i_(destination.x, destination.y, destination.w, destination.h), CRect_i_(source.x, source.y, source.w, source.h))
+            .modulate.a = MenuAlpha(static_cast<unsigned char>(alpha));
+    });
 }
 
 void Picture::DrawColumn(CTexture *texture, int x, int y, float length, const Rect &cap_source, int alpha) {
@@ -173,8 +175,10 @@ void Picture::DrawSides(u_long tex0, u_long tex1, const render::DrawState &state
 
 void ScreenFill::Draw(int r, int g, int b, int alpha) {
     render::Layer2DScope layer(render::Layer2D::Window);
-    MGFillBox(CRect_i_(0, 0, metrics::kScreenWidth << 4, metrics::kScreenHeight << 4), static_cast<u8>(r), static_cast<u8>(g), static_cast<u8>(b),
-              static_cast<u8>(alpha));
+    DrawMenuTree([&](node::Control &parent) {
+        AddMenuBox(parent, CRect_i_(0, 0, metrics::kScreenWidth << 4, metrics::kScreenHeight << 4), static_cast<u8>(r), static_cast<u8>(g), static_cast<u8>(b),
+                   static_cast<u8>(alpha));
+    });
 }
 
 void PictureNumber::Draw(int value, int right_x, int y, CTexture *texture, const Rect &digits, int overlap, int alpha) {
@@ -281,8 +285,10 @@ void MenuHand::Draw(CTexture *texture, const Rect &source, int shadow_dx, int sh
     if (MenuPointerHand(pointer_x, pointer_y)) {
         const int x = static_cast<int>(pointer_x);
         const int y = static_cast<int>(pointer_y);
-        DrawMenu2DSprite(texture, CRect_i_(x + shadow_dx, y + shadow_dy, source.w, source.h), src, 0, 0, 0, alpha);
-        DrawMenu2DSprite(texture, CRect_i_(x, y, source.w, source.h), src, 0x80, 0x80, 0x80, alpha);
+        DrawMenuTree([&](node::Control &parent) {
+            AddMenuSpriteColoured(parent, texture, CRect_i_(x + shadow_dx, y + shadow_dy, source.w, source.h), src, 0, 0, 0, static_cast<unsigned char>(alpha));
+            AddMenuSpriteColoured(parent, texture, CRect_i_(x, y, source.w, source.h), src, 0x80, 0x80, 0x80, static_cast<unsigned char>(alpha));
+        });
         return;
     }
     const int x = static_cast<int>(m_x);
@@ -616,7 +622,7 @@ void MenuHeader::Draw(MenuIconKind icon, std::string_view title,
 
         const CRect_i_ src(u, v, 64, 40);
         const CRect_i_ dst(x, y, 64, 40);
-        DrawMenu2DSprite(btl_tex, dst, src, alpha);
+        DrawMenuTree([&](node::Control &parent) { AddMenuSprite(parent, btl_tex, dst, src).modulate.a = MenuAlpha(static_cast<unsigned char>(alpha)); });
     }
 
     if (!title.empty()) {

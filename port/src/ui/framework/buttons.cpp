@@ -823,8 +823,10 @@ void TextureButton::Draw(const Rect &box, CTexture *texture, const Rect &uv,
                          const TextStyle &text_style) {
     if (texture != nullptr && !uv.Empty()) {
         setbilinear(0);
-        DrawMenu2DSprite(texture, CRect_i_(box.x, box.y, box.w, box.h),
-                         CRect_i_(uv.x, uv.y, uv.w, uv.h), alpha);
+        DrawMenuTree([&](node::Control &parent) {
+            AddMenuSprite(parent, texture, CRect_i_(box.x, box.y, box.w, box.h), CRect_i_(uv.x, uv.y, uv.w, uv.h)).modulate.a =
+                MenuAlpha(static_cast<unsigned char>(alpha));
+        });
     }
 
     if (!text.empty()) {

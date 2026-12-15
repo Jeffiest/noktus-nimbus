@@ -3,6 +3,7 @@
 
 #include "battlemenu/internal.hpp"
 #include "battlemenu/strings.hpp"
+#include "menu_tree.hpp"
 #include "save/save_slots.hpp"
 #include "savedata.hpp"
 
@@ -436,7 +437,7 @@ void PortDrawBattleMenu() {
         bright = std::min(0x80, static_cast<int>(bright + 4.0f * BtlEffectCt));
     }
 
-    DrawMenu2DSprite(&frame, MenuDispRc, MenuDispRc, bright, bright, bright, 0x80);
+    DrawMenuTree([&](ui::node::Control &parent) { AddMenuSpriteColoured(parent, &frame, MenuDispRc, MenuDispRc, bright, bright, bright, 0x80); });
 
     switch (BattleMenuFlag) {
         case BTLMENU_STATE_MAIN:

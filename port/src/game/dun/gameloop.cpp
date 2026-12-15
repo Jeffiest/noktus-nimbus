@@ -2689,7 +2689,9 @@ void DunMainDraw() {
         sceVu0FVECTOR fade;
 
         sceVu0CopyVector(fade, EdEventInfo.screen_filter_color);
-        MGFillBox(CRect_i_(0, 0, 0x2800, 0xE00), static_cast<int>(fade[0]), static_cast<int>(fade[1]), static_cast<int>(fade[2]), static_cast<int>(fade[3]));
+        DrawMenuTree([&](ui::node::Control &parent) {
+            AddMenuBox(parent, CRect_i_(0, 0, 0x2800, 0xE00), static_cast<int>(fade[0]), static_cast<int>(fade[1]), static_cast<int>(fade[2]), static_cast<int>(fade[3]));
+        });
     }
 
     if (BtEventMode != 0) {

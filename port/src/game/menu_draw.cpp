@@ -783,7 +783,7 @@ void MenuTextureDelete(int *blocks) {
 }
 
 void AllFillBoxForMenu(unsigned char r, unsigned char g, unsigned char b, unsigned char alpha) {
-    MGFillBox(CRect_i_(0, 0, 0x2800, (SCREEN_HEIGHT << 4)), r, g, b, alpha);
+    DrawMenuTree([&](ui::node::Control &parent) { AddMenuBox(parent, CRect_i_(0, 0, 0x2800, (SCREEN_HEIGHT << 4)), r, g, b, alpha); });
 }
 
 void AllFadeForMenu(int alpha) {
@@ -801,7 +801,7 @@ void FrameImageDraw(int brightness, int alpha) {
         texa.AEM = 1;
         texa.TA0 = 0x80;
         MGSetGsTEXA(&texa);
-        DrawMenu2DSprite(texture, MenuDispRc, MenuDispRc, brightness, brightness, brightness, alpha);
+        DrawMenuTree([&](ui::node::Control &parent) { AddMenuSpriteColoured(parent, texture, MenuDispRc, MenuDispRc, brightness, brightness, brightness, alpha); });
         MGSetGsTEXA(nullptr);
     }
 }
@@ -1453,7 +1453,9 @@ void DrawMainMenuIcon(int x, int y, int icon, int selected, int bright, int alph
             width = 0x38;
         }
     }
-    set2DSprite(GetVif1Packet(), StayTex, CRect_i_(x, y, width, height - 1), CRect_i_(u, v, width, height), bright, bright, bright, alpha);
+    DrawMenuTree([&](ui::node::Control &parent) {
+        AddMenuSpritePlain(parent, StayTex, CRect_i_(x, y, width, height - 1), CRect_i_(u, v, width, height), alpha).modulate = MenuGrey(bright, alpha);
+    });
 
     if (selected) {
         x += 0x44;
@@ -1463,7 +1465,11 @@ void DrawMainMenuIcon(int x, int y, int icon, int selected, int bright, int alph
         y -= 1;
     }
     auto painted = [&](CTexture *texture) {
-        set2DSprite(GetVif1Packet(), texture, CRect_i_(x, y, info->label_width, info->label_height - 1), CRect_i_(info->label_u, info->label_v, info->label_width, info->label_height), bright, bright, bright, alpha);
+        DrawMenuTree([&](ui::node::Control &parent) {
+            AddMenuSpritePlain(parent, texture, CRect_i_(x, y, info->label_width, info->label_height - 1),
+                               CRect_i_(info->label_u, info->label_v, info->label_width, info->label_height), alpha)
+                .modulate = MenuGrey(bright, alpha);
+        });
     };
     if (caption::Ready()) {
         textwipe::Both([&](bool runtime) {
