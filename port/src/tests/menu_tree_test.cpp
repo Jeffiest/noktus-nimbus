@@ -4,6 +4,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <array>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -21,6 +22,7 @@
 #include "menu_inventory.hpp"
 #include "menu_tree.hpp"
 #include "texture.hpp"
+#include "userstatus.hpp"
 #include "ui/node/scene_document.hpp"
 
 namespace dc::game {
@@ -346,6 +348,101 @@ TEST(MenuTree, TheShippedTrashCanAndPageArrowsDrawWhatRetailDrew) {
             ExpectPainted(ops[i], 0x41);
         }
     }
+}
+
+// The active items as shipped: a stack, an empty slot and a single item, then others in their places.
+TEST(MenuTree, TheShippedActiveItemsDrawWhatRetailDrew) {
+    for (const char *name : {"game.item_mark.json", "game.item_icon.json", "game.active_items.json"}) {
+        ReadShipped(name);
+    }
+    game::CTexture items{};
+    auto           pack = std::make_unique<game::ITEM_PACK>();
+    struct Globals {
+        game::CTexture  *item = game::ItemIcon;
+        game::ITEM_PACK *pack = game::MenuItemPackPt;
+        s32              block = game::ItemMenuWeaponIconReadBlock;
+        s32              mode = game::BtlMenuMode;
+        ~Globals() {
+            game::ItemMenuWeaponIconReadBlock = block;
+            game::BtlMenuMode = mode;
+            game::ItemIcon = item;
+            game::MenuItemPackPt = pack;
+        }
+    } globals;
+    game::ItemIcon = &items;
+    game::MenuItemPackPt = pack.get();
+    game::ItemMenuWeaponIconReadBlock = -1; // No texture blocks here to reload.
+    game::BtlMenuMode = game::BATTLE_MENU_MODE_TOWN; // The dungeon's copies the icons for its status.
+    struct Slot {
+        int item;
+        int count;
+    };
+    const std::uint64_t status = MenuPicture("status").id;
+    const std::uint64_t board = MenuPicture("perbrd").id;
+    const std::array<std::array<Slot, 3>, 2> rows = {{{{{game::ITEM_BREAD, 12}, {-1, 5}, {game::ITEM_DUNGEON_START, 1}}},
+                                                      {{{-1, 0}, {game::ITEM_BREAD, 2}, {-1, 0}}}}};
+    for (const auto &row : rows) {
+        for (std::size_t i = 0; i < row.size(); i++) {
+            pack->quick_item_slot[i] = static_cast<s16>(row[i].item);
+            pack->quick_item_qty[i] = static_cast<s16>(row[i].count);
+        }
+        RecordingCanvas canvas;
+        {
+            const game::ScopedTreeCanvas set(canvas);
+            game::ActiveItemDraw(0x3A, 0x4A, 0x80);
+        }
+        std::size_t at = 0;
+        const auto  expect = [&](std::uint64_t picture, const Rect2 &dest, const Rect2 &source) {
+            ASSERT_LT(at, canvas.ops.size());
+            ExpectPainted(canvas.ops[at], 0x80);
+            EXPECT_EQ(canvas.ops[at].picture, picture) << "piece " << at;
+            EXPECT_EQ(canvas.ops[at].rect, dest) << "piece " << at;
+            EXPECT_EQ(canvas.ops[at].source, source) << "piece " << at;
+            at++;
+        };
+        expect(status, {0x3A + 0xE, 0x4A + 1, 0xE0, 0x4F}, {0, 0, 0xE0, 0x50});
+        for (std::size_t i = 0; i < row.size(); i++) {
+            if (row[i].item < game::ITEM_DUNGEON_START) {
+                continue;
+            }
+            const float x = static_cast<float>(0x3A + 0x22 + (i << 6));
+            const float y = 0x4A + 0x1F;
+            expect(status, {x, y, 0x2C, 0x2C}, {0x128, 0, 0x2C, 0x2C});
+            int u = 0;
+            int v = 0;
+            ASSERT_EQ(game::RetCTex(static_cast<short>(row[i].item), u, v), &items);
+            const Rect2 cell{static_cast<float>(u), static_cast<float>(v), 32.0f, 32.0f};
+            ASSERT_LT(at, canvas.ops.size());
+            EXPECT_EQ(canvas.ops[at].kind, "plain") << "its shadow";
+            EXPECT_EQ(canvas.ops[at].rect, (Rect2{x + 8, y + 7, 32, 32}));
+            EXPECT_EQ(std::lround(canvas.ops[at].color.a * 128.0f), 0x50);
+            at++;
+            expect(GamePicture(&items).id, {x + 6, y + 6, 32, 32}, cell);
+            float right = x + 0x26;
+            for (int count = row[i].count >= 2 ? row[i].count : 0; count > 0; count /= 10) {
+                right -= 12;
+                expect(board, {right, y + 0x1E, 12, 11}, {static_cast<float>(0x90 + 12 * (count % 10)), 0xDC, 12, 12});
+            }
+        }
+        EXPECT_EQ(at, canvas.ops.size()) << "and nothing of an empty slot's, nor of what it held before";
+    }
+
+    // An item with no picture, where one with a picture was: its frame and count alone; and the whole row faded.
+    game::ItemIcon = nullptr;
+    pack->quick_item_slot[0] = static_cast<s16>(game::ITEM_BREAD);
+    pack->quick_item_qty[0] = 3;
+    pack->quick_item_slot[1] = -1;
+    RecordingCanvas faded;
+    {
+        const game::ScopedTreeCanvas set(faded);
+        game::ActiveItemDraw(0x3A, 0x4A, 0x41);
+    }
+    ASSERT_EQ(faded.ops.size(), 3u) << "the plate, a frame and a count of one digit";
+    for (const auto &op : faded.ops) {
+        ExpectPainted(op, 0x41);
+    }
+    EXPECT_EQ(faded.ops[1].source, (Rect2{0x128, 0, 0x2C, 0x2C}));
+    EXPECT_EQ(faded.ops[2].picture, board);
 }
 
 // A game screen keeps its texts to their values as it draws, and is made again in another language.

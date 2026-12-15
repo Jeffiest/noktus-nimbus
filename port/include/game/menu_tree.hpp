@@ -2,6 +2,7 @@
 
 #include <functional>
 #include <span>
+#include <string>
 
 #include "rect.hpp"
 #include "snd.hpp"
@@ -90,6 +91,12 @@ int AddMenuNumberColoured(ui::node::Control &parent, int number, int x, int y, c
  */
 void AddMenuGradation(ui::node::Control &parent, const CRect_i_ &rect, const spRGBA &top_left, const spRGBA &top_right, const spRGBA &bottom_left,
                       const spRGBA &bottom_right);
+
+/**
+ * The values of an item's icon (game:item_icon) at `under` in a screen's, for one placed as a part: drawn at y on the screen, cut at top
+ * and bottom. False, setting none, where the item has no icon or it stands outside them: the part is to be hidden.
+ */
+bool SetItemIcon(ui::node::ScreenValues &values, const std::string &under, int item_no, int y, int top, int bottom, int alpha, int number);
 
 /** An item's icon over its shadow, and an attachment's number or a sphere's weapon over it (DrawIconParts), cut at top and bottom. */
 void AddIconParts(ui::node::Control &parent, int item_no, int x, int y, int top, int bottom, int alpha, int number);

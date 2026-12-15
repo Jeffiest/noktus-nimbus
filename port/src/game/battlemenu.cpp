@@ -6702,33 +6702,25 @@ int ItemMenuModeKey() {
 namespace {
 
 void AddActiveItem(ui::node::Control &parent, int x, int y, int alpha) {
-    RECT digits = {0x90, 0xDC, 0xC, 0xC};
+    static ui::node::GameScreen screen("game:active_items");
 
     AddMenuReload(parent, ItemMenuWeaponIconReadBlock);
-    int slot_x = x + 0xE;
-    int slot_y = 0;
-    AddMenuSprite(parent, CharaStatus, CRect_i_(slot_x, y + 1, 0xE0, 0x4F), CRect_i_(0, 0, 0xE0, 0x50)).modulate.a = MenuAlpha(alpha);
-    s16 *items = MenuItemPackPt->quick_item_slot;
-    s16 *counts = MenuItemPackPt->quick_item_qty;
-
-    for (int i = 0; i < 3; i++) {
-        s16 item_no = items[i];
-
-        if (item_no >= ITEM_DUNGEON_START) {
-            if (item_no >= ITEM_DUNGEON_START) {
-                slot_x = x + 0x22 + (i << 6);
-            }
-
-            slot_y = y + 0x1F;
-            AddMenuSprite(parent, CharaStatus, CRect_i_(slot_x, slot_y, 0x2C, 0x2C), CRect_i_(0x128, 0, 0x2C, 0x2C)).modulate.a = MenuAlpha(alpha);
-            AddIconParts(parent, item_no, slot_x + 6, slot_y + 6, 0, 0x280, alpha, 0);
-            s16 count = counts[i];
-
-            if (count >= 2) {
-                AddMenuNumber(parent, count, slot_x + 0x26, slot_y + 0x1E, PerBoardTex, digits, 0, alpha);
-            }
+    AddGameScreen(parent, screen, [x, y, alpha](ui::node::ScreenValues &values) {
+        static const std::array<std::string, 3> kSlots = {"slots.0.", "slots.1.", "slots.2."};
+        values.Set("position", ui::node::Vec2{static_cast<float>(x), static_cast<float>(y)});
+        values.Set("alpha", static_cast<double>(MenuAlpha(alpha)));
+        for (std::size_t i = 0; i < kSlots.size(); i++) {
+            const std::string &slot = kSlots[i];
+            const s16          item_no = MenuItemPackPt->quick_item_slot[i];
+            const s16          count = MenuItemPackPt->quick_item_qty[i];
+            const bool         filled = item_no >= ITEM_DUNGEON_START;
+            values.Set(slot + "filled", filled);
+            // Solid and uncut: the whole screen fades at once, and stands clear of the edges.
+            values.Set(slot + "has_icon", filled && SetItemIcon(values, slot + "icon.", item_no, y + 0x25, 0, 0x280, 0x80, 0));
+            values.Set(slot + "stacked", count >= 2);
+            values.Set(slot + "count", static_cast<double>(count));
         }
-    }
+    });
 
     switch (BtlMenuMode) {
         case BATTLE_MENU_MODE_DUNGEON:

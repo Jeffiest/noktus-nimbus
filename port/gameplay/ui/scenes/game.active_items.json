@@ -1,0 +1,23 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:active_items",
+  "root": {
+    "type": "control", "name": "active_items", "position": [0, 0],
+    "bind": { "position": "position", "alpha": "alpha" },
+    "children": [
+      { "type": "texture_rect", "name": "plate", "picture": "retail:status", "region": [0, 0, 224, 80], "expand": true,
+        "position": [14, 1], "size": [224, 79] },
+      { "type": "control", "name": "slot", "position": [34, 31], "size": [44, 44],
+        "repeat": { "over": "slots", "max": 3, "step": [64, 0] }, "bind": { "visible": "filled" },
+        "children": [
+          { "type": "texture_rect", "name": "frame", "picture": "retail:status", "region": [296, 0, 44, 44], "expand": true,
+            "position": [0, 0], "size": [44, 44] },
+          { "type": "scene", "name": "icon", "scene": "game:item_icon", "values": "icon", "position": [6, 6], "size": [32, 32],
+            "bind": { "visible": "has_icon" } },
+          { "type": "sprite_number", "name": "count", "picture": "retail:perbrd", "digits": [144, 220, 12, 12], "position": [38, 30],
+            "bind": { "visible": "stacked", "number": "count" } }
+        ] }
+    ]
+  }
+}

@@ -1017,23 +1017,38 @@ ui::node::GameScreen &ItemIconScreen() {
 }
 
 /**
+ * A cell of an icon sheet: the sheet chosen as it's looked up (the menus swap the weapons' for their own), null for an item with none.
+ */
+struct IconCell {
+    explicit IconCell(int item_no) : sheet(RetCTex(static_cast<short>(item_no), u, v)) {}
+    IconCell() = default;
+
+    node::Rect2 Region() const { return {static_cast<float>(u), static_cast<float>(v), 32.0f, 32.0f}; }
+
+    int       u = 0;
+    int       v = 0;
+    CTexture *sheet = nullptr;
+};
+
+/** The weapon a Synthesis Sphere holds, whose number is its value; no cell for any other item. */
+IconCell HeldWeapon(int item_no, int value) { return item_no == ITEM_ATTACH_SYNTHESIS_SPHERE ? IconCell(value) : IconCell(); }
+
+/**
  * The values of game:item_mark, at `under` in a screen's: an attachment's number, or the weapon in a Synthesis Sphere, over an icon at y,
  * cut at top and bottom.
  */
-void SetItemMark(node::ScreenValues &values, const std::string &under, int y, int top, int bottom, int item_no, int value, int alpha) {
+void SetItemMark(node::ScreenValues &values, const std::string &under, int y, int top, int bottom, int item_no, int value, const IconCell &weapon,
+                 int alpha) {
     // Retail draws the number, ten rows down the icon, only while it starts above the bottom, but cuts it two rows sooner.
     values.Set(under + "numbered", 0 < value && item::AttachmentRoll(item_no) >= 0 && y + 10 < bottom);
     values.Set(under + "number", static_cast<double>(value));
     values.Set(under + "number_rows", node::Vec2{static_cast<float>(top), static_cast<float>(bottom - 2)});
     values.Set(under + "alpha", static_cast<double>(MenuAlpha(alpha)));
 
-    int       u = 0;
-    int       v = 0;
-    CTexture *weapon = item_no == ITEM_ATTACH_SYNTHESIS_SPHERE ? RetCTex(static_cast<s16>(value), u, v) : nullptr;
-    values.Set(under + "holds_weapon", weapon != nullptr);
-    if (weapon != nullptr) {
-        values.Set(under + "weapon", node::GamePicture(weapon));
-        values.Set(under + "weapon_cell", node::Rect2{static_cast<float>(u), static_cast<float>(v), 32.0f, 32.0f});
+    values.Set(under + "holds_weapon", weapon.sheet != nullptr);
+    if (weapon.sheet != nullptr) {
+        values.Set(under + "weapon", node::GamePicture(weapon.sheet));
+        values.Set(under + "weapon_cell", weapon.Region());
         values.Set(under + "rows", node::Vec2{static_cast<float>(top), static_cast<float>(bottom)});
     }
 }
@@ -1061,9 +1076,9 @@ void AddAttachNumberOrWeapon(node::Control &parent, int x, int y, int top, int b
 
     // Not a held item's, which bobs with the hand: the game's document for the mark.
     if (vibe == 0) {
-        AddGameScreen(parent, ItemMark(), [=](node::ScreenValues &values) {
+        AddGameScreen(parent, ItemMark(), [=, weapon = HeldWeapon(item_no, value)](node::ScreenValues &values) {
             values.Set("position", node::Vec2{static_cast<float>(x), static_cast<float>(y)});
-            SetItemMark(values, "", y, top, bottom, item_no, value, alpha);
+            SetItemMark(values, "", y, top, bottom, item_no, value, weapon, alpha);
         });
         return;
     }
@@ -1099,36 +1114,48 @@ void AddAttachNumberOrWeapon(node::Control &parent, int x, int y, int top, int b
     }
 }
 
+/** An item's own icon's cell, without a sheet where it has none or stands wholly outside top and bottom. */
+IconCell ShownIcon(int item_no, int y, int top, int bottom) {
+    if (y < top - 31 || y > bottom - 1) {
+        return {};
+    }
+    const COM_ITEM_INFO *info = GetCommonItemInfo(item_no);
+    return info != nullptr && info->icon_index >= 0 ? IconCell(item_no) : IconCell();
+}
+
+void SetItemIcon(node::ScreenValues &values, const std::string &under, const IconCell &icon, const IconCell &weapon, int item_no, int y, int top, int bottom,
+                 int alpha, int number) {
+    values.Set(under + "picture", node::GamePicture(icon.sheet));
+    values.Set(under + "cell", icon.Region());
+    values.Set(under + "rows", node::Vec2{static_cast<float>(top), static_cast<float>(bottom)});
+    values.Set(under + "alpha", static_cast<double>(MenuAlpha(alpha)));
+    // The shadow is cut where the icon is, then drawn a row down.
+    values.Set(under + "shadow_rows", node::Vec2{static_cast<float>(top + 1), static_cast<float>(bottom + 1)});
+    values.Set(under + "shadow_alpha", static_cast<double>(MenuAlpha(alpha * 0x50 >> 7)));
+    SetItemMark(values, under + "mark.", y, top, bottom, item_no, number, weapon, alpha);
+}
 
 } // namespace
 
+bool SetItemIcon(node::ScreenValues &values, const std::string &under, int item_no, int y, int top, int bottom, int alpha, int number) {
+    const IconCell icon = ShownIcon(item_no, y, top, bottom);
+    if (icon.sheet == nullptr) {
+        return false;
+    }
+    SetItemIcon(values, under, icon, HeldWeapon(item_no, number), item_no, y, top, bottom, alpha, number);
+    return true;
+}
+
 // An item's icon over its shadow, and an attachment's number or a sphere's weapon over it.
 void AddIconParts(ui::node::Control &parent, int item_no, int x, int y, int top, int bottom, int alpha, int number) {
-    if (y < top - 31 || y > bottom - 1) {
+    const IconCell icon = ShownIcon(item_no, y, top, bottom);
+    if (icon.sheet == nullptr) {
         return;
     }
-
-    const COM_ITEM_INFO *info = GetCommonItemInfo(item_no);
-
-    if (info != nullptr && info->icon_index >= 0) {
-        int       u = 0;
-        int       v = 0;
-        CTexture *texture = RetCTex(static_cast<short>(item_no), u, v);
-
-        if (texture != nullptr) {
-            AddGameScreen(parent, ItemIconScreen(), [=](node::ScreenValues &values) {
-                values.Set("position", node::Vec2{static_cast<float>(x), static_cast<float>(y)});
-                values.Set("picture", node::GamePicture(texture));
-                values.Set("cell", node::Rect2{static_cast<float>(u), static_cast<float>(v), 32.0f, 32.0f});
-                values.Set("rows", node::Vec2{static_cast<float>(top), static_cast<float>(bottom)});
-                values.Set("alpha", static_cast<double>(MenuAlpha(alpha)));
-                // The shadow is cut where the icon is, then drawn a row down.
-                values.Set("shadow_rows", node::Vec2{static_cast<float>(top + 1), static_cast<float>(bottom + 1)});
-                values.Set("shadow_alpha", static_cast<double>(MenuAlpha(alpha * 0x50 >> 7)));
-                SetItemMark(values, "mark.", y, top, bottom, item_no, number, alpha);
-            });
-        }
-    }
+    AddGameScreen(parent, ItemIconScreen(), [=, weapon = HeldWeapon(item_no, number)](node::ScreenValues &values) {
+        values.Set("position", node::Vec2{static_cast<float>(x), static_cast<float>(y)});
+        SetItemIcon(values, "", icon, weapon, item_no, y, top, bottom, alpha, number);
+    });
 }
 
 void DrawIconParts(int item_no, int x, int y, int top, int bottom, int alpha, int number) {
