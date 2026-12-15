@@ -1,0 +1,25 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:village_tabs",
+  "root": {
+    "type": "control", "name": "village_tabs", "position": [0, 0],
+    "bind": { "position": "position", "alpha": "alpha" },
+    "children": [
+      { "type": "control", "name": "village", "position": [0, -46], "size": [96, 47], "repeat": { "over": "tabs", "max": 7 },
+        "children": [
+          { "type": "texture_rect", "name": "tab", "region": [0, 0, 96, 48], "expand": true, "position": [0, 0], "size": [96, 47], "call": "plain",
+            "bind": { "picture": "sheet", "position": "place", "region": "cell" } }
+        ] },
+      { "type": "texture_rect", "name": "edge", "region": [0, 144, 256, 20], "expand": true, "position": [0, -18], "size": [256, 19],
+        "bind": { "picture": "sheet", "visible": "found" } },
+      { "type": "control", "name": "own", "position": [0, -46], "size": [96, 47], "bind": { "visible": "found" },
+        "children": [
+          { "type": "texture_rect", "name": "tab", "region": [0, 0, 96, 48], "expand": true, "position": [0, 0], "size": [96, 47], "call": "plain",
+            "bind": { "picture": "own.sheet", "position": "own.place", "region": "own.cell" } }
+        ] },
+      { "type": "texture_rect", "name": "name", "region": [0, 0, 256, 40], "frame_step": [0, 40], "expand": true, "position": [0, -89], "size": [256, 39],
+        "bind": { "picture": "names", "frame": "village" } }
+    ]
+  }
+}

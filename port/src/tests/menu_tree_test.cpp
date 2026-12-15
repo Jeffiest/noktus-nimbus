@@ -551,6 +551,124 @@ TEST(MenuTree, TheShippedBoardPartsDrawWhatRetailDrew) {
     }
 }
 
+// The board's tabs as shipped: the item board's, lit and dimmed, with and without the page's name; and the Georama parts', for every
+// village's page and however many are reached, against retail's own loop.
+TEST(MenuTree, TheShippedTabsDrawWhatRetailDrew) {
+    ReadShipped("game.board_tabs.json");
+    ReadShipped("game.village_tabs.json");
+    struct Globals {
+        game::PERSONAL_BOARD *board = game::PerBoardPt;
+        game::CSaveData      *save = game::SaveData;
+        game::CTexture       *bar = game::VillageBar;
+        game::CTexture       *names = game::VillageName;
+        ~Globals() {
+            game::PerBoardPt = board;
+            game::SaveData = save;
+            game::VillageBar = bar;
+            game::VillageName = names;
+        }
+    } globals;
+    auto board = std::make_unique<game::PERSONAL_BOARD>();
+    game::PerBoardPt = board.get();
+    game::CTexture sheet{};
+    game::CTexture bar{};
+    game::CTexture names{};
+    bar.block = -1; // No texture blocks here to reload.
+    game::VillageBar = &bar;
+    game::VillageName = &names;
+
+    constexpr float x = 340;
+    constexpr float y = 120;
+    using Op = RecordingCanvas::Op;
+    const auto drawn = [&](int tag, int shift) {
+        RecordingCanvas              canvas;
+        const game::ScopedTreeCanvas set(canvas);
+        game::PersonalBoardTagDraw(tag, 340, 120, &sheet, shift, 0x41);
+        return canvas.ops;
+    };
+    const auto op = [](const char *kind, const game::CTexture &from, const Rect2 &dest, const Rect2 &source, float grey = 1.0f) {
+        return Op{kind, dest, source, Color{grey, grey, grey, 0x41 / 128.0f}, GamePicture(&from).id};
+    };
+    const auto compare = [](const std::vector<Op> &ops, const std::vector<Op> &expected) {
+        ASSERT_EQ(ops.size(), expected.size());
+        for (std::size_t i = 0; i < ops.size(); i++) {
+            SCOPED_TRACE(i);
+            EXPECT_EQ(ops[i].kind, expected[i].kind);
+            EXPECT_EQ(ops[i].picture, expected[i].picture);
+            EXPECT_EQ(ops[i].rect, expected[i].rect);
+            EXPECT_EQ(ops[i].source, expected[i].source);
+            EXPECT_EQ(ops[i].color.r, expected[i].color.r);
+            EXPECT_EQ(ops[i].color.b, expected[i].color.b);
+            EXPECT_EQ(std::lround(ops[i].color.a * 128.0f), 0x41);
+        }
+    };
+
+    constexpr float widths[3] = {0x34, 0x45, 0x4E};
+    constexpr float sources[3] = {0x00, 0x34, 0x79};
+    constexpr float offsets[3] = {2, -8, -16};
+    for (const auto kind : {game::PERSONAL_BOARD_ITEM, game::PERSONAL_BOARD_WEAPON_ATTACH}) {
+        board->menu_kind = kind;
+        for (int tag = 0; tag < 3; tag++) {
+            for (const int shift : {0, 12}) {
+                SCOPED_TRACE(tag * 100 + shift);
+                std::vector<Op> expected;
+                for (int other = 0; other < 3; other++) {
+                    if (other != tag) {
+                        expected.push_back(op("plain", sheet, {x, y - 0x2E, 0x100, 0x2F}, {0x100, static_cast<float>(other * 0x30), 0x100, 0x30},
+                                              kind == game::PERSONAL_BOARD_ITEM ? 1.0f : 0.5f));
+                    }
+                }
+                expected.push_back(op("texture", sheet, {x, y - 0x2E, 0x100, 0x2F}, {0x100, static_cast<float>(tag * 0x30), 0x100, 0x30}));
+                if (shift == 0) {
+                    expected.push_back(op("texture", sheet, {x + 0x12 + static_cast<float>(tag * 0x44) + offsets[tag], y - 0x4B, widths[tag], 0x1B},
+                                          {sources[tag], 0xC0, widths[tag], 0x1C}));
+                }
+                compare(drawn(tag, shift), expected);
+            }
+        }
+    }
+
+    board->menu_kind = game::PERSONAL_BOARD_ATLA;
+    for (int reached = 0; reached < 6; reached++) {
+        auto save = std::make_unique<game::CSaveData>();
+        game::SaveData = save.get();
+        save->QuestDungeon(reached, 1);
+        const int max_village = game::GetAtoraMaxVillage();
+        ASSERT_EQ(max_village, reached + 3);
+        for (int tag = 3; tag <= 8; tag++) {
+            SCOPED_TRACE(reached * 10 + tag);
+            std::vector<Op> expected;
+            bool            last = false;
+            int             village = 2;
+            int             step = 1;
+            int             count = 0;
+            while (step != 0) {
+                village += step;
+                village = std::min(village, max_village);
+                if (village == tag) {
+                    if ((step == 1 && village == max_village) || step == -1) {
+                        last = true;
+                    } else if (step == 1) {
+                        step = -1;
+                        village = max_village;
+                    }
+                }
+                const int index = village - 3;
+                if (last) {
+                    expected.push_back(op("texture", bar, {x, y - 0x12, 0x100, 0x13}, {0, 0x90, 0x100, 0x14}));
+                }
+                expected.push_back(op("plain", bar, {x + static_cast<float>(index * 0x1A), y - 0x2E, 0x60, 0x2F},
+                                      {static_cast<float>((index % 2) * 0x60), static_cast<float>((index >> 1) * 0x30), 0x60, 0x30}));
+                if (last || ++count >= 7) {
+                    break;
+                }
+            }
+            expected.push_back(op("texture", names, {x, y - 0x59, 0x100, 0x27}, {0, static_cast<float>((tag - 3) * 0x28), 0x100, 0x28}));
+            compare(drawn(tag, 0), expected);
+        }
+    }
+}
+
 // A game screen keeps its texts to their values as it draws, and is made again in another language.
 TEST(MenuTree, AGameScreensTextsFollowTheirValuesAndTheLanguage) {
     ParseSceneDocument(R"({ "id": "game:test_text", "text": { "gold": "Gold: %1", "plain": "Plain" },

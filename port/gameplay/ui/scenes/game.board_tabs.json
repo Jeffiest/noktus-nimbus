@@ -1,0 +1,25 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:board_tabs",
+  "root": {
+    "type": "control", "name": "board_tabs", "position": [0, 0],
+    "bind": { "position": "position", "alpha": "alpha" },
+    "children": [
+      { "type": "texture_rect", "name": "items_behind", "region": [256, 0, 256, 48], "expand": true, "position": [0, -46], "size": [256, 47], "call": "plain",
+        "bind": { "picture": "sheet", "visible": "items_behind", "modulate": "behind" } },
+      { "type": "texture_rect", "name": "weapons_behind", "region": [256, 48, 256, 48], "expand": true, "position": [0, -46], "size": [256, 47], "call": "plain",
+        "bind": { "picture": "sheet", "visible": "weapons_behind", "modulate": "behind" } },
+      { "type": "texture_rect", "name": "attachments_behind", "region": [256, 96, 256, 48], "expand": true, "position": [0, -46], "size": [256, 47], "call": "plain",
+        "bind": { "picture": "sheet", "visible": "attachments_behind", "modulate": "behind" } },
+      { "type": "texture_rect", "name": "own", "region": [256, 0, 256, 48], "expand": true, "position": [0, -46], "size": [256, 47], "frame_step": [0, 48],
+        "bind": { "picture": "sheet", "frame": "tab" } },
+      { "type": "texture_rect", "name": "items", "region": [0, 192, 52, 28], "expand": true, "position": [20, -75], "size": [52, 27],
+        "bind": { "picture": "sheet", "visible": "items" } },
+      { "type": "texture_rect", "name": "weapons", "region": [52, 192, 69, 28], "expand": true, "position": [78, -75], "size": [69, 27],
+        "bind": { "picture": "sheet", "visible": "weapons" } },
+      { "type": "texture_rect", "name": "attachments", "region": [121, 192, 78, 28], "expand": true, "position": [138, -75], "size": [78, 27],
+        "bind": { "picture": "sheet", "visible": "attachments" } }
+    ]
+  }
+}

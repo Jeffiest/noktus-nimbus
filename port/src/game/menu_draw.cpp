@@ -2335,124 +2335,81 @@ void PersonalBoardOptionDraw(int board_mode, int count, int x, int y, CTexture *
 
 namespace {
 
-void AddBoardTag(node::Control &parent, int tag, int x, int y, CTexture *texture, int shift, int alpha) {
-    int bright = 0x80;
-    int top = 0;
-    int row = 0;
+// The item board's three tabs, the others' behind the page's own, and its name over it but where the caller draws one of its own (a shop's,
+// which gives the shift its name would have had).
+void AddItemTabs(node::Control &parent, int tag, int x, int y, CTexture *texture, int shift, int alpha) {
+    static node::GameScreen screen("game:board_tabs");
+    const int               bright = PerBoardPt->menu_kind == PERSONAL_BOARD_WEAPON_ATTACH ? 0x40 : 0x80;
 
+    AddGameScreen(parent, screen, [=](node::ScreenValues &values) {
+        SetBoardPart(values, x, y, texture, alpha);
+        values.Set("tab", static_cast<double>(tag));
+        values.Set("behind", MenuGrey(bright, 0x80));
+        values.Set("items_behind", tag != BOARD_PAGE_ITEM);
+        values.Set("weapons_behind", tag != BOARD_PAGE_WEAPON);
+        values.Set("attachments_behind", tag != BOARD_PAGE_ATTACH);
+        values.Set("items", shift == 0 && tag == BOARD_PAGE_ITEM);
+        values.Set("weapons", shift == 0 && tag == BOARD_PAGE_WEAPON);
+        values.Set("attachments", shift == 0 && tag == BOARD_PAGE_ATTACH);
+    });
+}
+
+// The Georama parts' tabs, one a village reached, in the order retail lays them over one another: up to the page's own, then down to it from
+// the last, the board's edge, the page's own over it, and the village's name.
+void AddVillageTabs(node::Control &parent, int tag, int x, int y, int alpha) {
+    std::array<int, 7> behind{};
+    std::size_t        count = 0;
+    bool               found = false;
+    const int          max_village = GetAtoraMaxVillage();
+
+    int village = 2;
+    int step = 1;
+    while (count < behind.size()) {
+        village = std::min(village + step, max_village);
+
+        if (village == tag) {
+            if (step == -1 || village == max_village) {
+                found = true;
+                break;
+            }
+            step = -1;
+            village = max_village;
+        }
+
+        behind[count++] = village - 3;
+    }
+
+    static node::GameScreen screen("game:village_tabs");
+    AddMenuReload(parent, VillageBar->block);
+    AddGameScreen(parent, screen, [=](node::ScreenValues &values) {
+        static const std::array<std::string, 7> kTabs = {"tabs.0.", "tabs.1.", "tabs.2.", "tabs.3.", "tabs.4.", "tabs.5.", "tabs.6."};
+        const auto set_tab = [&](const std::string &under, int index) {
+            values.Set(under + "sheet", node::GamePicture(VillageBar));
+            values.Set(under + "place", node::Vec2{static_cast<float>(index * 0x1A), 0.0f});
+            values.Set(under + "cell", node::Rect2{static_cast<float>((index % 2) * 0x60), static_cast<float>((index >> 1) * 0x30), 96.0f, 48.0f});
+        };
+        SetBoardPart(values, x, y, VillageBar, alpha);
+        values.Set("names", node::GamePicture(VillageName));
+        values.Set("tabs", static_cast<double>(count));
+        for (std::size_t i = 0; i < count; i++) {
+            set_tab(kTabs[i], behind[i]);
+        }
+        values.Set("found", found);
+        set_tab("own.", tag - 3);
+        values.Set("village", static_cast<double>(tag - 3));
+    });
+}
+
+void AddBoardTag(node::Control &parent, int tag, int x, int y, CTexture *texture, int shift, int alpha) {
     switch (PerBoardPt->menu_kind) {
         case PERSONAL_BOARD_WEAPON_ATTACH:
-            bright = 0x40;
-            [[fallthrough]];
         case PERSONAL_BOARD_ITEM:
-            for (int kind = 0; kind < 3; kind++) {
-                if (tag != kind) {
-                    top = y - 0x30;
-                    row = kind * 0x30;
-                    node::TextureRect &dim = AddMenuSprite(parent, texture, CRect_i_(x, top + 2, 0x100, 0x2F), CRect_i_(0x100, row, 0x100, 0x30));
-                    dim.sprite_call = node::SpriteCall::Plain;
-                    dim.modulate = MenuGrey(bright, alpha);
-                }
-            }
-
-            top = y - 0x30;
-            row = tag * 0x30;
-            AddMenuSprite(parent, texture, CRect_i_(x, top + 2, 0x100, 0x2F), CRect_i_(0x100, row, 0x100, 0x30)).modulate.a = MenuAlpha(alpha);
-            x = x + 0x12 + tag * 0x44;
-            top = y - 0x4C;
-            {
-                static constexpr s8 widths[7][3] = {
-                    {0x34, 0x45, 0x4E},
-                    {0x34, 0x45, 0x4E},
-                    {0x34, 0x45, 0x4E},
-                    {0x34, 0x45, 0x4E},
-                    {0x34, 0x45, 0x4E},
-                    {0x34, 0x45, 0x4E},
-                    {0x34, 0x45, 0x4E},
-                };
-                static constexpr s8 sources[7][3] = {
-                    {0x00, 0x34, 0x79},
-                    {0x00, 0x34, 0x79},
-                    {0x00, 0x34, 0x79},
-                    {0x00, 0x34, 0x79},
-                    {0x00, 0x34, 0x79},
-                    {0x00, 0x34, 0x79},
-                    {0x00, 0x34, 0x79},
-                };
-                static constexpr s8 offsets[7][3] = {
-                    {2, -8, -16},
-                    {2, -8, -16},
-                    {2, -8, -16},
-                    {2, -8, -16},
-                    {2, -8, -16},
-                    {2, -8, -16},
-                    {2, -8, -16},
-                };
-                const int lang = GetMenuLangFlag();
-                const int width = widths[lang][tag];
-                const int source = sources[lang][tag];
-
-                x += offsets[lang][tag];
-                x += shift;
-
-                if (shift == 0) {
-                    AddMenuSprite(parent, texture, CRect_i_(x, top + 1, width, 0x1B), CRect_i_(source, 0xC0, width, 0x1C)).modulate.a = MenuAlpha(alpha);
-                }
-            }
+            AddItemTabs(parent, tag, x, y, texture, shift, alpha);
             break;
         case PERSONAL_BOARD_ATLA:
             if (VillageBar != nullptr) {
-                AddMenuReload(parent, VillageBar->block);
-                bool      last = false;
-                int       village = 2;
-                const int max_village = GetAtoraMaxVillage();
-                int       step = 1;
-                int       count = 0;
-
-                top = y - 0x30;
-
-                while (step != 0) {
-                    village += step;
-
-                    village = std::min(village, max_village);
-
-                    if (village == tag) {
-                        if ((step == 1 && village == max_village) || step == -1) {
-                            last = true;
-                        } else if (step == 1) {
-                            step = -1;
-                            village = max_village;
-                        }
-                    }
-
-                    const int index = village - 3;
-                    const int left = x + index * 0x1A;
-
-                    if (last) {
-                        AddMenuSprite(parent, VillageBar, CRect_i_(x, y - 0x12, 0x100, 0x13), CRect_i_(0, 0x90, 0x100, 0x14)).modulate.a = MenuAlpha(alpha);
-                        bright = 0x80;
-                    }
-
-                    const int column = (index % 2) * 0x60;
-                    row = (index >> 1) * 0x30;
-                    node::TextureRect &village_tag = AddMenuSprite(parent, VillageBar, CRect_i_(left, top + 2, 0x60, 0x2F), CRect_i_(column, row, 0x60, 0x30));
-                    village_tag.sprite_call = node::SpriteCall::Plain;
-                    village_tag.modulate = MenuGrey(bright, alpha);
-
-                    if (last) {
-                        break;
-                    }
-
-                    if (++count >= 7) {
-                        break;
-                    }
-                }
-
-                top = y - 0x5A;
-                row = (tag - 3) * 0x28;
-                AddMenuSprite(parent, VillageName, CRect_i_(x, top + 1, 0x100, 0x27), CRect_i_(0, row, 0x100, 0x28)).modulate.a = MenuAlpha(alpha);
+                AddVillageTabs(parent, tag, x, y, alpha);
             }
-
             break;
         default:
             break;
