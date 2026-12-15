@@ -12,6 +12,7 @@
 #include <fstream>
 #include <iterator>
 #include <memory>
+#include <set>
 #include <span>
 #include <string>
 #include <vector>
@@ -881,6 +882,157 @@ TEST(MenuTree, TheShippedMoneyBoardDrawsWhatRetailDrew) {
         EXPECT_EQ(canvas.ops[i].rect, pieces[i].first) << i;
         EXPECT_EQ(canvas.ops[i].source, pieces[i].second) << i;
     }
+}
+
+// The status panels' "23/31" as shipped, for numbers of every length and about the mark where they turn low, against retail's own
+// function with only its draws swapped.
+TEST(MenuTree, TheShippedNowAndMaxDrawsWhatRetailDrew) {
+    ReadShipped("game.now_and_max.json");
+    game::CTexture stay{};
+    struct Globals {
+        game::CTexture *stay = game::StayTex;
+        ~Globals() { game::StayTex = stay; }
+    } globals;
+    game::StayTex = &stay;
+    std::vector<RecordingCanvas::Op> expected;
+    const auto AddMenuNumber = [&](int number, int x, int y, const game::RECT &digits, int overlap) {
+        const int left = x - game::GetNumberKeta(number) * (digits.width - overlap);
+        for (int at = x, value = number, count = game::GetNumberKeta(number); count > 0; count--, value /= 10) {
+            at -= digits.width - overlap;
+            expected.push_back({"texture", Rect2{static_cast<float>(at), static_cast<float>(y), 12, 11},
+                                Rect2{static_cast<float>(digits.x + value % 10 * 12), static_cast<float>(digits.y), 12, 12}});
+        }
+        return left;
+    };
+    const auto AddMenuSprite = [&](int x, int y, int u, int v) {
+        expected.push_back({"texture", Rect2{static_cast<float>(x), static_cast<float>(y), 12, 12}, Rect2{static_cast<float>(u), static_cast<float>(v), 12, 12}});
+    };
+    const auto retail = [&](const int *values, int x, int y, int color) {
+        game::RECT digits = game::NumberSprite[0];
+
+        if (values[0] < 0.3f * values[1]) {
+            digits.y += 12;
+        }
+
+        const int end = AddMenuNumber(values[1], x, y, digits, color);
+        AddMenuSprite(end - 11, y, 0x78, digits.y);
+        AddMenuNumber(values[0], end - 11, y, digits, color);
+    };
+    for (const int max : {1, 9, 10, 31, 90, 99, 100, 200}) {
+        for (int now = 0; now <= max; now++) {
+            SCOPED_TRACE(std::format("{} of {}", now, max));
+            expected.clear();
+            const int values[2] = {now, max};
+            retail(values, 200, 260, 1);
+            RecordingCanvas canvas;
+            {
+                const game::ScopedTreeCanvas set(canvas);
+                game::DrawMenuTree([&](Control &parent) { game::AddStatusNumberNowAndMax(parent, now, max, 200, 260, 0x41); });
+            }
+            ASSERT_EQ(canvas.ops.size(), expected.size());
+            for (std::size_t i = 0; i < expected.size(); i++) {
+                ExpectPainted(canvas.ops[i], 0x41);
+                ASSERT_EQ(canvas.ops[i].picture, MenuPicture("stayframe").id) << i;
+                ASSERT_EQ(canvas.ops[i].rect, expected[i].rect) << i;
+                ASSERT_EQ(canvas.ops[i].source, expected[i].source) << i;
+            }
+        }
+    }
+}
+
+// The badge of a member's status as shipped, for every ailment, stamina and all of them together, bobbing, against retail's own function with
+// only its draw swapped.
+TEST(MenuTree, TheShippedStatusBadgeDrawsWhatRetailDrew) {
+    ReadShipped("game.status_badge.json");
+    const auto      save = std::make_unique<game::CSaveData>();
+    game::CTexture  sheet{};
+    struct Globals {
+        decltype(game::BtlMenuStatusPt) status = game::BtlMenuStatusPt;
+        game::CTexture                 *sheet = game::BtStatus;
+        ~Globals() {
+            game::BtlMenuStatusPt = status;
+            game::BtStatus = sheet;
+        }
+    } globals;
+    game::BtlMenuStatusPt = save->GetDngStatus();
+    game::BtStatus = &sheet;
+    auto &status = *game::BtlMenuStatusPt;
+    status.hp[0] = 50;
+
+    std::vector<RecordingCanvas::Op> expected;
+    float                            statusCnt = -game::PI;
+    const auto                       retail = [&](int x, int y, int chara) {
+        int bob_y = static_cast<int>(static_cast<float>(y) + 4.0f * sinf(statusCnt));
+        int condition = 0;
+        int icon = -1;
+        condition = game::BtlMenuStatusPt->GetActiveCharaStatus(chara);
+
+        if (condition & game::AILMENT_GOO) {
+            icon = 5;
+        }
+
+        if (condition & game::AILMENT_CURSE) {
+            icon = 2;
+        }
+
+        if (condition & game::AILMENT_POISON) {
+            icon = 4;
+        }
+
+        if (condition & game::AILMENT_STAMINA) {
+            icon = 1;
+        }
+
+        if (condition & game::AILMENT_FREEZE) {
+            icon = 3;
+        }
+
+        if (game::BtlMenuStatusPt->hp[chara] <= 0 || (condition & game::AILMENT_KNOCKED_OUT)) {
+            icon = 0;
+        }
+
+        if (icon >= 0) {
+            int u = icon / 3 * 0x44 + 0x78;
+            int v = icon % 3 * 0x24 + 0x14;
+            expected.push_back({"texture", Rect2{static_cast<float>(x), static_cast<float>(bob_y), 0x44, 0x23},
+                                Rect2{static_cast<float>(u), static_cast<float>(v), 0x44, 0x24}});
+        }
+
+        statusCnt += game::PI / 50.0f;
+
+        if (!(statusCnt < game::PI)) {
+            statusCnt = -game::PI;
+        }
+    };
+    std::set<float> seen;
+    const auto      set_ailment = [&](int ailment) {
+        status.hp[0] = ailment < 0 ? 0 : 50;
+        status.ailments[0] = std::max(ailment, 0);
+        status.ailment_frames[0] = 100;
+    };
+    for (const int ailment : {0, int{game::AILMENT_KNOCKED_OUT}, int{game::AILMENT_FREEZE}, int{game::AILMENT_STAMINA}, int{game::AILMENT_POISON},
+                              int{game::AILMENT_CURSE}, int{game::AILMENT_GOO}, 0x7E, 0x7C, 0x78, 0x70, 0x60, -1, 0}) {
+        set_ailment(ailment);
+        for (int tick = 0; tick < 23; tick++) {
+            SCOPED_TRACE(std::format("ailment {} tick {}", ailment, tick));
+            expected.clear();
+            retail(168, 200, 0);
+            RecordingCanvas canvas;
+            {
+                const game::ScopedTreeCanvas set(canvas);
+                game::CharaStatusMsgDraw(168, 200, 0, 0, 0x41);
+            }
+            ASSERT_EQ(canvas.ops.size(), expected.size());
+            for (std::size_t i = 0; i < expected.size(); i++) {
+                ExpectPainted(canvas.ops[i], 0x41);
+                EXPECT_EQ(canvas.ops[i].picture, GamePicture(&sheet).id);
+                EXPECT_EQ(canvas.ops[i].rect, expected[i].rect);
+                EXPECT_EQ(canvas.ops[i].source, expected[i].source);
+                seen.insert(expected[i].source.x * 1000.0f + expected[i].source.y);
+            }
+        }
+    }
+    EXPECT_EQ(seen.size(), 6u) << "every badge drawn";
 }
 
 // A game screen keeps its texts to their values as it draws, and is made again in another language.

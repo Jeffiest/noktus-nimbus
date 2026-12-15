@@ -744,15 +744,16 @@ Synthesis Sphere over it (`game:item_mark`), the item and weapon menus' page arr
 items (`game:active_items`), three slots each with an icon in it, and the item board's frame, cells, scroll bar, count
 and tabs (`game:board_cells`, `game:board_frame`, `game:board_scroll_bar`, `game:board_count`, `game:board_tabs`, the Georama parts'
 `game:village_tabs`), each from the sheet its screen gives it, with its marks on a weapon equipped and on an empty cell
-the active items take up (`game:mark_equipped`, `game:mark_reserved`).
+the active items take up (`game:mark_equipped`, `game:mark_reserved`). The status panels share two more: how much is left of
+how much (`game:now_and_max`), and a member's status, an ailment or stamina (`game:status_badge`).
 
 What their documents add to the format (a pack's scene may use it too, but nothing publishes values to packs' scenes yet: there
 a `bind` keeps what the document gives, and a `repeat` shows all its `max`):
 
 - **`bind`** keeps a control's properties to values by name: `visible`, `position`, `rect`, `alpha` (0 to 1),
   `modulate`, `draw` (the game's own drawing at the control's place: a 3D model, a message window not yet a document);
-  `region`, `picture`, `frame`, `rows`, `flip_h`, `flip_v` on a texture_rect; `number`, `picture` and `rows` on a
-  sprite_number; `text` on a label without `args`. A bound `picture` needs none in the document.
+  `region`, `picture`, `frame`, `rows`, `flip_h`, `flip_v` on a texture_rect; `number`, `picture`, `frame` and `rows` on
+  a sprite_number; `text` on a label without `args`. A bound `picture` needs none in the document.
   A property with no value keeps what the document gives it. A control whose place is bound is placed by `position`, not
   by a preset or anchors; `alpha` and `modulate`, or `position` and `rect`, aren't bound together.
 - **`repeat`**, `{"over": "slots", "max": 3, "step": [64, 0]}`, builds a control `max` times, each `step` from the one
@@ -764,7 +765,7 @@ a `bind` keeps what the document gives, and a `repeat` shows all its `max`):
 - **`sprite_number`**: a number in one of retail's digit sets (`picture`, `digits`: the 0's region, `overlap`, `rows`
   drawn between), its last digit ending at its position, as `DrawMenuNumber`.
 - **`frame_step`** and **`frame`** on a texture_rect: a strip of pictures, the region moved `frame` times `frame_step`
-  texels. **`rows`** there, `[top, bottom]`, cuts it to those rows of the screen, as retail cuts a scrolling board's.
+  texels; on a sprite_number, another set of digits. **`rows`** there, `[top, bottom]`, cuts it to those rows of the screen, as retail cuts a scrolling board's.
 - **`shade`** on a texture_rect, `[left, right]`: a colour at each side, shading between them.
 - **`game_draw`**: a place for the game's own drawing, bound by `draw`.
 - **`call`** on a texture_rect or sprite_number, `menu`, `menu_coloured` or `plain`: which of retail's sprite calls draws

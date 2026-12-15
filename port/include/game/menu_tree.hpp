@@ -129,6 +129,12 @@ void AddFullSizePicture(ui::node::Control &parent, CTexture *texture, int x, int
 /** The money plate the shops and the escape question show, with the money on it (CommonMoneyBoardDraw). */
 void AddCommonMoneyBoard(ui::node::Control &parent, int x, int y, int money, int alpha);
 
+/**
+ * How much is left of how much, "23/31", in the status panels' digits (game:now_and_max), the second ending at x; in the low digits
+ * under three tenths.
+ */
+void AddStatusNumberNowAndMax(ui::node::Control &parent, int now, int max, int x, int y, int alpha);
+
 /** An attachment's number or a sphere's weapon over its icon (DrawAttachNumberOrWeapon), cut at top and bottom. */
 void AddMenuAttachNumber(ui::node::Control &parent, int x, int y, int top, int bottom, int item_no, int value, int alpha, int vibe);
 

@@ -1,0 +1,23 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:status_badge",
+  "root": {
+    "type": "control", "name": "status_badge", "position": [0, 0],
+    "bind": { "position": "position", "alpha": "alpha" },
+    "children": [
+      { "type": "texture_rect", "name": "knocked_out", "region": [120, 20, 68, 36], "expand": true, "position": [0, 0], "size": [68, 35],
+        "bind": { "picture": "sheet", "visible": "knocked_out" } },
+      { "type": "texture_rect", "name": "stamina", "region": [120, 56, 68, 36], "expand": true, "position": [0, 0], "size": [68, 35],
+        "bind": { "picture": "sheet", "visible": "stamina" } },
+      { "type": "texture_rect", "name": "curse", "region": [120, 92, 68, 36], "expand": true, "position": [0, 0], "size": [68, 35],
+        "bind": { "picture": "sheet", "visible": "curse" } },
+      { "type": "texture_rect", "name": "freeze", "region": [188, 20, 68, 36], "expand": true, "position": [0, 0], "size": [68, 35],
+        "bind": { "picture": "sheet", "visible": "freeze" } },
+      { "type": "texture_rect", "name": "poison", "region": [188, 56, 68, 36], "expand": true, "position": [0, 0], "size": [68, 35],
+        "bind": { "picture": "sheet", "visible": "poison" } },
+      { "type": "texture_rect", "name": "goo", "region": [188, 92, 68, 36], "expand": true, "position": [0, 0], "size": [68, 35],
+        "bind": { "picture": "sheet", "visible": "goo" } }
+    ]
+  }
+}

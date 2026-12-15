@@ -663,6 +663,12 @@ struct Builder {
                 digits->picture = PictureAt(Member(node, "picture", where), where + ".picture");
             }
             digits->digits = RectAt(Member(node, "digits", where), where + ".digits");
+            if (const Json *step = Optional(node, "frame_step")) {
+                digits->frame_step = VecAt(*step, where + ".frame_step");
+            }
+            if (const Json *frame = Optional(node, "frame")) {
+                digits->frame = Whole(*frame, where + ".frame");
+            }
             if (const Json *overlap = Optional(node, "overlap")) {
                 digits->overlap = Whole(*overlap, where + ".overlap");
             }
@@ -933,6 +939,8 @@ struct Builder {
             Keep<bool>(name, picture->flip_v, [picture](bool on) { picture->flip_v = on; });
         } else if (auto *digits = dynamic_cast<SpriteNumber *>(c); digits != nullptr && property == "number") {
             Keep<double>(name, static_cast<double>(digits->number), [digits](double number) { digits->number = static_cast<int>(number); });
+        } else if (digits != nullptr && property == "frame") {
+            Keep<double>(name, static_cast<double>(digits->frame), [digits](double frame) { digits->frame = static_cast<int>(frame); });
         } else if (digits != nullptr && property == "rows") {
             Keep<Vec2>(name, Vec2{digits->clip_top, digits->clip_bottom}, [digits](Vec2 rows) {
                 digits->clip_top = rows.x;

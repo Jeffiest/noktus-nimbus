@@ -278,6 +278,9 @@ public:
     TextureRef picture{};
     Rect2      digits{};
     int        overlap = 0;
+    /** Another of the picture's digit sets: the 0 moved `frame` times this far, in texels (a number shown as low, or as too many). */
+    Vec2       frame_step{};
+    int        frame = 0;
     float      clip_top = 0.0f;
     float      clip_bottom = 480.0f;
     /** Which of retail's sprite calls its digits are drawn through (the coloured one for DrawMenuNumber's tinted form). */

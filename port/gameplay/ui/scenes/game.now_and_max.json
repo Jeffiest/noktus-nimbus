@@ -1,0 +1,19 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:now_and_max",
+  "root": {
+    "type": "control", "name": "now_and_max", "position": [0, 0],
+    "bind": { "position": "position", "alpha": "alpha" },
+    "children": [
+      { "type": "sprite_number", "name": "max", "picture": "retail:stayframe", "digits": [0, 176, 12, 12], "frame_step": [0, 12], "overlap": 1, "position": [0, 0],
+        "bind": { "number": "max", "frame": "low" } },
+      { "type": "control", "name": "before", "position": [0, 0], "bind": { "position": "before" }, "children": [
+          { "type": "texture_rect", "name": "stroke", "picture": "retail:stayframe", "region": [120, 176, 12, 12], "frame_step": [0, 12], "expand": true,
+            "position": [0, 0], "size": [12, 12], "bind": { "frame": "low" } },
+          { "type": "sprite_number", "name": "now", "picture": "retail:stayframe", "digits": [0, 176, 12, 12], "frame_step": [0, 12], "overlap": 1, "position": [0, 0],
+            "bind": { "number": "now", "frame": "low" } }
+        ] }
+    ]
+  }
+}

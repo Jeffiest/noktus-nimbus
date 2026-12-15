@@ -57,8 +57,6 @@ using namespace dc::battlemenu;
 namespace {
 
 int  GetVisitInfo(int place, int menu_mode);
-void DrawStatusNumberNowAndMax(int *values, int x, int y, int color, int alpha);
-void AddStatusNumberNowAndMax(ui::node::Control &parent, const int *values, int x, int y, int color, int alpha);
 void AddCharaStatusMsg(ui::node::Control &parent, int x, int y, int chara, int per_member, int alpha);
 void BattleMenuAppear();
 int  BattleMenuExit();
@@ -621,7 +619,7 @@ void AddDngComStatus(ui::node::Control &parent, int x, int y, int chara, int alp
         int numbers[2];
         numbers[0] = GetDispVolumeForFloat(values[i][0]);
         numbers[1] = GetDispVolumeForFloat(values[i][1]);
-        AddStatusNumberNowAndMax(parent, numbers, number_x, y + 6, 1, alpha);
+        AddStatusNumberNowAndMax(parent, numbers[0], numbers[1], number_x, y + 6, alpha);
         y += 0x10;
         row_y += 0x10;
     }
@@ -6870,7 +6868,7 @@ void AddItemMenuCharaStatus(ui::node::Control &parent, int x, int y, int chara, 
         int values[2] = {hp, max_hp};
         draw_x = x + 0x3C + hp_width;
         draw_y = y + 0x47;
-        AddStatusNumberNowAndMax(parent, values, draw_x, draw_y, 1, alpha);
+        AddStatusNumberNowAndMax(parent, values[0], values[1], draw_x, draw_y, alpha);
         // The model's motion changes where retail changed it, after the model drew this frame.
         AddMenuDraw(parent, [hp_fill, low_hp] {
             const int motion = hp_fill < low_hp ? 1 : 0;
@@ -6902,7 +6900,7 @@ void AddItemMenuCharaStatus(ui::node::Control &parent, int x, int y, int chara, 
         draw_y = y + 0x57;
         values[0] = GetDispVolumeForFloat(durability);
         values[1] = static_cast<int>(durability_max);
-        AddStatusNumberNowAndMax(parent, values, draw_x, draw_y, 1, alpha);
+        AddStatusNumberNowAndMax(parent, values[0], values[1], draw_x, draw_y, alpha);
         draw_x = x + 0x20;
         draw_y = y + 0x60;
         int drops = static_cast<int>(BtlMenuStatusPt->water_now[chara]) / 10;
@@ -7115,9 +7113,16 @@ void AddCharaStatusMsg(ui::node::Control &parent, int x, int y, int chara, int p
     }
 
     if (icon >= 0) {
-        int u = icon / 3 * 0x44 + 0x78;
-        int v = icon % 3 * 0x24 + 0x14;
-        AddMenuSprite(parent, BtStatus, CRect_i_(x, bob_y, 0x44, 0x23), CRect_i_(u, v, 0x44, 0x24)).modulate.a = MenuAlpha(alpha);
+        static ui::node::GameScreen screen("game:status_badge");
+        AddGameScreen(parent, screen, [x, bob_y, icon, alpha, sheet = BtStatus](ui::node::ScreenValues &values) {
+            values.Set("position", ui::node::Vec2{static_cast<float>(x), static_cast<float>(bob_y)});
+            values.Set("sheet", ui::node::GamePicture(sheet));
+            values.Set("alpha", static_cast<double>(MenuAlpha(alpha)));
+            static constexpr std::array<std::string_view, 6> kStatuses = {"knocked_out", "stamina", "curse", "freeze", "poison", "goo"};
+            for (std::size_t i = 0; i < kStatuses.size(); i++) {
+                values.Set(kStatuses[i], static_cast<int>(i) == icon);
+            }
+        });
     }
 
     float period = 0.0f;
@@ -8455,26 +8460,24 @@ void BattleManualDraw() {
     MenuManualDraw();
 }
 
-/**
- * Draws a current-over-maximum pair, reddening it as the value runs low.
- */
-void AddStatusNumberNowAndMax(ui::node::Control &parent, const int *values, int x, int y, int color, int alpha) {
-    RECT digits = NumberSprite[0];
-
-    if (values[0] < 0.3f * values[1]) {
-        digits.y += 12;
-    }
-
-    const int end = AddMenuNumber(parent, values[1], x, y, StayTex, digits, color, alpha);
-    AddMenuSprite(parent, StayTex, CRect_i_(end - 11, y, 12, 12), CRect_i_(0x78, digits.y, 12, 12)).modulate.a = MenuAlpha(alpha);
-    AddMenuNumber(parent, values[0], end - 11, y, StayTex, digits, color, alpha);
-}
-
-void DrawStatusNumberNowAndMax(int *values, int x, int y, int color, int alpha) {
-    DrawMenuTree([&](ui::node::Control &parent) { AddStatusNumberNowAndMax(parent, values, x, y, color, alpha); });
-}
-
 } // namespace
+
+void AddStatusNumberNowAndMax(ui::node::Control &parent, int now, int max, int x, int y, int alpha) {
+    static ui::node::GameScreen screen("game:now_and_max");
+    if (StayTex == nullptr) {
+        return;
+    }
+    // The most there can be ends at x, a digit every eleven pixels; the stroke and what's left stand before it.
+    const int before = -11 * GetNumberKeta(max) - 11;
+    AddGameScreen(parent, screen, [=](ui::node::ScreenValues &values) {
+        values.Set("position", ui::node::Vec2{static_cast<float>(x), static_cast<float>(y)});
+        values.Set("alpha", static_cast<double>(MenuAlpha(alpha)));
+        values.Set("now", static_cast<double>(now));
+        values.Set("max", static_cast<double>(max));
+        values.Set("before", ui::node::Vec2{static_cast<float>(before), 0.0f});
+        values.Set("low", now < 0.3f * max ? 1.0 : 0.0);
+    });
+}
 
 void AddWepHole(ui::node::Control &parent, int x, int y, WEAPON_HAVE *weapon, int selected, int alpha) {
     if (x < 10 || x > 620) {

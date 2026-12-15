@@ -322,7 +322,7 @@ void SpriteNumber::Draw(Canvas &canvas, const Color &modulate) const {
     for (int count = DigitCount(number); count > 0; count--) {
         x -= width - overlap;
         int y = static_cast<int>(rect.y);
-        int source_y = static_cast<int>(digits.y);
+        int source_y = static_cast<int>(digits.y + frame_step.y * static_cast<float>(frame));
         int height = static_cast<int>(digits.h);
         // MenuTextureClip.
         if (y < top && y + height > top) {
@@ -333,7 +333,7 @@ void SpriteNumber::Draw(Canvas &canvas, const Color &modulate) const {
         if (y < bottom && y + height > bottom) {
             height = bottom - y;
         }
-        const float source_x = digits.x + static_cast<float>(width * (value % 10));
+        const float source_x = digits.x + frame_step.x * static_cast<float>(frame) + static_cast<float>(width * (value % 10));
         const Rect2 dest{static_cast<float>(x), static_cast<float>(y), static_cast<float>(width), static_cast<float>(height - 1)};
         const Rect2 source{source_x, static_cast<float>(source_y), static_cast<float>(width), static_cast<float>(height)};
         if (sprite_call == SpriteCall::Menu) {
