@@ -651,7 +651,7 @@ void TrackerWindow::DrawStoneBanner(node::Canvas &canvas, const Rect &box, int a
     if (!title.empty()) {
         MenuTextureReload(detail::kMessageTextureBlock);
         Label label(title, title_style);
-        label.Draw(box.CenterX(), box.y + 1, alpha);
+        detail::TextOn(canvas, [&] { label.Draw(box.CenterX(), box.y + 1, alpha); });
     }
 }
 

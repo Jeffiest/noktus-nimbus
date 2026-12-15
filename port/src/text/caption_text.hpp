@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -8,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "render/types.hpp"
 #include "text/captionfont.hpp"
 
 namespace dc::render {
@@ -15,6 +17,24 @@ struct PortDecodedTexture;
 } // namespace dc::render
 
 namespace dc::text::caption {
+
+/**
+ * Where the captions' quads go instead of being drawn while one is set (a canvas the text is drawn on): each batch, in order, with its
+ * picture, y in the current target's rows as the 2D layer takes it.
+ */
+using QuadSink = std::function<void(std::span<const render::Vertex2D> quads, const render::TextureBinding &binding)>;
+
+/** A sink for the captions drawn while it's in scope; the one before it again after. */
+class ScopedQuadSink {
+public:
+    explicit ScopedQuadSink(QuadSink sink);
+    ScopedQuadSink(const ScopedQuadSink &) = delete;
+    ScopedQuadSink &operator=(const ScopedQuadSink &) = delete;
+    ~ScopedQuadSink();
+
+private:
+    QuadSink m_saved;
+};
 
 /**
  * RGB of the menu captions' painted letter fill.

@@ -39,6 +39,25 @@ using namespace dc::render;
 
 namespace {
 
+QuadSink g_sink;
+
+// A batch of the captions' quads, drawn, or handed to the sink where one is set.
+void Emit(std::span<const render::Vertex2D> quads, const render::TextureBinding &binding) {
+    if (g_sink) {
+        g_sink(quads, binding);
+        return;
+    }
+    textwipe::Draw2D(render::Primitive::Quads, quads, binding, draw2d::SpriteState());
+}
+
+} // namespace
+
+ScopedQuadSink::ScopedQuadSink(QuadSink sink) : m_saved(std::move(g_sink)) { g_sink = std::move(sink); }
+
+ScopedQuadSink::~ScopedQuadSink() { g_sink = std::move(m_saved); }
+
+namespace {
+
 #ifdef __has_embed
 // #embed is C23's; clang offers it to C++ as an extension, which __has_embed has already checked for.
 #pragma clang diagnostic push
@@ -431,7 +450,7 @@ void DrawLabel(const std::string &utf8, int x, int y, float box_width, const Cap
             }
         }
         if (!layer->empty()) {
-            textwipe::Draw2D(render::Primitive::Quads, *layer, binding, draw2d::SpriteState());
+            Emit(*layer, binding);
         }
     }
     draw2d::RestoreTestZbuf();
@@ -985,7 +1004,7 @@ bool DrawButtonWord(std::string_view word, float x, float y, int bright, int alp
             break;
         }
     }
-    textwipe::Draw2D(render::Primitive::Quads, quads, capfont::Binding(), draw2d::SpriteState());
+    Emit(quads, capfont::Binding());
     draw2d::RestoreTestZbuf();
     return true;
 }
@@ -1120,7 +1139,7 @@ bool DrawFloorLabel(std::string_view utf8, float left, float top, float right, f
         }
     }
     if (!quads.empty()) {
-        textwipe::Draw2D(render::Primitive::Quads, quads, capfont::Binding(), draw2d::SpriteState());
+        Emit(quads, capfont::Binding());
         draw2d::RestoreTestZbuf();
     }
     return true;
@@ -1172,7 +1191,7 @@ bool DrawAlphabetCell(int u, int v, int texel_width, int texel_height, float x, 
             break;
         }
     }
-    textwipe::Draw2D(render::Primitive::Quads, quads, capfont::Binding(), draw2d::SpriteState());
+    Emit(quads, capfont::Binding());
     draw2d::RestoreTestZbuf();
     return true;
 }
@@ -1444,7 +1463,7 @@ bool DrawBoardName(std::string_view utf8, float left_x, float cap_top, float squ
     const render::TextureBinding binding = capfont::Binding();
     for (auto *layer : {&rings, &fills}) {
         if (!layer->empty()) {
-            textwipe::Draw2D(render::Primitive::Quads, *layer, binding, draw2d::SpriteState());
+            Emit(*layer, binding);
         }
     }
     draw2d::RestoreTestZbuf();
@@ -1751,9 +1770,9 @@ bool Draw(int icon, int x, int y, int box_width, int alpha, int bright) {
         }
         const render::TextureBinding binding = capfont::Binding();
         if (!edges.empty()) {
-            textwipe::Draw2D(render::Primitive::Quads, edges, binding, draw2d::SpriteState());
+            Emit(edges, binding);
         }
-        textwipe::Draw2D(render::Primitive::Quads, fills, binding, draw2d::SpriteState());
+        Emit(fills, binding);
         draw2d::RestoreTestZbuf();
     }
     return true;
@@ -2043,7 +2062,7 @@ bool DrawLine(std::string_view utf8, float center_x, float cap_top, float cap_he
     const render::TextureBinding binding = capfont::Binding();
     for (std::vector<render::Vertex2D> *layer : {&glows, &edges, &fills}) {
         if (!layer->empty()) {
-            textwipe::Draw2D(render::Primitive::Quads, *layer, binding, draw2d::SpriteState());
+            Emit(*layer, binding);
         }
     }
     draw2d::RestoreTestZbuf();

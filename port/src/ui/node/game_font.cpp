@@ -30,7 +30,7 @@ public:
 
     float Width() const override { return static_cast<float>(m_label.GetWidth()); }
 
-    void Draw(Canvas &, Vec2 at, HAlign align, const Color &modulate) const override {
+    void Draw(Canvas &canvas, Vec2 at, HAlign align, const Color &modulate) const override {
         const float alpha = m_lettering.color.a * modulate.a;
         if (alpha <= 0.0f) {
             return;
@@ -38,7 +38,7 @@ public:
         m_label.SetStyle(Style(modulate, align == HAlign::Left     ? Alignment::Left
                                          : align == HAlign::Center ? Alignment::Center
                                                                    : Alignment::Right));
-        m_label.DrawAt(at.x, at.y, static_cast<int>(std::clamp(std::lround(alpha * 128.0f), 0L, 128L)));
+        detail::TextOn(canvas, [&] { m_label.DrawAt(at.x, at.y, static_cast<int>(std::clamp(std::lround(alpha * 128.0f), 0L, 128L))); });
     }
 
 private:

@@ -6,12 +6,14 @@
 #include "memcard.hpp"
 #include "memorycardaccess.hpp"
 #include "menu_draw.hpp"
+#include "menu_tree.hpp"
 #include "menuetc.hpp"
 #include "mglib.hpp"
 #include "platform/config.hpp"
 #include "render/draw2d.hpp"
 #include "snd.hpp"
 #include "texture.hpp"
+#include "text/caption_text.hpp"
 #include "ui/framework.hpp"
 #include "ui/node/render_canvas.hpp"
 #include "ui/node/root.hpp"
@@ -170,6 +172,26 @@ void DrawTreeOn(node::Canvas &canvas, Build &&build) {
     root.Content().texture_filter = canvas.filter;
     root.Layout();
     root.Draw(canvas);
+}
+
+/** Quads made for the 2D layer's own drawing (the captions', y in the target's rows) drawn on a canvas, sampled as their picture says. */
+inline void DrawLaidQuads(node::Canvas &canvas, const render::TextureBinding &binding, std::span<const render::Vertex2D> quads) {
+    const std::vector<node::QuadVertex> corners = node::LaidQuadVertices(quads);
+    const ScopedCanvasFilter            filter(canvas, binding.filter == render::Filter::Linear ? node::TextureFilter::Linear
+                                                                                                : node::TextureFilter::Nearest);
+    canvas.DrawQuads(node::OwnPicture(binding, {}), corners);
+}
+
+/**
+ * The game's text drawn on a canvas: the captions' quads (the framework's scaled text, the painted words and titles) and the message
+ * windows' trees (the game's own text) go to it, in the order they're drawn.
+ */
+template <typename Draw>
+void TextOn(node::Canvas &canvas, Draw &&draw) {
+    const text::caption::ScopedQuadSink sink(
+        [&canvas](std::span<const render::Vertex2D> quads, const render::TextureBinding &binding) { DrawLaidQuads(canvas, binding, quads); });
+    const game::ScopedTreeCanvas trees(canvas);
+    draw();
 }
 
 /** Draws on a canvas of its own where a look is drawn outside a tree, sampling as the game's switch is set. */

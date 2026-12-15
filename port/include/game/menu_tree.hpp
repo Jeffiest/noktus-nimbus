@@ -114,6 +114,24 @@ void AddAtoraParts(ui::node::Control &parent, int x, int y, int tip_no, int top,
 void AddMenuAttachNumber(ui::node::Control &parent, int x, int y, int top, int bottom, int item_no, int value, int alpha, int vibe);
 
 /**
+ * The canvas retail's trees are drawn on while one is set (DrawMenuTree, ScopedMenuTree): a control's, while it draws the game's text,
+ * whose message windows draw as trees. None: each draws on a canvas of its own.
+ */
+ui::node::Canvas *TreeCanvas();
+
+/** Retail's trees drawn on a canvas while it's in scope; the one before it again after. */
+class ScopedTreeCanvas {
+public:
+    explicit ScopedTreeCanvas(ui::node::Canvas &canvas);
+    ScopedTreeCanvas(const ScopedTreeCanvas &) = delete;
+    ScopedTreeCanvas &operator=(const ScopedTreeCanvas &) = delete;
+    ~ScopedTreeCanvas();
+
+private:
+    ui::node::Canvas *m_saved;
+};
+
+/**
  * A tree drawn as it goes out of scope, for a function that returns from the middle of its drawing: what it built by then is drawn, as
  * retail had drawn it by then. Declare it after any scope (an anchor, a layer) its drawing is to happen in.
  */
@@ -125,6 +143,10 @@ public:
     ~ScopedMenuTree() {
         m_root.Content().texture_filter = RetailFilter();
         m_root.Layout();
+        if (ui::node::Canvas *given = TreeCanvas()) {
+            m_root.Draw(*given);
+            return;
+        }
         ui::node::RenderCanvas canvas;
         m_root.Draw(canvas);
     }
@@ -163,6 +185,10 @@ void DrawMenuTree(Build &&build) {
     root.Content().texture_filter = RetailFilter();
     build(root.Content());
     root.Layout();
+    if (ui::node::Canvas *given = TreeCanvas()) {
+        root.Draw(*given);
+        return;
+    }
     ui::node::RenderCanvas canvas;
     root.Draw(canvas);
 }

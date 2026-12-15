@@ -659,95 +659,98 @@ void BevelButton::Draw(node::Canvas &canvas, const Rect &box, std::string_view t
                                 scale_c(214), scale_c(114), scale_c(60), alpha, style.rounded);
     }
 
-    // A painted button's English word, letter for letter as painted; another word is fitted below.
-    if (!text.empty() && style.painted_text &&
-        caption::DrawButtonWord(text, static_cast<float>(box.x), static_cast<float>(box.y), style.brightness, alpha, style.pressed)) {
-        return;
-    }
+    // Its words on the canvas too.
+    detail::TextOn(canvas, [&] {
+        // A painted button's English word, letter for letter as painted; another word is fitted below.
+        if (!text.empty() && style.painted_text &&
+            caption::DrawButtonWord(text, static_cast<float>(box.x), static_cast<float>(box.y), style.brightness, alpha, style.pressed)) {
+            return;
+        }
 
-    if (!text.empty()) {
-        float fitted_xscale = style.text_xscale;
-        // The painted buttons' words run to a few pixels from their ends.
-        const int max_text_w = std::max(16, box.w - (style.painted_text ? 12 : 16));
-        Label     measure_lbl(text, style.text_color, style.align, style.drop_shadow,
-                              style.text_scale, style.text_weight, style.text_xscale);
-        int       natural_w = measure_lbl.GetWidth();
-        float     letter = 0.0f;
-        if (natural_w > max_text_w && style.painted_text) {
-            // The painted buttons fit a long word by closing its letters up first, until they nearly touch.
-            constexpr float tightest_spacing = -1.5f;
-            int             gaps = -1;
-            for (char ch : text) {
-                // A letter's first byte (UTF-8's continuation bytes are 10xxxxxx), spaces not counted.
-                gaps += ch != ' ' && (static_cast<unsigned char>(ch) & 0xC0) != 0x80 ? 1 : 0;
+        if (!text.empty()) {
+            float fitted_xscale = style.text_xscale;
+            // The painted buttons' words run to a few pixels from their ends.
+            const int max_text_w = std::max(16, box.w - (style.painted_text ? 12 : 16));
+            Label     measure_lbl(text, style.text_color, style.align, style.drop_shadow,
+                                  style.text_scale, style.text_weight, style.text_xscale);
+            int       natural_w = measure_lbl.GetWidth();
+            float     letter = 0.0f;
+            if (natural_w > max_text_w && style.painted_text) {
+                // The painted buttons fit a long word by closing its letters up first, until they nearly touch.
+                constexpr float tightest_spacing = -1.5f;
+                int             gaps = -1;
+                for (char ch : text) {
+                    // A letter's first byte (UTF-8's continuation bytes are 10xxxxxx), spaces not counted.
+                    gaps += ch != ' ' && (static_cast<unsigned char>(ch) & 0xC0) != 0x80 ? 1 : 0;
+                }
+                if (gaps > 0) {
+                    letter = std::max(tightest_spacing, -static_cast<float>(natural_w - max_text_w) / static_cast<float>(gaps));
+                    natural_w = static_cast<int>(std::round(static_cast<float>(natural_w) + letter * static_cast<float>(gaps)));
+                }
             }
-            if (gaps > 0) {
-                letter = std::max(tightest_spacing, -static_cast<float>(natural_w - max_text_w) / static_cast<float>(gaps));
-                natural_w = static_cast<int>(std::round(static_cast<float>(natural_w) + letter * static_cast<float>(gaps)));
+            if (natural_w > max_text_w) {
+                fitted_xscale = style.text_xscale * (static_cast<float>(max_text_w) / static_cast<float>(natural_w));
             }
-        }
-        if (natural_w > max_text_w) {
-            fitted_xscale = style.text_xscale * (static_cast<float>(max_text_w) / static_cast<float>(natural_w));
-        }
 
-        u8 dark_r = 76;
-        u8 dark_g = 32;
-        u8 dark_b = 14;
-        u8 lite_r = 254;
-        u8 lite_g = 184;
-        u8 lite_b = 136;
-        if (style.preset == ButtonPreset::AmberGold) {
-            dark_r = 82;
-            dark_g = 52;
-            dark_b = 16;
-            lite_r = 255;
-            lite_g = 226;
-            lite_b = 156;
-        } else if (style.preset == ButtonPreset::StoneGreen) {
-            dark_r = 24;
-            dark_g = 68;
-            dark_b = 54;
-            lite_r = 172;
-            lite_g = 240;
-            lite_b = 216;
-        } else if (style.preset == ButtonPreset::SlateBlue) {
-            dark_r = 16;
-            dark_g = 30;
-            dark_b = 72;
-            lite_r = 172;
-            lite_g = 196;
-            lite_b = 250;
-        }
+            u8 dark_r = 76;
+            u8 dark_g = 32;
+            u8 dark_b = 14;
+            u8 lite_r = 254;
+            u8 lite_g = 184;
+            u8 lite_b = 136;
+            if (style.preset == ButtonPreset::AmberGold) {
+                dark_r = 82;
+                dark_g = 52;
+                dark_b = 16;
+                lite_r = 255;
+                lite_g = 226;
+                lite_b = 156;
+            } else if (style.preset == ButtonPreset::StoneGreen) {
+                dark_r = 24;
+                dark_g = 68;
+                dark_b = 54;
+                lite_r = 172;
+                lite_g = 240;
+                lite_b = 216;
+            } else if (style.preset == ButtonPreset::SlateBlue) {
+                dark_r = 16;
+                dark_g = 30;
+                dark_b = 72;
+                lite_r = 172;
+                lite_g = 196;
+                lite_b = 250;
+            }
 
-        const Rect inner_face(box.x + 2, box.y + 2, std::max(1, box.w - 5), std::max(1, box.h - 4));
-        TextStyle  txt_style{
-            .color = style.text_color,
-            .drop_shadow = style.drop_shadow && !style.recessed_text,
-            .align = style.align,
-            .scale = style.text_scale,
-            .xscale = fitted_xscale,
-            .weight = style.text_weight,
-            .text_dx = style.text_dx - 1,
-            .text_dy = style.text_dy,
-            .use_custom_rgb = style.recessed_text || style.painted_text,
-            .fill_r = static_cast<u8>(style.painted_text ? 255 : 236),
-            .fill_g = static_cast<u8>(style.painted_text ? 244 : 230),
-            .fill_b = static_cast<u8>(style.painted_text ? 222 : 218),
-            .recessed = style.recessed_text,
-            .recess_dark_r = dark_r,
-            .recess_dark_g = dark_g,
-            .recess_dark_b = dark_b,
-            .recess_light_r = lite_r,
-            .recess_light_g = lite_g,
-            .recess_light_b = lite_b,
-            .painted = style.painted_text,
-            .letter = letter,
-        };
-        const int text_alpha = (style.brightness < 0x80)
-                                   ? ((alpha * std::max(0x48, style.brightness)) >> 7)
-                                   : alpha;
-        DrawTextBox(text, inner_face, txt_style, text_alpha);
-    }
+            const Rect inner_face(box.x + 2, box.y + 2, std::max(1, box.w - 5), std::max(1, box.h - 4));
+            TextStyle  txt_style{
+                .color = style.text_color,
+                .drop_shadow = style.drop_shadow && !style.recessed_text,
+                .align = style.align,
+                .scale = style.text_scale,
+                .xscale = fitted_xscale,
+                .weight = style.text_weight,
+                .text_dx = style.text_dx - 1,
+                .text_dy = style.text_dy,
+                .use_custom_rgb = style.recessed_text || style.painted_text,
+                .fill_r = static_cast<u8>(style.painted_text ? 255 : 236),
+                .fill_g = static_cast<u8>(style.painted_text ? 244 : 230),
+                .fill_b = static_cast<u8>(style.painted_text ? 222 : 218),
+                .recessed = style.recessed_text,
+                .recess_dark_r = dark_r,
+                .recess_dark_g = dark_g,
+                .recess_dark_b = dark_b,
+                .recess_light_r = lite_r,
+                .recess_light_g = lite_g,
+                .recess_light_b = lite_b,
+                .painted = style.painted_text,
+                .letter = letter,
+            };
+            const int text_alpha = (style.brightness < 0x80)
+                                       ? ((alpha * std::max(0x48, style.brightness)) >> 7)
+                                       : alpha;
+            DrawTextBox(text, inner_face, txt_style, text_alpha);
+        }
+    });
 }
 
 namespace {

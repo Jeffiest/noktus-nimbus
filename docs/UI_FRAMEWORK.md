@@ -607,7 +607,9 @@ game's effects: shadow, outline, bevel, engraving, painted lettering, halo, lett
 stretch) into a `TextLine`, which is measured and drawn at a point with an alignment. `GameFont` is the
 game's fonts, drawn as the framework's `Label` draws them: the game's own text renderer for a line at its
 own size, weight and colour (a lettering colour exactly one of the palette's, `GameTextColor`), the
-scaled renderer for every other. It lays out a text's own line breaks as the game does (`Font::BreaksLines`),
+scaled renderer for every other, both on the canvas the line is drawn on: the scaled renderer's quads go to it
+(`caption::ScopedQuadSink`, drawn by `Canvas::DrawQuads`) and the game's text, whose message windows draw as retail's trees, draws them
+on it (`ScopedTreeCanvas`); `detail::TextOn` sets both for a while, as the retail looks do for their words. It lays out a text's own line breaks as the game does (`Font::BreaksLines`),
 so a label that doesn't wrap hands it the whole text. `LaidOnceFont` lays each text out once and draws that line after, for a tree
 built anew each draw over text retail kept laid out (a static `GameText`), so the game's random numbers are drawn on once, as retail
 drew on them. No new font is drawn: where the game has no font for something (its
@@ -629,7 +631,7 @@ plate button with retail's selection frame. Retail's looks that are more than a 
 they're given, through the framework's retail drawing's canvas forms (each of `TrackerWindow`, `HelpBox`, `TabPlate`, `Divider`,
 `ItemIcon`, `Cursor`, `Brackets`, `ScrollBar`, `ProgressBar`, `BevelButton` and `ListView` takes a canvas; its older form draws on one of
 its own, sampled as the game's bilinear switch is set). Those that sampled their pictures nearest whatever they were drawn in still do; the others, which took the switch as it was, sample as their control's filter says (nearest unless it says otherwise);
-and their words and titles are still drawn as the framework's text is: `RetailWindowBox` (a `WindowPreset`),
+their words and titles are drawn on the canvas too: `RetailWindowBox` (a `WindowPreset`),
 `RetailStayFrame`, `PlateButton` (`BevelButton`), `MenuHand` (`Cursor`, following focus, a given control
 or a spot, and the mouse's pointer where it takes it), `RetailTabPlate` (`TabPlate`), `StoneBanner` (at a brightness, with its title's style), `RetailScrollBar` (`ScrollBar`, its
 state the screen's), `RetailDivider`, `TallyCounter` (`DrawCounter`'s "[done/total]"), `ItemLabel` (an

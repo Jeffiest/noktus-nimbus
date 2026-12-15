@@ -841,17 +841,21 @@ ui::node::QuadBatch &AddLaidQuads(ui::node::Control &parent, const gfx::TextureB
     auto &batch = parent.Add<ui::node::QuadBatch>();
     batch.texture = ui::node::OwnPicture(binding, {});
     batch.texture_filter = binding.filter == gfx::Filter::Linear ? ui::node::TextureFilter::Linear : ui::node::TextureFilter::Nearest;
-    // The canvas maps y to the target's rows again as it draws (by a power of two, so exactly back).
-    const float rows = render::draw2d::RowScale();
-    batch.vertices.reserve(quads.size());
-    for (const gfx::Vertex2D &corner : quads) {
-        batch.vertices.push_back({.position = {corner.x, corner.y / rows},
-                                  .uv = {corner.u, corner.v},
-                                  .color = {static_cast<float>(corner.color[0]) / 128.0f, static_cast<float>(corner.color[1]) / 128.0f,
-                                            static_cast<float>(corner.color[2]) / 128.0f, static_cast<float>(corner.color[3]) / 128.0f}});
-    }
+    batch.vertices = ui::node::LaidQuadVertices(quads);
     return batch;
 }
+
+namespace {
+
+ui::node::Canvas *g_tree_canvas = nullptr;
+
+} // namespace
+
+ui::node::Canvas *TreeCanvas() { return g_tree_canvas; }
+
+ScopedTreeCanvas::ScopedTreeCanvas(ui::node::Canvas &canvas) : m_saved(g_tree_canvas) { g_tree_canvas = &canvas; }
+
+ScopedTreeCanvas::~ScopedTreeCanvas() { g_tree_canvas = m_saved; }
 
 void AddMenuReload(ui::node::Control &parent, int block) {
     AddMenuDraw(parent, [block] { MenuTextureReload(block); });

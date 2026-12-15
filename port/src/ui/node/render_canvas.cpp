@@ -159,6 +159,19 @@ TextureRef OwnPicture(const gfx::TextureBinding &binding, Vec2 size) {
     return {.id = static_cast<std::uint64_t>(found - pictures.begin()) + 1, .size = size};
 }
 
+std::vector<QuadVertex> LaidQuadVertices(std::span<const gfx::Vertex2D> quads) {
+    const float             rows = draw2d::RowScale();
+    std::vector<QuadVertex> corners;
+    corners.reserve(quads.size());
+    for (const gfx::Vertex2D &corner : quads) {
+        corners.push_back({.position = {corner.x, corner.y / rows},
+                           .uv = {corner.u, corner.v},
+                           .color = {static_cast<float>(corner.color[0]) / 128.0f, static_cast<float>(corner.color[1]) / 128.0f,
+                                     static_cast<float>(corner.color[2]) / 128.0f, static_cast<float>(corner.color[3]) / 128.0f}});
+    }
+    return corners;
+}
+
 TextureRef GamePicture(const game::CTexture *texture) {
     if (texture == nullptr) {
         return {};

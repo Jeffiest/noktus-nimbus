@@ -588,7 +588,7 @@ void ProgressBar::Draw(node::Canvas &canvas, const Rect &box, float progress, st
             .weight = style.text_weight,
         };
         Label lbl(text, txt_style);
-        lbl.Draw(box.CenterX(), box.y - 2, alpha);
+        detail::TextOn(canvas, [&] { lbl.Draw(box.CenterX(), box.y - 2, alpha); });
     }
 }
 
