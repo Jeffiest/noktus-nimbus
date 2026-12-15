@@ -6,6 +6,10 @@
 #include "texture.hpp"
 #include "ui/framework/types.hpp"
 
+namespace dc::ui::node {
+class Canvas;
+}
+
 namespace dc::ui {
 
 /**
@@ -18,11 +22,17 @@ public:
      */
     static void DrawSocket(int x, int y, int size = 26, bool filled = false, int alpha = 0x80);
 
+    /** As DrawSocket, on a canvas. */
+    static void DrawSocket(node::Canvas &canvas, int x, int y, int size, bool filled, int alpha);
+
     /**
      * Draws the icon for item_no at (x, y) with optional drop shadow and socket backing.
      */
     static bool Draw(int item_no, int x, int y, int size = metrics::kIconSizeStandard, int alpha = 0x80,
                      bool drop_shadow = true, bool with_socket = false);
+
+    /** As Draw, on a canvas. */
+    static bool Draw(node::Canvas &canvas, int item_no, int x, int y, int size, int alpha, bool drop_shadow = true, bool with_socket = false);
 
     /**
      * Draws item_no's icon in an item board's slot at (x, y), as retail's boards draw it: the whole
@@ -378,6 +388,9 @@ public:
      */
     void Draw(int alpha = 0x80);
 
+    /** As Draw, on a canvas. */
+    void Draw(node::Canvas &canvas, int alpha);
+
 private:
     float           m_cur_x{0.0f};      /**< Current interpolated X coordinate. */
     float           m_cur_y{0.0f};      /**< Current interpolated Y coordinate. */
@@ -412,6 +425,9 @@ public:
         Draw(box.Left(), box.Right(), box.Top(), box.Bottom(), alpha);
     }
 
+    /** As Draw, on a canvas. */
+    void Draw(node::Canvas &canvas, const Rect &box, int alpha);
+
 private:
     int             m_beat{0};          /**< Pulse animation frame counter. */
     game::CTexture *m_texture{nullptr}; /**< Cached pointer to the option2 texture. */
@@ -436,6 +452,9 @@ public:
      * Draws the vertical scrollbar track, arrows, and proportional thumb.
      */
     void Draw(int x, int top_y, int height, int total_rows, int visible_rows, int first_row, int alpha = 0x80);
+
+    /** As Draw, on a canvas. */
+    void Draw(node::Canvas &canvas, int x, int top_y, int height, int total_rows, int visible_rows, int first_row, int alpha);
 
 private:
     int             m_bar_frames{0};      /**< Remaining active highlight frames after movement. */
@@ -475,6 +494,9 @@ public:
      */
     static void Draw(const Rect &box, float progress, std::string_view text = {},
                      const ProgressBarStyle &style = {}, int alpha = 0x80);
+
+    /** As Draw, on a canvas (its text still drawn as text is). */
+    static void Draw(node::Canvas &canvas, const Rect &box, float progress, std::string_view text, const ProgressBarStyle &style, int alpha);
 };
 
 /**

@@ -6,6 +6,10 @@
 #include "ui/framework/text.hpp"
 #include "ui/framework/types.hpp"
 
+namespace dc::ui::node {
+class Canvas;
+}
+
 namespace dc::ui {
 
 /**
@@ -29,6 +33,9 @@ public:
      */
     static void Draw(int x, int y, int width_px, int height_px, int alpha = 0x80,
                      WindowPreset preset = WindowPreset::BlueStone);
+
+    /** As Draw, on a canvas. */
+    static void Draw(node::Canvas &canvas, int x, int y, int width_px, int height_px, int alpha, WindowPreset preset);
 
     /**
      * Draws a window plate of the specified preset inside a bounding rectangle.
@@ -71,6 +78,9 @@ public:
      */
     static void DrawIndentation(const Rect &box, bool dark_variant = true, int alpha = 0x80);
 
+    /** As DrawIndentation, on a canvas. */
+    static void DrawIndentation(node::Canvas &canvas, const Rect &box, bool dark_variant, int alpha);
+
     /**
      * Loads the stone banner's picture (wepstatus, from the battle menu's pack) into block, for a screen
      * drawn outside the battle menu, the only place the game loads it. The block is the screen's: it
@@ -94,6 +104,10 @@ public:
                                     .align = Alignment::Center,
                                     .scale = metrics::kScaleHeader,
                                 });
+
+    /** As DrawStoneBanner, on a canvas (its title still drawn as text is). */
+    static void DrawStoneBanner(node::Canvas &canvas, const Rect &box, int alpha, int brightness, std::string_view title,
+                                const TextStyle &title_style);
 };
 
 /**
@@ -105,6 +119,9 @@ public:
      * Draws an untitled translucent 9-slice help box at (x, y).
      */
     static void Draw(int x, int y, int width_px, int height_px, int alpha = 0x80);
+
+    /** As Draw, on a canvas. */
+    static void Draw(node::Canvas &canvas, int x, int y, int width_px, int height_px, int alpha);
 
     /**
      * Draws an untitled translucent 9-slice help box inside a bounding rectangle.
@@ -130,6 +147,9 @@ public:
      * Draws a horizontal tab backing plate spanning from left to right at vertical position y.
      */
     static void Draw(int left, int right, int y, int alpha = 0x80);
+
+    /** As Draw, on a canvas. */
+    static void Draw(node::Canvas &canvas, int left, int right, int y, int alpha);
 };
 
 /**
@@ -146,6 +166,10 @@ public:
      * Draws a horizontal recessed divider line from left_x to right_x at vertical position y.
      */
     static void DrawHorizontal(int left_x, int right_x, int y, int alpha = 0x80);
+
+    /** As DrawVertical and DrawHorizontal, on a canvas. */
+    static void DrawVertical(node::Canvas &canvas, int x, int top_y, int bottom_y, int alpha);
+    static void DrawHorizontal(node::Canvas &canvas, int left_x, int right_x, int y, int alpha);
 };
 
 } // namespace dc::ui

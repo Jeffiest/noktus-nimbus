@@ -624,14 +624,19 @@ void MakeButtonSurfacesAhead() {
 
 void BevelButton::Draw(const Rect &box, std::string_view text,
                        const ButtonStyle &style, int alpha) {
+    detail::OnOwnCanvas([&](node::Canvas &canvas) { Draw(canvas, box, text, style, alpha); });
+}
+
+void BevelButton::Draw(node::Canvas &canvas, const Rect &box, std::string_view text, const ButtonStyle &style, int alpha) {
     if (box.Empty() || alpha <= 0) {
         return;
     }
 
     setbilinear(0);
+    const detail::ScopedCanvasFilter nearest(canvas, node::TextureFilter::Nearest);
 
     if (CTexture *gaiji_tex = detail::GetWhitePixelTex()) {
-        detail::DrawRoundedRect(gaiji_tex, box.x + 2, box.y + 3, box.w, box.h,
+        detail::DrawRoundedRect(canvas, gaiji_tex, box.x + 2, box.y + 3, box.w, box.h,
                                 0, 0, 0, (alpha * 75) >> 7, style.rounded);
     }
 
@@ -642,17 +647,15 @@ void BevelButton::Draw(const Rect &box, std::string_view text,
 
     if (btn_tex != nullptr) {
         const unsigned char mod = static_cast<unsigned char>(std::clamp(style.brightness, 0, 255));
-        DrawMenu2DSprite(btn_tex,
-                         CRect_i_(box.x, box.y, box.w, box.h),
-                         CRect_i_(0, 0, box.w, box.h),
-                         mod, mod, mod, alpha);
+        detail::SpriteColoured(canvas, btn_tex, CRect_i_(box.x, box.y, box.w, box.h), CRect_i_(0, 0, box.w, box.h), mod, mod, mod,
+                               static_cast<unsigned char>(alpha));
     } else if (CTexture *gaiji_tex = detail::GetWhitePixelTex()) {
         auto scale_c = [&](int c) -> unsigned char {
             const int modulated = (c * style.brightness) >> 7;
             const int gs_val = (modulated * 128 + 127) / 255;
             return static_cast<unsigned char>(std::clamp(gs_val, 0, 255));
         };
-        detail::DrawRoundedRect(gaiji_tex, box.x, box.y, box.w, box.h,
+        detail::DrawRoundedRect(canvas, gaiji_tex, box.x, box.y, box.w, box.h,
                                 scale_c(214), scale_c(114), scale_c(60), alpha, style.rounded);
     }
 

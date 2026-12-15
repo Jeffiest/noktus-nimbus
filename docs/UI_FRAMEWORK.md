@@ -625,8 +625,11 @@ doesn't use goes on to the list or scroll container it's in.
 ### The retail theme
 
 `RetailTheme` letters text in the game's font and white, plays the menus' sounds, and frames a focused
-plate button with retail's selection frame. Retail's looks that are more than a picture are drawn by the
-framework's retail drawing until each is redrawn over the canvas: `RetailWindowBox` (a `WindowPreset`),
+plate button with retail's selection frame. Retail's looks that are more than a picture draw on the canvas
+they're given, through the framework's retail drawing's canvas forms (each of `TrackerWindow`, `HelpBox`, `TabPlate`, `Divider`,
+`ItemIcon`, `Cursor`, `Brackets`, `ScrollBar`, `ProgressBar`, `BevelButton` and `ListView` takes a canvas; its older form draws on one of
+its own, sampled as the game's bilinear switch is set). Those that sampled their pictures nearest whatever they were drawn in still do; the others, which took the switch as it was, sample as their control's filter says (nearest unless it says otherwise);
+and their words and titles are still drawn as the framework's text is: `RetailWindowBox` (a `WindowPreset`),
 `RetailStayFrame`, `PlateButton` (`BevelButton`), `MenuHand` (`Cursor`, following focus, a given control
 or a spot, and the mouse's pointer where it takes it), `RetailTabPlate` (`TabPlate`), `StoneBanner` (at a brightness, with its title's style), `RetailScrollBar` (`ScrollBar`, its
 state the screen's), `RetailDivider`, `TallyCounter` (`DrawCounter`'s "[done/total]"), `ItemLabel` (an

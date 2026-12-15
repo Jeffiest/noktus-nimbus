@@ -3,6 +3,7 @@
 
 #include "itemdata.hpp"
 #include "menu_inventory.hpp"
+#include "menu_tree.hpp"
 #include "render/passes.hpp"
 #include "render/renderer_calls.hpp"
 #include "ui/framework/internal.hpp"
@@ -25,25 +26,36 @@ enum class ProgressGradation : int {
 } // namespace
 
 void ItemIcon::DrawSocket(int x, int y, int size, bool filled, int alpha) {
+    detail::OnOwnCanvas([&](node::Canvas &canvas) { DrawSocket(canvas, x, y, size, filled, alpha); });
+}
+
+void ItemIcon::DrawSocket(node::Canvas &canvas, int x, int y, int size, bool filled, int alpha) {
     CTexture *wep_tex = detail::GetWepStatusTex();
     if (wep_tex == nullptr || size <= 0) {
         return;
     }
 
     setbilinear(0);
-    const int      src_y = filled ? 0x10A : 0xE0;
-    const CRect_i_ src(0xD4, src_y, 0x2A, 0x2A);
-    DrawMenu2DSprite(wep_tex, CRect_i_(x + 1, y + 2, size, size), src, 0, 0, 0, (alpha * 80) >> 7);
-    DrawMenu2DSprite(wep_tex, CRect_i_(x, y, size, size), src, 0x80, 0x80, 0x80, alpha);
+    const detail::ScopedCanvasFilter nearest(canvas, node::TextureFilter::Nearest);
+    const int                        src_y = filled ? 0x10A : 0xE0;
+    const CRect_i_                   src(0xD4, src_y, 0x2A, 0x2A);
+    detail::SpriteColoured(canvas, wep_tex, CRect_i_(x + 1, y + 2, size, size), src, 0, 0, 0, static_cast<unsigned char>((alpha * 80) >> 7));
+    detail::SpriteColoured(canvas, wep_tex, CRect_i_(x, y, size, size), src, 0x80, 0x80, 0x80, static_cast<unsigned char>(alpha));
 }
 
 bool ItemIcon::Draw(int item_no, int x, int y, int size, int alpha, bool drop_shadow, bool with_socket) {
+    bool drawn = false;
+    detail::OnOwnCanvas([&](node::Canvas &canvas) { drawn = Draw(canvas, item_no, x, y, size, alpha, drop_shadow, with_socket); });
+    return drawn;
+}
+
+bool ItemIcon::Draw(node::Canvas &canvas, int item_no, int x, int y, int size, int alpha, bool drop_shadow, bool with_socket) {
     if (item_no <= 0 || size <= 0) {
         return false;
     }
 
     if (with_socket) {
-        DrawSocket(x - 2, y - 2, size + 4, false, alpha);
+        DrawSocket(canvas, x - 2, y - 2, size + 4, false, alpha);
     }
 
     COM_ITEM_INFO *info = GetCommonItemInfo(item_no);
@@ -70,12 +82,13 @@ bool ItemIcon::Draw(int item_no, int x, int y, int size, int alpha, bool drop_sh
     }
 
     setbilinear(0);
-    const CRect_i_ source(u + 1, v + 1, 30, 30);
+    const detail::ScopedCanvasFilter nearest(canvas, node::TextureFilter::Nearest);
+    const CRect_i_                   source(u + 1, v + 1, 30, 30);
 
     if (drop_shadow) {
-        DrawMenu2DSprite(texture, CRect_i_(x + 2, y + 1, size, size), source, 0, 0, 0, (alpha * 0x50) >> 7);
+        detail::SpriteColoured(canvas, texture, CRect_i_(x + 2, y + 1, size, size), source, 0, 0, 0, static_cast<unsigned char>((alpha * 0x50) >> 7));
     }
-    DrawMenu2DSprite(texture, CRect_i_(x, y, size, size), source, alpha);
+    detail::Sprite(canvas, texture, CRect_i_(x, y, size, size), source, static_cast<unsigned char>(alpha));
 
     return true;
 }
@@ -392,6 +405,10 @@ void Cursor::ClearPointer() {
 }
 
 void Cursor::Draw(int alpha) {
+    detail::OnOwnCanvas([&](node::Canvas &canvas) { Draw(canvas, alpha); });
+}
+
+void Cursor::Draw(node::Canvas &canvas, int alpha) {
     m_texture = detail::GetWhitePixelTex();
     if (m_texture == nullptr) {
         return;
@@ -417,18 +434,28 @@ void Cursor::Draw(int alpha) {
     m_anim_count = (m_anim_count + 1) % 0x107AC0;
 
     setbilinear(0);
-    const CRect_i_ uv(0x60, 0x60, 0x20, 0x20);
-    const CRect_i_ shadow_rect(static_cast<int>(hand_x + 5.0f), static_cast<int>(hand_y + 3.0f), 0x20, 0x20);
-    const CRect_i_ screen_rect(static_cast<int>(hand_x), static_cast<int>(hand_y), 0x20, 0x20);
+    const detail::ScopedCanvasFilter nearest(canvas, node::TextureFilter::Nearest);
+    const CRect_i_                   uv(0x60, 0x60, 0x20, 0x20);
+    const CRect_i_                   shadow_rect(static_cast<int>(hand_x + 5.0f), static_cast<int>(hand_y + 3.0f), 0x20, 0x20);
+    const CRect_i_                   screen_rect(static_cast<int>(hand_x), static_cast<int>(hand_y), 0x20, 0x20);
 
-    DrawMenu2DSprite(m_texture, shadow_rect, uv, 0, 0, 0, (alpha * 100) >> 7);
-    DrawMenu2DSprite(m_texture, screen_rect, uv, alpha);
+    detail::SpriteColoured(canvas, m_texture, shadow_rect, uv, 0, 0, 0, static_cast<unsigned char>((alpha * 100) >> 7));
+    detail::Sprite(canvas, m_texture, screen_rect, uv, static_cast<unsigned char>(alpha));
 }
 
 Brackets::Brackets() : m_texture(TexManager.GetTexture(const_cast<char *>("option2"), -1)) {}
 
 void Brackets::Draw(int left, int right, int top, int bottom, int alpha) {
+    detail::OnOwnCanvas([&](node::Canvas &canvas) { Draw(canvas, Rect(left, top, right - left, bottom - top), alpha); });
+}
+
+void Brackets::Draw(node::Canvas &canvas, const Rect &box, int alpha) {
+    const int left = box.Left();
+    const int right = box.Right();
+    const int top = box.Top();
+    const int bottom = box.Bottom();
     setbilinear(0);
+    const detail::ScopedCanvasFilter nearest(canvas, node::TextureFilter::Nearest);
     m_texture = TexManager.GetTexture(const_cast<char *>("option2"), -1);
     if (m_texture != nullptr) {
         constexpr int   bracket_beats = 30;
@@ -444,11 +471,12 @@ void Brackets::Draw(int left, int right, int top, int bottom, int alpha) {
 
         constexpr int corner_width = 12;
         constexpr int corner_height = 8;
+        const auto    a = static_cast<unsigned char>(alpha);
 
-        DrawMenu2DSprite(m_texture, CRect_i_(x0, y0, corner_width, corner_height), CRect_i_(0xB2, 0xF8, 16, 16), alpha);
-        DrawMenu2DSprite(m_texture, CRect_i_(x1 - corner_width, y0, corner_width, corner_height), CRect_i_(0xC2, 0xF8, 16, 16), alpha);
-        DrawMenu2DSprite(m_texture, CRect_i_(x0, y1 - corner_height, corner_width, corner_height), CRect_i_(0xB2, 0x108, 16, 16), alpha);
-        DrawMenu2DSprite(m_texture, CRect_i_(x1 - corner_width, y1 - corner_height, corner_width, corner_height), CRect_i_(0xC2, 0x108, 16, 16), alpha);
+        detail::Sprite(canvas, m_texture, CRect_i_(x0, y0, corner_width, corner_height), CRect_i_(0xB2, 0xF8, 16, 16), a);
+        detail::Sprite(canvas, m_texture, CRect_i_(x1 - corner_width, y0, corner_width, corner_height), CRect_i_(0xC2, 0xF8, 16, 16), a);
+        detail::Sprite(canvas, m_texture, CRect_i_(x0, y1 - corner_height, corner_width, corner_height), CRect_i_(0xB2, 0x108, 16, 16), a);
+        detail::Sprite(canvas, m_texture, CRect_i_(x1 - corner_width, y1 - corner_height, corner_width, corner_height), CRect_i_(0xC2, 0x108, 16, 16), a);
         return;
     }
 
@@ -456,7 +484,7 @@ void Brackets::Draw(int left, int right, int top, int bottom, int alpha) {
     if (StayTex != nullptr) {
         const int box_w = std::max(16, right - left);
         const int box_h = std::max(16, bottom - top);
-        DrawMenuWaku(left - 14, top - 6, box_w + 12, box_h - 4, 0, StayTex, alpha);
+        detail::DrawTreeOn(canvas, [&](node::Control &parent) { AddMenuWaku(parent, left - 14, top - 6, box_w + 12, box_h - 4, 0, StayTex, alpha); });
     }
 }
 
@@ -474,6 +502,10 @@ void ScrollBar::Update(bool moved) {
 }
 
 void ScrollBar::Draw(int x, int top_y, int height, int total_rows, int visible_rows, int first_row, int alpha) {
+    detail::OnOwnCanvas([&](node::Canvas &canvas) { Draw(canvas, x, top_y, height, total_rows, visible_rows, first_row, alpha); });
+}
+
+void ScrollBar::Draw(node::Canvas &canvas, int x, int top_y, int height, int total_rows, int visible_rows, int first_row, int alpha) {
     if (total_rows <= visible_rows || alpha <= 0) {
         return;
     }
@@ -492,28 +524,33 @@ void ScrollBar::Draw(int x, int top_y, int height, int total_rows, int visible_r
     const int thumb_height = std::max(12, track_height * visible_rows / total_rows);
     const int thumb_y = track_top + (track_height - thumb_height) * first_row / (total_rows - visible_rows);
 
+    const auto a = static_cast<unsigned char>(cur_alpha);
     if (m_track_tex != nullptr) {
-        DrawMenu2DSprite(m_track_tex, CRect_i_(x, track_top, 8, track_height), CRect_i_(22, 22, 16, 20), cur_alpha);
+        detail::Sprite(canvas, m_track_tex, CRect_i_(x, track_top, 8, track_height), CRect_i_(22, 22, 16, 20), a);
     } else if (CTexture *gaiji_tex = detail::GetWhitePixelTex()) {
-        DrawMenu2DSprite(gaiji_tex, CRect_i_(x, track_top, 8, track_height), CRect_i_(0x6A, 0x6E, 1, 1), 25, 28, 30, cur_alpha);
+        detail::SpriteColoured(canvas, gaiji_tex, CRect_i_(x, track_top, 8, track_height), CRect_i_(0x6A, 0x6E, 1, 1), 25, 28, 30, a);
     }
 
     if (m_thumb_tex != nullptr) {
-        DrawMenu2DSprite(m_thumb_tex, CRect_i_(x, thumb_y, 8, thumb_height), CRect_i_(140, 280, 24, 32), cur_alpha);
-        DrawMenu2DSprite(m_thumb_tex, CRect_i_(x - 4, top_y - 4, 16, 16), CRect_i_(452, 136, 24, 24), cur_alpha);
-        DrawMenu2DSprite(m_thumb_tex, CRect_i_(x - 4, track_top + track_height + 2, 16, 16), CRect_i_(452, 164, 24, 24), cur_alpha);
+        detail::Sprite(canvas, m_thumb_tex, CRect_i_(x, thumb_y, 8, thumb_height), CRect_i_(140, 280, 24, 32), a);
+        detail::Sprite(canvas, m_thumb_tex, CRect_i_(x - 4, top_y - 4, 16, 16), CRect_i_(452, 136, 24, 24), a);
+        detail::Sprite(canvas, m_thumb_tex, CRect_i_(x - 4, track_top + track_height + 2, 16, 16), CRect_i_(452, 164, 24, 24), a);
     } else if (CTexture *gaiji_tex = detail::GetWhitePixelTex()) {
         // Screens without the options menu's pictures loaded (the Georama menu) still show where the list is.
-        DrawMenu2DSprite(gaiji_tex, CRect_i_(x + 1, thumb_y, 6, thumb_height), CRect_i_(0x6A, 0x6E, 1, 1), 96, 88, 72, cur_alpha);
+        detail::SpriteColoured(canvas, gaiji_tex, CRect_i_(x + 1, thumb_y, 6, thumb_height), CRect_i_(0x6A, 0x6E, 1, 1), 96, 88, 72, a);
     }
 }
 
 void ProgressBar::Draw(const Rect &box, float progress, std::string_view text,
                        const ProgressBarStyle &style, int alpha) {
+    detail::OnOwnCanvas([&](node::Canvas &canvas) { Draw(canvas, box, progress, text, style, alpha); });
+}
+
+void ProgressBar::Draw(node::Canvas &canvas, const Rect &box, float progress, std::string_view text, const ProgressBarStyle &style, int alpha) {
     const float clamped = std::clamp(progress, 0.0f, 1.0f);
     const bool  complete = (clamped >= 1.0f);
 
-    TrackerWindow::DrawIndentation(box, true, alpha);
+    TrackerWindow::DrawIndentation(canvas, box, true, alpha);
 
     const int max_fill_w = std::max(0, box.w - 6);
     const int fill_w = static_cast<int>(std::round(clamped * static_cast<float>(max_fill_w)));
@@ -528,14 +565,16 @@ void ProgressBar::Draw(const Rect &box, float progress, std::string_view text,
                 color.b = static_cast<u8>((color.b * 3) / 4);
                 color.a = static_cast<u8>((alpha * 96) >> 7);
             }
-            CRect_i_ fill_rect(box.x + 3, box.y + 3, fill_w, box.h - 6);
-            DrawMenuColorGradation(fill_rect, &grad.colors[0], &grad.colors[1], &grad.colors[2], &grad.colors[3]);
+            const CRect_i_ fill_rect(box.x + 3, box.y + 3, fill_w, box.h - 6);
+            detail::DrawTreeOn(canvas, [&](node::Control &parent) {
+                AddMenuGradation(parent, fill_rect, grad.colors[0], grad.colors[1], grad.colors[2], grad.colors[3]);
+            });
         }
 
         if (CTexture *tex = detail::GetWhitePixelTex()) {
             const CRect_i_ uv_white(0x6A, 0x6E, 1, 1);
-            DrawMenu2DSprite(tex, CRect_i_(box.x + 3, box.y + 3, fill_w, 1), uv_white, 0, 0, 0, (alpha * 55) >> 7);
-            DrawMenu2DSprite(tex, CRect_i_(box.x + 3, box.y + 4, fill_w, 1), uv_white, 0, 0, 0, (alpha * 25) >> 7);
+            detail::SpriteColoured(canvas, tex, CRect_i_(box.x + 3, box.y + 3, fill_w, 1), uv_white, 0, 0, 0, static_cast<unsigned char>((alpha * 55) >> 7));
+            detail::SpriteColoured(canvas, tex, CRect_i_(box.x + 3, box.y + 4, fill_w, 1), uv_white, 0, 0, 0, static_cast<unsigned char>((alpha * 25) >> 7));
         }
     }
 

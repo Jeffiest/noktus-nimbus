@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "menu_tree.hpp"
 #include "text/caption_text.hpp"
 #include "ui/framework/internal.hpp"
 #include "ui/framework/surfaces.hpp"
@@ -70,7 +71,7 @@ std::shared_ptr<const Theme> PortScreenTheme() {
     return theme;
 }
 
-void RetailWindowBox::Draw(Canvas &, const Rect2 &rect, const Color &modulate) const {
+void RetailWindowBox::Draw(Canvas &canvas, const Rect2 &rect, const Color &modulate) const {
     const int alpha = GameAlpha(modulate);
     if (alpha <= 0) {
         return;
@@ -78,26 +79,27 @@ void RetailWindowBox::Draw(Canvas &, const Rect2 &rect, const Color &modulate) c
     if (ready_text_first) {
         game::MenuTextureReload(detail::kMessageTextureBlock);
     }
-    TrackerWindow::Draw(IntRect(rect), alpha, preset);
+    const Rect box = IntRect(rect);
+    TrackerWindow::Draw(canvas, box.x, box.y, box.w, box.h, alpha, preset);
 }
 
-void StoneBanner::Draw(Canvas &, const Color &modulate) const {
+void StoneBanner::Draw(Canvas &canvas, const Color &modulate) const {
     const int alpha = GameAlpha(modulate);
     if (alpha > 0) {
-        TrackerWindow::DrawStoneBanner(IntRect(GetRect()), alpha, brightness, title, title_style);
+        TrackerWindow::DrawStoneBanner(canvas, IntRect(GetRect()), alpha, brightness, title, title_style);
     }
 }
 
-void RetailDivider::Draw(Canvas &, const Color &modulate) const {
+void RetailDivider::Draw(Canvas &canvas, const Color &modulate) const {
     const int  alpha = GameAlpha(modulate);
     const Rect rect = IntRect(GetRect());
     if (alpha <= 0) {
         return;
     }
     if (vertical) {
-        Divider::DrawVertical(rect.x, rect.y, rect.y + rect.h, alpha);
+        Divider::DrawVertical(canvas, rect.x, rect.y, rect.y + rect.h, alpha);
     } else {
-        Divider::DrawHorizontal(rect.x, rect.x + rect.w, rect.y, alpha);
+        Divider::DrawHorizontal(canvas, rect.x, rect.x + rect.w, rect.y, alpha);
     }
 }
 
@@ -156,24 +158,27 @@ void RetailList::LayoutChildren() {
     }
 }
 
-void RetailList::DrawOver(Canvas &, const Color &modulate) const {
+void RetailList::DrawOver(Canvas &canvas, const Color &modulate) const {
     const int alpha = GameAlpha(modulate);
     if (alpha > 0) {
-        m_list.Draw(Count(), {}, alpha);
+        m_list.Draw(canvas, Count(), {}, alpha);
     }
 }
 
-void RetailStayFrame::Draw(Canvas &, const Rect2 &rect, const Color &modulate) const {
+void RetailStayFrame::Draw(Canvas &canvas, const Rect2 &rect, const Color &modulate) const {
     const int alpha = GameAlpha(modulate);
     if (alpha <= 0) {
         return;
     }
     const Rect frame = IntRect({rect.x - grow.left, rect.y - grow.top, rect.w + grow.left + grow.right, rect.h + grow.top + grow.bottom});
     game::setbilinear(0);
+    const detail::ScopedCanvasFilter nearest(canvas, TextureFilter::Nearest);
     game::MenuTextureReload(game::BtlMenuReadBlock);
     game::StayTex = detail::FindMenuTexture("stayframe", game::StayTex);
     if (game::StayTex != nullptr) {
-        game::DrawMenuWaku(static_cast<float>(frame.x), static_cast<float>(frame.y), frame.w, frame.h, 0, game::StayTex, alpha);
+        detail::DrawTreeOn(canvas, [&](Control &parent) {
+            game::AddMenuWaku(parent, static_cast<float>(frame.x), static_cast<float>(frame.y), frame.w, frame.h, 0, game::StayTex, alpha);
+        });
     }
 }
 
@@ -184,7 +189,7 @@ void PlateButton::Draw(Canvas &canvas, const Color &modulate) const {
     }
     ButtonStyle drawn = style;
     drawn.pressed = lit;
-    BevelButton::Draw(IntRect(GetRect()), text, drawn, alpha);
+    BevelButton::Draw(canvas, IntRect(GetRect()), text, drawn, alpha);
     if (HasFocus()) {
         if (const std::shared_ptr<const StyleBox> focus = ThemeStyleBox("focus")) {
             focus->Draw(canvas, GetRect(), modulate);
@@ -208,13 +213,13 @@ void ItemLabel::Draw(Canvas &canvas, const Color &modulate) const {
     if (alpha <= 0) {
         return;
     }
-    const bool icon = item_no >= 0 && ItemIcon::Draw(item_no, static_cast<int>(rect.x + icon_offset.x), static_cast<int>(rect.y + icon_offset.y),
-                                                     static_cast<int>(icon_size), alpha);
+    const bool icon = item_no >= 0 && ItemIcon::Draw(canvas, item_no, static_cast<int>(rect.x + icon_offset.x),
+                                                     static_cast<int>(rect.y + icon_offset.y), static_cast<int>(icon_size), alpha);
     const float indent = icon ? text_indent : 0.0f;
     Shaped().Draw(canvas, {rect.x + indent, rect.y, std::max(0.0f, rect.w - indent), rect.h}, HAlign::Left, VAlign::Top, modulate);
 }
 
-void RetailScrollBar::Draw(Canvas &, const Color &modulate) const {
+void RetailScrollBar::Draw(Canvas &canvas, const Color &modulate) const {
     const int  alpha = GameAlpha(modulate);
     const Rect rect = IntRect(GetRect());
     if (alpha <= 0) {
@@ -223,17 +228,17 @@ void RetailScrollBar::Draw(Canvas &, const Color &modulate) const {
     if (ready_block >= 0) {
         game::MenuTextureReload(ready_block);
     }
-    m_bar.Draw(rect.x, rect.y, rect.h, total, shown, first, alpha);
+    m_bar.Draw(canvas, rect.x, rect.y, rect.h, total, shown, first, alpha);
 }
 
-void RetailProgressBar::Draw(Canvas &, const Color &modulate) const {
+void RetailProgressBar::Draw(Canvas &canvas, const Color &modulate) const {
     const int alpha = GameAlpha(modulate);
     if (alpha > 0) {
-        ui::ProgressBar::Draw(IntRect(GetRect()), progress, text, style, alpha);
+        ui::ProgressBar::Draw(canvas, IntRect(GetRect()), progress, text, style, alpha);
     }
 }
 
-void RetailBrackets::Draw(Canvas &, const Color &modulate) const {
+void RetailBrackets::Draw(Canvas &canvas, const Color &modulate) const {
     const int alpha = GameAlpha(modulate);
     if (alpha <= 0) {
         return;
@@ -241,18 +246,18 @@ void RetailBrackets::Draw(Canvas &, const Color &modulate) const {
     if (ready_block >= 0) {
         game::MenuTextureReload(ready_block);
     }
-    (m_kept != nullptr ? *m_kept : m_own).Draw(IntRect(GetRect()), alpha);
+    (m_kept != nullptr ? *m_kept : m_own).Draw(canvas, IntRect(GetRect()), alpha);
 }
 
-void RetailTabPlate::Draw(Canvas &, const Color &modulate) const {
+void RetailTabPlate::Draw(Canvas &canvas, const Color &modulate) const {
     const int  alpha = GameAlpha(modulate);
     const Rect rect = IntRect(GetRect());
     if (alpha > 0) {
-        TabPlate::Draw(rect.x, rect.x + rect.w, rect.y, alpha);
+        TabPlate::Draw(canvas, rect.x, rect.x + rect.w, rect.y, alpha);
     }
 }
 
-void MenuHand::Draw(Canvas &, const Color &modulate) const {
+void MenuHand::Draw(Canvas &canvas, const Color &modulate) const {
     const Control *focused = target != nullptr ? target : GetRoot() != nullptr ? GetRoot()->Focused() : nullptr;
     const int      alpha = GameAlpha(modulate);
     if ((focused == nullptr && !point) || alpha <= 0) {
@@ -268,11 +273,11 @@ void MenuHand::Draw(Canvas &, const Color &modulate) const {
     }
     if (point) {
         cursor.PointAt(point->x, point->y);
-        cursor.Draw(alpha);
+        cursor.Draw(canvas, alpha);
         return;
     }
     cursor.SetTarget(focused->GetRect().x + offset.x, focused->GetRect().y + offset.y);
-    cursor.Draw(alpha);
+    cursor.Draw(canvas, alpha);
 }
 
 void CaptionTitle::Draw(Canvas &canvas, const Color &modulate) const {

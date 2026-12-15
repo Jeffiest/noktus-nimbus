@@ -14,6 +14,7 @@
 #include "data/data_read.hpp"
 #include "dataread.hpp"
 #include "localize/localize.hpp"
+#include "menu_tree.hpp"
 #include "platform/png_image.hpp"
 #include "render/texture_registry.hpp"
 #include "render/types.hpp"
@@ -504,15 +505,19 @@ CTexture *GetProceduralWindowTex(int width_px, int height_px, WindowPreset prese
 } // namespace
 
 void TrackerWindow::Draw(int x, int y, int width_px, int height_px, int alpha, WindowPreset preset) {
+    detail::OnOwnCanvas([&](node::Canvas &canvas) { Draw(canvas, x, y, width_px, height_px, alpha, preset); });
+}
+
+void TrackerWindow::Draw(node::Canvas &canvas, int x, int y, int width_px, int height_px, int alpha, WindowPreset preset) {
     if (preset == WindowPreset::None || width_px <= 0 || height_px <= 0 || alpha <= 0) {
         return;
     }
     if (preset == WindowPreset::DarkTranslucent) {
-        HelpBox::Draw(x, y, width_px, height_px, alpha);
+        HelpBox::Draw(canvas, x, y, width_px, height_px, alpha);
         return;
     }
     if (preset == WindowPreset::Recessed) {
-        DrawIndentation(Rect(x, y, width_px, height_px), true, alpha);
+        DrawIndentation(canvas, Rect(x, y, width_px, height_px), true, alpha);
         return;
     }
 
@@ -522,18 +527,20 @@ void TrackerWindow::Draw(int x, int y, int width_px, int height_px, int alpha, W
     if (surface == nullptr) {
         const float w = std::max(0.0f, (width_px - 28) / 16.0f);
         const float h = std::max(0.0f, (height_px - 76) / 16.0f);
-        MenuHelpWinDraw(x, y, w, h, alpha);
+        detail::DrawTreeOn(canvas, [&](node::Control &parent) { AddMenuHelpWin(parent, x, y, w, h, alpha); });
         return;
     }
 
     setbilinear(0);
-    DrawMenu2DSprite(surface,
-                     CRect_i_(x, y, width_px, height_px),
-                     CRect_i_(0, 0, width_px, height_px),
-                     alpha);
+    const detail::ScopedCanvasFilter nearest(canvas, node::TextureFilter::Nearest);
+    detail::Sprite(canvas, surface, CRect_i_(x, y, width_px, height_px), CRect_i_(0, 0, width_px, height_px), static_cast<unsigned char>(alpha));
 }
 
 void TrackerWindow::DrawIndentation(const Rect &box, bool dark_variant, int alpha) {
+    detail::OnOwnCanvas([&](node::Canvas &canvas) { DrawIndentation(canvas, box, dark_variant, alpha); });
+}
+
+void TrackerWindow::DrawIndentation(node::Canvas &canvas, const Rect &box, bool dark_variant, int alpha) {
     if (box.Empty() || alpha <= 0) {
         return;
     }
@@ -548,15 +555,15 @@ void TrackerWindow::DrawIndentation(const Rect &box, bool dark_variant, int alph
     const int mid_shadow_a = (alpha * (dark_variant ? 75 : 52)) >> 7;
     const int floor_a = (alpha * (dark_variant ? 56 : 36)) >> 7;
 
-    detail::DrawRoundedRect(tex, box.x + 1, box.y + 1, box.w, box.h, 255, 248, 230, rim_light_a, true);
-    detail::DrawRoundedRect(tex, box.x, box.y, box.w - 1, box.h - 1, 0, 0, 0, rim_shadow_a, true);
+    detail::DrawRoundedRect(canvas, tex, box.x + 1, box.y + 1, box.w, box.h, 255, 248, 230, rim_light_a, true);
+    detail::DrawRoundedRect(canvas, tex, box.x, box.y, box.w - 1, box.h - 1, 0, 0, 0, rim_shadow_a, true);
 
     if (box.w > 4 && box.h > 4) {
-        detail::DrawRoundedRect(tex, box.x + 1, box.y + 1, box.w - 2, box.h - 2, 0, 0, 0, mid_shadow_a, true);
+        detail::DrawRoundedRect(canvas, tex, box.x + 1, box.y + 1, box.w - 2, box.h - 2, 0, 0, 0, mid_shadow_a, true);
     }
 
     if (box.w > 6 && box.h > 6) {
-        detail::DrawRoundedRect(tex, box.x + 2, box.y + 2, box.w - 3, box.h - 3, 0, 0, 0, floor_a, false);
+        detail::DrawRoundedRect(canvas, tex, box.x + 2, box.y + 2, box.w - 3, box.h - 3, 0, 0, 0, floor_a, false);
     }
 }
 
@@ -609,28 +616,35 @@ void TrackerWindow::ReleaseStoneBanner() {
 
 void TrackerWindow::DrawStoneBanner(const Rect &box, int alpha, int brightness,
                                     std::string_view title, const TextStyle &title_style) {
+    detail::OnOwnCanvas([&](node::Canvas &canvas) { DrawStoneBanner(canvas, box, alpha, brightness, title, title_style); });
+}
+
+void TrackerWindow::DrawStoneBanner(node::Canvas &canvas, const Rect &box, int alpha, int brightness, std::string_view title,
+                                    const TextStyle &title_style) {
     if (box.Empty() || alpha <= 0) {
         return;
     }
 
     CTexture *wep_tex = detail::GetWepStatusTex();
     if (wep_tex == nullptr) {
-        DrawIndentation(box, false, alpha);
+        DrawIndentation(canvas, box, false, alpha);
     } else {
         setbilinear(0);
+        const detail::ScopedCanvasFilter nearest(canvas, node::TextureFilter::Nearest);
+        const auto                       bright = static_cast<unsigned char>(brightness);
+        const auto                       a = static_cast<unsigned char>(alpha);
         const int left_w = std::min(40, box.w / 3);
         const int right_w = std::min(32, box.w / 3);
         const int mid_w = std::max(0, box.w - left_w - right_w);
 
-        DrawMenu2DSprite(wep_tex, CRect_i_(box.x, box.y, left_w, box.h),
-                         CRect_i_(0xE0, 0x1A8, 0x28, 0x20), brightness, brightness, brightness, alpha);
+        detail::SpriteColoured(canvas, wep_tex, CRect_i_(box.x, box.y, left_w, box.h), CRect_i_(0xE0, 0x1A8, 0x28, 0x20), bright, bright, bright, a);
         if (mid_w > 0) {
-            DrawMenu2DSprite(wep_tex, CRect_i_(box.x + left_w, box.y, mid_w, box.h),
-                             CRect_i_(0x108, 0x1A8, 0x78, 0x20), brightness, brightness, brightness, alpha);
+            detail::SpriteColoured(canvas, wep_tex, CRect_i_(box.x + left_w, box.y, mid_w, box.h), CRect_i_(0x108, 0x1A8, 0x78, 0x20), bright, bright,
+                                   bright, a);
         }
         if (right_w > 0) {
-            DrawMenu2DSprite(wep_tex, CRect_i_(box.x + left_w + mid_w, box.y, right_w, box.h),
-                             CRect_i_(0xD4, 0x1D4, 0x20, 0x20), brightness, brightness, brightness, alpha);
+            detail::SpriteColoured(canvas, wep_tex, CRect_i_(box.x + left_w + mid_w, box.y, right_w, box.h), CRect_i_(0xD4, 0x1D4, 0x20, 0x20),
+                                   bright, bright, bright, a);
         }
     }
 
@@ -642,11 +656,16 @@ void TrackerWindow::DrawStoneBanner(const Rect &box, int alpha, int brightness,
 }
 
 void HelpBox::Draw(int x, int y, int width_px, int height_px, int alpha) {
+    detail::OnOwnCanvas([&](node::Canvas &canvas) { Draw(canvas, x, y, width_px, height_px, alpha); });
+}
+
+void HelpBox::Draw(node::Canvas &canvas, int x, int y, int width_px, int height_px, int alpha) {
     setbilinear(0);
+    const detail::ScopedCanvasFilter nearest(canvas, node::TextureFilter::Nearest);
     MenuTextureReload(BtlMenuReadBlock);
     const float w = std::max(0.0f, (width_px - 48) / 16.0f);
     const float h = std::max(0.0f, (height_px - 44) / 16.0f);
-    MenuHelpWinDraw(x, y, w, h, alpha);
+    detail::DrawTreeOn(canvas, [&](node::Control &parent) { AddMenuHelpWin(parent, x, y, w, h, alpha); });
 }
 
 void HelpBox::DrawTitled(int box_x, int bottom_y, int box_w, int text_offset_x,
@@ -684,38 +703,56 @@ void HelpBox::DrawTitled(int box_x, int bottom_y, int box_w, int text_offset_x,
 }
 
 void TabPlate::Draw(int left, int right, int y, int alpha) {
+    detail::OnOwnCanvas([&](node::Canvas &canvas) { Draw(canvas, left, right, y, alpha); });
+}
+
+void TabPlate::Draw(node::Canvas &canvas, int left, int right, int y, int alpha) {
     constexpr int plate_side = 24;
     constexpr int plate_height = 44;
     const float   middle = std::max(0.0f, static_cast<float>(right - left + 28 - 2 * plate_side) / 16.0f);
-    MenuHelpWinDraw(left - 14, y - (plate_height - 20) / 2, middle, 0.0f, alpha);
+    detail::DrawTreeOn(canvas, [&](node::Control &parent) { AddMenuHelpWin(parent, left - 14, y - (plate_height - 20) / 2, middle, 0.0f, alpha); });
 }
 
 void Divider::DrawVertical(int x, int top_y, int bottom_y, int alpha) {
+    detail::OnOwnCanvas([&](node::Canvas &canvas) { DrawVertical(canvas, x, top_y, bottom_y, alpha); });
+}
+
+void Divider::DrawHorizontal(int left_x, int right_x, int y, int alpha) {
+    detail::OnOwnCanvas([&](node::Canvas &canvas) { DrawHorizontal(canvas, left_x, right_x, y, alpha); });
+}
+
+void Divider::DrawVertical(node::Canvas &canvas, int x, int top_y, int bottom_y, int alpha) {
     CTexture *tex = detail::GetWhitePixelTex();
     if (tex == nullptr || bottom_y <= top_y) {
         return;
     }
     const CRect_i_ uv_white(0x6A, 0x6E, 1, 1);
     const int      h = bottom_y - top_y;
+    const auto     shade = [&](const CRect_i_ &dest, unsigned char r, unsigned char g, unsigned char b, int part) {
+        detail::SpriteColoured(canvas, tex, dest, uv_white, r, g, b, static_cast<unsigned char>((alpha * part) >> 7));
+    };
 
-    DrawMenu2DSprite(tex, CRect_i_(x - 1, top_y, 1, h), uv_white, 0, 0, 0, (alpha * 50) >> 7);
-    DrawMenu2DSprite(tex, CRect_i_(x, top_y, 1, h), uv_white, 0, 0, 0, (alpha * 95) >> 7);
-    DrawMenu2DSprite(tex, CRect_i_(x + 1, top_y, 1, h), uv_white, 0, 0, 0, (alpha * 65) >> 7);
-    DrawMenu2DSprite(tex, CRect_i_(x + 2, top_y + 1, 1, h - 1), uv_white, 255, 248, 230, (alpha * 48) >> 7);
+    shade(CRect_i_(x - 1, top_y, 1, h), 0, 0, 0, 50);
+    shade(CRect_i_(x, top_y, 1, h), 0, 0, 0, 95);
+    shade(CRect_i_(x + 1, top_y, 1, h), 0, 0, 0, 65);
+    shade(CRect_i_(x + 2, top_y + 1, 1, h - 1), 255, 248, 230, 48);
 }
 
-void Divider::DrawHorizontal(int left_x, int right_x, int y, int alpha) {
+void Divider::DrawHorizontal(node::Canvas &canvas, int left_x, int right_x, int y, int alpha) {
     CTexture *tex = detail::GetWhitePixelTex();
     if (tex == nullptr || right_x <= left_x) {
         return;
     }
     const CRect_i_ uv_white(0x6A, 0x6E, 1, 1);
     const int      w = right_x - left_x;
+    const auto     shade = [&](const CRect_i_ &dest, unsigned char r, unsigned char g, unsigned char b, int part) {
+        detail::SpriteColoured(canvas, tex, dest, uv_white, r, g, b, static_cast<unsigned char>((alpha * part) >> 7));
+    };
 
-    DrawMenu2DSprite(tex, CRect_i_(left_x, y - 1, w, 1), uv_white, 0, 0, 0, (alpha * 50) >> 7);
-    DrawMenu2DSprite(tex, CRect_i_(left_x, y, w, 1), uv_white, 0, 0, 0, (alpha * 95) >> 7);
-    DrawMenu2DSprite(tex, CRect_i_(left_x, y + 1, w, 1), uv_white, 0, 0, 0, (alpha * 65) >> 7);
-    DrawMenu2DSprite(tex, CRect_i_(left_x + 1, y + 2, w - 1, 1), uv_white, 255, 248, 230, (alpha * 48) >> 7);
+    shade(CRect_i_(left_x, y - 1, w, 1), 0, 0, 0, 50);
+    shade(CRect_i_(left_x, y, w, 1), 0, 0, 0, 95);
+    shade(CRect_i_(left_x, y + 1, w, 1), 0, 0, 0, 65);
+    shade(CRect_i_(left_x + 1, y + 2, w - 1, 1), 255, 248, 230, 48);
 }
 
 } // namespace dc::ui

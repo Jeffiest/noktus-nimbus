@@ -6,6 +6,10 @@
 #include "ui/framework/text.hpp"
 #include "ui/framework/types.hpp"
 
+namespace dc::ui::node {
+class Canvas;
+}
+
 namespace dc::ui {
 
 /**
@@ -87,6 +91,9 @@ public:
      */
     static void Draw(const Rect &box, std::string_view text,
                      const ButtonStyle &style = {}, int alpha = 0x80);
+
+    /** As Draw, on a canvas (its words still drawn as text is). */
+    static void Draw(node::Canvas &canvas, const Rect &box, std::string_view text, const ButtonStyle &style, int alpha);
 
     /**
      * Draws a beveled button at (x, y) with explicit dimensions, preset, and font weight.

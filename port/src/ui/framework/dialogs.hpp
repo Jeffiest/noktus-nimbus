@@ -10,6 +10,10 @@
 #include "ui/framework/types.hpp"
 #include "ui/framework/widgets.hpp"
 
+namespace dc::ui::node {
+class Canvas;
+}
+
 namespace dc::ui {
 
 /**
@@ -229,6 +233,9 @@ public:
      * Draws all visible rows, the scrollbar, selection brackets, and the hand cursor.
      */
     void Draw(int total_items, const RowDrawFn &draw_row, int alpha = 0x80);
+
+    /** As Draw, its scroll bar, brackets and hand on a canvas (each row as draw_row draws it). */
+    void Draw(node::Canvas &canvas, int total_items, const RowDrawFn &draw_row, int alpha);
 
     /**
      * Returns a mutable reference to the list's hand cursor.

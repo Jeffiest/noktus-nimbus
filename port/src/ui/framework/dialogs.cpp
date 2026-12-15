@@ -400,6 +400,10 @@ bool ListView::HandleInput(int                             total_items,
 }
 
 void ListView::Draw(int total_items, const RowDrawFn &draw_row, int alpha) {
+    detail::OnOwnCanvas([&](node::Canvas &canvas) { Draw(canvas, total_items, draw_row, alpha); });
+}
+
+void ListView::Draw(node::Canvas &canvas, int total_items, const RowDrawFn &draw_row, int alpha) {
     if (total_items <= 0 || alpha <= 0) {
         return;
     }
@@ -417,7 +421,7 @@ void ListView::Draw(int total_items, const RowDrawFn &draw_row, int alpha) {
 
     if (m_cfg.draw_scrollbar && total_items > m_cfg.visible_rows) {
         // Clear of the selection brackets, which stand bracket_pad_x outside the rows.
-        m_scrollbar.Draw(m_cfg.bounds.Right() + m_cfg.bracket_pad_x + 6, m_cfg.bounds.Top(),
+        m_scrollbar.Draw(canvas, m_cfg.bounds.Right() + m_cfg.bracket_pad_x + 6, m_cfg.bounds.Top(),
                          m_cfg.bounds.h, total_items, m_cfg.visible_rows, m_first_row, alpha);
     }
 
@@ -425,12 +429,12 @@ void ListView::Draw(int total_items, const RowDrawFn &draw_row, int alpha) {
     if (sel_slot >= 0 && sel_slot < vis) {
         const Rect sel_rect = GetVisibleRowRect(sel_slot);
         if (m_cfg.draw_brackets) {
-            m_brackets.Draw(sel_rect.Inset(-m_cfg.bracket_pad_x, -m_cfg.bracket_pad_y), alpha);
+            m_brackets.Draw(canvas, sel_rect.Inset(-m_cfg.bracket_pad_x, -m_cfg.bracket_pad_y), alpha);
         }
         if (m_cfg.draw_cursor) {
             m_cursor.SetTarget(static_cast<float>(sel_rect.x) + m_cfg.cursor_offset_x,
                                static_cast<float>(sel_rect.y) + m_cfg.cursor_offset_y);
-            m_cursor.Draw(alpha);
+            m_cursor.Draw(canvas, alpha);
         }
     }
 }
