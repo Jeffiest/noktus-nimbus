@@ -787,6 +787,15 @@
           "minItems": 2,
           "maxItems": 2
         },
+        "shade": {
+          "description": "A colour at a texture rect's left side and its right, times its modulate, shading between them; not with call.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ui_color"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
         "frame_step": {
           "description": "A strip of pictures: how far, in texels, a texture rect's region moves for each frame.",
           "type": "array",

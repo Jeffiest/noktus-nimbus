@@ -1564,6 +1564,8 @@ UI_DEFS = {
                     "digits": _numbers(4, "A sprite number's 0 in its picture, x, y, width, height in texels, the other digits after it."),
                     "overlap": {"description": "How far a sprite number's digits stand into each other, in pixels.", "type": "integer"},
                     "rows": _numbers(2, "The screen's rows a texture rect or sprite number is drawn between, top and bottom: cut at them, drawn whole when wholly outside."),
+                    "shade": {"description": "A colour at a texture rect's left side and its right, times its modulate, shading between them; not with call.",
+                              "type": "array", "items": {"$ref": "#/$defs/ui_color"}, "minItems": 2, "maxItems": 2},
                     "frame_step": _numbers(2, "A strip of pictures: how far, in texels, a texture rect's region moves for each frame."),
                     "frame": {"description": "How many frame_steps a texture rect's region is moved by.", "type": "integer"},
                     "call": {"description": "Which of retail's sprite calls a texture rect or sprite number is drawn through, as retail drew it (Canvas::DrawTextureAs).",

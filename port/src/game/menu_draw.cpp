@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <format>
 #include <map>
 #include <memory>
 #include <print>
@@ -2527,86 +2528,45 @@ void PersonalBoardMaxDraw(int num, int x, int y, CTexture *texture, int alpha) {
 
 namespace {
 
-/**
- * Draws the base layers of a personal inventory board.
- */
-void AddBoardRowBase(node::Control &parent, int x, int y, int top, int bottom, int count, CTexture *texture, int alpha) {
-    if (y < top - 39 || y > bottom - 1) {
-        return;
-    }
-
-    int v = 0x14;
-    int length = 0x28;
-    MenuTextureClip(y, v, length, top, bottom);
-    int    step = 9;
-    spRGBA upper;
-    spRGBA lower;
-    upper.r = upper.g = upper.b = 0x80;
-    lower.r = lower.g = lower.b = 0x80 - step;
-    lower.a = alpha;
-    upper.a = alpha;
-
-    for (int i = 0; i < count; i++) {
-        AddMenuSprite(parent, texture, CRect_i_(x, y, 0x28, length), CRect_i_(0x20, v, 0x28, length)).shade =
-            node::Corners::Horizontal(MenuGrey(upper.r, upper.a), MenuGrey(lower.r, lower.a));
-        upper.r = upper.g = upper.b = lower.r;
-        lower.r = lower.g = lower.b = lower.r - step;
-        step--;
-        x += 0x28;
-    }
-}
-
+// The board's rows of five cells, 40 apart, from y down, cut at top and bottom; mark 2 the weapons' board's, a line over every second row
+// between one member's and the next, 1 a line over the third alone.
 void AddBoardCells(node::Control &parent, int mark, int x, int y, int top, int bottom, CTexture *texture, int alpha) {
-    int row_y = y;
-
-    for (int row = 0; row < 26; row++) {
-        AddBoardRowBase(parent, x, row_y, top, bottom, 5, texture, alpha);
-        bool draw_mark = false;
-
-        switch (mark) {
-            case 1:
-                draw_mark = row == 2;
-                break;
-            case 2:
-                draw_mark = row % 2 == 0 && row != 0;
-                break;
-            default:
-                break;
-        }
-
-        if (draw_mark) {
-            int mark_x = x - 4;
-            int mark_y = row_y - 8;
-            int v = 0x3C;
-            int height = 0x10;
-
-            if (top <= mark_y + 0x10 && mark_y < bottom) {
-                MenuTextureClip(mark_y, v, height, top, bottom);
-                int    step = 9;
-                spRGBA left;
-                spRGBA right;
-                left.r = left.g = left.b = 0x80;
-                right.r = right.g = right.b = 0x80 - step;
-                right.a = alpha;
-                left.a = alpha;
-
-                for (int i = 0; i < 5; i++) {
-                    AddMenuSprite(parent, texture, CRect_i_(mark_x, mark_y, 0x28, height), CRect_i_(0x20, v, 0x28, height)).shade =
-                        node::Corners::Horizontal(MenuGrey(left.r, left.a), MenuGrey(right.r, right.a));
-                    left.r = left.g = left.b = right.r;
-                    right.r = right.g = right.b = right.r - step;
-                    step--;
-                    mark_x += 0x28;
-                }
+    static node::GameScreen screen("game:board_cells");
+    AddGameScreen(parent, screen, [=](node::ScreenValues &values) {
+        struct Names {
+            std::string sheet, rows, shown, line;
+        };
+        static const std::vector<Names> kRows = [] {
+            std::vector<Names> names;
+            // As many as the document repeats: room for a board 280 rows of pixels tall, where every one is 160.
+            for (int i = 0; i < 8; i++) {
+                const std::string under = std::format("rows.{}.", i);
+                names.push_back({under + "sheet", under + "rows", under + "shown", under + "line"});
             }
-        }
+            return names;
+        }();
+        const node::Vec2 cut{static_cast<float>(top), static_cast<float>(bottom)};
 
-        row_y += 0x28;
-
-        if (bottom < row_y) {
-            break;
+        // Only the rows that reach into the board: the first may be partly over its top, and one standing at its bottom shows its line alone.
+        int row = 0;
+        while (row < 26 && y + row * 0x28 < top - 39) {
+            row++;
         }
-    }
+        SetBoardPart(values, x, y + row * 0x28, texture, alpha);
+
+        std::size_t count = 0;
+        for (; row < 26 && (row == 0 || y + row * 0x28 <= bottom) && count < kRows.size(); row++) {
+            const Names &names = kRows[count++];
+            const int    row_y = y + row * 0x28;
+            const int    line_y = row_y - 8;
+            const bool   lined = (mark == 1 && row == 2) || (mark == 2 && row % 2 == 0 && row != 0);
+            values.Set(names.sheet, node::GamePicture(texture));
+            values.Set(names.rows, cut);
+            values.Set(names.shown, row_y >= top - 39 && row_y <= bottom - 1);
+            values.Set(names.line, lined && top <= line_y + 0x10 && line_y < bottom);
+        }
+        values.Set("rows", static_cast<double>(count));
+    });
 }
 
 } // namespace

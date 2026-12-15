@@ -338,6 +338,10 @@ TEST(UiSceneDocument, PartsAndBindsThatCannotBeUsedSayWhere) {
               "root.bind: binds the text of a control whose args write it");
     EXPECT_EQ(refused(R"({"id": "t:p9", "root": {"type": "texture_rect"}})"), "root: no picture") << "unless it's bound";
     EXPECT_EQ(refused(R"({"id": "t:p10", "root": {"type": "texture_rect", "bind": {"picture": "p"}}})"), "accepted");
+    EXPECT_EQ(refused(R"({"id": "t:p11", "root": {"type": "texture_rect", "picture": "retail:x", "shade": [[1, 2, 3]]}})"),
+              "root.shade: is not two colours, left and right");
+    EXPECT_EQ(refused(R"({"id": "t:p12", "root": {"type": "texture_rect", "picture": "retail:x", "call": "plain", "shade": [[1, 2, 3], [4, 5, 6]]}})"),
+              "root.shade: is drawn through a call of its own, not the one named");
     EXPECT_EQ(refused(R"({"id": "t:p7", "root": {"type": "sprite_number", "picture": "retail:x", "digits": [0, 0, 8, 8], "number": 1.5}})"),
               "root.number: is not a whole number");
     EXPECT_EQ(refused(R"({"id": "t:p4", "root": {"type": "texture_rect", "picture": "retail:x", "call": "loud"}})"),

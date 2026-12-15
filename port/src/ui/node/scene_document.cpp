@@ -634,6 +634,18 @@ struct Builder {
             if (const Json *expand = Optional(node, "expand")) {
                 picture->expand = Bool(*expand, where + ".expand");
             }
+            if (const Json *shade = Optional(node, "shade")) {
+                const auto sides = [&]() -> std::array<Color, 2> {
+                    if (!shade->is_array() || shade->size() != 2) {
+                        Fail(where + ".shade", "is not two colours, left and right");
+                    }
+                    return {ColorAt((*shade)[0], where + ".shade[0]"), ColorAt((*shade)[1], where + ".shade[1]")};
+                }();
+                if (Optional(node, "call") != nullptr) {
+                    Fail(where + ".shade", "is drawn through a call of its own, not the one named");
+                }
+                picture->shade = Corners::Horizontal(sides[0], sides[1]);
+            }
             if (const Json *call = Optional(node, "call")) {
                 picture->sprite_call = CallAt(*call, where + ".call");
             }
@@ -957,7 +969,7 @@ struct Builder {
              "max",           "value",       "vertical",  "items",        "select",   "columns",      "follow_focus", "plate",  "hand_offset",
              "disabled",      "on_pressed",  "args",     "bind",     "repeat",       "scene",    "values",   "digits",
              "overlap",       "rows",        "call",      "flip",         "number",   "frame",
-             "frame_step"},
+             "frame_step",    "shade"},
             where + ".");
         std::unique_ptr<Control> control = type == "scene" ? Part(node, where) : Make(type, where);
         if (const Json *name = Optional(node, "name")) {

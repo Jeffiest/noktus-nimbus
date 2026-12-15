@@ -8,6 +8,7 @@
 #include <array>
 #include <cmath>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <iterator>
 #include <memory>
@@ -49,7 +50,9 @@ public:
     void DrawTextureAs(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Color &color, SpriteCall call) override {
         ops.push_back({call == SpriteCall::Plain ? "plain" : "coloured", dest, source, color, texture.id});
     }
-    void DrawTextureShaded(const TextureRef &, const Rect2 &dest, const Rect2 &, const Corners &) override { ops.push_back({"shaded", dest}); }
+    void DrawTextureShaded(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Corners &colours) override {
+        ops.push_back({"shaded", dest, source, colours.top_left, texture.id, colours.bottom_right});
+    }
     void DrawTextureTurned(const TextureRef &, const Rect2 &dest, const Rect2 &, const Color &, const Turn &) override {
         ops.push_back({"turned", dest});
     }
@@ -63,6 +66,7 @@ public:
         Rect2       source{};
         Color       color{};
         std::uint64_t picture = 0;
+        Color       right{};
     };
     std::vector<Op> ops;
 };
@@ -630,7 +634,7 @@ TEST(MenuTree, TheShippedTabsDrawWhatRetailDrew) {
 
     board->menu_kind = game::PERSONAL_BOARD_ATLA;
     for (int reached = 0; reached < 6; reached++) {
-        auto save = std::make_unique<game::CSaveData>();
+        const auto save = std::make_unique<game::CSaveData>();
         game::SaveData = save.get();
         save->QuestDungeon(reached, 1);
         const int max_village = game::GetAtoraMaxVillage();
@@ -665,6 +669,85 @@ TEST(MenuTree, TheShippedTabsDrawWhatRetailDrew) {
             }
             expected.push_back(op("texture", names, {x, y - 0x59, 0x100, 0x27}, {0, static_cast<float>((tag - 3) * 0x28), 0x100, 0x28}));
             compare(drawn(tag, 0), expected);
+        }
+    }
+
+    // Without the names' sheet the tabs alone, none of the last name; without the tabs' own, nothing.
+    const auto last_save = std::make_unique<game::CSaveData>();
+    game::SaveData = last_save.get();
+    const std::size_t pieces = drawn(3, 0).size();
+    game::VillageName = nullptr;
+    const auto unnamed = drawn(3, 0);
+    EXPECT_EQ(std::ranges::count(unnamed, GamePicture(&bar).id, &Op::picture), static_cast<std::ptrdiff_t>(pieces - 1));
+    EXPECT_EQ(std::ranges::count(unnamed, GamePicture(&names).id, &Op::picture), 0);
+    game::VillageBar = nullptr;
+    EXPECT_TRUE(drawn(3, 0).empty());
+}
+
+// The board's cells as shipped, scrolled through every height, with each kind of line between them, against retail's own loop.
+TEST(MenuTree, TheShippedBoardCellsDrawWhatRetailDrew) {
+    ReadShipped("game.board_cells.json");
+    game::CTexture      sheet{};
+    const std::uint64_t picture = GamePicture(&sheet).id;
+    constexpr int       kTop = 129;
+    constexpr int       kBottom = 289;
+    struct Piece {
+        Rect2 dest;
+        Rect2 source;
+        int   left;
+        int   right;
+    };
+    for (int mark = 0; mark < 3; mark++) {
+        for (int y = kTop - 26 * 40; y <= kBottom + 45; y++) {
+            SCOPED_TRACE(std::format("mark {} at {}", mark, y));
+            std::vector<Piece> expected;
+            const auto         strip = [&](int x, int at, int v, int height) {
+                game::MenuTextureClip(at, v, height, kTop, kBottom);
+                // As retail steps them, word for word: the first step is taken twice before it shrinks.
+                int step = 9;
+                int upper = 0x80;
+                int lower = 0x80 - step;
+                for (int i = 0; i < 5; i++) {
+                    expected.push_back({Rect2{static_cast<float>(x + i * 40), static_cast<float>(at), 40, static_cast<float>(height)},
+                                        Rect2{0x20, static_cast<float>(v), 40, static_cast<float>(height)}, upper, lower});
+                    upper = lower;
+                    lower = lower - step;
+                    step--;
+                }
+            };
+            int row_y = y;
+            for (int row = 0; row < 26; row++) {
+                if (!(row_y < kTop - 39 || row_y > kBottom - 1)) {
+                    strip(360, row_y, 0x14, 0x28);
+                }
+                const bool lined = mark == 1 ? row == 2 : mark == 2 && row % 2 == 0 && row != 0;
+                if (lined && kTop <= row_y - 8 + 0x10 && row_y - 8 < kBottom) {
+                    strip(356, row_y - 8, 0x3C, 0x10);
+                }
+                row_y += 0x28;
+                if (kBottom < row_y) {
+                    break;
+                }
+            }
+            RecordingCanvas canvas;
+            {
+                const game::ScopedTreeCanvas set(canvas);
+                game::DrawPerBoardDraw(mark, 0, 360, y, kTop, kBottom, &sheet, 0x41);
+            }
+            ASSERT_EQ(canvas.ops.size(), expected.size());
+            for (std::size_t i = 0; i < expected.size(); i++) {
+                const auto &op = canvas.ops[i];
+                ASSERT_EQ(op.kind, "shaded") << i;
+                ASSERT_EQ(op.picture, picture) << i;
+                ASSERT_EQ(op.rect, expected[i].dest) << i;
+                ASSERT_EQ(op.source, expected[i].source) << i;
+                for (const auto &[side, grey] : {std::pair{op.color, expected[i].left}, std::pair{op.right, expected[i].right}}) {
+                    ASSERT_EQ(std::lround(side.r * 128.0f), grey) << i;
+                    ASSERT_EQ(std::lround(side.g * 128.0f), grey) << i;
+                    ASSERT_EQ(std::lround(side.b * 128.0f), grey) << i;
+                    ASSERT_EQ(std::lround(side.a * 128.0f), 0x41) << i;
+                }
+            }
         }
     }
 }
