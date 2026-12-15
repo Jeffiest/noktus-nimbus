@@ -740,8 +740,9 @@ data's; never from a pack, which is reported: what a pack may change on them wai
 retail drew them, by `game::DrawGameScreen`, or at their place in a tree retail's drawing still builds, by
 `game::AddGameScreen`. So far: the money board (`game:money_board`, the item menu's, shops' and storage's), the trash can
 (`game:trash_can`, those screens' and the weapon menu's), an item's icon (`game:item_icon`) with an attachment's number or the weapon in a
-Synthesis Sphere over it (`game:item_mark`), the item and weapon menus' page arrows (`game:page_arrows`), and the item menu's active
-items (`game:active_items`), three slots each with an icon in it.
+Synthesis Sphere over it (`game:item_mark`), the item and weapon menus' page arrows (`game:page_arrows`), the item menu's active
+items (`game:active_items`), three slots each with an icon in it, and the item board's frame, scroll bar and count
+(`game:board_frame`, `game:board_scroll_bar`, `game:board_count`), each from the sheet its screen gives it.
 
 What their documents add to the format (a pack's scene may use it too, but nothing publishes values to packs' scenes yet: there
 a `bind` keeps what the document gives, and a `repeat` shows all its `max`):

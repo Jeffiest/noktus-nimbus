@@ -4,6 +4,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <filesystem>
@@ -21,6 +22,7 @@
 #include "menu_draw.hpp"
 #include "menu_inventory.hpp"
 #include "menu_tree.hpp"
+#include "savedata.hpp"
 #include "texture.hpp"
 #include "userstatus.hpp"
 #include "ui/node/scene_document.hpp"
@@ -443,6 +445,110 @@ TEST(MenuTree, TheShippedActiveItemsDrawWhatRetailDrew) {
     }
     EXPECT_EQ(faded.ops[1].source, (Rect2{0x128, 0, 0x2C, 0x2C}));
     EXPECT_EQ(faded.ops[2].picture, board);
+}
+
+// The item board's frame, scroll bar and count as shipped, from a sheet their caller gives, against retail's arithmetic.
+TEST(MenuTree, TheShippedBoardPartsDrawWhatRetailDrew) {
+    for (const char *name : {"game.board_frame.json", "game.board_scroll_bar.json", "game.board_count.json"}) {
+        ReadShipped(name);
+    }
+    game::CTexture      sheet{};
+    const std::uint64_t picture = GamePicture(&sheet).id;
+    const auto          drawn = [](auto &&draw) {
+        RecordingCanvas              canvas;
+        const game::ScopedTreeCanvas set(canvas);
+        draw();
+        return canvas.ops;
+    };
+    const auto expect = [&](const std::vector<RecordingCanvas::Op> &ops, const std::vector<std::pair<Rect2, Rect2>> &pieces) {
+        ASSERT_EQ(ops.size(), pieces.size());
+        for (std::size_t i = 0; i < ops.size(); i++) {
+            ExpectPainted(ops[i], 0x41);
+            EXPECT_EQ(ops[i].picture, picture) << i;
+            EXPECT_EQ(ops[i].rect, pieces[i].first) << i;
+            EXPECT_EQ(ops[i].source, pieces[i].second) << i;
+        }
+    };
+    constexpr float x = 340;
+    constexpr float y = 120;
+    expect(drawn([&] { game::PersonalBoardDrawWaku(340, 120, &sheet, 0x41); }), {
+                                                                                    {{x, y + 1, 0x14, 0xBF},           {0, 0, 0x14, 0xC0}      },
+                                                                                    {{x + 0x14, y + 1, 0xC8, 0x14},    {0x14, 0, 0xC8, 0x14}   },
+                                                                                    {{x + 0xDC, y + 1, 0x24, 0xBF},    {0xDC, 0, 0x24, 0xC0}   },
+                                                                                    {{x + 0x14, y + 0xA1, 0xC8, 0x1F}, {0x14, 0xA0, 0xC8, 0x20}}
+    });
+
+    for (const int count : {3, 15, 60, 120}) {
+        float scroll = 130.0f;
+        float retail = scroll;
+        for (int step = 0; step < 40; step++) {
+            SCOPED_TRACE(count * 100 + step);
+            const unsigned char top_row = step < 20 ? 2 : 0;
+            const int           rows = std::max(count / 5, 1);
+            int                 length = static_cast<int>(456.0f / rows - 8.0f);
+            if (114.0f < static_cast<float>(length)) {
+                length = 0x69;
+            }
+            const float to = static_cast<float>(120 + 0x16) + 114.0f * top_row / rows;
+            retail = retail + (to - retail) / 4.0f;
+            const auto row = [](float at) { return static_cast<float>(static_cast<int>(at)); };
+            expect(drawn([&] { game::PersonalBoardScrlBarDraw(count, 340, 120, scroll, top_row, &sheet, 0x41); }),
+                   {
+                       {{x + 0xE8, row(retail), 8, 4},                                         {0xAE, 0x14, 8, 4}},
+                       {{x + 0xE8, row(4.0f + retail), 8, static_cast<float>(length + 1)},     {0xAE, 0x18, 8, 4}},
+                       {{x + 0xE8, row(4.0f + retail + static_cast<float>(length)), 8, 4},     {0xAE, 0x1C, 8, 4}}
+            });
+            EXPECT_EQ(scroll, retail);
+        }
+    }
+
+    // The count, on the Atla board: how many parts are held of the room there is, the hand's counted.
+    struct Board {
+        game::PERSONAL_BOARD *was = game::PerBoardPt;
+        ~Board() { game::PerBoardPt = was; }
+    } restore;
+    auto board = std::make_unique<game::PERSONAL_BOARD>();
+    game::PerBoardPt = board.get();
+    board->menu_kind = game::PERSONAL_BOARD_ATLA;
+    board->page = game::BOARD_PAGE_ATLA_VILLAGE;
+    std::vector<std::remove_pointer_t<decltype(board->atla_elements)>> parts(120, -1);
+    parts[0] = parts[5] = parts[7] = 1;
+    board->atla_elements = parts.data();
+    const auto digit = [&](float right, float top, int value, float row) {
+        return std::pair{Rect2{right - 12, top, 12, 11}, Rect2{static_cast<float>(0x90 + 12 * value), row, 12, 12}};
+    };
+    const std::pair<Rect2, Rect2> badge{{x + 0xD2, y - 0x27, 0x30, 0x2F}, {0x100, 0x90, 0x30, 0x30}};
+    const float                   right = x + 0xF7 + 2;
+    for (const int hand : {-1, 4}) {
+        board->held_item.item_no = static_cast<s16>(hand);
+        expect(drawn([&] { game::PersonalBoardMaxDraw(120, 340, 120, &sheet, 0x41); }),
+               {badge, digit(right + 1, y - 0xE, 0, 0xDC), digit(right - 10, y - 0xE, 2, 0xDC), digit(right - 21, y - 0xE, 1, 0xDC),
+                digit(x + 0xF4 + 1, y - 0x22, hand < 0 ? 3 : 4, 0xDC)});
+    }
+
+    // An item board: its room without the Atla board's shift, and what's held in the other digits once it's more than fits.
+    struct Save {
+        game::CSaveData *was = game::SaveData;
+        ~Save() { game::SaveData = was; }
+    } restore_save;
+    auto save = std::make_unique<game::CSaveData>();
+    game::SaveData = save.get();
+    game::ITEM_PACK &pack = save->GetDngStatus()->item_pack;
+    std::ranges::fill(pack.item, static_cast<s16>(-1));
+    std::ranges::fill(pack.quick_item_slot, static_cast<s16>(-1));
+    pack.num = 2;
+    board->menu_kind = game::PERSONAL_BOARD_ITEM;
+    board->page = game::BOARD_PAGE_ITEM;
+    board->held_item.item_no = -1;
+    const auto count = [&](game::CTexture *from) { return drawn([&] { game::PersonalBoardMaxDraw(2, 340, 120, from, 0x41); }); };
+    for (const int held : {2, 3}) {
+        pack.item[held - 1] = static_cast<s16>(game::ITEM_BREAD);
+        pack.item[0] = static_cast<s16>(game::ITEM_BREAD);
+        expect(count(&sheet), {badge, digit(x + 0xF7 + 1, y - 0xE, 2, 0xDC), digit(x + 0xF4 + 1, y - 0x22, held, held > 2 ? 0xE8 : 0xDC)});
+    }
+    for (const auto &op : count(nullptr)) {
+        EXPECT_EQ(op.picture, 0u) << "no sheet: none of the last one's";
+    }
 }
 
 // A game screen keeps its texts to their values as it draws, and is made again in another language.

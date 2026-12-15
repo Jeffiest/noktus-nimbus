@@ -1,0 +1,21 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:board_count",
+  "root": {
+    "type": "control", "name": "board_count", "position": [0, 0],
+    "bind": { "position": "position", "alpha": "alpha" },
+    "children": [
+      { "type": "texture_rect", "name": "badge", "region": [256, 144, 48, 48], "expand": true, "position": [210, -39], "size": [48, 47],
+        "bind": { "picture": "sheet" } },
+      { "type": "control", "name": "room_place", "position": [0, 0], "bind": { "position": "room_shift" }, "children": [
+          { "type": "sprite_number", "name": "room", "digits": [144, 220, 12, 12], "overlap": 1, "position": [247, -14],
+            "bind": { "picture": "sheet", "number": "room" } }
+        ] },
+      { "type": "sprite_number", "name": "held", "digits": [144, 220, 12, 12], "overlap": 1, "position": [244, -34],
+        "bind": { "picture": "sheet", "number": "held", "visible": "fits" } },
+      { "type": "sprite_number", "name": "held_full", "digits": [144, 232, 12, 12], "overlap": 1, "position": [244, -34],
+        "bind": { "picture": "sheet", "number": "held", "visible": "full" } }
+    ]
+  }
+}

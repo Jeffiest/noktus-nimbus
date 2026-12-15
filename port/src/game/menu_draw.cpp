@@ -2299,13 +2299,17 @@ void CommonIconDraw(int page, int count, int x, int y, int top, int bottom, int 
 
 namespace {
 
+// What the board's parts share: where the board stands, the sheet they're cut from (the shops have their own) and their fade.
+void SetBoardPart(node::ScreenValues &values, int x, int y, const CTexture *texture, int alpha) {
+    values.Set("position", node::Vec2{static_cast<float>(x), static_cast<float>(y)});
+    values.Set("sheet", node::GamePicture(texture));
+    values.Set("alpha", static_cast<double>(MenuAlpha(alpha)));
+}
+
+// Its top piece isn't cut a row short as the others are, so the border meets the clipped cells at y=129.
 void AddBoardFrame(node::Control &parent, int x, int y, CTexture *texture, int alpha) {
-    // The top strip at 1:1 texel height so the frame border meets the clipped grid at y=129.
-    const auto add = [&](const CRect_i_ &dest, const CRect_i_ &source) { AddMenuSprite(parent, texture, dest, source).modulate.a = MenuAlpha(alpha); };
-    add(CRect_i_(x, y + 1, 0x14, 0xBF), CRect_i_(0, 0, 0x14, 0xC0));
-    add(CRect_i_(x + 0x14, y + 1, 0xC8, 0x14), CRect_i_(0x14, 0, 0xC8, 0x14));
-    add(CRect_i_(x + 0xDC, y + 1, 0x24, 0xBF), CRect_i_(0xDC, 0, 0x24, 0xC0));
-    add(CRect_i_(x + 0x14, y + 0xA1, 0xC8, 0x1F), CRect_i_(0x14, 0xA0, 0xC8, 0x20));
+    static node::GameScreen screen("game:board_frame");
+    AddGameScreen(parent, screen, [=](node::ScreenValues &values) { SetBoardPart(values, x, y, texture, alpha); });
 }
 
 void AddBoardTag(node::Control &parent, int tag, int x, int y, CTexture *texture, int shift, int alpha);
@@ -2464,8 +2468,7 @@ void PersonalBoardTagDraw(int tag, int x, int y, CTexture *texture, int shift, i
 namespace {
 
 void AddBoardScrollBar(node::Control &parent, int count, int x, int y, float &scroll, unsigned char top_row, CTexture *texture, int alpha) {
-    const int bar_x = x + 0xE8;
-    int       rows = count / 5;
+    int rows = count / 5;
 
     if (rows <= 0) {
         rows = 1;
@@ -2477,15 +2480,22 @@ void AddBoardScrollBar(node::Control &parent, int count, int x, int y, float &sc
         length = 0x69;
     }
 
-    CRect_i_ source(0xAE, 0x14, 8, 4);
-    float    bar_y = static_cast<float>(y + 0x16) + 114.0f * top_row / rows;
+    float bar_y = static_cast<float>(y + 0x16) + 114.0f * top_row / rows;
     bar_y = scroll + (bar_y - scroll) / 4.0f;
     scroll = bar_y;
-    AddMenuSprite(parent, texture, CRect_i_(bar_x, static_cast<int>(bar_y), 8, 4), source).modulate.a = MenuAlpha(alpha);
-    source.y += 4;
-    AddMenuSprite(parent, texture, CRect_i_(bar_x, static_cast<int>(4.0f + bar_y), 8, length + 1), source).modulate.a = MenuAlpha(alpha);
-    source.y += 4;
-    AddMenuSprite(parent, texture, CRect_i_(bar_x, static_cast<int>(4.0f + bar_y + length), 8, 4), source).modulate.a = MenuAlpha(alpha);
+
+    // Each piece stands on a whole row of its own, as retail cuts it.
+    const int thumb = static_cast<int>(bar_y);
+    const int middle = static_cast<int>(4.0f + bar_y) - thumb;
+    const int end = static_cast<int>(4.0f + bar_y + length) - thumb;
+
+    static node::GameScreen screen("game:board_scroll_bar");
+    AddGameScreen(parent, screen, [=](node::ScreenValues &values) {
+        SetBoardPart(values, x, y, texture, alpha);
+        values.Set("thumb", node::Vec2{0.0f, static_cast<float>(thumb - y)});
+        values.Set("middle", node::Rect2{0.0f, static_cast<float>(middle), 8.0f, static_cast<float>(length + 1)});
+        values.Set("end", node::Vec2{0.0f, static_cast<float>(end)});
+    });
 }
 
 } // namespace
@@ -2498,22 +2508,6 @@ namespace {
 
 
 void AddBoardCount(node::Control &parent, int num, int x, int y, CTexture *texture, int alpha) {
-    int left = x + 0xD2;
-    int top = y - 0x28;
-
-    AddMenuSprite(parent, texture, CRect_i_(left, top + 1, 0x30, 0x2F), CRect_i_(0x100, 0x90, 0x30, 0x30)).modulate.a = MenuAlpha(alpha);
-    RECT digits = {0x90, 0xDC, 12, 12};
-    left = x + 0xF7;
-    top = y - 0xE;
-
-    if (PerBoardPt->menu_kind == PERSONAL_BOARD_ATLA) {
-        left += 2;
-    }
-
-    AddMenuNumber(parent, num, left, top, texture, digits, 1, alpha);
-    left = x + 0xF4;
-    top = y - 0x22;
-
     int max = 0;
     int full = 0;
 
@@ -2555,11 +2549,17 @@ void AddBoardCount(node::Control &parent, int num, int x, int y, CTexture *textu
             break;
     }
 
-    if (full != 0) {
-        digits.y += digits.height;
-    }
+    const bool atla = PerBoardPt->menu_kind == PERSONAL_BOARD_ATLA;
 
-    AddMenuNumber(parent, max, left, top, texture, digits, 1, alpha);
+    static node::GameScreen screen("game:board_count");
+    AddGameScreen(parent, screen, [=](node::ScreenValues &values) {
+        SetBoardPart(values, x, y, texture, alpha);
+        values.Set("room", static_cast<double>(num));
+        values.Set("room_shift", node::Vec2{atla ? 2.0f : 0.0f, 0.0f});
+        values.Set("held", static_cast<double>(max));
+        values.Set("fits", full == 0);
+        values.Set("full", full != 0);
+    });
 }
 
 } // namespace

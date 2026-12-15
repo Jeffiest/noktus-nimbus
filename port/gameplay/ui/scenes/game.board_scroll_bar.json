@@ -1,0 +1,21 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:board_scroll_bar",
+  "root": {
+    "type": "control", "name": "board_scroll_bar", "position": [0, 0],
+    "bind": { "position": "position", "alpha": "alpha" },
+    "children": [
+      { "type": "control", "name": "track", "position": [232, 0], "children": [
+          { "type": "control", "name": "thumb", "position": [0, 22], "bind": { "position": "thumb" }, "children": [
+              { "type": "texture_rect", "name": "start", "region": [174, 20, 8, 4], "expand": true, "position": [0, 0], "size": [8, 4],
+                "bind": { "picture": "sheet" } },
+              { "type": "texture_rect", "name": "middle", "region": [174, 24, 8, 4], "expand": true, "position": [0, 4], "size": [8, 106],
+                "bind": { "picture": "sheet", "rect": "middle" } },
+              { "type": "texture_rect", "name": "end", "region": [174, 28, 8, 4], "expand": true, "position": [0, 109], "size": [8, 4],
+                "bind": { "picture": "sheet", "position": "end" } }
+          ] }
+        ] }
+    ]
+  }
+}
