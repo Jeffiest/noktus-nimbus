@@ -738,8 +738,9 @@ tree that stays, every piece named, so whatever reaches a screen (Luau, a later 
 the copy shipped beside the game (`assets/gameplay`), which always matches the code publishing their values, or else the
 data's; never from a pack, which is reported: what a pack may change on them waits for the enhanced theme. Drawn where
 retail drew them, by `game::DrawGameScreen`, or at their place in a tree retail's drawing still builds, by
-`game::AddGameScreen`. So far: the money board (`game:money_board`, the item menu's, shops' and storage's), and an item's
-icon (`game:item_icon`) with an attachment's number or the weapon in a Synthesis Sphere over it (`game:item_mark`).
+`game::AddGameScreen`. So far: the money board (`game:money_board`, the item menu's, shops' and storage's), the trash can
+(`game:trash_can`, those screens' and the weapon menu's), an item's icon (`game:item_icon`) with an attachment's number or the weapon in a
+Synthesis Sphere over it (`game:item_mark`), and the item and weapon menus' page arrows (`game:page_arrows`).
 
 What their documents add to the format (a pack's scene may use it too, but nothing publishes values to packs' scenes yet: there
 a `bind` keeps what the document gives, and a `repeat` shows all its `max`):

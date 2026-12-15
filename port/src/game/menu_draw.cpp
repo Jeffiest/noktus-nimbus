@@ -2634,33 +2634,35 @@ void DrawPerBoardDraw(int mark, [[maybe_unused]] int count, int x, int y, int to
 namespace {
 
 void AddCommonTrush(ui::node::Control &parent, int x, int y, int alpha) {
-    PERSONAL_BOARD *board = PerBoardPt;
-    CRect_i_        source(0x190, 0x90, 0x30, 0x30);
-    const CRect_i_  dest(x, y + 1, 0x30, 0x2F);
+    static ui::node::GameScreen screen("game:trash_can");
+    PERSONAL_BOARD             *board = PerBoardPt;
+    // Which of the sheet's four pictures, counted from the one shown at rest: two before it under the cursor, and those about it in a throw.
+    int picture = 0;
 
     if (board->trash_anim == 1) {
         const int frame = board->trash_frame;
 
         if (frame <= 3 || frame > 12) {
-            source.x -= 0x30;
+            picture = -1;
         } else if (frame > 6 && frame <= 9) {
-            source.x += 0x30;
+            picture = 1;
         }
 
-        AddMenuSprite(parent, PerBoardTex, dest, source).modulate.a = MenuAlpha(alpha);
         board->trash_frame++;
 
         if (frame > 15) {
             board->trash_anim = 0;
             board->trash_frame = 0;
         }
-    } else {
-        if (board->cursor_area == PERSONAL_BOARD_AREA_TRASH) {
-            source.x = 0x130;
-        }
-
-        AddMenuSprite(parent, PerBoardTex, dest, source).modulate.a = MenuAlpha(alpha);
+    } else if (board->cursor_area == PERSONAL_BOARD_AREA_TRASH) {
+        picture = -2;
     }
+
+    AddGameScreen(parent, screen, [x, y, alpha, picture](ui::node::ScreenValues &values) {
+        values.Set("position", ui::node::Vec2{static_cast<float>(x), static_cast<float>(y)});
+        values.Set("alpha", static_cast<double>(MenuAlpha(alpha)));
+        values.Set("frame", static_cast<double>(picture));
+    });
 }
 
 } // namespace

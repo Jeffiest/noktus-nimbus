@@ -1,0 +1,16 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:page_arrows",
+  "root": {
+    "type": "control", "name": "page_arrows", "position": [0, 0],
+    "bind": { "position": "position", "alpha": "alpha" },
+    "children": [
+      { "type": "texture_rect", "name": "left", "picture": "retail:perbrd", "region": [98, 20, 26, 24], "expand": true,
+        "position": [0, 0], "size": [26, 24] },
+      { "type": "texture_rect", "name": "right", "picture": "retail:perbrd", "region": [124, 20, 26, 24], "expand": true,
+        "position": [232, 0], "size": [26, 24],
+        "bind": { "position": "right" } }
+    ]
+  }
+}

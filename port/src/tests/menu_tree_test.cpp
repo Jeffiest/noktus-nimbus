@@ -8,17 +8,24 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <memory>
 #include <span>
 #include <string>
 #include <vector>
 
+#include "battlemenu.hpp"
 #include "itemdata.hpp"
 #include "mainselect.hpp"
 #include "memcard.hpp"
 #include "menu_draw.hpp"
+#include "menu_inventory.hpp"
 #include "menu_tree.hpp"
 #include "texture.hpp"
 #include "ui/node/scene_document.hpp"
+
+namespace dc::game {
+extern PERSONAL_BOARD *PerBoardPt; // menu_draw.cpp
+}
 
 namespace dc::test {
 
@@ -32,11 +39,11 @@ public:
     void DrawRect(const Rect2 &rect, const Color &) override { ops.push_back({"rect", rect}); }
     void DrawRectShaded(const Rect2 &rect, const Corners &) override { ops.push_back({"rect_shaded", rect}); }
     void DrawRectBox(const Rect2 &rect, const Color &) override { ops.push_back({"rect_box", rect}); }
-    void DrawTexture(const TextureRef &, const Rect2 &dest, const Rect2 &source, const Color &color) override {
-        ops.push_back({"texture", dest, source, color});
+    void DrawTexture(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Color &color) override {
+        ops.push_back({"texture", dest, source, color, texture.id});
     }
-    void DrawTextureAs(const TextureRef &, const Rect2 &dest, const Rect2 &source, const Color &color, SpriteCall) override {
-        ops.push_back({"texture_as", dest, source, color});
+    void DrawTextureAs(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Color &color, SpriteCall call) override {
+        ops.push_back({call == SpriteCall::Plain ? "plain" : "coloured", dest, source, color, texture.id});
     }
     void DrawTextureShaded(const TextureRef &, const Rect2 &dest, const Rect2 &, const Corners &) override { ops.push_back({"shaded", dest}); }
     void DrawTextureTurned(const TextureRef &, const Rect2 &dest, const Rect2 &, const Color &, const Turn &) override {
@@ -51,9 +58,25 @@ public:
         Rect2       rect;
         Rect2       source{};
         Color       color{};
+        std::uint64_t picture = 0;
     };
     std::vector<Op> ops;
 };
+
+// One of the game's own scenes, as shipped.
+void ReadShipped(const char *name) {
+    std::ifstream file(std::filesystem::path(__FILE__).parent_path().parent_path().parent_path() / "gameplay/ui/scenes" / name);
+    ParseSceneDocument(std::string(std::istreambuf_iterator<char>(file), {}));
+}
+
+// A piece drawn through the menus' own call, as painted, at an alpha of the game's.
+void ExpectPainted(const RecordingCanvas::Op &op, int alpha) {
+    EXPECT_EQ(op.kind, "texture");
+    EXPECT_EQ(op.color.r, 1.0f);
+    EXPECT_EQ(op.color.g, 1.0f);
+    EXPECT_EQ(op.color.b, 1.0f);
+    EXPECT_EQ(std::lround(op.color.a * 128.0f), alpha);
+}
 
 } // namespace
 
@@ -158,17 +181,21 @@ TEST(MenuTree, APicturesRowsCutItAsRetailDoes) {
         ASSERT_EQ(canvas.ops.size(), 1u);
         EXPECT_EQ(canvas.ops[0].rect, (Rect2{10.0f, static_cast<float>(position), 32.0f, static_cast<float>(length)})) << y;
         EXPECT_EQ(canvas.ops[0].source, (Rect2{128.0f, static_cast<float>(v), 32.0f, static_cast<float>(length)})) << y << ", two frames on";
+        // Upside down, what the top loses is the picture's bottom: its region is read from its bottom up.
+        picture.flip_v = true;
+        canvas.ops.clear();
+        root.Draw(canvas);
+        ASSERT_EQ(canvas.ops.size(), 1u);
+        EXPECT_EQ(canvas.ops[0].rect, (Rect2{10.0f, static_cast<float>(position), 32.0f, static_cast<float>(length)})) << y;
+        EXPECT_EQ(canvas.ops[0].source, (Rect2{128.0f, 96.0f + 32.0f - static_cast<float>(position - y), 32.0f, -static_cast<float>(length)})) << y;
     }
 }
 
 // The shipped icon and its mark, drawn by the game's own AddIconParts, against what retail's arithmetic drew: at every height about a
 // board's edges, faded, and one after another on the same screen, so nothing of the last item's is left.
 TEST(MenuTree, TheShippedItemIconDrawsWhatRetailDrew) {
-    const std::filesystem::path scenes = std::filesystem::path(__FILE__).parent_path().parent_path().parent_path() / "gameplay/ui/scenes";
-    for (const char *name : {"game.item_mark.json", "game.item_icon.json"}) {
-        std::ifstream file(scenes / name);
-        ParseSceneDocument(std::string(std::istreambuf_iterator<char>(file), {}));
-    }
+    ReadShipped("game.item_mark.json");
+    ReadShipped("game.item_icon.json");
     game::CTexture items{};
     game::CTexture weapons{};
     struct Icons {
@@ -189,34 +216,34 @@ TEST(MenuTree, TheShippedItemIconDrawsWhatRetailDrew) {
         if (y < kTop - 31 || y > kBottom - 1) {
             return ops;
         }
-        const auto add = [&](const char *kind, int x, int top, int u, int v, int width, int height, int level) {
+        const auto add = [&](const char *kind, const TextureRef &picture, int x, int top, int u, int v, int width, int height, int level) {
             ops.push_back({kind, Rect2{static_cast<float>(x), static_cast<float>(top), static_cast<float>(width), static_cast<float>(height)},
                            Rect2{static_cast<float>(u), static_cast<float>(v), static_cast<float>(width), static_cast<float>(height)},
-                           Color{1.0f, 1.0f, 1.0f, static_cast<float>(level) / 128.0f}});
+                           Color{1.0f, 1.0f, 1.0f, static_cast<float>(level) / 128.0f}, picture.id});
         };
         int u = 0;
         int v = 0;
-        game::RetCTex(static_cast<short>(item), u, v);
+        const TextureRef icon = GamePicture(game::RetCTex(static_cast<short>(item), u, v));
         int position = y;
         int length = 32;
         game::MenuTextureClip(position, v, length, kTop, kBottom);
-        add("texture_as", 42, position + 1, u, v, 32, length, alpha * 0x50 >> 7);
-        add("texture", 40, position, u, v, 32, length, alpha);
+        add("plain", icon, 42, position + 1, u, v, 32, length, alpha * 0x50 >> 7);
+        add("texture", icon, 40, position, u, v, 32, length, alpha);
         if (value > 0 && item == game::ITEM_ATTACH_ATTACK) {
             int number_y = y + 10;
             int number_v = 0xB0;
             int height = 0x14;
             game::MenuTextureClip(number_y, number_v, height, kTop, kBottom - 2);
             if (number_y < kBottom) {
-                add("texture", 52, number_y, (value - 1) * 0x12 + 0x84, number_v, 0x12, height, alpha);
+                add("texture", MenuPicture("stayframe"), 52, number_y, (value - 1) * 0x12 + 0x84, number_v, 0x12, height, alpha);
             }
         }
         if (item == game::ITEM_ATTACH_SYNTHESIS_SPHERE) {
-            game::RetCTex(static_cast<short>(value), u, v);
+            const TextureRef held = GamePicture(game::RetCTex(static_cast<short>(value), u, v));
             position = y;
             length = 32;
             game::MenuTextureClip(position, v, length, kTop, kBottom);
-            add("texture", 40, position, u, v, 32, length, alpha);
+            add("texture", held, 40, position, u, v, 32, length, alpha);
         }
         return ops;
     };
@@ -241,12 +268,82 @@ TEST(MenuTree, TheShippedItemIconDrawsWhatRetailDrew) {
                 ASSERT_EQ(canvas.ops.size(), expected.size()) << "item " << item << " at " << y;
                 for (std::size_t i = 0; i < expected.size(); i++) {
                     EXPECT_EQ(canvas.ops[i].kind, expected[i].kind) << "item " << item << " at " << y << ", piece " << i;
+                    EXPECT_EQ(canvas.ops[i].picture, expected[i].picture) << "item " << item << " at " << y << ", piece " << i;
                     EXPECT_EQ(canvas.ops[i].rect, expected[i].rect) << "item " << item << " at " << y << ", piece " << i;
                     EXPECT_EQ(canvas.ops[i].source, expected[i].source) << "item " << item << " at " << y << ", piece " << i;
                     EXPECT_EQ(std::lround(canvas.ops[i].color.a * 128.0f), std::lround(expected[i].color.a * 128.0f)) << "piece " << i;
                     EXPECT_EQ(canvas.ops[i].color.r, i == 0 ? 0.0f : 1.0f) << "the shadow's black";
                 }
             }
+        }
+    }
+
+    // The mark alone, as the weapon menu's slots draw it over an icon of their own.
+    RecordingCanvas canvas;
+    {
+        const game::ScopedTreeCanvas set(canvas);
+        game::DrawMenuTree([](Control &parent) { game::AddMenuAttachNumber(parent, 40, 50, 0, 0x280, game::ITEM_ATTACH_ATTACK, 3, 0x41, 0); });
+    }
+    ASSERT_EQ(canvas.ops.size(), 1u);
+    EXPECT_EQ(canvas.ops[0].picture, MenuPicture("stayframe").id);
+    ExpectPainted(canvas.ops[0], 0x41);
+    EXPECT_EQ(canvas.ops[0].rect, (Rect2{52.0f, 60.0f, 18.0f, 20.0f}));
+    EXPECT_EQ(canvas.ops[0].source, (Rect2{168.0f, 176.0f, 18.0f, 20.0f}));
+}
+
+// The trash can as shipped, through a whole throw, under the cursor and left alone; and the page arrows, bobbing.
+TEST(MenuTree, TheShippedTrashCanAndPageArrowsDrawWhatRetailDrew) {
+    ReadShipped("game.trash_can.json");
+    ReadShipped("game.page_arrows.json");
+    const auto drawn = [](auto &&draw) {
+        RecordingCanvas              canvas;
+        const game::ScopedTreeCanvas set(canvas);
+        draw();
+        return canvas.ops;
+    };
+    const std::uint64_t board_picture = MenuPicture("perbrd").id;
+    struct Globals {
+        game::PERSONAL_BOARD *board = game::PerBoardPt;
+        decltype(game::CursorVibeCnt) count = game::CursorVibeCnt;
+        ~Globals() {
+            game::PerBoardPt = board;
+            game::CursorVibeCnt = count;
+        }
+    } globals;
+    auto board = std::make_unique<game::PERSONAL_BOARD>();
+    game::PerBoardPt = board.get();
+    const auto can = [&](int u) {
+        const auto ops = drawn([] { game::CommonTrushDraw(0x232, 0x10C, 0x41); });
+        ASSERT_EQ(ops.size(), 1u);
+        EXPECT_EQ(ops[0].picture, board_picture);
+        EXPECT_EQ(ops[0].rect, (Rect2{562.0f, 269.0f, 48.0f, 47.0f}));
+        EXPECT_EQ(ops[0].source, (Rect2{static_cast<float>(u), 144.0f, 48.0f, 48.0f}));
+        ExpectPainted(ops[0], 0x41);
+    };
+    board->cursor_area = game::PERSONAL_BOARD_AREA_CELLS;
+    can(0x190);
+    board->cursor_area = game::PERSONAL_BOARD_AREA_TRASH;
+    can(0x130);
+    board->trash_anim = 1;
+    for (int frame = 0; frame <= 16; frame++) {
+        SCOPED_TRACE(frame);
+        EXPECT_EQ(board->trash_frame, frame);
+        can(frame <= 3 || frame > 12 ? 0x160 : frame > 6 && frame <= 9 ? 0x1C0 : 0x190);
+    }
+    EXPECT_EQ(board->trash_anim, 0) << "the throw over";
+    EXPECT_EQ(board->trash_frame, 0);
+
+    for (int count = 0; count < 160; count++) {
+        SCOPED_TRACE(count);
+        game::CursorVibeCnt = count;
+        const auto ops = drawn([] { game::DrawBtlMenuLRCursor(0x146, 0x2A, 0xE6, 0x41); });
+        const int  y = static_cast<int>(42.0f + 4.0f * sinf(static_cast<float>(game::PI * (static_cast<double>(count % 79) - 40.0) / 40.0)));
+        ASSERT_EQ(ops.size(), 2u);
+        for (int i = 0; i < 2; i++) {
+            EXPECT_EQ(ops[i].picture, board_picture);
+            EXPECT_EQ(ops[i].rect, (Rect2{326.0f + 230.0f * static_cast<float>(i), static_cast<float>(y), 26.0f, 24.0f}));
+            EXPECT_EQ(ops[i].source, (Rect2{98.0f + 26.0f * static_cast<float>(i), 20.0f, 26.0f, 24.0f}));
+            ExpectPainted(ops[i], 0x41);
         }
     }
 }

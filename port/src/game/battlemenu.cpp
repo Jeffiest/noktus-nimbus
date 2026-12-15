@@ -2020,10 +2020,12 @@ void AddBtlMenuLRCursor(ui::node::Control &parent, int x, int y, int width, int 
     int      count = CursorVibeCnt % 79;
     double   pi = PI;
     int      draw_y = static_cast<int>(static_cast<float>(y) + 4.0f * sinf(static_cast<float>(pi * (static_cast<double>(count) - 40.0) / 40.0)));
-    CRect_i_ source(0x62, 0x14, 0x1A, 0x18);
-    AddMenuSprite(parent, PerBoardTex, CRect_i_(x, draw_y, source.width, source.height), source).modulate.a = MenuAlpha(alpha);
-    source.x += source.width;
-    AddMenuSprite(parent, PerBoardTex, CRect_i_(x + width, draw_y, source.width, source.height), source).modulate.a = MenuAlpha(alpha);
+    static ui::node::GameScreen screen("game:page_arrows");
+    AddGameScreen(parent, screen, [x, draw_y, width, alpha](ui::node::ScreenValues &values) {
+        values.Set("position", ui::node::Vec2{static_cast<float>(x), static_cast<float>(draw_y)});
+        values.Set("right", ui::node::Vec2{static_cast<float>(width), 0.0f});
+        values.Set("alpha", static_cast<double>(MenuAlpha(alpha)));
+    });
 }
 
 } // namespace
