@@ -1182,11 +1182,6 @@ bool FloorSelectPointerUpdate() {
 }
 
 /**
- * Screen position of the character change ring's centre.
- */
-int QuickCharaPos[2];
-
-/**
  * Texture block the character change menu loads its pictures into.
  */
 s16 CharaChangeTexBlock;
@@ -1209,11 +1204,6 @@ namespace {
  * Buffer past the character change menu's pictures, where its models are read.
  */
 u_long128 *chara_change_buf;
-
-/**
- * Texture of the character change menu's portraits.
- */
-CTexture *QuickCharaTex;
 
 /** Model the item preview shows. */
 CFrame *ItemPolyView;
@@ -1306,7 +1296,14 @@ void SetStatusChara(CDngStatusData *status, s8 chara) {
 
 float changeMenu_long = 60.0f;
 
-void StartQuickChange(u_long128 *buffer, int texture_block, int *positions, int mode) {
+namespace {
+
+// How far the ring of the quick change and the element picker stands from its middle once it's open.
+constexpr float kRingWidth = 60.0f;
+
+} // namespace
+
+void StartQuickChange(u_long128 *buffer, int texture_block, int mode) {
     LOADTEXTURE_INFO2 table[] = {
         {chara_change_frame_image, 0, 0},
         {nullptr,                  0, 0},
@@ -1320,8 +1317,6 @@ void StartQuickChange(u_long128 *buffer, int texture_block, int *positions, int 
     LoadFileBGMenuData("quickchr.pac", chara_change_buf);
     CharaChangeReadFlag = 0;
     ReadBG();
-    QuickCharaPos[0] = positions[0];
-    QuickCharaPos[1] = positions[1];
     ChangeStatusDataPt = reinterpret_cast<CDngStatusData *>(UserStatus);
 
     if (ChangeStatusDataPt == nullptr) {
@@ -1405,7 +1400,6 @@ int CharaChangeLoopRetail() {
         TexManager.DeleteTextureBlock(CharaChangeTexBlock);
         TexManager.CleanUpTextureList();
         TexManager.LoadTextureBlockEX(-1, table);
-        QuickCharaTex = TexManager.GetTexture("quickchara", -1);
         chara_change_buf = file->buffer + (file->size >> 4) + 4;
         chara_change_buf = MenuCalcBufAlignment(chara_change_buf);
         CharaChangeReadFlag = 1;
@@ -1518,6 +1512,21 @@ int CharaChangeLoopTraced() {
    reloaded as a character load does. */
 
 namespace {
+
+// The ring's cursor, round its front and beside it, wherever the ring has opened to from its settled width.
+void SetRingFrame(ui::node::ScreenValues &values, const std::string &under, const ui::node::Rect2 &settled) {
+    SetCursorFrame(values, under, settled.x + kRingWidth - changeMenu_long, settled.y, static_cast<int>(settled.w), static_cast<int>(settled.h), 0, StayTex, 0x80);
+}
+
+ui::node::Vec2 RingHand(const ui::node::Rect2 &settled) { return {settled.x + kRingWidth - changeMenu_long, settled.y}; }
+
+void StepCursorVibe() {
+    CursorVibeCnt++;
+
+    if (CursorVibeCnt > 1080000) {
+        CursorVibeCnt = 0;
+    }
+}
 
 constexpr int kIconSize = 32;
 constexpr int kCellSize = 48;
@@ -1846,45 +1855,38 @@ void PickerDraw() {
     FrameImageDraw(100, 0x80);
 
     if (CharaChangeReadFlag != 0 && g_picker.icons != nullptr) {
-        bool closing = g_picker.step == PickerStep::Closing;
-        int  alpha = closing ? std::max(0x80 - g_picker.close_frame * 4, 0) : 0x80;
+        static ui::node::GameScreen screen("game:element_picker");
+        ui::node::ScreenValues     &values = screen.Values();
+        const bool                  closing = g_picker.step == PickerStep::Closing;
+        const int                   alpha = closing ? std::max(0x80 - g_picker.close_frame * 4, 0) : 0x80;
 
         if (closing) {
             changeMenu_long += g_picker.close_frame;
             PlaceRing();
         }
 
-        ui::node::Root     root;
-        ui::node::Control &parent = root.Content();
-        AddMenuReload(parent, CharaChangeTexBlock);
-
+        const ui::node::Rect2 ring = screen.PlaceOf("element_picker/ring");
+        constexpr int         inset = (kCellSize - kIconSize) / 2;
+        values.Set("elements", static_cast<double>(g_picker.count));
         for (int i = 0; i < g_picker.count; i++) {
-            int element = g_picker.elements[i];
-            int cell = element == WEAPON_ELEMENT_NONE ? kNoneCell : kStoneCell + element;
-            int inset = (kCellSize - kIconSize) / 2;
-            int x = static_cast<int>(QuickCharaPos[0] + g_picker.ring_pos[i][0] + inset);
-            int y = static_cast<int>(QuickCharaPos[1] + g_picker.ring_pos[i][1] + inset);
-
-            AddMenuSpriteColoured(parent, g_picker.icons, CRect_i_(x, y, kIconSize, kIconSize), CRect_i_(cell % 8 * kIconSize, cell / 8 * kIconSize, kIconSize, kIconSize), 0x80, 0x80, 0x80, alpha);
+            const std::string element = std::format("elements.{}.", i);
+            const int         cell = g_picker.elements[i] == WEAPON_ELEMENT_NONE ? kNoneCell : kStoneCell + g_picker.elements[i];
+            values.Set(element + "place", ui::node::Vec2{static_cast<float>(static_cast<int>(ring.x + g_picker.ring_pos[i][0] + inset)),
+                                                         static_cast<float>(static_cast<int>(ring.y + g_picker.ring_pos[i][1] + inset))});
+            values.Set(element + "cell", ui::node::Rect2{static_cast<float>(cell % 8 * kIconSize), static_cast<float>(cell / 8 * kIconSize), kIconSize, kIconSize});
+            values.Set(element + "alpha", static_cast<double>(MenuAlpha(alpha)));
         }
 
+        values.Set("has_cursor", !closing);
         if (!closing) {
-            // The cursor's frame and hand, the game's documents, drawn at their place in the tree.
-            AddMenuDraw(parent, [] {
-                DrawMenuWaku(QuickCharaPos[0] - changeMenu_long - 11.0f, QuickCharaPos[1] - 12, 0x34, 0x34, 0, StayTex, 0x80);
-                CursorVibeCnt++;
-
-                if (CursorVibeCnt > 1080000) {
-                    CursorVibeCnt = 0;
-                }
-
-                DrawMenuObjectVibe(QuickCharaPos[0] - changeMenu_long - 32.0f, QuickCharaPos[1] + 6, 1, 0x40);
-            });
+            SetRingFrame(values, "cursor.frame.", screen.PlaceOf("element_picker/ring_cursor"));
+            StepCursorVibe();
+            const ui::node::Vec2 hand = RingHand(screen.PlaceOf("element_picker/ring_hand"));
+            SetCursorHand(values, "cursor.hand.", static_cast<int>(hand.x), static_cast<int>(hand.y), 1, 0x40);
         }
 
-        root.Layout();
-        ui::node::RenderCanvas canvas;
-        root.Draw(canvas);
+        MenuTextureReload(CharaChangeTexBlock);
+        DrawGameScreen(screen);
     }
 
     setbilinear(1);
@@ -2198,14 +2200,26 @@ int CharaChangeKey() {
     return result;
 }
 
+void SetStandInPowder(ui::node::ScreenValues &values, const std::string &under, int money, int count, int alpha) {
+    constexpr std::array<float, 7> kWindow = {10.6f, 10.6f, 10.6f, 14.0f, 12.0f, 11.8f, 10.7f};
+    constexpr std::array<int, 7>   kShift = {0, 0, 0, 56, 28, 16, 0};
+    const auto                     lang = static_cast<std::size_t>(GetMenuLangFlag());
+
+    values.Set(under + "alpha", static_cast<double>(MenuAlpha(alpha)));
+    values.Set(under + "money", static_cast<double>(money));
+    SetHelpWindow(values, under + "window.", 0, 0, kWindow[lang], 0.9f, 0x80);
+    // See-through, as the game rounds it.
+    values.Set(under + "window.alpha", alpha > 0 ? static_cast<double>(MenuAlpha((alpha * 100) >> 7) / MenuAlpha(alpha)) : 0.0);
+    values.Set(under + "times", ui::node::Vec2{static_cast<float>(168 + kShift[lang]), 52.0f});
+    values.Set(under + "count_end", ui::node::Vec2{static_cast<float>(198 + kShift[lang] + 6 * GetNumberKeta(count)), 52.0f});
+    values.Set(under + "count", static_cast<double>(count));
+}
+
 void CharaChangeDraw() {
     setbilinear(0);
     FrameImageDraw(100, 0x80);
 
     if (CharaChangeReadFlag != 0) {
-        ui::node::Root     root;
-        ui::node::Control &parent = root.Content();
-        AddMenuReload(parent, CharaChangeTexBlock);
         TexManager.GetTexture("stayframe", -1);
         int alpha = 0x80;
 
@@ -2258,120 +2272,93 @@ void CharaChangeDraw() {
                 break;
         }
 
-        CTexture *portraits = QuickCharaTex;
+        static ui::node::GameScreen screen("game:quick_change");
+        ui::node::ScreenValues     &values = screen.Values();
+        const ui::node::Rect2       ring = screen.PlaceOf("quick_change/ring");
 
+        values.Set("members", static_cast<double>(ChangeMenu.party_size));
         for (int chara = 0; chara < ChangeMenu.party_size; chara++) {
-            float x = QuickCharaPos[0] + ChangeMenu.ring_pos[chara][0];
-            float y = QuickCharaPos[1] + ChangeMenu.ring_pos[chara][1];
-            int   shade = 0x80;
-            int   u = chara * 0x30;
-            int   v = 0;
-
-            if (chara > 2) {
-                u = (chara - 3) * 0x30;
-                v = 0x30;
-            }
-
-            if (ChangeStatusDataPt != nullptr && ChangeStatusDataPt->hp[chara] <= 0) {
-                shade = 0x40;
-            }
-
-            AddMenuSpriteColoured(parent, portraits, CRect_i_(x, y, 0x30, 0x30), CRect_i_(u, v, 0x30, 0x30), shade, shade, shade, alpha);
+            const std::string member = std::format("members.{}.", chara);
+            const bool        down = ChangeStatusDataPt != nullptr && ChangeStatusDataPt->hp[chara] <= 0;
+            values.Set(member + "place", ui::node::Vec2{static_cast<float>(static_cast<int>(ring.x + ChangeMenu.ring_pos[chara][0])),
+                                                        static_cast<float>(static_cast<int>(ring.y + ChangeMenu.ring_pos[chara][1]))});
+            values.Set(member + "face", ui::node::Rect2{static_cast<float>(chara % 3 * 0x30), chara > 2 ? 48.0f : 0.0f, 48.0f, 48.0f});
+            values.Set(member + "colour", MenuGrey(down ? 0x40 : 0x80, alpha));
         }
 
-        if (ChangeMenu.step != CharaChangeStep::Loaded && ChangeMenu.step != CharaChangeStep::Loading && ChangeMenu.step != CharaChangeStep::Blocked && ChangeMenu.step != CharaChangeStep::Unk4) {
-            // The cursor's frame and hand, the game's documents, drawn at their place in the tree.
-            AddMenuDraw(parent, [] { DrawMenuWaku(QuickCharaPos[0] - changeMenu_long - 11.0f, QuickCharaPos[1] - 12, 0x34, 0x34, 0, StayTex, 0x80); });
+        const bool changing = ChangeMenu.step == CharaChangeStep::Loaded || ChangeMenu.step == CharaChangeStep::Loading;
+        const bool refused = ChangeMenu.step == CharaChangeStep::Blocked || ChangeMenu.step == CharaChangeStep::Unk4;
+        const bool has_cursor = !changing && !refused;
+        const bool has_message = ChangeMenu.step == CharaChangeStep::ItemPrompt || refused;
+
+        values.Set("has_frame", has_cursor);
+        if (has_cursor) {
+            SetRingFrame(values, "cursor.frame.", screen.PlaceOf("quick_change/ring_cursor"));
         }
 
-        // The cursor's place, set by the message's step where there's a message (its place comes from the message's layout).
-        auto cursor = std::make_shared<std::array<int, 2>>();
-        int &cursor_x = (*cursor)[0];
-        int &cursor_y = (*cursor)[1];
+        values.Set("has_message", has_message);
+        // The message stays the game's window until message windows are on the framework, and the hand goes by its layout.
+        values.Set("message", ui::node::ScreenStep([](ui::node::Canvas &, const ui::node::Color &) {
+                       AllFadeForMenu(0x40);
+                       CommonMenuMes3.stay_frame = true;
+                       CommonMenuMes3.auto_pos = MES_POS_CENTRE;
+                       MenuTextureReload(CommonMenuMes3.tex_block);
+                       CommonMenuMes3.Step();
+                       CommonMenuMes3.DrawMesWin();
+                       int x = CommonMenuMes3.text_x - 0x1E;
+                       int y = CommonMenuMes3.text_y + 0x10 + ChangeMenu.cursor_row * 0x18;
+                       ChangeMenu.cursor_x += (x - ChangeMenu.cursor_x) / 4.0f;
+                       ChangeMenu.cursor_y += (y - ChangeMenu.cursor_y) / 4.0f;
+                   }));
+        values.Set("message_hand", ui::node::ScreenStep([](ui::node::Canvas &, const ui::node::Color &) {
+                       DrawMenuObjectVibe(ChangeMenu.cursor_x, ChangeMenu.cursor_y, 1, 0x40);
+                   }));
+        values.Set("has_message_hand", has_message && has_cursor);
 
-        if (ChangeMenu.step == CharaChangeStep::ItemPrompt || ChangeMenu.step == CharaChangeStep::Blocked || ChangeMenu.step == CharaChangeStep::Unk4) {
-            // The message stays the game's window until message windows are on the framework.
-            AddMenuDraw(parent, [cursor] {
-                AllFadeForMenu(0x40);
-                CommonMenuMes3.stay_frame = true;
-                CommonMenuMes3.auto_pos = MES_POS_CENTRE;
-                MenuTextureReload(CommonMenuMes3.tex_block);
-                CommonMenuMes3.Step();
-                CommonMenuMes3.DrawMesWin();
-                int x = CommonMenuMes3.text_x - 0x1E;
-                int y = CommonMenuMes3.text_y + 0x10 + ChangeMenu.cursor_row * 0x18;
-                ChangeMenu.cursor_x += (x - ChangeMenu.cursor_x) / 4.0f;
-                ChangeMenu.cursor_y += (y - ChangeMenu.cursor_y) / 4.0f;
-                (*cursor)[0] = ChangeMenu.cursor_x;
-                (*cursor)[1] = ChangeMenu.cursor_y;
-            });
-        } else {
+        if (!has_message) {
             CommonMenuMes3.auto_pos = MES_POS_NONE;
-            cursor_x = QuickCharaPos[0] - changeMenu_long - 32.0f;
-            cursor_y = QuickCharaPos[1] + 6;
+        }
 
-            if (cursor_x < -40 || cursor_x > 640 || cursor_y < -40 || cursor_y > 450) {
-                cursor_x = 650;
-                cursor_y = 450;
+        StepCursorVibe();
+
+        const bool has_powder = ChangeMenu.mode != 0;
+        values.Set("has_powder", has_powder);
+        if (has_powder) {
+            SetStandInPowder(values, "powder.", static_cast<u16>(ChangeStatusDataPt->money_signed), GetNowItemNum(ITEM_STAND_IN_POWDER, &ChangeStatusDataPt->item_pack), alpha);
+            values.Set("powder.words", ui::node::ScreenStep([at = screen.PlaceOf("quick_change/powder/stand_in_powder/words")](ui::node::Canvas &, const ui::node::Color &) {
+                           const int x = static_cast<int>(at.x);
+                           const int y = static_cast<int>(at.y);
+                           MenuTextureReload(CommonMenuMes1.tex_block);
+
+                           if (GetMenuLangFlag() == LANG_JAPANESE) {
+                               DrawMenuClsMes(&CommonMenuMes1, x, y);
+                           } else {
+                               CommonMenuMes1.line_pos[0].x = x;
+                               CommonMenuMes1.line_pos[0].y = y + 10;
+                               CommonMenuMes1.line_pos[1].x = x + 6;
+                               CommonMenuMes1.line_pos[1].y = y + 30;
+                               CommonMenuMes1.Step();
+                               CommonMenuMes1.DrawMesWin();
+                           }
+                       }));
+        }
+
+        const bool has_hand = has_cursor && !has_message;
+        values.Set("has_hand", has_hand);
+        if (has_hand) {
+            const ui::node::Vec2 hand = RingHand(screen.PlaceOf("quick_change/ring_hand"));
+            int                  x = static_cast<int>(hand.x);
+            int                  y = static_cast<int>(hand.y);
+
+            if (x < -40 || x > 640 || y < -40 || y > 450) {
+                x = 650;
+                y = 450;
             }
+            SetCursorHand(values, "cursor.hand.", x, y, 1, 0x40);
         }
 
-        AddMenuDraw(parent, [] {
-            CursorVibeCnt++;
-
-            if (CursorVibeCnt > 1080000) {
-                CursorVibeCnt = 0;
-            }
-        });
-
-        if (ChangeMenu.mode != 0) {
-            AddMenuReload(parent, CharaChangeTexBlock);
-            AddMenuSprite(parent, QuickCharaTex, CRect_i_(0x5C, 0x138, 0x1A, 0x1B), CRect_i_(0xA6, 0, 0x1A, 0x1C)).modulate.a = MenuAlpha(alpha);
-            AddMenuSprite(parent, QuickCharaTex, CRect_i_(0x76, 0x138, 0x30, 0x1B), CRect_i_(0xC0, 0, 0x20, 0x1C)).modulate.a = MenuAlpha(alpha);
-            AddMenuSprite(parent, QuickCharaTex, CRect_i_(0xA6, 0x138, 0x1A, 0x1B), CRect_i_(0xE0, 0, 0x1A, 0x1C)).modulate.a = MenuAlpha(alpha);
-            int  value = static_cast<u16>(ChangeStatusDataPt->money_signed);
-            RECT value_digits = {0x70, 0x74, 0xC, 0xC};
-            AddMenuNumber(parent, value, 0xB7, 0x140, QuickCharaTex, value_digits, 0, alpha);
-            int   lang = GetMenuLangFlag();
-            float help_width[7] = {10.6f, 10.6f, 10.6f, 14.0f, 12.0f, 11.8f, 10.7f};
-            AddMenuHelpWin(parent, 100, 0x154, help_width[lang], 0.9f, alpha);
-            u8  count_shift[7] = {0, 0, 0, 56, 28, 16, 0};
-            int count_x = count_shift[lang];
-            AddMenuSprite(parent, QuickCharaTex, CRect_i_(0x76, 0x164, 0x20, 0x20), CRect_i_(0, 0x60, 0x20, 0x20)).modulate.a = MenuAlpha(alpha);
-            AddMenuSprite(parent, QuickCharaTex, CRect_i_(count_x + 0x104, 0x16C, 0x10, 0x10), CRect_i_(0x20, 0x60, 0x10, 0x10)).modulate.a = MenuAlpha(alpha);
-            AddMenuDraw(parent, [lang] {
-                MenuTextureReload(CommonMenuMes1.tex_block);
-
-                if (lang == LANG_JAPANESE) {
-                    DrawMenuClsMes(&CommonMenuMes1, 0xA0, 0x154);
-                } else {
-                    CommonMenuMes1.line_pos[0].x = 0xA0;
-                    CommonMenuMes1.line_pos[0].y = 0x15E;
-                    CommonMenuMes1.line_pos[1].x = 0xA6;
-                    CommonMenuMes1.line_pos[1].y = 0x172;
-                    CommonMenuMes1.Step();
-                    CommonMenuMes1.DrawMesWin();
-                }
-            });
-
-            RECT       count_digits = {0, 0x9E, 0xC, 0x12};
-            ITEM_PACK *pack = &ChangeStatusDataPt->item_pack;
-            int        count = GetNowItemNum(ITEM_STAND_IN_POWDER, pack);
-            count_x += 0x122;
-            count_x += (count_digits.width >> 1) * GetNumberKeta(count);
-            AddMenuNumber(parent, count, count_x, 0x16C, StayTex, count_digits, 0, alpha, 0, SCREEN_HEIGHT);
-        }
-
-        if (ChangeMenu.step != CharaChangeStep::Loaded && ChangeMenu.step != CharaChangeStep::Loading && ChangeMenu.step != CharaChangeStep::Blocked && ChangeMenu.step != CharaChangeStep::Unk4) {
-            AddMenuDraw(parent, [cursor] { DrawMenuObjectVibe((*cursor)[0], (*cursor)[1], 1, 0x40); });
-        }
-
-        root.Layout();
-        {
-            ui::node::RenderCanvas canvas;
-            root.Draw(canvas);
-        }
-
+        MenuTextureReload(CharaChangeTexBlock);
+        DrawGameScreen(screen);
         setbilinear(1);
     }
 }

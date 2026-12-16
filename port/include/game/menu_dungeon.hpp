@@ -74,7 +74,7 @@ bool FloorSelectPointerUpdate();
 /**
  * Opens the character change menu.
  */
-void StartQuickChange(u_long128 *buffer, int texture_block, int *positions, int mode);
+void StartQuickChange(u_long128 *buffer, int texture_block, int mode);
 
 /**
  * Runs one frame of the character change menu, and returns its result.

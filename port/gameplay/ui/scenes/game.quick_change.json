@@ -1,0 +1,25 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:quick_change",
+  "root": {
+    "type": "control", "name": "quick_change", "position": [0, 0],
+    "children": [
+      { "type": "texture_rect", "name": "member", "picture": "retail:quickchara", "region": [0, 0, 48, 48], "expand": true, "call": "menu_coloured", "repeat": { "over": "members", "max": 6 }, "position": [0, 0], "size": [48, 48],
+        "bind": { "position": "place", "region": "face", "modulate": "colour" } },
+      { "type": "scene", "name": "frame", "scene": "game:cursor_frame", "values": "cursor.frame", "position": [0, 0],
+        "bind": { "visible": "has_frame" } },
+      { "type": "game_draw", "name": "message", "position": [0, 0],
+        "bind": { "draw": "message", "visible": "has_message" } },
+      { "type": "scene", "name": "powder", "scene": "game:stand_in_powder", "values": "powder", "position": [92, 312],
+        "bind": { "visible": "has_powder" } },
+      { "type": "scene", "name": "hand", "scene": "game:cursor_hand", "values": "cursor.hand", "position": [0, 0],
+        "bind": { "visible": "has_hand" } },
+      { "type": "game_draw", "name": "message_hand", "position": [0, 0],
+        "bind": { "draw": "message_hand", "visible": "has_message_hand" } },
+      { "type": "control", "name": "ring", "position": [296, 216], "size": [0, 0] },
+      { "type": "control", "name": "ring_cursor", "position": [225, 204], "size": [52, 52] },
+      { "type": "control", "name": "ring_hand", "position": [204, 222], "size": [32, 32] }
+    ]
+  }
+}

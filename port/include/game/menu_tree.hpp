@@ -235,6 +235,12 @@ void SetAllyGauges(ui::node::ScreenValues &values, const std::string &under, int
 void SetAllyStatus(ui::node::ScreenValues &values, const std::string &under, int chara, int alpha);
 void SetAllyPanel(ui::node::ScreenValues &values, const std::string &under, float x, float y, int chara, int alpha);
 
+/**
+ * The values of the quick change's question of Stand-in Powder (game:stand_in_powder) at `under` in a screen's, at an alpha: the money, and how many
+ * powders there are beside the words (its `words` step, the caller's), further right in the languages whose words are longer.
+ */
+void SetStandInPowder(ui::node::ScreenValues &values, const std::string &under, int money, int count, int alpha);
+
 /** An attachment's number or a sphere's weapon over its icon (game:item_mark), cut at top and bottom. */
 void AddMenuAttachNumber(ui::node::Control &parent, int x, int y, int top, int bottom, int item_no, int value, int alpha);
 

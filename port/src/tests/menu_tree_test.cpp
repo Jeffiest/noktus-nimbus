@@ -6415,6 +6415,105 @@ TEST(MenuTree, TheShippedNameScreenPlacesItsPartsWhereRetailDrewThem) {
     EXPECT_EQ(place("help_message"), (Rect2{0x1B6, 0x58, 0, 0}));
 }
 
+// Stand-in Powder's plate as shipped, in the game's language, the count over the words, against retail's calls; and the places of the quick
+// change's and the element picker's ring and cursor.
+TEST(MenuTree, TheShippedStandInPowderDrawsWhatRetailDrew) {
+    for (const char *name : {"game.help_window.json", "game.stand_in_powder.json", "game.cursor_frame.json", "game.cursor_hand.json", "game.quick_change.json",
+                             "game.element_picker.json"}) {
+        ReadShipped(name);
+    }
+    struct Globals {
+        std::array<game::CTexture, 2>          textures = {game::TexManager.textures[3], game::TexManager.textures[4]};
+        decltype(game::TexManager.texture_max) texture_max = game::TexManager.texture_max;
+        game::CTexture                        *stay = game::StayTex;
+        ~Globals() {
+            std::copy(textures.begin(), textures.end(), &game::TexManager.textures[3]);
+            game::TexManager.texture_max = texture_max;
+            game::StayTex = stay;
+        }
+    } globals;
+    for (const auto &[index, name] : {std::pair{3, "quickchara"}, std::pair{4, "stayframe"}}) {
+        game::TexManager.textures[index] = {};
+        game::TexManager.textures[index].block = -1;
+        std::strcpy(game::TexManager.textures[index].name, name);
+    }
+    game::TexManager.texture_max = std::max<decltype(game::TexManager.texture_max)>(game::TexManager.texture_max, 5);
+    game::CTexture *const sheet = &game::TexManager.textures[3];
+    game::StayTex = &game::TexManager.textures[4];
+    GameScreen plate("game:stand_in_powder");
+    const int  lang = game::GetMenuLangFlag();
+    for (int alpha = 0x80; alpha > 0; alpha -= 4) {
+        for (const auto &[money, count] : {std::pair{0, 0}, std::pair{324, 3}, std::pair{65535, 12}}) {
+            SCOPED_TRACE(std::format("alpha {} money {} count {}", alpha, money, count));
+            RecordingCanvas before;
+            RecordingCanvas after;
+            {
+                const game::ScopedTreeCanvas set(before);
+                game::DrawMenuTree([&](Control &parent) {
+                    using game::CRect_i_;
+                    game::AddMenuSprite(parent, sheet, CRect_i_(0x5C, 0x138, 0x1A, 0x1B), CRect_i_(0xA6, 0, 0x1A, 0x1C)).modulate.a = game::MenuAlpha(alpha);
+                    game::AddMenuSprite(parent, sheet, CRect_i_(0x76, 0x138, 0x30, 0x1B), CRect_i_(0xC0, 0, 0x20, 0x1C)).modulate.a = game::MenuAlpha(alpha);
+                    game::AddMenuSprite(parent, sheet, CRect_i_(0xA6, 0x138, 0x1A, 0x1B), CRect_i_(0xE0, 0, 0x1A, 0x1C)).modulate.a = game::MenuAlpha(alpha);
+                    const game::RECT value_digits = {0x70, 0x74, 0xC, 0xC};
+                    game::AddMenuNumber(parent, money, 0xB7, 0x140, sheet, value_digits, 0, alpha);
+                    const float help_width[7] = {10.6f, 10.6f, 10.6f, 14.0f, 12.0f, 11.8f, 10.7f};
+                    game::AddMenuHelpWin(parent, 100, 0x154, help_width[lang], 0.9f, alpha);
+                    const u8 count_shift[7] = {0, 0, 0, 56, 28, 16, 0};
+                    int      count_x = count_shift[lang];
+                    game::AddMenuSprite(parent, sheet, CRect_i_(0x76, 0x164, 0x20, 0x20), CRect_i_(0, 0x60, 0x20, 0x20)).modulate.a = game::MenuAlpha(alpha);
+                    game::AddMenuSprite(parent, sheet, CRect_i_(count_x + 0x104, 0x16C, 0x10, 0x10), CRect_i_(0x20, 0x60, 0x10, 0x10)).modulate.a = game::MenuAlpha(alpha);
+                    // The words, a mark here.
+                    parent.Add<Control>().draw.Connect([](Canvas &canvas, const Color &) { canvas.DrawRectBox({93.0f, 314.0f, 3.0f, 4.0f}, {}); });
+                    const game::RECT count_digits = {0, 0x9E, 0xC, 0x12};
+                    count_x += 0x122;
+                    count_x += (count_digits.width >> 1) * game::GetNumberKeta(count);
+                    game::AddMenuNumber(parent, count, count_x, 0x16C, game::StayTex, count_digits, 0, alpha, 0, 480);
+                });
+            }
+            plate.Values().Set("words", ScreenStep([](Canvas &canvas, const Color &) { canvas.DrawRectBox({1.0f, 2.0f, 3.0f, 4.0f}, {}); }));
+            game::SetStandInPowder(plate.Values(), "", money, count, alpha);
+            {
+                const game::ScopedTreeCanvas set(after);
+                game::DrawMenuTree([&](Control &parent) {
+                    // At its place in the quick change.
+                    parent.SetPlace({92.0f, 312.0f}, {});
+                    game::AddGameScreen(parent, plate, [](ScreenValues &) {});
+                });
+            }
+            ASSERT_EQ(after.ops.size(), before.ops.size());
+            for (std::size_t i = 0; i < before.ops.size(); i++) {
+                SCOPED_TRACE(std::format("piece {}", i));
+                const RecordingCanvas::Op &a = after.ops[i];
+                const RecordingCanvas::Op &b = before.ops[i];
+                EXPECT_EQ(a.kind, b.kind);
+                EXPECT_TRUE(a.picture == b.picture || a.picture == MenuPicture(b.picture == GamePicture(sheet).id ? "quickchara" : "stayframe").id);
+                EXPECT_EQ((Rect2{a.rect.x + 92, a.rect.y + 312, a.rect.w, a.rect.h}), b.rect);
+                EXPECT_EQ(a.source, b.source);
+                EXPECT_EQ(std::lround(a.color.a * 128.0f), std::lround(b.color.a * 128.0f));
+            }
+            if (HasFailure()) {
+                return;
+            }
+        }
+    }
+
+    for (const char *name : {"quick_change", "element_picker"}) {
+        SCOPED_TRACE(name);
+        GameScreen screen(std::format("game:{}", name));
+        const auto place = [&](const char *path) { return screen.PlaceOf(std::format("{}/{}", name, path)); };
+        const Rect2 ring = place("ring"); // Where StartQuickChange's caller had the ring's middle.
+        EXPECT_EQ((Vec2{ring.x, ring.y}), (Vec2{0x128, 0xD8}));
+        EXPECT_EQ(place("ring_cursor"), (Rect2{ring.x - 60 - 11, ring.y - 12, 0x34, 0x34}));
+        const Rect2 hand = place("ring_hand");
+        EXPECT_EQ((Vec2{hand.x, hand.y}), (Vec2{ring.x - 60 - 32, ring.y + 6}));
+    }
+    GameScreen  quick("game:quick_change");
+    const Rect2 powder = quick.PlaceOf("quick_change/powder");
+    EXPECT_EQ((Vec2{powder.x, powder.y}), (Vec2{0x5C, 0x138}));
+    const Rect2 words = quick.PlaceOf("quick_change/powder/stand_in_powder/words");
+    EXPECT_EQ((Vec2{words.x, words.y}), (Vec2{0xA0, 0x154}));
+}
+
 // A game screen keeps its texts to their values as it draws, and is made again in another language.
 TEST(MenuTree, AGameScreensTextsFollowTheirValuesAndTheLanguage) {
     ParseSceneDocument(R"({ "id": "game:test_text", "text": { "gold": "Gold: %1", "plain": "Plain" },

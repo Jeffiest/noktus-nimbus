@@ -1,0 +1,20 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:element_picker",
+  "root": {
+    "type": "control", "name": "element_picker", "position": [0, 0],
+    "children": [
+      { "type": "texture_rect", "name": "element", "picture": "retail:wepicon", "region": [0, 0, 32, 32], "expand": true, "call": "menu_coloured", "repeat": { "over": "elements", "max": 6 }, "position": [0, 0], "size": [32, 32],
+        "bind": { "position": "place", "region": "cell", "alpha": "alpha" } },
+      { "type": "control", "name": "cursor", "position": [0, 0],
+        "bind": { "visible": "has_cursor" }, "children": [
+          { "type": "scene", "name": "frame", "scene": "game:cursor_frame", "values": "cursor.frame", "position": [0, 0] },
+          { "type": "scene", "name": "hand", "scene": "game:cursor_hand", "values": "cursor.hand", "position": [0, 0] }
+        ] },
+      { "type": "control", "name": "ring", "position": [296, 216], "size": [0, 0] },
+      { "type": "control", "name": "ring_cursor", "position": [225, 204], "size": [52, 52] },
+      { "type": "control", "name": "ring_hand", "position": [204, 222], "size": [32, 32] }
+    ]
+  }
+}

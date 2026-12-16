@@ -908,8 +908,7 @@ int BtMiniChrSelect_Loop() {
         case 2: {
             frameCaputer = 0;
             driveStepHold = 0;
-            std::array<int, 2> blocks = {0x128, 0xD8};
-            StartQuickChange(reinterpret_cast<u_long128 *>(read_buffer), 0x17, blocks.data(), BtMiniChrSel_Type);
+            StartQuickChange(reinterpret_cast<u_long128 *>(read_buffer), 0x17, BtMiniChrSel_Type);
             BtGameModeFlag = BT_GAME_MODE_CHARA_CHANGE;
             BtMiniChrSelecter_Sled++;
             autoCamTrial();

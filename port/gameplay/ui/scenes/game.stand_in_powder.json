@@ -1,0 +1,24 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:stand_in_powder",
+  "root": {
+    "type": "control", "name": "stand_in_powder", "position": [0, 0],
+    "bind": { "alpha": "alpha" },
+    "children": [
+      { "type": "texture_rect", "name": "money_left", "picture": "retail:quickchara", "region": [166, 0, 26, 28], "expand": true, "position": [0, 0], "size": [26, 27] },
+      { "type": "texture_rect", "name": "money_middle", "picture": "retail:quickchara", "region": [192, 0, 32, 28], "expand": true, "position": [26, 0], "size": [48, 27] },
+      { "type": "texture_rect", "name": "money_right", "picture": "retail:quickchara", "region": [224, 0, 26, 28], "expand": true, "position": [74, 0], "size": [26, 27] },
+      { "type": "sprite_number", "name": "money", "picture": "retail:quickchara", "digits": [112, 116, 12, 12], "overlap": 0, "position": [91, 8],
+        "bind": { "number": "money" } },
+      { "type": "scene", "name": "window", "scene": "game:help_window", "values": "window", "position": [8, 28] },
+      { "type": "texture_rect", "name": "powder", "picture": "retail:quickchara", "region": [0, 96, 32, 32], "expand": true, "position": [26, 44], "size": [32, 32] },
+      { "type": "texture_rect", "name": "times", "picture": "retail:quickchara", "region": [32, 96, 16, 16], "expand": true, "position": [168, 52], "size": [16, 16],
+        "bind": { "position": "times" } },
+      { "type": "game_draw", "name": "words", "position": [68, 28],
+        "bind": { "draw": "words" } },
+      { "type": "sprite_number", "name": "count", "picture": "retail:stayframe", "digits": [0, 158, 12, 18], "overlap": 0, "rows": [0, 480], "position": [204, 52],
+        "bind": { "number": "count", "position": "count_end" } }
+    ]
+  }
+}
