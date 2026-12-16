@@ -2077,22 +2077,14 @@ void ClsMes::AddMesWin_sub(ui::node::Control &parent, CTexture *texture, int dx,
     }
 }
 
-void AddMesStayFrame(ui::node::Control &parent, int x, int y, int width, int height, int shade, int u, int v, CTexture *texture) {
-    int bar_width = width < 0x20 ? 0 : width - 0x20;
-    int bar_height = height < 0x1C ? 0 : height - 0x1C;
+void AddMesStayFrame(ui::node::Control &parent, int x, int y, int width, int height) {
+    static ui::node::GameScreen screen("game:message_frame");
 
-    const int  alpha = (shade * 100) >> 7;
-    const auto piece = [&](const CRect_i_ &dest, const CRect_i_ &source) { AddMenuSpritePlain(parent, texture, dest, source, alpha); };
-
-    piece(CRect_i_(x, y, 0x10, 0xE), CRect_i_(u, v, 0x10, 0xE));
-    piece(CRect_i_(x, y + 0xE, 0x10, bar_height), CRect_i_(u, v + 0xE, 0x10, 0x24));
-    piece(CRect_i_(x, bar_height + (y + 0xE), 0x10, 0xE), CRect_i_(u, v + 0x32, 0x10, 0xE));
-    piece(CRect_i_(x + 0x10, y, bar_width, 0xE), CRect_i_(u + 0x10, v, 0x20, 0xE));
-    piece(CRect_i_(x + 0x10, y + 0xE, bar_width, bar_height), CRect_i_(u + 0x10, v + 0xE, 0x20, 0x24));
-    piece(CRect_i_(x + 0x10, bar_height + (y + 0xE), bar_width, 0xE), CRect_i_(u + 0x10, v + 0x32, 0x20, 0xE));
-    piece(CRect_i_(bar_width + (x + 0x10), y, 0x10, 0xE), CRect_i_(u + 0x30, v, 0x10, 0xE));
-    piece(CRect_i_(bar_width + (x + 0x10), y + 0xE, 0x10, bar_height), CRect_i_(u + 0x30, v + 0xE, 0x10, 0x24));
-    piece(CRect_i_(bar_width + (x + 0x10), bar_height + (y + 0xE), 0x10, 0xE), CRect_i_(u + 0x30, v + 0x32, 0x10, 0xE));
+    // No smaller than its corners.
+    AddGameScreen(parent, screen, [=](ui::node::ScreenValues &values) {
+        values.Set("rect", ui::node::Rect2{static_cast<float>(x), static_cast<float>(y), static_cast<float>(std::max(width, 0x20)),
+                                           static_cast<float>(std::max(height, 0x1C))});
+    });
 }
 
 void GetPos_AbsPosSet(int x, int y, int width, int height, int win_width, int win_height, int align, int *out_x, int *out_y) {
@@ -3393,9 +3385,7 @@ void ClsMes::DrawMesWin() {
 
             if (MesAbsDrawOff == 0) {
                 setbilinear(0);
-                DrawMenuTree([&](ui::node::Control &parent) {
-                    AddMesStayFrame(parent, px, py, width, height, 0x80, 0, 0, draw2d::Get().find_texture("stayframe"));
-                });
+                DrawMenuTree([&](ui::node::Control &parent) { AddMesStayFrame(parent, px, py, width, height); });
             }
         }
     }

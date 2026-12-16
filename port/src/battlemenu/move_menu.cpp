@@ -171,9 +171,9 @@ void PortDrawMenuMove() {
         DrawObjectVibe(x + 2, y + 2, MenuMoveTex, texel, 0xA, 0x50);
         DrawObjectVibe(x, y, MenuMoveTex, texel, 0x80, 0x80);
         CommonMenuMes3.stay_frame = false;
-        MenuHelpWinDraw2(CommonMenuMes3.text_x - 0x18, CommonMenuMes3.text_y - 0xE, 1.0f + width, 0.0f, 0x80, 0, 0, StayTex);
+        MenuHelpWinDraw2(CommonMenuMes3.text_x - 0x18, CommonMenuMes3.text_y - 0xE, 1.0f + width, 0.0f, 0x80);
     } else if (MenuMove.state == MENU_MOVE_STATE_CONFIRM) {
-        MenuHelpWinDraw2(CommonMenuMes3.text_x - 0x18, CommonMenuMes3.text_y - 0xE, 1.0f + width, 0.0f, 0x80, 0, 0, StayTex);
+        MenuHelpWinDraw2(CommonMenuMes3.text_x - 0x18, CommonMenuMes3.text_y - 0xE, 1.0f + width, 0.0f, 0x80);
     }
 
     MenuTextureReload(CommonMenuMes3.tex_block);

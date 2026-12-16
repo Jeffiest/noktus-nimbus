@@ -32,6 +32,7 @@
 #include "menu_draw.hpp"
 #include "menu_dungeon.hpp"
 #include "menu_inventory.hpp"
+#include "menu_misc.hpp"
 #include "menu_tree.hpp"
 #include "mglib.hpp"
 #include "savedata.hpp"
@@ -520,6 +521,114 @@ struct RetailCursor {
         if (ct >= 0x3C) {
             ct = 0;
         }
+    }
+};
+
+// The menus' windows and what the party must throw away, as they were drawn before their documents, word for word. Shadowed: the message's
+// step, a mark here.
+struct RetailWindows {
+    static void AddMenuDraw(ui::node::Control &parent, const std::function<void()> &) {
+        parent.Add<ui::node::Control>().draw.Connect(
+            [](ui::node::Canvas &canvas, const ui::node::Color &) { canvas.DrawRectBox({1.0f, 2.0f, 3.0f, 4.0f}, {}); });
+    }
+
+    static void AddHelpWinPieces(ui::node::Control &parent, int x, int y, int middle_width, int middle_height, int alpha, int u, int v, CTexture *texture) {
+        int middle_y = y + 22;
+        int bottom_y = middle_y + middle_height;
+
+        if (texture == nullptr) {
+            return;
+        }
+
+        const auto piece = [&](const CRect_i_ &dest, const CRect_i_ &source) {
+            AddMenuSprite(parent, texture, dest, source).modulate.a = MenuAlpha((alpha * 100) >> 7);
+        };
+        piece(CRect_i_(x, y, 24, 22), CRect_i_(u, v, 24, 22));
+        piece(CRect_i_(x, middle_y, 24, middle_height), CRect_i_(u, v + 22, 24, 20));
+        piece(CRect_i_(x, bottom_y, 24, 22), CRect_i_(u, v + 42, 24, 22));
+        x += 24;
+        piece(CRect_i_(x, y, middle_width, 22), CRect_i_(u + 22, v, 16, 22));
+        piece(CRect_i_(x, middle_y, middle_width, middle_height), CRect_i_(u + 22, v + 22, 16, 20));
+        piece(CRect_i_(x, bottom_y, middle_width, 22), CRect_i_(u + 22, v + 42, 16, 22));
+        x += middle_width;
+        piece(CRect_i_(x, y, 24, 22), CRect_i_(u + 38, v, 24, 22));
+        piece(CRect_i_(x, middle_y, 24, middle_height), CRect_i_(u + 38, v + 22, 24, 20));
+        piece(CRect_i_(x, bottom_y, 24, 22), CRect_i_(u + 38, v + 42, 24, 22));
+    }
+
+    static void AddMesStayFrame(ui::node::Control &parent, int x, int y, int width, int height, int shade, int u, int v, CTexture *texture) {
+        int bar_width = width < 0x20 ? 0 : width - 0x20;
+        int bar_height = height < 0x1C ? 0 : height - 0x1C;
+
+        const int  alpha = (shade * 100) >> 7;
+        const auto piece = [&](const CRect_i_ &dest, const CRect_i_ &source) { AddMenuSpritePlain(parent, texture, dest, source, alpha); };
+
+        piece(CRect_i_(x, y, 0x10, 0xE), CRect_i_(u, v, 0x10, 0xE));
+        piece(CRect_i_(x, y + 0xE, 0x10, bar_height), CRect_i_(u, v + 0xE, 0x10, 0x24));
+        piece(CRect_i_(x, bar_height + (y + 0xE), 0x10, 0xE), CRect_i_(u, v + 0x32, 0x10, 0xE));
+        piece(CRect_i_(x + 0x10, y, bar_width, 0xE), CRect_i_(u + 0x10, v, 0x20, 0xE));
+        piece(CRect_i_(x + 0x10, y + 0xE, bar_width, bar_height), CRect_i_(u + 0x10, v + 0xE, 0x20, 0x24));
+        piece(CRect_i_(x + 0x10, bar_height + (y + 0xE), bar_width, 0xE), CRect_i_(u + 0x10, v + 0x32, 0x20, 0xE));
+        piece(CRect_i_(bar_width + (x + 0x10), y, 0x10, 0xE), CRect_i_(u + 0x30, v, 0x10, 0xE));
+        piece(CRect_i_(bar_width + (x + 0x10), y + 0xE, 0x10, bar_height), CRect_i_(u + 0x30, v + 0xE, 0x10, 0x24));
+        piece(CRect_i_(bar_width + (x + 0x10), bar_height + (y + 0xE), 0x10, 0xE), CRect_i_(u + 0x30, v + 0x32, 0x10, 0xE));
+    }
+
+    static void AddTrushItem(ui::node::Control &parent) {
+        int items[7];
+        int values[7];
+
+        for (int i = 0; i < 7; i++) {
+            items[i] = 0;
+            values[i] = 0;
+        }
+
+        if (CheckItemThrow(items, values) == 0 && ItemMenuMode.overflow == 0) {
+            return;
+        }
+
+        int page = ItemMenuMode.board.page;
+        int count[3] = {3, 1, 3};
+        int first[3] = {0, 3, 4};
+        int entry = first[page];
+        int y = 0x7E;
+        AddMenuReload(parent, ItemMenuWeaponIconReadBlock);
+        static int ncnt = 0;
+        int        bright = static_cast<int>(112.0f + 48.0f * sinf(PI * static_cast<float>(ncnt - 0x3C) / 60.0f));
+
+        for (int i = 0; i < 3; i++) {
+            if ((ItemMenuMode.overflow_pages & (1 << (i + 1))) && page == i) {
+                for (int j = 0; j < ItemMenuMode.overflow_count[i]; j++, entry++) {
+                    ui::node::TextureRect &slot = AddMenuSprite(parent, CharaStatus, CRect_i_(0x138, y, 0x2A, 0x29), CRect_i_(0xC2, 0xD6, 0x2A, 0x2A));
+                    slot.sprite_call = ui::node::SpriteCall::MenuColoured;
+                    slot.modulate = MenuGrey(bright, 0x80);
+                    AddIconParts(parent, items[entry], 0x13C, y + 6, 0, 0x280, 0x80, values[entry]);
+                    y += 0x2E;
+                }
+
+                break;
+            }
+        }
+
+        (void) count;
+        ncnt++;
+
+        if (ncnt > 0x3B) {
+            ncnt = 0;
+        }
+
+        // The message stays the game's window until message windows are on the framework.
+        AddMenuDraw(parent, [] {
+            MenuTextureReload(AtoraNameMes.tex_block);
+
+            if (AtoraNameMes.mes_made != 0xBB) {
+                AtoraNameMes.MakeMesWin(0xBB);
+            }
+
+            AtoraNameMes.stay_frame = true;
+            AtoraNameMes.edge_alpha = 0x80;
+            DrawMenuClsMes(&AtoraNameMes, 0x34, 0x152);
+        });
     }
 };
 #pragma clang diagnostic pop
@@ -1937,6 +2046,181 @@ TEST(MenuTree, TheShippedCursorDrawsWhatRetailDrew) {
     }
     EXPECT_EQ(lit, (std::set<std::pair<float, float>>{{260.0f, 172.0f}, {260.0f, 152.0f}, {268.0f, 70.0f}, {268.0f, 50.0f}, {100.0f, 170.0f}, {100.0f, 150.0f}}))
         << "the member's, the active items' and the weapon's, each lit";
+}
+
+// The menus' help window and the messages' frame as shipped, at sizes from their corners alone up and at their fades, against the functions
+// they were drawn with before, word for word.
+TEST(MenuTree, TheShippedWindowsDrawWhatRetailDrew) {
+    ReadShipped("game.help_window.json");
+    ReadShipped("game.message_frame.json");
+    struct Globals {
+        game::CTexture                        *stay = game::StayTex;
+        game::CTexture                         sheet = game::TexManager.textures[3];
+        decltype(game::TexManager.texture_max) texture_max = game::TexManager.texture_max;
+        ~Globals() {
+            game::StayTex = stay;
+            game::TexManager.textures[3] = sheet;
+            game::TexManager.texture_max = texture_max;
+        }
+    } globals;
+    game::TexManager.textures[3] = {};
+    std::strcpy(game::TexManager.textures[3].name, "stayframe");
+    game::TexManager.texture_max = std::max<decltype(game::TexManager.texture_max)>(game::TexManager.texture_max, 4);
+    game::CTexture *const stay = &game::TexManager.textures[3];
+    game::StayTex = stay;
+
+    std::vector<RecordingCanvas::Op> drawn;
+    for (const int alpha : {0x80, 0x41, 1}) {
+        for (const float width : {0.0f, 0.9f, 11.4f, 12.7f, 15.6f, 24.03f}) {
+            for (const float height : {0.0f, 0.8f, 1.2f, 2.4f, 2.7f, 6.1f}) {
+                SCOPED_TRACE(std::format("{} by {}, alpha {}", width, height, alpha));
+                // The shorter form works its middle out in tiles of 16 and 22, as MenuHelpWinDraw did.
+                ExpectSameDrawing(
+                    [&] {
+                        game::DrawMenuTree([&](Control &parent) {
+                            game::RetailWindows::AddHelpWinPieces(parent, 54, 372, static_cast<int>(width * 16.0f), static_cast<int>(height * 22.0f), alpha, 0, 0,
+                                                                  stay);
+                        });
+                    },
+                    [&] { game::MenuHelpWinDraw(54, 372, width, height, alpha); }, &drawn);
+                EXPECT_EQ(drawn.size(), (alpha * 100) >> 7 == 0 ? 0u : 9u);
+                ExpectSameDrawing(
+                    [&] {
+                        game::DrawMenuTree([&](Control &parent) {
+                            game::RetailWindows::AddHelpWinPieces(parent, 7, 9, static_cast<int>(width * 10.0f), static_cast<int>(height), alpha, 0, 0, stay);
+                        });
+                    },
+                    [&] { game::MenuHelpWinDraw2(7, 9, width * 10.0f, height, alpha); });
+                if (HasFatalFailure()) {
+                    return;
+                }
+            }
+        }
+    }
+    for (const int width : {0, 20, 0x20, 0x21, 180, 333}) {
+        for (const int height : {0, 10, 0x1C, 0x1D, 72, 131}) {
+            SCOPED_TRACE(std::format("{} by {}", width, height));
+            ExpectSameDrawing(
+                [&] {
+                    game::DrawMenuTree([&](Control &parent) { game::RetailWindows::AddMesStayFrame(parent, 100, 80, width, height, 0x80, 0, 0, stay); });
+                },
+                [&] { game::DrawMenuTree([&](Control &parent) { game::AddMesStayFrame(parent, 100, 80, width, height); }); }, &drawn);
+            EXPECT_EQ(drawn.size(), 9u);
+            if (HasFatalFailure()) {
+                return;
+            }
+        }
+    }
+}
+
+// What the party must throw away as shipped, each page's of each number, glowing through its whole step, and nothing where there's nothing, against
+// the function it was drawn with before, word for word.
+TEST(MenuTree, TheShippedOverflowSlotsDrawWhatRetailDrew) {
+    for (const char *name : {"game.item_mark.json", "game.item_icon.json", "game.overflow_slots.json"}) {
+        ReadShipped(name);
+    }
+    const auto     save = std::make_unique<game::CSaveData>();
+    game::CTexture status_sheet{};
+    game::CTexture items{};
+    game::CTexture weapons{};
+    struct Globals {
+        decltype(game::BtlMenuStatusPt) status = game::BtlMenuStatusPt;
+        game::CTexture                 *chara = game::CharaStatus;
+        game::CTexture                 *item = game::ItemIcon;
+        game::CTexture                 *weapon = game::WepIcon;
+        s32                             block = game::ItemMenuWeaponIconReadBlock;
+        game::ITEM_MENU_MODE_INFO       mode = game::ItemMenuMode;
+        ~Globals() {
+            game::BtlMenuStatusPt = status;
+            game::CharaStatus = chara;
+            game::ItemIcon = item;
+            game::WepIcon = weapon;
+            game::ItemMenuWeaponIconReadBlock = block;
+            game::ItemMenuMode = mode;
+        }
+    } globals;
+    game::BtlMenuStatusPt = save->GetDngStatus();
+    game::CharaStatus = &status_sheet;
+    game::ItemIcon = &items;
+    game::WepIcon = &weapons;
+    game::ItemMenuWeaponIconReadBlock = -1; // No texture blocks here to reload.
+    auto &status = *game::BtlMenuStatusPt;
+    auto *attachments = reinterpret_cast<game::ATTACH_LIST *>(status.consumable_items);
+    status.item_pack.num = 70;
+
+    GameScreen screen("game:overflow_slots");
+    // Where the old function drew nothing the new one says so, and is left undrawn as DrawTrushItem leaves it.
+    const auto compare = [&](std::size_t &pieces) {
+        RecordingCanvas before;
+        {
+            const game::ScopedTreeCanvas set(before);
+            game::DrawMenuTree([](Control &parent) { game::RetailWindows::AddTrushItem(parent); });
+        }
+        RecordingCanvas after;
+        if (game::SetOverflowSlots(screen.Values())) {
+            screen.Values().Set("message", ScreenStep([](Canvas &canvas, const Color &) { canvas.DrawRectBox({1.0f, 2.0f, 3.0f, 4.0f}, {}); }));
+            const game::ScopedTreeCanvas set(after);
+            game::DrawGameScreen(screen);
+        }
+        pieces = after.ops.size();
+        ASSERT_EQ(after.ops.size(), before.ops.size());
+        for (std::size_t i = 0; i < before.ops.size(); i++) {
+            SCOPED_TRACE(std::format("piece {}", i));
+            const bool own = before.ops[i].picture == GamePicture(&status_sheet).id;
+            ASSERT_EQ(after.ops[i].kind, before.ops[i].kind);
+            ASSERT_EQ(after.ops[i].picture, own ? MenuPicture("status").id : before.ops[i].picture);
+            ASSERT_EQ(after.ops[i].rect, before.ops[i].rect);
+            ASSERT_EQ(after.ops[i].source, before.ops[i].source);
+            ASSERT_EQ(after.ops[i].color, before.ops[i].color);
+        }
+    };
+    const std::array<int, 3>                    kItems = {game::ITEM_BREAD, game::ITEM_REPAIR_POWDER, game::ITEM_CHEESE};
+    const std::array<std::pair<int, int>, 3>    kAttach = {{{game::ITEM_ATTACH_ATTACK, 3}, {game::ITEM_ATTACH_SYNTHESIS_SPHERE, 0}, {game::ITEM_ATTACH_MAGICAL_POWER, 1}}};
+    std::set<std::size_t>                       seen;
+    std::size_t                                 pieces = 0;
+    for (int count = 0; count <= 3; count++) {
+        for (int i = 0; i < 3; i++) {
+            status.item_pack.item[status.item_pack.num + i] = static_cast<s16>(i < count ? kItems[static_cast<std::size_t>(i)] : -1);
+            attachments[40 + i] = {};
+            attachments[40 + i].item_no = static_cast<s16>(i < count ? kAttach[static_cast<std::size_t>(i)].first : -1);
+            for (s16 &roll : attachments[40 + i].status) {
+                roll = static_cast<s16>(kAttach[static_cast<std::size_t>(i)].second);
+            }
+            attachments[40 + i].sphere_weapon_no = static_cast<s16>(game::ITEM_WEAPON_START + 1);
+        }
+        for (auto &row : status.chara_weapons) {
+            row[10].item_no = -1;
+        }
+        status.chara_weapons[2][10].item_no = static_cast<s16>(count > 0 ? game::ITEM_WEAPON_START + 4 : -1);
+        status.chara_weapons[2][10].level = 2;
+        auto &menu = game::ItemMenuMode;
+        menu.overflow_count[0] = static_cast<s16>(count);
+        menu.overflow_count[1] = static_cast<s16>(std::min(count, 1));
+        menu.overflow_count[2] = static_cast<s16>(count);
+        // Each page's bit alone and all of them, and a menu told of them when none is left.
+        for (const int pages : {0, 2, 4, 8, 14}) {
+            menu.overflow_pages = static_cast<s16>(pages);
+            for (const int overflow : {0, 1}) {
+                menu.overflow = static_cast<s16>(overflow);
+                for (int page = 0; page < 3; page++) {
+                    menu.board.page = static_cast<decltype(menu.board.page)>(page);
+                    // The glow's whole sixty steps and its start again for each page's fullest, a few for the others.
+                    for (int step = 0; step < (count == 3 && pages == 14 ? 62 : 3); step++) {
+                        SCOPED_TRACE(std::format("count {} pages {} overflow {} page {} step {}", count, pages, overflow, page, step));
+                        compare(pieces);
+                        if (HasFatalFailure()) {
+                            return;
+                        }
+                        seen.insert(pieces);
+                    }
+                }
+            }
+        }
+    }
+    EXPECT_TRUE(seen.contains(0)) << "nothing to throw away";
+    EXPECT_TRUE(seen.contains(1)) << "another page's: the message alone";
+    EXPECT_TRUE(seen.contains(4) && seen.contains(10)) << "one slot with its icon over its shadow, and three";
+    EXPECT_TRUE(seen.contains(13)) << "three attachments, each with its number or weapon";
 }
 
 // A game screen keeps its texts to their values as it draws, and is made again in another language.

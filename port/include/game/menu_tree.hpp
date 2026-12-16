@@ -207,14 +207,17 @@ void AddMenuWaku(ui::node::Control &parent, float x, float y, int width, int hei
 /** A help window of nine pieces of its texture, its middle stretched by a width and a height in 24-pixel tiles (DrawMenuHelpWindow). */
 void AddMenuHelpWindow(ui::node::Control &parent, CTexture *texture, int style, int x, int y, float width, float height, int alpha);
 
-/** A help window of nine pieces at a place in its texture, its middle stretched by tiles 16 wide and 22 high (MenuHelpWinDraw). */
-void AddMenuHelpWin(ui::node::Control &parent, int x, int y, float width, float height, int alpha, int u, int v, CTexture *texture);
-
-/** The help window of the common menu texture (MenuHelpWinDraw's short form). */
+/** The menus' help window (game:help_window), its middle stretched by tiles 16 wide and 22 high (MenuHelpWinDraw). */
 void AddMenuHelpWin(ui::node::Control &parent, int x, int y, float width, float height, int alpha);
 
-/** A message window's frame (MyMenuHelpWinDraw): nine pieces of the stay frame through retail's plain call, its size in pixels. */
-void AddMesStayFrame(ui::node::Control &parent, int x, int y, int width, int height, int shade, int u, int v, CTexture *texture);
+/** A message window's frame (game:message_frame), its size in pixels. */
+void AddMesStayFrame(ui::node::Control &parent, int x, int y, int width, int height);
+
+/**
+ * The values of what the party must throw away (game:overflow_slots), the page shown's, with the message asking for it. False with nothing
+ * to throw away. Steps the slots' glow, so once a tick.
+ */
+bool SetOverflowSlots(ui::node::ScreenValues &values);
 
 /**
  * One of the game's screens from its scene document (ui::node::GameScreen), drawn now where retail drew it: on the trees' canvas where

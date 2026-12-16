@@ -4579,45 +4579,32 @@ int ItemTrushKey(int *thrown, int *thrown_vol, int slot) {
 
 } // namespace
 
-namespace {
+bool SetOverflowSlots(ui::node::ScreenValues &values) {
+    static const std::array<std::string, 3> kSlots = {"slots.0.", "slots.1.", "slots.2."};
 
-void AddTrushItem(ui::node::Control &parent) {
-    int items[7];
-    int values[7];
+    int items[7] = {};
+    int item_values[7] = {};
 
-    for (int i = 0; i < 7; i++) {
-        items[i] = 0;
-        values[i] = 0;
+    if (CheckItemThrow(items, item_values) == 0 && ItemMenuMode.overflow == 0) {
+        return false;
     }
 
-    if (CheckItemThrow(items, values) == 0 && ItemMenuMode.overflow == 0) {
-        return;
-    }
+    // What the pack couldn't take of the page shown: the items' three first, a weapon, then the attachments' three.
+    const int  page = ItemMenuMode.board.page;
+    const int  first[3] = {0, 3, 4};
+    const bool shown = page >= 0 && page < 3 && (ItemMenuMode.overflow_pages & (1 << (page + 1))) != 0;
+    const int  count = shown ? ItemMenuMode.overflow_count[page] : 0;
 
-    int page = ItemMenuMode.board.page;
-    int count[3] = {3, 1, 3};
-    int first[3] = {0, 3, 4};
-    int entry = first[page];
-    int y = 0x7E;
-    AddMenuReload(parent, ItemMenuWeaponIconReadBlock);
     static int ncnt = 0;
-    int        bright = static_cast<int>(112.0f + 48.0f * sinf(PI * static_cast<float>(ncnt - 0x3C) / 60.0f));
-
-    for (int i = 0; i < 3; i++) {
-        if ((ItemMenuMode.overflow_pages & (1 << (i + 1))) && page == i) {
-            for (int j = 0; j < ItemMenuMode.overflow_count[i]; j++, entry++) {
-                ui::node::TextureRect &slot = AddMenuSprite(parent, CharaStatus, CRect_i_(0x138, y, 0x2A, 0x29), CRect_i_(0xC2, 0xD6, 0x2A, 0x2A));
-                slot.sprite_call = ui::node::SpriteCall::MenuColoured;
-                slot.modulate = MenuGrey(bright, 0x80);
-                AddIconParts(parent, items[entry], 0x13C, y + 6, 0, 0x280, 0x80, values[entry]);
-                y += 0x2E;
-            }
-
-            break;
-        }
+    const int  bright = static_cast<int>(112.0f + 48.0f * sinf(PI * static_cast<float>(ncnt - 0x3C) / 60.0f));
+    values.Set("slots", static_cast<double>(count));
+    for (int i = 0; i < count && i < static_cast<int>(kSlots.size()); i++) {
+        const std::string &slot = kSlots[static_cast<std::size_t>(i)];
+        const int          entry = first[page] + i;
+        values.Set(slot + "glow", MenuGrey(bright, 0x80));
+        values.Set(slot + "has_icon", SetItemIcon(values, slot + "icon.", items[entry], 0x84 + i * 0x2E, 0, 0x280, 0x80, item_values[entry]));
     }
 
-    (void) count;
     ncnt++;
 
     if (ncnt > 0x3B) {
@@ -4625,23 +4612,26 @@ void AddTrushItem(ui::node::Control &parent) {
     }
 
     // The message stays the game's window until message windows are on the framework.
-    AddMenuDraw(parent, [] {
-        MenuTextureReload(AtoraNameMes.tex_block);
+    values.Set("message", ui::node::ScreenStep([](ui::node::Canvas &, const ui::node::Color &) {
+                   MenuTextureReload(AtoraNameMes.tex_block);
 
-        if (AtoraNameMes.mes_made != 0xBB) {
-            AtoraNameMes.MakeMesWin(0xBB);
-        }
+                   if (AtoraNameMes.mes_made != 0xBB) {
+                       AtoraNameMes.MakeMesWin(0xBB);
+                   }
 
-        AtoraNameMes.stay_frame = true;
-        AtoraNameMes.edge_alpha = 0x80;
-        DrawMenuClsMes(&AtoraNameMes, 0x34, 0x152);
-    });
+                   AtoraNameMes.stay_frame = true;
+                   AtoraNameMes.edge_alpha = 0x80;
+                   DrawMenuClsMes(&AtoraNameMes, 0x34, 0x152);
+               }));
+    return true;
 }
 
-} // namespace
-
 void DrawTrushItem() {
-    DrawMenuTree([](ui::node::Control &parent) { AddTrushItem(parent); });
+    static ui::node::GameScreen screen("game:overflow_slots");
+
+    if (SetOverflowSlots(screen.Values())) {
+        DrawGameScreen(screen);
+    }
 }
 
 namespace {

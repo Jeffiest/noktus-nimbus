@@ -1,0 +1,29 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:message_frame",
+  "root": {
+    "type": "control", "name": "message_frame", "position": [0, 0], "size": [32, 28], "modulate": [255, 255, 255, 199.21875],
+    "bind": { "rect": "rect" },
+    "children": [
+      { "type": "texture_rect", "name": "top_left", "picture": "retail:stayframe", "region": [0, 0, 16, 14], "call": "plain", "expand": true,
+        "anchors": [0, 0, 0, 0], "offsets": [0, 0, 16, 14] },
+      { "type": "texture_rect", "name": "left", "picture": "retail:stayframe", "region": [0, 14, 16, 36], "call": "plain", "expand": true,
+        "anchors": [0, 0, 0, 1], "offsets": [0, 14, 16, -14] },
+      { "type": "texture_rect", "name": "bottom_left", "picture": "retail:stayframe", "region": [0, 50, 16, 14], "call": "plain", "expand": true,
+        "anchors": [0, 1, 0, 1], "offsets": [0, -14, 16, 0] },
+      { "type": "texture_rect", "name": "top", "picture": "retail:stayframe", "region": [16, 0, 32, 14], "call": "plain", "expand": true,
+        "anchors": [0, 0, 1, 0], "offsets": [16, 0, -16, 14] },
+      { "type": "texture_rect", "name": "middle", "picture": "retail:stayframe", "region": [16, 14, 32, 36], "call": "plain", "expand": true,
+        "anchors": [0, 0, 1, 1], "offsets": [16, 14, -16, -14] },
+      { "type": "texture_rect", "name": "bottom", "picture": "retail:stayframe", "region": [16, 50, 32, 14], "call": "plain", "expand": true,
+        "anchors": [0, 1, 1, 1], "offsets": [16, -14, -16, 0] },
+      { "type": "texture_rect", "name": "top_right", "picture": "retail:stayframe", "region": [48, 0, 16, 14], "call": "plain", "expand": true,
+        "anchors": [1, 0, 1, 0], "offsets": [-16, 0, 0, 14] },
+      { "type": "texture_rect", "name": "right", "picture": "retail:stayframe", "region": [48, 14, 16, 36], "call": "plain", "expand": true,
+        "anchors": [1, 0, 1, 1], "offsets": [-16, 14, 0, -14] },
+      { "type": "texture_rect", "name": "bottom_right", "picture": "retail:stayframe", "region": [48, 50, 16, 14], "call": "plain", "expand": true,
+        "anchors": [1, 1, 1, 1], "offsets": [-16, -14, 0, 0] }
+    ]
+  }
+}
