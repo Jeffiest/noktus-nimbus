@@ -159,9 +159,7 @@ void DrawObjectVibe(int x, int y, CTexture *texture, RECT src_rect, unsigned cha
 }
 
 // The menus' hand follows the mouse while a screen has taken it as a pointer (port/src/menu_mouse.cpp).
-void AddMenuObjectVibe(ui::node::Control &parent, int x, int y, int shadow, int icon_u) {
-    static ui::node::GameScreen screen("game:cursor_hand");
-
+void SetCursorHand(ui::node::ScreenValues &values, const std::string &under, int x, int y, int shadow, int icon_u) {
     float          pointer_x = 0.0f;
     float          pointer_y = 0.0f;
     ui::node::Vec2 at = CursorBob(x, y);
@@ -170,12 +168,19 @@ void AddMenuObjectVibe(ui::node::Control &parent, int x, int y, int shadow, int 
         at = {static_cast<float>(static_cast<int>(pointer_x)), static_cast<float>(static_cast<int>(pointer_y))};
     }
 
-    AddGameScreen(parent, screen, [at, shadow, icon_u](ui::node::ScreenValues &values) {
-        values.Set("position", at);
-        values.Set("shadow", shadow != 0);
-        // The sheet's hands, 32 texels each: pointing (0x40), open over something to pick up, closed on what it holds.
-        values.Set("pose", static_cast<double>((icon_u - 0x40) / 0x20));
-    });
+    values.Set(under + "position", at);
+    values.Set(under + "shadow", shadow != 0);
+    // The sheet's hands, 32 texels each: pointing (0x40), open over something to pick up, closed on what it holds.
+    values.Set(under + "pose", static_cast<double>((icon_u - 0x40) / 0x20));
+}
+
+void AddMenuObjectVibe(ui::node::Control &parent, int x, int y, int shadow, int icon_u) {
+    static ui::node::GameScreen screen("game:cursor_hand");
+
+    // Its place as it's built, drawn later in the tree.
+    ui::node::ScreenValues now;
+    SetCursorHand(now, "", x, y, shadow, icon_u);
+    AddGameScreen(parent, screen, [now = std::move(now)](ui::node::ScreenValues &values) { values = now; });
 }
 
 void DrawMenuObjectVibe(int x, int y, int shadow, int icon_u) {
@@ -253,30 +258,35 @@ void MenuHelpWinDraw2(int x, int y, float width, float height, int alpha) {
     DrawMenuTree([&](ui::node::Control &parent) { AddHelpWindow(parent, x, y, static_cast<int>(width), static_cast<int>(height), alpha); });
 }
 
+void SetCursorFrame(ui::node::ScreenValues &values, const std::string &under, float x, float y, int width, int height, int type, CTexture *texture,
+                    int alpha) {
+    static int MenuWakuCnt = 0;
+
+    float offset = 0.2f * MenuWakuCnt;
+    int   left = x + offset;
+    int   top = y + offset;
+    int   right = (x + width) - offset;
+    int   bottom = (y + height) - offset;
+    values.Set(under + "rect", ui::node::Rect2{static_cast<float>(left), static_cast<float>(top), static_cast<float>(right - left),
+                                               static_cast<float>(bottom - top)});
+    values.Set(under + "sheet", ui::node::GamePicture(texture));
+    values.Set(under + "small", type == 0);
+    values.Set(under + "large", type == 1);
+    values.Set(under + "alpha", static_cast<double>(MenuAlpha(alpha)));
+    MenuWakuCnt++;
+
+    if (MenuWakuCnt < 0 || MenuWakuCnt >= 30) {
+        MenuWakuCnt = 0;
+    }
+}
+
 void AddMenuWaku(ui::node::Control &parent, float x, float y, int width, int height, int type, CTexture *texture, int alpha) {
     static ui::node::GameScreen screen("game:cursor_frame");
 
     if (texture != nullptr) {
-        static int MenuWakuCnt = 0;
-
-        float offset = 0.2f * MenuWakuCnt;
-        int   left = x + offset;
-        int   top = y + offset;
-        int   right = (x + width) - offset;
-        int   bottom = (y + height) - offset;
-        AddGameScreen(parent, screen, [=](ui::node::ScreenValues &values) {
-            values.Set("rect", ui::node::Rect2{static_cast<float>(left), static_cast<float>(top), static_cast<float>(right - left),
-                                               static_cast<float>(bottom - top)});
-            values.Set("sheet", ui::node::GamePicture(texture));
-            values.Set("small", type == 0);
-            values.Set("large", type == 1);
-            values.Set("alpha", static_cast<double>(MenuAlpha(alpha)));
-        });
-        MenuWakuCnt++;
-
-        if (MenuWakuCnt < 0 || MenuWakuCnt >= 30) {
-            MenuWakuCnt = 0;
-        }
+        ui::node::ScreenValues now;
+        SetCursorFrame(now, "", x, y, width, height, type, texture, alpha);
+        AddGameScreen(parent, screen, [now = std::move(now)](ui::node::ScreenValues &values) { values = now; });
     }
 }
 

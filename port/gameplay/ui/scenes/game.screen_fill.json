@@ -1,0 +1,8 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:screen_fill",
+  "root": {
+    "type": "color_rect", "name": "screen_fill", "box": true, "position": [0, 0], "size": [640, 960], "bind": { "color": "colour" }
+  }
+}

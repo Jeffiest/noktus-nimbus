@@ -631,6 +631,112 @@ struct RetailWindows {
         });
     }
 };
+
+// A weapon's sockets, the YES and NO plates and the menus' fill, as they were drawn before their documents, word for word.
+struct RetailQuestion {
+    static void AddWepHole(ui::node::Control &parent, int x, int y, WEAPON_HAVE *weapon, int selected, int alpha) {
+        if (x < 10 || x > 620) {
+            return;
+        }
+
+        if (weapon == nullptr) {
+            return;
+        }
+
+        WEAPON_DATA *data = GetWeaponData(weapon->item_no);
+        u8           colors[3][3] = {
+            {0x80, 0x80, 0x80},
+            {0x28, 0x28, 0xA0},
+            {0xFF, 0xE8, 0x02},
+        };
+        x += 10.0f;
+
+        for (int i = 0; i < 6; i++) {
+            if (data->hole[i] - 1 < 0) {
+                return;
+            }
+
+            if (weapon->attach_kind[i] == 3) {
+                float width = 26.0f;
+                float height = 12.0f;
+                AddMenuSprite(parent, WepStatus, CRect_i_(x + 8, y + 16, width, height), CRect_i_(0xD4, 0x134, 0x1A, 0xD)).modulate.a = MenuAlpha(alpha);
+            }
+
+            int src_y = 0xE0;
+            int filled = 0;
+
+            if (weapon->attach[i].item_no > 0) {
+                src_y += 0x2A;
+                filled = 1;
+            }
+
+            CRect_i_ src(0xD4, src_y, 0x2A, 0x2A);
+            AddMenuSpriteColoured(parent, WepStatus, CRect_i_(x + 1, y + 2, 0x2A, 0x29), src, 0, 0, 0, alpha * 80 >> 7);
+            u8 *color = nullptr;
+
+            if (data->hole[i] == 2) {
+                color = colors[1];
+
+                if (filled) {
+                    color = colors[2];
+                }
+            } else {
+                color = colors[0];
+            }
+
+            AddMenuSpriteColoured(parent, WepStatus, CRect_i_(x, y + 1, 0x2A, 0x29), src, color[0], color[1], color[2], alpha);
+            x += 0x2A;
+        }
+    }
+
+    static void AddWepAttach(ui::node::Control &parent, int x, int y, WEAPON_HAVE *weapon, int alpha) {
+        const int holes = GetWeaponHoleNum(weapon->item_no);
+
+        if (holes <= 0) {
+            return;
+        }
+
+        for (int i = 0; i < holes; i++) {
+            const int item_no = weapon->attach[i].item_no;
+
+            if (item_no >= ITEM_ATTACH_START) {
+                const float size = 32.0f;
+                int         u = 0;
+                int         v = 0;
+                CTexture   *texture = RetCTex(item_no, u, v);
+                CRect_i_    src(u, v, 32, 32);
+                CRect_i_    dest(x, y, size, size);
+                AddMenuSprite(parent, texture, dest, src).modulate.a = MenuAlpha(alpha);
+                int volume = GetAttachVolumeForMsg(&weapon->attach[i]);
+
+                if (item_no == ITEM_ATTACH_SYNTHESIS_SPHERE) {
+                    volume = weapon->attach[i].sphere_weapon_no;
+                }
+
+                AddMenuAttachNumber(parent, x, y, 0, 0x280, item_no, volume, alpha);
+            }
+
+            x += 42.0f;
+        }
+    }
+
+    static void DrawDngYesNoDialog(int x, int y, int alpha) {
+        CRect_i_ dst(x, y, 0x60, 0x20);
+        CRect_i_ src(0, 0, 0x60, 0x20);
+
+        DrawMenuTree([&](ui::node::Control &parent) {
+            for (int row = 0; row < 2; row++) {
+                AddMenuSprite(parent, BtStatus, dst, src).modulate.a = MenuAlpha(alpha);
+                dst.y += 0x1C;
+                src.y += 0x20;
+            }
+        });
+    }
+
+    static void AllFillBoxForMenu(unsigned char r, unsigned char g, unsigned char b, unsigned char alpha) {
+        DrawMenuTree([&](ui::node::Control &parent) { AddMenuBox(parent, CRect_i_(0, 0, 0x2800, (SCREEN_HEIGHT << 4)), r, g, b, alpha); });
+    }
+};
 #pragma clang diagnostic pop
 
 } // namespace
@@ -649,7 +755,7 @@ public:
     void DrawRectShaded(const Rect2 &rect, const Corners &colours) override {
         ops.push_back({.kind = "rect_shaded", .rect = rect, .corners = colours});
     }
-    void DrawRectBox(const Rect2 &rect, const Color &) override { ops.push_back({"rect_box", rect}); }
+    void DrawRectBox(const Rect2 &rect, const Color &color) override { ops.push_back({"rect_box", rect, {}, color, kNoPicture}); }
     void DrawTexture(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Color &color) override {
         ops.push_back({"texture", dest, source, color, texture.id});
     }
@@ -665,6 +771,8 @@ public:
     void DrawQuads(const TextureRef &, std::span<const QuadVertex>) override { ops.push_back({"quads", {}}); }
     void PushClip(const Rect2 &) override {}
     void PopClip() override {}
+
+    static constexpr std::uint64_t kNoPicture = ~0ull; // A fill's, so it isn't taken for a picture that's missing.
 
     struct Op {
         std::string kind;
@@ -2221,6 +2329,157 @@ TEST(MenuTree, TheShippedOverflowSlotsDrawWhatRetailDrew) {
     EXPECT_TRUE(seen.contains(1)) << "another page's: the message alone";
     EXPECT_TRUE(seen.contains(4) && seen.contains(10)) << "one slot with its icon over its shadow, and three";
     EXPECT_TRUE(seen.contains(13)) << "three attachments, each with its number or weapon";
+}
+
+// A weapon's sockets as shipped, every weapon's holes empty, in part filled and full, marked or not, on the screen and past its sides; the YES
+// and NO plates; the menus' fill; each against the function it was drawn with before, word for word.
+TEST(MenuTree, TheShippedQuestionPiecesDrawWhatRetailDrew) {
+    for (const char *name : {"game.item_mark.json", "game.weapon_sockets.json", "game.yes_no.json", "game.screen_fill.json"}) {
+        ReadShipped(name);
+    }
+    game::CTexture sockets{};
+    game::CTexture badge{};
+    game::CTexture weapons{};
+    struct Globals {
+        game::CTexture *sockets = game::WepStatus;
+        game::CTexture *badge = game::BtStatus;
+        game::CTexture *weapon = game::WepIcon;
+        ~Globals() {
+            game::WepStatus = sockets;
+            game::BtStatus = badge;
+            game::WepIcon = weapon;
+        }
+    } globals;
+    game::WepStatus = &sockets;
+    game::BtStatus = &badge;
+    game::WepIcon = &weapons;
+
+    const std::array<int, 4> kFitted = {game::ITEM_ATTACH_ATTACK, game::ITEM_ATTACH_FIRE, game::ITEM_ATTACH_SYNTHESIS_SPHERE, game::ITEM_ATTACH_MAGICAL_POWER};
+    std::set<std::size_t>    seen;
+    bool                     second_kind = false;
+    for (int item = game::ITEM_WEAPON_START; item < game::ITEM_WEAPON_START + 130; item++) {
+        const game::WEAPON_DATA *data = game::GetWeaponData(item);
+        if (data == nullptr) {
+            continue;
+        }
+        for (int hole = 0; hole < 6; hole++) {
+            second_kind = second_kind || data->hole[hole] == 2;
+        }
+        for (int fill = 0; fill < 4; fill++) { // None, every other one, all, and all with one under the attachments' numbers.
+            game::WEAPON_HAVE weapon{};
+            weapon.item_no = static_cast<s16>(item);
+            for (int i = 0; i < 6; i++) {
+                const bool fitted = fill >= 2 || (fill == 1 && i % 2 == 0);
+                weapon.attach[i].item_no = static_cast<s16>(!fitted ? (i % 2 == 0 ? -1 : 0) : fill == 3 && i == 1 ? 5 : kFitted[static_cast<std::size_t>((i + item) % 4)]);
+                weapon.attach[i].sphere_weapon_no = static_cast<s16>(game::ITEM_WEAPON_START + i);
+                for (s16 &roll : weapon.attach[i].status) {
+                    roll = static_cast<s16>(1 + i % 3);
+                }
+                weapon.attach_kind[i] = static_cast<std::remove_reference_t<decltype(weapon.attach_kind[i])>>((i + fill) % 4);
+            }
+            for (const int x : {200, 10, 9, 620, 621, -40}) {
+                for (const int alpha : {0x80, 0x41, 0}) {
+                    SCOPED_TRACE(std::format("weapon {} fill {} x {} alpha {}", item, fill, x, alpha));
+                    std::vector<RecordingCanvas::Op> drawn;
+                    ExpectSameDrawing(
+                        [&] {
+                            game::DrawMenuTree([&](Control &parent) { game::RetailQuestion::AddWepHole(parent, x, 0x5A, &weapon, 1, alpha); });
+                            game::DrawMenuTree([&](Control &parent) { game::RetailQuestion::AddWepAttach(parent, x + 0xE, 0x60, &weapon, alpha); });
+                        },
+                        [&] { game::DrawWeaponSockets(x, 0x5A, &weapon, alpha); }, &drawn);
+                    if (HasFatalFailure()) {
+                        return;
+                    }
+                    seen.insert(drawn.size());
+                }
+            }
+        }
+    }
+    EXPECT_TRUE(second_kind) << "a hole of the second kind, blue and yellow";
+    EXPECT_GT(seen.size(), 8u) << "weapons of many numbers of holes, filled and not";
+
+    for (const int alpha : {0x80, 0x33}) {
+        ExpectSameDrawing([&] { game::RetailQuestion::DrawDngYesNoDialog(0x114, 0xE6, alpha); },
+                          [&] { game::DrawMenuTree([&](Control &parent) { game::AddDngYesNoDialog(parent, 0x114, 0xE6, alpha); }); });
+        ExpectSameDrawing([&] { game::RetailQuestion::AllFillBoxForMenu(0, 0, 0, static_cast<unsigned char>(alpha)); },
+                          [&] { game::AllFadeForMenu(alpha); });
+        ExpectSameDrawing([&] { game::RetailQuestion::AllFillBoxForMenu(12, 200, 255, static_cast<unsigned char>(alpha)); },
+                          [&] { game::AllFillBoxForMenu(12, 200, 255, static_cast<unsigned char>(alpha)); });
+    }
+}
+
+// The item menu's power-up question as shipped, its parts in retail's order at retail's places, at each answer, and the dimmed picture behind the
+// menus.
+TEST(MenuTree, TheShippedPowerUpQuestionStandsWhereRetailDrewIt) {
+    for (const char *name : {"game.item_mark.json", "game.weapon_sockets.json", "game.yes_no.json", "game.cursor_frame.json", "game.cursor_hand.json",
+                             "game.powerup_question.json", "game.frame_picture.json"}) {
+        ReadShipped(name);
+    }
+    game::CTexture sockets{};
+    game::CTexture badge{};
+    game::CTexture stay{};
+    struct Globals {
+        game::CTexture *sockets = game::WepStatus;
+        game::CTexture *badge = game::BtStatus;
+        s32             count = game::CursorVibeCnt;
+        ~Globals() {
+            game::WepStatus = sockets;
+            game::BtStatus = badge;
+            game::CursorVibeCnt = count;
+        }
+    } globals;
+    game::WepStatus = &sockets;
+    game::BtStatus = &badge;
+    game::CursorVibeCnt = 0; // Seven pixels to the right, none down.
+    ui::MenuPointerShow(nullptr);
+
+    game::WEAPON_HAVE weapon{};
+    weapon.item_no = static_cast<s16>(game::ITEM_WEAPON_START + 1);
+    const int holes = game::GetWeaponHoleNum(weapon.item_no);
+    ASSERT_GT(holes, 0);
+    GameScreen screen("game:powerup_question");
+    for (const int answer : {0, 1}) {
+        SCOPED_TRACE(std::format("answer {}", answer));
+        ScreenValues &values = screen.Values();
+        values.Set("message", ScreenStep([](Canvas &canvas, const Color &) { canvas.DrawRectBox({1.0f, 2.0f, 3.0f, 4.0f}, {}); }));
+        game::SetWeaponSockets(values, "sockets.", 0x13C - (holes * 0x12 + 0xA), 0x5A, &weapon, 0x80);
+        game::SetYesNo(values, "answers.");
+        game::SetCursorFrame(values, "frame.", 268.0f, static_cast<float>(answer * 0x1C + 0xE0 - 2), 0x60, 0x18, 0, &stay, 0x80);
+        game::SetCursorHand(values, "hand.", 0xF2, answer * 0x1C + 0xE0, 0, 0x40);
+        RecordingCanvas canvas;
+        {
+            const game::ScopedTreeCanvas set(canvas);
+            game::DrawGameScreen(screen);
+        }
+        const auto  &ops = canvas.ops;
+        const auto   shown = static_cast<std::size_t>(holes) * 2; // An empty hole: its shadow and its face.
+        ASSERT_EQ(ops.size(), 1 + shown + 2 + 4 + 1);
+        EXPECT_EQ(ops[0].kind, "rect_box") << "the message first";
+        EXPECT_EQ(ops[1].rect, (Rect2{0x13C - static_cast<float>(holes) * 0x12 + 1, 0x5A + 2, 0x2A, 0x29})) << "the holes, centred";
+        const std::size_t yes = 1 + shown;
+        EXPECT_EQ(ops[yes].rect, (Rect2{0x114, 0xE6, 0x60, 0x20}));
+        EXPECT_EQ(ops[yes].source, (Rect2{0, 0, 0x60, 0x20}));
+        EXPECT_EQ(ops[yes + 1].rect, (Rect2{0x114, 0xE6 + 0x1C, 0x60, 0x20}));
+        EXPECT_EQ(ops[yes + 1].source, (Rect2{0, 0x20, 0x60, 0x20}));
+        EXPECT_EQ(ops[yes + 2].picture, GamePicture(&stay).id) << "the frame";
+        EXPECT_NEAR(ops[yes + 2].rect.x, 268.0f, 6.0f);
+        EXPECT_NEAR(ops[yes + 2].rect.y, static_cast<float>(answer * 0x1C + 0xE0 - 2), 6.0f);
+        EXPECT_EQ(ops.back().rect, (Rect2{0xF2 + 7, static_cast<float>(answer * 0x1C + 0xE0), 0x20, 0x20})) << "the hand last, without its shadow";
+    }
+
+    GameScreen picture("game:frame_picture");
+    picture.Values().Set("colour", game::MenuGrey(0x40, 0x33));
+    RecordingCanvas canvas;
+    {
+        const game::ScopedTreeCanvas set(canvas);
+        game::DrawGameScreen(picture);
+    }
+    ASSERT_EQ(canvas.ops.size(), 1u);
+    EXPECT_EQ(canvas.ops[0].kind, "coloured");
+    EXPECT_EQ(canvas.ops[0].picture, MenuPicture("frame_image").id);
+    EXPECT_EQ(canvas.ops[0].rect, (Rect2{0, 0, 640, 480}));
+    EXPECT_EQ(canvas.ops[0].source, (Rect2{0, 0, 640, 480}));
+    EXPECT_EQ(canvas.ops[0].color, game::MenuGrey(0x40, 0x33));
 }
 
 // A game screen keeps its texts to their values as it draws, and is made again in another language.

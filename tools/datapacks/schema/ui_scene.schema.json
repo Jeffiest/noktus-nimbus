@@ -700,7 +700,7 @@
           "$ref": "#/$defs/ui_actions"
         },
         "bind": {
-          "description": "Properties kept to values the screen showing it publishes, by name (Builder::BindOne): visible, position, rect, width, alpha, modulate, draw (the game's own drawing at its place); region, picture, frame, rows, flip_h, flip_v on a texture_rect; number, picture, frame, rows on a sprite_number; text on a label. One with no value keeps what the document gives it.",
+          "description": "Properties kept to values the screen showing it publishes, by name (Builder::BindOne): visible, position, rect, width, alpha, modulate, draw (the game's own drawing at its place); region, picture, frame, rows, flip_h, flip_v on a texture_rect; number, picture, frame, rows on a sprite_number; color on a color_rect; text on a label. One with no value keeps what the document gives it.",
           "type": "object",
           "propertyNames": {
             "enum": [
@@ -718,6 +718,7 @@
               "flip_h",
               "flip_v",
               "number",
+              "color",
               "text"
             ]
           },
@@ -789,7 +790,7 @@
           "maxItems": 2
         },
         "shade": {
-          "description": "A colour at each side of a texture rect or a color rect, [left, right] or {top, bottom}, times its modulate, shading between them; not with a texture rect's call or a color rect's color.",
+          "description": "A colour at each side of a texture rect or a color rect, [left, right] or {top, bottom}, times its modulate, shading between them; not with a texture rect's call or a color rect's color or box.",
           "anyOf": [
             {
               "type": "array",
@@ -816,6 +817,10 @@
               "additionalProperties": false
             }
           ]
+        },
+        "box": {
+          "description": "A color rect filled through retail's fill box, as its menus' fades are (Canvas::DrawRectBox), at whole pixels.",
+          "type": "boolean"
         },
         "frame_step": {
           "description": "A strip of pictures: how far, in texels, a texture rect's region, or a sprite number's 0, moves for each frame.",

@@ -1,0 +1,9 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:frame_picture",
+  "root": {
+    "type": "texture_rect", "name": "frame_picture", "picture": "retail:frame_image", "region": [0, 0, 640, 480], "call": "menu_coloured",
+    "expand": true, "position": [0, 0], "size": [640, 480], "bind": { "modulate": "colour" }
+  }
+}

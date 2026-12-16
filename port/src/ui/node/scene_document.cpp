@@ -704,9 +704,14 @@ struct Builder {
             if (const Json *color = Optional(node, "color")) {
                 fill->color = ColorAt(*color, where + ".color");
             }
+            if (const Json *box = Optional(node, "box")) {
+                fill->box = Bool(*box, where + ".box");
+            }
             if (const Json *shade = Optional(node, "shade")) {
-                if (Optional(node, "color") != nullptr) {
-                    Fail(where + ".shade", "is drawn in place of the colour given too");
+                for (const char *other : {"color", "box"}) {
+                    if (Optional(node, other) != nullptr) {
+                        Fail(where + ".shade", std::format("is drawn in place of the {} given too", other));
+                    }
                 }
                 fill->shade = ShadeAt(*shade, where + ".shade");
             }
@@ -963,6 +968,11 @@ struct Builder {
             });
         } else if (digits != nullptr && property == "picture") {
             Keep<TextureRef>(name, digits->picture, [digits](const TextureRef &texture) { digits->picture = texture; });
+        } else if (auto *fill = dynamic_cast<ColorRect *>(c); fill != nullptr && property == "color") {
+            if (fill->shade) {
+                Fail(where, "is a colour the shade is drawn in place of");
+            }
+            Keep<Color>(name, fill->color, [fill](const Color &colour) { fill->color = colour; });
         } else if (auto *label = dynamic_cast<Label *>(c); label != nullptr && property == "text") {
             Keep<std::string>(name, label->Text(), [label](const std::string &text) {
                 if (label->Text() != text) {
@@ -992,7 +1002,7 @@ struct Builder {
              "max",           "value",       "vertical",  "items",        "select",   "columns",      "follow_focus", "plate",  "hand_offset",
              "disabled",      "on_pressed",  "args",     "bind",     "repeat",       "scene",    "values",   "digits",
              "overlap",       "rows",        "call",      "flip",         "number",   "frame",
-             "frame_step",    "shade"},
+             "frame_step",    "shade",       "box"},
             where + ".");
         std::unique_ptr<Control> control = type == "scene" ? Part(node, where) : Make(type, where);
         if (const Json *name = Optional(node, "name")) {

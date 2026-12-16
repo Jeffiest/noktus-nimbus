@@ -20,6 +20,7 @@ namespace dc::game {
 
 class CTexture;
 struct EDITPARTS_INFO;
+struct WEAPON_HAVE;
 
 /**
  * How retail's sprites drawn now would be sampled: as its bilinear switch (setbilinear) is set, for a tree drawn where retail drew straight
@@ -97,6 +98,15 @@ void AddMenuGradation(ui::node::Control &parent, const CRect_i_ &rect, const spR
  * and bottom. False, setting none, where the item has no icon or it stands outside them: the part is to be hidden.
  */
 bool SetItemIcon(ui::node::ScreenValues &values, const std::string &under, int item_no, int y, int top, int bottom, int alpha, int number);
+
+/** The values of game:item_mark at `under` in a screen's: an attachment's number or a sphere's weapon over its icon at y, cut at top and bottom. */
+void SetItemMark(ui::node::ScreenValues &values, const std::string &under, int item_no, int y, int top, int bottom, int alpha, int number);
+
+/**
+ * The values of a weapon's sockets (game:weapon_sockets) at `under` in a screen's: its holes and what's fitted in them, from x and y as the
+ * weapon menu places them.
+ */
+void SetWeaponSockets(ui::node::ScreenValues &values, const std::string &under, int x, int y, WEAPON_HAVE *weapon, int alpha);
 
 /** An item's icon over its shadow, and an attachment's number or a sphere's weapon over it (DrawIconParts), cut at top and bottom. */
 void AddIconParts(ui::node::Control &parent, int item_no, int x, int y, int top, int bottom, int alpha, int number);
@@ -203,6 +213,15 @@ ui::node::Vec2 CursorBob(int x, int y);
 void AddObjectVibe(ui::node::Control &parent, int x, int y, CTexture *texture, CRect_i_ src_rect, unsigned char alpha, int flag);
 void AddMenuObjectVibe(ui::node::Control &parent, int x, int y, int shadow, int icon_u);
 void AddMenuWaku(ui::node::Control &parent, float x, float y, int width, int height, int type, CTexture *texture, int alpha);
+
+/** Their values at `under` in a screen's, for one holding them as parts; the frame's steps its count. */
+void SetCursorHand(ui::node::ScreenValues &values, const std::string &under, int x, int y, int shadow, int icon_u);
+void SetCursorFrame(ui::node::ScreenValues &values, const std::string &under, float x, float y, int width, int height, int type, CTexture *texture,
+                    int alpha);
+
+/** The YES and NO plates (game:yes_no), one over the other; and their values at `under` in a screen's, for one holding them as a part. */
+void AddDngYesNoDialog(ui::node::Control &parent, int x, int y, int alpha);
+void SetYesNo(ui::node::ScreenValues &values, const std::string &under);
 
 /** A help window of nine pieces of its texture, its middle stretched by a width and a height in 24-pixel tiles (DrawMenuHelpWindow). */
 void AddMenuHelpWindow(ui::node::Control &parent, CTexture *texture, int style, int x, int y, float width, float height, int alpha);

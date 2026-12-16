@@ -124,11 +124,6 @@ s32 GetWeaponMsgNo(WEAPON_HAVE *weapon);
 int GetWeaponMsgNo2(int item_no);
 
 /**
- * Draws the attachments set in a weapon's holes.
- */
-void DrawWepAttach(int x, int y, WEAPON_HAVE *weapon, int selected, int alpha);
-
-/**
  * Tells whether the player has an Atla piece, held or placed.
  */
 int GetAtraTipNowHave(int tip_no, int georama_no);

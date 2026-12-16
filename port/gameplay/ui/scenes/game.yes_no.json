@@ -1,0 +1,13 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:yes_no",
+  "root": {
+    "type": "control", "name": "yes_no", "position": [0, 0],
+    "bind": { "position": "position", "alpha": "alpha" },
+    "children": [
+      { "type": "texture_rect", "name": "yes", "region": [0, 0, 96, 32], "expand": true, "position": [0, 0], "size": [96, 32], "bind": { "picture": "sheet" } },
+      { "type": "texture_rect", "name": "no", "region": [0, 32, 96, 32], "expand": true, "position": [0, 28], "size": [96, 32], "bind": { "picture": "sheet" } }
+    ]
+  }
+}

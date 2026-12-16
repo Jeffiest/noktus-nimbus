@@ -773,7 +773,7 @@ int BattleManualKey();
 /**
  * Draws the sockets of a weapon and what is fitted into them.
  */
-void DrawWepHole(int x, int y, WEAPON_HAVE *weapon, int selected, int alpha);
+void DrawWeaponSockets(int x, int y, WEAPON_HAVE *weapon, int alpha);
 
 /**
  * Displays the selected weapon's option messages in the battle menu.

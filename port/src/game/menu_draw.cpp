@@ -784,7 +784,12 @@ void MenuTextureDelete(int *blocks) {
 }
 
 void AllFillBoxForMenu(unsigned char r, unsigned char g, unsigned char b, unsigned char alpha) {
-    DrawMenuTree([&](ui::node::Control &parent) { AddMenuBox(parent, CRect_i_(0, 0, 0x2800, (SCREEN_HEIGHT << 4)), r, g, b, alpha); });
+    static ui::node::GameScreen screen("game:screen_fill");
+
+    // A fill's colour as drawn, its alpha the GS's. Twice the screen's rows tall, as retail's fill was.
+    screen.Values().Set("colour", ui::node::Color{static_cast<float>(r) / 255.0f, static_cast<float>(g) / 255.0f, static_cast<float>(b) / 255.0f,
+                                                  MenuAlpha(alpha)});
+    DrawGameScreen(screen);
 }
 
 void AllFadeForMenu(int alpha) {
@@ -792,6 +797,8 @@ void AllFadeForMenu(int alpha) {
 }
 
 void FrameImageDraw(int brightness, int alpha) {
+    static ui::node::GameScreen screen("game:frame_picture");
+
     render::Layer2DScope layer(render::Layer2D::Window);
     CTexture *texture = TexManager.GetTexture("frame_image", -1);
 
@@ -802,7 +809,8 @@ void FrameImageDraw(int brightness, int alpha) {
         texa.AEM = 1;
         texa.TA0 = 0x80;
         MGSetGsTEXA(&texa);
-        DrawMenuTree([&](ui::node::Control &parent) { AddMenuSpriteColoured(parent, texture, MenuDispRc, MenuDispRc, brightness, brightness, brightness, alpha); });
+        screen.Values().Set("colour", MenuGrey(brightness, alpha));
+        DrawGameScreen(screen);
         MGSetGsTEXA(nullptr);
     }
 }
@@ -1098,6 +1106,10 @@ void SetItemIcon(node::ScreenValues &values, const std::string &under, const Ico
 }
 
 } // namespace
+
+void SetItemMark(node::ScreenValues &values, const std::string &under, int item_no, int y, int top, int bottom, int alpha, int number) {
+    SetItemMark(values, under, y, top, bottom, item_no, number, HeldWeapon(item_no, number), alpha);
+}
 
 bool SetItemIcon(node::ScreenValues &values, const std::string &under, int item_no, int y, int top, int bottom, int alpha, int number) {
     const IconCell icon = ShownIcon(item_no, y, top, bottom);

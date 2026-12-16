@@ -287,23 +287,19 @@ int GetInteriorOutFlag() {
     return RoomOutFlag;
 }
 
-namespace {
+void SetYesNo(ui::node::ScreenValues &values, const std::string &under) { values.Set(under + "sheet", ui::node::GamePicture(BtStatus)); }
 
-/**
- * Draws the two-line yes-or-no plate the dungeon menu asks with.
- */
-void DrawDngYesNoDialog(int x, int y, int alpha) {
-    CRect_i_ dst(x, y, 0x60, 0x20);
-    CRect_i_ src(0, 0, 0x60, 0x20);
+void AddDngYesNoDialog(ui::node::Control &parent, int x, int y, int alpha) {
+    static ui::node::GameScreen screen("game:yes_no");
 
-    DrawMenuTree([&](ui::node::Control &parent) {
-        for (int row = 0; row < 2; row++) {
-            AddMenuSprite(parent, BtStatus, dst, src).modulate.a = MenuAlpha(alpha);
-            dst.y += 0x1C;
-            src.y += 0x20;
-        }
+    AddGameScreen(parent, screen, [x, y, alpha](ui::node::ScreenValues &values) {
+        values.Set("position", ui::node::Vec2{static_cast<float>(x), static_cast<float>(y)});
+        values.Set("alpha", static_cast<double>(MenuAlpha(alpha)));
+        SetYesNo(values, "");
     });
 }
+
+namespace {
 
 /**
  * Gives how many icons the battle menu ring shows, which depends on the menu mode and
@@ -6522,24 +6518,28 @@ void ItemMenuModeDraw() {
             switch (ItemMenuMode.use_target) {
                 case ITEM_USE_ON_EQUIP_WEAPON:
                 case ITEM_USE_ON_BOARD_WEAPON: {
-                    CommonMenuMes1.stay_frame = true;
-                    MenuTextureReload(CommonMenuMes1.tex_block);
-                    CommonMenuMes1.auto_pos = MES_POS_AUTO;
-                    CommonMenuMes1.text_x = 0xE2;
-                    CommonMenuMes1.text_y = 0x92;
-                    CommonMenuMes1.Step();
-                    CommonMenuMes1.DrawMesWin();
-                    setbilinear(0);
-                    MenuTextureReload(BtlMenuReadBlock);
-                    int hole_x = 0x13C - (holes * 0x12 + 0xA);
-                    DrawWepHole(hole_x, 0x5A, weapon, 1, 0x80);
-                    MenuTextureReload(ItemMenuWeaponIconReadBlock);
-                    DrawWepAttach(hole_x + 0xE, 0x60, weapon, 1, 0x80);
-                    MenuTextureReload(BtlMenuReadBlock);
-                    DrawDngYesNoDialog(0x114, 0xE6, 0x80);
+                    static ui::node::GameScreen screen("game:powerup_question");
+                    ui::node::ScreenValues     &values = screen.Values();
+                    // The message is drawn under the filter it had, the rest unfiltered.
+                    const bool filtered = PortBilinear() != 0;
+                    values.Set("message", ui::node::ScreenStep([filtered](ui::node::Canvas &, const ui::node::Color &) {
+                                   setbilinear(filtered ? 1 : 0);
+                                   CommonMenuMes1.stay_frame = true;
+                                   MenuTextureReload(CommonMenuMes1.tex_block);
+                                   CommonMenuMes1.auto_pos = MES_POS_AUTO;
+                                   CommonMenuMes1.text_x = 0xE2;
+                                   CommonMenuMes1.text_y = 0x92;
+                                   CommonMenuMes1.Step();
+                                   CommonMenuMes1.DrawMesWin();
+                                   setbilinear(0);
+                               }));
+                    SetWeaponSockets(values, "sockets.", 0x13C - (holes * 0x12 + 0xA), 0x5A, weapon, 0x80);
+                    SetYesNo(values, "answers.");
                     int yes_y = ItemMenuMode.confirm * 0x1C + 0xE0;
-                    DrawMenuWaku(268.0f, static_cast<float>(yes_y - 2), 0x60, 0x18, 0, StayTex, 0x80);
-                    DrawMenuObjectVibe(0xF2, yes_y, 0, 0x40);
+                    SetCursorFrame(values, "frame.", 268.0f, static_cast<float>(yes_y - 2), 0x60, 0x18, 0, StayTex, 0x80);
+                    SetCursorHand(values, "hand.", 0xF2, yes_y, 0, 0x40);
+                    setbilinear(0);
+                    DrawGameScreen(screen);
                     break;
                 }
                 default:
@@ -8371,63 +8371,58 @@ void AddStatusNumberNowAndMax(ui::node::Control &parent, int now, int max, int x
     });
 }
 
-void AddWepHole(ui::node::Control &parent, int x, int y, WEAPON_HAVE *weapon, int selected, int alpha) {
-    if (x < 10 || x > 620) {
-        return;
+void SetWeaponSockets(ui::node::ScreenValues &values, const std::string &under, int x, int y, WEAPON_HAVE *weapon, int alpha) {
+    static const std::array<std::string, 6> kSockets = {"0.", "1.", "2.", "3.", "4.", "5."};
+
+    values.Set(under + "position", ui::node::Vec2{static_cast<float>(x + 10), static_cast<float>(y)});
+
+    // The holes are left out past the screen's sides, where the weapon menu slides a weapon; what's in them isn't.
+    const WEAPON_DATA *data = weapon != nullptr ? GetWeaponData(weapon->item_no) : nullptr;
+    int                holes = 0;
+
+    while (data != nullptr && x >= 10 && x <= 620 && holes < 6 && data->hole[holes] > 0) {
+        const std::string hole = under + "holes." + kSockets[static_cast<std::size_t>(holes)];
+        const bool        filled = weapon->attach[holes].item_no > 0;
+        const auto        colour = [alpha](int r, int g, int b) {
+            return ui::node::Color{static_cast<float>(r) / 128.0f, static_cast<float>(g) / 128.0f, static_cast<float>(b) / 128.0f, MenuAlpha(alpha)};
+        };
+        values.Set(hole + "sheet", ui::node::GamePicture(WepStatus));
+        values.Set(hole + "doubled", weapon->attach_kind[holes] == 3);
+        values.Set(hole + "filled", filled ? 1.0 : 0.0);
+        values.Set(hole + "alpha", static_cast<double>(MenuAlpha(alpha)));
+        values.Set(hole + "shadow_alpha", static_cast<double>(MenuAlpha(alpha * 80 >> 7)));
+        // Blue for a hole of the second kind, yellow once it's filled.
+        values.Set(hole + "colour", data->hole[holes] != 2 ? colour(0x80, 0x80, 0x80) : filled ? colour(0xFF, 0xE8, 0x02) : colour(0x28, 0x28, 0xA0));
+        holes++;
     }
 
-    if (weapon == nullptr) {
-        return;
-    }
+    values.Set(under + "holes", static_cast<double>(holes));
+    const int sockets = weapon != nullptr ? std::min(GetWeaponHoleNum(weapon->item_no), 6) : 0;
+    values.Set(under + "attachments", static_cast<double>(std::max(sockets, 0)));
 
-    WEAPON_DATA *data = GetWeaponData(weapon->item_no);
-    u8           colors[3][3] = {
-        {0x80, 0x80, 0x80},
-        {0x28, 0x28, 0xA0},
-        {0xFF, 0xE8, 0x02},
-    };
-    x += 10.0f;
+    for (int i = 0; i < sockets; i++) {
+        const std::string attachment = under + "attachments." + kSockets[static_cast<std::size_t>(i)];
+        const int         item_no = weapon->attach[i].item_no;
+        values.Set(attachment + "fitted", item_no >= ITEM_ATTACH_START);
 
-    for (int i = 0; i < 6; i++) {
-        if (data->hole[i] - 1 < 0) {
-            return;
+        if (item_no >= ITEM_ATTACH_START) {
+            int       u = 0;
+            int       v = 0;
+            CTexture *texture = RetCTex(item_no, u, v);
+            values.Set(attachment + "picture", ui::node::GamePicture(texture));
+            values.Set(attachment + "cell", ui::node::Rect2{static_cast<float>(u), static_cast<float>(v), 32.0f, 32.0f});
+            values.Set(attachment + "alpha", static_cast<double>(MenuAlpha(alpha)));
+            const int number = item_no == ITEM_ATTACH_SYNTHESIS_SPHERE ? weapon->attach[i].sphere_weapon_no : GetAttachVolumeForMsg(&weapon->attach[i]);
+            SetItemMark(values, attachment + "mark.", item_no, y + 6, 0, 0x280, alpha, number);
         }
-
-        if (weapon->attach_kind[i] == 3) {
-            float width = 26.0f;
-            float height = 12.0f;
-            AddMenuSprite(parent, WepStatus, CRect_i_(x + 8, y + 16, width, height), CRect_i_(0xD4, 0x134, 0x1A, 0xD)).modulate.a = MenuAlpha(alpha);
-        }
-
-        int src_y = 0xE0;
-        int filled = 0;
-
-        if (weapon->attach[i].item_no > 0) {
-            src_y += 0x2A;
-            filled = 1;
-        }
-
-        CRect_i_ src(0xD4, src_y, 0x2A, 0x2A);
-        AddMenuSpriteColoured(parent, WepStatus, CRect_i_(x + 1, y + 2, 0x2A, 0x29), src, 0, 0, 0, alpha * 80 >> 7);
-        u8 *color = nullptr;
-
-        if (data->hole[i] == 2) {
-            color = colors[1];
-
-            if (filled) {
-                color = colors[2];
-            }
-        } else {
-            color = colors[0];
-        }
-
-        AddMenuSpriteColoured(parent, WepStatus, CRect_i_(x, y + 1, 0x2A, 0x29), src, color[0], color[1], color[2], alpha);
-        x += 0x2A;
     }
 }
 
-void DrawWepHole(int x, int y, WEAPON_HAVE *weapon, int selected, int alpha) {
-    DrawMenuTree([&](ui::node::Control &parent) { AddWepHole(parent, x, y, weapon, selected, alpha); });
+void DrawWeaponSockets(int x, int y, WEAPON_HAVE *weapon, int alpha) {
+    static ui::node::GameScreen screen("game:weapon_sockets");
+
+    SetWeaponSockets(screen.Values(), "", x, y, weapon, alpha);
+    DrawGameScreen(screen);
 }
 
 void MenuClsMes::InitMes() {

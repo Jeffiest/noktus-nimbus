@@ -344,7 +344,12 @@ TEST(UiSceneDocument, PartsAndBindsThatCannotBeUsedSayWhere) {
               "root.shade: is drawn through a call of its own, not the one named");
     EXPECT_EQ(refused(R"({"id": "t:p13", "root": {"type": "texture_rect", "picture": "retail:x", "shade": {"top": [1, 2, 3]}}})"), "root.shade: no bottom");
     EXPECT_EQ(refused(R"({"id": "t:p14", "root": {"type": "color_rect", "color": [1, 2, 3], "shade": [[1, 2, 3], [4, 5, 6]]}})"),
-              "root.shade: is drawn in place of the colour given too");
+              "root.shade: is drawn in place of the color given too");
+    EXPECT_EQ(refused(R"({"id": "t:p17", "root": {"type": "color_rect", "box": true, "shade": [[1, 2, 3], [4, 5, 6]]}})"),
+              "root.shade: is drawn in place of the box given too");
+    EXPECT_EQ(refused(R"({"id": "t:p18", "root": {"type": "control", "bind": {"color": "c"}}})"), "root.bind.color: is not a property a Control binds");
+    EXPECT_EQ(refused(R"({"id": "t:p19", "root": {"type": "color_rect", "shade": [[1, 2, 3], [4, 5, 6]], "bind": {"color": "c"}}})"),
+              "root.bind.color: is a colour the shade is drawn in place of");
     EXPECT_EQ(refused(R"({"id": "t:p15", "root": {"type": "control", "bind": {"width": "w", "rect": "r"}}})"),
               "root.bind: binds both width and rect, which set the same thing");
     EXPECT_EQ(refused(R"({"id": "t:p16", "root": {"type": "control", "preset": "full_rect", "bind": {"width": "w"}}})"),

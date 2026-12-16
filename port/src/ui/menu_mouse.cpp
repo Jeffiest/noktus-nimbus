@@ -160,7 +160,7 @@ void RingMouse(const MenuPointerTake &take) {
     }
 }
 
-// A two-line yes-or-no plate drawn at (x, y) by DrawDngYesNoDialog: Yes is the first line.
+// A two-line yes-or-no plate drawn at (x, y) by AddDngYesNoDialog: Yes is the first line.
 // Returns 0 over Yes, 1 over No, -1 elsewhere.
 int YesNoHit(int x, int y, float px, float py) {
     if (px < x || px >= x + 0x60) {
@@ -1270,13 +1270,7 @@ void MenuMouseDrawOverlay() {
         AddMenuReload(parent, CommonMenuMes2.tex_block);
         AddMenuDraw(parent, [&] { question.Draw(0xBE, 0xB0, 0x80); });
         AddMenuReload(parent, BtlMenuReadBlock);
-        CRect_i_ dst(kDiscardPlateX, kDiscardPlateY, 0x60, 0x20);
-        CRect_i_ src(0, 0, 0x60, 0x20);
-        for (int row = 0; row < 2; ++row) {
-            AddMenuSprite(parent, BtStatus, dst, src);
-            dst.y += 0x1C;
-            src.y += 0x20;
-        }
+        AddDngYesNoDialog(parent, kDiscardPlateX, kDiscardPlateY, 0x80);
         AddMenuWaku(parent, static_cast<float>(kDiscardPlateX - 4), static_cast<float>(kDiscardPlateY - 2 + g_discard.answer * 0x1C), 0x68, 0x26, 0, StayTex, 0x80);
         AddMenuObjectVibe(parent, static_cast<int>(SysCur[0]), static_cast<int>(SysCur[1]), 1, 0x40);
     });

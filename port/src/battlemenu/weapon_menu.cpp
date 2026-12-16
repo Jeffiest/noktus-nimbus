@@ -623,9 +623,8 @@ void PortDrawAallWeapon(int x, int y, float depth, CCharacter *model,
     const int       draw_x = static_cast<int>(static_cast<float>(x + 0x52) - width);
 
     if (WepMenu.mode >= WEP_MENU_ATTACH_WEAPON) {
-        DrawWepHole(draw_x, 0xB8, weapon, selected, alpha);
+        DrawWeaponSockets(draw_x, 0xB8, weapon, alpha);
         MenuTextureReload(MenuShadowReadBlock);
-        DrawWepAttach(draw_x + 0xE, 0xBE, weapon, selected, alpha);
     }
 }
 

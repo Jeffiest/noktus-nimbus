@@ -1,0 +1,15 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:powerup_question",
+  "root": {
+    "type": "control", "name": "powerup_question", "position": [0, 0],
+    "children": [
+      { "type": "game_draw", "name": "message", "bind": { "draw": "message" } },
+      { "type": "scene", "name": "sockets", "scene": "game:weapon_sockets", "values": "sockets" },
+      { "type": "scene", "name": "answers", "scene": "game:yes_no", "values": "answers", "position": [276, 230], "size": [96, 60] },
+      { "type": "scene", "name": "frame", "scene": "game:cursor_frame", "values": "frame" },
+      { "type": "scene", "name": "hand", "scene": "game:cursor_hand", "values": "hand" }
+    ]
+  }
+}
