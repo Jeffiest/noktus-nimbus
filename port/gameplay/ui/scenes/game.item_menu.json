@@ -1,0 +1,35 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:item_menu",
+  "root": {
+    "type": "control", "name": "item_menu", "position": [0, 0], "size": [640, 480],
+    "children": [
+      { "type": "scene", "name": "active_items", "scene": "game:active_items", "values": "active_items", "position": [58, 74], "size": [252, 80] },
+      { "type": "scene", "name": "board", "scene": "game:item_board", "values": "board", "position": [340, 120], "size": [256, 192] },
+      { "type": "scene", "name": "trash_can", "scene": "game:trash_can", "values": "trash", "position": [562, 268], "size": [48, 48] },
+      { "type": "scene", "name": "money", "scene": "game:money_board", "values": "money", "position": [355, 288], "size": [94, 29] },
+      { "type": "scene", "name": "overflow", "scene": "game:overflow_slots", "values": "overflow", "bind": { "visible": "has_overflow" } },
+      { "type": "scene", "name": "icon", "scene": "game:item_icon", "values": "icon", "repeat": { "over": "flying", "max": 3 }, "bind": { "visible": "shown" } },
+      { "type": "scene", "name": "member", "scene": "game:member_panel", "values": "member", "position": [58, 180], "size": [252, 134],
+        "bind": { "visible": "has_member" } },
+      { "type": "scene", "name": "member_arrows", "scene": "game:page_arrows", "values": "member_arrows", "position": [50, 156], "size": [258, 24],
+        "bind": { "visible": "has_member_arrows" } },
+      { "type": "scene", "name": "board_arrows", "scene": "game:page_arrows", "values": "board_arrows", "position": [326, 42], "size": [256, 24],
+        "bind": { "visible": "has_board_arrows" } },
+      { "type": "control", "name": "help", "position": [54, 372], "bind": { "visible": "has_help" }, "children": [
+          { "type": "scene", "name": "window", "scene": "game:help_window", "values": "help" },
+          { "type": "game_draw", "name": "message", "bind": { "draw": "help.message" } }
+        ] },
+      { "type": "game_draw", "name": "debug_items", "bind": { "draw": "debug_items", "visible": "has_debug_items" } },
+      { "type": "scene", "name": "targets", "scene": "game:item_targets", "values": "targets", "bind": { "visible": "has_targets" } },
+      { "type": "scene", "name": "held_item", "scene": "game:held_item", "values": "held", "bind": { "visible": "has_held" } },
+      { "type": "game_draw", "name": "fade", "bind": { "draw": "fade", "visible": "is_fading" } },
+      { "type": "scene", "name": "question", "scene": "game:powerup_question", "values": "question", "bind": { "visible": "is_asking" } },
+      { "type": "control", "name": "cursor", "position": [0, 0], "bind": { "visible": "has_cursor" }, "children": [
+          { "type": "scene", "name": "frame", "scene": "game:cursor_frame", "values": "cursor.frame" },
+          { "type": "scene", "name": "hand", "scene": "game:cursor_hand", "values": "cursor.hand" }
+        ] }
+    ]
+  }
+}

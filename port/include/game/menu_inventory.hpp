@@ -46,19 +46,15 @@ int PersonalRetMax(int board_mode);
 void DrawPersonalBoard(int x, int y, int board_mode, int alpha, int unused);
 
 /**
- * Draws the icons of one personal board page, five to a row, clipped to the board's top and bottom.
+ * Draws an item board (game:item_board) at x and y with a page's cells and icons from cells_x
+ * and row_y on, where the caller has scrolled its first row to.
  */
-void CommonIconDraw(int page, int count, int x, int y, int top, int bottom, int alpha);
+void DrawItemBoard(int x, int y, int cells_x, int row_y, int page, int alpha);
 
 /**
  * Draws the frame surrounding a personal inventory board.
  */
 void PersonalBoardDrawWaku(int x, int y, CTexture *texture, int alpha);
-
-/**
- * Draws the option area associated with a personal inventory board.
- */
-void PersonalBoardOptionDraw(int board_mode, int count, int x, int y, CTexture *texture, int alpha);
 
 /**
  * Draws the tabs above a personal inventory board, the selected one lit, and in
@@ -76,12 +72,6 @@ void PersonalBoardScrlBarDraw(int count, int x, int y, float &scroll, unsigned c
  * the capacity picked out once the board is over it.
  */
 void PersonalBoardMaxDraw(int num, int x, int y, CTexture *texture, int alpha);
-
-/**
- * Draws the rows of a personal board's slot grid down to the clip bottom, with a divider bar above the third row
- * (mark 1) or above every other row (mark 2).
- */
-void DrawPerBoardDraw(int mark, int count, int x, int y, int top, int bottom, CTexture *texture, int alpha);
 
 /**
  * Draws the common trash target used by inventory boards.

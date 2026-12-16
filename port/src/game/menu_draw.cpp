@@ -1062,26 +1062,12 @@ void SetItemMark(node::ScreenValues &values, const std::string &under, int y, in
     }
 }
 
-// A mark of the item board's on a cell, from the board's own sheet, cut at top and bottom.
-void AddBoardMark(node::Control &parent, node::GameScreen &screen, int x, int y, int top, int bottom, int alpha) {
-    AddGameScreen(parent, screen, [=](node::ScreenValues &values) {
-        values.Set("position", node::Vec2{static_cast<float>(x), static_cast<float>(y)});
-        values.Set("sheet", node::GamePicture(PerBoardTex));
-        values.Set("rows", node::Vec2{static_cast<float>(top), static_cast<float>(bottom)});
-        values.Set("alpha", static_cast<double>(MenuAlpha(alpha)));
-    });
-}
-
-/**
- * Adds the mark on an empty cell the active slots' items take up (SetMenuTrushMark).
- */
-void AddDontSetItemMark(node::Control &parent, int x, int y, int top, int bottom, int alpha) {
-    if (y < top - 31 || y > bottom - 1) {
-        return;
-    }
-
-    static node::GameScreen screen("game:mark_reserved");
-    AddBoardMark(parent, screen, x, y, top, bottom, alpha);
+// The values of a mark of the item board's on a cell (game:mark_equipped, game:mark_reserved) at `under` in a screen's, from the board's own
+// sheet, cut at top and bottom.
+void SetBoardMark(node::ScreenValues &values, const std::string &under, int top, int bottom, int alpha) {
+    values.Set(under + "sheet", node::GamePicture(PerBoardTex));
+    values.Set(under + "rows", node::Vec2{static_cast<float>(top), static_cast<float>(bottom)});
+    values.Set(under + "alpha", static_cast<double>(MenuAlpha(alpha)));
 }
 
 /** An item's own icon's cell, without a sheet where it has none or stands wholly outside top and bottom. */
@@ -1531,9 +1517,7 @@ void DrawMainMenuIcon(int x, int y, int icon, int selected, int bright, int alph
     painted(StayTex);
 }
 
-void DrawMenuVibeItem(int x, int y, int offset_x, int offset_y, [[maybe_unused]] int alpha) {
-    static node::GameScreen screen("game:held_item");
-
+bool SetHeldItem(node::ScreenValues &values, const std::string &under, int x, int y, int offset_x, int offset_y) {
     float pointer_x = 0.0f;
     float pointer_y = 0.0f;
 
@@ -1546,21 +1530,30 @@ void DrawMenuVibeItem(int x, int y, int offset_x, int offset_y, [[maybe_unused]]
     const IconCell icon(item_no);
 
     // Retail asks for the hand's own shadow here too, by a name no picture has ("StayTex"): nothing is drawn for it.
-    if (icon.sheet != nullptr) {
-        int number = GetAttachVolumeForMsg(&PerBoardPt->held_attach);
+    if (icon.sheet == nullptr) {
+        return false;
+    }
 
-        if (item_no == ITEM_ATTACH_SYNTHESIS_SPHERE) {
-            number = PerBoardPt->held_attach.sphere_weapon_no;
-        }
+    int number = GetAttachVolumeForMsg(&PerBoardPt->held_attach);
 
-        const node::Vec2 at = CursorBob(x + offset_x, y + offset_y);
-        const int        bob = static_cast<int>(at.y) - (y + offset_y);
-        node::ScreenValues &values = screen.Values();
-        values.Set("position", at);
-        values.Set("picture", node::GamePicture(icon.sheet));
-        values.Set("cell", icon.Region());
-        // Cut at the screen before it bobs, as retail cut it.
-        SetItemMark(values, "mark.", static_cast<int>(at.y), bob, 0x280 + bob, item_no, number, HeldWeapon(item_no, number), 0x80);
+    if (item_no == ITEM_ATTACH_SYNTHESIS_SPHERE) {
+        number = PerBoardPt->held_attach.sphere_weapon_no;
+    }
+
+    const node::Vec2 at = CursorBob(x + offset_x, y + offset_y);
+    const int        bob = static_cast<int>(at.y) - (y + offset_y);
+    values.Set(under + "position", at);
+    values.Set(under + "picture", node::GamePicture(icon.sheet));
+    values.Set(under + "cell", icon.Region());
+    // Cut at the screen before it bobs, as retail cut it.
+    SetItemMark(values, under + "mark.", static_cast<int>(at.y), bob, 0x280 + bob, item_no, number, HeldWeapon(item_no, number), 0x80);
+    return true;
+}
+
+void DrawMenuVibeItem(int x, int y, int offset_x, int offset_y, [[maybe_unused]] int alpha) {
+    static node::GameScreen screen("game:held_item");
+
+    if (SetHeldItem(screen.Values(), "", x, y, offset_x, offset_y)) {
         DrawGameScreen(screen);
     }
 }
@@ -2066,229 +2059,200 @@ int PersonalRetMax(int board_mode) {
 
 namespace {
 
-void AddBoardCells(node::Control &parent, int mark, int x, int y, int top, int bottom, CTexture *texture, int alpha);
-void AddCommonIcons(node::Control &parent, int page, int count, int x, int y, int top, int bottom, int alpha);
-void AddBoardOptions(node::Control &parent, int board_mode, int count, int x, int y, CTexture *texture, int alpha);
+void SetItemBoard(node::ScreenValues &values, const std::string &under, int x, int y, int cells_x, int row_y, int page, int alpha);
 
 } // namespace
 
-// The shared item board (the item menu's, the weapon menu's, the shops' and storage's) as a control tree: its cells, the icons in them, its
-// tabs, frame, scroll bar and counts.
-void DrawPersonalBoard(int x, int y, int board_mode, int alpha, [[maybe_unused]] int unused) {
-    const int max = PersonalRetMax(board_mode);
-    const int top = y + 9;
-    const int bottom = top + 0xA0;
-    const int left = x + 0x13;
-    const int target_y = y - 0x11 + 0x17 - PerBoardPt->top_row * 40;
+// An item board (game:item_board) at x and y, its cells from cells_x and row_y on, where its top row has scrolled to.
+void DrawItemBoard(int x, int y, int cells_x, int row_y, int page, int alpha) {
+    static node::GameScreen screen("game:item_board");
 
-    PerBoardPt->y += (target_y - PerBoardPt->y) / 4.0f;
-    const int row_y = static_cast<int>(PerBoardPt->y);
-
-    DrawMenuTree([&](node::Control &parent) {
-        if (PerBoardPt->menu_kind == PERSONAL_BOARD_ATLA || PerBoardPt->menu_kind == PERSONAL_BOARD_ITEM) {
-            AddMenuReload(parent, PerBoardTex->block);
-        }
-
-        const int mark = board_mode == BOARD_PAGE_WEAPON ? 2 : 0;
-        AddBoardCells(parent, mark, left, row_y, top, bottom, PerBoardTex, alpha);
-
-        switch (PerBoardPt->menu_kind) {
-            case PERSONAL_BOARD_ATLA:
-                AddMenuReload(parent, PerBoardTex->block);
-                break;
-            case PERSONAL_BOARD_ITEM:
-                AddMenuReload(parent, ItemMenuWeaponIconReadBlock);
-                break;
-            default:
-                break;
-        }
-
-        AddCommonIcons(parent, board_mode, max, left + 2, row_y + 6, top, bottom, alpha);
-        AddMenuReload(parent, PerBoardTex->block);
-        AddBoardOptions(parent, board_mode, max, x, y, PerBoardTex, alpha);
-    });
+    screen.Values().Set("position", node::Vec2{static_cast<float>(x), static_cast<float>(y)});
+    SetItemBoard(screen.Values(), "", x, y, cells_x, row_y, page, alpha);
+    DrawGameScreen(screen);
 }
 
 namespace {
 
-/**
- * Draws the equipped-weapon marker on a personal-board entry.
- */
-void AddNowEquipWeaponMark(node::Control &parent, int x, int y, int top, int bottom, int alpha) {
-    if (y + 0x28 < top || bottom <= y) {
-        return;
-    }
+// Where the board's first row stands this tick, easing towards where its top row puts it.
+int EasePersonalBoard(int y) {
+    const int target_y = y - 0x11 + 0x17 - PerBoardPt->top_row * 40;
 
-    static node::GameScreen screen("game:mark_equipped");
-    AddMenuReload(parent, PerBoardTex->block);
-    AddBoardMark(parent, screen, x, y, top, bottom, alpha);
-}
-
-void AddCommonIcons(node::Control &parent, int page, int count, int x, int y, int top, int bottom, int alpha) {
-    int       value = 0;
-    int       draw_x = 0;
-    const int weapon_x = x + 4;
-    int       draw_y = y;
-    CTexture *icon = nullptr;
-
-    switch (page) {
-        case BOARD_PAGE_ATTACH: {
-            if (PerBoardPt->menu_kind == PERSONAL_BOARD_WEAPON_ATTACH) {
-                AddMenuReload(parent, MenuShadowReadBlock);
-            } else {
-                icon = TexManager.GetTexture("wepicon", -1);
-
-                if (icon != nullptr) {
-                    AddMenuReload(parent, icon->block);
-                    WepIcon = icon;
-                }
-            }
-
-            draw_x = x + 2;
-            const auto *attach = reinterpret_cast<ATTACH_LIST *>(PerBoardPt->consumables);
-
-            for (int i = 0; i < count; i++) {
-                const int id = attach[i].item_no;
-
-                if (item::AttachmentRoll(id) >= 0) {
-                    value = attach[i].status[item::AttachmentRoll(id)];
-                }
-
-                if (id == ITEM_ATTACH_SYNTHESIS_SPHERE) {
-                    value = attach[i].sphere_weapon_no;
-                }
-
-                AddIconParts(parent, id, draw_x, draw_y, top, bottom, alpha, value);
-                draw_x += 0x28;
-
-                if (i % 5 == 4) {
-                    draw_x = x + 2;
-                    draw_y += 0x28;
-                }
-            }
-
-            break;
-        }
-        case BOARD_PAGE_ITEM: {
-            draw_x = x;
-            const s16 *items = PerBoardPt->item_pack->item;
-
-            for (int i = 0; i < count; i++) {
-                AddIconParts(parent, items[i], draw_x, draw_y, top, bottom, alpha, 0);
-
-                if (MenuTrushMark[i] != 0) {
-                    AddDontSetItemMark(parent, draw_x, draw_y, top, bottom, alpha);
-                }
-
-                draw_x += 0x28;
-
-                if (i % 5 == 4) {
-                    draw_x = x;
-                    draw_y += 0x28;
-                }
-            }
-
-            break;
-        }
-        case BOARD_PAGE_WEAPON: {
-            int                chara = 0;
-            const WEAPON_HAVE *weapons = PerBoardStatusPt->chara_weapons[0];
-            icon = TexManager.GetTexture("wepicon", -1);
-
-            if (icon != nullptr) {
-                AddMenuReload(parent, icon->block);
-                WepIcon = icon;
-            }
-
-            draw_x = weapon_x;
-            const int party = PerBoardStatusPt->party_size;
-
-            for (int i = 0; i < count; i++) {
-                const int slot = i % 10;
-                const int item_no = weapons[slot].item_no;
-                const int equipped = PerBoardStatusPt->equipped_weapon_slot[i / 10];
-
-                if (party >= i / 10 + 1 && equipped >= 0 && slot == equipped) {
-                    AddNowEquipWeaponMark(parent, draw_x - 2, draw_y - 4, top + 1, bottom, alpha);
-
-                    if (icon != nullptr) {
-                        AddMenuReload(parent, icon->block);
-                    }
-                }
-
-                AddIconParts(parent, item_no, draw_x, draw_y, top, bottom, alpha, 0);
-                draw_x += 0x28;
-
-                if (i % 5 == 4) {
-                    draw_x = weapon_x;
-                    draw_y += 0x28;
-
-                    if (i != 0 && slot == 9) {
-                        chara++;
-                        weapons = PerBoardStatusPt->chara_weapons[chara];
-                    }
-                }
-            }
-
-            break;
-        }
-        case BOARD_PAGE_ATLA_VILLAGE:
-        case BOARD_PAGE_ATLA_VILLAGE + 1:
-        case BOARD_PAGE_ATLA_VILLAGE + 2:
-        case BOARD_PAGE_ATLA_VILLAGE + 3:
-        case BOARD_PAGE_ATLA_VILLAGE + 4:
-        case BOARD_PAGE_ATLA_VILLAGE + 5: {
-            const int left = weapon_x - 2;
-            draw_x = left;
-
-            for (int i = 0; i < 120; i++) {
-                AddAtoraParts(parent, draw_x, draw_y, PerBoardPt->atla_elements[i], top, bottom - 4, alpha);
-                draw_x += 0x28;
-
-                if (i % 5 == 4) {
-                    draw_x = left;
-                    draw_y += 0x28;
-                }
-            }
-
-            break;
-        }
-        default:
-            break;
-    }
+    PerBoardPt->y += (target_y - PerBoardPt->y) / 4.0f;
+    return static_cast<int>(PerBoardPt->y);
 }
 
 } // namespace
 
-void CommonIconDraw(int page, int count, int x, int y, int top, int bottom, int alpha) {
-    DrawMenuTree([&](node::Control &parent) { AddCommonIcons(parent, page, count, x, y, top, bottom, alpha); });
+void DrawPersonalBoard(int x, int y, int board_mode, int alpha, [[maybe_unused]] int unused) {
+    DrawItemBoard(x, y, x + 0x13, EasePersonalBoard(y), board_mode, alpha);
 }
+
+void SetPersonalBoard(node::ScreenValues &values, const std::string &under, int x, int y, int page, int alpha) {
+    SetItemBoard(values, under, x, y, x + 0x13, EasePersonalBoard(y), page, alpha);
+}
+
+namespace {
+
+// The rows and cells of an icon grid's values, named once for each place a board stands in a screen.
+struct BoardCellNames {
+    std::string cell, is_equipped, equipped, has_icon, icon, is_reserved, reserved;
+};
+
+struct BoardRowNames {
+    std::string                   count;
+    std::array<BoardCellNames, 5> cells;
+};
+
+const std::array<BoardRowNames, 6> &BoardIconNames(const std::string &under) {
+    static std::map<std::string, std::array<BoardRowNames, 6>, std::less<>> all;
+    auto                                                                    found = all.find(under);
+    if (found == all.end()) {
+        found = all.emplace(under, std::array<BoardRowNames, 6>{}).first;
+        for (std::size_t row = 0; row < found->second.size(); row++) {
+            BoardRowNames &names = found->second[row];
+            names.count = std::format("{}rows.{}.cells", under, row);
+            for (std::size_t i = 0; i < names.cells.size(); i++) {
+                const std::string cell = std::format("{}.{}.", names.count, i);
+                names.cells[i] = {cell, cell + "is_equipped", cell + "equipped.", cell + "has_icon", cell + "icon.", cell + "is_reserved", cell + "reserved."};
+            }
+        }
+    }
+    return found->second;
+}
+
+// The values of a page's icons (game:board_icons) at `under` in a screen's, its first at x and y on the screen and the grid's parent at
+// (left, above), cut at top and bottom: five to a row, 40 apart, only the rows that reach between them.
+void SetBoardIcons(node::ScreenValues &values, const std::string &under, int left, int above, int page, int count, int x, int y, int top, int bottom,
+                   int alpha) {
+    const auto  *attachments = reinterpret_cast<const ATTACH_LIST *>(PerBoardPt->consumables);
+    CTexture    *weapon_sheet = nullptr;
+    int          shift = 0;
+
+    switch (page) {
+        case BOARD_PAGE_ATTACH:
+            shift = 2;
+
+            if (PerBoardPt->menu_kind != PERSONAL_BOARD_WEAPON_ATTACH) {
+                weapon_sheet = TexManager.GetTexture("wepicon", -1);
+            }
+
+            break;
+        case BOARD_PAGE_WEAPON:
+            shift = 4;
+            weapon_sheet = TexManager.GetTexture("wepicon", -1);
+            break;
+        case BOARD_PAGE_ITEM:
+            break;
+        default:
+            values.Set(under + "rows", 0.0);
+            return;
+    }
+
+    if (weapon_sheet != nullptr) {
+        WepIcon = weapon_sheet;
+    }
+
+    // A mark stands four rows over its cell and reaches as far below it as the icon does, so a row shows by either.
+    int first = 0;
+    while (first * 5 < count && y + first * 40 < top - 35) {
+        first++;
+    }
+
+    const auto &names = BoardIconNames(under);
+    int         shown = 0;
+    values.Set(under + "position", node::Vec2{static_cast<float>(x + shift - left), static_cast<float>(y + first * 40 - above)});
+
+    for (int row = first; row * 5 < count && y + row * 40 < bottom + 4 && shown < static_cast<int>(names.size()); row++, shown++) {
+        const BoardRowNames &at = names[static_cast<std::size_t>(shown)];
+        const int            row_y = y + row * 40;
+        const int            cells = std::min(count - row * 5, 5);
+        values.Set(at.count, static_cast<double>(cells));
+
+        for (int i = row * 5; i < row * 5 + cells; i++) {
+            const BoardCellNames &cell = at.cells[static_cast<std::size_t>(i % 5)];
+            int                   item_no = -1;
+            int                   number = 0;
+            bool                  equipped = false;
+            bool                  reserved = false;
+
+            switch (page) {
+                case BOARD_PAGE_ATTACH:
+                    item_no = attachments[i].item_no;
+
+                    if (item_no == ITEM_ATTACH_SYNTHESIS_SPHERE) {
+                        number = attachments[i].sphere_weapon_no;
+                    } else if (item::AttachmentRoll(item_no) >= 0) {
+                        number = attachments[i].status[item::AttachmentRoll(item_no)];
+                    }
+
+                    break;
+                case BOARD_PAGE_WEAPON: {
+                    // Ten to a member, two rows.
+                    const int member = i / 10;
+                    const int slot = PerBoardStatusPt->equipped_weapon_slot[member];
+                    item_no = PerBoardStatusPt->chara_weapons[member][i % 10].item_no;
+                    equipped = member < PerBoardStatusPt->party_size && slot >= 0 && i % 10 == slot && row_y - 4 + 0x28 >= top + 1 && row_y - 4 < bottom;
+                    break;
+                }
+                default:
+                    item_no = PerBoardPt->item_pack->item[i];
+                    reserved = MenuTrushMark[i] != 0 && row_y >= top - 31 && row_y <= bottom - 1;
+                    break;
+            }
+
+            values.Set(cell.is_equipped, equipped);
+            if (equipped) {
+                SetBoardMark(values, cell.equipped, top + 1, bottom, alpha);
+            }
+            values.Set(cell.has_icon, dc::game::SetItemIcon(values, cell.icon, item_no, row_y, top, bottom, alpha, number));
+            values.Set(cell.is_reserved, reserved);
+            if (reserved) {
+                SetBoardMark(values, cell.reserved, top, bottom, alpha);
+            }
+        }
+    }
+
+    values.Set(under + "rows", static_cast<double>(shown));
+}
+
+// A village page's elements, its first at x and y.
+void AddAtoraIcons(node::Control &parent, int x, int y, int top, int bottom, int alpha) {
+    const int left = x + 2;
+    int       draw_x = left;
+    int       draw_y = y;
+
+    for (int i = 0; i < 120; i++) {
+        AddAtoraParts(parent, draw_x, draw_y, PerBoardPt->atla_elements[i], top, bottom - 4, alpha);
+        draw_x += 0x28;
+
+        if (i % 5 == 4) {
+            draw_x = left;
+            draw_y += 0x28;
+        }
+    }
+}
+
+} // namespace
 
 namespace {
 
 // What the board's parts share: where the board stands, the sheet they're cut from (the shops have their own) and their fade.
-void SetBoardPart(node::ScreenValues &values, int x, int y, const CTexture *texture, int alpha) {
-    values.Set("position", node::Vec2{static_cast<float>(x), static_cast<float>(y)});
-    values.Set("sheet", node::GamePicture(texture));
-    values.Set("alpha", static_cast<double>(MenuAlpha(alpha)));
+void SetBoardPart(node::ScreenValues &values, const std::string &under, int x, int y, const CTexture *texture, int alpha) {
+    values.Set(under + "position", node::Vec2{static_cast<float>(x), static_cast<float>(y)});
+    values.Set(under + "sheet", node::GamePicture(texture));
+    values.Set(under + "alpha", static_cast<double>(MenuAlpha(alpha)));
 }
 
 // Its top piece isn't cut a row short as the others are, so the border meets the clipped cells at y=129.
 void AddBoardFrame(node::Control &parent, int x, int y, CTexture *texture, int alpha) {
     static node::GameScreen screen("game:board_frame");
-    AddGameScreen(parent, screen, [=](node::ScreenValues &values) { SetBoardPart(values, x, y, texture, alpha); });
+    AddGameScreen(parent, screen, [=](node::ScreenValues &values) { SetBoardPart(values, "", x, y, texture, alpha); });
 }
 
 void AddBoardTag(node::Control &parent, int tag, int x, int y, CTexture *texture, int shift, int alpha);
 void AddBoardScrollBar(node::Control &parent, int count, int x, int y, float &scroll, unsigned char top_row, CTexture *texture, int alpha);
 void AddBoardCount(node::Control &parent, int num, int x, int y, CTexture *texture, int alpha);
-
-void AddBoardOptions(node::Control &parent, int board_mode, int count, int x, int y, CTexture *texture, int alpha) {
-    AddBoardTag(parent, board_mode, x, y, texture, 0, alpha);
-    AddBoardFrame(parent, x, y, texture, alpha);
-    AddBoardScrollBar(parent, count, x, y, PerBoardPt->scroll, PerBoardPt->top_row, texture, alpha);
-    AddBoardCount(parent, count, x, y, texture, alpha);
-}
 
 } // namespace
 
@@ -2296,29 +2260,27 @@ void PersonalBoardDrawWaku(int x, int y, CTexture *texture, int alpha) {
     DrawMenuTree([&](node::Control &parent) { AddBoardFrame(parent, x, y, texture, alpha); });
 }
 
-void PersonalBoardOptionDraw(int board_mode, int count, int x, int y, CTexture *texture, int alpha) {
-    DrawMenuTree([&](node::Control &parent) { AddBoardOptions(parent, board_mode, count, x, y, texture, alpha); });
-}
-
 namespace {
 
 // The item board's three tabs, the others' behind the page's own, and its name over it but where the caller draws one of its own (a shop's,
 // which gives the shift its name would have had).
+void SetItemTabs(node::ScreenValues &values, const std::string &under, int tag, int x, int y, CTexture *texture, int shift, int alpha) {
+    const int bright = PerBoardPt->menu_kind == PERSONAL_BOARD_WEAPON_ATTACH ? 0x40 : 0x80;
+
+    SetBoardPart(values, under, x, y, texture, alpha);
+    values.Set(under + "tab", static_cast<double>(tag));
+    values.Set(under + "behind", MenuGrey(bright, 0x80));
+    values.Set(under + "items_behind", tag != BOARD_PAGE_ITEM);
+    values.Set(under + "weapons_behind", tag != BOARD_PAGE_WEAPON);
+    values.Set(under + "attachments_behind", tag != BOARD_PAGE_ATTACH);
+    values.Set(under + "items", shift == 0 && tag == BOARD_PAGE_ITEM);
+    values.Set(under + "weapons", shift == 0 && tag == BOARD_PAGE_WEAPON);
+    values.Set(under + "attachments", shift == 0 && tag == BOARD_PAGE_ATTACH);
+}
+
 void AddItemTabs(node::Control &parent, int tag, int x, int y, CTexture *texture, int shift, int alpha) {
     static node::GameScreen screen("game:board_tabs");
-    const int               bright = PerBoardPt->menu_kind == PERSONAL_BOARD_WEAPON_ATTACH ? 0x40 : 0x80;
-
-    AddGameScreen(parent, screen, [=](node::ScreenValues &values) {
-        SetBoardPart(values, x, y, texture, alpha);
-        values.Set("tab", static_cast<double>(tag));
-        values.Set("behind", MenuGrey(bright, 0x80));
-        values.Set("items_behind", tag != BOARD_PAGE_ITEM);
-        values.Set("weapons_behind", tag != BOARD_PAGE_WEAPON);
-        values.Set("attachments_behind", tag != BOARD_PAGE_ATTACH);
-        values.Set("items", shift == 0 && tag == BOARD_PAGE_ITEM);
-        values.Set("weapons", shift == 0 && tag == BOARD_PAGE_WEAPON);
-        values.Set("attachments", shift == 0 && tag == BOARD_PAGE_ATTACH);
-    });
+    AddGameScreen(parent, screen, [=](node::ScreenValues &values) { SetItemTabs(values, "", tag, x, y, texture, shift, alpha); });
 }
 
 // The Georama parts' tabs, one a village reached, in the order retail lays them over one another: up to the page's own, then down to it from
@@ -2355,7 +2317,7 @@ void AddVillageTabs(node::Control &parent, int tag, int x, int y, int alpha) {
             values.Set(under + "place", node::Vec2{static_cast<float>(index * 0x1A), 0.0f});
             values.Set(under + "cell", node::Rect2{static_cast<float>((index % 2) * 0x60), static_cast<float>((index >> 1) * 0x30), 96.0f, 48.0f});
         };
-        SetBoardPart(values, x, y, VillageBar, alpha);
+        SetBoardPart(values, "", x, y, VillageBar, alpha);
         values.Set("names", node::GamePicture(VillageName));
         values.Set("tabs", static_cast<double>(count));
         for (std::size_t i = 0; i < count; i++) {
@@ -2391,7 +2353,9 @@ void PersonalBoardTagDraw(int tag, int x, int y, CTexture *texture, int shift, i
 
 namespace {
 
-void AddBoardScrollBar(node::Control &parent, int count, int x, int y, float &scroll, unsigned char top_row, CTexture *texture, int alpha) {
+// The values of the bar (game:board_scroll_bar), its parent at `above`; steps its thumb towards the top row.
+void SetBoardScrollBar(node::ScreenValues &values, const std::string &under, int count, int x, int y, int above, float &scroll, int top_row,
+                       CTexture *texture, int alpha) {
     int rows = count / 5;
 
     if (rows <= 0) {
@@ -2413,13 +2377,17 @@ void AddBoardScrollBar(node::Control &parent, int count, int x, int y, float &sc
     const int middle = static_cast<int>(4.0f + bar_y) - thumb;
     const int end = static_cast<int>(4.0f + bar_y + length) - thumb;
 
+    SetBoardPart(values, under, x, y - above, texture, alpha);
+    values.Set(under + "thumb", node::Vec2{0.0f, static_cast<float>(thumb - y)});
+    values.Set(under + "middle", node::Rect2{0.0f, static_cast<float>(middle), 8.0f, static_cast<float>(length + 1)});
+    values.Set(under + "end", node::Vec2{0.0f, static_cast<float>(end)});
+}
+
+void AddBoardScrollBar(node::Control &parent, int count, int x, int y, float &scroll, unsigned char top_row, CTexture *texture, int alpha) {
     static node::GameScreen screen("game:board_scroll_bar");
-    AddGameScreen(parent, screen, [=](node::ScreenValues &values) {
-        SetBoardPart(values, x, y, texture, alpha);
-        values.Set("thumb", node::Vec2{0.0f, static_cast<float>(thumb - y)});
-        values.Set("middle", node::Rect2{0.0f, static_cast<float>(middle), 8.0f, static_cast<float>(length + 1)});
-        values.Set("end", node::Vec2{0.0f, static_cast<float>(end)});
-    });
+    node::ScreenValues      now;
+    SetBoardScrollBar(now, "", count, x, y, 0, scroll, top_row, texture, alpha);
+    AddGameScreen(parent, screen, [now = std::move(now)](node::ScreenValues &values) { values = now; });
 }
 
 } // namespace
@@ -2431,7 +2399,7 @@ void PersonalBoardScrlBarDraw(int count, int x, int y, float &scroll, unsigned c
 namespace {
 
 
-void AddBoardCount(node::Control &parent, int num, int x, int y, CTexture *texture, int alpha) {
+void SetBoardCount(node::ScreenValues &values, const std::string &under, int num, int x, int y, CTexture *texture, int alpha) {
     int max = 0;
     int full = 0;
 
@@ -2475,15 +2443,19 @@ void AddBoardCount(node::Control &parent, int num, int x, int y, CTexture *textu
 
     const bool atla = PerBoardPt->menu_kind == PERSONAL_BOARD_ATLA;
 
+    SetBoardPart(values, under, x, y, texture, alpha);
+    values.Set(under + "room", static_cast<double>(num));
+    values.Set(under + "room_shift", node::Vec2{atla ? 2.0f : 0.0f, 0.0f});
+    values.Set(under + "held", static_cast<double>(max));
+    values.Set(under + "fits", full == 0);
+    values.Set(under + "full", full != 0);
+}
+
+void AddBoardCount(node::Control &parent, int num, int x, int y, CTexture *texture, int alpha) {
     static node::GameScreen screen("game:board_count");
-    AddGameScreen(parent, screen, [=](node::ScreenValues &values) {
-        SetBoardPart(values, x, y, texture, alpha);
-        values.Set("room", static_cast<double>(num));
-        values.Set("room_shift", node::Vec2{atla ? 2.0f : 0.0f, 0.0f});
-        values.Set("held", static_cast<double>(max));
-        values.Set("fits", full == 0);
-        values.Set("full", full != 0);
-    });
+    node::ScreenValues      now;
+    SetBoardCount(now, "", num, x, y, texture, alpha);
+    AddGameScreen(parent, screen, [now = std::move(now)](node::ScreenValues &values) { values = now; });
 }
 
 } // namespace
@@ -2496,56 +2468,71 @@ namespace {
 
 // The board's rows of five cells, 40 apart, from y down, cut at top and bottom; mark 2 the weapons' board's, a line over every second row
 // between one member's and the next, 1 a line over the third alone.
+void SetBoardCells(node::ScreenValues &values, const std::string &under, int left, int above, int mark, int x, int y, int top, int bottom, CTexture *texture,
+                   int alpha) {
+    struct Names {
+        std::string sheet, rows, shown, line;
+    };
+    // As many as the document repeats: room for a board 280 rows of pixels tall, where every one is 160.
+    static std::map<std::string, std::array<Names, 8>, std::less<>> all;
+    auto                                                            found = all.find(under);
+    if (found == all.end()) {
+        found = all.emplace(under, std::array<Names, 8>{}).first;
+        for (std::size_t i = 0; i < found->second.size(); i++) {
+            const std::string row = std::format("{}rows.{}.", under, i);
+            found->second[i] = {row + "sheet", row + "rows", row + "shown", row + "line"};
+        }
+    }
+    const std::array<Names, 8> &rows = found->second;
+    const node::Vec2            cut{static_cast<float>(top), static_cast<float>(bottom)};
+
+    // Only the rows that reach into the board: the first may be partly over its top, and one standing at its bottom shows its line alone.
+    int row = 0;
+    while (row < 26 && y + row * 0x28 < top - 39) {
+        row++;
+    }
+    SetBoardPart(values, under, x - left, y + row * 0x28 - above, texture, alpha);
+
+    std::size_t count = 0;
+    for (; row < 26 && (row == 0 || y + row * 0x28 <= bottom) && count < rows.size(); row++) {
+        const Names &names = rows[count++];
+        const int    row_y = y + row * 0x28;
+        const int    line_y = row_y - 8;
+        const bool   lined = (mark == 1 && row == 2) || (mark == 2 && row % 2 == 0 && row != 0);
+        values.Set(names.sheet, node::GamePicture(texture));
+        values.Set(names.rows, cut);
+        values.Set(names.shown, row_y >= top - 39 && row_y <= bottom - 1);
+        values.Set(names.line, lined && top <= line_y + 0x10 && line_y < bottom);
+    }
+    values.Set(under + "rows", static_cast<double>(count));
+}
+
 void AddBoardCells(node::Control &parent, int mark, int x, int y, int top, int bottom, CTexture *texture, int alpha) {
     static node::GameScreen screen("game:board_cells");
-    AddGameScreen(parent, screen, [=](node::ScreenValues &values) {
-        struct Names {
-            std::string sheet, rows, shown, line;
-        };
-        static const std::vector<Names> kRows = [] {
-            std::vector<Names> names;
-            // As many as the document repeats: room for a board 280 rows of pixels tall, where every one is 160.
-            for (int i = 0; i < 8; i++) {
-                const std::string under = std::format("rows.{}.", i);
-                names.push_back({under + "sheet", under + "rows", under + "shown", under + "line"});
-            }
-            return names;
-        }();
-        const node::Vec2 cut{static_cast<float>(top), static_cast<float>(bottom)};
+    AddGameScreen(parent, screen, [=](node::ScreenValues &values) { SetBoardCells(values, "", 0, 0, mark, x, y, top, bottom, texture, alpha); });
+}
 
-        // Only the rows that reach into the board: the first may be partly over its top, and one standing at its bottom shows its line alone.
-        int row = 0;
-        while (row < 26 && y + row * 0x28 < top - 39) {
-            row++;
-        }
-        SetBoardPart(values, x, y + row * 0x28, texture, alpha);
+// The values of a whole item board (game:item_board) at `under` in a screen's, standing at x and y on the screen: each part of it under its own
+// name, placed from there.
+void SetItemBoard(node::ScreenValues &values, const std::string &under, int x, int y, int cells_x, int row_y, int page, int alpha) {
+    const int count = PersonalRetMax(page);
+    const int top = y + 9;
+    const int bottom = top + 0xA0;
 
-        std::size_t count = 0;
-        for (; row < 26 && (row == 0 || y + row * 0x28 <= bottom) && count < kRows.size(); row++) {
-            const Names &names = kRows[count++];
-            const int    row_y = y + row * 0x28;
-            const int    line_y = row_y - 8;
-            const bool   lined = (mark == 1 && row == 2) || (mark == 2 && row % 2 == 0 && row != 0);
-            values.Set(names.sheet, node::GamePicture(texture));
-            values.Set(names.rows, cut);
-            values.Set(names.shown, row_y >= top - 39 && row_y <= bottom - 1);
-            values.Set(names.line, lined && top <= line_y + 0x10 && line_y < bottom);
-        }
-        values.Set("rows", static_cast<double>(count));
-    });
+    SetBoardCells(values, under + "cells.", x, y, page == BOARD_PAGE_WEAPON ? 2 : 0, cells_x, row_y, top, bottom, PerBoardTex, alpha);
+    SetBoardIcons(values, under + "icons.", x, y, page, count, cells_x + 2, row_y + 6, top, bottom, alpha);
+    SetItemTabs(values, under + "tabs.", page, 0, 0, PerBoardTex, 0, alpha);
+    SetBoardPart(values, under + "frame.", 0, 0, PerBoardTex, alpha);
+    SetBoardScrollBar(values, under + "scroll_bar.", count, 0, y, y, PerBoardPt->scroll, PerBoardPt->top_row, PerBoardTex, alpha);
+    SetBoardCount(values, under + "count.", count, 0, 0, PerBoardTex, alpha);
 }
 
 } // namespace
 
-void DrawPerBoardDraw(int mark, [[maybe_unused]] int count, int x, int y, int top, int bottom, CTexture *texture, int alpha) {
-    DrawMenuTree([&](node::Control &parent) { AddBoardCells(parent, mark, x, y, top, bottom, texture, alpha); });
-}
-
 namespace {
 
-void AddCommonTrush(ui::node::Control &parent, int x, int y, int alpha) {
-    static ui::node::GameScreen screen("game:trash_can");
-    PERSONAL_BOARD             *board = PerBoardPt;
+int NextTrashPicture() {
+    PERSONAL_BOARD *board = PerBoardPt;
     // Which of the sheet's four pictures, counted from the one shown at rest: two before it under the cursor, and those about it in a throw.
     int picture = 0;
 
@@ -2568,7 +2555,12 @@ void AddCommonTrush(ui::node::Control &parent, int x, int y, int alpha) {
         picture = -2;
     }
 
-    AddGameScreen(parent, screen, [x, y, alpha, picture](ui::node::ScreenValues &values) {
+    return picture;
+}
+
+void AddCommonTrush(ui::node::Control &parent, int x, int y, int alpha) {
+    static ui::node::GameScreen screen("game:trash_can");
+    AddGameScreen(parent, screen, [x, y, alpha, picture = NextTrashPicture()](ui::node::ScreenValues &values) {
         values.Set("position", ui::node::Vec2{static_cast<float>(x), static_cast<float>(y)});
         values.Set("alpha", static_cast<double>(MenuAlpha(alpha)));
         values.Set("frame", static_cast<double>(picture));
@@ -2580,6 +2572,8 @@ void AddCommonTrush(ui::node::Control &parent, int x, int y, int alpha) {
 void CommonTrushDraw(int x, int y, int alpha) {
     DrawMenuTree([&](ui::node::Control &parent) { AddCommonTrush(parent, x, y, alpha); });
 }
+
+void SetCommonTrush(ui::node::ScreenValues &values, const std::string &under) { values.Set(under + "frame", static_cast<double>(NextTrashPicture())); }
 
 int IsEnableTrushThrow(int item_no) {
     bool             enable = false;
@@ -2664,6 +2658,8 @@ void CommonMoneyBoardDraw(int x, int y, int money, int alpha) {
     SetMoneyBoard(MoneyBoard().Values(), x, y, money, alpha);
     DrawGameScreen(MoneyBoard());
 }
+
+void SetCommonMoneyBoard(ui::node::ScreenValues &values, const std::string &under, int money) { values.Set(under + "money", static_cast<double>(money)); }
 
 int SearchBoardNowPosItemExist(int page, int cell) {
     switch (page) {
@@ -3243,7 +3239,14 @@ void AddPersonalBoardScrollBar(ui::node::Control &parent, int count, int x, int 
 }
 
 void AddPersonalBoardIcons(ui::node::Control &parent, int page, int count, int x, int y, int top, int bottom, int alpha) {
-    AddCommonIcons(parent, page, count, x, y, top, bottom, alpha);
+    static node::GameScreen screen("game:board_icons");
+
+    if (page >= BOARD_PAGE_ATLA_VILLAGE) {
+        AddAtoraIcons(parent, x, y, top, bottom, alpha);
+        return;
+    }
+
+    AddGameScreen(parent, screen, [=](node::ScreenValues &values) { SetBoardIcons(values, "", 0, 0, page, count, x, y, top, bottom, alpha); });
 }
 
 void AddPersonalBoardCount(ui::node::Control &parent, int num, int x, int y, CTexture *texture, int alpha) { AddBoardCount(parent, num, x, y, texture, alpha); }

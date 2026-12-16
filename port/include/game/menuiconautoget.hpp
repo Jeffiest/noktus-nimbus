@@ -1,6 +1,9 @@
 #pragma once
 
+#include <string>
+
 #include "common.h"
+#include "ui/node/screen_values.hpp"
 
 namespace dc::game {
 
@@ -57,9 +60,9 @@ public:
     void IconMoveTarSet(int index, int slot, int item, int count, float x, float y);
 
     /**
-     * Draws the icons part-way through their flight.
+     * Sets the values of the icons part-way through their flight, for a screen's parts repeated over them (game:item_menu's).
      */
-    void IconAutoMoveDraw();
+    void SetIcons(ui::node::ScreenValues &values, const std::string &over) const;
 };
 
 } // namespace dc::game

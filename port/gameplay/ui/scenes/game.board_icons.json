@@ -1,0 +1,21 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:board_icons",
+  "root": {
+    "type": "control", "name": "board_icons", "position": [0, 0],
+    "bind": { "position": "position" },
+    "children": [
+      { "type": "control", "name": "row", "position": [0, 0], "repeat": { "over": "rows", "max": 6, "step": [0, 40] }, "children": [
+          { "type": "control", "name": "cell", "position": [0, 0], "repeat": { "over": "cells", "max": 5, "step": [40, 0] }, "children": [
+              { "type": "scene", "name": "equipped", "scene": "game:mark_equipped", "values": "equipped", "position": [-2, -4], "size": [40, 40],
+                "bind": { "visible": "is_equipped" } },
+              { "type": "scene", "name": "icon", "scene": "game:item_icon", "values": "icon", "position": [0, 0], "size": [32, 32],
+                "bind": { "visible": "has_icon" } },
+              { "type": "scene", "name": "reserved", "scene": "game:mark_reserved", "values": "reserved", "position": [0, 0], "size": [32, 32],
+                "bind": { "visible": "is_reserved" } }
+            ] }
+        ] }
+    ]
+  }
+}

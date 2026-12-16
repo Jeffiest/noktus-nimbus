@@ -117,7 +117,7 @@ void AddIconParts(ui::node::Control &parent, int item_no, int x, int y, int top,
  */
 void AddMenuBox(ui::node::Control &parent, const CRect_i_ &field, unsigned char r, unsigned char g, unsigned char b, unsigned char a);
 
-/** The shared item board's parts (DrawPerBoardDraw, PersonalBoardTagDraw, PersonalBoardDrawWaku, PersonalBoardScrlBarDraw), for the boards
+/** The shared item board's parts (game:item_board's: its cells, tabs, frame, scroll bar, icons and count), for the boards
  * the shops draw of their own. */
 void AddPersonalBoardCells(ui::node::Control &parent, int mark, int x, int y, int top, int bottom, CTexture *texture, int alpha);
 void AddPersonalBoardTag(ui::node::Control &parent, int tag, int x, int y, CTexture *texture, int shift, int alpha);
@@ -133,6 +133,19 @@ void AddAtoraParts(ui::node::Control &parent, int x, int y, int tip_no, int top,
 /** A Georama part's count against its stock, in the board's digits (DrawAtraBuildNum). */
 void AddAtraBuildNum(ui::node::Control &parent, EDITPARTS_INFO *info, int x, int y, int alpha);
 
+/**
+ * The values of the rest of the item menu's parts (game:item_menu), each at `under` in a screen's: the active items (game:active_items), theirs
+ * at y on the screen; the item board (game:item_board) of one standing at x and y, easing its rows and its bar a tick; the trash can, stepping
+ * its throw; the money; an item in the hand, at x and y but for the mouse's, false with none to show; and the arrows to where it may go, false
+ * while they're dark, stepping their blink.
+ */
+void SetActiveItems(ui::node::ScreenValues &values, const std::string &under, int y);
+void SetPersonalBoard(ui::node::ScreenValues &values, const std::string &under, int x, int y, int page, int alpha);
+void SetCommonTrush(ui::node::ScreenValues &values, const std::string &under);
+void SetCommonMoneyBoard(ui::node::ScreenValues &values, const std::string &under, int money);
+bool SetHeldItem(ui::node::ScreenValues &values, const std::string &under, int x, int y, int offset_x, int offset_y);
+bool SetItemTargets(ui::node::ScreenValues &values, const std::string &under, int item_no);
+
 /** A picture of the whole screen (the game's 640x448 artwork) stretched over the menus' frame at an alpha (DrawFullSizePicture). */
 void AddFullSizePicture(ui::node::Control &parent, CTexture *texture, int x, int y, int alpha);
 
@@ -147,9 +160,9 @@ void AddStatusNumberNowAndMax(ui::node::Control &parent, int now, int max, int x
 
 /**
  * The values of the item menu's panel of a party member (game:member_panel): their model, defence, HP, weapon, thirst and status, and the
- * party's tabs. Steps the status badge's bob, so once a tick.
+ * party's tabs, at `under` in a screen's, for a panel at x and y on the screen. Steps the status badge's bob, so once a tick.
  */
-void SetMemberPanel(ui::node::ScreenValues &values, int x, int y, int chara, int alpha);
+void SetMemberPanel(ui::node::ScreenValues &values, const std::string &under, int x, int y, int chara, int alpha);
 
 /** An attachment's number or a sphere's weapon over its icon (game:item_mark), cut at top and bottom. */
 void AddMenuAttachNumber(ui::node::Control &parent, int x, int y, int top, int bottom, int item_no, int value, int alpha);
@@ -228,6 +241,7 @@ void AddMenuHelpWindow(ui::node::Control &parent, CTexture *texture, int style, 
 
 /** The menus' help window (game:help_window), its middle stretched by tiles 16 wide and 22 high (MenuHelpWinDraw). */
 void AddMenuHelpWin(ui::node::Control &parent, int x, int y, float width, float height, int alpha);
+void SetHelpWindow(ui::node::ScreenValues &values, const std::string &under, int x, int y, float width, float height, int alpha);
 
 /** A message window's frame (game:message_frame), its size in pixels. */
 void AddMesStayFrame(ui::node::Control &parent, int x, int y, int width, int height);
@@ -236,7 +250,7 @@ void AddMesStayFrame(ui::node::Control &parent, int x, int y, int width, int hei
  * The values of what the party must throw away (game:overflow_slots), the page shown's, with the message asking for it. False with nothing
  * to throw away. Steps the slots' glow, so once a tick.
  */
-bool SetOverflowSlots(ui::node::ScreenValues &values);
+bool SetOverflowSlots(ui::node::ScreenValues &values, const std::string &under);
 
 /**
  * One of the game's screens from its scene document (ui::node::GameScreen), drawn now where retail drew it: on the trees' canvas where

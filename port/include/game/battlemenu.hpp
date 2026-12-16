@@ -657,11 +657,6 @@ void DrawBuildUpWeaponSelect(int x, int y, int cursor);
 void WeaponMenuDraw();
 
 /**
- * Draws the list of items that may be thrown away.
- */
-void DrawTrushItem();
-
-/**
  * Waits for the item page's weapon icons and enters them into the texture manager.
  */
 void ReadSyncItemMenuWepIcon();
@@ -690,21 +685,6 @@ void ItemMenuModeDraw();
  * Moves the cursor across the item list and wraps it at the ends.
  */
 int ItemMenuModeKey();
-
-/**
- * Draws the party member's active item slots and what stands in them.
- */
-void ActiveItemDraw(int x, int y, int alpha);
-
-/**
- * Draws the item page's status panel for one party member.
- */
-void ItemMenuCharaStatusDraw(int x, int y, int chara, int alpha);
-
-/**
- * Chooses which of the use, equip and throw prompts an item offers.
- */
-void ItemNaviCursor(int item_no);
 
 /**
  * Draws the party member's status ailments, bobbing the icons with a sine.

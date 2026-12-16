@@ -37,6 +37,12 @@ public:
     /** Kept to its values and laid out over the logical screen; false where it has no tree. */
     bool Update();
 
+    /**
+     * Where a control stands on the screen, by its path from the document's root, for the code that works out what's in it or points at it.
+     * Where its document puts it, or the values it was last kept to; {0, 0} for none of that path.
+     */
+    Vec2 PlaceOf(std::string_view path);
+
     /** Draws it on a canvas under a colour (the fades and tints of a tree it stands in), at the canvas's filter. */
     void Draw(Canvas &canvas, const Color &tree = {});
 

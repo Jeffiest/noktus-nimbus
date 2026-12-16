@@ -4949,7 +4949,6 @@ int ItemShopKey2() {
 void ItemShopDraw2() {
     int cur_x;
     int pos_y;
-    int count;
     int top_row;
     int state;
     int text_x;
@@ -4980,20 +4979,11 @@ void ItemShopDraw2() {
 
     if (ShopMenu.ready != 0) {
         MenuTextureReload(ShopMenu.tex_block);
-        count = PersonalRetMax(ShopMenu.board.page);
         pos_y = 0x7F - ShopMenu.board.top_row * 0x28;
         ShopMenu.board.y += (static_cast<float>(pos_y) - ShopMenu.board.y) / 4.0f;
         cur_x = 0x168;
         pos_y = static_cast<int>(ShopMenu.board.y);
-        int mark = 0;
-
-        if (ShopMenu.board.page == BOARD_PAGE_WEAPON) {
-            mark = 2;
-        }
-
-        DrawPerBoardDraw(mark, count, 0x168, pos_y, 0x81, 0x121, PerBoardTex, 0x80);
-        CommonIconDraw(ShopMenu.board.page, count, 0x16A, pos_y + 6, 0x81, 0x121, 0x80);
-        PersonalBoardOptionDraw(ShopMenu.board.page, count, 0x154, 0x78, PerBoardTex, 0x80);
+        DrawItemBoard(0x154, 0x78, 0x168, pos_y, ShopMenu.board.page, 0x80);
         CommonTrushDraw(0x232, 0x10C, 0x80);
         CommonMoneyBoardDraw(0x163, 0x120, ShopUserStatusPt->money, 0x80);
         DrawMoneyCheckBoard2(0x1C8, 0x120, 0x80);

@@ -1,0 +1,17 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:item_board",
+  "root": {
+    "type": "control", "name": "item_board", "position": [0, 0], "size": [256, 192],
+    "bind": { "position": "position" },
+    "children": [
+      { "type": "scene", "name": "cells", "scene": "game:board_cells", "values": "cells" },
+      { "type": "scene", "name": "icons", "scene": "game:board_icons", "values": "icons" },
+      { "type": "scene", "name": "tabs", "scene": "game:board_tabs", "values": "tabs" },
+      { "type": "scene", "name": "frame", "scene": "game:board_frame", "values": "frame" },
+      { "type": "scene", "name": "scroll_bar", "scene": "game:board_scroll_bar", "values": "scroll_bar" },
+      { "type": "scene", "name": "count", "scene": "game:board_count", "values": "count" }
+    ]
+  }
+}

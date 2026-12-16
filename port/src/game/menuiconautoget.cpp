@@ -2,6 +2,9 @@
 
 #include <array>
 #include <cstring>
+#include <format>
+#include <iterator>
+#include <string>
 
 #include "menu_draw.hpp"
 #include "menu_tree.hpp"
@@ -96,14 +99,20 @@ void CMenuIconAutoGet::IconMoveTarSet(int index, int slot, int item, int count, 
     icon[index].y = y;
 }
 
-void CMenuIconAutoGet::IconAutoMoveDraw() {
-    DrawMenuTree([this](ui::node::Control &parent) {
-        for (const MENU_AUTO_GET_ICON &entry : icon) {
-            if (entry.item >= ITEM_DUNGEON_START) {
-                AddIconParts(parent, entry.item, static_cast<int>(entry.x), static_cast<int>(entry.y), 0, 640, 128, 0);
-            }
+void CMenuIconAutoGet::SetIcons(ui::node::ScreenValues &values, const std::string &over) const {
+    for (std::size_t i = 0; i < std::size(icon); i++) {
+        const MENU_AUTO_GET_ICON &entry = icon[i];
+        const std::string         under = std::format("{}.{}.", over, i);
+        bool                      shown = false;
+        // A landed icon's place is no number, so it's read only of one in flight.
+        if (entry.item >= ITEM_DUNGEON_START) {
+            const int x = static_cast<int>(entry.x);
+            const int y = static_cast<int>(entry.y);
+            shown = SetItemIcon(values, under + "icon.", entry.item, y, 0, 640, 128, 0);
+            values.Set(under + "icon.position", ui::node::Vec2{static_cast<float>(x), static_cast<float>(y)});
         }
-    });
+        values.Set(under + "shown", shown);
+    }
 }
 
 } // namespace dc::game

@@ -737,6 +737,213 @@ struct RetailQuestion {
         DrawMenuTree([&](ui::node::Control &parent) { AddMenuBox(parent, CRect_i_(0, 0, 0x2800, (SCREEN_HEIGHT << 4)), r, g, b, alpha); });
     }
 };
+
+// The item board as it was drawn before it was one document, word for word but for its parts' names outside their file and its village pages,
+// which aren't an item board's: its marks, its icons one by one, its parts in their order.
+struct RetailBoard {
+    inline static s8           MenuTrushMark[100];
+    inline static CUserStatus *PerBoardStatusPt = nullptr;
+
+    static void AddBoardMark(node::Control &parent, node::GameScreen &screen, int x, int y, int top, int bottom, int alpha) {
+        AddGameScreen(parent, screen, [=](node::ScreenValues &values) {
+            values.Set("position", node::Vec2{static_cast<float>(x), static_cast<float>(y)});
+            values.Set("sheet", node::GamePicture(PerBoardTex));
+            values.Set("rows", node::Vec2{static_cast<float>(top), static_cast<float>(bottom)});
+            values.Set("alpha", static_cast<double>(MenuAlpha(alpha)));
+        });
+    }
+
+    static void AddDontSetItemMark(node::Control &parent, int x, int y, int top, int bottom, int alpha) {
+        if (y < top - 31 || y > bottom - 1) {
+            return;
+        }
+
+        static node::GameScreen screen("game:mark_reserved");
+        AddBoardMark(parent, screen, x, y, top, bottom, alpha);
+    }
+
+    static void AddNowEquipWeaponMark(node::Control &parent, int x, int y, int top, int bottom, int alpha) {
+        if (y + 0x28 < top || bottom <= y) {
+            return;
+        }
+
+        static node::GameScreen screen("game:mark_equipped");
+        AddMenuReload(parent, PerBoardTex->block);
+        AddBoardMark(parent, screen, x, y, top, bottom, alpha);
+    }
+
+    static void SetMenuTrushMark(ITEM_PACK *items) {
+        int quick_count = 0;
+
+        for (const auto quantity : items->quick_item_qty) {
+            quick_count += quantity;
+        }
+
+        for (int slot = items->num - 1; slot >= 0; slot--) {
+            if (items->item[slot] < ITEM_DUNGEON_START && quick_count > 0) {
+                MenuTrushMark[slot] = 1;
+                quick_count--;
+            } else {
+                MenuTrushMark[slot] = 0;
+            }
+        }
+    }
+
+    static void AddCommonIcons(node::Control &parent, int page, int count, int x, int y, int top, int bottom, int alpha) {
+        int       value = 0;
+        int       draw_x = 0;
+        const int weapon_x = x + 4;
+        int       draw_y = y;
+        CTexture *icon = nullptr;
+
+        switch (page) {
+            case BOARD_PAGE_ATTACH: {
+                if (PerBoardPt->menu_kind == PERSONAL_BOARD_WEAPON_ATTACH) {
+                    AddMenuReload(parent, MenuShadowReadBlock);
+                } else {
+                    icon = TexManager.GetTexture("wepicon", -1);
+
+                    if (icon != nullptr) {
+                        AddMenuReload(parent, icon->block);
+                        WepIcon = icon;
+                    }
+                }
+
+                draw_x = x + 2;
+                const auto *attach = reinterpret_cast<ATTACH_LIST *>(PerBoardPt->consumables);
+
+                for (int i = 0; i < count; i++) {
+                    const int id = attach[i].item_no;
+
+                    if (item::AttachmentRoll(id) >= 0) {
+                        value = attach[i].status[item::AttachmentRoll(id)];
+                    }
+
+                    if (id == ITEM_ATTACH_SYNTHESIS_SPHERE) {
+                        value = attach[i].sphere_weapon_no;
+                    }
+
+                    AddIconParts(parent, id, draw_x, draw_y, top, bottom, alpha, value);
+                    draw_x += 0x28;
+
+                    if (i % 5 == 4) {
+                        draw_x = x + 2;
+                        draw_y += 0x28;
+                    }
+                }
+
+                break;
+            }
+            case BOARD_PAGE_ITEM: {
+                draw_x = x;
+                const s16 *items = PerBoardPt->item_pack->item;
+
+                for (int i = 0; i < count; i++) {
+                    AddIconParts(parent, items[i], draw_x, draw_y, top, bottom, alpha, 0);
+
+                    if (MenuTrushMark[i] != 0) {
+                        AddDontSetItemMark(parent, draw_x, draw_y, top, bottom, alpha);
+                    }
+
+                    draw_x += 0x28;
+
+                    if (i % 5 == 4) {
+                        draw_x = x;
+                        draw_y += 0x28;
+                    }
+                }
+
+                break;
+            }
+            case BOARD_PAGE_WEAPON: {
+                int                chara = 0;
+                const WEAPON_HAVE *weapons = PerBoardStatusPt->chara_weapons[0];
+                icon = TexManager.GetTexture("wepicon", -1);
+
+                if (icon != nullptr) {
+                    AddMenuReload(parent, icon->block);
+                    WepIcon = icon;
+                }
+
+                draw_x = weapon_x;
+                const int party = PerBoardStatusPt->party_size;
+
+                for (int i = 0; i < count; i++) {
+                    const int slot = i % 10;
+                    const int item_no = weapons[slot].item_no;
+                    const int equipped = PerBoardStatusPt->equipped_weapon_slot[i / 10];
+
+                    if (party >= i / 10 + 1 && equipped >= 0 && slot == equipped) {
+                        AddNowEquipWeaponMark(parent, draw_x - 2, draw_y - 4, top + 1, bottom, alpha);
+
+                        if (icon != nullptr) {
+                            AddMenuReload(parent, icon->block);
+                        }
+                    }
+
+                    AddIconParts(parent, item_no, draw_x, draw_y, top, bottom, alpha, 0);
+                    draw_x += 0x28;
+
+                    if (i % 5 == 4) {
+                        draw_x = weapon_x;
+                        draw_y += 0x28;
+
+                        if (i != 0 && slot == 9) {
+                            chara++;
+                            weapons = PerBoardStatusPt->chara_weapons[chara];
+                        }
+                    }
+                }
+
+                break;
+            }
+            default:
+                break;
+        }
+    }
+
+    static void AddBoardOptions(node::Control &parent, int board_mode, int count, int x, int y, CTexture *texture, int alpha) {
+        AddPersonalBoardTag(parent, board_mode, x, y, texture, 0, alpha);
+        AddPersonalBoardFrame(parent, x, y, texture, alpha);
+        AddPersonalBoardScrollBar(parent, count, x, y, PerBoardPt->scroll, PerBoardPt->top_row, texture, alpha);
+        AddPersonalBoardCount(parent, count, x, y, texture, alpha);
+    }
+
+    static void DrawPersonalBoard(int x, int y, int board_mode, int alpha, [[maybe_unused]] int unused) {
+        const int max = PersonalRetMax(board_mode);
+        const int top = y + 9;
+        const int bottom = top + 0xA0;
+        const int left = x + 0x13;
+        const int target_y = y - 0x11 + 0x17 - PerBoardPt->top_row * 40;
+
+        PerBoardPt->y += (target_y - PerBoardPt->y) / 4.0f;
+        const int row_y = static_cast<int>(PerBoardPt->y);
+
+        DrawMenuTree([&](node::Control &parent) {
+            if (PerBoardPt->menu_kind == PERSONAL_BOARD_ATLA || PerBoardPt->menu_kind == PERSONAL_BOARD_ITEM) {
+                AddMenuReload(parent, PerBoardTex->block);
+            }
+
+            const int mark = board_mode == BOARD_PAGE_WEAPON ? 2 : 0;
+            AddPersonalBoardCells(parent, mark, left, row_y, top, bottom, PerBoardTex, alpha);
+
+            switch (PerBoardPt->menu_kind) {
+                case PERSONAL_BOARD_ATLA:
+                    AddMenuReload(parent, PerBoardTex->block);
+                    break;
+                case PERSONAL_BOARD_ITEM:
+                    AddMenuReload(parent, ItemMenuWeaponIconReadBlock);
+                    break;
+                default:
+                    break;
+            }
+
+            AddCommonIcons(parent, board_mode, max, left + 2, row_y + 6, top, bottom, alpha);
+            AddMenuReload(parent, PerBoardTex->block);
+            AddBoardOptions(parent, board_mode, max, x, y, PerBoardTex, alpha);
+        });
+    }
+};
 #pragma clang diagnostic pop
 
 } // namespace
@@ -1096,6 +1303,13 @@ TEST(MenuTree, TheShippedActiveItemsDrawWhatRetailDrew) {
     game::MenuItemPackPt = pack.get();
     game::ItemMenuWeaponIconReadBlock = -1; // No texture blocks here to reload.
     game::BtlMenuMode = game::BATTLE_MENU_MODE_TOWN; // The dungeon's copies the icons for its status.
+    GameScreen screen("game:active_items");
+    const auto draw_active_items = [&](int x, int y, int alpha) {
+        screen.Values().Set("position", Vec2{static_cast<float>(x), static_cast<float>(y)});
+        screen.Values().Set("alpha", static_cast<double>(game::MenuAlpha(alpha)));
+        game::SetActiveItems(screen.Values(), "", y);
+        game::DrawGameScreen(screen);
+    };
     struct Slot {
         int item;
         int count;
@@ -1112,7 +1326,7 @@ TEST(MenuTree, TheShippedActiveItemsDrawWhatRetailDrew) {
         RecordingCanvas canvas;
         {
             const game::ScopedTreeCanvas set(canvas);
-            game::ActiveItemDraw(0x3A, 0x4A, 0x80);
+            draw_active_items(0x3A, 0x4A, 0x80);
         }
         std::size_t at = 0;
         const auto  expect = [&](std::uint64_t picture, const Rect2 &dest, const Rect2 &source) {
@@ -1158,7 +1372,7 @@ TEST(MenuTree, TheShippedActiveItemsDrawWhatRetailDrew) {
     RecordingCanvas faded;
     {
         const game::ScopedTreeCanvas set(faded);
-        game::ActiveItemDraw(0x3A, 0x4A, 0x41);
+        draw_active_items(0x3A, 0x4A, 0x41);
     }
     ASSERT_EQ(faded.ops.size(), 3u) << "the plate, a frame and a count of one digit";
     for (const auto &op : faded.ops) {
@@ -1449,7 +1663,7 @@ TEST(MenuTree, TheShippedBoardCellsDrawWhatRetailDrew) {
             RecordingCanvas canvas;
             {
                 const game::ScopedTreeCanvas set(canvas);
-                game::DrawPerBoardDraw(mark, 0, 360, y, kTop, kBottom, &sheet, 0x41);
+                game::DrawMenuTree([&](Control &parent) { game::AddPersonalBoardCells(parent, mark, 360, y, kTop, kBottom, &sheet, 0x41); });
             }
             ASSERT_EQ(canvas.ops.size(), expected.size());
             for (std::size_t i = 0; i < expected.size(); i++) {
@@ -1469,10 +1683,10 @@ TEST(MenuTree, TheShippedBoardCellsDrawWhatRetailDrew) {
     }
 }
 
-// The board's marks as shipped, drawn by CommonIconDraw over a weapon equipped and the empty cells the active items take up, scrolled
+// The board's marks as shipped, drawn by its icons over a weapon equipped and the empty cells the active items take up, scrolled
 // through every height about the board, against retail's own functions with only their draws swapped.
 TEST(MenuTree, TheShippedBoardMarksDrawWhatRetailDrew) {
-    for (const char *name : {"game.item_mark.json", "game.item_icon.json", "game.mark_equipped.json", "game.mark_reserved.json"}) {
+    for (const char *name : {"game.item_mark.json", "game.item_icon.json", "game.mark_equipped.json", "game.mark_reserved.json", "game.board_icons.json"}) {
         ReadShipped(name);
     }
     struct Globals {
@@ -1559,7 +1773,7 @@ TEST(MenuTree, TheShippedBoardMarksDrawWhatRetailDrew) {
             RecordingCanvas canvas;
             {
                 const game::ScopedTreeCanvas set(canvas);
-                game::CommonIconDraw(page, 30, 362, y, kTop, kBottom, 0x41);
+                game::DrawMenuTree([&](Control &parent) { game::AddPersonalBoardIcons(parent, page, 30, 362, y, kTop, kBottom, 0x41); });
             }
             ASSERT_EQ(canvas.ops.size(), expected.size());
             for (std::size_t i = 0; i < expected.size(); i++) {
@@ -1812,7 +2026,8 @@ TEST(MenuTree, TheShippedMemberPanelDrawsWhatRetailDrew) {
         before.ops.erase(before.ops.begin() + static_cast<std::ptrdiff_t>(steps.at(steps.size() - 2)));
         expected = std::move(before.ops);
 
-        game::SetMemberPanel(screen.Values(), 0x3A, 0xB4, chara, alpha);
+        screen.Values().Set("position", Vec2{0x3A, 0xB4});
+        game::SetMemberPanel(screen.Values(), "", 0x3A, 0xB4, chara, alpha);
         const ScreenStep mark = [](Canvas &canvas, const Color &) { canvas.DrawRectBox({1.0f, 2.0f, 3.0f, 4.0f}, {}); };
         screen.Values().Set("model", mark);
         screen.Values().Set("name", mark);
@@ -1915,7 +2130,7 @@ TEST(MenuTree, TheShippedMemberPanelDrawsWhatRetailDrew) {
     status.equipped_weapon_slot[0] = -1;
     game::ItemMenuMode.board.weapon = {};
     game::ItemMenuMode.board.weapon.item_no = -1;
-    game::SetMemberPanel(screen.Values(), 0x3A, 0xB4, 0, 0x80);
+    game::SetMemberPanel(screen.Values(), "", 0x3A, 0xB4, 0, 0x80);
     screen.Values().Set("model", ScreenStep{});
     screen.Values().Set("name", ScreenStep{});
     RecordingCanvas empty;
@@ -2128,8 +2343,14 @@ TEST(MenuTree, TheShippedCursorDrawsWhatRetailDrew) {
         }
         FAIL() << "they never light again";
     };
+    GameScreen targets("game:item_targets");
+    const auto draw_targets = [&](int item) {
+        if (game::SetItemTargets(targets.Values(), "", item)) {
+            game::DrawGameScreen(targets);
+        }
+    };
     lights(game::RetailCursor::ItemNaviCursor);
-    lights(game::ItemNaviCursor);
+    lights(draw_targets);
     std::set<std::pair<float, float>> lit;
     for (const int mode : {int{game::BATTLE_MENU_MODE_TOWN}, int{game::BATTLE_MENU_MODE_DUNGEON}}) {
         game::BtlMenuMode = static_cast<decltype(game::BtlMenuMode)>(mode);
@@ -2141,7 +2362,7 @@ TEST(MenuTree, TheShippedCursorDrawsWhatRetailDrew) {
                 // Its whole blink, lit and dark.
                 for (int step = 0; step < 60; step++) {
                     std::vector<RecordingCanvas::Op> drawn;
-                    ExpectSameDrawing([&] { game::RetailCursor::ItemNaviCursor(item); }, [&] { game::ItemNaviCursor(item); }, &drawn);
+                    ExpectSameDrawing([&] { game::RetailCursor::ItemNaviCursor(item); }, [&] { draw_targets(item); }, &drawn);
                     if (HasFatalFailure()) {
                         return;
                     }
@@ -2257,7 +2478,7 @@ TEST(MenuTree, TheShippedOverflowSlotsDrawWhatRetailDrew) {
     status.item_pack.num = 70;
 
     GameScreen screen("game:overflow_slots");
-    // Where the old function drew nothing the new one says so, and is left undrawn as DrawTrushItem leaves it.
+    // Where the old function drew nothing the new one says so, and is left undrawn as the menu leaves it.
     const auto compare = [&](std::size_t &pieces) {
         RecordingCanvas before;
         {
@@ -2265,7 +2486,7 @@ TEST(MenuTree, TheShippedOverflowSlotsDrawWhatRetailDrew) {
             game::DrawMenuTree([](Control &parent) { game::RetailWindows::AddTrushItem(parent); });
         }
         RecordingCanvas after;
-        if (game::SetOverflowSlots(screen.Values())) {
+        if (game::SetOverflowSlots(screen.Values(), "")) {
             screen.Values().Set("message", ScreenStep([](Canvas &canvas, const Color &) { canvas.DrawRectBox({1.0f, 2.0f, 3.0f, 4.0f}, {}); }));
             const game::ScopedTreeCanvas set(after);
             game::DrawGameScreen(screen);
@@ -2480,6 +2701,204 @@ TEST(MenuTree, TheShippedPowerUpQuestionStandsWhereRetailDrewIt) {
     EXPECT_EQ(canvas.ops[0].rect, (Rect2{0, 0, 640, 480}));
     EXPECT_EQ(canvas.ops[0].source, (Rect2{0, 0, 640, 480}));
     EXPECT_EQ(canvas.ops[0].color, game::MenuGrey(0x40, 0x33));
+}
+
+// The whole item board as shipped, one scene: each page of the item menu's, the shops' and the weapon menu's, its cells full and empty, icons
+// numbered, weapons equipped, cells taken up, over its room, scrolled slowly from end to end, against the functions it was drawn with before,
+// word for word.
+TEST(MenuTree, TheShippedItemBoardDrawsWhatRetailDrew) {
+    for (const char *name : {"game.item_mark.json", "game.item_icon.json", "game.mark_equipped.json", "game.mark_reserved.json", "game.board_cells.json",
+                             "game.board_tabs.json", "game.board_frame.json", "game.board_scroll_bar.json", "game.board_count.json", "game.board_icons.json",
+                             "game.item_board.json"}) {
+        ReadShipped(name);
+    }
+    game::CTexture sheet{};
+    game::CTexture items{};
+    struct Globals {
+        game::PERSONAL_BOARD                  *board = game::PerBoardPt;
+        game::CTexture                        *sheet = game::PerBoardTex;
+        game::CTexture                        *items = game::ItemIcon;
+        game::CTexture                        *weapons = game::WepIcon;
+        decltype(game::SaveData)               save = game::SaveData;
+        s32                                    block = game::ItemMenuWeaponIconReadBlock;
+        s32                                    shadow = game::MenuShadowReadBlock;
+        game::CTexture                         icons = game::TexManager.textures[3];
+        decltype(game::TexManager.texture_max) texture_max = game::TexManager.texture_max;
+        ~Globals() {
+            game::PerBoardPt = board;
+            game::PerBoardTex = sheet;
+            game::ItemIcon = items;
+            game::WepIcon = weapons;
+            game::SaveData = save;
+            game::ItemMenuWeaponIconReadBlock = block;
+            game::MenuShadowReadBlock = shadow;
+            game::TexManager.textures[3] = icons;
+            game::TexManager.texture_max = texture_max;
+            game::DeleteMenuTrushMark();
+        }
+    } globals;
+    static const auto save = std::make_unique<game::CSaveData>(); // The board keeps it after the test.
+    auto              board = std::make_unique<game::PERSONAL_BOARD>();
+    sheet.block = -1; // No texture blocks here to reload.
+    game::PerBoardTex = &sheet;
+    game::ItemIcon = &items;
+    game::ItemMenuWeaponIconReadBlock = game::MenuShadowReadBlock = -1;
+    game::TexManager.textures[3] = {};
+    game::TexManager.textures[3].block = -1;
+    std::strcpy(game::TexManager.textures[3].name, "wepicon");
+    game::TexManager.texture_max = std::max<decltype(game::TexManager.texture_max)>(game::TexManager.texture_max, 4);
+
+    game::SaveData = save.get();
+    game::CUserStatus &status = *save->GetDngStatus();
+    game::RetailBoard::PerBoardStatusPt = &status;
+    auto *attachments = reinterpret_cast<game::ATTACH_LIST *>(status.consumable_items);
+    for (int i = 0; i < 103; i++) {
+        status.item_pack.item[i] = static_cast<s16>(i % 7 == 3 || i > 60 ? -1 : game::ITEM_BREAD + i % 5);
+    }
+    status.item_pack.num = 68; // Not whole rows of five.
+    status.item_pack.quick_item_qty[0] = 3;
+    const std::array<int, 4> kAttach = {game::ITEM_ATTACH_ATTACK, game::ITEM_ATTACH_FIRE, game::ITEM_ATTACH_SYNTHESIS_SPHERE, game::ITEM_ATTACH_MAGICAL_POWER};
+    for (int i = 0; i < 43; i++) {
+        attachments[i] = {};
+        attachments[i].item_no = static_cast<s16>(i % 6 == 5 || i > 36 ? -1 : kAttach[static_cast<std::size_t>(i % 4)]);
+        attachments[i].sphere_weapon_no = static_cast<s16>(game::ITEM_WEAPON_START + i);
+        for (s16 &roll : attachments[i].status) {
+            roll = static_cast<s16>(1 + i % 3);
+        }
+    }
+    for (int member = 0; member < 6; member++) {
+        for (int i = 0; i < 11; i++) {
+            status.chara_weapons[member][i].item_no = static_cast<s16>(i < 10 - member ? game::ITEM_WEAPON_START + member * 10 + i : -1);
+        }
+        status.equipped_weapon_slot[member] = static_cast<s8>(member == 2 ? -1 : (member * 3) % 10);
+    }
+    status.party_size = 4;
+
+    std::vector<RecordingCanvas::Op> drawn;
+    std::size_t                      most = 0;
+    // The pack's room: none, less than the board shows, not whole rows of five, and whole ones.
+    for (const int room : {0, 1, 13, 68, 70}) {
+        status.item_pack.num = static_cast<s16>(room);
+        // The storage's board stands twelve rows lower.
+        const int place_y = room == 13 ? 0x84 : 0x78;
+        for (const int kind : {int{game::PERSONAL_BOARD_ITEM}, int{game::PERSONAL_BOARD_WEAPON_ATTACH}}) {
+            for (const int page : {int{game::BOARD_PAGE_ITEM}, int{game::BOARD_PAGE_WEAPON}, int{game::BOARD_PAGE_ATTACH}}) {
+                if (page != game::BOARD_PAGE_ITEM && room != 13 && room != 68) {
+                    continue;
+                }
+                game::InitPersonalBoardMode(&status, board.get(), kind, page);
+                board->page = page;
+                for (const bool marked : {false, true}) {
+                    if (marked) {
+                        game::SetMenuTrushMark(&status.item_pack);
+                        game::RetailBoard::SetMenuTrushMark(&status.item_pack);
+                    } else {
+                        game::DeleteMenuTrushMark();
+                        std::ranges::fill(game::RetailBoard::MenuTrushMark, static_cast<s8>(0));
+                    }
+                    // From the top to the last rows and back, easing through every place between.
+                    const int last = (page == game::BOARD_PAGE_ITEM ? 14 : page == game::BOARD_PAGE_WEAPON ? 12 : 8) - 4;
+                    for (const int row : {0, 1, last, last / 2, 0}) {
+                        board->top_row = row;
+                        for (int tick = 0; tick < 24; tick++) {
+                            SCOPED_TRACE(std::format("kind {} page {} marked {} row {} tick {}", kind, page, marked, row, tick));
+                            const int   alpha = tick % 5 == 4 ? 0x41 : 0x80;
+                            const float y = board->y;
+                            const float scroll = board->scroll;
+                            game::CTexture *const weapons_before = game::WepIcon = &items;
+                            ExpectSameDrawing([&] { game::RetailBoard::DrawPersonalBoard(0x154, place_y, page, alpha, 0); },
+                                              [&] {
+                                                  const float eased_y = std::exchange(board->y, y);
+                                                  const float     eased_scroll = std::exchange(board->scroll, scroll);
+                                                  game::CTexture *chosen = std::exchange(game::WepIcon, weapons_before);
+                                                  game::DrawPersonalBoard(0x154, place_y, page, alpha, 0);
+                                                  EXPECT_EQ(board->y, eased_y);
+                                                  EXPECT_EQ(board->scroll, eased_scroll);
+                                                  EXPECT_EQ(game::WepIcon, chosen) << "the weapons' sheet chosen as it's drawn";
+                                              },
+                                              &drawn);
+                            if (HasFatalFailure()) {
+                                return;
+                            }
+                            most = std::max(most, drawn.size());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    EXPECT_GT(most, 60u) << "a board full of icons";
+    status.item_pack.num = 68;
+
+    // The shops', its cells a pixel over and scrolled by the shop.
+    game::InitPersonalBoardMode(&status, board.get(), game::PERSONAL_BOARD_ITEM, game::BOARD_PAGE_WEAPON);
+    for (int y = -700; y <= 340; y += 3) { // Scrolled off above and below too.
+        SCOPED_TRACE(std::format("row at {}", y));
+        const float scroll = board->scroll;
+        ExpectSameDrawing(
+            [&] {
+                game::DrawMenuTree([&](Control &parent) {
+                    game::AddPersonalBoardCells(parent, 2, 0x168, y, 0x81, 0x121, &sheet, 0x80);
+                    game::RetailBoard::AddCommonIcons(parent, game::BOARD_PAGE_WEAPON, 60, 0x16A, y + 6, 0x81, 0x121, 0x80);
+                    game::RetailBoard::AddBoardOptions(parent, game::BOARD_PAGE_WEAPON, 60, 0x154, 0x78, &sheet, 0x80);
+                });
+            },
+            [&] {
+                board->scroll = scroll;
+                game::DrawItemBoard(0x154, 0x78, 0x168, y, game::BOARD_PAGE_WEAPON, 0x80);
+            });
+        if (HasFatalFailure()) {
+            return;
+        }
+    }
+}
+
+// The item menu as shipped, one scene: every part it's made of at the place retail drew it, in retail's order, as the game's code asks for them.
+TEST(MenuTree, TheShippedItemMenuPlacesItsPartsWhereRetailDrewThem) {
+    for (const char *name : {"game.item_mark.json",   "game.item_icon.json",        "game.active_items.json",   "game.mark_equipped.json",    "game.mark_reserved.json",
+                             "game.board_cells.json", "game.board_icons.json",      "game.board_tabs.json",     "game.board_frame.json",      "game.board_scroll_bar.json",
+                             "game.board_count.json", "game.item_board.json",       "game.trash_can.json",      "game.money_board.json",      "game.overflow_slots.json",
+                             "game.now_and_max.json", "game.status_badge.json",     "game.member_panel.json",   "game.page_arrows.json",      "game.help_window.json",
+                             "game.item_targets.json", "game.held_item.json",       "game.weapon_sockets.json", "game.yes_no.json",           "game.cursor_frame.json",
+                             "game.cursor_hand.json", "game.powerup_question.json", "game.item_menu.json"}) {
+        ReadShipped(name);
+    }
+    GameScreen screen("game:item_menu");
+    const std::array<std::pair<const char *, Vec2>, 15> kParts = {{{"active_items", {0x3A, 0x4A}},
+                                                                   {"board", {0x154, 0x78}},
+                                                                   {"trash_can", {0x232, 0x10C}},
+                                                                   {"money", {0x163, 0x120}},
+                                                                   {"overflow", {0, 0}},
+                                                                   {"member", {0x3A, 0xB4}},
+                                                                   {"member_arrows", {0x32, 0x9C}},
+                                                                   {"board_arrows", {0x146, 0x2A}},
+                                                                   {"help", {0x36, 0x174}},
+                                                                   {"debug_items", {0, 0}},
+                                                                   {"targets", {0, 0}},
+                                                                   {"held_item", {0, 0}},
+                                                                   {"fade", {0, 0}},
+                                                                   {"question", {0, 0}},
+                                                                   {"cursor", {0, 0}}}};
+    for (const auto &[name, at] : kParts) {
+        EXPECT_EQ(screen.PlaceOf(std::string("item_menu/") + name), at) << name << ", before it's ever drawn";
+    }
+    EXPECT_EQ(screen.PlaceOf("item_menu/nothing"), Vec2{});
+
+    // As retail drew them, one over another; the icons flying to the active items, repeated, between the overflow's and the member's.
+    Control *menu = screen.Tree()->Find<Control>("item_menu");
+    ASSERT_NE(menu, nullptr);
+    std::vector<std::string> order;
+    for (std::size_t i = 0; i < menu->ChildCount(); i++) {
+        order.push_back(menu->Child(i).Name());
+    }
+    const std::vector<std::string> expected = {"active_items", "board",  "trash_can", "money",       "overflow", "flying",    "member", "member_arrows",
+                                               "board_arrows", "help",   "debug_items", "targets",   "held_item", "fade",     "question", "cursor"};
+    EXPECT_EQ(order, expected);
+
+    // A part moved by a value is found where that puts it, once the screen is kept to it.
+    screen.Values().Set("held.position", Vec2{120.0f, 90.0f});
+    ASSERT_TRUE(screen.Update());
+    EXPECT_EQ(screen.PlaceOf("item_menu/held_item/held_item"), (Vec2{120.0f, 90.0f}));
 }
 
 // A game screen keeps its texts to their values as it draws, and is made again in another language.

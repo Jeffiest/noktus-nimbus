@@ -52,6 +52,7 @@ Control *GameScreen::Tree() {
         m_root->Content().mouse_filter = MouseFilter::Ignore;
         try {
             m_top = &m_root->Content().AddChild(BuildScene(*m_document, *m_actions, nullptr, &m_binds));
+            m_root->Layout(); // Placed before its first draw too, for PlaceOf.
         } catch (const std::exception &error) {
             // Built once as it was read, so only something it names can have gone since; not tried again until it's read again.
             m_binds = {};
@@ -59,6 +60,12 @@ Control *GameScreen::Tree() {
         }
     }
     return m_top;
+}
+
+Vec2 GameScreen::PlaceOf(std::string_view path) {
+    const Control *top = Tree();
+    const Control *found = top != nullptr ? top->Find<Control>(path) : nullptr;
+    return found != nullptr ? Vec2{found->GetRect().x, found->GetRect().y} : Vec2{};
 }
 
 bool GameScreen::Update() {
