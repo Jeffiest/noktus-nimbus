@@ -1,0 +1,21 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:ally_gauges",
+  "root": {
+    "type": "control", "name": "ally_gauges", "position": [0, 0],
+    "bind": { "position": "position" },
+    "children": [
+      { "type": "color_rect", "name": "hp_back", "box": true, "color": [20, 20, 20], "position": [-3, -2], "size": [58, 6], "bind": { "alpha": "alpha" } },
+      { "type": "color_rect", "name": "hp_track", "box": true, "color": [79, 79, 79], "position": [0, 0], "size": [52, 4], "bind": { "alpha": "alpha" } },
+      { "type": "color_rect", "name": "hp", "box": true, "color": [77, 231, 165], "position": [0, 0], "size": [0, 4], "bind": { "alpha": "alpha", "width": "hp", "visible": "well" } },
+      { "type": "color_rect", "name": "hp_low", "box": true, "color": [214, 118, 234], "position": [0, 0], "size": [0, 4], "bind": { "alpha": "alpha", "width": "hp", "visible": "hurt" } },
+      { "type": "color_rect", "name": "whp_back", "box": true, "color": [20, 20, 20], "position": [1, 4], "size": [58, 6], "bind": { "alpha": "alpha" } },
+      { "type": "color_rect", "name": "whp_track", "box": true, "color": [79, 79, 79], "position": [4, 6], "size": [52, 4], "bind": { "alpha": "alpha" } },
+      { "type": "color_rect", "name": "whp", "box": true, "color": [255, 177, 73], "position": [4, 6], "size": [0, 4], "bind": { "alpha": "alpha", "width": "whp" } },
+      { "type": "color_rect", "name": "water_back", "box": true, "color": [20, 20, 20], "position": [5, 10], "size": [58, 8], "bind": { "alpha": "alpha" } },
+      { "type": "color_rect", "name": "water_track", "box": true, "color": [79, 79, 79], "position": [8, 12], "size": [52, 4], "bind": { "alpha": "alpha" } },
+      { "type": "color_rect", "name": "water", "box": true, "color": [200, 239, 242], "position": [8, 12], "size": [0, 4], "bind": { "alpha": "alpha", "width": "water" } }
+    ]
+  }
+}

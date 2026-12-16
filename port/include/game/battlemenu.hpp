@@ -641,6 +641,11 @@ void ItemMenuModeDraw();
 ui::node::GameScreen &ItemMenuScreen();
 
 /**
+ * The Allies page's scene (game:allies).
+ */
+ui::node::GameScreen &AlliesScreen();
+
+/**
  * Moves the cursor across the item list and wraps it at the ends.
  */
 int ItemMenuModeKey();

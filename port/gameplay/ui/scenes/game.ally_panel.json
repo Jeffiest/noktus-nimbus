@@ -1,0 +1,31 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:ally_panel",
+  "root": {
+    "type": "control", "name": "ally_panel", "position": [0, 0],
+    "bind": { "position": "position", "alpha": "alpha" },
+    "children": [
+      { "type": "texture_rect", "name": "plate", "picture": "retail:charastb", "region": [0, 0, 256, 136], "expand": true, "position": [0, -1], "size": [256, 136] },
+      { "type": "sprite_number", "name": "defense", "picture": "retail:charastb", "digits": [64, 136, 12, 14], "overlap": 1, "position": [94, 114],
+        "bind": { "number": "defense" } },
+      { "type": "scene", "name": "status", "scene": "game:ally_status", "values": "status", "position": [6, 33] },
+      { "type": "control", "name": "name", "position": [48, 6], "children": [
+          { "type": "control", "name": "letter", "position": [0, 0], "repeat": { "over": "letters", "max": 12 }, "bind": { "position": "place" }, "children": [
+              { "type": "texture_rect", "name": "shadow", "expand": true, "modulate": [19.921875, 19.921875, 19.921875], "position": [2, 2], "size": [22, 21],
+                "bind": { "picture": "sheet", "region": "cell" } },
+              { "type": "texture_rect", "name": "letter", "expand": true, "position": [0, 0], "size": [22, 21],
+                "bind": { "picture": "sheet", "region": "cell" } }
+            ] }
+        ] },
+      { "type": "control", "name": "weapon", "position": [14, 93], "bind": { "visible": "has_weapon" }, "children": [
+          { "type": "control", "name": "held", "position": [0, 0], "bind": { "position": "weapon.position" }, "children": [
+              { "type": "texture_rect", "name": "icon", "expand": true, "position": [2, 2], "size": [32, 32], "bind": { "picture": "weapon.sheet", "region": "weapon.cell" } },
+              { "type": "sprite_number", "name": "attack", "picture": "retail:charastb", "digits": [64, 136, 12, 14], "overlap": 1, "position": [32, 20],
+                "bind": { "number": "weapon.attack" } }
+            ] }
+        ] },
+      { "type": "scene", "name": "badge", "scene": "game:status_badge", "values": "badge", "position": [104, 91], "size": [68, 35] }
+    ]
+  }
+}

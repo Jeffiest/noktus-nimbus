@@ -421,17 +421,14 @@ void SaveMouse() {
 // other turns it to the front, a wheel notch turns one place.
 int g_allies_turns = 0;
 
-Rect AlliesFront() {
-    // DrawCharaSelect's frame round the front member.
-    int left = static_cast<int>(394.0f - chara_r_long - 184.0f);
-    int top = static_cast<int>(120.0f - 26.0f);
-    return Rect{left, top, left + 0x102, top + 0x82};
-}
+// The front member's panel, as the page's cursor frames it.
+Rect AlliesFront() { return RectOf(AlliesScreen().PlaceOf("allies/member_cursor")); }
 
 Rect AlliesFace(int place) {
-    float angle = std::numbers::pi_v<float> + (PosAngle * static_cast<float>(place));
-    int   x = static_cast<int>(394.0f + chara_r_long * std::cos(angle));
-    int   y = static_cast<int>(120.0f + chara_r_long * std::sin(angle));
+    const node::Rect2 middle = AlliesScreen().PlaceOf("allies/turntable");
+    float             angle = std::numbers::pi_v<float> + (PosAngle * static_cast<float>(place));
+    int               x = static_cast<int>(middle.x + chara_r_long * std::cos(angle));
+    int               y = static_cast<int>(middle.y + chara_r_long * std::sin(angle));
     return Rect{x, y, x + 90, y + 90};
 }
 

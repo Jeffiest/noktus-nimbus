@@ -59,6 +59,14 @@ namespace {
 int  GetVisitInfo(int place, int menu_mode);
 void AddCharaStatusMsg(ui::node::Control &parent, int x, int y, int chara, int per_member, int alpha);
 void UpdateMemberMotion(int chara);
+void SetNowAndMax(ui::node::ScreenValues &values, const std::string &under, int now, int max);
+void SetStatusBadge(ui::node::ScreenValues &values, const std::string &under, int icon);
+// The badge a member's status shows (NextStatusBadge).
+struct StatusBadge {
+    int icon = -1; /**< Which of game:status_badge's, from knocked out on; below 0: none. */
+    int y = 0;
+};
+StatusBadge NextStatusBadge(int y, int chara, int per_member);
 void BattleMenuAppear();
 int  BattleMenuExit();
 void InitItemTrushStart();
@@ -482,226 +490,136 @@ void DrawBattleMain() {
 
 namespace {
 
-void AddOtherCharaStatus(ui::node::Control &parent, int x, int y, int chara, int alpha) {
-    int bar_x = x - 5;
+// The weapon a member holds; null for none.
+WEAPON_HAVE *EquippedWeapon(int chara) {
+    const int slot = BtlMenuStatusPt->equipped_weapon_slot[chara];
+    return slot >= 0 ? &BtlMenuStatusPt->chara_weapons[chara][slot] : nullptr;
+}
+
+} // namespace
+
+void SetAllyGauges(ui::node::ScreenValues &values, const std::string &under, int x, int y, int chara, int alpha) {
     int bar_y = y + 3;
 
     if (bar_y > 0xDC) {
         bar_y--;
     }
 
-    CDngStatusData *status = BtlMenuStatusPt;
-    float           hp = status->hp[chara];
-    float           max_hp = status->max_hp[chara];
+    const CDngStatusData &status = *BtlMenuStatusPt;
+    const WEAPON_HAVE    *weapon = EquippedWeapon(chara);
+    const float           max_hp = std::max(static_cast<float>(status.max_hp[chara]), 1.0f);
+    const float           max_whp = weapon != nullptr ? std::max(static_cast<float>(weapon->durability), 1.0f) : 1.0f;
+    const float           whp = weapon != nullptr ? weapon->durability_f : 0.0f;
+    const int             hp_len = static_cast<int>(52.0f * static_cast<float>(status.hp[chara]) / max_hp);
+    const int             water_len = static_cast<int>(status.water_now[chara]) * 0x34 / std::max(static_cast<int>(status.water_max[chara]), 1);
 
-    max_hp = std::max(max_hp, 1.0f);
-
-    int          slot = status->equipped_weapon_slot[chara];
-    WEAPON_HAVE *weapons = status->chara_weapons[chara];
-    WEAPON_HAVE *weapon = &weapons[slot];
-
-    if (weapon == nullptr) {
-        return;
-    }
-
-    float whp = weapon->durability_f;
-    float max_whp = weapon->durability;
-
-    max_whp = std::max(max_whp, 1.0f);
-
-    int   water = static_cast<int>(status->water_now[chara]);
-    int   max_water = static_cast<int>(status->water_max[chara]);
-    float values[4] = {hp, max_hp, whp, max_whp};
-    AddMenuBox(parent, CRect_i_((bar_x - 3) * 16, ((bar_y - 2) >> 1) * 16, 0x3A0, 0x30), 0x14, 0x14, 0x14, alpha);
-    int hp_len = static_cast<int>(52.0f * hp / max_hp);
-    AddMenuBox(parent, CRect_i_(bar_x * 16, (bar_y >> 1) * 16, 0x340, 0x20), 0x4F, 0x4F, 0x4F, alpha);
-    CRect_i_ hp_rect(bar_x * 16, (bar_y >> 1) * 16, hp_len * 16, 0x20);
-    int      r = 0x4D;
-    int      g = 0xE7;
-    int      b = 0xA5;
-
-    if (!(15.6f < hp_len)) {
-        r = 0xD6;
-        g = 0x76;
-        b = 0xEA;
-    }
-
-    AddMenuBox(parent, hp_rect, r, g, b, alpha);
-    AddMenuBox(parent, CRect_i_((bar_x + 1) * 16, ((bar_y + 4) >> 1) * 16, 0x3A0, 0x30), 0x14, 0x14, 0x14, alpha);
-    float whp_len = 52.0f * whp / max_whp;
-    int   whp_width = static_cast<int>(whp_len);
-    AddMenuBox(parent, CRect_i_((bar_x + 4) * 16, ((bar_y + 6) >> 1) * 16, 0x340, 0x20), 0x4F, 0x4F, 0x4F, alpha);
-    AddMenuBox(parent, CRect_i_((bar_x + 4) * 16, ((bar_y + 6) >> 1) * 16, static_cast<int>(whp_len) * 16, 0x20), 0xFF, 0xB1, 0x49, alpha);
-    AddMenuBox(parent, CRect_i_((bar_x + 5) * 16, ((bar_y + 10) >> 1) * 16, 0x3A0, 0x40), 0x14, 0x14, 0x14, alpha);
-    int water_len = water * 0x34 / max_water;
-    AddMenuBox(parent, CRect_i_((bar_x + 8) * 16, ((bar_y + 12) >> 1) * 16, 0x340, 0x20), 0x4F, 0x4F, 0x4F, alpha);
-    AddMenuBox(parent, CRect_i_((bar_x + 8) * 16, ((bar_y + 12) >> 1) * 16, water_len * 16, 0x20), 0xC8, 0xEF, 0xF2, alpha);
+    values.Set(under + "position", ui::node::Vec2{static_cast<float>(x - 5), static_cast<float>((bar_y >> 1) * 2)});
+    values.Set(under + "alpha", static_cast<double>(MenuAlpha(alpha)));
+    values.Set(under + "hp", static_cast<double>(std::max(hp_len, 0)));
+    values.Set(under + "well", 15.6f < static_cast<float>(hp_len));
+    values.Set(under + "hurt", !(15.6f < static_cast<float>(hp_len)));
+    values.Set(under + "whp", static_cast<double>(std::max(static_cast<int>(52.0f * whp / max_whp), 0)));
+    values.Set(under + "water", static_cast<double>(std::max(water_len, 0)));
 }
 
-} // namespace
-
-namespace {
-
-void AddDngComStatus(ui::node::Control &parent, int x, int y, int chara, int alpha) {
-    CTexture *texture = TexManager.GetTexture("charastb", -1);
-    int       left = x - 6;
-    int       fill = 0;
-    int       row_y = 0;
-    float     unused_scale[2] = {0.0f, 0.0f};
-    float     hp = BtlMenuStatusPt->hp[chara];
-    float     max_hp = BtlMenuStatusPt->max_hp[chara];
-
-    if (max_hp < 1.0f) {
-        max_hp = 32.0f;
-    }
-
-    int          slot = BtlMenuStatusPt->equipped_weapon_slot[chara];
-    WEAPON_HAVE *weapons = BtlMenuStatusPt->chara_weapons[chara];
-    WEAPON_HAVE *weapon = &weapons[slot];
-
-    if (weapon == nullptr) {
-        return;
-    }
-
-    float whp = weapon->durability_f;
-    float max_whp = weapon->durability;
-
-    if (max_whp < 1.0f) {
-        max_whp = 32.0f;
-    }
-
-    float values[2][2] = {
-        {hp,  max_hp },
-        {whp, max_whp}
+void SetAllyStatus(ui::node::ScreenValues &values, const std::string &under, int chara, int alpha) {
+    const CDngStatusData &status = *BtlMenuStatusPt;
+    const WEAPON_HAVE    *weapon = EquippedWeapon(chara);
+    struct Gauge {
+        const char *name;
+        float       now;
+        float       most;
+        float       full; /**< What's 148 pixels long. */
     };
-    float full[2] = {200.0f, 99.0f};
-    int   unused_colour[6] = {64, 212, 162, 255, 128, 0};
-    int   colour_no[2] = {22, 25};
-    row_y = 0x50;
+    const auto                 known = [](float most) { return most < 1.0f ? 32.0f : most; };
+    const std::array<Gauge, 2> gauges = {
+        {{"hp.", static_cast<float>(status.hp[chara]), known(status.max_hp[chara]), 200.0f},
+         {"durability.", weapon != nullptr ? weapon->durability_f : 0.0f, known(weapon != nullptr ? static_cast<float>(weapon->durability) : 0.0f), 99.0f}}
+    };
 
-    if (y % 2 == 0) {
-        y--;
+    for (const Gauge &gauge : gauges) {
+        const std::string at = under + gauge.name;
+        const int         length = static_cast<int>(148.0f * gauge.most / gauge.full);
+        values.Set(at + "length", static_cast<double>(std::max(length, 0)));
+        values.Set(at + "fill", static_cast<double>(std::max(static_cast<int>(static_cast<float>(length) * gauge.now / gauge.most), 0)));
+        SetNowAndMax(values, at + "numbers.", GetDispVolumeForFloat(gauge.now), GetDispVolumeForFloat(gauge.most));
+        // Beside the bar's end, but no further than the panel has room.
+        values.Set(at + "numbers.position", ui::node::Vec2{static_cast<float>(std::min(0x38 + length, 0x8C)), 0.0f});
     }
 
-    for (int i = 0; i < 2; i++) {
-        int length = static_cast<int>(148.0f * values[i][1] / full[i]);
-        AddMenuSprite(parent, texture, CRect_i_(left + 0x10, y + 5, 4, 0xF), CRect_i_(0x10, 0xB0, 4, 0x10)).modulate.a = MenuAlpha(alpha);
-        AddMenuSprite(parent, texture, CRect_i_(left + 0x14, y + 5, length, 0xF), CRect_i_(0x14, 0xB0, 4, 0x10)).modulate.a = MenuAlpha(alpha);
-        AddMenuSprite(parent, texture, CRect_i_(left + 0x13 + length, y + 5, 4, 0xF), CRect_i_(0x18, 0xB0, 4, 0x10)).modulate.a = MenuAlpha(alpha);
-        fill = static_cast<int>(static_cast<float>(length) * values[i][0] / values[i][1]);
+    const bool low = gauges[0].now < 0.3f * gauges[0].most;
+    const bool critical = gauges[0].now < 0.15f * gauges[0].most;
+    values.Set(under + "hp.full", !low);
+    values.Set(under + "hp.low", low && !critical);
+    values.Set(under + "hp.critical", critical);
 
-        if (i == 0) {
-            if (hp < 0.3f * max_hp) {
-                colour_no[i]++;
-            }
-
-            if (hp < 0.15f * max_hp) {
-                colour_no[i]++;
-            }
-        }
-
-        GRADATION_COLOR_INFO2 colours{};
-        memcpy(&colours, GetGradationColorInfo2(colour_no[i]), sizeof(colours));
-        colours.colors[3].a = alpha;
-        colours.colors[2].a = alpha;
-        colours.colors[1].a = alpha;
-        colours.colors[0].a = alpha;
-        AddMenuGradation(parent, CRect_i_(left + 0x14, y + 6, fill, 6), colours.colors[0], colours.colors[1], colours.colors[2], colours.colors[3]);
-        int number_x = left + 0x4C + length;
-
-        while (x + 0x9A < number_x) {
-            number_x--;
-        }
-
-        int numbers[2];
-        numbers[0] = GetDispVolumeForFloat(values[i][0]);
-        numbers[1] = GetDispVolumeForFloat(values[i][1]);
-        AddStatusNumberNowAndMax(parent, numbers[0], numbers[1], number_x, y + 6, alpha);
-        y += 0x10;
-        row_y += 0x10;
-    }
-
-    int drops = static_cast<int>(BtlMenuStatusPt->water_max[chara]) / 10;
-    int drop_x = left + 0x12;
-
-    for (int i = 0; i < drops - 1; i++) {
-        AddMenuSprite(parent, texture, CRect_i_(drop_x, y + 5, 0x12, 0x13), CRect_i_(0x22, 0x9C, 0x12, 0x14)).modulate.a = MenuAlpha(alpha);
-        drop_x += 0x12;
-    }
-
-    AddMenuSprite(parent, texture, CRect_i_(drop_x, y + 5, 0x18, 0x14), CRect_i_(0x34, 0x9C, 0x18, 0x14)).modulate.a = MenuAlpha(alpha);
-    int water_alpha = (alpha * 0x50) >> 7;
-    int full_drops = static_cast<int>(BtlMenuStatusPt->water_now[chara]) / 10;
-
-    for (int i = 0; i < full_drops; i++) {
-        AddMenuSprite(parent, texture, CRect_i_(left + 0x13 + i * 0x12, y, 0x10, 0x14), CRect_i_(0, 0x88, 0x10, 0x14)).modulate.a = MenuAlpha(water_alpha);
-    }
-
-    int rest = static_cast<int>(BtlMenuStatusPt->water_now[chara]) % 10;
-
-    if (rest != 0) {
-        AddMenuSprite(parent, texture, CRect_i_(left + 0x13 + full_drops * 0x12, y, 0x10, 0x14), CRect_i_((3 - static_cast<int>(static_cast<float>(rest) / 2.5f)) * 16, 0x88, 0x10, 0x14)).modulate.a = MenuAlpha(water_alpha);
+    const int flasks = std::max(static_cast<int>(status.water_max[chara]) / 10, 1);
+    const int drops = static_cast<int>(status.water_now[chara]) / 10;
+    const int rest = static_cast<int>(status.water_now[chara]) % 10;
+    values.Set(under + "flasks", static_cast<double>(flasks));
+    values.Set(under + "drops", static_cast<double>(rest != 0 ? drops + 1 : drops));
+    // The water fainter than the panel it fades with, by the game's own rounding of the two.
+    const double shade = alpha > 0 ? static_cast<double>(MenuAlpha((alpha * 0x50) >> 7)) / static_cast<double>(MenuAlpha(alpha)) : 0.0;
+    for (int i = 0; i < 12; i++) {
+        const std::string flask = std::format("{}flasks.{}.", under, i);
+        const std::string drop = std::format("{}drops.{}.", under, i);
+        values.Set(flask + "more", i < flasks - 1);
+        values.Set(flask + "last", i == flasks - 1);
+        values.Set(drop + "gone", i < drops ? 0.0 : static_cast<double>(3 - static_cast<int>(static_cast<float>(rest) / 2.5f)));
+        values.Set(drop + "shade", shade);
     }
 }
 
-} // namespace
+void SetAllyPanel(ui::node::ScreenValues &values, const std::string &under, float x, float y, int chara, int alpha) {
+    const int py = static_cast<int>(y + 1.0f - 24.0f);
+    values.Set(under + "position", ui::node::Vec2{static_cast<float>(static_cast<int>(x - 144.0f)), static_cast<float>(py)});
+    values.Set(under + "alpha", static_cast<double>(MenuAlpha(alpha)));
+    values.Set(under + "defense", static_cast<double>(static_cast<int>(BtlMenuStatusPt->defense[chara])));
 
-namespace {
+    // Retail found each piece's row from the face's own, a fraction of a row dropped: above the screen's top, and a hair short of a whole one at
+    // the ring's front, some stand a pixel lower or higher on the panel than elsewhere. Each is put where it was from where the document has it.
+    const auto off = [py](int row, int from_top) { return static_cast<float>(row - (py + from_top)); };
+    // Its gauges on an odd row of the screen.
+    const int status_y = static_cast<int>(10.0f + y);
+    values.Set(under + "status.position", ui::node::Vec2{0.0f, off(status_y % 2 == 0 ? status_y - 1 : status_y, 33)});
+    SetAllyStatus(values, under + "status.", chara, alpha);
 
-void AddSelCharaStatus(ui::node::Control &parent, float x, float y, int chara, int alpha) {
-    int       u = 0;
-    int       v = 0;
-    int       px = static_cast<int>(x - 144.0f);
-    float     top = 1.0f + y;
-    int       py = static_cast<int>(top - 24.0f);
-    CTexture *texture = TexManager.GetTexture("charastb", -1);
-
-    AddMenuSprite(parent, texture, CRect_i_(px, py - 1, 0x100, 0x88), CRect_i_(0, 0, 0x100, 0x88)).modulate.a = MenuAlpha(alpha);
-    RECT digits = {0x40, 0x88, 0xC, 0xE};
-    AddMenuNumber(parent, static_cast<int>(BtlMenuStatusPt->defense[chara]), px + 0x5E, py + 0x72, texture, digits, 1, alpha);
-
-    px = static_cast<int>(x - 132.0f);
-    py = static_cast<int>(10.0f + y);
-    AddDngComStatus(parent, px, py, chara, alpha);
-    px = static_cast<int>(x - 110.0f);
-    py = static_cast<int>(top - 18.0f);
-    // The member's name, each letter over its shadow, placed as the save board places a name 0xE further right.
+    // The member's name, each letter over its shadow, placed as the save board places a name.
+    int         letters = 0;
+    const float name_off = off(static_cast<int>(1.0f + y - 18.0f), 6);
     if (const s16 *name = static_cast<short *>(BtlMenuSaveDataPt->GetCharaName(chara)); name != nullptr) {
         const std::array<CTexture *, 4> fonts = {BtlAlpha, BtlKata, BtlHira, BtlEuro};
-        for (const SaveBoardNameCell &cell : SaveBoardNameCells(px + 0x44 - 0x36, py, name)) {
+        for (const SaveBoardNameCell &cell : SaveBoardNameCells(0, 0, name)) {
             CTexture *font = fonts[static_cast<std::size_t>(cell.sheet)];
             if (font == nullptr) {
                 continue;
             }
-            const CRect_i_ cell_rect(cell.cell_x, cell.cell_y, 0x16, 0x17);
-            AddMenuSprite(parent, font, CRect_i_(cell.x + 2, cell.y + 2, 0x16, 0x15), cell_rect).modulate = MenuGrey(10, alpha);
-            AddMenuSprite(parent, font, CRect_i_(cell.x, cell.y, 0x16, 0x15), cell_rect).modulate.a = MenuAlpha(alpha);
+            const std::string letter = std::format("{}letters.{}.", under, letters++);
+            values.Set(letter + "place", ui::node::Vec2{static_cast<float>(cell.x), static_cast<float>(cell.y) + name_off});
+            values.Set(letter + "sheet", ui::node::GamePicture(font));
+            values.Set(letter + "cell", ui::node::Rect2{static_cast<float>(cell.cell_x), static_cast<float>(cell.cell_y), 22.0f, 23.0f});
         }
     }
-    px = static_cast<int>(x - 118.0f - 12.0f);
-    py = static_cast<int>(70.0f + y);
-    int          slot = BtlMenuStatusPt->equipped_weapon_slot[chara];
-    WEAPON_HAVE *row = BtlMenuStatusPt->chara_weapons[chara];
-    WEAPON_HAVE *weapon = &row[slot];
+    values.Set(under + "letters", static_cast<double>(letters));
 
-    if (weapon != nullptr) {
-        CTexture *icon = RetCTex(weapon->item_no, u, v);
-
-        if (icon != nullptr) {
-            WEAPON_HAVE total;
-            WeaponAllValueSet(weapon, &total, 0);
-            AddMenuSprite(parent, icon, CRect_i_(px + 2, py + 2, 0x20, 0x20), CRect_i_(u, v, 0x20, 0x20)).modulate.a = MenuAlpha(alpha);
-            AddMenuNumber(parent, total.attack, px + 0x20, py + 0x14, texture, digits, 1, alpha);
-        }
+    WEAPON_HAVE *weapon = EquippedWeapon(chara);
+    int          u = 0;
+    int          v = 0;
+    CTexture    *icon = weapon != nullptr ? RetCTex(weapon->item_no, u, v) : nullptr;
+    values.Set(under + "has_weapon", icon != nullptr);
+    values.Set(under + "weapon.position", ui::node::Vec2{0.0f, off(static_cast<int>(70.0f + y), 93)});
+    if (icon != nullptr) {
+        WEAPON_HAVE total;
+        WeaponAllValueSet(weapon, &total, 0);
+        values.Set(under + "weapon.sheet", ui::node::GamePicture(icon));
+        values.Set(under + "weapon.cell", ui::node::Rect2{static_cast<float>(u), static_cast<float>(v), 32.0f, 32.0f});
+        values.Set(under + "weapon.attack", static_cast<double>(total.attack));
     }
 
-    px = static_cast<int>(x - 34.0f);
-    py = static_cast<int>(64.0f + y);
-    px = static_cast<int>(x - 40.0f);
-    AddCharaStatusMsg(parent, px, static_cast<int>(68.0f + y), chara, 1, alpha);
+    const StatusBadge badge = NextStatusBadge(static_cast<int>(68.0f + y), chara, 1);
+    SetStatusBadge(values, under + "badge.", badge.icon);
+    values.Set(under + "badge.position", ui::node::Vec2{0.0f, off(badge.y, 91)});
 }
-
-} // namespace
 
 namespace {
 
@@ -1535,6 +1453,11 @@ int BattleMenuCharaKey() {
     return 1;
 }
 
+ui::node::GameScreen &AlliesScreen() {
+    static ui::node::GameScreen screen("game:allies");
+    return screen;
+}
+
 void DrawCharaSelect() {
     if (BtlMenuExReadFlag == 0) {
         return;
@@ -1566,26 +1489,27 @@ void DrawCharaSelect() {
 
     ring_alpha = std::min(ring_alpha, 0x80);
 
-    ui::node::Root     root;
-    ui::node::Control &parent = root.Content();
+    ui::node::GameScreen   &screen = AlliesScreen();
+    ui::node::ScreenValues &values = screen.Values();
+    // The middle of the ring the faces turn on.
+    const ui::node::Rect2   turntable = screen.PlaceOf("allies/turntable");
 
     ring_alpha = std::max(ring_alpha, 0);
 
     bright = std::max(bright, 0);
 
-    AddMenuReload(parent, BtlMenuExReadBlock);
     // The ring is blended as retail blended it, the blend set before it and put back after.
-    AddMenuDraw(parent, [] {
-        sceGsAlpha blend = mgAlpha;
-        blend.bits.a = 0;
-        blend.bits.b = 2;
-        blend.bits.c = 0;
-        blend.bits.d = 1;
-        MGSetGsALPHA(&blend);
-    });
-    AddMenuSprite(parent, TexManager.GetTexture("dgring", -1), CRect_i_(0x12A, 0x32, 0x118, 0x118), CRect_i_(0, 0, 0x80, 0x80)).modulate.a =
-        MenuAlpha((ring_alpha * 0x8C) >> 7);
-    AddMenuDraw(parent, [] { MGSetGsALPHA(nullptr); });
+    values.Set("ring_blended", ui::node::ScreenStep([](ui::node::Canvas &, const ui::node::Color &) {
+                   sceGsAlpha blend = mgAlpha;
+                   blend.bits.a = 0;
+                   blend.bits.b = 2;
+                   blend.bits.c = 0;
+                   blend.bits.d = 1;
+                   MGSetGsALPHA(&blend);
+               }));
+    values.Set("ring_alpha", static_cast<double>(MenuAlpha((ring_alpha * 0x8C) >> 7)));
+    values.Set("ring_done", ui::node::ScreenStep([](ui::node::Canvas &, const ui::node::Color &) { MGSetGsALPHA(nullptr); }));
+    values.Set("members", static_cast<double>(std::clamp<int>(MenuChara.slot_count, 0, 6)));
 
     switch (MenuChara.state) {
         case MENU_CHARA_OPEN:
@@ -1630,10 +1554,14 @@ void DrawCharaSelect() {
     float grow = 0.0f;
     float face_y = 0.0f;
 
-    for (int i = 0; i < MenuChara.slot_count; i++) {
-        face_x = 394.0f + SysChara[i].x;
+    for (int i = 0; i < MenuChara.slot_count && i < 6; i++) {
+        const std::string member = std::format("members.{}.", i);
+        values.Set(member + "has_gauges", false);
+        values.Set(member + "has_panel", false);
+        values.Set(member + "has_face", false);
+        face_x = turntable.x + SysChara[i].x;
         draw_x = face_x;
-        face_y = 120.0f + SysChara[i].y;
+        face_y = turntable.y + SysChara[i].y;
         size = 90.0f;
         face_alpha = bright;
         status_alpha = bright;
@@ -1688,9 +1616,10 @@ void DrawCharaSelect() {
 
             status_alpha = std::max(status_alpha, 0);
 
-            AddOtherCharaStatus(parent, static_cast<int>(box_x), static_cast<int>(box_y), i, status_alpha);
-            box_x = 394.0f + SysChara[i].x - 29.0f;
-            box_y = 120.0f + SysChara[i].y - 3.0f;
+            values.Set(member + "has_gauges", true);
+            SetAllyGauges(values, member + "gauges.", static_cast<int>(box_x), static_cast<int>(box_y), i, status_alpha);
+            box_x = turntable.x + SysChara[i].x - 29.0f;
+            box_y = turntable.y + SysChara[i].y - 3.0f;
 
             panel_alpha = std::min(panel_alpha, 0x80);
 
@@ -1700,11 +1629,10 @@ void DrawCharaSelect() {
                 continue;
             }
 
-            AddMenuReload(parent, BtlMenuExReadBlock);
-            AddSelCharaStatus(parent, box_x, box_y, i, panel_alpha);
+            values.Set(member + "has_panel", true);
+            SetAllyPanel(values, member + "panel.", box_x, box_y, i, panel_alpha);
         }
 
-        AddMenuReload(parent, BtlMenuExReadBlock);
         CTexture *face = MenuCharaFace;
         int       u = 0;
         int       v = 0;
@@ -1753,67 +1681,57 @@ void DrawCharaSelect() {
         }
 
         if (0.0f < draw_x && draw_x < 640.0f && 0.0f < face_y && face_y < SCREEN_HEIGHT_F) {
-            ui::node::TextureRect &portrait =
-                AddMenuSprite(parent, face, CRect_i_(static_cast<int>(draw_x), static_cast<int>(face_y), static_cast<int>(size), static_cast<int>(size)),
-                              CRect_i_(u, v, width, width));
-            portrait.sprite_call = ui::node::SpriteCall::MenuColoured;
-            portrait.modulate = MenuGrey(shade, face_alpha);
+            const auto side = static_cast<float>(static_cast<int>(size));
+            values.Set(member + "has_face", true);
+            values.Set(member + "face", ui::node::Rect2{static_cast<float>(static_cast<int>(draw_x)), static_cast<float>(static_cast<int>(face_y)), side, side});
+            values.Set(member + "sheet", ui::node::GamePicture(face));
+            values.Set(member + "cell", ui::node::Rect2{static_cast<float>(u), static_cast<float>(v), static_cast<float>(width), static_cast<float>(width)});
+            values.Set(member + "colour", MenuGrey(shade, face_alpha));
         }
     }
 
     CommonMenuMes1.auto_pos = MES_POS_NONE;
     CommonMenuMes1.stay_frame = false;
 
+    values.Set("has_message", MenuChara.state == MENU_CHARA_MESSAGE);
+    // The message stays the game's window until message windows are on the framework.
+    values.Set("message", ui::node::ScreenStep([](ui::node::Canvas &, const ui::node::Color &) {
+                   AllFadeForMenu(0x40);
+                   CommonMenuMes1.auto_pos = MES_POS_CENTRE;
+                   CommonMenuMes1.stay_frame = true;
+                   CommonMenuMes1.Step();
+                   CommonMenuMes1.DrawMesWin();
+               }));
+    values.Set("has_cursor", false);
+
     switch (MenuChara.state) {
         case MENU_CHARA_MESSAGE:
-            // The message stays the game's window until message windows are on the framework.
-            AddMenuDraw(parent, [] {
-                AllFadeForMenu(0x40);
-                CommonMenuMes1.auto_pos = MES_POS_CENTRE;
-                CommonMenuMes1.stay_frame = true;
-                CommonMenuMes1.Step();
-                CommonMenuMes1.DrawMesWin();
-            });
-            break;
         case MENU_CHARA_OPEN:
         case MENU_CHARA_CLOSE:
         case MENU_CHARA_CHANGE_LOAD:
         case MENU_CHARA_CHANGE_EXIT:
             break;
         default: {
-            float angle = PI;
-            float waku_x = 394.0f + chara_r_long * cosf(angle) - 184.0f;
-            face_y = 120.0f + chara_r_long * sinf(angle) - 26.0f;
-            int width = 0x102;
-            int cursor_x = 0x3C;
-            int i = 0;
+            int front = 0;
 
-            for (i = 0; i < 6; i++) {
-                if (SysChara[i].place == 0) {
-                    break;
-                }
+            while (front < 5 && SysChara[front].place != 0) {
+                front++;
             }
 
-            if (BtlMenuStatusPt->party_size <= SysChara[i].chara) {
-                cursor_x = 0xA0;
-                waku_x = static_cast<float>(0x18A + chara_r_long * cos(angle) - 30.0);
-                width = 0x6E;
-            }
-
-            SysCur[0] += (static_cast<float>(cursor_x) - SysCur[0]) / 4.0f;
-            int draw_x = static_cast<int>(SysCur[0]);
-            // The cursor's frame and hand, the game's documents, drawn at their place in the tree.
-            AddMenuDraw(parent, [waku_x, face_y, width, draw_x] {
-                DrawMenuWaku(waku_x, face_y, width, 0x82, 1, StayTex, 0x80);
-                DrawMenuObjectVibe(draw_x, static_cast<int>(SysCur[1]), 1, 0x40);
-            });
+            const bool            empty = BtlMenuStatusPt->party_size <= SysChara[front].chara;
+            const ui::node::Rect2 frame = screen.PlaceOf(empty ? "allies/empty_cursor" : "allies/member_cursor");
+            const ui::node::Rect2 hand = screen.PlaceOf(empty ? "allies/empty_hand" : "allies/member_hand");
+            SysCur[0] += (hand.x - SysCur[0]) / 4.0f;
+            SysCur[1] = hand.y;
+            values.Set("has_cursor", true);
+            // Retail worked the frame's row out from the ring's angle, which falls a hair short of it.
+            SetCursorFrame(values, "cursor.frame.", frame.x, frame.y - 0.00001f, static_cast<int>(frame.w), static_cast<int>(frame.h), 1, StayTex, 0x80);
+            SetCursorHand(values, "cursor.hand.", static_cast<int>(SysCur[0]), static_cast<int>(SysCur[1]), 1, 0x40);
             break;
         }
     }
 
-    root.Layout();
-    ui::node::RenderCanvas canvas;
-    root.Draw(canvas);
+    DrawGameScreen(screen);
 }
 
 void SetWeaponGauges(ui::node::ScreenValues &values, const std::string &under, WEAPON_HAVE *weapon, bool equipped, int alpha) {
@@ -6480,14 +6398,7 @@ void MenuCharaPolyDraw() {
 
 namespace {
 
-/**
- * The badge a member's status shows this tick, and where it bobs to from y.
- */
-struct StatusBadge {
-    int icon = -1; /**< Which of game:status_badge's, from knocked out on; below 0: none. */
-    int y = 0;
-};
-
+// The badge a member's status shows this tick, and where it bobs to from y.
 StatusBadge NextStatusBadge(int y, int chara, int per_member) {
     static float statusCnt = -PI;
 

@@ -1,0 +1,30 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:allies",
+  "root": {
+    "type": "control", "name": "allies", "position": [0, 0], "size": [640, 480],
+    "children": [
+      { "type": "game_draw", "name": "ring_blended", "bind": { "draw": "ring_blended" } },
+      { "type": "texture_rect", "name": "ring", "picture": "retail:dgring", "region": [0, 0, 128, 128], "expand": true, "position": [298, 50], "size": [280, 280],
+        "bind": { "alpha": "ring_alpha" } },
+      { "type": "game_draw", "name": "ring_done", "bind": { "draw": "ring_done" } },
+      { "type": "control", "name": "member", "position": [0, 0], "repeat": { "over": "members", "max": 6 }, "children": [
+          { "type": "scene", "name": "gauges", "scene": "game:ally_gauges", "values": "gauges", "bind": { "visible": "has_gauges" } },
+          { "type": "scene", "name": "panel", "scene": "game:ally_panel", "values": "panel", "bind": { "visible": "has_panel" } },
+          { "type": "texture_rect", "name": "face", "call": "menu_coloured", "expand": true, "position": [0, 0], "size": [90, 90],
+            "bind": { "visible": "has_face", "rect": "face", "picture": "sheet", "region": "cell", "modulate": "colour" } }
+        ] },
+      { "type": "game_draw", "name": "message", "bind": { "draw": "message", "visible": "has_message" } },
+      { "type": "control", "name": "cursor", "position": [0, 0], "bind": { "visible": "has_cursor" }, "children": [
+          { "type": "scene", "name": "frame", "scene": "game:cursor_frame", "values": "cursor.frame" },
+          { "type": "scene", "name": "hand", "scene": "game:cursor_hand", "values": "cursor.hand" }
+        ] },
+      { "type": "control", "name": "turntable", "position": [394, 120], "size": [0, 0] },
+      { "type": "control", "name": "member_cursor", "position": [92, 94], "size": [258, 130] },
+      { "type": "control", "name": "empty_cursor", "position": [246, 94], "size": [110, 130] },
+      { "type": "control", "name": "member_hand", "position": [60, 160], "size": [32, 32] },
+      { "type": "control", "name": "empty_hand", "position": [160, 160], "size": [32, 32] }
+    ]
+  }
+}

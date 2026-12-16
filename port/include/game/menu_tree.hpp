@@ -191,6 +191,15 @@ struct MemberPanelPlaces {
 };
 void SetMemberPanel(ui::node::ScreenValues &values, const std::string &under, const MemberPanelPlaces &places, int chara, int alpha);
 
+/**
+ * The values of the Allies page's parts (game:allies), each at `under` in a screen's: a member's small gauges beneath their face at x and y on the
+ * screen (game:ally_gauges); the chosen member's HP, WHp and water (game:ally_status), which fade with the panel they're on, at `alpha`; and that
+ * whole panel, beside their face at x and y (game:ally_panel). Each panel set steps the status badge's bob.
+ */
+void SetAllyGauges(ui::node::ScreenValues &values, const std::string &under, int x, int y, int chara, int alpha);
+void SetAllyStatus(ui::node::ScreenValues &values, const std::string &under, int chara, int alpha);
+void SetAllyPanel(ui::node::ScreenValues &values, const std::string &under, float x, float y, int chara, int alpha);
+
 /** An attachment's number or a sphere's weapon over its icon (game:item_mark), cut at top and bottom. */
 void AddMenuAttachNumber(ui::node::Control &parent, int x, int y, int top, int bottom, int item_no, int value, int alpha);
 
