@@ -121,6 +121,12 @@ void SetWeaponOptions(ui::node::ScreenValues &values, const std::string &under, 
 void SetWeaponStars(ui::node::ScreenValues &values, const std::string &under, const WEAPON_HAVE *weapon, int alpha);
 void SetWeaponBoard(ui::node::ScreenValues &values, const std::string &under, WEAPON_HAVE *weapon, int build, int weapon_no, int alpha);
 
+/**
+ * The values of how many Repair and Powerup Powders there are (game:powder_counts) at `under` in a screen's, as far in as the language's names need,
+ * which start at `names` on the screen before that.
+ */
+void SetPowderCounts(ui::node::ScreenValues &values, const std::string &under, ui::node::Vec2 names, int alpha);
+
 /** The values of the page arrows (game:page_arrows) at `under` in a screen's, for a part placed at y on the screen; the right one `width` away. */
 void SetPageArrows(ui::node::ScreenValues &values, const std::string &under, int y, int width);
 

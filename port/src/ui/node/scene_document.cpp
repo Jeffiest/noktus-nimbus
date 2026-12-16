@@ -61,6 +61,15 @@ std::map<std::string, std::shared_ptr<const Theme>, std::less<>>         g_theme
 std::vector<std::shared_ptr<const SceneDocument>>                        g_huds;     /**< g_scenes' HUD scenes, kept as they're read. */
 std::vector<std::shared_ptr<const SceneDocument>>                        g_journals; /**< g_scenes' journal pages. */
 
+// A theme by its ID: "retail", the game's own menus' (the port's screens' is their letters over it), or a ui_theme's; null for none.
+std::shared_ptr<const Theme> ThemeCalled(std::string_view id) {
+    if (id == "retail") {
+        return RetailTheme();
+    }
+    const auto found = g_themes.find(id);
+    return found != g_themes.end() ? found->second : nullptr;
+}
+
 void AddScene(std::shared_ptr<const SceneDocument> scene) {
     g_scenes.insert_or_assign(scene->id, std::move(scene));
     g_huds.clear();
@@ -600,6 +609,9 @@ struct Builder {
         return Corners::Horizontal(ColorAt(value[0], where + "[0]"), ColorAt(value[1], where + "[1]"));
     }
 
+    // How bright retail's art is drawn, 1 as painted, as the GS takes it.
+    static int BrightnessOf(double level) { return std::clamp(static_cast<int>(std::lround(level * 128.0)), 0, 255); }
+
     static SpriteCall CallAt(const Json &value, const std::string &where) {
         return Named<SpriteCall>(value, where, {{"menu", SpriteCall::Menu}, {"menu_coloured", SpriteCall::MenuColoured}, {"plain", SpriteCall::Plain}});
     }
@@ -733,6 +745,16 @@ struct Builder {
                                                            {"stone_green", ButtonPreset::StoneGreen},
                                                            {"slate_blue", ButtonPreset::SlateBlue}});
             }
+            // Lettered as the menus' narrow painted plates are.
+            if (const Json *thin = Optional(node, "thin"); thin != nullptr && Bool(*thin, where + ".thin")) {
+                plate->style = ButtonStyle::Thin(plate->style.preset);
+            }
+            if (const Json *brightness = Optional(node, "brightness")) {
+                plate->style.brightness = BrightnessOf(Number(*brightness, where + ".brightness"));
+            }
+            if (const Json *lit = Optional(node, "lit")) {
+                plate->lit = Bool(*lit, where + ".lit");
+            }
         } else if (auto *bar = dynamic_cast<ProgressBar *>(&control)) {
             if (const Json *least = Optional(node, "min")) {
                 bar->min_value = Number(*least, where + ".min");
@@ -795,6 +817,21 @@ struct Builder {
             }
         } else if (auto *banner = dynamic_cast<StoneBanner *>(&control)) {
             BindText(control, node, where, [banner](std::string text) { banner->title = std::move(text); });
+            if (const Json *brightness = Optional(node, "brightness")) {
+                banner->brightness = BrightnessOf(Number(*brightness, where + ".brightness"));
+            }
+            if (const Json *color = Optional(node, "title_color")) {
+                banner->title_style.color = Named<u32>(*color, where + ".title_color",
+                                                       {{"white", ColorWhite},
+                                                        {"gold", ColorGold},
+                                                        {"yellow", ColorYellow},
+                                                        {"blue", ColorBlue},
+                                                        {"green", ColorGreen},
+                                                        {"grey", ColorGrey}});
+            }
+            if (const Json *scale = Optional(node, "title_scale")) {
+                banner->title_style.scale = Number(*scale, where + ".title_scale");
+            }
         } else if (auto *divider = dynamic_cast<RetailDivider *>(&control)) {
             if (const Json *vertical = Optional(node, "vertical")) {
                 divider->vertical = Bool(*vertical, where + ".vertical");
@@ -832,8 +869,8 @@ struct Builder {
             inner += String(*values, where + ".values") + ".";
         }
         Builder sub{.scene = *part, .actions = actions, .focus = focus, .binds = binds, .prefix = std::move(inner), .depth = depth + 1};
-        if (const auto theme = g_themes.find(part->theme); theme != g_themes.end()) {
-            holder->theme = theme->second;
+        if (const std::shared_ptr<const Theme> theme = ThemeCalled(part->theme)) {
+            holder->theme = theme;
         }
         // Its own document's read said what it holds that isn't known; not finished, this one says nothing.
         const native_config::Parsing again(id);
@@ -972,6 +1009,16 @@ struct Builder {
             });
         } else if (digits != nullptr && property == "picture") {
             Keep<TextureRef>(name, digits->picture, [digits](const TextureRef &texture) { digits->picture = texture; });
+        } else if (auto *plate = dynamic_cast<PlateButton *>(c); plate != nullptr && property == "text") {
+            Keep<std::string>(name, plate->text, [plate](const std::string &text) { plate->text = text; });
+        } else if (plate != nullptr && property == "brightness") {
+            Keep<double>(name, static_cast<double>(plate->style.brightness) / 128.0, [plate](double level) { plate->style.brightness = BrightnessOf(level); });
+        } else if (plate != nullptr && property == "lit") {
+            Keep<bool>(name, plate->lit, [plate](bool on) { plate->lit = on; });
+        } else if (auto *banner = dynamic_cast<StoneBanner *>(c); banner != nullptr && property == "text") {
+            Keep<std::string>(name, banner->title, [banner](const std::string &text) { banner->title = text; });
+        } else if (banner != nullptr && property == "brightness") {
+            Keep<double>(name, static_cast<double>(banner->brightness) / 128.0, [banner](double level) { banner->brightness = BrightnessOf(level); });
         } else if (auto *fill = dynamic_cast<ColorRect *>(c); fill != nullptr && property == "color") {
             if (fill->shade) {
                 Fail(where, "is a colour the shade is drawn in place of");
@@ -1006,7 +1053,7 @@ struct Builder {
              "max",           "value",       "vertical",  "items",        "select",   "columns",      "follow_focus", "plate",  "hand_offset",
              "disabled",      "on_pressed",  "args",     "bind",     "repeat",       "scene",    "values",   "digits",
              "overlap",       "rows",        "call",      "flip",         "number",   "frame",
-             "frame_step",    "shade",       "box"},
+             "frame_step",    "shade",       "box",      "thin",     "brightness",   "lit",      "title_color", "title_scale"},
             where + ".");
         std::unique_ptr<Control> control = type == "scene" ? Part(node, where) : Make(type, where);
         if (const Json *name = Optional(node, "name")) {
@@ -1123,7 +1170,7 @@ std::shared_ptr<const SceneDocument> ParseScene(const Json &document) {
     }
     if (const Json *theme = Optional(document, "theme")) {
         scene->theme = String(*theme, "theme");
-        if (!g_themes.contains(scene->theme)) {
+        if (ThemeCalled(scene->theme) == nullptr) {
             Fail("theme", std::format("no ui_theme is called {}", scene->theme));
         }
     }
@@ -1132,6 +1179,13 @@ std::shared_ptr<const SceneDocument> ParseScene(const Json &document) {
             Fail("text", "is not an object of texts");
         }
         for (const auto &[name, english] : texts->items()) {
+            // One the game has words for already, by its key: {"key": ..., "text": its English}.
+            if (english.is_object()) {
+                native_config::NoteUnknown(english, {"key", "text"}, "text." + name + ".");
+                scene->texts.emplace(name, std::pair{String(Member(english, "key", "text." + name), "text." + name + ".key"),
+                                                     String(Member(english, "text", "text." + name), "text." + name + ".text")});
+                continue;
+            }
             scene->texts.emplace(name, std::pair{std::format("ui.{}.{}", KeyId(scene->id), name), String(english, "text." + name)});
         }
     }
@@ -1160,6 +1214,9 @@ std::shared_ptr<const SceneDocument> ParseScene(const Json &document) {
 
 void ParseTheme(const Json &document) {
     const std::string id = IdAt(document, "ui_theme");
+    if (id == "retail") {
+        Fail("id", "is the game's own menus' look's: a pack's theme needs a name of its own");
+    }
     native_config::NoteUnknown(document, {"schema_version", "kind", "id", "types"});
     auto        theme = std::make_shared<Theme>();
     const Json &types = Member(document, "types", "ui_theme");
@@ -1308,8 +1365,8 @@ std::unique_ptr<Control> BuildScene(const SceneDocument &scene, SceneActions &ac
     std::unique_ptr<Control> top = std::make_unique<Control>();
     top->SetAnchorsPreset(LayoutPreset::FullRect);
     top->mouse_filter = MouseFilter::Ignore;
-    const auto theme = g_themes.find(scene.theme);
-    top->theme = theme != g_themes.end() ? theme->second : PortScreenTheme();
+    const std::shared_ptr<const Theme> theme = ThemeCalled(scene.theme);
+    top->theme = theme != nullptr ? theme : PortScreenTheme();
     top->AddChild(builder.Build(scene.root, "root"));
     return top;
 }

@@ -14,6 +14,7 @@
       { "type": "scene", "name": "count", "scene": "game:board_count", "values": "count" },
 
       { "type": "control", "name": "cell_cursor", "position": [11, 2], "size": [42, 34] },
+      { "type": "control", "name": "attachment_cursor", "position": [12, -2], "size": [38, 38] },
       { "type": "control", "name": "cell_area", "position": [15, 4], "size": [200, 160] }
     ]
   }

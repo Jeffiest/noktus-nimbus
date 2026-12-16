@@ -1,0 +1,32 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:weapon_prompt",
+  "theme": "retail",
+  "text": {
+    "yes": { "key": "battlemenu.quit.yes", "text": "YES" },
+    "no": { "key": "battlemenu.quit.no", "text": "NO" }
+  },
+  "root": {
+    "type": "control", "name": "weapon_prompt", "position": [0, 0],
+    "bind": { "alpha": "alpha" },
+    "children": [
+      { "type": "panel", "name": "box", "position": [0, 0], "size": [0, 0], "looks": { "styles": { "panel": { "retail_window": "dark" } } },
+        "bind": { "rect": "box" } },
+      { "type": "control", "name": "text", "position": [0, 0], "bind": { "position": "text_place" }, "children": [
+          { "type": "label", "name": "line", "align": "center", "grow": { "h": "both" }, "looks": { "font_sizes": { "font_size": 0.92 } }, "position": [0, 0],
+            "repeat": { "over": "lines", "max": 8, "step": [0, 20] }, "bind": { "text": "text" } }
+        ] },
+      { "type": "control", "name": "answers", "position": [0, 0], "bind": { "position": "answers" }, "children": [
+          { "type": "plate_button", "name": "yes", "text": "yes", "plate": "terracotta", "thin": true, "focus": false, "mouse": "ignore",
+            "position": [0, 0], "size": [96, 23] },
+          { "type": "plate_button", "name": "no", "text": "no", "plate": "terracotta", "thin": true, "focus": false, "mouse": "ignore",
+            "position": [0, 28], "size": [96, 23] },
+          { "type": "control", "name": "yes_cursor", "position": [-8, -7], "size": [96, 24] },
+          { "type": "control", "name": "no_cursor", "position": [-8, 19], "size": [96, 24] },
+          { "type": "control", "name": "discard_yes_cursor", "position": [-6, -4], "size": [96, 24] },
+          { "type": "control", "name": "discard_no_cursor", "position": [-6, 22], "size": [96, 24] }
+        ] }
+    ]
+  }
+}

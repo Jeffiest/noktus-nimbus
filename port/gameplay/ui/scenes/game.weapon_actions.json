@@ -1,0 +1,40 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:weapon_actions",
+  "text": {
+    "equip": { "key": "weaponmenu.action.equip", "text": "EQUIP" },
+    "customize": { "key": "weaponmenu.action.customize", "text": "CUSTOMIZE" },
+    "attribute": { "key": "weaponmenu.action.attribute", "text": "ATTRIBUTE" },
+    "repair": { "key": "weaponmenu.action.repair", "text": "REPAIR" },
+    "upgrade": { "key": "weaponmenu.action.upgrade", "text": "UPGRADE" },
+    "status_break": { "key": "weaponmenu.action.statusbreak", "text": "STATUS BREAK" },
+    "build_up": { "key": "weaponmenu.action.buildup", "text": "BUILD-UP" },
+    "discard": { "key": "weaponmenu.action.discard", "text": "DUMP" }
+  },
+  "root": {
+    "type": "control", "name": "weapon_actions", "position": [0, 0],
+    "bind": { "position": "position" },
+    "children": [
+      { "type": "plate_button", "name": "equip", "text": "equip", "plate": "terracotta", "thin": true, "focus": false, "mouse": "ignore",
+        "position": [2, 3], "size": [96, 23], "bind": { "alpha": "alpha", "lit": "equipping" } },
+      { "type": "plate_button", "name": "customize", "text": "customize", "plate": "terracotta", "thin": true, "focus": false, "mouse": "ignore",
+        "position": [2, 29], "size": [96, 23], "bind": { "alpha": "alpha" } },
+      { "type": "plate_button", "name": "attribute", "text": "attribute", "plate": "terracotta", "thin": true, "focus": false, "mouse": "ignore",
+        "position": [2, 55], "size": [96, 23], "bind": { "alpha": "alpha", "position": "attribute" } },
+      { "type": "plate_button", "name": "repair", "text": "repair", "plate": "terracotta", "thin": true, "focus": false, "mouse": "ignore",
+        "position": [2, 81], "size": [96, 23], "bind": { "alpha": "alpha", "brightness": "repair" } },
+      { "type": "plate_button", "name": "upgrade", "text": "upgrade", "plate": "amber_gold", "thin": true, "focus": false, "mouse": "ignore",
+        "position": [2, 107], "size": [96, 23], "bind": { "alpha": "alpha", "visible": "can_upgrade", "position": "upgrade" } },
+      { "type": "plate_button", "name": "status_break", "text": "status_break", "plate": "slate_blue", "thin": true, "focus": false, "mouse": "ignore",
+        "position": [2, 107], "size": [96, 23], "bind": { "alpha": "alpha", "visible": "can_break", "position": "status_break" } },
+      { "type": "plate_button", "name": "build_up", "text": "build_up", "plate": "stone_green", "thin": true, "focus": false, "mouse": "ignore",
+        "position": [2, 107], "size": [96, 23], "bind": { "alpha": "alpha", "visible": "can_build_up", "position": "build_up", "brightness": "build_up_glow" } },
+      { "type": "plate_button", "name": "discard", "text": "discard", "plate": "terracotta", "thin": true, "focus": false, "mouse": "ignore",
+        "position": [100, 51], "size": [96, 23], "bind": { "visible": "discarding" } },
+      { "type": "control", "name": "cursor", "position": [-7, -6], "size": [96, 24], "repeat": { "over": "cursors", "max": 7, "step": [0, 26] } },
+      { "type": "control", "name": "area", "position": [2, 3], "size": [96, 26], "repeat": { "over": "areas", "max": 7, "step": [0, 26] } },
+      { "type": "control", "name": "discard_cursor", "position": [93, 42], "size": [96, 24] }
+    ]
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:build_up_list",
+  "theme": "retail",
+  "root": {
+    "type": "control", "name": "build_up_list", "position": [0, 0],
+    "bind": { "position": "position" },
+    "children": [
+      { "type": "panel", "name": "box", "position": [0, 0], "size": [0, 0], "looks": { "styles": { "panel": { "retail_window": "dark" } } },
+        "bind": { "rect": "box" } },
+      { "type": "control", "name": "text", "position": [4, 0], "children": [
+          { "type": "label", "name": "line", "align": "left", "grow": { "h": "end" }, "looks": { "font_sizes": { "font_size": 0.86 } }, "position": [0, 0],
+            "repeat": { "over": "lines", "max": 6, "step": [0, 20] }, "bind": { "text": "text" } }
+        ] },
+      { "type": "control", "name": "rows", "position": [16, 50], "bind": { "position": "rows_place" }, "children": [
+          { "type": "control", "name": "row", "position": [0, 0], "repeat": { "over": "rows", "max": 5, "step": [0, 38] }, "children": [
+              { "type": "stone_banner", "name": "chosen", "position": [0, 0], "size": [204, 31], "title_color": "yellow", "title_scale": 0.9,
+                "bind": { "text": "name", "brightness": "brightness", "visible": "chosen" } },
+              { "type": "stone_banner", "name": "other", "position": [0, 0], "size": [204, 31], "title_color": "white", "title_scale": 0.9,
+                "bind": { "text": "name", "brightness": "brightness", "visible": "other" } }
+            ] },
+          { "type": "game_draw", "name": "scroll_bar", "position": [210, 0], "bind": { "draw": "scroll_bar", "visible": "scrolls" } },
+          { "type": "control", "name": "cursor", "position": [-2, -8], "size": [192, 32], "repeat": { "over": "cursors", "max": 5, "step": [0, 38] } }
+        ] }
+    ]
+  }
+}

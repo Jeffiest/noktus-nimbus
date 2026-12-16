@@ -3760,6 +3760,108 @@ TEST(MenuTree, TheShippedWeaponCardPlacesItsPartsWhereRetailDrewThem) {
     EXPECT_EQ(names("weapon_card/weapon/summary"), (std::vector<std::string>{"gauges", "values"}));
 }
 
+// The weapon menu as shipped, one scene: its parts where retail and the port's own plates stood, in the order they were drawn, and everything its
+// cursor frames and its mouse finds, as the menu's code had them in tables of its own.
+TEST(MenuTree, TheShippedWeaponMenuPlacesItsPartsWhereTheyWere) {
+    const std::filesystem::path scenes = std::filesystem::path(__FILE__).parent_path().parent_path().parent_path() / "gameplay/ui/scenes";
+    // Every one of them, in the order each needs the ones it's made of.
+    std::vector<std::string> left;
+    for (const auto &entry : std::filesystem::directory_iterator(scenes)) {
+        left.push_back(entry.path().filename().string());
+    }
+    for (std::size_t tries = 0; !left.empty() && tries < 20; tries++) {
+        std::erase_if(left, [](const std::string &name) {
+            try {
+                ReadShipped(name.c_str());
+                return true;
+            } catch (const std::exception &) {
+                return false; // A part it names isn't read yet.
+            }
+        });
+    }
+    EXPECT_TRUE(left.empty()) << left.front();
+
+    GameScreen screen("game:weapon_menu");
+    const auto place = [&](const std::string &path) { return screen.PlaceOf("weapon_menu/" + path); };
+    const auto corner = [&](const std::string &path) {
+        const Rect2 at = place(path);
+        return Vec2{at.x, at.y};
+    };
+    EXPECT_EQ(corner("powders"), (Vec2{0, 0x164}));
+    EXPECT_EQ(corner("preview_arrows"), (Vec2{0x158, 0x6E}));
+    EXPECT_EQ(corner("preview"), (Vec2{0x16C, 0x78}));
+    EXPECT_EQ(corner("build_up"), (Vec2{0x58, 0x9C}));
+    EXPECT_EQ(corner("attributes"), (Vec2{0x18A, 0x64}));
+    EXPECT_EQ(corner("actions"), (Vec2{0x70, 0x70}));
+    EXPECT_EQ(corner("member_arrows"), (Vec2{0xE6, 0x12}));
+    EXPECT_EQ(corner("board"), (Vec2{0x154, 0x78}));
+    EXPECT_EQ(corner("trash"), (Vec2{0x232, 0x10C}));
+    EXPECT_EQ(corner("list_arrows/left"), (Vec2{0x102, 0x48}));
+    EXPECT_EQ(corner("list_arrows/right"), (Vec2{0x174, 0x48}));
+    // The plates, two pixels in from retail's corner, three down, 26 apart.
+    EXPECT_EQ(place("actions/weapon_actions/equip"), (Rect2{0x72, 0x73, 0x60, 23}));
+    EXPECT_EQ(place("actions/weapon_actions/repair"), (Rect2{0x72, 0x73 + 3 * 0x1A, 0x60, 23}));
+    EXPECT_EQ(place("actions/weapon_actions/discard"), (Rect2{0x70 + 0x64, 0x70 + 0x33, 0x60, 23}));
+    EXPECT_EQ(corner("confirm_box"), (Vec2{0x46, 0x8C}));
+    EXPECT_EQ(corner("confirm_answers"), (Vec2{0x88, 0xDD}));
+    EXPECT_EQ(corner("break_box"), (Vec2{0x46, 0x88}));
+    EXPECT_EQ(corner("break_answers"), (Vec2{0x88, 0xF3}));
+    EXPECT_EQ(corner("discard_box"), (Vec2{0x154, 0x76}));
+    EXPECT_EQ(corner("discard_answers"), (Vec2{0x190, 0xBE}));
+
+    // What the cursor framed: retail's table of its places, and the frames it drew from them.
+    EXPECT_EQ(place("card_cursor"), (Rect2{0xCD, 0x64, 0xCC, 0xC9}));
+    EXPECT_EQ(place("empty_cursor"), (Rect2{0xD8, 0x76, 0xB8, 0x98}));
+    EXPECT_EQ(corner("card_hand"), (Vec2{0xC0, 0xA5}));
+    EXPECT_EQ(place("fitted_cursor"), (Rect2{0x58 + 0x12, 0xAA - 0x18, 0x6E, 0x6E}));
+    EXPECT_EQ(place("board/item_board/attachment_cursor"), (Rect2{0x154 + 0xC, 0x7E - 8, 0x26, 0x26}));
+    EXPECT_EQ(place("trash/trash_can/attachment_cursor"), (Rect2{0x220 + 0xC, 0x110 - 8, 0x26, 0x26}));
+    EXPECT_EQ(place("actions/weapon_actions/discard_cursor"), (Rect2{0xB4 + 0x19, 0x70 + 0x2E - 4, 0x60, 0x18}));
+    for (int i = 0; i < 7; i++) {
+        const float row = static_cast<float>(i * 0x1A);
+        EXPECT_EQ(place(std::format("actions/weapon_actions/cursors/{}/cursor", i)), (Rect2{0x50 + 0x19, 0x70 + row - 6, 0x60, 0x18})) << i;
+        EXPECT_EQ(place(std::format("actions/weapon_actions/areas/{}/area", i)), (Rect2{114, 115 + row, 96, 26})) << i;
+    }
+    for (int i = 0; i < 5; i++) {
+        const float row = static_cast<float>(i * 0x18);
+        EXPECT_EQ(place(std::format("attributes/weapon_board/element/weapon_page_element/choice_cursors/{}/cursor", i)),
+                  (Rect2{0x16E + 0x1A, row + 0x86 - 6, 0xC4, 0x18}))
+            << i;
+    }
+    // From the card of the weapon being fitted, 80 from the left, where it settles.
+    const auto fitted = [&](const std::string &path) {
+        Rect2 at = place("cards/0/card/weapon_card/" + path);
+        at.x += 80.0f - place("cards/0/card/weapon_card").x;
+        return at;
+    };
+    const std::string pages = "board/weapon_board/";
+    for (int i = 0; i < 10; i++) {
+        const int column = i / 5;
+        EXPECT_EQ(fitted(std::format("{}monster/weapon_page_monster/{}/{}/cursor", pages, column == 0 ? "left_cursors" : "right_cursors", i % 5)),
+                  (Rect2{static_cast<float>(column * 0x68 + 0x28 + 0x1C), static_cast<float>((i % 5) * 0x18 + 0x112 - 6), 0x66, 0x18}))
+            << i;
+    }
+    for (int i = 0; i < 6; i++) {
+        const Rect2 expected = i < 2 ? Rect2{0x24 + 0x1C, static_cast<float>(i * 0x14 + 0x114 - 6), 0xCA, 0x18}
+                                     : Rect2{0x2A + 0x1C, static_cast<float>((i - 2) * 0x10 + 0x148 - 6), 0xC4, 0x18};
+        EXPECT_EQ(fitted(std::format("{}status/weapon_page_status/{}/{}/cursor", pages, i < 2 ? "gauge_cursors" : "value_cursors", i < 2 ? i : i - 2)), expected) << i;
+    }
+    for (int i = 0; i < 3; i++) {
+        EXPECT_EQ(fitted(std::format("{}tab_areas/{}/area", pages, i)), (Rect2{static_cast<float>(80 + 56 * i), 240, 52, 32})) << i;
+    }
+    EXPECT_EQ(fitted(pages + "element/weapon_page_element/cursors/4/cursor"), (Rect2{0x2A + 0x1C, 4 * 0x18 + 0x112 - 6, 0xC4, 0x18}));
+
+    std::vector<std::string> order;
+    const auto              *menu = screen.Tree()->Find<Control>("weapon_menu");
+    ASSERT_NE(menu, nullptr);
+    for (std::size_t i = 0; i < menu->ChildCount() && menu->Child(i).Name() != "card_cursor"; i++) {
+        order.push_back(menu->Child(i).Name());
+    }
+    EXPECT_EQ(order, (std::vector<std::string>{"faces_row", "faces_fade", "list_arrows", "cards", "names", "cards_fade", "abilities", "powders", "prompt", "dim",
+                                               "preview_arrows", "preview", "build_up", "attributes", "actions", "member_arrows", "board", "trash", "held",
+                                               "warning", "warning_message", "discard", "cursor"}));
+}
+
 // A game screen keeps its texts to their values as it draws, and is made again in another language.
 TEST(MenuTree, AGameScreensTextsFollowTheirValuesAndTheLanguage) {
     ParseSceneDocument(R"({ "id": "game:test_text", "text": { "gold": "Gold: %1", "plain": "Plain" },

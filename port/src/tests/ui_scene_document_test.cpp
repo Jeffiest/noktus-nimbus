@@ -364,6 +364,49 @@ TEST(UiSceneDocument, PartsAndBindsThatCannotBeUsedSayWhere) {
               "root.call: can't be loud");
 }
 
+// The game's own menus' look and words: the retail theme, a text by a key the game has already, a narrow painted plate and a stone banner, how bright
+// they are, lit, and what they say kept to values.
+TEST(UiSceneDocument, PlatesAndBannersKeepToTheirValues) {
+    const auto scene = ParseSceneDocument(R"({ "id": "test:plates", "theme": "retail", "text": { "go": { "key": "test.go", "text": "GO" }, "stay": "STAY" },
+      "root": { "type": "control", "name": "plates", "children": [
+        { "type": "plate_button", "name": "go", "text": "go", "plate": "slate_blue", "thin": true, "brightness": 0.5, "bind": { "lit": "lit", "brightness": "glow" } },
+        { "type": "plate_button", "name": "stay", "text": "stay", "bind": { "text": "said" } },
+        { "type": "stone_banner", "name": "banner", "title_color": "yellow", "title_scale": 0.9, "bind": { "text": "said", "brightness": "glow" } } ] } })");
+    EXPECT_THROW(ParseThemeDocument(R"({ "schema_version": 2, "kind": "ui_theme", "id": "retail", "types": {} })"), std::runtime_error) << "the game's own";
+    const auto strings = UiDocumentStrings();
+    EXPECT_NE(std::ranges::find(strings, std::pair<std::string, std::string>{"test.go", "GO"}), strings.end());
+    EXPECT_NE(std::ranges::find(strings, std::pair<std::string, std::string>{"ui.test.plates.stay", "STAY"}), strings.end());
+    RecordingActions actions;
+    SceneBinds       binds;
+    auto             top = BuildScene(*scene, actions, nullptr, &binds);
+    EXPECT_EQ(top->theme, RetailTheme());
+    auto *go = top->Find<PlateButton>("plates/go");
+    auto *stay = top->Find<PlateButton>("plates/stay");
+    auto *banner = top->Find<StoneBanner>("plates/banner");
+    ASSERT_TRUE(go != nullptr && stay != nullptr && banner != nullptr);
+    EXPECT_EQ(go->text, "GO");
+    EXPECT_EQ(go->style.brightness, 64);
+    EXPECT_TRUE(go->style.painted_text) << "the narrow plate's lettering";
+    EXPECT_EQ(go->style.preset, dc::ui::ButtonPreset::SlateBlue);
+    EXPECT_FALSE(stay->style.painted_text);
+    EXPECT_EQ(banner->title_style.color, dc::ui::ColorYellow);
+    ScreenValues values;
+    values.Set("lit", true);
+    values.Set("glow", 136.0 / 128.0);
+    values.Set("said", std::string("WAIT"));
+    binds.Apply(values);
+    EXPECT_TRUE(go->lit);
+    EXPECT_EQ(go->style.brightness, 136);
+    EXPECT_EQ(stay->text, "WAIT");
+    EXPECT_EQ(banner->title, "WAIT");
+    EXPECT_EQ(banner->brightness, 136);
+    values.Clear();
+    binds.Apply(values);
+    EXPECT_FALSE(go->lit);
+    EXPECT_EQ(go->style.brightness, 64) << "as the document gives it";
+    EXPECT_EQ(stay->text, "STAY");
+}
+
 // A bar as long as its screen says: the pieces anchored to it follow, and its place stays its own, or the one bound with it.
 TEST(UiSceneDocument, ABoundWidthStretchesWhatIsAnchoredToIt) {
     const auto scene = ParseSceneDocument(R"({ "id": "test:bar", "root": { "type": "control", "name": "bar", "position": [30, 60], "size": [5, 16],

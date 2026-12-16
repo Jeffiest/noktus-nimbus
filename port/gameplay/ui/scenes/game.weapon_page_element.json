@@ -83,7 +83,9 @@
       { "type": "control", "name": "best_mark", "position": [0, 0], "bind": { "position": "best_mark", "visible": "has_best" }, "children": [
           { "type": "texture_rect", "name": "mark", "region": [212, 400, 66, 22], "expand": true, "position": [138, 48], "size": [66, 21],
             "bind": { "picture": "sheet", "alpha": "mark_alpha" } }
-        ] }
+        ] },
+      { "type": "control", "name": "cursor", "position": [2, 28], "size": [196, 24], "repeat": { "over": "cursors", "max": 5, "step": [0, 24] } },
+      { "type": "control", "name": "cursor", "position": [-2, 28], "size": [196, 24], "repeat": { "over": "choice_cursors", "max": 5, "step": [0, 24] } }
     ]
   }
 }

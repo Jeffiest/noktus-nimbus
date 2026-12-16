@@ -473,9 +473,8 @@ void AlliesMouse(const MenuPointerTake &take) {
     }
 }
 
-// The board and the trash can the other boards' screens (the weapon menu's, the Georama parts') draw at (340, 120) and (562, 268).
+// The board the Georama parts' page draws at (340, 120).
 const Rect kItemBoard = {355, 124, 555, 284};
-const Rect kItemTrash = {557, 270, 601, 304};
 
 // A place in the item menu's scene, which says where each thing the pointer can be over is: what its cursor frames, and more.
 Rect ItemPlace(std::string_view path) { return RectOf(ItemMenuScreen().PlaceOf(std::format("item_menu/{}", path))); }
@@ -764,33 +763,24 @@ void AtlaMouse(const MenuPointerTake &take) {
     }
 }
 
+// The YES and NO of a question of the weapon menu's, where its scene puts them.
+YesNoPlaces WeaponAnswers(std::string_view question) {
+    const node::Rect2 at = WeaponMenuScreen().PlaceOf(std::format("weapon_menu/{}_answers", question));
+    return YesNoAt(static_cast<int>(at.x), static_cast<int>(at.y));
+}
+
 // Where the game's brackets stand for a row of the tag board under the weapon (WeaponMenuDraw), or an
 // empty rectangle where the page has no such row.
 Rect WepTagRow(int page, int row) {
-    switch (page) {
-        case WEP_TAG_STATUS:
-            if (row < 2) {
-                return Rect{64, 270 + 20 * row, 266, 290 + 20 * row};
-            }
-            if (row < 6) {
-                return Rect{70, 322 + 16 * (row - 2), 266, 338 + 16 * (row - 2)};
-            }
-            break;
-        case WEP_TAG_ELEMENT:
-            if (row < 5) {
-                return Rect{70, 268 + 24 * row, 266, 292 + 24 * row};
-            }
-            break;
-        case WEP_TAG_VS_MONSTER:
-            if (row < 10) {
-                int left = 68 + 104 * (row / 5);
-                return Rect{left, 268 + 24 * (row % 5), left + 102, 292 + 24 * (row % 5)};
-            }
-            break;
-        default:
-            break;
+    const int rows = page == WEP_TAG_STATUS ? 6 : page == WEP_TAG_ELEMENT ? 5 : 10;
+    if (row < 0 || row >= rows) {
+        return {0, 0, 0, 0};
     }
-    return Rect{0, 0, 0, 0};
+    // As far down as the next row's frame, which a frame reaches over.
+    Rect       at = RectOf(WeaponBoardRowPlace(page, row));
+    const int  step = page != WEP_TAG_STATUS ? 24 : row < 2 ? 20 : 16;
+    at.bottom = at.top + step;
+    return at;
 }
 
 // The weapon page. WeaponMouse returns false in the modes the mouse does not handle, which leave it
@@ -910,8 +900,7 @@ bool WeaponMouse(const MenuPointerTake &take) {
             int                count = WeaponActionRows(cursors);
             int                hit = -1;
             for (int k = 0; k < count; ++k) {
-                Rect row = {114, 115 + 26 * k, 210, 115 + 26 * k + 26};
-                if (row.Contains(x, y)) {
+                if (RectOf(WeaponActionPlace(k)).Contains(x, y)) {
                     hit = cursors[k];
                 }
             }
@@ -936,8 +925,7 @@ bool WeaponMouse(const MenuPointerTake &take) {
             }
             int hit = -1;
             for (int e = 0; e < 5; ++e) {
-                Rect row = {392, 128 + 24 * e, 588, 152 + 24 * e};
-                if (row.Contains(x, y)) {
+                if (RectOf(WeaponElementPlace(e)).Contains(x, y)) {
                     hit = e;
                 }
             }
@@ -985,10 +973,10 @@ bool WeaponMouse(const MenuPointerTake &take) {
             return true;
         case WEP_MENU_LEVELUP_CONFIRM:
         case WEP_MENU_BUILDUP_CONFIRM:
-            YesNoMouse(take, YesNoAt(0x88, 0xDD), &WepMenu.board.cursor);
+            YesNoMouse(take, WeaponAnswers("confirm"), &WepMenu.board.cursor);
             return true;
         case WEP_MENU_STATUS_BREAK_CONFIRM:
-            YesNoMouse(take, YesNoAt(0x88, 0xF3), &WepMenu.board.cursor);
+            YesNoMouse(take, WeaponAnswers("break"), &WepMenu.board.cursor);
             return true;
         case WEP_MENU_ATTACH_WEAPON:
         case WEP_MENU_ATTACH_SOCKETS:
@@ -1003,32 +991,38 @@ bool WeaponMouse(const MenuPointerTake &take) {
             int             mode = -1;
             int             cursor = board.cursor;
             int             area = board.cursor_area;
-            if (kItemBoard.Contains(x, y)) {
-                int column = static_cast<int>((x - kItemBoard.left) / 40);
-                int row = static_cast<int>((y - kItemBoard.top) / 40);
+            const auto         place = [](std::string_view path) { return RectOf(WeaponMenuScreen().PlaceOf(std::format("weapon_menu/{}", path))); };
+            const Rect         cells = place("board/item_board/cell_area");
+            const ScrollPlaces scroll = {place("board/item_board/scroll_bar/board_scroll_bar/up_area"),
+                                         place("board/item_board/scroll_bar/board_scroll_bar/travel_area"),
+                                         place("board/item_board/scroll_bar/board_scroll_bar/down_area")};
+            if (cells.Contains(x, y)) {
+                int column = static_cast<int>((x - static_cast<float>(cells.left)) / (static_cast<float>(cells.right - cells.left) / 5.0f));
+                int row = static_cast<int>((y - static_cast<float>(cells.top)) / (static_cast<float>(cells.bottom - cells.top) / 4.0f));
                 int index = (board.top_row + row) * 5 + column;
                 if (index < PersonalRetMax(BOARD_PAGE_ATTACH)) {
                     mode = WEP_MENU_ATTACH_BOARD;
                     area = PERSONAL_BOARD_AREA_CELLS;
                     cursor = index;
                 }
-            } else if (kItemTrash.Contains(x, y)) {
+            } else if (place("trash/trash_can/area").Contains(x, y)) {
                 mode = WEP_MENU_ATTACH_BOARD;
                 area = PERSONAL_BOARD_AREA_TRASH;
             } else if (WepMenu.sockets_enabled != 0) {
                 for (int i = 0; i < holes; ++i) {
-                    int left = 0x90 - holes * 0x12 + i * 0x2A + 0xC;
-                    if (Rect{left + 6, 184, left + 46, 226}.Contains(x, y)) {
+                    // The socket itself, which its frame stands 6 left of and 8 above.
+                    const Rect frame = RectOf(WeaponSocketPlace(i));
+                    if (Rect{frame.left + 6, frame.top + 8, frame.left + 46, frame.top + 50}.Contains(x, y)) {
                         mode = WEP_MENU_ATTACH_SOCKETS;
                         cursor = i;
                     }
                 }
             }
-            if (BoardScrollBar(take, board, PersonalRetMax(BOARD_PAGE_ATTACH), WepMenu.mode == WEP_MENU_ATTACH_BOARD)) {
+            if (BoardScrollBar(take, board, PersonalRetMax(BOARD_PAGE_ATTACH), WepMenu.mode == WEP_MENU_ATTACH_BOARD, scroll)) {
                 return true;
             }
             if (take.wheel != 0.0f) {
-                if (kItemBoard.Contains(x, y)) {
+                if (cells.Contains(x, y)) {
                     BoardWheel(take, board, PersonalRetMax(BOARD_PAGE_ATTACH), WepMenu.mode == WEP_MENU_ATTACH_BOARD);
                 }
                 return true;
@@ -1036,7 +1030,7 @@ bool WeaponMouse(const MenuPointerTake &take) {
             // The tag board under the weapon: its three tabs, and the rows of the one showing.
             int tag_tab = -1;
             for (int t = 0; t < 3; ++t) {
-                if (Rect{80 + 56 * t, 240, 80 + 56 * t + 52, 272}.Contains(x, y)) {
+                if (RectOf(WeaponBoardTabPlace(t)).Contains(x, y)) {
                     tag_tab = t;
                 }
             }

@@ -19,7 +19,8 @@
           { "type": "texture_rect", "name": "icon", "expand": true, "position": [0, 0], "size": [32, 32],
             "bind": { "picture": "picture", "region": "cell", "alpha": "alpha" } },
           { "type": "scene", "name": "mark", "scene": "game:item_mark", "values": "mark" }
-        ] }
+        ] },
+      { "type": "control", "name": "cursor", "position": [-6, -8], "size": [40, 40], "repeat": { "over": "cursors", "max": 6, "step": [42, 0] } }
     ]
   }
 }

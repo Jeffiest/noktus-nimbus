@@ -10,6 +10,7 @@
         "expand": true, "position": [0, 1], "size": [48, 47],
         "bind": { "frame": "frame" } },
       { "type": "control", "name": "cursor", "position": [-5, 2], "size": [42, 34] },
+      { "type": "control", "name": "attachment_cursor", "position": [-6, -4], "size": [38, 38] },
       { "type": "control", "name": "area", "position": [-5, 2], "size": [44, 34] }
     ]
   }

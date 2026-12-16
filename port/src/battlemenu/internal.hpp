@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ui/node/game_screen.hpp"
 #include <SDL3/SDL.h>
 
 #include <algorithm>
@@ -70,25 +71,22 @@ int PortBattleMenuSelect();
 void PortDrawMenuMove();
 
 /**
- * Draws the selected weapon's action dialog at (x, y) with the given alpha.
- */
-void PortDrawWeaponSelectDialog(int x, int y, int alpha);
-
-/**
- * Draws the build-up choices of the selected weapon at (x, y) with cursor on the highlighted one.
- */
-void PortDrawBuildUpWeaponSelect(int x, int y, int cursor);
-
-/**
  * The build-up target under a point of the logical screen, as the list last drew (it shows five and scrolls), or -1.
  */
 int BuildUpTargetAt(float x, float y);
 
-
 /**
- * Draws chara's weapon list with its models lit for the menu camera.
+ * The weapon menu's scene (game:weapon_menu), and where things in it are for the cursor and the mouse: a row of the action plates (the first
+ * four always there, the others in the rows free), an element to choose, and of the weapon being fitted, a socket, a tab of its board and a row
+ * of a page of it.
  */
-void PortBtlWeaponDraw(int x, float depth, int chara, int alpha);
+ui::node::GameScreen &WeaponMenuScreen();
+ui::node::Rect2       WeaponActionPlace(int row);
+ui::node::Rect2       WeaponElementPlace(int element);
+ui::node::Rect2       WeaponSocketPlace(int socket);
+ui::node::Rect2       WeaponBoardTabPlace(int page);
+ui::node::Rect2       WeaponBoardRowPlace(int page, int row);
+
 
 /**
  * Draws the Battle Menu's weapon page, fading it as it opens and closes.

@@ -1,0 +1,59 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:weapon_menu",
+  "root": {
+    "type": "control", "name": "weapon_menu", "position": [0, 0], "size": [640, 480],
+    "children": [
+      { "type": "control", "name": "faces_row", "position": [0, 14], "children": [
+          { "type": "texture_rect", "name": "face", "region": [0, 0, 106, 106], "call": "menu_coloured", "expand": true, "position": [0, 0], "size": [100, 100],
+            "repeat": { "over": "faces", "max": 6 },
+            "bind": { "visible": "shown", "position": "place", "picture": "sheet", "region": "cell", "modulate": "colour" } }
+        ] },
+      { "type": "game_draw", "name": "faces_fade", "bind": { "draw": "faces_fade", "visible": "has_faces" } },
+      { "type": "control", "name": "list_arrows", "position": [0, 72], "bind": { "visible": "has_list_arrows", "alpha": "list_arrows_alpha" }, "children": [
+          { "type": "control", "name": "left", "position": [258, 0], "children": [
+              { "type": "texture_rect", "name": "arrow", "region": [96, 104, 10, 24], "expand": true, "position": [0, 0], "size": [10, 24],
+                "bind": { "picture": "badge", "position": "left_arrow" } }
+            ] },
+          { "type": "control", "name": "right", "position": [372, 0], "children": [
+              { "type": "texture_rect", "name": "arrow", "region": [106, 104, 10, 24], "expand": true, "position": [0, 0], "size": [10, 24],
+                "bind": { "picture": "badge", "position": "right_arrow" } }
+            ] }
+        ] },
+      { "type": "scene", "name": "card", "scene": "game:weapon_card", "values": "card", "repeat": { "over": "cards", "max": 4 } },
+      { "type": "game_draw", "name": "names", "bind": { "draw": "names", "visible": "has_names" } },
+      { "type": "game_draw", "name": "cards_fade", "bind": { "draw": "cards_fade", "visible": "has_cards_fade" } },
+      { "type": "game_draw", "name": "abilities", "bind": { "draw": "abilities", "visible": "has_abilities" } },
+      { "type": "scene", "name": "powders", "scene": "game:powder_counts", "values": "powders", "position": [0, 356], "bind": { "visible": "has_powders" } },
+      { "type": "scene", "name": "prompt", "scene": "game:weapon_prompt", "values": "prompt", "position": [0, 0], "bind": { "visible": "has_prompt" } },
+      { "type": "scene", "name": "dim", "scene": "game:screen_fill", "values": "dim", "position": [0, 0], "bind": { "visible": "has_preview" } },
+      { "type": "scene", "name": "preview_arrows", "scene": "game:page_arrows", "values": "preview_arrows", "position": [344, 110], "bind": { "visible": "has_preview" } },
+      { "type": "scene", "name": "preview", "scene": "game:weapon_board", "values": "preview", "position": [364, 120], "bind": { "visible": "has_preview_board" } },
+      { "type": "scene", "name": "build_up", "scene": "game:build_up_list", "values": "build_up", "position": [88, 156], "bind": { "visible": "has_build_up" } },
+      { "type": "scene", "name": "attributes", "scene": "game:weapon_board", "values": "attributes", "position": [394, 100], "bind": { "visible": "has_attributes" } },
+      { "type": "scene", "name": "actions", "scene": "game:weapon_actions", "values": "actions", "position": [112, 112], "bind": { "visible": "has_actions" } },
+      { "type": "scene", "name": "member_arrows", "scene": "game:page_arrows", "values": "member_arrows", "position": [230, 18], "bind": { "visible": "has_member_arrows" } },
+      { "type": "scene", "name": "board", "scene": "game:item_board", "values": "board", "position": [340, 120], "bind": { "visible": "has_board" } },
+      { "type": "scene", "name": "trash", "scene": "game:trash_can", "values": "trash", "position": [562, 268], "bind": { "visible": "has_board" } },
+      { "type": "scene", "name": "held", "scene": "game:held_item", "values": "held", "position": [0, 0], "bind": { "visible": "has_held" } },
+      { "type": "scene", "name": "warning", "scene": "game:weapon_warning", "values": "warning", "position": [0, 0], "bind": { "visible": "has_warning" } },
+      { "type": "game_draw", "name": "warning_message", "bind": { "draw": "warning_message", "visible": "has_warning_message" } },
+      { "type": "scene", "name": "discard", "scene": "game:weapon_prompt", "values": "discard", "position": [0, 0], "bind": { "visible": "has_discard" } },
+      { "type": "control", "name": "cursor", "position": [0, 0], "bind": { "visible": "has_cursor" }, "children": [
+          { "type": "scene", "name": "frame", "scene": "game:cursor_frame", "values": "cursor.frame" },
+          { "type": "scene", "name": "hand", "scene": "game:cursor_hand", "values": "cursor.hand" }
+        ] },
+      { "type": "control", "name": "card_cursor", "position": [205, 100], "size": [204, 201] },
+      { "type": "control", "name": "empty_cursor", "position": [216, 118], "size": [184, 152] },
+      { "type": "control", "name": "card_hand", "position": [192, 165], "size": [32, 32] },
+      { "type": "control", "name": "fitted_cursor", "position": [106, 146], "size": [110, 110] },
+      { "type": "control", "name": "confirm_box", "position": [70, 140], "size": [0, 0] },
+      { "type": "control", "name": "confirm_answers", "position": [136, 221], "size": [96, 60] },
+      { "type": "control", "name": "break_box", "position": [70, 136], "size": [0, 0] },
+      { "type": "control", "name": "break_answers", "position": [136, 243], "size": [96, 60] },
+      { "type": "control", "name": "discard_box", "position": [340, 118], "size": [0, 0] },
+      { "type": "control", "name": "discard_answers", "position": [400, 190], "size": [96, 60] }
+    ]
+  }
+}

@@ -10,7 +10,8 @@
         "position": [0, 0], "size": [212, 170], "repeat": { "over": "pages", "max": 3 }, "bind": { "picture": "sheet", "frame": "page", "modulate": "colour" } },
       { "type": "scene", "name": "status", "scene": "game:weapon_page_status", "values": "status", "bind": { "visible": "has_status" } },
       { "type": "scene", "name": "element", "scene": "game:weapon_page_element", "values": "element", "bind": { "visible": "has_element" } },
-      { "type": "scene", "name": "monster", "scene": "game:weapon_page_monster", "values": "monster", "bind": { "visible": "has_monster" } }
+      { "type": "scene", "name": "monster", "scene": "game:weapon_page_monster", "values": "monster", "bind": { "visible": "has_monster" } },
+      { "type": "control", "name": "area", "position": [12, 0], "size": [52, 32], "repeat": { "over": "tab_areas", "max": 3, "step": [56, 0] } }
     ]
   }
 }

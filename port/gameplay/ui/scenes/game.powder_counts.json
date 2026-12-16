@@ -1,0 +1,37 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:powder_counts",
+  "root": {
+    "type": "control", "name": "powder_counts", "position": [0, 0],
+    "bind": { "position": "position" },
+    "children": [
+      { "type": "scene", "name": "window", "scene": "game:help_window", "values": "window" },
+      { "type": "texture_rect", "name": "repair_icon", "expand": true, "position": [16, 14], "size": [32, 32],
+        "bind": { "picture": "repair.picture", "region": "repair.cell", "alpha": "alpha" } },
+      { "type": "control", "name": "repair_count", "position": [154, 22], "children": [
+          { "type": "control", "name": "shifted", "position": [0, 0], "bind": { "position": "shift" }, "children": [
+              { "type": "texture_rect", "name": "times", "region": [96, 88, 16, 16], "expand": true, "position": [0, 0], "size": [16, 16],
+                "bind": { "picture": "badge", "alpha": "alpha" } },
+              { "type": "control", "name": "place", "position": [38, 0], "children": [
+                  { "type": "sprite_number", "name": "count", "picture": "retail:stayframe", "digits": [0, 158, 12, 18], "overlap": 2, "position": [0, 0],
+                    "bind": { "number": "repair.count", "position": "repair.place", "alpha": "alpha" } }
+                ] }
+            ] }
+        ] },
+      { "type": "texture_rect", "name": "powerup_icon", "expand": true, "position": [16, 48], "size": [32, 32],
+        "bind": { "picture": "powerup.picture", "region": "powerup.cell", "alpha": "alpha" } },
+      { "type": "control", "name": "powerup_count", "position": [154, 56], "children": [
+          { "type": "control", "name": "shifted", "position": [0, 0], "bind": { "position": "shift" }, "children": [
+              { "type": "texture_rect", "name": "times", "region": [96, 88, 16, 16], "expand": true, "position": [0, 0], "size": [16, 16],
+                "bind": { "picture": "badge", "alpha": "alpha" } },
+              { "type": "control", "name": "place", "position": [38, 0], "children": [
+                  { "type": "sprite_number", "name": "count", "picture": "retail:stayframe", "digits": [0, 158, 12, 18], "overlap": 2, "position": [0, 0],
+                    "bind": { "number": "powerup.count", "position": "powerup.place", "alpha": "alpha" } }
+                ] }
+            ] }
+        ] },
+      { "type": "game_draw", "name": "names", "position": [54, 12], "bind": { "draw": "names" } }
+    ]
+  }
+}

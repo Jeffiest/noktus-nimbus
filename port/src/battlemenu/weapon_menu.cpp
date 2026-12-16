@@ -1,6 +1,8 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <format>
+#include <string>
 #include <vector>
 
 #include "battlemenu/internal.hpp"
@@ -167,68 +169,40 @@ void WeaponNameDrawPort(int y, int selected_only, int alpha) {
     }
 }
 
-/**
- * Draws the three-tab weapon status, element, and anti-monster board.
- */
-void DrawWeaponTagBoardPort(int x, int y, WEAPON_HAVE *weapon, int build, int weapon_no, int alpha) {
-    static ui::node::GameScreen screen("game:weapon_board");
-    screen.Values().Set("position", ui::node::Vec2{static_cast<float>(x), static_cast<float>(y)});
-    SetWeaponBoard(screen.Values(), "", weapon, build, weapon_no, alpha);
-    DrawGameScreen(screen);
+// How wide a line of the menus' letters is at a size, as the scenes' labels lay it out.
+int LineWidth(const std::string &line, float scale) {
+    ui::node::Root root;
+    root.Content().theme = ui::node::RetailTheme();
+    return static_cast<int>(ui::node::AddGameLabel(root.Content(), line, 0.0f, 0.0f, scale, ui::ColorWhite).CombinedMinimumSize().x);
 }
 
-// A weapon menu prompt as a control tree, faded together: the help box, its lines centred on one point, and any plate buttons under it.
-class ModalTree {
-public:
-    explicit ModalTree(int alpha) {
-        ui::node::Control &content = m_root.Content();
-        content.theme = ui::node::RetailTheme();
-        content.modulate.a = static_cast<float>(alpha) / 128.0f;
-        m_box = &content.Add<ui::node::Panel>();
-        m_box->Overrides().SetStyleBox("Panel", "panel", std::make_shared<ui::node::RetailWindowBox>(ui::WindowPreset::DarkTranslucent));
+int WidestLine(const std::vector<std::string> &lines, float scale) {
+    int widest = 0;
+    for (const std::string &line : lines) {
+        widest = std::max(widest, LineWidth(line, scale));
     }
+    return widest;
+}
 
-    void AddLine(const std::string &line, int y) {
-        m_lines.push_back(&ui::node::AddGameLabel(m_root.Content(), line, 0.0f, static_cast<float>(y), 0.92f, ui::ColorWhite,
-                                                  ui::node::HAlign::Center));
+void SetLines(ui::node::ScreenValues &values, const std::string &under, const std::vector<std::string> &lines) {
+    values.Set(under + "lines", static_cast<double>(lines.size()));
+    for (std::size_t i = 0; i < lines.size(); i++) {
+        values.Set(std::format("{}lines.{}.text", under, i), lines[i]);
     }
+}
 
-    int WidestLine() const {
-        int widest = 0;
-        for (const ui::node::Label *line : m_lines) {
-            widest = std::max(widest, static_cast<int>(line->CombinedMinimumSize().x));
-        }
-        return widest;
-    }
+// Where the menu's scene puts a question's box and its answers: confirm, break (a longer question) or discard.
+ui::node::Rect2 PromptPlace(std::string_view question, std::string_view piece) {
+    return WeaponMenuScreen().PlaceOf(std::format("weapon_menu/{}_{}", question, piece));
+}
 
-    void PlaceBox(int x, int y, int w, int h, int centre_x) {
-        m_box->SetPlace({static_cast<float>(x), static_cast<float>(y)}, {static_cast<float>(w), static_cast<float>(h)});
-        for (ui::node::Label *line : m_lines) {
-            line->SetPlace({static_cast<float>(centre_x), line->offsets.top}, {});
-        }
-    }
-
-    void AddPlate(std::string text, const ui::ButtonStyle &style, int x, int y) {
-        m_root.Content().Add<ui::node::PlateButton>(std::move(text), style).SetPlace({static_cast<float>(x), static_cast<float>(y)}, {0x60, 23});
-    }
-
-    void Draw() {
-        m_root.Layout();
-        ui::node::RenderCanvas canvas;
-        m_root.Draw(canvas);
-    }
-
-private:
-    ui::node::Root                 m_root;
-    ui::node::Panel               *m_box = nullptr;
-    std::vector<ui::node::Label *> m_lines;
-};
+ui::node::Vec2 Place(int x, int y) { return {static_cast<float>(x), static_cast<float>(y)}; }
 
 /**
- * Draws a weapon action confirmation prompt with YES and NO buttons.
+ * The values of a weapon action's question (game:weapon_prompt) at `under` in a screen's: a box as wide as its lines need, and YES and NO.
  */
-void DrawWeaponLeftConfirmDialog(int box_x, int box_y, int yes_x, int yes_y,
-                                 std::string_view fallback_prompt, int alpha) {
+void SetWeaponPrompt(ui::node::ScreenValues &values, const std::string &under, const ui::node::Rect2 &box, const ui::node::Rect2 &answers,
+                     std::string_view fallback_prompt) {
     std::string prompt = DecodeMesFromBuffer(CommonMenuMes1.buff, CommonMenuMes1.mes_made);
     if (prompt.empty()) {
         prompt = std::string(fallback_prompt);
@@ -239,84 +213,49 @@ void DrawWeaponLeftConfirmDialog(int box_x, int box_y, int yes_x, int yes_y,
         lines.emplace_back(prompt);
     }
 
-    constexpr int line_h = 20;
-    ModalTree     tree(alpha);
-    for (size_t i = 0; i < lines.size(); ++i) {
-        tree.AddLine(lines[i], box_y + 10 + static_cast<int>(i) * line_h);
-    }
-    const int box_w = std::clamp(tree.WidestLine() + 44, 212, 260);
-    const int box_h = 34 + static_cast<int>(lines.size() - 1) * line_h;
-    tree.PlaceBox(box_x, box_y, box_w, box_h, box_x + box_w / 2);
-
-    const ui::ButtonStyle btn_style = ui::ButtonStyle::Thin(ui::ButtonPreset::Terracotta);
-    tree.AddPlate(LocalizeText("battlemenu.quit.yes", "YES"), btn_style, yes_x, yes_y);
-    tree.AddPlate(LocalizeText("battlemenu.quit.no", "NO"), btn_style, yes_x, yes_y + 0x1C);
-    tree.Draw();
+    const int box_w = std::clamp(WidestLine(lines, 0.92f) + 44, 212, 260);
+    const int box_h = 34 + static_cast<int>(lines.size() - 1) * 20;
+    values.Set(under + "box", ui::node::Rect2{box.x, box.y, static_cast<float>(box_w), static_cast<float>(box_h)});
+    values.Set(under + "text_place", ui::node::Vec2{box.x + static_cast<float>(box_w / 2), box.y + 10.0f});
+    values.Set(under + "answers", ui::node::Vec2{answers.x, answers.y});
+    SetLines(values, under, lines);
 }
 
 /**
- * Draws a centered warning message box over the Weapon Menu.
+ * The values of a warning over the weapon menu (game:weapon_warning), in the screen's middle; false where the game's message window is to say it.
  */
-void DrawWeaponCenteredWarningModal(int alpha) {
+bool SetWeaponWarning(ui::node::ScreenValues &values, const std::string &under) {
     const std::string msg = DecodeMesFromBuffer(CommonMenuMes1.buff, CommonMenuMes1.mes_made);
     if (msg.empty()) {
-        CommonMenuMes1.auto_pos = MES_POS_CENTRE;
-        MenuTextureReload(CommonMenuMes1.tex_block);
-        CommonMenuMes1.Step();
-        CommonMenuMes1.DrawMesWin();
-        return;
+        return false;
     }
 
-    std::vector<std::string> lines = ui::WrapText(msg, 320, 0.92f);
-
-    constexpr int line_h = 22;
-    const int     box_h = 38 + static_cast<int>(lines.size() - 1) * line_h;
-    const int     box_y = (480 - box_h) / 2 - 16;
-    ModalTree     tree(alpha);
-    for (size_t i = 0; i < lines.size(); ++i) {
-        tree.AddLine(lines[i], box_y + 12 + static_cast<int>(i) * line_h);
-    }
-    const int box_w = std::clamp(tree.WidestLine() + 52, 260, 380);
-    tree.PlaceBox((640 - box_w) / 2, box_y, box_w, box_h, 320);
-    tree.Draw();
+    const std::vector<std::string> lines = ui::WrapText(msg, 320, 0.92f);
+    const int                      box_w = std::clamp(WidestLine(lines, 0.92f) + 52, 260, 380);
+    const int                      box_h = 38 + static_cast<int>(lines.size() - 1) * 22;
+    const int                      box_y = (480 - box_h) / 2 - 16;
+    values.Set(under + "box", ui::node::Rect2{static_cast<float>((640 - box_w) / 2), static_cast<float>(box_y), static_cast<float>(box_w), static_cast<float>(box_h)});
+    values.Set(under + "text_place", Place(320, box_y + 12));
+    SetLines(values, under, lines);
+    return true;
 }
 
-} // namespace
-
-void PortDrawWeaponSelectDialog(int x, int y, int alpha) {
-    const s8     shift = (BtlMenuNowLang > LANG_JAPANESE) ? 2 : 0;
-    const int    left = x + shift;
-    const int    top = y + shift;
+/**
+ * The values of the action plates (game:weapon_actions) at `under` in a screen's; false with no weapon to act on. Steps their blinking.
+ */
+bool SetWeaponActions(ui::node::ScreenValues &values, const std::string &under, int alpha) {
     WEAPON_HAVE *weapon = GetNowSelectWeaponPort();
     if (weapon == nullptr) {
-        return;
+        return false;
     }
 
     const int repair_items = GetNowItemNum(ITEM_REPAIR_POWDER, MenuItemPackPt);
     const int options = NowWeaponStatusValuePort(weapon);
 
-    constexpr int btn_w = 0x60;
-    constexpr int btn_h = 23;
-    constexpr int row_stride = 0x1A;
-
-    ui::node::Root root;
-    root.Content().theme = ui::node::RetailTheme();
-    const auto plate = [&](std::string text, const ui::ButtonStyle &style, int px, int py, int plate_alpha) -> ui::node::PlateButton & {
-        ui::node::PlateButton &added = root.Content().Add<ui::node::PlateButton>(std::move(text), style);
-        added.SetPlace({static_cast<float>(px), static_cast<float>(py)}, {static_cast<float>(btn_w), static_cast<float>(btn_h)});
-        added.modulate.a = static_cast<float>(plate_alpha) / 128.0f;
-        return added;
-    };
-
-    // While a weapon is being chosen to equip, its button shows pressed, as the game's lit EQUIP does.
-    plate(LocalizeText("weaponmenu.action.equip", "EQUIP"), ui::ButtonStyle::Thin(ui::ButtonPreset::Terracotta, 0x80), left, top + 1, alpha).lit =
-        WepMenu.state == WEP_STATE_EQUIP;
-    plate(LocalizeText("weaponmenu.action.customize", "CUSTOMIZE"), ui::ButtonStyle::Thin(ui::ButtonPreset::Terracotta, 0x80), left,
-          top + 1 + row_stride, alpha);
-
-    const int attr_x = (WepMenu.mode == WEP_MENU_ELEMENT) ? (left + 0x28) : left;
-    plate(LocalizeText("weaponmenu.action.attribute", "ATTRIBUTE"), ui::ButtonStyle::Thin(ui::ButtonPreset::Terracotta, 0x80), attr_x,
-          top + 1 + row_stride * 2, alpha);
+    values.Set(under + "alpha", static_cast<double>(MenuAlpha(alpha)));
+    // While a weapon is being chosen to equip, its plate shows pressed, as the game's lit EQUIP does; ATTRIBUTE stands out while one is.
+    values.Set(under + "equipping", WepMenu.state == WEP_STATE_EQUIP);
+    values.Set(under + "attribute", Place(WepMenu.mode == WEP_MENU_ELEMENT ? 2 + 0x28 : 2, 55));
 
     int repair_bright = 0x80;
     if (repair_items <= 0 || weapon->durability_f == static_cast<float>(weapon->durability)) {
@@ -328,50 +267,34 @@ void PortDrawWeaponSelectDialog(int x, int y, int alpha) {
         repair_bright = std::abs(static_cast<int>(50.0f * std::sin(static_cast<float>(warm_cnt) / 12.0f))) + 0x78;
         warm_cnt = (warm_cnt + 1) % 1000000;
     }
-    plate(LocalizeText("weaponmenu.action.repair", "REPAIR"), ui::ButtonStyle::Thin(ui::ButtonPreset::Terracotta, repair_bright), left,
-          top + 1 + row_stride * 3, alpha);
+    values.Set(under + "repair", static_cast<double>(MenuAlpha(repair_bright)));
 
     static int level_blink_cnt = 0;
     level_blink_cnt = (level_blink_cnt + 1) % 1000000;
 
-    int dest_y = top + 1 + row_stride * 4;
-    for (int i = 1; i <= 3; i++) {
-        int row_bright = 0x80;
-        if (i == 3) {
-            int build = 0;
-            WeaponStatusBuildUp(weapon, build);
-            const int attached = GetNowWeaponAttachNum(weapon);
-            if (build > 0 && attached == 0) {
-                row_bright += std::abs(static_cast<int>(40.0f * std::sin(static_cast<float>(level_blink_cnt) / 12.0f)));
-            }
-        }
+    int build = 0;
+    WeaponStatusBuildUp(weapon, build);
+    const bool ready = build > 0 && GetNowWeaponAttachNum(weapon) == 0;
+    const int  glow = ready ? std::abs(static_cast<int>(40.0f * std::sin(static_cast<float>(level_blink_cnt) / 12.0f))) : 0;
+    values.Set(under + "build_up_glow", static_cast<double>(MenuAlpha(0x80 + glow)));
 
-        if (options & (1 << i)) {
-            std::string      btn_label;
-            ui::ButtonPreset btn_preset = ui::ButtonPreset::AmberGold;
-            if (i == 1) {
-                btn_label = LocalizeText("weaponmenu.action.upgrade", "UPGRADE");
-                btn_preset = ui::ButtonPreset::AmberGold;
-            } else if (i == 2) {
-                btn_label = LocalizeText("weaponmenu.action.statusbreak", "STATUS BREAK");
-                btn_preset = ui::ButtonPreset::SlateBlue;
-            } else {
-                btn_label = LocalizeText("weaponmenu.action.buildup", "BUILD-UP");
-                btn_preset = ui::ButtonPreset::StoneGreen;
-            }
-            plate(btn_label, ui::ButtonStyle::Thin(btn_preset, row_bright), left, dest_y, alpha);
-            dest_y += row_stride;
+    // The three a weapon may lack, each in the next row free.
+    struct Entry {
+        const char *shown;
+        const char *place;
+    };
+    constexpr std::array<Entry, 3> kEntries = {{{"can_upgrade", "upgrade"}, {"can_break", "status_break"}, {"can_build_up", "build_up"}}};
+    int                            row = 4;
+    for (std::size_t i = 0; i < kEntries.size(); i++) {
+        const bool shown = (options & (1 << (i + 1))) != 0;
+        values.Set(under + kEntries[i].shown, shown);
+        if (shown) {
+            values.Set(under + kEntries[i].place, Place(2, 3 + 26 * row++));
         }
     }
 
-    if (WepMenu.state == WEP_STATE_SCRAP_PROMPT || WepMenu.state == WEP_STATE_SCRAP_CONFIRM) {
-        plate(LocalizeText("weaponmenu.action.discard", "DUMP"), ui::ButtonStyle::Thin(ui::ButtonPreset::Terracotta, 0x80), x + 0x64, y + 0x33,
-              0x80);
-    }
-
-    root.Layout();
-    ui::node::RenderCanvas canvas;
-    root.Draw(canvas);
+    values.Set(under + "discarding", WepMenu.state == WEP_STATE_SCRAP_PROMPT || WepMenu.state == WEP_STATE_SCRAP_CONFIRM);
+    return true;
 }
 
 namespace {
@@ -379,10 +302,6 @@ namespace {
 // The most targets the build-up list shows at once: vanilla's weapons have three at most; a pack's chart may give more,
 // and the list then scrolls.
 constexpr int kBuildUpRows = 5;
-
-// Where the build-up list draws its box, as the weapon menu places it.
-constexpr int kBuildUpX = 0x58;
-constexpr int kBuildUpY = 0x9C;
 
 // The first target the build-up list shows, kept so the list moves only when the cursor leaves it.
 int           build_up_top = 0;
@@ -405,10 +324,14 @@ int FollowBuildUpCursor(int cursor, int count) {
 
 } // namespace
 
-void PortDrawBuildUpWeaponSelect(int x, int y, int cursor) {
+/**
+ * The values of the list of what a weapon may be built up to (game:build_up_list) at `under` in a screen's, for one standing at x and y on the
+ * screen; false with no weapon.
+ */
+bool SetBuildUpList(ui::node::ScreenValues &values, const std::string &under, int x, int y, int cursor) {
     WEAPON_HAVE *weapon = GetNowSelectWeaponPort();
     if (weapon == nullptr) {
-        return;
+        return false;
     }
 
     const std::vector<WEP_BUILDUP_INFO> builds = BuildUpChoices(weapon);
@@ -423,78 +346,67 @@ void PortDrawBuildUpWeaponSelect(int x, int y, int cursor) {
         header = LocalizeText("weaponmenu.buildup.prompt", "Select weapon to build up to:");
     }
 
-    std::vector<std::string> h_lines = ui::WrapText(header, 220, 0.86f);
-    const int                header_h = std::max(1, static_cast<int>(h_lines.size())) * 20 + 14;
-    constexpr int            box_w = 252;
-    const int                box_h = header_h + shown * 0x26 + 22;
+    const std::vector<std::string> h_lines = ui::WrapText(header, 220, 0.86f);
+    const int                      header_h = std::max(1, static_cast<int>(h_lines.size())) * 20 + 14;
+    values.Set(under + "box", ui::node::Rect2{-14.0f, -12.0f, 252.0f, static_cast<float>(header_h + shown * 0x26 + 22)});
+    SetLines(values, under, h_lines);
 
-    ui::node::Root     root;
-    ui::node::Control &content = root.Content();
-    content.theme = ui::node::RetailTheme();
-    ui::node::Panel &box = content.Add<ui::node::Panel>();
-    box.Overrides().SetStyleBox("Panel", "panel", std::make_shared<ui::node::RetailWindowBox>(ui::WindowPreset::DarkTranslucent));
-    box.SetPlace({static_cast<float>(x - 14), static_cast<float>(y - 12)}, {static_cast<float>(box_w), static_cast<float>(box_h)});
-
-    for (size_t i = 0; i < h_lines.size(); ++i) {
-        ui::node::AddGameLabel(content, h_lines[i], static_cast<float>(x + 4), static_cast<float>(y + static_cast<int>(i) * 20), 0.86f,
-                               ui::ColorWhite);
+    values.Set(under + "rows_place", Place(0x10, BuildUpFirstRowY(y) - y));
+    values.Set(under + "rows", static_cast<double>(shown));
+    for (int i = 0; i < shown; i++) {
+        const int               target = build_up_top + i;
+        const WEP_BUILDUP_INFO &build = builds[static_cast<std::size_t>(target)];
+        const bool              known = build.enabled != 0 && build.weapon_no > 0;
+        const bool              selected = target == cursor;
+        const std::string       row = std::format("{}rows.{}.", under, i);
+        values.Set(row + "name", known ? DecodeItemNamePort(build.weapon_no, "???") : std::string("???"));
+        values.Set(row + "brightness", static_cast<double>(MenuAlpha(selected ? 0x88 : 0x68)));
+        values.Set(row + "chosen", selected && known);
+        values.Set(row + "other", !(selected && known));
     }
 
-    const int first_row_y = BuildUpFirstRowY(y);
-    int       row_y = first_row_y;
-    for (int i = build_up_top; i < build_up_top + shown; i++) {
-        const WEP_BUILDUP_INFO &build = builds[static_cast<std::size_t>(i)];
-        const bool              selected = (i == cursor);
-
-        std::string target_name = "???";
-        u32         text_col = ui::ColorWhite;
-        if (build.enabled != 0 && build.weapon_no > 0) {
-            target_name = DecodeItemNamePort(build.weapon_no, "???");
-            text_col = selected ? ui::ColorYellow : ui::ColorWhite;
-        }
-
-        ui::node::StoneBanner &banner = content.Add<ui::node::StoneBanner>(target_name);
-        banner.SetPlace({static_cast<float>(x + 0x10), static_cast<float>(row_y)}, {0xCC, 0x1F});
-        banner.brightness = selected ? 0x88 : 0x68;
-        banner.title_style = ui::TextStyle{
-            .color = text_col,
-            .drop_shadow = true,
-            .align = ui::Alignment::Center,
-            .scale = 0.90f,
-        };
-        row_y += 0x26;
-    }
-
-    if (count > kBuildUpRows) {
+    const bool scrolls = count > kBuildUpRows;
+    values.Set(under + "scrolls", scrolls);
+    if (scrolls) {
         build_up_bar.Update(build_up_top != previous_top);
-        ui::node::RetailScrollBar &bar = content.Add<ui::node::RetailScrollBar>(build_up_bar);
-        bar.SetPlace({static_cast<float>(x + 0xE2), static_cast<float>(first_row_y)}, {0.0f, static_cast<float>(shown * 0x26 - 7)});
-        bar.total = count;
-        bar.shown = kBuildUpRows;
-        bar.first = build_up_top;
+        values.Set(under + "scroll_bar", ui::node::ScreenStep([x, y, count, shown](ui::node::Canvas &canvas, const ui::node::Color &) {
+                       build_up_bar.Draw(canvas, x + 0xE2, BuildUpFirstRowY(y), shown * 0x26 - 7, count, kBuildUpRows, build_up_top, 0x80);
+                   }));
     }
-
-    root.Layout();
-    ui::node::RenderCanvas canvas;
-    root.Draw(canvas);
+    return true;
 }
 
-int BuildUpTargetAt(float x, float y) {
-    const int count = static_cast<int>(BuildUpChoices(GetNowSelectWeaponPort()).size());
-    const int first_row_y = BuildUpFirstRowY(kBuildUpY);
-    for (int row = 0; row < kBuildUpRows && build_up_top + row < count; row++) {
-        const int top = first_row_y + row * 0x26;
-        if (x >= kBuildUpX + 0x10 && x < kBuildUpX + 0x10 + 0xCC && y >= top && y < top + 0x1F) {
-            return build_up_top + row;
-        }
-    }
-    return -1;
-}
+} // namespace
 
 namespace {
 
-// A weapon's model in the list, at its depth: turning where it's chosen, raised as it's equipped.
-void DrawWeaponModel(CCharacter *model, float depth, bool equipped, bool selected) {
+// A weapon's model in the list, at its depth, under the menu's one light: turning where it's chosen, raised as it's equipped.
+void DrawWeaponModel(CCharacter *model, float depth, bool equipped, bool selected, int alpha) {
+    sceVu0FMATRIX light_dir;
+    sceVu0FMATRIX light_col;
+    sceVu0FVECTOR ambient;
+    MGGetPLight(light_dir, light_col);
+    MGGetAmbient(ambient);
+
+    sceVu0FVECTOR direction = {0.3f, 1.0f, 0.3f, 0.0f};
+    sceVu0FVECTOR normal;
+    sceVu0Normalize(normal, direction);
+    sceVu0FMATRIX dir = {
+        {normal[0], 0.0f, 0.0f, 0.0f},
+        {normal[1], 0.0f, 0.0f, 0.0f},
+        {normal[2], 0.0f, 0.0f, 0.0f},
+        {0.0f,      0.0f, 0.0f, 0.0f}
+    };
+    sceVu0FMATRIX col = {
+        {96.0f, 96.0f, 96.0f, 0.0f},
+        {0.0f,  0.0f,  0.0f,  0.0f},
+        {0.0f,  0.0f,  0.0f,  0.0f},
+        {0.0f,  0.0f,  0.0f,  0.0f}
+    };
+    sceVu0FVECTOR bright = {80.0f, 80.0f, 80.0f, static_cast<float>(alpha)};
+    MGSetPLight(dir, col);
+    MGSetAmbient(bright);
+
     MenuTextureReload(MenuExtendReadBlock);
     float         spin = 0.0f;
     sceVu0FVECTOR position = {depth, -1.3f, 0.0f, 1.0f};
@@ -538,102 +450,84 @@ void DrawWeaponModel(CCharacter *model, float depth, bool equipped, bool selecte
 
         model->Draw();
     }
+
+    MGSetPLight(light_dir, light_col);
+    MGSetAmbient(ambient);
 }
 
-// A weapon of the list (game:weapon_card), its card's left edge at x: its model and what's over it, or the mark of an empty place, and the board
+// The values of a weapon of the list (game:weapon_card) at `under` in a screen's, its card's left edge at x: its model and what's over it, or the mark of an empty place, and the board
 // and arrows of one being fitted. `model` is null for one whose model isn't read, which shows nothing but those.
-void DrawWeaponCard(int x, float depth, CCharacter *model, WEAPON_HAVE *weapon, CTexture *shadow, bool equipped, bool selected, int alpha) {
-    static ui::node::GameScreen screen("game:weapon_card");
-    ui::node::ScreenValues     &values = screen.Values();
-    const bool                  has_weapon = model != nullptr;
-    const bool                  fitting = WepMenu.mode == WEP_MENU_ATTACH_TAGS || WepMenu.mode == WEP_MENU_ATTACH_SOCKETS ||
+void SetWeaponCard(ui::node::ScreenValues &values, const std::string &under, int x, float depth, CCharacter *model, WEAPON_HAVE *weapon, CTexture *shadow, bool equipped, bool selected, int alpha) {
+    const bool has_weapon = model != nullptr;
+    const bool fitting = WepMenu.mode == WEP_MENU_ATTACH_TAGS || WepMenu.mode == WEP_MENU_ATTACH_SOCKETS ||
                          WepMenu.mode == WEP_MENU_ATTACH_BOARD || WepMenu.mode == WEP_MENU_ATTACH_WEAPON;
 
-    values.Set("position", ui::node::Vec2{static_cast<float>(x), 0.0f});
-    values.Set("sheet", ui::node::GamePicture(WepStatus));
-    values.Set("alpha", static_cast<double>(MenuAlpha(alpha)));
-    values.Set("has_shadow", shadow != nullptr);
-    values.Set("shadow", ui::node::GamePicture(shadow));
-    values.Set("shadow_alpha", static_cast<double>(MenuAlpha(static_cast<unsigned char>(alpha * 9 / 40))));
+    values.Set(under + "position", ui::node::Vec2{static_cast<float>(x), 0.0f});
+    values.Set(under + "sheet", ui::node::GamePicture(WepStatus));
+    values.Set(under + "alpha", static_cast<double>(MenuAlpha(alpha)));
+    values.Set(under + "has_shadow", shadow != nullptr);
+    values.Set(under + "shadow", ui::node::GamePicture(shadow));
+    values.Set(under + "shadow_alpha", static_cast<double>(MenuAlpha(static_cast<unsigned char>(alpha * 9 / 40))));
 
-    values.Set("has_weapon", has_weapon);
+    values.Set(under + "has_weapon", has_weapon);
     if (has_weapon) {
-        values.Set("model", ui::node::ScreenStep([model, depth, equipped, selected](ui::node::Canvas &, const ui::node::Color &) {
-                       DrawWeaponModel(model, depth, equipped, selected);
+        values.Set(under + "model", ui::node::ScreenStep([model, depth, equipped, selected, alpha](ui::node::Canvas &, const ui::node::Color &) {
+                       DrawWeaponModel(model, depth, equipped, selected, alpha);
                    }));
         const bool summary = !fitting;
-        values.Set("has_summary", summary);
+        values.Set(under + "has_summary", summary);
         if (summary) {
-            SetWeaponGauges(values, "gauges.", weapon, equipped, alpha);
-            values.Set("has_values", SetWeaponValues(values, "values.", weapon, alpha));
+            SetWeaponGauges(values, under + "gauges.", weapon, equipped, alpha);
+            values.Set(under + "has_values", SetWeaponValues(values, under + "values.", weapon, alpha));
         }
-        values.Set("equipped", equipped);
-        SetWeaponStars(values, "stars.", weapon, alpha);
+        values.Set(under + "equipped", equipped);
+        SetWeaponStars(values, under + "stars.", weapon, alpha);
         // The one chosen has its abilities told in the message beside it.
-        values.Set("has_options_beside", !selected);
+        values.Set(under + "has_options_beside", !selected);
         if (!selected) {
-            SetWeaponOptions(values, "options_beside.", weapon, alpha);
+            SetWeaponOptions(values, under + "options_beside.", weapon, alpha);
         }
-        values.Set("has_sockets", fitting);
+        values.Set(under + "has_sockets", fitting);
         if (fitting) {
             const float width = static_cast<float>(GetWeaponHoleNum(weapon->item_no) * 0x12 + 10) * (selected ? 1.0f : 0.75f);
-            SetWeaponSockets(values, "sockets.", static_cast<int>(static_cast<float>(x + 0x52) - width), 0xB8, weapon, alpha, {static_cast<float>(x), 0.0f});
+            SetWeaponSockets(values, under + "sockets.", static_cast<int>(static_cast<float>(x + 0x52) - width), 0xB8, weapon, alpha, {static_cast<float>(x), 0.0f});
         }
     }
 
     const bool nothing = weapon->item_no < ITEM_WEAPON_START && (!selected || WepMenu.state != WEP_STATE_STATUS_BREAK_EFFECT);
-    values.Set("has_nothing", nothing);
-    values.Set("nothing.alpha", static_cast<double>(MenuAlpha(alpha)));
+    values.Set(under + "has_nothing", nothing);
+    values.Set(under + "nothing.alpha", static_cast<double>(MenuAlpha(alpha)));
 
-    values.Set("has_board", fitting);
+    values.Set(under + "has_board", fitting);
     if (fitting) {
-        SetPageArrows(values, "arrows.", 0xE6, 0xD4);
-        values.Set("arrows.alpha", static_cast<double>(MenuAlpha(alpha)));
-        SetWeaponBoard(values, "board.", weapon, 0, 0, alpha);
+        SetPageArrows(values, under + "arrows.", 0xE6, 0xD4);
+        values.Set(under + "arrows.alpha", static_cast<double>(MenuAlpha(alpha)));
+        SetWeaponBoard(values, under + "board.", weapon, 0, 0, alpha);
     }
     const bool options = fitting || WepMenu.mode == WEP_MENU_LIST;
-    values.Set("has_options", options);
+    values.Set(under + "has_options", options);
     if (options) {
-        SetWeaponOptions(values, "options.", weapon, alpha);
+        SetWeaponOptions(values, under + "options.", weapon, alpha);
     }
 
-    DrawGameScreen(screen);
-    setbilinear(0);
 }
 
 } // namespace
 
-void PortBtlWeaponDraw(int x, float depth, int chara, int alpha) {
+namespace {
+
+// The values of the weapons of the list in view (game:weapon_menu's cards), the first at x, and the steps over them: their names, the screen's sides
+// fading, and the message of the chosen one's abilities.
+void SetWeaponCards(ui::node::ScreenValues &values, int x, float depth, int chara, int alpha) {
     const int     equipped_slot = BtlMenuStatusPt->equipped_weapon_slot[chara];
     const int     cursor = WepMenu.weapon_slot;
     sceVu0FVECTOR ref = {0.0f, 0.0f, -45.0f, 1.0f};
     sceVu0FVECTOR pos = {0.0f, 0.0f, 60.0f, 1.0f};
-    sceVu0FVECTOR ambient;
-    sceVu0FVECTOR bright;
-    sceVu0FMATRIX light_dir;
-    sceVu0FMATRIX light_col;
 
     MenuCamera.SetRef(ref);
     MenuCamera.SetPos(pos);
-    MGGetPLight(light_dir, light_col);
-    MGGetAmbient(ambient);
-    bright[0] = bright[1] = bright[2] = 80.0f;
-    sceVu0FVECTOR direction = {0.3f, 1.0f, 0.3f, 0.0f};
-    sceVu0FVECTOR normal;
-    sceVu0Normalize(normal, direction);
-    sceVu0FMATRIX dir = {
-        {normal[0], 0.0f, 0.0f, 0.0f},
-        {normal[1], 0.0f, 0.0f, 0.0f},
-        {normal[2], 0.0f, 0.0f, 0.0f},
-        {0.0f,      0.0f, 0.0f, 0.0f}
-    };
-    sceVu0FMATRIX col = {
-        {96.0f, 96.0f, 96.0f, 0.0f},
-        {0.0f,  0.0f,  0.0f,  0.0f},
-        {0.0f,  0.0f,  0.0f,  0.0f},
-        {0.0f,  0.0f,  0.0f,  0.0f}
-    };
-    MGSetPLight(dir, col);
+
+    int shown = 0;
 
     for (int i = 0; i < 10; i++, x += 0xD6, depth += 16.0f) {
         int draw_alpha = alpha;
@@ -664,9 +558,6 @@ void PortBtlWeaponDraw(int x, float depth, int chara, int alpha) {
             }
         }
 
-        bright[3] = static_cast<float>(draw_alpha);
-        MGSetAmbient(bright);
-
         if (MenuExTextureReadFlag != MENU_EX_TEX_READY) {
             continue;
         }
@@ -687,7 +578,8 @@ void PortBtlWeaponDraw(int x, float depth, int chara, int alpha) {
             }
         }
 
-        DrawWeaponCard(x, depth, frame, weapon, shadow, is_equipped != 0, is_selected != 0, draw_alpha);
+        // Four at most reach the screen, a card every 214 pixels.
+        SetWeaponCard(values, std::format("cards.{}.card.", shown++), x, depth, frame, weapon, shadow, is_equipped != 0, is_selected != 0, draw_alpha);
 
         if (frame != nullptr) {
             // The message of the chosen one's abilities beside it, out of sight for the others.
@@ -709,35 +601,262 @@ void PortBtlWeaponDraw(int x, float depth, int chara, int alpha) {
         }
     }
 
-    MGSetPLight(light_dir, light_col);
-    MGSetAmbient(ambient);
+    values.Set("cards", static_cast<double>(shown));
 
-    if (MenuExTextureReadFlag == MENU_EX_TEX_READY) {
-        const bool tags = WepMenu.mode == WEP_MENU_ATTACH_TAGS || WepMenu.mode == WEP_MENU_ATTACH_WEAPON ||
-                          WepMenu.mode == WEP_MENU_ATTACH_SOCKETS || WepMenu.mode == WEP_MENU_ATTACH_BOARD;
-        WeaponNameDrawPort(0x72, tags ? 1 : 0, alpha);
+    const bool fitting = WepMenu.mode == WEP_MENU_ATTACH_TAGS || WepMenu.mode == WEP_MENU_ATTACH_WEAPON || WepMenu.mode == WEP_MENU_ATTACH_SOCKETS ||
+                         WepMenu.mode == WEP_MENU_ATTACH_BOARD;
+    values.Set("has_names", MenuExTextureReadFlag == MENU_EX_TEX_READY);
+    values.Set("names", ui::node::ScreenStep([fitting, alpha](ui::node::Canvas &, const ui::node::Color &) { WeaponNameDrawPort(0x72, fitting ? 1 : 0, alpha); }));
+    values.Set("has_cards_fade", !fitting);
+    values.Set("cards_fade", ui::node::ScreenStep([dim = WepMenu.mode != WEP_MENU_LIST ? 1 : 0](ui::node::Canvas &, const ui::node::Color &) {
+                   FadeTexX(0, 0xCC, 0x1AE, 0xD2, const_cast<char *>("frame_image"), dim);
+               }));
+    values.Set("has_abilities", WepMenu.state != WEP_STATE_STATUS_BREAK_EFFECT);
+    values.Set("abilities", ui::node::ScreenStep([](ui::node::Canvas &, const ui::node::Color &) {
+                   MenuMes.Step();
+                   MenuMes.Draw1(MenuMes.draw_x, MenuMes.draw_y, MenuMes.alpha);
+               }));
+}
+
+} // namespace
+
+namespace {
+
+// The values of the six members' faces (game:weapon_menu's), easing towards their places either side of the one whose weapons are shown, alone
+// where one is being fitted; and the arrows beside the face while the list has the cursor, blinking outwards.
+void SetWeaponFaces(ui::node::ScreenValues &values, bool fitting, int alpha) {
+    values.Set("badge", ui::node::GamePicture(BtStatus));
+
+    for (int i = 0; i < 6; i++) {
+        const std::string at = std::format("faces.{}.", i);
+        const int         target = (SysChara[i].chara - WepMenu.chara) * 0x6E + 0x10E;
+        SysChara[i].x += (static_cast<float>(target) - SysChara[i].x) / 4.0f;
+
+        const bool shown = !fitting || i == WepMenu.chara;
+        values.Set(at + "shown", shown);
+        if (!shown) {
+            continue;
+        }
+
+        // Three faces to each column of the sheet; one not met yet is the sheet's question mark.
+        const int  face = SysChara[i].chara;
+        const bool met = i < BtlMenuStatusPt->party_size;
+        const int  u = !met ? 0x8C : face > 2 ? 0x6A : 0;
+        const int  v = !met ? 0x8C : (face % 3) * 0x6A;
+        values.Set(at + "place", Place(static_cast<int>(SysChara[i].x), 0));
+        values.Set(at + "sheet", ui::node::GamePicture(met ? MenuCharaFace : BtStatus));
+        values.Set(at + "cell", ui::node::Rect2{static_cast<float>(u), static_cast<float>(v), 106.0f, 106.0f});
+        values.Set(at + "colour", MenuGrey(alpha, alpha));
+    }
+
+    values.Set("has_faces", true);
+    values.Set("faces_fade", ui::node::ScreenStep([](ui::node::Canvas &, const ui::node::Color &) {
+                   FadeTexX(0xDC, 0x32, 0x172, 0x32, const_cast<char *>("frame_image"), 0);
+               }));
+
+    static int arrow_ct = 0;
+    const bool listing = WepMenu.mode == WEP_MENU_LIST;
+    if (!fitting && listing) {
+        arrow_ct = (arrow_ct + 1) % 1000000;
+    }
+    const int step = (arrow_ct % 30) / 10 * 2;
+    values.Set("has_list_arrows", !fitting && listing && arrow_ct % 50 < 30);
+    values.Set("list_arrows_alpha", static_cast<double>(MenuAlpha(alpha)));
+    values.Set("left_arrow", Place(-step, 0));
+    values.Set("right_arrow", Place(step, 0));
+}
+
+} // namespace
+
+ui::node::GameScreen &WeaponMenuScreen() {
+    static ui::node::GameScreen screen("game:weapon_menu");
+    return screen;
+}
+
+namespace {
+
+// A control's place in a part whose own place is given by a value, worked out from where it's to be rather than where the last tick's layout had it:
+// `path` from the weapon menu's scene, `part` the piece of it placed, at (x, y) now.
+ui::node::Rect2 PlaceFrom(const std::string &part, const std::string &path, float x, float y) {
+    ui::node::GameScreen &screen = WeaponMenuScreen();
+    const ui::node::Rect2 at = screen.PlaceOf("weapon_menu/" + part);
+    ui::node::Rect2       place = screen.PlaceOf("weapon_menu/" + part + "/" + path);
+    place.x += x - at.x;
+    place.y += y - at.y;
+    return place;
+}
+
+// The card of the weapon being fitted, whose left edge settles at 80.
+constexpr float   kFittedX = 80.0f;
+const std::string kFittedCard = "cards/0/card/weapon_card";
+
+ui::node::Rect2 WeaponAnswerPlace(const std::string &prompt, const std::string &name, std::string_view question) {
+    const ui::node::Rect2 answers = PromptPlace(question, "answers");
+    return PlaceFrom(prompt + "/weapon_prompt/answers", name, answers.x, answers.y);
+}
+
+} // namespace
+
+ui::node::Rect2 WeaponBoardRowPlace(int page, int row) {
+    std::string path;
+    switch (page) {
+        case WEP_TAG_STATUS:
+            path = row < 2 ? std::format("status/weapon_page_status/gauge_cursors/{}/cursor", row)
+                           : std::format("status/weapon_page_status/value_cursors/{}/cursor", std::min(row - 2, 3));
+            break;
+        case WEP_TAG_ELEMENT:
+            path = std::format("element/weapon_page_element/cursors/{}/cursor", std::min(row, 4));
+            break;
+        default:
+            path = std::format("monster/weapon_page_monster/{}/{}/cursor", row < 5 ? "left_cursors" : "right_cursors", row % 5);
+            break;
+    }
+    return PlaceFrom(kFittedCard, "board/weapon_board/" + path, kFittedX, 0.0f);
+}
+
+ui::node::Rect2 WeaponBoardTabPlace(int page) {
+    return PlaceFrom(kFittedCard, std::format("board/weapon_board/tab_areas/{}/area", page), kFittedX, 0.0f);
+}
+
+ui::node::Rect2 WeaponSocketPlace(int socket) {
+    const int holes = GetWeaponHoleNum(DngWepHavePt[std::clamp(static_cast<int>(WepMenu.weapon_slot), 0, 9)].item_no);
+    return PlaceFrom(kFittedCard + "/weapon/sockets/weapon_sockets", std::format("cursors/{}/cursor", std::clamp(socket, 0, 5)),
+                     kFittedX + 82.0f - static_cast<float>(holes * 0x12), 184.0f);
+}
+
+ui::node::Rect2 WeaponActionPlace(int row) {
+    return WeaponMenuScreen().PlaceOf(std::format("weapon_menu/actions/weapon_actions/areas/{}/area", std::clamp(row, 0, 6)));
+}
+
+ui::node::Rect2 WeaponElementPlace(int element) {
+    return WeaponMenuScreen().PlaceOf(
+        std::format("weapon_menu/attributes/weapon_board/element/weapon_page_element/choice_cursors/{}/cursor", std::clamp(element, 0, 4)));
+}
+
+ui::node::Rect2 BuildUpRowPlace(int row) {
+    const ui::node::Rect2 list = WeaponMenuScreen().PlaceOf("weapon_menu/build_up");
+    return PlaceFrom("build_up/build_up_list/rows", std::format("cursors/{}/cursor", std::clamp(row, 0, kBuildUpRows - 1)), list.x + 16.0f,
+                     static_cast<float>(BuildUpFirstRowY(static_cast<int>(list.y))));
+}
+
+int BuildUpTargetAt(float x, float y) {
+    const int count = static_cast<int>(BuildUpChoices(GetNowSelectWeaponPort()).size());
+    for (int row = 0; row < kBuildUpRows && build_up_top + row < count; row++) {
+        // The banner the cursor frames, not the frame about it.
+        const ui::node::Rect2 frame = BuildUpRowPlace(row);
+        if (x >= frame.x + 2.0f && x < frame.x + 2.0f + 0xCC && y >= frame.y + 8.0f && y < frame.y + 8.0f + 0x1F) {
+            return build_up_top + row;
+        }
+    }
+    return -1;
+}
+
+namespace {
+
+// Which row of the action plates the cursor is on: the first four are always there, the others in the rows free.
+int WeaponActionRow() {
+    const int cursor = WepMenu.board.cursor;
+    if (cursor < WEP_ACTION_LEVELUP) {
+        return cursor;
+    }
+    const int options = NowWeaponStatusValuePort(&DngWepHavePt[static_cast<int>(WepMenu.weapon_slot)]);
+    int       row = 3;
+    for (int i = 4; cursor >= i; i++) {
+        if (options & (1 << (i - 3))) {
+            row++;
+        }
+    }
+    return row;
+}
+
+// What the weapon menu's cursor frames, from its scene.
+ui::node::Rect2 WeaponMenuCursorPlace() {
+    ui::node::GameScreen &screen = WeaponMenuScreen();
+    const PERSONAL_BOARD &board = WepMenu.board;
+    const bool            no = board.cursor != 0;
+
+    if (WepMenu.state == WEP_STATE_SCRAP_PROMPT) {
+        return screen.PlaceOf("weapon_menu/actions/weapon_actions/discard_cursor");
+    }
+    if (WepMenu.state == WEP_STATE_SCRAP_CONFIRM) {
+        return WeaponAnswerPlace("discard", WepMenu.confirm[0] != 0 ? "discard_no_cursor" : "discard_yes_cursor", "discard");
     }
 
     switch (WepMenu.mode) {
-        case WEP_MENU_ATTACH_TAGS:
-        case WEP_MENU_ATTACH_SOCKETS:
-        case WEP_MENU_ATTACH_BOARD:
+        case WEP_MENU_ACTION:
+            return screen.PlaceOf(std::format("weapon_menu/actions/weapon_actions/cursors/{}/cursor", std::clamp(WeaponActionRow(), 0, 6)));
+        case WEP_MENU_ELEMENT:
+            return WeaponElementPlace(WepMenu.element);
+        case WEP_MENU_LEVELUP_CONFIRM:
+        case WEP_MENU_BUILDUP_CONFIRM:
+            return WeaponAnswerPlace("prompt", no ? "no_cursor" : "yes_cursor", "confirm");
+        case WEP_MENU_STATUS_BREAK_CONFIRM:
+            return WeaponAnswerPlace("prompt", no ? "no_cursor" : "yes_cursor", "break");
+        case WEP_MENU_BUILDUP_SELECT:
+        case WEP_MENU_BUILDUP_PREVIEW:
+            // The list scrolls past five targets: the row as shown.
+            return BuildUpRowPlace(board.cursor - FollowBuildUpCursor(board.cursor, static_cast<int>(BuildUpChoices(GetNowSelectWeaponPort()).size())));
         case WEP_MENU_ATTACH_WEAPON:
-            break;
-        default: {
-            const int dim = (WepMenu.mode != WEP_MENU_LIST) ? 1 : 0;
-            FadeTexX(0, 0xCC, 0x1AE, 0xD2, const_cast<char *>("frame_image"), dim);
-            break;
+            return screen.PlaceOf("weapon_menu/fitted_cursor");
+        case WEP_MENU_ATTACH_SOCKETS:
+            return WeaponSocketPlace(board.cursor);
+        case WEP_MENU_ATTACH_BOARD: {
+            if (board.cursor_area == PERSONAL_BOARD_AREA_TRASH) {
+                return screen.PlaceOf("weapon_menu/trash/trash_can/attachment_cursor");
+            }
+            ui::node::Rect2       place = screen.PlaceOf("weapon_menu/board/item_board/attachment_cursor");
+            const ui::node::Rect2 cells = screen.PlaceOf("weapon_menu/board/item_board/cell_area");
+            place.x += static_cast<float>(board.cursor % 5) * (cells.w / 5.0f);
+            place.y += static_cast<float>((board.cursor - board.top_row * 5) / 5) * (cells.h / 4.0f);
+            return place;
         }
-    }
-
-    if (WepMenu.state != WEP_STATE_STATUS_BREAK_EFFECT) {
-        MenuMes.Step();
-        MenuMes.Draw1(MenuMes.draw_x, MenuMes.draw_y, MenuMes.alpha);
+        case WEP_MENU_ATTACH_TAGS:
+            return WeaponBoardRowPlace(WepMenu.tag_page, WepMenu.tag_row);
+        default:
+            return screen.PlaceOf("weapon_menu/card_cursor");
     }
 }
 
+// Where the hand points at what it frames from: how far in from its top left, by what that is.
+ui::node::Vec2 WeaponMenuHandPlace(const ui::node::Rect2 &frame) {
+    const auto from = [&](float x, float y) { return ui::node::Vec2{frame.x + x, frame.y + y}; };
+
+    if (WepMenu.state == WEP_STATE_SCRAP_PROMPT || WepMenu.state == WEP_STATE_SCRAP_CONFIRM) {
+        return from(-25.0f, 4.0f);
+    }
+
+    switch (WepMenu.mode) {
+        case WEP_MENU_ACTION:
+            return from(-25.0f, 6.0f);
+        case WEP_MENU_ELEMENT:
+            return from(-26.0f, 6.0f);
+        case WEP_MENU_LEVELUP_CONFIRM:
+        case WEP_MENU_BUILDUP_CONFIRM:
+        case WEP_MENU_STATUS_BREAK_CONFIRM:
+            return from(-24.0f, 6.0f);
+        case WEP_MENU_BUILDUP_SELECT:
+        case WEP_MENU_BUILDUP_PREVIEW:
+            return from(-24.0f, 8.0f);
+        case WEP_MENU_ATTACH_WEAPON:
+            return from(-18.0f, 24.0f);
+        case WEP_MENU_ATTACH_SOCKETS:
+        case WEP_MENU_ATTACH_BOARD:
+            return from(-12.0f, 8.0f);
+        case WEP_MENU_ATTACH_TAGS:
+            return from(-28.0f, 6.0f);
+        default: {
+            const ui::node::Rect2 hand = WeaponMenuScreen().PlaceOf("weapon_menu/card_hand");
+            return {hand.x, hand.y};
+        }
+    }
+}
+
+} // namespace
+
 void PortWeaponMenuDraw() {
+    ui::node::GameScreen   &screen = WeaponMenuScreen();
+    ui::node::ScreenValues &values = screen.Values();
+
     RefreshBtlMenuTextures();
     int alpha = 0x80;
 
@@ -747,73 +866,9 @@ void PortWeaponMenuDraw() {
         alpha = std::max(0, 0x80 - WepMenu.counter * 9);
     }
 
-    int attach_mode = 0;
-    switch (WepMenu.mode) {
-        case WEP_MENU_ATTACH_WEAPON:
-        case WEP_MENU_ATTACH_SOCKETS:
-        case WEP_MENU_ATTACH_BOARD:
-        case WEP_MENU_ATTACH_TAGS:
-            attach_mode = 1;
-            [[fallthrough]];
-        case WEP_MENU_LIST:
-        case WEP_MENU_ACTION:
-        case WEP_MENU_ELEMENT:
-        case WEP_MENU_LEVELUP_CONFIRM:
-        case WEP_MENU_STATUS_BREAK_CONFIRM:
-        case WEP_MENU_BUILDUP_SELECT:
-        case WEP_MENU_BUILDUP_CONFIRM:
-        case WEP_MENU_BUILDUP_PREVIEW:
-            for (int i = 0; i < 6; i++) {
-                const int target = (SysChara[i].chara - WepMenu.chara) * 0x6E + 0x10E;
-                SysChara[i].x += (static_cast<float>(target) - SysChara[i].x) / 4.0f;
-
-                if (attach_mode == 0 || i == WepMenu.chara) {
-                    CTexture *face = MenuCharaFace;
-                    int       face_u = 0;
-                    const int face_char = SysChara[i].chara;
-                    int       face_v = face_char * 0x6A;
-
-                    if (face_char > 2) {
-                        face_u = 0x6A;
-                        face_v = (face_char - 3) * 0x6A;
-                    }
-                    if (BtlMenuStatusPt->party_size <= i) {
-                        face = BtStatus;
-                        face_v = 0x8C;
-                        face_u = 0x8C;
-                    }
-
-                    DrawMenuTree([&](ui::node::Control &parent) {
-                        AddMenuSpriteColoured(parent, face, CRect_i_(SysChara[i].x, 0xE, 0x64, 0x64), CRect_i_(face_u, face_v, 0x6A, 0x6A), alpha, alpha,
-                                              alpha, alpha);
-                    });
-                }
-            }
-
-            FadeTexX(0xDC, 0x32, 0x172, 0x32, const_cast<char *>("frame_image"), 0);
-
-            if (attach_mode == 0) {
-                static int arrow_ct = 0;
-                int        arrow_alpha = alpha;
-                if (WepMenu.mode == WEP_MENU_LIST) {
-                    arrow_ct = (arrow_ct + 1) % 1000000;
-                } else {
-                    arrow_alpha = 0;
-                }
-                if (arrow_ct % 50 < 30) {
-                    const int step = (arrow_ct % 30) / 10 * 2;
-                    CRect_i_  arrow(0x60, 0x68, 10, 0x18);
-                    DrawMenuTree([&](ui::node::Control &parent) {
-                        AddMenuSprite(parent, BtStatus, CRect_i_(0x102 - step, 0x48, arrow.width, arrow.height), arrow).modulate.a = MenuAlpha(arrow_alpha);
-                        arrow.x += arrow.width;
-                        AddMenuSprite(parent, BtStatus, CRect_i_(step + 0x174, 0x48, arrow.width, arrow.height), arrow).modulate.a = MenuAlpha(arrow_alpha);
-                    });
-                }
-            }
-            break;
-        default:
-            break;
-    }
+    const bool fitting = WepMenu.mode == WEP_MENU_ATTACH_WEAPON || WepMenu.mode == WEP_MENU_ATTACH_SOCKETS || WepMenu.mode == WEP_MENU_ATTACH_BOARD ||
+                         WepMenu.mode == WEP_MENU_ATTACH_TAGS;
+    SetWeaponFaces(values, fitting, alpha);
 
     int   target_x = 0;
     float target_depth = 0.0f;
@@ -837,66 +892,77 @@ void PortWeaponMenuDraw() {
     }
     weapon_alpha = std::clamp(weapon_alpha, 0, 0x80);
 
-    BtlWeaponDraw(static_cast<int>(WeaponPos), WepPolyPos, WepMenu.chara, weapon_alpha);
+    SetWeaponCards(values, static_cast<int>(WeaponPos), WepPolyPos, WepMenu.chara, weapon_alpha);
 
-    if (attach_mode == 0) {
-        constexpr u8 repair_x[7] = {78, 78, 78, 26, 64, 64, 66};
-        RepairAndLevelUpDraw(repair_x[BtlMenuNowLang], 0x164, alpha);
+    values.Set("has_powders", !fitting);
+    if (!fitting) {
+        // Where its names stand from the window, wherever the language's width has that.
+        const ui::node::Rect2 window = screen.PlaceOf("weapon_menu/powders/powder_counts");
+        const ui::node::Rect2 names = screen.PlaceOf("weapon_menu/powders/powder_counts/names");
+        const ui::node::Rect2 powders = screen.PlaceOf("weapon_menu/powders");
+        SetPowderCounts(values, "powders.", {powders.x + names.x - window.x, powders.y + names.y - window.y}, alpha);
     }
 
-    constexpr int dialog_pos = 0x70;
+    // What the mode shows over the weapons.
+    const int mode = WepMenu.mode;
+    values.Set("has_prompt", mode == WEP_MENU_LEVELUP_CONFIRM || mode == WEP_MENU_BUILDUP_CONFIRM || mode == WEP_MENU_STATUS_BREAK_CONFIRM);
+    values.Set("has_preview", mode == WEP_MENU_BUILDUP_PREVIEW);
+    values.Set("has_preview_board", false);
+    values.Set("has_build_up", false);
+    values.Set("has_attributes", mode == WEP_MENU_ELEMENT);
+    values.Set("has_actions", false);
+    values.Set("has_member_arrows", mode == WEP_MENU_LIST && BtlMenuStatusPt->party_size > 1);
+    values.Set("has_board", fitting);
+    values.Set("has_held", false);
 
-    switch (WepMenu.mode) {
+    switch (mode) {
         case WEP_MENU_LEVELUP_CONFIRM:
-            DrawWeaponLeftConfirmDialog(0x46, 0x8C, 0x88, 0xDD,
-                                        LocalizeText("weaponmenu.upgrade.confirm", "Upgrade. Confirm?"), 0x80);
+            SetWeaponPrompt(values, "prompt.", PromptPlace("confirm", "box"), PromptPlace("confirm", "answers"), LocalizeText("weaponmenu.upgrade.confirm", "Upgrade. Confirm?"));
             break;
         case WEP_MENU_BUILDUP_CONFIRM:
-            DrawWeaponLeftConfirmDialog(0x46, 0x8C, 0x88, 0xDD,
-                                        LocalizeText("weaponmenu.buildup.confirm", "Build-up. Confirm?"), 0x80);
+            SetWeaponPrompt(values, "prompt.", PromptPlace("confirm", "box"), PromptPlace("confirm", "answers"), LocalizeText("weaponmenu.buildup.confirm", "Build-up. Confirm?"));
             break;
         case WEP_MENU_STATUS_BREAK_CONFIRM:
-            DrawWeaponLeftConfirmDialog(0x46, 0x88, 0x88, 0xF3,
-                                        LocalizeText("weaponmenu.break.confirm", "Status break this weapon?\nWeapon disappears."), 0x80);
+            SetWeaponPrompt(values, "prompt.", PromptPlace("break", "box"), PromptPlace("break", "answers"), LocalizeText("weaponmenu.break.confirm", "Status break this weapon?\nWeapon disappears."));
             break;
         case WEP_MENU_BUILDUP_PREVIEW:
-            AllFadeForMenu(0x40);
-            MenuTextureReload(BtlMenuReadBlock);
-            DrawBtlMenuLRCursor(0x158, 0x6E, 0xD4, alpha);
+            values.Set("dim.colour", ui::node::Color{0.0f, 0.0f, 0.0f, MenuAlpha(0x40)});
+            SetPageArrows(values, "preview_arrows.", static_cast<int>(screen.PlaceOf("weapon_menu/preview_arrows").y), 0xD4);
+            values.Set("preview_arrows.alpha", static_cast<double>(MenuAlpha(alpha)));
             if (const std::vector<WEP_BUILDUP_INFO> builds = BuildUpChoices(GetNowSelectWeaponPort());
                 WepMenu.board.cursor >= 0 && WepMenu.board.cursor < static_cast<int>(builds.size())) {
-                DrawWeaponTagBoardPort(0x16C, 0x78, GetNowSelectWeaponPort(), 1, builds[static_cast<std::size_t>(WepMenu.board.cursor)].weapon_no, 0x80);
+                values.Set("has_preview_board", true);
+                SetWeaponBoard(values, "preview.", GetNowSelectWeaponPort(), 1, builds[static_cast<std::size_t>(WepMenu.board.cursor)].weapon_no, 0x80);
             }
             [[fallthrough]];
-        case WEP_MENU_BUILDUP_SELECT:
-            DrawBuildUpWeaponSelect(kBuildUpX, kBuildUpY, WepMenu.board.cursor);
+        case WEP_MENU_BUILDUP_SELECT: {
+            const ui::node::Rect2 list_at = screen.PlaceOf("weapon_menu/build_up");
+            values.Set("has_build_up", SetBuildUpList(values, "build_up.", static_cast<int>(list_at.x), static_cast<int>(list_at.y), WepMenu.board.cursor));
             break;
+        }
         case WEP_MENU_ELEMENT:
-            DrawWeaponTagBoardPort(0x18A, 0x64, GetNowSelectWeaponPort(), 0, 0, 0x80);
+            SetWeaponBoard(values, "attributes.", GetNowSelectWeaponPort(), 0, 0, 0x80);
             [[fallthrough]];
         case WEP_MENU_ACTION:
-            if (GetNowSelectWeaponPort() != nullptr) {
-                DrawWeaponSelectDialog(dialog_pos, dialog_pos, weapon_alpha);
-            }
+            values.Set("has_actions", SetWeaponActions(values, "actions.", weapon_alpha));
             break;
         case WEP_MENU_LIST:
-            if (BtlMenuStatusPt->party_size > 1) {
-                MenuTextureReload(BtlMenuReadBlock);
-                DrawBtlMenuLRCursor(0xE6, 0x12, 0x96, alpha);
-            }
+            SetPageArrows(values, "member_arrows.", static_cast<int>(screen.PlaceOf("weapon_menu/member_arrows").y), 0x96);
+            values.Set("member_arrows.alpha", static_cast<double>(MenuAlpha(alpha)));
             break;
         case WEP_MENU_ATTACH_WEAPON:
         case WEP_MENU_ATTACH_SOCKETS:
         case WEP_MENU_ATTACH_BOARD:
-        case WEP_MENU_ATTACH_TAGS:
-            MenuTextureReload(BtlMenuReadBlock);
-            DrawPersonalBoard(0x154, 0x78, WepMenu.board.page, alpha, 0);
-            CommonTrushDraw(0x232, 0x10C, alpha);
+        case WEP_MENU_ATTACH_TAGS: {
+            const ui::node::Rect2 board_at = screen.PlaceOf("weapon_menu/board");
+            SetPersonalBoard(values, "board.", static_cast<int>(board_at.x), static_cast<int>(board_at.y), WepMenu.board.page, alpha);
+            SetCommonTrush(values, "trash.");
+            values.Set("trash.alpha", static_cast<double>(MenuAlpha(alpha)));
             if (BtlHaveItemPt->item_no >= ITEM_ATTACH_START) {
-                MenuTextureReload(MenuShadowReadBlock);
-                DrawMenuVibeItem(static_cast<int>(SysCur[0]), static_cast<int>(SysCur[1]), 2, -0xC, 0x80);
+                values.Set("has_held", SetHeldItem(values, "held.", static_cast<int>(SysCur[0]), static_cast<int>(SysCur[1]), 2, -0xC));
             }
             break;
+        }
         default:
             break;
     }
@@ -904,161 +970,20 @@ void PortWeaponMenuDraw() {
     const int slot = std::clamp(static_cast<int>(WepMenu.weapon_slot), 0, 9);
     WepMenu.weapon_slot = static_cast<s8>(slot);
 
-    const int holes = GetWeaponHoleNum(DngWepHavePt[slot].item_no);
-    s16       cursor_pos[12][2] = {
-        {0xC0,  0xA5},
-        {0x50,  0   },
-        {0x16E, 0   },
-        {0x68,  0   },
-        {0x68,  0   },
-        {0x4E,  0   },
-        {0x68,  0   },
-        {0x4E,  0   },
-        {0x58,  0xAA},
-        {0,     0xB8},
-        {0,     0   },
-        {0,     0   }
-    };
-    const s16 row = static_cast<s16>(WepMenu.board.cursor * 0x1A);
-    cursor_pos[1][1] = dialog_pos + row;
-    cursor_pos[2][1] = static_cast<s16>(WepMenu.element) * 0x18 + 0x86;
-    const s16 dialog_y = row + 0xDC;
-    cursor_pos[3][1] = dialog_y;
-    cursor_pos[4][1] = row + 0xF2;
-    // The list scrolls past five targets (PortDrawBuildUpWeaponSelect): the cursor points at the row as shown.
-    const bool listing = WepMenu.mode == WEP_MENU_BUILDUP_SELECT || WepMenu.mode == WEP_MENU_BUILDUP_PREVIEW;
-    const int  shown_top = listing ? FollowBuildUpCursor(WepMenu.board.cursor, static_cast<int>(BuildUpChoices(GetNowSelectWeaponPort()).size())) : 0;
-    const s16 build_y = CommonMenuMes1.char_height + static_cast<s16>((WepMenu.board.cursor - shown_top) * 0x26 + 0xBA);
-    cursor_pos[5][1] = build_y;
-    cursor_pos[6][1] = dialog_y;
-    cursor_pos[7][1] = build_y;
-    cursor_pos[9][0] = (0x90 - holes * 0x12) + static_cast<s16>(WepMenu.board.cursor * 0x2A);
+    // What the cursor frames, and the hand pointing at it from its left.
+    WEAPON_HAVE   *chosen = GetNowSelectWeaponPort();
+    ui::node::Rect2 frame = WeaponMenuCursorPlace();
+    ui::node::Vec2  hand = WeaponMenuHandPlace(frame);
 
-    int cursor_x = cursor_pos[WepMenu.mode][0];
-    int cursor_y = cursor_pos[WepMenu.mode][1];
-
-    if (WepMenu.state == WEP_STATE_SCRAP_PROMPT) {
-        cursor_x = 0xB4;
-        cursor_y = dialog_pos + 0x2E;
-    }
-    if (WepMenu.state == WEP_STATE_SCRAP_CONFIRM) {
-        cursor_x = 0x171;
-        cursor_y = static_cast<int>(WepMenu.confirm[0]) * 0x1A + 0xBE;
+    // An empty place's own frame, but where the cursor is on something else.
+    const bool elsewhere = WepMenu.state == WEP_STATE_SCRAP_PROMPT || WepMenu.state == WEP_STATE_SCRAP_CONFIRM || WepMenu.mode == WEP_MENU_ATTACH_BOARD ||
+                           WepMenu.mode == WEP_MENU_ATTACH_TAGS;
+    if (chosen != nullptr && chosen->item_no < ITEM_WEAPON_START && !elsewhere) {
+        frame = screen.PlaceOf("weapon_menu/empty_cursor");
     }
 
-    RECT frames[12] = {
-        {0xCD, 0x64, 0xCC, 0xC9},
-        {0,    0,    0x60, 0x18},
-        {0,    0,    0xC4, 0x18},
-        {0,    0,    0x60, 0x18},
-        {0,    0,    0x60, 0x18},
-        {0,    0,    0xC0, 0x20},
-        {0,    0,    0x60, 0x18},
-        {0,    0,    0xC0, 0x20},
-        {0,    0,    0x6E, 0x6E},
-        {0,    0,    0x28, 0x28},
-        {0,    0,    0x26, 0x26},
-        {0xD8, 0x76, 0xB8, 0x98}
-    };
-    frames[1].x = cursor_x + 0x19;
-    frames[1].y = cursor_y - 6;
-    frames[2].x = cursor_x + 0x1A;
-    frames[2].y = cursor_y - 6;
-    frames[3].x = cursor_x + 0x18;
-    frames[3].y = cursor_y - 6;
-    frames[4].x = cursor_x + 0x18;
-    frames[4].y = cursor_y - 6;
-    frames[5].x = cursor_x + 0x18;
-    frames[5].y = cursor_y - 8;
-    frames[6].x = cursor_x + 0x18;
-    frames[6].y = cursor_y - 6;
-    frames[7].x = cursor_x + 0x18;
-    frames[7].y = cursor_y - 8;
-    frames[8].x = cursor_x + 0x12;
-    frames[8].y = cursor_y - 0x18;
-    frames[9].x = cursor_x + 0xC;
-    frames[9].y = cursor_y - 8;
-    frames[10].x = cursor_x + 0xC;
-    frames[10].y = cursor_y - 8;
-
-    RECT         frame = frames[WepMenu.mode];
-    WEAPON_HAVE *selected = GetNowSelectWeaponPort();
-    if (selected != nullptr && selected->item_no < ITEM_WEAPON_START) {
-        frame = frames[11];
-    }
-
-    if (WepMenu.state == WEP_STATE_SCRAP_PROMPT) {
-        frame.x = cursor_x + 0x19;
-        frame.y = cursor_y - 4;
-        frame.width = 0x60;
-        frame.height = 0x18;
-    } else if (WepMenu.state == WEP_STATE_SCRAP_CONFIRM) {
-        frame.x = 0x190 - 6;
-        frame.y = cursor_y - 4;
-        frame.width = 0x60;
-        frame.height = 0x18;
-    }
-
-    switch (WepMenu.mode) {
-        case WEP_MENU_ACTION:
-            if (WepMenu.board.cursor >= WEP_ACTION_LEVELUP &&
-                WepMenu.state != WEP_STATE_SCRAP_PROMPT &&
-                WepMenu.state != WEP_STATE_SCRAP_CONFIRM) {
-                int       offset_y = 0;
-                const int options = NowWeaponStatusValuePort(&DngWepHavePt[static_cast<int>(WepMenu.weapon_slot)]);
-                for (int i = 4; WepMenu.board.cursor >= i; i++) {
-                    if (options & (1 << (i - 3))) {
-                        offset_y += 0x1A;
-                    }
-                }
-                cursor_y = dialog_pos + 0x4E + offset_y;
-                frame.y = cursor_y - 6;
-            }
-            break;
-        case WEP_MENU_ATTACH_BOARD:
-            if (WepMenu.board.cursor_area == PERSONAL_BOARD_AREA_CELLS) {
-                int cell = WepMenu.board.cursor;
-                cursor_x = (cell % 5) * 0x28 + 0x154;
-                cell -= WepMenu.board.top_row * 5;
-                cursor_y = (cell / 5) * 0x28 + 0x7E;
-            } else if (WepMenu.board.cursor_area == PERSONAL_BOARD_AREA_TRASH) {
-                cursor_x = 0x220;
-                cursor_y = 0x110;
-            }
-            frame.x = cursor_x + 0xC;
-            frame.y = cursor_y - 8;
-            frame.height = 0x26;
-            frame.width = 0x26;
-            break;
-        case WEP_MENU_ATTACH_TAGS: {
-            const int sel = WepMenu.tag_row;
-            if (WepMenu.tag_page == WEP_TAG_STATUS) {
-                if (sel < 2) {
-                    cursor_x = 0x24;
-                    cursor_y = sel * 0x14 + 0x114;
-                    frame.width = 0xCA;
-                } else {
-                    cursor_x = 0x2A;
-                    cursor_y = (sel - 2) * 0x10 + 0x148;
-                    frame.width = 0xC4;
-                }
-            } else if (WepMenu.tag_page == WEP_TAG_ELEMENT) {
-                cursor_x = 0x2A;
-                cursor_y = sel * 0x18 + 0x112;
-                frame.width = 0xC4;
-            } else if (WepMenu.tag_page == WEP_TAG_VS_MONSTER) {
-                cursor_x = (sel / 5) * 0x68 + 0x28;
-                cursor_y = (sel % 5) * 0x18 + 0x112;
-                frame.width = 0x66;
-            }
-            frame.x = cursor_x + 0x1C;
-            frame.y = cursor_y - 6;
-            frame.height = 0x18;
-            break;
-        }
-        default:
-            break;
-    }
+    int cursor_x = static_cast<int>(hand.x);
+    int cursor_y = static_cast<int>(hand.y);
 
     DNG_CONSUMABLE *consumables = BtlMenuStatusPt->consumable_items;
     int             cursor_alpha = 0x40;
@@ -1078,6 +1003,11 @@ void PortWeaponMenuDraw() {
     SysCur[0] += (static_cast<float>(cursor_x) - SysCur[0]) / 4.0f;
     SysCur[1] += (static_cast<float>(cursor_y) - SysCur[1]) / 4.0f;
 
+    values.Set("has_warning", false);
+    values.Set("has_warning_message", false);
+    values.Set("has_discard", WepMenu.state == WEP_STATE_SCRAP_CONFIRM);
+    values.Set("has_cursor", false);
+
     switch (WepMenu.state) {
         case WEP_STATE_OPEN:
         case WEP_STATE_CLOSE:
@@ -1087,27 +1017,35 @@ void PortWeaponMenuDraw() {
         case WEP_STATE_BUILDUP_EFFECT:
         case WEP_STATE_REPAIR_EFFECT:
             CommonMenuMes1.auto_pos = MES_POS_NONE;
-            return;
+            break;
         case WEP_STATE_WARNING:
-        case WEP_STATE_SCRAP_REFUSED:
-            DrawWeaponCenteredWarningModal(0x80);
-            return;
+        case WEP_STATE_SCRAP_REFUSED: {
+            const bool framed = SetWeaponWarning(values, "warning.");
+            values.Set("has_warning", framed);
+            values.Set("has_warning_message", !framed);
+            values.Set("warning_message", ui::node::ScreenStep([](ui::node::Canvas &, const ui::node::Color &) {
+                           CommonMenuMes1.auto_pos = MES_POS_CENTRE;
+                           MenuTextureReload(CommonMenuMes1.tex_block);
+                           CommonMenuMes1.Step();
+                           CommonMenuMes1.DrawMesWin();
+                       }));
+            break;
+        }
         default: {
-            const int shadow = (WepMenu.mode == WEP_MENU_LIST) ? 1 : 0;
-
             if (WepMenu.state == WEP_STATE_SCRAP_CONFIRM) {
-                DrawWeaponLeftConfirmDialog(0x154, 0x76, 0x190, 0xBE,
-                                            LocalizeText("weaponmenu.discard.confirm", "Throw away this weapon?"), 0x80);
+                SetWeaponPrompt(values, "discard.", PromptPlace("discard", "box"), PromptPlace("discard", "answers"), LocalizeText("weaponmenu.discard.confirm", "Throw away this weapon?"));
             }
 
-            setbilinear(0);
-            MenuTextureReload(BtlMenuReadBlock);
-            DrawMenuWaku(frame.x, frame.y, frame.width, frame.height, shadow, StayTex, 0x80);
-            const int big = (cursor_alpha >= 0x80) ? 0 : 1;
-            DrawMenuObjectVibe(static_cast<int>(SysCur[0]), static_cast<int>(SysCur[1]), big, cursor_alpha);
-            return;
+            values.Set("has_cursor", true);
+            SetCursorFrame(values, "cursor.frame.", frame.x, frame.y, static_cast<int>(frame.w), static_cast<int>(frame.h),
+                           WepMenu.mode == WEP_MENU_LIST ? 1 : 0, StayTex, 0x80);
+            SetCursorHand(values, "cursor.hand.", static_cast<int>(SysCur[0]), static_cast<int>(SysCur[1]), cursor_alpha >= 0x80 ? 0 : 1, cursor_alpha);
+            break;
         }
     }
+
+    DrawGameScreen(screen);
+    setbilinear(0);
 }
 
 } // namespace dc::battlemenu

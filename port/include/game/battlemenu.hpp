@@ -586,16 +586,6 @@ s32 GetWeaponNamePutX(int center_x, int width);
 void DrawBtlMenuLRCursor(int x, int y, int width, int alpha);
 
 /**
- * Draws the weapon page for one party member, sliding between their weapons.
- */
-void BtlWeaponDraw(int x, float depth, int chara, int alpha);
-
-/**
- * Draws the dialog that offers to repair, build up or scrap the selected weapon.
- */
-void DrawWeaponSelectDialog(int x, int y, int alpha);
-
-/**
  * Initializes the Battle Menu weapon selection page for the given character.
  */
 void Btl_InitWeaponSelect(int mode, int chara);
@@ -614,16 +604,6 @@ void WeaponMenuAttachModeKey();
  * Moves the cursor down the tags of the open attachment page.
  */
 void WeaponMenuTagKey();
-
-/**
- * Draws the repair and build-up dialog with the counts of the items it needs.
- */
-void RepairAndLevelUpDraw(int x, int y, int alpha);
-
-/**
- * Draws the list of weapons the selected one may be built up into.
- */
-void DrawBuildUpWeaponSelect(int x, int y, int cursor);
 
 /**
  * Draws the weapon page and whichever dialog is open over it.

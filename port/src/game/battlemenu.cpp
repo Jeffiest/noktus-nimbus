@@ -2080,10 +2080,6 @@ void SetWeaponBoard(ui::node::ScreenValues &values, const std::string &under, WE
     }
 }
 
-void BtlWeaponDraw(int x, float depth, int chara, int alpha) {
-    PortBtlWeaponDraw(x, depth, chara, alpha);
-}
-
 namespace {
 
 /**
@@ -2182,10 +2178,6 @@ int WeaponMenuCheckEnableSetElem(WEAPON_HAVE *weapon, WEAPON_HAVE *attachment, i
 }
 
 } // namespace
-
-void DrawWeaponSelectDialog(int x, int y, int alpha) {
-    PortDrawWeaponSelectDialog(x, y, alpha);
-}
 
 /**
  * Opens the weapon page in one of its modes and puts the cursor where it was left.
@@ -4165,50 +4157,25 @@ void WeaponMenuAttachKey() {
 
 } // namespace
 
-void RepairAndLevelUpDraw(int x, int y, int alpha) {
-    int u = 0;
-    int v = 0;
+namespace {
 
-    float widths[7] = {10.7f, 10.7f, 10.7f, 15.3f, 11.8f, 12.2f, 12.3f};
-    DrawMenuTree([&](ui::node::Control &parent) {
-        AddMenuHelpWin(parent, x - 10, y, widths[BtlMenuNowLang], 2.2f, alpha);
-        int row_y = y + 0xE;
-        AddMenuReload(parent, BtlMenuReadBlock);
-        u8 items[2] = {ITEM_REPAIR_POWDER, ITEM_POWERUP_POWDER};
-        u8 shift[7] = {0, 0, 0, 58, 8, 22, 22};
-
-        for (int item_no : items) {
-            int       count = GetNowItemNum(item_no, MenuItemPackPt);
-            CTexture *icon = RetCTex(static_cast<u8>(item_no), u, v);
-            AddMenuSprite(parent, icon, CRect_i_(x + 0x10, row_y, 0x20, 0x20), CRect_i_(u, v, 0x20, 0x20)).modulate.a = MenuAlpha(alpha);
-            AddMenuSprite(parent, BtStatus, CRect_i_(x + 0x9A + shift[BtlMenuNowLang], row_y + 8, 0x10, 0x10), CRect_i_(0x60, 0x58, 0x10, 0x10)).modulate.a =
-                MenuAlpha(alpha);
-            int number_x = x + 0xC0 + shift[BtlMenuNowLang];
-
-            if (count / 10 > 0) {
-                number_x += NumberSprite[1].width >> 1;
-            }
-
-            AddMenuNumber(parent, count, number_x, row_y + 8, StayTex, NumberSprite[1], 2, alpha);
-            row_y += 0x22;
-        }
-    });
-
+// The powders' names, the game's message.
+void DrawPowderNames(int x, int y, int alpha) {
     MenuTextureReload(CommonMenuMes3.tex_block);
 
     if (BtlMenuNowLang > LANG_JAPANESE) {
         s8  count_shift[6] = {20, 20, 0, 12, -6, -4};
-        int name_x = x + 0x36;
+        int name_x = x;
         int count_x = 0;
         CommonMenuMes3.line_pos[0].x = name_x;
-        CommonMenuMes3.line_pos[0].y = y + 0xC;
+        CommonMenuMes3.line_pos[0].y = y;
         count_x = name_x + count_shift[BtlMenuNowLang - 1];
         CommonMenuMes3.line_pos[1].x = count_x;
-        CommonMenuMes3.line_pos[1].y = y + 0x1C;
+        CommonMenuMes3.line_pos[1].y = y + 0x10;
         CommonMenuMes3.line_pos[2].x = name_x;
-        CommonMenuMes3.line_pos[2].y = y + 0x2E;
+        CommonMenuMes3.line_pos[2].y = y + 0x22;
         CommonMenuMes3.line_pos[3].x = count_x;
-        CommonMenuMes3.line_pos[3].y = y + 0x3E;
+        CommonMenuMes3.line_pos[3].y = y + 0x32;
     }
 
     CommonMenuMes3.stay_frame = false;
@@ -4222,8 +4189,36 @@ void RepairAndLevelUpDraw(int x, int y, int alpha) {
     CommonMenuMes3.DrawMesWin();
 }
 
-void DrawBuildUpWeaponSelect(int x, int y, int cursor) {
-    PortDrawBuildUpWeaponSelect(x, y, cursor);
+} // namespace
+
+void SetPowderCounts(ui::node::ScreenValues &values, const std::string &under, ui::node::Vec2 names, int alpha) {
+    // By language: how far the window stands in, how wide it is, and how far the counts stand out from the names.
+    constexpr int   left[7] = {78, 78, 78, 26, 64, 64, 66};
+    constexpr float widths[7] = {10.7f, 10.7f, 10.7f, 15.3f, 11.8f, 12.2f, 12.3f};
+    constexpr int   shift[7] = {0, 0, 0, 58, 8, 22, 22};
+    const int       at = left[BtlMenuNowLang];
+
+    values.Set(under + "position", ui::node::Vec2{static_cast<float>(at), 0.0f});
+    values.Set(under + "alpha", static_cast<double>(MenuAlpha(alpha)));
+    values.Set(under + "badge", ui::node::GamePicture(BtStatus));
+    values.Set(under + "shift", ui::node::Vec2{static_cast<float>(shift[BtlMenuNowLang]), 0.0f});
+    SetHelpWindow(values, under + "window.", -10, 0, widths[BtlMenuNowLang], 2.2f, alpha);
+
+    for (const auto &[item_no, name] : {std::pair{ITEM_REPAIR_POWDER, "repair."}, std::pair{ITEM_POWERUP_POWDER, "powerup."}}) {
+        const std::string powder = under + name;
+        const int         count = GetNowItemNum(item_no, MenuItemPackPt);
+        int               u = 0;
+        int               v = 0;
+        values.Set(powder + "picture", ui::node::GamePicture(RetCTex(static_cast<short>(item_no), u, v)));
+        values.Set(powder + "cell", ui::node::Rect2{static_cast<float>(u), static_cast<float>(v), 32.0f, 32.0f});
+        values.Set(powder + "count", static_cast<double>(count));
+        // A second figure moves it half a figure on.
+        values.Set(powder + "place", ui::node::Vec2{count / 10 > 0 ? 6.0f : 0.0f, 0.0f});
+    }
+
+    values.Set(under + "names", ui::node::ScreenStep([x = static_cast<int>(names.x) + at, y = static_cast<int>(names.y), alpha](ui::node::Canvas &, const ui::node::Color &) {
+                   DrawPowderNames(x, y, alpha);
+               }));
 }
 
 void WeaponMenuDraw() {

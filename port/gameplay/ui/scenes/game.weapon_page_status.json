@@ -89,7 +89,9 @@
             "bind": { "picture": "sheet", "number": "magic.value", "alpha": "alpha", "visible": "magic.raised" } },
           { "type": "texture_rect", "name": "limit", "region": [248, 344, 30, 10], "expand": true, "position": [4, 3], "size": [30, 10],
             "bind": { "picture": "sheet", "visible": "magic.full" } }
-        ] }
+        ] },
+      { "type": "control", "name": "cursor", "position": [-4, 30], "size": [202, 24], "repeat": { "over": "gauge_cursors", "max": 2, "step": [0, 20] } },
+      { "type": "control", "name": "cursor", "position": [2, 82], "size": [196, 24], "repeat": { "over": "value_cursors", "max": 4, "step": [0, 16] } }
     ]
   }
 }
