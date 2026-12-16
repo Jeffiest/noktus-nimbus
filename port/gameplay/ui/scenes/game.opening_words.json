@@ -1,0 +1,12 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:opening_words",
+  "root": {
+    "type": "control", "name": "opening_words", "position": [0, 0],
+    "bind": { "alpha": "alpha" },
+    "children": [
+      { "type": "texture_rect", "name": "words", "picture": "retail:0519p", "region": [177, 206, 463, 242], "expand": true, "call": "plain", "position": [40, 193], "size": [463, 221] }
+    ]
+  }
+}

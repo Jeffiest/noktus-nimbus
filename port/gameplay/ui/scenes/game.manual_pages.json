@@ -1,0 +1,16 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:manual_pages",
+  "root": {
+    "type": "control", "name": "manual_pages", "position": [0, 0],
+    "children": [
+      { "type": "texture_rect", "name": "page", "region": [0, 0, 640, 448], "expand": true, "call": "menu_coloured", "repeat": { "over": "pages", "max": 6 }, "position": [0, 0], "size": [640, 480],
+        "bind": { "visible": "is_shown", "picture": "picture", "rect": "place", "region": "region", "modulate": "colour" } },
+      { "type": "texture_rect", "name": "previous", "picture": "retail:mncursor", "region": [64, 0, 32, 32], "expand": true, "position": [64, 262], "size": [32, 32],
+        "bind": { "visible": "has_previous" } },
+      { "type": "texture_rect", "name": "next", "picture": "retail:mncursor", "region": [64, 32, 32, 32], "expand": true, "position": [546, 262], "size": [32, 32],
+        "bind": { "visible": "has_next" } }
+    ]
+  }
+}

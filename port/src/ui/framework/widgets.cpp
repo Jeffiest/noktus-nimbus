@@ -93,10 +93,6 @@ bool ItemIcon::Draw(node::Canvas &canvas, int item_no, int x, int y, int size, i
     return true;
 }
 
-void ItemIcon::DrawInSlot(int item_no, int x, int y, int top, int bottom, int alpha) {
-    DrawIconParts(item_no, x, y, top, bottom, alpha, 0);
-}
-
 void Picture::Draw(CTexture *texture, const Rect &destination, const Rect &source, int alpha) {
     DrawMenuTree([&](node::Control &parent) {
         AddMenuSprite(parent, texture, CRect_i_(destination.x, destination.y, destination.w, destination.h), CRect_i_(source.x, source.y, source.w, source.h))
@@ -175,10 +171,7 @@ void Picture::DrawSides(u_long tex0, u_long tex1, const render::DrawState &state
 
 void ScreenFill::Draw(int r, int g, int b, int alpha) {
     render::Layer2DScope layer(render::Layer2D::Window);
-    DrawMenuTree([&](node::Control &parent) {
-        AddMenuBox(parent, CRect_i_(0, 0, metrics::kScreenWidth << 4, metrics::kScreenHeight << 4), static_cast<u8>(r), static_cast<u8>(g), static_cast<u8>(b),
-                   static_cast<u8>(alpha));
-    });
+    AllFillBoxForMenu(static_cast<u8>(r), static_cast<u8>(g), static_cast<u8>(b), static_cast<u8>(alpha));
 }
 
 void PictureNumber::Draw(int value, int right_x, int y, CTexture *texture, const Rect &digits, int overlap, int alpha) {
@@ -295,11 +288,6 @@ void MenuHand::Draw(CTexture *texture, const Rect &source, int shadow_dx, int sh
     const int y = static_cast<int>(m_y);
     DrawObjectVibe(x + shadow_dx, y + shadow_dy, texture, src, 0, alpha);
     DrawObjectVibe(x, y, texture, src, 0x80, alpha);
-}
-
-void StayFrame::Draw(const Rect &box, int alpha) {
-    DrawMenuWaku(static_cast<float>(box.x), static_cast<float>(box.y), box.w, box.h, 0,
-                 TexManager.GetTexture(AtoraVibeTextureName, -1), alpha);
 }
 
 void StayFrame::Draw(CTexture *texture, const Rect &corner, int left, int top, int right, int bottom, int alpha) {

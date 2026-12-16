@@ -179,7 +179,7 @@ std::vector<Canvas::Tile> Tiled(const Rect2 &rect, const Rect2 &source, const Co
     };
     const Run                 across = run(rect.x, rect.w, source.w, 640.0f, 1600.0f);
     const Run                 down = run(rect.y, rect.h, source.h, 480.0f, 480.0f);
-    // More than a whole window's worth of the smallest tiles is a pack's mistake too.
+    // So many within that reach is taken for a pack's mistake too, and would cost a frame its time.
     constexpr long long kMostTiles = 60000;
     if (static_cast<long long>(std::max(across.end - across.first, 0)) * std::max(down.end - down.first, 0) > kMostTiles) {
         return {{rect, source, color}};

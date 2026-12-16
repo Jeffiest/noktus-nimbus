@@ -437,7 +437,15 @@ void PortDrawBattleMenu() {
         bright = std::min(0x80, static_cast<int>(bright + 4.0f * BtlEffectCt));
     }
 
-    DrawMenuTree([&](ui::node::Control &parent) { AddMenuSpriteColoured(parent, &frame, MenuDispRc, MenuDispRc, bright, bright, bright, 0x80); });
+    static ui::node::GameScreen backdrop("game:menu_backdrop");
+    const ui::node::Rect2       whole{static_cast<float>(MenuDispRc.x), static_cast<float>(MenuDispRc.y), static_cast<float>(MenuDispRc.width), static_cast<float>(MenuDispRc.height)};
+    backdrop.Values().Set("is_coloured", true);
+    backdrop.Values().Set("is_plain", false);
+    backdrop.Values().Set("picture", ui::node::GamePicture(&frame));
+    backdrop.Values().Set("place", whole);
+    backdrop.Values().Set("region", whole);
+    backdrop.Values().Set("colour", MenuGrey(bright, 0x80));
+    DrawGameScreen(backdrop);
 
     switch (BattleMenuFlag) {
         case BTLMENU_STATE_MAIN:

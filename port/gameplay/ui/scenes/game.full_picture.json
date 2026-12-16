@@ -1,0 +1,12 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:full_picture",
+  "root": {
+    "type": "control", "name": "full_picture", "position": [0, 0],
+    "children": [
+      { "type": "texture_rect", "name": "picture", "region": [0, 0, 640, 448], "expand": true, "position": [0, 0], "size": [640, 480],
+        "bind": { "picture": "picture", "rect": "place", "alpha": "alpha" } }
+    ]
+  }
+}

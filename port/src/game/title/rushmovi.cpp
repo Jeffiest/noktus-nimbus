@@ -54,7 +54,6 @@ namespace dc::game {
 #pragma clang diagnostic ignored "-Wwritable-strings"
 
 void MGMoveImage(sceGsTex0 *src, const CRect<int> &rect, sceGsTex0 *dst, int dsax, int dsay, int dir);
-void set2DSprite(sceVif1Packet *packet, CTexture *texture, const CRect<int> &dst, const CRect<int> &src, u_char alpha);
 void set2DSprite(sceVif1Packet *packet, CTexture *texture, const CRect<int> &dst, const CRect<int> &src, u_char r, u_char g, u_char b, u_char a);
 
 void MoveImageTest(sceVif1Packet *packet, int sbp, int sbw, int spsm, const CRect<int> &rect, int dbp, int dbw, int dpsm, int dsax, int dsay, int dir);
@@ -626,9 +625,7 @@ void DrawProcess() {
         if (StartDisp) {
             render::Layer2DScope layer(render::Layer2D::Ui);
             TexManager.ReloadTexture(Vif1Packet, 20);
-            DrawTitleTree([&](ui::node::Control &parent) {
-                AddTitleSprite(parent, TexManager.GetTexture("start2", -1), CRect<int>(192, 392, 256, 32), CRect<int>(0, 0, 256, 32), fade);
-            });
+            DrawTitleScene("game:attract_start", {{"alpha", TitleAlpha{fade}}});
             fade = (fade + 2) & 127;
         }
 

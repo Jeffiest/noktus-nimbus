@@ -1,0 +1,12 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:boot_warning",
+  "root": {
+    "type": "control", "name": "boot_warning", "position": [0, 0],
+    "children": [
+      { "type": "texture_rect", "name": "warning", "region": [0, 0, 640, 448], "expand": true, "call": "plain", "position": [0, 0], "size": [640, 480],
+        "bind": { "picture": "picture" } }
+    ]
+  }
+}

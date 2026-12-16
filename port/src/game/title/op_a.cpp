@@ -50,7 +50,6 @@ using tagMOTION_KEY = MOTION_INFO;
 // The dungeon-square scene of the opening: set-up, per-tick drawing, sound and motion.
 
 void MoveImageTest(sceVif1Packet *packet, int sbp, int sbw, int spsm, const CRect<int> &rect, int dbp, int dbw, int dpsm, int dsax, int dsay, int dir);
-void set2DSprite(sceVif1Packet *packet, CTexture *texture, const CRect<int> &src, const CRect<int> &dst, u_char alpha);
 
 // The title units' CRect<int> has rect.hpp's CRect_i_ layout (x, y, width, height), and MWCC mangled
 // both the same; clang does not, so the title's spelling forwards to the shared definition.
@@ -648,9 +647,8 @@ void OpA_DrawProcess() {
 
         const int alpha = std::max(static_cast<int>(128.0f - cnt / 4.0f), 0);
 
-        DrawTitleTree([&](ui::node::Control &parent) {
-            AddTitleSprite(parent, TexManager.GetTexture("ex", -1), CRect<int>(static_cast<int>(272.0f - cnt / 2.0f), static_cast<int>(10.0f - cnt / 2.0f), static_cast<int>(128.0f + cnt), static_cast<int>(128.0f + cnt)), CRect<int>(0, 0, 128, 128), static_cast<u_char>(alpha));
-        });
+        DrawTitleScene("game:opening_flash", {{"place", CRect<int>(static_cast<int>(272.0f - cnt / 2.0f), static_cast<int>(10.0f - cnt / 2.0f), static_cast<int>(128.0f + cnt), static_cast<int>(128.0f + cnt))},
+                                              {"alpha", TitleAlpha{alpha}}});
 
         if (sw == 0) {
             cnt -= cnt / 2.0f;

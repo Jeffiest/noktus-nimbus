@@ -582,11 +582,6 @@ void DrawCharaSelect();
 s32 GetWeaponNamePutX(int center_x, int width);
 
 /**
- * Draws the left and right cursor arrows, bobbing them with a sine.
- */
-void DrawBtlMenuLRCursor(int x, int y, int width, int alpha);
-
-/**
  * Initializes the Battle Menu weapon selection page for the given character.
  */
 void Btl_InitWeaponSelect(int mode, int chara);
@@ -650,11 +645,6 @@ ui::node::GameScreen &AlliesScreen();
  * Moves the cursor across the item list and wraps it at the ends.
  */
 int ItemMenuModeKey();
-
-/**
- * Draws the party member's status ailments, bobbing the icons with a sine.
- */
-void CharaStatusMsgDraw(int x, int y, int chara, int per_member, int alpha);
 
 /**
  * Opens the travel page, either on the world map or on the local one.

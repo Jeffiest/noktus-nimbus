@@ -81,9 +81,6 @@ using namespace dc::title;
 // String literals are passed to the game APIs as char *.
 #pragma clang diagnostic ignored "-Wwritable-strings"
 
-void set2DSprite(sceVif1Packet *packet, CTexture *texture, const CRect<int> &dst, const CRect<int> &src, int width,
-                 int height, float angle);
-
 // The title units share their own rectangle template (title_rect.hpp) where every other unit takes CRect_i_.
 // MWCC mangled both the same, so retail linked the title's calls to the shared definitions; clang
 // mangles CRect<int> apart, so these give the title's spelling a body (op_a.cpp has MoveImageTest's).
@@ -94,25 +91,13 @@ CRect_i_ Rect(const CRect<int> &rect) { return CRect_i_(rect.x, rect.y, rect.w, 
 } // namespace
 
 void set2DSprite(sceVif1Packet *packet, CTexture *texture, const CRect<int> &screen, const CRect<int> &texel,
-                 u_char alpha) {
-    set2DSprite(packet, texture, Rect(screen), Rect(texel), alpha);
-}
-
-void set2DSprite(sceVif1Packet *packet, CTexture *texture, const CRect<int> &screen, const CRect<int> &texel,
                  u_char red, u_char green, u_char blue, u_char alpha) {
     set2DSprite(packet, texture, Rect(screen), Rect(texel), red, green, blue, alpha);
-}
-
-void set2DSprite(sceVif1Packet *packet, CTexture *texture, const CRect<int> &screen, const CRect<int> &texel,
-                 int pivot_x, int pivot_y, float angle) {
-    set2DSprite(packet, texture, Rect(screen), Rect(texel), pivot_x, pivot_y, angle);
 }
 
 void MGMoveImage(sceGsTex0 *src, const CRect<int> &rect, sceGsTex0 *dst, int dst_x, int dst_y, int direction) {
     MGMoveImage(src, Rect(rect), dst, dst_x, dst_y, direction);
 }
-
-void MGFillBox(const CRect<int> &rect, u_char r, u_char g, u_char b, u_char a) { MGFillBox(Rect(rect), r, g, b, a); }
 
 namespace {
 void InitProcA();
@@ -2057,11 +2042,7 @@ void DrawProcTitle() {
     TitlePortCard(TexManager.GetTexture("bg01", -1), TitleAngle);
     TitleAngle -= 0.0005f;
 
-    DrawTitleTree([&](ui::node::Control &parent) {
-        AddTitleSprite(parent, TexManager.GetTexture("dc01", -1), CRect<int>(0, 80, 288, 160), CRect<int>(0, 0, 288, 160), 128);
-        AddTitleSprite(parent, TexManager.GetTexture("dc01", -1), CRect<int>(288, 129, 352, 160), CRect<int>(288, 49, 352, 160), 128);
-        AddTitleSprite(parent, TexManager.GetTexture("dc01", -1), CRect<int>(0, 366, 640, 48), CRect<int>(0, 208, 640, 48), TitleFade);
-    });
+    DrawTitleScene("game:attract_title", {{"alpha", TitleAlpha{TitleFade}}});
 
     TitleFadeCnt++;
 

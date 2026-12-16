@@ -1,0 +1,14 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:title_spark",
+  "root": {
+    "type": "control", "name": "title_spark", "position": [0, 0],
+    "children": [
+      { "type": "texture_rect", "name": "glow", "picture": "retail:pat01", "region": [0, 0, 64, 64], "expand": true, "call": "plain", "repeat": { "over": "glows", "max": 5 }, "position": [0, 0], "size": [64, 64],
+        "bind": { "position": "at", "alpha": "alpha" } },
+      { "type": "texture_rect", "name": "spark", "picture": "retail:pat02", "region": [0, 0, 32, 32], "expand": true, "call": "plain", "repeat": { "over": "sparks", "max": 13 }, "position": [0, 0], "size": [16, 16],
+        "bind": { "rect": "place", "alpha": "alpha" } }
+    ]
+  }
+}

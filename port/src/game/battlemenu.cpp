@@ -57,16 +57,7 @@ using namespace dc::battlemenu;
 namespace {
 
 int  GetVisitInfo(int place, int menu_mode);
-void AddCharaStatusMsg(ui::node::Control &parent, int x, int y, int chara, int per_member, int alpha);
 void UpdateMemberMotion(int chara);
-void SetNowAndMax(ui::node::ScreenValues &values, const std::string &under, int now, int max);
-void SetStatusBadge(ui::node::ScreenValues &values, const std::string &under, int icon);
-// The badge a member's status shows (NextStatusBadge).
-struct StatusBadge {
-    int icon = -1; /**< Which of game:status_badge's, from knocked out on; below 0: none. */
-    int y = 0;
-};
-StatusBadge NextStatusBadge(int y, int chara, int per_member);
 void BattleMenuAppear();
 int  BattleMenuExit();
 void InitItemTrushStart();
@@ -297,16 +288,6 @@ int GetInteriorOutFlag() {
 }
 
 void SetYesNo(ui::node::ScreenValues &values, const std::string &under) { values.Set(under + "sheet", ui::node::GamePicture(BtStatus)); }
-
-void AddDngYesNoDialog(ui::node::Control &parent, int x, int y, int alpha) {
-    static ui::node::GameScreen screen("game:yes_no");
-
-    AddGameScreen(parent, screen, [x, y, alpha](ui::node::ScreenValues &values) {
-        values.Set("position", ui::node::Vec2{static_cast<float>(x), static_cast<float>(y)});
-        values.Set("alpha", static_cast<double>(MenuAlpha(alpha)));
-        SetYesNo(values, "");
-    });
-}
 
 namespace {
 
@@ -1830,24 +1811,11 @@ int PageArrowsBob(int y) {
     return static_cast<int>(static_cast<float>(y) + 4.0f * sinf(static_cast<float>(static_cast<double>(PI) * (static_cast<double>(count) - 40.0) / 40.0)));
 }
 
-void AddBtlMenuLRCursor(ui::node::Control &parent, int x, int y, int width, int alpha) {
-    static ui::node::GameScreen screen("game:page_arrows");
-    AddGameScreen(parent, screen, [x, draw_y = PageArrowsBob(y), width, alpha](ui::node::ScreenValues &values) {
-        values.Set("position", ui::node::Vec2{static_cast<float>(x), static_cast<float>(draw_y)});
-        values.Set("right", ui::node::Vec2{static_cast<float>(width), 0.0f});
-        values.Set("alpha", static_cast<double>(MenuAlpha(alpha)));
-    });
-}
-
 } // namespace
 
 void SetPageArrows(ui::node::ScreenValues &values, const std::string &under, int y, int width) {
     values.Set(under + "position", ui::node::Vec2{0.0f, static_cast<float>(PageArrowsBob(y) - y)});
     values.Set(under + "right", ui::node::Vec2{static_cast<float>(width), 0.0f});
-}
-
-void DrawBtlMenuLRCursor(int x, int y, int width, int alpha) {
-    DrawMenuTree([&](ui::node::Control &parent) { AddBtlMenuLRCursor(parent, x, y, width, alpha); });
 }
 
 namespace {
@@ -6396,8 +6364,6 @@ void MenuCharaPolyDraw() {
 
 } // namespace
 
-namespace {
-
 // The badge a member's status shows this tick, and where it bobs to from y.
 StatusBadge NextStatusBadge(int y, int chara, int per_member) {
     static float statusCnt = -PI;
@@ -6458,20 +6424,6 @@ void SetStatusBadge(ui::node::ScreenValues &values, const std::string &under, in
     }
 }
 
-void AddCharaStatusMsg(ui::node::Control &parent, int x, int y, int chara, int per_member, int alpha) {
-    static ui::node::GameScreen screen("game:status_badge");
-
-    const StatusBadge badge = NextStatusBadge(y, chara, per_member);
-    if (badge.icon < 0) {
-        return;
-    }
-    AddGameScreen(parent, screen, [x, badge, alpha](ui::node::ScreenValues &values) {
-        values.Set("position", ui::node::Vec2{static_cast<float>(x), static_cast<float>(badge.y)});
-        values.Set("alpha", static_cast<double>(MenuAlpha(alpha)));
-        SetStatusBadge(values, "", badge.icon);
-    });
-}
-
 // The values of game:now_and_max at `under` in a screen's.
 void SetNowAndMax(ui::node::ScreenValues &values, const std::string &under, int now, int max) {
     // The most there can be ends at its place, a digit every eleven pixels; the stroke and what's left stand before it.
@@ -6481,6 +6433,8 @@ void SetNowAndMax(ui::node::ScreenValues &values, const std::string &under, int 
     values.Set(under + "before", ui::node::Vec2{static_cast<float>(before), 0.0f});
     values.Set(under + "low", now < 0.3f * max ? 1.0 : 0.0);
 }
+
+namespace {
 
 // The member's name on their tab, the game's message until message windows are on the framework.
 void DrawMemberName(const ui::node::Rect2 &at, int chara, int alpha) {
@@ -6676,10 +6630,6 @@ bool SetItemTargets(ui::node::ScreenValues &values, const std::string &under, in
     }
 
     return lit;
-}
-
-void CharaStatusMsgDraw(int x, int y, int chara, int per_member, int alpha) {
-    DrawMenuTree([&](ui::node::Control &parent) { AddCharaStatusMsg(parent, x, y, chara, per_member, alpha); });
 }
 
 namespace {
@@ -7987,18 +7937,6 @@ void BattleManualDraw() {
 }
 
 } // namespace
-
-void AddStatusNumberNowAndMax(ui::node::Control &parent, int now, int max, int x, int y, int alpha) {
-    static ui::node::GameScreen screen("game:now_and_max");
-    if (StayTex == nullptr) {
-        return;
-    }
-    AddGameScreen(parent, screen, [=](ui::node::ScreenValues &values) {
-        values.Set("position", ui::node::Vec2{static_cast<float>(x), static_cast<float>(y)});
-        values.Set("alpha", static_cast<double>(MenuAlpha(alpha)));
-        SetNowAndMax(values, "", now, max);
-    });
-}
 
 void SetWeaponSockets(ui::node::ScreenValues &values, const std::string &under, int x, int y, WEAPON_HAVE *weapon, int alpha,
                       const ui::node::Rect2 &parent) {

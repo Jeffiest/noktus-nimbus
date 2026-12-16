@@ -1,0 +1,12 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:opening_flash",
+  "root": {
+    "type": "control", "name": "opening_flash", "position": [0, 0],
+    "children": [
+      { "type": "texture_rect", "name": "flash", "picture": "retail:ex", "region": [0, 0, 128, 128], "expand": true, "call": "plain", "position": [256, 0], "size": [128, 128],
+        "bind": { "rect": "place", "alpha": "alpha" } }
+    ]
+  }
+}

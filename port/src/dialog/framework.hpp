@@ -240,7 +240,6 @@ public:
 using OptionProviderFn = std::function<void(const NpcContext &ctx, std::vector<ChoiceItem> &out_choices)>;
 using MeasureTextWidthFn = std::function<float(std::string_view visible_utf8)>;
 using ExternalLocalizeFn = std::function<std::string_view(std::string_view key)>;
-using RenderSessionFn = std::function<void(const ActiveView &view)>;
 
 /**
  * Resets the session state.
@@ -351,11 +350,6 @@ void ClearOptionProviders();
 void QueryOptionProviders(const NpcContext &ctx, std::vector<ChoiceItem> &out_choices);
 
 /**
- * Sets a renderer to draw sessions with in place of the default window.
- */
-void SetRenderCallback(RenderSessionFn render_fn);
-
-/**
  * Off by default: only an NPC a provider adds choices to is intercepted. On, every NPC's message
  * is shown by the framework, unless the context has host_plays_original.
  */
@@ -379,14 +373,6 @@ void UpdateAnchor(float anchor_x, float anchor_y, bool has_anchor = true);
 bool TryInterceptOpen(const NpcContext &ctx, std::string_view decoded_original_message);
 
 /**
- * Opens a session with a prompt and choices of the caller's own.
- */
-void OpenCustomSession(const NpcContext       &ctx,
-                       std::string_view        prompt_raw_or_key,
-                       std::vector<ChoiceItem> choices,
-                       bool                    resolve_prompt_as_key = false);
-
-/**
  * Returns whether a session is open.
  */
 bool IsSessionActive() noexcept;
@@ -400,16 +386,6 @@ const ActiveView *GetActiveView() noexcept;
  * Returns how the session that last closed ended; reading it resets it to SessionEnd::None.
  */
 SessionEnd TakeSessionEnd() noexcept;
-
-/**
- * Advances the session's animation timers; called once a game tick while a session is open.
- */
-void StepSession() noexcept;
-
-/**
- * Draws the open session; called once a frame.
- */
-void DrawSession();
 
 /**
  * Closes the open session, if any.

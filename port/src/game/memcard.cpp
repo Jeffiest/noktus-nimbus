@@ -169,44 +169,6 @@ void DrawMenuObjectVibe(int x, int y, int shadow, int icon_u) {
     DrawMenuTree([&](ui::node::Control &parent) { AddMenuObjectVibe(parent, x, y, shadow, icon_u); });
 }
 
-void AddMenuHelpWindow(ui::node::Control &parent, CTexture *texture, int style, int x, int y, float width, float height, int alpha) {
-    int corner_u = 0;
-
-    if (style == 0) {
-        corner_u = 24;
-    } else if (style == 1) {
-        corner_u = 0;
-    } else {
-        corner_u = 48;
-    }
-
-    float middle_width = 24.0f * width;
-    float middle_height = 24.0f * height;
-    int   middle_y = y + 24;
-    int   bottom_y = middle_y + middle_height;
-
-    if (texture == nullptr) {
-        return;
-    }
-
-    const auto piece = [&](const CRect_i_ &dest, const CRect_i_ &source) { AddMenuSprite(parent, texture, dest, source).modulate.a = MenuAlpha(alpha); };
-    piece(CRect_i_(x, y, 24, 24), CRect_i_(corner_u, 0, 24, 24));
-    piece(CRect_i_(x, middle_y, 24, middle_height), CRect_i_(24, 24, 24, 24));
-    piece(CRect_i_(x, bottom_y, 24, 24), CRect_i_(24, 48, 24, 24));
-    x += 24;
-    piece(CRect_i_(x, y, middle_width, 24), CRect_i_(48, 0, 24, 24));
-    piece(CRect_i_(x, middle_y, middle_width, middle_height), CRect_i_(48, 24, 24, 24));
-    piece(CRect_i_(x, bottom_y, middle_width, 24), CRect_i_(48, 48, 24, 24));
-    x += middle_width;
-    piece(CRect_i_(x, y, 24, 24), CRect_i_(72, 0, 24, 24));
-    piece(CRect_i_(x, middle_y, 24, middle_height), CRect_i_(72, 24, 24, 24));
-    piece(CRect_i_(x, bottom_y, 24, 24), CRect_i_(72, 48, 24, 24));
-}
-
-void DrawMenuHelpWindow(CTexture *texture, int style, int x, int y, float width, float height, int alpha) {
-    DrawMenuTree([&](ui::node::Control &parent) { AddMenuHelpWindow(parent, texture, style, x, y, width, height, alpha); });
-}
-
 void SetHelpWindowPixels(ui::node::ScreenValues &values, const std::string &under, int x, int y, int middle_width, int middle_height, int alpha) {
     values.Set(under + "rect", ui::node::Rect2{static_cast<float>(x), static_cast<float>(y), static_cast<float>(middle_width + 48),
                                                static_cast<float>(middle_height + 44)});
@@ -240,10 +202,6 @@ void AddMenuHelpWin(ui::node::Control &parent, int x, int y, float width, float 
 
 void MenuHelpWinDraw(int x, int y, float width, float height, int alpha) {
     DrawMenuTree([&](ui::node::Control &parent) { AddMenuHelpWin(parent, x, y, width, height, alpha); });
-}
-
-void MenuHelpWinDraw2(int x, int y, float width, float height, int alpha) {
-    DrawMenuTree([&](ui::node::Control &parent) { AddHelpWindow(parent, x, y, static_cast<int>(width), static_cast<int>(height), alpha); });
 }
 
 void SetCursorFrame(ui::node::ScreenValues &values, const std::string &under, float x, float y, int width, int height, int type, CTexture *texture,
@@ -830,14 +788,6 @@ void SetBuildCount(ui::node::ScreenValues &values, const std::string &under, con
     values.Set(under + "stock", static_cast<double>(info.stock));
     values.Set(under + "before", ui::node::Vec2{static_cast<float>(GetNumberKeta(info.stock) * -11), 0.0f});
     values.Set(under + "left", static_cast<double>(left));
-}
-
-void AddAtraBuildNum(ui::node::Control &parent, EDITPARTS_INFO *info, int x, int y, int alpha) {
-    static ui::node::GameScreen screen("game:build_count");
-    AddGameScreen(parent, screen, [=](ui::node::ScreenValues &values) {
-        values.Set("position", ui::node::Vec2{static_cast<float>(x), static_cast<float>(y)});
-        SetBuildCount(values, "", *info, alpha);
-    });
 }
 
 bool SetGeoramaPart(ui::node::ScreenValues &values, const std::string &under, int x, int y, int parts_index, int alpha) {

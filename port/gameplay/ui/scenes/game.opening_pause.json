@@ -1,0 +1,14 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:opening_pause",
+  "root": {
+    "type": "control", "name": "opening_pause", "position": [0, 0],
+    "children": [
+      { "type": "color_rect", "name": "shade", "box": true, "color": [0, 0, 0, 127.5], "position": [0, 0], "size": [640, 480],
+        "bind": { "visible": "has_shade" } },
+      { "type": "texture_rect", "name": "caption", "region": [0, 0, 128, 128], "expand": true, "call": "plain", "position": [256, 160], "size": [128, 128],
+        "bind": { "visible": "has_caption", "picture": "picture" } }
+    ]
+  }
+}

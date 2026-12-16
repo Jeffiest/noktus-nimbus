@@ -4,9 +4,15 @@
 #include <libpkt.h>
 #include <libvu0.h>
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdlib>
+#include <format>
+#include <string>
+#include <string_view>
+#include <tuple>
 
 #include "mathutil.hpp"
 #include "mglib.hpp"
@@ -17,8 +23,6 @@
 #include "title/title_tree.hpp"
 
 namespace dc::game {
-
-void set2DSprite(sceVif1Packet *packet, CTexture *texture, const CRect<int> &dst, const CRect<int> &src, u_char alpha);
 
 CSprite::CSprite() {
     for (std::size_t point = 0; point < x.size(); point++) {
@@ -96,29 +100,34 @@ void CSprite::Draw() {
     if (x[0] < 700.0f) {
         u_char size[5] = {250, 60, 40, 20, 20};
 
+        // Each piece takes its numbers from rand() in one order, its left, its top, its alpha, so the numbers drawn after it stay the same.
+        constexpr std::string_view scene = "game:title_spark";
+
         for (int point = 0; point < 5; point++) {
-            DrawTitleTree([&](ui::node::Control &parent) {
-                AddTitleSprite(parent, TexManager.GetTexture("pat01", -1), CRect<int>(static_cast<int>(x[point]), static_cast<int>(y[point] - 16.0f), 64, 64), CRect<int>(0, 0, 64, 64), static_cast<u_char>(CFade.Get(rand() % size[point])));
-            });
+            const std::string under = std::format("glows.{}.", point);
+            SetTitleValues(scene, {{under + "at", TitlePlace{static_cast<int>(x[point]), static_cast<int>(y[point] - 16.0f)}}});
+            SetTitleValues(scene, {{under + "alpha", TitleAlpha{CFade.Get(rand() % size[point])}}});
         }
 
-        DrawTitleTree([&](ui::node::Control &parent) {
-            AddTitleSprite(parent, TexManager.GetTexture("pat02", -1), CRect<int>(static_cast<int>(8.0f + (x[0] - static_cast<float>(rand() % 8))), static_cast<int>(y[0] + static_cast<float>(rand() % 16)), 16, 16), CRect<int>(0, 0, 32, 32), static_cast<u_char>(CFade.Get(rand() % 128)));
-        });
+        const auto spark = [&](int index, int left, int top, int width, int alpha) {
+            const std::string under = std::format("sparks.{}.", index);
+            SetTitleValues(scene, {{under + "place", CRect<int>(left, top, width, width)}, {under + "alpha", TitleAlpha{alpha}}});
+        };
 
-        DrawTitleTree([&](ui::node::Control &parent) {
-            AddTitleSprite(parent, TexManager.GetTexture("pat02", -1), CRect<int>(static_cast<int>(8.0f + (x[0] - static_cast<float>(rand() % 16))), static_cast<int>(y[0] + static_cast<float>(rand() % 24) - 6.0f), 16, 16), CRect<int>(0, 0, 32, 32), static_cast<u_char>(CFade.Get(rand() % 128)));
-        });
-
-        {
-            u_char alpha[11] = {90, 80, 70, 60, 50, 40, 30, 20, 20, 10, 10};
-
-            for (int point = 1; point < 12; point++) {
-                DrawTitleTree([&](ui::node::Control &parent) {
-                    AddTitleSprite(parent, TexManager.GetTexture("pat02", -1), CRect<int>(static_cast<int>(8.0f + (x[point] - static_cast<float>(rand() % 8))), static_cast<int>(4.0f + (y[point] + static_cast<float>(rand() % 16))), 8, 8), CRect<int>(0, 0, 32, 32), static_cast<u_char>(CFade.Get(alpha[point])));
-                });
-            }
+        for (const auto &[index, across, down, up] : {std::tuple{0, 8, 16, 0.0f}, std::tuple{1, 16, 24, 6.0f}}) {
+            const int left = static_cast<int>(8.0f + (x[0] - static_cast<float>(rand() % across)));
+            const int top = static_cast<int>(y[0] + static_cast<float>(rand() % down) - up);
+            spark(index, left, top, 16, CFade.Get(rand() % 128));
         }
+
+        constexpr std::array<int, 11> alpha = {90, 80, 70, 60, 50, 40, 30, 20, 20, 10, 10};
+
+        for (int point = 1; point < 12; point++) {
+            const int left = static_cast<int>(8.0f + (x[point] - static_cast<float>(rand() % 8)));
+            const int top = static_cast<int>(4.0f + (y[point] + static_cast<float>(rand() % 16)));
+            spark(point + 1, left, top, 8, CFade.Get(alpha[std::min<std::size_t>(point, alpha.size() - 1)]));
+        }
+        DrawTitleScene(scene, {{"glows", 5}, {"sparks", 13}});
     }
 }
 

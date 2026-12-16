@@ -1,0 +1,16 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:menu_icon",
+  "root": {
+    "type": "control", "name": "menu_icon", "position": [0, 0],
+    "children": [
+      { "type": "texture_rect", "name": "icon", "picture": "retail:stayframe", "region": [0, 0, 48, 32], "expand": true, "call": "plain", "position": [0, 0], "size": [48, 31],
+        "bind": { "modulate": "colour", "rect": "icon", "region": "icon_region" } },
+      { "type": "texture_rect", "name": "label", "picture": "retail:stayframe", "region": [0, 0, 64, 24], "expand": true, "call": "plain", "position": [64, 0], "size": [64, 23],
+        "bind": { "visible": "is_painted", "modulate": "colour", "rect": "label", "region": "label_region" } },
+      { "type": "game_draw", "name": "words", "position": [0, 0],
+        "bind": { "visible": "is_lettered", "draw": "words" } }
+    ]
+  }
+}

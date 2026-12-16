@@ -432,6 +432,7 @@
     "weaponmenu.buildup.confirm": "¿Evolucionar arma?",
     "weaponmenu.break.confirm": "¿Cambiar el estado de esta arma?\nEl arma desaparecerá.",
     "weaponmenu.discard.confirm": "¿Tirar esta arma?",
+    "itemmenu.discard.confirm": "¿Tirar este objeto?",
     "weaponmenu.buildup.prompt": "Elige el arma a obtener:",
     "manual.category.georama": "Georama",
     "manual.category.dungeon": "Mazmorras",

@@ -1,0 +1,18 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:menu_backdrop",
+  "root": {
+    "type": "control", "name": "menu_backdrop", "position": [0, 0],
+    "children": [
+      { "type": "game_draw", "name": "before", "position": [0, 0],
+        "bind": { "draw": "before" } },
+      { "type": "texture_rect", "name": "picture", "region": [0, 0, 640, 480], "expand": true, "call": "menu_coloured", "position": [0, 0], "size": [640, 480],
+        "bind": { "visible": "is_coloured", "picture": "picture", "rect": "place", "region": "region", "modulate": "colour" } },
+      { "type": "texture_rect", "name": "darkened", "region": [0, 0, 640, 480], "expand": true, "call": "plain", "position": [0, 0], "size": [640, 480],
+        "bind": { "visible": "is_plain", "picture": "picture", "rect": "place", "region": "region", "modulate": "colour" } },
+      { "type": "game_draw", "name": "after", "position": [0, 0],
+        "bind": { "draw": "after" } }
+    ]
+  }
+}

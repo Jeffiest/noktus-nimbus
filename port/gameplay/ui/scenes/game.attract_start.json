@@ -1,0 +1,12 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:attract_start",
+  "root": {
+    "type": "control", "name": "attract_start", "position": [0, 0],
+    "bind": { "alpha": "alpha" },
+    "children": [
+      { "type": "texture_rect", "name": "start", "picture": "retail:start2", "region": [0, 0, 256, 32], "expand": true, "call": "plain", "position": [192, 392], "size": [256, 32] }
+    ]
+  }
+}

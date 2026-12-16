@@ -396,11 +396,6 @@ MENU_ICON_INFO *GetMenuIconInfo(int icon);
 void DrawMainMenuIcon(int x, int y, int icon, int selected, int bright, int alpha);
 
 /**
- * Draws a shaking item icon with its attachment count or weapon mark.
- */
-void DrawMenuVibeItem(int x, int y, int offset_x, int offset_y, int alpha);
-
-/**
  * Reads the selected language's offsets for the main menu's help window.
  */
 int GetMainMenuRightHelpWinLangOffset(float &x, float &y, float &width, float &height);

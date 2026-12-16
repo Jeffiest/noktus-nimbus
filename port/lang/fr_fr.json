@@ -432,6 +432,7 @@
     "weaponmenu.buildup.confirm": "Améliorer l'arme ?",
     "weaponmenu.break.confirm": "Muter cette arme ?\nL'arme disparaîtra.",
     "weaponmenu.discard.confirm": "Jeter cette arme ?",
+    "itemmenu.discard.confirm": "Jeter cet objet ?",
     "weaponmenu.buildup.prompt": "Choisir l'arme à obtenir :",
     "manual.category.georama": "Géorama",
     "manual.category.dungeon": "Donjon",

@@ -1,0 +1,22 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:discard_question",
+  "theme": "retail",
+  "text": {
+    "question": { "key": "itemmenu.discard.confirm", "text": "Throw this item away?" }
+  },
+  "root": {
+    "type": "control", "name": "discard_question", "position": [0, 0],
+    "children": [
+      { "type": "scene", "name": "window", "scene": "game:help_window", "values": "window", "position": [0, 0] },
+      { "type": "label", "name": "question", "text": "question", "align": "center", "grow": { "h": "both" }, "position": [272, 168] },
+      { "type": "scene", "name": "answers", "scene": "game:yes_no", "values": "answers", "position": [280, 232] },
+      { "type": "control", "name": "cursor", "position": [0, 0], "children": [
+          { "type": "scene", "name": "frame", "scene": "game:cursor_frame", "values": "cursor.frame" },
+          { "type": "scene", "name": "hand", "scene": "game:cursor_hand", "values": "cursor.hand" }
+        ] },
+      { "type": "control", "name": "window_place", "position": [272, 148] }
+    ]
+  }
+}

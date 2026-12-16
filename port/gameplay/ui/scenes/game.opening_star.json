@@ -1,0 +1,12 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:opening_star",
+  "root": {
+    "type": "control", "name": "opening_star", "position": [0, 0],
+    "children": [
+      { "type": "texture_rect", "name": "star", "region": [0, 0, 64, 64], "expand": true, "call": "plain", "position": [0, 0], "size": [64, 64],
+        "bind": { "picture": "picture", "rect": "place", "region": "region", "alpha": "alpha" } }
+    ]
+  }
+}

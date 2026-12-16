@@ -1,0 +1,14 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:attract_title",
+  "root": {
+    "type": "control", "name": "attract_title", "position": [0, 0],
+    "children": [
+      { "type": "texture_rect", "name": "left", "picture": "retail:dc01", "region": [0, 0, 288, 160], "expand": true, "call": "plain", "position": [0, 80], "size": [288, 160] },
+      { "type": "texture_rect", "name": "right", "picture": "retail:dc01", "region": [288, 49, 352, 160], "expand": true, "call": "plain", "position": [288, 129], "size": [352, 160] },
+      { "type": "texture_rect", "name": "words", "picture": "retail:dc01", "region": [0, 208, 640, 48], "expand": true, "call": "plain", "position": [0, 366], "size": [640, 48],
+        "bind": { "alpha": "alpha" } }
+    ]
+  }
+}

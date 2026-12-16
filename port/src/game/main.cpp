@@ -524,17 +524,7 @@ std::string memory_image_path;
  */
 void MemCheckWarning(char *texture_name) {
     // The warning images are drawn at NTSC height and stretched over the taller frame.
-    CRect_i_ rect;
-    CRect_i_ texel;
-    texel.x = 0;
-    texel.y = 0;
-    texel.width = 640;
-    texel.height = 448;
-    rect.x = 0;
-    rect.y = 0;
-    rect.width = 640;
-    rect.height = SCREEN_HEIGHT;
-    DrawTitleTree([&](ui::node::Control &parent) { AddTitleSprite(parent, TexManager.GetTexture(texture_name, -1), rect, texel, 0x80); });
+    DrawTitleScene("game:boot_warning", {{"picture", TexManager.GetTexture(texture_name, -1)}});
 
     if (GamePad.Down(PAD_CIRCLE)) {
         mem_chk_mode = MemCheckMode::Check;

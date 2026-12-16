@@ -139,15 +139,22 @@ void AddIconParts(ui::node::Control &parent, int item_no, int x, int y, int top,
  */
 void AddMenuBox(ui::node::Control &parent, const CRect_i_ &field, unsigned char r, unsigned char g, unsigned char b, unsigned char a);
 
-/** The shared item board's parts (game:item_board's: its cells, tabs, frame, scroll bar, icons and count), for the boards
- * the shops draw of their own. */
-void AddPersonalBoardCells(ui::node::Control &parent, int mark, int x, int y, int top, int bottom, CTexture *texture, int alpha);
-void AddPersonalBoardTag(ui::node::Control &parent, int tag, int x, int y, CTexture *texture, int shift, int alpha);
-void AddPersonalBoardFrame(ui::node::Control &parent, int x, int y, CTexture *texture, int alpha);
-void AddPersonalBoardScrollBar(ui::node::Control &parent, int count, int x, int y, float &scroll, unsigned char top_row, CTexture *texture,
-                               int alpha);
-void AddPersonalBoardIcons(ui::node::Control &parent, int page, int count, int x, int y, int top, int bottom, int alpha);
-void AddPersonalBoardCount(ui::node::Control &parent, int num, int x, int y, CTexture *texture, int alpha);
+/**
+ * The values of the shared item board's parts, each at `under` in a screen's, for the boards made of them (game:item_board and its like): what they all
+ * have, where they stand, their sheet and their fade; the cells (game:board_cells) and the icons over them (game:board_icons), from x and y on the
+ * screen for a board at (left, above), cut at top and bottom; the tabs (game:board_tabs), without the page's name over them where `shift` is 1; the
+ * villages' (game:village_tabs); the bar (game:board_scroll_bar), whose thumb eases a step; and how much is on it of how much (game:board_count).
+ */
+void SetBoardPart(ui::node::ScreenValues &values, const std::string &under, int x, int y, const CTexture *texture, int alpha);
+void SetBoardCells(ui::node::ScreenValues &values, const std::string &under, int left, int above, int mark, int x, int y, int top, int bottom, CTexture *texture,
+                   int alpha);
+void SetBoardIcons(ui::node::ScreenValues &values, const std::string &under, int left, int above, int page, int count, int x, int y, int top, int bottom,
+                   int alpha);
+void SetTabs(ui::node::ScreenValues &values, const std::string &under, int tag, int x, int y, CTexture *texture, int shift, int alpha);
+void SetVillageTabs(ui::node::ScreenValues &values, const std::string &under, int tag, int x, int y, int alpha);
+void SetBoardScrollBar(ui::node::ScreenValues &values, const std::string &under, int count, int x, int y, int above, float &scroll, int top_row,
+                       CTexture *texture, int alpha);
+void SetBoardCount(ui::node::ScreenValues &values, const std::string &under, int num, int x, int y, CTexture *texture, int alpha);
 
 /**
  * The values of the Georama parts' page's parts, each at `under` in a screen's: an element's icon at y on the screen (game:element_icon; false for
@@ -159,9 +166,6 @@ bool SetElementIcon(ui::node::ScreenValues &values, const std::string &under, in
 void SetBuildCount(ui::node::ScreenValues &values, const std::string &under, const EDITPARTS_INFO &info, int alpha);
 bool SetGeoramaPart(ui::node::ScreenValues &values, const std::string &under, int x, int y, int parts_index, int alpha);
 void SetGeoramaBoard(ui::node::ScreenValues &values, const std::string &under, int x, int y, int row_y, int page, bool has_elements, int alpha);
-
-/** A part's count in a tree (the town's, for the part in hand). */
-void AddAtraBuildNum(ui::node::Control &parent, EDITPARTS_INFO *info, int x, int y, int alpha);
 
 /**
  * The values of the rest of the item menu's parts (game:item_menu), each at `under` in a screen's: the active items (game:active_items), theirs
@@ -203,17 +207,17 @@ void SetShopTickets(ui::node::ScreenValues &values, const std::string &under, in
                     const std::function<int(int)> &ticket);
 void SetShopBalance(ui::node::ScreenValues &values, const std::string &under, int balance);
 
-/** A picture of the whole screen (the game's 640x448 artwork) stretched over the menus' frame at an alpha (DrawFullSizePicture). */
-void AddFullSizePicture(ui::node::Control &parent, CTexture *texture, int x, int y, int alpha);
+/** The values of how much is left of how much, "23/31", in the status panels' digits (game:now_and_max), at `under` in a screen's; in the low digits under
+ * three tenths. */
+void SetNowAndMax(ui::node::ScreenValues &values, const std::string &under, int now, int max);
 
-/** The money plate the shops and the escape question show, with the money on it (CommonMoneyBoardDraw). */
-void AddCommonMoneyBoard(ui::node::Control &parent, int x, int y, int money, int alpha);
-
-/**
- * How much is left of how much, "23/31", in the status panels' digits (game:now_and_max), the second ending at x; in the low digits
- * under three tenths.
- */
-void AddStatusNumberNowAndMax(ui::node::Control &parent, int now, int max, int x, int y, int alpha);
+/** The badge a member's status shows this tick (game:status_badge): which, below 0 for none, and where it has bobbed to from y. Steps the bob. */
+struct StatusBadge {
+    int icon = -1;
+    int y = 0;
+};
+StatusBadge NextStatusBadge(int y, int chara, int per_member);
+void        SetStatusBadge(ui::node::ScreenValues &values, const std::string &under, int icon);
 
 /**
  * The values of the item menu's panel of a party member (game:member_panel): their model, defence, HP, weapon, thirst and status, and the
@@ -268,9 +272,6 @@ struct HudGauge {
     bool  has_gained = false;
 };
 void SetHudGauge(ui::node::ScreenValues &values, const std::string &under, const HudGauge &gauge);
-
-/** An attachment's number or a sphere's weapon over its icon (game:item_mark), cut at top and bottom. */
-void AddMenuAttachNumber(ui::node::Control &parent, int x, int y, int top, int bottom, int item_no, int value, int alpha);
 
 /**
  * The canvas retail's trees are drawn on while one is set (DrawMenuTree, ScopedMenuTree): a control's, while it draws the game's text,
@@ -337,17 +338,12 @@ void SetCursorHand(ui::node::ScreenValues &values, const std::string &under, int
 void SetCursorFrame(ui::node::ScreenValues &values, const std::string &under, float x, float y, int width, int height, int type, CTexture *texture,
                     int alpha);
 
-/** The YES and NO plates (game:yes_no), one over the other; and their values at `under` in a screen's, for one holding them as a part. */
-void AddDngYesNoDialog(ui::node::Control &parent, int x, int y, int alpha);
 void SetYesNo(ui::node::ScreenValues &values, const std::string &under);
-
-/** A help window of nine pieces of its texture, its middle stretched by a width and a height in 24-pixel tiles (DrawMenuHelpWindow). */
-void AddMenuHelpWindow(ui::node::Control &parent, CTexture *texture, int style, int x, int y, float width, float height, int alpha);
 
 /** The menus' help window (game:help_window), its middle stretched by tiles 16 wide and 22 high (MenuHelpWinDraw). */
 void AddMenuHelpWin(ui::node::Control &parent, int x, int y, float width, float height, int alpha);
 void SetHelpWindow(ui::node::ScreenValues &values, const std::string &under, int x, int y, float width, float height, int alpha);
-/** The same, its middle a size in pixels (MenuHelpWinDraw2's). */
+/** The same, its middle a size in pixels. */
 void SetHelpWindowPixels(ui::node::ScreenValues &values, const std::string &under, int x, int y, int middle_width, int middle_height, int alpha);
 
 /** A message window's frame (game:message_frame), its size in pixels. */

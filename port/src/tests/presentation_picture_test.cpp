@@ -1,6 +1,10 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <string>
 
 #include "frame.hpp"
 #include "menu_draw.hpp"
@@ -10,6 +14,7 @@
 #include "render/draw3d.hpp"
 #include "render/texture_registry.hpp"
 #include "texture.hpp"
+#include "ui/node/scene_document.hpp"
 
 namespace dc::test {
 
@@ -17,6 +22,9 @@ using namespace dc::game;
 using namespace dc::render;
 
 TEST(ChroniclePresentation, FullSizePictureFillsWidescreenWithoutSamplingPastArtwork) {
+    // The scene it's drawn by, as shipped.
+    std::ifstream scene(std::filesystem::path(__FILE__).parent_path().parent_path().parent_path() / "gameplay/ui/scenes/game.full_picture.json");
+    ui::node::ParseSceneDocument(std::string(std::istreambuf_iterator<char>(scene), {}));
     dc::test::GfxFixture fixture(1280, 720, 1.0f, dc::test::GfxOptions{.offscreen = true});
     PortDecodedTexture   image;
     image.width = 640;

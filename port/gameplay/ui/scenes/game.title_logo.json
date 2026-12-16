@@ -1,0 +1,14 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:title_logo",
+  "root": {
+    "type": "control", "name": "title_logo", "position": [0, 0],
+    "bind": { "alpha": "alpha" },
+    "children": [
+      { "type": "texture_rect", "name": "left", "picture": "retail:main", "region": [0, 0, 288, 170], "expand": true, "call": "plain", "position": [0, 62], "size": [288, 170] },
+      { "type": "texture_rect", "name": "middle", "picture": "retail:main", "region": [288, 50, 72, 190], "expand": true, "call": "plain", "position": [288, 112], "size": [72, 190] },
+      { "type": "texture_rect", "name": "right", "picture": "retail:main", "region": [360, 80, 412, 160], "expand": true, "call": "plain", "position": [360, 142], "size": [412, 160] }
+    ]
+  }
+}

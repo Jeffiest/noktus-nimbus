@@ -1,0 +1,12 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:title_rights",
+  "root": {
+    "type": "control", "name": "title_rights", "position": [0, 0],
+    "bind": { "position": "place", "alpha": "alpha" },
+    "children": [
+      { "type": "texture_rect", "name": "rights", "picture": "retail:start", "region": [0, 64, 512, 64], "expand": true, "call": "plain", "position": [64, 0], "size": [512, 64] }
+    ]
+  }
+}

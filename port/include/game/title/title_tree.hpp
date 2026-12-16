@@ -1,39 +1,42 @@
 #pragma once
 
-#include <functional>
+#include <initializer_list>
+#include <string_view>
+#include <variant>
 
 #include "title/title_rect.hpp"
 
-namespace dc::ui::node {
-class Control;
-class TextureRect;
-} // namespace dc::ui::node
-
 /**
- * The title's, the opening's and the attract's pictures as control trees (docs/UI_FRAMEWORK.md, "Screens on it"), built in the title
- * units' own rectangles (CRect<int>); kept apart from game/menu_tree.hpp so a unit that includes the PS2 libraries' headers needn't
- * include the canvas's.
+ * The title's, the opening's and the attract's pictures from their scene documents (docs/UI_FRAMEWORK.md, "The game's screens"), given in the
+ * title units' own rectangles (CRect<int>); kept apart from game/menu_tree.hpp so a unit that includes the PS2 libraries' headers needn't include the
+ * canvas's.
  */
 namespace dc::game {
 
 class CTexture;
-class CRect_i_;
 
-/** Builds a tree and draws it now, sampled as retail's bilinear switch is set (DrawMenuTree). */
-void DrawTitleTree(const std::function<void(ui::node::Control &)> &build);
+/** How opaque: the GS's alpha, taken as an unsigned char as retail's calls took it. */
+struct TitleAlpha {
+    int alpha = 0;
+};
 
-/** One of retail's sprites through its plain call at an alpha (set2DSprite's alpha form). */
-ui::node::TextureRect &AddTitleSprite(ui::node::Control &parent, CTexture *texture, const CRect<int> &screen, const CRect<int> &texel,
-                                      unsigned char alpha);
+/** Where something stands, for a bound `position`. */
+struct TitlePlace {
+    int x = 0;
+    int y = 0;
+};
 
-/** As AddTitleSprite, in the rest of the game's rectangles (the title loop's, the boot warning's). */
-ui::node::TextureRect &AddTitleSprite(ui::node::Control &parent, CTexture *texture, const CRect_i_ &screen, const CRect_i_ &texel, unsigned char alpha);
+/** A value of a scene's by its name: whether something shows, how many there are, how opaque, a place, a rectangle (for a bound `rect` or `region`), or
+ * a picture. */
+struct TitleValue {
+    std::string_view                                                     name;
+    std::variant<bool, int, TitleAlpha, TitlePlace, CRect<int>, CTexture *> value;
+};
 
-/** One of retail's sprites through its plain call at a colour and alpha of the GS's (set2DSprite's coloured form). */
-ui::node::TextureRect &AddTitleSprite(ui::node::Control &parent, CTexture *texture, const CRect<int> &screen, const CRect<int> &texel,
-                                      unsigned char red, unsigned char green, unsigned char blue, unsigned char alpha);
+/** A scene of the game's drawn now with these values, the rest as they were last given, sampled as retail's bilinear switch is set. */
+void DrawTitleScene(std::string_view id, std::initializer_list<TitleValue> values);
 
-/** A box filled as MGFillBox fills it, its rectangle as MGFillBox takes it (AddMenuBox). */
-void AddTitleBox(ui::node::Control &parent, const CRect<int> &rect, unsigned char red, unsigned char green, unsigned char blue, unsigned char alpha);
+/** Values given a scene before it's drawn, for one with more than fit a call. */
+void SetTitleValues(std::string_view id, std::initializer_list<TitleValue> values);
 
 } // namespace dc::game

@@ -91,6 +91,7 @@ std::vector<std::pair<std::string, std::string>> BattleMenuStrings() {
         {"weaponmenu.buildup.confirm",     "Build-up. Confirm?"                             },
         {"weaponmenu.break.confirm",       "Status break this weapon?\nWeapon disappears."  },
         {"weaponmenu.discard.confirm",     "Throw away this weapon?"                        },
+        {"itemmenu.discard.confirm",       "Throw this item away?"                          },
         {"weaponmenu.buildup.prompt",      "Select weapon to build up to:"                  },
     };
 }

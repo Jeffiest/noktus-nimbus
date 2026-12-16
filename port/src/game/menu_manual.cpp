@@ -295,31 +295,36 @@ s16 ManualImgEnter() {
     return ManualMenu.images_ready;
 }
 
-void DrawPrevNextCursor() {
-    CTexture *texture = TexManager.GetTexture("mncursor", -1);
+void SetManualPages(ui::node::ScreenValues &values, std::span<CTexture *const> pictures, int offset, int page) {
+    const int count = static_cast<int>(pictures.size());
 
-    if (texture == nullptr) {
-        return;
-    }
-
-    CRect_i_                     texel(0x40, 0, 0x20, 0x20);
-    constexpr std::array<int, 2> x = {0x40, 0x222};
-    int                          image_count = GetNowManualPartTgaNum();
-
-    DrawMenuTree([&](ui::node::Control &parent) {
-        for (int cursor = 0; cursor < 2; cursor++, texel.y += 0x20) {
-            if (cursor == 0 && ManualMenu.image_page == 0) {
-                continue;
-            }
-
-            if (cursor == 1 && ManualMenu.image_page == image_count - 1) {
-                return;
-            }
-
-            CRect_i_ screen(x[cursor], 0x106, texel.width, texel.height);
-            AddMenuSprite(parent, texture, screen, texel);
+    // A page after another, a screen's width each, from where they've slid to; one whose picture isn't there stands as the last before it, darker.
+    values.Set("pages", static_cast<double>(count));
+    for (int i = 0, x = offset; i < count; i++, x += 0x280) {
+        const std::string under = std::format("pages.{}.", i);
+        CTexture         *texture = pictures[i];
+        const int         level = texture != nullptr ? 100 : 0x50;
+        for (int previous = i - 1; texture == nullptr && previous >= 0; previous--) {
+            texture = pictures[previous];
         }
-    });
+
+        int source_x = 0;
+        int screen_x = x;
+        int width = 0x280;
+        MenuTextureClip(screen_x, source_x, width, 0, 0x280);
+        width = std::clamp(width, 0, 0x280);
+
+        const bool shown = x <= 0x280 && texture != nullptr && width > 0;
+        values.Set(under + "is_shown", shown);
+        if (shown) {
+            values.Set(under + "picture", ui::node::GamePicture(texture));
+            values.Set(under + "place", ui::node::Rect2{static_cast<float>(screen_x), 0.0f, static_cast<float>(width), static_cast<float>(SCREEN_HEIGHT)});
+            values.Set(under + "region", ui::node::Rect2{static_cast<float>(source_x), 0.0f, static_cast<float>(width), 448.0f});
+            values.Set(under + "colour", MenuGrey(level, 0x80));
+        }
+    }
+    values.Set("has_previous", page != 0);
+    values.Set("has_next", page != GetNowManualPartTgaNum() - 1);
 }
 
 namespace {
@@ -800,9 +805,7 @@ void MenuManualDraw() {
     }
 
     if (ManualMenu.mode >= MANUAL_MODE_OPENING && ManualMenu.mode < MANUAL_MODE_COUNT && ManualMenu.images_ready != 0) {
-        ScopedMenuTree           tree;
-        ui::node::Control       &parent = tree.Parent();
-        AddMenuReload(parent, ManualMenu.image_texture_block);
+        static ui::node::GameScreen screen("game:manual_pages");
         const int  image_count = std::clamp(GetNowManualPartTgaNum(), 0, static_cast<int>(std::size(ManualMenuTex)));
         const int  target = -(ManualMenu.image_page * 0x280);
         const auto distance = static_cast<float>(target - ManualMenu.image_offset);
@@ -811,38 +814,9 @@ void MenuManualDraw() {
             ManualMenu.image_offset = target;
         }
 
-        int x = ManualMenu.image_offset;
-        for (int image = 0; image < image_count; image++, x += 0x280) {
-            if (image == 3) {
-                AddMenuReload(parent, ManualMenu.extra_texture_block);
-            }
-            if (x > 0x280) {
-                break;
-            }
-
-            int source_x = 0;
-            int screen_x = x;
-            int width = 0x280;
-            MenuTextureClip(screen_x, source_x, width, 0, 0x280);
-            width = std::clamp(width, 0, 0x280);
-
-            CRect_i_  screen(screen_x, 0, width, SCREEN_HEIGHT);
-            CRect_i_  texel(source_x, 0, width, 0x1C0);
-            CTexture *texture = ManualMenuTex[image];
-            if (texture != nullptr) {
-                AddMenuSpriteColoured(parent, texture, screen, texel, 100, 100, 100, 0x80);
-            } else {
-                int previous = image - 1;
-                while (previous >= 0 && ManualMenuTex[previous] == nullptr) {
-                    --previous;
-                }
-                if (previous >= 0) {
-                    AddMenuSpriteColoured(parent, ManualMenuTex[previous], screen, texel, 0x50, 0x50, 0x50, 0x80);
-                }
-            }
-        }
-        AddMenuReload(parent, ManualMenu.common_texture_block);
-        AddMenuDraw(parent, [] { DrawPrevNextCursor(); });
+        SetManualPages(screen.Values(), std::span(ManualMenuTex).first(static_cast<std::size_t>(image_count)), ManualMenu.image_offset, ManualMenu.image_page);
+        DrawGameScreen(screen);
+        MenuTextureReload(ManualMenu.common_texture_block);
     }
 
     if (ManualMenu.messages_ready != 0 && ManualMenu.mode != MANUAL_MODE_CLOSING) {

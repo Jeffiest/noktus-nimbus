@@ -8,6 +8,7 @@
 #include <array>
 #include <bit>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <format>
@@ -46,6 +47,8 @@
 #include "menu_draw.hpp"
 #include "menu_dungeon.hpp"
 #include "menu_inventory.hpp"
+#include "menu_manual.hpp"
+#include "menuetc.hpp"
 #include "menu_misc.hpp"
 #include "menu_save.hpp"
 #include "menu_tree.hpp"
@@ -59,16 +62,188 @@
 #include "shot_freefuncs.hpp"
 #include "dun/gameloop.hpp"
 #include "texture.hpp"
+#include "title/scfader.hpp"
+#include "title/sprite.hpp"
+#include "title/title.hpp"
+#include "title/title_tree.hpp"
 #include "userstatus.hpp"
 #include "render/draw2d.hpp"
+#include "text/caption_text.hpp"
+#include "text/textwipe.hpp"
 #include "ui/framework/widgets.hpp"
 #include "ui/menu_pointer.hpp"
 #include "ui/node/retail.hpp"
 #include "ui/node/scene_document.hpp"
 
+// The scenes' parts drawn alone, each from its shipped document, as the parity tests below draw them beside the old code and as pieces of it.
 namespace dc::game {
 extern PERSONAL_BOARD *PerBoardPt; // menu_draw.cpp
 
+namespace {
+
+using ui::node::ScreenValues;
+
+ui::node::GameScreen &PartScreen(const char *id) {
+    static std::map<std::string, std::unique_ptr<ui::node::GameScreen>> screens;
+    std::unique_ptr<ui::node::GameScreen>                              &screen = screens[id];
+    if (screen == nullptr) {
+        screen = std::make_unique<ui::node::GameScreen>(id);
+    }
+    return *screen;
+}
+
+// A part with the values it has now, drawn later in its tree.
+void AddPart(ui::node::Control &parent, const char *id, const std::function<void(ScreenValues &)> &fill) {
+    ScreenValues now;
+    fill(now);
+    AddGameScreen(parent, PartScreen(id), [now = std::move(now)](ScreenValues &values) { values = now; });
+}
+
+void SetPartPlace(ScreenValues &values, int x, int y, int alpha) {
+    values.Set("position", ui::node::Vec2{static_cast<float>(x), static_cast<float>(y)});
+    values.Set("alpha", static_cast<double>(MenuAlpha(alpha)));
+}
+
+void AddPersonalBoardCells(ui::node::Control &parent, int mark, int x, int y, int top, int bottom, CTexture *texture, int alpha) {
+    AddPart(parent, "game:board_cells", [&](ScreenValues &values) { SetBoardCells(values, "", 0, 0, mark, x, y, top, bottom, texture, alpha); });
+}
+
+void AddPersonalBoardTag(ui::node::Control &parent, int tag, int x, int y, CTexture *texture, int shift, int alpha) {
+    if (PerBoardPt->menu_kind == PERSONAL_BOARD_WEAPON_ATTACH || PerBoardPt->menu_kind == PERSONAL_BOARD_ITEM) {
+        AddPart(parent, "game:board_tabs", [&](ScreenValues &values) { SetTabs(values, "", tag, x, y, texture, shift, alpha); });
+    } else if (PerBoardPt->menu_kind == PERSONAL_BOARD_ATLA && VillageBar != nullptr) {
+        AddPart(parent, "game:village_tabs", [&](ScreenValues &values) { SetVillageTabs(values, "", tag, x, y, alpha); });
+    }
+}
+
+void AddPersonalBoardFrame(ui::node::Control &parent, int x, int y, CTexture *texture, int alpha) {
+    AddPart(parent, "game:board_frame", [&](ScreenValues &values) { SetBoardPart(values, "", x, y, texture, alpha); });
+}
+
+void AddPersonalBoardScrollBar(ui::node::Control &parent, int count, int x, int y, float &scroll, unsigned char top_row, CTexture *texture, int alpha) {
+    AddPart(parent, "game:board_scroll_bar", [&](ScreenValues &values) { SetBoardScrollBar(values, "", count, x, y, 0, scroll, top_row, texture, alpha); });
+}
+
+void AddPersonalBoardIcons(ui::node::Control &parent, int page, int count, int x, int y, int top, int bottom, int alpha) {
+    AddPart(parent, "game:board_icons", [&](ScreenValues &values) { SetBoardIcons(values, "", 0, 0, page, count, x, y, top, bottom, alpha); });
+}
+
+void AddPersonalBoardCount(ui::node::Control &parent, int num, int x, int y, CTexture *texture, int alpha) {
+    AddPart(parent, "game:board_count", [&](ScreenValues &values) { SetBoardCount(values, "", num, x, y, texture, alpha); });
+}
+
+void PersonalBoardDrawWaku(int x, int y, CTexture *texture, int alpha) {
+    DrawMenuTree([&](ui::node::Control &parent) { AddPersonalBoardFrame(parent, x, y, texture, alpha); });
+}
+
+void PersonalBoardTagDraw(int tag, int x, int y, CTexture *texture, int shift, int alpha) {
+    DrawMenuTree([&](ui::node::Control &parent) { AddPersonalBoardTag(parent, tag, x, y, texture, shift, alpha); });
+}
+
+void PersonalBoardScrlBarDraw(int count, int x, int y, float &scroll, unsigned char top_row, CTexture *texture, int alpha) {
+    DrawMenuTree([&](ui::node::Control &parent) { AddPersonalBoardScrollBar(parent, count, x, y, scroll, top_row, texture, alpha); });
+}
+
+void PersonalBoardMaxDraw(int num, int x, int y, CTexture *texture, int alpha) {
+    DrawMenuTree([&](ui::node::Control &parent) { AddPersonalBoardCount(parent, num, x, y, texture, alpha); });
+}
+
+void DrawItemBoard(int x, int y, int cells_x, int row_y, int page, int alpha) {
+    ui::node::GameScreen &screen = PartScreen("game:item_board");
+    screen.Values().Set("position", ui::node::Vec2{static_cast<float>(x), static_cast<float>(y)});
+    SetItemBoard(screen.Values(), "", x, y, cells_x, row_y, page, alpha);
+    DrawGameScreen(screen);
+}
+
+void DrawPersonalBoard(int x, int y, int board_mode, int alpha, int) {
+    ui::node::GameScreen &screen = PartScreen("game:item_board");
+    screen.Values().Set("position", ui::node::Vec2{static_cast<float>(x), static_cast<float>(y)});
+    SetPersonalBoard(screen.Values(), "", x, y, board_mode, alpha);
+    DrawGameScreen(screen);
+}
+
+void CommonTrushDraw(int x, int y, int alpha) {
+    ui::node::GameScreen &screen = PartScreen("game:trash_can");
+    SetPartPlace(screen.Values(), x, y, alpha);
+    SetCommonTrush(screen.Values(), "");
+    DrawGameScreen(screen);
+}
+
+void AddCommonMoneyBoard(ui::node::Control &parent, int x, int y, int money, int alpha) {
+    AddPart(parent, "game:money_board", [&](ScreenValues &values) {
+        SetPartPlace(values, x, y, alpha);
+        SetCommonMoneyBoard(values, "", money);
+    });
+}
+
+void CommonMoneyBoardDraw(int x, int y, int money, int alpha) {
+    DrawMenuTree([&](ui::node::Control &parent) { AddCommonMoneyBoard(parent, x, y, money, alpha); });
+}
+
+void DrawMenuVibeItem(int x, int y, int offset_x, int offset_y, int) {
+    ui::node::GameScreen &screen = PartScreen("game:held_item");
+    if (SetHeldItem(screen.Values(), "", x, y, offset_x, offset_y)) {
+        DrawGameScreen(screen);
+    }
+}
+
+void AddMenuAttachNumber(ui::node::Control &parent, int x, int y, int top, int bottom, int item_no, int value, int alpha) {
+    AddPart(parent, "game:item_mark", [&](ScreenValues &values) {
+        SetPartPlace(values, x, y, alpha);
+        SetItemMark(values, "", item_no, y, top, bottom, alpha, value);
+    });
+}
+
+void AddAtraBuildNum(ui::node::Control &parent, EDITPARTS_INFO *info, int x, int y, int alpha) {
+    AddPart(parent, "game:build_count", [&](ScreenValues &values) {
+        SetPartPlace(values, x, y, alpha);
+        SetBuildCount(values, "", *info, alpha);
+    });
+}
+
+void AddStatusNumberNowAndMax(ui::node::Control &parent, int now, int max, int x, int y, int alpha) {
+    AddPart(parent, "game:now_and_max", [&](ScreenValues &values) {
+        SetPartPlace(values, x, y, alpha);
+        SetNowAndMax(values, "", now, max);
+    });
+}
+
+void CharaStatusMsgDraw(int x, int y, int chara, int per_member, int alpha) {
+    const StatusBadge badge = NextStatusBadge(y, chara, per_member);
+    if (badge.icon < 0) {
+        return;
+    }
+    ui::node::GameScreen &screen = PartScreen("game:status_badge");
+    SetPartPlace(screen.Values(), x, badge.y, alpha);
+    SetStatusBadge(screen.Values(), "", badge.icon);
+    DrawGameScreen(screen);
+}
+
+void DrawBtlMenuLRCursor(int x, int y, int width, int alpha) {
+    ui::node::GameScreen &screen = PartScreen("game:page_arrows");
+    SetPageArrows(screen.Values(), "", y, width);
+    const auto bobbed = std::get<ui::node::Vec2>(*screen.Values().Get("position"));
+    SetPartPlace(screen.Values(), x, y + static_cast<int>(bobbed.y), alpha);
+    DrawGameScreen(screen);
+}
+
+void AddDngYesNoDialog(ui::node::Control &parent, int x, int y, int alpha) {
+    AddPart(parent, "game:yes_no", [&](ScreenValues &values) {
+        SetPartPlace(values, x, y, alpha);
+        SetYesNo(values, "");
+    });
+}
+
+void MenuHelpWinDraw2(int x, int y, float width, float height, int alpha) {
+    ui::node::GameScreen &screen = PartScreen("game:help_window");
+    SetHelpWindowPixels(screen.Values(), "", x, y, static_cast<int>(width), static_cast<int>(height), alpha);
+    DrawGameScreen(screen);
+}
+
+} // namespace
+} // namespace dc::game
+
+namespace dc::game {
 namespace {
 
 #pragma clang diagnostic push
@@ -2961,6 +3136,221 @@ struct RetailPlates {
     }
 };
 
+// The title's, the opening's and the attract's pictures as they were drawn before their documents, word for word.
+struct RetailTitle {
+    static CRect_i_ Rect(const CRect<int> &rect) { return CRect_i_(rect.x, rect.y, rect.w, rect.h); }
+
+    static void DrawTitleTree(const std::function<void(ui::node::Control &)> &build) { DrawMenuTree([&](ui::node::Control &parent) { build(parent); }); }
+
+    static ui::node::TextureRect &AddTitleSprite(ui::node::Control &parent, CTexture *texture, const CRect<int> &screen, const CRect<int> &texel,
+                                          unsigned char alpha) {
+        return AddMenuSpritePlain(parent, texture, Rect(screen), Rect(texel), alpha);
+    }
+
+    static ui::node::TextureRect &AddTitleSprite(ui::node::Control &parent, CTexture *texture, const CRect_i_ &screen, const CRect_i_ &texel, unsigned char alpha) {
+        return AddMenuSpritePlain(parent, texture, screen, texel, alpha);
+    }
+
+    static void Logo(int fade) {
+        DrawTitleTree([&](ui::node::Control &parent) {
+            AddTitleSprite(parent, TexManager.GetTexture("main", -1), CRect_i_(0, 62, 288, 170), CRect_i_(0, 0, 288, 170), static_cast<u_char>(fade));
+            AddTitleSprite(parent, TexManager.GetTexture("main", -1), CRect_i_(288, 112, 72, 190), CRect_i_(288, 50, 72, 190), static_cast<u_char>(fade));
+            AddTitleSprite(parent, TexManager.GetTexture("main", -1), CRect_i_(360, 142, 412, 160), CRect_i_(360, 80, 412, 160), static_cast<u_char>(fade));
+        });
+    }
+
+    static void Rights(int fade) {
+        DrawTitleTree([&](ui::node::Control &parent) {
+            AddTitleSprite(parent, TexManager.GetTexture("start", -1), CRect_i_(64, static_cast<int>(362), 512, 64), CRect_i_(0, 64, 512, 64), static_cast<u_char>(fade));
+        });
+    }
+
+    static void Start(int fade) {
+        DrawTitleTree([&](ui::node::Control &parent) {
+            AddTitleSprite(parent, TexManager.GetTexture("start", -1), CRect_i_(64, static_cast<int>(296), 512, 64), CRect_i_(0, 0, 512, 64), static_cast<u_char>(fade));
+        });
+    }
+
+    static void Attract(int TitleFade) {
+        DrawTitleTree([&](ui::node::Control &parent) {
+            AddTitleSprite(parent, TexManager.GetTexture("dc01", -1), CRect<int>(0, 80, 288, 160), CRect<int>(0, 0, 288, 160), 128);
+            AddTitleSprite(parent, TexManager.GetTexture("dc01", -1), CRect<int>(288, 129, 352, 160), CRect<int>(288, 49, 352, 160), 128);
+            AddTitleSprite(parent, TexManager.GetTexture("dc01", -1), CRect<int>(0, 366, 640, 48), CRect<int>(0, 208, 640, 48), TitleFade);
+        });
+    }
+
+    static void AttractStart(int fade) {
+        DrawTitleTree([&](ui::node::Control &parent) {
+            AddTitleSprite(parent, TexManager.GetTexture("start2", -1), CRect<int>(192, 392, 256, 32), CRect<int>(0, 0, 256, 32), fade);
+        });
+    }
+
+    static void Book(int fade_a1, int fade_a2, int fade_b1, int fade_b2, int fade_b3, bool first_caption) {
+        DrawTitleTree([&](ui::node::Control &parent) {
+            AddTitleSprite(parent, TexManager.GetTexture("0519", -1), CRect<int>(0, 0, 640, SCREEN_HEIGHT), CRect<int>(0, 0, 640, 448), 128);
+            AddTitleSprite(parent, TexManager.GetTexture("0519p", -1), CRect<int>(540, 254, 88, 128), CRect<int>(89, 206, 88, 119), static_cast<u_char>(fade_a1));
+            AddTitleSprite(parent, TexManager.GetTexture("0519p", -1), CRect<int>(540, 254, 88, 128), CRect<int>(0, 206, 88, 119), static_cast<u_char>(fade_a2));
+            AddTitleSprite(parent, TexManager.GetTexture("0519p", -1), CRect<int>(450, 27, 105, 113), CRect<int>(117, 448, 105, 105), static_cast<u_char>(fade_b1));
+            AddTitleSprite(parent, TexManager.GetTexture("0519p", -1), CRect<int>(450, 27, 105, 113), CRect<int>(222, 448, 105, 105), static_cast<u_char>(fade_b2));
+            AddTitleSprite(parent, TexManager.GetTexture("0519p", -1), CRect<int>(450, 27, 105, 113), CRect<int>(327, 448, 105, 105), static_cast<u_char>(fade_b3));
+            AddTitleSprite(parent, TexManager.GetTexture("0519p", -1), CRect<int>(350, 139, 208, 62), CRect<int>(432, 448, 208, 58), static_cast<u_char>(fade_b1));
+            AddTitleSprite(parent, TexManager.GetTexture("0519p", -1), CRect<int>(350, 139, 208, 62), CRect<int>(432, 506, 208, 58), static_cast<u_char>(fade_b2));
+            AddTitleSprite(parent, TexManager.GetTexture("0519p", -1), CRect<int>(350, 139, 208, 62), CRect<int>(432, 564, 208, 58), static_cast<u_char>(fade_b3));
+            AddTitleSprite(parent, TexManager.GetTexture("0519p", -1), CRect<int>(100, 188, 117, 60), CRect<int>(0, 325, 117, 56), static_cast<u_char>(fade_a1));
+            AddTitleSprite(parent, TexManager.GetTexture("0519p", -1), CRect<int>(100, 188, 117, 60), CRect<int>(0, 381, 117, 56), static_cast<u_char>(fade_a2));
+        });
+        if (first_caption) {
+            DrawTitleTree([&](ui::node::Control &parent) {
+                AddTitleSprite(parent, TexManager.GetTexture("0519p", -1), CRect<int>(6, 245, 178, 191), CRect<int>(388, 0, 178, 178), static_cast<u_char>(fade_a1));
+                AddTitleSprite(parent, TexManager.GetTexture("0519p", -1), CRect<int>(184, 245, 178, 191), CRect<int>(388, 0, 178, 178), static_cast<u_char>(fade_a1));
+                AddTitleSprite(parent, TexManager.GetTexture("0519p", -1), CRect<int>(362, 245, 178, 191), CRect<int>(388, 0, 178, 178), static_cast<u_char>(fade_a1));
+                AddTitleSprite(parent, TexManager.GetTexture("0519p", -1), CRect<int>(6, 245, 178, 191), CRect<int>(210, 0, 178, 178), static_cast<u_char>(fade_a2));
+                AddTitleSprite(parent, TexManager.GetTexture("0519p", -1), CRect<int>(184, 245, 178, 191), CRect<int>(210, 0, 178, 178), static_cast<u_char>(fade_a2));
+                AddTitleSprite(parent, TexManager.GetTexture("0519p", -1), CRect<int>(362, 245, 178, 191), CRect<int>(210, 0, 178, 178), static_cast<u_char>(fade_a2));
+            });
+        }
+    }
+
+    static void Words(int fade_a1) {
+        DrawTitleTree([&](ui::node::Control &parent) {
+            AddTitleSprite(parent, TexManager.GetTexture("0519p", -1), CRect<int>(40, 193, 463, 221), CRect<int>(177, 206, 463, 242), static_cast<u_char>(fade_a1));
+        });
+    }
+};
+
+// The menu ring's icons and the manual's pages as they were drawn before their documents, word for word.
+struct RetailMenuPieces {
+    static void DrawMainMenuIcon(int x, int y, int icon, int selected, int bright, int alpha) {
+        if (StayTex == nullptr) {
+            StayTex = TexManager.GetTexture(const_cast<char *>("stayframe"), -1);
+            if (StayTex == nullptr) {
+                return;
+            }
+        }
+        MENU_ICON_INFO *info = GetMenuIconInfo(icon);
+        if (info == nullptr) {
+            return;
+        }
+
+        static constexpr std::array<std::array<s16, 2>, 2> kFrameSize = {
+            {{0x30, 0x20}, {0x3A, 0x28}}
+        };
+
+        int u = info->u;
+        int v = info->v;
+        int width = kFrameSize[selected][0];
+        int height = kFrameSize[selected][1];
+        if (selected) {
+            u = info->selected_u;
+            v = info->selected_v;
+            if (icon == info->id) {
+                width = 0x38;
+            }
+        }
+        DrawMenuTree([&](ui::node::Control &parent) {
+            AddMenuSpritePlain(parent, StayTex, CRect_i_(x, y, width, height - 1), CRect_i_(u, v, width, height), alpha).modulate = MenuGrey(bright, alpha);
+        });
+
+        if (selected) {
+            x += 0x44;
+            y += 1;
+        } else {
+            x += 0x40;
+            y -= 1;
+        }
+        auto painted = [&](CTexture *texture) {
+            DrawMenuTree([&](ui::node::Control &parent) {
+                AddMenuSpritePlain(parent, texture, CRect_i_(x, y, info->label_width, info->label_height - 1),
+                                   CRect_i_(info->label_u, info->label_v, info->label_width, info->label_height), alpha)
+                    .modulate = MenuGrey(bright, alpha);
+            });
+        };
+        if (text::caption::Ready()) {
+            text::textwipe::Both([&](bool runtime) {
+                if (!runtime || !text::caption::Draw(icon, x, y, info->label_width, alpha, bright)) {
+                    painted(StayTex);
+                }
+            });
+            return;
+        }
+        painted(StayTex);
+    }
+
+    static void DrawPrevNextCursor() {
+        CTexture *texture = TexManager.GetTexture("mncursor", -1);
+
+        if (texture == nullptr) {
+            return;
+        }
+
+        CRect_i_                     texel(0x40, 0, 0x20, 0x20);
+        constexpr std::array<int, 2> x = {0x40, 0x222};
+        int                          image_count = GetNowManualPartTgaNum();
+
+        DrawMenuTree([&](ui::node::Control &parent) {
+            for (int cursor = 0; cursor < 2; cursor++, texel.y += 0x20) {
+                if (cursor == 0 && ManualMenu.image_page == 0) {
+                    continue;
+                }
+
+                if (cursor == 1 && ManualMenu.image_page == image_count - 1) {
+                    return;
+                }
+
+                CRect_i_ screen(x[cursor], 0x106, texel.width, texel.height);
+                AddMenuSprite(parent, texture, screen, texel);
+            }
+        });
+    }
+
+    static void Pages() {
+        bool tree_after = false;
+        {
+            ScopedMenuTree           tree;
+            ui::node::Control       &parent = tree.Parent();
+            const int  image_count = std::clamp(GetNowManualPartTgaNum(), 0, static_cast<int>(std::size(ManualMenuTex)));
+            const int  target = -(ManualMenu.image_page * 0x280);
+            const auto distance = static_cast<float>(target - ManualMenu.image_offset);
+            ManualMenu.image_offset += static_cast<int>(distance / 4.0f);
+            if (std::abs(static_cast<int>(distance)) <= 3) {
+                ManualMenu.image_offset = target;
+            }
+
+            int x = ManualMenu.image_offset;
+            for (int image = 0; image < image_count; image++, x += 0x280) {
+                if (x > 0x280) {
+                    break;
+                }
+
+                int source_x = 0;
+                int screen_x = x;
+                int width = 0x280;
+                MenuTextureClip(screen_x, source_x, width, 0, 0x280);
+                width = std::clamp(width, 0, 0x280);
+
+                CRect_i_  screen(screen_x, 0, width, SCREEN_HEIGHT);
+                CRect_i_  texel(source_x, 0, width, 0x1C0);
+                CTexture *texture = ManualMenuTex[image];
+                if (texture != nullptr) {
+                    AddMenuSpriteColoured(parent, texture, screen, texel, 100, 100, 100, 0x80);
+                } else {
+                    int previous = image - 1;
+                    while (previous >= 0 && ManualMenuTex[previous] == nullptr) {
+                        --previous;
+                    }
+                    if (previous >= 0) {
+                        AddMenuSpriteColoured(parent, ManualMenuTex[previous], screen, texel, 0x50, 0x50, 0x50, 0x80);
+                    }
+                }
+            }
+            tree_after = true;
+        }
+        if (tree_after) {
+            DrawPrevNextCursor();
+        }
+    }
+};
+
 // A message's speech bubble and the marks over its text as they were drawn before their documents, word for word, for a message `mes`.
 struct RetailMessage {
     inline static const ClsMes *g_choice_mes = nullptr;
@@ -4613,7 +5003,7 @@ public:
         ops.push_back({"texture", dest, source, color, texture.id});
     }
     void DrawTextureAs(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Color &color, SpriteCall call) override {
-        ops.push_back({call == SpriteCall::Plain ? "plain" : "coloured", dest, source, color, texture.id});
+        ops.push_back({call == SpriteCall::Plain ? "plain" : call == SpriteCall::MenuColoured ? "coloured" : "texture", dest, source, color, texture.id});
     }
     void DrawTextureShaded(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Corners &colours) override {
         ops.push_back({"shaded", dest, source, colours.top_left, texture.id, colours.bottom_right, colours});
@@ -8520,6 +8910,17 @@ public:
         return seen.size() == m_pictures.size() ? seen.size() : 0;
     }
 
+    /** Whether the pictures stand for the textures of the same names (HeldTextures'), where they were drawn at all. */
+    void ExpectNames(std::initializer_list<const char *> names) const {
+        int index = 3;
+        for (const char *name : names) {
+            const auto found = m_pictures.find(GamePicture(&game::TexManager.textures[index++]).id);
+            if (found != m_pictures.end()) {
+                EXPECT_EQ(found->second, MenuPicture(name).id) << name;
+            }
+        }
+    }
+
     int pieces = 0;
 
 private:
@@ -8965,7 +9366,7 @@ TEST(MenuTree, TheShippedTownPiecesDrawWhatRetailDrew) {
             }
             std::ranges::sort(pieces.ops, {}, [](const RecordingCanvas::Op &op) { return std::pair{op.rect.y, op.rect.x}; });
             for (const RecordingCanvas::Op &op : pieces.ops) {
-                game::TreeCanvas()->DrawTextureAs({.id = op.picture}, op.rect, op.source, op.color, op.kind == "plain" ? SpriteCall::Plain : SpriteCall::MenuColoured);
+                game::TreeCanvas()->DrawTextureAs({.id = op.picture}, op.rect, op.source, op.color, op.kind == "plain" ? SpriteCall::Plain : op.kind == "coloured" ? SpriteCall::MenuColoured : SpriteCall::Menu);
             }
         };
     };
@@ -9237,6 +9638,211 @@ TEST(MenuTree, TheShippedMessageBubbleAndMarksDrawWhatRetailDrew) {
     }
     game::ClsMesSetChoiceRows(nullptr, 0);
     EXPECT_GT(same.pieces, 1500);
+}
+
+// The menus' ring: every icon, chosen and not, as it fades and dims; the manual's pages as they slide, with a picture missing; and a picture over the
+// whole screen.
+TEST(MenuTree, TheShippedMenuPiecesDrawWhatRetailDrew) {
+    for (const char *name : {"game.menu_icon.json", "game.manual_pages.json", "game.full_picture.json", "game.menu_backdrop.json"}) {
+        ReadShipped(name);
+    }
+    const HeldTextures held{"stayframe", "mncursor", "one", "two", "three", "four"};
+    struct Globals {
+        game::CTexture            *stay = game::StayTex;
+        game::MANUAL_MENU_STATE    manual = game::ManualMenu;
+        std::array<game::CTexture *, 6> pictures = std::to_array(game::ManualMenuTex);
+        ~Globals() {
+            game::StayTex = stay;
+            game::ManualMenu = manual;
+            std::ranges::copy(pictures, game::ManualMenuTex);
+        }
+    } globals;
+    game::StayTex = &game::TexManager.textures[3];
+    SamePieces same;
+    for (int icon = 0; icon < 14; icon++) {
+        for (const int selected : {0, 1}) {
+            for (const auto &[bright, alpha] : {std::pair{0x80, 0x80}, std::pair{0x40, 0x80}, std::pair{0x80, 0x1E}}) {
+                SCOPED_TRACE(std::format("icon {} selected {} bright {} alpha {}", icon, selected, bright, alpha));
+                same.Check([&] { game::RetailMenuPieces::DrawMainMenuIcon(40 - icon, 30 + icon, icon, selected, bright, alpha); },
+                           [&] { game::DrawMainMenuIcon(40 - icon, 30 + icon, icon, selected, bright, alpha); });
+                if (HasFatalFailure()) {
+                    return;
+                }
+            }
+        }
+    }
+    EXPECT_GE(same.pieces, 14 * 2 * 3) << "the icons at least; their words are the captions' own drawing where there's a font";
+
+    GameScreen pages("game:manual_pages");
+    int        most = 0;
+    for (int category = 0; category < 4; category++) {
+        for (int entry = 0; entry < 5; entry++) {
+            game::ManualMenu.category = static_cast<decltype(game::ManualMenu.category)>(category);
+            game::ManualMenu.entry = static_cast<decltype(game::ManualMenu.entry)>(entry);
+            const int count = std::clamp(game::GetNowManualPartTgaNum(), 0, 6);
+            most = std::max(most, count);
+            for (const int missing : {-1, 0, 1, 2}) {
+                for (int i = 0; i < 6; i++) {
+                    game::ManualMenuTex[i] = i == missing || i > 3 ? nullptr : &game::TexManager.textures[5 + i];
+                }
+                for (int page = 0; page < std::max(count, 1); page++) {
+                    for (const int offset : {-page * 0x280, -page * 0x280 + 200, -page * 0x280 - 77}) {
+                        SCOPED_TRACE(std::format("entry {} {} missing {} page {} offset {}", category, entry, missing, page, offset));
+                        game::ManualMenu.image_page = static_cast<decltype(game::ManualMenu.image_page)>(page);
+                        game::ManualMenu.image_offset = static_cast<decltype(game::ManualMenu.image_offset)>(offset);
+                        int slid = 0;
+                        same.Check(
+                            [&] {
+                                game::RetailMenuPieces::Pages();
+                                slid = game::ManualMenu.image_offset;
+                            },
+                            [&] {
+                                game::SetManualPages(pages.Values(), std::span(game::ManualMenuTex).first(static_cast<std::size_t>(count)), slid, page);
+                                game::DrawGameScreen(pages);
+                            });
+                        if (HasFatalFailure()) {
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    EXPECT_GT(most, 1);
+    same.ExpectNames({"stayframe", "mncursor"});
+
+    // What's behind the menus: one picture through the call it's for, the game's steps either side of it.
+    GameScreen       backdrop("game:menu_backdrop");
+    std::vector<int> order;
+    for (const bool plain : {false, true}) {
+        ScreenValues &values = backdrop.Values();
+        values.Set("is_coloured", !plain);
+        values.Set("is_plain", plain);
+        values.Set("picture", GamePicture(&game::TexManager.textures[5]));
+        values.Set("place", Rect2{0, 330, 260, 118});
+        values.Set("region", Rect2{0, 330, 260, 118});
+        values.Set("colour", game::MenuGrey(0x40, 0x60));
+        RecordingCanvas pieces;
+        values.Set("before", ScreenStep{[&](Canvas &, const Color &) { order.push_back(static_cast<int>(pieces.ops.size())); }});
+        values.Set("after", ScreenStep{[&](Canvas &, const Color &) { order.push_back(static_cast<int>(pieces.ops.size())); }});
+        const game::ScopedTreeCanvas set(pieces);
+        game::DrawGameScreen(backdrop);
+        ASSERT_EQ(pieces.ops.size(), 1u);
+        EXPECT_EQ(pieces.ops[0].kind, plain ? "plain" : "coloured");
+        EXPECT_EQ(pieces.ops[0].rect, (Rect2{0, 330, 260, 118}));
+        EXPECT_EQ(pieces.ops[0].color, (Color{0.5f, 0.5f, 0.5f, 0.75f}));
+    }
+    EXPECT_EQ(order, (std::vector<int>{0, 1, 0, 1}));
+
+    RecordingCanvas canvas;
+    {
+        const game::ScopedTreeCanvas set(canvas);
+        game::DrawFullSizePicture(&game::TexManager.textures[5], 0, 0, 0x40);
+    }
+    ASSERT_EQ(canvas.ops.size(), 1u);
+    EXPECT_EQ(canvas.ops[0].rect, (Rect2{0, 0, 640, 480}));
+    EXPECT_EQ(canvas.ops[0].source, (Rect2{0, 0, 640, 448}));
+    EXPECT_EQ(canvas.ops[0].color.a, 0.5f);
+}
+
+// The title, the attract's end and the opening's explanation, as their parts fade.
+TEST(MenuTree, TheShippedTitlePiecesDrawWhatRetailDrew) {
+    for (const char *name : {"game.title_logo.json", "game.title_rights.json", "game.title_start.json", "game.title_spark.json", "game.attract_title.json", "game.attract_start.json",
+                             "game.opening_book.json", "game.opening_words.json", "game.opening_flash.json", "game.opening_still.json", "game.opening_star.json", "game.opening_pause.json",
+                             "game.boot_warning.json"}) {
+        ReadShipped(name);
+    }
+    const HeldTextures held{"main", "start", "dc01", "start2", "0519", "0519p"};
+    SamePieces         same;
+    using game::TitleAlpha;
+    using game::TitlePlace;
+    for (const int fade : {128, 77, 3, 0}) {
+        SCOPED_TRACE(fade);
+        same.Check([&] { game::RetailTitle::Logo(fade); }, [&] { game::DrawTitleScene("game:title_logo", {{"alpha", TitleAlpha{fade}}}); });
+        same.Check([&] { game::RetailTitle::Rights(fade); }, [&] { game::DrawTitleScene("game:title_rights", {{"place", TitlePlace{0, 362}}, {"alpha", TitleAlpha{fade}}}); });
+        same.Check([&] { game::RetailTitle::Start(fade); }, [&] { game::DrawTitleScene("game:title_start", {{"place", TitlePlace{0, 296}}, {"alpha", TitleAlpha{fade}}}); });
+        same.Check([&] { game::RetailTitle::Attract(fade); }, [&] { game::DrawTitleScene("game:attract_title", {{"alpha", TitleAlpha{fade}}}); });
+        same.Check([&] { game::RetailTitle::AttractStart(fade); }, [&] { game::DrawTitleScene("game:attract_start", {{"alpha", TitleAlpha{fade}}}); });
+        same.Check([&] { game::RetailTitle::Words(fade); }, [&] { game::DrawTitleScene("game:opening_words", {{"alpha", TitleAlpha{fade}}}); });
+        for (const bool first : {true, false}) {
+            same.Check([&] { game::RetailTitle::Book(fade, 128 - fade, fade / 2, 9, 120, first); },
+                       [&] {
+                           game::DrawTitleScene("game:opening_book", {{"first", TitleAlpha{fade}},
+                                                                      {"second", TitleAlpha{128 - fade}},
+                                                                      {"one", TitleAlpha{fade / 2}},
+                                                                      {"two", TitleAlpha{9}},
+                                                                      {"three", TitleAlpha{120}},
+                                                                      {"has_stars", first}});
+                       });
+        }
+        if (HasFatalFailure()) {
+            return;
+        }
+    }
+    EXPECT_GT(same.pieces, 100);
+    EXPECT_EQ(same.Pictures(), 6u);
+    same.ExpectNames({"main", "start", "dc01", "start2", "0519", "0519p"});
+
+    // Those given their places and pictures as they're drawn.
+    const auto pieces_of = [](std::string_view id, std::initializer_list<game::TitleValue> values) {
+        RecordingCanvas              canvas;
+        const game::ScopedTreeCanvas set(canvas);
+        game::DrawTitleScene(id, values);
+        return canvas.ops;
+    };
+    game::CTexture *picture = &game::TexManager.textures[3];
+    const auto      flash = pieces_of("game:opening_flash", {{"place", game::CRect<int>(-20, -30, 400, 400)}, {"alpha", TitleAlpha{64}}});
+    ASSERT_EQ(flash.size(), 1u);
+    EXPECT_EQ(flash[0].rect, (Rect2{-20, -30, 400, 400}));
+    EXPECT_EQ(flash[0].source, (Rect2{0, 0, 128, 128}));
+    EXPECT_EQ(flash[0].color.a, 0.5f);
+    const auto still = pieces_of("game:opening_still", {{"picture", picture}, {"alpha", TitleAlpha{64}}});
+    ASSERT_EQ(still.size(), 1u);
+    EXPECT_EQ(still[0].rect, (Rect2{0, 0, 640, 480}));
+    EXPECT_EQ(still[0].source, (Rect2{0, 0, 640, 448}));
+    EXPECT_EQ(still[0].color.a, 0.5f);
+    const auto star = pieces_of("game:opening_star", {{"picture", picture}, {"place", game::CRect<int>(5, 6, 70, 80)}, {"region", game::CRect<int>(1, 2, 30, 40)}, {"alpha", TitleAlpha{300}}});
+    ASSERT_EQ(star.size(), 1u);
+    EXPECT_EQ(star[0].rect, (Rect2{5, 6, 70, 80}));
+    EXPECT_EQ(star[0].source, (Rect2{1, 2, 30, 40}));
+    EXPECT_EQ(star[0].color.a, 44.0f / 128.0f) << "its alpha an unsigned char";
+    const auto shade = pieces_of("game:opening_pause", {{"has_shade", true}, {"has_caption", false}});
+    ASSERT_EQ(shade.size(), 1u);
+    EXPECT_EQ(shade[0].rect, (Rect2{0, 0, 640, 480}));
+    EXPECT_EQ(shade[0].color, (Color{0.0f, 0.0f, 0.0f, 0.5f}));
+    const auto caption = pieces_of("game:opening_pause", {{"has_shade", false}, {"has_caption", true}, {"picture", picture}});
+    ASSERT_EQ(caption.size(), 1u);
+    EXPECT_EQ(caption[0].rect, (Rect2{256, 160, 128, 128}));
+    class game::CSprite light;
+    light.Init();
+    light.Move();
+    const int faded = std::exchange(game::CFade.value, 128);
+    std::srand(7);
+    RecordingCanvas sparks;
+    {
+        const game::ScopedTreeCanvas set(sparks);
+        light.Draw();
+    }
+    const int after = std::rand();
+    game::CFade.value = faded;
+    ASSERT_LE(sparks.ops.size(), 18u);
+    ASSERT_GE(sparks.ops.size(), 11u) << "the trail's eleven sparks, the last too, and what of the others isn't at nothing";
+    EXPECT_EQ(sparks.ops.back().rect.w, 8.0f);
+    EXPECT_EQ(sparks.ops.back().color.a, 10.0f / 128.0f);
+    EXPECT_EQ(std::ranges::count_if(sparks.ops, [](const RecordingCanvas::Op &op) { return op.rect.w == 64.0f && op.source == Rect2{0, 0, 64, 64}; }) +
+                  std::ranges::count_if(sparks.ops, [](const RecordingCanvas::Op &op) { return op.rect.w < 64.0f && op.source == Rect2{0, 0, 32, 32}; }),
+              static_cast<std::ptrdiff_t>(sparks.ops.size()));
+    // Five numbers for the glows, three for each of the two sparks at its head, and two for each of the trail's eleven.
+    std::srand(7);
+    for (int i = 0; i < 5 + 6 + 22; i++) {
+        (void)std::rand();
+    }
+    EXPECT_EQ(std::rand(), after);
+    const auto warning = pieces_of("game:boot_warning", {{"picture", picture}});
+    ASSERT_EQ(warning.size(), 1u);
+    EXPECT_EQ(warning[0].kind, "plain");
+    EXPECT_EQ(warning[0].rect, (Rect2{0, 0, 640, 480}));
+    EXPECT_EQ(warning[0].source, (Rect2{0, 0, 640, 448}));
 }
 
 // A game screen keeps its texts to their values as it draws, and is made again in another language.

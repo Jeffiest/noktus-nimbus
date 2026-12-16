@@ -173,7 +173,7 @@ struct YesNoPlaces {
     Rect no;
 };
 
-// Where AddDngYesNoDialog draws them at x and y.
+// Where game:yes_no's stand, for one at x and y.
 constexpr YesNoPlaces YesNoAt(int x, int y) { return {{x, y, x + 0x60, y + 0x20}, {x, y + 0x1C, x + 0x60, y + 0x3C}}; }
 
 // Returns 0 over Yes, 1 over No (which lies over Yes's foot), -1 elsewhere.
@@ -277,8 +277,16 @@ int     g_item_drag_mode = -1;
 int     g_item_drag_cursor = -1;
 int     g_item_drag_area = -1;
 
-constexpr int kDiscardPlateX = 0x118;
-constexpr int kDiscardPlateY = 0xE8;
+node::GameScreen &DiscardScreen() {
+    static node::GameScreen screen("game:discard_question");
+    return screen;
+}
+
+// Where YES and NO stand.
+YesNoPlaces DiscardAnswers() {
+    const node::Rect2 at = DiscardScreen().PlaceOf("discard_question/answers");
+    return YesNoAt(static_cast<int>(at.x), static_cast<int>(at.y));
+}
 
 bool HoldingItem() { return BtlHaveItemPt != nullptr && BtlHaveItemPt->item_no >= ITEM_ATTACH_START; }
 
@@ -297,7 +305,7 @@ void DiscardMouse(const MenuPointerTake &take) {
         g_discard.active = false;
         return;
     }
-    int hit = YesNoHit(YesNoAt(kDiscardPlateX, kDiscardPlateY), g_battle.x, g_battle.y);
+    int hit = YesNoHit(DiscardAnswers(), g_battle.x, g_battle.y);
     if (hit >= 0 && hit != g_discard.answer && take.moved) {
         g_discard.answer = hit;
         ComMenuSePlay(MENU_SOUND_CURSOR);
@@ -1263,22 +1271,24 @@ void MenuMouseDrawOverlay() {
     if (!g_discard.active) {
         return;
     }
-    static GameText question;
-    static bool     laid_out = false;
-    if (!laid_out) {
-        question.Set("Throw this item away?");
-        laid_out = true;
+    MenuTextureReload(BtlMenuReadBlock);
+
+    node::GameScreen   &screen = DiscardScreen();
+    node::ScreenValues &values = screen.Values();
+    // Its window is as wide as the words need in each language, about its place, and the frame is about the answer.
+    node::Control *const tree = screen.Tree();
+    if (tree == nullptr) {
+        return;
     }
-    DrawMenuTree([&](ui::node::Control &parent) {
-        AddMenuReload(parent, BtlMenuReadBlock);
-        AddMenuHelpWin(parent, 0xA0, 0x94, 11.0f, 0.8f, 0x80);
-        AddMenuReload(parent, CommonMenuMes2.tex_block);
-        AddMenuDraw(parent, [&] { question.Draw(0xBE, 0xB0, 0x80); });
-        AddMenuReload(parent, BtlMenuReadBlock);
-        AddDngYesNoDialog(parent, kDiscardPlateX, kDiscardPlateY, 0x80);
-        AddMenuWaku(parent, static_cast<float>(kDiscardPlateX - 4), static_cast<float>(kDiscardPlateY - 2 + g_discard.answer * 0x1C), 0x68, 0x26, 0, StayTex, 0x80);
-        AddMenuObjectVibe(parent, static_cast<int>(SysCur[0]), static_cast<int>(SysCur[1]), 1, 0x40);
-    });
+    const node::Label *words = tree->Find<node::Label>("discard_question/question");
+    const int          across = std::max(words != nullptr ? static_cast<int>(std::ceil(words->MinimumSize().x)) + 12 : 0, 176);
+    const node::Rect2  window = screen.PlaceOf("discard_question/window_place");
+    const node::Rect2  chosen = screen.PlaceOf(std::format("discard_question/answers/yes_no/{}_cursor", g_discard.answer == 0 ? "yes" : "no"));
+    SetHelpWindowPixels(values, "window.", static_cast<int>(window.x) - (across + 48) / 2, static_cast<int>(window.y), across, 17, 0x80);
+    SetYesNo(values, "answers.");
+    SetCursorFrame(values, "cursor.frame.", chosen.x, chosen.y, static_cast<int>(chosen.w), static_cast<int>(chosen.h), 0, StayTex, 0x80);
+    SetCursorHand(values, "cursor.hand.", static_cast<int>(SysCur[0]), static_cast<int>(SysCur[1]), 1, 0x40);
+    DrawGameScreen(screen);
 }
 
 } // namespace dc::ui

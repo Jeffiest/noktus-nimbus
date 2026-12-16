@@ -33,12 +33,6 @@ public:
 
     /** As Draw, on a canvas. */
     static bool Draw(node::Canvas &canvas, int item_no, int x, int y, int size, int alpha, bool drop_shadow = true, bool with_socket = false);
-
-    /**
-     * Draws item_no's icon in an item board's slot at (x, y), as retail's boards draw it: the whole
-     * 32-pixel cell with its shadow, cut to the rows from top to bottom (the board's window).
-     */
-    static void DrawInSlot(int item_no, int x, int y, int top, int bottom, int alpha = 0x80);
 };
 
 /**
@@ -170,15 +164,10 @@ private:
 };
 
 /**
- * Retail's stay frame: the four pulsing corners a menu puts around what its hand is on.
+ * The four corners a screen puts about a place, from its own picture.
  */
 class StayFrame {
 public:
-    /**
-     * Draws the corners around box.
-     */
-    static void Draw(const Rect &box, int alpha = 0x80);
-
     /**
      * Draws the corners a screen keeps in its own picture: corner is the top-left one, the other
      * three to its right and below it, each as big. They go with their top-left points at left or

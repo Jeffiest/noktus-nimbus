@@ -432,6 +432,7 @@
     "weaponmenu.buildup.confirm": "Umbauen. Bestätigen?",
     "weaponmenu.break.confirm": "Status-Bruch durchführen?\nWaffe verschwindet.",
     "weaponmenu.discard.confirm": "Diese Waffe wegwerfen?",
+    "itemmenu.discard.confirm": "Gegenstand wegwerfen?",
     "weaponmenu.buildup.prompt": "Waffe für Umbau wählen:",
     "manual.category.georama": "Georama",
     "manual.category.dungeon": "Dungeon",

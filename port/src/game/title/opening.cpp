@@ -62,8 +62,6 @@ using namespace dc::data;
 // The game's file and frame APIs take string literals as char *.
 #pragma clang diagnostic ignored "-Wwritable-strings"
 
-void MGFillBox(const CRect<int> &rect, u_char r, u_char g, u_char b, u_char a);
-void set2DSprite(sceVif1Packet *packet, CTexture *texture, const CRect<int> &dst, const CRect<int> &src, u_char alpha);
 void set2DSprite(sceVif1Packet *packet, CTexture *texture, const CRect<int> &dst, const CRect<int> &src, u_char r, u_char g, u_char b, u_char a);
 
 CDataAlloc2<1> CharaDataBuffer__2[7];
@@ -832,7 +830,7 @@ void DrawProcess() {
 
     if (Pause == 1) {
         setbilinear(0);
-        DrawTitleTree([](ui::node::Control &parent) { AddTitleBox(parent, CRect<int>(0, 0, 10240, SCREEN_HEIGHT * 8), 0, 0, 0, 64); });
+        DrawTitleScene("game:opening_pause", {{"has_shade", true}, {"has_caption", false}});
         TexManager.ReloadTexture(Vif1Packet, 19);
 
         // The last opening scenes load no pause texture, so the overlay is drawn only when present.
@@ -863,9 +861,7 @@ void DrawProcess() {
         }
 
         if (pause_sprite != nullptr) {
-            DrawTitleTree([&](ui::node::Control &parent) {
-                AddTitleSprite(parent, pause_sprite, CRect<int>(256, 160, 128, 128), CRect<int>(0, 0, 128, 128), 128);
-            });
+            DrawTitleScene("game:opening_pause", {{"has_shade", false}, {"has_caption", true}, {"picture", pause_sprite}});
         }
 
         setbilinear(1);

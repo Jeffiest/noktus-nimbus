@@ -20,8 +20,8 @@ Dependencies flow downward only.
 1. **`ui::` presentation** (`port/src/ui/framework/`). Window plates, labels, cursor, brackets,
    scrollbar. No conversation state.
 2. **`dialog::` runtime** (`port/src/dialog/framework.hpp`, `port/src/dialog/framework.cpp`). The
-   page stack, word wrap and layout, token substitution, option providers, input and the default
-   renderer. Its public header includes no PS2 headers, and it knows nothing of the systems that
+   page stack, word wrap and layout, token substitution, option providers and input;
+   it draws nothing (the host does, below). Its public header includes no PS2 headers, and it knows nothing of the systems that
    register providers.
 3. **Host glue** (`port/src/dialog/npc.cpp`, `port/src/game/editloop3.cpp`). Offers each villager
    conversation to the framework, reads the pad for it, and hands "Talk" back to retail.
@@ -54,8 +54,7 @@ file statics). The copies are retail's, with one addition in `EdTalkMode`:
    their colour, and a coloured choice the hand is not on fades (half opacity) where retail's dimming,
    which doubles the colour, would brighten it. A page with no text is choices only, as retail's
    prompts are. The villager's own message file
-   goes back into `EditMes1` when the session ends. `dialog::DrawSession`'s own renderer is not
-   used here; it remains for sessions opened elsewhere (`OpenCustomSession`).
+   goes back into `EditMes1` when the session ends.
 5. "Talk" ends the session with `SessionEnd::PlayOriginal` (the context has `host_plays_original`).
    The next tick, retail's conversation starts from the beginning in its own window, with its own
    choice prompts, shops and events.
@@ -194,5 +193,3 @@ window made anew and its mouse handed back. `open_scene` runs another scene on t
 ## 6. Not done yet
 
 - Wrapping measures in the menu font, close to but not exactly the talk window's.
-- The default renderer (for `OpenCustomSession`, not villagers) lays out a speech-bubble tail
-  (`ComputedLayout::has_tail`) but does not draw one.

@@ -699,11 +699,7 @@ void TitleDraw() {
             CLogo.Sparkdraw(Logo.motion_type.state.time);
             CLogo.Draw();
 
-            DrawTitleTree([&](ui::node::Control &parent) {
-                AddTitleSprite(parent, TexManager.GetTexture("main", -1), CRect_i_(0, 62, 288, 170), CRect_i_(0, 0, 288, 170), static_cast<u_char>(CFade.Get(Fade4)));
-                AddTitleSprite(parent, TexManager.GetTexture("main", -1), CRect_i_(288, 112, 72, 190), CRect_i_(288, 50, 72, 190), static_cast<u_char>(CFade.Get(Fade4)));
-                AddTitleSprite(parent, TexManager.GetTexture("main", -1), CRect_i_(360, 142, 412, 160), CRect_i_(360, 80, 412, 160), static_cast<u_char>(CFade.Get(Fade4)));
-            });
+            DrawTitleScene("game:title_logo", {{"alpha", TitleAlpha{CFade.Get(Fade4)}}});
 
             ambient[3] = static_cast<float>(CFade.Get(128));
             MGSetAmbient(ambient);
@@ -712,15 +708,11 @@ void TitleDraw() {
                 CSprite.Draw();
             }
 
-            DrawTitleTree([&](ui::node::Control &parent) {
-                AddTitleSprite(parent, TexManager.GetTexture("start", -1), CRect_i_(64, MenuY(362), 512, 64), CRect_i_(0, 64, 512, 64), static_cast<u_char>(CFade.Get(Fade1)));
-            });
+            DrawTitleScene("game:title_rights", {{"place", TitlePlace{0, MenuY(362)}}, {"alpha", TitleAlpha{CFade.Get(Fade1)}}});
             title::menu::DrawVersion(MenuY(362 + 64), CFade.Get(Fade1));
 
             if (CProcess.no == TITLE_STEP_LOGO) {
-                DrawTitleTree([&](ui::node::Control &parent) {
-                    AddTitleSprite(parent, TexManager.GetTexture("start", -1), CRect_i_(64, MenuY(296), 512, 64), CRect_i_(0, 0, 512, 64), static_cast<u_char>(CFade.Get(Fade2)));
-                });
+                DrawTitleScene("game:title_start", {{"place", TitlePlace{0, MenuY(296)}}, {"alpha", TitleAlpha{CFade.Get(Fade2)}}});
             } else {
                 const int brightness = (brink != 0 && brinkcnt % 3 == 0) ? 32 : 128;
 

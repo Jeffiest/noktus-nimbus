@@ -41,52 +41,9 @@ void PersonalBoardItemCancel();
 int PersonalRetMax(int board_mode);
 
 /**
- * Draws the entries in the active personal inventory board.
- */
-void DrawPersonalBoard(int x, int y, int board_mode, int alpha, int unused);
-
-/**
- * Draws an item board (game:item_board) at x and y with a page's cells and icons from cells_x
- * and row_y on, where the caller has scrolled its first row to.
- */
-void DrawItemBoard(int x, int y, int cells_x, int row_y, int page, int alpha);
-
-/**
- * Draws the frame surrounding a personal inventory board.
- */
-void PersonalBoardDrawWaku(int x, int y, CTexture *texture, int alpha);
-
-/**
- * Draws the tabs above a personal inventory board, the selected one lit, and in
- * the village board the village tabs and the selected village's name.
- */
-void PersonalBoardTagDraw(int tag, int x, int y, CTexture *texture, int shift, int alpha);
-
-/**
- * Draws and updates the personal-board scroll bar.
- */
-void PersonalBoardScrlBarDraw(int count, int x, int y, float &scroll, unsigned char top_row, CTexture *texture, int alpha);
-
-/**
- * Draws the number of entries on a personal inventory board and its capacity,
- * the capacity picked out once the board is over it.
- */
-void PersonalBoardMaxDraw(int num, int x, int y, CTexture *texture, int alpha);
-
-/**
- * Draws the common trash target used by inventory boards.
- */
-void CommonTrushDraw(int x, int y, int alpha);
-
-/**
  * Tests whether the selected item may be thrown into the trash target.
  */
 int IsEnableTrushThrow(int item_no);
-
-/**
- * Draws the common money panel used by inventory menus.
- */
-void CommonMoneyBoardDraw(int x, int y, int money, int alpha);
 
 /**
  * Returns the item in one cell of an inventory board page, or -1 when the cell or page holds none.

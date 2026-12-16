@@ -1356,11 +1356,9 @@ void DngEscapeMsgDraw() {
         return;
     }
 
-    DrawMenuTree([&](ui::node::Control &parent) {
-        AddMenuBox(parent, CRect_i_(0, 0, 0x2800, SCREEN_HEIGHT << 4), 0, 0, 0, 0x80);
-        AddMenuReload(parent, DngEscapeBlock);
-        AddFullSizePicture(parent, DngEscapeTex, 0, 0, 0x80);
-    });
+    AllFillBoxForMenu(0, 0, 0, 0x80);
+    MenuTextureReload(DngEscapeBlock);
+    DrawFullSizePicture(DngEscapeTex, 0, 0, 0x80);
     MenuTextureReload(CharaNameMes->tex_block);
     setbilinear(0);
     CharaNameMes->stay_frame = true;

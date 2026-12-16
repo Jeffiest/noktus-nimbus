@@ -2,11 +2,18 @@
 
 #include "common.h"
 
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
 
+namespace dc::ui::node {
+class ScreenValues;
+}
+
 namespace dc::game {
+
+class CTexture;
 
 /**
  * Steps of the manual, as MANUAL_MENU_STATE::mode holds them.
@@ -86,9 +93,10 @@ int GetGameFlagForManualMenu();
 s16 ManualImgEnter();
 
 /**
- * Draws the previous-page and next-page cursors for the manual.
+ * The values of the manual's pages (game:manual_pages): its pictures beside each other from `offset`, and the arrows to the pages before and after
+ * `page`.
  */
-void DrawPrevNextCursor();
+void SetManualPages(ui::node::ScreenValues &values, std::span<CTexture *const> pictures, int offset, int page);
 
 /**
  * Initializes the manual menu from its placement data and load buffer.

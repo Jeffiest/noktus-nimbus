@@ -158,13 +158,19 @@ void WeaponNameDrawPort(int y, int selected_only, int alpha) {
             sceGsTexa texa = mgTexa;
             texa.AEM = 1;
             texa.TA0 = 0x80;
-            CRect_i_ rect(0, 0x14A, 0x104, 0x76);
             // The picture drawn darkened through the plain call, its own alpha not taken (TCC off) under the GS's TEXA as retail set it.
-            DrawMenuTree([&](ui::node::Control &parent) {
-                AddMenuDraw(parent, [texa]() mutable { MGSetGsTEXA(&texa); });
-                AddMenuSpritePlain(parent, frame, rect, rect, alpha).modulate = MenuGrey(0x40, alpha);
-                AddMenuDraw(parent, [] { MGSetGsTEXA(nullptr); });
-            });
+            static ui::node::GameScreen backdrop("game:menu_backdrop");
+            ui::node::ScreenValues     &values = backdrop.Values();
+            constexpr ui::node::Rect2   part{0.0f, 330.0f, 260.0f, 118.0f};
+            values.Set("is_coloured", false);
+            values.Set("is_plain", true);
+            values.Set("picture", ui::node::GamePicture(frame));
+            values.Set("place", part);
+            values.Set("region", part);
+            values.Set("colour", MenuGrey(0x40, alpha));
+            values.Set("before", ui::node::ScreenStep{[texa](ui::node::Canvas &, const ui::node::Color &) mutable { MGSetGsTEXA(&texa); }});
+            values.Set("after", ui::node::ScreenStep{[](ui::node::Canvas &, const ui::node::Color &) { MGSetGsTEXA(nullptr); }});
+            DrawGameScreen(backdrop);
         }
     }
 }

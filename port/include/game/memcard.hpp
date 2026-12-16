@@ -203,21 +203,10 @@ void DrawObjectVibe(int x, int y, CTexture *texture, RECT src_rect, unsigned cha
 void DrawMenuObjectVibe(int x, int y, int shadow, int icon_u);
 
 /**
- * Draws a help window of the given size from its nine-patch texture.
- */
-void DrawMenuHelpWindow(CTexture *texture, int style, int x, int y, float width, float height, int alpha);
-
-/**
  * Draws the menus' help window, stretching its middle by a width and a height in tiles 16
  * wide and 22 high.
  */
 void MenuHelpWinDraw(int x, int y, float width, float height, int alpha);
-
-/**
- * Draws the same help window as MenuHelpWinDraw with the width and height of
- * its middle in pixels.
- */
-void MenuHelpWinDraw2(int x, int y, float width, float height, int alpha);
 
 /**
  * Draws the four corners of a selection frame around a rectangle, drawn in by

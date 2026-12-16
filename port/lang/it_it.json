@@ -432,6 +432,7 @@
     "weaponmenu.buildup.confirm": "Evolvere l'arma?",
     "weaponmenu.break.confirm": "Cambiare lo stato di quest'arma?\nL'arma scomparirà.",
     "weaponmenu.discard.confirm": "Gettare via quest'arma?",
+    "itemmenu.discard.confirm": "Gettare quest'oggetto?",
     "weaponmenu.buildup.prompt": "Scegli l'arma da ottenere:",
     "manual.category.georama": "Georama",
     "manual.category.dungeon": "Dungeon",

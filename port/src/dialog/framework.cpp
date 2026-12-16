@@ -6,15 +6,11 @@
 #include <cmath>
 #include <limits>
 #include <memory>
-#include <optional>
 #include <utility>
 
 #include "localize/localize.hpp"
 #include "mglib.hpp"
-#include "rect.hpp"
-#include "render/draw2d.hpp"
 #include "snd.hpp"
-#include "texture.hpp"
 #include "ui/framework.hpp"
 
 namespace dc::dialog {
@@ -55,20 +51,11 @@ struct FrameNode {
     std::function<void(ISessionController &)> after_scene;
 };
 
-// The widgets look their textures up when made, so the default renderer makes them when it first
-// draws rather than with g_state, before the texture manager exists.
-struct Widgets {
-    ui::Cursor    cursor;
-    ui::Brackets  brackets;
-    ui::ScrollBar scrollbar;
-};
-
 struct FrameworkState {
     TokenContext                  tokens;
     LayoutConfig                  layout_cfg;
     MeasureTextWidthFn            text_measurer;
     ExternalLocalizeFn            external_localize;
-    RenderSessionFn               render_callback;
     std::vector<OptionProviderFn> providers;
     bool                          intercept_all_npcs = false;
 
@@ -79,34 +66,10 @@ struct FrameworkState {
     std::vector<FrameNode> stack;
     ActiveView             cached_view;
 
-    std::optional<Widgets> widgets;
-    bool                   snap_cursor = false;
-    uint32_t               blink_counter = 0;
-
-    // The default renderer's labels for cached_view, laid out again only when view_generation moves on:
-    // a Label lays its text out when it is set, and that is too slow to do every frame.
-    uint32_t                                view_generation = 0;
-    uint32_t                                drawn_generation = 0;
-    std::vector<std::unique_ptr<ui::Label>> body_labels;
-    std::vector<std::unique_ptr<ui::Label>> choice_labels;
-    std::unique_ptr<ui::Label>              measure_label;
+    std::unique_ptr<ui::Label> measure_label;
 };
 
 FrameworkState g_state;
-
-Widgets &GetWidgets() {
-    if (!g_state.widgets) {
-        g_state.widgets.emplace();
-    }
-    return *g_state.widgets;
-}
-
-// The scrollbar shows a while after the selection moves; only the default renderer has one.
-void NoteSelectionMoved() {
-    if (g_state.widgets) {
-        g_state.widgets->scrollbar.Update(true);
-    }
-}
 
 // A Label that leaves the game's random numbers alone: laying text out otherwise draws on rand(), and
 // the dialog lays its text out at times the retail game does not.
@@ -170,29 +133,6 @@ bool IsZeroWidthControlTag(std::string_view tag_content) noexcept {
     });
 }
 
-u32 MapChoiceColor(ChoiceColor color, bool enabled) noexcept {
-    if (!enabled) {
-        return FONT_COLOR_GREY;
-    }
-    switch (color) {
-        case ChoiceColor::White:
-            return ui::ColorWhite;
-        case ChoiceColor::Yellow:
-            return ui::ColorYellow;
-        case ChoiceColor::Cyan:
-            return FONT_COLOR_CYAN;
-        case ChoiceColor::Green:
-            return FONT_COLOR_GREEN;
-        case ChoiceColor::Gold:
-            return ui::ColorGold;
-        case ChoiceColor::Grey:
-            return FONT_COLOR_GREY;
-        case ChoiceColor::Highlight:
-            return ui::ColorYellow;
-    }
-    return ui::ColorWhite;
-}
-
 int32_t FindFirstEnabledChoice(std::span<const ChoiceItem> choices) noexcept {
     for (size_t i = 0; i < choices.size(); ++i) {
         if (choices[i].enabled) {
@@ -225,16 +165,10 @@ void EndSession(SessionEnd how) noexcept {
     g_state.stack.clear();
 }
 
-// frame_changed: a page was pushed, popped or turned, so the hand jumps to the new selection rather
-// than gliding there from where the last page had it.
-void RebuildActiveView(bool frame_changed = false) {
+void RebuildActiveView() {
     if (!g_state.active || g_state.stack.empty()) {
         EndSession(SessionEnd::Closed);
         return;
-    }
-    ++g_state.view_generation;
-    if (frame_changed) {
-        g_state.snap_cursor = true;
     }
 
     FrameNode &top = g_state.stack.back();
@@ -344,117 +278,6 @@ FrameNode MakeHubNode(const NpcContext &ctx, std::vector<ChoiceItem> injected_ch
     return node;
 }
 
-void RefreshLabels(const ActiveView &view) {
-    if (g_state.drawn_generation == g_state.view_generation) {
-        return;
-    }
-    g_state.drawn_generation = g_state.view_generation;
-    g_state.body_labels.clear();
-    for (const std::string &line : view.current_slice.wrapped_markup_lines) {
-        g_state.body_labels.push_back(MakeLabel(line));
-    }
-    g_state.choice_labels.clear();
-    for (const std::string &label : view.formatted_choice_labels) {
-        g_state.choice_labels.push_back(MakeLabel(label));
-    }
-}
-
-void DefaultRenderSession(const ActiveView &view) {
-    constexpr int alpha = 0x80;
-    Widgets      &widgets = GetWidgets();
-    RefreshLabels(view);
-
-    const ComputedLayout &lay = view.layout;
-    const ui::Rect        box_rect(
-        static_cast<int>(std::lround(lay.box_x)),
-        static_cast<int>(std::lround(lay.box_y)),
-        static_cast<int>(std::lround(lay.box_w)),
-        static_cast<int>(std::lround(lay.box_h)));
-
-    ui::ReadyGameText();
-    ui::TrackerWindow::Draw(box_rect, alpha, ui::WindowPreset::BlueStone);
-
-    ui::ReadyGameText();
-    const int text_x = static_cast<int>(std::lround(lay.text_x));
-    const int text_y = static_cast<int>(std::lround(lay.text_y));
-    const int stride = static_cast<int>(std::lround(g_state.layout_cfg.body_line_stride));
-
-    for (size_t i = 0; i < g_state.body_labels.size(); ++i) {
-        g_state.body_labels[i]->SetColor(ui::ColorWhite);
-        g_state.body_labels[i]->Draw(text_x, text_y + static_cast<int>(i) * stride, alpha);
-    }
-
-    if (view.show_choices_on_current_slice && !view.choices.empty()) {
-        if (lay.has_divider) {
-            ui::Divider::DrawHorizontal(
-                text_x,
-                text_x + static_cast<int>(std::lround(lay.text_w)),
-                static_cast<int>(std::lround(lay.divider_y)),
-                alpha);
-        }
-
-        const int choices_x = static_cast<int>(std::lround(lay.choices_x + g_state.layout_cfg.choice_indent_width));
-        const int choices_y = static_cast<int>(std::lround(lay.choices_y));
-        const int row_stride = static_cast<int>(std::lround(g_state.layout_cfg.choice_row_stride));
-        const int row_w = static_cast<int>(std::lround(
-            lay.choices_w - g_state.layout_cfg.choice_indent_width -
-            (lay.needs_scrollbar ? g_state.layout_cfg.scrollbar_gutter : 0.0f)));
-
-        const int total_choices = static_cast<int>(view.choices.size());
-        const int vis_count = std::min(lay.visible_choice_count, total_choices - view.choice_scroll_offset);
-
-        ui::ReadyGameText();
-        for (int s = 0; s < vis_count; ++s) {
-            const int         idx = view.choice_scroll_offset + s;
-            const ChoiceItem &item = view.choices[static_cast<size_t>(idx)];
-            ui::Label        &label = *g_state.choice_labels[static_cast<size_t>(idx)];
-            const u32         color = (idx == view.selected_choice && item.enabled)
-                                          ? ui::ColorYellow
-                                          : MapChoiceColor(item.color, item.enabled);
-            const int         row_y = choices_y + s * row_stride;
-            label.SetColor(color);
-            label.Draw(choices_x, row_y, item.enabled ? alpha : (alpha >> 1));
-        }
-
-        if (lay.needs_scrollbar) {
-            widgets.scrollbar.Draw(
-                box_rect.Right() - 16,
-                choices_y,
-                static_cast<int>(std::lround(lay.choices_h)),
-                total_choices,
-                lay.visible_choice_count,
-                view.choice_scroll_offset,
-                alpha);
-        }
-
-        const int sel_slot = view.selected_choice - view.choice_scroll_offset;
-        if (sel_slot >= 0 && sel_slot < vis_count) {
-            const int      sel_y = choices_y + sel_slot * row_stride;
-            const ui::Rect sel_rect(choices_x - 4, sel_y - 1, std::max(40, row_w + 8), row_stride);
-            widgets.brackets.Draw(sel_rect, alpha);
-            const auto hand_x = static_cast<float>(choices_x - 28);
-            const auto hand_y = static_cast<float>(sel_y - 2);
-            if (g_state.snap_cursor) {
-                widgets.cursor.SnapTo(hand_x, hand_y);
-                g_state.snap_cursor = false;
-            } else {
-                widgets.cursor.SetTarget(hand_x, hand_y);
-            }
-            widgets.cursor.Draw(alpha);
-        }
-    } else if (view.slice_index + 1 < view.slice_count && ((g_state.blink_counter >> 4) & 1u) != 0u) {
-        // Flashing next-page arrow matching ClsMes::DrawMesWin's syst04 indicator.
-        CTexture *arrow_tex = draw2d::Get().find_texture("syst04");
-        if (arrow_tex != nullptr) {
-            const int arrow_x = box_rect.CenterX() - 8;
-            const int arrow_y = box_rect.Bottom() - 14;
-            set2DSprite(GetVif1Packet(), arrow_tex,
-                        CRect_i_(arrow_x, arrow_y, 16, 16),
-                        CRect_i_(0, 0, 16, 16), alpha);
-        }
-    }
-}
-
 class SessionControllerImpl final : public ISessionController {
 public:
     [[nodiscard]] const NpcContext &GetContext() const noexcept override {
@@ -464,13 +287,13 @@ public:
     void PushMessageKey(std::string_view         text_key,
                         std::vector<std::string> format_args) override {
         g_state.stack.push_back(MakeFrameNode(text_key, format_args, {}, true));
-        RebuildActiveView(true);
+        RebuildActiveView();
     }
 
     void PushRawMessage(std::string_view         raw_utf8_text,
                         std::vector<std::string> format_args) override {
         g_state.stack.push_back(MakeFrameNode(raw_utf8_text, format_args, {}, false));
-        RebuildActiveView(true);
+        RebuildActiveView();
     }
 
     void PushClosingMessage(std::string_view         raw_utf8_text,
@@ -478,21 +301,21 @@ public:
         FrameNode node = MakeFrameNode(raw_utf8_text, format_args, {}, false);
         node.close_when_read = true;
         g_state.stack.push_back(std::move(node));
-        RebuildActiveView(true);
+        RebuildActiveView();
     }
 
     void PushChoicePage(std::string_view         prompt_key,
                         std::vector<ChoiceItem>  choices,
                         std::vector<std::string> format_args) override {
         g_state.stack.push_back(MakeFrameNode(prompt_key, format_args, std::move(choices), true));
-        RebuildActiveView(true);
+        RebuildActiveView();
     }
 
     void PushRawChoicePage(std::string_view         raw_utf8_prompt,
                            std::vector<ChoiceItem>  choices,
                            std::vector<std::string> format_args) override {
         g_state.stack.push_back(MakeFrameNode(raw_utf8_prompt, format_args, std::move(choices), false));
-        RebuildActiveView(true);
+        RebuildActiveView();
     }
 
     void RefreshHub() override {
@@ -524,13 +347,13 @@ public:
             return;
         }
         g_state.stack.push_back(MakeFrameNode(g_state.original_message, {}, {}, false));
-        RebuildActiveView(true);
+        RebuildActiveView();
     }
 
     void PopPage() override {
         if (g_state.stack.size() > 1) {
             g_state.stack.pop_back();
-            RebuildActiveView(true);
+            RebuildActiveView();
         } else {
             Close();
         }
@@ -545,7 +368,7 @@ public:
         node.scene = std::string(scene_id);
         node.after_scene = std::move(after);
         g_state.stack.push_back(std::move(node));
-        RebuildActiveView(true);
+        RebuildActiveView();
     }
 };
 
@@ -558,7 +381,6 @@ void Init() {
     g_state.active = false;
     g_state.last_end = SessionEnd::None;
     g_state.stack.clear();
-    g_state.blink_counter = 0;
 }
 
 void Shutdown() {
@@ -567,11 +389,7 @@ void Shutdown() {
     g_state.providers.clear();
     g_state.text_measurer = nullptr;
     g_state.external_localize = nullptr;
-    g_state.render_callback = nullptr;
-    g_state.body_labels.clear();
-    g_state.choice_labels.clear();
     g_state.measure_label.reset();
-    g_state.widgets.reset();
 }
 
 void SetExternalLocalizeLookup(ExternalLocalizeFn lookup_fn) {
@@ -978,10 +796,6 @@ void QueryOptionProviders(const NpcContext &ctx, std::vector<ChoiceItem> &out_ch
     }
 }
 
-void SetRenderCallback(RenderSessionFn render_fn) {
-    g_state.render_callback = std::move(render_fn);
-}
-
 void SetInterceptAllNpcs(bool intercept_all) noexcept {
     g_state.intercept_all_npcs = intercept_all;
 }
@@ -1007,7 +821,6 @@ void BeginSession(const NpcContext &ctx, std::string_view original_message) {
     g_state.active_ctx = ctx;
     g_state.original_message = std::string(original_message);
     g_state.stack.clear();
-    g_state.blink_counter = 0;
 }
 
 } // namespace
@@ -1024,22 +837,13 @@ bool TryInterceptOpen(const NpcContext &ctx, std::string_view decoded_original_m
 
     if (injected_choices.empty()) {
         g_state.stack.push_back(MakeFrameNode(g_state.original_message, {}, {}, false));
-        RebuildActiveView(true);
+        RebuildActiveView();
         return true;
     }
 
     g_state.stack.push_back(MakeHubNode(ctx, std::move(injected_choices)));
-    RebuildActiveView(true);
+    RebuildActiveView();
     return true;
-}
-
-void OpenCustomSession(const NpcContext       &ctx,
-                       std::string_view        prompt_raw_or_key,
-                       std::vector<ChoiceItem> choices,
-                       bool                    resolve_prompt_as_key) {
-    BeginSession(ctx, prompt_raw_or_key);
-    g_state.stack.push_back(MakeFrameNode(prompt_raw_or_key, {}, std::move(choices), resolve_prompt_as_key));
-    RebuildActiveView(true);
 }
 
 bool IsSessionActive() noexcept {
@@ -1055,27 +859,6 @@ const ActiveView *GetActiveView() noexcept {
 
 SessionEnd TakeSessionEnd() noexcept {
     return std::exchange(g_state.last_end, SessionEnd::None);
-}
-
-void StepSession() noexcept {
-    if (!g_state.active) {
-        return;
-    }
-    ++g_state.blink_counter;
-    if (g_state.widgets) {
-        g_state.widgets->scrollbar.Update(false);
-    }
-}
-
-void DrawSession() {
-    if (!g_state.active) {
-        return;
-    }
-    if (g_state.render_callback) {
-        g_state.render_callback(g_state.cached_view);
-    } else {
-        DefaultRenderSession(g_state.cached_view);
-    }
 }
 
 void FinishScene() {
@@ -1095,7 +878,7 @@ void FinishScene() {
         EndSession(SessionEnd::Closed);
         return;
     }
-    RebuildActiveView(true);
+    RebuildActiveView();
 }
 
 void ForceCloseSession() noexcept {
@@ -1120,7 +903,6 @@ bool InputMoveUp() {
         if (top.choices[static_cast<size_t>(idx)].enabled) {
             if (idx != top.selected_choice) {
                 top.selected_choice = idx;
-                NoteSelectionMoved();
                 RebuildActiveView();
                 return true;
             }
@@ -1148,7 +930,6 @@ bool InputMoveDown() {
         if (top.choices[static_cast<size_t>(idx)].enabled) {
             if (idx != top.selected_choice) {
                 top.selected_choice = idx;
-                NoteSelectionMoved();
                 RebuildActiveView();
                 return true;
             }
@@ -1174,7 +955,6 @@ bool InputHoverChoice(int32_t visible_row_index) {
         return false;
     }
     top.selected_choice = target;
-    NoteSelectionMoved();
     RebuildActiveView();
     return true;
 }
@@ -1235,14 +1015,14 @@ bool InputConfirm() {
 
     if (top.current_slice_idx < last_slice) {
         ++top.current_slice_idx;
-        RebuildActiveView(true);
+        RebuildActiveView();
         return true;
     }
 
     if (top.choices.empty()) {
         if (!top.close_when_read && g_state.stack.size() > 1) {
             g_state.stack.pop_back();
-            RebuildActiveView(true);
+            RebuildActiveView();
         } else {
             ForceCloseSession();
         }
@@ -1277,7 +1057,7 @@ bool InputCancel() {
 
     if (g_state.stack.size() > 1) {
         g_state.stack.pop_back();
-        RebuildActiveView(true);
+        RebuildActiveView();
         return true;
     }
 

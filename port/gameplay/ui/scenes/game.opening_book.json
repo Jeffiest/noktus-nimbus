@@ -1,0 +1,46 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:opening_book",
+  "root": {
+    "type": "control", "name": "opening_book", "position": [0, 0],
+    "children": [
+      { "type": "texture_rect", "name": "back", "picture": "retail:0519", "region": [0, 0, 640, 448], "expand": true, "call": "plain", "position": [0, 0], "size": [640, 480] },
+      { "type": "texture_rect", "name": "star_low", "picture": "retail:0519p", "region": [89, 206, 88, 119], "expand": true, "call": "plain", "position": [540, 254], "size": [88, 128],
+        "bind": { "alpha": "first" } },
+      { "type": "texture_rect", "name": "star_low_2", "picture": "retail:0519p", "region": [0, 206, 88, 119], "expand": true, "call": "plain", "position": [540, 254], "size": [88, 128],
+        "bind": { "alpha": "second" } },
+      { "type": "texture_rect", "name": "star_high", "picture": "retail:0519p", "region": [117, 448, 105, 105], "expand": true, "call": "plain", "position": [450, 27], "size": [105, 113],
+        "bind": { "alpha": "one" } },
+      { "type": "texture_rect", "name": "star_high_2", "picture": "retail:0519p", "region": [222, 448, 105, 105], "expand": true, "call": "plain", "position": [450, 27], "size": [105, 113],
+        "bind": { "alpha": "two" } },
+      { "type": "texture_rect", "name": "star_high_3", "picture": "retail:0519p", "region": [327, 448, 105, 105], "expand": true, "call": "plain", "position": [450, 27], "size": [105, 113],
+        "bind": { "alpha": "three" } },
+      { "type": "texture_rect", "name": "trail", "picture": "retail:0519p", "region": [432, 448, 208, 58], "expand": true, "call": "plain", "position": [350, 139], "size": [208, 62],
+        "bind": { "alpha": "one" } },
+      { "type": "texture_rect", "name": "trail_2", "picture": "retail:0519p", "region": [432, 506, 208, 58], "expand": true, "call": "plain", "position": [350, 139], "size": [208, 62],
+        "bind": { "alpha": "two" } },
+      { "type": "texture_rect", "name": "trail_3", "picture": "retail:0519p", "region": [432, 564, 208, 58], "expand": true, "call": "plain", "position": [350, 139], "size": [208, 62],
+        "bind": { "alpha": "three" } },
+      { "type": "texture_rect", "name": "mark", "picture": "retail:0519p", "region": [0, 325, 117, 56], "expand": true, "call": "plain", "position": [100, 188], "size": [117, 60],
+        "bind": { "alpha": "first" } },
+      { "type": "texture_rect", "name": "mark_2", "picture": "retail:0519p", "region": [0, 381, 117, 56], "expand": true, "call": "plain", "position": [100, 188], "size": [117, 60],
+        "bind": { "alpha": "second" } },
+      { "type": "control", "name": "stars", "position": [0, 0],
+        "bind": { "visible": "has_stars" }, "children": [
+          { "type": "texture_rect", "name": "star_0", "picture": "retail:0519p", "region": [388, 0, 178, 178], "expand": true, "call": "plain", "position": [6, 245], "size": [178, 191],
+            "bind": { "alpha": "first" } },
+          { "type": "texture_rect", "name": "star_1", "picture": "retail:0519p", "region": [388, 0, 178, 178], "expand": true, "call": "plain", "position": [184, 245], "size": [178, 191],
+            "bind": { "alpha": "first" } },
+          { "type": "texture_rect", "name": "star_2", "picture": "retail:0519p", "region": [388, 0, 178, 178], "expand": true, "call": "plain", "position": [362, 245], "size": [178, 191],
+            "bind": { "alpha": "first" } },
+          { "type": "texture_rect", "name": "star_0_2", "picture": "retail:0519p", "region": [210, 0, 178, 178], "expand": true, "call": "plain", "position": [6, 245], "size": [178, 191],
+            "bind": { "alpha": "second" } },
+          { "type": "texture_rect", "name": "star_1_2", "picture": "retail:0519p", "region": [210, 0, 178, 178], "expand": true, "call": "plain", "position": [184, 245], "size": [178, 191],
+            "bind": { "alpha": "second" } },
+          { "type": "texture_rect", "name": "star_2_2", "picture": "retail:0519p", "region": [210, 0, 178, 178], "expand": true, "call": "plain", "position": [362, 245], "size": [178, 191],
+            "bind": { "alpha": "second" } }
+        ] }
+    ]
+  }
+}

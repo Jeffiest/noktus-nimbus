@@ -340,7 +340,6 @@ bool DialogNpcOpen(int map_no, int character_info_id, int mes_no) {
 }
 
 DialogNpcState DialogNpcStep() {
-    StepSession();
 
     // A scene up takes the tick's pad and mouse itself; the window reads none of it.
     if (SceneUp()) {
