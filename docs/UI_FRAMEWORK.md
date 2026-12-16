@@ -69,8 +69,8 @@ drawn in the 3D world stay with the game. The framework is for menus, boards and
 | Title menu and its Exit confirmation | `port/src/title/title_menu.cpp` | `Label` (`FontWeight::Title`), `ConfirmModal` |
 | Event item board: an event's items, fishing's bait, the rods | `port/src/game/menu_save.cpp` | `SlotGrid`, `MenuHand`; drawn by a scene of the game's (`game:event_items`) |
 | Fish exchange and fishing records | `port/src/game/shop.cpp` | `ListCursor`, `MenuHand`; drawn by scenes of the game's (`game:fish_exchange`, `game:fish_records`) |
-| Dungeon floor select | `port/src/game/menu_dungeon.cpp` | `Picture` (`DrawClipped`, `DrawColumn`, `DrawScreen`), `PictureNumber`, `StayFrame`, `MenuHand`, `ScreenFill`, `Label` |
-| Language select | `port/src/game/langset.cpp` | `Picture`, `MenuPointer` |
+| Dungeon floor select | `port/src/game/menu_dungeon.cpp` | A scene of the game's (`game:floor_select`); `Picture` (`DrawScreen`), `MenuHand` (where the hand is, for the mouse), `ScreenFill`, `Label` |
+| Language select | `port/src/game/langset.cpp` | A scene of the game's (`game:language_select`), `MenuPointer` |
 
 The event item board, the fish exchange and the fishing records moved for the fishing framework, and
 draw as retail's did pixel for pixel, every state of them compared on one renderer (section 4): the
@@ -105,7 +105,7 @@ port/src/ui/framework/
     text.hpp       TextStyle, Label, WrapText, ReadyGameText, DrawTextBox, DrawCounter
     surfaces.hpp   WindowPreset, TrackerWindow, HelpBox, TabPlate, Divider
     buttons.hpp    ButtonPreset, ButtonStyle (Thick, Thin), BevelButton, DrawPaintedPlate, TextureButton
-    widgets.hpp    ItemIcon, Picture, ScreenFill, ClippedRows, PictureNumber, Cursor, MenuHand, StayFrame,
+    widgets.hpp    ItemIcon, Picture, ScreenFill, ClippedRows, Cursor, MenuHand,
                    ListCursor, SlotGrid, Brackets, ScrollBar, ProgressBar, MenuHeader
     dialogs.hpp    DialogBox, ConfirmModal, ListView
     tracker.hpp    Tracker, TrackerSource, TrackerRow, TrackerTally (section 11)
@@ -324,11 +324,9 @@ theme from a newer version of the port still loads.
   logical pixels visible (96 by 32 with the shadow margin), 26 between rows.
 - **Widgets:** `Cursor` (the framework's hand, with its swing), `Brackets` (the pulsing selection
   brackets), `ScrollBar`, `ProgressBar`, `ItemIcon`, `DrawCounter`.
-- **Retail's own:** for a screen that looks as retail's does, widgets that draw with the game's own
-  pictures and services: `Picture` (a region of a game picture; `DrawColumn` for a list board's
-  three-piece scroll indicator), `PictureNumber` (digits from a picture, `DrawMenuNumber`),
-  `MenuHand` (the menus' hand, `DrawMenuObjectVibe`, easing a quarter of the way a frame),
-  `StayFrame` (a screen's own picture's corners about a place). `ListCursor` moves through a list board as retail's lists do (a row, a page of
+- **Retail's own:** for a screen that looks as retail's does, services that keep its ways: `Picture` (a picture of the game's over
+  the whole screen, and a wide window's sides filled from its edges) and `MenuHand` (the menus' hand, `DrawMenuObjectVibe`, easing a
+  quarter of the way a frame). The pictures themselves are the screens' scenes' ("The game's screens"). `ListCursor` moves through a list board as retail's lists do (a row, a page of
   five, the view a row past the end after a page down, the hand easing in whole pixels and resting
   three short), and `SlotGrid` through an item board's slots (no wrap, empty slots included, the
   rows easing a quarter of the way). Both keep retail's quirks, because a player sees them.
@@ -436,10 +434,9 @@ hands its composite, so the UI framework never knows what a fish or an enemy is.
   and only the battle menu loads it. A screen drawn elsewhere loads it into a block of its own with
   `TrackerWindow::LoadStoneBanner` and lets it go with `ReleaseStoneBanner`; the request list uses the
   Georama menu's page block, free while the Analysis page is up.
-- **Floor select:** its rows slide under the board's edges, so its pictures draw through
-  `Picture::DrawClipped`, which clips as retail's `MenuTextureClip` did, quirks included (a floor's
-  number is measured by its name's clipped height). Its corners and hand are its own picture's
-  (`StayFrame::Draw` and `MenuHand::Draw` with a texture). Text cannot be clipped, so a floor's `!`
+- **Floor select:** its rows slide under the board's edges, so its pictures are cut at them (`rows`, and `ClippedRows` where a
+  digit is drawn a row shorter than its picture), as retail's `MenuTextureClip` cut them, quirks included (a floor's
+  number shows by what's left of its name). Text cannot be clipped, so a floor's `!`
   shows only while its row is wholly on the board.
 
 ---
@@ -835,6 +832,10 @@ line under them as long as they are), PAUSE over its shade (`game:town_pause`) a
 menu's own pieces: its moving back (`game:analysis_back`), the bars (`game:analysis_bars`), the line at their feet
 (`game:analysis_line`) and the headings (`game:analysis_headings`, which the mouse asks for the third's place). An event's
 pictures each draw through one (`game:event_picture`), upright or turned; its prompts to press are one more (`game:event_battle`).
+The floor select's board is one scene (`game:floor_select`): the floors' rows in view, each slab cut to the board, with its name,
+number and Atla, their counts, the frame with its bar and the dungeon's name, and the corners and hand on the chosen floor.
+The list slides in the code, which asks the scene where the list, the choice and a limited floor's mark stand; the mouse asks
+it too. The screen that asks for a language is `game:language_select`, a band a language.
 A fade, an event's filter and a cut to black are all the menus' fill over the whole screen (`game:screen_fill`).
 
 A message window's own pieces are scenes drawn around its text: the frame, the speech bubble (`game:speech_bubble`, whose picture the
@@ -884,7 +885,7 @@ a `bind` keeps what the document gives, and a `repeat` shows all its `max`):
   triangles meet from top left to bottom right rather than rising. A picture's red, green and blue
   go past 255, to 510, to brighten it, as retail's do; a fill or a text under such a `modulate` stops at full.
 - **`"stretch": "tile"`** on a texture_rect: its region again and again at its own size, from the top left, the last of each row and
-  column cut at its edges (a gauge's frame, with its `width` bound); a region at least 4 texels each way and no more than 60,000 tiles (stretched past that), and not with `rows`, a `shade`, a `fade`, a `turn` or a `flip`.
+  column cut at its edges (a gauge's frame, with its `width` bound); a region at least 4 texels each way and no more than 60,000 tiles (stretched past that), and not with a `shade`, a `fade`, a `turn` or a `flip`.
 - **`turn`** on a texture_rect, `{"pivot": [7, 7], "angle": 0, "call": "menu"}`: turned about a point from its top left by an
   angle in radians, through one of retail's turned sprites (the `menu`s', as painted and opaque, the `georama` editor's or an
   `event`'s pictures'); not with a `shade` or a `call` of its own. Only retail's pictures turn.
@@ -910,7 +911,8 @@ a `bind` keeps what the document gives, and a `repeat` shows all its `max`):
 | `Catalogue` (the Georama request list, the bestiary, the journal's fish page) | `port/src/ui/framework/catalogue.cpp` | Opening, moving, a page turned and scrolling, two builds, pixel for pixel |
 | `Tracker` (the journal's chest tracker) | `port/src/ui/framework/tracker.cpp` | Opening, moving, the filter turned and wrapping, two builds, pixel for pixel |
 | The title menu's rows and the version line (type variations `TitleRow` and `TitleVersion`) | `port/src/title/title_menu.cpp` | The rows fading in and settled, two builds, pixel for pixel; the version shows only in a release build |
-| The language select (`lang_set`'s bands, the title's hand for the mouse) | `port/src/game/langset.cpp` | Fading in, settled, moved and wrapped, two builds, pixel for pixel |
+| The floor select (`game:floor_select`: the slabs, the floors' names and numbers, the Atla and the counts, the frame, the bar, the dungeon's name, the corners and the hand); a limited floor's mark, the dungeon's name where its plate is blank and the message stay the game's drawing | `port/src/game/menu_dungeon.cpp` (`SetFloorSelect`) | Every dungeon's as it opens, the Divine Beast Cave's and the Demon Shaft's with every floor walked through, paged and left, and three others' in part, two builds, pixel for pixel; every dungeon's, its list sliding, in six languages, is compared in a test |
+| The language select (`game:language_select`: `lang_set`'s bands, the title's hand for the mouse) | `port/src/game/langset.cpp` | Fading in, settled, moved and wrapped, two builds, pixel for pixel |
 | The journal's category window | `port/src/game/menu_manual.cpp` | Settled, the hand sliding, moved, and faded behind an open manual, two builds, pixel for pixel |
 | `HelpBox::DrawTitled` (the battle menu's and the Georama menu's help) | `port/src/ui/framework/surfaces.cpp` | The ring fading in, settled and moved; the Georama menu, two builds, pixel for pixel |
 | The Georama menu's Analysis page controls line | `port/src/game/editmenu.cpp` | The page opening and settled, two builds, pixel for pixel |

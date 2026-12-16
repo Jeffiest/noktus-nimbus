@@ -122,9 +122,6 @@ STATIC_ASSERT(sizeof(ITEM_AUTO_GET) == 0xC);
 
 CHARA_CHANGE_MENU ChangeMenu;
 
-/** Texture of the floor list on the dungeon entrance board. */
-CTexture *DunLogBoard2;
-
 /**
  * The select's own messages (dunlog.bin), and the message its window shows and that message's insert.
  */
@@ -137,11 +134,7 @@ constexpr std::array<int, 7> maxFloorTbl__4 = {15, 17, 18, 18, 15, 25, 100};
 
 int  DunEnterMenuKey();
 void DunEnterDraw();
-void DunEnterBoard(int x, int y, int alpha);
-void DrawGetAtoraNumBoard(int floor, int x, int y, int top, int bottom, int alpha);
-void DrawDunNumberClip(int x, int y, int top, int bottom, int digit, int alpha);
 void DrawDunEnterBack(int alpha);
-void DrawDunEnterFloorName(int x, int y, int floor, int top, int bottom, int alpha);
 void DrawItemDataView(int item_no);
 
 /**
@@ -575,7 +568,6 @@ int DunEnterMenuKey() {
                 TexManager.CleanUpTextureList();
                 TexManager.LoadTextureBlockEX(-1, textures);
                 DunLogBoard = TexManager.GetTexture("dunenter", DEnterMenu.texture_block);
-                DunLogBoard2 = TexManager.GetTexture("kaisou", DEnterMenu.texture_block);
                 InitMenuMesSet(MENU_MES_SET_DUNGEON_ENTER, reinterpret_cast<short *>(GetPackFile(reinterpret_cast<u_int *>(archive->buffer), const_cast<char *>("dunlog.bin"), nullptr)));
                 CommonMenuMes2.mes_made = -1;
                 CommonMenuMes2.MakeMesWin(10);
@@ -738,18 +730,8 @@ ui::MenuHand    g_floor_hand;
 ui::MenuPointer g_floor_pointer;
 bool            g_floor_select_active = false;
 
-// Where the floor list's rows are: each 40 high, the first in view at the list's eased height,
-// between the board's top and bottom (DunEnterBoard).
-constexpr int kBoardX = 0x46;
-constexpr int kBoardY = 0x5A;
-constexpr int kListTop = kBoardY + 0x19;
-constexpr int kListBottom = kBoardY + 0xEF;
+// How tall the floor list's rows are, the first in view at the list's eased height.
 constexpr int kRowStride = 0x28;
-
-// A limited floor's mark, in Chronicle Sharp: between the row's kill count and the scroll bar, in the selection
-// corners' red with the floor digits' outline.
-constexpr int kLimitMarkX = 0x234;
-constexpr int kLimitMarkY = 2;
 
 /**
  * The limit the open dungeon's floor puts on the party (dungeon/limits.hpp).
@@ -761,9 +743,217 @@ int FloorLimitAt(int floor) {
     return dungeon::FloorLimit(*DEnterStatusPt, DEnterMenu.dungeon, floor);
 }
 
+// The floor select's board (game:floor_select): where its list is cut, and what of it the code works out.
+ui::node::GameScreen &FloorSelectScreen() {
+    static ui::node::GameScreen screen("game:floor_select");
+    return screen;
+}
+
+// The rows of the screen the list shows between, from its place on it.
+struct FloorListRows {
+    int top = 0;
+    int bottom = 0;
+};
+FloorListRows ListRows() {
+    const ui::node::Rect2 list = FloorSelectScreen().PlaceOf("floor_select/list");
+    return {static_cast<int>(list.y), static_cast<int>(list.Bottom())};
+}
+
+ui::node::Vec2 Shift(int x, int y) { return {static_cast<float>(x), static_cast<float>(y)}; }
+
+// The values of a floor's row at `under`, its top at row_y on the screen: the dungeon's name for a floor, its number, and either what its last is called
+// or the Atla left on it and found.
+void SetFloorRow(ui::node::ScreenValues &values, const std::string &under, int floor, int row_y, int alpha, const FloorListRows &list) {
+    const int            dungeon = DEnterMenu.dungeon;
+    const ui::node::Vec2 cut = Shift(list.top, list.bottom);
+    const auto           set_marks = [&](std::string_view of, int count) {
+        values.Set(std::format("{}{}", under, of), static_cast<double>(count));
+        for (int mark = 0; mark < count; mark++) {
+            // Cut ten rows over the list's top, as retail cuts them.
+            values.Set(std::format("{}{}.{}.cut", under, of, mark), Shift(list.top - 10, list.bottom));
+        }
+    };
+
+    values.Set(under + "is_open", floor < DEnterMenu.floor_count);
+    if (floor >= DEnterMenu.floor_count) {
+        return;
+    }
+    values.Set(under + "alpha", static_cast<double>(MenuAlpha(alpha)));
+
+    // The name, and the number after it, further right the wider the language's name is and the fewer digits it has.
+    const int name_y = row_y + 4;
+    const int source = (dungeon >= 6 ? dungeon - 6 : dungeon) * 32;
+    values.Set(under + "has_name", name_y < list.bottom && name_y + 0x1C >= list.top);
+    values.Set(under + "name_region", ui::node::Rect2{dungeon >= 6 ? 128.0f : 0.0f, static_cast<float>(source), 112.0f, 28.0f});
+
+    const int number = dungeon == 5 ? BtGetFloorLevel(floor) : floor + 1;
+    int       offset = number < 10 ? -6 : 0;
+    if (dungeon == 5 || dungeon == 6) {
+        offset = number < 10 ? -12 : number < 100 ? -6 : dungeon == 6 && GetMenuLangFlag() > LANG_JAPANESE ? 8 : 0;
+    }
+    constexpr std::array<std::array<int, 7>, 7> name_width = {{
+        {0x50, 0x6E, 0x48, 0x68, 0x38, 0x30, 0x50},
+        {0x52, 0x68, 0x60, 0x60, 0x38, 0x30, 0x64},
+        {0x52, 0x68, 0x60, 0x60, 0x38, 0x30, 0x64},
+        {0x52, 0x68, 0x60, 0x62, 0x38, 0x30, 0x66},
+        {0x5C, 0x68, 0x60, 0x60, 0x2E, 0x30, 0x64},
+        {0x52, 0x68, 0x60, 0x60, 0x38, 0x30, 0x64},
+        {0x52, 0x68, 0x60, 0x60, 0x38, 0x50, 0x64},
+    }};
+    // Shown while what's left of the name, its cut height counted from its uncut top, reaches the list.
+    const int height = ui::ClippedRows::Clip(name_y, source, 0x1C, list.top, list.bottom).height;
+    values.Set(under + "has_number", name_y < list.bottom && name_y + height >= list.top);
+    values.Set(under + "number", static_cast<double>(number));
+    values.Set(under + "number_end", Shift(0x20 + offset + name_width[static_cast<std::size_t>(GetMenuLangFlag())][static_cast<std::size_t>(dungeon)], 4));
+
+    const bool last = floor == maxFloorTbl__4[static_cast<std::size_t>(dungeon)] - 1;
+    values.Set(under + "is_last", last && row_y + 6 < list.bottom);
+    values.Set(under + "dungeon", static_cast<double>(dungeon));
+    values.Set(under + "cut", cut);
+
+    const int collected = last || dungeon >= 6 ? 0 : static_cast<u8>(DEnterMenu.collected_atra[floor]);
+    const int remaining = last || dungeon >= 6 ? 0 : std::max(static_cast<u8>(DEnterMenu.max_atra[floor]) - collected, 0);
+    set_marks("left", remaining);
+    set_marks("found", collected);
+    values.Set(under + "found_from", Shift(0x72 + 0x20 + remaining * 0x1A, 0));
+}
+
+// The values of a floor's counts at `under`, their top at y on the screen: the Atla found on it of all there are, and the enemies beaten there.
+bool SetFloorCounts(ui::node::ScreenValues &values, const std::string &under, int floor, int y, int alpha, const FloorListRows &list) {
+    if (!(list.top < y + 0x24) || list.bottom <= y) {
+        return false;
+    }
+    values.Set(under + "alpha", static_cast<double>(MenuAlpha(alpha)));
+    values.Set(under + "cut", Shift(list.top, list.bottom));
+    values.Set(under + "has_found", list.top < y + 8 && y + 8 < list.bottom);
+    values.Set(under + "found", static_cast<double>(static_cast<u8>(DEnterMenu.collected_atra[floor])));
+    values.Set(under + "has_all", y + 0x10 < list.bottom);
+    values.Set(under + "all", static_cast<double>(static_cast<u8>(DEnterMenu.max_atra[floor])));
+    values.Set(under + "has_skull", y + 1 < list.bottom);
+
+    // The digits of the enemies beaten, the ones first, cut a little over the list's foot. Retail draws each a row shorter than its picture.
+    int       number = DEnterMenu.kills[floor];
+    const int bottom = list.bottom - 6;
+    const int digits = y + 0x10 < list.bottom - 4 ? GetNumberKeta(number) : 0;
+    values.Set(under + "kills", static_cast<double>(digits));
+    for (int i = 0; i < digits; i++, number /= 10) {
+        const std::string     digit = std::format("{}kills.{}.", under, i);
+        const ui::ClippedRows rows = ui::ClippedRows::Clip(y + 0x10, 0x48, 12, list.top, bottom);
+        values.Set(digit + "is_shown", rows.y < bottom && rows.height > 1);
+        values.Set(digit + "digit", ui::node::Rect2{0.0f, static_cast<float>(rows.y - y), 12.0f, static_cast<float>(rows.height - 1)});
+        values.Set(digit + "cell", ui::node::Rect2{static_cast<float>((number % 10) * 12 + 0x20), static_cast<float>(rows.source), 12.0f, static_cast<float>(rows.height)});
+    }
+    return true;
+}
+
+// The values of the board, easing its list and its bar a tick towards the first floor in view.
+void SetFloorBoard(ui::node::ScreenValues &values, int alpha) {
+    const ui::node::Rect2 board = FloorSelectScreen().PlaceOf("floor_select/board");
+    const int             y = static_cast<int>(board.y);
+    const FloorListRows   list = ListRows();
+    const int             target = y + 0x1C - DEnterMenu.scroll_top * kRowStride;
+    const int             step = static_cast<int>(static_cast<float>(target) - DEnterMenu.list_y);
+    DEnterMenu.list_y += step >> 2;
+
+    if (std::abs(step) < 2) {
+        DEnterMenu.list_y = target;
+    }
+
+    const double dim = MenuAlpha((alpha * 80) >> 7);
+    values.Set("alpha", static_cast<double>(MenuAlpha(alpha)));
+    values.Set("dim", dim);
+    values.Set("is_at_top", DEnterMenu.scroll_top == 0);
+
+    const int first_y = static_cast<int>(DEnterMenu.list_y);
+    int       rows = 0;
+    for (int floor = 0; floor < 100 && first_y + floor * kRowStride < list.bottom; floor++) {
+        const int row_y = first_y + floor * kRowStride;
+        if (row_y + kRowStride <= list.top) {
+            continue;
+        }
+        const std::string under = std::format("rows.{}.", rows++);
+        values.Set(under + "place", Shift(0, row_y - y));
+        values.Set(under + "dim", dim);
+        values.Set(under + "cut", Shift(list.top, list.bottom));
+        SetFloorRow(values, under, floor, row_y, alpha, list);
+    }
+    values.Set("rows", static_cast<double>(rows));
+
+    int counts = 0;
+    for (int floor = 0; floor < std::min<int>(DEnterMenu.floor_count, maxFloorTbl__4[static_cast<std::size_t>(DEnterMenu.dungeon)] - 1); floor++) {
+        const int         count_y = first_y - 1 + floor * kRowStride;
+        const std::string under = std::format("counts.{}.", counts);
+        if (count_y < list.bottom && SetFloorCounts(values, under, floor, count_y, alpha, list)) {
+            values.Set(under + "place", Shift(0x16E, count_y - y));
+            counts++;
+        }
+    }
+    values.Set("counts", static_cast<double>(counts));
+
+    // The scroll bar eases toward the list's scroll position and shrinks with a longer list.
+    const int count = std::max<int>(DEnterMenu.floor_count, 5);
+    const int bar_y = static_cast<int>(DEnterMenu.scroll_bar_y += (static_cast<int>(32.0f + y + 108.0f * DEnterMenu.scroll_top / count) - DEnterMenu.scroll_bar_y) / 4.0f);
+    const int height = std::min(static_cast<int>(540.0f / count), y + 0x98 - bar_y - 8);
+    values.Set("bar", Shift(0x1FC, bar_y - y));
+    values.Set("bar.middle", ui::node::Rect2{0.0f, 4.0f, 8.0f, static_cast<float>(std::max(height, 0))});
+    values.Set("bar.bottom", Shift(0, 4 + height));
+
+    // The dungeon's name over the board: painted, the Demon Shaft's in two halves, or with its plate blank in the port's lettering.
+    const int dungeon = DEnterMenu.dungeon;
+    const int icon = std::min(dungeon, 5);
+    values.Set("is_shaft", dungeon == 6);
+    values.Set("has_plate", dungeon != 6);
+    values.Set("plate", ui::node::Rect2{static_cast<float>((icon / 3) << 8), static_cast<float>((icon % 3) * 40 + 0x100), 256.0f, 40.0f});
+    values.Set("is_lettered", ui::dungeon_plates::Blank());
+    const ui::node::Rect2 title = FloorSelectScreen().PlaceOf("floor_select/board/frame/title");
+    values.Set("name", ui::node::ScreenStep{[=](ui::node::Canvas &, const ui::node::Color &) {
+                   MenuTextureReload(0x1A);
+                   ui::dungeon_plates::DrawName(dungeon, static_cast<int>(title.x), static_cast<int>(title.y), alpha);
+                   MenuTextureReload(DEnterMenu.texture_block);
+               }});
+}
+
+// The values of what chooses a floor: the corners closing in on its row and the hand beside it, at the mouse while it's in use. Steps the corners.
+void SetFloorCursor(ui::node::ScreenValues &values) {
+    values.Set("is_choosing", DEnterMenu.state == DUN_ENTER_SELECT);
+    if (DEnterMenu.state != DUN_ENTER_SELECT) {
+        return;
+    }
+    const ui::node::Rect2 choice = FloorSelectScreen().PlaceOf("floor_select/choice");
+    const int             cursor_y = (DEnterMenu.selected_floor - DEnterMenu.scroll_top) * kRowStride + static_cast<int>(choice.y) + 1;
+    static int            DunWakuCnt = 0;
+    const float           wave = 0.2f * DunWakuCnt;
+    const int             left = static_cast<int>(94.0f + wave);
+    const int             top = static_cast<int>(cursor_y + wave);
+    const int             right = static_cast<int>(204.0f - wave);
+    const int             bottom = static_cast<int>((cursor_y + 0x18) - wave);
+    values.Set("cursor.top_left", Shift(left, top));
+    values.Set("cursor.top_right", Shift(right, top));
+    values.Set("cursor.bottom_left", Shift(left, bottom));
+    values.Set("cursor.bottom_right", Shift(right, bottom));
+    DunWakuCnt++;
+
+    if (DunWakuCnt < 0 || DunWakuCnt >= 30) {
+        DunWakuCnt = 0;
+    }
+
+    // The hand at the board's side, its shadow three to the right of it and two down.
+    const int hand_x = static_cast<int>(FloorSelectScreen().PlaceOf("floor_select/board").x);
+    g_floor_hand.SnapTo(static_cast<float>(hand_x), static_cast<float>(cursor_y));
+    values.Set("has_hand", !g_leave.open);
+    if (float pointer_x = 0.0f, pointer_y = 0.0f; ui::MenuPointerHand(pointer_x, pointer_y)) {
+        values.Set("hand.place", Shift(static_cast<int>(pointer_x), static_cast<int>(pointer_y)));
+        values.Set("hand.shadow", Shift(static_cast<int>(pointer_x) + 3, static_cast<int>(pointer_y) + 2));
+    } else {
+        values.Set("hand.place", CursorBob(hand_x, cursor_y));
+        values.Set("hand.shadow", CursorBob(hand_x + 3, cursor_y + 2));
+    }
+}
+
 /**
  * Marks each floor with a limit, while its row is wholly on the board: text cannot be clipped as the
- * rows' pictures are.
+ * rows' pictures are. In Chronicle Sharp, between the row's kill count and the scroll bar (the document's
+ * `limit_mark`, for a row at the list's top), in the selection corners' red with the floor digits' outline.
  */
 void DrawLimitMarks(int alpha) {
     ui::TextStyle style;
@@ -779,14 +969,16 @@ void DrawLimitMarks(int alpha) {
     style.outline_r = 44;
     style.outline_g = 44;
     style.outline_b = 106;
-    ui::Label mark("!", style);
+    ui::Label             mark("!", style);
+    const FloorListRows   list = ListRows();
+    const ui::node::Rect2 place = FloorSelectScreen().PlaceOf("floor_select/limit_mark");
 
     for (int floor = 0; floor < DEnterMenu.floor_count; floor++) {
         const int row_y = static_cast<int>(DEnterMenu.list_y) + floor * kRowStride;
-        if (row_y < kListTop || row_y + kRowStride > kListBottom || FloorLimitAt(floor) == RES_LIMIT_ZONE_NONE) {
+        if (row_y < list.top || row_y + kRowStride > list.bottom || FloorLimitAt(floor) == RES_LIMIT_ZONE_NONE) {
             continue;
         }
-        mark.Draw(kLimitMarkX, row_y + kLimitMarkY, alpha);
+        mark.Draw(static_cast<int>(place.x), row_y + static_cast<int>(place.y) - list.top, alpha);
     }
 }
 
@@ -816,6 +1008,15 @@ void ShowFloorMessage() {
     CommonMenuMes2.MakeMesWin(message);
 }
 
+} // namespace
+
+void SetFloorSelect(ui::node::ScreenValues &values, int alpha) {
+    SetFloorBoard(values, alpha);
+    SetFloorCursor(values);
+}
+
+namespace {
+
 void DunEnterDraw() {
     setbilinear(0);
     int alpha = 0x80;
@@ -830,33 +1031,15 @@ void DunEnterDraw() {
         g_floor_select_active = true;
         MenuTextureReload(DEnterMenu.texture_block);
         DrawDunEnterBack(alpha);
-        DunEnterBoard(kBoardX, kBoardY, alpha);
+        SetFloorBoard(FloorSelectScreen().Values(), alpha);
         CursorVibeCnt++;
 
         if (CursorVibeCnt > 0x107AC0) {
             CursorVibeCnt = 0;
         }
 
-        if (DEnterMenu.state == DUN_ENTER_SELECT) {
-            const int   cursor_y = (DEnterMenu.selected_floor - DEnterMenu.scroll_top) * 40 + 0x74;
-            static int  DunWakuCnt = 0;
-            const float wave = 0.2f * DunWakuCnt;
-            const int   left = 94.0f + wave;
-            const int   top = cursor_y + wave;
-            const int   right = 204.0f - wave;
-            const int   bottom = (cursor_y + 0x18) - wave;
-            ui::StayFrame::Draw(DunLogBoard, ui::Rect(0x40, 0x60, 0x10, 0x10), left, top, right, bottom, alpha);
-            DunWakuCnt++;
-
-            if (DunWakuCnt < 0 || DunWakuCnt >= 30) {
-                DunWakuCnt = 0;
-            }
-
-            g_floor_hand.SnapTo(static_cast<float>(kBoardX), static_cast<float>(cursor_y));
-            if (!g_leave.open) {
-                g_floor_hand.Draw(DunLogBoard, ui::Rect(0x20, 0x60, 0x20, 0x20), 3, 2, alpha);
-            }
-        }
+        SetFloorCursor(FloorSelectScreen().Values());
+        DrawGameScreen(FloorSelectScreen());
 
         MenuTextureReload(CommonMenuMes2.tex_block);
         DrawLimitMarks(alpha);
@@ -906,206 +1089,6 @@ void DunEnterDraw() {
     setbilinear(1);
 }
 
-/**
- * Draws the frame of the dungeon entrance board.
- */
-void DunEnterBoardWaku(int x, int y, int alpha) {
-    ui::Picture::Draw(DunLogBoard, ui::Rect(x, y - 1, 0x20, 0xFA), ui::Rect(0, 0, 0x20, 0xF8), alpha);
-    ui::Picture::Draw(DunLogBoard, ui::Rect(x + 0x20, y, 0x1CC, 0x20), ui::Rect(0x20, 0, 0x1B8, 0x20), alpha);
-    ui::Picture::Draw(DunLogBoard, ui::Rect(x + 0x1EC, y - 1, 0x28, 0xFA), ui::Rect(0x1D8, 0, 0x28, 0xF8), alpha);
-    ui::Picture::Draw(DunLogBoard, ui::Rect(x + 0x20, y + 0xD9, 0x1CC, 0x20), ui::Rect(0x20, 0xD8, 0x1B8, 0x20), alpha);
-
-    // The scroll bar eases toward the list's scroll position and shrinks with a longer list.
-    const int count = std::max<int>(DEnterMenu.floor_count, 5);
-
-    int draw_x = x + 0x1FC;
-    int draw_y = static_cast<int>(DEnterMenu.scroll_bar_y += (static_cast<int>(32.0f + y + 108.0f * DEnterMenu.scroll_top / count) - DEnterMenu.scroll_bar_y) / 4.0f);
-    int height = static_cast<int>(540.0f / count);
-
-    while (y + 0x98 < draw_y + (height + 8)) {
-        height--;
-    }
-
-    ui::Picture::DrawColumn(DunLogBoard, draw_x, draw_y, static_cast<float>(height), ui::Rect(0x60, 0x60, 8, 4), alpha);
-
-    draw_x = x + 0x28;
-    draw_y = y - 0x14;
-    const int dungeon = DEnterMenu.dungeon;
-    const int icon = std::min(dungeon, 5);
-
-    const int u = (icon / 3) << 8;
-    const int v = (icon % 3) * 40 + 0x100;
-
-    if (dungeon == 6) {
-        ui::Picture::Draw(DunLogBoard, ui::Rect(draw_x, draw_y, 0x80, 0x23), ui::Rect(0x20, 0x80, 0x80, 0x24), alpha);
-        ui::Picture::Draw(DunLogBoard, ui::Rect(draw_x + 0x80, draw_y, 0x80, 0x23), ui::Rect(0x20, 0xA4, 0x80, 0x24), alpha);
-    } else {
-        ui::Picture::Draw(DunLogBoard, ui::Rect(draw_x, draw_y, 0x100, 0x28), ui::Rect(u, v, 0x100, 0x28), alpha);
-    }
-
-    if (ui::dungeon_plates::Blank()) {
-        MenuTextureReload(0x1A);
-        ui::dungeon_plates::DrawName(dungeon, draw_x, draw_y, alpha);
-        MenuTextureReload(DEnterMenu.texture_block);
-    }
-}
-
-/**
- * Draws the clipped floor list and collection marks on the dungeon entrance board.
- */
-void DunEnterBoard(int x, int y, int alpha) {
-    float     lane = x;
-    const int top = y + 0x19;
-    const int bottom = y + 0xEF;
-    const int target = y + 0x1C - DEnterMenu.scroll_top * kRowStride;
-    const int step = static_cast<int>(static_cast<float>(target) - DEnterMenu.list_y);
-    DEnterMenu.list_y += step >> 2;
-
-    if (std::abs(step) < 2) {
-        DEnterMenu.list_y = target;
-    }
-
-    int            row_y = static_cast<int>(DEnterMenu.list_y);
-    const int      dim = (alpha * 80) >> 7;
-    int            rule_x = static_cast<int>(32.0f + lane);
-    const ui::Rect rule_source(0x20, 0x20, 0x28, 7);
-
-    if (DEnterMenu.scroll_top == 0) {
-        ui::Picture::Draw(DunLogBoard, ui::Rect(rule_x - 10, 0x73, 10, 3), rule_source, dim);
-
-        for (int segment = 0; segment < 11; segment++) {
-            ui::Picture::Draw(DunLogBoard, ui::Rect(rule_x, 0x73, 0x28, 3), rule_source, dim);
-            rule_x += 0x28;
-        }
-
-        ui::Picture::Draw(DunLogBoard, ui::Rect(rule_x, 0x73, 10, 3), rule_source, dim);
-    }
-
-    const int column_x = x + 0x20;
-
-    for (int i = 0; i < 100; i++) {
-        lane = column_x;
-
-        if (!(row_y < bottom)) {
-            break;
-        }
-
-        if (row_y + kRowStride <= top) {
-            row_y += kRowStride;
-            continue;
-        }
-
-        ui::Picture::DrawClipped(DunLogBoard, ui::Rect(static_cast<int>(lane - 10.0f), row_y, 10, kRowStride), ui::Rect(0x20, 0x20, 10, kRowStride), top,
-                                 bottom, dim);
-
-        for (int segment = 0; segment < 12; segment++) {
-            ui::Picture::DrawClipped(DunLogBoard, ui::Rect(static_cast<int>(lane), row_y, 0x28, kRowStride), ui::Rect(0x20, 0x20, 0x28, kRowStride), top,
-                                     bottom, dim);
-            lane += 40.0f;
-        }
-
-        ui::Picture::DrawClipped(DunLogBoard, ui::Rect(static_cast<int>(lane), row_y, 10, kRowStride), ui::Rect(0x20, 0x20, 10, kRowStride), top, bottom,
-                                 dim);
-
-        if (DEnterMenu.floor_count - 1 < i) {
-            row_y += kRowStride;
-            continue;
-        }
-
-        DrawDunEnterFloorName(column_x, row_y + 4, i + 1, top, bottom, alpha);
-        const int dungeon = DEnterMenu.dungeon;
-        const int max_floor = maxFloorTbl__4[dungeon];
-
-        if (i == max_floor - 1) {
-            ui::Picture::DrawClipped(DunLogBoard, ui::Rect(column_x + 0x82, row_y + 6, 0xDC, 0x18), ui::Rect(0xFC, dungeon * 24 + 0x20, 0xDC, 0x18), top,
-                                     bottom, alpha);
-        } else if (dungeon < 6) {
-            int       draw_x = column_x + 0x72;
-            const int remaining = static_cast<u8>(DEnterMenu.max_atra[i]) - static_cast<u8>(DEnterMenu.collected_atra[i]);
-
-            for (int mark = 0; mark < remaining; mark++) {
-                ui::Picture::DrawClipped(DunLogBoard, ui::Rect(draw_x, row_y, 0x20, 0x20), ui::Rect(0x48, 0x20, 0x20, 0x20), top - 10, bottom, alpha);
-                draw_x += 0x1A;
-            }
-
-            const int collected = static_cast<u8>(DEnterMenu.collected_atra[i]);
-
-            for (int mark = 0; mark < collected; mark++) {
-                ui::Picture::DrawClipped(DunLogBoard, ui::Rect(draw_x, row_y, 0x20, 0x20), ui::Rect(0x68, 0x20, 0x20, 0x20), top - 10, bottom, alpha);
-                draw_x += 0x1A;
-            }
-        }
-
-        row_y += kRowStride;
-    }
-
-    MenuTextureReload(DunLogBoard->block);
-    row_y = static_cast<int>(DEnterMenu.list_y);
-    row_y--;
-
-    for (int floor = 0; floor < 100; floor++) {
-        if (floor == maxFloorTbl__4[DEnterMenu.dungeon] - 1) {
-            break;
-        }
-
-        if (DEnterMenu.floor_count - 1 < floor) {
-            continue;
-        }
-
-        if (row_y < bottom) {
-            DrawGetAtoraNumBoard(floor, x + 0x16E, row_y, top, bottom, alpha);
-        }
-
-        row_y += kRowStride;
-    }
-
-    DunEnterBoardWaku(x, y, alpha);
-}
-
-/**
- * Draws a number right to left, one digit at a time, clipped to the board.
- */
-void DrawEnemyNum(int x, int y, int top, int bottom, int number, int alpha) {
-    for (int digits = GetNumberKeta(number); 0 < digits; digits--) {
-        x -= 11;
-        // Retail draws each digit a row shorter than its picture.
-        ui::Picture::DrawClipped(DunLogBoard, ui::Rect(x, y, 12, 11), ui::Rect((number % 10) * 12 + 0x20, 0x48, 12, 12), top, bottom, alpha);
-        number /= 10;
-    }
-}
-
-/**
- * Returns where a floor row's kill count starts, given where its Atla count starts.
- */
-int KillCountX(int x) {
-    return x + 0x36;
-}
-
-void DrawGetAtoraNumBoard(int floor, int x, int y, int top, int bottom, int alpha) {
-    if (!(top < y + 0x24) || bottom <= y) {
-        return;
-    }
-
-    ui::Picture::DrawClipped(DunLogBoard, ui::Rect(x, y, 0x2B, 0x24), ui::Rect(0x88, 0x20, 0x2B, 0x24), top, bottom, alpha);
-
-    if (top < y + 8) {
-        DrawDunNumberClip(x + 5, y + 8, top, bottom, static_cast<u8>(DEnterMenu.collected_atra[floor]), alpha);
-    }
-
-    DrawDunNumberClip(x + 0x1B, y + 0x10, top, bottom, static_cast<u8>(DEnterMenu.max_atra[floor]), alpha);
-    const int kills = DEnterMenu.kills[floor];
-    x = KillCountX(x);
-    ui::Picture::DrawClipped(DunLogBoard, ui::Rect(x, y + 1, 0x1E, 0x23), ui::Rect(0xB3, 0x20, 0x1E, 0x23), top, bottom, alpha);
-
-    if (y + 0x10 < bottom - 4) {
-        DrawEnemyNum(x + 0x44, y + 0x10, top, bottom - 6, kills, alpha);
-    }
-}
-
-void DrawDunNumberClip(int x, int y, int top, int bottom, int digit, int alpha) {
-    ui::Picture::DrawClipped(DunLogBoard, ui::Rect(x, y, 12, 12), ui::Rect(digit * 12 + 0x20, 0x48, 12, 12), top, bottom, alpha);
-}
-
 void DrawDunEnterBack(int alpha) {
     ui::Picture::DrawScreen(TexManager.GetTexture("frame", -1), 0x80);
     ui::ScreenFill::Draw(10, 10, 10, (alpha * 4) >> 7);
@@ -1115,9 +1098,7 @@ void DrawDunEnterBack(int alpha) {
  * The floor whose row is under (x, y), as the board draws the rows now; -1 for none.
  */
 int FloorUnder(float x, float y) {
-    const float left = static_cast<float>(kBoardX + 0x20 - 10);
-    const float right = static_cast<float>(kBoardX + 0x20 + 12 * 0x28 + 10);
-    if (x < left || x >= right || y < static_cast<float>(kListTop) || y >= static_cast<float>(kListBottom)) {
+    if (!FloorSelectScreen().PlaceOf("floor_select/list").Contains({x, y})) {
         return -1;
     }
     const int floor = static_cast<int>(std::floor((y - static_cast<float>(static_cast<int>(DEnterMenu.list_y))) / kRowStride));
@@ -1213,69 +1194,6 @@ int MDebugItemPolyViewFlag;
 
 /** Set once the item preview's files have been read. */
 int polyreadflag;
-
-void DrawDunEnterFloorName(int x, int y, int floor, int top, int bottom, int alpha) {
-    if (y < bottom) {
-        int u = 0;
-        int source = DEnterMenu.dungeon * 32;
-
-        if (DEnterMenu.dungeon >= 6) {
-            u = 0x80;
-            source = (DEnterMenu.dungeon - 6) * 32;
-        }
-
-        // Retail draws the name when what is left of it reaches top, and the floor's number by the
-        // name's clipped height measured from the unclipped y.
-        const int height = ui::ClippedRows::Clip(y, source, 0x1C, top, bottom).height;
-
-        if (y + 0x1C >= top) {
-            ui::Picture::DrawClipped(DunLogBoard2, ui::Rect(x, y, 0x70, 0x1C), ui::Rect(u, source, 0x70, 0x1C), top, bottom, alpha);
-        }
-
-        if (DEnterMenu.dungeon == 5) {
-            floor = BtGetFloorLevel(floor - 1);
-        }
-
-        int offset = 0;
-
-        if (floor < 10) {
-            offset = -6;
-        }
-
-        if (DEnterMenu.dungeon == 5 || DEnterMenu.dungeon == 6) {
-            if (floor < 10) {
-                offset = -12;
-            }
-
-            if (floor >= 10 && floor < 100) {
-                offset = -6;
-            }
-
-            if (floor >= 100) {
-                offset = 0;
-
-                if (DEnterMenu.dungeon == 6 && GetMenuLangFlag() > LANG_JAPANESE) {
-                    offset += 8;
-                }
-            }
-        }
-
-        s8 name_width[7][7] = {
-            {0x50, 0x6E, 0x48, 0x68, 0x38, 0x30, 0x50},
-            {0x52, 0x68, 0x60, 0x60, 0x38, 0x30, 0x64},
-            {0x52, 0x68, 0x60, 0x60, 0x38, 0x30, 0x64},
-            {0x52, 0x68, 0x60, 0x62, 0x38, 0x30, 0x66},
-            {0x5C, 0x68, 0x60, 0x60, 0x2E, 0x30, 0x64},
-            {0x52, 0x68, 0x60, 0x60, 0x38, 0x30, 0x64},
-            {0x52, 0x68, 0x60, 0x60, 0x38, 0x50, 0x64},
-        };
-        x = offset + (x + name_width[GetMenuLangFlag()][DEnterMenu.dungeon]);
-
-        if (y + height >= top) {
-            ui::PictureNumber::DrawClipped(floor, x, y, DunLogBoard2, ui::Rect(0, 0xC0, 0x10, 0x1C), 0, top, bottom, alpha);
-        }
-    }
-}
 
 /**
  * Places the character change menu's cursor on its selected row.

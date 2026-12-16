@@ -704,7 +704,7 @@ struct Builder {
                     if (Optional(node, "region") != nullptr && (tile.w < TextureRect::kSmallestTile || tile.h < TextureRect::kSmallestTile)) {
                         Fail(where + ".stretch", "tiles a region less than 4 texels across or down");
                     }
-                    for (const char *other : {"rows", "shade", "turn", "flip"}) {
+                    for (const char *other : {"shade", "turn", "flip"}) {
                         if (Optional(node, other) != nullptr) {
                             Fail(where + ".stretch", std::format("tiles the picture, which {} isn't for", other));
                         }
@@ -1074,7 +1074,7 @@ struct Builder {
             Keep<TextureRef>(name, picture->texture, [picture](const TextureRef &texture) { picture->texture = texture; });
         } else if (picture != nullptr && property == "frame") {
             Keep<double>(name, static_cast<double>(picture->frame), [picture](double frame) { picture->frame = static_cast<int>(frame); });
-        } else if (picture != nullptr && picture->stretch_mode == StretchMode::Tile && (property == "rows" || property == "fade" || property == "flip_h" || property == "flip_v")) {
+        } else if (picture != nullptr && picture->stretch_mode == StretchMode::Tile && (property == "fade" || property == "flip_h" || property == "flip_v")) {
             Fail(where, "isn't for a picture that tiles");
         } else if (picture != nullptr && property == "rows") {
             if (binds != nullptr) {

@@ -1015,11 +1015,6 @@ namespace {
 
 namespace node = ui::node;
 
-ui::node::GameScreen &ItemMark() {
-    static ui::node::GameScreen screen("game:item_mark");
-    return screen;
-}
-
 ui::node::GameScreen &ItemIconScreen() {
     static ui::node::GameScreen screen("game:item_icon");
     return screen;

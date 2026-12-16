@@ -3,6 +3,7 @@
 #include <libpkt.h>
 
 #include <array>
+#include <format>
 
 #include "dataalloc.hpp"
 #include "dataread.hpp"
@@ -15,9 +16,8 @@
 #include "snd.hpp"
 #include "texture.hpp"
 #include "ui/framework.hpp"
+#include "ui/node/game_screen.hpp"
 #include "ui/node/render_canvas.hpp"
-#include "ui/node/root.hpp"
-#include "ui/node/widgets.hpp"
 #include "ui/menu_pointer.hpp"
 #include "vutext.hpp"
 
@@ -31,23 +31,29 @@ namespace {
 
 constexpr int kLanguageCount = 5;
 
-// Retail's plate, lang_set: its heading, then a band for each language, each drawn where it lies in the picture, so screen and texels are one place.
-constexpr ui::Rect kHeading = {0x9E, 0, 0x144, 0x5A};
-
 // Unchosen languages are drawn at half, the chosen one at full, as retail's.
 constexpr int kDim = 0x40;
 constexpr int kLit = 0x80;
 
-// Where a language's band lies, on the screen and in the picture: what's drawn there, and what the mouse finds there.
-ui::Rect Entry(int language) {
-    constexpr std::array<int, kLanguageCount> tops{0x5F, 0x9C, 0xD9, 0x116, 0x153};
-    return {0x9E, tops[static_cast<std::size_t>(language)], 0x144, 0x3C};
+// The screen, its scene: retail's plate (lang_set) as its heading and a band for each language, each drawn where it lies in the picture and sampled
+// smoothly as retail's; then the hand, sampled by its texels.
+ui::node::GameScreen &LanguageScreen() {
+    static ui::node::GameScreen screen("game:language_select");
+    return screen;
+}
+
+// The bands, in the cursor's order.
+constexpr std::array<const char *, kLanguageCount> kLanguages = {"english", "french", "german", "italian", "spanish"};
+
+// Where a language's band is: what's drawn there, and what the mouse finds there.
+ui::node::Rect2 Entry(int language) {
+    return LanguageScreen().PlaceOf(std::format("language_select/{}", kLanguages[static_cast<std::size_t>(language)]));
 }
 
 // The language whose band holds the point, or -1.
 int EntryAt(float x, float y) {
     for (int language = 0; language < kLanguageCount; language++) {
-        if (Entry(language).Contains(x, y)) {
+        if (Entry(language).Contains({x, y})) {
             return language;
         }
     }
@@ -62,7 +68,6 @@ ui::MenuPointer g_pointer;
 
 // Retail's title hand (icon01), the same picture in every language's title pack; this screen comes before a language, and so before a title pack, is
 // chosen, and the screen only shows with PAL's several languages, so it's taken from the English one. Without it the mouse still works, unseen.
-constexpr ui::Rect kHand = {0, 0, 32, 32};
 CTexture         *g_hand = nullptr;
 // Where the hand was last drawn, while the mouse was in use: it fades out from there with the screen once a language is chosen.
 bool              g_hand_shown = false;
@@ -94,8 +99,8 @@ bool PointerChose() {
         g_pointer.Open();
     }
     ui::MenuPointerShow(&g_pointer);
-    const ui::Rect                  at = Entry(Cursor);
-    const ui::MenuPointerTake take = g_pointer.Take(static_cast<float>(at.x + at.w / 2), static_cast<float>(at.y + at.h / 2));
+    const ui::node::Rect2     at = Entry(Cursor);
+    const ui::MenuPointerTake take = g_pointer.Take(at.x + at.w / 2.0f, at.y + at.h / 2.0f);
     if (!take.pointing) {
         return false;
     }
@@ -202,59 +207,24 @@ int LangsetProc() {
 
 namespace {
 
-ui::node::Rect2 Place(const ui::Rect &rect) {
-    return {static_cast<float>(rect.x), static_cast<float>(rect.y), static_cast<float>(rect.w), static_cast<float>(rect.h)};
-}
-
-// The screen as a control tree: lang_set's heading and a band per language, each drawn where it lies in the picture and sampled
-// smoothly, as retail's; then the hand, sampled by its texels.
-struct LangsetTree {
-    LangsetTree() {
-        root.Content().texture_filter = ui::node::TextureFilter::Linear;
-        for (std::size_t band = 0; band < bands.size(); band++) {
-            ui::node::TextureRect &picture = root.Content().Add<ui::node::TextureRect>();
-            const ui::Rect         where = band == 0 ? kHeading : Entry(static_cast<int>(band) - 1);
-            picture.region = Place(where);
-            picture.SetPlace({picture.region.x, picture.region.y}, {picture.region.w, picture.region.h});
-            picture.expand = true;
-            bands[band] = &picture;
-        }
-        hand = &root.Content().Add<ui::node::TextureRect>();
-        hand->region = Place(kHand);
-        hand->expand = true;
-        hand->texture_filter = ui::node::TextureFilter::Nearest;
-    }
-
-    ui::node::Root                                         root;
-    std::array<ui::node::TextureRect *, kLanguageCount + 1> bands{};
-    ui::node::TextureRect                                 *hand = nullptr;
-};
-
-float Opacity(int opacity) { return static_cast<float>(Fade.Get(opacity)) / 128.0f; }
+double Opacity(int opacity) { return static_cast<float>(Fade.Get(opacity)) / 128.0f; }
 
 } // namespace
 
 void LangsetDraw() {
-    static LangsetTree tree;
-    const ui::node::TextureRef plate = ui::node::MenuPicture("lang_set");
-    for (std::size_t band = 0; band < tree.bands.size(); band++) {
-        tree.bands[band]->texture = plate;
-        tree.bands[band]->modulate.a = Opacity(band == 0 || static_cast<int>(band) - 1 == Cursor ? kLit : kDim);
+    ui::node::ScreenValues &values = LanguageScreen().Values();
+    values.Set("lit", Opacity(kLit));
+    for (int language = 0; language < kLanguageCount; language++) {
+        values.Set(kLanguages[static_cast<std::size_t>(language)], Opacity(language == Cursor ? kLit : kDim));
     }
     if (Proc == LANGSET_SELECT) {
         g_hand_shown = ui::MenuPointerHand(g_hand_x, g_hand_y);
     }
-    // Drawn as the title draws it, without the menus' shadow.
-    tree.hand->visible = g_hand != nullptr && g_hand_shown;
-    if (tree.hand->visible) {
-        tree.hand->texture = ui::node::MenuPicture("icon01");
-        tree.hand->SetPlace({static_cast<float>(static_cast<int>(g_hand_x)), static_cast<float>(static_cast<int>(g_hand_y))},
-                            {static_cast<float>(kHand.w), static_cast<float>(kHand.h)});
-        tree.hand->modulate.a = Opacity(kLit);
-    }
-    tree.root.Layout();
+    // The hand as the title draws it, without the menus' shadow.
+    values.Set("has_hand", g_hand != nullptr && g_hand_shown);
+    values.Set("hand", ui::node::Vec2{static_cast<float>(static_cast<int>(g_hand_x)), static_cast<float>(static_cast<int>(g_hand_y))});
     ui::node::RenderCanvas canvas;
-    tree.root.Draw(canvas);
+    LanguageScreen().Draw(canvas);
 }
 
 } // namespace dc::game

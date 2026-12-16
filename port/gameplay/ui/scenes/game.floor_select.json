@@ -1,0 +1,108 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:floor_select",
+  "root": {
+    "type": "control", "name": "floor_select", "position": [0, 0],
+    "children": [
+      { "type": "control", "name": "board", "position": [70, 90], "children": [
+          { "type": "control", "name": "line", "position": [22, 25],
+            "bind": { "visible": "is_at_top", "alpha": "dim" }, "children": [
+              { "type": "texture_rect", "name": "left", "picture": "retail:dunenter", "region": [32, 32, 40, 7], "expand": true, "position": [0, 0], "size": [10, 3] },
+              { "type": "texture_rect", "name": "middle", "picture": "retail:dunenter", "region": [32, 32, 40, 7], "expand": true, "repeat": { "over": "line", "max": 11, "step": [40, 0] }, "position": [10, 0], "size": [40, 3] },
+              { "type": "texture_rect", "name": "right", "picture": "retail:dunenter", "region": [32, 32, 40, 7], "expand": true, "position": [450, 0], "size": [10, 3] }
+            ] },
+          { "type": "control", "name": "row", "repeat": { "over": "rows", "max": 8 }, "position": [0, 0],
+            "bind": { "position": "place" }, "children": [
+              { "type": "control", "name": "slab", "position": [22, 0],
+                "bind": { "alpha": "dim" }, "children": [
+                  { "type": "texture_rect", "name": "left", "picture": "retail:dunenter", "region": [32, 32, 10, 40], "expand": true, "position": [0, 0], "size": [10, 40],
+                    "bind": { "rows": "cut" } },
+                  { "type": "texture_rect", "name": "middle", "picture": "retail:dunenter", "region": [32, 32, 40, 40], "expand": true, "stretch": "tile", "position": [10, 0], "size": [480, 40],
+                    "bind": { "rows": "cut" } },
+                  { "type": "texture_rect", "name": "right", "picture": "retail:dunenter", "region": [32, 32, 10, 40], "expand": true, "position": [490, 0], "size": [10, 40],
+                    "bind": { "rows": "cut" } }
+                ] },
+              { "type": "control", "name": "floor", "position": [0, 0],
+                "bind": { "visible": "is_open", "alpha": "alpha" }, "children": [
+                  { "type": "texture_rect", "name": "name", "picture": "retail:kaisou", "region": [0, 0, 112, 28], "expand": true, "position": [32, 4], "size": [112, 28],
+                    "bind": { "visible": "has_name", "region": "name_region", "rows": "cut" } },
+                  { "type": "sprite_number", "name": "number", "picture": "retail:kaisou", "digits": [0, 192, 16, 28], "position": [32, 4],
+                    "bind": { "visible": "has_number", "number": "number", "position": "number_end", "rows": "cut" } },
+                  { "type": "texture_rect", "name": "last", "picture": "retail:dunenter", "region": [252, 32, 220, 24], "expand": true, "frame_step": [0, 24], "position": [162, 6], "size": [220, 24],
+                    "bind": { "visible": "is_last", "frame": "dungeon", "rows": "cut" } },
+                  { "type": "texture_rect", "name": "left_atla", "picture": "retail:dunenter", "region": [72, 32, 32, 32], "expand": true, "repeat": { "over": "left", "max": 8, "step": [26, 0] }, "position": [146, 0], "size": [32, 32],
+                    "bind": { "rows": "cut" } },
+                  { "type": "control", "name": "found", "position": [146, 0],
+                    "bind": { "position": "found_from" }, "children": [
+                      { "type": "texture_rect", "name": "atla", "picture": "retail:dunenter", "region": [104, 32, 32, 32], "expand": true, "repeat": { "over": "found", "max": 8, "step": [26, 0] }, "position": [0, 0], "size": [32, 32],
+                        "bind": { "rows": "cut" } }
+                    ] }
+                ] }
+            ] },
+          { "type": "control", "name": "count", "repeat": { "over": "counts", "max": 8 }, "position": [366, 0],
+            "bind": { "position": "place", "alpha": "alpha" }, "children": [
+              { "type": "texture_rect", "name": "plate", "picture": "retail:dunenter", "region": [136, 32, 43, 36], "expand": true, "position": [0, 0], "size": [43, 36],
+                "bind": { "rows": "cut" } },
+              { "type": "texture_rect", "name": "found", "picture": "retail:dunenter", "region": [32, 72, 12, 12], "expand": true, "frame_step": [12, 0], "position": [5, 8], "size": [12, 12],
+                "bind": { "visible": "has_found", "frame": "found", "rows": "cut" } },
+              { "type": "texture_rect", "name": "all", "picture": "retail:dunenter", "region": [32, 72, 12, 12], "expand": true, "frame_step": [12, 0], "position": [27, 16], "size": [12, 12],
+                "bind": { "visible": "has_all", "frame": "all", "rows": "cut" } },
+              { "type": "texture_rect", "name": "skull", "picture": "retail:dunenter", "region": [179, 32, 30, 35], "expand": true, "position": [54, 1], "size": [30, 35],
+                "bind": { "visible": "has_skull", "rows": "cut" } },
+              { "type": "control", "name": "beaten", "position": [111, 0], "children": [
+                  { "type": "texture_rect", "name": "digit", "picture": "retail:dunenter", "region": [32, 72, 12, 12], "expand": true, "repeat": { "over": "kills", "max": 5, "step": [-11, 0] }, "position": [0, 16], "size": [12, 11],
+                    "bind": { "visible": "is_shown", "rect": "digit", "region": "cell" } }
+                ] }
+            ] },
+          { "type": "control", "name": "frame", "position": [0, 0],
+            "bind": { "alpha": "alpha" }, "children": [
+              { "type": "texture_rect", "name": "left", "picture": "retail:dunenter", "region": [0, 0, 32, 248], "expand": true, "position": [0, -1], "size": [32, 250] },
+              { "type": "texture_rect", "name": "top", "picture": "retail:dunenter", "region": [32, 0, 440, 32], "expand": true, "position": [32, 0], "size": [460, 32] },
+              { "type": "texture_rect", "name": "right", "picture": "retail:dunenter", "region": [472, 0, 40, 248], "expand": true, "position": [492, -1], "size": [40, 250] },
+              { "type": "texture_rect", "name": "bottom", "picture": "retail:dunenter", "region": [32, 216, 440, 32], "expand": true, "position": [32, 217], "size": [460, 32] },
+              { "type": "control", "name": "bar", "position": [508, 0],
+                "bind": { "position": "bar" }, "children": [
+                  { "type": "texture_rect", "name": "top", "picture": "retail:dunenter", "region": [96, 96, 8, 4], "expand": true, "position": [0, 0], "size": [8, 4] },
+                  { "type": "texture_rect", "name": "middle", "picture": "retail:dunenter", "region": [96, 100, 8, 4], "expand": true, "position": [0, 4], "size": [8, 0],
+                    "bind": { "rect": "bar.middle" } },
+                  { "type": "texture_rect", "name": "bottom", "picture": "retail:dunenter", "region": [96, 104, 8, 4], "expand": true, "position": [0, 4], "size": [8, 4],
+                    "bind": { "position": "bar.bottom" } }
+                ] },
+              { "type": "control", "name": "title", "position": [40, -20], "children": [
+                  { "type": "texture_rect", "name": "plate", "picture": "retail:dunenter", "region": [0, 256, 256, 40], "expand": true, "position": [0, 0], "size": [256, 40],
+                    "bind": { "visible": "has_plate", "region": "plate" } },
+                  { "type": "control", "name": "shaft", "position": [0, 0],
+                    "bind": { "visible": "is_shaft" }, "children": [
+                      { "type": "texture_rect", "name": "left", "picture": "retail:dunenter", "region": [32, 128, 128, 36], "expand": true, "position": [0, 0], "size": [128, 35] },
+                      { "type": "texture_rect", "name": "right", "picture": "retail:dunenter", "region": [32, 164, 128, 36], "expand": true, "position": [128, 0], "size": [128, 35] }
+                    ] },
+                  { "type": "game_draw", "name": "name", "position": [0, 0],
+                    "bind": { "visible": "is_lettered", "draw": "name" } }
+                ] }
+            ] }
+        ] },
+      { "type": "control", "name": "cursor", "position": [0, 0],
+        "bind": { "visible": "is_choosing", "alpha": "alpha" }, "children": [
+              { "type": "texture_rect", "name": "top_left", "picture": "retail:dunenter", "region": [64, 96, 16, 16], "expand": true, "position": [0, 0], "size": [16, 16],
+                "bind": { "position": "cursor.top_left" } },
+              { "type": "texture_rect", "name": "top_right", "picture": "retail:dunenter", "region": [80, 96, 16, 16], "expand": true, "position": [0, 0], "size": [16, 16],
+                "bind": { "position": "cursor.top_right" } },
+              { "type": "texture_rect", "name": "bottom_left", "picture": "retail:dunenter", "region": [64, 112, 16, 16], "expand": true, "position": [0, 0], "size": [16, 16],
+                "bind": { "position": "cursor.bottom_left" } },
+              { "type": "texture_rect", "name": "bottom_right", "picture": "retail:dunenter", "region": [80, 112, 16, 16], "expand": true, "position": [0, 0], "size": [16, 16],
+                "bind": { "position": "cursor.bottom_right" } },
+          { "type": "control", "name": "hand", "position": [0, 0],
+            "bind": { "visible": "has_hand" }, "children": [
+              { "type": "texture_rect", "name": "shadow", "picture": "retail:dunenter", "region": [32, 96, 32, 32], "expand": true, "call": "menu_coloured", "modulate": [0, 0, 0], "position": [0, 0], "size": [32, 32],
+                "bind": { "position": "hand.shadow" } },
+              { "type": "texture_rect", "name": "hand", "picture": "retail:dunenter", "region": [32, 96, 32, 32], "expand": true, "call": "menu_coloured", "position": [0, 0], "size": [32, 32],
+                "bind": { "position": "hand.place" } }
+            ] }
+        ] },
+      { "type": "control", "name": "list", "position": [92, 115], "size": [500, 214] },
+      { "type": "control", "name": "choice", "position": [92, 115], "size": [500, 40] },
+      { "type": "control", "name": "limit_mark", "position": [564, 117], "size": [0, 0] }
+    ]
+  }
+}

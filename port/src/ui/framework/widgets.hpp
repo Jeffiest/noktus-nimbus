@@ -36,30 +36,10 @@ public:
 };
 
 /**
- * A region of one of the game's pictures, stretched over a rectangle.
+ * One of the game's pictures over the whole screen, and what fills a wide window's sides beside it.
  */
 class Picture {
 public:
-    /**
-     * Draws the source region of texture over the destination.
-     */
-    static void Draw(game::CTexture *texture, const Rect &destination, const Rect &source, int alpha = 0x80);
-
-    /**
-     * Draws a column of three pieces from texture, as retail's list boards draw their scroll
-     * indicator: the cap (cap_source), length pixels of the body (the cap_source.h rows below it)
-     * stretched, and the foot (the rows below those) after it.
-     */
-    static void DrawColumn(game::CTexture *texture, int x, int y, float length, const Rect &cap_source, int alpha = 0x80);
-
-    /**
-     * Draws the source region over the destination with the rows above top and below bottom cut
-     * away, as retail's scrolling boards clip a row sliding past their edges; nothing when what is
-     * left starts at bottom or below. A destination taller or shorter than its source keeps that
-     * difference.
-     */
-    static void DrawClipped(game::CTexture *texture, const Rect &destination, const Rect &source, int top, int bottom, int alpha = 0x80);
-
     /**
      * Draws texture over the whole screen, as retail puts a menu over a picture of the scene it
      * opened from.
@@ -104,25 +84,6 @@ struct ClippedRows {
 };
 
 /**
- * A number in a picture's digits, as retail's menus draw prices and ranks: digit 0 at digits, the
- * others to its right, each digits.w wide, drawn leftward from right_x and overlapping by overlap.
- */
-class PictureNumber {
-public:
-    /**
-     * Draws value ending at right_x.
-     */
-    static void Draw(int value, int right_x, int y, game::CTexture *texture, const Rect &digits, int overlap, int alpha = 0x80);
-
-    /**
-     * Draws value ending at right_x, its digits clipped to top and bottom as Picture::DrawClipped
-     * clips.
-     */
-    static void DrawClipped(int value, int right_x, int y, game::CTexture *texture, const Rect &digits, int overlap, int top, int bottom,
-                            int alpha = 0x80);
-};
-
-/**
  * Retail's menu hand: its sprite in the stay-frame picture, easing a quarter of the way to where it
  * points each frame and swinging with the count every menu shares. It goes to the mouse while a
  * screen's pointer is shown (MenuPointerShow). Cursor is the framework's own hand; this one is
@@ -151,29 +112,9 @@ public:
      */
     void Draw(int icon_u = 0x40) const;
 
-    /**
-     * Draws the hand a screen keeps in its own picture (source), swinging as the stay-frame's does:
-     * its shadow (shadow_dx, shadow_dy) below it in black, then the hand, both at alpha. At the
-     * mouse while the screen's pointer is shown.
-     */
-    void Draw(game::CTexture *texture, const Rect &source, int shadow_dx, int shadow_dy, int alpha) const;
-
 private:
     float m_x{0.0f}; /**< Where the hand is. */
     float m_y{0.0f}; /**< Where the hand is. */
-};
-
-/**
- * The four corners a screen puts about a place, from its own picture.
- */
-class StayFrame {
-public:
-    /**
-     * Draws the corners a screen keeps in its own picture: corner is the top-left one, the other
-     * three to its right and below it, each as big. They go with their top-left points at left or
-     * right and top or bottom.
-     */
-    static void Draw(game::CTexture *texture, const Rect &corner, int left, int top, int right, int bottom, int alpha = 0x80);
 };
 
 /**

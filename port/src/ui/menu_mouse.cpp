@@ -284,14 +284,14 @@ node::GameScreen &DiscardScreen() {
 
 // Where YES and NO stand.
 YesNoPlaces DiscardAnswers() {
-    const node::Rect2 at = DiscardScreen().PlaceOf("discard_question/answers");
-    return YesNoAt(static_cast<int>(at.x), static_cast<int>(at.y));
+    return {RectOf(DiscardScreen().PlaceOf("discard_question/answers/yes_no/yes")), RectOf(DiscardScreen().PlaceOf("discard_question/answers/yes_no/no"))};
 }
 
 bool HoldingItem() { return BtlHaveItemPt != nullptr && BtlHaveItemPt->item_no >= ITEM_ATTACH_START; }
 
 void AskToDiscard() {
-    if (IsEnableTrushThrow(BtlHaveItemPt->item_no) == 0) {
+    // Nor is it asked where there's nothing to ask it with: it would be answered unseen.
+    if (IsEnableTrushThrow(BtlHaveItemPt->item_no) == 0 || DiscardScreen().Tree() == nullptr) {
         ComMenuSePlay(MENU_SOUND_REFUSE);
         return;
     }

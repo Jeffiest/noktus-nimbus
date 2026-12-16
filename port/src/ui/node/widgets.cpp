@@ -221,8 +221,21 @@ void TextureRect::Draw(Canvas &canvas, const Color &modulate) const {
             break;
         }
         case StretchMode::Tile:
-            canvas.DrawTiles(texture, Tiled(rect, source, modulate), sprite_call);
+        {
+            std::vector<Canvas::Tile> tiles = Tiled(rect, source, modulate);
+            if (rows) {
+                // Each cut at the rows, as the one picture is below; those wholly outside aren't drawn.
+                std::erase_if(tiles, [&](const Canvas::Tile &tile) { return tile.dest.Bottom() <= rows->x || tile.dest.y >= rows->y; });
+                for (Canvas::Tile &tile : tiles) {
+                    const float over = std::max(rows->x - tile.dest.y, 0.0f);
+                    const float under = std::max(tile.dest.Bottom() - rows->y, 0.0f);
+                    tile.dest = {tile.dest.x, tile.dest.y + over, tile.dest.w, tile.dest.h - over - under};
+                    tile.source = {tile.source.x, tile.source.y + over, tile.source.w, tile.source.h - over - under};
+                }
+            }
+            canvas.DrawTiles(texture, tiles, sprite_call);
             return;
+        }
     }
     if (rows && dest.h > 0.0f) {
         const float scale = source.h / dest.h;

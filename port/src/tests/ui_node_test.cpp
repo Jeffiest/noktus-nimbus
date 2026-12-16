@@ -851,6 +851,20 @@ TEST(UiNode, TiledPicturesAndMapsDrawTheirTiles) {
     EXPECT_EQ(canvas.ops[3].color, (Color{0.5f, 0.5f, 0.5f, 0.5f}));
     EXPECT_EQ(canvas.ops[4].rect, (Rect2{100.0f, 50.0f, 16.0f, 16.0f}));
 
+    // Cut to the rows of the screen it's shown between, each tile from where its own rows start.
+    map.visible = false;
+    strip.rows = Vec2{22.0f, 25.0f};
+    canvas.ops.clear();
+    root.Draw(canvas);
+    ASSERT_EQ(canvas.ops.size(), 3u);
+    EXPECT_EQ(canvas.ops[1].rect, (Rect2{14.0f, 22.0f, 4.0f, 3.0f}));
+    EXPECT_EQ(canvas.ops[1].source, (Rect2{8.0f, 18.0f, 4.0f, 3.0f}));
+    strip.rows = Vec2{26.0f, 40.0f};
+    canvas.ops.clear();
+    root.Draw(canvas);
+    EXPECT_TRUE(canvas.ops.empty()) << "wholly over them";
+    strip.rows.reset();
+
     // A huge one draws only what's near the screen, from where its tiles stand; one of nothing much is stretched.
     map.visible = false;
     strip.SetPlace({-1.0e6f, 20.0f}, {1.0e9f, 1.0e9f});

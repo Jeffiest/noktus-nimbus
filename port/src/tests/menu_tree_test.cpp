@@ -3136,6 +3136,353 @@ struct RetailPlates {
     }
 };
 
+// The widgets the old code drew its screens' own pictures with, word for word: a region of a picture, cut to rows, a number in a picture's digits, a
+// screen's own corners, and its own hand.
+using ui::ClippedRows;
+using ui::Rect;
+namespace node = ui::node;
+
+struct RetailPicture {
+    static void Draw(CTexture *texture, const Rect &destination, const Rect &source, int alpha) {
+        DrawMenuTree([&](node::Control &parent) {
+            AddMenuSprite(parent, texture, CRect_i_(destination.x, destination.y, destination.w, destination.h), CRect_i_(source.x, source.y, source.w, source.h))
+                .modulate.a = MenuAlpha(static_cast<unsigned char>(alpha));
+        });
+    }
+
+    static void DrawColumn(CTexture *texture, int x, int y, float length, const Rect &cap_source, int alpha) {
+        Rect source = cap_source;
+        Draw(texture, Rect(x, y, source.w, source.h), source, alpha);
+        source.y += source.h;
+        Draw(texture, Rect(x, y + source.h, source.w, static_cast<int>(length)), source, alpha);
+        source.y += source.h;
+        Draw(texture, Rect(x, static_cast<int>(static_cast<float>(y + source.h) + length), source.w, source.h), source, alpha);
+    }
+
+    static void DrawClipped(CTexture *texture, const Rect &destination, const Rect &source, int top, int bottom, int alpha) {
+        const ClippedRows rows = ClippedRows::Clip(destination.y, source.y, source.h, top, bottom);
+        if (rows.y >= bottom) {
+            return;
+        }
+        Draw(texture, Rect(destination.x, rows.y, destination.w, rows.height + destination.h - source.h), Rect(source.x, rows.source, source.w, rows.height),
+             alpha);
+    }
+};
+
+struct RetailPictureNumber {
+    static void Draw(int value, int right_x, int y, CTexture *texture, const Rect &digits, int overlap, int alpha) {
+        const RECT rect = {digits.x, digits.y, digits.w, digits.h};
+        DrawMenuNumber(value, right_x, y, texture, rect, overlap, alpha);
+    }
+
+    static void DrawClipped(int value, int right_x, int y, CTexture *texture, const Rect &digits, int overlap, int top, int bottom, int alpha) {
+        const RECT rect = {digits.x, digits.y, digits.w, digits.h};
+        DrawMenuNumber(value, right_x, y, rect, texture, overlap, top, bottom, alpha);
+    }
+};
+
+struct RetailScreenCorners {
+    static void Draw(CTexture *texture, const Rect &corner, int left, int top, int right, int bottom, int alpha) {
+        const int w = corner.w;
+        const int h = corner.h;
+        RetailPicture::Draw(texture, Rect(left, top, w, h), corner, alpha);
+        RetailPicture::Draw(texture, Rect(right, top, w, h), corner.Offset(w, 0), alpha);
+        RetailPicture::Draw(texture, Rect(left, bottom, w, h), corner.Offset(0, h), alpha);
+        RetailPicture::Draw(texture, Rect(right, bottom, w, h), corner.Offset(w, h), alpha);
+    }
+};
+
+struct RetailScreenHand {
+    static void Draw(float m_x, float m_y, CTexture *texture, const Rect &source, int shadow_dx, int shadow_dy, int alpha) {
+        const CRect_i_ src(source.x, source.y, source.w, source.h);
+        float          pointer_x = 0.0f;
+        float          pointer_y = 0.0f;
+        if (MenuPointerHand(pointer_x, pointer_y)) {
+            const int x = static_cast<int>(pointer_x);
+            const int y = static_cast<int>(pointer_y);
+            DrawMenuTree([&](node::Control &parent) {
+                AddMenuSpriteColoured(parent, texture, CRect_i_(x + shadow_dx, y + shadow_dy, source.w, source.h), src, 0, 0, 0, static_cast<unsigned char>(alpha));
+                AddMenuSpriteColoured(parent, texture, CRect_i_(x, y, source.w, source.h), src, 0x80, 0x80, 0x80, static_cast<unsigned char>(alpha));
+            });
+            return;
+        }
+        const int x = static_cast<int>(m_x);
+        const int y = static_cast<int>(m_y);
+        DrawObjectVibe(x + shadow_dx, y + shadow_dy, texture, src, 0, alpha);
+        DrawObjectVibe(x, y, texture, src, 0x80, alpha);
+    }
+};
+
+// The floor select's board as it was drawn before its document, word for word.
+struct RetailFloorSelect {
+    static constexpr std::array<int, 7> maxFloorTbl__4 = {15, 17, 18, 18, 15, 25, 100};
+    static constexpr int                kRowStride = 0x28;
+    inline static CTexture             *DunLogBoard = nullptr;
+    inline static CTexture             *DunLogBoard2 = nullptr;
+
+    static void DunEnterBoardWaku(int x, int y, int alpha) {
+        RetailPicture::Draw(DunLogBoard, ui::Rect(x, y - 1, 0x20, 0xFA), ui::Rect(0, 0, 0x20, 0xF8), alpha);
+        RetailPicture::Draw(DunLogBoard, ui::Rect(x + 0x20, y, 0x1CC, 0x20), ui::Rect(0x20, 0, 0x1B8, 0x20), alpha);
+        RetailPicture::Draw(DunLogBoard, ui::Rect(x + 0x1EC, y - 1, 0x28, 0xFA), ui::Rect(0x1D8, 0, 0x28, 0xF8), alpha);
+        RetailPicture::Draw(DunLogBoard, ui::Rect(x + 0x20, y + 0xD9, 0x1CC, 0x20), ui::Rect(0x20, 0xD8, 0x1B8, 0x20), alpha);
+
+        // The scroll bar eases toward the list's scroll position and shrinks with a longer list.
+        const int count = std::max<int>(DEnterMenu.floor_count, 5);
+
+        int draw_x = x + 0x1FC;
+        int draw_y = static_cast<int>(DEnterMenu.scroll_bar_y += (static_cast<int>(32.0f + y + 108.0f * DEnterMenu.scroll_top / count) - DEnterMenu.scroll_bar_y) / 4.0f);
+        int height = static_cast<int>(540.0f / count);
+
+        while (y + 0x98 < draw_y + (height + 8)) {
+            height--;
+        }
+
+        RetailPicture::DrawColumn(DunLogBoard, draw_x, draw_y, static_cast<float>(height), ui::Rect(0x60, 0x60, 8, 4), alpha);
+
+        draw_x = x + 0x28;
+        draw_y = y - 0x14;
+        const int dungeon = DEnterMenu.dungeon;
+        const int icon = std::min(dungeon, 5);
+
+        const int u = (icon / 3) << 8;
+        const int v = (icon % 3) * 40 + 0x100;
+
+        if (dungeon == 6) {
+            RetailPicture::Draw(DunLogBoard, ui::Rect(draw_x, draw_y, 0x80, 0x23), ui::Rect(0x20, 0x80, 0x80, 0x24), alpha);
+            RetailPicture::Draw(DunLogBoard, ui::Rect(draw_x + 0x80, draw_y, 0x80, 0x23), ui::Rect(0x20, 0xA4, 0x80, 0x24), alpha);
+        } else {
+            RetailPicture::Draw(DunLogBoard, ui::Rect(draw_x, draw_y, 0x100, 0x28), ui::Rect(u, v, 0x100, 0x28), alpha);
+        }
+    }
+
+    static void DunEnterBoard(int x, int y, int alpha) {
+        float     lane = x;
+        const int top = y + 0x19;
+        const int bottom = y + 0xEF;
+        const int target = y + 0x1C - DEnterMenu.scroll_top * kRowStride;
+        const int step = static_cast<int>(static_cast<float>(target) - DEnterMenu.list_y);
+        DEnterMenu.list_y += step >> 2;
+
+        if (std::abs(step) < 2) {
+            DEnterMenu.list_y = target;
+        }
+
+        int            row_y = static_cast<int>(DEnterMenu.list_y);
+        const int      dim = (alpha * 80) >> 7;
+        int            rule_x = static_cast<int>(32.0f + lane);
+        const ui::Rect rule_source(0x20, 0x20, 0x28, 7);
+
+        if (DEnterMenu.scroll_top == 0) {
+            RetailPicture::Draw(DunLogBoard, ui::Rect(rule_x - 10, 0x73, 10, 3), rule_source, dim);
+
+            for (int segment = 0; segment < 11; segment++) {
+                RetailPicture::Draw(DunLogBoard, ui::Rect(rule_x, 0x73, 0x28, 3), rule_source, dim);
+                rule_x += 0x28;
+            }
+
+            RetailPicture::Draw(DunLogBoard, ui::Rect(rule_x, 0x73, 10, 3), rule_source, dim);
+        }
+
+        const int column_x = x + 0x20;
+
+        for (int i = 0; i < 100; i++) {
+            lane = column_x;
+
+            if (!(row_y < bottom)) {
+                break;
+            }
+
+            if (row_y + kRowStride <= top) {
+                row_y += kRowStride;
+                continue;
+            }
+
+            RetailPicture::DrawClipped(DunLogBoard, ui::Rect(static_cast<int>(lane - 10.0f), row_y, 10, kRowStride), ui::Rect(0x20, 0x20, 10, kRowStride), top,
+                                     bottom, dim);
+
+            for (int segment = 0; segment < 12; segment++) {
+                RetailPicture::DrawClipped(DunLogBoard, ui::Rect(static_cast<int>(lane), row_y, 0x28, kRowStride), ui::Rect(0x20, 0x20, 0x28, kRowStride), top,
+                                         bottom, dim);
+                lane += 40.0f;
+            }
+
+            RetailPicture::DrawClipped(DunLogBoard, ui::Rect(static_cast<int>(lane), row_y, 10, kRowStride), ui::Rect(0x20, 0x20, 10, kRowStride), top, bottom,
+                                     dim);
+
+            if (DEnterMenu.floor_count - 1 < i) {
+                row_y += kRowStride;
+                continue;
+            }
+
+            DrawDunEnterFloorName(column_x, row_y + 4, i + 1, top, bottom, alpha);
+            const int dungeon = DEnterMenu.dungeon;
+            const int max_floor = maxFloorTbl__4[dungeon];
+
+            if (i == max_floor - 1) {
+                RetailPicture::DrawClipped(DunLogBoard, ui::Rect(column_x + 0x82, row_y + 6, 0xDC, 0x18), ui::Rect(0xFC, dungeon * 24 + 0x20, 0xDC, 0x18), top,
+                                         bottom, alpha);
+            } else if (dungeon < 6) {
+                int       draw_x = column_x + 0x72;
+                const int remaining = static_cast<u8>(DEnterMenu.max_atra[i]) - static_cast<u8>(DEnterMenu.collected_atra[i]);
+
+                for (int mark = 0; mark < remaining; mark++) {
+                    RetailPicture::DrawClipped(DunLogBoard, ui::Rect(draw_x, row_y, 0x20, 0x20), ui::Rect(0x48, 0x20, 0x20, 0x20), top - 10, bottom, alpha);
+                    draw_x += 0x1A;
+                }
+
+                const int collected = static_cast<u8>(DEnterMenu.collected_atra[i]);
+
+                for (int mark = 0; mark < collected; mark++) {
+                    RetailPicture::DrawClipped(DunLogBoard, ui::Rect(draw_x, row_y, 0x20, 0x20), ui::Rect(0x68, 0x20, 0x20, 0x20), top - 10, bottom, alpha);
+                    draw_x += 0x1A;
+                }
+            }
+
+            row_y += kRowStride;
+        }
+
+            row_y = static_cast<int>(DEnterMenu.list_y);
+        row_y--;
+
+        for (int floor = 0; floor < 100; floor++) {
+            if (floor == maxFloorTbl__4[DEnterMenu.dungeon] - 1) {
+                break;
+            }
+
+            if (DEnterMenu.floor_count - 1 < floor) {
+                continue;
+            }
+
+            if (row_y < bottom) {
+                DrawGetAtoraNumBoard(floor, x + 0x16E, row_y, top, bottom, alpha);
+            }
+
+            row_y += kRowStride;
+        }
+
+        DunEnterBoardWaku(x, y, alpha);
+    }
+
+    static void DrawEnemyNum(int x, int y, int top, int bottom, int number, int alpha) {
+        for (int digits = GetNumberKeta(number); 0 < digits; digits--) {
+            x -= 11;
+            // Retail draws each digit a row shorter than its picture.
+            RetailPicture::DrawClipped(DunLogBoard, ui::Rect(x, y, 12, 11), ui::Rect((number % 10) * 12 + 0x20, 0x48, 12, 12), top, bottom, alpha);
+            number /= 10;
+        }
+    }
+
+    static int KillCountX(int x) {
+        return x + 0x36;
+    }
+
+    static void DrawGetAtoraNumBoard(int floor, int x, int y, int top, int bottom, int alpha) {
+        if (!(top < y + 0x24) || bottom <= y) {
+            return;
+        }
+
+        RetailPicture::DrawClipped(DunLogBoard, ui::Rect(x, y, 0x2B, 0x24), ui::Rect(0x88, 0x20, 0x2B, 0x24), top, bottom, alpha);
+
+        if (top < y + 8) {
+            DrawDunNumberClip(x + 5, y + 8, top, bottom, static_cast<u8>(DEnterMenu.collected_atra[floor]), alpha);
+        }
+
+        DrawDunNumberClip(x + 0x1B, y + 0x10, top, bottom, static_cast<u8>(DEnterMenu.max_atra[floor]), alpha);
+        const int kills = DEnterMenu.kills[floor];
+        x = KillCountX(x);
+        RetailPicture::DrawClipped(DunLogBoard, ui::Rect(x, y + 1, 0x1E, 0x23), ui::Rect(0xB3, 0x20, 0x1E, 0x23), top, bottom, alpha);
+
+        if (y + 0x10 < bottom - 4) {
+            DrawEnemyNum(x + 0x44, y + 0x10, top, bottom - 6, kills, alpha);
+        }
+    }
+
+    static void DrawDunNumberClip(int x, int y, int top, int bottom, int digit, int alpha) {
+        RetailPicture::DrawClipped(DunLogBoard, ui::Rect(x, y, 12, 12), ui::Rect(digit * 12 + 0x20, 0x48, 12, 12), top, bottom, alpha);
+    }
+
+    static void DrawDunEnterFloorName(int x, int y, int floor, int top, int bottom, int alpha) {
+        if (y < bottom) {
+            int u = 0;
+            int source = DEnterMenu.dungeon * 32;
+
+            if (DEnterMenu.dungeon >= 6) {
+                u = 0x80;
+                source = (DEnterMenu.dungeon - 6) * 32;
+            }
+
+            // Retail draws the name when what is left of it reaches top, and the floor's number by the
+            // name's clipped height measured from the unclipped y.
+            const int height = ui::ClippedRows::Clip(y, source, 0x1C, top, bottom).height;
+
+            if (y + 0x1C >= top) {
+                RetailPicture::DrawClipped(DunLogBoard2, ui::Rect(x, y, 0x70, 0x1C), ui::Rect(u, source, 0x70, 0x1C), top, bottom, alpha);
+            }
+
+            if (DEnterMenu.dungeon == 5) {
+                floor = BtGetFloorLevel(floor - 1);
+            }
+
+            int offset = 0;
+
+            if (floor < 10) {
+                offset = -6;
+            }
+
+            if (DEnterMenu.dungeon == 5 || DEnterMenu.dungeon == 6) {
+                if (floor < 10) {
+                    offset = -12;
+                }
+
+                if (floor >= 10 && floor < 100) {
+                    offset = -6;
+                }
+
+                if (floor >= 100) {
+                    offset = 0;
+
+                    if (DEnterMenu.dungeon == 6 && GetMenuLangFlag() > LANG_JAPANESE) {
+                        offset += 8;
+                    }
+                }
+            }
+
+            s8 name_width[7][7] = {
+                {0x50, 0x6E, 0x48, 0x68, 0x38, 0x30, 0x50},
+                {0x52, 0x68, 0x60, 0x60, 0x38, 0x30, 0x64},
+                {0x52, 0x68, 0x60, 0x60, 0x38, 0x30, 0x64},
+                {0x52, 0x68, 0x60, 0x62, 0x38, 0x30, 0x66},
+                {0x5C, 0x68, 0x60, 0x60, 0x2E, 0x30, 0x64},
+                {0x52, 0x68, 0x60, 0x60, 0x38, 0x30, 0x64},
+                {0x52, 0x68, 0x60, 0x60, 0x38, 0x50, 0x64},
+            };
+            x = offset + (x + name_width[GetMenuLangFlag()][static_cast<int>(DEnterMenu.dungeon)]);
+
+            if (y + height >= top) {
+                RetailPictureNumber::DrawClipped(floor, x, y, DunLogBoard2, ui::Rect(0, 0xC0, 0x10, 0x1C), 0, top, bottom, alpha);
+            }
+        }
+    }
+
+    static void Cursor(int alpha) {
+        const int cursor_y = (DEnterMenu.selected_floor - DEnterMenu.scroll_top) * 40 + 0x74;
+        static int  DunWakuCnt = 0;
+        const float wave = 0.2f * DunWakuCnt;
+        const int   left = 94.0f + wave;
+        const int   top = cursor_y + wave;
+        const int   right = 204.0f - wave;
+        const int   bottom = (cursor_y + 0x18) - wave;
+        RetailScreenCorners::Draw(DunLogBoard, ui::Rect(0x40, 0x60, 0x10, 0x10), left, top, right, bottom, alpha);
+        DunWakuCnt++;
+
+        if (DunWakuCnt < 0 || DunWakuCnt >= 30) {
+            DunWakuCnt = 0;
+        }
+
+        RetailScreenHand::Draw(70.0f, static_cast<float>(cursor_y), DunLogBoard, ui::Rect(0x20, 0x60, 0x20, 0x20), 3, 2, alpha);
+    }
+};
+
 // The title's, the opening's and the attract's pictures as they were drawn before their documents, word for word.
 struct RetailTitle {
     static CRect_i_ Rect(const CRect<int> &rect) { return CRect_i_(rect.x, rect.y, rect.w, rect.h); }
@@ -8217,17 +8564,17 @@ TEST(MenuTree, TheShippedFishingListsDrawWhatRetailDrew) {
         exchange.Values().Set("help.alpha", 0.0);
         same(
             [&] {
-                ui::Picture::Draw(prizes, ui::Rect(0x50, 0x32, 0xF0, 0x28), ui::Rect(0, 0xD0, 0xF0, 0x28), alpha);
-                ui::Picture::Draw(prizes, ui::Rect(x, y, 0x160, 0xD0), ui::Rect(0, 0, 0x160, 0xD0), alpha);
-                ui::Picture::DrawColumn(prizes, x + 0x144, static_cast<int>(static_cast<float>(y + 0x28) + static_cast<float>(top) * (126.0f / rows)), 630.0f / rows - 8.0f,
+                game::RetailPicture::Draw(prizes, ui::Rect(0x50, 0x32, 0xF0, 0x28), ui::Rect(0, 0xD0, 0xF0, 0x28), alpha);
+                game::RetailPicture::Draw(prizes, ui::Rect(x, y, 0x160, 0xD0), ui::Rect(0, 0, 0x160, 0xD0), alpha);
+                game::RetailPicture::DrawColumn(prizes, x + 0x144, static_cast<int>(static_cast<float>(y + 0x28) + static_cast<float>(top) * (126.0f / rows)), 630.0f / rows - 8.0f,
                                         ui::Rect(0xF0, 0xD0, 8, 4), alpha);
                 for (int i = 0; i < 5; i++) {
                     const int pos_y = y + 0x14 + i * 0x22;
-                    ui::Picture::Draw(prizes, ui::Rect(x + 0x16 + 0x104, pos_y + 8, 0x20, 0x14), ui::Rect(0x1E0, 0xEC, 0x20, 0x14), alpha);
-                    ui::PictureNumber::Draw(kPrices[static_cast<std::size_t>(i)], x + 0x16 + 0x106, pos_y + 6, prizes, ui::Rect(0x140, 0xEA, 0x10, 0x16), 1, alpha);
+                    game::RetailPicture::Draw(prizes, ui::Rect(x + 0x16 + 0x104, pos_y + 8, 0x20, 0x14), ui::Rect(0x1E0, 0xEC, 0x20, 0x14), alpha);
+                    game::RetailPictureNumber::Draw(kPrices[static_cast<std::size_t>(i)], x + 0x16 + 0x106, pos_y + 6, prizes, ui::Rect(0x140, 0xEA, 0x10, 0x16), 1, alpha);
                 }
-                ui::Picture::Draw(prizes, ui::Rect(0x110, 0x102, 0x60, 0x1F), ui::Rect(0x1A0, 0, 0x60, 0x20), 0x80);
-                ui::Picture::Draw(prizes, ui::Rect(0x110, 0x122, 0x60, 0x1F), ui::Rect(0x1A0, 0x20, 0x60, 0x20), 0x80);
+                game::RetailPicture::Draw(prizes, ui::Rect(0x110, 0x102, 0x60, 0x1F), ui::Rect(0x1A0, 0, 0x60, 0x20), 0x80);
+                game::RetailPicture::Draw(prizes, ui::Rect(0x110, 0x122, 0x60, 0x1F), ui::Rect(0x1A0, 0x20, 0x60, 0x20), 0x80);
             },
             exchange, prizes, "fishbrd");
     }
@@ -8253,8 +8600,8 @@ TEST(MenuTree, TheShippedFishingListsDrawWhatRetailDrew) {
             records.Tree()->Find<Control>("fish_records/hand")->modulate.a = 0.0f; // The hand, drawn on its own elsewhere, left out.
             same(
                 [&] {
-                    ui::Picture::Draw(ranks, ui::Rect(0x50, 0x32, 0x10C, 0x28), ui::Rect(0, 0xD0, 0x10C, 0x28), alpha);
-                    ui::Picture::Draw(ranks, ui::Rect(x, y, 0x160, 0xD0), ui::Rect(0, 0, 0x160, 0xD0), alpha);
+                    game::RetailPicture::Draw(ranks, ui::Rect(0x50, 0x32, 0x10C, 0x28), ui::Rect(0, 0xD0, 0x10C, 0x28), alpha);
+                    game::RetailPicture::Draw(ranks, ui::Rect(x, y, 0x160, 0xD0), ui::Rect(0, 0, 0x160, 0xD0), alpha);
                     int      pos_x = x + 0x10;
                     ui::Rect head(0x160, 0x1A, 0x44, 0x1C);
                     int      widths[3] = {0x54, 0x5A, 0};
@@ -8262,10 +8609,10 @@ TEST(MenuTree, TheShippedFishingListsDrawWhatRetailDrew) {
                         if (i == 2) {
                             head.w = 0x74;
                         }
-                        ui::Picture::Draw(ranks, ui::Rect(pos_x, y - 0xE, head.w, head.h - 1), head, alpha);
+                        game::RetailPicture::Draw(ranks, ui::Rect(pos_x, y - 0xE, head.w, head.h - 1), head, alpha);
                         pos_x += widths[i];
                     }
-                    ui::Picture::DrawColumn(ranks, x + 0x144, static_cast<int>(static_cast<float>(y + 0x2A) + 6.3f * static_cast<float>(top)), 23.5f,
+                    game::RetailPicture::DrawColumn(ranks, x + 0x144, static_cast<int>(static_cast<float>(y + 0x2A) + 6.3f * static_cast<float>(top)), 23.5f,
                                             ui::Rect(0x110, 0xD0, 8, 4), alpha);
                     pos_x = x + 0x12;
                     int pos_y = y + 6;
@@ -8283,20 +8630,20 @@ TEST(MenuTree, TheShippedFishingListsDrawWhatRetailDrew) {
                                 medal.x += 0x20;
                             }
                         }
-                        ui::Picture::Draw(ranks, ui::Rect(medal_x, pos_y + 0x14, medal.w, medal.h - 1), medal, alpha);
+                        game::RetailPicture::Draw(ranks, ui::Rect(medal_x, pos_y + 0x14, medal.w, medal.h - 1), medal, alpha);
                         int number_x = medal_x + 0x14;
                         if (rank_no + 1 >= 10) {
                             number_x += digits.w >> 1;
                         }
-                        ui::PictureNumber::Draw(rank_no + 1, number_x, pos_y + 0x18, ranks, digits, 1, alpha);
+                        game::RetailPictureNumber::Draw(rank_no + 1, number_x, pos_y + 0x18, ranks, digits, 1, alpha);
                         if (rank_no % 3 != 2) {
-                            ui::PictureNumber::Draw(133 - rank_no * 5, pos_x + 0xFE, pos_y + 0x18, ranks, digits, 1, alpha);
-                            ui::Picture::Draw(ranks, ui::Rect(pos_x + 0xFE, pos_y + 0x16, digits.w * 2, digits.h),
+                            game::RetailPictureNumber::Draw(133 - rank_no * 5, pos_x + 0xFE, pos_y + 0x18, ranks, digits, 1, alpha);
+                            game::RetailPicture::Draw(ranks, ui::Rect(pos_x + 0xFE, pos_y + 0x16, digits.w * 2, digits.h),
                                               ui::Rect(digits.x + digits.w * 10, digits.y, digits.w * 2, digits.h), alpha);
                         }
                     }
                     if (cursor % 2 == 1) {
-                        ui::Picture::Draw(ranks, ui::Rect(x + 0x134, y + 0xB6, 0x28, 0x28), ui::Rect(0x1D8, 0xB4, 0x28, 0x28), alpha);
+                        game::RetailPicture::Draw(ranks, ui::Rect(x + 0x134, y + 0xB6, 0x28, 0x28), ui::Rect(0x1D8, 0xB4, 0x28, 0x28), alpha);
                     }
                 },
                 records, ranks, "fprecbrd");
@@ -8812,16 +9159,16 @@ TEST(MenuTree, TheShippedEventItemBoardDrawsWhatRetailDrew) {
                     }
                     game::MenuTextureClip(row_y, v, cut, y + 56, y + 136);
                     for (int column = 0; column < 5; column++) {
-                        ui::Picture::Draw(&sheet, ui::Rect(x + 28 + column * 42, row_y, 0x28, cut), ui::Rect(0x116, v, 0x28, cut), alpha);
+                        game::RetailPicture::Draw(&sheet, ui::Rect(x + 28 + column * 42, row_y, 0x28, cut), ui::Rect(0x116, v, 0x28, cut), alpha);
                     }
                 }
                 const auto column = [&](int at, int width, int u, int picture_width) {
                     int down = y;
-                    ui::Picture::Draw(&sheet, ui::Rect(at, down, width, 0x94), ui::Rect(u, 0, picture_width, 0x94), alpha);
+                    game::RetailPicture::Draw(&sheet, ui::Rect(at, down, width, 0x94), ui::Rect(u, 0, picture_width, 0x94), alpha);
                     down += 0x94;
-                    ui::Picture::Draw(&sheet, ui::Rect(at, down, width, taller + 0x32), ui::Rect(u, 0x94, picture_width, 0x14), alpha);
+                    game::RetailPicture::Draw(&sheet, ui::Rect(at, down, width, taller + 0x32), ui::Rect(u, 0x94, picture_width, 0x14), alpha);
                     down += taller + 0x32;
-                    ui::Picture::Draw(&sheet, ui::Rect(at, down, width, 0x1E), ui::Rect(u, 0xC6, picture_width, 0x1E), alpha);
+                    game::RetailPicture::Draw(&sheet, ui::Rect(at, down, width, 0x1E), ui::Rect(u, 0xC6, picture_width, 0x1E), alpha);
                 };
                 const int side = wider + 6;
                 column(x + 0x1C, 0xD2, 0x1C, 0xD2);
@@ -8829,7 +9176,7 @@ TEST(MenuTree, TheShippedEventItemBoardDrawsWhatRetailDrew) {
                 column(x + 8 - side, 0x14, 0, 0x14);
                 column(x + 0xEE, side, 0xEC, 6);
                 column(x + 0xEE + side, 0x20, 0xF4, 0x20);
-                ui::Picture::Draw(&sheet, ui::Rect(x + 0xF6 + side, y + 71, 8, 19), ui::Rect(0, 0xE4, 8, 0xC), alpha);
+                game::RetailPicture::Draw(&sheet, ui::Rect(x + 0xF6 + side, y + 71, 8, 19), ui::Rect(0, 0xE4, 8, 0xC), alpha);
             }
             screen.Tree()->Find<Control>("event_items/frame")->modulate.a = 0.0f; // The cursor's, drawn on their own elsewhere, left out.
             screen.Tree()->Find<Control>("event_items/hand")->modulate.a = 0.0f;
@@ -8877,11 +9224,24 @@ public:
             const game::ScopedTreeCanvas set(after);
             now();
         }
-        // What's of no width or not opaque at all isn't drawn by either, nor what stands far past the right edge, where a tiled picture stops.
-        const auto nothing = [](const RecordingCanvas::Op &op) { return op.rect.w == 0.0f || op.rect.x >= 2240.0f || (op.kind == "plain" && op.color.a == 0.0f); };
+        // What's of no width or height or not opaque at all isn't drawn by either, nor what stands far past the right edge, where a tiled picture stops.
+        const auto nothing = [](const RecordingCanvas::Op &op) { return op.rect.w == 0.0f || op.rect.h == 0.0f || op.rect.x >= 2240.0f || (op.kind == "plain" && op.color.a == 0.0f); };
         std::erase_if(before.ops, nothing);
         std::erase_if(after.ops, nothing);
-        ASSERT_EQ(after.ops.size(), before.ops.size());
+        if (after.ops.size() != before.ops.size()) {
+            std::size_t first = 0;
+            while (first < std::min(after.ops.size(), before.ops.size()) && after.ops[first].rect == before.ops[first].rect) {
+                first++;
+            }
+            const auto where = [first](const RecordingCanvas &canvas) {
+                if (first >= canvas.ops.size()) {
+                    return std::string("nothing");
+                }
+                const RecordingCanvas::Op &op = canvas.ops[first];
+                return std::format("{} at {}, {}, {} by {}", op.kind, op.rect.x, op.rect.y, op.rect.w, op.rect.h);
+            };
+            FAIL() << after.ops.size() << " pieces for " << before.ops.size() << ", first apart at " << first << ": " << where(after) << ", not " << where(before);
+        }
         for (std::size_t i = 0; i < before.ops.size(); i++) {
             SCOPED_TRACE(std::format("piece {}, {}", i, before.ops[i].kind));
             const RecordingCanvas::Op &a = after.ops[i];
@@ -9843,6 +10203,92 @@ TEST(MenuTree, TheShippedTitlePiecesDrawWhatRetailDrew) {
     EXPECT_EQ(warning[0].kind, "plain");
     EXPECT_EQ(warning[0].rect, (Rect2{0, 0, 640, 480}));
     EXPECT_EQ(warning[0].source, (Rect2{0, 0, 640, 448}));
+}
+
+// The floor select's board: every dungeon's, with few floors and all, its list still and sliding between floors, in languages with wider names; and what
+// chooses a floor.
+TEST(MenuTree, TheShippedFloorSelectDrawsWhatRetailDrew) {
+    ReadShipped("game.floor_select.json");
+    const HeldTextures held{"dunenter", "kaisou"};
+    game::RetailFloorSelect::DunLogBoard = &game::TexManager.textures[3];
+    game::RetailFloorSelect::DunLogBoard2 = &game::TexManager.textures[4];
+    const auto were = std::tuple{game::DEnterMenu, game::LanguageCode};
+    SamePieces same;
+    GameScreen screen("game:floor_select");
+    for (int dungeon = 0; dungeon < 7; dungeon++) {
+        constexpr std::array<int, 7> floors = {15, 17, 18, 18, 15, 25, 100};
+        for (const int count : {1, 4, 7, floors[static_cast<std::size_t>(dungeon)]}) {
+            for (int step = 0; step < 24; step++) {
+                SCOPED_TRACE(std::format("dungeon {} floors {} step {}", dungeon, count, step));
+                game::DUN_ENTER_MENU &menu = game::DEnterMenu;
+                game::LanguageCode = 1 + step % 6;
+                menu.dungeon = static_cast<decltype(menu.dungeon)>(dungeon);
+                menu.floor_count = static_cast<decltype(menu.floor_count)>(count);
+                menu.scroll_top = static_cast<decltype(menu.scroll_top)>(std::max(0, std::min(step * 5 % count, count - 5)));
+                menu.selected_floor = static_cast<decltype(menu.selected_floor)>(std::min<int>(menu.scroll_top + step % 5, count - 1));
+                menu.state = game::DUN_ENTER_SELECT;
+                for (int floor = 0; floor < count; floor++) {
+                    menu.max_atra[floor] = static_cast<std::remove_reference_t<decltype(menu.max_atra[0])>>(floor % 5);
+                    menu.collected_atra[floor] = static_cast<std::remove_reference_t<decltype(menu.collected_atra[0])>>(std::min(floor % 5, step % 4));
+                    menu.kills[floor] = static_cast<std::remove_reference_t<decltype(menu.kills[0])>>(floor * floor * (step + 1) % 1000);
+                }
+                const float list_y = 118.0f - 40.0f * static_cast<float>(menu.scroll_top) + static_cast<float>(step * 7 % 41 - 20);
+                const float bar_y = 122.0f + static_cast<float>(step * 3);
+                const int   alpha = step % 3 == 0 ? 0x80 : 0x80 - step * 5;
+                std::pair<float, float> eased;
+                game::CursorVibeCnt = step * 11;
+                same.Check(
+                    [&] {
+                        menu.list_y = list_y;
+                        menu.scroll_bar_y = bar_y;
+                        game::RetailFloorSelect::DunEnterBoard(0x46, 0x5A, alpha);
+                        game::RetailFloorSelect::Cursor(alpha);
+                        eased = {menu.list_y, menu.scroll_bar_y};
+                    },
+                    [&] {
+                        menu.list_y = list_y;
+                        menu.scroll_bar_y = bar_y;
+                        game::SetFloorSelect(screen.Values(), alpha);
+                        game::DrawGameScreen(screen);
+                    });
+                if (HasFatalFailure()) {
+                    return;
+                }
+                ASSERT_EQ(eased, (std::pair<float, float>{menu.list_y, menu.scroll_bar_y}));
+            }
+        }
+    }
+    std::tie(game::DEnterMenu, game::LanguageCode) = were;
+    EXPECT_GT(same.pieces, 30000);
+    EXPECT_EQ(same.Pictures(), 2u);
+    same.ExpectNames({"dunenter", "kaisou"});
+}
+
+// The language screen's bands, each where it lies in its picture; and the question before an item dropped with the mouse is thrown away: the mouse's
+// areas are the plates drawn, and its words fit its window in every language.
+TEST(MenuTree, TheShippedLanguageScreenAndDiscardQuestionStandWhereTheyDid) {
+    for (const char *name : {"game.language_select.json", "game.help_window.json", "game.yes_no.json", "game.cursor_frame.json", "game.cursor_hand.json", "game.discard_question.json"}) {
+        ReadShipped(name);
+    }
+    GameScreen language("game:language_select");
+    const auto band = [&](const char *name, const Rect2 &at) {
+        const std::string path = std::format("language_select/{}", name);
+        EXPECT_EQ(language.PlaceOf(path), at) << name;
+        EXPECT_EQ(language.Tree()->Find<TextureRect>(path)->region, at) << name;
+        EXPECT_EQ(language.Tree()->Find<TextureRect>(path)->texture_filter, TextureFilter::Linear) << name;
+    };
+    band("heading", {0x9E, 0, 0x144, 0x5A});
+    band("english", {0x9E, 0x5F, 0x144, 0x3C});
+    band("french", {0x9E, 0x9C, 0x144, 0x3C});
+    band("german", {0x9E, 0xD9, 0x144, 0x3C});
+    band("italian", {0x9E, 0x116, 0x144, 0x3C});
+    band("spanish", {0x9E, 0x153, 0x144, 0x3C});
+
+    GameScreen question("game:discard_question");
+    EXPECT_EQ(question.PlaceOf("discard_question/answers/yes_no/yes"), (Rect2{280, 232, 96, 32}));
+    EXPECT_EQ(question.PlaceOf("discard_question/answers/yes_no/no"), (Rect2{280, 260, 96, 32}));
+    ASSERT_NE(question.Tree()->Find<Label>("discard_question/question"), nullptr);
+    EXPECT_EQ(question.Tree()->Find<Label>("discard_question/question")->Text(), "Throw this item away?");
 }
 
 // A game screen keeps its texts to their values as it draws, and is made again in another language.

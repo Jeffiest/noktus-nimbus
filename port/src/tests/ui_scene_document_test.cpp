@@ -382,8 +382,8 @@ TEST(UiSceneDocument, PartsAndBindsThatCannotBeUsedSayWhere) {
               "root.shade.corners: is not four corners' colours");
     EXPECT_EQ(refused(R"({"id": "t:p38", "root": {"type": "texture_rect", "picture": "retail:x", "bind": {"pivot": "p"}}})"),
               "root.bind.pivot: is a turned picture's pivot, and the document gives no turn");
-    EXPECT_EQ(refused(R"({"id": "t:p34", "root": {"type": "texture_rect", "picture": "retail:x", "stretch": "tile", "bind": {"rows": "r"}}})"),
-              "root.bind.rows: isn't for a picture that tiles");
+    EXPECT_EQ(refused(R"({"id": "t:p34", "root": {"type": "texture_rect", "picture": "retail:x", "stretch": "tile", "bind": {"flip_h": "r"}}})"),
+              "root.bind.flip_h: isn't for a picture that tiles");
     EXPECT_EQ(refused(R"({"id": "t:p32", "root": {"type": "tile_map", "picture": "retail:x"}})"), "root: no region");
     EXPECT_EQ(refused(R"({"id": "t:p33", "root": {"type": "tile_map", "picture": "retail:x", "region": [0, 0, 8, 8], "sheet_columns": 0}})"),
               "root.sheet_columns: is not a whole number from 1");

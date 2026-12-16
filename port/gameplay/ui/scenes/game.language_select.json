@@ -1,0 +1,24 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:language_select",
+  "root": {
+    "type": "control", "name": "language_select", "position": [0, 0],
+    "children": [
+      { "type": "texture_rect", "name": "heading", "picture": "retail:lang_set", "region": [158, 0, 324, 90], "expand": true, "filter": "linear", "position": [158, 0], "size": [324, 90],
+        "bind": { "alpha": "lit" } },
+      { "type": "texture_rect", "name": "english", "picture": "retail:lang_set", "region": [158, 95, 324, 60], "expand": true, "filter": "linear", "position": [158, 95], "size": [324, 60],
+        "bind": { "alpha": "english" } },
+      { "type": "texture_rect", "name": "french", "picture": "retail:lang_set", "region": [158, 156, 324, 60], "expand": true, "filter": "linear", "position": [158, 156], "size": [324, 60],
+        "bind": { "alpha": "french" } },
+      { "type": "texture_rect", "name": "german", "picture": "retail:lang_set", "region": [158, 217, 324, 60], "expand": true, "filter": "linear", "position": [158, 217], "size": [324, 60],
+        "bind": { "alpha": "german" } },
+      { "type": "texture_rect", "name": "italian", "picture": "retail:lang_set", "region": [158, 278, 324, 60], "expand": true, "filter": "linear", "position": [158, 278], "size": [324, 60],
+        "bind": { "alpha": "italian" } },
+      { "type": "texture_rect", "name": "spanish", "picture": "retail:lang_set", "region": [158, 339, 324, 60], "expand": true, "filter": "linear", "position": [158, 339], "size": [324, 60],
+        "bind": { "alpha": "spanish" } },
+      { "type": "texture_rect", "name": "hand", "picture": "retail:icon01", "region": [0, 0, 32, 32], "expand": true, "filter": "nearest", "position": [0, 0], "size": [32, 32],
+        "bind": { "visible": "has_hand", "position": "hand", "alpha": "lit" } }
+    ]
+  }
+}
