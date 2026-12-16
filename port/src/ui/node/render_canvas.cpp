@@ -265,7 +265,9 @@ void RenderCanvas::DrawTiles(const TextureRef &texture, std::span<const Tile> ti
     if (picture == nullptr) {
         return;
     }
+    // Held for these alone: a piece of any other picture drawn meanwhile isn't taken for one.
     m_found = picture->name.empty() ? nullptr : FindMenuPicture(picture->name);
+    m_found_for = texture.id;
     Canvas::DrawTiles(texture, tiles, call);
     m_found = nullptr;
 }
@@ -372,7 +374,7 @@ void RenderCanvas::DrawPicture(const TextureRef &texture, const Rect2 &dest, con
         return;
     }
 
-    game::CTexture *loaded = m_found;
+    game::CTexture *loaded = texture.id == m_found_for ? m_found : nullptr;
     if (loaded == nullptr) {
         loaded = picture->game != nullptr ? const_cast<game::CTexture *>(picture->game) : FindMenuPicture(picture->name);
     }

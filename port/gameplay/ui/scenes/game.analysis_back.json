@@ -1,0 +1,14 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:analysis_back",
+  "root": {
+    "type": "control", "name": "analysis_back", "position": [0, 0],
+    "bind": { "position": "scroll", "modulate": "colour" },
+    "children": [
+      { "type": "texture_rect", "name": "top", "picture": "retail:anabar", "region": [54, 20, 54, 34], "expand": true, "call": "menu_coloured", "stretch": "tile", "position": [0, 80], "size": [702, 34] },
+      { "type": "texture_rect", "name": "middle", "picture": "retail:anabar", "region": [54, 0, 54, 54], "expand": true, "call": "menu_coloured", "stretch": "tile", "position": [0, 114], "size": [702, 162] },
+      { "type": "texture_rect", "name": "bottom", "picture": "retail:anabar", "region": [54, 0, 54, 28], "expand": true, "call": "menu_coloured", "stretch": "tile", "position": [0, 276], "size": [702, 28] }
+    ]
+  }
+}

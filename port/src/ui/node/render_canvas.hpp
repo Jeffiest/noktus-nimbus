@@ -84,6 +84,7 @@ private:
     void ApplyClip() const;
 
     game::CTexture      *m_found = nullptr; /**< While many pieces of one picture are drawn: the game's texture it was found as. */
+    std::uint64_t        m_found_for = 0;   /**< That picture. */
     std::optional<Rect2> m_outer;  /**< The clip set when it was made. */
     std::vector<Rect2>   m_clips;  /**< Each clip as pushed, already within the one before it. */
 };

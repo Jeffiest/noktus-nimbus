@@ -1,0 +1,14 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:town_clock",
+  "root": {
+    "type": "control", "name": "town_clock", "position": [0, 0],
+    "bind": { "position": "position" },
+    "children": [
+      { "type": "texture_rect", "name": "face", "picture": "retail:dayclock", "region": [0, 0, 88, 80], "expand": true, "call": "plain", "position": [520, 14], "size": [88, 80] },
+      { "type": "texture_rect", "name": "hand", "picture": "retail:dayclock", "region": [88, 0, 22, 40], "expand": true, "turn": { "pivot": [12, 40], "call": "georama" }, "position": [564, 54], "size": [22, 40],
+        "bind": { "angle": "time" } }
+    ]
+  }
+}

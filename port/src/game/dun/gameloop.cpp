@@ -2655,12 +2655,8 @@ void DunMainDraw() {
     SetMonsterNameDrawFlag(0);
 
     if (EdEventInfo.screen_filter != 0) {
-        sceVu0FVECTOR fade;
-
-        sceVu0CopyVector(fade, EdEventInfo.screen_filter_color);
-        DrawMenuTree([&](ui::node::Control &parent) {
-            AddMenuBox(parent, CRect_i_(0, 0, 0x2800, 0xE00), static_cast<int>(fade[0]), static_cast<int>(fade[1]), static_cast<int>(fade[2]), static_cast<int>(fade[3]));
-        });
+        const float *colour = EdEventInfo.screen_filter_color;
+        AllFillBoxForMenu(static_cast<int>(colour[0]), static_cast<int>(colour[1]), static_cast<int>(colour[2]), static_cast<int>(colour[3]));
     }
 
     if (BtEventMode != 0) {

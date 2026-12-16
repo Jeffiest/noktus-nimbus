@@ -31,7 +31,11 @@
 #include "clsmes.hpp"
 #include "collisiondata.hpp"
 #include "dungeonmap.hpp"
+#include "ebattle.hpp"
 #include "editatra.hpp"
+#include "editloop.hpp"
+#include "editloop3.hpp"
+#include "editmenu.hpp"
 #include "editpartsdata.hpp"
 #include "editpartsinfo.hpp"
 #include "hitvalue.hpp"
@@ -56,6 +60,7 @@
 #include "dun/gameloop.hpp"
 #include "texture.hpp"
 #include "userstatus.hpp"
+#include "render/draw2d.hpp"
 #include "ui/framework/widgets.hpp"
 #include "ui/menu_pointer.hpp"
 #include "ui/node/retail.hpp"
@@ -2952,6 +2957,893 @@ struct RetailPlates {
             int number_x = x + 0xA2 + shift[BtlMenuNowLang];
             number_x += GetNumberKeta(count) * 6;
             AddMenuNumber(parent, count, number_x, row_y + 8, StayTex, NumberSprite[1], 2, alpha);
+        });
+    }
+};
+
+// A message's speech bubble and the marks over its text as they were drawn before their documents, word for word, for a message `mes`.
+struct RetailMessage {
+    inline static const ClsMes *g_choice_mes = nullptr;
+    inline static int           g_choice_first_row = 0;
+    inline static bool          g_choice_more_above = false;
+    inline static bool          g_choice_more_below = false;
+
+    static void AddMenuDraw(ui::node::Control &, const std::function<void()> &) {}
+
+    static void SetspRGBA(spRGBA *colour, int r, int g, int b, int a) {
+        colour->r = r;
+        colour->g = g;
+        colour->b = b;
+        colour->a = a;
+    }
+
+    static void AddMesWin_sub(const ClsMes *mes, ui::node::Control &parent, CTexture *texture, int dx, int dy, int frame) {
+        int area[4];
+        int pos[2];
+
+        area[0] = mes->win_x;
+        area[1] = mes->win_y;
+        area[2] = mes->win_x + mes->win_width;
+        area[3] = mes->win_y + mes->win_height;
+        pos[0] = mes->grow_x;
+        pos[1] = mes->grow_y;
+        AreaAddPos(area, pos, area);
+
+        if (mes->tail_on != 0) {
+            pos[0] = mes->tail_tip_x;
+            pos[1] = mes->tail_tip_y;
+            AreaAddPos(area, pos, area);
+            pos[0] = mes->tail_left_x;
+            pos[1] = mes->tail_left_y;
+            AreaAddPos(area, pos, area);
+            pos[0] = mes->tail_right_x;
+            pos[1] = mes->tail_right_y;
+            AreaAddPos(area, pos, area);
+
+            if (mes->fukidashi_shape == 2) {
+                pos[0] = mes->tail_tip_x - 5;
+                pos[1] = mes->tail_tip_y - 5;
+                AreaAddPos(area, pos, area);
+                pos[0] = mes->tail_tip_x + 5;
+                pos[1] = mes->tail_tip_y + 5;
+                AreaAddPos(area, pos, area);
+            }
+        }
+
+        int left = area[0];
+        int top = area[1];
+        int right = area[2];
+        int bottom = area[3];
+        int draw_width = right - left;
+        int height = bottom - top;
+        int tex_x = static_cast<int>(LinerInterpolation(mes->grow_x, left, mes->fade));
+        int tex_y = static_cast<int>(LinerInterpolation(mes->grow_y, top, mes->fade));
+        draw_width = static_cast<int>(draw_width * mes->fade);
+        int draw_height = static_cast<int>(height * mes->fade);
+        int screen_y = tex_y;
+        tex_y -= top;
+        int screen_x = tex_x + dx;
+        screen_y += dy;
+
+        if (frame != 0) {
+            spRGBA bright;
+            spRGBA dim;
+
+            SetspRGBA(&bright, 0x80, 0x80, 0x80, 0x80);
+            SetspRGBA(&dim, 0x60, 0x60, 0x60, 0x80);
+
+            // A piece shaded between the bright middle and the dim edge, its triangles meeting along the diagonal retail's strip gave it. One of
+            // negative size (a growing bubble's truncated edges can come out a pixel short) goes to retail's call, which draws it mirrored.
+            const auto piece = [&](const CRect_i_ &dest, const CRect_i_ &source, const spRGBA &top_left, const spRGBA &top_right, const spRGBA &bottom_left,
+                                   const spRGBA &bottom_right, int mode) {
+                if (dest.width < 0 || dest.height < 0) {
+                    AddMenuDraw(parent, [texture, dest, source, colours = std::array<spRGBA, 4>{top_left, top_right, bottom_left, bottom_right}, mode]() mutable {
+                        set2DSprite(GetVif1Packet(), texture, dest, source, &colours[0], &colours[1], &colours[2], &colours[3], mode);
+                    });
+                    return;
+                }
+                AddMenuSprite(parent, texture, dest, source).shade =
+                    ui::node::Corners{MenuColour(top_left), MenuColour(top_right), MenuColour(bottom_left), MenuColour(bottom_right),
+                                      mode != 0 ? ui::node::Diagonal::Rising : ui::node::Diagonal::Falling};
+            };
+
+            if (MesAbsDrawOff == 0) {
+                piece(CRect_i_(screen_x, screen_y, draw_width, draw_height), CRect_i_(tex_x, tex_y, draw_width, draw_height), dim, dim, dim, dim, 1);
+            }
+
+            float win_left = mes->win_x;
+            float win_top = mes->win_y;
+            float win_w = mes->win_width;
+            float win_h = mes->win_height;
+
+            int outer_x = static_cast<int>(LinerInterpolation(mes->grow_x, win_left, mes->fade));
+            int outer_y = static_cast<int>(LinerInterpolation(mes->grow_y, win_top, mes->fade));
+            int outer_w = static_cast<int>(win_w * mes->fade);
+            int outer_h = static_cast<int>(win_h * mes->fade);
+
+            float core_left = mes->win_x + mes->win_width / 6.0f;
+            float core_top = mes->win_y + mes->win_height / 6.0f;
+            float core_width = 2.0f * mes->win_width / 3.0f;
+            float core_height = 2.0f * mes->win_height / 3.0f;
+
+            int core_x = static_cast<int>(LinerInterpolation(mes->grow_x, core_left, mes->fade));
+            int core_y = static_cast<int>(LinerInterpolation(mes->grow_y, core_top, mes->fade));
+            int core_w = static_cast<int>(core_width * mes->fade);
+            int core_h = static_cast<int>(core_height * mes->fade);
+
+            int right_x = core_x + core_w;
+            int upper_screen_y = outer_y;
+            int core_screen_y = core_y;
+            int lower_screen_y = core_y + core_h;
+            int left_w = core_x - outer_x;
+            int right_w = outer_x + outer_w - core_x - core_w;
+            int upper_h = core_y - outer_y;
+            int lower_h = outer_y + outer_h - core_y - core_h;
+            outer_y -= top;
+            core_y -= top;
+            int middle_screen_y = core_screen_y;
+            int lower_tex_y = core_y + core_h;
+            int upper_tex_h = core_y - outer_y;
+            int lower_tex_h = outer_y + outer_h - core_y - core_h;
+
+            if (MesAbsDrawOff == 0) {
+                piece(CRect_i_(outer_x, upper_screen_y, left_w, upper_h), CRect_i_(outer_x, outer_y, left_w, upper_tex_h), dim, dim, dim, bright, 1);
+                piece(CRect_i_(core_x, upper_screen_y, core_w, upper_h), CRect_i_(core_x, outer_y, core_w, upper_tex_h), dim, dim, bright, bright, 1);
+                piece(CRect_i_(right_x, upper_screen_y, right_w, upper_h), CRect_i_(right_x, outer_y, right_w, upper_tex_h), dim, dim, bright, dim, 0);
+                piece(CRect_i_(outer_x, middle_screen_y, left_w, core_h), CRect_i_(outer_x, core_y, left_w, core_h), dim, bright, dim, bright, 1);
+                piece(CRect_i_(core_x, middle_screen_y, core_w, core_h), CRect_i_(core_x, core_y, core_w, core_h), bright, bright, bright, bright, 1);
+                piece(CRect_i_(right_x, middle_screen_y, right_w, core_h), CRect_i_(right_x, core_y, right_w, core_h), bright, dim, bright, dim, 1);
+                piece(CRect_i_(outer_x, lower_screen_y, left_w, lower_h), CRect_i_(outer_x, lower_tex_y, left_w, lower_tex_h), dim, bright, dim, dim, 0);
+                piece(CRect_i_(core_x, lower_screen_y, core_w, lower_h), CRect_i_(core_x, lower_tex_y, core_w, lower_tex_h), bright, bright, dim, dim, 1);
+                piece(CRect_i_(right_x, lower_screen_y, right_w, lower_h), CRect_i_(right_x, lower_tex_y, right_w, lower_tex_h), bright, dim, dim, dim, 1);
+            }
+        } else if (MesAbsDrawOff == 0) {
+            AddMenuSpritePlain(parent, texture, CRect_i_(screen_x, screen_y, draw_width, draw_height), CRect_i_(tex_x, tex_y, draw_width, draw_height),
+                               std::min(mes->edge_alpha, 0x80))
+                .modulate = MenuGrey(0, std::min(mes->edge_alpha, 0x80));
+        }
+    }
+
+    static void Marks(ClsMes *mes, int offset_x, int offset_y) {
+        CTexture *texture = nullptr;
+        DrawMenuTree([&](ui::node::Control &parent) {
+            if (mes->page_arrow != 0 &&
+                ((mes->text_no >= mes->text_len && mes->cursor_row < 0) || mes->waiting != 0) &&
+                (mes->blink >> 4) % 2 != 0) {
+                texture = TexManager.GetTexture("syst04", -1);
+
+                int screen_x = mes->text_x + (mes->char_width * mes->text_columns >> 1) - 8;
+                int screen_y = mes->text_y + mes->char_height * mes->text_rows;
+
+                CRect_i_ screen(screen_x + offset_x, screen_y + offset_y, 0x10, 0x10);
+                CRect_i_ texel(0, 0, 0x10, 0x10);
+
+                if (MesAbsDrawOff == 0) {
+                    AddMenuSpritePlain(parent, texture, screen, texel, std::min(mes->edge_alpha, 0x80));
+                }
+            }
+
+            if (mes->end_mark != 0) {
+                texture = TexManager.GetTexture("syst04", -1);
+
+                int screen_x = mes->text_x + (mes->char_width * mes->text_columns >> 1) - 8;
+                int screen_y = mes->text_y + mes->char_height * mes->text_rows;
+
+                CRect_i_ screen(screen_x + offset_x, screen_y + offset_y, 0x10, 0x10);
+                CRect_i_ texel(0, 0, 0x10, 0x10);
+
+                if (MesAbsDrawOff == 0) {
+                    AddMenuSpritePlain(parent, texture, screen, texel, std::min(mes->edge_alpha, 0x80));
+                }
+            }
+
+            // The dialog framework's choice window, its choices running on past it: the page arrow, blinking as
+            // it does, where the page arrow goes for more below, and turned over above the first choice for
+            // more above (ClsMesSetChoiceScroll).
+            if (mes == g_choice_mes && mes->cursor_row >= 0 && (g_choice_more_above || g_choice_more_below) &&
+                (mes->blink >> 4) % 2 != 0 && MesAbsDrawOff == 0) {
+                texture = TexManager.GetTexture("syst04", -1);
+
+                int       screen_x = mes->text_x + (mes->char_width * mes->text_columns >> 1) - 8 + offset_x;
+                const int alpha = std::min(mes->edge_alpha, 0x80);
+
+                if (g_choice_more_above) {
+                    int screen_y = mes->text_y + mes->char_height * g_choice_first_row - 0x10;
+                    AddMenuSpritePlain(parent, texture, CRect_i_(screen_x, screen_y + offset_y, 0x10, 0x10), CRect_i_(0, 0, 0x10, 0x10), alpha).flip_v = true;
+                }
+
+                if (g_choice_more_below) {
+                    int screen_y = mes->text_y + mes->char_height * mes->text_rows;
+                    AddMenuSpritePlain(parent, texture, CRect_i_(screen_x, screen_y + offset_y, 0x10, 0x10), CRect_i_(0, 0, 0x10, 0x10), alpha);
+                }
+            }
+
+            if (mes->cursor_row >= 0) {
+                texture = TexManager.GetTexture("gaiji", -1);
+
+                // The cursor stands two characters further left, clear of the choice text.
+                int screen_x = mes->text_x;
+                screen_x -= 0xC;
+                screen_x -= mes->char_width * 2;
+
+                mes->cursor_y = (mes->cursor_y + mes->char_height * mes->cursor_row) / 2;
+
+                int screen_y = mes->cursor_y + mes->text_y;
+
+                CRect_i_ screen(screen_x + offset_x, screen_y - 4 + offset_y, 0x20, 0x20);
+                CRect_i_ texel(0x60, 0x60, 0x20, 0x20);
+
+                // The dialog framework's window: the hand is at the mouse pointer while one is in use.
+                float pointer_x = 0.0f;
+                float pointer_y = 0.0f;
+                if (mes == g_choice_mes && MenuPointerHand(pointer_x, pointer_y)) {
+                    screen = CRect_i_(static_cast<int>(pointer_x), static_cast<int>(pointer_y), 0x20, 0x20);
+                }
+
+                if (MesAbsDrawOff == 0) {
+                    AddMenuSpritePlain(parent, texture, screen, texel, std::min(mes->edge_alpha, 0x80));
+                }
+            } else {
+                mes->cursor_y = 0;
+            }
+        });
+    }
+};
+
+// The event battle's buttons and what a press shows as they were drawn before their document, word for word.
+struct RetailEventBattle {
+    inline static CTexture *tex = nullptr;
+    inline static CTexture *tex2 = nullptr;
+    inline static int       ok_draw_cnt = 0;
+    inline static int       ok_type = 0;
+    inline static CRect_i_  OkRect[7];
+    inline static CRect_i_  CoolRect[7];
+
+    static void AddButton(ui::node::Control &parent, int buttons, int x, int y, float scale, int early) {
+        if (x < -0x20) {
+            return;
+        }
+
+        if (x > 0x280) {
+            return;
+        }
+
+        if (early != 0) {
+            AddButtonSub(parent, x, y, 0, 0x60, scale);
+        } else if ((buttons & 0x20) != 0) {
+            AddButtonSub(parent, x, y, 0, 0, scale);
+        } else if ((buttons & 0x10) != 0) {
+            AddButtonSub(parent, x, y, 0x20, 0, scale);
+        } else if ((buttons & 0x80) != 0) {
+            AddButtonSub(parent, x, y, 0x40, 0, scale);
+        } else if ((buttons & 0x40) != 0) {
+            AddButtonSub(parent, x, y, 0x60, 0, scale);
+        } else if ((buttons & 0x1000) != 0) {
+            if ((buttons & 0x8000) != 0) {
+                AddButtonSub(parent, x, y, 0x20, 0x40, scale);
+            } else if ((buttons & 0x2000) != 0) {
+                AddButtonSub(parent, x, y, 0, 0x40, scale);
+            } else {
+                AddButtonSub(parent, x, y, 0, 0x20, scale);
+            }
+        } else if ((buttons & 0x8000) != 0) {
+            AddButtonSub(parent, x, y, 0x60, 0x20, scale);
+        } else if ((buttons & 0x2000) != 0) {
+            AddButtonSub(parent, x, y, 0x40, 0x20, scale);
+        } else if ((buttons & 0x4000) != 0) {
+            if ((buttons & 0x8000) != 0) {
+                AddButtonSub(parent, x, y, 0x60, 0x40, scale);
+            } else if ((buttons & 0x2000) != 0) {
+                AddButtonSub(parent, x, y, 0x40, 0x40, scale);
+            } else {
+                AddButtonSub(parent, x, y, 0x20, 0x20, scale);
+                return;
+            }
+        }
+    }
+
+    static void AddButtonSub(ui::node::Control &parent, int x, int y, int texture_x, int texture_y, float scale) {
+        auto     width = static_cast<int>(32.0f * scale);
+        auto     height = static_cast<int>(32.0f * scale);
+        CRect_i_ screen;
+        CRect_i_ texel;
+
+        // The prompt grows about its own centre.
+        x -= (width - 32) >> 1;
+        y -= (height - 32) >> 1;
+        texel.x = texture_x;
+        texel.y = texture_y;
+        texel.width = 32;
+        texel.height = 32;
+        screen.x = x;
+        screen.y = y;
+        screen.width = width;
+        screen.height = height;
+        AddMenuSpritePlain(parent, tex, screen, texel, 0x80);
+    }
+
+    static void AddDrawOk(ui::node::Control &parent, int x) {
+        // clang-format off
+        static sceVu0FVECTOR dir[8] = {
+            {1.0f, 0.0f, 0.0f, 0.0f},   {-1.0f, 0.0f, 0.0f, 0.0f},
+            {0.0f, 1.0f, 0.0f, 0.0f},   {0.0f, -1.0f, 0.0f, 0.0f},
+            {1.0f, 1.0f, 0.0f, 0.0f},   {1.0f, -1.0f, 0.0f, 0.0f},
+            {-1.0f, 1.0f, 0.0f, 0.0f},  {-1.0f, -1.0f, 0.0f, 0.0f},
+        };
+        // clang-format on
+
+        if (ok_draw_cnt <= 0) {
+            return;
+        }
+
+        CRect_i_ success_texel(0, 0xD0, 0x1A, 0x10);
+        CRect_i_ cool_texel(0, 0xE0, 0x32, 0x10);
+        int      lang = LanguageCode;
+
+        if (lang < LANG_JAPANESE || lang >= LANG_COUNT) {
+            lang = LANG_ENGLISH_US;
+        }
+
+        success_texel = OkRect[lang];
+        cool_texel = CoolRect[lang];
+        CRect_i_      spark_texel(0x20, 0x60, 0x20, 0x20);
+        sceVu0FVECTOR offset;
+        CRect_i_     *texel = &success_texel;
+
+        if (ok_type != 0) {
+            texel = &cool_texel;
+        }
+
+        if ((ok_draw_cnt / 3) % 2 != 0) {
+            int      width = texel->width;
+            int      left = 200 - (width >> 1);
+            int      height = texel->height;
+            int      top = 318 - height;
+            CRect_i_ result_screen(left, top, width, height);
+
+            AddMenuSpritePlain(parent, tex2, result_screen, CRect_i_(texel->x, texel->y, result_screen.width, result_screen.height), 0x80);
+        }
+
+        texel = &spark_texel;
+        int spark_x = x + 0x18;
+
+        for (auto &direction : dir) {
+            sceVu0Normalize(direction, direction);
+            sceVu0ScaleVector(offset, direction, 2.0f * static_cast<float>(30 - ok_draw_cnt));
+            int width = texel->width;
+            int half = width >> 1;
+            int left = spark_x + static_cast<int>(offset[0]) - half;
+            int bottom = static_cast<int>(offset[1]) + 0x160;
+            int height = texel->height;
+            int top = bottom - height - 2;
+            int alpha = 0x80 - static_cast<int>(static_cast<float>(30 - ok_draw_cnt * 2) * 128.0 / 30.0);
+
+            if (alpha > 0) {
+                CRect_i_ screen(left, top, width, height);
+                AddMenuSpritePlain(parent, tex, screen, spark_texel, static_cast<unsigned char>(alpha));
+            }
+        }
+    }
+};
+
+// The town's HUD, the Georama's gauge, an event's picture and the analysis page as they were drawn before their documents, word for word.
+struct RetailTown {
+    class CRectZero : public CRect_i_ {
+    public:
+        CRectZero() {
+            height = 0;
+            width = 0;
+            y = 0;
+            x = 0;
+        }
+
+        CRectZero(s32 x, s32 y, s32 width, s32 height) {
+            this->x = x;
+            this->y = y;
+            this->width = width;
+            this->height = height;
+        }
+    };
+
+    static void DrawDay() {
+        if (draw_day_flag != 0) {
+            int       week = 0;
+            int       x = 0;
+            int       width = 0;
+            int       alpha = 0;
+            int       day = 0;
+            int       digit[4];
+            CTexture *texture = nullptr;
+            int       count = 0;
+            int       drawn = 0;
+            int       remain = 0;
+            int       value = 0;
+
+            draw_day_cnt -= 0.02f;
+
+            if (draw_day_cnt < 0.0f) {
+                draw_day_cnt = 0.0f;
+                draw_day_flag = 0;
+            }
+
+            day = SaveData->GetDay() + 1;
+            week = EdGetTime(NowTime);
+            week++;
+
+            if (week > 3) {
+                week = 0;
+            }
+
+            x = 0x140;
+
+            if (draw_day_cnt > 4.0f) {
+                alpha = static_cast<int>(128.0f * (5.0f - draw_day_cnt));
+            } else if (draw_day_cnt > 1.0f) {
+                alpha = 0x80;
+            } else {
+                alpha = static_cast<int>(128.0f * draw_day_cnt);
+            }
+
+            count = 1;
+            digit[3] = day / 1000;
+            digit[2] = day % 1000 / 100;
+            digit[1] = day % 100 / 10;
+            digit[0] = day % 10;
+            width = 0xA8;
+
+            if (day >= 10) {
+                width += 0x18;
+                count++;
+            }
+
+            if (day >= 100) {
+                width += 0x18;
+                count++;
+            }
+
+            if (day >= 1000) {
+                width += 0x18;
+                count++;
+            }
+
+            x -= width >> 1;
+            setbilinear(0);
+            texture = TexManager.GetTexture("whatsday", -1);
+
+            CRect_i_  title(0x30, 0x58, 0x30, 0x18);
+            CRect_i_  nichi(0x64, 0x40, 0x10, 0x18);
+            CRect_i_  weekday(0, 0x40, 0x18, 0x18);
+            CRect_i_  dai(0, 0x58, 0x30, 0x18);
+            CRect_i_  bar_left(0, 0x70, 0x10, 0x10);
+            CRect_i_  bar_middle(0x10, 0x70, 0x10, 0x10);
+            CRect_i_  bar_right(0x20, 0x70, 0x10, 0x10);
+            CRect_i_  word(0x78, 0x62, 0x65, 0x20);
+            CRect_i_  word_end(0xDD, 0x62, 0x22, 0x20);
+            CRectZero week_name[4];
+
+            switch (LanguageCode) {
+                case LANG_ENGLISH_US:
+                case LANG_ENGLISH_UK:
+                    week_name[0].x = 0x78;
+                    week_name[0].y = 2;
+                    week_name[0].width = 0x50;
+                    week_name[0].height = 0x20;
+                    week_name[1].x = 0x78;
+                    week_name[1].y = 0x22;
+                    week_name[1].width = 0x68;
+                    week_name[1].height = 0x20;
+                    week_name[2].x = 0x78;
+                    week_name[2].y = 0x42;
+                    week_name[2].width = 0x38;
+                    week_name[2].height = 0x20;
+                    week_name[3].x = 0xC8;
+                    week_name[3].y = 0x42;
+                    week_name[3].width = 0x38;
+                    week_name[3].height = 0x20;
+                    break;
+                case LANG_GERMAN:
+                    word.x = 0x78;
+                    word.y = 0x62;
+                    word.width = 0x88;
+                    word.height = 0x20;
+                    word_end.x = 0;
+                    word_end.y = 0;
+                    word_end.width = 0;
+                    word_end.height = 0;
+                    week_name[0].x = 0x78;
+                    week_name[0].y = 2;
+                    week_name[0].width = 0x50;
+                    week_name[0].height = 0x20;
+                    week_name[1].x = 0x78;
+                    week_name[1].y = 0x22;
+                    week_name[1].width = 0x76;
+                    week_name[1].height = 0x20;
+                    week_name[2].x = 0x78;
+                    week_name[2].y = 0x42;
+                    week_name[2].width = 0x46;
+                    week_name[2].height = 0x20;
+                    week_name[3].x = 0xC4;
+                    week_name[3].y = 0x42;
+                    week_name[3].width = 0x40;
+                    week_name[3].height = 0x20;
+                    break;
+                case LANG_SPANISH:
+                    word.x = 0x78;
+                    word.y = 0x62;
+                    word.width = 0x88;
+                    word.height = 0x20;
+                    word_end.x = 0;
+                    word_end.y = 0;
+                    word_end.width = 0;
+                    word_end.height = 0;
+                    week_name[0].x = 0x78;
+                    week_name[0].y = 2;
+                    week_name[0].width = 0x50;
+                    week_name[0].height = 0x20;
+                    week_name[1].x = 0x78;
+                    week_name[1].y = 0x22;
+                    week_name[1].width = 0x3E;
+                    week_name[1].height = 0x20;
+                    week_name[2].x = 0x78;
+                    week_name[2].y = 0x42;
+                    week_name[2].width = 0x46;
+                    week_name[2].height = 0x20;
+                    week_name[3].x = 0x78;
+                    week_name[3].y = 0x42;
+                    week_name[3].width = 0x46;
+                    week_name[3].height = 0x20;
+                    break;
+                case LANG_FRENCH:
+                    word.x = 0x78;
+                    word.y = 0x62;
+                    word.width = 0x60;
+                    word.height = 0x20;
+                    word_end.x = 0;
+                    word_end.y = 0;
+                    word_end.width = 0;
+                    word_end.height = 0;
+                    week_name[0].x = 0x78;
+                    week_name[0].y = 2;
+                    week_name[0].width = 0x40;
+                    week_name[0].height = 0x20;
+                    week_name[1].x = 0x78;
+                    week_name[1].y = 0x22;
+                    week_name[1].width = 0x8C;
+                    week_name[1].height = 0x20;
+                    week_name[2].x = 0x78;
+                    week_name[2].y = 0x42;
+                    week_name[2].width = 0x32;
+                    week_name[2].height = 0x20;
+                    week_name[3].x = 0xAA;
+                    week_name[3].y = 0x42;
+                    week_name[3].width = 0x34;
+                    week_name[3].height = 0x20;
+                    break;
+                case LANG_ITALIAN:
+                    word.x = 0x78;
+                    word.y = 0x62;
+                    word.width = 0x44;
+                    word.height = 0x20;
+                    word_end.x = 0;
+                    word_end.y = 0;
+                    word_end.width = 0;
+                    word_end.height = 0;
+                    week_name[0].x = 0x78;
+                    week_name[0].y = 2;
+                    week_name[0].width = 0x50;
+                    week_name[0].height = 0x20;
+                    week_name[1].x = 0x78;
+                    week_name[1].y = 0x22;
+                    week_name[1].width = 0x76;
+                    week_name[1].height = 0x20;
+                    week_name[2].x = 0x76;
+                    week_name[2].y = 0x42;
+                    week_name[2].width = 0x32;
+                    week_name[2].height = 0x20;
+                    week_name[3].x = 0xA4;
+                    week_name[3].y = 0x42;
+                    week_name[3].width = 0x38;
+                    week_name[3].height = 0x20;
+                    break;
+            }
+
+            CRectZero week_word;
+            week_word = week_name[week];
+            CRectZero cell(0, 0, 0x18, 0x20);
+            CRectZero number;
+
+            if (texture != nullptr) {
+                ui::node::Root     root;
+                ui::node::Control &parent = root.Content();
+                // Sampled as the switch left it: the clock before sets it, but isn't drawn while fishing or with time stopped.
+                parent.texture_filter = RetailFilter();
+
+                switch (LanguageCode) {
+                    case LANG_JAPANESE:
+                        AddMenuSpritePlain(parent, texture, CRect_i_(x, 0xE4, title.width, title.height), title, alpha);
+                        x += 0x30;
+                        break;
+                    case LANG_ENGLISH_US:
+                    case LANG_ENGLISH_UK:
+                        width = week_word.width + (word_end.width + (word.width + ((count - 1) * 32)) + 0x48);
+                        x = 0x140 - (width >> 1);
+                        AddMenuSpritePlain(parent, texture, CRect_i_(x, 0xE4, word.width, word.height), word, alpha);
+                        x += word.width + 0xC;
+                        AddMenuSpritePlain(parent, texture, CRect_i_(x, 0xE4, word_end.width, word_end.height), word_end, alpha);
+                        x += word_end.width + 0xC;
+                        break;
+                    case LANG_FRENCH:
+                    case LANG_GERMAN:
+                    case LANG_ITALIAN:
+                    case LANG_SPANISH:
+                        width = week_word.width + (word_end.width + (word.width + ((count - 1) * 32)) + 0x38);
+                        x = 0x140 - (width >> 1);
+                        AddMenuSpritePlain(parent, texture, CRect_i_(x, 0xE4, word.width, word.height), word, alpha);
+                        x += word.width + 0xC;
+                        break;
+                }
+
+                for (int n = count; n > 0; n--) {
+                    number = cell;
+                    value = digit[n - 1];
+
+                    number.x += number.width * (value % 5);
+                    number.y += number.height * (value / 5);
+                    AddMenuSpritePlain(parent, texture, CRect_i_(x, 0xE2, number.width, number.height), number, alpha);
+                    x += number.width;
+                }
+
+                switch (LanguageCode) {
+                    case LANG_JAPANESE:
+                        AddMenuSpritePlain(parent, texture, CRect_i_(x, 0xE4, dai.width, dai.height), dai, alpha);
+                        x += dai.width;
+                        AddMenuSpritePlain(parent, texture, CRect_i_(x, 0xE4, nichi.width, nichi.height), nichi, alpha);
+                        x += nichi.width;
+                        weekday.x += week * 0x18;
+                        AddMenuSpritePlain(parent, texture, CRect_i_(x, 0xE4, weekday.width, weekday.height), weekday, alpha);
+                        break;
+                    case LANG_ENGLISH_US:
+                    case LANG_ENGLISH_UK:
+                    case LANG_FRENCH:
+                    case LANG_GERMAN:
+                    case LANG_ITALIAN:
+                    case LANG_SPANISH:
+                        AddMenuSpritePlain(parent, texture, CRect_i_(x, 0xE4, nichi.width, nichi.height), nichi, alpha);
+                        x += nichi.width;
+                        AddMenuSpritePlain(parent, texture, CRect_i_(x, 0xE4, week_word.width, week_word.height), week_word, alpha);
+                        break;
+                }
+
+                drawn = 0;
+                x = 0x134 - (width >> 1);
+                AddMenuSpritePlain(parent, texture, CRect_i_(x, 0xFC, bar_left.width, bar_left.height), bar_left, alpha);
+                drawn += bar_left.width;
+                x += bar_left.width;
+                remain = width - (bar_right.width >> 2);
+
+                while (drawn < width - bar_right.width) {
+                    AddMenuSpritePlain(parent, texture, CRect_i_(x, 0xFC, bar_middle.width, bar_middle.height), bar_middle, alpha);
+                    x += bar_middle.width;
+                    remain -= bar_middle.width;
+                    drawn += bar_middle.width;
+                }
+
+                bar_right.x += bar_right.width - remain;
+                bar_right.width = remain;
+                AddMenuSpritePlain(parent, texture, CRect_i_(x, 0xFC, bar_right.width, bar_right.height), bar_right, alpha);
+
+                root.Layout();
+                root.Draw(*TreeCanvas());
+            }
+        }
+    }
+
+    static void PartStock(EDITPARTS_INFO *info) {
+        int      stock = info->stock;
+        int      percent = (stock - info->placed) * 100 / stock;
+        CRect_i_ back;
+        CRect_i_ bar;
+        CRect_i_ fill;
+
+        back.x = 0x1F20;
+        back.y = 0xBF8;
+        back.width = 0x680;
+        back.height = 0x70;
+        bar.x = 0x1F40;
+        bar.y = 0xC08;
+        bar.width = 0x640;
+        bar.height = 0x50;
+        fill.x = 0x1F40;
+        fill.y = 0xC08;
+        fill.width = percent * 0x10;
+        fill.height = 0x50;
+        DrawMenuTree([&](ui::node::Control &parent) {
+            AddMenuBox(parent, back, 0x14, 0x14, 0x14, 0x80);
+            AddMenuBox(parent, bar, 0x64, 0x64, 0x64, 0x80);
+            AddMenuBox(parent, fill, 0xB4, 0x64, 0x28, 0x80);
+            AddAtraBuildNum(parent, info, 0x1F4, 0x181, 0x80);
+        });
+    }
+
+    static void EventPicture(ED_SPRITE *sprite, const CRect_i_ &screen, const CRect_i_ &texel, bool holds_frame_picture) {
+        const ui::node::Color colour = {static_cast<float>(static_cast<u_char>(sprite->red)) / 128.0f, static_cast<float>(static_cast<u_char>(sprite->green)) / 128.0f,
+                                        static_cast<float>(static_cast<u_char>(sprite->blue)) / 128.0f, MenuAlpha(static_cast<u_char>(sprite->alpha))};
+        DrawMenuTree([&](ui::node::Control &parent) {
+            // A picture a script gives no or a negative size, which retail's calls draw mirrored or stretched from one texel, goes to them.
+            if (texel.width <= 0 || texel.height <= 0 || screen.width <= 0 || screen.height <= 0) {
+                AddMenuDraw(parent, [sprite, screen, texel] {
+                    if (sprite->rotated == 0) {
+                        set2DSprite(GetVif1Packet(), &sprite->texture, screen, texel, static_cast<u_char>(sprite->red), static_cast<u_char>(sprite->green),
+                                    static_cast<u_char>(sprite->blue), static_cast<u_char>(sprite->alpha));
+                    } else {
+                        set2DSpriteRot(GetVif1Packet(), &sprite->texture, screen, texel, sprite->rotation_x, sprite->rotation_y, sprite->rotation,
+                                       static_cast<u_char>(sprite->red), static_cast<u_char>(sprite->green), static_cast<u_char>(sprite->blue),
+                                       static_cast<u_char>(sprite->alpha));
+                    }
+                });
+                return;
+            }
+            if (sprite->rotated == 0) {
+                if (holds_frame_picture && screen.x <= 0 && screen.y <= 0 && screen.x + screen.width >= ui::metrics::kScreenWidth &&
+                    screen.y + screen.height >= ui::metrics::kScreenHeight) {
+                    AddMenuDraw(parent, [tex0 = sprite->texture.tex0, tex1 = sprite->bilinear != 0 ? 0x61ul : 0x41ul, screen, texel, red = sprite->red, green = sprite->green,
+                                         blue = sprite->blue, alpha = sprite->alpha] {
+                        ui::Picture::DrawSides(tex0, tex1, render::draw2d::SpriteState(), ui::Rect(screen.x, screen.y, screen.width, screen.height),
+                                               ui::Rect(texel.x, texel.y, texel.width, texel.height), red, green, blue, alpha);
+                    });
+                }
+                AddMenuSpritePlain(parent, &sprite->texture, screen, texel, 0x80).modulate = colour;
+            } else {
+                ui::node::TextureRect &picture = AddMenuSpritePlain(parent, &sprite->texture, screen, texel, 0x80);
+                picture.modulate = colour;
+                picture.turn = ui::node::Turn{.pivot = {static_cast<float>(sprite->rotation_x), static_cast<float>(sprite->rotation_y)},
+                                              .angle = sprite->rotation,
+                                              .call = ui::node::TurnCall::Event};
+            }
+        });
+    }
+
+    inline static CTexture *AnaBar = nullptr;
+    inline static int       ButtonAdd = 0;
+
+    static void AnalyzeBackDraw(int AnalyzeBackBlockCnt, int alpha, int brightness) {
+        int x = (AnalyzeBackBlockCnt / 5) - 0x36;
+        int y = 0x3C;
+
+        DrawMenuTree([&](ui::node::Control &parent) {
+            for (int column = 0; column < 0xD; column++, x += 0x36, y = 0x3C) {
+                for (int row = 0; row < 5; row++, y += 0x36) {
+                    int bottom = 0x36;
+                    int top = 0;
+
+                    if (y < 0x50) {
+                        top = 0x50 - y;
+                    }
+
+                    if (y + 0x36 > 0x130) {
+                        bottom = 0x130 - y;
+                    }
+
+                    AddMenuSpriteColoured(parent, AnaBar, CRect_i_(x, y + top, 0x36, bottom - top), CRect_i_(0x36, top, 0x36, bottom - top), brightness, brightness, brightness, alpha);
+                }
+            }
+        });
+    }
+
+    static void AnalyzeLineGrowing(float bar) {
+        DrawMenuTree([&](ui::node::Control &parent) {
+            AddMenuSprite(parent, AnaBar, CRect_i_(0, 0x130, static_cast<int>(bar), 0x18), CRect_i_(0, 0x36, 0x20, 0x18));
+
+            for (int x = 0x75; static_cast<float>(x) < bar; x += 0xB5) {
+                auto segment_width = static_cast<int>(bar - static_cast<float>(x));
+
+                if (segment_width > 0x3C) {
+                    segment_width = 0x3C;
+                }
+
+                AddMenuSprite(parent, AnaBar, CRect_i_(x, 0x130, segment_width, 0xF), CRect_i_(0x20, 0x36, 0x36, 0xF));
+            }
+        });
+    }
+
+    static void AnalyzeLine(const std::array<float, 3> &AnalyzeFill) {
+        DrawMenuTree([&](ui::node::Control &parent) {
+            AddMenuSprite(parent, AnaBar, CRect_i_(0, 0x130, 0x280, 0x18), CRect_i_(0, 0x36, 0x20, 0x18));
+
+            for (int bar = 0, x = 0x75; x < 0x280; bar++, x += 0xB5) {
+                int width = 0x280 - x;
+
+                if (width > 0x3C) {
+                    width = 0x3C;
+                }
+
+                if (AnalyzeFill[bar] > 0.0f) {
+                    AddMenuSprite(parent, AnaBar, CRect_i_(x, 0x130, width, 0xF), CRect_i_(0x20, 0x36, 0x36, 0xF));
+                }
+            }
+        });
+    }
+
+    static void AnalyzeBars(std::array<float, 3> &AnalyzeFill, const std::array<float, 3> &target, const std::array<float, 3> &percent) {
+        int bars_started = 0;
+        int x = -0x3D;
+
+        DrawMenuTree([&](ui::node::Control &parent) {
+            for (int bar = 0; bar < 3; bar++) {
+                x += 0xB5;
+
+                if (bar != bars_started) {
+                    break;
+                }
+
+                AnalyzeFill[bar] += 2.0f + (2.0f * static_cast<float>(ButtonAdd));
+                float goal = target[bar];
+
+                if (goal < AnalyzeFill[bar]) {
+                    AnalyzeFill[bar] = goal;
+                }
+
+                float fill = AnalyzeFill[bar];
+                float edge = 0.08f * fill;
+
+                if (8.0f < edge) {
+                    edge = 8.0f;
+                }
+
+                auto     top = static_cast<int>(306.0f - fill);
+                CRect_i_ bar_destination;
+                CRect_i_ bar_source;
+                bar_source.x = 0;
+                bar_source.y = (bar * 16) + 8;
+                bar_source.width = 0x36;
+                bar_source.height = 7;
+                auto height = static_cast<int>(fill);
+                bar_destination.x = x;
+                bar_destination.y = top;
+                bar_destination.width = 0x36;
+                bar_destination.height = height;
+                AddMenuSprite(parent, AnaBar, bar_destination, bar_source);
+                AddMenuSprite(parent, AnaBar, CRect_i_(x, top, 0x36, static_cast<int>(edge)), CRect_i_(0, bar * 16, 0x36, 8));
+                edge = 0.1f * AnalyzeFill[bar];
+
+                if (!(AnalyzeFill[bar] <= 0.0f)) {
+                    const CRect_i_ side(x + 0x36, static_cast<int>(static_cast<float>(top) + edge), 10, static_cast<int>(static_cast<float>(0x130 - top) - edge));
+                    // A bar all but empty gives its side a height of -1, which retail's call draws mirrored; a control has no negative size.
+                    if (side.height < 0) {
+                        AddMenuDraw(parent, [side] { DrawMenu2DSprite(AnaBar, side, CRect_i_(0x56, 0x36, 10, 9), 0x80); });
+                    } else {
+                        AddMenuSprite(parent, AnaBar, side, CRect_i_(0x56, 0x36, 10, 9));
+                    }
+                }
+
+                auto number = static_cast<int>(100.0f * AnalyzeFill[bar] / 144.0f);
+
+                if (percent[bar] < static_cast<float>(number)) {
+                    number = static_cast<int>(percent[bar]);
+                }
+
+                int digit_x = x + 0x1B;
+
+                for (int digits = GetNumberKeta(number); digits != 0; digits--, digit_x -= 13) {
+                    int digit = number % 10;
+                    int u = digit * 13;
+                    int v = 0x6F;
+
+                    if (digit > 8) {
+                        u = 0;
+                        v = 0x5E;
+                    }
+
+                    AddMenuSprite(parent, AnaBar, CRect_i_(digit_x, top - 0x1E, 0x10, 0x18), CRect_i_(u, v, 13, 0x11)).modulate.a = MenuAlpha(0x8C);
+                    number /= 10;
+                }
+
+                AddMenuSprite(parent, AnaBar, CRect_i_(x + 0x28, top - 0x1E, 0xF, 0x13), CRect_i_(13, 0x5E, 13, 0x11));
+
+                if (0.4f * goal <= AnalyzeFill[bar]) {
+                    bars_started++;
+                }
+            }
         });
     }
 };
@@ -7595,8 +8487,8 @@ public:
             const game::ScopedTreeCanvas set(after);
             now();
         }
-        // What's of no width or not opaque at all isn't drawn by either, nor what stands a screen past the right edge, where a tiled picture stops.
-        const auto nothing = [](const RecordingCanvas::Op &op) { return op.rect.w == 0.0f || op.rect.x >= 1280.0f || (op.kind == "plain" && op.color.a == 0.0f); };
+        // What's of no width or not opaque at all isn't drawn by either, nor what stands far past the right edge, where a tiled picture stops.
+        const auto nothing = [](const RecordingCanvas::Op &op) { return op.rect.w == 0.0f || op.rect.x >= 2240.0f || (op.kind == "plain" && op.color.a == 0.0f); };
         std::erase_if(before.ops, nothing);
         std::erase_if(after.ops, nothing);
         ASSERT_EQ(after.ops.size(), before.ops.size());
@@ -7963,6 +8855,388 @@ TEST(MenuTree, TheShippedDungeonHudDrawsWhatRetailDrew) {
     ASSERT_TRUE(gauge.Update());
     EXPECT_EQ(gauge.PlaceOf("hud_gauge/experience/track"), (Rect2{4, 12, 70, 2}));
     EXPECT_EQ(gauge.PlaceOf("hud_gauge/experience/gained"), (Rect2{3, 12, 1, 2}));
+}
+
+// The town's pieces: the day's banner in each language for numbers of one to four digits as it fades, a part's stock and how much of it is left, an event's
+// pictures upright and turned, and the analysis page's bars as they rise.
+TEST(MenuTree, TheShippedTownPiecesDrawWhatRetailDrew) {
+    for (const char *name : {"game.day_banner.json", "game.build_count.json", "game.part_stock.json", "game.event_picture.json", "game.analysis_bars.json",
+                             "game.town_clock.json", "game.town_pause.json", "game.map_cursor.json", "game.part_plate.json", "game.analysis_back.json", "game.analysis_line.json",
+                             "game.analysis_headings.json"}) {
+        ReadShipped(name);
+    }
+    const HeldTextures held{"whatsday", "stayframe", "anabar", "picture"};
+    game::RetailTown::AnaBar = &game::TexManager.textures[5];
+    const auto were = std::tuple{game::LanguageCode, game::NowTime, game::draw_day_cnt, game::draw_day_flag};
+    struct Save {
+        game::CSaveData *was = game::SaveData;
+        ~Save() { game::SaveData = was; }
+    } restore_save;
+    auto save = std::make_unique<game::CSaveData>();
+    game::SaveData = save.get();
+    SamePieces same;
+
+    for (int language = 0; language < 7; language++) {
+        game::LanguageCode = language;
+        for (const int day : {0, 8, 9, 41, 99, 360, 999, 2047}) {
+            for (const float time : {1.0f, 7.0f, 13.0f, 20.0f}) {
+                for (const float left : {4.9f, 3.0f, 0.5f, 0.01f}) {
+                    SCOPED_TRACE(std::format("language {} day {} time {} left {}", language, day, time, left));
+                    save->SetDay(day);
+                    game::NowTime = time;
+                    const auto drawn = [&](void (*draw)()) {
+                        return [&, draw] {
+                            game::draw_day_cnt = left;
+                            game::draw_day_flag = 1;
+                            draw();
+                        };
+                    };
+                    same.Check(drawn(&game::RetailTown::DrawDay), drawn(&game::DrawDay));
+                    if (HasFatalFailure()) {
+                        return;
+                    }
+                }
+            }
+        }
+    }
+    std::tie(game::LanguageCode, game::NowTime, game::draw_day_cnt, game::draw_day_flag) = were;
+
+    GameScreen stock("game:part_stock");
+    for (const auto &[has, placed] : {std::pair{1, 0}, std::pair{3, 1}, std::pair{8, 8}, std::pair{12, 1}, std::pair{20, 17}}) {
+        SCOPED_TRACE(std::format("{} placed of {}", placed, has));
+        game::EDITPARTS_INFO info{};
+        info.stock = static_cast<decltype(info.stock)>(has);
+        info.placed = static_cast<decltype(info.placed)>(placed);
+        same.Check([&] { game::RetailTown::PartStock(&info); },
+                   [&] {
+                       stock.Values().Set("left", static_cast<double>((has - placed) * 100 / has));
+                       game::SetBuildCount(stock.Values(), "count.", info, 0x80);
+                       game::DrawGameScreen(stock);
+                   });
+        ASSERT_FALSE(HasFatalFailure());
+    }
+
+    GameScreen picture("game:event_picture");
+    auto       sprite = std::make_unique<game::ED_SPRITE>();
+    sprite->texture = game::TexManager.textures[6];
+    for (int i = 0; i < 24; i++) {
+        SCOPED_TRACE(i);
+        sprite->rotated = static_cast<s16>(i % 2);
+        sprite->red = static_cast<s16>(i * 11);
+        sprite->green = 128;
+        sprite->blue = static_cast<s16>(255 - i);
+        sprite->alpha = static_cast<s16>(128 - i * 5);
+        sprite->rotation = static_cast<float>(i) * 0.3f - 2.0f;
+        sprite->rotation_x = static_cast<s16>(i * 3);
+        sprite->rotation_y = static_cast<s16>(40 - i);
+        const game::CRect_i_ screen(i * 7 - 20, 30 - i, 60 + i, 90);
+        const game::CRect_i_ texel(i, 2 * i, 64, 48);
+        same.Check([&] { game::RetailTown::EventPicture(sprite.get(), screen, texel, false); },
+                   [&] {
+                       game::SetEventPicture(picture.Values(), *sprite, screen, texel, false);
+                       game::DrawGameScreen(picture);
+                   });
+        ASSERT_FALSE(HasFatalFailure());
+    }
+
+    sprite->rotated = 0;
+    for (const bool holds : {false, true}) {
+        for (const int width : {639, 640, 700}) {
+            game::SetEventPicture(picture.Values(), *sprite, game::CRect_i_(0, 0, width, 480), game::CRect_i_(0, 0, 320, 224), holds);
+            EXPECT_EQ(std::get<bool>(*picture.Values().Get("has_sides")), holds && width >= 640);
+        }
+    }
+    for (const auto &[screen, texel] : {std::pair{game::CRect_i_(9, 9, -20, 30), game::CRect_i_(0, 0, 8, 8)}, std::pair{game::CRect_i_(9, 9, 20, 30), game::CRect_i_(0, 0, 0, 8)}}) {
+        game::SetEventPicture(picture.Values(), *sprite, screen, texel, true);
+        EXPECT_TRUE(std::get<bool>(*picture.Values().Get("is_mirrored")));
+        EXPECT_FALSE(std::get<bool>(*picture.Values().Get("is_upright")));
+        EXPECT_FALSE(std::get<bool>(*picture.Values().Get("has_sides")));
+    }
+
+    GameScreen back("game:analysis_back");
+    GameScreen line("game:analysis_line");
+    const auto by_place = [](const std::function<void()> &draw) {
+        // Its pieces don't overlap, and are drawn by rows now rather than by columns: in one order for both.
+        return [&draw] {
+            RecordingCanvas pieces;
+            {
+                const game::ScopedTreeCanvas set(pieces);
+                draw();
+            }
+            std::ranges::sort(pieces.ops, {}, [](const RecordingCanvas::Op &op) { return std::pair{op.rect.y, op.rect.x}; });
+            for (const RecordingCanvas::Op &op : pieces.ops) {
+                game::TreeCanvas()->DrawTextureAs({.id = op.picture}, op.rect, op.source, op.color, op.kind == "plain" ? SpriteCall::Plain : SpriteCall::MenuColoured);
+            }
+        };
+    };
+    for (int step = 0; step < 0x10E; step += 7) {
+        SCOPED_TRACE(step);
+        const std::function<void()> was = [&] { game::RetailTown::AnalyzeBackDraw(step, 0x80 - step / 3, 0x10 + step / 6); };
+        const std::function<void()> now = [&] {
+            back.Values().Set("scroll", Vec2{static_cast<float>(step / 5 - 0x36), 0.0f});
+            back.Values().Set("colour", game::MenuGrey(0x10 + step / 6, 0x80 - step / 3));
+            game::DrawGameScreen(back);
+        };
+        same.Check(by_place(was), by_place(now));
+        ASSERT_FALSE(HasFatalFailure());
+    }
+    for (int bar = 0; bar <= 640; bar += 20) {
+        SCOPED_TRACE(bar);
+        same.Check([&] { game::RetailTown::AnalyzeLineGrowing(static_cast<float>(bar)); },
+                   [&] {
+                       line.Values().Set("line", static_cast<double>(bar));
+                       for (int i = 0; i < 3; i++) {
+                           const int width = std::clamp(bar - (0x75 + i * 0xB5), 0, 0x3C);
+                           line.Values().Set(std::format("shadows.{}.is_shown", i), width > 0);
+                           line.Values().Set(std::format("shadows.{}.width", i), static_cast<double>(width));
+                       }
+                       game::DrawGameScreen(line);
+                   });
+        ASSERT_FALSE(HasFatalFailure());
+    }
+    same.Check([] { game::RetailTown::AnalyzeLine({1.0f, 0.0f, 3.0f}); },
+               [&] {
+                   line.Values().Set("line", 640.0);
+                   for (int i = 0; i < 3; i++) {
+                       line.Values().Set(std::format("shadows.{}.is_shown", i), i != 1);
+                       line.Values().Set(std::format("shadows.{}.width", i), 60.0);
+                   }
+                   game::DrawGameScreen(line);
+               });
+    ASSERT_FALSE(HasFatalFailure());
+
+    GameScreen bars("game:analysis_bars");
+    for (const auto &percent : {std::array{0.0f, 0.0f, 0.0f}, std::array{100.0f, 100.0f, 100.0f}, std::array{37.4f, 9.0f, 100.0f}, std::array{89.9f, 0.0f, 19.0f}}) {
+        std::array<float, 3> target{};
+        std::ranges::transform(percent, target.begin(), [](float of) { return 144.0f * of / 100.0f; });
+        std::array<float, 3> before{};
+        std::array<float, 3> after{};
+        for (int step = 0; step < 120; step++) {
+            SCOPED_TRACE(std::format("{} {} {} step {}", percent[0], percent[1], percent[2], step));
+            same.Check([&] { game::RetailTown::AnalyzeBars(before, target, percent); },
+                       [&] {
+                           game::SetAnalyzeBars(bars.Values(), after, target, percent, 2.0f);
+                           game::DrawGameScreen(bars);
+                       });
+            if (HasFatalFailure()) {
+                return;
+            }
+            ASSERT_EQ(before, after);
+        }
+    }
+    EXPECT_GT(same.pieces, 10000);
+    EXPECT_EQ(same.Pictures(), 5u) << "four pictures, and a box's, which has none";
+
+    // What stands still or is only moved, as each was drawn.
+    const auto pieces_of = [](GameScreen &screen) {
+        RecordingCanvas              canvas;
+        const game::ScopedTreeCanvas set(canvas);
+        game::DrawGameScreen(screen);
+        return canvas.ops;
+    };
+    GameScreen clock("game:town_clock");
+    clock.Values().Set("time", 0.75);
+    const auto clock_pieces = pieces_of(clock);
+    ASSERT_EQ(clock_pieces.size(), 2u);
+    EXPECT_EQ(clock_pieces[0].kind, "plain");
+    EXPECT_EQ(clock_pieces[0].color, (Color{}));
+    EXPECT_EQ(clock_pieces[1].kind, "turned");
+    EXPECT_EQ(clock_pieces[1].turn, (Turn{.pivot = {12.0f, 40.0f}, .angle = 0.75f, .call = TurnCall::Editor}));
+    GameScreen pause("game:town_pause");
+    const auto pause_pieces = pieces_of(pause);
+    ASSERT_EQ(pause_pieces.size(), 2u);
+    EXPECT_EQ(pause_pieces[0].kind, "rect_box");
+    EXPECT_EQ(pause_pieces[0].rect, (Rect2{0, 0, 640, 480}));
+    EXPECT_EQ(pause_pieces[0].color, (Color{0.0f, 0.0f, 0.0f, 0.5f}));
+    EXPECT_EQ(pause_pieces[1].kind, "plain");
+    GameScreen plate("game:part_plate");
+    for (const bool few : {false, true}) {
+        plate.Values().Set("few", few ? 1.0 : 0.0);
+        const auto plate_pieces = pieces_of(plate);
+        ASSERT_EQ(plate_pieces.size(), 1u);
+        EXPECT_EQ(plate_pieces[0].source, (Rect2{0, few ? 48.0f : 0.0f, 220, 48}));
+        EXPECT_EQ(plate_pieces[0].color, (Color{1.0f, 1.0f, 1.0f, 0.75f}));
+        EXPECT_EQ(plate_pieces[0].kind, "plain");
+    }
+
+    // Where they were drawn and from where.
+    const auto expect = [](const char *id, const char *path, const Rect2 &place, const Rect2 &region) {
+        SCOPED_TRACE(path);
+        GameScreen screen(id);
+        ASSERT_NE(screen.Tree(), nullptr);
+        EXPECT_EQ(screen.PlaceOf(path), place);
+        EXPECT_EQ(screen.Tree()->Find<TextureRect>(path)->region, region);
+    };
+    expect("game:town_clock", "town_clock/face", {520, 14, 88, 80}, {0, 0, 88, 80});
+    expect("game:town_clock", "town_clock/hand", {564, 54, 22, 40}, {88, 0, 22, 40});
+    expect("game:town_pause", "town_pause/caption", {0x100, 0xDC, 0x80, 0x28}, {0, 0, 0x80, 0x28});
+    expect("game:map_cursor", "map_cursor/hand", {0, 0, 32, 32}, {0, 0, 32, 32});
+    expect("game:part_plate", "part_plate/plate", {320, 240, 220, 48}, {0, 0, 220, 48});
+    for (int bar = 0; bar < 3; bar++) {
+        const std::array<const char *, 3> paths = {"analysis_headings/collection", "analysis_headings/complete", "analysis_headings/request"};
+        expect("game:analysis_headings", paths[bar], {static_cast<float>(bar * 0xB5 + 0x56), 0x14A, 0x7E, 0x50}, {0x80, static_cast<float>(bar * 0x50), 0x7E, 0x50});
+    }
+}
+
+// The event battle's prompts: every press's button at every size it swells to, past the screen's sides too and before its time; and OK and COOL with the
+// sparks, step by step.
+TEST(MenuTree, TheShippedEventBattleDrawsWhatRetailDrew) {
+    ReadShipped("game.event_battle.json");
+    const HeldTextures held{"ebat", "ebat2"};
+    game::RetailEventBattle::tex = &game::TexManager.textures[3];
+    game::RetailEventBattle::tex2 = &game::TexManager.textures[4];
+    const auto was_language = game::LanguageCode;
+    GameScreen screen("game:event_battle");
+    auto      &values = screen.Values();
+    SamePieces same;
+    values.Set("has_bar", false);
+    values.Set("has_plate", false);
+    values.Set("has_ok", false);
+    values.Set("sparks", 0.0);
+    values.Set("buttons", 1.0);
+    for (int buttons = 0; buttons < 0x10000; buttons += buttons < 0x100 ? 0x10 : 0x1000) {
+        for (const int x : {-33, -32, 0, 200, 333, 640, 641}) {
+            for (const float scale : {1.0f, 1.2f, 1.6f, 2.0f}) {
+                for (const bool early : {false, true}) {
+                    SCOPED_TRACE(std::format("buttons {:x} x {} scale {} early {}", buttons, x, scale, early));
+                    same.Check([&] { game::DrawMenuTree([&](Control &parent) { game::RetailEventBattle::AddButton(parent, buttons, x, 0x140, scale, early); }); },
+                               [&] {
+                                   game::SetEventBattleButton(values, "buttons.0.", buttons, x, scale, early);
+                                   game::DrawGameScreen(screen);
+                               });
+                    if (HasFatalFailure()) {
+                        return;
+                    }
+                }
+            }
+        }
+    }
+    values.Set("buttons", 0.0);
+    game::LanguageCode = 1;
+    game::RetailEventBattle::OkRect[1] = game::CRect_i_(0, 0xD0, 0x1A, 0x10);
+    game::RetailEventBattle::CoolRect[1] = game::CRect_i_(3, 0xE0, 0x33, 0x11);
+    for (const int cool : {0, 1}) {
+        for (int left = 30; left >= 0; left--) {
+            SCOPED_TRACE(std::format("cool {} left {}", cool, left));
+            game::RetailEventBattle::ok_draw_cnt = left;
+            game::RetailEventBattle::ok_type = cool;
+            const int x = 190 - left;
+            same.Check([&] { game::DrawMenuTree([&](Control &parent) { game::RetailEventBattle::AddDrawOk(parent, x); }); },
+                       [&] {
+                           game::SetEventBattleOk(values, x, left, cool != 0 ? game::RetailEventBattle::CoolRect[1] : game::RetailEventBattle::OkRect[1]);
+                           game::DrawGameScreen(screen);
+                       });
+            if (HasFatalFailure()) {
+                return;
+            }
+        }
+    }
+    game::LanguageCode = was_language;
+    EXPECT_GT(same.pieces, 500);
+    EXPECT_EQ(same.Pictures(), 2u);
+    EXPECT_EQ(screen.PlaceOf("event_battle/bar/back"), (Rect2{0, 320, 640, 32}));
+    EXPECT_EQ(screen.PlaceOf("event_battle/bar/mark"), (Rect2{168, 320, 64, 32}));
+    EXPECT_EQ(screen.PlaceOf("event_battle/bar/edge"), (Rect2{192, 320, 16, 32}));
+}
+
+// A message's speech bubble as it grows, with its tail each side of it and of each shape, and the marks over its text, the choice window's too.
+TEST(MenuTree, TheShippedMessageBubbleAndMarksDrawWhatRetailDrew) {
+    ReadShipped("game.speech_bubble.json");
+    ReadShipped("game.message_marks.json");
+    const HeldTextures held{"fukidashibase", "syst04", "gaiji"};
+    GameScreen bubble("game:speech_bubble");
+    GameScreen marks("game:message_marks");
+    SamePieces same;
+    const auto mes = std::make_unique<game::ClsMes>();
+    mes->edge_alpha = 100;
+    int mirrored = 0;
+    for (int shape = 0; shape < 4; shape++) {
+        for (int step = 1; step <= 20; step++) {
+            for (const auto &[x, y, width, height] : {std::tuple{120, 90, 233, 71}, std::tuple{31, 250, 60, 45}, std::tuple{53, 47, 30, 28}, std::tuple{54, 48, 31, 30}, std::tuple{59, 41, 29, 33}, std::tuple{66, 70, 33, 31}}) {
+                SCOPED_TRACE(std::format("shape {} step {} at {}", shape, step, x));
+                mes->fade = static_cast<float>(step) / 20.0f;
+                mes->win_x = x;
+                mes->win_y = y;
+                mes->win_width = width;
+                mes->win_height = height;
+                mes->grow_x = 200 - shape * 40;
+                mes->grow_y = 130 + shape * 60;
+                mes->fukidashi_shape = shape;
+                mes->tail_on = shape != 3;
+                mes->tail_tip_x = x + width / 2 - shape * 9;
+                mes->tail_tip_y = shape == 1 ? y - 30 : y + height + 26;
+                mes->tail_left_x = x + width / 2 - 8;
+                mes->tail_left_y = y + height / 2;
+                mes->tail_right_x = x + width / 2 + 8;
+                mes->tail_right_y = y + height / 2;
+                mes->SetBubble(bubble.Values());
+                // A piece a pixel short is the game's own call's in both, which no canvas sees: the rest are compared.
+                for (const char *name : {"top_left", "top", "top_right", "left", "middle", "right", "bottom_left", "bottom", "bottom_right"}) {
+                    const std::string is_mirrored = std::string(name) + ".is_mirrored";
+                    mirrored += std::get<bool>(*bubble.Values().Get(is_mirrored)) ? 1 : 0;
+                    bubble.Values().Set(is_mirrored, false);
+                }
+                same.Check(
+                    [&] {
+                        game::DrawMenuTree([&](Control &parent) {
+                            for (const auto &[dx, dy, frame] : {std::tuple{-1, -1, 0}, std::tuple{1, -1, 0}, std::tuple{-1, 1, 0}, std::tuple{1, 1, 0}, std::tuple{5, 5, 0}, std::tuple{0, 0, 1}}) {
+                                game::RetailMessage::AddMesWin_sub(mes.get(), parent, &game::TexManager.textures[3], dx, dy, frame);
+                            }
+                        });
+                    },
+                    [&] { game::DrawGameScreen(bubble); });
+                if (HasFatalFailure()) {
+                    return;
+                }
+            }
+        }
+    }
+    EXPECT_GT(mirrored, 0) << "none came out short";
+
+    const auto choice = std::make_unique<game::ClsMes>();
+    for (int i = 0; i < 512; i++) {
+        SCOPED_TRACE(i);
+        const bool  chosen = i % 2 != 0;
+        game::ClsMes &drawn = chosen ? *choice : *mes;
+        drawn.edge_alpha = i % 7 * 25;
+        drawn.page_arrow = i / 2 % 2;
+        drawn.end_mark = i / 4 % 2;
+        drawn.waiting = i / 8 % 2;
+        drawn.cursor_row = i / 16 % 4 - 1;
+        drawn.blink = i / 64 * 16;
+        drawn.text_no = i % 5;
+        drawn.text_len = 3;
+        drawn.text_x = 90 + i;
+        drawn.text_y = 300 - i / 2;
+        drawn.char_width = 10 + i % 3;
+        drawn.char_height = 20;
+        drawn.text_columns = 7;
+        drawn.text_rows = 3;
+        drawn.cursor_y = i % 60;
+        game::RetailMessage::g_choice_mes = choice.get();
+        game::RetailMessage::g_choice_first_row = i % 3;
+        game::RetailMessage::g_choice_more_above = i / 3 % 2 != 0;
+        game::RetailMessage::g_choice_more_below = i / 5 % 2 != 0;
+        game::ClsMesSetChoiceRows(choice.get(), i % 3);
+        game::ClsMesSetChoiceScroll(i / 3 % 2 != 0, i / 5 % 2 != 0);
+        const int cursor_was = drawn.cursor_y;
+        int       eased = 0;
+        same.Check(
+            [&] {
+                game::RetailMessage::Marks(&drawn, 4, -3);
+                eased = std::exchange(drawn.cursor_y, cursor_was);
+            },
+            [&] {
+                drawn.SetMarks(marks.Values(), 4, -3);
+                game::DrawGameScreen(marks);
+            });
+        if (HasFatalFailure()) {
+            return;
+        }
+        ASSERT_EQ(drawn.cursor_y, eased);
+    }
+    game::ClsMesSetChoiceRows(nullptr, 0);
+    EXPECT_GT(same.pieces, 1500);
 }
 
 // A game screen keeps its texts to their values as it draws, and is made again in another language.

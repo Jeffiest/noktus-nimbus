@@ -1,0 +1,12 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:map_cursor",
+  "root": {
+    "type": "control", "name": "map_cursor", "position": [0, 0],
+    "bind": { "position": "position" },
+    "children": [
+      { "type": "texture_rect", "name": "hand", "picture": "retail:syst08", "region": [0, 0, 32, 32], "expand": true, "call": "plain", "position": [0, 0], "size": [32, 32] }
+    ]
+  }
+}

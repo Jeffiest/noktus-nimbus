@@ -1,0 +1,12 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:town_pause",
+  "root": {
+    "type": "control", "name": "town_pause", "position": [0, 0],
+    "children": [
+      { "type": "color_rect", "name": "shade", "box": true, "color": [0, 0, 0, 127.5], "position": [0, 0], "size": [640, 480] },
+      { "type": "texture_rect", "name": "caption", "picture": "retail:pause", "region": [0, 0, 128, 40], "expand": true, "call": "plain", "position": [256, 220], "size": [128, 40] }
+    ]
+  }
+}

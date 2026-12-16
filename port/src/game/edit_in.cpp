@@ -1117,26 +1117,9 @@ void MainDraw() {
 
         if (pause != nullptr && (GameMode == EdInMode::PAUSE || EdPauseFlag != 0)) {
             TexManager.ReloadTexture(GetVif1Packet(), 0x14);
-            CRect_i_ fade;
-            fade.x = 0;
-            fade.y = 0;
-            fade.width = 0x2800;
-            fade.height = SCREEN_HALF_HEIGHT * 16;
+            static ui::node::GameScreen screen("game:town_pause");
             setbilinear(0);
-            CRect_i_ place;
-            CRect_i_ texel;
-            texel.x = 0;
-            texel.y = 0;
-            texel.width = 0x80;
-            texel.height = 0x28;
-            place.x = 0x100;
-            place.y = SCREEN_HALF_HEIGHT - 20;
-            place.width = 0x80;
-            place.height = 0x28;
-            DrawMenuTree([&](ui::node::Control &parent) {
-                AddMenuBox(parent, fade, 0, 0, 0, 0x40);
-                AddMenuSpritePlain(parent, pause, place, texel, 0x80);
-            });
+            DrawGameScreen(screen);
         }
     }
 

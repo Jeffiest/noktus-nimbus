@@ -1,5 +1,13 @@
 #pragma once
 
+#include <string>
+
+#include "rect.hpp"
+
+namespace dc::ui::node {
+class ScreenValues;
+}
+
 namespace dc::game {
 
 /**
@@ -75,9 +83,17 @@ void EBExit();
 void EBDebug(int mode);
 
 /**
- * Draws the event battle's own overlay.
+ * Draws the event battle's own overlay (game:event_battle).
  */
 void EBDraw();
+
+/**
+ * The values of the event battle's pieces that move: a button to press, its left at x, under `under` in its screen's (one past the screen's sides or
+ * that's no button isn't shown), dimmed where it's too early for it; and what a press that came in time shows, with `left` of its 30 steps to go, at the
+ * button's left: OK or COOL, `word` of the words' sheet, and the sparks.
+ */
+void SetEventBattleButton(ui::node::ScreenValues &values, const std::string &under, int buttons, int x, float scale, bool early);
+void SetEventBattleOk(ui::node::ScreenValues &values, int x, int left, const CRect_i_ &word);
 
 /**
  * Advances the enemy-battle introduction and returns its state.

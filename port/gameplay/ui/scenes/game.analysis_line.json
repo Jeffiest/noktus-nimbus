@@ -1,0 +1,14 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:analysis_line",
+  "root": {
+    "type": "control", "name": "analysis_line", "position": [0, 0],
+    "children": [
+      { "type": "texture_rect", "name": "line", "picture": "retail:anabar", "region": [0, 54, 32, 24], "expand": true, "position": [0, 304], "size": [640, 24],
+        "bind": { "width": "line" } },
+      { "type": "texture_rect", "name": "shadow", "picture": "retail:anabar", "region": [32, 54, 54, 15], "expand": true, "repeat": { "over": "shadows", "max": 3, "step": [181, 0] }, "position": [117, 304], "size": [60, 15],
+        "bind": { "visible": "is_shown", "width": "width" } }
+    ]
+  }
+}

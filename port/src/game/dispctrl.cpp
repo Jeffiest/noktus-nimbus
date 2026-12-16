@@ -6,7 +6,7 @@
 
 #include "bound.hpp"
 #include "debugfont.hpp"
-#include "menu_tree.hpp"
+#include "menu_draw.hpp"
 #include "mglib.hpp"
 #include "rect.hpp"
 #include "render/draw2d.hpp"
@@ -50,21 +50,7 @@ u_int *PtsFile(u_int *archive, const PTS_ENTRY &entry) {
     return reinterpret_cast<u_int *>(reinterpret_cast<char *>(archive) + entry.offset);
 }
 
-void DrawCurtain(float rate) {
-    DrawMenuTree([&](ui::node::Control &parent) {
-        for (s32 x = 0; x < 640; x += 64) {
-            for (s32 y = 0; y < SCREEN_HALF_HEIGHT; y += 32) {
-                // Coordinates and sizes are in 12.4 fixed point.
-                CRect_i_ rect;
-                rect.x = x * 16;
-                rect.y = y * 16;
-                rect.width = 1024;
-                rect.height = 512;
-                AddMenuBox(parent, rect, 0, 0, 0, static_cast<u8>(rate));
-            }
-        }
-    });
-}
+void DrawCurtain(float rate) { AllFillBoxForMenu(0, 0, 0, static_cast<u8>(rate)); }
 
 } // namespace
 

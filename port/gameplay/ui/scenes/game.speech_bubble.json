@@ -1,0 +1,68 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:speech_bubble",
+  "root": {
+    "type": "control", "name": "speech_bubble", "position": [0, 0],
+    "children": [
+      { "type": "texture_rect", "name": "shadow", "picture": "retail:fukidashibase", "region": [0, 0, 8, 8], "expand": true, "call": "plain", "modulate": [0, 0, 0], "repeat": { "over": "shadows", "max": 5 }, "position": [0, 0], "size": [8, 8],
+        "bind": { "rect": "place", "region": "region", "alpha": "alpha" } },
+      { "type": "texture_rect", "name": "whole", "picture": "retail:fukidashibase", "region": [0, 0, 8, 8], "expand": true, "shade": [[191.25, 191.25, 191.25], [191.25, 191.25, 191.25], [191.25, 191.25, 191.25], [191.25, 191.25, 191.25]], "position": [0, 0], "size": [8, 8],
+        "bind": { "rect": "whole", "region": "whole_region" } },
+      { "type": "control", "name": "top_left", "position": [0, 0], "children": [
+          { "type": "texture_rect", "name": "piece", "picture": "retail:fukidashibase", "region": [0, 0, 8, 8], "expand": true, "shade": [[191.25, 191.25, 191.25], [191.25, 191.25, 191.25], [191.25, 191.25, 191.25], [255, 255, 255]], "position": [0, 0], "size": [8, 8],
+            "bind": { "visible": "top_left.is_upright", "rect": "top_left.place", "region": "top_left.region" } },
+          { "type": "game_draw", "name": "mirrored", "position": [0, 0],
+            "bind": { "visible": "top_left.is_mirrored", "draw": "top_left.mirrored" } }
+        ] },
+      { "type": "control", "name": "top", "position": [0, 0], "children": [
+          { "type": "texture_rect", "name": "piece", "picture": "retail:fukidashibase", "region": [0, 0, 8, 8], "expand": true, "shade": [[191.25, 191.25, 191.25], [191.25, 191.25, 191.25], [255, 255, 255], [255, 255, 255]], "position": [0, 0], "size": [8, 8],
+            "bind": { "visible": "top.is_upright", "rect": "top.place", "region": "top.region" } },
+          { "type": "game_draw", "name": "mirrored", "position": [0, 0],
+            "bind": { "visible": "top.is_mirrored", "draw": "top.mirrored" } }
+        ] },
+      { "type": "control", "name": "top_right", "position": [0, 0], "children": [
+          { "type": "texture_rect", "name": "piece", "picture": "retail:fukidashibase", "region": [0, 0, 8, 8], "expand": true, "shade": { "corners": [[191.25, 191.25, 191.25], [191.25, 191.25, 191.25], [255, 255, 255], [191.25, 191.25, 191.25]], "diagonal": "falling" }, "position": [0, 0], "size": [8, 8],
+            "bind": { "visible": "top_right.is_upright", "rect": "top_right.place", "region": "top_right.region" } },
+          { "type": "game_draw", "name": "mirrored", "position": [0, 0],
+            "bind": { "visible": "top_right.is_mirrored", "draw": "top_right.mirrored" } }
+        ] },
+      { "type": "control", "name": "left", "position": [0, 0], "children": [
+          { "type": "texture_rect", "name": "piece", "picture": "retail:fukidashibase", "region": [0, 0, 8, 8], "expand": true, "shade": [[191.25, 191.25, 191.25], [255, 255, 255], [191.25, 191.25, 191.25], [255, 255, 255]], "position": [0, 0], "size": [8, 8],
+            "bind": { "visible": "left.is_upright", "rect": "left.place", "region": "left.region" } },
+          { "type": "game_draw", "name": "mirrored", "position": [0, 0],
+            "bind": { "visible": "left.is_mirrored", "draw": "left.mirrored" } }
+        ] },
+      { "type": "control", "name": "middle", "position": [0, 0], "children": [
+          { "type": "texture_rect", "name": "piece", "picture": "retail:fukidashibase", "region": [0, 0, 8, 8], "expand": true, "shade": [[255, 255, 255], [255, 255, 255], [255, 255, 255], [255, 255, 255]], "position": [0, 0], "size": [8, 8],
+            "bind": { "visible": "middle.is_upright", "rect": "middle.place", "region": "middle.region" } },
+          { "type": "game_draw", "name": "mirrored", "position": [0, 0],
+            "bind": { "visible": "middle.is_mirrored", "draw": "middle.mirrored" } }
+        ] },
+      { "type": "control", "name": "right", "position": [0, 0], "children": [
+          { "type": "texture_rect", "name": "piece", "picture": "retail:fukidashibase", "region": [0, 0, 8, 8], "expand": true, "shade": [[255, 255, 255], [191.25, 191.25, 191.25], [255, 255, 255], [191.25, 191.25, 191.25]], "position": [0, 0], "size": [8, 8],
+            "bind": { "visible": "right.is_upright", "rect": "right.place", "region": "right.region" } },
+          { "type": "game_draw", "name": "mirrored", "position": [0, 0],
+            "bind": { "visible": "right.is_mirrored", "draw": "right.mirrored" } }
+        ] },
+      { "type": "control", "name": "bottom_left", "position": [0, 0], "children": [
+          { "type": "texture_rect", "name": "piece", "picture": "retail:fukidashibase", "region": [0, 0, 8, 8], "expand": true, "shade": { "corners": [[191.25, 191.25, 191.25], [255, 255, 255], [191.25, 191.25, 191.25], [191.25, 191.25, 191.25]], "diagonal": "falling" }, "position": [0, 0], "size": [8, 8],
+            "bind": { "visible": "bottom_left.is_upright", "rect": "bottom_left.place", "region": "bottom_left.region" } },
+          { "type": "game_draw", "name": "mirrored", "position": [0, 0],
+            "bind": { "visible": "bottom_left.is_mirrored", "draw": "bottom_left.mirrored" } }
+        ] },
+      { "type": "control", "name": "bottom", "position": [0, 0], "children": [
+          { "type": "texture_rect", "name": "piece", "picture": "retail:fukidashibase", "region": [0, 0, 8, 8], "expand": true, "shade": [[255, 255, 255], [255, 255, 255], [191.25, 191.25, 191.25], [191.25, 191.25, 191.25]], "position": [0, 0], "size": [8, 8],
+            "bind": { "visible": "bottom.is_upright", "rect": "bottom.place", "region": "bottom.region" } },
+          { "type": "game_draw", "name": "mirrored", "position": [0, 0],
+            "bind": { "visible": "bottom.is_mirrored", "draw": "bottom.mirrored" } }
+        ] },
+      { "type": "control", "name": "bottom_right", "position": [0, 0], "children": [
+          { "type": "texture_rect", "name": "piece", "picture": "retail:fukidashibase", "region": [0, 0, 8, 8], "expand": true, "shade": [[255, 255, 255], [191.25, 191.25, 191.25], [191.25, 191.25, 191.25], [191.25, 191.25, 191.25]], "position": [0, 0], "size": [8, 8],
+            "bind": { "visible": "bottom_right.is_upright", "rect": "bottom_right.place", "region": "bottom_right.region" } },
+          { "type": "game_draw", "name": "mirrored", "position": [0, 0],
+            "bind": { "visible": "bottom_right.is_mirrored", "draw": "bottom_right.mirrored" } }
+        ] }
+    ]
+  }
+}

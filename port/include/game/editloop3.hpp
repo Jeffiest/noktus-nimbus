@@ -6,9 +6,14 @@
  */
 
 #include "common.h"
+#include "rect.hpp"
 
 #include "dataalloc_fwd.hpp"
 #include "texture.hpp"
+
+namespace dc::ui::node {
+class ScreenValues;
+}
 
 namespace dc::game {
 
@@ -226,6 +231,12 @@ struct ED_SPRITE {
 };
 
 STATIC_ASSERT(sizeof(ED_SPRITE) == 0x88);
+
+/**
+ * The values of an event's picture (game:event_picture), drawn into `screen` from `texel` of its own: upright at its colour, its sides filled from its edges where it's
+ * the picture the frame is composed against, or turned about its centre; one of no or negative size goes to the game's own calls.
+ */
+void SetEventPicture(ui::node::ScreenValues &values, ED_SPRITE &sprite, const CRect_i_ &screen, const CRect_i_ &texel, bool holds_frame_picture);
 
 /**
  * Opens a menu (an EdMenuKind) from the running event, as the town scripts' menu commands do: the

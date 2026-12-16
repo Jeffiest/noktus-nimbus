@@ -2561,16 +2561,12 @@ void EdGetFadeColor(float *colour) {
     colour[3] = fade_col[3];
 }
 
-// Rectangle coordinates are in sixteenths of a pixel, as the GS coordinate registers count them.
 void EdFadeInOut() {
     render::PassScope pass(render::Pass::Fade);
-    int      red = 0;
-    int      green = 0;
-    int      blue = 0;
-    int      alpha = 0;
-    int      x = 0;
-    int      y = 0;
-    CRect_i_ rect;
+    int red = 0;
+    int green = 0;
+    int blue = 0;
+    int alpha = 0;
 
     if (fade_in_out == 0) {
         return;
@@ -2598,17 +2594,7 @@ void EdFadeInOut() {
         }
     }
 
-    DrawMenuTree([&](ui::node::Control &parent) {
-        for (x = 0; x < 640; x += 64) {
-            for (y = 0; y < SCREEN_HALF_HEIGHT; y += 32) {
-                rect.x = x * 16;
-                rect.y = y * 16;
-                rect.width = 1024;
-                rect.height = 512;
-                AddMenuBox(parent, rect, red, green, blue, alpha);
-            }
-        }
-    });
+    AllFillBoxForMenu(red, green, blue, alpha);
 }
 
 namespace {
@@ -9314,6 +9300,46 @@ int EdEventNPCStep() {
     return 1;
 }
 
+void SetEventPicture(ui::node::ScreenValues &values, ED_SPRITE &sprite, const CRect_i_ &screen, const CRect_i_ &texel, bool holds_frame_picture) {
+    const auto rect = [](const CRect_i_ &of) {
+        return ui::node::Rect2{static_cast<float>(of.x), static_cast<float>(of.y), static_cast<float>(of.width), static_cast<float>(of.height)};
+    };
+    // One a script gives no or a negative size, which retail's calls draw mirrored or stretched from one texel, goes to them.
+    const bool mirrored = texel.width <= 0 || texel.height <= 0 || screen.width <= 0 || screen.height <= 0;
+    const bool has_sides = !mirrored && sprite.rotated == 0 && holds_frame_picture && screen.x <= 0 && screen.y <= 0 &&
+                           screen.x + screen.width >= ui::metrics::kScreenWidth && screen.y + screen.height >= ui::metrics::kScreenHeight;
+    values.Set("is_mirrored", mirrored);
+    values.Set("is_upright", !mirrored && sprite.rotated == 0);
+    values.Set("is_turned", !mirrored && sprite.rotated != 0);
+    values.Set("has_sides", has_sides);
+    values.Set("picture", ui::node::GamePicture(&sprite.texture));
+    values.Set("place", rect(screen));
+    values.Set("region", rect(texel));
+    values.Set("colour", ui::node::Color{static_cast<float>(static_cast<u_char>(sprite.red)) / 128.0f, static_cast<float>(static_cast<u_char>(sprite.green)) / 128.0f,
+                                         static_cast<float>(static_cast<u_char>(sprite.blue)) / 128.0f, MenuAlpha(static_cast<u_char>(sprite.alpha))});
+    values.Set("angle", static_cast<double>(sprite.rotation));
+    values.Set("pivot", ui::node::Vec2{static_cast<float>(sprite.rotation_x), static_cast<float>(sprite.rotation_y)});
+    if (mirrored) {
+        values.Set("mirrored", ui::node::ScreenStep{[&sprite, screen, texel](ui::node::Canvas &, const ui::node::Color &) {
+                       if (sprite.rotated == 0) {
+                           set2DSprite(GetVif1Packet(), &sprite.texture, screen, texel, static_cast<u_char>(sprite.red), static_cast<u_char>(sprite.green),
+                                       static_cast<u_char>(sprite.blue), static_cast<u_char>(sprite.alpha));
+                       } else {
+                           set2DSpriteRot(GetVif1Packet(), &sprite.texture, screen, texel, sprite.rotation_x, sprite.rotation_y, sprite.rotation,
+                                          static_cast<u_char>(sprite.red), static_cast<u_char>(sprite.green), static_cast<u_char>(sprite.blue),
+                                          static_cast<u_char>(sprite.alpha));
+                       }
+                   }});
+    }
+    if (has_sides) {
+        values.Set("sides", ui::node::ScreenStep{[tex0 = sprite.texture.tex0, tex1 = sprite.bilinear != 0 ? 0x61ul : 0x41ul, screen, texel, red = sprite.red, green = sprite.green,
+                                                  blue = sprite.blue, alpha = sprite.alpha](ui::node::Canvas &, const ui::node::Color &) {
+                       ui::Picture::DrawSides(tex0, tex1, render::draw2d::SpriteState(), ui::Rect(screen.x, screen.y, screen.width, screen.height),
+                                              ui::Rect(texel.x, texel.y, texel.width, texel.height), red, green, blue, alpha);
+                   }});
+    }
+}
+
 int EdEventSpriteDraw() {
     const auto covers_frame = [](const ED_SPRITE &sprite) {
         const int width = sprite.width < 0 ? sprite.source_width : sprite.width;
@@ -9383,42 +9409,9 @@ int EdEventSpriteDraw() {
             sprite->x += sprite->move_x;
             sprite->y += sprite->move_y;
 
-            // The picture at its colour through retail's plain call (turned, through the event pictures' turned call), sampled as its switch says.
-            const ui::node::Color colour = {static_cast<float>(static_cast<u_char>(sprite->red)) / 128.0f, static_cast<float>(static_cast<u_char>(sprite->green)) / 128.0f,
-                                            static_cast<float>(static_cast<u_char>(sprite->blue)) / 128.0f, MenuAlpha(static_cast<u_char>(sprite->alpha))};
-            DrawMenuTree([&](ui::node::Control &parent) {
-                // A picture a script gives no or a negative size, which retail's calls draw mirrored or stretched from one texel, goes to them.
-                if (texel.width <= 0 || texel.height <= 0 || screen.width <= 0 || screen.height <= 0) {
-                    AddMenuDraw(parent, [sprite, screen, texel] {
-                        if (sprite->rotated == 0) {
-                            set2DSprite(GetVif1Packet(), &sprite->texture, screen, texel, static_cast<u_char>(sprite->red), static_cast<u_char>(sprite->green),
-                                        static_cast<u_char>(sprite->blue), static_cast<u_char>(sprite->alpha));
-                        } else {
-                            set2DSpriteRot(GetVif1Packet(), &sprite->texture, screen, texel, sprite->rotation_x, sprite->rotation_y, sprite->rotation,
-                                           static_cast<u_char>(sprite->red), static_cast<u_char>(sprite->green), static_cast<u_char>(sprite->blue),
-                                           static_cast<u_char>(sprite->alpha));
-                        }
-                    });
-                    return;
-                }
-                if (sprite->rotated == 0) {
-                    if (holds_frame_picture && screen.x <= 0 && screen.y <= 0 && screen.x + screen.width >= ui::metrics::kScreenWidth &&
-                        screen.y + screen.height >= ui::metrics::kScreenHeight) {
-                        AddMenuDraw(parent, [tex0 = sprite->texture.tex0, tex1 = sprite->bilinear != 0 ? 0x61ul : 0x41ul, screen, texel, red = sprite->red, green = sprite->green,
-                                             blue = sprite->blue, alpha = sprite->alpha] {
-                            ui::Picture::DrawSides(tex0, tex1, render::draw2d::SpriteState(), ui::Rect(screen.x, screen.y, screen.width, screen.height),
-                                                   ui::Rect(texel.x, texel.y, texel.width, texel.height), red, green, blue, alpha);
-                        });
-                    }
-                    AddMenuSpritePlain(parent, &sprite->texture, screen, texel, 0x80).modulate = colour;
-                } else {
-                    ui::node::TextureRect &picture = AddMenuSpritePlain(parent, &sprite->texture, screen, texel, 0x80);
-                    picture.modulate = colour;
-                    picture.turn = ui::node::Turn{.pivot = {static_cast<float>(sprite->rotation_x), static_cast<float>(sprite->rotation_y)},
-                                                  .angle = sprite->rotation,
-                                                  .call = ui::node::TurnCall::Event};
-                }
-            });
+            static ui::node::GameScreen event_picture("game:event_picture");
+            SetEventPicture(event_picture.Values(), *sprite, screen, texel, holds_frame_picture);
+            DrawGameScreen(event_picture);
         }
     }
 

@@ -6,6 +6,7 @@
 
 namespace dc::ui::node {
 class Control;
+class ScreenValues;
 }
 
 namespace dc::game {
@@ -431,11 +432,14 @@ public:
      */
     void MakeFukidashi(sceVif1Packet *packet);
 
+    /** The values of its speech bubble (game:speech_bubble), as far as it's grown from where it grows. */
+    void SetBubble(ui::node::ScreenValues &values) const;
+
     /**
-     * The speech bubble's picture once, offset by @p dx and @p dy, as controls: dark (its outline and shadow), or with @p frame shaded
-     * from its middle out in nine pieces.
+     * The values of the marks over its text (game:message_marks): the page arrow, the end mark, the choice window's arrows and the hand, moved by what
+     * moves the text. Eases the hand to its row, so once a tick.
      */
-    void AddMesWin_sub(ui::node::Control &parent, CTexture *texture, int dx, int dy, int frame);
+    void SetMarks(ui::node::ScreenValues &values, int offset_x, int offset_y);
 
     /**
      * The text laid out as controls (one pass of it: the TrueType path's, or the letters' and sprites'): its button symbols, its sprites

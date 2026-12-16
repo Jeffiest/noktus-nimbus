@@ -1,0 +1,18 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:event_picture",
+  "root": {
+    "type": "control", "name": "event_picture", "position": [0, 0],
+    "children": [
+      { "type": "game_draw", "name": "sides", "position": [0, 0],
+        "bind": { "visible": "has_sides", "draw": "sides" } },
+      { "type": "texture_rect", "name": "upright", "region": [0, 0, 640, 480], "expand": true, "call": "plain", "position": [0, 0], "size": [640, 480],
+        "bind": { "visible": "is_upright", "picture": "picture", "rect": "place", "region": "region", "modulate": "colour" } },
+      { "type": "texture_rect", "name": "turned", "region": [0, 0, 640, 480], "expand": true, "turn": { "pivot": [0, 0], "call": "event" }, "position": [0, 0], "size": [640, 480],
+        "bind": { "visible": "is_turned", "picture": "picture", "rect": "place", "region": "region", "modulate": "colour", "angle": "angle", "pivot": "pivot" } },
+      { "type": "game_draw", "name": "mirrored", "position": [0, 0],
+        "bind": { "visible": "is_mirrored", "draw": "mirrored" } }
+    ]
+  }
+}

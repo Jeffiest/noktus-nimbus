@@ -1,0 +1,23 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:day_banner",
+  "root": {
+    "type": "control", "name": "day_banner", "position": [0, 0],
+    "bind": { "alpha": "alpha" },
+    "children": [
+      { "type": "control", "name": "words", "position": [0, 228], "children": [
+          { "type": "texture_rect", "name": "piece", "picture": "retail:whatsday", "region": [120, 98, 8, 32], "expand": true, "call": "plain", "repeat": { "over": "words", "max": 8 }, "position": [0, 0], "size": [8, 32],
+            "bind": { "rect": "place", "region": "region" } }
+        ] },
+      { "type": "control", "name": "line", "position": [0, 252],
+        "bind": { "position": "line" }, "children": [
+          { "type": "texture_rect", "name": "left", "picture": "retail:whatsday", "region": [0, 112, 16, 16], "expand": true, "call": "plain", "position": [0, 0], "size": [16, 16] },
+          { "type": "texture_rect", "name": "middle", "picture": "retail:whatsday", "region": [16, 112, 16, 16], "expand": true, "call": "plain", "stretch": "tile", "position": [16, 0], "size": [0, 16],
+            "bind": { "width": "middle" } },
+          { "type": "texture_rect", "name": "right", "picture": "retail:whatsday", "region": [32, 112, 16, 16], "expand": true, "call": "plain", "position": [16, 0], "size": [16, 16],
+            "bind": { "rect": "right", "region": "right_region" } }
+        ] }
+    ]
+  }
+}

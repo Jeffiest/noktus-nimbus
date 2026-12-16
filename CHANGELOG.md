@@ -80,6 +80,7 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
   back.
 - High Detail Meshes: Muska Lacka's palms that stand close together are each a palm on its own trunk, rather than two or three taken as
   one wide crown.
+- An event's colour over the picture in a dungeon reaches the bottom of the screen, rather than leaving a strip there untinted.
 - High Detail Meshes: Wise Owl Forest's ivy no longer sinks into the trunks it climbs.
 - The lamps on Gaffer's wagons in Norune no longer show their flames through the canvas when seen from behind.
 - Towns no longer pop parts of themselves in as you walk and turn: the whole town is always drawn, Matataki's far side and Queens'

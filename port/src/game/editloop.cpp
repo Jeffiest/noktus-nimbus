@@ -1409,7 +1409,7 @@ int EditLoop() {
             simple_event = 0;
             LoadScript();
 
-            DrawMenuTree([](ui::node::Control &parent) { AddMenuBox(parent, CRect_i_(0, 0, 0x2800, SCREEN_HALF_HEIGHT * 16), 0, 0, 0, 0x80); });
+            AllFillBoxForMenu(0, 0, 0, 0x80);
             MGEndFrame();
             TexManager.DeleteTextureBlock(0xF);
             EdNPCBuffer.used = 0;
@@ -1420,7 +1420,7 @@ int EditLoop() {
             EdInitVilagerPosition(EdVillager, EdVillagerInfo, pEditGround, nullptr);
             MGBeginFrame();
 
-            DrawMenuTree([](ui::node::Control &parent) { AddMenuBox(parent, CRect_i_(0, 0, 0x2800, SCREEN_HALF_HEIGHT * 16), 0, 0, 0, 0x80); });
+            AllFillBoxForMenu(0, 0, 0, 0x80);
 
             ED_EVENT_PARAM entry{};
 
@@ -1725,7 +1725,7 @@ int EditLoop() {
 
                 {
                     render::Layer2DScope layer(render::Layer2D::Window);
-                    DrawMenuTree([](ui::node::Control &parent) { AddMenuBox(parent, CRect_i_(0, 0, 0x2800, SCREEN_HALF_HEIGHT * 16), 0, 0, 0, 0x80); });
+                    AllFillBoxForMenu(0, 0, 0, 0x80);
                 }
                 MGEndFrame();
 
@@ -1745,7 +1745,7 @@ int EditLoop() {
 
                 {
                     render::Layer2DScope layer(render::Layer2D::Window);
-                    DrawMenuTree([](ui::node::Control &parent) { AddMenuBox(parent, CRect_i_(0, 0, 0x2800, SCREEN_HALF_HEIGHT * 16), 0, 0, 0, 0x80); });
+                    AllFillBoxForMenu(0, 0, 0, 0x80);
                 }
                 ItemVolumeStep.CheckItemVolume();
                 return 0;
@@ -2897,18 +2897,8 @@ void EditMainDraw() {
             EBDraw();
 
             if (EdEventInfo.screen_filter != 0) {
-                float    fade[4];
-                CRect_i_ screen;
-
-                sceVu0CopyVector(fade, EdEventInfo.screen_filter_color);
-                screen.x = 0;
-                screen.y = 0;
-                screen.width = 0x2800;
-                screen.height = SCREEN_HALF_HEIGHT * 16;
-                DrawMenuTree([&](ui::node::Control &parent) {
-                    AddMenuBox(parent, screen, static_cast<int>(fade[0]) & 0xFF, static_cast<int>(fade[1]) & 0xFF, static_cast<int>(fade[2]) & 0xFF,
-                               static_cast<int>(fade[3]) & 0xFF);
-                });
+                const float *colour = EdEventInfo.screen_filter_color;
+                AllFillBoxForMenu(static_cast<int>(colour[0]) & 0xFF, static_cast<int>(colour[1]) & 0xFF, static_cast<int>(colour[2]) & 0xFF, static_cast<int>(colour[3]) & 0xFF);
             }
         }
 
@@ -2958,30 +2948,11 @@ void EditMainDraw() {
             EDITPARTS_INFO *info = EditPartsInfo.GetPartsInfo(NowSelectParts);
 
             if (info != nullptr) {
-                int      stock = info->stock;
-                int      percent = (stock - info->placed) * 100 / stock;
-                CRect_i_ back;
-                CRect_i_ bar;
-                CRect_i_ fill;
-
-                back.x = 0x1F20;
-                back.y = 0xBF8;
-                back.width = 0x680;
-                back.height = 0x70;
-                bar.x = 0x1F40;
-                bar.y = 0xC08;
-                bar.width = 0x640;
-                bar.height = 0x50;
-                fill.x = 0x1F40;
-                fill.y = 0xC08;
-                fill.width = percent * 0x10;
-                fill.height = 0x50;
-                DrawMenuTree([&](ui::node::Control &parent) {
-                    AddMenuBox(parent, back, 0x14, 0x14, 0x14, 0x80);
-                    AddMenuBox(parent, bar, 0x64, 0x64, 0x64, 0x80);
-                    AddMenuBox(parent, fill, 0xB4, 0x64, 0x28, 0x80);
-                    AddAtraBuildNum(parent, info, 0x1F4, 0x181, 0x80);
-                });
+                static ui::node::GameScreen screen("game:part_stock");
+                const int                   stock = info->stock;
+                screen.Values().Set("left", static_cast<double>((stock - info->placed) * 100 / stock));
+                SetBuildCount(screen.Values(), "count.", *info, 0x80);
+                DrawGameScreen(screen);
             }
         }
 
@@ -2989,13 +2960,7 @@ void EditMainDraw() {
         EdFadeInOut();
 
         if (clear_screen != 0) {
-            CRect_i_ screen;
-
-            screen.x = 0;
-            screen.y = 0;
-            screen.width = 0x2800;
-            screen.height = SCREEN_HALF_HEIGHT * 16;
-            DrawMenuTree([&](ui::node::Control &parent) { AddMenuBox(parent, screen, 0, 0, 0, 0x80); });
+            AllFillBoxForMenu(0, 0, 0, 0x80);
         }
 
         clear_screen = 0;
@@ -3018,10 +2983,9 @@ void ParamDraw() {
     VectorInterpolate(NowCursorPos, NowCursorPos, NextCursorPos, 4.0f, INTERPOLATE_FRACTION);
     NowCursorPos[3] = 1.0f;
     MGRotTransPers2D(screen, NowCursorPos, 0);
-    CRect_i_ cursor(screen[0] - 10, screen[1] - 32, 32, 32);
-    DrawMenuTree([&](ui::node::Control &parent) { AddMenuSpritePlain(parent, TexManager.GetTexture("syst08", -1), cursor, CRect_i_(0, 0, cursor.width, cursor.height), 0x80); });
-    screen[0] = 320;
-    screen[1] = SCREEN_HALF_HEIGHT;
+    static ui::node::GameScreen cursor("game:map_cursor");
+    cursor.Values().Set("position", ui::node::Vec2{static_cast<float>(screen[0] - 10), static_cast<float>(screen[1] - 32)});
+    DrawGameScreen(cursor);
 
     if (NowFocusParts != nullptr && DrawPartsNameCount == 0) {
         int name_count = PartsNameNum;
@@ -3048,21 +3012,13 @@ void ParamDraw() {
             }
 
             setbilinear(0);
-            CRect_i_ plate;
-            CRect_i_ source;
-            int      plate_y = screen[1];
-            int      text_y = plate_y + 14;
-            EditNameMes.line_pos[0].x = screen[0] + step;
-            EditNameMes.line_pos[0].y = text_y;
-            source.x = 0;
-            source.y = top;
-            source.width = 220;
-            source.height = 48;
-            plate.x = screen[0];
-            plate.y = screen[1];
-            plate.width = 220;
-            plate.height = 48;
-            DrawMenuTree([&](ui::node::Control &parent) { AddMenuSpritePlain(parent, TexManager.GetTexture("pnplate", -1), plate, source, 0x60); });
+            // The plate's own place is the words' too.
+            static ui::node::GameScreen plate("game:part_plate");
+            const ui::node::Rect2       place = plate.PlaceOf("part_plate/plate");
+            EditNameMes.line_pos[0].x = static_cast<int>(place.x) + step;
+            EditNameMes.line_pos[0].y = static_cast<int>(place.y) + 14;
+            plate.Values().Set("few", top != 0 ? 1.0 : 0.0);
+            DrawGameScreen(plate);
         }
     }
 }
@@ -3398,23 +3354,29 @@ void DrawDay() {
         CRectZero number;
 
         if (texture != nullptr) {
-            ui::node::Root     root;
-            ui::node::Control &parent = root.Content();
-            // Sampled as the switch left it: the clock before sets it, but isn't drawn while fishing or with time stopped.
-            parent.texture_filter = RetailFilter();
+            static ui::node::GameScreen screen("game:day_banner");
+            ui::node::ScreenValues     &values = screen.Values();
+            int                         words = 0;
+            // The banner's next piece of its words: cut from the picture, its left and how far it's down from them.
+            const auto add = [&](int left, int down, const CRect_i_ &piece) {
+                const std::string under = std::format("words.{}.", words++);
+                const auto        size = ui::node::Vec2{static_cast<float>(piece.width), static_cast<float>(piece.height)};
+                values.Set(under + "place", ui::node::Rect2{static_cast<float>(left), static_cast<float>(down), size.x, size.y});
+                values.Set(under + "region", ui::node::Rect2{static_cast<float>(piece.x), static_cast<float>(piece.y), size.x, size.y});
+            };
 
             switch (LanguageCode) {
                 case LANG_JAPANESE:
-                    AddMenuSpritePlain(parent, texture, CRect_i_(x, 0xE4, title.width, title.height), title, alpha);
+                    add(x, 0, title);
                     x += 0x30;
                     break;
                 case LANG_ENGLISH_US:
                 case LANG_ENGLISH_UK:
                     width = week_word.width + (word_end.width + (word.width + ((count - 1) * 32)) + 0x48);
                     x = 0x140 - (width >> 1);
-                    AddMenuSpritePlain(parent, texture, CRect_i_(x, 0xE4, word.width, word.height), word, alpha);
+                    add(x, 0, word);
                     x += word.width + 0xC;
-                    AddMenuSpritePlain(parent, texture, CRect_i_(x, 0xE4, word_end.width, word_end.height), word_end, alpha);
+                    add(x, 0, word_end);
                     x += word_end.width + 0xC;
                     break;
                 case LANG_FRENCH:
@@ -3423,7 +3385,7 @@ void DrawDay() {
                 case LANG_SPANISH:
                     width = week_word.width + (word_end.width + (word.width + ((count - 1) * 32)) + 0x38);
                     x = 0x140 - (width >> 1);
-                    AddMenuSpritePlain(parent, texture, CRect_i_(x, 0xE4, word.width, word.height), word, alpha);
+                    add(x, 0, word);
                     x += word.width + 0xC;
                     break;
             }
@@ -3434,18 +3396,18 @@ void DrawDay() {
 
                 number.x += number.width * (value % 5);
                 number.y += number.height * (value / 5);
-                AddMenuSpritePlain(parent, texture, CRect_i_(x, 0xE2, number.width, number.height), number, alpha);
+                add(x, -2, number);
                 x += number.width;
             }
 
             switch (LanguageCode) {
                 case LANG_JAPANESE:
-                    AddMenuSpritePlain(parent, texture, CRect_i_(x, 0xE4, dai.width, dai.height), dai, alpha);
+                    add(x, 0, dai);
                     x += dai.width;
-                    AddMenuSpritePlain(parent, texture, CRect_i_(x, 0xE4, nichi.width, nichi.height), nichi, alpha);
+                    add(x, 0, nichi);
                     x += nichi.width;
                     weekday.x += week * 0x18;
-                    AddMenuSpritePlain(parent, texture, CRect_i_(x, 0xE4, weekday.width, weekday.height), weekday, alpha);
+                    add(x, 0, weekday);
                     break;
                 case LANG_ENGLISH_US:
                 case LANG_ENGLISH_UK:
@@ -3453,33 +3415,30 @@ void DrawDay() {
                 case LANG_GERMAN:
                 case LANG_ITALIAN:
                 case LANG_SPANISH:
-                    AddMenuSpritePlain(parent, texture, CRect_i_(x, 0xE4, nichi.width, nichi.height), nichi, alpha);
+                    add(x, 0, nichi);
                     x += nichi.width;
-                    AddMenuSpritePlain(parent, texture, CRect_i_(x, 0xE4, week_word.width, week_word.height), week_word, alpha);
+                    add(x, 0, week_word);
                     break;
             }
 
-            drawn = 0;
-            x = 0x134 - (width >> 1);
-            AddMenuSpritePlain(parent, texture, CRect_i_(x, 0xFC, bar_left.width, bar_left.height), bar_left, alpha);
-            drawn += bar_left.width;
-            x += bar_left.width;
+            // The line under them: its left end, the middle again and again, and its right end, with what the middle fell short by.
+            drawn = bar_left.width;
             remain = width - (bar_right.width >> 2);
 
             while (drawn < width - bar_right.width) {
-                AddMenuSpritePlain(parent, texture, CRect_i_(x, 0xFC, bar_middle.width, bar_middle.height), bar_middle, alpha);
-                x += bar_middle.width;
                 remain -= bar_middle.width;
                 drawn += bar_middle.width;
             }
 
             bar_right.x += bar_right.width - remain;
             bar_right.width = remain;
-            AddMenuSpritePlain(parent, texture, CRect_i_(x, 0xFC, bar_right.width, bar_right.height), bar_right, alpha);
-
-            root.Layout();
-            ui::node::RenderCanvas canvas;
-            root.Draw(canvas);
+            values.Set("alpha", static_cast<double>(MenuAlpha(alpha)));
+            values.Set("words", static_cast<double>(words));
+            values.Set("line", ui::node::Vec2{static_cast<float>(0x134 - (width >> 1)), 252.0f});
+            values.Set("middle", static_cast<double>(drawn - bar_left.width));
+            values.Set("right", ui::node::Rect2{static_cast<float>(drawn), 0.0f, static_cast<float>(bar_right.width), static_cast<float>(bar_right.height)});
+            values.Set("right_region", ui::node::Rect2{static_cast<float>(bar_right.x), static_cast<float>(bar_right.y), static_cast<float>(bar_right.width), static_cast<float>(bar_right.height)});
+            DrawGameScreen(screen);
         }
     }
 }
@@ -3500,31 +3459,10 @@ void DrawSysGra() {
 
         if (pause != nullptr &&
             (GameMode == ED_MODE_RETURN_MENU_WALK || GameMode == ED_MODE_RETURN_MENU_GEORAMA || EdPauseFlag != 0)) {
-            CRect_i_ fade;
-            fade.x = 0;
-            fade.y = 0;
-            fade.width = 0x2800;
-            fade.height = (SCREEN_HALF_HEIGHT << 4);
-            render::Layer2DScope layer(render::Layer2D::Window);
-            ui::node::Root       root;
-            ui::node::Control   &parent = root.Content();
-            AddMenuBox(parent, fade, 0, 0, 0, 0x40);
+            render::Layer2DScope        layer(render::Layer2D::Window);
+            static ui::node::GameScreen screen("game:town_pause");
             setbilinear(0);
-
-            CRect_i_ screen;
-            CRect_i_ texel;
-            texel.x = 0;
-            texel.y = 0;
-            texel.width = 0x80;
-            texel.height = 0x28;
-            screen.x = 0x100;
-            screen.y = 0xdc;
-            screen.width = 0x80;
-            screen.height = 0x28;
-            AddMenuSpritePlain(parent, pause, screen, texel, 0x80);
-            root.Layout();
-            ui::node::RenderCanvas canvas;
-            root.Draw(canvas);
+            DrawGameScreen(screen);
         }
     }
 }
@@ -3537,40 +3475,11 @@ void EdDrawClock(int x, int y) {
         TexManager.ReloadTexture(Vif1Packet, 20);
         setbilinear(0);
 
-        CRect_i_ clock_screen;
-        CRect_i_ clock_texel;
-        clock_texel.x = 0;
-        clock_texel.y = 0;
-        clock_texel.width = 88;
-        clock_texel.height = 80;
-        clock_screen.x = x + 520;
-        clock_screen.y = y + 14;
-        clock_screen.width = 88;
-        clock_screen.height = 80;
-        ui::node::Root     root;
-        ui::node::Control &parent = root.Content();
-        AddMenuSpritePlain(parent, TexManager.GetTexture("dayclock", -1), clock_screen, clock_texel, 128);
-
-        float scale = 2.0f * (NowTime / 12.0f);
-        float pi = PI_SHORT;
-        float angle = pi * scale;
-        angle = SIXTH_PI_SHORT + (pi - angle);
-        CRect_i_ hand_screen;
-        CRect_i_ hand_texel;
-        hand_texel.x = 88;
-        hand_texel.y = 0;
-        hand_texel.width = 22;
-        hand_texel.height = 40;
-        hand_screen.x = x + 564;
-        hand_screen.y = y + 54;
-        hand_screen.width = 22;
-        hand_screen.height = 40;
         // The hand, turned about its foot as the Georama editor's turned sprite turns it (its corners truncated as retail's were).
-        AddMenuSprite(parent, TexManager.GetTexture("dayclock", -1), hand_screen, hand_texel).turn =
-            ui::node::Turn{.pivot = {12.0f, 40.0f}, .angle = angle, .call = ui::node::TurnCall::Editor};
-        root.Layout();
-        ui::node::RenderCanvas canvas;
-        root.Draw(canvas);
+        static ui::node::GameScreen screen("game:town_clock");
+        screen.Values().Set("position", ui::node::Vec2{static_cast<float>(x), static_cast<float>(y)});
+        screen.Values().Set("time", static_cast<double>(SIXTH_PI_SHORT + (PI_SHORT - PI_SHORT * (2.0f * (NowTime / 12.0f)))));
+        DrawGameScreen(screen);
     }
 }
 

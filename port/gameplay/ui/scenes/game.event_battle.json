@@ -1,0 +1,24 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:event_battle",
+  "root": {
+    "type": "control", "name": "event_battle", "position": [0, 0],
+    "children": [
+      { "type": "control", "name": "bar", "position": [0, 320],
+        "bind": { "visible": "has_bar", "position": "bar" }, "children": [
+          { "type": "color_rect", "name": "back", "box": true, "color": [0, 40, 160, 127.5], "position": [0, 0], "size": [640, 32] },
+          { "type": "color_rect", "name": "mark", "box": true, "color": [255, 255, 255, 63.75], "position": [168, 0], "size": [64, 32] },
+          { "type": "color_rect", "name": "edge", "box": true, "color": [255, 255, 255, 63.75], "position": [192, 0], "size": [16, 32] }
+        ] },
+      { "type": "texture_rect", "name": "plate", "picture": "retail:ebat2", "region": [0, 0, 128, 32], "expand": true, "call": "plain", "position": [256, 224], "size": [128, 32],
+        "bind": { "visible": "has_plate", "rect": "plate", "region": "plate_region" } },
+      { "type": "texture_rect", "name": "button", "picture": "retail:ebat", "region": [0, 0, 32, 32], "expand": true, "call": "plain", "repeat": { "over": "buttons", "max": 64 }, "position": [0, 320], "size": [32, 32],
+        "bind": { "visible": "is_shown", "rect": "place", "region": "cell" } },
+      { "type": "texture_rect", "name": "ok", "picture": "retail:ebat2", "region": [0, 208, 26, 16], "expand": true, "call": "plain", "position": [187, 302], "size": [26, 16],
+        "bind": { "visible": "has_ok", "rect": "ok", "region": "ok_region" } },
+      { "type": "texture_rect", "name": "spark", "picture": "retail:ebat", "region": [32, 96, 32, 32], "expand": true, "call": "plain", "repeat": { "over": "sparks", "max": 8 }, "position": [0, 0], "size": [32, 32],
+        "bind": { "position": "at", "alpha": "alpha" } }
+    ]
+  }
+}

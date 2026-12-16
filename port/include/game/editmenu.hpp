@@ -2,6 +2,12 @@
 
 #include "common.h"
 
+#include <array>
+
+namespace dc::ui::node {
+class ScreenValues;
+}
+
 namespace dc::game {
 
 /**
@@ -85,5 +91,11 @@ void EditMenuMouseUpdate();
  * None of those pages is up: the mouse goes back to the pad's buttons once none of it is held.
  */
 void EditMenuMouseRelease();
+
+/**
+ * The values of the analysis page's bars (game:analysis_bars). Each rises once the one before is two fifths of the way up, `rise` more of its target a
+ * step, from the line at their feet (304 down); each is a row tall for each of its 144 parts, its percentage over it.
+ */
+void SetAnalyzeBars(ui::node::ScreenValues &values, std::array<float, 3> &fills, const std::array<float, 3> &target, const std::array<float, 3> &percent, float rise);
 
 } // namespace dc::game

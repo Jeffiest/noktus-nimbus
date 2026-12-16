@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdlib>
+#include <format>
 #include <print>
 #include <span>
 
@@ -92,12 +94,10 @@ constexpr int ICON_MAX = 6;
 
 float            MenuIconPos[ICON_MAX][2];
 EDIT_MENU_CURSOR EdCur;
-float            AnalyzeFill[3];
+std::array<float, 3> AnalyzeFill;
 
 std::array<s8, ICON_MAX> EditMenuIconID = {13, 10, 11, 5, 4, 6};
 
-CTexture      *Analyze;
-CTexture      *AnaBar;
 int            EdMenuTextureReadEndFlag;
 int            EdMenuTextureBlock;
 u_long128     *EdMenuWorkBuf;
@@ -725,8 +725,6 @@ int EditMenuStart() {
         textures[1].name = reinterpret_cast<char *>(GetPackFile(pack, "editmenu.img", nullptr));
         DeleteEdMenuTextures();
         TexManager.LoadTextureBlockEX(-1, textures.data());
-        Analyze = TexManager.GetTexture("analyzeB", EdMenuTextureBlock);
-        AnaBar = TexManager.GetTexture("anabar", EdMenuTextureBlock);
         PerBoardTex = TexManager.GetTexture("perbrd", EdMenuTextureBlock);
         VillageName = TexManager.GetTexture("vilname", -1);
         VillageBar = TexManager.GetTexture("viltag", -1);
@@ -1051,27 +1049,10 @@ void AnalyzeBackDraw(int alpha, int brightness) {
         AnalyzeBackBlockCnt = 0;
     }
 
-    int x = (AnalyzeBackBlockCnt / 5) - 0x36;
-    int y = 0x3C;
-
-    DrawMenuTree([&](ui::node::Control &parent) {
-        for (int column = 0; column < 0xD; column++, x += 0x36, y = 0x3C) {
-            for (int row = 0; row < 5; row++, y += 0x36) {
-                int bottom = 0x36;
-                int top = 0;
-
-                if (y < 0x50) {
-                    top = 0x50 - y;
-                }
-
-                if (y + 0x36 > 0x130) {
-                    bottom = 0x130 - y;
-                }
-
-                AddMenuSpriteColoured(parent, AnaBar, CRect_i_(x, y + top, 0x36, bottom - top), CRect_i_(0x36, top, 0x36, bottom - top), brightness, brightness, brightness, alpha);
-            }
-        }
-    });
+    static ui::node::GameScreen screen("game:analysis_back");
+    screen.Values().Set("scroll", ui::node::Vec2{static_cast<float>((AnalyzeBackBlockCnt / 5) - 0x36), 0.0f});
+    screen.Values().Set("colour", MenuGrey(brightness, alpha));
+    DrawGameScreen(screen);
 }
 
 /**
@@ -1101,6 +1082,54 @@ float AnalyzeRequestPer() {
 
     return percent;
 }
+
+} // namespace
+
+void SetAnalyzeBars(ui::node::ScreenValues &values, std::array<float, 3> &fills, const std::array<float, 3> &target, const std::array<float, 3> &percent, float rise) {
+    int started = 0;
+
+    for (int bar = 0; bar < 3 && bar == started; bar++) {
+        fills[bar] = std::min(fills[bar] + rise, target[bar]);
+
+        const std::string under = std::format("bars.{}.", bar);
+        const float       fill = fills[bar];
+        const auto        top = static_cast<float>(static_cast<int>(306.0f - fill));
+        values.Set(under + "which", static_cast<double>(bar));
+        values.Set(under + "body", ui::node::Rect2{0.0f, top, 54.0f, static_cast<float>(static_cast<int>(fill))});
+        values.Set(under + "top", ui::node::Rect2{0.0f, top, 54.0f, static_cast<float>(static_cast<int>(std::min(0.08f * fill, 8.0f)))});
+
+        // Its side, a tenth lower. A bar all but empty gives it a row of less than nothing, which retail's call draws the other way up.
+        const float edge = 0.1f * fill;
+        const int   side_top = static_cast<int>(top + edge);
+        const int   side_height = static_cast<int>(static_cast<float>(0x130 - static_cast<int>(top)) - edge);
+        values.Set(under + "has_side", fill > 0.0f);
+        values.Set(under + "is_turned", side_height < 0);
+        values.Set(under + "side", ui::node::Rect2{54.0f, static_cast<float>(side_top + std::min(side_height, 0)), 10.0f, static_cast<float>(std::abs(side_height))});
+
+        auto number = static_cast<int>(100.0f * fill / 144.0f);
+
+        if (percent[bar] < static_cast<float>(number)) {
+            number = static_cast<int>(percent[bar]);
+        }
+
+        // Its percentage over it, the ones first; the sheet has nine digits to a row and the 9 over them.
+        const int digits = GetNumberKeta(number);
+        values.Set(under + "percent", ui::node::Vec2{0.0f, top - 30.0f});
+        values.Set(under + "digits", static_cast<double>(digits));
+        for (int i = 0; i < digits; i++, number /= 10) {
+            const int digit = number % 10;
+            values.Set(std::format("{}digits.{}.strength", under, i), static_cast<double>(MenuAlpha(0x8C))); // A little past opaque, as retail draws them.
+            values.Set(std::format("{}digits.{}.cell", under, i), ui::node::Rect2{digit > 8 ? 0.0f : static_cast<float>(digit * 13), digit > 8 ? 94.0f : 111.0f, 13.0f, 17.0f});
+        }
+
+        if (0.4f * target[bar] <= fill) {
+            started++;
+        }
+        values.Set("bars", static_cast<double>(bar + 1));
+    }
+}
+
+namespace {
 
 /**
  * Draws the analysis page's bars.
@@ -1174,86 +1203,9 @@ int AnalyzeBarDraw() {
         }
     }
 
-    int bars_started = 0;
-    int x = -0x3D;
-
-    DrawMenuTree([&](ui::node::Control &parent) {
-        for (int bar = 0; bar < 3; bar++) {
-            x += 0xB5;
-
-            if (bar != bars_started) {
-                break;
-            }
-
-            AnalyzeFill[bar] += 2.0f + (2.0f * static_cast<float>(ButtonAdd));
-            float goal = target[bar];
-
-            if (goal < AnalyzeFill[bar]) {
-                AnalyzeFill[bar] = goal;
-            }
-
-            float fill = AnalyzeFill[bar];
-            float edge = 0.08f * fill;
-
-            if (8.0f < edge) {
-                edge = 8.0f;
-            }
-
-            auto     top = static_cast<int>(306.0f - fill);
-            CRect_i_ bar_destination;
-            CRect_i_ bar_source;
-            bar_source.x = 0;
-            bar_source.y = (bar * 16) + 8;
-            bar_source.width = 0x36;
-            bar_source.height = 7;
-            auto height = static_cast<int>(fill);
-            bar_destination.x = x;
-            bar_destination.y = top;
-            bar_destination.width = 0x36;
-            bar_destination.height = height;
-            AddMenuSprite(parent, AnaBar, bar_destination, bar_source);
-            AddMenuSprite(parent, AnaBar, CRect_i_(x, top, 0x36, static_cast<int>(edge)), CRect_i_(0, bar * 16, 0x36, 8));
-            edge = 0.1f * AnalyzeFill[bar];
-
-            if (!(AnalyzeFill[bar] <= 0.0f)) {
-                const CRect_i_ side(x + 0x36, static_cast<int>(static_cast<float>(top) + edge), 10, static_cast<int>(static_cast<float>(0x130 - top) - edge));
-                // A bar all but empty gives its side a height of -1, which retail's call draws mirrored; a control has no negative size.
-                if (side.height < 0) {
-                    AddMenuDraw(parent, [side] { DrawMenu2DSprite(AnaBar, side, CRect_i_(0x56, 0x36, 10, 9), 0x80); });
-                } else {
-                    AddMenuSprite(parent, AnaBar, side, CRect_i_(0x56, 0x36, 10, 9));
-                }
-            }
-
-            auto number = static_cast<int>(100.0f * AnalyzeFill[bar] / 144.0f);
-
-            if (percent[bar] < static_cast<float>(number)) {
-                number = static_cast<int>(percent[bar]);
-            }
-
-            int digit_x = x + 0x1B;
-
-            for (int digits = GetNumberKeta(number); digits != 0; digits--, digit_x -= 13) {
-                int digit = number % 10;
-                int u = digit * 13;
-                int v = 0x6F;
-
-                if (digit > 8) {
-                    u = 0;
-                    v = 0x5E;
-                }
-
-                AddMenuSprite(parent, AnaBar, CRect_i_(digit_x, top - 0x1E, 0x10, 0x18), CRect_i_(u, v, 13, 0x11)).modulate.a = MenuAlpha(0x8C);
-                number /= 10;
-            }
-
-            AddMenuSprite(parent, AnaBar, CRect_i_(x + 0x28, top - 0x1E, 0xF, 0x13), CRect_i_(13, 0x5E, 13, 0x11));
-
-            if (0.4f * goal <= AnalyzeFill[bar]) {
-                bars_started++;
-            }
-        }
-    });
+    static ui::node::GameScreen screen("game:analysis_bars");
+    SetAnalyzeBars(screen.Values(), AnalyzeFill, target, percent, 2.0f + (2.0f * static_cast<float>(ButtonAdd)));
+    DrawGameScreen(screen);
 
     if (AnalyzeFill[2] == target[2]) {
         return 1;
@@ -1262,23 +1214,37 @@ int AnalyzeBarDraw() {
     return 0;
 }
 
+/** The analysis page's three headings (game:analysis_headings). */
+ui::node::GameScreen &AnalyzeHeadings() {
+    static ui::node::GameScreen screen("game:analysis_headings");
+    return screen;
+}
+
 /**
  * Gives where the analysis page draws a bar's heading: Collection, Complete, Request.
  */
 ui::Rect AnalyzeHeadingRect(int bar) {
-    return ui::Rect((bar * 0xB5) + 0x56, 0x14a, 0x7E, 0x50);
+    constexpr std::array<const char *, 3> names = {"collection", "complete", "request"};
+    const ui::node::Rect2                 place = AnalyzeHeadings().PlaceOf(std::format("analysis_headings/{}", names[bar]));
+    return {static_cast<int>(place.x), static_cast<int>(place.y), static_cast<int>(place.w), static_cast<int>(place.h)};
 }
 
 /**
  * Draws the analysis page's three bar headings.
  */
-void DrawAnalyzeHeadings() {
-    DrawMenuTree([&](ui::node::Control &parent) {
-        for (int bar = 0; bar < 3; bar++) {
-            const ui::Rect heading = AnalyzeHeadingRect(bar);
-            AddMenuSprite(parent, Analyze, CRect_i_(heading.x, heading.y, heading.w, heading.h), CRect_i_(0x80, bar * 0x50, 0x7E, 0x50));
-        }
-    });
+void DrawAnalyzeHeadings() { DrawGameScreen(AnalyzeHeadings()); }
+
+/**
+ * Draws the line at the bars' feet, as long as it's come so far, and how much of each bar's shadow is over it.
+ */
+void DrawAnalyzeLine(int length, const std::array<int, 3> &shadows) {
+    static ui::node::GameScreen screen("game:analysis_line");
+    screen.Values().Set("line", static_cast<double>(length));
+    for (int bar = 0; bar < 3; bar++) {
+        screen.Values().Set(std::format("shadows.{}.is_shown", bar), shadows[bar] > 0);
+        screen.Values().Set(std::format("shadows.{}.width", bar), static_cast<double>(shadows[bar]));
+    }
+    DrawGameScreen(screen);
 }
 
 /**
@@ -1327,19 +1293,11 @@ void ToAnalyzeEditDraw() {
         done = AnalyzeBarDraw();
     }
 
-    DrawMenuTree([&](ui::node::Control &parent) {
-        AddMenuSprite(parent, AnaBar, CRect_i_(0, 0x130, static_cast<int>(bar), 0x18), CRect_i_(0, 0x36, 0x20, 0x18));
-
-        for (int x = 0x75; static_cast<float>(x) < bar; x += 0xB5) {
-            auto segment_width = static_cast<int>(bar - static_cast<float>(x));
-
-            if (segment_width > 0x3C) {
-                segment_width = 0x3C;
-            }
-
-            AddMenuSprite(parent, AnaBar, CRect_i_(x, 0x130, segment_width, 0xF), CRect_i_(0x20, 0x36, 0x36, 0xF));
-        }
-    });
+    std::array<int, 3> shadows{};
+    for (int i = 0; i < 3; i++) {
+        shadows[i] = std::clamp(static_cast<int>(bar - static_cast<float>(0x75 + i * 0xB5)), 0, 0x3C);
+    }
+    DrawAnalyzeLine(static_cast<int>(bar), shadows);
 
     CalMoveFromMenuIcon();
     EdEffectCt++;
@@ -1369,21 +1327,11 @@ void AnalyzeEditDraw() {
     AnalyzeBackDraw(0x80, 0x40);
     DrawAnalyzeHeadings();
     AnalyzeBarDraw();
-    DrawMenuTree([&](ui::node::Control &parent) {
-        AddMenuSprite(parent, AnaBar, CRect_i_(0, 0x130, 0x280, 0x18), CRect_i_(0, 0x36, 0x20, 0x18));
-
-        for (int bar = 0, x = 0x75; x < 0x280; bar++, x += 0xB5) {
-            int width = 0x280 - x;
-
-            if (width > 0x3C) {
-                width = 0x3C;
-            }
-
-            if (AnalyzeFill[bar] > 0.0f) {
-                AddMenuSprite(parent, AnaBar, CRect_i_(x, 0x130, width, 0xF), CRect_i_(0x20, 0x36, 0x36, 0xF));
-            }
-        }
-    });
+    std::array<int, 3> shadows{};
+    for (int i = 0; i < 3; i++) {
+        shadows[i] = AnalyzeFill[i] > 0.0f ? 0x3C : 0;
+    }
+    DrawAnalyzeLine(0x280, shadows);
 }
 
 /**

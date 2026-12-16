@@ -3,11 +3,16 @@
 #include <libvu0.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdlib>
+#include <format>
 #include <numbers>
+#include <optional>
 #include <print>
+#include <string>
+#include <utility>
 
 #include "camera.hpp"
 #include "camerafollow.hpp"
@@ -199,9 +204,6 @@ int key_mode = 0xFFFF;
 
 void  init_draw_ok();
 void  set_draw_ok(int type, int button);
-void  AddButton(ui::node::Control &parent, int buttons, int x, int y, float scale, int early);
-void  AddButtonSub(ui::node::Control &parent, int x, int y, int texture_x, int texture_y, float scale);
-void  AddDrawOk(ui::node::Control &parent, int x);
 float button_scale(int button);
 
 } // namespace
@@ -695,8 +697,6 @@ void EBDraw() {
     }
 
     setbilinear(0);
-    // The event battle's prompts, drawn as the function leaves, whichever way it does.
-    ScopedMenuTree tree;
 
     int lang = LanguageCode;
 
@@ -707,6 +707,22 @@ void EBDraw() {
     if (EdDebugParamDrawOff != 0) {
         return;
     }
+
+    static ui::node::GameScreen screen("game:event_battle");
+    ui::node::ScreenValues     &values = screen.Values();
+    // A picture of the words' sheet in the middle of the screen: CAUTION, or how it went.
+    const auto set_plate = [&values](const CRect_i_ &texel, bool shown) {
+        const auto size = ui::node::Vec2{static_cast<float>(texel.width), static_cast<float>(texel.height)};
+        values.Set("has_plate", shown && texel.width > 0);
+        values.Set("plate", ui::node::Rect2{static_cast<float>(0x140 - (texel.width >> 1)), static_cast<float>(SCREEN_HALF_HEIGHT - (texel.height >> 1)), size.x, size.y});
+        values.Set("plate_region", ui::node::Rect2{static_cast<float>(texel.x), static_cast<float>(texel.y), size.x, size.y});
+    };
+    values.Set("has_bar", eb_finish_cnt <= 0);
+    values.Set("bar", ui::node::Vec2{0.0f, 320.0f});
+    values.Set("has_plate", false);
+    values.Set("buttons", 0.0);
+    values.Set("has_ok", false);
+    values.Set("sparks", 0.0);
 
     if (eb_finish_cnt > 0) {
         TexManager.ReloadTexture(GetVif1Packet(), 0x2D);
@@ -725,19 +741,11 @@ void EBDraw() {
             texel = EbResult1[lang];
         }
 
-        int left = 0x140 - (texel.width >> 1);
-        int top = SCREEN_HALF_HEIGHT - (texel.height >> 1);
-
-        if (eb_result > 0 || (eb_finish_cnt >> 2) % 2 != 0) {
-            AddMenuSpritePlain(tree.Parent(), tex2, CRect_i_(left, top, texel.width, texel.height), CRect_i_(texel.x, texel.y, texel.width, texel.height), 0x80);
-        }
+        set_plate(texel, eb_result > 0 || (eb_finish_cnt >> 2) % 2 != 0);
+        DrawGameScreen(screen);
 
         return;
     }
-
-    CRect_i_ bar(0, 0xA00, 0x2800, 0x100);
-    CRect_i_ left_edge(0xA80, 0xA00, 0x400, 0x100);
-    CRect_i_ right_edge(0xC00, 0xA00, 0x100, 0x100);
 
     if (ebattle_intro_flag != 0) {
         int caution_lang = LanguageCode;
@@ -748,19 +756,9 @@ void EBDraw() {
 
         Caution = CautionRect[caution_lang];
         TexManager.ReloadTexture(GetVif1Packet(), 0x2D);
-        int shift = draw_rect.x << 4;
-        bar.x += shift;
-        left_edge.x += shift;
-        right_edge.x += shift;
-        AddMenuBox(tree.Parent(), bar, 0, 0x28, 0xA0, 0x40);
-        AddMenuBox(tree.Parent(), left_edge, 0xFF, 0xFF, 0xFF, 0x20);
-        AddMenuBox(tree.Parent(), right_edge, 0xFF, 0xFF, 0xFF, 0x20);
-
-        if ((eb_intro_cnt >> 2) % 2 != 0) {
-            int left = 0x140 - (Caution.width >> 1);
-            int top = SCREEN_HALF_HEIGHT - (Caution.height >> 1);
-            AddMenuSpritePlain(tree.Parent(), tex2, CRect_i_(left, top, Caution.width, Caution.height), CRect_i_(Caution.x, Caution.y, Caution.width, Caution.height), 0x80);
-        }
+        values.Set("bar", ui::node::Vec2{static_cast<float>(draw_rect.x), 320.0f});
+        set_plate(Caution, (eb_intro_cnt >> 2) % 2 != 0);
+        DrawGameScreen(screen);
 
         if (eb_intro_cnt % 8 == 0) {
             SndSePlay(SE_EB_INTRO_TICK, -1, 0);
@@ -774,9 +772,6 @@ void EBDraw() {
     }
 
     TexManager.ReloadTexture(GetVif1Packet(), 0x2D);
-    AddMenuBox(tree.Parent(), bar, 0, 0x28, 0xA0, 0x40);
-    AddMenuBox(tree.Parent(), left_edge, 0xFF, 0xFF, 0xFF, 0x20);
-    AddMenuBox(tree.Parent(), right_edge, 0xFF, 0xFF, 0xFF, 0x20);
     eb_chara->GetMotionInfo(eb_chara->motion_no);
 
     float frame_speed = speed;
@@ -787,8 +782,9 @@ void EBDraw() {
         delta *= frame_speed;
         float position = 200.0f - delta;
         auto  x = static_cast<int>(position);
-        AddButton(tree.Parent(), key->buttons, x, 0x140, button_scale(i), key->highlight);
+        SetEventBattleButton(values, std::format("buttons.{}.", i - eb_key_count), key->buttons, x, button_scale(i), key->highlight != 0);
     }
+    values.Set("buttons", static_cast<double>(std::max(eb_key_num - eb_key_count, 0)));
 
     if (eb_key_count > 0) {
         EB_KEY *key = &eb_key[eb_key_count - 1];
@@ -796,80 +792,49 @@ void EBDraw() {
         delta *= frame_speed;
         float position = 200.0f - delta;
         auto  x = static_cast<int>(position);
-        AddDrawOk(tree.Parent(), x);
+        int lang = LanguageCode;
+
+        if (lang < LANG_JAPANESE || lang >= LANG_COUNT) {
+            lang = LANG_ENGLISH_US;
+        }
+
+        SetEventBattleOk(values, x, ok_draw_cnt, ok_type != 0 ? CoolRect[lang] : OkRect[lang]);
+    }
+    DrawGameScreen(screen);
+}
+
+void SetEventBattleButton(ui::node::ScreenValues &values, const std::string &under, int buttons, int x, float scale, bool early) {
+    // Where a press's picture is in the buttons' sheet: a face button's, or a way of the d-pad's. Down with left or right shows
+    // as that side alone, as retail has it, though the sheet holds both.
+    const auto cell = [&]() -> std::optional<ui::node::Vec2> {
+        if (early) {
+            return ui::node::Vec2{0.0f, 96.0f};
+        }
+        constexpr std::array<std::pair<int, ui::node::Vec2>, 10> cells = {{{PAD_CIRCLE, {0.0f, 0.0f}},
+                                                                           {PAD_TRIANGLE, {32.0f, 0.0f}},
+                                                                           {PAD_SQUARE, {64.0f, 0.0f}},
+                                                                           {PAD_CROSS, {96.0f, 0.0f}},
+                                                                           {PAD_UP | PAD_LEFT, {32.0f, 64.0f}},
+                                                                           {PAD_UP | PAD_RIGHT, {0.0f, 64.0f}},
+                                                                           {PAD_UP, {0.0f, 32.0f}},
+                                                                           {PAD_LEFT, {96.0f, 32.0f}},
+                                                                           {PAD_RIGHT, {64.0f, 32.0f}},
+                                                                           {PAD_DOWN, {32.0f, 32.0f}}}};
+        const auto found = std::ranges::find_if(cells, [&](const auto &one) { return (buttons & one.first) == one.first; });
+        return found != cells.end() ? std::optional(found->second) : std::nullopt;
+    }();
+
+    values.Set(under + "is_shown", cell.has_value() && x >= -0x20 && x <= 0x280);
+    if (cell) {
+        // It grows about its own centre.
+        const int size = static_cast<int>(32.0f * scale);
+        const int grown = (size - 32) >> 1;
+        values.Set(under + "place", ui::node::Rect2{static_cast<float>(x - grown), static_cast<float>(0x140 - grown), static_cast<float>(size), static_cast<float>(size)});
+        values.Set(under + "cell", ui::node::Rect2{cell->x, cell->y, 32.0f, 32.0f});
     }
 }
 
 namespace {
-
-/**
- * Draws one button prompt of the event battle.
- */
-void AddButton(ui::node::Control &parent, int buttons, int x, int y, float scale, int early) {
-    if (x < -0x20) {
-        return;
-    }
-
-    if (x > 0x280) {
-        return;
-    }
-
-    if (early != 0) {
-        AddButtonSub(parent, x, y, 0, 0x60, scale);
-    } else if ((buttons & 0x20) != 0) {
-        AddButtonSub(parent, x, y, 0, 0, scale);
-    } else if ((buttons & 0x10) != 0) {
-        AddButtonSub(parent, x, y, 0x20, 0, scale);
-    } else if ((buttons & 0x80) != 0) {
-        AddButtonSub(parent, x, y, 0x40, 0, scale);
-    } else if ((buttons & 0x40) != 0) {
-        AddButtonSub(parent, x, y, 0x60, 0, scale);
-    } else if ((buttons & 0x1000) != 0) {
-        if ((buttons & 0x8000) != 0) {
-            AddButtonSub(parent, x, y, 0x20, 0x40, scale);
-        } else if ((buttons & 0x2000) != 0) {
-            AddButtonSub(parent, x, y, 0, 0x40, scale);
-        } else {
-            AddButtonSub(parent, x, y, 0, 0x20, scale);
-        }
-    } else if ((buttons & 0x8000) != 0) {
-        AddButtonSub(parent, x, y, 0x60, 0x20, scale);
-    } else if ((buttons & 0x2000) != 0) {
-        AddButtonSub(parent, x, y, 0x40, 0x20, scale);
-    } else if ((buttons & 0x4000) != 0) {
-        if ((buttons & 0x8000) != 0) {
-            AddButtonSub(parent, x, y, 0x60, 0x40, scale);
-        } else if ((buttons & 0x2000) != 0) {
-            AddButtonSub(parent, x, y, 0x40, 0x40, scale);
-        } else {
-            AddButtonSub(parent, x, y, 0x20, 0x20, scale);
-            return;
-        }
-    }
-}
-
-/**
- * Draws one button prompt at a scale.
- */
-void AddButtonSub(ui::node::Control &parent, int x, int y, int texture_x, int texture_y, float scale) {
-    auto     width = static_cast<int>(32.0f * scale);
-    auto     height = static_cast<int>(32.0f * scale);
-    CRect_i_ screen;
-    CRect_i_ texel;
-
-    // The prompt grows about its own centre.
-    x -= (width - 32) >> 1;
-    y -= (height - 32) >> 1;
-    texel.x = texture_x;
-    texel.y = texture_y;
-    texel.width = 32;
-    texel.height = 32;
-    screen.x = x;
-    screen.y = y;
-    screen.width = width;
-    screen.height = height;
-    AddMenuSpritePlain(parent, tex, screen, texel, 0x80);
-}
 
 /**
  * Clears the enemy-battle confirmation effect.
@@ -898,12 +863,7 @@ void draw_ok_loop() {
     }
 }
 
-namespace {
-
-/**
- * Draws the success flash after a button is pressed in time.
- */
-void AddDrawOk(ui::node::Control &parent, int x) {
+void SetEventBattleOk(ui::node::ScreenValues &values, int x, int left, const CRect_i_ &word) {
     // clang-format off
     static sceVu0FVECTOR dir[8] = {
         {1.0f, 0.0f, 0.0f, 0.0f},   {-1.0f, 0.0f, 0.0f, 0.0f},
@@ -913,58 +873,36 @@ void AddDrawOk(ui::node::Control &parent, int x) {
     };
     // clang-format on
 
-    if (ok_draw_cnt <= 0) {
+    values.Set("has_ok", left > 0 && (left / 3) % 2 != 0);
+    values.Set("sparks", 0.0);
+
+    if (left <= 0) {
         return;
     }
 
-    CRect_i_ success_texel(0, 0xD0, 0x1A, 0x10);
-    CRect_i_ cool_texel(0, 0xE0, 0x32, 0x10);
-    int      lang = LanguageCode;
+    // OK or COOL, its foot at 318 down, over the mark the buttons are pressed at.
+    const auto size = ui::node::Vec2{static_cast<float>(word.width), static_cast<float>(word.height)};
+    values.Set("ok", ui::node::Rect2{static_cast<float>(200 - (word.width >> 1)), static_cast<float>(318 - word.height), size.x, size.y});
+    values.Set("ok_region", ui::node::Rect2{static_cast<float>(word.x), static_cast<float>(word.y), size.x, size.y});
 
-    if (lang < LANG_JAPANESE || lang >= LANG_COUNT) {
-        lang = LANG_ENGLISH_US;
-    }
-
-    success_texel = OkRect[lang];
-    cool_texel = CoolRect[lang];
-    CRect_i_      spark_texel(0x20, 0x60, 0x20, 0x20);
-    sceVu0FVECTOR offset;
-    CRect_i_     *texel = &success_texel;
-
-    if (ok_type != 0) {
-        texel = &cool_texel;
-    }
-
-    if ((ok_draw_cnt / 3) % 2 != 0) {
-        int      width = texel->width;
-        int      left = 200 - (width >> 1);
-        int      height = texel->height;
-        int      top = 318 - height;
-        CRect_i_ result_screen(left, top, width, height);
-
-        AddMenuSpritePlain(parent, tex2, result_screen, CRect_i_(texel->x, texel->y, result_screen.width, result_screen.height), 0x80);
-    }
-
-    texel = &spark_texel;
-    int spark_x = x + 0x18;
+    // The sparks flying off the button, the dimmer the further.
+    const int alpha = 0x80 - static_cast<int>(static_cast<float>(30 - left * 2) * 128.0 / 30.0);
+    int       spark = 0;
 
     for (auto &direction : dir) {
+        sceVu0FVECTOR offset;
         sceVu0Normalize(direction, direction);
-        sceVu0ScaleVector(offset, direction, 2.0f * static_cast<float>(30 - ok_draw_cnt));
-        int width = texel->width;
-        int half = width >> 1;
-        int left = spark_x + static_cast<int>(offset[0]) - half;
-        int bottom = static_cast<int>(offset[1]) + 0x160;
-        int height = texel->height;
-        int top = bottom - height - 2;
-        int alpha = 0x80 - static_cast<int>(static_cast<float>(30 - ok_draw_cnt * 2) * 128.0 / 30.0);
+        sceVu0ScaleVector(offset, direction, 2.0f * static_cast<float>(30 - left));
 
-        if (alpha > 0) {
-            CRect_i_ screen(left, top, width, height);
-            AddMenuSpritePlain(parent, tex, screen, spark_texel, static_cast<unsigned char>(alpha));
-        }
+        const std::string under = std::format("sparks.{}.", spark++);
+        values.Set(under + "at", ui::node::Vec2{static_cast<float>(x + 0x18 + static_cast<int>(offset[0]) - 16), static_cast<float>(static_cast<int>(offset[1]) + 0x160 - 32 - 2)});
+        values.Set(under + "alpha", static_cast<double>(MenuAlpha(static_cast<unsigned char>(alpha))));
     }
+
+    values.Set("sparks", alpha > 0 ? 8.0 : 0.0);
 }
+
+namespace {
 
 /**
  * Gives the scale a button prompt draws at while it flashes.

@@ -162,24 +162,28 @@ Vec2 TextureRect::MinimumSize() const {
 
 namespace {
 
-// A region of a picture again and again over a rectangle, from its top left: those near enough the screen to be seen on any window. A region smaller than
+// A region of a picture again and again over a rectangle, from its top left: those near enough the screen to be seen on a window twice as wide as the widest at the smallest Interface Size. A region smaller than
 // the smallest tile (a pack's mistake: there's no end of them in a screen) isn't tiled but stretched over all of it.
 std::vector<Canvas::Tile> Tiled(const Rect2 &rect, const Rect2 &source, const Color &color) {
     if (source.w < TextureRect::kSmallestTile || source.h < TextureRect::kSmallestTile) {
         return {{rect, source, color}};
     }
-    // Along one side: the first tile that reaches the screen's near edge and how many there are to its far one, a screen's width of room either side.
+    // Along one side: the first tile that reaches the screen's near edge and how many there are to its far one, with room either side.
     struct Run {
         int first;
         int end;
     };
-    constexpr float kRoom = 640.0f;
-    const auto      run = [](float start, float length, float tile) {
+    const auto run = [](float start, float length, float tile, float screen, float room) {
         const auto count = [tile](float span) { return static_cast<int>(std::ceil(std::clamp(span, 0.0f, 1.0e7f) / tile)); };
-        return Run{.first = std::max(count(-kRoom - start) - 1, 0), .end = count(std::min(length, 2.0f * kRoom - start))};
+        return Run{.first = std::max(count(-room - start) - 1, 0), .end = count(std::min(length, screen + room - start))};
     };
-    const Run                 across = run(rect.x, rect.w, source.w);
-    const Run                 down = run(rect.y, rect.h, source.h);
+    const Run                 across = run(rect.x, rect.w, source.w, 640.0f, 1600.0f);
+    const Run                 down = run(rect.y, rect.h, source.h, 480.0f, 480.0f);
+    // More than a whole window's worth of the smallest tiles is a pack's mistake too.
+    constexpr long long kMostTiles = 60000;
+    if (static_cast<long long>(std::max(across.end - across.first, 0)) * std::max(down.end - down.first, 0) > kMostTiles) {
+        return {{rect, source, color}};
+    }
     std::vector<Canvas::Tile> tiles;
     for (int row = down.first; row < down.end; row++) {
         for (int column = across.first; column < across.end; column++) {

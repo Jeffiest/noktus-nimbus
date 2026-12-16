@@ -634,7 +634,7 @@
           "maxItems": 4
         },
         "stretch": {
-          "description": "How a texture rect's picture fills it: stretched, at its own size (top left or in the middle), as large as fits, or tiled from the top left.",
+          "description": "How a texture rect's picture fills it: stretched, at its own size (top left or in the middle), as large as fits, or tiled from the top left (a region at least 4 texels each way).",
           "enum": [
             "scale",
             "keep",
@@ -812,7 +812,7 @@
           "$ref": "#/$defs/ui_actions"
         },
         "bind": {
-          "description": "Properties kept to values the screen showing it publishes, by name (Builder::BindOne): visible, position, rect, width, alpha, modulate, draw (the game's own drawing at its place); region, picture, frame, rows, flip_h, flip_v, fade (how much shows along its top edge and its bottom one, 0 to 1), angle (of one with a turn) on a texture_rect; tiles on a tile_map (which tile stands in each cell, the screen's to say); number, picture, frame, rows on a sprite_number; color on a color_rect, left and right (its sides' colours) on one with a shade; text on a label or a caption title; text and brightness on a plate button or stone banner, lit on a plate button. One with no value keeps what the document gives it.",
+          "description": "Properties kept to values the screen showing it publishes, by name (Builder::BindOne): visible, position, rect, width, alpha, modulate, draw (the game's own drawing at its place); region, picture, frame, rows, flip_h, flip_v, fade (how much shows along its top edge and its bottom one, 0 to 1), angle and pivot (of one with a turn) on a texture_rect; tiles on a tile_map (which tile stands in each cell, the screen's to say); number, picture, frame, rows on a sprite_number; color on a color_rect, left and right (its sides' colours) on one with a shade; text on a label or a caption title; text and brightness on a plate button or stone banner, lit on a plate button. One with no value keeps what the document gives it.",
           "type": "object",
           "propertyNames": {
             "enum": [
@@ -831,6 +831,7 @@
               "flip_v",
               "fade",
               "angle",
+              "pivot",
               "tiles",
               "number",
               "color",
@@ -940,6 +941,30 @@
               "required": [
                 "top",
                 "bottom"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "description": "Four corners' colours, and which diagonal a picture's two triangles meet along: rising, from bottom left to top right, or falling.",
+              "type": "object",
+              "properties": {
+                "corners": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/ui_color"
+                  },
+                  "minItems": 4,
+                  "maxItems": 4
+                },
+                "diagonal": {
+                  "enum": [
+                    "rising",
+                    "falling"
+                  ]
+                }
+              },
+              "required": [
+                "corners"
               ],
               "additionalProperties": false
             }

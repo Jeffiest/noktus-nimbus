@@ -1532,7 +1532,7 @@ UI_DEFS = {
                     "line_spacing": {"type": "number"},
                     "picture": {"$ref": "#/$defs/ui_picture"},
                     "region": _numbers(4, "The picture's region, x, y, width, height in texels."),
-                    "stretch": {"description": "How a texture rect's picture fills it: stretched, at its own size (top left or in the middle), as large as fits, or tiled from the top left.",
+                    "stretch": {"description": "How a texture rect's picture fills it: stretched, at its own size (top left or in the middle), as large as fits, or tiled from the top left (a region at least 4 texels each way).",
                                 "enum": ["scale", "keep", "keep_centered", "keep_aspect_centered", "tile"]},
                     "turn": {"description": "A texture rect's picture turned about a point of it, from its top left, by an angle in radians, through one of retail's turned sprites; not with a call or a shade.",
                              "type": "object",
@@ -1563,10 +1563,10 @@ UI_DEFS = {
                     "disabled": {"type": "boolean"},
                     "on_pressed": {"$ref": "#/$defs/ui_actions"},
                     "bind": {"description": "Properties kept to values the screen showing it publishes, by name (Builder::BindOne): visible, position, rect, width, alpha, "
-                                            "modulate, draw (the game's own drawing at its place); region, picture, frame, rows, flip_h, flip_v, fade (how much shows along its top edge and its bottom one, 0 to 1), angle (of one with a turn) on a texture_rect; tiles on a tile_map (which tile stands in each cell, the screen's to say); number, picture, frame, rows "
+                                            "modulate, draw (the game's own drawing at its place); region, picture, frame, rows, flip_h, flip_v, fade (how much shows along its top edge and its bottom one, 0 to 1), angle and pivot (of one with a turn) on a texture_rect; tiles on a tile_map (which tile stands in each cell, the screen's to say); number, picture, frame, rows "
                                             "on a sprite_number; color on a color_rect, left and right (its sides' colours) on one with a shade; text on a label or a caption title; text and brightness on a plate button or stone banner, lit on a plate button. One with no value keeps what the document gives it.",
                              "type": "object",
-                             "propertyNames": {"enum": ["visible", "position", "rect", "width", "alpha", "modulate", "draw", "region", "picture", "frame", "rows", "flip_h", "flip_v", "fade", "angle", "tiles", "number", "color", "left", "right", "text", "brightness", "lit"]},
+                             "propertyNames": {"enum": ["visible", "position", "rect", "width", "alpha", "modulate", "draw", "region", "picture", "frame", "rows", "flip_h", "flip_v", "fade", "angle", "pivot", "tiles", "number", "color", "left", "right", "text", "brightness", "lit"]},
                              "additionalProperties": {"type": "string", "minLength": 1}},
                     "repeat": {"description": "Built max times, the i-th step times i from the first, its values under <over>.<i>.; as many shown as the value over says "
                                               "(Builder::Repeat).",
@@ -1583,7 +1583,10 @@ UI_DEFS = {
                               "anyOf": [{"type": "array", "items": {"$ref": "#/$defs/ui_color"}, "minItems": 2, "maxItems": 2},
                                         {"type": "array", "items": {"$ref": "#/$defs/ui_color"}, "minItems": 4, "maxItems": 4},
                                         {"type": "object", "properties": {"top": {"$ref": "#/$defs/ui_color"}, "bottom": {"$ref": "#/$defs/ui_color"}},
-                                         "required": ["top", "bottom"], "additionalProperties": False}]},
+                                         "required": ["top", "bottom"], "additionalProperties": False},
+                                        {"description": "Four corners' colours, and which diagonal a picture's two triangles meet along: rising, from bottom left to top right, or falling.",
+                                         "type": "object", "properties": {"corners": {"type": "array", "items": {"$ref": "#/$defs/ui_color"}, "minItems": 4, "maxItems": 4}, "diagonal": {"enum": ["rising", "falling"]}},
+                                         "required": ["corners"], "additionalProperties": False}]},
                     "box": {"description": "A color rect filled through retail's fill box, as its menus' fades are (Canvas::DrawRectBox), at whole pixels.", "type": "boolean"},
                     "frame_step": _numbers(2, "A strip of pictures: how far, in texels, a texture rect's region, or a sprite number's 0, moves for each frame."),
                     "frame": {"description": "How many frame_steps a texture rect's region, or a sprite number's 0, is moved by.", "type": "integer"},

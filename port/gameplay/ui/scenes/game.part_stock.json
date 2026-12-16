@@ -1,0 +1,15 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:part_stock",
+  "root": {
+    "type": "control", "name": "part_stock", "position": [0, 0],
+    "children": [
+      { "type": "color_rect", "name": "border", "box": true, "color": [20, 20, 20], "position": [498, 383], "size": [104, 14] },
+      { "type": "color_rect", "name": "trough", "box": true, "color": [100, 100, 100], "position": [500, 385], "size": [100, 10] },
+      { "type": "color_rect", "name": "left", "box": true, "color": [180, 100, 40], "position": [500, 385], "size": [100, 10],
+        "bind": { "width": "left" } },
+      { "type": "scene", "name": "count", "scene": "game:build_count", "values": "count", "position": [500, 385] }
+    ]
+  }
+}

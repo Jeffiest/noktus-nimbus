@@ -1,0 +1,12 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:part_plate",
+  "root": {
+    "type": "control", "name": "part_plate", "position": [0, 0],
+    "children": [
+      { "type": "texture_rect", "name": "plate", "picture": "retail:pnplate", "region": [0, 0, 220, 48], "expand": true, "call": "plain", "frame_step": [0, 48], "modulate": [255, 255, 255, 191.25], "position": [320, 240], "size": [220, 48],
+        "bind": { "frame": "few" } }
+    ]
+  }
+}

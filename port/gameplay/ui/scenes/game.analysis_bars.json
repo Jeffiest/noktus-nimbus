@@ -1,0 +1,24 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:analysis_bars",
+  "root": {
+    "type": "control", "name": "analysis_bars", "position": [0, 0],
+    "children": [
+      { "type": "control", "name": "bar", "repeat": { "over": "bars", "max": 3, "step": [181, 0] }, "position": [120, 0], "children": [
+          { "type": "texture_rect", "name": "body", "picture": "retail:anabar", "region": [0, 8, 54, 7], "expand": true, "frame_step": [0, 16], "position": [0, 160], "size": [54, 144],
+            "bind": { "rect": "body", "frame": "which" } },
+          { "type": "texture_rect", "name": "top", "picture": "retail:anabar", "region": [0, 0, 54, 8], "expand": true, "frame_step": [0, 16], "position": [0, 160], "size": [54, 8],
+            "bind": { "rect": "top", "frame": "which" } },
+          { "type": "texture_rect", "name": "side", "picture": "retail:anabar", "region": [86, 54, 10, 9], "expand": true, "position": [54, 160], "size": [10, 144],
+            "bind": { "visible": "has_side", "rect": "side", "flip_v": "is_turned" } },
+          { "type": "control", "name": "percent", "position": [0, 130],
+            "bind": { "position": "percent" }, "children": [
+              { "type": "texture_rect", "name": "digit", "picture": "retail:anabar", "region": [0, 111, 13, 17], "expand": true, "repeat": { "over": "digits", "max": 3, "step": [-13, 0] }, "position": [27, 0], "size": [16, 24],
+                "bind": { "region": "cell", "alpha": "strength" } },
+              { "type": "texture_rect", "name": "sign", "picture": "retail:anabar", "region": [13, 94, 13, 17], "expand": true, "position": [40, 0], "size": [15, 19] }
+            ] }
+        ] }
+    ]
+  }
+}

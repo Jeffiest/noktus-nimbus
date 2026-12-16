@@ -607,6 +607,18 @@ struct Builder {
 
     // The colours a piece shades between: [left, right], {"top": ..., "bottom": ...}, or its corners', [top left, top right, bottom left, bottom right].
     static Corners ShadeAt(const Json &value, const std::string &where) {
+        if (value.is_object() && value.contains("corners")) {
+            native_config::NoteUnknown(value, {"corners", "diagonal"}, where + ".");
+            const Json &corners = value["corners"];
+            if (!corners.is_array() || corners.size() != 4) {
+                Fail(where + ".corners", "is not four corners' colours");
+            }
+            Corners shade = ShadeAt(corners, where + ".corners");
+            if (const Json *diagonal = Optional(value, "diagonal")) {
+                shade.diagonal = Named<Diagonal>(*diagonal, where + ".diagonal", {{"rising", Diagonal::Rising}, {"falling", Diagonal::Falling}});
+            }
+            return shade;
+        }
         if (value.is_object()) {
             native_config::NoteUnknown(value, {"top", "bottom"}, where + ".");
             return Corners::Vertical(ColorAt(Member(value, "top", where), where + ".top"), ColorAt(Member(value, "bottom", where), where + ".bottom"));
@@ -789,6 +801,9 @@ struct Builder {
                     if (Optional(node, other) != nullptr) {
                         Fail(where + ".shade", std::format("is drawn in place of the {} given too", other));
                     }
+                }
+                if (shade->is_object() && shade->contains("diagonal")) {
+                    Fail(where + ".shade.diagonal", "is a picture's shade's: a fill has no triangles to choose");
                 }
                 fill->shade = ShadeAt(*shade, where + ".shade");
             }
@@ -1086,6 +1101,11 @@ struct Builder {
                 Fail(where, "is a turned picture's angle, and the document gives no turn");
             }
             Keep<double>(name, static_cast<double>(picture->turn->angle), [picture](double angle) { picture->turn->angle = static_cast<float>(angle); });
+        } else if (picture != nullptr && property == "pivot") {
+            if (!picture->turn) {
+                Fail(where, "is a turned picture's pivot, and the document gives no turn");
+            }
+            Keep<Vec2>(name, picture->turn->pivot, [picture](Vec2 pivot) { picture->turn->pivot = pivot; });
         } else if (auto *map = dynamic_cast<TileMap *>(c); map != nullptr && property == "tiles") {
             if (binds != nullptr) {
                 binds->Add([name, map](const ScreenValues &values) {

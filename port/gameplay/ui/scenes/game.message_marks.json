@@ -1,0 +1,21 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:message_marks",
+  "root": {
+    "type": "control", "name": "message_marks", "position": [0, 0],
+    "bind": { "alpha": "alpha" },
+    "children": [
+      { "type": "texture_rect", "name": "more", "picture": "retail:syst04", "region": [0, 0, 16, 16], "expand": true, "call": "plain", "position": [0, 0], "size": [16, 16],
+        "bind": { "visible": "has_more", "position": "more" } },
+      { "type": "texture_rect", "name": "end", "picture": "retail:syst04", "region": [0, 0, 16, 16], "expand": true, "call": "plain", "position": [0, 0], "size": [16, 16],
+        "bind": { "visible": "is_end", "position": "more" } },
+      { "type": "texture_rect", "name": "above", "picture": "retail:syst04", "region": [0, 0, 16, 16], "expand": true, "call": "plain", "flip": ["v"], "position": [0, 0], "size": [16, 16],
+        "bind": { "visible": "has_above", "position": "above" } },
+      { "type": "texture_rect", "name": "below", "picture": "retail:syst04", "region": [0, 0, 16, 16], "expand": true, "call": "plain", "position": [0, 0], "size": [16, 16],
+        "bind": { "visible": "has_below", "position": "more" } },
+      { "type": "texture_rect", "name": "hand", "picture": "retail:gaiji", "region": [96, 96, 32, 32], "expand": true, "call": "plain", "position": [0, 0], "size": [32, 32],
+        "bind": { "visible": "has_hand", "position": "hand" } }
+    ]
+  }
+}

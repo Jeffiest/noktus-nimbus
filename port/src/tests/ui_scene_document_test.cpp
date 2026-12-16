@@ -376,6 +376,12 @@ TEST(UiSceneDocument, PartsAndBindsThatCannotBeUsedSayWhere) {
               "root.stretch: tiles the picture, which flip isn't for");
     EXPECT_EQ(refused(R"({"id": "t:p35", "root": {"type": "texture_rect", "picture": "retail:x", "region": [0, 0, 1, 16], "stretch": "tile"}})"),
               "root.stretch: tiles a region less than 4 texels across or down");
+    EXPECT_EQ(refused(R"({"id": "t:p36", "root": {"type": "color_rect", "shade": {"corners": [[1, 2, 3], [1, 2, 3], [1, 2, 3], [1, 2, 3]], "diagonal": "falling"}}})"),
+              "root.shade.diagonal: is a picture's shade's: a fill has no triangles to choose");
+    EXPECT_EQ(refused(R"({"id": "t:p37", "root": {"type": "texture_rect", "picture": "retail:x", "shade": {"corners": [[1, 2, 3]]}}})"),
+              "root.shade.corners: is not four corners' colours");
+    EXPECT_EQ(refused(R"({"id": "t:p38", "root": {"type": "texture_rect", "picture": "retail:x", "bind": {"pivot": "p"}}})"),
+              "root.bind.pivot: is a turned picture's pivot, and the document gives no turn");
     EXPECT_EQ(refused(R"({"id": "t:p34", "root": {"type": "texture_rect", "picture": "retail:x", "stretch": "tile", "bind": {"rows": "r"}}})"),
               "root.bind.rows: isn't for a picture that tiles");
     EXPECT_EQ(refused(R"({"id": "t:p32", "root": {"type": "tile_map", "picture": "retail:x"}})"), "root: no region");
