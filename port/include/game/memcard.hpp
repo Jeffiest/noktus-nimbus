@@ -5,6 +5,12 @@
 #include "menu_draw.hpp"
 #include "menuetc.hpp"
 
+namespace dc::ui::node {
+class GameScreen;
+struct Rect2;
+struct Vec2;
+} // namespace dc::ui::node
+
 namespace dc::game {
 
 /**
@@ -250,9 +256,14 @@ int GetMsgLengthMenu(ClsMes *mes, int mes_no);
 int GetAtraMsgNo(int map_no, int element);
 
 /**
- * Draws how many of a georama part have been built, over its total.
+ * The Georama parts' page (game:georama_parts).
  */
-void DrawAtraBuildNum(EDITPARTS_INFO *info, int x, int y, int alpha);
+ui::node::GameScreen &GeoramaPartsScreen();
+
+/**
+ * Where the page's hand stands for a slot of the list's part or a cell of the board (mode, an ATORA_SIDE), and what its frame stands round.
+ */
+ui::node::Vec2 GeoramaPartsCursor(int mode, int cursor, ui::node::Rect2 &frame);
 
 
 /**
@@ -407,26 +418,6 @@ extern CTexture *ItemIcon;
  * The texture of the weapon icons.
  */
 extern CTexture *WepIcon;
-
-/**
- * The texture that the georama board's plates, gauges and frames draw from.
- */
-extern CTexture *Sozai;
-
-/**
- * The texture of a chip socket whose chip has been placed.
- */
-extern CTexture *HoleGold;
-
-/**
- * The texture of an empty chip socket.
- */
-extern CTexture *HoleGray;
-
-/**
- * The texture of the seal a completed georama shows.
- */
-extern CTexture *CompleteTex;
 
 /**
  * The texture of the icons of chips that stand for objects.

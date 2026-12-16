@@ -470,9 +470,6 @@ void AlliesMouse(const MenuPointerTake &take) {
     }
 }
 
-// The board the Georama parts' page draws at (340, 120).
-const Rect kItemBoard = {355, 124, 555, 284};
-
 // A place in the item menu's scene, which says where each thing the pointer can be over is: what its cursor frames, and more.
 Rect ItemPlace(std::string_view path) { return RectOf(ItemMenuScreen().PlaceOf(std::format("item_menu/{}", path))); }
 
@@ -672,14 +669,15 @@ EDITPARTS_INFO *AtlaPartsInfo(int index) {
     return nullptr;
 }
 
-// Where the game's brackets stand for the part (cursor 0) and each chip (1 to 6).
+// A place in the Georama parts' page's scene.
+Rect AtlaPlace(std::string_view path) { return RectOf(GeoramaPartsScreen().PlaceOf(std::format("georama_parts/{}", path))); }
+
+// Where the page's brackets stand for the part (cursor 0) and each chip (1 to 6), a little over each chip's.
 Rect AtlaPartCell(int cursor) {
-    if (cursor == 0) {
-        return Rect{79, 147, 165, 233};
-    }
-    int x = ((cursor + 2) % 3) * 0x2C + 0x92 + 24;
-    int y = (cursor < 4 ? 167 : 210) - 19;
-    return Rect{x - 4, y - 4, x + 40, y + 40};
+    node::Rect2 frame;
+    GeoramaPartsCursor(ATORA_SIDE_BOARD, cursor, frame);
+    const Rect at = RectOf(frame);
+    return cursor == 0 ? at : Rect{at.left - 4, at.top - 4, at.right + 4, at.bottom + 4};
 }
 
 void AtlaMouse(const MenuPointerTake &take) {
@@ -695,10 +693,11 @@ void AtlaMouse(const MenuPointerTake &take) {
     MENU_ATORA_SEL &sel = MenuAtoraSel;
     int             mode = -1;
     int             cursor = -1;
+    const Rect      board = AtlaPlace("board/georama_board/cell_area");
 
-    if (kItemBoard.Contains(x, y)) {
-        int column = static_cast<int>((x - kItemBoard.left) / 40);
-        int row = static_cast<int>((y - kItemBoard.top) / 40);
+    if (board.Contains(x, y)) {
+        int column = static_cast<int>((x - board.left) / 40);
+        int row = static_cast<int>((y - board.top) / 40);
         mode = ATORA_SIDE_CHIP_LIST;
         cursor = (sel.board.top_row + row) * 5 + column;
         if (cursor >= PersonalRetMax(sel.board.page)) {
@@ -725,7 +724,7 @@ void AtlaMouse(const MenuPointerTake &take) {
     }
     if (take.wheel != 0.0f) {
         bool forward = take.wheel < 0.0f;
-        if (kItemBoard.Contains(x, y)) {
+        if (board.Contains(x, y)) {
             BoardWheel(take, sel.board, PersonalRetMax(sel.board.page), sel.mode == ATORA_SIDE_CHIP_LIST);
         } else {
             if (sel.mode == ATORA_SIDE_BOARD) {
@@ -747,8 +746,8 @@ void AtlaMouse(const MenuPointerTake &take) {
             MenuPointerPress(kInputCross);
         } else if (GetAtoraMaxVillage() - 3 > 0) {
             // The arrows over the board turn to the next town's parts.
-            Rect left = {0x146 - 4, 62, 0x146 + 30, 94};
-            Rect right = {0x20C - 4, 62, 0x20C + 30, 94};
+            const Rect left = AtlaPlace("left_arrow_area");
+            const Rect right = AtlaPlace("right_arrow_area");
             if (left.Contains(x, y)) {
                 MenuPointerPress(kInputL1);
             } else if (right.Contains(x, y)) {

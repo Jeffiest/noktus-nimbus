@@ -149,10 +149,18 @@ void AddPersonalBoardScrollBar(ui::node::Control &parent, int count, int x, int 
 void AddPersonalBoardIcons(ui::node::Control &parent, int page, int count, int x, int y, int top, int bottom, int alpha);
 void AddPersonalBoardCount(ui::node::Control &parent, int num, int x, int y, CTexture *texture, int alpha);
 
-/** A Georama part's element on a board, over its shadow, cut at top and bottom (retail's DrawAtoraParts). */
-void AddAtoraParts(ui::node::Control &parent, int x, int y, int tip_no, int top, int bottom, int alpha);
+/**
+ * The values of the Georama parts' page's parts, each at `under` in a screen's: an element's icon at y on the screen (game:element_icon; false for
+ * none, or one outside top and bottom, which cut it); how many of a part are built of how many there are (game:build_count); a part of the list,
+ * standing at x and y on the screen (game:georama_part; false for none, or one off the screen), which steps the parts' bobs; and the board of elements
+ * at x and y, its first row at row_y (game:georama_board), which eases its bar a tick.
+ */
+bool SetElementIcon(ui::node::ScreenValues &values, const std::string &under, int tip_no, int y, int top, int bottom, int alpha);
+void SetBuildCount(ui::node::ScreenValues &values, const std::string &under, const EDITPARTS_INFO &info, int alpha);
+bool SetGeoramaPart(ui::node::ScreenValues &values, const std::string &under, int x, int y, int parts_index, int alpha);
+void SetGeoramaBoard(ui::node::ScreenValues &values, const std::string &under, int x, int y, int row_y, int page, bool has_elements, int alpha);
 
-/** A Georama part's count against its stock, in the board's digits (DrawAtraBuildNum). */
+/** A part's count in a tree (the town's, for the part in hand). */
 void AddAtraBuildNum(ui::node::Control &parent, EDITPARTS_INFO *info, int x, int y, int alpha);
 
 /**

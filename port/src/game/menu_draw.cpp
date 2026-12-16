@@ -2216,21 +2216,26 @@ void SetBoardIcons(node::ScreenValues &values, const std::string &under, int lef
     values.Set(under + "rows", static_cast<double>(shown));
 }
 
-// A village page's elements, its first at x and y.
-void AddAtoraIcons(node::Control &parent, int x, int y, int top, int bottom, int alpha) {
-    const int left = x + 2;
-    int       draw_x = left;
-    int       draw_y = y;
+// The values of a village page's elements (game:georama_board's) at `under` in a screen's, the first row at y on the screen: five to a row, 40 apart,
+// only the rows that reach between top and bottom.
+void SetBoardElements(node::ScreenValues &values, const std::string &under, int left, int above, int x, int y, int top, int bottom, int alpha) {
+    int first = 0;
+    while (first < 24 && y + first * 40 < top - 35) {
+        first++;
+    }
 
-    for (int i = 0; i < 120; i++) {
-        AddAtoraParts(parent, draw_x, draw_y, PerBoardPt->atla_elements[i], top, bottom - 4, alpha);
-        draw_x += 0x28;
-
-        if (i % 5 == 4) {
-            draw_x = left;
-            draw_y += 0x28;
+    int shown = 0;
+    for (int row = first; row < 24 && y + row * 40 < bottom && shown < 6; row++, shown++) {
+        const std::string at = std::format("{}rows.{}.cells", under, shown);
+        values.Set(at, 5.0);
+        for (int i = 0; i < 5; i++) {
+            const std::string cell = std::format("{}.{}.", at, i);
+            values.Set(cell + "has_icon", SetElementIcon(values, cell + "icon.", PerBoardPt->atla_elements[row * 5 + i], y + row * 40, top, bottom, alpha));
         }
     }
+
+    values.Set(under + "rows", static_cast<double>(shown));
+    values.Set(under + "elements", node::Vec2{static_cast<float>(x - left), static_cast<float>(y + first * 40 - above)});
 }
 
 } // namespace
@@ -2285,7 +2290,7 @@ void AddItemTabs(node::Control &parent, int tag, int x, int y, CTexture *texture
 
 // The Georama parts' tabs, one a village reached, in the order retail lays them over one another: up to the page's own, then down to it from
 // the last, the board's edge, the page's own over it, and the village's name.
-void AddVillageTabs(node::Control &parent, int tag, int x, int y, int alpha) {
+void SetVillageTabs(node::ScreenValues &values, const std::string &under, int tag, int x, int y, int alpha) {
     std::array<int, 7> behind{};
     std::size_t        count = 0;
     bool               found = false;
@@ -2308,25 +2313,20 @@ void AddVillageTabs(node::Control &parent, int tag, int x, int y, int alpha) {
         behind[count++] = village - 3;
     }
 
-    static node::GameScreen screen("game:village_tabs");
-    AddMenuReload(parent, VillageBar->block);
-    AddGameScreen(parent, screen, [=](node::ScreenValues &values) {
-        static const std::array<std::string, 7> kTabs = {"tabs.0.", "tabs.1.", "tabs.2.", "tabs.3.", "tabs.4.", "tabs.5.", "tabs.6."};
-        const auto set_tab = [&](const std::string &under, int index) {
-            values.Set(under + "sheet", node::GamePicture(VillageBar));
-            values.Set(under + "place", node::Vec2{static_cast<float>(index * 0x1A), 0.0f});
-            values.Set(under + "cell", node::Rect2{static_cast<float>((index % 2) * 0x60), static_cast<float>((index >> 1) * 0x30), 96.0f, 48.0f});
-        };
-        SetBoardPart(values, "", x, y, VillageBar, alpha);
-        values.Set("names", node::GamePicture(VillageName));
-        values.Set("tabs", static_cast<double>(count));
-        for (std::size_t i = 0; i < count; i++) {
-            set_tab(kTabs[i], behind[i]);
-        }
-        values.Set("found", found);
-        set_tab("own.", tag - 3);
-        values.Set("village", static_cast<double>(tag - 3));
-    });
+    const auto set_tab = [&](const std::string &at, int index) {
+        values.Set(at + "sheet", node::GamePicture(VillageBar));
+        values.Set(at + "place", node::Vec2{static_cast<float>(index * 0x1A), 0.0f});
+        values.Set(at + "cell", node::Rect2{static_cast<float>((index % 2) * 0x60), static_cast<float>((index >> 1) * 0x30), 96.0f, 48.0f});
+    };
+    SetBoardPart(values, under, x, y, VillageBar, alpha);
+    values.Set(under + "names", node::GamePicture(VillageName));
+    values.Set(under + "tabs", static_cast<double>(count));
+    for (std::size_t i = 0; i < count; i++) {
+        set_tab(std::format("{}tabs.{}.", under, i), behind[i]);
+    }
+    values.Set(under + "found", found);
+    set_tab(under + "own.", tag - 3);
+    values.Set(under + "village", static_cast<double>(tag - 3));
 }
 
 void AddBoardTag(node::Control &parent, int tag, int x, int y, CTexture *texture, int shift, int alpha) {
@@ -2337,7 +2337,9 @@ void AddBoardTag(node::Control &parent, int tag, int x, int y, CTexture *texture
             break;
         case PERSONAL_BOARD_ATLA:
             if (VillageBar != nullptr) {
-                AddVillageTabs(parent, tag, x, y, alpha);
+                static node::GameScreen screen("game:village_tabs");
+                AddMenuReload(parent, VillageBar->block);
+                AddGameScreen(parent, screen, [=](node::ScreenValues &values) { SetVillageTabs(values, "", tag, x, y, alpha); });
             }
             break;
         default:
@@ -2528,6 +2530,26 @@ void SetItemBoard(node::ScreenValues &values, const std::string &under, int x, i
 }
 
 } // namespace
+
+void SetGeoramaBoard(node::ScreenValues &values, const std::string &under, int x, int y, int row_y, int page, bool has_elements, int alpha) {
+    const int count = PersonalRetMax(page);
+    const int top = y + 9;
+    const int bottom = top + 0xA0;
+
+    SetBoardCells(values, under + "cells.", x, y, 0, x + 0x14, row_y, top, bottom, PerBoardTex, 0x80);
+    if (has_elements) {
+        SetBoardElements(values, under, x, y, x + 0x16, row_y + 1, top, bottom - 4, alpha);
+    } else {
+        values.Set(under + "rows", 0.0);
+    }
+    values.Set(under + "has_tabs", VillageBar != nullptr);
+    if (VillageBar != nullptr) {
+        SetVillageTabs(values, under + "tabs.", page, 0, 0, 0x80);
+    }
+    SetBoardPart(values, under + "frame.", 0, 0, PerBoardTex, 0x80);
+    SetBoardScrollBar(values, under + "scroll_bar.", count, 0, y, y, PerBoardPt->scroll, PerBoardPt->top_row, PerBoardTex, 0x80);
+    SetBoardCount(values, under + "count.", count, 0, 0, PerBoardTex, 0x80);
+}
 
 namespace {
 
@@ -3240,12 +3262,6 @@ void AddPersonalBoardScrollBar(ui::node::Control &parent, int count, int x, int 
 
 void AddPersonalBoardIcons(ui::node::Control &parent, int page, int count, int x, int y, int top, int bottom, int alpha) {
     static node::GameScreen screen("game:board_icons");
-
-    if (page >= BOARD_PAGE_ATLA_VILLAGE) {
-        AddAtoraIcons(parent, x, y, top, bottom, alpha);
-        return;
-    }
-
     AddGameScreen(parent, screen, [=](node::ScreenValues &values) { SetBoardIcons(values, "", 0, 0, page, count, x, y, top, bottom, alpha); });
 }
 

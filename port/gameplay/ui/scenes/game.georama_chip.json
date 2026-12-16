@@ -1,0 +1,31 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:georama_chip",
+  "root": {
+    "type": "control", "name": "georama_chip", "position": [0, 0],
+    "bind": { "position": "position" },
+    "children": [
+      { "type": "texture_rect", "name": "beside", "picture": "retail:sozai", "region": [184, 390, 12, 14], "expand": true, "position": [-10, 8], "size": [12, 14],
+        "bind": { "visible": "beside" } },
+      { "type": "texture_rect", "name": "beside_low", "picture": "retail:sozai", "region": [184, 404, 12, 10], "expand": true, "position": [-10, 11], "size": [12, 10],
+        "bind": { "visible": "beside_low" } },
+      { "type": "texture_rect", "name": "above", "picture": "retail:sozai", "region": [172, 390, 12, 14], "expand": true, "position": [12, -12], "size": [12, 14],
+        "bind": { "visible": "above" } },
+      { "type": "texture_rect", "name": "above_low", "picture": "retail:sozai", "region": [172, 404, 12, 10], "expand": true, "position": [12, -9], "size": [12, 10],
+        "bind": { "visible": "above_low" } },
+      { "type": "texture_rect", "name": "cover", "picture": "retail:sozai", "region": [220, 346, 36, 37], "expand": true, "position": [0, 0], "size": [36, 35],
+        "bind": { "visible": "covered" } },
+      { "type": "texture_rect", "name": "hole", "picture": "retail:holegray", "region": [0, 0, 36, 37], "expand": true, "call": "menu_coloured", "position": [0, 0], "size": [36, 36],
+        "bind": { "visible": "hole", "region": "hole_cell" } },
+      { "type": "texture_rect", "name": "hole_gold", "picture": "retail:holegold", "region": [0, 0, 36, 37], "expand": true, "call": "menu_coloured", "modulate": [278.90625, 255.0, 159.375], "position": [0, 0], "size": [36, 36],
+        "bind": { "visible": "hole_gold", "region": "hole_cell" } },
+      { "type": "texture_rect", "name": "element", "region": [0, 0, 36, 36], "expand": true, "call": "menu_coloured", "position": [0, 0], "size": [36, 35],
+        "bind": { "visible": "placed", "picture": "sheet", "region": "cell" } },
+      { "type": "texture_rect", "name": "element_gold", "region": [0, 0, 36, 36], "expand": true, "call": "menu_coloured", "modulate": [255.0, 135.46875, 0.0], "position": [0, 0], "size": [36, 35],
+        "bind": { "visible": "placed_gold", "picture": "sheet", "region": "cell" } },
+      { "type": "texture_rect", "name": "calling", "picture": "retail:complete", "region": [226, 0, 32, 22], "expand": true, "position": [-9, -7], "size": [32, 21],
+        "bind": { "visible": "calling" } }
+    ]
+  }
+}

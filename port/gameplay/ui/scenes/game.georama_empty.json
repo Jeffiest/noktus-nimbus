@@ -1,0 +1,21 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:georama_empty",
+  "root": {
+    "type": "control", "name": "georama_empty", "position": [0, 0],
+    "bind": { "position": "position", "alpha": "alpha" },
+    "children": [
+      { "type": "texture_rect", "name": "top_left", "picture": "retail:sozai", "region": [184, 346, 18, 18], "expand": true, "position": [0, 0], "size": [18, 18] },
+      { "type": "texture_rect", "name": "top", "picture": "retail:sozai", "region": [200, 346, 4, 18], "expand": true, "position": [18, 0], "size": [220, 18] },
+      { "type": "texture_rect", "name": "top_right", "picture": "retail:sozai", "region": [202, 346, 18, 18], "expand": true, "position": [238, 0], "size": [18, 18] },
+      { "type": "texture_rect", "name": "left", "picture": "retail:sozai", "region": [184, 360, 18, 4], "expand": true, "position": [0, 18], "size": [18, 84] },
+      { "type": "texture_rect", "name": "right", "picture": "retail:sozai", "region": [202, 360, 18, 4], "expand": true, "position": [238, 18], "size": [18, 84] },
+      { "type": "texture_rect", "name": "bottom_left", "picture": "retail:sozai", "region": [184, 364, 18, 18], "expand": true, "position": [0, 102], "size": [18, 18] },
+      { "type": "texture_rect", "name": "bottom", "picture": "retail:sozai", "region": [200, 364, 4, 18], "expand": true, "position": [18, 102], "size": [220, 18] },
+      { "type": "texture_rect", "name": "bottom_right", "picture": "retail:sozai", "region": [202, 364, 18, 18], "expand": true, "position": [238, 102], "size": [18, 18] },
+      { "type": "texture_rect", "name": "words", "picture": "retail:sozai", "region": [124, 418, 132, 30], "expand": true, "position": [64, 44], "size": [132, 30],
+        "bind": { "position": "words" } }
+    ]
+  }
+}

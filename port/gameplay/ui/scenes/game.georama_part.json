@@ -1,0 +1,36 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:georama_part",
+  "root": {
+    "type": "control", "name": "georama_part", "position": [0, 0],
+    "bind": { "position": "position", "alpha": "alpha" },
+    "children": [
+      { "type": "texture_rect", "name": "plate", "picture": "retail:sozai", "region": [0, 0, 256, 121], "expand": true, "frame_step": [0, 120], "position": [0, 0], "size": [256, 120],
+        "bind": { "frame": "all_found" } },
+      { "type": "control", "name": "building", "position": [0, 0],
+        "bind": { "visible": "is_counted" }, "children": [
+          { "type": "texture_rect", "name": "gauge", "picture": "retail:sozai", "region": [244, 240, 12, 83], "expand": true, "position": [12, 24], "size": [12, 83],
+            "bind": { "visible": "has_gauge", "rect": "gauge", "region": "gauge_cell" } },
+          { "type": "scene", "name": "count", "scene": "game:build_count", "values": "count", "position": [0, 0] }
+        ] },
+      { "type": "texture_rect", "name": "picture", "picture": "retail:sozai", "region": [260, 0, 84, 84], "expand": true, "position": [32, 8], "size": [84, 84],
+        "bind": { "visible": "has_picture", "position": "picture_place", "region": "picture_cell" } },
+      { "type": "control", "name": "no_elements", "position": [0, 0],
+        "bind": { "visible": "has_no_elements" }, "children": [
+          { "type": "texture_rect", "name": "plate", "picture": "retail:sozai", "region": [0, 240, 120, 92], "expand": true, "position": [136, -1], "size": [120, 93] },
+          { "type": "texture_rect", "name": "words", "picture": "retail:sozai", "region": [0, 356, 100, 28], "expand": true, "position": [136, 7], "size": [100, 28] }
+        ] },
+      { "type": "control", "name": "upper", "repeat": { "over": "upper", "max": 3, "step": [44, 0] }, "position": [120, 8], "children": [
+          { "type": "scene", "name": "chip", "scene": "game:georama_chip", "values": "chip", "position": [0, 0], "size": [36, 36],
+            "bind": { "visible": "is_used" } }
+        ] },
+      { "type": "control", "name": "lower", "repeat": { "over": "lower", "max": 3, "step": [44, 0] }, "position": [120, 53], "children": [
+          { "type": "scene", "name": "chip", "scene": "game:georama_chip", "values": "chip", "position": [0, 0], "size": [36, 36],
+            "bind": { "visible": "is_used" } }
+        ] },
+      { "type": "texture_rect", "name": "complete", "picture": "retail:complete", "region": [0, 40, 128, 88], "expand": true, "position": [112, 6], "size": [128, 88],
+        "bind": { "visible": "is_complete", "rect": "complete" } }
+    ]
+  }
+}

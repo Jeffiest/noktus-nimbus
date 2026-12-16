@@ -1,0 +1,22 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:build_count",
+  "root": {
+    "type": "control", "name": "build_count", "position": [0, 0],
+    "bind": { "position": "position", "alpha": "alpha" },
+    "children": [
+      { "type": "control", "name": "total", "position": [32, 5],
+        "bind": { "position": "total" }, "children": [
+          { "type": "sprite_number", "name": "stock", "picture": "retail:stayframe", "digits": [0, 212, 12, 12], "overlap": 1, "position": [0, 0],
+            "bind": { "number": "stock" } },
+          { "type": "control", "name": "before", "position": [-11, 0],
+            "bind": { "position": "before" }, "children": [
+              { "type": "texture_rect", "name": "stroke", "picture": "retail:stayframe", "region": [120, 212, 12, 12], "expand": true, "position": [-10, 0], "size": [12, 12] },
+              { "type": "sprite_number", "name": "left", "picture": "retail:stayframe", "digits": [0, 212, 12, 12], "overlap": 1, "position": [-7, 0],
+                "bind": { "number": "left" } }
+            ] }
+        ] }
+    ]
+  }
+}

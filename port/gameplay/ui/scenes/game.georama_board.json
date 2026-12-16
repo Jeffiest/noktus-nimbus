@@ -1,0 +1,29 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:georama_board",
+  "root": {
+    "type": "control", "name": "georama_board", "position": [0, 0],
+    "bind": { "position": "position" },
+    "children": [
+      { "type": "scene", "name": "cells", "scene": "game:board_cells", "values": "cells", "position": [0, 0] },
+      { "type": "control", "name": "elements", "position": [0, 0],
+        "bind": { "position": "elements" }, "children": [
+          { "type": "control", "name": "row", "repeat": { "over": "rows", "max": 6, "step": [0, 40] }, "position": [0, 0], "children": [
+              { "type": "control", "name": "cell", "repeat": { "over": "cells", "max": 5, "step": [40, 0] }, "position": [0, 0], "children": [
+                  { "type": "scene", "name": "icon", "scene": "game:element_icon", "values": "icon", "position": [0, 0], "size": [36, 36],
+                    "bind": { "visible": "has_icon" } }
+                ] }
+            ] }
+        ] },
+      { "type": "scene", "name": "tabs", "scene": "game:village_tabs", "values": "tabs", "position": [0, 0],
+        "bind": { "visible": "has_tabs" } },
+      { "type": "scene", "name": "frame", "scene": "game:board_frame", "values": "frame", "position": [0, 0] },
+      { "type": "scene", "name": "scroll_bar", "scene": "game:board_scroll_bar", "values": "scroll_bar", "position": [0, 0] },
+      { "type": "scene", "name": "count", "scene": "game:board_count", "values": "count", "position": [0, 0] },
+      { "type": "control", "name": "cell_cursor", "position": [15, 4], "size": [36, 36] },
+      { "type": "control", "name": "cell_hand", "position": [-6, 18], "size": [32, 32] },
+      { "type": "control", "name": "cell_area", "position": [15, 4], "size": [200, 160] }
+    ]
+  }
+}

@@ -1,0 +1,79 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:georama_parts",
+  "root": {
+    "type": "control", "name": "georama_parts", "position": [0, 0],
+    "children": [
+      { "type": "control", "name": "list", "position": [56, 146], "children": [
+          { "type": "control", "name": "part", "repeat": { "over": "parts", "max": 6 }, "position": [0, 0],
+            "bind": { "position": "place" }, "children": [
+              { "type": "scene", "name": "part", "scene": "game:georama_part", "values": "part", "position": [0, 0], "size": [256, 120],
+                "bind": { "visible": "has_part" } },
+              { "type": "scene", "name": "empty", "scene": "game:georama_empty", "values": "empty", "position": [0, 0], "size": [256, 120],
+                "bind": { "visible": "has_none" } }
+            ] },
+          { "type": "control", "name": "name", "position": [130, 92], "size": [0, 0] },
+          { "type": "control", "name": "part_cursor", "position": [23, 1], "size": [86, 86] },
+          { "type": "control", "name": "part_hand", "position": [0, 30], "size": [32, 32] },
+          { "type": "control", "name": "empty_hand", "position": [20, 30], "size": [32, 32] },
+          { "type": "control", "name": "upper_cursor", "repeat": { "over": "upper_cursors", "max": 3, "step": [44, 0] }, "position": [114, 2], "size": [36, 36] },
+          { "type": "control", "name": "lower_cursor", "repeat": { "over": "lower_cursors", "max": 3, "step": [44, 0] }, "position": [114, 45], "size": [36, 36] },
+          { "type": "control", "name": "upper_hand", "repeat": { "over": "upper_hands", "max": 3, "step": [44, 0] }, "position": [90, 21], "size": [32, 32] },
+          { "type": "control", "name": "lower_hand", "repeat": { "over": "lower_hands", "max": 3, "step": [44, 0] }, "position": [90, 64], "size": [32, 32] }
+        ] },
+      { "type": "control", "name": "sign", "position": [128, 208],
+        "bind": { "visible": "has_sign" }, "children": [
+          { "type": "control", "name": "bob", "position": [0, 0],
+            "bind": { "position": "sign.bob" }, "children": [
+              { "type": "texture_rect", "name": "shadow", "picture": "retail:complete", "region": [0, 0, 80, 32], "expand": true, "frame_step": [80, 0], "call": "menu_coloured", "modulate": [11.953125, 11.953125, 11.953125], "position": [3, 1], "size": [80, 32],
+                "bind": { "frame": "sign.frame", "alpha": "sign.shadow" } },
+              { "type": "texture_rect", "name": "sign", "picture": "retail:complete", "region": [0, 0, 80, 32], "expand": true, "frame_step": [80, 0], "position": [0, 0], "size": [80, 32],
+                "bind": { "frame": "sign.frame", "alpha": "sign.alpha" } }
+            ] }
+        ] },
+      { "type": "game_draw", "name": "flash_blended", "position": [0, 0],
+        "bind": { "draw": "flash_blended", "visible": "has_flash" } },
+      { "type": "texture_rect", "name": "flash", "picture": "retail:sozai", "region": [140, 448, 116, 64], "expand": true, "position": [52, 139], "size": [268, 130],
+        "bind": { "visible": "has_flash", "alpha": "flash" } },
+      { "type": "game_draw", "name": "flash_done", "position": [0, 0],
+        "bind": { "draw": "flash_done", "visible": "has_flash" } },
+      { "type": "scene", "name": "fade", "scene": "game:georama_fade", "values": "fade", "position": [0, 0] },
+      { "type": "scene", "name": "board", "scene": "game:georama_board", "values": "board", "position": [340, 120], "size": [256, 192] },
+      { "type": "game_draw", "name": "names", "position": [0, 0],
+        "bind": { "draw": "names" } },
+      { "type": "scene", "name": "names_fade", "scene": "game:georama_fade", "values": "names_fade", "position": [0, 0] },
+      { "type": "scene", "name": "arrows", "scene": "game:page_arrows", "values": "arrows", "position": [326, 66], "size": [224, 24],
+        "bind": { "visible": "has_arrows" } },
+      { "type": "control", "name": "cursor", "position": [0, 0],
+        "bind": { "visible": "has_cursor" }, "children": [
+          { "type": "control", "name": "held", "position": [0, 0],
+            "bind": { "position": "held.position", "visible": "is_held" }, "children": [
+              { "type": "texture_rect", "name": "shadow", "region": [0, 0, 36, 36], "expand": true, "call": "menu_coloured", "modulate": [19.921875, 19.921875, 19.921875, 159.375], "position": [5, 3], "size": [36, 36],
+                "bind": { "picture": "held.sheet", "region": "held.cell" } },
+              { "type": "control", "name": "hand", "position": [4, 17],
+                "bind": { "position": "held.hand" }, "children": [
+                  { "type": "texture_rect", "name": "shadow", "picture": "retail:stayframe", "region": [128, 40, 32, 32], "expand": true, "call": "menu_coloured", "modulate": [19.921875, 19.921875, 19.921875, 159.375], "position": [0, 0], "size": [32, 32] }
+                ] },
+              { "type": "texture_rect", "name": "element", "region": [0, 0, 36, 36], "expand": true, "position": [0, 0], "size": [36, 36],
+                "bind": { "picture": "held.sheet", "region": "held.cell" } }
+            ] },
+          { "type": "scene", "name": "frame", "scene": "game:cursor_frame", "values": "cursor.frame", "position": [0, 0],
+            "bind": { "visible": "has_frame" } },
+          { "type": "scene", "name": "hand", "scene": "game:cursor_hand", "values": "cursor.hand", "position": [0, 0] }
+        ] },
+      { "type": "game_draw", "name": "opaque", "position": [0, 0],
+        "bind": { "draw": "opaque" } },
+      { "type": "texture_rect", "name": "board_dim", "region": [320, 0, 320, 480], "expand": true, "call": "menu_coloured", "position": [320, 0], "size": [320, 480],
+        "bind": { "picture": "frame_picture", "modulate": "board_dim" } },
+      { "type": "game_draw", "name": "opaque_done", "position": [0, 0],
+        "bind": { "draw": "opaque_done" } },
+      { "type": "game_draw", "name": "dark", "position": [0, 0],
+        "bind": { "draw": "dark", "visible": "is_dark" } },
+      { "type": "game_draw", "name": "warning", "position": [184, 150],
+        "bind": { "draw": "warning", "visible": "has_warning" } },
+      { "type": "control", "name": "left_arrow_area", "position": [322, 62], "size": [34, 32] },
+      { "type": "control", "name": "right_arrow_area", "position": [520, 62], "size": [34, 32] }
+    ]
+  }
+}

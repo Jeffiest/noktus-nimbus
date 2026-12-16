@@ -62,12 +62,8 @@ CTexture *AttachIcon;
 CTexture *ItemIcon;
 CTexture *ItemIcon2;
 CTexture *WepIcon;
-CTexture *Sozai;
-CTexture *HoleGray;
-CTexture *HoleGold;
 CTexture *ObTip;
 CTexture *ObPerson;
-CTexture *CompleteTex;
 CTexture *VillageBar;
 CTexture *VillageName;
 CTexture *SaveBoard;
@@ -101,11 +97,6 @@ s32 &GameClearWord() {
 }
 
 /**
- * Draws the georama board screen's board, panels and cursor.
- */
-void DrawAtoraSelect(int fade);
-
-/**
  * Moves the board cursor and handles its buttons, returning 10 when a part is
  * picked for placing, 100 when the screen is to close and zero otherwise.
  */
@@ -121,11 +112,6 @@ int AtoraTipKey();
  * Puts the chip that the cursor holds back where it was picked up.
  */
 void AtoraMenuTipCancel();
-
-/**
- * Draws the board's edge fade.
- */
-void AtoraBoardFadeEffect();
 
 } // namespace
 
@@ -350,41 +336,28 @@ CTexture *RetCTexAtora(int tip_no, int &x, int &y) {
 
 } // namespace
 
-void AddAtoraParts(ui::node::Control &parent, int x, int y, int tip_no, int top, int bottom, int alpha) {
-    int src_x = 0;
-    int src_y = 0;
-
-    if (x < 340 || x > 600) {
-        return;
+bool SetElementIcon(ui::node::ScreenValues &values, const std::string &under, int tip_no, int y, int top, int bottom, int alpha) {
+    if (tip_no < 0 || y < top - 35 || bottom <= y) {
+        return false;
     }
 
-    if (y < 80 || y > 300) {
-        return;
-    }
-
-    if (y < top - 35 || bottom <= y) {
-        return;
-    }
-
-    if (tip_no < 0) {
-        return;
-    }
-
-    CTexture *texture = RetCTexAtora(tip_no, src_x, src_y);
+    int       u = 0;
+    int       v = 0;
+    CTexture *texture = RetCTexAtora(tip_no, u, v);
 
     if (texture == nullptr) {
-        return;
+        return false;
     }
 
-    int height = 36;
-    MenuTextureClip(y, src_y, height, top, bottom);
-    CRect_i_ src(src_x, src_y, 36, height);
-    CRect_i_ shadow(x + 2, y + 1, 36, height);
-    AddMenuSpriteColoured(parent, texture, shadow, src, 0, 0, 0, (alpha * 80) >> 7);
-    CRect_i_ dest(x, y, 36, height);
-    AddMenuSprite(parent, texture, dest, src).modulate.a = MenuAlpha(alpha);
+    values.Set(under + "picture", ui::node::GamePicture(texture));
+    values.Set(under + "cell", ui::node::Rect2{static_cast<float>(u), static_cast<float>(v), 36.0f, 36.0f});
+    values.Set(under + "rows", ui::node::Vec2{static_cast<float>(top), static_cast<float>(bottom)});
+    values.Set(under + "alpha", static_cast<double>(MenuAlpha(alpha)));
+    // The shadow is cut where the icon is, then drawn a row down.
+    values.Set(under + "shadow_rows", ui::node::Vec2{static_cast<float>(top + 1), static_cast<float>(bottom + 1)});
+    values.Set(under + "shadow_alpha", static_cast<double>(MenuAlpha((alpha * 80) >> 7)));
+    return true;
 }
-
 
 namespace {
 
@@ -551,7 +524,7 @@ int AtoraTipStatusSearch(EDITPARTS_INFO *info, int slot) {
  * Answers whether a georama chip attachment may be shown on the board: a
  * person's chip stays hidden until that resident has moved in.
  */
-int AtraTipCanDisplay(EDIT_CHIP_ATTACH_DATA *attach) {
+int AtraTipCanDisplay(const EDIT_CHIP_ATTACH_DATA *attach) {
     int display = 1;
 
     if (attach != nullptr && attach->id < 40 && attach->npc_no >= 0 && (SaveData->GetGrdNPCData(MenuAtoraSel.map_no, attach->npc_no)->flags & 2) == 0) {
@@ -562,68 +535,39 @@ int AtraTipCanDisplay(EDIT_CHIP_ATTACH_DATA *attach) {
 }
 
 /**
- * Draws the arrow from a chip slot to the chip it hangs off, covering the slot
- * while that chip is missing, as the slot's link code directs.
+ * The values of the arrow from a slot (game:georama_chip) to the chip it hangs off, bobbing, and of the cover over a slot whose chip can't be
+ * placed yet, as its link code directs. Steps the arrows' bob.
  */
-void AddAtoraTipRelation(ui::node::Control &parent, int x, int y, EDITPARTS_INFO *info, int slot, int link, int alpha) {
-    int dx = 0;
-    int dy = 0;
-    int u = 0;
-    int v = 0;
-    int height = 0;
+void SetAtoraTipRelation(ui::node::ScreenValues &values, const std::string &under, int link) {
+    static int tipcurCnt = 0;
 
-    if (info != nullptr) {
-        static int tipcurCnt = 0;
+    // Waiting on two chips that aren't placed: neither.
+    const bool waits = link >= 20 && link < 49;
+    const bool arrow = link > 0 && link < 50 && !waits;
+    const bool low = tipcurCnt % 460 > 200;
+    const bool beside = arrow && link % 10 == ATORA_LINK_BESIDE;
+    const bool above = arrow && link % 10 == ATORA_LINK_ABOVE;
+    values.Set(under + "beside", beside && !low);
+    values.Set(under + "beside_low", beside && low);
+    values.Set(under + "above", above && !low);
+    values.Set(under + "above_low", above && low);
+    values.Set(under + "covered", link >= 10 && !waits);
 
-        u = 172;
-        v = 390;
-        height = 14;
+    if (waits) {
+        return;
+    }
 
-        // Only link codes ending in 1 or 2 give the arrow an offset.
-        if (link > 0) {
-            switch (link % 10) {
-                case ATORA_LINK_BESIDE:
-                    dx = -10;
-                    dy = 8;
-                    u += 12;
-                    break;
-                case ATORA_LINK_ABOVE:
-                    dx = 12;
-                    dy = -12;
-                    break;
-            }
-        }
+    tipcurCnt++;
 
-        if (tipcurCnt % 460 > 200) {
-            dy += 3;
-            v += 14;
-            height = 10;
-        }
-
-        if (link < 49 && link >= 20) {
-            return;
-        }
-
-        if (link < 50 && link > 0) {
-            AddMenuSprite(parent, Sozai, CRect_i_(x + dx, y + dy, 12, height), CRect_i_(u, v, 12, height)).modulate.a = MenuAlpha(alpha);
-        }
-
-        if (link >= 10) {
-            AddMenuSprite(parent, Sozai, CRect_i_(x, y, 36, 35), CRect_i_(220, 346, 36, 37)).modulate.a = MenuAlpha(alpha);
-        }
-
-        tipcurCnt++;
-
-        if (tipcurCnt < 0 || tipcurCnt > 999999) {
-            tipcurCnt = 0;
-        }
+    if (tipcurCnt < 0 || tipcurCnt > 999999) {
+        tipcurCnt = 0;
     }
 }
 
-/** Frame counter that DrawAtora's part plates animate with. */
+/** Frame counter that the marks of the list's parts blink with. */
 int AtoraHeyCnt;
 
-/** Frame counter that DrawAtora's completion sprites animate with. */
+/** Frame counter that a complete part's sign sways with. */
 int CompMsgCt;
 
 /**
@@ -811,202 +755,143 @@ void AtoraTipGetTexPos(int tip_no, int &x, int &y) {
     }
 }
 
-/**
- * Draws a chip's icon as either the object or the resident it stands for.
- */
-void AddAtoraTipObjectOrPerson(ui::node::Control &parent, int x, int y, int tip_no, int dark, int alpha) {
-    int       u = 0;
-    int       v = 0;
-    CTexture *texture = RetCTexAtora(tip_no, u, v);
-    CRect_i_  source(u, v, 0x24, 0x24);
-    int       red = 0x80;
-    int       green = 0x80;
-    int       blue = 0x80;
+// The values of a part's six slots (game:georama_chip) at `under` in a screen's, three to a row: each one's link, its hole, gold once every chip
+// of the part is found, the chip placed in it and the mark of a resident who hasn't been spoken to. Steps the links' bob.
+void SetGeoramaChips(ui::node::ScreenValues &values, const std::string &under, EDITPARTS_INFO *info, const EDIT_PARTS_ATRA &parts, bool complete, bool all_tips) {
+    int u = 0;
+    int v = 0;
 
-    if (dark != 0) {
-        red = 0x80;
-        green = 0x44;
-        blue = 0;
+    for (int i = 0; i < 6; i++) {
+        const std::string            slot = std::format("{}{}.{}.chip.", under, i < 3 ? "upper" : "lower", i % 3);
+        const EDIT_CHIP_ATTACH_DATA &chip = parts.elements[i];
+        const bool                   used = chip.id >= 0;
+        values.Set(std::format("{}{}.{}.is_used", under, i < 3 ? "upper" : "lower", i % 3), used);
+
+        if (!used) {
+            continue;
+        }
+
+        int status = AtoraTipStatusSearch(info, i);
+
+        if (AtraTipCanDisplay(&chip) == 0) {
+            status = ATORA_LINK_HIDDEN;
+        }
+
+        SetAtoraTipRelation(values, slot, status);
+
+        const bool hole = (chip.required_element < 0 || status < 3) && status != ATORA_LINK_HIDDEN;
+        values.Set(slot + "hole", hole && !all_tips);
+        values.Set(slot + "hole_gold", hole && all_tips);
+        if (hole) {
+            AtoraTipGetTexPos(chip.id, u, v);
+            values.Set(slot + "hole_cell", ui::node::Rect2{static_cast<float>(u), static_cast<float>(v), 36.0f, 37.0f});
+        }
+
+        const bool placed = info->elements[i].enabled != 0;
+        values.Set(slot + "placed", placed && !all_tips);
+        values.Set(slot + "placed_gold", placed && all_tips);
+        if (placed) {
+            int       cell_x = 0;
+            int       cell_y = 0;
+            CTexture *texture = RetCTexAtora(info->elements[i].id, cell_x, cell_y);
+            values.Set(slot + "sheet", ui::node::GamePicture(texture));
+            values.Set(slot + "cell", ui::node::Rect2{static_cast<float>(cell_x), static_cast<float>(cell_y), 36.0f, 36.0f});
+        }
+        values.Set(slot + "calling", placed && !complete && chip.npc_no >= 0 && AlreadyPeopleTalk(MenuAtoraSel.map_no, chip.id) == 0 &&
+                                         AtoraHeyCnt % (chip.id + 0x4B) < 0x46);
     }
-
-    AddMenuSpriteColoured(parent, texture, CRect_i_(x, y, source.width, source.height - 1), source, red, green, blue, alpha);
 }
 
-/**
- * Returns the gold socket texture when its flag is set and the grey one
- * otherwise, and writes the colour to draw it with.
- */
-CTexture *AtoraTipHoleTexInfoGet(int gold, unsigned char *color) {
-    if (gold) {
-        color[0] = 0x8C;
-        color[1] = 0x80;
-        color[2] = 0x50;
-        return HoleGold;
+// Where a part's sign of being complete has swayed and swelled to, its place on the part.
+ui::node::Rect2 CompleteSign(const EDITPARTS_INFO &info, int x, int y) {
+    int count = 0;
+
+    for (const EDITPARTS_ELEMENT &element : info.elements) {
+        if (element.id < 0) {
+            break;
+        }
+
+        count++;
     }
 
-    color[0] = 0x80;
-    color[1] = 0x80;
-    color[2] = 0x80;
-    return HoleGray;
-}
-
-/**
- * Draws the placement gauge of a georama part, filled in proportion to what has
- * been placed, with the placed-over-total count beside it.
- */
-void AddAtoraPlateHaichiBar(ui::node::Control &parent, EDITPARTS_INFO *info, int x, int y, int flag) {
-    int      empty = 83 - info->placed * 83 / info->stock;
-    CRect_i_ src(244, 323 - empty, 12, empty);
-    CRect_i_ dest(x + 12, y + 107 - empty, 12, empty);
-    AddMenuSprite(parent, Sozai, dest, src).modulate.a = MenuAlpha(flag);
-    AddAtraBuildNum(parent, info, x, y, flag);
+    const float wave = cosf(PI * CompMsgCt / (160.0f + (count >> 1)));
+    int         base_x = static_cast<int>(static_cast<float>(x + 0x70 - 6) + 6.0f * wave);
+    int         base_y = static_cast<int>(static_cast<float>(y + 6) + 2.0f * wave);
+    const float width = 128.0f + 6.0f * wave;
+    const float height = 88.0f + 3.0f * wave;
+    base_x = static_cast<int>(static_cast<float>(base_x) + 8.0f * cosf(PI * CompMsgCt / (180.0f + count)));
+    base_y = static_cast<int>(static_cast<float>(base_y) + 4.0f * sinf(PI * CompMsgCt / (140.0f + count)));
+    return {static_cast<float>(base_x - x), static_cast<float>(base_y - y), static_cast<float>(static_cast<int>(width)), static_cast<float>(static_cast<int>(height))};
 }
 
 } // namespace
 
+void SetBuildCount(ui::node::ScreenValues &values, const std::string &under, const EDITPARTS_INFO &info, int alpha) {
+    const int left = info.stock - info.placed;
+    // The stock's number ends a digit further right for each of the two with two digits; what's left stands before it.
+    const int total = 8 + (left / 10 > 0 ? 24 : 12) + (info.stock / 10 > 0 ? 24 : 12);
+    values.Set(under + "alpha", static_cast<double>(MenuAlpha(alpha)));
+    values.Set(under + "total", ui::node::Vec2{static_cast<float>(total), 5.0f});
+    values.Set(under + "stock", static_cast<double>(info.stock));
+    values.Set(under + "before", ui::node::Vec2{static_cast<float>(GetNumberKeta(info.stock) * -11), 0.0f});
+    values.Set(under + "left", static_cast<double>(left));
+}
+
 void AddAtraBuildNum(ui::node::Control &parent, EDITPARTS_INFO *info, int x, int y, int alpha) {
-    RECT digit = {0, 212, 12, 12};
-
-    int num_x = x + 8;
-
-    if ((info->stock - info->placed) / 10 > 0) {
-        num_x += 24;
-    } else {
-        num_x += 12;
-    }
-
-    if (info->stock / 10 > 0) {
-        num_x += 24;
-    } else {
-        num_x += 12;
-    }
-
-    num_x = AddMenuNumber(parent, info->stock, num_x, y + 5, StayTex, digit, 1, alpha);
-    AddMenuSprite(parent, StayTex, CRect_i_(num_x - 10, y + 5, 12, 12), CRect_i_(120, digit.y, 12, 12)).modulate.a = MenuAlpha(alpha);
-    AddMenuNumber(parent, info->stock - info->placed, num_x - 7, y + 5, StayTex, digit, 1, alpha);
+    static ui::node::GameScreen screen("game:build_count");
+    AddGameScreen(parent, screen, [=](ui::node::ScreenValues &values) {
+        values.Set("position", ui::node::Vec2{static_cast<float>(x), static_cast<float>(y)});
+        SetBuildCount(values, "", *info, alpha);
+    });
 }
 
-void DrawAtraBuildNum(EDITPARTS_INFO *info, int x, int y, int alpha) {
-    DrawMenuTree([&](ui::node::Control &parent) { AddAtraBuildNum(parent, info, x, y, alpha); });
-}
-
-void AddAtora(ui::node::Control &parent, int x, int y, int parts_index, int alpha) {
-    std::array<unsigned char, 4> colour{};
-
+bool SetGeoramaPart(ui::node::ScreenValues &values, const std::string &under, int x, int y, int parts_index, int alpha) {
     if (y < -100 || y > 0x1CC) {
-        return;
+        return false;
     }
 
     EDITPARTS_INFO *info = CommonMenuAtoraInfo->GetPartsInfo(parts_index);
 
     if (info == nullptr) {
-        return;
+        return false;
     }
 
-    EDIT_PARTS_ATRA *parts = GetEditAtraPartsData(MenuAtoraSel.map_no, info->parts_no);
-    int              complete = CommonMenuAtoraInfo->CheckComplete(parts_index);
-    int              all_tips = AtoraAllTipGet(parts_index);
-    int              event = AtoraCompOrEvent(info);
-    int              u = 0;
-    int              v = 0;
+    const EDIT_PARTS_ATRA *parts = GetEditAtraPartsData(MenuAtoraSel.map_no, info->parts_no);
+    const bool             complete = CommonMenuAtoraInfo->CheckComplete(parts_index) != 0;
+    const bool             all_tips = AtoraAllTipGet(parts_index) != 0;
+    const bool             event = AtoraCompOrEvent(info) != 0;
+    // The Moon Sea's pictures show only once complete, a little out of the others' place.
+    const bool             moon_sea = MenuAtoraSel.map_no == 5;
 
-    if (all_tips != 0 || (info->obtained != 0 && info->elements[0].id < 0)) {
-        v = 0x78;
+    values.Set(under + "alpha", static_cast<double>(MenuAlpha(alpha)));
+    values.Set(under + "all_found", all_tips || (info->obtained != 0 && info->elements[0].id < 0) ? 1.0 : 0.0);
+
+    const bool counted = 0 < info->stock && !moon_sea;
+    values.Set(under + "is_counted", counted);
+    if (counted) {
+        // What's placed out of what there is, the gauge's empty part from its foot up.
+        const int empty = 83 - info->placed * 83 / info->stock;
+        values.Set(under + "has_gauge", empty > 0);
+        values.Set(under + "gauge", ui::node::Rect2{12.0f, static_cast<float>(107 - empty), 12.0f, static_cast<float>(empty)});
+        values.Set(under + "gauge_cell", ui::node::Rect2{244.0f, static_cast<float>(323 - empty), 12.0f, static_cast<float>(empty)});
+        SetBuildCount(values, under + "count.", *info, 0x80);
     }
 
-    AddMenuSprite(parent, Sozai, CRect_i_(x, y, 0x100, 0x78), CRect_i_(0, v, 0x100, 0x79)).modulate.a = MenuAlpha(alpha);
+    const int tex_no = parts->tex_no;
+    values.Set(under + "has_picture", !moon_sea || complete);
+    values.Set(under + "picture_place", moon_sea ? ui::node::Vec2{20.0f, 12.0f} : ui::node::Vec2{32.0f, 8.0f});
+    values.Set(under + "picture_cell", ui::node::Rect2{static_cast<float>((tex_no / 6) * 0x54 + 0x104), static_cast<float>((tex_no + 6) % 6 * 0x54), 84.0f, 84.0f});
 
-    if (0 < info->stock && MenuAtoraSel.map_no != 5) {
-        AddAtoraPlateHaichiBar(parent, info, x, y, alpha);
-    }
+    const bool has_chips = parts->elements[0].id >= 0;
+    values.Set(under + "has_no_elements", !has_chips);
+    values.Set(under + "upper", has_chips && !event ? 3.0 : 0.0);
+    values.Set(under + "lower", has_chips && !event ? 3.0 : 0.0);
+    values.Set(under + "is_complete", has_chips && event);
 
-    int picture_x = x + 0x20;
-    int picture_y = y + 8;
-    int draw_picture = 1;
-    int tex_no = parts->tex_no;
-    u = (tex_no / 6) * 0x54 + 0x104;
-    v = (tex_no + 6) % 6 * 0x54;
-
-    if (MenuAtoraSel.map_no == 5) {
-        if (complete == 0) {
-            draw_picture = 0;
-        } else {
-            picture_x = x + 0x14;
-            picture_y = y + 0xC;
-        }
-    }
-
-    if (draw_picture != 0) {
-        AddMenuSprite(parent, Sozai, CRect_i_(picture_x, picture_y, 0x54, 0x54), CRect_i_(u, v, 0x54, 0x54)).modulate.a = MenuAlpha(alpha);
-    }
-
-    u = 0;
-    v = 0;
-    int slot_x = 0x78;
-    int slot_y = 8;
-
-    if (parts->elements[0].id < 0) {
-        AddMenuSprite(parent, Sozai, CRect_i_(x + 0x88, y - 1, 0x78, 0x5D), CRect_i_(0, 0xF0, 0x78, 0x5C)).modulate.a = MenuAlpha(alpha);
-        AddMenuSprite(parent, Sozai, CRect_i_(x + 0x88, y + 7, 0x64, 0x1C), CRect_i_(0, 0x164, 0x64, 0x1C)).modulate.a = MenuAlpha(alpha);
-    } else if (event == 0) {
-        for (int i = 0; i < 6; i++) {
-            GetEditAtraChipData(MenuAtoraSel.map_no, parts->elements[i].id);
-            EDIT_CHIP_ATTACH_DATA *chip = &parts->elements[i];
-
-            if (chip->id >= 0) {
-                int status = AtoraTipStatusSearch(info, i);
-
-                if (AtraTipCanDisplay(chip) == 0) {
-                    status = ATORA_LINK_HIDDEN;
-                }
-
-                int tip_x = x + slot_x;
-                int tip_y = y + slot_y;
-                AddAtoraTipRelation(parent, tip_x, tip_y, info, i, status, alpha);
-
-                if ((chip->required_element < 0 || status < 3) && status != ATORA_LINK_HIDDEN) {
-                    AtoraTipGetTexPos(chip->id, u, v);
-                    CTexture *hole = AtoraTipHoleTexInfoGet(all_tips, colour.data());
-                    AddMenuSpriteColoured(parent, hole, CRect_i_(tip_x, tip_y, 0x24, 0x24), CRect_i_(u, v, 0x24, 0x25), colour[0], colour[1], colour[2], alpha);
-                }
-
-                if (info->elements[i].enabled != 0) {
-                    AddAtoraTipObjectOrPerson(parent, tip_x, tip_y, info->elements[i].id, all_tips, alpha);
-
-                    if (complete == 0 && chip->npc_no >= 0 && AlreadyPeopleTalk(MenuAtoraSel.map_no, chip->id) == 0 && AtoraHeyCnt % (chip->id + 0x4B) < 0x46) {
-                        AddMenuSprite(parent, CompleteTex, CRect_i_(tip_x - 9, tip_y - 7, 0x20, 0x15), CRect_i_(0xE2, 0, 0x20, 0x16)).modulate.a = MenuAlpha(alpha);
-                    }
-                }
-            }
-
-            slot_x += 0x2C;
-
-            if (i == 2) {
-                slot_x = 0x78;
-                slot_y = 0x35;
-            }
-        }
-    } else {
-        int base_x = x + 0x70;
-        int base_y = y + 6;
-        int count = 0;
-
-        for (const EDITPARTS_ELEMENT &element : info->elements) {
-            if (element.id < 0) {
-                break;
-            }
-
-            count++;
-        }
-
-        float wave = cosf(PI * CompMsgCt / (160.0f + (count >> 1)));
-        base_x = static_cast<int>(static_cast<float>(base_x - 6) + 6.0f * wave);
-        base_y = static_cast<int>(static_cast<float>(base_y) + 2.0f * wave);
-        float width = 128.0f + 6.0f * wave;
-        float height = 88.0f + 3.0f * wave;
-        base_x = static_cast<int>(static_cast<float>(base_x) + 8.0f * cosf(PI * CompMsgCt / (180.0f + count)));
-        base_y = static_cast<int>(static_cast<float>(base_y) + 4.0f * sinf(PI * CompMsgCt / (140.0f + count)));
-        AddMenuSprite(parent, CompleteTex, CRect_i_(base_x, base_y, static_cast<int>(width), static_cast<int>(height)), CRect_i_(0, 0x28, 0x80, 0x58)).modulate.a = MenuAlpha(alpha);
+    if (has_chips && event) {
+        values.Set(under + "complete", CompleteSign(*info, x, y));
+    } else if (has_chips) {
+        SetGeoramaChips(values, under, info, *parts, complete, all_tips);
     }
 
     CompMsgCt++;
@@ -1014,27 +899,79 @@ void AddAtora(ui::node::Control &parent, int x, int y, int parts_index, int alph
     if (CompMsgCt >= 320000 || CompMsgCt < 0) {
         CompMsgCt = 0;
     }
+
+    return true;
 }
 
+ui::node::GameScreen &GeoramaPartsScreen() {
+    static ui::node::GameScreen screen("game:georama_parts");
+    return screen;
+}
+
+ui::node::Vec2 GeoramaPartsCursor(int mode, int cursor, ui::node::Rect2 &frame) {
+    const auto place = [](const std::string &path) { return GeoramaPartsScreen().PlaceOf("georama_parts/" + path); };
+    const auto corner = [](const ui::node::Rect2 &at) { return ui::node::Vec2{at.x, at.y}; };
+
+    if (mode == ATORA_SIDE_CHIP_LIST) {
+        const int            row = std::clamp(cursor / 5 - MenuAtoraSel.board.top_row, 0, 3);
+        const ui::node::Vec2 cell{static_cast<float>(cursor % 5 * 0x28), static_cast<float>(row * 0x28)};
+        const auto           hand = place("board/georama_board/cell_hand");
+        frame = place("board/georama_board/cell_cursor");
+        frame.x += cell.x;
+        frame.y += cell.y;
+        return {hand.x + cell.x, hand.y + cell.y};
+    }
+    if (cursor == 0) {
+        frame = place("list/part_cursor");
+        return corner(place("list/part_hand"));
+    }
+    const std::string_view row = cursor < 4 ? "upper" : "lower";
+    const int              slot = (cursor - 1) % 3;
+    frame = place(std::format("list/{}_cursors/{}/{}_cursor", row, slot, row));
+    return corner(place(std::format("list/{}_hands/{}/{}_hand", row, slot, row)));
+}
 
 namespace {
 
-/**
- * Draws an empty plate of the georama board with a caption in its centre.
- */
-void AddAtoraNothing(ui::node::Control &parent, int x, int y, int alpha) {
-    AddMenuSprite(parent, Sozai, CRect_i_(x, y, 18, 18), CRect_i_(184, 346, 18, 18)).modulate.a = MenuAlpha(alpha);
-    AddMenuSprite(parent, Sozai, CRect_i_(x + 18, y, 220, 18), CRect_i_(200, 346, 4, 18)).modulate.a = MenuAlpha(alpha);
-    AddMenuSprite(parent, Sozai, CRect_i_(x + 238, y, 18, 18), CRect_i_(202, 346, 18, 18)).modulate.a = MenuAlpha(alpha);
-    AddMenuSprite(parent, Sozai, CRect_i_(x, y + 18, 18, 84), CRect_i_(184, 360, 18, 4)).modulate.a = MenuAlpha(alpha);
-    AddMenuSprite(parent, Sozai, CRect_i_(x + 238, y + 18, 18, 84), CRect_i_(202, 360, 18, 4)).modulate.a = MenuAlpha(alpha);
-    AddMenuSprite(parent, Sozai, CRect_i_(x, y + 102, 18, 18), CRect_i_(184, 364, 18, 18)).modulate.a = MenuAlpha(alpha);
-    AddMenuSprite(parent, Sozai, CRect_i_(x + 18, y + 102, 220, 18), CRect_i_(200, 364, 4, 18)).modulate.a = MenuAlpha(alpha);
-    AddMenuSprite(parent, Sozai, CRect_i_(x + 238, y + 102, 18, 18), CRect_i_(202, 364, 18, 18)).modulate.a = MenuAlpha(alpha);
-    int lang = GetMenuLangFlag();
-    // Horizontal offset of the message, by menu language.
-    constexpr std::array<s8, 7> message_x = {64, 64, 64, 64, 54, 64, 64};
-    AddMenuSprite(parent, Sozai, CRect_i_(x + message_x[lang], y + 44, 132, 30), CRect_i_(124, 418, 132, 30)).modulate.a = MenuAlpha(alpha);
+// The values of the list's parts (game:georama_part, and game:georama_empty for each a village has room for and the player hasn't found), the
+// first at `list`, as the list has scrolled: those on the screen, from the first. Steps the parts' bobs.
+void SetGeoramaList(ui::node::ScreenValues &values, const ui::node::Rect2 &list, int alpha) {
+    const int   x = static_cast<int>(list.x);
+    int         remaining = AtraBoardMaxNum(MenuAtoraSel.map_no);
+    int         parts = CommonMenuAtoraInfo->GetNextParts(-1);
+    float       y = MenuAtoraSel.scroll_y;
+    int         shown = 0;
+    static const std::array<std::string, 6> kParts = {"parts.0.", "parts.1.", "parts.2.", "parts.3.", "parts.4.", "parts.5."};
+
+    while (0 <= parts || remaining > 0) {
+        const int row = static_cast<int>(y);
+
+        if (static_cast<std::size_t>(shown) < kParts.size()) {
+            const std::string &part = kParts[static_cast<std::size_t>(shown)];
+            const bool         found = 0 <= parts && SetGeoramaPart(values, part + "part.", x, row, parts, alpha);
+            const bool         none = parts < 0 && row > -120 && row < 480;
+            values.Set(part + "has_part", found);
+            values.Set(part + "has_none", none);
+            if (none) {
+                // The caption's words are longer in one of the languages.
+                constexpr std::array<float, 7> kWords = {64, 64, 64, 64, 54, 64, 64};
+                values.Set(part + "empty.alpha", static_cast<double>(MenuAlpha(alpha)));
+                values.Set(part + "empty.words", ui::node::Vec2{kWords[static_cast<std::size_t>(GetMenuLangFlag())], 44.0f});
+            }
+            if (found || none) {
+                values.Set(part + "place", ui::node::Vec2{0.0f, static_cast<float>(row) - list.y});
+                shown++;
+            }
+        }
+
+        if (0 <= parts) {
+            parts = CommonMenuAtoraInfo->GetNextParts(parts);
+        }
+        y += 130.0f;
+        remaining--;
+    }
+
+    values.Set("parts", static_cast<double>(shown));
 }
 
 /**
@@ -1300,10 +1237,6 @@ void ExitAtoraSelect() {
  * Looks up the textures the georama board draws from.
  */
 void AtoraTexInfoGet() {
-    CompleteTex = TexManager.GetTexture("complete", -1);
-    Sozai = TexManager.GetTexture("sozai", AtoraTextureReadBlock);
-    HoleGray = TexManager.GetTexture("holegray", AtoraTextureReadBlock);
-    HoleGold = TexManager.GetTexture("holegold", AtoraTextureReadBlock);
     ObTip = TexManager.GetTexture("obtip", AtoraTextureReadBlock);
     ObPerson = TexManager.GetTexture("obperson", AtoraTextureReadBlock);
     VillageBar = TexManager.GetTexture("viltag", AtoraTextureBaseBlock);
@@ -1312,114 +1245,12 @@ void AtoraTexInfoGet() {
 
 } // namespace
 
-void DrawMenuAtoraSelect() {
-    int alpha = 0x80;
-
-    switch (MenuAtoraSel.step) {
-        case ATORA_STEP_FADE_IN:
-            alpha = MenuAtoraSel.step_count * 8;
-            break;
-        case ATORA_STEP_FADE_OUT:
-            alpha = 0x80 - MenuAtoraSel.step_count * 8;
-            break;
-    }
-
-    if (alpha < 0) {
-        alpha = 0;
-    }
-
-    if (alpha > 0x80) {
-        alpha = 0x80;
-    }
-
-    if (MenuAtoraSel.step != ATORA_STEP_EVENT_PLAY) {
-        DrawAtoraSelect(alpha);
-
-        if (MenuAtoraSel.step == ATORA_STEP_RUN) {
-            DrawMenuObjectVibe(MenuAtoraSel.cursor_x, MenuAtoraSel.cursor_y, 1, MenuAtoraSel.cursor_icon_u);
-        }
-
-        if (MenuAtoraSel.step != ATORA_STEP_RUN && AtoraTextureEnterFlag != 0) {
-            MenuAtoraSel.step_count++;
-        } else {
-            MenuAtoraSel.step_count = 0;
-        }
-
-        CTexture frame = *TexManager.GetTexture("frame_image", -1);
-        reinterpret_cast<sceGsTex0 *>(&frame.tex0)->bits.tcc = 0;
-        sceGsTexa texa = mgTexa;
-        texa.AEM = 1;
-        texa.TA0 = 0x80;
-        MGSetGsTEXA(&texa);
-        int tint = 0;
-        int fade = 0;
-
-        switch (MenuAtoraSel.step) {
-            case ATORA_STEP_FADE_IN:
-                tint = 0x80 - MenuAtoraSel.step_count * 7;
-                break;
-            case ATORA_STEP_EVENT_FADE_OUT:
-                fade = MenuAtoraSel.step_count * 2;
-                break;
-            case ATORA_STEP_EVENT_FADE_IN:
-                fade = 0x80 - MenuAtoraSel.step_count * 2;
-                break;
-            case ATORA_STEP_FADE_OUT:
-                tint = MenuAtoraSel.step_count * 5 + 0x40;
-                break;
-        }
-
-        if (tint < 0) {
-            tint = 0;
-        }
-
-        if (tint > 0x80) {
-            tint = 0x80;
-        }
-
-        if (fade < 0) {
-            fade = 0;
-        }
-
-        if (fade > 0x80) {
-            fade = 0x80;
-        }
-
-        CRect_i_ rect(320, 0, 320, SCREEN_HEIGHT);
-        DrawMenuTree([&](ui::node::Control &parent) { AddMenuSpriteColoured(parent, &frame, rect, rect, 0x40, 0x40, 0x40, tint); });
-        MGSetGsTEXA(nullptr);
-
-        if (MenuAtoraSel.step == ATORA_STEP_EVENT_FADE_OUT || MenuAtoraSel.step == ATORA_STEP_EVENT_FADE_IN) {
-            AllFadeForMenu(fade);
-        }
-
-        if (MenuAtoraSel.step == ATORA_STEP_WARNING) {
-            CommonMenuMes3.auto_pos = MES_POS_CENTRE;
-            CommonMenuMes3.edge_alpha = 0x80;
-            DrawMsgAtraWarning(&CommonMenuMes3, 184, 150);
-        } else {
-            CommonMenuMes3.mes_made = -1;
-        }
-    }
-
-    if (MenuAtoraSel.step == ATORA_STEP_EVENT_PLAY) {
-        EastKingEventDraw();
-    }
-}
-
 namespace {
 
-/**
- * Draws the Atla town board, its inventory, and the active cursor.
- */
-void AddAtoraSelect(ui::node::Control &parent, int fade) {
-    float cursor_x = 0.0f;
-    float cursor_y = 0.0f;
-    int   waku_size = 0;
-    int   waku_x = 0;
-    int   waku_y = 0;
-    int   u = 0;
-    int   v = 0;
+// The values of the page (game:georama_parts), its list and its board eased a tick, at what it's faded to.
+void SetGeoramaPage(int fade) {
+    ui::node::GameScreen   &screen = GeoramaPartsScreen();
+    ui::node::ScreenValues &values = screen.Values();
 
     AtoraTexInfoGet();
     int alpha = 0x80;
@@ -1434,11 +1265,8 @@ void AddAtoraSelect(ui::node::Control &parent, int fade) {
             break;
     }
 
-    if (alpha > 0x80) {
-        alpha = 0x80;
-    }
+    alpha = std::min(alpha, 0x80);
 
-    int open_mode = MenuAtoraSel.open_mode;
     MenuAtoraSel.name_alpha = alpha;
     EDITPARTS_INFO *info = SearchAtoraInfo(MenuAtoraSel.board_pos);
     int             event = 0;
@@ -1449,85 +1277,54 @@ void AddAtoraSelect(ui::node::Control &parent, int fade) {
         all_tips = AtoraAllTipGet(info->parts_no);
     }
 
-    AddMenuReload(parent, AtoraTextureReadBlock);
-    float target = 146.0f - 130.0f * MenuAtoraSel.board_pos;
-    float step = (target - MenuAtoraSel.scroll_y) / 2.0f;
-    int   odd = static_cast<int>(step) % 2;
+    // The list, its chosen part easing to its place.
+    const ui::node::Rect2 list = screen.PlaceOf("georama_parts/list");
+    const float           target = list.y - 130.0f * MenuAtoraSel.board_pos;
+    float                 step = (target - MenuAtoraSel.scroll_y) / 2.0f;
+    const int             odd = static_cast<int>(step) % 2;
     step /= 2.0f;
     step += odd;
     MenuAtoraSel.scroll_y += step;
-    int settled = 1;
+    bool settled = true;
 
     if (!(static_cast<float>(abs(static_cast<int>(static_cast<float>(MenuAtoraSel.scroll_y) - target))) <= 4.0f)) {
-        settled = 0;
+        settled = false;
         event = 0;
         all_tips = 0;
     }
 
-    if (MenuAtoraSel.mode != ATORA_SIDE_BOARD || open_mode != ATORA_OPEN_PLACE) {
-        settled = 0;
+    if (MenuAtoraSel.mode != ATORA_SIDE_BOARD || MenuAtoraSel.open_mode != ATORA_OPEN_PLACE || NowEditMap != MenuAtoraSel.map_no || info == nullptr ||
+        info->placed == info->stock) {
+        settled = false;
     }
 
-    if (NowEditMap != MenuAtoraSel.map_no) {
-        settled = 0;
-    }
+    const bool ready = AtoraTextureEnterFlag != 0;
+    bool       has_sign = false;
+    bool       has_flash = false;
+    values.Set("parts", 0.0);
 
-    if (info != nullptr) {
-        if (info->placed == info->stock) {
-            settled = 0;
-        }
-    } else {
-        settled = 0;
-    }
-
-    int   remaining = AtraBoardMaxNum(MenuAtoraSel.map_no);
-    int   parts = CommonMenuAtoraInfo->GetNextParts(-1);
-    float y = MenuAtoraSel.scroll_y;
-
-    if (AtoraTextureEnterFlag != 0) {
+    if (ready) {
         AtoraHeyCnt++;
-
-        while (0 <= parts) {
-            AddAtora(parent, 0x38, static_cast<int>(y), parts, alpha);
-            parts = CommonMenuAtoraInfo->GetNextParts(parts);
-            y += 130.0f;
-            remaining--;
-        }
-
-        while (remaining > 0) {
-            AddAtoraNothing(parent, 0x38, static_cast<int>(y), alpha);
-            y += 130.0f;
-            remaining--;
-        }
+        SetGeoramaList(values, list, alpha);
 
         if (AtoraHeyCnt > 10000000) {
             AtoraHeyCnt = 0;
         }
 
-        if (settled != 0 || (MenuAtoraSel.map_no == 5 && all_tips != 0)) {
+        // What Cross does with the part, bobbing over it: placing it in the town, or the Moon Sea's event.
+        const bool moon_sea = MenuAtoraSel.map_no == 5 && all_tips != 0;
+
+        if (settled || moon_sea) {
             float phase = CursorVibeCnt % 89;
             phase -= 45.0f;
-            float    sign_y = 208.0f + 8.0f * sinf(PI * phase / 45.0f);
-            CRect_i_ source(0, 0, 0x50, 0x20);
-
-            if (MenuAtoraSel.map_no == 5 && all_tips != 0) {
-                source.x += 0x50;
-            }
-
-            AddMenuSpriteColoured(parent, CompleteTex, CRect_i_(0x83, static_cast<int>(1.0f + sign_y), source.width, source.height), source, 6, 6, 6, (alpha * 0x50) >> 7);
-            AddMenuSprite(parent, CompleteTex, CRect_i_(0x80, static_cast<int>(sign_y), source.width, source.height), source).modulate.a = MenuAlpha(alpha);
+            has_sign = true;
+            values.Set("sign.bob", ui::node::Vec2{0.0f, static_cast<float>(static_cast<int>(208.0f + 8.0f * sinf(PI * phase / 45.0f)) - 208)});
+            values.Set("sign.frame", moon_sea ? 1.0 : 0.0);
+            values.Set("sign.alpha", static_cast<double>(MenuAlpha(alpha)));
+            values.Set("sign.shadow", static_cast<double>(MenuAlpha((alpha * 0x50) >> 7)));
         }
 
         if (MenuAtoraSel.step == ATORA_STEP_COMPLETE_FLASH) {
-            // The flash is blended as retail blended it, the blend set before it and put back after.
-            AddMenuDraw(parent, [] {
-                sceGsAlpha blend = mgAlpha;
-                blend.bits.a = 0;
-                blend.bits.b = 2;
-                blend.bits.c = 0;
-                blend.bits.d = 1;
-                MGSetGsALPHA(&blend);
-            });
             int flash = static_cast<int>(128.0f - 3.0f * MenuAtoraSel.step_count);
 
             if (flash < 5) {
@@ -1535,119 +1332,88 @@ void AddAtoraSelect(ui::node::Control &parent, int fade) {
                 MenuAtoraSel.step = ATORA_STEP_RUN;
             }
 
-            AddMenuSprite(parent, Sozai, CRect_i_(0x34, 0x8B, 0x10C, 0x82), CRect_i_(0x8C, 0x1C0, 0x74, 0x40)).modulate.a = MenuAlpha(flash);
-            AddMenuDraw(parent, [] { MGSetGsALPHA(nullptr); });
+            has_flash = true;
+            values.Set("flash", static_cast<double>(MenuAlpha(flash)));
+            // Blended as retail blended it, the blend set before it and put back after.
+            values.Set("flash_blended", ui::node::ScreenStep([](ui::node::Canvas &, const ui::node::Color &) {
+                           sceGsAlpha blend = mgAlpha;
+                           blend.bits.a = 0;
+                           blend.bits.b = 2;
+                           blend.bits.c = 0;
+                           blend.bits.d = 1;
+                           MGSetGsALPHA(&blend);
+                       }));
+            values.Set("flash_done", ui::node::ScreenStep([](ui::node::Canvas &, const ui::node::Color &) { MGSetGsALPHA(nullptr); }));
         }
-
-        // The frame picture's fade stays retail's drawing (a backdrop through a changed copy of its texture).
-        AddMenuDraw(parent, [] { AtoraBoardFadeEffect(); });
     }
 
-    int count = PersonalRetMax(MenuAtoraSel.board.page);
-    int board_y = 0x7F - MenuAtoraSel.board.top_row * 0x28;
+    values.Set("has_sign", has_sign);
+    values.Set("has_flash", has_flash);
+
+    // The picture of the game behind the menu over the list's ends, once before the board and once over the names.
+    static CTexture frame;
+    frame = *TexManager.GetTexture("frame_image", -1);
+    reinterpret_cast<sceGsTex0 *>(&frame.tex0)->bits.tcc = 0;
+    const ui::node::ScreenStep opaque([](ui::node::Canvas &, const ui::node::Color &) {
+        sceGsTexa texa = mgTexa;
+        texa.AEM = 1;
+        texa.TA0 = 0x80;
+        MGSetGsTEXA(&texa);
+    });
+    const ui::node::ScreenStep opaque_done([](ui::node::Canvas &, const ui::node::Color &) { MGSetGsTEXA(nullptr); });
+    for (const auto &[under, shown] : {std::pair{"fade.", ready}, std::pair{"names_fade.", GetMenuAtraEventFlag() == 0}}) {
+        values.Set(std::string(under) + "visible", shown);
+        values.Set(std::string(under) + "picture", ui::node::GamePicture(&frame));
+        values.Set(std::string(under) + "opaque", opaque);
+        values.Set(std::string(under) + "done", opaque_done);
+    }
+    values.Set("opaque", opaque);
+    values.Set("opaque_done", opaque_done);
+    values.Set("frame_picture", ui::node::GamePicture(&frame));
+
+    // The board of elements, its rows easing to its top one.
+    const ui::node::Rect2 board = screen.PlaceOf("georama_parts/board");
+    int                   board_y = static_cast<int>(board.y) + 7 - MenuAtoraSel.board.top_row * 0x28;
     MenuAtoraSel.board.y += (board_y - MenuAtoraSel.board.y) / 4.0f;
-    board_y = static_cast<int>(MenuAtoraSel.board.y);
-    AddMenuReload(parent, PerBoardTex->block);
-    AddPersonalBoardCells(parent, 0, 0x168, board_y, 0x81, 0x121, PerBoardTex, 0x80);
-
-    if (AtoraTextureEnterFlag != 0) {
-        AddMenuReload(parent, AtoraTextureReadBlock);
-        AddPersonalBoardIcons(parent, MenuAtoraSel.board.page, count, 0x168, board_y + 1, 0x81, 0x121, alpha);
-    }
-
-    AddMenuReload(parent, PerBoardTex->block);
-    AddPersonalBoardTag(parent, MenuAtoraSel.board.page, 0x154, 0x78, PerBoardTex, 0, 0x80);
-
-    if (PerBoardTex != nullptr) {
-        AddMenuReload(parent, PerBoardTex->block);
-        AddPersonalBoardFrame(parent, 0x154, 0x78, PerBoardTex, 0x80);
-        AddPersonalBoardScrollBar(parent, count, 0x154, 0x78, MenuAtoraSel.board.scroll, MenuAtoraSel.board.top_row, PerBoardTex, 0x80);
-        AddPersonalBoardCount(parent, count, 0x154, 0x78, PerBoardTex, 0x80);
-    }
+    SetGeoramaBoard(values, "board.", static_cast<int>(board.x), static_cast<int>(board.y), static_cast<int>(MenuAtoraSel.board.y), MenuAtoraSel.board.page, ready, alpha);
 
     // The names stay the game's messages until message windows are on the framework.
-    AddMenuDraw(parent, [] { AtoraNameDraw(0); });
+    values.Set("names", ui::node::ScreenStep([](ui::node::Canvas &, const ui::node::Color &) { AtoraNameDraw(0); }));
 
-    if (0 < GetAtoraMaxVillage() - 3) {
-        int arrow_y = static_cast<int>(66.0f + 4.0f * sinf(PI * static_cast<float>(CursorVibeCnt % 79 - 40) / 40.0f));
-        AddMenuSprite(parent, PerBoardTex, CRect_i_(0x146, arrow_y, 0x1A, 0x18), CRect_i_(0x62, 0x14, 0x1A, 0x18)).modulate.a = MenuAlpha(0x80);
-        AddMenuSprite(parent, PerBoardTex, CRect_i_(0x20C, arrow_y, 0x1A, 0x18), CRect_i_(0x7C, 0x14, 0x1A, 0x18)).modulate.a = MenuAlpha(0x80);
-    }
+    values.Set("has_arrows", 0 < GetAtoraMaxVillage() - 3);
+    values.Set("arrows.alpha", 1.0);
+    values.Set("arrows.position",
+               ui::node::Vec2{0.0f, static_cast<float>(static_cast<int>(66.0f + 4.0f * sinf(PI * static_cast<float>(CursorVibeCnt % 79 - 40) / 40.0f)) - 66)});
+    values.Set("arrows.right", ui::node::Vec2{198.0f, 0.0f});
 
-    if (PerBoardTex != nullptr) {
-        AddMenuReload(parent, PerBoardTex->block);
-    }
-
-    switch (MenuAtoraSel.mode) {
-        case ATORA_SIDE_BOARD:
-            if (info == nullptr) {
-                cursor_x = 76.0f;
-                cursor_y = 176.0f;
-            } else if (MenuAtoraSel.board.cursor == 0) {
-                cursor_x = 56.0f;
-                cursor_y = 176.0f;
-                waku_x = static_cast<int>(cursor_x + 2.0f);
-                waku_y = static_cast<int>(cursor_y - 15.0f);
-                waku_size = 0x56;
-            } else {
-                waku_size = 0x24;
-                cursor_x = (MenuAtoraSel.board.cursor + 2) % 3 * 0x2C + 0x92;
-
-                if (MenuAtoraSel.board.cursor > 0 && MenuAtoraSel.board.cursor < 4) {
-                    cursor_y = 167.0f;
-                } else {
-                    cursor_y = 210.0f;
-                }
-
-                waku_x = static_cast<int>(3.0f + cursor_x);
-                waku_y = static_cast<int>(cursor_y - 5.0f);
-            }
-
-            break;
-        case ATORA_SIDE_CHIP_LIST: {
-            cursor_x = MenuAtoraSel.board.cursor % 5 * 0x28 + 0x14E;
-            int row = MenuAtoraSel.board.cursor / 5 - MenuAtoraSel.board.top_row;
-
-            if (row < 0) {
-                row = 0;
-            }
-
-            if (row > 3) {
-                row = 3;
-            }
-
-            cursor_y = row * 0x28 + 0x8A;
-            waku_x = static_cast<int>(cursor_x);
-            waku_y = static_cast<int>(cursor_y);
-            waku_size = 0x24;
-            break;
-        }
+    // The cursor: what it's on, the hand beside it, and which hand.
+    ui::node::Rect2 around;
+    ui::node::Vec2  hand = GeoramaPartsCursor(MenuAtoraSel.mode, MenuAtoraSel.board.cursor, around);
+    if (MenuAtoraSel.mode == ATORA_SIDE_BOARD && info == nullptr) {
+        const ui::node::Rect2 empty = screen.PlaceOf("georama_parts/list/empty_hand");
+        hand = {empty.x, empty.y};
     }
 
     MenuAtoraSel.cursor_icon_u = 0x40;
 
     if (NowTipHavePt->tip_no > -1) {
         MenuAtoraSel.cursor_icon_u = 0x80;
-        cursor_x += 25.0f;
-        cursor_y += 12.0f;
+        hand.x += 25.0f;
+        hand.y += 12.0f;
     } else {
         switch (MenuAtoraSel.mode) {
             case ATORA_SIDE_BOARD:
-                if (info != nullptr) {
-                    if (0 < MenuAtoraSel.board.cursor && info->elements[MenuAtoraSel.board.cursor - 1].enabled != 0) {
-                        cursor_x += 27.0f;
-                        cursor_y += 12.0f;
-                        MenuAtoraSel.cursor_icon_u = 0x60;
-                    } else {
-                        MenuAtoraSel.cursor_icon_u = 0x40;
-                    }
+                if (info != nullptr && 0 < MenuAtoraSel.board.cursor && info->elements[MenuAtoraSel.board.cursor - 1].enabled != 0) {
+                    hand.x += 27.0f;
+                    hand.y += 12.0f;
+                    MenuAtoraSel.cursor_icon_u = 0x60;
                 }
 
                 break;
             case ATORA_SIDE_CHIP_LIST:
                 if (MenuAtoraSel.board.cursor > -1 && MenuAtoraSel.board.atla_elements[MenuAtoraSel.board.cursor] > -1) {
-                    cursor_x += 25.0f;
-                    cursor_y += 12.0f;
+                    hand.x += 25.0f;
+                    hand.y += 12.0f;
                     MenuAtoraSel.cursor_icon_u = 0x60;
                 }
 
@@ -1655,59 +1421,116 @@ void AddAtoraSelect(ui::node::Control &parent, int fade) {
         }
     }
 
-    MenuAtoraSel.cursor_x += (cursor_x - MenuAtoraSel.cursor_x) / 4.0f;
-    MenuAtoraSel.cursor_y += (cursor_y - MenuAtoraSel.cursor_y) / 4.0f;
+    MenuAtoraSel.cursor_x += (hand.x - MenuAtoraSel.cursor_x) / 4.0f;
+    MenuAtoraSel.cursor_y += (hand.y - MenuAtoraSel.cursor_y) / 4.0f;
 
-    if (MenuAtoraSel.step == ATORA_STEP_RUN) {
-        AddMenuReload(parent, AtoraTextureReadBlock);
-        int tip_no = NowTipHavePt->tip_no;
+    const bool running = MenuAtoraSel.step == ATORA_STEP_RUN;
+    values.Set("has_cursor", running);
 
-        if (tip_no > -1) {
-            CTexture *texture = RetCTexAtora(tip_no, u, v);
+    if (!running) {
+        return;
+    }
 
-            if (texture != nullptr) {
-                float    sway_x = 7.0f * cosf(0.0805536583f * CursorVibeCnt);
-                float    sway_y = 5.0f * sinf(0.116355285f * CursorVibeCnt);
-                int      tip_x = static_cast<int>(2.0f + (MenuAtoraSel.cursor_x + sway_x));
-                int      tip_y = static_cast<int>(MenuAtoraSel.cursor_y + sway_y - 14.0f);
-                CRect_i_ source(u, v, 0x24, 0x24);
-                AddMenuSpriteColoured(parent, texture, CRect_i_(tip_x + 5, tip_y + 3, 0x24, 0x24), source, 10, 10, 10, 0x50);
-                float hand_x = MenuAtoraSel.cursor_x + sway_x;
-                float hand_y = MenuAtoraSel.cursor_y + sway_y;
-                AddMenuSpriteColoured(parent, StayTex, CRect_i_(static_cast<int>(hand_x) + 6, static_cast<int>(hand_y) + 3, 0x20, 0x20), CRect_i_(0x80, 0x28, 0x20, 0x20), 10, 10, 10, 0x50);
-                AddMenuSprite(parent, texture, CRect_i_(tip_x, tip_y, 0x24, 0x24), source).modulate.a = MenuAlpha(0x80);
-            }
-        }
+    int       u = 0;
+    int       v = 0;
+    CTexture *held = NowTipHavePt->tip_no > -1 ? RetCTexAtora(NowTipHavePt->tip_no, u, v) : nullptr;
+    values.Set("is_held", held != nullptr);
 
-        int draw_waku = 1;
+    if (held != nullptr) {
+        const float sway_x = 7.0f * cosf(0.0805536583f * CursorVibeCnt);
+        const float sway_y = 5.0f * sinf(0.116355285f * CursorVibeCnt);
+        const int   tip_x = static_cast<int>(2.0f + (MenuAtoraSel.cursor_x + sway_x));
+        const int   tip_y = static_cast<int>(MenuAtoraSel.cursor_y + sway_y - 14.0f);
+        values.Set("held.position", ui::node::Vec2{static_cast<float>(tip_x), static_cast<float>(tip_y)});
+        values.Set("held.sheet", ui::node::GamePicture(held));
+        values.Set("held.cell", ui::node::Rect2{static_cast<float>(u), static_cast<float>(v), 36.0f, 36.0f});
+        values.Set("held.hand", ui::node::Vec2{static_cast<float>(static_cast<int>(MenuAtoraSel.cursor_x + sway_x) + 6 - tip_x),
+                                               static_cast<float>(static_cast<int>(MenuAtoraSel.cursor_y + sway_y) + 3 - tip_y)});
+    }
 
-        switch (MenuAtoraSel.mode) {
-            case ATORA_SIDE_BOARD:
-                if (info == nullptr) {
-                    draw_waku = 0;
-                }
+    bool has_frame = true;
 
-                if (open_mode == ATORA_OPEN_PLACE && 0 < MenuAtoraSel.board.cursor && event != 0) {
-                    draw_waku = 0;
-                }
+    if (MenuAtoraSel.mode == ATORA_SIDE_BOARD) {
+        // None where there's no part, on the Moon Sea's pictures, or on the slots of a part whose event waits.
+        has_frame = info != nullptr && !(MenuAtoraSel.board.cursor == 0 && MenuAtoraSel.map_no == 5) &&
+                    !(MenuAtoraSel.open_mode == ATORA_OPEN_PLACE && 0 < MenuAtoraSel.board.cursor && event != 0);
+    }
 
-                break;
-        }
+    values.Set("has_frame", has_frame);
 
-        if (MenuAtoraSel.step == ATORA_STEP_EVENT_START || (MenuAtoraSel.mode == ATORA_SIDE_BOARD && MenuAtoraSel.board.cursor == 0 && MenuAtoraSel.map_no == 5)) {
-            draw_waku = 0;
-        }
+    if (has_frame) {
+        SetCursorFrame(values, "cursor.frame.", around.x, around.y, static_cast<int>(around.w), static_cast<int>(around.h), 0, StayTex, 0x80);
+    }
 
-        if (draw_waku != 0) {
-            // The cursor's frame, the game's document, drawn at its place in the tree.
-            AddMenuDraw(parent, [waku_x, waku_y, waku_size] { DrawMenuWaku(waku_x + 0x15, waku_y - 0xE, waku_size, waku_size, 0, StayTex, 0x80); });
-        }
+    SetCursorHand(values, "cursor.hand.", static_cast<int>(MenuAtoraSel.cursor_x), static_cast<int>(MenuAtoraSel.cursor_y), 1, MenuAtoraSel.cursor_icon_u);
+}
+
+} // namespace
+
+void DrawMenuAtoraSelect() {
+    if (MenuAtoraSel.step == ATORA_STEP_EVENT_PLAY) {
+        EastKingEventDraw();
+        return;
+    }
+
+    ui::node::GameScreen   &screen = GeoramaPartsScreen();
+    ui::node::ScreenValues &values = screen.Values();
+    int                     alpha = 0x80;
+
+    switch (MenuAtoraSel.step) {
+        case ATORA_STEP_FADE_IN:
+            alpha = MenuAtoraSel.step_count * 8;
+            break;
+        case ATORA_STEP_FADE_OUT:
+            alpha = 0x80 - MenuAtoraSel.step_count * 8;
+            break;
+    }
+
+    SetGeoramaPage(std::clamp(alpha, 0, 0x80));
+
+    // What's drawn over the page goes by the next tick's count, as retail stepped it between them.
+    const int next = MenuAtoraSel.step != ATORA_STEP_RUN && AtoraTextureEnterFlag != 0 ? MenuAtoraSel.step_count + 1 : 0;
+    int       tint = 0;
+    int       dark = 0;
+
+    switch (MenuAtoraSel.step) {
+        case ATORA_STEP_FADE_IN:
+            tint = 0x80 - next * 7;
+            break;
+        case ATORA_STEP_EVENT_FADE_OUT:
+            dark = next * 2;
+            break;
+        case ATORA_STEP_EVENT_FADE_IN:
+            dark = 0x80 - next * 2;
+            break;
+        case ATORA_STEP_FADE_OUT:
+            tint = next * 5 + 0x40;
+            break;
+    }
+
+    dark = std::clamp(dark, 0, 0x80);
+    values.Set("board_dim", MenuGrey(0x40, std::clamp(tint, 0, 0x80)));
+    values.Set("is_dark", MenuAtoraSel.step == ATORA_STEP_EVENT_FADE_OUT || MenuAtoraSel.step == ATORA_STEP_EVENT_FADE_IN);
+    values.Set("dark", ui::node::ScreenStep([dark](ui::node::Canvas &, const ui::node::Color &) { AllFadeForMenu(dark); }));
+
+    const bool warning = MenuAtoraSel.step == ATORA_STEP_WARNING;
+    values.Set("has_warning", warning);
+    // The warning stays the game's window until message windows are on the framework.
+    values.Set("warning", ui::node::ScreenStep([at = screen.PlaceOf("georama_parts/warning")](ui::node::Canvas &, const ui::node::Color &) {
+                   CommonMenuMes3.auto_pos = MES_POS_CENTRE;
+                   CommonMenuMes3.edge_alpha = 0x80;
+                   DrawMsgAtraWarning(&CommonMenuMes3, static_cast<int>(at.x), static_cast<int>(at.y));
+               }));
+
+    DrawGameScreen(screen);
+    MenuAtoraSel.step_count = next;
+
+    if (!warning) {
+        CommonMenuMes3.mes_made = -1;
     }
 }
 
-void DrawAtoraSelect(int fade) {
-    DrawMenuTree([&](ui::node::Control &parent) { AddAtoraSelect(parent, fade); });
-}
+namespace {
 
 /**
  * Loads the georama board screen's texture block.
@@ -1725,10 +1548,6 @@ int AtoraTextureEnter() {
     tex[1].name = reinterpret_cast<char *>(GetPackFile(reinterpret_cast<u_int *>(bg->buffer), name.data(), nullptr));
     TexManager.DeleteTextureBlock(AtoraTextureReadBlock);
     TexManager.LoadTextureBlockEX(-1, tex);
-    CompleteTex = TexManager.GetTexture("complete", -1);
-    Sozai = TexManager.GetTexture("sozai", AtoraTextureReadBlock);
-    HoleGray = TexManager.GetTexture("holegray", AtoraTextureReadBlock);
-    HoleGold = TexManager.GetTexture("holegold", AtoraTextureReadBlock);
     ObTip = TexManager.GetTexture("obtip", AtoraTextureReadBlock);
     ObPerson = TexManager.GetTexture("obperson", AtoraTextureReadBlock);
     return 1;
@@ -2609,37 +2428,6 @@ void AtoraMenuTipCancel() {
     }
 }
 
-void AtoraBoardFadeEffect() {
-    CTexture frame = *TexManager.GetTexture("frame_image", -1);
-
-    reinterpret_cast<sceGsTex0 *>(&frame.tex0)->bits.tcc = 0;
-    sceGsTexa texa = mgTexa;
-    texa.AEM = 1;
-    texa.TA0 = 0x80;
-    MGSetGsTEXA(&texa);
-    DrawMenuTree([&](ui::node::Control &parent) {
-        spRGBA top;
-        spRGBA bottom;
-        bottom.r = bottom.g = bottom.b = 0x40;
-        top.r = top.g = top.b = 0x40;
-        bottom.a = 0x80;
-        top.a = 0x80;
-        AddMenuSprite(parent, &frame, CRect_i_(0, 0, 320, 1), CRect_i_(0, 0, 320, 1)).shade = ui::node::Corners{MenuColour(top), MenuColour(top), MenuColour(bottom), MenuColour(bottom)};
-        AddMenuSprite(parent, &frame, CRect_i_(0, 1, 320, 60), CRect_i_(0, 0, 320, 61)).shade = ui::node::Corners{MenuColour(top), MenuColour(top), MenuColour(bottom), MenuColour(bottom)};
-        top.a = 0x80;
-        bottom.a = 0;
-        AddMenuSprite(parent, &frame, CRect_i_(0, 61, 320, 59), CRect_i_(0, 60, 320, 60)).shade = ui::node::Corners{MenuColour(top), MenuColour(top), MenuColour(bottom), MenuColour(bottom)};
-        top.a = 0;
-        bottom.a = 0x80;
-        AddMenuSprite(parent, &frame, CRect_i_(0, 277, 320, 89), CRect_i_(0, 276, 320, 90)).shade = ui::node::Corners{MenuColour(top), MenuColour(top), MenuColour(bottom), MenuColour(bottom)};
-        bottom.a = 0x80;
-        top.a = 0x80;
-        AddMenuSprite(parent, &frame, CRect_i_(0, 366, 320, 1), CRect_i_(0, 366, 320, 1)).shade = ui::node::Corners{MenuColour(top), MenuColour(top), MenuColour(bottom), MenuColour(bottom)};
-        AddMenuSprite(parent, &frame, CRect_i_(0, 367, 320, 113), CRect_i_(0, 366, 320, 114)).shade = ui::node::Corners{MenuColour(top), MenuColour(top), MenuColour(bottom), MenuColour(bottom)};
-    });
-    MGSetGsTEXA(nullptr);
-}
-
 } // namespace
 
 void AtoraNameDraw(int unused) {
@@ -2652,7 +2440,9 @@ void AtoraNameDraw(int unused) {
         prev_mes_no[j] = AtoraNameMes.mes_no[j];
     }
 
-    int y = MenuAtoraSel.scroll_y + 92 + 130.0f * pos;
+    const ui::node::Rect2 name = GeoramaPartsScreen().PlaceOf("georama_parts/list/name");
+    const float           below = name.y - GeoramaPartsScreen().PlaceOf("georama_parts/list").y;
+    int                   y = MenuAtoraSel.scroll_y + below + 130.0f * pos;
 
     for (int i = 0; i < 3; i++) {
         int mes_no = 999;
@@ -2672,7 +2462,7 @@ void AtoraNameDraw(int unused) {
             x = GetMsgLengthCharaName(0) + 3;
         }
 
-        x = 186.0f - 58.0f * (x / 10.0f);
+        x = name.x - 58.0f * (x / 10.0f);
 
         if (GetMenuLangFlag() > LANG_JAPANESE) {
             if (mes_no == 2001) {
@@ -2728,10 +2518,6 @@ void AtoraNameDraw(int unused) {
     AtoraNameMes.edge_alpha = alpha;
     AtoraNameMes.Step();
     AtoraNameMes.DrawMesWin();
-
-    if (GetMenuAtraEventFlag() == 0) {
-        AtoraBoardFadeEffect();
-    }
 }
 
 int InitMenuOption(int mode, int block_no, u_long128 *buffer) {

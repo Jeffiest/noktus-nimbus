@@ -25,6 +25,9 @@
 #include "battlemenu.hpp"
 #include "character.hpp"
 #include "clsmes.hpp"
+#include "editatra.hpp"
+#include "editpartsdata.hpp"
+#include "editpartsinfo.hpp"
 #include "itemdata.hpp"
 #include "mainselect.hpp"
 #include "memcard.hpp"
@@ -1761,6 +1764,467 @@ struct RetailAllies : RetailMemberPanel {
         py = static_cast<int>(64.0f + y);
         px = static_cast<int>(x - 40.0f);
         AddCharaStatusMsg(parent, px, static_cast<int>(68.0f + y), chara, 1, alpha);
+    }
+};
+
+// The Georama parts' page's pieces as they were drawn before their documents, word for word, with counters of their own for their bobs.
+struct RetailGeorama {
+    inline static int       AtoraHeyCnt = 0;
+    inline static int       CompMsgCt = 0;
+    inline static CTexture *Sozai = nullptr;
+    inline static CTexture *HoleGray = nullptr;
+    inline static CTexture *HoleGold = nullptr;
+    inline static CTexture *CompleteTex = nullptr;
+
+    // A gauge with nothing empty was a picture no rows tall; nothing here.
+    static ui::node::TextureRect &AddMenuSprite(ui::node::Control &parent, const CTexture *texture, const CRect_i_ &dest, const CRect_i_ &source) {
+        static ui::node::Control nowhere;
+        return game::AddMenuSprite(dest.height == 0 ? nowhere : parent, texture, dest, source);
+    }
+
+    static CTexture *RetCTexAtora(int tip_no, int &x, int &y) {
+        int tex_no = GetEditAtraChipData(MenuAtoraSel.map_no, tip_no)->tex_no;
+        x = ((tex_no + 7) % 7) * 36;
+        y = (tex_no / 7) * 36;
+        return tip_no < 40 ? ObTip : ObPerson;
+    }
+
+    static void AddAtoraParts(ui::node::Control &parent, int x, int y, int tip_no, int top, int bottom, int alpha) {
+        int src_x = 0;
+        int src_y = 0;
+
+        if (x < 340 || x > 600) {
+            return;
+        }
+
+        if (y < 80 || y > 300) {
+            return;
+        }
+
+        if (y < top - 35 || bottom <= y) {
+            return;
+        }
+
+        if (tip_no < 0) {
+            return;
+        }
+
+        CTexture *texture = RetCTexAtora(tip_no, src_x, src_y);
+
+        if (texture == nullptr) {
+            return;
+        }
+
+        int height = 36;
+        MenuTextureClip(y, src_y, height, top, bottom);
+        CRect_i_ src(src_x, src_y, 36, height);
+        CRect_i_ shadow(x + 2, y + 1, 36, height);
+        AddMenuSpriteColoured(parent, texture, shadow, src, 0, 0, 0, (alpha * 80) >> 7);
+        CRect_i_ dest(x, y, 36, height);
+        AddMenuSprite(parent, texture, dest, src).modulate.a = MenuAlpha(alpha);
+    }
+
+    static int AtoraAllTipGet(int parts_no) {
+        EDITPARTS_INFO *info = CommonMenuAtoraInfo->GetPartsInfo(parts_no);
+
+        if (info == nullptr) {
+            return 0;
+        }
+
+        int result = 1;
+
+        for (const EDITPARTS_ELEMENT &element : info->elements) {
+            if (0 <= element.id && element.enabled == 0) {
+                result = 0;
+                break;
+            }
+        }
+
+        return result;
+    }
+
+    static int AlreadyPeopleTalk(int map_no, int chip_no) {
+        SV_GRD_NPC *npc = SaveData->GetGrdNPCData(map_no, chip_no - 40);
+
+        if (npc == nullptr || chip_no - 40 < 0) {
+            return 1;
+        }
+
+        return npc->talk_message;
+    }
+
+    static int AtoraCompOrEvent(EDITPARTS_INFO *info) {
+        EDIT_PARTS_ATRA *atra = GetEditAtraPartsData(MenuAtoraSel.map_no, info->parts_no);
+
+        if (atra == nullptr) {
+            return 0;
+        }
+
+        if (atra->kind == 0) {
+            return 0;
+        }
+
+        int complete = CommonMenuAtoraInfo->CheckComplete(info->parts_no);
+        int filled = 0;
+        int talked = 1;
+        int done = 0;
+
+        if (info != nullptr) {
+            if (info->placed == info->stock) {
+                filled = 1;
+            }
+
+            for (const EDITPARTS_ELEMENT &element : info->elements) {
+                if (element.id >= 40 && element.npc_no >= 0 && AlreadyPeopleTalk(MenuAtoraSel.map_no, element.id) == 0) {
+                    talked = 0;
+                }
+            }
+
+            if (info->completion_flags & 1) {
+                done = 1;
+            }
+        }
+
+        int result = 0;
+
+        if (complete && filled && talked && !done) {
+            result = 1;
+        }
+
+        return result;
+    }
+
+    static int AtoraTipStatusSearch(EDITPARTS_INFO *info, int slot) {
+        if (info == nullptr) {
+            return ATORA_LINK_NONE;
+        }
+
+        if (info->elements[slot].id < 0) {
+            return -1;
+        }
+
+        int link = info->elements[slot].required_element;
+
+        if (link < 0 || info->elements[slot].enabled != 0) {
+            return ATORA_LINK_NONE;
+        }
+
+        int code = (link < 3 && slot >= 3) ? ATORA_LINK_ABOVE : ATORA_LINK_BESIDE;
+
+        if (info->elements[link].enabled == 0) {
+            code += 10;
+        }
+
+        int next = info->elements[link].required_element;
+
+        if (next >= 0 && info->elements[next].enabled == 0) {
+            code += 10;
+        }
+
+        return code;
+    }
+
+    static int AtraTipCanDisplay(EDIT_CHIP_ATTACH_DATA *attach) {
+        int display = 1;
+
+        if (attach != nullptr && attach->id < 40 && attach->npc_no >= 0 && (SaveData->GetGrdNPCData(MenuAtoraSel.map_no, attach->npc_no)->flags & 2) == 0) {
+            display = 0;
+        }
+
+        return display;
+    }
+
+    static void AddAtoraTipRelation(ui::node::Control &parent, int x, int y, EDITPARTS_INFO *info, int slot, int link, int alpha) {
+        int dx = 0;
+        int dy = 0;
+        int u = 0;
+        int v = 0;
+        int height = 0;
+
+        if (info != nullptr) {
+            static int tipcurCnt = 0;
+
+            u = 172;
+            v = 390;
+            height = 14;
+
+            // Only link codes ending in 1 or 2 give the arrow an offset.
+            if (link > 0) {
+                switch (link % 10) {
+                    case ATORA_LINK_BESIDE:
+                        dx = -10;
+                        dy = 8;
+                        u += 12;
+                        break;
+                    case ATORA_LINK_ABOVE:
+                        dx = 12;
+                        dy = -12;
+                        break;
+                }
+            }
+
+            if (tipcurCnt % 460 > 200) {
+                dy += 3;
+                v += 14;
+                height = 10;
+            }
+
+            if (link < 49 && link >= 20) {
+                return;
+            }
+
+            if (link < 50 && link > 0) {
+                AddMenuSprite(parent, Sozai, CRect_i_(x + dx, y + dy, 12, height), CRect_i_(u, v, 12, height)).modulate.a = MenuAlpha(alpha);
+            }
+
+            if (link >= 10) {
+                AddMenuSprite(parent, Sozai, CRect_i_(x, y, 36, 35), CRect_i_(220, 346, 36, 37)).modulate.a = MenuAlpha(alpha);
+            }
+
+            tipcurCnt++;
+
+            if (tipcurCnt < 0 || tipcurCnt > 999999) {
+                tipcurCnt = 0;
+            }
+        }
+    }
+
+    static void AtoraTipGetTexPos(int tip_no, int &x, int &y) {
+        int tex_no = GetEditAtraChipData(MenuAtoraSel.map_no, tip_no)->tex_no;
+
+        if (tip_no >= 40) {
+            x = 144;
+            y = 180;
+        } else if (0 <= tex_no && tex_no < 40) {
+            x = (tex_no % 7) * 36;
+            y = (tex_no / 7) * 36;
+        }
+    }
+
+    static void AddAtoraTipObjectOrPerson(ui::node::Control &parent, int x, int y, int tip_no, int dark, int alpha) {
+        int       u = 0;
+        int       v = 0;
+        CTexture *texture = RetCTexAtora(tip_no, u, v);
+        CRect_i_  source(u, v, 0x24, 0x24);
+        int       red = 0x80;
+        int       green = 0x80;
+        int       blue = 0x80;
+
+        if (dark != 0) {
+            red = 0x80;
+            green = 0x44;
+            blue = 0;
+        }
+
+        AddMenuSpriteColoured(parent, texture, CRect_i_(x, y, source.width, source.height - 1), source, red, green, blue, alpha);
+    }
+
+    static CTexture *AtoraTipHoleTexInfoGet(int gold, unsigned char *color) {
+        if (gold) {
+            color[0] = 0x8C;
+            color[1] = 0x80;
+            color[2] = 0x50;
+            return HoleGold;
+        }
+
+        color[0] = 0x80;
+        color[1] = 0x80;
+        color[2] = 0x80;
+        return HoleGray;
+    }
+
+    static void AddAtraBuildNum(ui::node::Control &parent, EDITPARTS_INFO *info, int x, int y, int alpha) {
+        RECT digit = {0, 212, 12, 12};
+
+        int num_x = x + 8;
+
+        if ((info->stock - info->placed) / 10 > 0) {
+            num_x += 24;
+        } else {
+            num_x += 12;
+        }
+
+        if (info->stock / 10 > 0) {
+            num_x += 24;
+        } else {
+            num_x += 12;
+        }
+
+        num_x = AddMenuNumber(parent, info->stock, num_x, y + 5, StayTex, digit, 1, alpha);
+        AddMenuSprite(parent, StayTex, CRect_i_(num_x - 10, y + 5, 12, 12), CRect_i_(120, digit.y, 12, 12)).modulate.a = MenuAlpha(alpha);
+        AddMenuNumber(parent, info->stock - info->placed, num_x - 7, y + 5, StayTex, digit, 1, alpha);
+    }
+
+    static void AddAtoraPlateHaichiBar(ui::node::Control &parent, EDITPARTS_INFO *info, int x, int y, int flag) {
+        int      empty = 83 - info->placed * 83 / info->stock;
+        CRect_i_ src(244, 323 - empty, 12, empty);
+        CRect_i_ dest(x + 12, y + 107 - empty, 12, empty);
+        AddMenuSprite(parent, Sozai, dest, src).modulate.a = MenuAlpha(flag);
+        AddAtraBuildNum(parent, info, x, y, flag);
+    }
+
+    static void AddAtora(ui::node::Control &parent, int x, int y, int parts_index, int alpha) {
+        std::array<unsigned char, 4> colour{};
+
+        if (y < -100 || y > 0x1CC) {
+            return;
+        }
+
+        EDITPARTS_INFO *info = CommonMenuAtoraInfo->GetPartsInfo(parts_index);
+
+        if (info == nullptr) {
+            return;
+        }
+
+        EDIT_PARTS_ATRA *parts = GetEditAtraPartsData(MenuAtoraSel.map_no, info->parts_no);
+        int              complete = CommonMenuAtoraInfo->CheckComplete(parts_index);
+        int              all_tips = AtoraAllTipGet(parts_index);
+        int              event = AtoraCompOrEvent(info);
+        int              u = 0;
+        int              v = 0;
+
+        if (all_tips != 0 || (info->obtained != 0 && info->elements[0].id < 0)) {
+            v = 0x78;
+        }
+
+        AddMenuSprite(parent, Sozai, CRect_i_(x, y, 0x100, 0x78), CRect_i_(0, v, 0x100, 0x79)).modulate.a = MenuAlpha(alpha);
+
+        if (0 < info->stock && MenuAtoraSel.map_no != 5) {
+            AddAtoraPlateHaichiBar(parent, info, x, y, alpha);
+        }
+
+        int picture_x = x + 0x20;
+        int picture_y = y + 8;
+        int draw_picture = 1;
+        int tex_no = parts->tex_no;
+        u = (tex_no / 6) * 0x54 + 0x104;
+        v = (tex_no + 6) % 6 * 0x54;
+
+        if (MenuAtoraSel.map_no == 5) {
+            if (complete == 0) {
+                draw_picture = 0;
+            } else {
+                picture_x = x + 0x14;
+                picture_y = y + 0xC;
+            }
+        }
+
+        if (draw_picture != 0) {
+            AddMenuSprite(parent, Sozai, CRect_i_(picture_x, picture_y, 0x54, 0x54), CRect_i_(u, v, 0x54, 0x54)).modulate.a = MenuAlpha(alpha);
+        }
+
+        u = 0;
+        v = 0;
+        int slot_x = 0x78;
+        int slot_y = 8;
+
+        if (parts->elements[0].id < 0) {
+            AddMenuSprite(parent, Sozai, CRect_i_(x + 0x88, y - 1, 0x78, 0x5D), CRect_i_(0, 0xF0, 0x78, 0x5C)).modulate.a = MenuAlpha(alpha);
+            AddMenuSprite(parent, Sozai, CRect_i_(x + 0x88, y + 7, 0x64, 0x1C), CRect_i_(0, 0x164, 0x64, 0x1C)).modulate.a = MenuAlpha(alpha);
+        } else if (event == 0) {
+            for (int i = 0; i < 6; i++) {
+                GetEditAtraChipData(MenuAtoraSel.map_no, parts->elements[i].id);
+                EDIT_CHIP_ATTACH_DATA *chip = &parts->elements[i];
+
+                if (chip->id >= 0) {
+                    int status = AtoraTipStatusSearch(info, i);
+
+                    if (AtraTipCanDisplay(chip) == 0) {
+                        status = ATORA_LINK_HIDDEN;
+                    }
+
+                    int tip_x = x + slot_x;
+                    int tip_y = y + slot_y;
+                    AddAtoraTipRelation(parent, tip_x, tip_y, info, i, status, alpha);
+
+                    if ((chip->required_element < 0 || status < 3) && status != ATORA_LINK_HIDDEN) {
+                        AtoraTipGetTexPos(chip->id, u, v);
+                        CTexture *hole = AtoraTipHoleTexInfoGet(all_tips, colour.data());
+                        AddMenuSpriteColoured(parent, hole, CRect_i_(tip_x, tip_y, 0x24, 0x24), CRect_i_(u, v, 0x24, 0x25), colour[0], colour[1], colour[2], alpha);
+                    }
+
+                    if (info->elements[i].enabled != 0) {
+                        AddAtoraTipObjectOrPerson(parent, tip_x, tip_y, info->elements[i].id, all_tips, alpha);
+
+                        if (complete == 0 && chip->npc_no >= 0 && AlreadyPeopleTalk(MenuAtoraSel.map_no, chip->id) == 0 && AtoraHeyCnt % (chip->id + 0x4B) < 0x46) {
+                            AddMenuSprite(parent, CompleteTex, CRect_i_(tip_x - 9, tip_y - 7, 0x20, 0x15), CRect_i_(0xE2, 0, 0x20, 0x16)).modulate.a = MenuAlpha(alpha);
+                        }
+                    }
+                }
+
+                slot_x += 0x2C;
+
+                if (i == 2) {
+                    slot_x = 0x78;
+                    slot_y = 0x35;
+                }
+            }
+        } else {
+            int base_x = x + 0x70;
+            int base_y = y + 6;
+            int count = 0;
+
+            for (const EDITPARTS_ELEMENT &element : info->elements) {
+                if (element.id < 0) {
+                    break;
+                }
+
+                count++;
+            }
+
+            float wave = cosf(PI * CompMsgCt / (160.0f + (count >> 1)));
+            base_x = static_cast<int>(static_cast<float>(base_x - 6) + 6.0f * wave);
+            base_y = static_cast<int>(static_cast<float>(base_y) + 2.0f * wave);
+            float width = 128.0f + 6.0f * wave;
+            float height = 88.0f + 3.0f * wave;
+            base_x = static_cast<int>(static_cast<float>(base_x) + 8.0f * cosf(PI * CompMsgCt / (180.0f + count)));
+            base_y = static_cast<int>(static_cast<float>(base_y) + 4.0f * sinf(PI * CompMsgCt / (140.0f + count)));
+            AddMenuSprite(parent, CompleteTex, CRect_i_(base_x, base_y, static_cast<int>(width), static_cast<int>(height)), CRect_i_(0, 0x28, 0x80, 0x58)).modulate.a = MenuAlpha(alpha);
+        }
+
+        CompMsgCt++;
+
+        if (CompMsgCt >= 320000 || CompMsgCt < 0) {
+            CompMsgCt = 0;
+        }
+    }
+
+    static void AddAtoraNothing(ui::node::Control &parent, int x, int y, int alpha) {
+        AddMenuSprite(parent, Sozai, CRect_i_(x, y, 18, 18), CRect_i_(184, 346, 18, 18)).modulate.a = MenuAlpha(alpha);
+        AddMenuSprite(parent, Sozai, CRect_i_(x + 18, y, 220, 18), CRect_i_(200, 346, 4, 18)).modulate.a = MenuAlpha(alpha);
+        AddMenuSprite(parent, Sozai, CRect_i_(x + 238, y, 18, 18), CRect_i_(202, 346, 18, 18)).modulate.a = MenuAlpha(alpha);
+        AddMenuSprite(parent, Sozai, CRect_i_(x, y + 18, 18, 84), CRect_i_(184, 360, 18, 4)).modulate.a = MenuAlpha(alpha);
+        AddMenuSprite(parent, Sozai, CRect_i_(x + 238, y + 18, 18, 84), CRect_i_(202, 360, 18, 4)).modulate.a = MenuAlpha(alpha);
+        AddMenuSprite(parent, Sozai, CRect_i_(x, y + 102, 18, 18), CRect_i_(184, 364, 18, 18)).modulate.a = MenuAlpha(alpha);
+        AddMenuSprite(parent, Sozai, CRect_i_(x + 18, y + 102, 220, 18), CRect_i_(200, 364, 4, 18)).modulate.a = MenuAlpha(alpha);
+        AddMenuSprite(parent, Sozai, CRect_i_(x + 238, y + 102, 18, 18), CRect_i_(202, 364, 18, 18)).modulate.a = MenuAlpha(alpha);
+        int lang = GetMenuLangFlag();
+        // Horizontal offset of the message, by menu language.
+        constexpr std::array<s8, 7> message_x = {64, 64, 64, 64, 54, 64, 64};
+        AddMenuSprite(parent, Sozai, CRect_i_(x + message_x[lang], y + 44, 132, 30), CRect_i_(124, 418, 132, 30)).modulate.a = MenuAlpha(alpha);
+    }
+
+    static void FadeEffect(CTexture *frame) {
+        DrawMenuTree([&](ui::node::Control &parent) {
+            spRGBA top;
+            spRGBA bottom;
+            bottom.r = bottom.g = bottom.b = 0x40;
+            top.r = top.g = top.b = 0x40;
+            bottom.a = 0x80;
+            top.a = 0x80;
+            AddMenuSprite(parent, frame, CRect_i_(0, 0, 320, 1), CRect_i_(0, 0, 320, 1)).shade = ui::node::Corners{MenuColour(top), MenuColour(top), MenuColour(bottom), MenuColour(bottom)};
+            AddMenuSprite(parent, frame, CRect_i_(0, 1, 320, 60), CRect_i_(0, 0, 320, 61)).shade = ui::node::Corners{MenuColour(top), MenuColour(top), MenuColour(bottom), MenuColour(bottom)};
+            top.a = 0x80;
+            bottom.a = 0;
+            AddMenuSprite(parent, frame, CRect_i_(0, 61, 320, 59), CRect_i_(0, 60, 320, 60)).shade = ui::node::Corners{MenuColour(top), MenuColour(top), MenuColour(bottom), MenuColour(bottom)};
+            top.a = 0;
+            bottom.a = 0x80;
+            AddMenuSprite(parent, frame, CRect_i_(0, 277, 320, 89), CRect_i_(0, 276, 320, 90)).shade = ui::node::Corners{MenuColour(top), MenuColour(top), MenuColour(bottom), MenuColour(bottom)};
+            bottom.a = 0x80;
+            top.a = 0x80;
+            AddMenuSprite(parent, frame, CRect_i_(0, 366, 320, 1), CRect_i_(0, 366, 320, 1)).shade = ui::node::Corners{MenuColour(top), MenuColour(top), MenuColour(bottom), MenuColour(bottom)};
+            AddMenuSprite(parent, frame, CRect_i_(0, 367, 320, 113), CRect_i_(0, 366, 320, 114)).shade = ui::node::Corners{MenuColour(top), MenuColour(top), MenuColour(bottom), MenuColour(bottom)};
+        });
     }
 };
 #pragma clang diagnostic pop
@@ -4304,6 +4768,348 @@ TEST(MenuTree, TheShippedAlliesPagePlacesItsPartsWhereRetailDrewThem) {
         EXPECT_EQ(member.Child(1).Name(), "panel");
         EXPECT_EQ(member.Child(2).Name(), "face");
     }
+}
+
+// The Georama parts' page's pieces as shipped, every part of every village found and not, its chips placed, waiting and hidden, its residents spoken to
+// and not, built in part and whole, against the functions they were drawn with before, word for word; the empty place, the count and an element's
+// icon cut by the board's ends too.
+TEST(MenuTree, TheShippedGeoramaPartsDrawWhatRetailDrew) {
+    for (const char *name : {"game.build_count.json", "game.georama_chip.json", "game.georama_part.json", "game.georama_empty.json", "game.element_icon.json"}) {
+        ReadShipped(name);
+    }
+    const auto save = std::make_unique<game::CSaveData>();
+    const auto parts = std::make_unique<game::CEditPartsInfo>();
+    constexpr std::array<const char *, 7> kNames = {"sozai", "holegray", "holegold", "obtip", "obperson", "complete", "stayframe"};
+    const std::array<game::CTexture **, 7> kSheets = {&game::RetailGeorama::Sozai, &game::RetailGeorama::HoleGray, &game::RetailGeorama::HoleGold, &game::ObTip, &game::ObPerson,
+                                                    &game::RetailGeorama::CompleteTex, &game::StayTex};
+    struct Globals {
+        game::CSaveData                       *save = game::SaveData;
+        game::CEditPartsInfo                  *info = game::CommonMenuAtoraInfo;
+        decltype(game::MenuAtoraSel.map_no)    map = game::MenuAtoraSel.map_no;
+        std::array<game::CTexture *, 3>        sheets = {game::ObTip, game::ObPerson, game::StayTex};
+        std::array<game::CTexture, 7>          textures{};
+        decltype(game::TexManager.texture_max) texture_max = game::TexManager.texture_max;
+        Globals() { std::copy_n(&game::TexManager.textures[3], textures.size(), textures.begin()); }
+        ~Globals() {
+            game::SaveData = save;
+            game::CommonMenuAtoraInfo = info;
+            game::MenuAtoraSel.map_no = map;
+            game::ObTip = sheets[0];
+            game::ObPerson = sheets[1];
+            game::StayTex = sheets[2];
+            std::copy(textures.begin(), textures.end(), &game::TexManager.textures[3]);
+            game::TexManager.texture_max = texture_max;
+        }
+    } globals;
+    game::SaveData = save.get();
+    game::CommonMenuAtoraInfo = parts.get();
+    for (std::size_t i = 0; i < kNames.size(); i++) {
+        game::CTexture &texture = game::TexManager.textures[3 + i];
+        texture = {};
+        texture.block = -1;
+        std::strcpy(texture.name, kNames[i]);
+        *kSheets[i] = &texture;
+    }
+    game::TexManager.texture_max = std::max<decltype(game::TexManager.texture_max)>(game::TexManager.texture_max, 10);
+
+    std::map<std::pair<std::string, std::pair<float, float>>, int> seen;
+    const auto                                                     same = [&](auto &&was, const std::function<void()> &now) {
+        RecordingCanvas before;
+        RecordingCanvas after;
+        {
+            const game::ScopedTreeCanvas set(before);
+            game::DrawMenuTree(was);
+        }
+        {
+            const game::ScopedTreeCanvas set(after);
+            now();
+        }
+        // Retail drew what had faded away; the framework leaves it out.
+        for (std::vector<RecordingCanvas::Op> *ops : {&before.ops, &after.ops}) {
+            std::erase_if(*ops, [](const RecordingCanvas::Op &op) { return op.color.a == 0.0f; });
+        }
+        ASSERT_EQ(after.ops.size(), before.ops.size());
+        for (std::size_t i = 0; i < before.ops.size(); i++) {
+            SCOPED_TRACE(std::format("piece {}, {}", i, before.ops[i].kind));
+            const RecordingCanvas::Op &a = after.ops[i];
+            const RecordingCanvas::Op &b = before.ops[i];
+            // A picture the document names taken for the one the function was given.
+            std::string name;
+            for (std::size_t n = 0; n < kNames.size(); n++) {
+                name = b.picture == GamePicture(*kSheets[n]).id ? kNames[n] : name;
+            }
+            ASSERT_NE(name, "");
+            ASSERT_TRUE(a.picture == b.picture || a.picture == MenuPicture(name).id) << name;
+            seen[{name, {b.source.x, b.source.y}}]++;
+            ASSERT_EQ(a.kind, b.kind);
+            ASSERT_EQ(a.rect, b.rect);
+            ASSERT_EQ(a.source, b.source);
+            ASSERT_NEAR(a.color.r, b.color.r, 1e-5f);
+            ASSERT_NEAR(a.color.g, b.color.g, 1e-5f);
+            ASSERT_NEAR(a.color.b, b.color.b, 1e-5f);
+            ASSERT_NEAR(a.color.a, b.color.a, 1e-5f);
+        }
+    };
+
+    // Two things the game's own parts never ask for, though it draws them: a slot hanging from the one above it, and a resident to speak to.
+    struct Invented {
+        game::EDIT_PARTS_ATRA kept = game::EditPartsData[0].parts[0];
+        ~Invented() { game::EditPartsData[0].parts[0] = kept; }
+    } invented;
+    game::EditPartsData[0].parts[0].elements[3].required_element = 0;
+    game::EditPartsData[0].parts[0].elements[4].npc_no = 0;
+    game::EditPartsData[0].parts[0].elements[5].required_element = 2;
+
+    GameScreen part("game:georama_part");
+    int        drawn = 0;
+    int        events = 0;
+    for (int map = 0; map < 6; map++) {
+        game::MenuAtoraSel.map_no = static_cast<s16>(map);
+        for (int no = 0; no < 24; no++) {
+            const game::EDIT_PARTS_ATRA *data = game::GetEditAtraPartsData(map, no);
+            if (data == nullptr || data->max <= 0) {
+                continue;
+            }
+            for (int state = 0; state < 12; state++) {
+                game::EDITPARTS_INFO &info = parts->parts[no];
+                info = {};
+                info.parts_no = no;
+                info.stock = state == 11 ? 0 : std::array<int, 3>{1, 7, 25}[static_cast<std::size_t>(state % 3)];
+                info.placed = state % 4 == 3 ? info.stock : std::min(state, info.stock);
+                info.obtained = state % 2;
+                info.completion_flags = state == 7 ? 1 : 0;
+                for (int i = 0; i < 6; i++) {
+                    info.elements[i].id = data->elements[i].id;
+                    info.elements[i].required_element = data->elements[i].required_element;
+                    info.elements[i].npc_no = data->elements[i].npc_no;
+                    info.elements[i].enabled = state % 4 == 3 || ((state * 5 + i * 3) % 7) < state % 4 * 2 ? 1 : 0;
+                }
+                for (int npc = 0; npc < 24; npc++) {
+                    if (game::SV_GRD_NPC *record = save->GetGrdNPCData(map, npc)) {
+                        record->flags = (npc + state) % 3 == 0 ? 0 : 2;
+                        record->talk_message = state == 3 || state == 7 || (npc + state) % 2 == 0 ? 1 : 0;
+                    }
+                }
+                // Enough ticks of each for the links to have bobbed both ways by the end.
+                for (int tick = 0; tick < 8; tick++) {
+                    for (const int y : {146, -40, 380, -101, 461}) {
+                        SCOPED_TRACE(std::format("map {} part {} state {} tick {} y {}", map, no, state, tick, y));
+                        const int  alpha = tick % 3 == 0 ? 0x33 : 0x80;
+                        const bool set = game::SetGeoramaPart(part.Values(), "", 56, y, no, alpha);
+                        ASSERT_EQ(set, y >= -100 && y <= 460);
+                        if (set) {
+                            part.Values().Set("position", Vec2{56.0f, static_cast<float>(y)});
+                            same([&](Control &parent) { game::RetailGeorama::AddAtora(parent, 56, y, no, alpha); }, [&] { game::DrawGameScreen(part); });
+                            drawn++;
+                        }
+                        if (HasFatalFailure()) {
+                            return;
+                        }
+                    }
+                }
+                events += game::RetailGeorama::AtoraCompOrEvent(&info);
+            }
+        }
+    }
+    EXPECT_GT(drawn, 1000);
+    EXPECT_GT(events, 0) << "a part complete, its event waiting";
+    const auto count = [&](const char *name, float x, float y) { return seen[{name, {x, y}}]; };
+    EXPECT_GT(count("sozai", 184, 390), 0) << "a link beside";
+    EXPECT_GT(count("sozai", 184, 404), 0) << "and lower";
+    EXPECT_GT(count("sozai", 172, 390), 0) << "a link above";
+    EXPECT_GT(count("sozai", 172, 404), 0) << "and lower";
+    EXPECT_GT(count("sozai", 220, 346), 0) << "a slot covered";
+    EXPECT_GT(count("sozai", 0, 240), 0) << "a part without elements";
+    EXPECT_GT(count("complete", 226, 0), 0) << "a resident to speak to";
+    EXPECT_GT(count("complete", 0, 40), 0) << "a part complete";
+    EXPECT_TRUE(std::ranges::any_of(seen, [](const auto &one) { return one.first.first == "holegold"; }));
+    EXPECT_TRUE(std::ranges::any_of(seen, [](const auto &one) { return one.first.first == "obperson"; }));
+
+    GameScreen empty("game:georama_empty");
+    empty.Values().Set("position", Vec2{56.0f, 146.0f});
+    empty.Values().Set("alpha", static_cast<double>(game::MenuAlpha(0x33)));
+    empty.Values().Set("words", Vec2{game::GetMenuLangFlag() == 4 ? 54.0f : 64.0f, 44.0f});
+    same([](Control &parent) { game::RetailGeorama::AddAtoraNothing(parent, 56, 146, 0x33); }, [&] { game::DrawGameScreen(empty); });
+
+    // As the town draws it beside its bar.
+    for (const auto &[stock, placed] : {std::pair{1, 0}, std::pair{9, 9}, std::pair{10, 1}, std::pair{25, 12}, std::pair{30, 30}}) {
+        game::EDITPARTS_INFO info{};
+        info.stock = stock;
+        info.placed = placed;
+        same([&](Control &parent) { game::RetailGeorama::AddAtraBuildNum(parent, &info, 500, 385, 0x80); },
+             [&] { game::DrawMenuTree([&](Control &parent) { game::AddAtraBuildNum(parent, &info, 500, 385, 0x80); }); });
+    }
+
+    GameScreen icon("game:element_icon");
+    for (int map = 0; map < 6; map++) {
+        game::MenuAtoraSel.map_no = static_cast<s16>(map);
+        for (const int element : {-1, 0, 5, 17, 40, 47}) {
+            for (int y = 90; y < 290; y += 7) {
+                SCOPED_TRACE(std::format("map {} element {} y {}", map, element, y));
+                const bool set = game::SetElementIcon(icon.Values(), "", element, y, 0x81, 0x11D, 0x80);
+                ASSERT_EQ(set, element >= 0 && y >= 0x81 - 35 && y < 0x11D);
+                if (set) {
+                    icon.Values().Set("position", Vec2{362.0f, static_cast<float>(y)});
+                    same([&](Control &parent) { game::RetailGeorama::AddAtoraParts(parent, 362, y, element, 0x81, 0x11D, 0x80); }, [&] { game::DrawGameScreen(icon); });
+                }
+                if (HasFatalFailure()) {
+                    return;
+                }
+            }
+        }
+    }
+}
+
+// The board of elements as shipped, wherever its rows have scrolled: the elements retail's loop over every one of them drew. And the picture of the
+// game over the list's ends, as retail shaded its strips.
+TEST(MenuTree, TheShippedGeoramaBoardAndFadeDrawWhatRetailDrew) {
+    for (const char *name : {"game.element_icon.json", "game.board_cells.json", "game.village_tabs.json", "game.board_frame.json", "game.board_scroll_bar.json",
+                             "game.board_count.json", "game.georama_board.json", "game.georama_fade.json"}) {
+        ReadShipped(name);
+    }
+    game::CTexture       things{};
+    game::CTexture       people{};
+    game::CTexture       sheet{};
+    game::PERSONAL_BOARD panel{};
+    std::array<s16, 120> elements{};
+    struct Globals {
+        game::CTexture       *things = game::ObTip;
+        game::CTexture       *people = game::ObPerson;
+        game::PERSONAL_BOARD *board = game::PerBoardPt;
+        game::CTexture       *village = game::VillageBar;
+        game::CTexture       *sheet = game::PerBoardTex;
+        s16                   map = game::MenuAtoraSel.map_no;
+        ~Globals() {
+            game::ObTip = things;
+            game::ObPerson = people;
+            game::PerBoardPt = board;
+            game::VillageBar = village;
+            game::PerBoardTex = sheet;
+            game::MenuAtoraSel.map_no = map;
+        }
+    } globals;
+    game::ObTip = &things;
+    game::ObPerson = &people;
+    game::VillageBar = nullptr;
+    game::PerBoardTex = &sheet;
+    game::PerBoardPt = &panel;
+    game::MenuAtoraSel.map_no = 0;
+    panel.menu_kind = game::PERSONAL_BOARD_ATLA;
+    panel.page = game::BOARD_PAGE_ATLA_VILLAGE;
+    panel.atla_elements = elements.data();
+    for (std::size_t i = 0; i < elements.size(); i++) {
+        elements[i] = std::array<s16, 7>{0, 5, 17, -1, 40, 47, 3}[i % 7];
+    }
+    const auto drawn = [](auto &&draw) {
+        RecordingCanvas canvas;
+        {
+            const game::ScopedTreeCanvas set(canvas);
+            draw();
+        }
+        return std::move(canvas.ops);
+    };
+    GameScreen board("game:georama_board");
+    for (int row_y = 127; row_y > 127 - 20 * 40; row_y -= 9) {
+        SCOPED_TRACE(row_y);
+        const std::vector<RecordingCanvas::Op> before = drawn([&] {
+            game::DrawMenuTree([&](Control &parent) {
+                for (int i = 0; i < 120; i++) {
+                    game::RetailGeorama::AddAtoraParts(parent, 0x168 + 2 + i % 5 * 0x28, row_y + 1 + i / 5 * 0x28, elements[static_cast<std::size_t>(i)], 0x81, 0x121 - 4, 0x41);
+                }
+            });
+        });
+        board.Values().Set("position", Vec2{0x154, 0x78});
+        game::SetGeoramaBoard(board.Values(), "", 0x154, 0x78, row_y, game::BOARD_PAGE_ATLA_VILLAGE, true, 0x41);
+        std::vector<RecordingCanvas::Op> after = drawn([&] { game::DrawGameScreen(board); });
+        std::erase_if(after, [&](const RecordingCanvas::Op &op) { return op.picture != GamePicture(&things).id && op.picture != GamePicture(&people).id; });
+        ASSERT_EQ(after.size(), before.size());
+        ASSERT_GT(before.size(), 10u);
+        for (std::size_t i = 0; i < before.size(); i++) {
+            SCOPED_TRACE(i);
+            ASSERT_EQ(after[i].kind, before[i].kind);
+            ASSERT_EQ(after[i].picture, before[i].picture);
+            ASSERT_EQ(after[i].rect, before[i].rect);
+            ASSERT_EQ(after[i].source, before[i].source);
+            ASSERT_EQ(after[i].color, before[i].color);
+        }
+    }
+
+    GameScreen     fade("game:georama_fade");
+    game::CTexture frame{};
+    fade.Values().Set("visible", true);
+    fade.Values().Set("picture", GamePicture(&frame));
+    const std::vector<RecordingCanvas::Op> before = drawn([&] { game::RetailGeorama::FadeEffect(&frame); });
+    const std::vector<RecordingCanvas::Op> after = drawn([&] { game::DrawGameScreen(fade); });
+    ASSERT_EQ(before.size(), 6u);
+    ASSERT_EQ(after.size(), before.size());
+    for (std::size_t i = 0; i < before.size(); i++) {
+        SCOPED_TRACE(i);
+        EXPECT_EQ(after[i].kind, before[i].kind);
+        EXPECT_EQ(after[i].picture, before[i].picture);
+        EXPECT_EQ(after[i].rect, before[i].rect);
+        EXPECT_EQ(after[i].source, before[i].source);
+        EXPECT_EQ(after[i].corners, before[i].corners);
+    }
+}
+
+// The Georama parts' page as shipped: its parts in retail's order, and what its cursor frames and its mouse finds where the page's code had them.
+TEST(MenuTree, TheShippedGeoramaPagePlacesItsPartsWhereRetailDrewThem) {
+    for (const char *name : {"game.build_count.json", "game.georama_chip.json", "game.georama_part.json", "game.georama_empty.json", "game.element_icon.json",
+                             "game.board_cells.json", "game.village_tabs.json", "game.board_frame.json", "game.board_scroll_bar.json", "game.board_count.json",
+                             "game.georama_board.json", "game.georama_fade.json", "game.page_arrows.json", "game.cursor_hand.json", "game.cursor_frame.json",
+                             "game.georama_parts.json"}) {
+        ReadShipped(name);
+    }
+    GameScreen &screen = game::GeoramaPartsScreen();
+    const auto  place = [&](const std::string &path) { return screen.PlaceOf("georama_parts/" + path); };
+    EXPECT_EQ(place("board"), (Rect2{0x154, 0x78, 256, 192}));
+    EXPECT_EQ(place("board/georama_board/cell_area"), (Rect2{355, 124, 200, 160}));
+    EXPECT_EQ(place("flash"), (Rect2{0x34, 0x8B, 0x10C, 0x82}));
+    EXPECT_EQ(place("board_dim"), (Rect2{320, 0, 320, 480}));
+    EXPECT_EQ(place("arrows").x, 0x146);
+    EXPECT_EQ(place("left_arrow_area"), (Rect2{0x146 - 4, 62, 34, 32}));
+    EXPECT_EQ(place("right_arrow_area"), (Rect2{0x20C - 4, 62, 34, 32}));
+    EXPECT_EQ(place("list"), (Rect2{0x38, 146, 0, 0}));
+    const Rect2 name = place("list/name");
+    EXPECT_EQ((Vec2{name.x, name.y}), (Vec2{186, 146 + 92}));
+    const Rect2 empty = place("list/empty_hand");
+    EXPECT_EQ((Vec2{empty.x, empty.y}), (Vec2{76, 176}));
+
+    // Retail's own sums for the hand and, from it, the frame.
+    for (int cursor = 0; cursor <= 6; cursor++) {
+        SCOPED_TRACE(cursor);
+        const float x = cursor == 0 ? 56.0f : static_cast<float>((cursor + 2) % 3 * 0x2C + 0x92);
+        const float y = cursor == 0 ? 176.0f : cursor < 4 ? 167.0f : 210.0f;
+        const Rect2 framed = cursor == 0 ? Rect2{x + 2 + 0x15, y - 15 - 0xE, 0x56, 0x56} : Rect2{x + 3 + 0x15, y - 5 - 0xE, 0x24, 0x24};
+        Rect2       frame;
+        EXPECT_EQ(game::GeoramaPartsCursor(game::ATORA_SIDE_BOARD, cursor, frame), (Vec2{x, y}));
+        EXPECT_EQ(frame, framed);
+    }
+    const auto top_row = std::exchange(game::MenuAtoraSel.board.top_row, 2);
+    for (int cursor = 0; cursor < 40; cursor++) {
+        SCOPED_TRACE(cursor);
+        const float x = static_cast<float>(cursor % 5 * 0x28 + 0x14E);
+        const float y = static_cast<float>(std::clamp(cursor / 5 - 2, 0, 3) * 0x28 + 0x8A);
+        Rect2       frame;
+        EXPECT_EQ(game::GeoramaPartsCursor(game::ATORA_SIDE_CHIP_LIST, cursor, frame), (Vec2{x, y}));
+        EXPECT_EQ(frame, (Rect2{x + 0x15, y - 0xE, 0x24, 0x24}));
+    }
+    game::MenuAtoraSel.board.top_row = top_row;
+
+    const auto names = [&](const std::string &path) {
+        std::vector<std::string> order;
+        const auto              *control = screen.Tree()->Find<Control>(path);
+        for (std::size_t i = 0; control != nullptr && i < control->ChildCount(); i++) {
+            order.push_back(control->Child(i).Name());
+        }
+        return order;
+    };
+    EXPECT_EQ(names("georama_parts"),
+              (std::vector<std::string>{"list", "sign", "flash_blended", "flash", "flash_done", "fade", "board", "names", "names_fade", "arrows", "cursor", "opaque",
+                                        "board_dim", "opaque_done", "dark", "warning", "left_arrow_area", "right_arrow_area"}));
+    EXPECT_EQ(names("georama_parts/cursor"), (std::vector<std::string>{"held", "frame", "hand"}));
+    EXPECT_EQ(names("georama_parts/board/georama_board"),
+              (std::vector<std::string>{"cells", "elements", "tabs", "frame", "scroll_bar", "count", "cell_cursor", "cell_hand", "cell_area"}));
 }
 
 // A game screen keeps its texts to their values as it draws, and is made again in another language.

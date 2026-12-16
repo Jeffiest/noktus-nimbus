@@ -1,0 +1,15 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:element_icon",
+  "root": {
+    "type": "control", "name": "element_icon", "position": [0, 0],
+    "bind": { "position": "position" },
+    "children": [
+      { "type": "texture_rect", "name": "shadow", "region": [0, 0, 36, 36], "expand": true, "call": "menu_coloured", "modulate": [0, 0, 0], "position": [2, 1], "size": [36, 36],
+        "bind": { "picture": "picture", "region": "cell", "rows": "shadow_rows", "alpha": "shadow_alpha" } },
+      { "type": "texture_rect", "name": "icon", "region": [0, 0, 36, 36], "expand": true, "position": [0, 0], "size": [36, 36],
+        "bind": { "picture": "picture", "region": "cell", "rows": "rows", "alpha": "alpha" } }
+    ]
+  }
+}

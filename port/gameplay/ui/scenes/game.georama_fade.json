@@ -1,0 +1,27 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:georama_fade",
+  "root": {
+    "type": "control", "name": "georama_fade", "position": [0, 0],
+    "bind": { "visible": "visible" },
+    "children": [
+      { "type": "game_draw", "name": "opaque", "position": [0, 0],
+        "bind": { "draw": "opaque" } },
+      { "type": "texture_rect", "name": "top_row", "region": [0, 0, 320, 1], "expand": true, "shade": { "top": [127.5, 127.5, 127.5, 255], "bottom": [127.5, 127.5, 127.5, 255] }, "position": [0, 0], "size": [320, 1],
+        "bind": { "picture": "picture" } },
+      { "type": "texture_rect", "name": "top", "region": [0, 0, 320, 61], "expand": true, "shade": { "top": [127.5, 127.5, 127.5, 255], "bottom": [127.5, 127.5, 127.5, 255] }, "position": [0, 1], "size": [320, 60],
+        "bind": { "picture": "picture" } },
+      { "type": "texture_rect", "name": "top_edge", "region": [0, 60, 320, 60], "expand": true, "shade": { "top": [127.5, 127.5, 127.5, 255], "bottom": [127.5, 127.5, 127.5, 0] }, "position": [0, 61], "size": [320, 59],
+        "bind": { "picture": "picture" } },
+      { "type": "texture_rect", "name": "bottom_edge", "region": [0, 276, 320, 90], "expand": true, "shade": { "top": [127.5, 127.5, 127.5, 0], "bottom": [127.5, 127.5, 127.5, 255] }, "position": [0, 277], "size": [320, 89],
+        "bind": { "picture": "picture" } },
+      { "type": "texture_rect", "name": "bottom_row", "region": [0, 366, 320, 1], "expand": true, "shade": { "top": [127.5, 127.5, 127.5, 255], "bottom": [127.5, 127.5, 127.5, 255] }, "position": [0, 366], "size": [320, 1],
+        "bind": { "picture": "picture" } },
+      { "type": "texture_rect", "name": "bottom", "region": [0, 366, 320, 114], "expand": true, "shade": { "top": [127.5, 127.5, 127.5, 255], "bottom": [127.5, 127.5, 127.5, 255] }, "position": [0, 367], "size": [320, 113],
+        "bind": { "picture": "picture" } },
+      { "type": "game_draw", "name": "done", "position": [0, 0],
+        "bind": { "draw": "done" } }
+    ]
+  }
+}
