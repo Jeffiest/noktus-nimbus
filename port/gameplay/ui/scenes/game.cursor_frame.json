@@ -1,0 +1,31 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:cursor_frame",
+  "root": {
+    "type": "control", "name": "cursor_frame", "position": [0, 0], "size": [0, 0],
+    "bind": { "rect": "rect", "alpha": "alpha" },
+    "children": [
+      { "type": "control", "name": "small", "preset": "full_rect", "bind": { "visible": "small" }, "children": [
+          { "type": "texture_rect", "name": "top_left", "region": [74, 72, 16, 16], "expand": true,
+            "anchors": [0, 0, 0, 0], "offsets": [0, 0, 16, 16], "bind": { "picture": "sheet" } },
+          { "type": "texture_rect", "name": "top_right", "region": [90, 72, 16, 16], "expand": true,
+            "anchors": [1, 0, 1, 0], "offsets": [0, 0, 16, 16], "bind": { "picture": "sheet" } },
+          { "type": "texture_rect", "name": "bottom_left", "region": [74, 88, 16, 16], "expand": true,
+            "anchors": [0, 1, 0, 1], "offsets": [0, 0, 16, 16], "bind": { "picture": "sheet" } },
+          { "type": "texture_rect", "name": "bottom_right", "region": [90, 88, 16, 16], "expand": true,
+            "anchors": [1, 1, 1, 1], "offsets": [0, 0, 16, 16], "bind": { "picture": "sheet" } }
+        ] },
+      { "type": "control", "name": "large", "preset": "full_rect", "bind": { "visible": "large" }, "children": [
+          { "type": "texture_rect", "name": "top_left", "region": [106, 72, 27, 24], "expand": true,
+            "anchors": [0, 0, 0, 0], "offsets": [0, 0, 27, 24], "bind": { "picture": "sheet" } },
+          { "type": "texture_rect", "name": "top_right", "region": [133, 72, 27, 24], "expand": true,
+            "anchors": [1, 0, 1, 0], "offsets": [0, 0, 27, 24], "bind": { "picture": "sheet" } },
+          { "type": "texture_rect", "name": "bottom_left", "region": [106, 96, 27, 24], "expand": true,
+            "anchors": [0, 1, 0, 1], "offsets": [0, 0, 27, 24], "bind": { "picture": "sheet" } },
+          { "type": "texture_rect", "name": "bottom_right", "region": [133, 96, 27, 24], "expand": true,
+            "anchors": [1, 1, 1, 1], "offsets": [0, 0, 27, 24], "bind": { "picture": "sheet" } }
+        ] }
+    ]
+  }
+}

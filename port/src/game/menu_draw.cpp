@@ -1076,52 +1076,6 @@ void AddDontSetItemMark(node::Control &parent, int x, int y, int top, int bottom
     AddBoardMark(parent, screen, x, y, top, bottom, alpha);
 }
 
-void AddAttachNumberOrWeapon(node::Control &parent, int x, int y, int top, int bottom, int item_no, int value, int alpha, int vibe) {
-    int u = 0;
-    int v = 0;
-
-    TexManager.GetTexture("wepicon", -1);
-
-    // Not a held item's, which bobs with the hand: the game's document for the mark.
-    if (vibe == 0) {
-        AddGameScreen(parent, ItemMark(), [=, weapon = HeldWeapon(item_no, value)](node::ScreenValues &values) {
-            values.Set("position", node::Vec2{static_cast<float>(x), static_cast<float>(y)});
-            SetItemMark(values, "", y, top, bottom, item_no, value, weapon, alpha);
-        });
-        return;
-    }
-
-    if (0 < value && item::AttachmentRoll(item_no) >= 0) {
-        const int number_x = x + 12;
-        int       draw_y = y + 10;
-        u = (value - 1) * 0x12 + 0x84;
-        v = 0xB0;
-        int height = 0x14;
-        MenuTextureClip(draw_y, v, height, top, bottom - 2);
-
-        if (draw_y < bottom) {
-            const CRect_i_ source(u, v, 0x12, height);
-
-            parent.Add<node::Control>().draw.Connect(
-                [number_x, draw_y, source](node::Canvas &, const node::Color &) { DrawObjectVibe(number_x, draw_y, StayTex, source, 0x80, 0x80); });
-        }
-    }
-
-    if (item_no == ITEM_ATTACH_SYNTHESIS_SPHERE) {
-        CTexture *texture = RetCTex(static_cast<s16>(value), u, v);
-
-        if (texture != nullptr) {
-            int height = 0x20;
-            int draw_y = y;
-            MenuTextureClip(draw_y, v, height, top, bottom);
-            const CRect_i_ source(u, v, 0x20, height);
-
-            parent.Add<node::Control>().draw.Connect(
-                [x, draw_y, texture, source](node::Canvas &, const node::Color &) { DrawObjectVibe(x, draw_y, texture, source, 0x80, 0x80); });
-        }
-    }
-}
-
 /** An item's own icon's cell, without a sheet where it has none or stands wholly outside top and bottom. */
 IconCell ShownIcon(int item_no, int y, int top, int bottom) {
     if (y < top - 31 || y > bottom - 1) {
@@ -1168,10 +1122,6 @@ void AddIconParts(ui::node::Control &parent, int item_no, int x, int y, int top,
 
 void DrawIconParts(int item_no, int x, int y, int top, int bottom, int alpha, int number) {
     DrawMenuTree([&](node::Control &parent) { AddIconParts(parent, item_no, x, y, top, bottom, alpha, number); });
-}
-
-void DrawAttachNumberOrWeapon(int x, int y, int top, int bottom, int item_no, int value, int alpha, int vibe) {
-    DrawMenuTree([&](node::Control &parent) { AddAttachNumberOrWeapon(parent, x, y, top, bottom, item_no, value, alpha, vibe); });
 }
 
 void FadeTexX(int left_x, int left_width, int right_x, int right_width, char *name, int dim) {
@@ -1570,6 +1520,8 @@ void DrawMainMenuIcon(int x, int y, int icon, int selected, int bright, int alph
 }
 
 void DrawMenuVibeItem(int x, int y, int offset_x, int offset_y, [[maybe_unused]] int alpha) {
+    static node::GameScreen screen("game:held_item");
+
     float pointer_x = 0.0f;
     float pointer_y = 0.0f;
 
@@ -1578,26 +1530,26 @@ void DrawMenuVibeItem(int x, int y, int offset_x, int offset_y, [[maybe_unused]]
         y = static_cast<int>(pointer_y);
     }
 
-    int       item_x = x + offset_x;
-    int       item_y = y + offset_y;
-    s16       item_no = PerBoardPt->held_item.item_no;
-    CRect_i_  shadow(0x80, 0x28, 0x20, 0x20);
-    int       u = 0;
-    int       v = 0;
-    CTexture *texture = RetCTex(item_no, u, v);
+    const int      item_no = PerBoardPt->held_item.item_no;
+    const IconCell icon(item_no);
 
-    if (texture != nullptr) {
-        DrawObjectVibe(x + 4, y + 2, TexManager.GetTexture(const_cast<char *>("StayTex"), -1), shadow, 0, 0x50);
-        CRect_i_ source(u, v, 0x20, 0x20);
-        DrawObjectVibe(item_x + 4, item_y + 2, texture, source, 0, 0x50);
-        DrawObjectVibe(item_x, item_y, texture, source, 0x80, 0x80);
+    // Retail asks for the hand's own shadow here too, by a name no picture has ("StayTex"): nothing is drawn for it.
+    if (icon.sheet != nullptr) {
         int number = GetAttachVolumeForMsg(&PerBoardPt->held_attach);
 
         if (item_no == ITEM_ATTACH_SYNTHESIS_SPHERE) {
             number = PerBoardPt->held_attach.sphere_weapon_no;
         }
 
-        DrawAttachNumberOrWeapon(item_x, item_y, 0, 0x280, item_no, number, 0x80, 1);
+        const node::Vec2 at = CursorBob(x + offset_x, y + offset_y);
+        const int        bob = static_cast<int>(at.y) - (y + offset_y);
+        node::ScreenValues &values = screen.Values();
+        values.Set("position", at);
+        values.Set("picture", node::GamePicture(icon.sheet));
+        values.Set("cell", icon.Region());
+        // Cut at the screen before it bobs, as retail cut it.
+        SetItemMark(values, "mark.", static_cast<int>(at.y), bob, 0x280 + bob, item_no, number, HeldWeapon(item_no, number), 0x80);
+        DrawGameScreen(screen);
     }
 }
 
@@ -3284,8 +3236,11 @@ void AddPersonalBoardIcons(ui::node::Control &parent, int page, int count, int x
 
 void AddPersonalBoardCount(ui::node::Control &parent, int num, int x, int y, CTexture *texture, int alpha) { AddBoardCount(parent, num, x, y, texture, alpha); }
 
-void AddMenuAttachNumber(ui::node::Control &parent, int x, int y, int top, int bottom, int item_no, int value, int alpha, int vibe) {
-    AddAttachNumberOrWeapon(parent, x, y, top, bottom, item_no, value, alpha, vibe);
+void AddMenuAttachNumber(ui::node::Control &parent, int x, int y, int top, int bottom, int item_no, int value, int alpha) {
+    AddGameScreen(parent, ItemMark(), [=, weapon = HeldWeapon(item_no, value)](node::ScreenValues &values) {
+        values.Set("position", node::Vec2{static_cast<float>(x), static_cast<float>(y)});
+        SetItemMark(values, "", y, top, bottom, item_no, value, weapon, alpha);
+    });
 }
 
 } // namespace dc::game

@@ -1805,7 +1805,7 @@ void DrawCharaSelect() {
 
             SysCur[0] += (static_cast<float>(cursor_x) - SysCur[0]) / 4.0f;
             int draw_x = static_cast<int>(SysCur[0]);
-            // The cursor's frame and hand stay retail's drawing until the menus' cursor moves.
+            // The cursor's frame and hand, the game's documents, drawn at their place in the tree.
             AddMenuDraw(parent, [waku_x, face_y, width, draw_x] {
                 DrawMenuWaku(waku_x, face_y, width, 0x82, 1, StayTex, 0x80);
                 DrawMenuObjectVibe(draw_x, static_cast<int>(SysCur[1]), 1, 0x40);
@@ -6979,6 +6979,8 @@ void ItemMenuCharaStatusDraw(int x, int y, int chara, int alpha) {
 }
 
 void ItemNaviCursor(int item_no) {
+    static ui::node::GameScreen screen("game:item_targets");
+
     s8         shown[3] = {0, 0, 0};
     ITEM_DATA *data = GetItemData(item_no);
 
@@ -7032,25 +7034,15 @@ void ItemNaviCursor(int item_no) {
     }
 
     static int ct = 0;
-    s16        pos[3][2] = {
-        {0x104, 0xAC},
-        {0x10C, 0x46},
-        {0x64,  0xAA}
-    };
     ct++;
 
-    for (int i = 0; i < 3; i++) {
-        if (shown[i] != 0 && ct % 60 < 30) {
-            int      px = pos[i][0];
-            int      py = pos[i][1];
-            CRect_i_ texel(0xD8, 0, 0x28, 0x14);
-
-            DrawMenuTree([&](ui::node::Control &parent) {
-                for (int j = 0; j < 2; j++, py -= 0x14, texel.x -= 0x28) {
-                    AddMenuSprite(parent, BtStatus, CRect_i_(px, py, texel.width, texel.height), texel);
-                }
-            });
-        }
+    if (ct % 60 < 30) {
+        ui::node::ScreenValues &values = screen.Values();
+        values.Set("sheet", ui::node::GamePicture(BtStatus));
+        values.Set("member", shown[0] != 0);
+        values.Set("active_items", shown[1] != 0);
+        values.Set("weapon", shown[2] != 0);
+        DrawGameScreen(screen);
     }
 
     if (ct >= 0x3C) {

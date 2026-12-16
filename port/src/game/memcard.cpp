@@ -137,10 +137,15 @@ int McCheckMCPs2(MC_CARD_INFO *card) {
     return 1;
 }
 
+ui::node::Vec2 CursorBob(int x, int y) {
+    const float bob_x = static_cast<float>(x) + 7.0f * cosf(0.08055365830659866f * static_cast<float>(CursorVibeCnt));
+    const float bob_y = static_cast<float>(y) + 5.0f * sinf(0.1163552850484848f * static_cast<float>(CursorVibeCnt));
+    return {static_cast<float>(static_cast<s32>(bob_x)), static_cast<float>(static_cast<s32>(bob_y))};
+}
+
 void AddObjectVibe(ui::node::Control &parent, int x, int y, CTexture *texture, CRect_i_ src_rect, unsigned char alpha, int flag) {
-    float    dest_x = static_cast<float>(x) + 7.0f * cosf(0.08055365830659866f * static_cast<float>(CursorVibeCnt));
-    float    dest_y = static_cast<float>(y) + 5.0f * sinf(0.1163552850484848f * static_cast<float>(CursorVibeCnt));
-    CRect_i_ dest_rect(static_cast<s32>(dest_x), static_cast<s32>(dest_y), src_rect.width, src_rect.height);
+    const ui::node::Vec2 at = CursorBob(x, y);
+    const CRect_i_       dest_rect(static_cast<s32>(at.x), static_cast<s32>(at.y), src_rect.width, src_rect.height);
     AddMenuSpriteColoured(parent, texture, dest_rect, src_rect, alpha, alpha, alpha, flag);
 }
 
@@ -155,27 +160,22 @@ void DrawObjectVibe(int x, int y, CTexture *texture, RECT src_rect, unsigned cha
 
 // The menus' hand follows the mouse while a screen has taken it as a pointer (port/src/menu_mouse.cpp).
 void AddMenuObjectVibe(ui::node::Control &parent, int x, int y, int shadow, int icon_u) {
-    CTexture *texture = TexManager.GetTexture(AtoraVibeTextureName, -1);
-    CRect_i_  src(icon_u, 0x28, 0x20, 0x20);
-    float     pointer_x = 0.0f;
-    float     pointer_y = 0.0f;
+    static ui::node::GameScreen screen("game:cursor_hand");
+
+    float          pointer_x = 0.0f;
+    float          pointer_y = 0.0f;
+    ui::node::Vec2 at = CursorBob(x, y);
 
     if (MenuPointerHand(pointer_x, pointer_y)) {
-        CRect_i_ dest(static_cast<int>(pointer_x), static_cast<int>(pointer_y), src.width, src.height);
-
-        if (shadow != 0) {
-            AddMenuSpriteColoured(parent, texture, CRect_i_(dest.x + 5, dest.y + 3, src.width, src.height), src, 0, 0, 0, 100);
-        }
-
-        AddMenuSpriteColoured(parent, texture, dest, src, 0x80, 0x80, 0x80, 0x80);
-        return;
+        at = {static_cast<float>(static_cast<int>(pointer_x)), static_cast<float>(static_cast<int>(pointer_y))};
     }
 
-    if (shadow != 0) {
-        AddObjectVibe(parent, x + 5, y + 3, texture, src, 0, 100);
-    }
-
-    AddObjectVibe(parent, x, y, texture, src, 0x80, 0x80);
+    AddGameScreen(parent, screen, [at, shadow, icon_u](ui::node::ScreenValues &values) {
+        values.Set("position", at);
+        values.Set("shadow", shadow != 0);
+        // The sheet's hands, 32 texels each: pointing (0x40), open over something to pick up, closed on what it holds.
+        values.Set("pose", static_cast<double>((icon_u - 0x40) / 0x20));
+    });
 }
 
 void DrawMenuObjectVibe(int x, int y, int shadow, int icon_u) {
@@ -271,22 +271,24 @@ void MenuHelpWinDraw(int x, int y, float width, float height, int alpha) {
 }
 
 void AddMenuWaku(ui::node::Control &parent, float x, float y, int width, int height, int type, CTexture *texture, int alpha) {
+    static ui::node::GameScreen screen("game:cursor_frame");
+
     if (texture != nullptr) {
         static int MenuWakuCnt = 0;
 
-        float                     offset = 0.2f * MenuWakuCnt;
-        int                       left = x + offset;
-        int                       top = y + offset;
-        int                       right = (x + width) - offset;
-        int                       bottom = (y + height) - offset;
-        const std::array<RECT, 2> corner = {
-            {{74, 72, 16, 16}, {106, 72, 27, 24}}
-        };
-        const RECT &src = corner[type];
-        AddMenuSprite(parent, texture, CRect_i_(left, top, src.width, src.height), CRect_i_(src.x, src.y, src.width, src.height)).modulate.a = MenuAlpha(alpha);
-        AddMenuSprite(parent, texture, CRect_i_(right, top, src.width, src.height), CRect_i_(src.x + src.width, src.y, src.width, src.height)).modulate.a = MenuAlpha(alpha);
-        AddMenuSprite(parent, texture, CRect_i_(left, bottom, src.width, src.height), CRect_i_(src.x, src.y + src.height, src.width, src.height)).modulate.a = MenuAlpha(alpha);
-        AddMenuSprite(parent, texture, CRect_i_(right, bottom, src.width, src.height), CRect_i_(src.x + src.width, src.y + src.height, src.width, src.height)).modulate.a = MenuAlpha(alpha);
+        float offset = 0.2f * MenuWakuCnt;
+        int   left = x + offset;
+        int   top = y + offset;
+        int   right = (x + width) - offset;
+        int   bottom = (y + height) - offset;
+        AddGameScreen(parent, screen, [=](ui::node::ScreenValues &values) {
+            values.Set("rect", ui::node::Rect2{static_cast<float>(left), static_cast<float>(top), static_cast<float>(right - left),
+                                               static_cast<float>(bottom - top)});
+            values.Set("sheet", ui::node::GamePicture(texture));
+            values.Set("small", type == 0);
+            values.Set("large", type == 1);
+            values.Set("alpha", static_cast<double>(MenuAlpha(alpha)));
+        });
         MenuWakuCnt++;
 
         if (MenuWakuCnt < 0 || MenuWakuCnt >= 30) {
@@ -1697,7 +1699,7 @@ void AddAtoraSelect(ui::node::Control &parent, int fade) {
         }
 
         if (draw_waku != 0) {
-            // The cursor's frame stays retail's drawing until the menus' cursor moves.
+            // The cursor's frame, the game's document, drawn at its place in the tree.
             AddMenuDraw(parent, [waku_x, waku_y, waku_size] { DrawMenuWaku(waku_x + 0x15, waku_y - 0xE, waku_size, waku_size, 0, StayTex, 0x80); });
         }
     }

@@ -350,11 +350,6 @@ void DrawMenuSideGradation(CRect_i_ &rect, spRGBA *left, spRGBA *right);
 void DrawIconParts(int item_no, int x, int y, int top, int bottom, int alpha, int number);
 
 /**
- * Draws the attachment count or the weapon mark over one menu item slot.
- */
-void DrawAttachNumberOrWeapon(int x, int y, int top, int bottom, int item_no, int value, int alpha, int vibe);
-
-/**
  * Draws a named texture with its alpha fading from one side to the other.
  */
 void FadeTexX(int left_x, int left_width, int right_x, int right_width, char *name, int dim);

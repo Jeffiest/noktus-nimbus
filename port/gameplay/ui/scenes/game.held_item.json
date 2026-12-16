@@ -1,0 +1,20 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:held_item",
+  "root": {
+    "type": "control", "name": "held_item", "position": [0, 0],
+    "bind": { "position": "position" },
+    "children": [
+      { "type": "texture_rect", "name": "shadow", "call": "menu_coloured", "modulate": [0, 0, 0, 159.375], "expand": true,
+        "position": [4, 2], "size": [32, 32], "bind": { "picture": "picture", "region": "cell" } },
+      { "type": "texture_rect", "name": "icon", "call": "menu_coloured", "expand": true, "position": [0, 0], "size": [32, 32],
+        "bind": { "picture": "picture", "region": "cell" } },
+      { "type": "texture_rect", "name": "number", "picture": "retail:stayframe", "region": [114, 176, 18, 20], "frame_step": [18, 0],
+        "call": "menu_coloured", "expand": true, "position": [12, 10], "size": [18, 20],
+        "bind": { "visible": "mark.numbered", "frame": "mark.number", "rows": "mark.number_rows" } },
+      { "type": "texture_rect", "name": "weapon", "call": "menu_coloured", "expand": true, "position": [0, 0], "size": [32, 32],
+        "bind": { "visible": "mark.holds_weapon", "picture": "mark.weapon", "region": "mark.weapon_cell", "rows": "mark.rows" } }
+    ]
+  }
+}

@@ -17,6 +17,7 @@
 #include <set>
 #include <span>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -27,6 +28,7 @@
 #include "itemdata.hpp"
 #include "mainselect.hpp"
 #include "memcard.hpp"
+#include "memorycardaccess.hpp"
 #include "menu_draw.hpp"
 #include "menu_dungeon.hpp"
 #include "menu_inventory.hpp"
@@ -36,6 +38,7 @@
 #include "item/host.hpp"
 #include "texture.hpp"
 #include "userstatus.hpp"
+#include "ui/menu_pointer.hpp"
 #include "ui/node/retail.hpp"
 #include "ui/node/scene_document.hpp"
 
@@ -297,6 +300,225 @@ struct RetailMemberPanel {
             int lang = BtlMenuNowLang;
             DrawMenuClsMes(&CommonMenuMes3, x + 0x5A + chara * 0xC - name_length * char_width[lang] + name_offset[lang], y - 0x12);
             });
+        }
+    }
+};
+
+// The menus' cursor, the item it holds and the arrows to where that may go, as they were drawn before their documents, word for word.
+namespace node = ui::node;
+using ui::MenuPointerHand;
+
+struct RetailCursor {
+    static void AddObjectVibe(ui::node::Control &parent, int x, int y, CTexture *texture, CRect_i_ src_rect, unsigned char alpha, int flag) {
+        float    dest_x = static_cast<float>(x) + 7.0f * cosf(0.08055365830659866f * static_cast<float>(CursorVibeCnt));
+        float    dest_y = static_cast<float>(y) + 5.0f * sinf(0.1163552850484848f * static_cast<float>(CursorVibeCnt));
+        CRect_i_ dest_rect(static_cast<s32>(dest_x), static_cast<s32>(dest_y), src_rect.width, src_rect.height);
+        AddMenuSpriteColoured(parent, texture, dest_rect, src_rect, alpha, alpha, alpha, flag);
+    }
+
+    static void DrawObjectVibe(int x, int y, CTexture *texture, CRect_i_ src_rect, unsigned char alpha, int flag) {
+        DrawMenuTree([&](ui::node::Control &parent) { AddObjectVibe(parent, x, y, texture, src_rect, alpha, flag); });
+    }
+
+    static void AddMenuObjectVibe(ui::node::Control &parent, int x, int y, int shadow, int icon_u) {
+        CTexture *texture = TexManager.GetTexture(AtoraVibeTextureName, -1);
+        CRect_i_  src(icon_u, 0x28, 0x20, 0x20);
+        float     pointer_x = 0.0f;
+        float     pointer_y = 0.0f;
+
+        if (MenuPointerHand(pointer_x, pointer_y)) {
+            CRect_i_ dest(static_cast<int>(pointer_x), static_cast<int>(pointer_y), src.width, src.height);
+
+            if (shadow != 0) {
+                AddMenuSpriteColoured(parent, texture, CRect_i_(dest.x + 5, dest.y + 3, src.width, src.height), src, 0, 0, 0, 100);
+            }
+
+            AddMenuSpriteColoured(parent, texture, dest, src, 0x80, 0x80, 0x80, 0x80);
+            return;
+        }
+
+        if (shadow != 0) {
+            AddObjectVibe(parent, x + 5, y + 3, texture, src, 0, 100);
+        }
+
+        AddObjectVibe(parent, x, y, texture, src, 0x80, 0x80);
+    }
+
+    static void AddMenuWaku(ui::node::Control &parent, float x, float y, int width, int height, int type, CTexture *texture, int alpha) {
+        if (texture != nullptr) {
+            static int MenuWakuCnt = 0;
+
+            float                     offset = 0.2f * MenuWakuCnt;
+            int                       left = x + offset;
+            int                       top = y + offset;
+            int                       right = (x + width) - offset;
+            int                       bottom = (y + height) - offset;
+            const std::array<RECT, 2> corner = {
+                {{74, 72, 16, 16}, {106, 72, 27, 24}}
+            };
+            const RECT &src = corner[type];
+            AddMenuSprite(parent, texture, CRect_i_(left, top, src.width, src.height), CRect_i_(src.x, src.y, src.width, src.height)).modulate.a = MenuAlpha(alpha);
+            AddMenuSprite(parent, texture, CRect_i_(right, top, src.width, src.height), CRect_i_(src.x + src.width, src.y, src.width, src.height)).modulate.a = MenuAlpha(alpha);
+            AddMenuSprite(parent, texture, CRect_i_(left, bottom, src.width, src.height), CRect_i_(src.x, src.y + src.height, src.width, src.height)).modulate.a = MenuAlpha(alpha);
+            AddMenuSprite(parent, texture, CRect_i_(right, bottom, src.width, src.height), CRect_i_(src.x + src.width, src.y + src.height, src.width, src.height)).modulate.a = MenuAlpha(alpha);
+            MenuWakuCnt++;
+
+            if (MenuWakuCnt < 0 || MenuWakuCnt >= 30) {
+                MenuWakuCnt = 0;
+            }
+        }
+    }
+
+    static void AddAttachNumberOrWeapon(node::Control &parent, int x, int y, int top, int bottom, int item_no, int value, int alpha, int vibe) {
+        int u = 0;
+        int v = 0;
+
+        TexManager.GetTexture("wepicon", -1);
+
+        if (0 < value && item::AttachmentRoll(item_no) >= 0) {
+            const int number_x = x + 12;
+            int       draw_y = y + 10;
+            u = (value - 1) * 0x12 + 0x84;
+            v = 0xB0;
+            int height = 0x14;
+            MenuTextureClip(draw_y, v, height, top, bottom - 2);
+
+            if (draw_y < bottom) {
+                const CRect_i_ source(u, v, 0x12, height);
+
+                parent.Add<node::Control>().draw.Connect(
+                    [number_x, draw_y, source](node::Canvas &, const node::Color &) { DrawObjectVibe(number_x, draw_y, StayTex, source, 0x80, 0x80); });
+            }
+        }
+
+        if (item_no == ITEM_ATTACH_SYNTHESIS_SPHERE) {
+            CTexture *texture = RetCTex(static_cast<s16>(value), u, v);
+
+            if (texture != nullptr) {
+                int height = 0x20;
+                int draw_y = y;
+                MenuTextureClip(draw_y, v, height, top, bottom);
+                const CRect_i_ source(u, v, 0x20, height);
+
+                parent.Add<node::Control>().draw.Connect(
+                    [x, draw_y, texture, source](node::Canvas &, const node::Color &) { DrawObjectVibe(x, draw_y, texture, source, 0x80, 0x80); });
+            }
+        }
+    }
+
+    static void DrawAttachNumberOrWeapon(int x, int y, int top, int bottom, int item_no, int value, int alpha, int vibe) {
+        DrawMenuTree([&](node::Control &parent) { AddAttachNumberOrWeapon(parent, x, y, top, bottom, item_no, value, alpha, vibe); });
+    }
+
+    static void DrawMenuVibeItem(int x, int y, int offset_x, int offset_y, [[maybe_unused]] int alpha) {
+        float pointer_x = 0.0f;
+        float pointer_y = 0.0f;
+
+        if (MenuPointerHand(pointer_x, pointer_y)) {
+            x = static_cast<int>(pointer_x);
+            y = static_cast<int>(pointer_y);
+        }
+
+        int       item_x = x + offset_x;
+        int       item_y = y + offset_y;
+        s16       item_no = PerBoardPt->held_item.item_no;
+        CRect_i_  shadow(0x80, 0x28, 0x20, 0x20);
+        int       u = 0;
+        int       v = 0;
+        CTexture *texture = RetCTex(item_no, u, v);
+
+        if (texture != nullptr) {
+            DrawObjectVibe(x + 4, y + 2, TexManager.GetTexture(const_cast<char *>("StayTex"), -1), shadow, 0, 0x50);
+            CRect_i_ source(u, v, 0x20, 0x20);
+            DrawObjectVibe(item_x + 4, item_y + 2, texture, source, 0, 0x50);
+            DrawObjectVibe(item_x, item_y, texture, source, 0x80, 0x80);
+            int number = GetAttachVolumeForMsg(&PerBoardPt->held_attach);
+
+            if (item_no == ITEM_ATTACH_SYNTHESIS_SPHERE) {
+                number = PerBoardPt->held_attach.sphere_weapon_no;
+            }
+
+            DrawAttachNumberOrWeapon(item_x, item_y, 0, 0x280, item_no, number, 0x80, 1);
+        }
+    }
+
+    static void ItemNaviCursor(int item_no) {
+        s8         shown[3] = {0, 0, 0};
+        ITEM_DATA *data = GetItemData(item_no);
+
+        if (data == nullptr) {
+            return;
+        }
+
+        switch (data->sort_key) {
+            case ITEM_SORT_FOOD:
+                shown[0] = 1;
+
+                if (item_no >= ITEM_REGULAR_WATER && item_no <= ITEM_CHEESE) {
+                    shown[1] = 1;
+                }
+
+                if (item_no == ITEM_MELLOW_BANANA) {
+                    shown[1] = 1;
+                }
+
+                break;
+            case ITEM_SORT_POWDER:
+                if (static_cast<u32>(item_no - ITEM_REPAIR_POWDER) < 2) {
+                    shown[2] = 1;
+                }
+
+                if (item_no == ITEM_REVIVAL_POWDER) {
+                    shown[1] = 1;
+                    int             chara = ItemMenuMode.chara;
+                    CDngStatusData *status = BtlMenuStatusPt;
+
+                    if (static_cast<float>(status->hp[chara]) <= 0.0f) {
+                        shown[0] = 1;
+                    }
+                }
+
+                break;
+            case ITEM_SORT_THROW:
+                shown[1] = 1;
+
+                if (BtlMenuMode == BATTLE_MENU_MODE_DUNGEON && item_no >= ITEM_THROBBING_CHERRY && item_no < ITEM_MEDUSA_POWDER && item_no != ITEM_BOMB_NUTS) {
+                    shown[0] = 1;
+                }
+
+                break;
+            default:
+                if (item_no == ITEM_DRAN_S_FEATHER) {
+                    shown[1] = 1;
+                }
+
+                break;
+        }
+
+        static int ct = 0;
+        s16        pos[3][2] = {
+            {0x104, 0xAC},
+            {0x10C, 0x46},
+            {0x64,  0xAA}
+        };
+        ct++;
+
+        for (int i = 0; i < 3; i++) {
+            if (shown[i] != 0 && ct % 60 < 30) {
+                int      px = pos[i][0];
+                int      py = pos[i][1];
+                CRect_i_ texel(0xD8, 0, 0x28, 0x14);
+
+                DrawMenuTree([&](ui::node::Control &parent) {
+                    for (int j = 0; j < 2; j++, py -= 0x14, texel.x -= 0x28) {
+                        AddMenuSprite(parent, BtStatus, CRect_i_(px, py, texel.width, texel.height), texel);
+                    }
+                });
+            }
+        }
+
+        if (ct >= 0x3C) {
+            ct = 0;
         }
     }
 };
@@ -568,7 +790,7 @@ TEST(MenuTree, TheShippedItemIconDrawsWhatRetailDrew) {
     RecordingCanvas canvas;
     {
         const game::ScopedTreeCanvas set(canvas);
-        game::DrawMenuTree([](Control &parent) { game::AddMenuAttachNumber(parent, 40, 50, 0, 0x280, game::ITEM_ATTACH_ATTACK, 3, 0x41, 0); });
+        game::DrawMenuTree([](Control &parent) { game::AddMenuAttachNumber(parent, 40, 50, 0, 0x280, game::ITEM_ATTACH_ATTACK, 3, 0x41); });
     }
     ASSERT_EQ(canvas.ops.size(), 1u);
     EXPECT_EQ(canvas.ops[0].picture, MenuPicture("stayframe").id);
@@ -1502,6 +1724,219 @@ TEST(MenuTree, TheShippedMemberPanelDrawsWhatRetailDrew) {
     EXPECT_EQ(track->GetRect().w, 0.0f);
     EXPECT_EQ(left->number, 0);
     EXPECT_EQ(most->number, 0);
+}
+
+// Both drawn, what each drew compared whole, its places to within `slack` pixels.
+template <typename Was, typename Now>
+void ExpectSameDrawing(Was &&was, Now &&now, std::vector<RecordingCanvas::Op> *drawn = nullptr, float slack = 0.0f) {
+    RecordingCanvas before;
+    RecordingCanvas after;
+    {
+        const game::ScopedTreeCanvas set(before);
+        was();
+    }
+    {
+        const game::ScopedTreeCanvas set(after);
+        now();
+    }
+    // A picture that isn't there draws nothing, which the canvas is told all the same.
+    std::erase_if(before.ops, [](const RecordingCanvas::Op &op) { return op.picture == 0; });
+    ASSERT_EQ(after.ops.size(), before.ops.size());
+    for (std::size_t i = 0; i < before.ops.size(); i++) {
+        SCOPED_TRACE(std::format("piece {}", i));
+        ASSERT_EQ(after.ops[i].kind, before.ops[i].kind);
+        const std::uint64_t picture = before.ops[i].picture == GamePicture(game::StayTex).id ? MenuPicture("stayframe").id : before.ops[i].picture;
+        ASSERT_EQ(after.ops[i].picture == GamePicture(game::StayTex).id ? MenuPicture("stayframe").id : after.ops[i].picture, picture);
+        ASSERT_NEAR(after.ops[i].rect.x, before.ops[i].rect.x, slack);
+        ASSERT_NEAR(after.ops[i].rect.y, before.ops[i].rect.y, slack);
+        ASSERT_EQ(after.ops[i].rect.w, before.ops[i].rect.w);
+        ASSERT_EQ(after.ops[i].rect.h, before.ops[i].rect.h);
+        ASSERT_EQ(after.ops[i].source, before.ops[i].source);
+        ASSERT_EQ(after.ops[i].color, before.ops[i].color);
+    }
+    if (drawn != nullptr) {
+        *drawn = std::move(after.ops);
+    }
+}
+
+// The cursor as shipped: each of its hands, with and without its shadow, bobbing and at the mouse's pointer; its frame closing in, at both
+// sizes; the item it holds, a plain one, an attachment with its number and a sphere with its weapon; and the arrows to where an item may go.
+// Each against the functions they were drawn with before, word for word.
+TEST(MenuTree, TheShippedCursorDrawsWhatRetailDrew) {
+    for (const char *name : {"game.cursor_hand.json", "game.cursor_frame.json", "game.held_item.json", "game.item_targets.json"}) {
+        ReadShipped(name);
+    }
+    const auto     save = std::make_unique<game::CSaveData>();
+    const auto     board = std::make_unique<game::PERSONAL_BOARD>();
+    game::CTexture items{};
+    game::CTexture weapons{};
+    game::CTexture badge{};
+    struct Globals {
+        decltype(game::BtlMenuStatusPt)        status = game::BtlMenuStatusPt;
+        game::PERSONAL_BOARD                  *board = game::PerBoardPt;
+        game::CTexture                        *item = game::ItemIcon;
+        game::CTexture                        *weapon = game::WepIcon;
+        game::CTexture                        *badge = game::BtStatus;
+        game::CTexture                        *stay = game::StayTex;
+        game::CTexture                         sheet = game::TexManager.textures[3];
+        decltype(game::TexManager.texture_max) texture_max = game::TexManager.texture_max;
+        s32                                    count = game::CursorVibeCnt;
+        decltype(game::BtlMenuMode)            mode = game::BtlMenuMode;
+        decltype(game::ItemMenuMode.chara)     chara = game::ItemMenuMode.chara;
+        ~Globals() {
+            ui::MenuPointerShow(nullptr);
+            game::BtlMenuStatusPt = status;
+            game::PerBoardPt = board;
+            game::ItemIcon = item;
+            game::WepIcon = weapon;
+            game::BtStatus = badge;
+            game::StayTex = stay;
+            game::TexManager.textures[3] = sheet;
+            game::TexManager.texture_max = texture_max;
+            game::CursorVibeCnt = count;
+            game::BtlMenuMode = mode;
+            game::ItemMenuMode.chara = chara;
+        }
+    } globals;
+    game::BtlMenuStatusPt = save->GetDngStatus();
+    game::PerBoardPt = board.get();
+    game::ItemIcon = &items;
+    game::WepIcon = &weapons;
+    game::BtStatus = &badge;
+    game::TexManager.textures[3] = {};
+    std::strcpy(game::TexManager.textures[3].name, "stayframe");
+    game::TexManager.texture_max = std::max<decltype(game::TexManager.texture_max)>(game::TexManager.texture_max, 4);
+    game::StayTex = &game::TexManager.textures[3];
+
+    // The item held: none of no item.
+    const auto hold = [&](int item_no, int roll, int sphere_weapon) {
+        *board = {};
+        board->held_item.item_no = static_cast<s16>(item_no);
+        board->held_attach.item_no = static_cast<s16>(item_no);
+        for (auto &status : board->held_attach.status) {
+            status = static_cast<std::remove_reference_t<decltype(status)>>(roll);
+        }
+        board->held_attach.sphere_weapon_no = static_cast<decltype(board->held_attach.sphere_weapon_no)>(sphere_weapon);
+    };
+    ui::MenuPointer pointer;
+    pointer.Open();
+    ui::MenuPointerShow(&pointer);
+    std::set<std::size_t> held_pieces;
+    for (const bool pointing : {false, true}) {
+        pointer.pointing = pointing;
+        pointer.x = 301.7f;
+        pointer.y = 222.2f;
+        for (int count = 0; count < 2200; count += pointing ? 13 : 1) {
+            SCOPED_TRACE(std::format("count {}, pointer {}", count, pointing));
+            game::CursorVibeCnt = count >= 2000 ? 1077800 + count : count;
+            for (const int icon_u : {0x40, 0x60, 0x80}) {
+                const int shadow = icon_u == 0x80 || count % 7 == 0 ? 0 : 1;
+                // Clear of a power of two, across which floats now and then round the hand and its shadow a pixel apart for a tick.
+                const int x = 270 + count % 230;
+                const int y = 130 + count % 120;
+                ExpectSameDrawing([&] { game::DrawMenuTree([&](Control &parent) { game::RetailCursor::AddMenuObjectVibe(parent, x, y, shadow, icon_u); }); },
+                                  [&] { game::DrawMenuObjectVibe(x, y, shadow, icon_u); });
+            }
+            struct Held {
+                int item;
+                int roll;
+                int weapon;
+            };
+            for (const Held &held : {Held{-1, 0, 0}, Held{game::ITEM_BREAD, 0, 0}, Held{game::ITEM_ATTACH_ATTACK, 3, 0}, Held{game::ITEM_ATTACH_FIRE, 1, 0},
+                                     Held{game::ITEM_ATTACH_SYNTHESIS_SPHERE, 0, game::ITEM_WEAPON_START}, Held{game::ITEM_WEAPON_START + 2, 0, 0}}) {
+                hold(held.item, held.roll, held.weapon);
+                // Near the screen's top too, where retail cut the number before it bobbed; there it also rounded each piece toward zero by
+                // itself, a pixel apart at times, where the document's move as one. Only the mouse's hand gets there.
+                const bool  top = count % 2 == 0;
+                const int   y = top ? count % 24 : 150;
+                const float slack = top ? 1.0f : 0.0f;
+                std::vector<RecordingCanvas::Op> drawn;
+                ExpectSameDrawing([&] { game::RetailCursor::DrawMenuVibeItem(60 + count % 500, y, 2, -0xC, 0x80); },
+                                  [&] { game::DrawMenuVibeItem(60 + count % 500, y, 2, -0xC, 0x80); }, &drawn, slack);
+                held_pieces.insert(drawn.size());
+            }
+            if (HasFatalFailure()) {
+                return;
+            }
+        }
+    }
+    EXPECT_EQ(held_pieces, (std::set<std::size_t>{0, 2, 3})) << "nothing, an item over its shadow, and one with a mark";
+    ui::MenuPointerShow(nullptr);
+
+    // The frame, each function counting its own thirty steps: both brought to their start, where its corner is back out.
+    const auto left = [](auto &&draw) {
+        RecordingCanvas canvas;
+        {
+            const game::ScopedTreeCanvas set(canvas);
+            draw();
+        }
+        return canvas.ops.empty() ? -1.0f : canvas.ops.front().rect.x;
+    };
+    const auto was = [](float x, float y, int w, int h, int type, int alpha) {
+        game::DrawMenuTree([&](Control &parent) { game::RetailCursor::AddMenuWaku(parent, x, y, w, h, type, game::StayTex, alpha); });
+    };
+    const auto now = [](float x, float y, int w, int h, int type, int alpha) { game::DrawMenuWaku(x, y, w, h, type, game::StayTex, alpha); };
+    const auto restart = [&](auto &&draw) {
+        float before = 0.0f;
+        for (int i = 0; i < 70; i++) {
+            const float at = left([&] { draw(100.0f, 100.0f, 0x60, 0x60, 0, 0x80); });
+            if (at < before) {
+                return;
+            }
+            before = at;
+        }
+        FAIL() << "it never starts again";
+    };
+    restart(was);
+    restart(now);
+    for (int step = 0; step < 240; step++) {
+        SCOPED_TRACE(std::format("step {}", step));
+        const float x = 40.0f + 1.37f * static_cast<float>(step);
+        ExpectSameDrawing([&] { was(x, 90.5f, 0x2A + step, 0x22, step % 3 == 0 ? 1 : 0, step % 2 == 0 ? 0x80 : 0x41); },
+                          [&] { now(x, 90.5f, 0x2A + step, 0x22, step % 3 == 0 ? 1 : 0, step % 2 == 0 ? 0x80 : 0x41); });
+        if (HasFatalFailure()) {
+            return;
+        }
+    }
+
+    // The arrows, half of sixty steps lit: both brought to where they light.
+    const auto lights = [&](auto &&draw) {
+        bool lit = true;
+        for (int i = 0; i < 200; i++) {
+            const bool shown = left([&] { draw(game::ITEM_BREAD); }) >= 0.0f;
+            if (shown && !lit) {
+                return;
+            }
+            lit = shown;
+        }
+        FAIL() << "they never light again";
+    };
+    lights(game::RetailCursor::ItemNaviCursor);
+    lights(game::ItemNaviCursor);
+    std::set<std::pair<float, float>> lit;
+    for (const int mode : {int{game::BATTLE_MENU_MODE_TOWN}, int{game::BATTLE_MENU_MODE_DUNGEON}}) {
+        game::BtlMenuMode = static_cast<decltype(game::BtlMenuMode)>(mode);
+        for (const int hp : {0, 50}) {
+            game::BtlMenuStatusPt->hp[0] = static_cast<s16>(hp);
+            game::ItemMenuMode.chara = 0;
+            for (int item = game::ITEM_ATTACH_START; item < game::ITEM_WEAPON_START + 4; item++) {
+                SCOPED_TRACE(std::format("mode {} hp {} item {}", mode, hp, item));
+                // Its whole blink, lit and dark.
+                for (int step = 0; step < 60; step++) {
+                    std::vector<RecordingCanvas::Op> drawn;
+                    ExpectSameDrawing([&] { game::RetailCursor::ItemNaviCursor(item); }, [&] { game::ItemNaviCursor(item); }, &drawn);
+                    if (HasFatalFailure()) {
+                        return;
+                    }
+                    for (const RecordingCanvas::Op &op : drawn) {
+                        lit.insert({op.rect.x, op.rect.y});
+                    }
+                }
+            }
+        }
+    }
+    EXPECT_EQ(lit, (std::set<std::pair<float, float>>{{260.0f, 172.0f}, {260.0f, 152.0f}, {268.0f, 70.0f}, {268.0f, 50.0f}, {100.0f, 170.0f}, {100.0f, 150.0f}}))
+        << "the member's, the active items' and the weapon's, each lit";
 }
 
 // A game screen keeps its texts to their values as it draws, and is made again in another language.

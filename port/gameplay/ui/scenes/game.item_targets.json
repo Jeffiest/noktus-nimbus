@@ -1,0 +1,22 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:item_targets",
+  "root": {
+    "type": "control", "name": "item_targets", "position": [0, 0],
+    "children": [
+      { "type": "control", "name": "member", "position": [260, 172], "bind": { "visible": "member" }, "children": [
+          { "type": "texture_rect", "name": "lower", "region": [216, 0, 40, 20], "expand": true, "position": [0, 0], "size": [40, 20], "bind": { "picture": "sheet" } },
+          { "type": "texture_rect", "name": "upper", "region": [176, 0, 40, 20], "expand": true, "position": [0, -20], "size": [40, 20], "bind": { "picture": "sheet" } }
+        ] },
+      { "type": "control", "name": "active_items", "position": [268, 70], "bind": { "visible": "active_items" }, "children": [
+          { "type": "texture_rect", "name": "lower", "region": [216, 0, 40, 20], "expand": true, "position": [0, 0], "size": [40, 20], "bind": { "picture": "sheet" } },
+          { "type": "texture_rect", "name": "upper", "region": [176, 0, 40, 20], "expand": true, "position": [0, -20], "size": [40, 20], "bind": { "picture": "sheet" } }
+        ] },
+      { "type": "control", "name": "weapon", "position": [100, 170], "bind": { "visible": "weapon" }, "children": [
+          { "type": "texture_rect", "name": "lower", "region": [216, 0, 40, 20], "expand": true, "position": [0, 0], "size": [40, 20], "bind": { "picture": "sheet" } },
+          { "type": "texture_rect", "name": "upper", "region": [176, 0, 40, 20], "expand": true, "position": [0, -20], "size": [40, 20], "bind": { "picture": "sheet" } }
+        ] }
+    ]
+  }
+}

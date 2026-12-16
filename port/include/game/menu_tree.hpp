@@ -141,8 +141,8 @@ void AddStatusNumberNowAndMax(ui::node::Control &parent, int now, int max, int x
  */
 void SetMemberPanel(ui::node::ScreenValues &values, int x, int y, int chara, int alpha);
 
-/** An attachment's number or a sphere's weapon over its icon (DrawAttachNumberOrWeapon), cut at top and bottom. */
-void AddMenuAttachNumber(ui::node::Control &parent, int x, int y, int top, int bottom, int item_no, int value, int alpha, int vibe);
+/** An attachment's number or a sphere's weapon over its icon (game:item_mark), cut at top and bottom. */
+void AddMenuAttachNumber(ui::node::Control &parent, int x, int y, int top, int bottom, int item_no, int value, int alpha);
 
 /**
  * The canvas retail's trees are drawn on while one is set (DrawMenuTree, ScopedMenuTree): a control's, while it draws the game's text,
@@ -189,9 +189,16 @@ private:
 };
 
 /**
+ * Where a piece of the menus' cursor at x and y has bobbed to (CursorVibeCnt's step), in whole pixels. What stands on it keeps its distance,
+ * where retail rounded each piece toward zero by itself: a pixel apart at times off the screen's top and left.
+ */
+ui::node::Vec2 CursorBob(int x, int y);
+
+/**
  * The menus' cursor: the bobbing hand (DrawMenuObjectVibe, or a picture bobbing as it does, DrawObjectVibe), following the mouse's pointer
- * where a screen has taken it, and the orange frame's four corners closing in (DrawMenuWaku). The hand reads CursorVibeCnt and the frame
- * steps its own count as they're built, so build them where retail drew them.
+ * where a screen has taken it, and the orange frame's four corners closing in (DrawMenuWaku), from
+ * game:cursor_hand and game:cursor_frame. The hand reads CursorVibeCnt and the frame steps its own count as they're built, so build them
+ * where retail drew them.
  */
 void AddObjectVibe(ui::node::Control &parent, int x, int y, CTexture *texture, CRect_i_ src_rect, unsigned char alpha, int flag);
 void AddMenuObjectVibe(ui::node::Control &parent, int x, int y, int shadow, int icon_u);

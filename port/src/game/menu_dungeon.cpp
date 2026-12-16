@@ -1869,7 +1869,7 @@ void PickerDraw() {
         }
 
         if (!closing) {
-            // The cursor's frame and hand stay retail's drawing until the menus' cursor moves.
+            // The cursor's frame and hand, the game's documents, drawn at their place in the tree.
             AddMenuDraw(parent, [] {
                 DrawMenuWaku(QuickCharaPos[0] - changeMenu_long - 11.0f, QuickCharaPos[1] - 12, 0x34, 0x34, 0, StayTex, 0x80);
                 CursorVibeCnt++;
@@ -2280,7 +2280,7 @@ void CharaChangeDraw() {
         }
 
         if (ChangeMenu.step != CharaChangeStep::Loaded && ChangeMenu.step != CharaChangeStep::Loading && ChangeMenu.step != CharaChangeStep::Blocked && ChangeMenu.step != CharaChangeStep::Unk4) {
-            // The cursor's frame and hand stay retail's drawing until the menus' cursor moves.
+            // The cursor's frame and hand, the game's documents, drawn at their place in the tree.
             AddMenuDraw(parent, [] { DrawMenuWaku(QuickCharaPos[0] - changeMenu_long - 11.0f, QuickCharaPos[1] - 12, 0x34, 0x34, 0, StayTex, 0x80); });
         }
 
@@ -2574,7 +2574,7 @@ void AddWepAttach(ui::node::Control &parent, int x, int y, WEAPON_HAVE *weapon, 
                 volume = weapon->attach[i].sphere_weapon_no;
             }
 
-            AddMenuAttachNumber(parent, x, y, 0, 0x280, item_no, volume, alpha, 0);
+            AddMenuAttachNumber(parent, x, y, 0, 0x280, item_no, volume, alpha);
         }
 
         x += 42.0f;

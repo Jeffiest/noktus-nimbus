@@ -1,0 +1,15 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:cursor_hand",
+  "root": {
+    "type": "control", "name": "cursor_hand", "position": [0, 0],
+    "bind": { "position": "position" },
+    "children": [
+      { "type": "texture_rect", "name": "shadow", "picture": "retail:stayframe", "region": [64, 40, 32, 32], "frame_step": [32, 0], "call": "menu_coloured",
+        "modulate": [0, 0, 0, 199.21875], "expand": true, "position": [5, 3], "size": [32, 32], "bind": { "visible": "shadow", "frame": "pose" } },
+      { "type": "texture_rect", "name": "hand", "picture": "retail:stayframe", "region": [64, 40, 32, 32], "frame_step": [32, 0], "call": "menu_coloured",
+        "expand": true, "position": [0, 0], "size": [32, 32], "bind": { "frame": "pose" } }
+    ]
+  }
+}
