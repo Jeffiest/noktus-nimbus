@@ -1,0 +1,30 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:weapon_card",
+  "root": {
+    "type": "control", "name": "weapon_card", "position": [0, 0],
+    "bind": { "position": "position" },
+    "children": [
+      { "type": "texture_rect", "name": "shadow", "region": [0, 0, 100, 100], "expand": true, "position": [36, 150], "size": [100, 99],
+        "bind": { "picture": "shadow", "visible": "has_shadow", "alpha": "shadow_alpha" } },
+      { "type": "control", "name": "weapon", "position": [0, 0], "bind": { "visible": "has_weapon" }, "children": [
+          { "type": "game_draw", "name": "model", "bind": { "draw": "model" } },
+          { "type": "control", "name": "summary", "position": [0, 0], "bind": { "visible": "has_summary" }, "children": [
+              { "type": "scene", "name": "gauges", "scene": "game:weapon_gauges", "values": "gauges", "position": [2, 262] },
+              { "type": "scene", "name": "values", "scene": "game:weapon_values", "values": "values", "position": [0, 180], "bind": { "visible": "has_values" } }
+            ] },
+          { "type": "stone_banner", "name": "plate", "position": [-17, 111], "size": [204, 31], "bind": { "alpha": "alpha" } },
+          { "type": "texture_rect", "name": "equipped", "region": [212, 321, 64, 23], "expand": true, "position": [10, 139], "size": [64, 23],
+            "bind": { "picture": "sheet", "alpha": "alpha", "visible": "equipped" } },
+          { "type": "scene", "name": "stars", "scene": "game:weapon_stars", "values": "stars", "position": [4, 220] },
+          { "type": "scene", "name": "options_beside", "scene": "game:weapon_options", "values": "options_beside", "position": [80, 142], "bind": { "visible": "has_options_beside" } },
+          { "type": "scene", "name": "sockets", "scene": "game:weapon_sockets", "values": "sockets", "position": [0, 0], "bind": { "visible": "has_sockets" } }
+        ] },
+      { "type": "scene", "name": "nothing", "scene": "game:weapon_empty", "values": "nothing", "position": [-4, 130], "bind": { "visible": "has_nothing" } },
+      { "type": "scene", "name": "arrows", "scene": "game:page_arrows", "values": "arrows", "position": [-28, 230], "bind": { "visible": "has_board" } },
+      { "type": "scene", "name": "board", "scene": "game:weapon_board", "values": "board", "position": [-12, 240], "bind": { "visible": "has_board" } },
+      { "type": "scene", "name": "options", "scene": "game:weapon_options", "values": "options", "position": [80, 142], "bind": { "visible": "has_options" } }
+    ]
+  }
+}

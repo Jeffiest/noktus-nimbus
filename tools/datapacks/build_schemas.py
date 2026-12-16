@@ -1443,9 +1443,9 @@ def _numbers(count, description):
 
 
 UI_DEFS = {
-    "ui_color": {"description": "A colour: one of the game's text colours by name, or 0-255 channels [r, g, b] or [r, g, b, a] (ColorAt).",
+    "ui_color": {"description": "A colour: one of the game's text colours by name, or 0-255 channels [r, g, b] or [r, g, b, a]; past 255, to 510, a red, green or blue brightens a picture (ColorAt).",
                  "anyOf": [{"enum": ["white", "gold", "yellow", "blue", "green", "grey"]},
-                           {"type": "array", "items": {"type": "number", "minimum": 0, "maximum": 255}, "minItems": 3, "maxItems": 4}]},
+                           {"type": "array", "items": {"type": "number", "minimum": 0, "maximum": 510}, "minItems": 3, "maxItems": 4}]},
     "ui_margins": {"description": "One number for every side, or [left, top, right, bottom] (MarginsAt).",
                    "anyOf": [{"type": "number"}, {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4}]},
     "ui_picture": {
@@ -1564,8 +1564,9 @@ UI_DEFS = {
                     "digits": _numbers(4, "A sprite number's 0 in its picture, x, y, width, height in texels, the other digits after it."),
                     "overlap": {"description": "How far a sprite number's digits stand into each other, in pixels.", "type": "integer"},
                     "rows": _numbers(2, "The screen's rows a texture rect or sprite number is drawn between, top and bottom: cut at them, drawn whole when wholly outside."),
-                    "shade": {"description": "A colour at each side of a texture rect or a color rect, [left, right] or {top, bottom}, times its modulate, shading between them; not with a texture rect's call or a color rect's color or box.",
+                    "shade": {"description": "A colour at each side of a texture rect or a color rect, [left, right], {top, bottom} or its four corners' ([top left, top right, bottom left, bottom right]), times its modulate, shading between them; not with a texture rect's call or a color rect's color or box.",
                               "anyOf": [{"type": "array", "items": {"$ref": "#/$defs/ui_color"}, "minItems": 2, "maxItems": 2},
+                                        {"type": "array", "items": {"$ref": "#/$defs/ui_color"}, "minItems": 4, "maxItems": 4},
                                         {"type": "object", "properties": {"top": {"$ref": "#/$defs/ui_color"}, "bottom": {"$ref": "#/$defs/ui_color"}},
                                          "required": ["top", "bottom"], "additionalProperties": False}]},
                     "box": {"description": "A color rect filled through retail's fill box, as its menus' fades are (Canvas::DrawRectBox), at whole pixels.", "type": "boolean"},

@@ -576,16 +576,6 @@ int BattleMenuCharaKey();
 void DrawCharaSelect();
 
 /**
- * Draws one weapon's status panel.
- */
-void DrawWepStatus(int x, int y, WEAPON_HAVE *weapon, int selected, int alpha);
-
-/**
- * Draws the bars comparing a weapon's current values against its built-up ones.
- */
-void DrawWepVolumeDisplay(int x, int y, WEAPON_HAVE *weapon, int alpha);
-
-/**
  * Returns the x position that centers a weapon name of a width.
  */
 s32 GetWeaponNamePutX(int center_x, int width);
@@ -594,26 +584,6 @@ s32 GetWeaponNamePutX(int center_x, int width);
  * Draws the left and right cursor arrows, bobbing them with a sine.
  */
 void DrawBtlMenuLRCursor(int x, int y, int width, int alpha);
-
-/**
- * Draws a weapon's status tags with their volume bars.
- */
-void DrawWeaponStatusTag(int x, int y, WEAPON_HAVE *weapon, int build, int weapon_no, int alpha);
-
-/**
- * Draws a weapon's elemental tags with their volume bars.
- */
-void DrawWeaponElemTag(int x, int y, WEAPON_HAVE *weapon, int build, int weapon_no, int alpha);
-
-/**
- * Draws one weapon's anti-monster tags with their volume bars.
- */
-void DrawWeaponVsMonster(int x, int y, WEAPON_HAVE *weapon, int build, int weapon_no, int alpha);
-
-/**
- * Draws one weapon's model, name and every panel that describes it.
- */
-void DrawAallWeapon(int x, int y, float depth, CCharacter *model, WEAPON_HAVE *weapon, int equipped, int selected, int alpha);
 
 /**
  * Draws the weapon page for one party member, sliding between their weapons.
@@ -897,11 +867,6 @@ extern MENU_WEP_POLY_OFFSET MenuWepPolyOffset[6];
  * Holds the menu's gradient colour pairs.
  */
 extern GRADATION_COLOR_INFO2 MenuColorInfo2[26];
-
-/**
- * Source rectangle of the digits a weapon-status bar prints its value with.
- */
-extern RECT WeaponVolumeNumberRect;
 
 /**
  * Map number of each world-map place; dungeons are numbered from 200.

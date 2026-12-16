@@ -1,0 +1,41 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:weapon_gauges",
+  "root": {
+    "type": "control", "name": "weapon_gauges", "position": [0, 0],
+    "bind": { "position": "position" },
+    "children": [
+      { "type": "texture_rect", "name": "plate", "region": [212, 0, 172, 52], "expand": true, "position": [0, 1], "size": [172, 51], "frame_step": [0, 52],
+        "bind": { "picture": "sheet", "alpha": "alpha", "frame": "equipped" } },
+      { "type": "control", "name": "durability", "position": [62, 15], "children": [
+          { "type": "texture_rect", "name": "track", "region": [256, 112, 8, 8], "expand": true, "position": [0, 0], "size": [0, 8],
+            "bind": { "picture": "sheet", "alpha": "alpha", "width": "durability.length" } },
+          { "type": "color_rect", "name": "back", "box": true, "color": [79, 79, 79], "position": [0, -1], "size": [1, 10],
+            "bind": { "width": "durability.back", "alpha": "alpha" } },
+          { "type": "color_rect", "name": "fill", "shade": [[255, 128, 0], [255, 32, 0], [255, 128, 0], [255, 32, 0]], "position": [0, 0], "size": [0, 8],
+            "bind": { "width": "durability.fill", "alpha": "alpha" } },
+          { "type": "sprite_number", "name": "most", "digits": [212, 500, 12, 13], "overlap": 1, "position": [48, -7],
+            "bind": { "picture": "sheet", "number": "durability.most", "alpha": "alpha" } },
+          { "type": "texture_rect", "name": "stroke", "region": [332, 500, 12, 12], "expand": true, "position": [16, -7], "size": [12, 11],
+            "bind": { "picture": "sheet", "alpha": "alpha" } },
+          { "type": "sprite_number", "name": "left", "digits": [212, 500, 12, 13], "overlap": 1, "position": [16, -7],
+            "bind": { "picture": "sheet", "number": "durability.left", "alpha": "alpha" } }
+        ] },
+      { "type": "control", "name": "experience", "position": [62, 35], "children": [
+          { "type": "texture_rect", "name": "fill", "region": [256, 120, 8, 8], "expand": true, "position": [0, 0], "size": [0, 8],
+            "bind": { "picture": "sheet", "alpha": "alpha", "width": "experience.fill" } },
+          { "type": "control", "name": "numbers", "position": [0, -7], "bind": { "position": "experience.numbers" }, "children": [
+              { "type": "sprite_number", "name": "most", "digits": [212, 500, 12, 13], "overlap": 1, "position": [0, 0],
+                "bind": { "picture": "sheet", "number": "experience.most", "alpha": "alpha" } },
+              { "type": "control", "name": "before", "position": [0, 0], "bind": { "position": "experience.before" }, "children": [
+                  { "type": "texture_rect", "name": "stroke", "region": [332, 500, 12, 12], "expand": true, "position": [0, 0], "size": [12, 11],
+                    "bind": { "picture": "sheet", "alpha": "alpha" } },
+                  { "type": "sprite_number", "name": "gained", "digits": [212, 500, 12, 13], "overlap": 1, "position": [0, 0],
+                    "bind": { "picture": "sheet", "number": "experience.gained", "alpha": "alpha" } }
+                ] }
+            ] }
+        ] }
+    ]
+  }
+}

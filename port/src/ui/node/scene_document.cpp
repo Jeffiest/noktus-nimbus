@@ -150,7 +150,7 @@ Margins MarginsAt(const Json &value, const std::string &where) {
     return {four[0], four[1], four[2], four[3]};
 }
 
-// A colour: one of the game's text colours by name, or 0-255 channels, [r, g, b] or [r, g, b, a].
+// A colour: one of the game's text colours by name, or 0-255 channels, [r, g, b] or [r, g, b, a]; past 255, to 510, brightens a picture.
 Color ColorAt(const Json &value, const std::string &where) {
     if (value.is_string()) {
         static constexpr std::array<std::pair<std::string_view, u32>, 6> kNamed = {{
@@ -174,8 +174,8 @@ Color ColorAt(const Json &value, const std::string &where) {
     std::array<float, 4> channels = {255.0f, 255.0f, 255.0f, 255.0f};
     for (std::size_t i = 0; i < value.size(); i++) {
         const float channel = Number(value[i], std::format("{}[{}]", where, i));
-        if (channel < 0.0f || channel > 255.0f) {
-            Fail(where, "has a channel outside 0 to 255");
+        if (channel < 0.0f || channel > (i < 3 ? 510.0f : 255.0f)) {
+            Fail(where, i < 3 ? "has a channel outside 0 to 510" : "has an alpha outside 0 to 255");
         }
         channels[i] = channel;
     }
@@ -584,14 +584,18 @@ struct Builder {
         return bind != nullptr && bind->is_object() && bind->contains(property) && Optional(node, property) == nullptr;
     }
 
-    // Two colours a piece shades between: [left, right], or {"top": ..., "bottom": ...}.
+    // The colours a piece shades between: [left, right], {"top": ..., "bottom": ...}, or its corners', [top left, top right, bottom left, bottom right].
     static Corners ShadeAt(const Json &value, const std::string &where) {
         if (value.is_object()) {
             native_config::NoteUnknown(value, {"top", "bottom"}, where + ".");
             return Corners::Vertical(ColorAt(Member(value, "top", where), where + ".top"), ColorAt(Member(value, "bottom", where), where + ".bottom"));
         }
+        if (value.is_array() && value.size() == 4) {
+            return {.top_left = ColorAt(value[0], where + "[0]"), .top_right = ColorAt(value[1], where + "[1]"), .bottom_left = ColorAt(value[2], where + "[2]"),
+                    .bottom_right = ColorAt(value[3], where + "[3]")};
+        }
         if (!value.is_array() || value.size() != 2) {
-            Fail(where, "is not two colours, [left, right] or a top and a bottom");
+            Fail(where, "is not two colours, [left, right] or a top and a bottom, nor four corners'");
         }
         return Corners::Horizontal(ColorAt(value[0], where + "[0]"), ColorAt(value[1], where + "[1]"));
     }

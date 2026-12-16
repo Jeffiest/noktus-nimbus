@@ -109,6 +109,21 @@ void SetItemMark(ui::node::ScreenValues &values, const std::string &under, int i
 void SetWeaponSockets(ui::node::ScreenValues &values, const std::string &under, int x, int y, WEAPON_HAVE *weapon, int alpha,
                       const ui::node::Rect2 &parent = {});
 
+/**
+ * The values of a weapon's pieces in the weapon menu (game:weapon_card), each at `under` in a screen's: its WHp and Abs (game:weapon_gauges), its
+ * element and four values with what it's fitted with (game:weapon_values; false for no weapon), the marks of its abilities (game:weapon_options) and
+ * of its synthesis (game:weapon_stars), and the board of its three pages (game:weapon_board), beside what building it up to weapon_no would give
+ * where `build` is 1.
+ */
+void SetWeaponGauges(ui::node::ScreenValues &values, const std::string &under, WEAPON_HAVE *weapon, bool equipped, int alpha);
+bool SetWeaponValues(ui::node::ScreenValues &values, const std::string &under, WEAPON_HAVE *weapon, int alpha);
+void SetWeaponOptions(ui::node::ScreenValues &values, const std::string &under, const WEAPON_HAVE *weapon, int alpha);
+void SetWeaponStars(ui::node::ScreenValues &values, const std::string &under, const WEAPON_HAVE *weapon, int alpha);
+void SetWeaponBoard(ui::node::ScreenValues &values, const std::string &under, WEAPON_HAVE *weapon, int build, int weapon_no, int alpha);
+
+/** The values of the page arrows (game:page_arrows) at `under` in a screen's, for a part placed at y on the screen; the right one `width` away. */
+void SetPageArrows(ui::node::ScreenValues &values, const std::string &under, int y, int width);
+
 /** An item's icon over its shadow, and an attachment's number or a sphere's weapon over it (DrawIconParts), cut at top and bottom. */
 void AddIconParts(ui::node::Control &parent, int item_no, int x, int y, int top, int bottom, int alpha, int number);
 

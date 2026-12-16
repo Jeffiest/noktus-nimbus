@@ -1816,123 +1816,57 @@ void DrawCharaSelect() {
     root.Draw(canvas);
 }
 
-void AddWepDamage(ui::node::Control &parent, RECT rect, WEAPON_HAVE *weapon, int alpha) {
-    int x = rect.x;
-    int max_exp = 0;
-    int exp = 0;
-    int y = rect.y;
-    int durability = weapon->durability;
-    int now = GetDispVolumeForFloat(weapon->durability_f);
-    max_exp = GetWeaponMaxExp(weapon);
-    exp = weapon->experience;
-
-    exp = std::min(max_exp, exp);
-
-    exp = std::max(exp, 0);
+void SetWeaponGauges(ui::node::ScreenValues &values, const std::string &under, WEAPON_HAVE *weapon, bool equipped, int alpha) {
+    const int durability = weapon->durability;
+    int       max_exp = GetWeaponMaxExp(weapon);
+    const int exp = std::max(std::min(max_exp, static_cast<int>(weapon->experience)), 0);
 
     if (max_exp <= 0) {
         max_exp = 99;
     }
 
-    int exp_len = exp * 99 / max_exp;
-    AddMenuSprite(parent, WepStatus, CRect_i_(rect.x, y, durability, 8), CRect_i_(0x100, 0x70, 8, 8)).modulate.a = MenuAlpha(alpha);
-    static int warningcnt = 0;
-    warningcnt++;
+    const int left = GetDispVolumeForFloat(weapon->durability_f);
+    const int digits = GetNumberKeta(max_exp);
 
-    if (weapon->durability_f <= 0.1f * weapon->durability || max_exp == exp) {
-        abs(static_cast<int>(60.0f * sinf(static_cast<float>(warningcnt) / 18.0f)));
-        warningcnt++;
-
-        if (warningcnt > 1000000) {
-            warningcnt = 0;
-        }
-    }
-
-    AddMenuBox(parent, CRect_i_(rect.x * 16, ((y - 1) >> 1) * 16, (durability + 1) * 16, 0x50), 0x4F, 0x4F, 0x4F, alpha);
-    GRADATION_COLOR_INFO2 colours{};
-    memcpy(&colours, GetGradationColorInfo2(25), sizeof(colours));
-    colours.colors[3].a = alpha;
-    colours.colors[2].a = alpha;
-    colours.colors[1].a = alpha;
-    colours.colors[0].a = alpha;
-    AddMenuGradation(parent, CRect_i_(rect.x, y, now, 8), colours.colors[0], colours.colors[1], colours.colors[2], colours.colors[3]);
-    y += rect.height;
-    RECT digits = {0xD4, 0x1F4, 0xC, 0xD};
-    x += rect.width;
-    AddMenuNumber(parent, durability, x, y, WepStatus, digits, 1, alpha);
-    AddMenuSprite(parent, WepStatus, CRect_i_(x - 0x20, y, 0xC, 0xB), CRect_i_(digits.x + 0x78, digits.y, 0xC, 0xC)).modulate.a = MenuAlpha(alpha);
-    AddMenuNumber(parent, now, x - 0x20, y, WepStatus, digits, 1, alpha);
-    rect.y += 0x14;
-    y = rect.y;
-    AddMenuSprite(parent, WepStatus, CRect_i_(rect.x, y, exp_len, 8), CRect_i_(0x100, 0x78, 8, 8)).modulate.a = MenuAlpha(alpha);
-    int digits_count = GetNumberKeta(max_exp);
-    x = rect.x;
-    y += rect.height;
-    x += digits_count * 0x18;
-    AddMenuNumber(parent, max_exp, x, y, WepStatus, digits, 1, alpha);
-    x -= digits_count * 0x10;
-    AddMenuSprite(parent, WepStatus, CRect_i_(x, y, 0xC, 0xB), CRect_i_(digits.x + 0x78, digits.y, 0xC, 0xC)).modulate.a = MenuAlpha(alpha);
-    AddMenuNumber(parent, exp, x, y, WepStatus, digits, 1, alpha);
+    values.Set(under + "sheet", ui::node::GamePicture(WepStatus));
+    values.Set(under + "alpha", static_cast<double>(MenuAlpha(alpha)));
+    values.Set(under + "equipped", equipped ? 1.0 : 0.0);
+    // A pixel for each point of WHp, 99 for all of Abs.
+    values.Set(under + "durability.length", static_cast<double>(std::max(durability, 0)));
+    values.Set(under + "durability.back", static_cast<double>(std::max(durability + 1, 0)));
+    values.Set(under + "durability.fill", static_cast<double>(std::max(left, 0)));
+    values.Set(under + "durability.most", static_cast<double>(durability));
+    values.Set(under + "durability.left", static_cast<double>(left));
+    values.Set(under + "experience.fill", static_cast<double>(exp * 99 / max_exp));
+    values.Set(under + "experience.numbers", ui::node::Vec2{static_cast<float>(digits * 0x18), -7.0f});
+    values.Set(under + "experience.before", ui::node::Vec2{static_cast<float>(digits * -0x10), 0.0f});
+    values.Set(under + "experience.most", static_cast<double>(max_exp));
+    values.Set(under + "experience.gained", static_cast<double>(exp));
 }
 
-void AddWepStatus(ui::node::Control &parent, int x, int y, WEAPON_HAVE *weapon, int selected, int alpha) {
-    int v = 0;
-
-    if (selected != 0) {
-        v += 0x34;
-    }
-
-    AddMenuSprite(parent, WepStatus, CRect_i_(x, y + 1, 0xAC, 0x33), CRect_i_(0xD4, v, 0xAC, 0x34)).modulate.a = MenuAlpha(alpha);
-    RECT rect = {0, 0, 0x30, -7};
-    rect.x = x + 0x3E;
-    rect.y = y + 0xF;
-    AddWepDamage(parent, rect, weapon, alpha);
-}
-
-void DrawWepStatus(int x, int y, WEAPON_HAVE *weapon, int selected, int alpha) {
-    DrawMenuTree([&](ui::node::Control &parent) { AddWepStatus(parent, x, y, weapon, selected, alpha); });
-}
-
-void AddWepVolumeDisplay(ui::node::Control &parent, int x, int y, WEAPON_HAVE *weapon, int alpha) {
-    WEAPON_DATA *data = GetWeaponData(weapon->item_no);
+bool SetWeaponValues(ui::node::ScreenValues &values, const std::string &under, WEAPON_HAVE *weapon, int alpha) {
+    const WEAPON_DATA *data = GetWeaponData(weapon->item_no);
 
     if (data == nullptr) {
-        return;
+        return false;
     }
 
     WEAPON_HAVE total;
     WeaponAllValueSet(weapon, &total, 0);
-    CRect_i_ source(0x110, 0xCC, 0x10, 0x10);
-    CRect_i_ dest(x, y, source.width, source.height);
-    RECT     digits = {0xD4, 0x1F4, 0xC, 0xD};
+    const float rate = GetNowWeaponRate(&total);
+    const int   attack_max = static_cast<int>(static_cast<float>(data->attack_max) * rate);
+    const int   magic_max = static_cast<int>(static_cast<float>(data->magic_max) * rate);
 
-    if (weapon->best_elem < 5) {
-        // The face sheet lives in the main block and WepStatus in the extension block; each is made resident before use.
-        AddMenuReload(parent, BtlMenuReadBlock);
-        AddMenuSprite(parent, MenuCharaFace, CRect_i_(x, y - 0x10, 0x20, 0x10), CRect_i_(0xE0, weapon->best_elem * 16, 0x20, 0x10)).modulate.a = MenuAlpha(alpha);
-        AddMenuReload(parent, BtlMenuExtBlock);
-    }
-
-    int values[4] = {0, 0, 0, 0};
-    values[0] = total.attack;
-    values[1] = total.endurance;
-    values[2] = total.speed;
-    values[3] = total.magic;
-    float rate = GetNowWeaponRate(&total);
-    int   limit[4] = {data->attack_max, 99, 99, data->magic_max};
-    limit[0] = static_cast<int>(static_cast<float>(limit[0]) * rate);
-    limit[3] = static_cast<int>(static_cast<float>(limit[3]) * rate);
-
-    for (int i = 0; i < 4; i++, dest.y += source.height, source.y += source.height) {
-        values[i] = std::min(limit[i], values[i]);
-
-        AddMenuSprite(parent, WepStatus, dest, source).modulate.a = MenuAlpha(alpha);
-        AddMenuNumber(parent, values[i], dest.x + source.width + digits.width * 3 - 2, dest.y + 2, WepStatus, digits, 1, alpha);
-    }
-}
-
-void DrawWepVolumeDisplay(int x, int y, WEAPON_HAVE *weapon, int alpha) {
-    DrawMenuTree([&](ui::node::Control &parent) { AddWepVolumeDisplay(parent, x, y, weapon, alpha); });
+    values.Set(under + "sheet", ui::node::GamePicture(WepStatus));
+    values.Set(under + "alpha", static_cast<double>(MenuAlpha(alpha)));
+    values.Set(under + "has_element", weapon->best_elem < 5);
+    values.Set(under + "faces", ui::node::GamePicture(MenuCharaFace));
+    values.Set(under + "element", static_cast<double>(weapon->best_elem));
+    values.Set(under + "attack", static_cast<double>(std::min<int>(attack_max, total.attack)));
+    values.Set(under + "endurance", static_cast<double>(std::min<int>(99, total.endurance)));
+    values.Set(under + "speed", static_cast<double>(std::min<int>(99, total.speed)));
+    values.Set(under + "magic", static_cast<double>(std::min<int>(magic_max, total.magic)));
+    return true;
 }
 
 s32 GetWeaponNamePutX(s32 center_x, s32 width) {
@@ -1953,58 +1887,19 @@ void SetLinePos(ClsMes *window, int line, int x, int y) {
 
 } // namespace
 
-RECT WeaponVolumeNumberRect = {212, 500, 12, 13};
-
 namespace {
 
-/**
- * Draws one weapon-status bar, filled to the value's share of its maximum.
- */
-void AddWepStatusVolume(ui::node::Control &parent, RECT rect, int width, int *volume, int color, int alpha, int build, int gain) {
-    int y = rect.y;
-    int fill = static_cast<float>(volume[1] * width) / static_cast<float>(volume[0]);
-
-    fill = std::min(fill, width);
-
-    GRADATION_COLOR_INFO2 gradation{};
-    memcpy(&gradation, GetGradationColorInfo2(color), sizeof(gradation));
-    gradation.colors[3].a = alpha;
-    gradation.colors[2].a = alpha;
-    gradation.colors[1].a = alpha;
-    gradation.colors[0].a = alpha;
-    CRect_i_ bar(rect.x, y, fill, 8);
-    AddMenuGradation(parent, bar, gradation.colors[0], gradation.colors[1], gradation.colors[2], gradation.colors[3]);
-    fill = static_cast<float>(volume[2] * width) / static_cast<float>(volume[0]);
-
-    fill = std::min(fill, width);
-
-    int number_alpha = 1.5f * alpha;
-
-    if (build == 1 && gain > 0) {
-        AddMenuNumberColoured(parent, volume[1], rect.x + rect.width, y + rect.height, WepStatus, WeaponVolumeNumberRect, 2, 0xDC, 0, 0, alpha);
-    } else {
-        AddMenuNumber(parent, volume[1], rect.x + rect.width, y + rect.height, WepStatus, WeaponVolumeNumberRect, 2, alpha);
-    }
-}
-
-} // namespace
-
-void AddWeaponStatusWaku(ui::node::Control &parent, int x, int y, int width, int limit) {
-    spRGBA colours[2][2] = {
-        {{0x3B, 0x68, 0x56, 0x80}, {0x3B, 0x68, 0x56, 0x80}},
-        {{0x00, 0x00, 0xE6, 0x80}, {0x00, 0x00, 0xE6, 0x80}}
-    };
-    CRect_i_ rect(x - 1, y - 1, width + 2, 10);
-    AddMenuGradation(parent, rect, colours[limit][0], colours[limit][1], colours[limit][0], colours[limit][1]);
-}
-
-namespace {
-
-/**
- * Draws the mark that says a weapon value has reached its ceiling.
- */
-void AddLimmitMax(ui::node::Control &parent, int x, int y, int alpha) {
-    AddMenuSprite(parent, WepStatus, CRect_i_(x, y, 0x1E, 0xA), CRect_i_(0xF8, 0x158, 0x1E, 0xA)).modulate.a = MenuAlpha(alpha);
+// A row of the weapon board (a page's attack, fire, dinosaur): its gauge `width` pixels for 100, as `shown` with what its attachments add, its
+// outline `length` long, its number red where a build-up would raise it, and the mark of one at its most.
+void SetWeaponStat(ui::node::ScreenValues &values, const std::string &under, int shown, int width, int length, bool full, bool raised) {
+    const int fill = std::min(static_cast<int>(static_cast<float>(shown * width) / 100.0f), width);
+    values.Set(under + "outline", static_cast<double>(std::max(length + 2, 0)));
+    values.Set(under + "open", !full);
+    values.Set(under + "full", full);
+    values.Set(under + "fill", static_cast<double>(std::max(fill, 0)));
+    values.Set(under + "value", static_cast<double>(shown));
+    values.Set(under + "kept", !raised);
+    values.Set(under + "raised", raised);
 }
 
 } // namespace
@@ -2015,12 +1910,6 @@ namespace {
 int PageArrowsBob(int y) {
     const int count = CursorVibeCnt % 79;
     return static_cast<int>(static_cast<float>(y) + 4.0f * sinf(static_cast<float>(static_cast<double>(PI) * (static_cast<double>(count) - 40.0) / 40.0)));
-}
-
-// The values of the page arrows (game:page_arrows) at `under` in a screen's, for a part placed at y on the screen; the right one `width` away.
-void SetPageArrows(ui::node::ScreenValues &values, const std::string &under, int y, int width) {
-    values.Set(under + "position", ui::node::Vec2{0.0f, static_cast<float>(PageArrowsBob(y) - y)});
-    values.Set(under + "right", ui::node::Vec2{static_cast<float>(width), 0.0f});
 }
 
 void AddBtlMenuLRCursor(ui::node::Control &parent, int x, int y, int width, int alpha) {
@@ -2034,297 +1923,161 @@ void AddBtlMenuLRCursor(ui::node::Control &parent, int x, int y, int width, int 
 
 } // namespace
 
+void SetPageArrows(ui::node::ScreenValues &values, const std::string &under, int y, int width) {
+    values.Set(under + "position", ui::node::Vec2{0.0f, static_cast<float>(PageArrowsBob(y) - y)});
+    values.Set(under + "right", ui::node::Vec2{static_cast<float>(width), 0.0f});
+}
+
 void DrawBtlMenuLRCursor(int x, int y, int width, int alpha) {
     DrawMenuTree([&](ui::node::Control &parent) { AddBtlMenuLRCursor(parent, x, y, width, alpha); });
 }
 
-void AddWeaponStatusTag(ui::node::Control &parent, int x, int y, WEAPON_HAVE *weapon, int build, int weapon_no, int alpha) {
-    WEAPON_DATA *built = nullptr;
+namespace {
 
-    if (build == 1) {
-        built = GetWeaponData(weapon_no);
-    }
-
-    RECT pos = {0, 0, 0x1E, -8};
-    pos.x = x + 0x4B;
-    pos.y = y + 0x30;
-    s16   gauge[2] = {0, 0};
-    int   number_x = 0;
-    int   bar_y = 0;
-    float now = weapon->durability_f;
-    gauge[0] = static_cast<int>(now);
-    int value = weapon->durability;
-    gauge[1] = value;
-    number_x = pos.x;
-    bar_y = pos.y;
-    int shown = static_cast<int>(now);
+// What a weapon's page shows first, WHp and Abs, then its four values: with its attachments', or beside what a build-up would make of them.
+void SetWeaponPageStatus(ui::node::ScreenValues &values, const std::string &under, WEAPON_HAVE *weapon, int build, const WEAPON_DATA *built, int alpha) {
+    const int   durability = std::max<int>(weapon->durability, 1);
+    const float now = weapon->durability_f;
+    int         shown = static_cast<int>(now);
 
     if (static_cast<float>(shown) < now) {
         shown = static_cast<int>(1.0f + now);
     }
 
-    int full = value * 0x7E / 99;
-    int fill = shown * full / value;
+    // As much of the gauge's 126 pixels as the weapon's WHp is of 99, and what's left of it.
+    const int full = durability * 0x7E / 99;
+    values.Set(under + "sheet", ui::node::GamePicture(WepStatus));
+    values.Set(under + "alpha", static_cast<double>(MenuAlpha(alpha)));
+    values.Set(under + "durability.length", static_cast<double>(full));
+    values.Set(under + "durability.fill", static_cast<double>(std::clamp(shown * full / durability, 0, 0x7E)));
+    values.Set(under + "durability.numbers", ui::node::Vec2{static_cast<float>((GetNumberKeta(durability) - 1) * 0x1E), -8.0f});
+    values.Set(under + "durability.most", static_cast<double>(weapon->durability));
+    values.Set(under + "durability.left", static_cast<double>(shown));
 
-    fill = std::min(fill, 0x7E);
+    const int max_exp = GetWeaponMaxExp(weapon);
+    const int digits = GetNumberKeta(max_exp);
+    values.Set(under + "experience.fill", static_cast<double>(std::clamp((weapon->experience << 7) / std::max(max_exp, 1), 0, 0x7E)));
+    values.Set(under + "experience.numbers", ui::node::Vec2{static_cast<float>((digits - 1) * 0x18), -8.0f});
+    values.Set(under + "experience.before", ui::node::Vec2{static_cast<float>(digits * -11), 0.0f});
+    values.Set(under + "experience.most", static_cast<double>(max_exp));
+    values.Set(under + "experience.gained", static_cast<double>(weapon->experience));
 
-    AddMenuBox(parent, CRect_i_(pos.x * 16, (bar_y >> 1) * 16, full * 16, 0x40), 0x4F, 0x4F, 0x4F, alpha);
-    GRADATION_COLOR_INFO2 colours{};
-    memcpy(&colours, GetGradationColorInfo2(25), sizeof(colours));
-    colours.colors[3].a = alpha;
-    colours.colors[2].a = alpha;
-    colours.colors[1].a = alpha;
-    colours.colors[0].a = alpha;
-    AddMenuGradation(parent, CRect_i_(pos.x, bar_y, fill, 8), colours.colors[0], colours.colors[1], colours.colors[2], colours.colors[3]);
-    bar_y += pos.height;
-
-    for (int digits = GetNumberKeta(value) - 1; digits > 0; digits--) {
-        int width = pos.width;
-        number_x += width;
-    }
-
-    AddMenuNumber(parent, weapon->durability, number_x, bar_y, WepStatus, WeaponVolumeNumberRect, 1, alpha);
-    AddMenuSprite(parent, WepStatus, CRect_i_(number_x - 0x20, bar_y, 0xC, 0xB), CRect_i_(WeaponVolumeNumberRect.x + 0x78, WeaponVolumeNumberRect.y, 0xC, 0xC)).modulate.a = MenuAlpha(alpha);
-    AddMenuNumber(parent, shown, number_x - 0x20, bar_y, WepStatus, WeaponVolumeNumberRect, 1, alpha);
-    pos.y += 0x18;
-    number_x = pos.x;
-    bar_y = pos.y;
-    int max_exp = GetWeaponMaxExp(weapon);
-    int exp_len = (weapon->experience << 7) / max_exp;
-
-    exp_len = std::min(exp_len, 0x7E);
-
-    AddMenuSprite(parent, WepStatus, CRect_i_(pos.x, bar_y, exp_len, 8), CRect_i_(0x100, 0x78, 8, 8)).modulate.a = MenuAlpha(alpha);
-    bar_y += pos.height;
-
-    for (int digits = GetNumberKeta(max_exp); digits >= 2; digits--) {
-        number_x += WeaponVolumeNumberRect.width * 2;
-    }
-
-    int left = AddMenuNumber(parent, max_exp, number_x, bar_y, WepStatus, WeaponVolumeNumberRect, 1, alpha);
-    AddMenuSprite(parent, WepStatus, CRect_i_(left - 0xB, bar_y, 0xC, 0xB), CRect_i_(WeaponVolumeNumberRect.x + 0x78, WeaponVolumeNumberRect.y, 0xC, 0xC)).modulate.a = MenuAlpha(alpha);
-    AddMenuNumber(parent, weapon->experience, left - 0xB, bar_y, WepStatus, WeaponVolumeNumberRect, 2, alpha);
-    int values[4] = {0, 0, 0, 0};
-    values[0] = weapon->attack;
-    values[1] = weapon->endurance;
-    values[2] = weapon->speed;
-    values[3] = weapon->magic;
-    int bonus[4] = {0, 0, 0, 0};
-    int target[4] = {0, 0, 0, 0};
-
-    if (build == 1 && built != nullptr) {
-        target[0] = built->attack;
-        target[1] = built->endurance;
-        target[2] = built->speed;
-        target[3] = built->magic;
-    }
-
-    WEAPON_DATA *data = GetWeaponData(weapon->item_no);
-    int          limit[4] = {data->attack_max, 99, 99, data->magic_max};
-
-    if (build == 0) {
-        for (int i = 0; i < 4; i++) {
-            bonus[i] = GetWeaponAttachStatusUp(weapon, i + 1);
-
-            bonus[i] = std::max(bonus[i], 0);
-        }
-    }
-
-    float rate = GetNowWeaponRate(weapon);
-
-    if (build == 1) {
-        rate = 1.0f;
-    }
+    static const std::array<std::string, 4> kStats = {"attack.", "endurance.", "speed.", "magic."};
+    const WEAPON_DATA                      *data = GetWeaponData(weapon->item_no);
+    const std::array<int, 4>                own = {weapon->attack, weapon->endurance, weapon->speed, weapon->magic};
+    const std::array<int, 4>                target = built != nullptr ? std::array<int, 4>{built->attack, built->endurance, built->speed, built->magic}
+                                                                      : std::array<int, 4>{};
+    std::array<int, 4>                      limit = {data != nullptr ? data->attack_max : 99, 99, 99, data != nullptr ? data->magic_max : 99};
+    const float                             rate = build == 1 ? 1.0f : GetNowWeaponRate(weapon);
 
     if (!(rate <= 1.0f)) {
         limit[0] = static_cast<int>(static_cast<float>(limit[0]) * rate);
         limit[3] = static_cast<int>(static_cast<float>(limit[3]) * rate);
     }
 
-    RECT row = {0, 0, -4, -2};
-    row.x = x + 0x4A;
-    row.y = y + 0x60;
-    int volume[3] = {0, 0, 0};
-    volume[0] = 100;
-
     for (int i = 0; i < 4; i++) {
-        int limited = 0;
-        value = values[i];
-        volume[1] = value + bonus[i];
-        volume[1] = static_cast<int>(static_cast<float>(volume[1]) * rate);
+        const std::size_t at = static_cast<std::size_t>(i);
+        const int         bonus = build == 0 ? std::max(GetWeaponAttachStatusUp(weapon, i + 1), 0) : 0;
+        int               value = static_cast<int>(static_cast<float>(own[at] + bonus) * rate);
+        const bool        at_most = value >= limit[at];
 
-        if (volume[1] >= limit[i]) {
-            volume[1] = limit[i];
-            limited = 1;
+        if (at_most) {
+            value = limit[at];
         }
 
-        volume[2] = value;
-
-        volume[2] = std::min(volume[2], limit[i]);
-
-        int length = static_cast<int>(static_cast<float>(volume[1] << 7) / static_cast<float>(volume[0]));
-
-        length = std::min(length, 0x80);
-
-        int diff = target[i] - value;
-        AddWeaponStatusWaku(parent, row.x, row.y, length, limited);
-        AddWepStatusVolume(parent, row, 0x80, volume, i + 3, alpha, build, diff);
-
-        if (limited != 0) {
-            AddLimmitMax(parent, row.x + 4, row.y + 3, 0x80);
-        }
-
-        row.y += 0x10;
+        const int length = std::min(static_cast<int>(static_cast<float>(value << 7) / 100.0f), 0x80);
+        SetWeaponStat(values, under + kStats[at], value, 0x80, length, at_most, build == 1 && target[at] - own[at] > 0);
     }
 }
 
-void DrawWeaponStatusTag(int x, int y, WEAPON_HAVE *weapon, int build, int weapon_no, int alpha) {
-    DrawMenuTree([&](ui::node::Control &parent) { AddWeaponStatusTag(parent, x, y, weapon, build, weapon_no, alpha); });
-}
+// The elements' page, the weapon's own marked; and the monsters' page. Retail's outlines here aren't held to their gauge's end.
+void SetWeaponPageElement(ui::node::ScreenValues &values, const std::string &under, WEAPON_HAVE *weapon, int build, const WEAPON_DATA *built, int alpha) {
+    static const std::array<std::string, 5> kElements = {"fire.", "ice.", "thunder.", "wind.", "holy."};
+    const int                               best = weapon->best_elem;
+    const float                             rate = GetNowWeaponRate(weapon);
 
-void AddWeaponElemTag(ui::node::Control &parent, int x, int y, WEAPON_HAVE *weapon, int build, int weapon_no, int alpha) {
-    WEAPON_DATA *built = nullptr;
-
-    if (build == 1) {
-        built = GetWeaponData(weapon_no);
-    }
-
-    int best = weapon->best_elem;
-
-    if (best < 5) {
-        int src_y = best * 0x18 + 0x68;
-        int tag_y = y + 0x24 + best * 0x18;
-        AddMenuSprite(parent, WepStatus, CRect_i_(x + 6, tag_y + 1, 0x2C, 0x18), CRect_i_(0xD4, src_y, 0x2C, 0x18)).modulate.a = MenuAlpha(alpha);
-    }
-
-    RECT row = {0, 0, -4, -4};
-    row.x = x + 0x4A;
-    row.y = y + 0x30;
-    float rate = GetNowWeaponRate(weapon);
-    int   bonus[5] = {0, 0, 0, 0, 0};
-    int   target[5] = {0, 0, 0, 0, 0};
-
-    if (build == 0) {
-        for (int i = 0; i < 5; i++) {
-            bonus[i] = GetWeaponAttachStatusUp(weapon, i + 8);
-        }
-    }
-
-    if (build == 1 && built != nullptr) {
-        for (int i = 0; i < 5; i++) {
-            target[i] = built->elem[i];
-        }
-    }
-
-    int volume[3] = {0, 0, 0};
-    volume[0] = 100;
+    values.Set(under + "sheet", ui::node::GamePicture(WepStatus));
+    values.Set(under + "alpha", static_cast<double>(MenuAlpha(alpha)));
+    values.Set(under + "has_best", best < 5);
+    values.Set(under + "best", static_cast<double>(best));
+    values.Set(under + "best_name", ui::node::Vec2{0.0f, static_cast<float>(best * 0x18)});
+    values.Set(under + "best_mark", ui::node::Vec2{0.0f, static_cast<float>(best * 0x18)});
+    values.Set(under + "mark_alpha", static_cast<double>(MenuAlpha((alpha * 0x6E) >> 7)));
 
     for (int i = 0; i < 5; i++) {
-        int limited = 0;
-        volume[1] = weapon->elem[i] + bonus[i];
-        volume[1] = static_cast<int>(static_cast<float>(volume[1]) * rate);
-
-        if (volume[1] >= 99) {
-            volume[1] = 99;
-            limited = 1;
-        }
-
-        volume[2] = weapon->elem[i];
-
-        volume[2] = std::min(volume[2], 99);
-
-        float length = static_cast<float>(volume[1] << 7) / static_cast<float>(volume[0]);
-        int   width = static_cast<int>(length);
-        AddWeaponStatusWaku(parent, row.x, row.y, static_cast<int>(length), limited);
-        int diff = target[i] - weapon->elem[i];
-        AddWepStatusVolume(parent, row, 0x80, volume, i + 7, alpha, build, diff);
-
-        if (limited != 0) {
-            AddLimmitMax(parent, row.x + 2, row.y + 4, 0x80);
-        }
-
-        row.y += 0x18;
-    }
-
-    if (best < 5) {
-        int mark_y = y + 0x30 + best * 0x18;
-        AddMenuSprite(parent, WepStatus, CRect_i_(x + 0x8A, mark_y, 0x42, 0x15), CRect_i_(0xD4, 0x190, 0x42, 0x16)).modulate.a = MenuAlpha((alpha * 0x6E) >> 7);
+        const int bonus = build == 0 ? GetWeaponAttachStatusUp(weapon, i + 8) : 0;
+        const int target = built != nullptr ? built->elem[i] : 0;
+        const int value = static_cast<int>(static_cast<float>(weapon->elem[i] + bonus) * rate);
+        const int shown = std::min(value, 99);
+        SetWeaponStat(values, under + kElements[static_cast<std::size_t>(i)], shown, 0x80, static_cast<int>(static_cast<float>(shown << 7) / 100.0f), value >= 99,
+                      build == 1 && target - weapon->elem[i] > 0);
     }
 }
 
-void DrawWeaponElemTag(int x, int y, WEAPON_HAVE *weapon, int build, int weapon_no, int alpha) {
-    DrawMenuTree([&](ui::node::Control &parent) { AddWeaponElemTag(parent, x, y, weapon, build, weapon_no, alpha); });
-}
+void SetWeaponPageMonster(ui::node::ScreenValues &values, const std::string &under, WEAPON_HAVE *weapon, int build, const WEAPON_DATA *built, int alpha) {
+    static const std::array<std::string, 10> kMonsters = {"dinosaur.", "undead.", "marine.", "rock.", "plant.", "beast.", "sky.", "metal.", "mimic.", "mage."};
+    const float                              rate = GetNowWeaponRate(weapon);
 
-void AddWeaponVsMonster(ui::node::Control &parent, int x, int y, WEAPON_HAVE *weapon, int build, int weapon_no, int alpha) {
-    WEAPON_DATA *built = nullptr;
-
-    if (build == 1) {
-        built = GetWeaponData(weapon_no);
-    }
-
-    int  top = y + 0x30;
-    RECT row = {0, 0, 0x10, -8};
-    row.x = x + 0x22;
-    row.y = top;
-    int volume[3] = {100, 0, 0};
-    int bonus[10] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
-    int target[10] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
-
-    if (build == 0) {
-        for (int i = 0; i < 10; i++) {
-            bonus[i] = GetWeaponAttachStatusUp(weapon, i + 14);
-        }
-    }
-
-    if (build == 1) {
-        for (int i = 0; i < 10; i++) {
-            target[i] = built->vs_monster[i];
-        }
-    }
-
-    float rate = GetNowWeaponRate(weapon);
+    values.Set(under + "sheet", ui::node::GamePicture(WepStatus));
+    values.Set(under + "alpha", static_cast<double>(MenuAlpha(alpha)));
 
     for (int i = 0; i < 10; i++) {
-        int limited = 0;
-        volume[1] = weapon->vs_monster[i] + bonus[i];
-        volume[1] = static_cast<int>(static_cast<float>(volume[1]) * rate);
-
-        if (volume[1] >= 99) {
-            limited = 1;
-            volume[1] = 99;
-        }
-
-        volume[2] = weapon->vs_monster[i];
-
-        volume[2] = std::min(volume[2], 99);
-
-        float length = static_cast<float>(volume[1] << 6) / static_cast<float>(volume[0]);
-        int   width = static_cast<int>(length);
-        AddWeaponStatusWaku(parent, row.x, row.y, static_cast<int>(length), limited);
-        int diff = target[i] - weapon->vs_monster[i];
-        AddWepStatusVolume(parent, row, 0x40, volume, i + 12, alpha, build, diff);
-
-        if (limited != 0) {
-            AddLimmitMax(parent, row.x + 0x1E, row.y + 4, 0x80);
-        }
-
-        row.y += 0x18;
-
-        if (i == 4) {
-            row.x = x + 0x8A;
-            row.y = top;
-        }
+        const int bonus = build == 0 ? GetWeaponAttachStatusUp(weapon, i + 14) : 0;
+        const int target = built != nullptr ? built->vs_monster[i] : 0;
+        const int value = static_cast<int>(static_cast<float>(weapon->vs_monster[i] + bonus) * rate);
+        const int shown = std::min(value, 99);
+        SetWeaponStat(values, under + kMonsters[static_cast<std::size_t>(i)], shown, 0x40, static_cast<int>(static_cast<float>(shown << 6) / 100.0f), value >= 99,
+                      build == 1 && target - weapon->vs_monster[i] > 0);
     }
 }
 
-void DrawWeaponVsMonster(int x, int y, WEAPON_HAVE *weapon, int build, int weapon_no, int alpha) {
-    DrawMenuTree([&](ui::node::Control &parent) { AddWeaponVsMonster(parent, x, y, weapon, build, weapon_no, alpha); });
-}
+} // namespace
 
-void DrawAallWeapon(int x, int y, float depth, CCharacter *model,
-                    WEAPON_HAVE *weapon, int equipped, int selected, int alpha) {
-    PortDrawAallWeapon(x, y, depth, model, weapon, equipped, selected, alpha);
+void SetWeaponBoard(ui::node::ScreenValues &values, const std::string &under, WEAPON_HAVE *weapon, int build, int weapon_no, int alpha) {
+    static const std::array<std::string, 3> kPages = {"pages.0.", "pages.1.", "pages.2."};
+    const int                               page = WepMenu.tag_page;
+
+    // The others' tabs first, up to the page shown, then down to it from the last, and its own over them.
+    int  tag = 0;
+    int  step = 1;
+    bool turned = false;
+
+    for (const std::string &at : kPages) {
+        if (tag == page && !turned) {
+            tag = 2;
+            step = -1;
+            turned = true;
+        }
+
+        const int brightness = WepMenu.mode == WEP_MENU_ELEMENT && tag != WEP_TAG_ELEMENT ? 0x40 : 0x80;
+        values.Set(under + at + "sheet", ui::node::GamePicture(WepStatus));
+        values.Set(under + at + "page", static_cast<double>(tag));
+        values.Set(under + at + "colour", MenuGrey(brightness, alpha));
+        tag += step;
+    }
+
+    const WEAPON_DATA *built = build == 1 ? GetWeaponData(weapon_no) : nullptr;
+    values.Set(under + "has_status", weapon != nullptr && page == WEP_TAG_STATUS);
+    values.Set(under + "has_element", weapon != nullptr && page == WEP_TAG_ELEMENT);
+    values.Set(under + "has_monster", weapon != nullptr && page == WEP_TAG_VS_MONSTER);
+
+    if (weapon == nullptr) {
+        return;
+    }
+
+    switch (page) {
+        case WEP_TAG_STATUS:
+            SetWeaponPageStatus(values, under + "status.", weapon, build, built, alpha);
+            break;
+        case WEP_TAG_ELEMENT:
+            SetWeaponPageElement(values, under + "element.", weapon, build, built, alpha);
+            break;
+        case WEP_TAG_VS_MONSTER:
+            SetWeaponPageMonster(values, under + "monster.", weapon, build, built, alpha);
+            break;
+        default:
+            break;
+    }
 }
 
 void BtlWeaponDraw(int x, float depth, int chara, int alpha) {

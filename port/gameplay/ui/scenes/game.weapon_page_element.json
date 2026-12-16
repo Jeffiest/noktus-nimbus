@@ -1,0 +1,89 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:weapon_page_element",
+  "root": {
+    "type": "control", "name": "weapon_page_element", "position": [0, 0],
+    "bind": { "position": "position" },
+    "children": [
+      { "type": "control", "name": "best_name", "position": [0, 0], "bind": { "position": "best_name", "visible": "has_best" }, "children": [
+          { "type": "texture_rect", "name": "name", "region": [212, 104, 44, 24], "frame_step": [0, 24], "expand": true, "position": [6, 37], "size": [44, 24],
+            "bind": { "picture": "sheet", "frame": "best", "alpha": "alpha" } }
+        ] },
+      { "type": "control", "name": "fire", "position": [74, 48], "children": [
+          { "type": "color_rect", "name": "outline", "shade": [[59, 104, 86], [59, 104, 86]], "position": [-1, -1], "size": [2, 10],
+            "bind": { "width": "fire.outline", "visible": "fire.open" } },
+          { "type": "color_rect", "name": "outline_full", "shade": [[0, 0, 230], [0, 0, 230]], "position": [-1, -1], "size": [2, 10],
+            "bind": { "width": "fire.outline", "visible": "fire.full" } },
+          { "type": "color_rect", "name": "fill", "shade": [[237, 0, 0], [152, 111, 100], [101, 0, 0], [55, 44, 36]], "position": [0, 0], "size": [0, 8],
+            "bind": { "width": "fire.fill", "alpha": "alpha" } },
+          { "type": "sprite_number", "name": "number", "digits": [212, 500, 12, 13], "overlap": 2, "position": [-4, -4],
+            "bind": { "picture": "sheet", "number": "fire.value", "alpha": "alpha", "visible": "fire.kept" } },
+          { "type": "sprite_number", "name": "number_raised", "digits": [212, 500, 12, 13], "overlap": 2, "call": "menu_coloured", "modulate": [438.28125, 0, 0], "position": [-4, -4],
+            "bind": { "picture": "sheet", "number": "fire.value", "alpha": "alpha", "visible": "fire.raised" } },
+          { "type": "texture_rect", "name": "limit", "region": [248, 344, 30, 10], "expand": true, "position": [2, 4], "size": [30, 10],
+            "bind": { "picture": "sheet", "visible": "fire.full" } }
+        ] },
+      { "type": "control", "name": "ice", "position": [74, 72], "children": [
+          { "type": "color_rect", "name": "outline", "shade": [[59, 104, 86], [59, 104, 86]], "position": [-1, -1], "size": [2, 10],
+            "bind": { "width": "ice.outline", "visible": "ice.open" } },
+          { "type": "color_rect", "name": "outline_full", "shade": [[0, 0, 230], [0, 0, 230]], "position": [-1, -1], "size": [2, 10],
+            "bind": { "width": "ice.outline", "visible": "ice.full" } },
+          { "type": "color_rect", "name": "fill", "shade": [[31, 46, 241], [84, 148, 201], [13, 27, 125], [26, 66, 88]], "position": [0, 0], "size": [0, 8],
+            "bind": { "width": "ice.fill", "alpha": "alpha" } },
+          { "type": "sprite_number", "name": "number", "digits": [212, 500, 12, 13], "overlap": 2, "position": [-4, -4],
+            "bind": { "picture": "sheet", "number": "ice.value", "alpha": "alpha", "visible": "ice.kept" } },
+          { "type": "sprite_number", "name": "number_raised", "digits": [212, 500, 12, 13], "overlap": 2, "call": "menu_coloured", "modulate": [438.28125, 0, 0], "position": [-4, -4],
+            "bind": { "picture": "sheet", "number": "ice.value", "alpha": "alpha", "visible": "ice.raised" } },
+          { "type": "texture_rect", "name": "limit", "region": [248, 344, 30, 10], "expand": true, "position": [2, 4], "size": [30, 10],
+            "bind": { "picture": "sheet", "visible": "ice.full" } }
+        ] },
+      { "type": "control", "name": "thunder", "position": [74, 96], "children": [
+          { "type": "color_rect", "name": "outline", "shade": [[59, 104, 86], [59, 104, 86]], "position": [-1, -1], "size": [2, 10],
+            "bind": { "width": "thunder.outline", "visible": "thunder.open" } },
+          { "type": "color_rect", "name": "outline_full", "shade": [[0, 0, 230], [0, 0, 230]], "position": [-1, -1], "size": [2, 10],
+            "bind": { "width": "thunder.outline", "visible": "thunder.full" } },
+          { "type": "color_rect", "name": "fill", "shade": [[238, 190, 0], [179, 215, 98], [101, 110, 0], [66, 105, 35]], "position": [0, 0], "size": [0, 8],
+            "bind": { "width": "thunder.fill", "alpha": "alpha" } },
+          { "type": "sprite_number", "name": "number", "digits": [212, 500, 12, 13], "overlap": 2, "position": [-4, -4],
+            "bind": { "picture": "sheet", "number": "thunder.value", "alpha": "alpha", "visible": "thunder.kept" } },
+          { "type": "sprite_number", "name": "number_raised", "digits": [212, 500, 12, 13], "overlap": 2, "call": "menu_coloured", "modulate": [438.28125, 0, 0], "position": [-4, -4],
+            "bind": { "picture": "sheet", "number": "thunder.value", "alpha": "alpha", "visible": "thunder.raised" } },
+          { "type": "texture_rect", "name": "limit", "region": [248, 344, 30, 10], "expand": true, "position": [2, 4], "size": [30, 10],
+            "bind": { "picture": "sheet", "visible": "thunder.full" } }
+        ] },
+      { "type": "control", "name": "wind", "position": [74, 120], "children": [
+          { "type": "color_rect", "name": "outline", "shade": [[59, 104, 86], [59, 104, 86]], "position": [-1, -1], "size": [2, 10],
+            "bind": { "width": "wind.outline", "visible": "wind.open" } },
+          { "type": "color_rect", "name": "outline_full", "shade": [[0, 0, 230], [0, 0, 230]], "position": [-1, -1], "size": [2, 10],
+            "bind": { "width": "wind.outline", "visible": "wind.full" } },
+          { "type": "color_rect", "name": "fill", "shade": [[15, 149, 0], [77, 215, 101], [6, 87, 0], [23, 105, 36]], "position": [0, 0], "size": [0, 8],
+            "bind": { "width": "wind.fill", "alpha": "alpha" } },
+          { "type": "sprite_number", "name": "number", "digits": [212, 500, 12, 13], "overlap": 2, "position": [-4, -4],
+            "bind": { "picture": "sheet", "number": "wind.value", "alpha": "alpha", "visible": "wind.kept" } },
+          { "type": "sprite_number", "name": "number_raised", "digits": [212, 500, 12, 13], "overlap": 2, "call": "menu_coloured", "modulate": [438.28125, 0, 0], "position": [-4, -4],
+            "bind": { "picture": "sheet", "number": "wind.value", "alpha": "alpha", "visible": "wind.raised" } },
+          { "type": "texture_rect", "name": "limit", "region": [248, 344, 30, 10], "expand": true, "position": [2, 4], "size": [30, 10],
+            "bind": { "picture": "sheet", "visible": "wind.full" } }
+        ] },
+      { "type": "control", "name": "holy", "position": [74, 144], "children": [
+          { "type": "color_rect", "name": "outline", "shade": [[59, 104, 86], [59, 104, 86]], "position": [-1, -1], "size": [2, 10],
+            "bind": { "width": "holy.outline", "visible": "holy.open" } },
+          { "type": "color_rect", "name": "outline_full", "shade": [[0, 0, 230], [0, 0, 230]], "position": [-1, -1], "size": [2, 10],
+            "bind": { "width": "holy.outline", "visible": "holy.full" } },
+          { "type": "color_rect", "name": "fill", "shade": [[238, 21, 241], [171, 145, 185], [101, 12, 125], [62, 64, 80]], "position": [0, 0], "size": [0, 8],
+            "bind": { "width": "holy.fill", "alpha": "alpha" } },
+          { "type": "sprite_number", "name": "number", "digits": [212, 500, 12, 13], "overlap": 2, "position": [-4, -4],
+            "bind": { "picture": "sheet", "number": "holy.value", "alpha": "alpha", "visible": "holy.kept" } },
+          { "type": "sprite_number", "name": "number_raised", "digits": [212, 500, 12, 13], "overlap": 2, "call": "menu_coloured", "modulate": [438.28125, 0, 0], "position": [-4, -4],
+            "bind": { "picture": "sheet", "number": "holy.value", "alpha": "alpha", "visible": "holy.raised" } },
+          { "type": "texture_rect", "name": "limit", "region": [248, 344, 30, 10], "expand": true, "position": [2, 4], "size": [30, 10],
+            "bind": { "picture": "sheet", "visible": "holy.full" } }
+        ] },
+      { "type": "control", "name": "best_mark", "position": [0, 0], "bind": { "position": "best_mark", "visible": "has_best" }, "children": [
+          { "type": "texture_rect", "name": "mark", "region": [212, 400, 66, 22], "expand": true, "position": [138, 48], "size": [66, 21],
+            "bind": { "picture": "sheet", "alpha": "mark_alpha" } }
+        ] }
+    ]
+  }
+}

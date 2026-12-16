@@ -51,6 +51,8 @@ namespace {
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wwritable-strings"
 #pragma clang diagnostic ignored "-Wunused-but-set-variable"
+#pragma clang diagnostic ignored "-Wunused-variable"
+#pragma clang diagnostic ignored "-Wunused-value"
 // The item menu's member panel as it was drawn before its document, its function word for word: a tree of retail's calls. Shadowed: the
 // game's own steps (the model, its motion, the name), each a mark here, and the badge, where it stands before it bobs.
 struct RetailMemberPanel {
@@ -942,6 +944,609 @@ struct RetailBoard {
             AddMenuReload(parent, PerBoardTex->block);
             AddBoardOptions(parent, board_mode, max, x, y, PerBoardTex, alpha);
         });
+    }
+};
+
+// A weapon's pieces in the weapon menu, as they were drawn before their documents, word for word.
+struct RetailWeapon {
+    inline static RECT WeaponVolumeNumberRect = {212, 500, 12, 13};
+
+    static void AddWepDamage(ui::node::Control &parent, RECT rect, WEAPON_HAVE *weapon, int alpha) {
+        int x = rect.x;
+        int max_exp = 0;
+        int exp = 0;
+        int y = rect.y;
+        int durability = weapon->durability;
+        int now = GetDispVolumeForFloat(weapon->durability_f);
+        max_exp = GetWeaponMaxExp(weapon);
+        exp = weapon->experience;
+
+        exp = std::min(max_exp, exp);
+
+        exp = std::max(exp, 0);
+
+        if (max_exp <= 0) {
+            max_exp = 99;
+        }
+
+        int exp_len = exp * 99 / max_exp;
+        AddMenuSprite(parent, WepStatus, CRect_i_(rect.x, y, durability, 8), CRect_i_(0x100, 0x70, 8, 8)).modulate.a = MenuAlpha(alpha);
+        static int warningcnt = 0;
+        warningcnt++;
+
+        if (weapon->durability_f <= 0.1f * weapon->durability || max_exp == exp) {
+            abs(static_cast<int>(60.0f * sinf(static_cast<float>(warningcnt) / 18.0f)));
+            warningcnt++;
+
+            if (warningcnt > 1000000) {
+                warningcnt = 0;
+            }
+        }
+
+        AddMenuBox(parent, CRect_i_(rect.x * 16, ((y - 1) >> 1) * 16, (durability + 1) * 16, 0x50), 0x4F, 0x4F, 0x4F, alpha);
+        GRADATION_COLOR_INFO2 colours{};
+        memcpy(&colours, GetGradationColorInfo2(25), sizeof(colours));
+        colours.colors[3].a = alpha;
+        colours.colors[2].a = alpha;
+        colours.colors[1].a = alpha;
+        colours.colors[0].a = alpha;
+        AddMenuGradation(parent, CRect_i_(rect.x, y, now, 8), colours.colors[0], colours.colors[1], colours.colors[2], colours.colors[3]);
+        y += rect.height;
+        RECT digits = {0xD4, 0x1F4, 0xC, 0xD};
+        x += rect.width;
+        AddMenuNumber(parent, durability, x, y, WepStatus, digits, 1, alpha);
+        AddMenuSprite(parent, WepStatus, CRect_i_(x - 0x20, y, 0xC, 0xB), CRect_i_(digits.x + 0x78, digits.y, 0xC, 0xC)).modulate.a = MenuAlpha(alpha);
+        AddMenuNumber(parent, now, x - 0x20, y, WepStatus, digits, 1, alpha);
+        rect.y += 0x14;
+        y = rect.y;
+        AddMenuSprite(parent, WepStatus, CRect_i_(rect.x, y, exp_len, 8), CRect_i_(0x100, 0x78, 8, 8)).modulate.a = MenuAlpha(alpha);
+        int digits_count = GetNumberKeta(max_exp);
+        x = rect.x;
+        y += rect.height;
+        x += digits_count * 0x18;
+        AddMenuNumber(parent, max_exp, x, y, WepStatus, digits, 1, alpha);
+        x -= digits_count * 0x10;
+        AddMenuSprite(parent, WepStatus, CRect_i_(x, y, 0xC, 0xB), CRect_i_(digits.x + 0x78, digits.y, 0xC, 0xC)).modulate.a = MenuAlpha(alpha);
+        AddMenuNumber(parent, exp, x, y, WepStatus, digits, 1, alpha);
+    }
+
+    static void AddWepStatus(ui::node::Control &parent, int x, int y, WEAPON_HAVE *weapon, int selected, int alpha) {
+        int v = 0;
+
+        if (selected != 0) {
+            v += 0x34;
+        }
+
+        AddMenuSprite(parent, WepStatus, CRect_i_(x, y + 1, 0xAC, 0x33), CRect_i_(0xD4, v, 0xAC, 0x34)).modulate.a = MenuAlpha(alpha);
+        RECT rect = {0, 0, 0x30, -7};
+        rect.x = x + 0x3E;
+        rect.y = y + 0xF;
+        AddWepDamage(parent, rect, weapon, alpha);
+    }
+
+    static void DrawWepStatus(int x, int y, WEAPON_HAVE *weapon, int selected, int alpha) {
+        DrawMenuTree([&](ui::node::Control &parent) { AddWepStatus(parent, x, y, weapon, selected, alpha); });
+    }
+
+    static void AddWepVolumeDisplay(ui::node::Control &parent, int x, int y, WEAPON_HAVE *weapon, int alpha) {
+        WEAPON_DATA *data = GetWeaponData(weapon->item_no);
+
+        if (data == nullptr) {
+            return;
+        }
+
+        WEAPON_HAVE total;
+        WeaponAllValueSet(weapon, &total, 0);
+        CRect_i_ source(0x110, 0xCC, 0x10, 0x10);
+        CRect_i_ dest(x, y, source.width, source.height);
+        RECT     digits = {0xD4, 0x1F4, 0xC, 0xD};
+
+        if (weapon->best_elem < 5) {
+            // The face sheet lives in the main block and WepStatus in the extension block; each is made resident before use.
+            AddMenuReload(parent, BtlMenuReadBlock);
+            AddMenuSprite(parent, MenuCharaFace, CRect_i_(x, y - 0x10, 0x20, 0x10), CRect_i_(0xE0, weapon->best_elem * 16, 0x20, 0x10)).modulate.a = MenuAlpha(alpha);
+            AddMenuReload(parent, BtlMenuExtBlock);
+        }
+
+        int values[4] = {0, 0, 0, 0};
+        values[0] = total.attack;
+        values[1] = total.endurance;
+        values[2] = total.speed;
+        values[3] = total.magic;
+        float rate = GetNowWeaponRate(&total);
+        int   limit[4] = {data->attack_max, 99, 99, data->magic_max};
+        limit[0] = static_cast<int>(static_cast<float>(limit[0]) * rate);
+        limit[3] = static_cast<int>(static_cast<float>(limit[3]) * rate);
+
+        for (int i = 0; i < 4; i++, dest.y += source.height, source.y += source.height) {
+            values[i] = std::min(limit[i], values[i]);
+
+            AddMenuSprite(parent, WepStatus, dest, source).modulate.a = MenuAlpha(alpha);
+            AddMenuNumber(parent, values[i], dest.x + source.width + digits.width * 3 - 2, dest.y + 2, WepStatus, digits, 1, alpha);
+        }
+    }
+
+    static void DrawWepVolumeDisplay(int x, int y, WEAPON_HAVE *weapon, int alpha) {
+        DrawMenuTree([&](ui::node::Control &parent) { AddWepVolumeDisplay(parent, x, y, weapon, alpha); });
+    }
+
+    static void AddWepStatusVolume(ui::node::Control &parent, RECT rect, int width, int *volume, int color, int alpha, int build, int gain) {
+        int y = rect.y;
+        int fill = static_cast<float>(volume[1] * width) / static_cast<float>(volume[0]);
+
+        fill = std::min(fill, width);
+
+        GRADATION_COLOR_INFO2 gradation{};
+        memcpy(&gradation, GetGradationColorInfo2(color), sizeof(gradation));
+        gradation.colors[3].a = alpha;
+        gradation.colors[2].a = alpha;
+        gradation.colors[1].a = alpha;
+        gradation.colors[0].a = alpha;
+        CRect_i_ bar(rect.x, y, fill, 8);
+        AddMenuGradation(parent, bar, gradation.colors[0], gradation.colors[1], gradation.colors[2], gradation.colors[3]);
+        fill = static_cast<float>(volume[2] * width) / static_cast<float>(volume[0]);
+
+        fill = std::min(fill, width);
+
+        int number_alpha = 1.5f * alpha;
+
+        if (build == 1 && gain > 0) {
+            AddMenuNumberColoured(parent, volume[1], rect.x + rect.width, y + rect.height, WepStatus, WeaponVolumeNumberRect, 2, 0xDC, 0, 0, alpha);
+        } else {
+            AddMenuNumber(parent, volume[1], rect.x + rect.width, y + rect.height, WepStatus, WeaponVolumeNumberRect, 2, alpha);
+        }
+    }
+
+    static void AddWeaponStatusWaku(ui::node::Control &parent, int x, int y, int width, int limit) {
+        spRGBA colours[2][2] = {
+            {{0x3B, 0x68, 0x56, 0x80}, {0x3B, 0x68, 0x56, 0x80}},
+            {{0x00, 0x00, 0xE6, 0x80}, {0x00, 0x00, 0xE6, 0x80}}
+        };
+        CRect_i_ rect(x - 1, y - 1, width + 2, 10);
+        AddMenuGradation(parent, rect, colours[limit][0], colours[limit][1], colours[limit][0], colours[limit][1]);
+    }
+
+    static void AddLimmitMax(ui::node::Control &parent, int x, int y, int alpha) {
+        AddMenuSprite(parent, WepStatus, CRect_i_(x, y, 0x1E, 0xA), CRect_i_(0xF8, 0x158, 0x1E, 0xA)).modulate.a = MenuAlpha(alpha);
+    }
+
+    static void AddWeaponStatusTag(ui::node::Control &parent, int x, int y, WEAPON_HAVE *weapon, int build, int weapon_no, int alpha) {
+        WEAPON_DATA *built = nullptr;
+
+        if (build == 1) {
+            built = GetWeaponData(weapon_no);
+        }
+
+        RECT pos = {0, 0, 0x1E, -8};
+        pos.x = x + 0x4B;
+        pos.y = y + 0x30;
+        s16   gauge[2] = {0, 0};
+        int   number_x = 0;
+        int   bar_y = 0;
+        float now = weapon->durability_f;
+        gauge[0] = static_cast<int>(now);
+        int value = weapon->durability;
+        gauge[1] = value;
+        number_x = pos.x;
+        bar_y = pos.y;
+        int shown = static_cast<int>(now);
+
+        if (static_cast<float>(shown) < now) {
+            shown = static_cast<int>(1.0f + now);
+        }
+
+        int full = value * 0x7E / 99;
+        int fill = shown * full / value;
+
+        fill = std::min(fill, 0x7E);
+
+        AddMenuBox(parent, CRect_i_(pos.x * 16, (bar_y >> 1) * 16, full * 16, 0x40), 0x4F, 0x4F, 0x4F, alpha);
+        GRADATION_COLOR_INFO2 colours{};
+        memcpy(&colours, GetGradationColorInfo2(25), sizeof(colours));
+        colours.colors[3].a = alpha;
+        colours.colors[2].a = alpha;
+        colours.colors[1].a = alpha;
+        colours.colors[0].a = alpha;
+        AddMenuGradation(parent, CRect_i_(pos.x, bar_y, fill, 8), colours.colors[0], colours.colors[1], colours.colors[2], colours.colors[3]);
+        bar_y += pos.height;
+
+        for (int digits = GetNumberKeta(value) - 1; digits > 0; digits--) {
+            int width = pos.width;
+            number_x += width;
+        }
+
+        AddMenuNumber(parent, weapon->durability, number_x, bar_y, WepStatus, WeaponVolumeNumberRect, 1, alpha);
+        AddMenuSprite(parent, WepStatus, CRect_i_(number_x - 0x20, bar_y, 0xC, 0xB), CRect_i_(WeaponVolumeNumberRect.x + 0x78, WeaponVolumeNumberRect.y, 0xC, 0xC)).modulate.a = MenuAlpha(alpha);
+        AddMenuNumber(parent, shown, number_x - 0x20, bar_y, WepStatus, WeaponVolumeNumberRect, 1, alpha);
+        pos.y += 0x18;
+        number_x = pos.x;
+        bar_y = pos.y;
+        int max_exp = GetWeaponMaxExp(weapon);
+        int exp_len = (weapon->experience << 7) / max_exp;
+
+        exp_len = std::min(exp_len, 0x7E);
+
+        AddMenuSprite(parent, WepStatus, CRect_i_(pos.x, bar_y, exp_len, 8), CRect_i_(0x100, 0x78, 8, 8)).modulate.a = MenuAlpha(alpha);
+        bar_y += pos.height;
+
+        for (int digits = GetNumberKeta(max_exp); digits >= 2; digits--) {
+            number_x += WeaponVolumeNumberRect.width * 2;
+        }
+
+        int left = AddMenuNumber(parent, max_exp, number_x, bar_y, WepStatus, WeaponVolumeNumberRect, 1, alpha);
+        AddMenuSprite(parent, WepStatus, CRect_i_(left - 0xB, bar_y, 0xC, 0xB), CRect_i_(WeaponVolumeNumberRect.x + 0x78, WeaponVolumeNumberRect.y, 0xC, 0xC)).modulate.a = MenuAlpha(alpha);
+        AddMenuNumber(parent, weapon->experience, left - 0xB, bar_y, WepStatus, WeaponVolumeNumberRect, 2, alpha);
+        int values[4] = {0, 0, 0, 0};
+        values[0] = weapon->attack;
+        values[1] = weapon->endurance;
+        values[2] = weapon->speed;
+        values[3] = weapon->magic;
+        int bonus[4] = {0, 0, 0, 0};
+        int target[4] = {0, 0, 0, 0};
+
+        if (build == 1 && built != nullptr) {
+            target[0] = built->attack;
+            target[1] = built->endurance;
+            target[2] = built->speed;
+            target[3] = built->magic;
+        }
+
+        WEAPON_DATA *data = GetWeaponData(weapon->item_no);
+        int          limit[4] = {data->attack_max, 99, 99, data->magic_max};
+
+        if (build == 0) {
+            for (int i = 0; i < 4; i++) {
+                bonus[i] = GetWeaponAttachStatusUp(weapon, i + 1);
+
+                bonus[i] = std::max(bonus[i], 0);
+            }
+        }
+
+        float rate = GetNowWeaponRate(weapon);
+
+        if (build == 1) {
+            rate = 1.0f;
+        }
+
+        if (!(rate <= 1.0f)) {
+            limit[0] = static_cast<int>(static_cast<float>(limit[0]) * rate);
+            limit[3] = static_cast<int>(static_cast<float>(limit[3]) * rate);
+        }
+
+        RECT row = {0, 0, -4, -2};
+        row.x = x + 0x4A;
+        row.y = y + 0x60;
+        int volume[3] = {0, 0, 0};
+        volume[0] = 100;
+
+        for (int i = 0; i < 4; i++) {
+            int limited = 0;
+            value = values[i];
+            volume[1] = value + bonus[i];
+            volume[1] = static_cast<int>(static_cast<float>(volume[1]) * rate);
+
+            if (volume[1] >= limit[i]) {
+                volume[1] = limit[i];
+                limited = 1;
+            }
+
+            volume[2] = value;
+
+            volume[2] = std::min(volume[2], limit[i]);
+
+            int length = static_cast<int>(static_cast<float>(volume[1] << 7) / static_cast<float>(volume[0]));
+
+            length = std::min(length, 0x80);
+
+            int diff = target[i] - value;
+            AddWeaponStatusWaku(parent, row.x, row.y, length, limited);
+            AddWepStatusVolume(parent, row, 0x80, volume, i + 3, alpha, build, diff);
+
+            if (limited != 0) {
+                AddLimmitMax(parent, row.x + 4, row.y + 3, 0x80);
+            }
+
+            row.y += 0x10;
+        }
+    }
+
+    static void DrawWeaponStatusTag(int x, int y, WEAPON_HAVE *weapon, int build, int weapon_no, int alpha) {
+        DrawMenuTree([&](ui::node::Control &parent) { AddWeaponStatusTag(parent, x, y, weapon, build, weapon_no, alpha); });
+    }
+
+    static void AddWeaponElemTag(ui::node::Control &parent, int x, int y, WEAPON_HAVE *weapon, int build, int weapon_no, int alpha) {
+        WEAPON_DATA *built = nullptr;
+
+        if (build == 1) {
+            built = GetWeaponData(weapon_no);
+        }
+
+        int best = weapon->best_elem;
+
+        if (best < 5) {
+            int src_y = best * 0x18 + 0x68;
+            int tag_y = y + 0x24 + best * 0x18;
+            AddMenuSprite(parent, WepStatus, CRect_i_(x + 6, tag_y + 1, 0x2C, 0x18), CRect_i_(0xD4, src_y, 0x2C, 0x18)).modulate.a = MenuAlpha(alpha);
+        }
+
+        RECT row = {0, 0, -4, -4};
+        row.x = x + 0x4A;
+        row.y = y + 0x30;
+        float rate = GetNowWeaponRate(weapon);
+        int   bonus[5] = {0, 0, 0, 0, 0};
+        int   target[5] = {0, 0, 0, 0, 0};
+
+        if (build == 0) {
+            for (int i = 0; i < 5; i++) {
+                bonus[i] = GetWeaponAttachStatusUp(weapon, i + 8);
+            }
+        }
+
+        if (build == 1 && built != nullptr) {
+            for (int i = 0; i < 5; i++) {
+                target[i] = built->elem[i];
+            }
+        }
+
+        int volume[3] = {0, 0, 0};
+        volume[0] = 100;
+
+        for (int i = 0; i < 5; i++) {
+            int limited = 0;
+            volume[1] = weapon->elem[i] + bonus[i];
+            volume[1] = static_cast<int>(static_cast<float>(volume[1]) * rate);
+
+            if (volume[1] >= 99) {
+                volume[1] = 99;
+                limited = 1;
+            }
+
+            volume[2] = weapon->elem[i];
+
+            volume[2] = std::min(volume[2], 99);
+
+            float length = static_cast<float>(volume[1] << 7) / static_cast<float>(volume[0]);
+            int   width = static_cast<int>(length);
+            AddWeaponStatusWaku(parent, row.x, row.y, static_cast<int>(length), limited);
+            int diff = target[i] - weapon->elem[i];
+            AddWepStatusVolume(parent, row, 0x80, volume, i + 7, alpha, build, diff);
+
+            if (limited != 0) {
+                AddLimmitMax(parent, row.x + 2, row.y + 4, 0x80);
+            }
+
+            row.y += 0x18;
+        }
+
+        if (best < 5) {
+            int mark_y = y + 0x30 + best * 0x18;
+            AddMenuSprite(parent, WepStatus, CRect_i_(x + 0x8A, mark_y, 0x42, 0x15), CRect_i_(0xD4, 0x190, 0x42, 0x16)).modulate.a = MenuAlpha((alpha * 0x6E) >> 7);
+        }
+    }
+
+    static void DrawWeaponElemTag(int x, int y, WEAPON_HAVE *weapon, int build, int weapon_no, int alpha) {
+        DrawMenuTree([&](ui::node::Control &parent) { AddWeaponElemTag(parent, x, y, weapon, build, weapon_no, alpha); });
+    }
+
+    static void AddWeaponVsMonster(ui::node::Control &parent, int x, int y, WEAPON_HAVE *weapon, int build, int weapon_no, int alpha) {
+        WEAPON_DATA *built = nullptr;
+
+        if (build == 1) {
+            built = GetWeaponData(weapon_no);
+        }
+
+        int  top = y + 0x30;
+        RECT row = {0, 0, 0x10, -8};
+        row.x = x + 0x22;
+        row.y = top;
+        int volume[3] = {100, 0, 0};
+        int bonus[10] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+        int target[10] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+
+        if (build == 0) {
+            for (int i = 0; i < 10; i++) {
+                bonus[i] = GetWeaponAttachStatusUp(weapon, i + 14);
+            }
+        }
+
+        if (build == 1) {
+            for (int i = 0; i < 10; i++) {
+                target[i] = built->vs_monster[i];
+            }
+        }
+
+        float rate = GetNowWeaponRate(weapon);
+
+        for (int i = 0; i < 10; i++) {
+            int limited = 0;
+            volume[1] = weapon->vs_monster[i] + bonus[i];
+            volume[1] = static_cast<int>(static_cast<float>(volume[1]) * rate);
+
+            if (volume[1] >= 99) {
+                limited = 1;
+                volume[1] = 99;
+            }
+
+            volume[2] = weapon->vs_monster[i];
+
+            volume[2] = std::min(volume[2], 99);
+
+            float length = static_cast<float>(volume[1] << 6) / static_cast<float>(volume[0]);
+            int   width = static_cast<int>(length);
+            AddWeaponStatusWaku(parent, row.x, row.y, static_cast<int>(length), limited);
+            int diff = target[i] - weapon->vs_monster[i];
+            AddWepStatusVolume(parent, row, 0x40, volume, i + 12, alpha, build, diff);
+
+            if (limited != 0) {
+                AddLimmitMax(parent, row.x + 0x1E, row.y + 4, 0x80);
+            }
+
+            row.y += 0x18;
+
+            if (i == 4) {
+                row.x = x + 0x8A;
+                row.y = top;
+            }
+        }
+    }
+
+    static void DrawWeaponVsMonster(int x, int y, WEAPON_HAVE *weapon, int build, int weapon_no, int alpha) {
+        DrawMenuTree([&](ui::node::Control &parent) { AddWeaponVsMonster(parent, x, y, weapon, build, weapon_no, alpha); });
+    }
+
+    static void WeaponOptionStatusDraw(WEAPON_HAVE *weapon, int x, int y, int alpha) {
+        int draw_x = x;
+        int draw_y = y;
+        int flags = weapon->flags;
+
+        for (const ATTACH_LIST &attachment : weapon->attach) {
+            int option = attachment.sphere_flags;
+
+            if (option != 0 && option != 1) {
+                flags |= option;
+            }
+        }
+
+        flags = CheckWeaponOptionStatus(flags);
+        CTexture *texture = TexManager.GetTexture("charaface", -1);
+
+        if (texture == nullptr) {
+            return;
+        }
+
+        int      count = 0;
+        CRect_i_ source(0xEC, 0x50, 0x14, 0x14);
+
+        DrawMenuTree([&](ui::node::Control &parent) {
+            for (int bit = 1; bit <= 13; bit++) {
+                if (bit == 8) {
+                    source.x -= source.width;
+                }
+
+                if (flags & (1 << bit)) {
+                    int row = bit;
+
+                    if (bit > 7) {
+                        row = bit - 7;
+                    }
+
+                    if (bit == 8 && row == 1) {
+                        row++;
+                    }
+
+                    if (bit == 9 && row == 2) {
+                        row--;
+                    }
+
+                    source.y = source.height * (row - 1) + 0x50;
+                    AddMenuSprite(parent, texture, CRect_i_(draw_x, draw_y, 0x14, 0x15), source).modulate.a = MenuAlpha(alpha);
+                    draw_x += source.width;
+                    count++;
+
+                    if (count == 5) {
+                        draw_x = x;
+                        draw_y += source.height;
+                    }
+                }
+            }
+        });
+    }
+
+    static void WeaponStarDraw(int x, int y, WEAPON_HAVE *weapon, int alpha) {
+        if (weapon == nullptr) {
+            return;
+        }
+
+        CTexture *texture = TexManager.GetTexture("wepstatus", -1);
+        int       stars = weapon->synthesis_count;
+
+        if (stars > 49) {
+            stars = 49;
+        }
+
+        int      draw_x = x + 0x4C;
+        CRect_i_ big_star(0x108, 0x176, 0x18, 0x18);
+
+        DrawMenuTree([&](ui::node::Control &parent) {
+            for (int i = 0; i < stars / 10; i++, draw_x += big_star.width) {
+                AddMenuSprite(parent, texture, CRect_i_(draw_x, y, big_star.width, big_star.height), big_star).modulate.a = MenuAlpha(alpha);
+            }
+
+            x -= 6;
+
+            for (int i = 0; i < stars % 10; i++, x += 0x14) {
+                AddMenuSprite(parent, texture, CRect_i_(x, y + 0x16, 0x14, 0x14), CRect_i_(0x10A, 0x162, 0x14, 0x14)).modulate.a = MenuAlpha(alpha);
+            }
+        });
+    }
+
+    static void DrawMenuNothing(int x, int y, int width, int height, char *name, int custom, int alpha) {
+        CTexture *texture = TexManager.GetTexture(name, -1);
+        int       inner_w = width - 0x24;
+        int       inner_h = height - 0x24;
+        int       u = 0;
+        int       v = 0;
+
+        if (custom == 0) {
+            u = 0xD4;
+            v = 0x159;
+        }
+
+        DrawMenuTree([&](ui::node::Control &parent) {
+            AddMenuSprite(parent, texture, CRect_i_(x, y, 0x12, 0x12), CRect_i_(u, v, 0x12, 0x12)).modulate.a = MenuAlpha(alpha);
+            AddMenuSprite(parent, texture, CRect_i_(x + 0x12, y, inner_w, 0x12), CRect_i_(u + 0x10, v, 4, 0x12)).modulate.a = MenuAlpha(alpha);
+            AddMenuSprite(parent, texture, CRect_i_(x + 0x12 + inner_w, y, 0x12, 0x12), CRect_i_(u + 0x12, v, 0x12, 0x12)).modulate.a = MenuAlpha(alpha);
+            AddMenuSprite(parent, texture, CRect_i_(x, y + 0x12, 0x12, inner_h), CRect_i_(u, v + 0xE, 0x12, 4)).modulate.a = MenuAlpha(alpha);
+            AddMenuSprite(parent, texture, CRect_i_(x + 0x12 + inner_w, y + 0x12, 0x12, inner_h), CRect_i_(u + 0x12, v + 0xE, 0x12, 4)).modulate.a = MenuAlpha(alpha);
+            AddMenuSprite(parent, texture, CRect_i_(x, y + 0x12 + inner_h, 0x12, 0x12), CRect_i_(u, v + 0x12, 0x12, 0x12)).modulate.a = MenuAlpha(alpha);
+            AddMenuSprite(parent, texture, CRect_i_(x + 0x12, y + 0x12 + inner_h, inner_w, 0x12), CRect_i_(u + 0x10, v + 0x12, 4, 0x12)).modulate.a = MenuAlpha(alpha);
+            AddMenuSprite(parent, texture, CRect_i_(x + 0x12 + inner_w, y + 0x12 + inner_h, 0x12, 0x12), CRect_i_(u + 0x12, v + 0x12, 0x12, 0x12)).modulate.a = MenuAlpha(alpha);
+            AddMenuSprite(parent, texture, CRect_i_(x - 0x33 + (inner_w >> 1), y - 1 + (inner_h >> 1), 0x86, 0x22), CRect_i_(0xFA, 0x1D2, 0x86, 0x22)).modulate.a = MenuAlpha(alpha);
+        });
+    }
+
+    static void DrawWeaponTagBoardPort(int x, int y, WEAPON_HAVE *weapon, int build, int weapon_no, int alpha) {
+        const int page = WepMenu.tag_page;
+        int       tag = 0;
+        int       step = 1;
+        int       wrapped = 0;
+
+        for (int i = 0; i < 3; i++) {
+            int brightness = 128;
+            if (page == tag) {
+                if (wrapped != 0) {
+                    tag = page;
+                } else {
+                    tag = 2;
+                    step = -1;
+                    wrapped = 1;
+                }
+            }
+            if (WepMenu.mode == WEP_MENU_ELEMENT && tag != WEP_TAG_ELEMENT) {
+                brightness = 64;
+            }
+            const int top = tag * 0xAA;
+            DrawMenuTree([&](ui::node::Control &parent) {
+                AddMenuSpriteColoured(parent, WepStatus, CRect_i_(x, y, 0xD4, 0xAA), CRect_i_(0, top, 0xD4, 0xAA), brightness, brightness, brightness, alpha);
+            });
+            tag += step;
+        }
+
+        if (weapon != nullptr) {
+            switch (page) {
+                case WEP_TAG_STATUS:
+                    DrawWeaponStatusTag(x, y, weapon, build, weapon_no, alpha);
+                    break;
+                case WEP_TAG_ELEMENT:
+                    DrawWeaponElemTag(x, y, weapon, build, weapon_no, alpha);
+                    break;
+                case WEP_TAG_VS_MONSTER:
+                    DrawWeaponVsMonster(x, y, weapon, build, weapon_no, alpha);
+                    break;
+                default:
+                    break;
+            }
+        }
     }
 };
 #pragma clang diagnostic pop
@@ -2942,6 +3547,217 @@ TEST(MenuTree, TheShippedItemMenuPlacesItsPartsWhereRetailDrewThem) {
     ASSERT_TRUE(screen.Update());
     EXPECT_EQ(screen.PlaceOf("item_menu/held_item/held_item").x, 120.0f);
     EXPECT_EQ(screen.PlaceOf("item_menu/held_item/held_item").y, 90.0f);
+}
+
+// A weapon's pieces in the weapon menu as shipped: its gauges, values, abilities, stars, the mark of an empty place and its board's three pages,
+// for every weapon, worn and whole, plain and fitted, at its most and not, beside a build-up and not, fading, against the functions they were drawn
+// with before, word for word.
+TEST(MenuTree, TheShippedWeaponPiecesDrawWhatRetailDrew) {
+    const std::array<const char *, 9> kScenes = {"game.weapon_gauges.json",      "game.weapon_values.json",       "game.weapon_options.json", "game.weapon_stars.json",
+                                                  "game.weapon_empty.json",       "game.weapon_page_status.json",  "game.weapon_page_element.json",
+                                                  "game.weapon_page_monster.json", "game.weapon_board.json"};
+    for (const char *name : kScenes) {
+        ReadShipped(name);
+    }
+    game::CTexture sheet{};
+    game::CTexture faces{};
+    struct Globals {
+        game::CTexture                        *sheet = game::WepStatus;
+        game::CTexture                        *faces = game::MenuCharaFace;
+        s32                                    block = game::BtlMenuReadBlock;
+        s32                                    ext = game::BtlMenuExtBlock;
+        decltype(game::WepMenu)                menu = game::WepMenu;
+        game::CTexture                         first = game::TexManager.textures[3];
+        game::CTexture                         second = game::TexManager.textures[4];
+        decltype(game::TexManager.texture_max) texture_max = game::TexManager.texture_max;
+        ~Globals() {
+            game::WepStatus = sheet;
+            game::MenuCharaFace = faces;
+            game::BtlMenuReadBlock = block;
+            game::BtlMenuExtBlock = ext;
+            game::WepMenu = menu;
+            game::TexManager.textures[3] = first;
+            game::TexManager.textures[4] = second;
+            game::TexManager.texture_max = texture_max;
+        }
+    } globals;
+    game::WepStatus = &sheet;
+    game::MenuCharaFace = &faces;
+    game::BtlMenuReadBlock = game::BtlMenuExtBlock = -1; // No texture blocks here to reload.
+    for (const auto &[index, name] : {std::pair{3, "wepstatus"}, std::pair{4, "charaface"}}) {
+        game::TexManager.textures[index] = {};
+        game::TexManager.textures[index].block = -1;
+        std::strcpy(game::TexManager.textures[index].name, name);
+    }
+    game::TexManager.texture_max = std::max<decltype(game::TexManager.texture_max)>(game::TexManager.texture_max, 5);
+    const std::uint64_t wepstatus = GamePicture(&game::TexManager.textures[3]).id;
+    const std::uint64_t charaface = GamePicture(&game::TexManager.textures[4]).id;
+
+    GameScreen gauges("game:weapon_gauges");
+    GameScreen stats("game:weapon_values");
+    GameScreen options("game:weapon_options");
+    GameScreen stars("game:weapon_stars");
+    GameScreen empty("game:weapon_empty");
+    GameScreen board("game:weapon_board");
+    const auto at = [](GameScreen &screen, int x, int y) -> ScreenValues & {
+        screen.Values().Set("position", Vec2{static_cast<float>(x), static_cast<float>(y)});
+        return screen.Values();
+    };
+    // As ExpectSameDrawing, a picture the document names taken for the one the function found by that name, and the colours of fills compared.
+    int        most = 0;
+    int        raised = 0;
+    const auto same = [&](auto &&was, auto &&now) {
+        RecordingCanvas before;
+        RecordingCanvas after;
+        {
+            const game::ScopedTreeCanvas set(before);
+            was();
+        }
+        {
+            const game::ScopedTreeCanvas set(after);
+            now();
+        }
+        ASSERT_EQ(after.ops.size(), before.ops.size());
+        for (std::size_t i = 0; i < before.ops.size(); i++) {
+            SCOPED_TRACE(std::format("piece {}", i));
+            const RecordingCanvas::Op &a = after.ops[i];
+            const RecordingCanvas::Op &b = before.ops[i];
+            raised += b.color.r > 1.5f && b.color.g == 0.0f ? 1 : 0;
+            most += b.source == Rect2{0xF8, 0x158, 0x1E, 0xA} ? 1 : 0;
+            ASSERT_EQ(a.kind, b.kind);
+            ASSERT_EQ(a.picture, b.picture == wepstatus ? MenuPicture("wepstatus").id : b.picture == charaface ? MenuPicture("charaface").id : b.picture);
+            ASSERT_EQ(a.rect, b.rect);
+            ASSERT_EQ(a.source, b.source);
+            ASSERT_EQ(a.color, b.color);
+            ASSERT_EQ(a.corners, b.corners);
+        }
+    };
+
+    for (int item = game::ITEM_WEAPON_START; item < game::ITEM_WEAPON_START + 130; item++) {
+        const game::WEAPON_DATA *data = game::GetWeaponData(item);
+        if (data == nullptr || data->durability <= 0) {
+            continue;
+        }
+        for (int state = 0; state < 6; state++) {
+            game::WEAPON_HAVE weapon{};
+            weapon.item_no = static_cast<s16>(item);
+            weapon.level = static_cast<s16>(state * 3);
+            weapon.durability = static_cast<s16>(std::min(data->durability + state * 11, 99));
+            weapon.durability_f = std::array<float, 6>{static_cast<float>(weapon.durability), 0.4f, 1.0f, 12.5f, 0.0f, 33.2f}[static_cast<std::size_t>(state)];
+            weapon.durability_f = std::min(weapon.durability_f, static_cast<float>(weapon.durability));
+            weapon.experience = static_cast<s16>(state == 5 ? game::GetWeaponMaxExp(&weapon) : state * 7);
+            weapon.attack = static_cast<s16>(state == 4 ? data->attack_max : data->attack + state);
+            weapon.endurance = static_cast<s16>(state == 4 ? 99 : 20 + state * 9);
+            weapon.speed = static_cast<s16>(30 + state * 13);
+            weapon.magic = static_cast<s16>(state == 3 ? data->magic_max + 5 : data->magic);
+            weapon.best_elem = static_cast<decltype(weapon.best_elem)>(state);
+            for (int i = 0; i < 5; i++) {
+                weapon.elem[i] = static_cast<std::remove_reference_t<decltype(weapon.elem[i])>>(state == 4 ? 99 : (i * 17 + state * 5) % 100);
+            }
+            for (int i = 0; i < 10; i++) {
+                weapon.vs_monster[i] = static_cast<std::remove_reference_t<decltype(weapon.vs_monster[i])>>(state == 4 ? 99 : (i * 23 + state * 7) % 100);
+            }
+            for (int i = 0; i < 6; i++) {
+                weapon.attach[i].item_no = static_cast<s16>(state % 2 == 0 ? -1 : game::ITEM_ATTACH_ATTACK + i % 4);
+                weapon.attach[i].sphere_flags = static_cast<s16>(state == 5 ? 1 << (i + 4) : 0);
+                for (s16 &roll : weapon.attach[i].status) {
+                    roll = static_cast<s16>(state % 2 == 0 ? 0 : i + 1);
+                }
+                for (auto &roll : weapon.attach[i].elem) {
+                    roll = static_cast<std::remove_reference_t<decltype(roll)>>(state % 2 == 0 ? 0 : 2);
+                }
+            }
+            weapon.flags = static_cast<decltype(weapon.flags)>(std::array<int, 6>{0, 0x2AAA, 0x3FFE, 0x300, 0x1554, 2}[static_cast<std::size_t>(state)]);
+            weapon.synthesis_count = static_cast<decltype(weapon.synthesis_count)>(std::array<int, 6>{0, 1, 9, 10, 37, 60}[static_cast<std::size_t>(state)]);
+
+            for (const int alpha : {0x80, 0x33}) {
+                SCOPED_TRACE(std::format("weapon {} state {} alpha {}", item, state, alpha));
+                // At the card's own row: retail put the grey box behind WHp at an even one, a row up from there.
+                same([&] { game::RetailWeapon::DrawWepStatus(100, 262, &weapon, state % 2, alpha); },
+                     [&] {
+                         game::SetWeaponGauges(at(gauges, 100, 262), "", &weapon, state % 2 != 0, alpha);
+                         game::DrawGameScreen(gauges);
+                     });
+                same([&] { game::RetailWeapon::DrawWepVolumeDisplay(100, 180, &weapon, alpha); },
+                     [&] {
+                         ASSERT_TRUE(game::SetWeaponValues(at(stats, 100, 180), "", &weapon, alpha));
+                         game::DrawGameScreen(stats);
+                     });
+                same([&] { game::RetailWeapon::WeaponOptionStatusDraw(&weapon, 180, 142, alpha); },
+                     [&] {
+                         game::SetWeaponOptions(at(options, 180, 142), "", &weapon, alpha);
+                         game::DrawGameScreen(options);
+                     });
+                same([&] { game::RetailWeapon::WeaponStarDraw(104, 220, &weapon, alpha); },
+                     [&] {
+                         game::SetWeaponStars(at(stars, 104, 220), "", &weapon, alpha);
+                         game::DrawGameScreen(stars);
+                     });
+                for (const int page : {int{game::WEP_TAG_STATUS}, int{game::WEP_TAG_ELEMENT}, int{game::WEP_TAG_VS_MONSTER}}) {
+                    game::WepMenu.tag_page = static_cast<decltype(game::WepMenu.tag_page)>(page);
+                    for (const int build : {0, 1}) {
+                        game::WepMenu.mode = static_cast<decltype(game::WepMenu.mode)>(build == 0 && state == 2 ? game::WEP_MENU_ELEMENT : game::WEP_MENU_LIST);
+                        const int target = game::ITEM_WEAPON_START + (item - game::ITEM_WEAPON_START + 1) % 10;
+                        SCOPED_TRACE(std::format("page {} build {}", page, build));
+                        same([&] { game::RetailWeapon::DrawWeaponTagBoardPort(88, 240, &weapon, build, target, alpha); },
+                             [&] {
+                                 game::SetWeaponBoard(at(board, 88, 240), "", &weapon, build, target, alpha);
+                                 game::DrawGameScreen(board);
+                             });
+                    }
+                }
+                if (HasFatalFailure()) {
+                    return;
+                }
+            }
+        }
+    }
+    EXPECT_GT(most, 0) << "a value at its most";
+    EXPECT_GT(raised, 0) << "a value a build-up would raise";
+    same([&] { game::RetailWeapon::DrawMenuNothing(96, 0x82, 0xB4, 0x96, const_cast<char *>("wepstatus"), 0, 0x33); },
+         [&] {
+             at(empty, 96, 0x82).Set("alpha", static_cast<double>(game::MenuAlpha(0x33)));
+             game::DrawGameScreen(empty);
+         });
+}
+
+// A weapon's card as shipped: each part at the place retail drew it from the card's left edge, in its order, the board's and the list's own after
+// the weapon.
+TEST(MenuTree, TheShippedWeaponCardPlacesItsPartsWhereRetailDrewThem) {
+    for (const char *name : {"game.item_mark.json", "game.weapon_gauges.json", "game.weapon_values.json", "game.weapon_options.json", "game.weapon_stars.json",
+                             "game.weapon_sockets.json", "game.weapon_empty.json", "game.page_arrows.json", "game.weapon_page_status.json",
+                             "game.weapon_page_element.json", "game.weapon_page_monster.json", "game.weapon_board.json", "game.weapon_card.json"}) {
+        ReadShipped(name);
+    }
+    GameScreen    screen("game:weapon_card");
+    constexpr int y = 0xA0; // Where retail's list had its weapons.
+    const auto    corner = [&](const std::string &path) {
+        const Rect2 at = screen.PlaceOf("weapon_card/" + path);
+        return Vec2{at.x, at.y};
+    };
+    EXPECT_EQ(screen.PlaceOf("weapon_card/shadow"), (Rect2{0x24, 0x96, 0x64, 0x63}));
+    EXPECT_EQ(corner("weapon/summary/gauges"), (Vec2{2, y + 0x66}));
+    EXPECT_EQ(corner("weapon/summary/values"), (Vec2{0, y + 0x14}));
+    EXPECT_EQ(screen.PlaceOf("weapon_card/weapon/plate"), (Rect2{-0x11, y - 0x31, 0xCC, 0x1F}));
+    EXPECT_EQ(screen.PlaceOf("weapon_card/weapon/equipped"), (Rect2{10, y - 0x15, 0x40, 0x17}));
+    EXPECT_EQ(corner("weapon/stars"), (Vec2{4, y + 0x3C}));
+    EXPECT_EQ(corner("weapon/options_beside"), (Vec2{0x50, y - 0x12}));
+    EXPECT_EQ(corner("weapon/sockets"), (Vec2{0, 0}));
+    EXPECT_EQ(corner("nothing"), (Vec2{-4, 0x82}));
+    EXPECT_EQ(corner("arrows"), (Vec2{-0x1C, 0xE6}));
+    EXPECT_EQ(corner("board"), (Vec2{-0xC, 0xF0}));
+    EXPECT_EQ(corner("options"), (Vec2{0x50, 0x8E}));
+    const auto names = [&](const std::string &path) {
+        std::vector<std::string> order;
+        const auto              *control = screen.Tree()->Find<Control>(path);
+        for (std::size_t i = 0; control != nullptr && i < control->ChildCount(); i++) {
+            order.push_back(control->Child(i).Name());
+        }
+        return order;
+    };
+    EXPECT_EQ(names("weapon_card"), (std::vector<std::string>{"shadow", "weapon", "nothing", "arrows", "board", "options"}));
+    EXPECT_EQ(names("weapon_card/weapon"), (std::vector<std::string>{"model", "summary", "plate", "equipped", "stars", "options_beside", "sockets"}));
+    EXPECT_EQ(names("weapon_card/weapon/summary"), (std::vector<std::string>{"gauges", "values"}));
 }
 
 // A game screen keeps its texts to their values as it draws, and is made again in another language.

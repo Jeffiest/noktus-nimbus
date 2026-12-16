@@ -45,7 +45,7 @@
       "const": 2
     },
     "ui_color": {
-      "description": "A colour: one of the game's text colours by name, or 0-255 channels [r, g, b] or [r, g, b, a] (ColorAt).",
+      "description": "A colour: one of the game's text colours by name, or 0-255 channels [r, g, b] or [r, g, b, a]; past 255, to 510, a red, green or blue brightens a picture (ColorAt).",
       "anyOf": [
         {
           "enum": [
@@ -62,7 +62,7 @@
           "items": {
             "type": "number",
             "minimum": 0,
-            "maximum": 255
+            "maximum": 510
           },
           "minItems": 3,
           "maxItems": 4

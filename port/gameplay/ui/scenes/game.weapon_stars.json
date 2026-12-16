@@ -1,0 +1,15 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:weapon_stars",
+  "root": {
+    "type": "control", "name": "weapon_stars", "position": [0, 0],
+    "bind": { "position": "position", "alpha": "alpha" },
+    "children": [
+      { "type": "texture_rect", "name": "ten", "picture": "retail:wepstatus", "region": [264, 374, 24, 24], "expand": true, "position": [76, 0], "size": [24, 24],
+        "repeat": { "over": "tens", "max": 4, "step": [24, 0] } },
+      { "type": "texture_rect", "name": "one", "picture": "retail:wepstatus", "region": [266, 354, 20, 20], "expand": true, "position": [-6, 22], "size": [20, 20],
+        "repeat": { "over": "ones", "max": 9, "step": [20, 0] } }
+    ]
+  }
+}

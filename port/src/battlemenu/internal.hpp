@@ -84,11 +84,6 @@ void PortDrawBuildUpWeaponSelect(int x, int y, int cursor);
  */
 int BuildUpTargetAt(float x, float y);
 
-/**
- * Draws one weapon of a character's weapon list, its model at depth and its row at (x, y).
- */
-void PortDrawAallWeapon(int x, int y, float depth, game::CCharacter *model, game::WEAPON_HAVE *weapon,
-                        int equipped, int selected, int alpha);
 
 /**
  * Draws chara's weapon list with its models lit for the menu camera.

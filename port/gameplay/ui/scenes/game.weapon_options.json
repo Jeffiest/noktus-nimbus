@@ -1,0 +1,15 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:weapon_options",
+  "root": {
+    "type": "control", "name": "weapon_options", "position": [0, 0],
+    "bind": { "position": "position", "alpha": "alpha" },
+    "children": [
+      { "type": "texture_rect", "name": "first", "picture": "retail:charaface", "region": [236, 80, 20, 20], "expand": true, "position": [0, 0], "size": [20, 21],
+        "repeat": { "over": "firsts", "max": 5, "step": [20, 0] }, "bind": { "region": "cell" } },
+      { "type": "texture_rect", "name": "second", "picture": "retail:charaface", "region": [236, 80, 20, 20], "expand": true, "position": [0, 20], "size": [20, 21],
+        "repeat": { "over": "seconds", "max": 8, "step": [20, 0] }, "bind": { "region": "cell" } }
+    ]
+  }
+}

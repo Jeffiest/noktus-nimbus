@@ -74,11 +74,6 @@ bool WeaponSealed(int item_no);
 void EquipDefaultWeapon(int chara_no);
 
 /**
- * Draws the menu's empty-slot picture from a named texture at a screen position.
- */
-void DrawMenuNothing(int x, int y, int width, int height, char *name, int custom, int alpha);
-
-/**
  * Returns the item use volume the menu holds.
  */
 int GetMenuItemUseVolume();
@@ -307,16 +302,6 @@ int IsWeaponOptionGoodOrBad(int option);
  * Returns the option flags a weapon's data gives it, or 1 when the weapon has no data.
  */
 int DefaultWeaponOptionSet(int weapon_no);
-
-/**
- * Draws the icons of the options a weapon carries.
- */
-void WeaponOptionStatusDraw(WEAPON_HAVE *weapon, int x, int y, int alpha);
-
-/**
- * Draws a weapon's star rating.
- */
-void WeaponStarDraw(int x, int y, WEAPON_HAVE *weapon, int alpha);
 
 /**
  * Applies one of the R gate's weapon effects by kind, or returns -1 without a weapon. @see RGateEffect.

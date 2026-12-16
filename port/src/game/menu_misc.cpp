@@ -152,31 +152,6 @@ void EquipDefaultWeapon(int chara_no) {
     }
 }
 
-void DrawMenuNothing(int x, int y, int width, int height, char *name, int custom, int alpha) {
-    CTexture *texture = TexManager.GetTexture(name, -1);
-    int       inner_w = width - 0x24;
-    int       inner_h = height - 0x24;
-    int       u = 0;
-    int       v = 0;
-
-    if (custom == 0) {
-        u = 0xD4;
-        v = 0x159;
-    }
-
-    DrawMenuTree([&](ui::node::Control &parent) {
-        AddMenuSprite(parent, texture, CRect_i_(x, y, 0x12, 0x12), CRect_i_(u, v, 0x12, 0x12)).modulate.a = MenuAlpha(alpha);
-        AddMenuSprite(parent, texture, CRect_i_(x + 0x12, y, inner_w, 0x12), CRect_i_(u + 0x10, v, 4, 0x12)).modulate.a = MenuAlpha(alpha);
-        AddMenuSprite(parent, texture, CRect_i_(x + 0x12 + inner_w, y, 0x12, 0x12), CRect_i_(u + 0x12, v, 0x12, 0x12)).modulate.a = MenuAlpha(alpha);
-        AddMenuSprite(parent, texture, CRect_i_(x, y + 0x12, 0x12, inner_h), CRect_i_(u, v + 0xE, 0x12, 4)).modulate.a = MenuAlpha(alpha);
-        AddMenuSprite(parent, texture, CRect_i_(x + 0x12 + inner_w, y + 0x12, 0x12, inner_h), CRect_i_(u + 0x12, v + 0xE, 0x12, 4)).modulate.a = MenuAlpha(alpha);
-        AddMenuSprite(parent, texture, CRect_i_(x, y + 0x12 + inner_h, 0x12, 0x12), CRect_i_(u, v + 0x12, 0x12, 0x12)).modulate.a = MenuAlpha(alpha);
-        AddMenuSprite(parent, texture, CRect_i_(x + 0x12, y + 0x12 + inner_h, inner_w, 0x12), CRect_i_(u + 0x10, v + 0x12, 4, 0x12)).modulate.a = MenuAlpha(alpha);
-        AddMenuSprite(parent, texture, CRect_i_(x + 0x12 + inner_w, y + 0x12 + inner_h, 0x12, 0x12), CRect_i_(u + 0x12, v + 0x12, 0x12, 0x12)).modulate.a = MenuAlpha(alpha);
-        AddMenuSprite(parent, texture, CRect_i_(x - 0x33 + (inner_w >> 1), y - 1 + (inner_h >> 1), 0x86, 0x22), CRect_i_(0xFA, 0x1D2, 0x86, 0x22)).modulate.a = MenuAlpha(alpha);
-    });
-}
-
 int GetMenuItemUseVolume() {
     return MenuItemUseVolume;
 }
@@ -1554,13 +1529,11 @@ int DefaultWeaponOptionSet(int weapon_no) {
     return data->flags;
 }
 
-void WeaponOptionStatusDraw(WEAPON_HAVE *weapon, int x, int y, int alpha) {
-    int draw_x = x;
-    int draw_y = y;
+void SetWeaponOptions(ui::node::ScreenValues &values, const std::string &under, const WEAPON_HAVE *weapon, int alpha) {
     int flags = weapon->flags;
 
     for (const ATTACH_LIST &attachment : weapon->attach) {
-        int option = attachment.sphere_flags;
+        const int option = attachment.sphere_flags;
 
         if (option != 0 && option != 1) {
             flags |= option;
@@ -1568,76 +1541,34 @@ void WeaponOptionStatusDraw(WEAPON_HAVE *weapon, int x, int y, int alpha) {
     }
 
     flags = CheckWeaponOptionStatus(flags);
-    CTexture *texture = TexManager.GetTexture("charaface", -1);
 
-    if (texture == nullptr) {
-        return;
+    // Five to the first row and the rest to the second, each by its bit: the sheet's right column the first seven, its left the others, whose
+    // first two stand the other way round.
+    int first = 0;
+    int second = 0;
+
+    for (int bit = 1; bit <= 13; bit++) {
+        if ((flags & (1 << bit)) == 0) {
+            continue;
+        }
+
+        const bool  right = bit < 8;
+        const int   row = right ? bit - 1 : bit == 8 ? 1 : bit == 9 ? 0 : bit - 8;
+        const auto  cell = ui::node::Rect2{right ? 236.0f : 216.0f, static_cast<float>(80 + row * 20), 20.0f, 20.0f};
+        std::string at = first < 5 ? std::format("{}firsts.{}.cell", under, first++) : std::format("{}seconds.{}.cell", under, second++);
+        values.Set(at, cell);
     }
 
-    int      count = 0;
-    CRect_i_ source(0xEC, 0x50, 0x14, 0x14);
-
-    DrawMenuTree([&](ui::node::Control &parent) {
-        for (int bit = 1; bit <= 13; bit++) {
-            if (bit == 8) {
-                source.x -= source.width;
-            }
-
-            if (flags & (1 << bit)) {
-                int row = bit;
-
-                if (bit > 7) {
-                    row = bit - 7;
-                }
-
-                if (bit == 8 && row == 1) {
-                    row++;
-                }
-
-                if (bit == 9 && row == 2) {
-                    row--;
-                }
-
-                source.y = source.height * (row - 1) + 0x50;
-                AddMenuSprite(parent, texture, CRect_i_(draw_x, draw_y, 0x14, 0x15), source).modulate.a = MenuAlpha(alpha);
-                draw_x += source.width;
-                count++;
-
-                if (count == 5) {
-                    draw_x = x;
-                    draw_y += source.height;
-                }
-            }
-        }
-    });
+    values.Set(under + "firsts", static_cast<double>(first));
+    values.Set(under + "seconds", static_cast<double>(second));
+    values.Set(under + "alpha", static_cast<double>(MenuAlpha(alpha)));
 }
 
-void WeaponStarDraw(int x, int y, WEAPON_HAVE *weapon, int alpha) {
-    if (weapon == nullptr) {
-        return;
-    }
-
-    CTexture *texture = TexManager.GetTexture("wepstatus", -1);
-    int       stars = weapon->synthesis_count;
-
-    if (stars > 49) {
-        stars = 49;
-    }
-
-    int      draw_x = x + 0x4C;
-    CRect_i_ big_star(0x108, 0x176, 0x18, 0x18);
-
-    DrawMenuTree([&](ui::node::Control &parent) {
-        for (int i = 0; i < stars / 10; i++, draw_x += big_star.width) {
-            AddMenuSprite(parent, texture, CRect_i_(draw_x, y, big_star.width, big_star.height), big_star).modulate.a = MenuAlpha(alpha);
-        }
-
-        x -= 6;
-
-        for (int i = 0; i < stars % 10; i++, x += 0x14) {
-            AddMenuSprite(parent, texture, CRect_i_(x, y + 0x16, 0x14, 0x14), CRect_i_(0x10A, 0x162, 0x14, 0x14)).modulate.a = MenuAlpha(alpha);
-        }
-    });
+void SetWeaponStars(ui::node::ScreenValues &values, const std::string &under, const WEAPON_HAVE *weapon, int alpha) {
+    const int stars = std::clamp<int>(weapon->synthesis_count, 0, 49);
+    values.Set(under + "tens", static_cast<double>(stars / 10));
+    values.Set(under + "ones", static_cast<double>(stars % 10));
+    values.Set(under + "alpha", static_cast<double>(MenuAlpha(alpha)));
 }
 
 namespace {

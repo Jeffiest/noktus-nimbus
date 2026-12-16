@@ -1,0 +1,29 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:weapon_values",
+  "root": {
+    "type": "control", "name": "weapon_values", "position": [0, 0],
+    "bind": { "position": "position" },
+    "children": [
+      { "type": "texture_rect", "name": "element", "region": [224, 0, 32, 16], "expand": true, "position": [0, -16], "size": [32, 16], "frame_step": [0, 16],
+        "bind": { "picture": "faces", "frame": "element", "visible": "has_element", "alpha": "alpha" } },
+      { "type": "texture_rect", "name": "attack_name", "region": [272, 204, 16, 16], "expand": true, "position": [0, 0], "size": [16, 16],
+        "bind": { "picture": "sheet", "alpha": "alpha" } },
+      { "type": "sprite_number", "name": "attack", "digits": [212, 500, 12, 13], "overlap": 1, "position": [50, 2],
+        "bind": { "picture": "sheet", "number": "attack", "alpha": "alpha" } },
+      { "type": "texture_rect", "name": "endurance_name", "region": [272, 220, 16, 16], "expand": true, "position": [0, 16], "size": [16, 16],
+        "bind": { "picture": "sheet", "alpha": "alpha" } },
+      { "type": "sprite_number", "name": "endurance", "digits": [212, 500, 12, 13], "overlap": 1, "position": [50, 18],
+        "bind": { "picture": "sheet", "number": "endurance", "alpha": "alpha" } },
+      { "type": "texture_rect", "name": "speed_name", "region": [272, 236, 16, 16], "expand": true, "position": [0, 32], "size": [16, 16],
+        "bind": { "picture": "sheet", "alpha": "alpha" } },
+      { "type": "sprite_number", "name": "speed", "digits": [212, 500, 12, 13], "overlap": 1, "position": [50, 34],
+        "bind": { "picture": "sheet", "number": "speed", "alpha": "alpha" } },
+      { "type": "texture_rect", "name": "magic_name", "region": [272, 252, 16, 16], "expand": true, "position": [0, 48], "size": [16, 16],
+        "bind": { "picture": "sheet", "alpha": "alpha" } },
+      { "type": "sprite_number", "name": "magic", "digits": [212, 500, 12, 13], "overlap": 1, "position": [50, 50],
+        "bind": { "picture": "sheet", "number": "magic", "alpha": "alpha" } }
+    ]
+  }
+}

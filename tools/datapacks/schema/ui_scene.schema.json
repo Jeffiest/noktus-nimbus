@@ -274,7 +274,7 @@
       ]
     },
     "ui_color": {
-      "description": "A colour: one of the game's text colours by name, or 0-255 channels [r, g, b] or [r, g, b, a] (ColorAt).",
+      "description": "A colour: one of the game's text colours by name, or 0-255 channels [r, g, b] or [r, g, b, a]; past 255, to 510, a red, green or blue brightens a picture (ColorAt).",
       "anyOf": [
         {
           "enum": [
@@ -291,7 +291,7 @@
           "items": {
             "type": "number",
             "minimum": 0,
-            "maximum": 255
+            "maximum": 510
           },
           "minItems": 3,
           "maxItems": 4
@@ -790,7 +790,7 @@
           "maxItems": 2
         },
         "shade": {
-          "description": "A colour at each side of a texture rect or a color rect, [left, right] or {top, bottom}, times its modulate, shading between them; not with a texture rect's call or a color rect's color or box.",
+          "description": "A colour at each side of a texture rect or a color rect, [left, right], {top, bottom} or its four corners' ([top left, top right, bottom left, bottom right]), times its modulate, shading between them; not with a texture rect's call or a color rect's color or box.",
           "anyOf": [
             {
               "type": "array",
@@ -799,6 +799,14 @@
               },
               "minItems": 2,
               "maxItems": 2
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ui_color"
+              },
+              "minItems": 4,
+              "maxItems": 4
             },
             {
               "type": "object",

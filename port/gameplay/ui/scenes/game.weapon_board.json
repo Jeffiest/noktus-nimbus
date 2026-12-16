@@ -1,0 +1,16 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:weapon_board",
+  "root": {
+    "type": "control", "name": "weapon_board", "position": [0, 0],
+    "bind": { "position": "position" },
+    "children": [
+      { "type": "texture_rect", "name": "page", "region": [0, 0, 212, 170], "frame_step": [0, 170], "call": "menu_coloured", "expand": true,
+        "position": [0, 0], "size": [212, 170], "repeat": { "over": "pages", "max": 3 }, "bind": { "picture": "sheet", "frame": "page", "modulate": "colour" } },
+      { "type": "scene", "name": "status", "scene": "game:weapon_page_status", "values": "status", "bind": { "visible": "has_status" } },
+      { "type": "scene", "name": "element", "scene": "game:weapon_page_element", "values": "element", "bind": { "visible": "has_element" } },
+      { "type": "scene", "name": "monster", "scene": "game:weapon_page_monster", "values": "monster", "bind": { "visible": "has_monster" } }
+    ]
+  }
+}
